@@ -469,7 +469,7 @@ export interface PageResult {
 
 /** Where runs go by default: beside the checkout, under `_scratch/`. */
 export const defaultRoot = (repo: string) =>
-  resolve(repo, "../_scratch/bun-node/docs-pages");
+  resolve(repo, "../_scratch/bunnery/docs-pages");
 
 /** Runs every page of `content`: the reader's path through each. */
 export async function checkPages(

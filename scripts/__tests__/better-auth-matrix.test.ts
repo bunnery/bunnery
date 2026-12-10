@@ -118,14 +118,14 @@ describe("parseArgs", () => {
 
 describe("the copy's path", () => {
   it("defaults to a _scratch folder beside the checkout, and --dir beats BETTER_AUTH_MATRIX_DIR", () => {
-    expect(baseDir(undefined, {}, "/work/bun-node")).toBe(
-      "/work/_scratch/bun-node/better-auth-matrix",
+    expect(baseDir(undefined, {}, "/work/bunnery")).toBe(
+      "/work/_scratch/bunnery/better-auth-matrix",
     );
     expect(
-      baseDir(undefined, { BETTER_AUTH_MATRIX_DIR: "/m" }, "/work/bun-node"),
+      baseDir(undefined, { BETTER_AUTH_MATRIX_DIR: "/m" }, "/work/bunnery"),
     ).toBe("/m");
     expect(
-      baseDir("/d", { BETTER_AUTH_MATRIX_DIR: "/m" }, "/work/bun-node"),
+      baseDir("/d", { BETTER_AUTH_MATRIX_DIR: "/m" }, "/work/bunnery"),
     ).toBe("/d");
   });
 

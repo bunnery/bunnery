@@ -116,17 +116,17 @@ describe("parseArgs", () => {
 
 describe("the copy's path", () => {
   it("defaults to a _scratch folder beside the checkout, and --dir beats NEST_MATRIX_DIR", () => {
-    expect(baseDir(undefined, {}, "/src/mine/bun-node")).toBe(
-      "/src/mine/_scratch/bun-node/nest-matrix",
+    expect(baseDir(undefined, {}, "/src/mine/bunnery")).toBe(
+      "/src/mine/_scratch/bunnery/nest-matrix",
     );
     expect(
-      baseDir(undefined, { NEST_MATRIX_DIR: "/srv/env" }, "/src/mine/bun-node"),
+      baseDir(undefined, { NEST_MATRIX_DIR: "/srv/env" }, "/src/mine/bunnery"),
     ).toBe("/srv/env");
     expect(
       baseDir(
         "/srv/flag",
         { NEST_MATRIX_DIR: "/srv/env" },
-        "/src/mine/bun-node",
+        "/src/mine/bunnery",
       ),
     ).toBe("/srv/flag");
     // The real default is outside the checkout, and has no dot segment.
@@ -136,19 +136,19 @@ describe("the copy's path", () => {
   });
 
   it("finds dot segments, and a version's dots are not one", () => {
-    expect(dotSegments("/home/u/.cache/bun-node-nest-matrix/12.1.3")).toEqual([
+    expect(dotSegments("/home/u/.cache/bunnery-nest-matrix/12.1.3")).toEqual([
       ".cache",
     ]);
-    expect(dotSegments("/home/u/bun-node-nest-matrix/12.1.3")).toEqual([]);
+    expect(dotSegments("/home/u/bunnery-nest-matrix/12.1.3")).toEqual([]);
     expect(dotSegments("/a/.b/c/.d")).toEqual([".b", ".d"]);
   });
 
   it("refuses a base with a dot segment, naming why", () => {
     expect(() =>
-      matrixDir("/home/u/.cache/bun-node-nest-matrix", "12.1.3"),
+      matrixDir("/home/u/.cache/bunnery-nest-matrix", "12.1.3"),
     ).toThrow(/dot segment\(s\) \.cache.*res\.sendFile/);
-    expect(matrixDir("/home/u/bun-node-nest-matrix", "12.1.3")).toBe(
-      "/home/u/bun-node-nest-matrix/12.1.3",
+    expect(matrixDir("/home/u/bunnery-nest-matrix", "12.1.3")).toBe(
+      "/home/u/bunnery-nest-matrix/12.1.3",
     );
     expect(() => matrixDir("/srv", "../12.1.3")).toThrow(/exact version/);
   });
@@ -162,8 +162,8 @@ describe("the copy's path", () => {
   });
 
   it("puts consumer-check's work beside the copy, never inside it", () => {
-    const dir = "/home/u/bun-node-nest-matrix/12.1.3";
-    expect(consumerWorkDir(dir)).toBe("/home/u/bun-node-nest-matrix/cc-12.1.3");
+    const dir = "/home/u/bunnery-nest-matrix/12.1.3";
+    expect(consumerWorkDir(dir)).toBe("/home/u/bunnery-nest-matrix/cc-12.1.3");
     expect(consumerWorkDir(dir).startsWith(`${dir}${sep}`)).toBe(false);
   });
 
@@ -606,7 +606,7 @@ describe("output and exit status", () => {
 });
 
 describe("the checks", () => {
-  const dir = "/home/u/bun-node-nest-matrix/12.1.3";
+  const dir = "/home/u/bunnery-nest-matrix/12.1.3";
   const plans = checkPlans(dir, undefined, "bun");
 
   it("runs the five checks of plan §9.3, in order", () => {
@@ -620,7 +620,7 @@ describe("the checks", () => {
       ],
       [
         ".",
-        `bun scripts/consumer-check.ts packages/nest --work /home/u/bun-node-nest-matrix/cc-12.1.3 --save ${dir}/matrix-logs/consumer-check.json`,
+        `bun scripts/consumer-check.ts packages/nest --work /home/u/bunnery-nest-matrix/cc-12.1.3 --save ${dir}/matrix-logs/consumer-check.json`,
       ],
     ]);
     expect(checkPlans(dir, ["check"], "bun").map((p) => p.name)).toEqual([

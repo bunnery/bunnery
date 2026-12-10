@@ -1261,13 +1261,10 @@ describe("the Entra ID Azure server (Azurite with --oauth basic)", () => {
   });
 
   it("keeps its certificate outside the repository and outside dot-directories", () => {
-    const dir = azureOauthCertDir({}, "/src/mine/bun-node");
-    expect(dir).toBe("/src/mine/_scratch/bun-node/test-certs/azure-oauth");
+    const dir = azureOauthCertDir({}, "/src/mine/bunnery");
+    expect(dir).toBe("/src/mine/_scratch/bunnery/test-certs/azure-oauth");
     expect(
-      azureOauthCertDir(
-        { BUN_NODE_TEST_CERTS: "/srv/c" },
-        "/src/mine/bun-node",
-      ),
+      azureOauthCertDir({ BUN_NODE_TEST_CERTS: "/srv/c" }, "/src/mine/bunnery"),
     ).toBe("/srv/c/azure-oauth");
     const repo = new URL("../..", import.meta.url).pathname;
     const real = azureOauthCertDir();

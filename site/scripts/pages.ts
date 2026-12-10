@@ -4,7 +4,7 @@
  * with its "You should see" blocks.
  *   bun run pages                          every page
  *   bun run pages security/quick-start     one page, or a section: security
- *   --dir <folder>      where runs are made (default ../_scratch/bun-node/docs-pages
+ *   --dir <folder>      where runs are made (default ../_scratch/bunnery/docs-pages
  *                       beside the checkout, or DOCS_PAGES_DIR); each is removed after
  *   --content <folder>  another folder of pages, such as a copy with a change planted
  *   --jobs <n>          runs at once (default 4)

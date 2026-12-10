@@ -168,7 +168,7 @@ How the run check reads a page (`src/pages.ts` has the details):
 - A `Terminal` or `You should see` block that repeats another page's, as the
   home page does, says so: `from="site/content/security/quick-start.mdx"`.
   That page must have the same block, and runs it.
-- Runs are made beside the checkout, in `../_scratch/bun-node/docs-pages/`
+- Runs are made beside the checkout, in `../_scratch/bunnery/docs-pages/`
   (`--dir` or `DOCS_PAGES_DIR` to move it), and removed when they end.
 
 A page takes about 7 seconds. While writing, run your own page; run the whole
