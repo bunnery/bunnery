@@ -467,8 +467,8 @@ describe("pages", () => {
       expect(html).toContain(
         '<main id="main" class="page" data-pagefind-body="">',
       );
-      // Neither a section's menu nor the home page's hero.
-      expect(html).not.toContain('class="menu"');
+      // The site's menu beside it, as a guide has, and not the home page's hero.
+      expect(html).toContain('<div class="frame"><nav id="site-menu"');
       expect(html).not.toContain('class="hero"');
     }
   });

@@ -85,6 +85,38 @@ const theme = () => {
   remember("theme", next);
 };
 
+/*
+ * The site's menu opens and closes with no script (a popover). This keeps
+ * the keyboard inside it while it is open, shows the page's own entry, and
+ * closes it when a link in it is followed.
+ */
+const menu = document.getElementById("site-menu")!;
+let open = false;
+/** Scrolls the menu to the page's own entry, with its package's name above it when both fit. */
+const showHere = () => {
+  const here = menu.querySelector<HTMLElement>("[aria-current=page]");
+  const box = here?.offsetParent;
+  if (!box) return;
+  let top: HTMLElement = here;
+  for (
+    let up = here.closest("details");
+    up;
+    up = up.parentElement!.closest("details")
+  )
+    top = up;
+  const rest = here.offsetTop - box.clientHeight / 2;
+  box.scrollTop = top === here ? rest : Math.max(top.offsetTop - 4, rest);
+};
+showHere();
+menu.addEventListener("toggle", (event) => {
+  open = event.newState === "open";
+  if (open) showHere();
+});
+// Grown wide enough for the sidebar, the menu stops being a drawer.
+matchMedia("(min-width:60rem)").addEventListener("change", (wide) => {
+  if (open && wide.matches && menu.closest(".frame")) menu.hidePopover();
+});
+
 const selectTab = (tab: HTMLElement) => {
   const tabs = all("[role=tab]", tab.parentElement!);
   const panels = all(".tab", tab.closest(".tabs")!);
@@ -107,6 +139,7 @@ addEventListener("click", ({ target }) => {
   if (at("[data-copy]")) void copy(button!);
   if (at("[data-copy-page]")) void copyPage(button!);
   if (at("[data-theme-button]")) theme();
+  if (open && at("#site-menu a")) menu.hidePopover();
   if (at("[role=tab]")) {
     selectTab(button!);
     remember("tab", button!.textContent);
@@ -123,6 +156,17 @@ document.addEventListener("keydown", (event) => {
     next.focus();
   }
   if (key === "Escape") root.dataset.hush = "";
+  // Tab past either end of the open menu comes round to its other end.
+  if (key === "Tab" && open) {
+    const stops = all("a, button, summary", menu).filter((one) =>
+      one.checkVisibility(),
+    );
+    const [first, last] = [stops[0], stops.at(-1)!];
+    if (!menu.contains(at) || at === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
   if (
     (key === "/" && !at.closest("input")) ||
     (key === "k" && (event.ctrlKey || event.metaKey))
