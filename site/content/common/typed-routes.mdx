@@ -229,3 +229,5 @@ Mounting `posts` at `/accounts/:id` instead is a type error, so a moved route ca
 [Use zod, valibot, arktype or yup in Bun](/common/validation-libraries/) writes the same schema in each library, so you can keep the one you know.
 
 To call the server from a browser page or another program, read [Call your Bun API with a typed client](/client/quick-start/).
+
+A handler can also return its answer instead of passing it to `res`, and each status it returns is typed for the client too: [Return a value instead of res.json() in Bun](/common/how-to/return-values/).

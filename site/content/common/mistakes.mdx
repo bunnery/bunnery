@@ -121,6 +121,8 @@ const app = new BunHttpAdapter(30_000);
 await app.listen(3000);
 ```
 
+A route that returns its answer, `return { ok: true }`, instead of sending it waits the same way: @bunnery/common ignores a returned value, as Express does. Send it with `res.json()`, or wrap the handler in `returns()`, as [Return a value instead of res.json() in Bun](/common/how-to/return-values/) shows. With a request timeout set, the app also logs a warning that names `returns()` when the request fails.
+
 ## Other computers cannot reach the server
 
 It answers on your own computer, but not from another one, from your phone, or from outside a container. `app.listen(3000)` listens on `127.0.0.1`, which only your own computer can reach. Listen on every network instead:

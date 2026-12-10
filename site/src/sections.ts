@@ -227,6 +227,7 @@ export const sections: Section[] = [
           "how-to/enable-cors",
           "how-to/serve-static-files",
           "how-to/compress-responses",
+          "how-to/return-values",
           "how-to/test-without-a-server",
         ],
       },

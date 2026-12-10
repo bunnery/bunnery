@@ -157,7 +157,7 @@ GET /notes: 200
 
 ## Traps
 
-**Answer with `res`, never with `return`.** A value a route returns is ignored. The request then waits for an answer that never comes, as long as the app's time limit allows, and by default that is forever.
+**Answer with `res`, or mark the route with `returns()`.** A value a route returns is ignored. The request then waits for an answer that never comes, as long as the app's time limit allows, and by default that is forever. To send what a handler returns, wrap it in `returns()`, as [Return a value instead of res.json() in Bun](/common/how-to/return-values/) shows.
 
 **A route answers once.** After the first `res.send` or `res.json`, a second one is ignored. When a route has two ways to answer, `return` after the first, as the quick start does after its `400`.
 

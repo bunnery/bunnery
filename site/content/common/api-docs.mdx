@@ -159,6 +159,65 @@ This step needs a browser, so the check that runs this page does not take it. Th
 
 **The docs page lets anyone who can open it send requests to your API.** Before you go live, protect it: `docsRouter` takes an `authorize` option, middleware that runs before every docs route, where you can refuse anyone who is not signed in.
 
+## Answers a handler returns
+
+A route whose handler returns its answer, with `returns()`, declares its statuses in a table, one schema per status. The document lists that table as it lists a validator's `responses`. [Return a value instead of res.json() in Bun](/common/how-to/return-values/) shows `returns()`.
+
+When one status can carry several kinds of body, each marked by a field, the document says which field tells them apart. Create `union.ts`, where an item is a book or a film and its `kind` says which:
+
+```ts title="union.ts" from="examples/docs/common/api-docs/union.ts"
+import { BunHttpAdapter, reply, returns } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { z } from "zod";
+
+const Book = z.object({ kind: z.literal("book"), title: z.string() });
+const Film = z.object({ kind: z.literal("film"), minutes: z.number() });
+const Item = z.discriminatedUnion("kind", [Book, Film]);
+const Missing = z.object({ error: z.string() });
+
+const app = new BunHttpAdapter();
+
+app.get(
+  "/items/:id",
+  returns({ 200: Item, 404: Missing }, (req) => {
+    if (req.params.id === "1") {
+      return { kind: "book" as const, title: "Emma" };
+    }
+    return reply(404, { error: "No such item" });
+  }),
+);
+
+/** The parts of the document this file reads. */
+interface Answer {
+  content: Record<string, { schema: { discriminator?: object } }>;
+}
+type Paths = Record<string, { get: { responses: Record<string, Answer> } }>;
+
+const info = { title: "Shop", version: "1.0.0" };
+const paths = generateOpenApi(app, info).document.paths as Paths;
+const { responses } = paths["/items/{id}"].get;
+console.log("Statuses:", Object.keys(responses).join(", "));
+const { schema } = responses["200"].content["application/json"];
+console.log("Discriminator:", JSON.stringify(schema.discriminator));
+```
+
+```sh title="Terminal"
+bun union.ts
+```
+
+```text title="You should see"
+Statuses: 200, 404
+Discriminator: {"propertyName":"kind"}
+```
+
+`discriminator` is OpenAPI's name for the field that tells the kinds apart. Tools that read the document, such as a client generator, use it to check the `kind` first and then only the matching schema. @bunnery/common writes one, for a request body as well as an answer, when the schema is a `z.discriminatedUnion`, a `z.union` or a `variants()` status, and:
+
+- every kind is an object with the same required field;
+- each kind gives that field a fixed text, such as `"book"` or `"film"`;
+- no two kinds give the same text.
+
+When the kinds are named schemas of their own in the document, it also writes a `mapping` from each text to its schema. A union that breaks one of the rules gets no `discriminator`, and is still documented.
+
 ## Next
 
 The schemas behind these docs are the ones that check your requests. [Validate a request body in Bun with zod](/common/validation/) shows the rest of what they do.
