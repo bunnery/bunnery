@@ -730,6 +730,12 @@ Before asking for a commit, run what the change touches; before a merge, the
 full gate on the rebased branch. `CLAUDE.md` has each package's commands; in
 short:
 
+- **Docs in step** (the user's rule, 2026-12-11): every change updates its
+  README, the site pages that state the old behaviour and the skill
+  (`bun scripts/build-skill.ts`) in the same PR, and passes
+  `cd site && bun run build` and `bun scripts/build-skill.ts --check`. After
+  the merge, the site is deployed (with the user's yes) so the live pages and
+  `llms.txt` files match. `CLAUDE.md`, "The four stay in step", has the detail.
 - `bun scripts/typecheck.ts` — every project, with `bun check`, and all must
   pass (Bun ≥ 1.4.4 for development, which until it is stable is the canary:
   `bun upgrade --canary`, verified on 1.4.4-canary.1+5f5799ed1, then

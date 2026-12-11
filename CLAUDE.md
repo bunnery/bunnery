@@ -974,6 +974,22 @@ port 4321 and reloads as you save.
   fails with each stale file and that command, and `--check` reports the
   same. The hand-written part between the markers (How it works, Pitfalls,
   Testing) is kept: edit it by hand.
+- **The four stay in step after every change** (the user's rule,
+  2026-12-11). A package's README, the site's pages, the site's generated
+  `llms.txt`/`llms-full.txt` and the skill's reference files say the same
+  thing after every implementation, not "the docs follow later". So a
+  change in behaviour, a new option or a new export lands in one PR with:
+  - its README text, and the `site/content/` pages that state the old one;
+  - `bun scripts/build-skill.ts`, its reference files committed (and, when
+    an agent needs to know it, a README section that `reference.json`
+    picks, or the hand-written Pitfalls);
+  - a clean `cd site && bun run build` and `bun scripts/build-skill.ts --check`.
+
+  The live pages and llms files change only on a deploy, so after merging
+  a PR that touches a README, `site/` or the skill, deploy the site
+  (`cd site && bun scripts/deploy.ts --to cloudflare`, with the user's yes)
+  and check the change is live, e.g.
+  `curl -s https://bunnery.kingsleyweb.net/<section>/llms-full.txt | grep …`.
 
 ## No internal references in public documentation
 
