@@ -247,6 +247,10 @@ html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
 .top .brand {
   margin-right: auto;
 }
+/* The menu's toggle leads the header, its icon on the page's left edge. */
+.top :is(.menu-toggle, .menu-link) {
+  margin-left: -0.6rem;
+}
 .tool {
   display: inline-flex;
   align-items: center;
@@ -548,7 +552,7 @@ mark {
 .hero {
   display: grid;
   gap: 2rem 4rem;
-  margin: 1rem var(--gutter) 0;
+  margin: 1rem 0 0;
   padding: var(--section) var(--inset);
   border-radius: 2rem;
   background: var(--band);
@@ -608,7 +612,7 @@ mark {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
 .jobs {
-  padding: var(--section) var(--gutter) 0;
+  padding: var(--section) 0 0;
 }
 .jobs h2,
 .part h2,
@@ -702,7 +706,7 @@ mark {
 /* The home page's text: each part's heading beside its words on a wide screen. */
 .part,
 .speed {
-  margin: var(--section) var(--gutter) 0;
+  margin: var(--section) 0 0;
   padding-top: 2.5rem;
   border-top: 1px solid var(--line);
 }
@@ -769,17 +773,23 @@ mark {
   white-space: nowrap;
 }
 
-/* ── Guides: menu, text, and what is on the page ──────────────────────── */
+/*
+ * ── Every page: the menu, the text, and what is on the page ────────────
+ * The frame holds the site's menu and the page. The home page brings its own
+ * layout; guides, search and the site's own pages are one column of text.
+ */
 .frame {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding: 0 var(--gutter);
 }
-.frame main {
+.frame > main {
   min-width: 0;
+}
+.frame > main:not(.home) {
   padding-top: 2rem;
 }
-.frame main > * {
+.frame > main:not(.home) > * {
   max-width: 42rem;
 }
 details::details-content {
@@ -849,21 +859,23 @@ summary::after {
 
 /*
  * ── The site's menu ─────────────────────────────────────────────────────
- * One tree on every page. Below 60rem it is a popover: a drawer that slides
- * over the page from the side of its toggle. From 60rem it stands beside a
- * guide as its sidebar (see "Widths"). Without popover support it is never a
- * drawer: the header links to the search page, which lists every guide.
+ * One tree on every page, every branch open. Below 60rem it is a popover: a
+ * drawer that slides over the page from the left, the side of its toggle.
+ * From 60rem it stands beside every page as its sidebar (see "Widths").
+ * Without popover support it is never a drawer: the header links to the
+ * search page, which lists every guide.
  */
 .site-menu {
   display: none;
 }
+/* Its close button sits where the toggle was, so the two trade places. */
 .site-menu-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.75rem;
   flex: none;
   height: var(--bar);
-  padding: 0 0.75rem 0 1.25rem;
+  padding: 0 1.25rem 0 calc(var(--gutter) - 0.6rem);
   background: var(--band);
   color: var(--band-ink);
   font-weight: 800;
@@ -975,7 +987,7 @@ summary::after {
   }
   .site-menu {
     position: fixed;
-    inset: 0 0 0 auto;
+    inset: 0 auto 0 0;
     flex-direction: column;
     width: min(24rem, calc(100vw - 3rem));
     height: 100dvh;
@@ -983,11 +995,11 @@ summary::after {
     margin: 0;
     padding: 0;
     border: 0;
-    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
     background: var(--paper);
     color: var(--ink);
     overflow: hidden;
-    translate: 100% 0;
+    translate: -100% 0;
     opacity: 0.6;
     transition:
       translate 0.22s var(--ease),
@@ -1002,7 +1014,7 @@ summary::after {
   }
   @starting-style {
     .site-menu:popover-open {
-      translate: 100% 0;
+      translate: -100% 0;
       opacity: 0.6;
     }
   }
@@ -1150,8 +1162,7 @@ html:not(.js) .page-tools button {
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
-.frame .prose > p:first-child,
-.page .prose > p:first-child,
+.frame > main:not(.home) .prose > p:first-child,
 .lede {
   font-size: clamp(1.2rem, 1.1rem + 0.5vw, 1.4rem);
   font-weight: 500;
@@ -1201,19 +1212,6 @@ html:not(.js) .page-tools button {
 .contents p {
   margin: 0.2rem 0 0;
   color: var(--muted);
-}
-/* A page with no menu (/start/, /words/, /search/) is one column, centred
-   in the window: on a wide screen it would otherwise hug the left. */
-.page {
-  max-width: calc(44rem + 2 * 1.25rem);
-  margin-inline: auto;
-  padding: 2rem 1.25rem 0;
-}
-/* Beside the site's menu, one of the site's own pages lines up as a guide does. */
-.frame .page {
-  max-width: none;
-  margin-inline: 0;
-  padding-inline: 0;
 }
 .page .find {
   display: grid;
@@ -1417,37 +1415,38 @@ td a {
     margin-bottom: 1rem;
   }
 }
+/*
+ * From 60rem the menu is a sidebar beside every page and its toggle goes:
+ * the page's column is then 39rem at the narrowest, about 70 characters.
+ */
 @media (min-width: 60rem) {
-  .hero {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
-  }
-  .hero h1 {
-    grid-column: 1 / -1;
-    margin-bottom: 1.5rem;
-  }
-  .jobs {
-    padding-inline: calc(var(--gutter) + var(--inset));
-  }
-  .part,
-  .speed {
-    display: grid;
-    grid-template-columns: minmax(0, 20rem) minmax(0, 42rem);
-    column-gap: clamp(3rem, 6vw, 6rem);
-    margin-inline: calc(var(--gutter) + var(--inset));
-  }
-  .part-head {
-    position: sticky;
-    top: calc(var(--bar) + 2rem);
-    align-self: start;
-  }
   .frame {
     grid-template-columns: 16rem minmax(0, 1fr);
     column-gap: clamp(2.5rem, 4vw, 4rem);
   }
-  .frame main {
+  .frame > main:not(.home) {
     padding-top: 2.5rem;
   }
-  /* Beside a guide the menu is a sidebar: always open, in view, scrolling on its own. */
+  /*
+   * Beside the sidebar the home page is one column, its text lined up with
+   * the band's: the page is never wider than 60rem there, and the band's
+   * example alone needs 36rem, a part's words 34rem beside their heading.
+   * The band's top lines up with the menu's first entry.
+   */
+  .frame > .home {
+    padding-top: 1rem;
+  }
+  .jobs {
+    padding-inline: var(--inset);
+  }
+  .part,
+  .speed {
+    margin-inline: var(--inset);
+  }
+  .top :is(.menu-toggle, .menu-link) {
+    display: none;
+  }
+  /* Beside every page the menu is a sidebar: always open, in view, scrolling on its own. */
   .frame > .site-menu {
     position: sticky;
     inset: var(--bar) auto auto;
@@ -1470,9 +1469,6 @@ td a {
   .frame > .site-menu .site-menu-tree {
     padding: 2rem 0.75rem 2rem 0;
   }
-  .sided {
-    display: none !important;
-  }
 }
 @media (max-width: 59.99rem) {
   .top .find {
@@ -1483,16 +1479,16 @@ td a {
   }
 }
 @media (min-width: 80rem) {
-  .frame main {
+  .frame > main:not(.home) {
     display: grid;
     grid-template-columns: minmax(0, 42rem) 13rem;
     column-gap: 4rem;
     align-content: start;
   }
-  .frame main > * {
+  .frame > main:not(.home) > * {
     grid-column: 1;
   }
-  .frame main > .toc {
+  .frame > main:not(.home) > .toc {
     position: sticky;
     top: calc(var(--bar) + 2.5rem);
     grid-column: 2;

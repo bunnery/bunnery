@@ -17,7 +17,7 @@ const PAGES = [
   "/search/",
   "/nothing/",
 ];
-const WIDTHS = [390, 768, 1440];
+const WIDTHS = [390, 768, 1024, 1440];
 
 describe.skipIf(!chromePath)("in Chrome", () => {
   let files: Files;
@@ -195,7 +195,7 @@ describe.skipIf(!chromePath)("in Chrome", () => {
     async (width) => {
       await visit("/security/course/bans/", width, async (view) => {
         const focused = `return document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent`;
-        // Closed, the toggle is the way in, in reach at the bottom of the page too.
+        // Closed, the toggle is the way in, at the header's left, in reach at the bottom of the page too.
         await run(
           view,
           `scrollTo({ top: document.body.scrollHeight, behavior: "instant" })`,
@@ -205,44 +205,52 @@ describe.skipIf(!chromePath)("in Chrome", () => {
             view,
             `await new Promise((done) => setTimeout(done, 100));
              const toggle = $(".menu-toggle").getBoundingClientRect();
-             return [$("#site-menu").checkVisibility(), toggle.top >= 0 && toggle.bottom <= innerHeight, toggle.height >= 44, $(".menu-link").checkVisibility()]`,
+             return [$("#site-menu").checkVisibility(), toggle.top >= 0 && toggle.bottom <= innerHeight, toggle.height >= 44, $(".menu-link").checkVisibility(),
+               toggle.left < 20 && toggle.right <= $(".top .brand").getBoundingClientRect().left]`,
           ),
-        ).toEqual([false, true, true, false]);
+        ).toEqual([false, true, true, false, true]);
         const open = async () => {
           await run(view, `$(".menu-toggle").focus()`);
           await view.press("Enter");
           await settled(view, true);
         };
         await open();
-        // It lies over the page from the side, above a backdrop; the page behind holds still.
+        // It lies over the page from the left, the toggle's side, above a backdrop; the page behind holds still.
         expect(
           await run(
             view,
             `const box = $("#site-menu").getBoundingClientRect();
-             return [box.right, box.top, box.height === innerHeight, box.width < innerWidth, getComputedStyle($("#site-menu"), "::backdrop").backgroundColor !== "rgba(0, 0, 0, 0)", getComputedStyle(document.documentElement).overflow]`,
+             return [box.left, box.top, box.height === innerHeight, box.width < innerWidth, getComputedStyle($("#site-menu"), "::backdrop").backgroundColor !== "rgba(0, 0, 0, 0)", getComputedStyle(document.documentElement).overflow]`,
           ),
-        ).toEqual([width, 0, true, true, true, "hidden"]);
-        // Focus moves in, onto the close button; the page's branch is open and its entry in view.
+        ).toEqual([0, 0, true, true, true, "hidden"]);
+        // Its close button takes the toggle's place.
+        expect(
+          await run(
+            view,
+            `const [a, b] = [$(".site-menu-head .tool"), $(".menu-toggle")].map((one) => one.getBoundingClientRect());
+             return Math.abs(a.left - b.left) <= 1 && Math.abs(a.top - b.top) <= 1`,
+          ),
+        ).toBe(true);
+        // Focus moves in, onto the close button; every branch is open, and the
+        // page's entry is in view under its package's name, the page not moved.
         expect(await run<string>(view, focused)).toBe("Close the menu");
         expect(
           await run(
             view,
             `const here = $("#site-menu [aria-current=page]");
              const box = $(".site-menu-tree").getBoundingClientRect(), at = here.getBoundingClientRect();
-             return [here.textContent, at.top >= box.top && at.bottom <= box.bottom,
-               [...document.querySelectorAll("#site-menu details[open] > summary")].map((one) => one.textContent)]`,
+             const inView = (node) => { const one = node.getBoundingClientRect(); return one.top >= box.top && one.bottom <= box.bottom; };
+             const pack = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/security"));
+             return [here.textContent, inView(here), inView(pack), $(".site-menu-tree").scrollTop > 0,
+               document.querySelectorAll("#site-menu details:not([open])").length, document.querySelectorAll("#site-menu details").length > 50]`,
           ),
-        ).toEqual([
-          "5. Bans",
-          true,
-          ["@bunnery/securityRefuse bots and password guessing", "The course"],
-        ]);
-        // Another branch opens and closes.
+        ).toEqual(["5. Bans", true, true, true, 0, true]);
+        // Another branch closes and opens again.
         await run(
           view,
           `const auth = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/auth"));
-           auth.click(); await until(() => auth.parentElement.querySelector("a").checkVisibility());
-           auth.click(); await until(() => !auth.parentElement.querySelector("a").checkVisibility())`,
+           auth.click(); await until(() => !auth.parentElement.querySelector("a").checkVisibility());
+           auth.click(); await until(() => auth.parentElement.querySelector("a").checkVisibility())`,
         );
         // Tab stays inside it, both ways round.
         await view.press("Tab", { modifiers: ["Shift"] });
@@ -269,7 +277,7 @@ describe.skipIf(!chromePath)("in Chrome", () => {
         await settled(view, false);
         // And a tap on the backdrop, beside the drawer.
         await open();
-        await view.click(10, 400);
+        await view.click(width - 10, 400);
         await settled(view, false);
         // Following a link closes it and goes there.
         await open();
@@ -292,6 +300,63 @@ describe.skipIf(!chromePath)("in Chrome", () => {
     },
     30_000,
   );
+
+  /** Where the menu stands on one page: a sidebar left of the page, or a drawer behind the toggle. */
+  const placed = (view: Bun.WebView) =>
+    run<{ sidebar: boolean; left: boolean; toggle: boolean; sideways: number }>(
+      view,
+      `const menu = $("#site-menu");
+       const box = menu.getBoundingClientRect(), main = $("#main").getBoundingClientRect();
+       return { sidebar: menu.checkVisibility() && getComputedStyle(menu).position === "sticky",
+         left: box.right <= main.left && box.left >= 0,
+         toggle: $(".menu-toggle").checkVisibility() || $(".menu-link").checkVisibility(),
+         sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }`,
+    );
+
+  test.each([960, 1024, 1440])(
+    "at %i px the menu is a sidebar left of every page, with no toggle",
+    async (width) => {
+      for (const path of [
+        "/",
+        "/search/",
+        "/nothing/",
+        "/start/",
+        "/security/",
+        "/security/quick-start/",
+      ])
+        await visit(path, width, async (view) => {
+          expect({ path, ...(await placed(view)) }).toEqual({
+            path,
+            sidebar: true,
+            left: true,
+            toggle: false,
+            sideways: 0,
+          });
+        });
+    },
+    30_000,
+  );
+
+  test("one pixel under 60rem the menu is a drawer again, and a sidebar planted on the right is caught", async () => {
+    await visit("/", 959, async (view) => {
+      expect(await placed(view)).toEqual({
+        sidebar: false,
+        left: true,
+        toggle: true,
+        sideways: 0,
+      });
+    });
+    await visit("/", 1024, async (view) => {
+      // The control: the same sidebar, moved to the right of the page.
+      await run(
+        view,
+        `const style = document.createElement("style");
+         style.textContent = ".frame { grid-template-columns: minmax(0, 1fr) 16rem } .frame > .site-menu { order: 1 }";
+         document.head.append(style); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`,
+      );
+      expect((await placed(view)).left).toBe(false);
+    });
+  }, 20_000);
 
   test("on a wide screen the menu is a sidebar beside the page and its contents, in view and scrolling on its own", async () => {
     await visit("/security/quick-start/", 1440, async (view) => {
@@ -318,37 +383,27 @@ describe.skipIf(!chromePath)("in Chrome", () => {
         ),
       ).toEqual([true, true, true, true, true]);
     });
-    // Far down the list, the page's entry is scrolled into view.
-    await visit("/security/reference/control-plane/", 1440, async (view) => {
-      expect(
-        await run<boolean>(
-          view,
-          `const box = $(".site-menu-tree").getBoundingClientRect(), at = $("#site-menu [aria-current=page]").getBoundingClientRect();
-           return $(".site-menu-tree").scrollTop > 0 && at.top >= box.top && at.bottom <= box.bottom`,
-        ),
-      ).toBe(true);
-    });
-  }, 20_000);
-
-  test("home and search keep their width, and open the menu from the header on a wide screen too", async () => {
-    for (const path of ["/", "/search/"])
-      await visit(path, 1440, async (view) => {
+    // Far down the long, open list, the page's entry is scrolled into view, and the page itself is not moved.
+    for (const width of [1024, 1440])
+      await visit("/security/reference/control-plane/", width, async (view) => {
         expect(
           await run(
             view,
-            `return [$("#site-menu").checkVisibility(), $(".menu-toggle").checkVisibility()]`,
+            `const box = $(".site-menu-tree").getBoundingClientRect(), at = $("#site-menu [aria-current=page]").getBoundingClientRect();
+             return [$(".site-menu-tree").scrollTop > 2000, at.top >= box.top && at.bottom <= box.bottom, scrollY]`,
           ),
-        ).toEqual([false, true]);
-        await run(view, `$(".menu-toggle").click()`);
-        await settled(view, true);
-        expect(
-          await run(
-            view,
-            `return [document.querySelectorAll("#site-menu [aria-current=page]").length, $("#site-menu").getBoundingClientRect().width < 400]`,
-          ),
-        ).toEqual([path === "/" ? 1 : 1, true]);
+        ).toEqual([true, true, 0]);
       });
-  }, 20_000);
+    // A branch of the sidebar closes and opens from its summary.
+    await visit("/", 1440, async (view) => {
+      await run(
+        view,
+        `const jobs = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/jobs"));
+         jobs.click(); await until(() => !jobs.parentElement.open && !jobs.parentElement.querySelector("a").checkVisibility());
+         jobs.click(); await until(() => jobs.parentElement.querySelector("a").checkVisibility())`,
+      );
+    });
+  }, 30_000);
 
   test("without popovers, the toggle is a link to every guide, and the sidebar still shows on a wide screen", async () => {
     // Chrome has popovers, so the style sheet is read the way a browser without them reads it.

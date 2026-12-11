@@ -340,11 +340,27 @@ const Find = ({
 );
 
 /**
- * The header. `sidebar` says the page shows the menu beside it on a wide
- * screen, where its toggle is then hidden.
+ * The header. The menu's toggle comes first, on the side its drawer opens
+ * from; from 60rem the menu stands beside every page and the toggle is hidden.
  */
-const Header = ({ build, sidebar }: { build: Build; sidebar: boolean }) => (
+const Header = ({ build }: { build: Build }) => (
   <header className="top">
+    <button
+      type="button"
+      className="tool menu-toggle"
+      popoverTarget={MENU}
+      aria-label="Menu"
+    >
+      <Icon name="menu" />
+    </button>
+    {/* Without popover support, the menu is a page: every guide, on the search page. */}
+    <a
+      className="tool menu-link"
+      href={SEARCH}
+    >
+      <Icon name="menu" />
+      <span>Menu</span>
+    </a>
     <a
       className="brand"
       href="/"
@@ -372,22 +388,6 @@ const Header = ({ build, sidebar }: { build: Build; sidebar: boolean }) => (
     >
       <Icon name="theme" />
     </button>
-    <button
-      type="button"
-      className={sidebar ? "tool menu-toggle sided" : "tool menu-toggle"}
-      popoverTarget={MENU}
-      aria-label="Menu"
-    >
-      <Icon name="menu" />
-    </button>
-    {/* Without popover support, the menu is a page: every guide, on the search page. */}
-    <a
-      className={sidebar ? "tool menu-link sided" : "tool menu-link"}
-      href={SEARCH}
-    >
-      <Icon name="menu" />
-      <span>Menu</span>
-    </a>
   </header>
 );
 
@@ -467,10 +467,6 @@ export const siteMenu = (build: Build): MenuItem[] => [
   },
 ];
 
-/** Whether an entry is the page at `url`, or holds it at any depth. */
-export const holds = (item: MenuItem, url: string): boolean =>
-  item.url === url || (item.items ?? []).some((one) => holds(one, url));
-
 const Title = ({ item }: { item: MenuItem }) =>
   item.note ? (
     <span className="entry">
@@ -481,7 +477,10 @@ const Title = ({ item }: { item: MenuItem }) =>
     item.title
   );
 
-/** One level of the menu, and every level under it. The branch holding the page starts open. */
+/**
+ * One level of the menu, and every level under it. Every branch starts open,
+ * and closes from its summary; the branches holding the page are marked.
+ */
 export const Branch = ({
   items,
   here,
@@ -501,7 +500,7 @@ export const Branch = ({
             />
           </>
         ) : item.items ? (
-          <details open={holds(item, here) || undefined}>
+          <details open>
             <summary>
               <Title item={item} />
             </summary>
@@ -525,7 +524,7 @@ export const Branch = ({
 
 /**
  * The site's one menu, written once on every page: a drawer over the page,
- * opened from the header, and on a wide screen beside a guide, always open.
+ * opened from the header, and on a wide screen beside every page, always open.
  */
 export const SiteMenu = ({ here, build }: { here: string; build: Build }) => (
   <nav
@@ -535,8 +534,8 @@ export const SiteMenu = ({ here, build }: { here: string; build: Build }) => (
     aria-label="Site"
     data-pagefind-ignore=""
   >
+    {/* The close button sits where the toggle was, at the drawer's left. */}
     <div className="site-menu-head">
-      <span>Menu</span>
       <button
         type="button"
         className="tool"
@@ -547,6 +546,7 @@ export const SiteMenu = ({ here, build }: { here: string; build: Build }) => (
       >
         <Icon name="close" />
       </button>
+      <span>Menu</span>
     </div>
     <div className="site-menu-tree">
       <Branch
@@ -908,89 +908,77 @@ const Contents = ({
 const Guide = ({ page, build }: { page: Page; build: Build }) => {
   const section = page.section!;
   return (
-    <div className="frame">
-      <SiteMenu
-        here={page.url}
-        build={build}
-      />
-      <main
-        id="main"
-        data-pagefind-body={isArticle(page) ? "" : undefined}
+    <main
+      id="main"
+      data-pagefind-body={isArticle(page) ? "" : undefined}
+    >
+      <nav
+        className="crumbs"
+        aria-label="Breadcrumb"
+        data-pagefind-ignore=""
       >
-        <nav
-          className="crumbs"
-          aria-label="Breadcrumb"
+        <ol>
+          {crumbsOf(page)
+            .slice(0, -1)
+            .map(([name, url]) => (
+              <li key={url}>
+                <a href={url}>{name}</a>
+              </li>
+            ))}
+        </ol>
+      </nav>
+      <h1 data-pagefind-meta={`title, package:${section.package}`}>
+        {page.heading ?? page.title}
+      </h1>
+      <PageTools page={page} />
+      {page.headings.length > 1 && (
+        <details
+          className="toc"
           data-pagefind-ignore=""
         >
-          <ol>
-            {crumbsOf(page)
-              .slice(0, -1)
-              .map(([name, url]) => (
-                <li key={url}>
-                  <a href={url}>{name}</a>
+          <summary>On this page</summary>
+          <nav aria-label="On this page">
+            <p aria-hidden="true">On this page</p>
+            <ul>
+              {page.headings.map(({ id, text }) => (
+                <li key={id}>
+                  <a href={`#${id}`}>{text}</a>
                 </li>
               ))}
-          </ol>
-        </nav>
-        <h1 data-pagefind-meta={`title, package:${section.package}`}>
-          {page.heading ?? page.title}
-        </h1>
-        <PageTools page={page} />
-        {page.headings.length > 1 && (
-          <details
-            className="toc"
-            data-pagefind-ignore=""
-          >
-            <summary>On this page</summary>
-            <nav aria-label="On this page">
-              <p aria-hidden="true">On this page</p>
-              <ul>
-                {page.headings.map(({ id, text }) => (
-                  <li key={id}>
-                    <a href={`#${id}`}>{text}</a>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          </details>
-        )}
-        {page.html ? (
-          <div
-            className="prose"
-            dangerouslySetInnerHTML={{ __html: page.html }}
-          />
-        ) : (
-          <Contents
-            section={section}
-            page={page}
-            build={build}
-          />
-        )}
-      </main>
-    </div>
+            </ul>
+          </nav>
+        </details>
+      )}
+      {page.html ? (
+        <div
+          className="prose"
+          dangerouslySetInnerHTML={{ __html: page.html }}
+        />
+      ) : (
+        <Contents
+          section={section}
+          page={page}
+          build={build}
+        />
+      )}
+    </main>
   );
 };
 
 /** One of the site's own pages, outside every section: `/start/`, `/words/`. */
-const SitePage = ({ page, build }: { page: Page; build: Build }) => (
-  <div className="frame">
-    <SiteMenu
-      here={page.url}
-      build={build}
+const SitePage = ({ page }: { page: Page }) => (
+  <main
+    id="main"
+    className="page"
+    data-pagefind-body=""
+  >
+    <h1 data-pagefind-meta="title">{page.heading ?? page.title}</h1>
+    <PageTools page={page} />
+    <div
+      className="prose"
+      dangerouslySetInnerHTML={{ __html: page.html }}
     />
-    <main
-      id="main"
-      className="page"
-      data-pagefind-body=""
-    >
-      <h1 data-pagefind-meta="title">{page.heading ?? page.title}</h1>
-      <PageTools page={page} />
-      <div
-        className="prose"
-        dangerouslySetInnerHTML={{ __html: page.html }}
-      />
-    </main>
-  </div>
+  </main>
 );
 
 /** Search, and every guide under it, so that the page is useful without JavaScript. */
@@ -1071,10 +1059,6 @@ export function Document({ page, build }: { page?: Page; build: Build }) {
     html: "",
     headings: [],
   };
-  // Guides and the site's own pages show the menu beside them on a wide
-  // screen. The home page, search (which lists every guide) and the missing
-  // page keep their full width, and open it from the header at every width.
-  const sidebar = page !== undefined && page.url !== "/" && page.url !== SEARCH;
   let body: ReactNode = <Missing />;
   if (page?.section)
     body = (
@@ -1090,13 +1074,7 @@ export function Document({ page, build }: { page?: Page; build: Build }) {
         build={build}
       />
     );
-  else if (page && page.url !== "/")
-    body = (
-      <SitePage
-        page={page}
-        build={build}
-      />
-    );
+  else if (page && page.url !== "/") body = <SitePage page={page} />;
   else if (page)
     body = (
       <Home
@@ -1118,17 +1096,15 @@ export function Document({ page, build }: { page?: Page; build: Build }) {
         >
           Skip to the page
         </a>
-        <Header
-          build={build}
-          sidebar={sidebar}
-        />
-        {!sidebar && (
+        <Header build={build} />
+        {/* Every page has the menu beside it on a wide screen, and in a drawer below that. */}
+        <div className="frame">
           <SiteMenu
             here={shown.url}
             build={build}
           />
-        )}
-        {body}
+          {body}
+        </div>
         <Footer
           page={page}
           build={build}
