@@ -33,38 +33,30 @@ const menuOf = (html: string) => {
   return start < 0 ? "" : html.slice(start, html.indexOf("</nav>", start));
 };
 
-/** How the menu of one page is built: its links, where the page is marked, and which branches are open. */
+/** How the menu of one page is built: its links, where the page is marked, and how many branches start closed. */
 function read(menu: string) {
   const links: string[] = [];
   const current: { href: string; depth: number }[] = [];
-  /** Each open `details` around the tag being read: whether it holds the current page. */
-  const stack: { open: boolean; holds: boolean }[] = [];
+  let depth = 0;
   let deepest = 0;
-  let strayOpen = 0;
+  let closed = 0;
   for (const [, close, tag, attributes] of menu.matchAll(
     /<(\/?)(details|a)\b([^>]*)>/g,
   )) {
     if (tag === "details") {
-      if (close) {
-        const left = stack.pop()!;
-        if (left.open && !left.holds) strayOpen++;
-      } else {
-        stack.push({ open: attributes.includes("open"), holds: false });
-        deepest = Math.max(deepest, stack.length);
+      if (close) depth--;
+      else {
+        deepest = Math.max(deepest, ++depth);
+        if (!/\sopen(?:="")?(?:\s|$)/.test(attributes)) closed++;
       }
     } else if (!close) {
       const href = /href="([^"]*)"/.exec(attributes)?.[1] ?? "";
       links.push(href);
-      if (attributes.includes('aria-current="page"')) {
-        current.push({ href, depth: stack.length });
-        // Every branch around the page is open, and holds it.
-        for (const branch of stack) branch.holds = branch.open;
-        if (stack.some((branch) => !branch.open))
-          current.push({ href: "(in a closed branch)", depth: -1 });
-      }
+      if (attributes.includes('aria-current="page"'))
+        current.push({ href, depth });
     }
   }
-  return { links, current, deepest, strayOpen };
+  return { links, current, deepest, closed };
 }
 
 /** What is wrong with one page's menu. */
@@ -74,7 +66,7 @@ function problems(url: string, html: string) {
   if (!menu) return ["it has no menu"];
   if (html.split(`id="${MENU}"`).length !== 2)
     found.push("its menu is written more than once");
-  const { links, current, strayOpen } = read(menu);
+  const { links, current, closed } = read(menu);
   for (const section of sections)
     if (!menu.includes(`>${section.package}<`))
       found.push(`its menu does not name ${section.package}`);
@@ -84,13 +76,14 @@ function problems(url: string, html: string) {
   const marked = current.map(({ href }) => href);
   if (url !== "/404.html" && marked.join() !== url)
     found.push(`its menu marks ${marked.join() || "nothing"}, not ${url}`);
-  if (strayOpen)
-    found.push(`${strayOpen} branches are open that do not hold it`);
+  if (closed) found.push(`${closed} branches start closed`);
+  if (!new RegExp(`<div class="frame"><nav id="${MENU}"`).test(html))
+    found.push("its menu is not beside the page");
   return found;
 }
 
 describe("the site's menu", () => {
-  test("every page has it once, with every package and page, and marks the reader's page", () => {
+  test("every page has it once, beside the page, with every package and page open, and marks the reader's page", () => {
     expect(pages.length).toBeGreaterThan(200);
     const wrong = pages.flatMap(([url, html]) =>
       problems(url, html).map((problem) => `${url}: ${problem}`),
@@ -104,20 +97,35 @@ describe("the site's menu", () => {
     expect(problems(url, html)).toEqual([]);
     expect(problems(url, html.replace(' aria-current="page"', ""))).toEqual([
       "its menu marks nothing, not /security/bans/",
-      "2 branches are open that do not hold it",
     ]);
     expect(
       problems(url, html.replace('<a href="/cache/quick-start/"', "<a")),
     ).toEqual(["its menu has no link to /cache/quick-start/"]);
-    expect(problems(url, html.replace("<details>", "<details open>"))).toEqual([
-      "1 branches are open that do not hold it",
-    ]);
+    // A branch that starts closed, as every branch but the page's did before.
+    expect(
+      problems(url, html.replace('<details open="">', "<details>")),
+    ).toEqual(["1 branches start closed"]);
+    const branches = menuOf(html).split('<details open="">').length - 1;
+    expect(branches).toBeGreaterThan(50);
+    expect(
+      problems(url, html.replaceAll('<details open="">', "<details>")),
+    ).toEqual([`${branches} branches start closed`]);
+    // A menu written outside the frame, as home and search had it before.
+    expect(
+      problems(
+        url,
+        html.replace(
+          `<div class="frame"><nav id="${MENU}"`,
+          `<nav id="${MENU}"`,
+        ),
+      ),
+    ).toEqual(["its menu is not beside the page"]);
     expect(problems(url, html.replace(`id="${MENU}"`, ""))).toEqual([
       "it has no menu",
     ]);
   });
 
-  test("it nests package, group and page, and opens only the branch that holds the page", () => {
+  test("it nests package, group and page, every branch open", () => {
     const html = built.get("security/course/bans/index.html") as string;
     const { current, deepest } = read(menuOf(html));
     expect(current).toEqual([{ href: "/security/course/bans/", depth: 2 }]);
@@ -185,9 +193,10 @@ describe("the site's menu", () => {
       links: ["/four/", "/else/", "/page/"],
       current: [{ href: "/four/", depth: 3 }],
       deepest: 3,
-      strayOpen: 0,
+      closed: 0,
     });
-    expect(html).toContain("<details><summary>Closed</summary>");
+    // A branch away from the page starts open too.
+    expect(html).toContain('<details open=""><summary>Closed</summary>');
   });
 
   test("its toggle and its close button are labelled, and without popovers the toggle is a link to every guide", () => {
@@ -220,19 +229,44 @@ describe("the site's menu", () => {
     );
   });
 
-  test("guides and the site's own pages have it beside them; home, search and the missing page open it from the header", () => {
-    const beside = (html: string) =>
-      /<div class="frame"><nav id="site-menu"/.test(html);
-    const sided = (html: string) => html.includes("menu-toggle sided");
-    for (const [url, html] of pages) {
-      const full = url === "/" || url === SEARCH;
-      expect({ url, beside: beside(html), sided: sided(html) }).toEqual({
-        url,
-        beside: !full,
-        sided: !full,
-      });
-    }
+  test("its toggle leads the header, on the left, before the site's name", () => {
+    /** The header's controls, by class, in their order. */
+    const order = (html: string) => {
+      const header =
+        /<header class="top">(.*?)<\/header>/s.exec(html)?.[1] ?? "";
+      return [
+        ...header.matchAll(/<(?:a|button|form)\s[^>]*class="([^"]+)"/g),
+      ].map(([, name]) => name);
+    };
+    const leads = (html: string) => {
+      const found = order(html);
+      return (
+        found[0] === "tool menu-toggle" &&
+        found[1] === "tool menu-link" &&
+        found[2] === "brand"
+      );
+    };
+    for (const [url, html] of pages)
+      expect({ url, leads: leads(html) }).toEqual({ url, leads: true });
     const missing = built.get("404.html") as string;
-    expect([beside(missing), sided(missing)]).toEqual([false, false]);
+    expect(leads(missing)).toBe(true);
+    expect(order(missing)).toEqual([
+      "tool menu-toggle",
+      "tool menu-link",
+      "brand",
+      "find",
+      "tool find-link",
+      "tool",
+    ]);
+    // The control: the toggle moved to the right end, where it was, is caught.
+    const toggle =
+      /<button[^>]*class="tool menu-toggle"[^>]*>.*?<\/button>/s.exec(
+        missing,
+      )![0];
+    expect(
+      leads(
+        missing.replace(toggle, "").replace("</header>", `${toggle}</header>`),
+      ),
+    ).toBe(false);
   });
 });

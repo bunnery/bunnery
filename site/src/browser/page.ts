@@ -92,20 +92,23 @@ const theme = () => {
  */
 const menu = document.getElementById("site-menu")!;
 let open = false;
-/** Scrolls the menu to the page's own entry, with its package's name above it when both fit. */
+/**
+ * Scrolls the menu, and never the page, to the page's own entry: under the
+ * widest branch holding it that fits above it in view, or else in the middle.
+ */
 const showHere = () => {
   const here = menu.querySelector<HTMLElement>("[aria-current=page]");
   const box = here?.offsetParent;
   if (!box) return;
-  let top: HTMLElement = here;
+  let top = here.offsetTop - box.clientHeight / 2;
   for (
     let up = here.closest("details");
     up;
     up = up.parentElement!.closest("details")
   )
-    top = up;
-  const rest = here.offsetTop - box.clientHeight / 2;
-  box.scrollTop = top === here ? rest : Math.max(top.offsetTop - 4, rest);
+    if (here.offsetTop + here.offsetHeight - up.offsetTop < box.clientHeight)
+      top = up.offsetTop - 4;
+  box.scrollTop = top;
 };
 showHere();
 menu.addEventListener("toggle", (event) => {
@@ -114,7 +117,7 @@ menu.addEventListener("toggle", (event) => {
 });
 // Grown wide enough for the sidebar, the menu stops being a drawer.
 matchMedia("(min-width:60rem)").addEventListener("change", (wide) => {
-  if (open && wide.matches && menu.closest(".frame")) menu.hidePopover();
+  if (open && wide.matches) menu.hidePopover();
 });
 
 const selectTab = (tab: HTMLElement) => {
