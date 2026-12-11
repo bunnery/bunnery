@@ -1420,6 +1420,13 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
   publish; a repair is claimed in the store, so one instance makes it; at
   most 100 a pass; each is audited as `bundle.repair` by `system`.
   `api.close()` stops the pass.
+- **Bundle renewal.** The same pass re-signs a bundle whose policy has not
+  changed once less than half of `bundleTtl` is left before its expiry (3.5
+  days with the default 7): the same effective policy, a new version and a
+  new expiry, claimed like a repair and audited as `bundle.repair` with the
+  old `expiresAt` in `before`. So a stable policy's bundle never expires
+  while the pass runs; with `bundleRepair: false`, call
+  `api.repairBundles()` more often than half of `bundleTtl`.
 - **Dangerous changes** (a rule from dry run to enforced on production, an
   action raised, an allow entry added or widened, the ladder changed) need
   the scope's name typed in `confirm`, or with `approvals: "two-person"` a
@@ -1541,7 +1548,7 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
 - **Bundles**: `bun-security.bundle/1`, the effective policy signed with
   Ed25519 over its canonical JSON, a version per service that only grows, and
   an expiry (`bundleTtl`, 7 days) past which an EP warns but keeps
-  enforcing. `GET /services/:id/bundle` answers it with an `ETag`.
+  enforcing; the repair pass renews it before then (see "Bundle renewal"). `GET /services/:id/bundle` answers it with an `ETag`.
   `verifyBundle(bundle, { [keyId]: publicKey }, { service, after })` (in `.`
   and `./bundle`) is what an EP checks: a tampered bundle, an unknown key,
   another service's, an older one (a replay) and one not yet valid are
