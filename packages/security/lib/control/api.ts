@@ -97,9 +97,10 @@ export interface SecurityApi {
   /**
    * Runs the bundle repair pass now (#847): recompiles each service bundle
    * left behind the heads of its policies, as a publish cut off before its
-   * bundles leaves it; audited as `bundle.repair`. The API runs it at start
-   * and every `bundleRepair.interval` by itself unless `bundleRepair:
-   * false`. The bundles compiled.
+   * bundles leaves it, and re-signs one whose policy has not changed once
+   * less than half of `bundleTtl` is left; audited as `bundle.repair`. The
+   * API runs it at start and every `bundleRepair.interval` by itself unless
+   * `bundleRepair: false`. The bundles compiled.
    */
   readonly repairBundles: () => Promise<readonly CompiledBundleDto[]>;
   /**

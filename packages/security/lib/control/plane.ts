@@ -1341,6 +1341,11 @@ export class ControlPlane {
    * - Each repair is audited as a system action, `bundle.repair`.
    * - A bundle whose lists still name an account by its id (compiled
    *   before the control plane keyed them) is recompiled too.
+   * - An up-to-date bundle with less than half of `bundleTtl` left before
+   *   its `expiresAt` is recompiled too (renewed: the same policy, a new
+   *   version and expiry), claimed per service and bundle version, without
+   *   the `graceMs` wait; its audit entry's `before` carries the old
+   *   `expiresAt`.
    * A service whose effective policy does not compile, or that has no
    * bundle yet, is skipped. Answers the bundles compiled.
    */
@@ -1373,23 +1378,34 @@ export class ControlPlane {
         othersHoldAccountIds(
           (current.bundle as { effective?: unknown }).effective,
         );
-      if (sameVersions(have, wanted) && !unkeyed) continue;
-      // A head that moved just now may belong to a publish still compiling.
-      const scopes: PolicyScopeId[] = [
-        "global",
-        ...(await this.#groupScopesOf(serviceId)),
-        serviceScope(serviceId),
-      ];
-      let moved = 0;
-      for (const scope of scopes) {
-        const head = await this.store.get("policy", scope);
-        if (head !== undefined) moved = Math.max(moved, head.updatedAt);
-      }
-      if (this.options.now() - moved < graceMs) continue;
-      const claim = `bundle-repair:${serviceId}:${createHash("sha256")
-        .update([...wanted].sort().join("\n"))
-        .digest("hex")
-        .slice(0, 32)}`;
+      const behind = !sameVersions(have, wanted) || unkeyed;
+      // An up-to-date bundle is re-signed once less than half its
+      // lifetime is left, so a policy nobody changes never expires (#1136).
+      const expiresAt = (current.bundle as { expiresAt?: unknown }).expiresAt;
+      const expiring =
+        typeof expiresAt === "string" &&
+        Date.parse(expiresAt) - this.options.now() <
+          this.options.bundleTtlMs / 2;
+      if (!behind && !expiring) continue;
+      let claim: string;
+      if (behind) {
+        // A head that moved just now may belong to a publish still compiling.
+        const scopes: PolicyScopeId[] = [
+          "global",
+          ...(await this.#groupScopesOf(serviceId)),
+          serviceScope(serviceId),
+        ];
+        let moved = 0;
+        for (const scope of scopes) {
+          const head = await this.store.get("policy", scope);
+          if (head !== undefined) moved = Math.max(moved, head.updatedAt);
+        }
+        if (this.options.now() - moved < graceMs) continue;
+        claim = `bundle-repair:${serviceId}:${createHash("sha256")
+          .update([...wanted].sort().join("\n"))
+          .digest("hex")
+          .slice(0, 32)}`;
+      } else claim = `bundle-renew:${serviceId}:${current.version}`;
       if (!(await this.store.claimKey(claim, CLAIM_TTL_MS))) continue;
       out.push(
         await this.#audited(
@@ -1401,7 +1417,11 @@ export class ControlPlane {
               id: serviceId,
               revision: current.version + 1,
             },
-            before: { version: current.version, policyVersions: have },
+            before: {
+              version: current.version,
+              policyVersions: have,
+              ...(behind ? {} : { expiresAt }),
+            },
             after: { policyVersions: wanted },
           },
           async () => await this.compileBundle(serviceId),

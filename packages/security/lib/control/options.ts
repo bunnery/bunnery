@@ -175,7 +175,12 @@ export interface SecurityApiOptions {
   readonly onBehalfOf?: "allow" | "read-only" | "refuse";
   /** The bundle signer: an Ed25519 key, or a KMS hook. Required. */
   readonly signing: BundleSigner;
-  /** How long a bundle is valid before an EP warns. Default `"7d"`. */
+  /**
+   * How long a bundle is valid before an EP warns. Default `"7d"`. The
+   * bundle repair pass re-signs a bundle whose policy has not changed once
+   * less than half of this is left, so it does not expire while the pass
+   * runs.
+   */
   readonly bundleTtl?: Duration;
   /** The audit log. Required. */
   readonly audit: {
@@ -229,8 +234,10 @@ export interface SecurityApiOptions {
    * The bundle repair pass (#847): how often it runs, and at start, to
    * recompile a service bundle left behind its policy heads (a publish cut
    * off before its bundles). Default `"1m"`; `false` turns it off (the host
-   * then runs `repairBundles()` itself). A head that moved within half the
-   * interval (at most 30 s) is left to its publish.
+   * then runs `repairBundles()` itself, more often than half of
+   * `bundleTtl`). A head that moved within half the interval (at most 30 s)
+   * is left to its publish. The same pass renews a bundle with less than
+   * half of `bundleTtl` left.
    */
   readonly bundleRepair?: { readonly interval?: Duration } | false;
   /** Where the API is mounted. Default `/security/api`. */
