@@ -234,7 +234,7 @@ describe("decompressBounded", () => {
     expect((thrown as Error).cause).toBeUndefined();
   });
 
-  test("a truncated zstd payload is refused, though node:zlib answers it short", () => {
+  test("a truncated zstd payload is refused, whether node:zlib answers it short or throws", () => {
     const packed = Bun.zstdCompressSync(data);
     // Inside the magic, inside the frame header, inside the blocks.
     for (const cut of [3, 6, packed.byteLength >> 1, packed.byteLength - 1]) {
@@ -245,6 +245,31 @@ describe("decompressBounded", () => {
           1 << 20,
         ),
       ).toThrow(EntryDecodeError);
+    }
+    // Past the frame header, refused for not decoding to its declared size,
+    // with the decoder's own error as the cause when it throws rather than
+    // answering short.
+    const cut = packed.subarray(0, packed.byteLength - 1);
+    let zlibThrows = false;
+    try {
+      zstdDecompressSync(cut, { maxOutputLength: 1 << 20 });
+    } catch {
+      zlibThrows = true;
+    }
+    let thrown: unknown;
+    try {
+      decompressBounded(COMPRESSOR_IDS.zstd, cut, 1 << 20);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(EntryDecodeError);
+    expect((thrown as Error).message).toMatch(
+      new RegExp(
+        `^the zstd payload (does not decode to the ${data.byteLength} bytes|decodes to \\d+ bytes, not the ${data.byteLength}) its frame declares \\(truncated or corrupt\\)$`,
+      ),
+    );
+    if (zlibThrows) {
+      expect((thrown as Error).cause).toMatchObject({ code: "Z_BUF_ERROR" });
     }
     // Something that is not a zstd frame at all.
     expect(() =>
@@ -554,6 +579,7 @@ async function readInFreshProcess(
 ): Promise<{
   value: string;
   phase: string;
+  message?: string;
   cause?: string;
   growthMiB: number;
 }> {
@@ -576,6 +602,7 @@ async function readInFreshProcess(
   return JSON.parse(stdout) as {
     value: string;
     phase: string;
+    message?: string;
     cause?: string;
     growthMiB: number;
   };
@@ -601,17 +628,23 @@ describe("the read's memory stays bounded", () => {
   test("under a cap past NATIVE_LIMIT, a frame declaring 20 MiB that holds 256 MiB is node:zlib's, and stops at the cap", async () => {
     // Bun's decoder streams a frame declaring more than 16 MiB with no
     // limit (384 MiB of growth for this one, measured), so it never runs on
-    // one: node:zlib stops it at the 32 MiB cap.
+    // one: node:zlib's does. Which refusal stops it is the zstd codec's:
+    // over libzstd (Bun 1.4.4) it decodes to the 32 MiB cap and fails there
+    // (ERR_BUFFER_TOO_LARGE); Bun's own codec (its canaries since late
+    // November 2026) refuses the frame once it decodes past the 20 MiB it
+    // declares. Both are true of this frame and both are a refused read, so
+    // either passes; the memory bound is what must hold.
     const result = await readInFreshProcess(
       "zstd-overdeclared",
       256,
       32 * 1024 * 1024,
     );
-    expect(result).toMatchObject({
-      value: "miss",
-      phase: "decode",
-      cause: "ERR_BUFFER_TOO_LARGE",
-    });
+    expect(result).toMatchObject({ value: "miss", phase: "decode" });
+    if (result.cause !== "ERR_BUFFER_TOO_LARGE") {
+      expect(result.message).toBe(
+        `the zstd payload does not decode to the ${20 * 1024 * 1024} bytes its frame declares (truncated or corrupt)`,
+      );
+    }
     expect(result.growthMiB).toBeLessThan(128);
   }, 30_000);
 });

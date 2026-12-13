@@ -10,9 +10,11 @@ import { Buffer } from "node:buffer";
 import { sleep } from "@bunnery/common";
 import {
   brotliCompressSync,
+  gunzipSync,
   constants as zlibConstants,
   inflateRawSync,
   inflateSync,
+  zstdDecompressSync,
 } from "node:zlib";
 import {
   COMPRESSOR_IDS,
@@ -422,25 +424,50 @@ describe("entries written before PR-Z1 (a rolling deploy)", () => {
     await negative.cache.close();
   });
 
-  test("a cache configured as before writes the bytes develop wrote", async () => {
+  test("a cache configured as before writes the bytes develop wrote, and a payload develop decodes", async () => {
+    // An uncompressed entry is the same bytes. A compressed one has the
+    // same header, and a payload that node:zlib (what develop decoded with)
+    // decodes to what develop's payload held. The compressed bytes
+    // themselves are the codec's: Bun's own DEFLATE writes other (valid)
+    // gzip than zlib's, so they are not compared.
     const cases = [
       { name: "plain", options: {}, value: { id: 42, name: "ada" } },
-      { name: "zstd", options: {}, value: "z".repeat(20_000) },
+      {
+        name: "zstd",
+        options: {},
+        value: "z".repeat(20_000),
+        decode: zstdDecompressSync,
+      },
       {
         name: "gzip",
         options: { compress: { algorithm: "gzip" } },
         value: "g".repeat(20_000),
+        decode: gunzipSync,
       },
       {
         name: "rawString",
         options: { codec: "raw", compress: { threshold: 8 } },
         value: "r".repeat(64),
+        decode: zstdDecompressSync,
       },
     ] as const;
-    for (const { name, options, value } of cases) {
+    for (const { name, options, value, ...rest } of cases) {
       const { cache, driver } = setup({ ttl: 60_000, ...options });
       await cache.set("k", value);
-      expect([...(await storedBytes(driver, "k"))]).toEqual([...fixture(name)]);
+      const bytes = await storedBytes(driver, "k");
+      const before = fixture(name);
+      if (!("decode" in rest)) {
+        expect([...bytes]).toEqual([...before]);
+      } else {
+        const written = decodeEntry(bytes).payload;
+        const developed = decodeEntry(before).payload;
+        expect([
+          ...bytes.subarray(0, bytes.byteLength - written.byteLength),
+        ]).toEqual([
+          ...before.subarray(0, before.byteLength - developed.byteLength),
+        ]);
+        expect([...rest.decode(written)]).toEqual([...rest.decode(developed)]);
+      }
       await cache.close();
     }
     const { cache, driver } = setup({ ttl: 60_000, cacheUndefined: true });

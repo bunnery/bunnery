@@ -4,8 +4,9 @@
  * runner did can hide the growth under an earlier high-water mark.
  *
  * Usage: `bun bomb-rss-worker.ts <bomb name> <MiB> <maxEntryBytes>`, a name
- * from `BOMBS`. Prints one JSON line: `{ value, phase, cause, growthMiB }`,
- * `cause` the code of the error's cause (absent when it has none).
+ * from `BOMBS`. Prints one JSON line:
+ * `{ value, phase, message, cause, growthMiB }`, `message` the error event's
+ * error's, `cause` the code of its cause (absent when it has none).
  */
 import process from "node:process";
 import { createCache, memoryDriver } from "../../lib/index";
@@ -24,9 +25,11 @@ const cache = createCache({
   sweepInterval: 0,
 });
 let phase: string | undefined;
+let message: string | undefined;
 let cause: unknown;
 cache.on("error", (event) => {
   phase = event.phase;
+  message = (event.error as Error).message;
   cause = ((event.error as Error).cause as { code?: unknown } | undefined)
     ?.code;
 });
@@ -46,6 +49,7 @@ process.stdout.write(
   `${JSON.stringify({
     value: value === undefined ? "miss" : "hit",
     phase,
+    message,
     cause,
     growthMiB: (after - before) / 1024,
   })}\n`,

@@ -79,12 +79,12 @@ const FIXED_LENGTH = 2 + 1 + 1 + 1 + 8 + 8 + 8 + 4;
 /** The flag bits format 1 spends on compression; format 2 keeps them zero. */
 const COMPRESSION_BITS = ENTRY_FLAGS.zstd | ENTRY_FLAGS.gzip;
 
-/** Thrown by {@link decodeEntry} when the bytes are not a @bunnery/cache entry, and by `decompressBounded` when a payload decodes past the entry limit; the core turns it into a miss plus an `error` event with `phase: "decode"`. */
+/** Thrown by {@link decodeEntry} when the bytes are not a @bunnery/cache entry, and by `decompressBounded` when a payload decodes past the entry limit or a zstd frame does not decode to the size it declares; the core turns it into a miss plus an `error` event with `phase: "decode"`. */
 export class EntryDecodeError extends Error {
   constructor(
     /** What is wrong with the bytes. */
     message: string,
-    /** The standard `cause`: the decompressor's own error, for a payload over the limit. */
+    /** The standard `cause`: the decompressor's own error, for a payload over the limit or a zstd frame it could not decode. */
     options?: ErrorOptions,
   ) {
     super(message, options);
