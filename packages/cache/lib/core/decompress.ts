@@ -19,12 +19,16 @@
  *   a zstd payload whose frames do not all declare their size, a large gzip or
  *   DEFLATE payload, and anything malformed.
  *
- * One difference has to be made up for on the node:zlib path: its
- * `zstdDecompressSync` answers empty or partial output for a truncated frame
- * where Bun's throws (measured on Bun 1.4.4 and Node 24.2 alike). Every frame
- * this cache writes declares its content size (`Bun.zstdCompressSync` and
- * node:zlib's both write it), so a declared size is held to the output — which
- * also refuses a frame declaring more than the cap before anything is decoded.
+ * One difference has to be made up for on the node:zlib path: for a
+ * truncated zstd frame, its `zstdDecompressSync` answered empty or partial
+ * output on Bun 1.4.4, over libzstd (measured), where Bun's own zstd codec,
+ * in its canaries since late November 2026, throws `Z_BUF_ERROR` "unexpected
+ * end of file", as Node 24.22 does. Every frame this cache writes declares
+ * its content size (`Bun.zstdCompressSync` and node:zlib's both write it),
+ * so a declared size is held to the output, and the decoder's error on such
+ * a frame becomes an `EntryDecodeError`: either way, the read is refused the
+ * same. That also refuses a frame declaring more than the cap before
+ * anything is decoded.
  *
  * A user compressor is handed the cap and held to it by the core
  * (`compression.ts`, with {@link overLimit}).
@@ -169,7 +173,8 @@ export function nativeBound(
  *   (`Infinity`, `NaN`) decodes unbounded, up to `buffer.kMaxLength`.
  * @throws {EntryDecodeError} when the payload decodes past `cap`, without
  *   decoding the rest, or a zstd payload decodes to other than its frames
- *   declare; the decoder's own error for a corrupt payload.
+ *   declare or fails to decode (the decoder's error as its `cause`); the
+ *   decoder's own error for another corrupt payload.
  */
 export function decompressBounded(
   compressor: number,
@@ -226,6 +231,15 @@ export function decompressBounded(
       (error as { code?: unknown } | null)?.code === "ERR_BUFFER_TOO_LARGE"
     ) {
       throw overLimit(cap, error);
+    }
+    if (declared !== undefined) {
+      // A truncated or corrupt frame that declares its size, refused as a
+      // short answer is below (#1140: Bun's own zstd codec throws here, as
+      // Node 24 does, where libzstd answered short).
+      throw new EntryDecodeError(
+        `the zstd payload does not decode to the ${declared} bytes its frame declares (truncated or corrupt)`,
+        { cause: error },
+      );
     }
     throw error;
   }
