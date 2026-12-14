@@ -56,6 +56,70 @@ function newSecret(): string {
   return randomBytes(32).toString("base64url");
 }
 
+/**
+ * Whether `error` is the sealing codec's `SealedFieldError`: a sealed field
+ * that did not open. Matched by name, not by class, so the control plane
+ * never loads `./sealing` (it needs the optional peer @bunnery/cache).
+ */
+function isSealedFieldError(
+  error: unknown,
+): error is Error & { readonly reason?: unknown; readonly path?: unknown } {
+  return error instanceof Error && error.name === "SealedFieldError";
+}
+
+/**
+ * The fields of an agent key a closed read answers when its secret does not
+ * open: every field but the secrets, which stay sealed and are never read.
+ * `undefined` when one of them is not what it should be (sealed too, by a
+ * field map that seals more than the secrets): such a key cannot be listed.
+ */
+function unsealedFieldsOf(
+  stored: unknown,
+): Omit<AgentKeyBody, "secret" | "previous"> | undefined {
+  if (typeof stored !== "object" || stored === null) return undefined;
+  const body = stored as Record<string, unknown>;
+  const numberOrNull = (value: unknown) =>
+    value === null || typeof value === "number";
+  if (
+    typeof body.service !== "string" ||
+    typeof body.name !== "string" ||
+    typeof body.createdAt !== "number" ||
+    typeof body.createdBy !== "string" ||
+    !numberOrNull(body.rotatedAt) ||
+    !numberOrNull(body.revokedAt)
+  ) {
+    return undefined;
+  }
+  return {
+    service: body.service,
+    name: body.name,
+    createdAt: body.createdAt,
+    createdBy: body.createdBy,
+    rotatedAt: body.rotatedAt as number | null,
+    revokedAt: body.revokedAt as number | null,
+  };
+}
+
+/**
+ * An agent key as {@link AgentRegistry} reads it: opened, or, when its
+ * sealed secret does not open, its unsealed fields from a closed read.
+ */
+type KeyRead =
+  | {
+      /** The key opened. */
+      readonly readable: true;
+      /** The stored document, its body an {@link AgentKeyBody}. */
+      readonly doc: StoredDoc;
+    }
+  | {
+      /** The key's secret did not open. */
+      readonly readable: false;
+      /** The stored document from a closed read: its revision and dates. */
+      readonly doc: StoredDoc;
+      /** Its fields but the secrets. */
+      readonly fields: Omit<AgentKeyBody, "secret" | "previous">;
+    };
+
 /** Agents' keys and health; see the module's description. */
 export class AgentRegistry {
   /**
@@ -66,6 +130,12 @@ export class AgentRegistry {
     private readonly plane: ControlPlane,
     private readonly options: ResolvedAgentsOptions,
   ) {}
+
+  /**
+   * The unreadable keys already warned about, as `id@revision`: the warning
+   * is logged once per key and revision in a process, not on every list.
+   */
+  readonly #warned = new Set<string>();
 
   /** The control plane's clock. */
   get #now(): number {
@@ -82,6 +152,72 @@ export class AgentRegistry {
     return AGENT_ID_PATTERN.test(id)
       ? await this.plane.store.get("agentKey", id)
       : undefined;
+  }
+
+  /**
+   * Reads `id`'s key. When its sealed secret does not open (the sealing key
+   * changed or was lost), reads it again without opening it, logs a warning
+   * and answers its other fields; any other error propagates, and so does a
+   * key whose other fields are sealed too.
+   */
+  async #read(id: string): Promise<KeyRead | undefined> {
+    if (!AGENT_ID_PATTERN.test(id)) return undefined;
+    try {
+      const doc = await this.plane.store.get("agentKey", id);
+      return doc === undefined ? undefined : { readable: true, doc };
+    } catch (error) {
+      if (!isSealedFieldError(error)) throw error;
+      const closed = await this.plane.store.get("agentKey", id, {
+        open: false,
+      });
+      return closed === undefined ? undefined : this.#unreadable(closed, error);
+    }
+  }
+
+  /**
+   * A key from a closed read whose secret did not open (`error`), with a
+   * warning unless it is revoked; rethrows `error` when its other fields
+   * cannot be read either.
+   */
+  #unreadable(
+    closed: StoredDoc,
+    error: Error & { readonly reason?: unknown; readonly path?: unknown },
+  ): KeyRead {
+    const fields = unsealedFieldsOf(closed.doc);
+    if (fields === undefined) throw error;
+    // A revoked key accepts nothing anyway: listed as revoked, no warning.
+    if (fields.revokedAt !== null)
+      return { readable: false, doc: closed, fields };
+    const seen = `${closed.id}@${closed.revision}`;
+    if (this.#warned.has(seen)) return { readable: false, doc: closed, fields };
+    this.#warned.add(seen);
+    this.plane.logger.warn(
+      `@bunnery/security agents: agent "${closed.id}"'s key did not open, so it is listed as unreadable and its requests are refused; rotate its secret to replace it`,
+      {
+        agent: closed.id,
+        reason: typeof error.reason === "string" ? error.reason : null,
+        field: typeof error.path === "string" ? error.path : null,
+      },
+    );
+    return { readable: false, doc: closed, fields };
+  }
+
+  /**
+   * Writes `id`'s key if its stored revision is `ifRevision` (`null`: if it
+   * does not exist); whether it did. A refusal whose current key does not
+   * open (the store reads it to answer the conflict) is still a refusal.
+   */
+  async #put(
+    id: string,
+    body: AgentKeyBody,
+    ifRevision: number | null,
+  ): Promise<boolean> {
+    try {
+      return (await this.plane.store.put("agentKey", id, body, ifRevision)).ok;
+    } catch (error) {
+      if (isSealedFieldError(error)) return false;
+      throw error;
+    }
   }
 
   /** The secrets a request from this agent may be signed with: the current, then the replaced one while accepted. */
@@ -107,22 +243,40 @@ export class AgentRegistry {
 
   /** An agent as the API answers it. */
   async dto(doc: StoredDoc): Promise<AgentDto> {
-    const body = doc.doc as AgentKeyBody;
+    return await this.#dtoOf({ readable: true, doc });
+  }
+
+  /**
+   * An agent as the API answers it, from a {@link KeyRead}: one whose
+   * secret did not open is `unreadable` (`revoked` once revoked), with no
+   * replaced secret accepted.
+   */
+  async #dtoOf(read: KeyRead): Promise<AgentDto> {
+    const { doc } = read;
     const health = (await this.plane.store.get("agentHealth", doc.id))?.doc as
       AgentHealthBody | undefined;
+    const body = read.readable ? (doc.doc as AgentKeyBody) : undefined;
+    const fields = read.readable ? (doc.doc as AgentKeyBody) : read.fields;
     return {
       id: doc.id,
-      service: body.service,
-      name: body.name,
-      createdAt: body.createdAt,
-      createdBy: body.createdBy,
-      rotatedAt: body.rotatedAt,
+      service: fields.service,
+      name: fields.name,
+      createdAt: fields.createdAt,
+      createdBy: fields.createdBy,
+      rotatedAt: fields.rotatedAt,
       previousAcceptedUntil:
-        body.previous !== null && body.previous.until > this.#now
+        body !== undefined &&
+        body.previous !== null &&
+        body.previous.until > this.#now
           ? body.previous.until
           : null,
-      revokedAt: body.revokedAt,
-      status: this.#status(body, health),
+      revokedAt: fields.revokedAt,
+      status:
+        body !== undefined
+          ? this.#status(body, health)
+          : fields.revokedAt === null
+            ? "unreadable"
+            : "revoked",
       lastSeen: health?.lastSeen ?? null,
       reported: health?.reported ?? null,
       revision: doc.revision,
@@ -162,55 +316,73 @@ export class AgentRegistry {
         after: { service: body.service, name: body.name },
       },
       async () => {
-        const written = await this.plane.store.put("agentKey", id, body, null);
-        if (!written.ok) throw conflict(`agent "${id}" exists`, null);
+        if (!(await this.#put(id, body, null))) {
+          throw conflict(`agent "${id}" exists`, null);
+        }
         return (await this.plane.store.get("agentKey", id))!;
       },
     );
     return { agent: await this.dto(doc), secret };
   }
 
-  /** The key record of `id` for a change at `revision`; a 404, or a 409 for a revoked one. */
-  async #forChange(id: string, revision: number): Promise<StoredDoc> {
-    const doc = await this.key(id);
-    if (doc === undefined) throw notFound(`agent "${id}"`);
-    if ((doc.doc as AgentKeyBody).revokedAt !== null) {
+  /**
+   * The key of `id` for a change at `revision`, readable or not; a 404, or
+   * a 409 for a revoked one.
+   */
+  async #forChange(id: string, revision: number): Promise<KeyRead> {
+    const read = await this.#read(id);
+    if (read === undefined) throw notFound(`agent "${id}"`);
+    const revokedAt = read.readable
+      ? (read.doc.doc as AgentKeyBody).revokedAt
+      : read.fields.revokedAt;
+    if (revokedAt !== null) {
       throw new ApiProblem(409, "conflict", `agent "${id}" is revoked`);
     }
-    if (doc.revision !== revision) {
+    if (read.doc.revision !== revision) {
       throw conflict(
         `agent "${id}" changed since revision ${revision}`,
-        await this.dto(doc),
+        await this.#dtoOf(read),
       );
     }
-    return doc;
+    return read;
   }
 
   /**
    * A new secret for `id`, shown once; the old one stays accepted until the
-   * agent first signs with the new one, or the grace ends. Audited.
+   * agent first signs with the new one, or the grace ends. Audited. For a
+   * key whose secret does not open (`unreadable`), the new secret replaces
+   * it with none kept: the agent is refused until it uses the new one.
    */
   async rotate(id: string, revision: number): Promise<AgentSecretDto> {
-    const doc = await this.#forChange(id, revision);
-    const old = doc.doc as AgentKeyBody;
+    const read = await this.#forChange(id, revision);
     const secret = newSecret();
-    const until = this.#now + this.options.rotationGraceMs;
-    const body: AgentKeyBody = {
-      ...old,
-      secret,
-      previous: { secret: old.secret, until },
-      rotatedAt: this.#now,
-    };
+    let body: AgentKeyBody;
+    let after: Record<string, unknown>;
+    if (read.readable) {
+      const old = read.doc.doc as AgentKeyBody;
+      const until = this.#now + this.options.rotationGraceMs;
+      body = {
+        ...old,
+        secret,
+        previous: { secret: old.secret, until },
+        rotatedAt: this.#now,
+      };
+      after = { previousAcceptedUntil: until };
+    } else {
+      // Built field by field: nothing of the closed read's sealed values is
+      // written back.
+      body = { ...read.fields, secret, previous: null, rotatedAt: this.#now };
+      after = { previousAcceptedUntil: null, replacedUnreadable: true };
+    }
     const written = await this.plane.audited(
       {
         action: "agent.rotate",
-        scope: serviceScope(old.service),
+        scope: serviceScope(body.service),
         target: { kind: "agentKey", id, revision: revision + 1 },
-        after: { previousAcceptedUntil: until },
+        after,
       },
       async () => {
-        const put = await this.plane.store.put("agentKey", id, body, revision);
-        if (!put.ok)
+        if (!(await this.#put(id, body, revision)))
           throw conflict(
             `agent "${id}" changed since revision ${revision}`,
             null,
@@ -227,19 +399,32 @@ export class AgentRegistry {
     revision: number,
     operator: Operator,
   ): Promise<AgentDto> {
-    const doc = await this.#forChange(id, revision);
-    const old = doc.doc as AgentKeyBody;
-    const body: AgentKeyBody = { ...old, previous: null, revokedAt: this.#now };
+    const read = await this.#forChange(id, revision);
+    const body: AgentKeyBody = read.readable
+      ? {
+          ...(read.doc.doc as AgentKeyBody),
+          previous: null,
+          revokedAt: this.#now,
+        }
+      : // A secret that does not open is not written back: a fresh one,
+        // never shown, takes its place (a revoked key accepts none anyway).
+        {
+          ...read.fields,
+          secret: newSecret(),
+          previous: null,
+          revokedAt: this.#now,
+        };
     const written = await this.plane.audited(
       {
         action: "agent.revoke",
-        scope: serviceScope(old.service),
+        scope: serviceScope(body.service),
         target: { kind: "agentKey", id, revision: revision + 1 },
-        after: { revokedBy: operator.id },
+        after: read.readable
+          ? { revokedBy: operator.id }
+          : { revokedBy: operator.id, replacedUnreadable: true },
       },
       async () => {
-        const put = await this.plane.store.put("agentKey", id, body, revision);
-        if (!put.ok)
+        if (!(await this.#put(id, body, revision)))
           throw conflict(
             `agent "${id}" changed since revision ${revision}`,
             null,
@@ -255,21 +440,35 @@ export class AgentRegistry {
     limit: number,
     cursor?: string,
   ): Promise<{ items: AgentDto[]; next?: string }> {
-    const page = await this.plane.store.list("agentKey", {
+    const query = {
       limit,
       sort: "id",
       ...(cursor === undefined ? {} : { cursor }),
-    });
+    } as const;
     const items: AgentDto[] = [];
+    let page;
+    try {
+      page = await this.plane.store.list("agentKey", query);
+    } catch (error) {
+      if (!isSealedFieldError(error)) throw error;
+      // A key on the page does not open: the same page read closed, each
+      // key then read on its own, so only the unreadable ones are marked.
+      page = await this.plane.store.list("agentKey", query, { open: false });
+      for (const closed of page.items) {
+        const read = await this.#read(closed.id);
+        if (read !== undefined) items.push(await this.#dtoOf(read));
+      }
+      return { items, ...(page.next === undefined ? {} : { next: page.next }) };
+    }
     for (const doc of page.items) items.push(await this.dto(doc));
     return { items, ...(page.next === undefined ? {} : { next: page.next }) };
   }
 
-  /** One agent. */
+  /** One agent; `unreadable` when its secret does not open. */
   async get(id: string): Promise<AgentDto> {
-    const doc = await this.key(id);
-    if (doc === undefined) throw notFound(`agent "${id}"`);
-    return await this.dto(doc);
+    const read = await this.#read(id);
+    if (read === undefined) throw notFound(`agent "${id}"`);
+    return await this.#dtoOf(read);
   }
 
   /**

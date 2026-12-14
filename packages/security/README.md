@@ -1235,6 +1235,12 @@ and the store logs one `info` line when it alters the table.
 - **Pages** are keyset pages: `next` is an opaque cursor bound to its walk
   (the kind, sort, direction and prefix); used with another walk it is
   refused, never read as page one.
+- **A closed read**, for recovery: `get(kind, id, { open: false })` and
+  `list(kind, query, { open: false })` answer each body as stored, without
+  the store's `codec`. A sealed field stays `{ "$sealed": "…" }`, never
+  opened and never a plain value, so a document whose sealed field no
+  longer opens can still be read for its revision and its other fields. A
+  store without a codec answers the same body either way.
 - **`./testing`** has `runSecurityStoreConformance(name, factory, options)`,
   the `bun:test` suite every store passes (and a third-party one must), with
   a two-process race for a `multiProcess` store, and `faultyStore(store,
@@ -1293,6 +1299,15 @@ const store = postgresStore({ url: process.env.SECURITY_STORE_URL!, codec });
 - **Keys** come from the environment or a secret manager, never from the
   store they protect. The codec is synchronous: resolve a KMS's keys before
   building it, and build a new codec (and store) to take a new ring.
+- **A key that changed or was lost.** A value sealed under a key the ring
+  no longer has (or another key under the same id) never opens again, and
+  is never read as a plain value: every read of that document rejects with
+  a `SealedFieldError`. A closed read (`{ open: false }`, [the
+  store](#the-store)) still answers its revision and its unsealed fields.
+  The control plane recovers an agent key this way: `GET /agents` lists it
+  as `unreadable` beside the others, and rotating it replaces the secret
+  ([agents](#agents-the-control-plane-on-other-hosts)). Keep every key
+  that still seals something until `resealStore` reports nothing left.
 
 ## Events and analytics
 
@@ -1747,7 +1762,7 @@ await agent.ready; // the last known good is in, before the control plane is ask
   counted (`events.dropped`, `{ reason: "agent-queue" }`).
 - **Heartbeats** every 30 s say what the agent enforces; `GET /agents`
   shows each agent `ok`, `late` (3 missed), `offline` (10 missed),
-  `signature-failing`, `revoked` or `never-seen`. A heartbeat also carries
+  `signature-failing`, `revoked`, `never-seen` or `unreadable` (below). A heartbeat also carries
   the engine's warnings, its IP feeds' state and its crawler conflicts
   (`reported.crawlers`: up to 32, each the crawler, the list entry's key
   or the ban's id, and one range covered, with the count found; checked
@@ -1758,6 +1773,16 @@ await agent.ready; // the last known good is in, before the control plane is ask
   once; the old one is accepted until the agent first signs with the new
   one, or 24 hours. `POST /agents/:id/revoke` refuses the key at once.
   Configure the agent with both secrets during a rotation, the new first.
+- **A key that does not open**: when an agent's sealed secret no longer
+  opens (the store's sealing key changed or was lost), `GET /agents` and
+  `GET /agents/:id` answer it as `unreadable`, beside the other agents, and
+  log a warning naming it (once per agent and revision in a process); its
+  requests are refused with a 401. Rotate it
+  (`POST /agents/:id/rotate` with its revision) to replace the secret: the
+  new one is shown once, no old one is kept (the audit entry says
+  `replacedUnreadable: true`), and the agent is refused until it uses it.
+  Revoking it works too (its audit entry also says
+  `replacedUnreadable: true`); making it again under the same id is a 409.
 - **Refusals**: an unknown agent is a 401 and a log line; a known agent's
   refused request is an audit event, at most one a minute per agent; 600
   requests a minute per agent, then 429.

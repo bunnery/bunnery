@@ -115,7 +115,7 @@ export function trafficByService(
 export interface AgentSummary {
   /** Its agents (not revoked). */
   readonly count: number;
-  /** How many in each state (`ok`, `late`, `offline`, `signature-failing`, `never-seen`). */
+  /** How many in each state (`ok`, `late`, `offline`, `signature-failing`, `never-seen`, `unreadable`). */
   readonly states: Readonly<Record<string, number>>;
   /** The bundle versions they enforce, highest first. */
   readonly bundles: readonly number[];

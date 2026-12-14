@@ -196,13 +196,13 @@ export function policyFile(
       watcher = undefined;
       await inner.close();
     },
-    get: async (kind, docId) => {
+    get: async (kind, docId, options) => {
       await store.connect();
-      return await inner.get(kind, docId);
+      return await inner.get(kind, docId, options);
     },
-    list: async (kind, query) => {
+    list: async (kind, query, options) => {
       await store.connect();
-      return await inner.list(kind, query);
+      return await inner.list(kind, query, options);
     },
     getVersion: async (policyId, version) => {
       await store.connect();

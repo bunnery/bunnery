@@ -1076,19 +1076,26 @@ export function sqlSecurityStore(
     }
   };
 
-  /** A row of the docs table, as a document. */
-  const docOf = (row: DocRow): StoredDoc =>
-    Object.freeze({
+  /**
+   * A row of the docs table, as a document: its body opened by the codec,
+   * or as stored when `open` is `false` (a closed read, for recovery).
+   */
+  const docOf = (row: DocRow, open = true): StoredDoc => {
+    const stored = dialect.jsonOut(row.doc, null);
+    return Object.freeze({
       kind: row.kind as DocKind,
       id: row.id,
       revision: Number(row.revision),
-      doc: codec.open(dialect.jsonOut(row.doc, null), {
-        field: "doc",
-        kind: row.kind as DocKind,
-        id: row.id,
-      }),
+      doc: open
+        ? codec.open(stored, {
+            field: "doc",
+            kind: row.kind as DocKind,
+            id: row.id,
+          })
+        : stored,
       updatedAt: Number(row.updated_at),
     });
+  };
 
   /** A row of the versions table, as a record. */
   const versionOf = (row: VersionRow): PolicyVersionRecord =>
@@ -1107,11 +1114,12 @@ export function sqlSecurityStore(
       message: row.message ?? undefined,
     });
 
-  /** Reads one document with `sql` (a transaction's, or the client). */
+  /** Reads one document with `sql` (a transaction's, or the client); `open: false` leaves its body as stored. */
   const read = async (
     sql: SQL,
     kind: DocKind,
     id: string,
+    open = true,
   ): Promise<StoredDoc | undefined> => {
     const p = new Params(dialect);
     const rows = (await sql.unsafe(
@@ -1119,7 +1127,7 @@ export function sqlSecurityStore(
         WHERE kind = ${p.bind(kind)} AND id = ${p.bind(id)}`,
       p.values,
     )) as DocRow[];
-    return rows[0] === undefined ? undefined : docOf(rows[0]);
+    return rows[0] === undefined ? undefined : docOf(rows[0], open);
   };
 
   /** Appends a change row with `sql`; answers its sequence number. */
@@ -1287,12 +1295,12 @@ export function sqlSecurityStore(
       await open?.close();
     },
     syncSchema: async (options) => await sync(await connection(), options),
-    get: async (kind, id) => {
+    get: async (kind, id, options) => {
       checkKind(kind);
       checkId(id);
-      return await read(await connection(), kind, id);
+      return await read(await connection(), kind, id, options?.open !== false);
     },
-    list: async (kind, query: ListQuery): Promise<Page<StoredDoc>> => {
+    list: async (kind, query: ListQuery, options): Promise<Page<StoredDoc>> => {
       checkKind(kind);
       const resolved = resolveQuery(query);
       const after = docPosition(kind, resolved);
@@ -1329,7 +1337,10 @@ export function sqlSecurityStore(
           LIMIT ${resolved.limit + 1}`,
         p.values,
       )) as DocRow[];
-      const items = rows.slice(0, resolved.limit).map(docOf);
+      const open = options?.open !== false;
+      const items = rows
+        .slice(0, resolved.limit)
+        .map((row) => docOf(row, open));
       const last = items.at(-1);
       return Object.freeze({
         items: Object.freeze(items),

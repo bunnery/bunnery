@@ -87,6 +87,22 @@ describe("policyFile", () => {
     await store.close();
   });
 
+  it("answers a closed read ({ open: false }) as an opened one: it has no codec", async () => {
+    const store = policyFile(fileWith({ service: "a" }), { watch: false });
+    try {
+      const opened = await store.get("policy", "default");
+      expect(opened).toBeDefined();
+      expect(await store.get("policy", "default", { open: false })).toEqual(
+        opened,
+      );
+      expect(await store.list("policy", { limit: 5 }, { open: false })).toEqual(
+        await store.list("policy", { limit: 5 }),
+      );
+    } finally {
+      await store.close();
+    }
+  });
+
   it("refuses a file that is missing, or is not JSON, at connect", async () => {
     await expect(
       policyFile(join(dir, "missing.json")).connect(),

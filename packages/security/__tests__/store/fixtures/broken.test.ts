@@ -67,6 +67,14 @@ function broken(): SecurityStoreDriver {
         list: async (kind, query) =>
           await store.list(kind, { ...query, cursor: undefined }),
       };
+    case "closed-read-missing":
+      // Answers nothing to a closed read: a wrapper that dropped the
+      // option's path.
+      return {
+        ...store,
+        get: async (kind, id, options) =>
+          options?.open === false ? undefined : await store.get(kind, id),
+      };
     case "untested-multiprocess":
       return {
         ...store,

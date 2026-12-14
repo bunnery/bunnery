@@ -274,14 +274,17 @@ form scrolls.
   the title. During a break-glass session the break-glass badge stands in
   for it.
 - **Agents** (`/agents`, `/agents/new`, `/agents/:id`): every agent's state
-  (OK, late, offline, signature failing, revoked, never seen), last
+  (OK, late, offline, signature failing, revoked, never seen, key
+  unreadable), last
   heartbeat, the bundle version and signing key it last verified, the bans
   it holds and what it reported wrong (warnings, ban reports dropped); an
   agent's warnings, IP feeds and dropped ban reports. **New agent** makes a
   key for a service (a step-up) and shows its secret once; **Rotate** (a
   step-up) shows the new secret once and until when the old one is
   accepted (its first use of the new one, or 24 hours); **Revoke** ends the
-  key at once.
+  key at once. An agent whose key no longer opens (the store's sealing key
+  changed or was lost) says so on its page; **Rotate** replaces its secret,
+  with no old one kept.
 - **Alerts** (`/alerts` and its tabs): the alerts open now (read-only: one
   closes when its rule's condition stops holding); the rules (what each
   watches, its channels; made and changed in a form by kind: a metric's

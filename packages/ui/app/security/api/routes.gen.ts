@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 1f632fce2d2a1ffd
+ * typesHash: c7b5ca7368d6ae0a
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "1f632fce2d2a1ffd";
+export const typesHash = "c7b5ca7368d6ae0a";
 
 export interface Schema1 {
   id: string;
@@ -1147,13 +1147,15 @@ export interface Routes {
           rotatedAt: number | null;
           previousAcceptedUntil: number | null;
           revokedAt: number | null;
+          /** late after 3 missed heartbeats, offline after 10; unreadable when its key's sealed secret does not open (rotate it to replace the secret) */
           status:
             | "never-seen"
             | "ok"
             | "late"
             | "offline"
             | "signature-failing"
-            | "revoked";
+            | "revoked"
+            | "unreadable";
           lastSeen: number | null;
           reported: {
             agentVersion: string;
@@ -1381,13 +1383,15 @@ export interface Routes {
           rotatedAt: number | null;
           previousAcceptedUntil: number | null;
           revokedAt: number | null;
+          /** late after 3 missed heartbeats, offline after 10; unreadable when its key's sealed secret does not open (rotate it to replace the secret) */
           status:
             | "never-seen"
             | "ok"
             | "late"
             | "offline"
             | "signature-failing"
-            | "revoked";
+            | "revoked"
+            | "unreadable";
           lastSeen: number | null;
           reported: {
             agentVersion: string;
@@ -1691,13 +1695,15 @@ export interface Routes {
         rotatedAt: number | null;
         previousAcceptedUntil: number | null;
         revokedAt: number | null;
+        /** late after 3 missed heartbeats, offline after 10; unreadable when its key's sealed secret does not open (rotate it to replace the secret) */
         status:
           | "never-seen"
           | "ok"
           | "late"
           | "offline"
           | "signature-failing"
-          | "revoked";
+          | "revoked"
+          | "unreadable";
         lastSeen: number | null;
         reported: {
           agentVersion: string;
@@ -1961,13 +1967,15 @@ export interface Routes {
         rotatedAt: number | null;
         previousAcceptedUntil: number | null;
         revokedAt: number | null;
+        /** late after 3 missed heartbeats, offline after 10; unreadable when its key's sealed secret does not open (rotate it to replace the secret) */
         status:
           | "never-seen"
           | "ok"
           | "late"
           | "offline"
           | "signature-failing"
-          | "revoked";
+          | "revoked"
+          | "unreadable";
         lastSeen: number | null;
         reported: {
           agentVersion: string;
@@ -2272,13 +2280,15 @@ export interface Routes {
           rotatedAt: number | null;
           previousAcceptedUntil: number | null;
           revokedAt: number | null;
+          /** late after 3 missed heartbeats, offline after 10; unreadable when its key's sealed secret does not open (rotate it to replace the secret) */
           status:
             | "never-seen"
             | "ok"
             | "late"
             | "offline"
             | "signature-failing"
-            | "revoked";
+            | "revoked"
+            | "unreadable";
           lastSeen: number | null;
           reported: {
             agentVersion: string;

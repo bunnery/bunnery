@@ -5,7 +5,9 @@
  * its IP feeds and the ban reports it dropped. With `agents:write` on its
  * service: **Rotate** (a step-up; the new secret shown once, the old one
  * accepted until the agent first uses the new one, or 24 hours) and
- * **Revoke** (at once). Laid out on the kit's DetailLayout (layout PR 5c):
+ * **Revoke** (at once). An agent whose key no longer opens (`unreadable`:
+ * the store's sealing key changed or was lost) says so, and Rotate replaces
+ * its secret with none kept. Laid out on the kit's DetailLayout (layout PR 5c):
  * the facts and the heartbeat in the main column, the actions in the side.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,7 +43,12 @@ export function AgentDetail({ scope }: AgentDetailProps) {
   const { id = "" } = useParams<{ id: string }>();
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
-  const [secret, setSecret] = useState<string | null>(null);
+  const [secret, setSecret] = useState<{
+    /** The new secret, shown once. */
+    readonly value: string;
+    /** Whether it replaced a secret that did not open (none is kept). */
+    readonly replacedUnreadable: boolean;
+  } | null>(null);
   const [revoking, setRevoking] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,6 +88,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: ["agents"] });
   };
+  const unreadable = data.status === "unreadable";
   const rotate = async () => {
     setBusy(true);
     setMessage(null);
@@ -93,7 +101,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
           }),
         ),
       );
-      setSecret(answer.secret);
+      setSecret({ value: answer.secret, replacedUnreadable: unreadable });
       await reload();
     } catch (error) {
       setMessage(
@@ -125,11 +133,31 @@ export function AgentDetail({ scope }: AgentDetailProps) {
       {secret === null ? null : (
         <SecretOnce
           label="The agent's new secret"
-          secret={secret}
-          use={`Configure agent "${data.id}" with it; its old secret is accepted until the agent first uses this one, or 24 hours`}
+          secret={secret.value}
+          use={
+            secret.replacedUnreadable
+              ? `Configure agent "${data.id}" with it; its old secret could not be read, so the agent is refused until it uses this one`
+              : `Configure agent "${data.id}" with it; its old secret is accepted until the agent first uses this one, or 24 hours`
+          }
           onDone={() => setSecret(null)}
         />
       )}
+      {unreadable ? (
+        <div
+          className="notice"
+          role="status"
+          data-testid="agent-unreadable"
+        >
+          <p>
+            This agent's key could not be read: its secret was sealed with a key
+            the store no longer has (the sealing key changed or was lost). Its
+            requests are refused.{" "}
+            {canWrite
+              ? "Rotate its secret to make a new one, then configure the agent with it."
+              : "Someone with agents:write on its service can rotate its secret to make a new one."}
+          </p>
+        </div>
+      ) : null}
       <DetailLayout
         {...(!canWrite && message === null
           ? {}

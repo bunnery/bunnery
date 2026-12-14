@@ -4,7 +4,9 @@
  * detail (warnings, feeds, ban reports dropped), rotate (a step-up, the
  * new secret shown once and the old one's expiry), revoke, the actions
  * absent without `agents:write` on the agent's service, and a new agent's
- * key (the scope's service pre-filled, the secret shown once).
+ * key (the scope's service pre-filled, the secret shown once); an agent
+ * whose key does not open (`unreadable`), explained, and rotated with no
+ * old secret kept.
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
@@ -244,6 +246,70 @@ describe("an agent", () => {
       }
       view.unmount();
     }
+  });
+});
+
+describe("an agent whose key does not open", () => {
+  /** An agent the API marks `unreadable`: no heartbeat facts change that. */
+  const unreadable = () =>
+    agent("a1", {
+      status: "unreadable",
+      previousAcceptedUntil: null,
+      revision: 1,
+    });
+
+  it("is listed with its state named, beside a readable one", async () => {
+    renderApp({
+      path: "/agents",
+      routes: agentsRoutes([unreadable(), agent("a2")]),
+    });
+    const rows = await page().findAllByTestId("agent-row", {}, LOADED);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain("Key unreadable");
+    expect(rows[0]!.textContent).not.toContain("unreadable)");
+    expect(rows[1]!.textContent).toContain("OK");
+  });
+
+  it("explains it and offers Rotate, which shows the new secret once with none kept", async () => {
+    const { api } = renderApp({
+      path: "/agents/a1",
+      routes: agentsRoutes([unreadable()], {
+        "POST /agents/:id/rotate": {
+          body: {
+            agent: agent("a1", {
+              status: "never-seen",
+              rotatedAt: 3_000,
+              revision: 2,
+            }),
+            secret: "replacement-secret",
+          },
+        },
+      }),
+    });
+    // Rotate stays offered (its service's permissions answered first).
+    const rotate = await page().findByTestId("agent-rotate", {}, LOADED);
+    const notice = page().getByTestId("agent-unreadable");
+    expect(notice.textContent).toContain("could not be read");
+    expect(notice.textContent).toContain("Rotate its secret");
+    expect(
+      within(page().getByTestId("agent-detail")).getByText("Key unreadable"),
+    ).toBeTruthy();
+    fireEvent.click(rotate);
+    expect(
+      (await page().findByTestId("secret-value", {}, LOADED)).textContent,
+    ).toBe("replacement-secret");
+    expect(page().getByTestId("secret-once").textContent).toContain(
+      "its old secret could not be read",
+    );
+    expect(api.calls.find((c) => c.path === "/agents/a1/rotate")!.body).toEqual(
+      { revision: 1 },
+    );
+  });
+
+  it("negative control: a readable agent shows no such notice", async () => {
+    renderApp({ path: "/agents/a1", routes: agentsRoutes([agent("a1")]) });
+    await page().findByTestId("agent-facts", {}, LOADED);
+    expectAbsent(page().queryByTestId("agent-unreadable"), "the notice");
   });
 });
 

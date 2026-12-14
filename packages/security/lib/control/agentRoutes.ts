@@ -261,7 +261,23 @@ export async function checkAgentHeaders(
   const headers = req.request.headers;
   const agent = headers.get(AGENT_HEADER) ?? "";
   const signature = headers.get(AGENT_SIGNATURE_HEADER);
-  const doc = await registry.key(agent);
+  let doc: StoredDoc | undefined;
+  try {
+    doc = await registry.key(agent);
+  } catch (error) {
+    // A key whose sealed secret does not open (the sealing codec's
+    // `SealedFieldError`, matched by name so `./sealing` is never loaded):
+    // fail closed, refused as no known agent is, never a 500.
+    if (!(error instanceof Error && error.name === "SealedFieldError")) {
+      throw error;
+    }
+    const { reason } = error as Error & { readonly reason?: unknown };
+    logger.warn(
+      "@bunnery/security agent: refused a request from an agent whose key did not open; rotate its secret to replace it",
+      { route, agent, reason: typeof reason === "string" ? reason : null },
+    );
+    doc = undefined;
+  }
   if (doc === undefined || signature === null) {
     // Not a known agent: the log only, never the chain.
     logger.info(
