@@ -662,14 +662,18 @@ export const Agent: Schema<AgentDto> = s.object({
   rotatedAt: s.nullable(s.int({ min: 0 })),
   previousAcceptedUntil: s.nullable(s.int({ min: 0 })),
   revokedAt: s.nullable(s.int({ min: 0 })),
-  status: s.enum([
-    "never-seen",
-    "ok",
-    "late",
-    "offline",
-    "signature-failing",
-    "revoked",
-  ]),
+  status: s.enum(
+    [
+      "never-seen",
+      "ok",
+      "late",
+      "offline",
+      "signature-failing",
+      "revoked",
+      "unreadable",
+    ],
+    "late after 3 missed heartbeats, offline after 10; unreadable when its key's sealed secret does not open (rotate it to replace the secret)",
+  ),
   lastSeen: s.nullable(s.int({ min: 0 })),
   reported: s.nullable(
     s.object({

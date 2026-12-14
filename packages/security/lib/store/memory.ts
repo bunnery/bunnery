@@ -277,6 +277,8 @@ export function memoryStore(
       closed = true;
       listeners.clear();
     },
+    // A closed read (`{ open: false }`) answers the same body here: the
+    // memory store has no codec.
     get: async (kind, id) => {
       refuseClosed(name, closed);
       checkKind(kind);

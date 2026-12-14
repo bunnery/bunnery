@@ -25,6 +25,7 @@ export const STATUS: Record<
   offline: { label: "Offline", tone: "danger" },
   "signature-failing": { label: "Signature failing", tone: "danger" },
   revoked: { label: "Revoked", tone: "neutral" },
+  unreadable: { label: "Key unreadable", tone: "danger" },
 };
 
 /** Whether the API answered that a feature is not configured: a `404` on its route (agents, alerts). */

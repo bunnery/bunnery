@@ -566,6 +566,46 @@ function cases(name: string, make: () => Backend): void {
       });
     });
 
+    it("a closed read ({ open: false }) answers a body that does not open as stored, sealed fields still sealed", async () => {
+      await withBackend(make, async (backend, open) => {
+        await putSecrets(open(sealedFields({ keys: [NEW] })));
+        const sameId = open(
+          sealedFields({
+            keys: [{ id: NEW.id, key: new Uint8Array(32).fill(9) }],
+          }),
+        );
+        // Negative control: the opened read refuses it, one document or a page.
+        expect((await refusal(() => sameId.get("agentKey", "k1"))).reason).toBe(
+          "auth",
+        );
+        expect(
+          (await refusal(() => sameId.list("agentKey", { limit: 5 }))).reason,
+        ).toBe("auth");
+        const closed = await sameId.get("agentKey", "k1", { open: false });
+        expect(closed).toMatchObject({
+          kind: "agentKey",
+          id: "k1",
+          revision: 1,
+        });
+        const body = closed?.doc as Record<string, unknown>;
+        expect(body.serviceId).toBe("svc-pay");
+        expect(Object.keys(body.secret as object)).toEqual([SEALED_MARKER]);
+        expect(body).toEqual(await backend.doc("agentKey", "k1"));
+        expect(JSON.stringify(body)).not.toContain(AGENT_SECRET);
+        const page = await sameId.list(
+          "agentKey",
+          { limit: 5 },
+          { open: false },
+        );
+        expect(page.items.map((doc) => doc.doc)).toEqual([body]);
+        // The right key opens the same row as ever.
+        expect(
+          (await open(sealedFields({ keys: [NEW] })).get("agentKey", "k1"))
+            ?.doc,
+        ).toEqual({ serviceId: "svc-pay", secret: AGENT_SECRET });
+      });
+    });
+
     it("binds each array element to its index, and never changes the caller's body", async () => {
       await withBackend(make, async (backend, open) => {
         const fields: SealedFieldPaths = {

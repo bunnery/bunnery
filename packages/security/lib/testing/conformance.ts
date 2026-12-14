@@ -18,7 +18,8 @@
  *
  * What it checks: documents with revisions (a write naming a stale revision
  * is refused with the document as it is, two racing writers never both
- * win); policy versions (the head moves by compare-and-set, numbers have no
+ * win, a closed read with `{ open: false }` answers the same documents and
+ * pages); policy versions (the head moves by compare-and-set, numbers have no
  * holes, racing publishers never fork the head); the change feed (every
  * write and only writes, in order, complete, pushed where the driver
  * pushes); pages (empty, last, stable under concurrent inserts, cursors
@@ -416,6 +417,63 @@ export async function runSecurityStoreConformance(
             ),
           );
           expect(creates.filter((result) => result.ok)).toHaveLength(1);
+        });
+      });
+
+      test("a closed read ({ open: false }) answers the same documents, revisions and pages as an opened one", async () => {
+        await withStore(factory, async (store) => {
+          const ids = ["c0", "c1", "c2", "c3", "c4"];
+          for (const id of ids) {
+            await store.put("service", id, { id, nested: { n: 1 } }, null);
+          }
+          await store.put("service", "c2", { id: "c2", nested: { n: 2 } }, 1);
+          const shape = (doc: StoredDoc | undefined) =>
+            doc === undefined
+              ? undefined
+              : {
+                  kind: doc.kind,
+                  id: doc.id,
+                  revision: doc.revision,
+                  updatedAt: doc.updatedAt,
+                };
+          for (const id of ids) {
+            const closed = await store.get("service", id, { open: false });
+            expect(shape(closed)).toEqual(
+              shape(await store.get("service", id)),
+            );
+            // The body as stored is still a JSON value.
+            expect(JSON.parse(JSON.stringify(closed?.doc))).toEqual(
+              closed?.doc,
+            );
+          }
+          expect(
+            await store.get("service", "absent", { open: false }),
+          ).toBeUndefined();
+          // Explicitly opened is the default read.
+          expect(await store.get("service", "c2", { open: true })).toEqual(
+            await store.get("service", "c2"),
+          );
+          let cursor: string | undefined;
+          let closedCursor: string | undefined;
+          for (let pages = 0; pages < 10; pages++) {
+            const opened = await store.list("service", {
+              limit: 2,
+              ...(cursor === undefined ? {} : { cursor }),
+            });
+            const closed = await store.list(
+              "service",
+              {
+                limit: 2,
+                ...(closedCursor === undefined ? {} : { cursor: closedCursor }),
+              },
+              { open: false },
+            );
+            expect(closed.items.map(shape)).toEqual(opened.items.map(shape));
+            expect(closed.next === undefined).toBe(opened.next === undefined);
+            if (opened.next === undefined) break;
+            cursor = opened.next;
+            closedCursor = closed.next;
+          }
         });
       });
     });

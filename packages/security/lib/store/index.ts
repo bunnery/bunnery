@@ -59,6 +59,7 @@ export type {
   CounterQuery,
   CounterRow,
   DocKind,
+  DocReadOptions,
   EventFilter,
   EventListQuery,
   ListQuery,

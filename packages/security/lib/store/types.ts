@@ -459,6 +459,23 @@ export interface ListQuery {
   readonly prefix?: string;
 }
 
+/**
+ * How {@link SecurityStoreDriver.get} and {@link SecurityStoreDriver.list}
+ * read a document's body.
+ */
+export interface DocReadOptions {
+  /**
+   * Whether the store's codec opens the body on the way out. Default
+   * `true`. `false` answers the body as stored, for recovery: a sealed
+   * field stays its sealed envelope (`{ "$sealed": … }`), never opened and
+   * never a plain value, so a document whose sealed field no longer opens
+   * (its sealing key changed or was lost) can still be read for its
+   * revision and its unsealed fields. A store without a codec answers the
+   * same body either way.
+   */
+  readonly open?: boolean;
+}
+
 /** A page of a list. */
 export interface Page<T> {
   /** The items, in order. */
@@ -723,10 +740,24 @@ export interface SecurityStoreDriver {
   /** Brings an existing schema in line with this version's (@bunnery/sql's schema sync). */
   syncSchema?: (options?: SchemaSyncOptions) => Promise<SchemaChange[]>;
 
-  /** One document, or `undefined`. */
-  get: (kind: DocKind, id: string) => Promise<StoredDoc | undefined>;
-  /** A page of one kind's documents. */
-  list: (kind: DocKind, query: ListQuery) => Promise<Page<StoredDoc>>;
+  /**
+   * One document, or `undefined`. Its body is opened by the store's codec
+   * unless `options.open` is `false` ({@link DocReadOptions}).
+   */
+  get: (
+    kind: DocKind,
+    id: string,
+    options?: DocReadOptions,
+  ) => Promise<StoredDoc | undefined>;
+  /**
+   * A page of one kind's documents. Their bodies are opened by the store's
+   * codec unless `options.open` is `false` ({@link DocReadOptions}).
+   */
+  list: (
+    kind: DocKind,
+    query: ListQuery,
+    options?: DocReadOptions,
+  ) => Promise<Page<StoredDoc>>;
   /**
    * Writes a document only if its stored revision is `ifRevision` (`null`:
    * only if it does not exist). Never for kind `policy`, whose head moves

@@ -312,6 +312,11 @@ The silent ones come first, then the loud ones.
 11. **Two limiters on sign-in.** With @bunnery/auth, turn better-auth's own
     `rateLimit` off.
 12. **`window: 60`** and other bare-number windows throw `SecurityPolicyError`.
+13. **A sealing key changed or lost.** A store read of a document sealed under
+    it rejects with `SealedFieldError`, never a plain value. Read it with
+    `store.get(kind, id, { open: false })` for its revision and unsealed
+    fields. An agent key in that state is listed `unreadable` by
+    `GET /agents`; rotate it to replace the secret.
 
 ## Testing
 
@@ -705,7 +710,7 @@ Types: `HardenServeOptions`, `HardenableServeOptions`, `RequestIpServer`, `WithS
 
 Values: `AUDIT_GENESIS_HASH`, `DEFAULT_POLICY_POLL_MS`, `DEFAULT_POLICY_RECONCILE_MS`, `DEFAULT_STORE_PREFIX`, `DOC_KINDS`, `MAX_AUDIT_SCOPES`, `MAX_BATCH_COUNTERS`, `MAX_BATCH_EVENTS`, `MAX_FILTER_SERVICES`, `MAX_PAGE_LIMIT`, `MAX_SERIES_POINTS`, `TIER_MS`, `banId`, `isPolicyFromStore`, `memoryStore`, `policyFile`, `postgresStore`, `sqliteStore`, `storeSchema`, `storeTables`
 
-Types: `AppendAuditResult`, `AppendResult`, `AuditAppended`, `AuditCheckpoint`, `AuditHead`, `AuditInput`, `AuditQuery`, `AuditRecord`, `BanInputRecord`, `BanQuery`, `BanRecord`, `BundleInput`, `Change`, `ChangeKind`, `CounterQuery`, `CounterRow`, `CounterValue`, `DocKind`, `EventFilter`, `EventListQuery`, `ListQuery`, `MemoryStoreOptions`, `Page`, `PolicyFileOptions`, `PolicyFromStore`, `PolicyHead`, `PolicySourceStatus`, `PolicyVersionInput`, `PolicyVersionRecord`, `PostgresStoreOptions`, `PutBundleResult`, `PutResult`, `RetainedTable`, `SecurityEvent`, `SecurityEventSubjects`, `SecurityStoreCapabilities`, `SecurityStoreDriver`, `SeriesPoint`, `SeriesQuery`, `SqliteStoreOptions`, `StoreCodec`, `StoreCodecContext`, `StoredBanSubject`, `StoredBundle`, `StoredDoc`, `Tier`, `TopKQuery`, `TopKRow`
+Types: `AppendAuditResult`, `AppendResult`, `AuditAppended`, `AuditCheckpoint`, `AuditHead`, `AuditInput`, `AuditQuery`, `AuditRecord`, `BanInputRecord`, `BanQuery`, `BanRecord`, `BundleInput`, `Change`, `ChangeKind`, `CounterQuery`, `CounterRow`, `CounterValue`, `DocKind`, `DocReadOptions`, `EventFilter`, `EventListQuery`, `ListQuery`, `MemoryStoreOptions`, `Page`, `PolicyFileOptions`, `PolicyFromStore`, `PolicyHead`, `PolicySourceStatus`, `PolicyVersionInput`, `PolicyVersionRecord`, `PostgresStoreOptions`, `PutBundleResult`, `PutResult`, `RetainedTable`, `SecurityEvent`, `SecurityEventSubjects`, `SecurityStoreCapabilities`, `SecurityStoreDriver`, `SeriesPoint`, `SeriesQuery`, `SqliteStoreOptions`, `StoreCodec`, `StoreCodecContext`, `StoredBanSubject`, `StoredBundle`, `StoredDoc`, `Tier`, `TopKQuery`, `TopKRow`
 
 ### `@bunnery/security/stores`
 

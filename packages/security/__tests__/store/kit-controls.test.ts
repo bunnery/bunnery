@@ -35,6 +35,10 @@ describe("the kit fails a broken store", () => {
     ["silent-delete", "every write, and only writes, in order and complete"],
     ["unbound-cursor", "a cursor is bound to its walk"],
     [
+      "closed-read-missing",
+      "a closed read ({ open: false }) answers the same documents",
+    ],
+    [
       "untested-multiprocess",
       "two processes racing the same document and head",
     ],

@@ -643,9 +643,19 @@ export interface BreakGlassSessionDto {
   readonly header: string;
 }
 
-/** An agent's state, as the control plane computes it. */
+/**
+ * An agent's state, as the control plane computes it. `unreadable`: its
+ * key's sealed secret does not open (the store's sealing key changed or was
+ * lost), so its requests are refused until its secret is rotated.
+ */
 export type AgentStatus =
-  "never-seen" | "ok" | "late" | "offline" | "signature-failing" | "revoked";
+  | "never-seen"
+  | "ok"
+  | "late"
+  | "offline"
+  | "signature-failing"
+  | "revoked"
+  | "unreadable";
 
 /** An agent: its key's record and its health. Never its secret. */
 export interface AgentDto {
@@ -665,7 +675,7 @@ export interface AgentDto {
   readonly previousAcceptedUntil: number | null;
   /** When it was revoked. */
   readonly revokedAt: number | null;
-  /** Its state now: `late` after 3 missed heartbeats, `offline` after 10. */
+  /** Its state now: `late` after 3 missed heartbeats, `offline` after 10; `unreadable` when its key's secret does not open. */
   readonly status: AgentStatus;
   /** Its last heartbeat, epoch ms. */
   readonly lastSeen: number | null;
