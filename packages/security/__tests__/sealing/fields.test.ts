@@ -12,6 +12,7 @@ import type { SealedFieldPaths } from "../../lib/sealing/index";
 import type { SecurityStoreDriver, StoreCodec } from "../../lib/store/index";
 import { SQL } from "bun";
 import { Buffer } from "node:buffer";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -533,6 +534,35 @@ function cases(name: string, make: () => Backend): void {
         ).toMatchObject({
           forwardsClientIp: true,
         });
+      });
+    });
+
+    it("a Buffer key seals under its own bytes: another Buffer key is refused, and the caller's key is untouched (#1143)", async () => {
+      await withBackend(make, async (_backend, open) => {
+        const first = randomBytes(32);
+        const before = first.toString("hex");
+        await putSecrets(
+          open(sealedFields({ keys: [{ id: "buf", key: first }] })),
+        );
+        expect(first.toString("hex")).toBe(before);
+        const other = open(
+          sealedFields({ keys: [{ id: "buf", key: randomBytes(32) }] }),
+        );
+        expect((await refusal(() => other.get("operator", "u1"))).reason).toBe(
+          "auth",
+        );
+        const zero = open(
+          sealedFields({ keys: [{ id: "buf", key: new Uint8Array(32) }] }),
+        );
+        expect((await refusal(() => zero.get("operator", "u1"))).reason).toBe(
+          "auth",
+        );
+        const same = open(
+          sealedFields({
+            keys: [{ id: "buf", key: Buffer.from(before, "hex") }],
+          }),
+        );
+        expect((await same.get("operator", "u1"))?.doc).toBeDefined();
       });
     });
 

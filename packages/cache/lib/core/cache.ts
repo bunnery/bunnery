@@ -50,6 +50,7 @@ import { L1Store } from "./l1";
 import type { NameHasher } from "./names";
 import { resolveNameHasher } from "./names";
 import { CacheStatsCounter } from "./stats";
+import { copyBytes } from "./bytes";
 import type { EntryOrCounter, StoredCounter } from "./read";
 import { entryOrCounterReader } from "./read";
 import type {
@@ -753,7 +754,7 @@ class CacheImpl<
     // view and lets go, so a 1 MiB payload is not copied for it.
     const compressed = algorithm.compress(
       algorithm.copiesInput
-        ? plain.slice()
+        ? copyBytes(plain)
         : (plain as Uint8Array<ArrayBuffer>),
     );
     const choose = (bytes: Uint8Array): Encoded => {
@@ -1533,7 +1534,7 @@ class CacheImpl<
       const plain =
         encoded.compressor === COMPRESSOR_IDS.none
           ? bytes.subarray(bytes.byteLength - encoded.payload.byteLength)
-          : encoded.plain.slice();
+          : copyBytes(encoded.plain);
       const [copy, size] = this.#l1CopyOfWrite(
         key,
         prepared.header,

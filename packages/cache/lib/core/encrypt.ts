@@ -43,6 +43,7 @@
 import { Buffer } from "node:buffer";
 import { createCipheriv, createDecipheriv, hkdfSync } from "node:crypto";
 import { isPromiseLike } from "./compression";
+import { copyBytes } from "./bytes";
 import { CacheDecryptError } from "./errors";
 import type {
   CacheCipher,
@@ -160,7 +161,7 @@ const AAD_LABEL = encoder.encode(ENCRYPTION_LABELS.aad);
 export function parseKey(key: unknown, where: string): Uint8Array {
   if (key instanceof Uint8Array) {
     if (key.byteLength === KEY_BYTES) {
-      return key.slice();
+      return copyBytes(key);
     }
   } else if (typeof key === "string") {
     let bytes: Buffer | undefined;
@@ -627,7 +628,7 @@ export class EntryEncryption {
       throw new TypeError("encrypt.aad must be a string or a Uint8Array");
     }
     const aadBytes =
-      typeof aad === "string" ? encoder.encode(aad) : aad.slice();
+      typeof aad === "string" ? encoder.encode(aad) : copyBytes(aad);
     if (aadBytes.length > MAX_AAD_BYTES) {
       throw new TypeError(
         `encrypt.aad is at most ${MAX_AAD_BYTES} bytes, not ${aadBytes.length}`,

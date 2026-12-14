@@ -21,6 +21,7 @@ import type {
   StoredEntry,
   TagFence,
 } from "../core/types";
+import { copyBytes } from "../core/bytes";
 import { sketchAdd, sketchCount } from "../core/hll";
 
 /** `memoryDriver()`'s options. */
@@ -338,7 +339,7 @@ export class MemoryDriver implements CacheDriver {
     }
     store.counters.delete(entry.key);
     store.entries.set(entry.key, {
-      value: entry.value.slice(),
+      value: copyBytes(entry.value),
       expiresAt: entry.expiresAt,
       tags: entry.tags,
     });

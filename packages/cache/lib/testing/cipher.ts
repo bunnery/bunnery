@@ -15,6 +15,7 @@
 import { describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import { createCache } from "../core/cache";
+import { copyBytes } from "../core/bytes";
 import { cipherContext, CUSTOM_CIPHER_RANGE } from "../core/encrypt";
 import type { CacheCipher, CacheCipherContext } from "../core/types";
 import { memoryDriver } from "../drivers/memory";
@@ -57,7 +58,7 @@ async function seal(
   bytes: Uint8Array,
   context: CacheCipherContext,
 ): Promise<Uint8Array> {
-  const sealed = await cipher.seal(bytes.slice(), context);
+  const sealed = await cipher.seal(copyBytes(bytes), context);
   expect(sealed).toBeInstanceOf(Uint8Array);
   return sealed;
 }
@@ -71,7 +72,7 @@ async function expectRefused(
   let opened: Uint8Array | undefined;
   let threw = false;
   try {
-    opened = await cipher.open(sealed.slice(), context);
+    opened = await cipher.open(copyBytes(sealed), context);
   } catch {
     threw = true;
   }
@@ -110,7 +111,7 @@ export function runCacheCipherConformance(
         const input = plaintext(size);
         const context = contextOf(cipher);
         const sealed = await seal(cipher, input, context);
-        const opened = await cipher.open(sealed.slice(), context);
+        const opened = await cipher.open(copyBytes(sealed), context);
         expect(opened).toBeInstanceOf(Uint8Array);
         expect(Buffer.from(opened).equals(Buffer.from(input))).toBe(true);
       });
@@ -133,7 +134,7 @@ export function runCacheCipherConformance(
       const context = contextOf(cipher);
       const sealed = await seal(cipher, plaintext(100), context);
       for (const at of [0, sealed.length >> 1, sealed.length - 1]) {
-        const flipped = sealed.slice();
+        const flipped = copyBytes(sealed);
         flipped[at] ^= 0x01;
         await expectRefused(cipher, flipped, context);
       }
