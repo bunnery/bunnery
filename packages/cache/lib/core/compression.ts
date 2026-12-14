@@ -15,6 +15,7 @@
  */
 import type { CompressionEncoding } from "@bunnery/common";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
+import { copyBytes } from "./bytes";
 import { decompressBounded, outputLimit, overLimit } from "./decompress";
 import { COMPRESSOR_IDS } from "./header";
 import type { CacheCompressor, CompressOptions } from "./types";
@@ -301,7 +302,7 @@ export function decompressEntry(
     );
   }
   // A copy: the compressor may keep or change what it is given.
-  const output = custom.decompress(payload.slice(), outputLimit(cap));
+  const output = custom.decompress(copyBytes(payload), outputLimit(cap));
   return isPromiseLike(output)
     ? Promise.resolve(output).then((bytes) => checkDecompressed(bytes, cap))
     : checkDecompressed(output, cap);

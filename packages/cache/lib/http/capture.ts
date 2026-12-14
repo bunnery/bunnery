@@ -11,6 +11,7 @@ import type {
   BunResponseTransformContext,
 } from "@bunnery/common";
 import { fresh } from "@bunnery/common";
+import { copyBytes } from "../core/bytes";
 import type { PresetHeaders } from "./policy";
 
 /** The statuses whose body @bunnery/common drops (and so never hands a transform). */
@@ -230,7 +231,7 @@ export function tapStream(
             // Known now: the decision need not wait for the stream's end.
             resolveBytes("too-large");
           } else {
-            chunks.push(chunk.slice());
+            chunks.push(copyBytes(chunk));
           }
         }
         controller.enqueue(chunk);
