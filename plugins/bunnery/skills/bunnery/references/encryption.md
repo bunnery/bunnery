@@ -74,6 +74,10 @@ the routes the generated manifest marks `encrypted: true`, which are those with
 when there is no manifest. Calls, types, retries, errors and `sse()` stay as they
 were. (`lib/client.ts`)
 
+**On NestJS,** `EncryptionModule` and `@Encrypted()` from
+`@bunnery/nest/encryption` take the place of `encryptedRoute()`, with the same
+options.
+
 **A purpose is checked, not a label.** It is sealed in the message, so both
 sides must pass the same word, and a value cannot be moved to another field.
 

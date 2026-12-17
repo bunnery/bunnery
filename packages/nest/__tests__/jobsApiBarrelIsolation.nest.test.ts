@@ -1,5 +1,6 @@
 /**
- * The barrel must not reach `@bunnery/jobs` or `@bunnery/cache`.
+ * The barrel must not reach `@bunnery/jobs`, `@bunnery/cache` or
+ * `@bunnery/encryption`.
  *
  * Bun executes `@bunnery/nest`'s shipped `.ts` sources, and the
  * consumer type-checks its `dts/` declarations. If the barrel re-exported the
@@ -106,7 +107,7 @@ async function importInIsolation(
 }
 
 describe("barrel isolation", () => {
-  it("loads the barrel with bun-jobs and bun-cache absent, and only their subpaths need them", async () => {
+  it("loads the barrel with bun-jobs, bun-cache and encryption absent, and only their subpaths need them", async () => {
     const pkg = await isolatedCopy();
 
     // The barrel: must load with no @bunnery/jobs anywhere.
@@ -133,6 +134,17 @@ describe("barrel isolation", () => {
       const loaded = await importInIsolation(`${pkg}/lib/cache/${leaf}.ts`);
       expect({ leaf, ...loaded }).toEqual({ leaf, ok: true, message: "" });
     }
+
+    // And for @bunnery/encryption, whose constants load without it.
+    const encryption = await importInIsolation(
+      `${pkg}/lib/encryption/index.ts`,
+    );
+    expect(encryption.ok).toBe(false);
+    expect(encryption.message).toContain("@bunnery/encryption");
+    expect(
+      (await importInIsolation(`${pkg}/lib/encryption/encryption.constants.ts`))
+        .ok,
+    ).toBe(true);
 
     // Without @bunnery/jobs, the terminus subpath does not load either.
     const terminus = await importInIsolation(

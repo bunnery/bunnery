@@ -229,7 +229,8 @@ export interface ListedRoute {
    * documents it with, such as `x-bunnery-encryption` from
    * @bunnery/encryption's `encryptedRoute()`; the innermost wins a name.
    * Absent when there are none. A document generator writes them on the
-   * operation.
+   * operation. @bunnery/nest's `@Encrypted()` documents a controller's route
+   * the same way.
    */
   readonly extensions?: Readonly<Record<string, unknown>>;
 }
@@ -239,10 +240,19 @@ export interface ListedRoute {
  * routes it covers with, as a plain object. Written by value on the
  * middleware function, so that a package that only knows @bunnery/common's
  * types (@bunnery/encryption's `encryptedRoute()`) can write it.
+ *
+ * Also the reflect-metadata key a framework decorator records them under: Nest
+ * wraps what it registers, and copies a controller method's metadata onto it,
+ * but no property (@bunnery/nest's `@Encrypted()`).
  */
 const EXTENSIONS: unique symbol = Symbol.for(
   "@bunnery/common.operationExtensions",
 );
+
+/** The reflect-metadata polyfill's reader, when it is loaded (a Nest application's always is); read structurally. */
+const reflectMeta = Reflect as unknown as {
+  getMetadata?: (key: unknown, target: object) => unknown;
+};
 
 /** The extensions `callbacks` document their route with, the innermost winning a name. */
 function extensionsOf(
@@ -254,7 +264,10 @@ function extensionsOf(
     const own = (callback as { [EXTENSIONS]?: Record<string, unknown> })[
       EXTENSIONS
     ];
-    if (own !== undefined) found = { ...found, ...own };
+    const recorded = reflectMeta.getMetadata?.(EXTENSIONS, callback) as
+      Record<string, unknown> | undefined;
+    if (own !== undefined || recorded !== undefined)
+      found = { ...found, ...recorded, ...own };
   }
   return found;
 }

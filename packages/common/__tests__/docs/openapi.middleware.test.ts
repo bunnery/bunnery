@@ -73,6 +73,37 @@ describe("a middleware's own extensions", () => {
     expect("extensions" in listed[0]).toBe(false);
   });
 
+  it("are read from a callback's reflect-metadata too, under the same key", () => {
+    const key = Symbol.for("@bunnery/common.operationExtensions");
+    const wrapped = handler();
+    const both = Object.assign(handler(), { [key]: { "x-mark": "property" } });
+    const router = new BunRouter();
+    router.get("/wrapped", wrapped);
+    router.get("/both", both);
+    router.get("/neither", handler());
+    const expected = (mark: string | undefined) => ({
+      "get /wrapped": mark,
+      "get /both": "property",
+      "get /neither": undefined,
+    });
+    // As without the polyfill, which a Nest application always loads.
+    const reflect = Reflect as { getMetadata?: unknown };
+    const before = Object.getOwnPropertyDescriptor(reflect, "getMetadata");
+    delete reflect.getMetadata;
+    try {
+      expect(marksOf(router).marks).toEqual(expected(undefined));
+      reflect.getMetadata = (asked: unknown, target: unknown) =>
+        asked === key && (target === wrapped || target === both)
+          ? { "x-mark": "metadata" }
+          : undefined;
+      expect(marksOf(router).marks).toEqual(expected("metadata"));
+    } finally {
+      delete reflect.getMetadata;
+      if (before !== undefined)
+        Object.defineProperty(reflect, "getMetadata", before);
+    }
+  });
+
   it("win over a hand-written one, which is said", () => {
     const router = new BunRouter();
     router

@@ -122,6 +122,14 @@
     ]
   },
   {
+    "url": "/nest/reference/encryption/",
+    "title": "NestJS request encryption: EncryptionModule",
+    "navTitle": "Encryption",
+    "description": "@bunnery/nest's EncryptionModule and @Encrypted: every option, the order of guards, addresses and proxies, uploads, API documents, and what is refused.",
+    "intro": "How a NestJS app on @bunnery/nest takes encrypted requests and encrypts its replies. For a guided example, read [Encrypt requests to a NestJS app on Bun](/nest/encryption/).",
+    "from": ["packages/nest/README.md#encrypted-requests-encryptionmodule"]
+  },
+  {
     "url": "/nest/reference/exports/",
     "title": "@bunnery/nest exports, examples and packages",
     "navTitle": "Exports and examples",

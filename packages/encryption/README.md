@@ -360,6 +360,9 @@ It carries what `fetch` does: JSON, forms, uploads, text and bytes, and a
   it, nothing is cached. After it, [@bunnery/cache](https://www.npmjs.com/package/@bunnery/cache)
   keeps the plain replies on your server.
 
+In a NestJS app, [`@bunnery/nest/encryption`](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#encrypted-requests-encryptionmodule)
+puts this on a controller or a method, with `@Encrypted()`.
+
 A refused request is answered with
 [Problem Details](https://www.rfc-editor.org/rfc/rfc9457) and a `code`:
 

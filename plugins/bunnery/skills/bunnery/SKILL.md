@@ -13,7 +13,7 @@ there is no build step. Every package needs **Bun 1.4.2 or later**.
 | Package | What it is |
 |---|---|
 | `@bunnery/common` | An Express 5 style HTTP layer on `Bun.serve`: `BunHttpAdapter`, `BunRouter`, `validate()`, uploads, WebSockets, SSE, logging and OpenAPI. Everything below builds on it. |
-| `@bunnery/nest` | The NestJS HTTP and WebSocket adapter on @bunnery/common, plus Nest modules for jobs, cache, security and auth (`/jobs`, `/cache`, `/security`, `/auth`). |
+| `@bunnery/nest` | The NestJS HTTP and WebSocket adapter on @bunnery/common, plus Nest modules for jobs, cache, security, auth and encrypted requests (`/jobs`, `/cache`, `/security`, `/auth`, `/encryption`). |
 | `@bunnery/jobs` | Queues and workers (`BunQueue`, `BunQueueWorker`), scheduled runners (`BunRunner`), the per-service `BunJobs`, and an admin API, over memory, file, SQL, Redis or MongoDB. |
 | `@bunnery/cache` | `createCache` over memory, file, SQLite, SQL, Redis, MongoDB, S3 and more: `getOrSet`, tags, two tiers, HTTP response caching, shared rate-limit stores. |
 | `@bunnery/security` | `createSecurity`, a request-defence engine: rate limits, bans, allow and deny lists, login defences and dry run, installed on an adapter or a plain `Bun.serve`. |
@@ -34,7 +34,7 @@ links to the guides.
 | Task | Read |
 |---|---|
 | HTTP routes, middleware, validation, error handlers, uploads, WebSockets, SSE, `fetch()` tests, deployment | [references/common.md](references/common.md) |
-| A NestJS app: bootstrap, DTOs, gateways, Nest modules for jobs, cache, security and auth | [references/nest.md](references/nest.md), then common.md for the adapter |
+| A NestJS app: bootstrap, DTOs, gateways, Nest modules for jobs, cache, security, auth and encryption | [references/nest.md](references/nest.md), then common.md for the adapter |
 | Background jobs, retries, schedules, cron, child-process runners, the jobs admin API | [references/jobs.md](references/jobs.md) |
 | Caching a lookup, HTTP response caching, a rate-limit store shared by processes | [references/cache.md](references/cache.md) |
 | Rate limits, bans, login protection, proxies and client IPs, bot defences | [references/security.md](references/security.md) |

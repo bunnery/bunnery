@@ -277,6 +277,25 @@ describe("this package's optional peers", () => {
     );
   });
 
+  it("scopes @bunnery/encryption to the encryption subpath, never the root or the constants", () => {
+    const peersOf = (spelling: string) =>
+      checkConfig.entries?.find((e) => e.spelling === spelling)?.peers;
+    expect(optional.has("@bunnery/encryption")).toBe(true);
+    for (const entry of checkConfig.entries ?? [])
+      expect(entry.peers?.includes("@bunnery/encryption") ?? false).toBe(
+        ["@bunnery/nest/encryption", "@bunnery/nest/lib/encryption"].includes(
+          entry.spelling,
+        ),
+      );
+    expect(peersOf("@bunnery/nest/encryption")).toEqual([
+      "@bunnery/encryption",
+    ]);
+    // The constants import nothing, so they are checked without it.
+    expect(checkConfig.entries?.map(({ spelling }) => spelling)).toContain(
+      "@bunnery/nest/lib/encryption/encryption.constants",
+    );
+  });
+
   it("scopes @bunnery/cache to the cache subpath, never the root or the tokens", () => {
     const peersOf = (spelling: string) =>
       checkConfig.entries?.find((e) => e.spelling === spelling)?.peers ?? [];

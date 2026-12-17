@@ -1,0 +1,238 @@
+---
+title: Encrypt requests to a NestJS app on Bun
+navTitle: Encryption
+description: Take encrypted requests in a NestJS app on Bun with the @Encrypted decorator. Pipes and controllers stay as they are, and every reply is encrypted.
+---
+
+HTTPS protects a request until it reaches your load balancer or CDN. From there, what a visitor typed can be read, and it may end up in a log. With @bunnery/nest's `EncryptionModule`, the page encrypts a request with a **public key**, and only your NestJS app can open it, with the **private key**. The reply comes back encrypted too.
+
+Think of a locked letterbox. Everyone may have the slot, the public key, and put a letter in. Only you have the key that opens the box.
+
+## Try it
+
+Make a project and a pair of keys:
+
+```sh title="Terminal"
+mkdir private-nest
+cd private-nest
+bun init -y
+bun add @bunnery/nest @bunnery/encryption zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line saves both keys in `.env`. Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What the page sends:
+
+```ts title="answers.dto.ts" from="examples/docs/nest/encryption/answers.dto.ts"
+import { z } from "zod";
+
+/** What the page sends. */
+export const answer = z.object({ allergies: z.string().min(2) });
+
+export type AnswerDto = z.infer<typeof answer>;
+```
+
+The controller has one new line, `@Encrypted()`:
+
+```ts title="answers.controller.ts" from="examples/docs/nest/encryption/answers.controller.ts"
+import type { AnswerDto } from "./answers.dto";
+import { ValidBody, Validate } from "@bunnery/nest";
+import { Encrypted } from "@bunnery/nest/encryption";
+import { Controller, Post } from "@nestjs/common";
+import { answer } from "./answers.dto";
+
+@Controller("answers")
+export class AnswersController {
+  @Post()
+  @Encrypted()
+  @Validate({ body: answer })
+  save(@ValidBody() body: AnswerDto) {
+    return { saved: body.allergies };
+  }
+}
+```
+
+The module gets the private key:
+
+```ts title="app.module.ts" from="examples/docs/nest/encryption/app.module.ts"
+import { EncryptionModule } from "@bunnery/nest/encryption";
+import { Module } from "@nestjs/common";
+import { AnswersController } from "./answers.controller";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+
+@Module({
+  imports: [EncryptionModule.forRoot({ keys })],
+  controllers: [AnswersController],
+})
+export class AppModule {}
+```
+
+`main.ts` is the one from the quick start:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+Start it:
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+`encryptedFetch` makes a function that you use like `fetch`. It works the same way in a browser. Create `page.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/nest/encryption/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const secureFetch = encryptedFetch(createEncryptor({ publicKeys }));
+
+const url = "http://localhost:3000/answers";
+const options = (allergies: string) => ({
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ allergies }),
+});
+
+const saved = await secureFetch(url, options("peanuts"));
+console.log(saved.status, await saved.json());
+
+// Too short for the schema: the 400 is encrypted too.
+const refused = await secureFetch(url, options("x"));
+console.log(refused.status, "encrypted:", refused.encrypted);
+
+// A request nobody encrypted.
+const plain = await fetch(url, options("peanuts"));
+const { code } = (await plain.json()) as { code: string };
+console.log(plain.status, code);
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+201 {
+  saved: "peanuts",
+}
+400 encrypted: true
+415 ENCRYPTION_REQUIRED
+```
+
+Your method got the plain answer, already checked by the schema. The `400` for an answer that is too short was encrypted as well, since an error often repeats what was sent. A request that nobody encrypted was refused.
+
+## Where it stands among your guards
+
+`@Encrypted()` is a **NestJS guard**, a class that runs before pipes and the method. So pipes, interceptors, uploads and `@Sse()` work with the plain request, and need no change.
+
+Guards run in this order: those of the whole app, then those of the controller, then those of the method. On one method or one controller, the decorator **nearest to it** runs first. So put your sign-in guard below `@Encrypted()`:
+
+```ts title="In a controller"
+import type { CanActivate } from "@nestjs/common";
+import { Encrypted } from "@bunnery/nest/encryption";
+import { Controller, Injectable, Post, UseGuards } from "@nestjs/common";
+
+@Injectable()
+class SignedInGuard implements CanActivate {
+  canActivate() {
+    return true; // Look at the cookie here.
+  }
+}
+
+@Controller("payments")
+export class PaymentsController {
+  @Post()
+  @Encrypted()
+  @UseGuards(SignedInGuard) // runs first
+  pay() {
+    return { paid: true };
+  }
+}
+```
+
+Nothing is then decrypted for someone who is not signed in. A guard that reads the body has to run after `@Encrypted()`, so it goes above it.
+
+On a controller, `@Encrypted()` covers all its routes.
+
+## Options
+
+`EncryptionModule.forRoot` takes the options of every route, and `@Encrypted()` those of one:
+
+| Option           | What it does                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `required`       | `false` lets plain requests through as well, while older pages still send those                    |
+| `maxBytes`       | The largest body, before it was encrypted. 10 MiB unless you set it                                |
+| `replay`         | Refuses a copy of a request: `{ store: memoryReplayStore() }`, from `@bunnery/encryption/http`     |
+| `path`           | The address the page called, when a proxy changes it                                               |
+| `publicKeysPath` | Only on the module: a route that answers the public key, for a page that does not have it built in |
+
+`EncryptionModule.forRootAsync` takes the same from a factory, for keys that come from your own configuration service.
+
+A global prefix and versions in the address need nothing: the page encrypts for the address it calls, and that is the one your app compares.
+
+## Open a single value
+
+When only one field is encrypted, with `encryptor.encrypt` as in [the first guide](/encryption/quick-start/), leave `@Encrypted()` out, and ask for the decryptor:
+
+```ts title="cards.service.ts"
+import type { Decryptor } from "@bunnery/encryption/server";
+import { InjectDecryptor } from "@bunnery/nest/encryption";
+import { Injectable } from "@nestjs/common";
+
+@Injectable()
+export class CardsService {
+  constructor(@InjectDecryptor() private readonly decryptor: Decryptor) {}
+
+  open(card: string) {
+    return this.decryptor.decrypt(card, { purpose: "card" });
+  }
+}
+```
+
+## Things to know
+
+- **The address, the headers and the cookies stay readable**, and so does the reply's status. Put what is private in the body. [What can still be seen](/encryption/how-to/encrypt-a-whole-request/#what-can-still-be-seen) says more.
+- **A refused request does not reach your exception filters.** It gets a plain reply with a `code`, such as `ENCRYPTION_REQUIRED`, because the page acts on that code.
+- **WebSocket gateways are not covered.** With `@Encrypted()` on a gateway, the app does not start, so you cannot believe that its messages are encrypted.
+- **Only on @bunnery/nest.** `@Encrypted()` needs `BunHttpAdapter`.
+
+## Next
+
+[Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/) says which replies a page can believe, and what to do before you go live.
+
+For every option, read [NestJS request encryption: EncryptionModule](/nest/reference/encryption/).

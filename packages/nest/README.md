@@ -148,13 +148,21 @@ Underneath, routing is
   - [The cache interceptor](#the-cache-interceptor)
   - [Installing @bunnery/cache is what makes the subpath compile](#installing-bunnerycache-is-what-makes-the-subpath-compile)
 - [Throttling](#throttling)
-- [Request defence: `SecurityModule`](#request-defence-securitymodule)
-- [Authentication: `AuthModule`](#authentication-authmodule)
   - [Module options](#module-options)
   - [`@Throttle()` and `@SkipThrottle()`](#throttle-and-skipthrottle)
   - [The guard](#the-guard)
   - [A shared store](#a-shared-store)
   - [Migrating from `@nestjs/throttler`](#migrating-from-nestjsthrottler)
+- [Request defence: `SecurityModule`](#request-defence-securitymodule)
+- [Authentication: `AuthModule`](#authentication-authmodule)
+- [Encrypted requests: `EncryptionModule`](#encrypted-requests-encryptionmodule)
+  - [The order of guards](#the-order-of-guards)
+  - [Options](#options)
+  - [What stays the same, and what does not](#what-stays-the-same-and-what-does-not)
+  - [The path](#the-path)
+  - [Single values: `@InjectDecryptor`](#single-values-injectdecryptor)
+  - [In an OpenAPI document and a typed client](#in-an-openapi-document-and-a-typed-client)
+  - [What is refused at start-up](#what-is-refused-at-start-up)
 - [Exported API](#exported-api)
 - [Examples](#examples)
   - [@bunnery/nest examples](#bunnerynest-examples)
@@ -168,6 +176,7 @@ bun add @bunnery/nest @nestjs/common @nestjs/core rxjs reflect-metadata
 bun add @nestjs/websockets      # only for WebSocket gateways
 bun add @bunnery/jobs   # only for @bunnery/nest/jobs
 bun add @bunnery/cache  # only for @bunnery/nest/cache
+bun add @bunnery/encryption # only for @bunnery/nest/encryption
 bun add @bunnery/common # only to import its values (validate, DiskStorage, …)
 bun add -d @types/bun           # optional peer, >= 1.4.2
 ```
@@ -193,6 +202,7 @@ The other peers are **optional**, each needed only by what uses it:
 | `@nestjs/websockets` | gateways on [`BunWebSocketAdapter`](#bunwebsocketadapter) |
 | `@bunnery/jobs` | `@bunnery/nest/jobs`, `./jobs/testing` and `./jobs/terminus`: [`BunJobsModule`](#jobs-bunjobsmodule) and [the jobs API module](#the-jobs-api-module). See [the note there](#installing-bunneryjobs-is-what-makes-the-subpath-compile) for what `tsc` reports without it |
 | `@bunnery/cache` | `@bunnery/nest/cache`: [the cache module](#the-cache-module) and `cacheThrottleStore` |
+| `@bunnery/encryption` | `@bunnery/nest/encryption`: [encrypted requests](#encrypted-requests-encryptionmodule) |
 | `@nestjs/terminus` (`^11.1.1 \|\| ^12.0.0`) | `@bunnery/nest/jobs/terminus`: [the health indicator](#health-jobsterminus) |
 | `@nestjs/microservices` | `ValidationExceptionFilter`'s answer to an rpc call, loaded only there ([`ValidationExceptionFilter`](#validationexceptionfilter)) |
 | `@types/bun` (`>=1.4.2`) | your type checker; a lower version warns at install |
@@ -4869,6 +4879,201 @@ export class MeController {
   global `APP_GUARD` reaches gateways on Nest 12 and not on Nest 11 (Nest's
   own rule), so guard a gateway explicitly.
 
+## Encrypted requests: `EncryptionModule`
+
+`@bunnery/nest/encryption` takes requests that the page encrypted with a public
+key, and encrypts what they are answered with, through
+[`@bunnery/encryption`](../encryption/README.md). Pipes, interceptors and
+handlers see an ordinary request. @bunnery/encryption is an optional peer:
+install it to use this subpath. Its README says
+[what this protects, and what it does not](../encryption/README.md#what-it-protects-and-what-it-does-not).
+
+```ts
+import { Encrypted, EncryptionModule } from "@bunnery/nest/encryption";
+
+@Module({
+  imports: [EncryptionModule.forRoot({ keys: process.env.ENCRYPTION_PRIVATE_KEYS! })],
+  controllers: [PaymentsController],
+})
+export class AppModule {}
+
+@Controller("payments")
+export class PaymentsController {
+  @Post()
+  @Encrypted()
+  pay(@Body() body: PaymentDto) {
+    return { ok: true }; // encrypted on the way out
+  }
+}
+```
+
+The client is
+[`encryptedFetch()`](../encryption/README.md#encryptedfetchencryptor-options),
+or [`encryptRoutes()`](../encryption/README.md#with-bunneryclient) on a typed
+client. `bunx @bunnery/encryption keygen` makes a pair of keys.
+
+- **`@Encrypted()`** goes on a handler, or on a controller for all its routes.
+- **Once a request is opened, every answer to it is encrypted**: what the handler
+  returns, what an interceptor makes of it, a pipe's `400`, an exception
+  filter's answer, and Nest's own `500`.
+- **A request that is refused before that** gets
+  [a plain JSON body with a `code`](../encryption/README.md#encryptedroutedecryptor-options):
+  a plain request, a copy, one for another route. It is written at once, and
+  **no exception filter sees it**, a global one included, because the client acts
+  on that `code`. To count refusals, use `setOnResponseHook()`.
+- What runs before the guard answers in plain text too: middleware, guards that
+  come first, and the `404` of a path without a route.
+
+### The order of guards
+
+`@Encrypted()` is a guard, so it runs **after global guards** and before
+interceptors and pipes. Among the guards of one controller, or of one handler,
+the decorator nearest to the class or the method runs first. So put
+`@Encrypted()` **above** the guard that checks who is calling:
+
+```ts
+@Post()
+@Encrypted()
+@UseGuards(AuthGuard) // runs first: nothing is decrypted for a stranger
+pay(@Body() body: PaymentDto) {}
+```
+
+- **A guard that runs first sees the encrypted request**: the body is bytes, and
+  the content type is `application/vnd.bunnery.encrypted`. Its refusal is in plain
+  text. The method, the address, the headers and the cookies are readable.
+- **A guard that reads the body goes above `@Encrypted()`**, and then its refusal
+  is encrypted. A global guard cannot read it.
+- **A controller's guards run before a handler's.** With `@Encrypted()` on the
+  controller and an `AuthGuard` on the handler, the request is opened first.
+- **Opening a request costs the server work**, so a rate limit comes first:
+  [`BunThrottlerGuard`](#throttling) or [`SecurityGuard`](#request-defence-securitymodule)
+  as a global guard does.
+
+### Options
+
+| `EncryptionModule.forRoot()` | Type | Default | Meaning |
+|---|---|---|---|
+| `keys`, `audience`, `requirePostQuantum` | as `createDecryptor()` takes them | none | [The private keys, and what to accept](../encryption/README.md#decrypting) |
+| `decryptor` | `Decryptor` | none | One the app made itself, in place of the three above |
+| `required`, `path`, `maxBytes`, `replay` | as `encryptedRoute()` takes them | [its own](../encryption/README.md#encryptedroutedecryptor-options) | The defaults of every `@Encrypted()` |
+| `publicKeysPath` | `string` | none | A `GET` route that answers [the public key](../encryption/README.md#serving-the-public-key), such as `"/encryption-keys"`. It is the whole path: a global prefix is not added. Middleware and CORS apply to it, guards do not |
+| `global` | `boolean` | `true` | Whether other modules can use `@Encrypted()` and `@InjectDecryptor()` without importing it |
+
+`@Encrypted({ required, path, maxBytes, replay })` sets them for one route or one
+controller. Each option is looked for on the handler, then on its controller,
+then on the module. `replay: false` turns off what the module set.
+
+```ts
+import { memoryReplayStore } from "@bunnery/encryption/http";
+
+EncryptionModule.forRoot({ keys, replay: { store: memoryReplayStore() } });
+
+@Encrypted({ maxBytes: 50 * 1024 * 1024 }) // for one route with large uploads
+```
+
+`forRootAsync({ imports?, inject?, useFactory, global? })` takes the same options
+from the app's own providers. The factory runs once, while Nest builds the app.
+Inject singletons: a request-scoped provider is refused.
+
+```ts
+EncryptionModule.forRootAsync({
+  imports: [ConfigModule],
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) => ({
+    keys: config.getOrThrow<string>("ENCRYPTION_PRIVATE_KEYS"),
+  }),
+});
+```
+
+For **different keys in two parts of an app**, give the modules of each part an
+`EncryptionModule` of their own, with `global: false`.
+
+The module holds nothing that needs closing. A cache behind `replayStore(cache)`
+is yours, or [`BunCacheModule`](#the-cache-module)'s, to close.
+
+### What stays the same, and what does not
+
+- **Pipes and [`@Validate`](#validate)** check the opened body.
+- **[Upload interceptors](#file-upload-interceptors)** work, with their limits:
+  over one, the error is encrypted. Over `maxBytes`, which counts the whole form,
+  it is a plain `413`.
+  [How large an upload may be](../encryption/README.md#how-large-an-upload-may-be)
+  lists the limits in order.
+- **`@Sse()`, streams and `StreamableFile`** are encrypted as they are sent. The
+  browser's `EventSource` cannot decrypt: read `response.body` of
+  `encryptedFetch()`.
+- **`rawBody: true`** gives the opened bytes on `req.rawBody`.
+- **[`BunCacheInterceptor`](#the-cache-interceptor)** keeps the plain reply on
+  your server, and it is encrypted anew for each reader.
+- **`compression()`** leaves encrypted replies alone.
+- **Request-scoped providers** are made before the guards run. So read the body
+  of the injected `REQUEST` in a method: in the constructor it is still
+  encrypted.
+- **A redirect's address, the status and the headers stay readable**, as does a
+  file's name in `Content-Disposition`.
+- **`If-None-Match`, `Range` and a few other request headers are removed**, as
+  [`encryptedRoute()`](../encryption/README.md#encryptedroutedecryptor-options)
+  does.
+
+### The path
+
+The client encrypts for the address it calls, and the server compares it with
+the one that arrived. A global prefix, a version, a controller's path, a
+`RouterModule` prefix and an app mounted under a path are all part of it, so they
+need nothing. Only when **a proxy changes the path** does the app have to say what
+the client called:
+
+```ts
+// The client calls /shop/payments, and the app gets /payments.
+EncryptionModule.forRoot({ keys, path: (req) => `/shop${req.path}` });
+```
+
+### Single values: `@InjectDecryptor`
+
+`@InjectDecryptor()` hands the module's decryptor to a provider, to open a value
+that the page encrypted with `encryptor.encrypt()`, or to read its `stats()`. The
+route has no `@Encrypted()` then. It works in an app without HTTP too. `DECRYPTOR`
+is its token, for `app.get(DECRYPTOR)` and a factory's `inject`.
+
+```ts
+import type { Decryptor } from "@bunnery/encryption/server";
+import { InjectDecryptor } from "@bunnery/nest/encryption";
+
+@Injectable()
+export class CardsService {
+  constructor(@InjectDecryptor() private readonly decryptor: Decryptor) {}
+
+  open(card: string) {
+    return this.decryptor.decrypt(card, { purpose: "card" });
+  }
+}
+```
+
+### In an OpenAPI document and a typed client
+
+`@Encrypted()` puts `x-bunnery-encryption` on its routes' operations, in a
+document of [`@nestjs/swagger`](#openapi-with-nestjsswagger) and in one of
+[`generateOpenApi()`](#typed-clients-documents-from-controllers).
+`bun-client generate` writes `encrypted: true` for them in the client's manifest, and
+`encryptRoutes(encryptor, { manifest })` then encrypts those calls.
+
+A document describes a method, not a controller. So when two controllers inherit
+one method and only one of them has `@Encrypted()`, the document cannot say so:
+the app warns at start-up, and the route is encrypted all the same. Override the
+method in one of them.
+
+### What is refused at start-up
+
+Each of these throws a `ConfigError` while the app is created, which names the
+class and the method:
+
+- an invalid key or option, on the module or on an `@Encrypted()`;
+- **`@Encrypted()` on a gateway, a message handler or another provider**. It covers
+  the HTTP routes of controllers only, and a decorator that does nothing would
+  leave you believing that those messages are encrypted;
+- an app with encrypted routes, or with `publicKeysPath`, that is not served by
+  `BunHttpAdapter`.
+
 ## Exported API
 
 Everything below is exported from the package root; see
@@ -4879,8 +5084,10 @@ Everything below is exported from the package root; see
 [the jobs health indicator](#health-jobsterminus) and
 [the jobs testing helpers](#testing-jobs-jobstesting), on
 `@bunnery/nest/jobs/terminus` and `@bunnery/nest/jobs/testing`,
-and [the cache module](#the-cache-module), exported **only** from
-`@bunnery/nest/cache` (equivalently `@bunnery/nest/lib/cache`).
+[the cache module](#the-cache-module), exported **only** from
+`@bunnery/nest/cache` (equivalently `@bunnery/nest/lib/cache`), and
+[`EncryptionModule`](#encrypted-requests-encryptionmodule), **only** from
+`@bunnery/nest/encryption` (equivalently `@bunnery/nest/lib/encryption`).
 Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 
 | Group | Exports |
@@ -4899,6 +5106,7 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 | [Typed clients](#typed-clients-documents-from-controllers) | `Describe`, `DevTypesModule`, `Invalidates`, `gatewayAsyncApi`; types `DevTypesModuleOptions`, `GatewayAsyncApiOptions` |
 | [Request defence](#request-defence-securitymodule) (subpath only) | `SecurityModule`, `SecurityGuard`, `SecurityService`, `SecurityProfile`, `SkipSecurity`, `InjectSecurity`, `SecurityRefusalException`, `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `SECURITY_PROFILE_METADATA`, `SKIP_SECURITY_METADATA`, `SECURITY_SELF_TEST_PATH`; types `SecurityModuleOptions`, `SecurityModuleAsyncOptions`, `SecurityModuleSettings`, `SecuritySource`, `SecurityProfileMetadata` |
 | [Authentication](#authentication-authmodule) (subpath only) | `AuthModule`, `AuthGuard`, `Session`, `CurrentUser`, `AllowAnonymous`, `RequireRoles`, `InjectAuth`, `AUTH`; types `AuthModuleOptions`, `AuthModuleAsyncOptions` |
+| [Encrypted requests](#encrypted-requests-encryptionmodule) (subpath only) | `EncryptionModule`, `Encrypted`, `InjectDecryptor`, `DECRYPTOR`; types `EncryptionModuleOptions`, `EncryptionModuleAsyncOptions`, `EncryptionModuleSettings`, `EncryptedOptions`, `DecryptorSource` |
 | [Throttling](#throttling) | `BunThrottlerModule`, `BunThrottlerGuard`, `BunThrottlerService`, `BUN_THROTTLER_OPTIONS`, `Throttle`, `SkipThrottle`, `ThrottlerException`, `throttlerMessage`, `seconds`, `minutes`, `hours`, `days`, `weeks`; types `BunThrottlerModuleOptions`, `BunThrottlerModuleConfig`, `BunThrottlerModuleAsyncOptions`, `BunThrottlerOptions`, `BunThrottlerOptionsFactory`, `BunThrottlerLimitDetail`, `BunThrottlerGetTracker`, `BunThrottlerGenerateKey`, `ThrottleDecoratorOptions`, `Resolvable` |
 | [Validation](#validation) | `StandardSchemaPipe`, `SchemaDto`, `StandardValidationPipe`, `ValidationExceptionFilter`, `StandardValidationModule`, `StandardValidationException`, `Validate`, `Validated`, `ValidBody`, `ValidQuery`, `ValidParams`, `ValidHeaders`, `ValidCookies`, `ValidSignedCookies`, `reply`, `ResponseValidationInterceptor`; types `StandardValidationPipeOptions`, `ValidateSchemas` |
 | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket) | `ValidateMessage`, `Emits`; types `TypedSocket`, `EmitsEventMap`, `EmitsSchemas` |
@@ -4993,6 +5201,9 @@ lists every file and what each one asserts.
 - [`@bunnery/cache`](https://github.com/bunnery/bunnery/blob/develop/packages/cache/README.md):
   caches over memory, SQLite, Redis, SQL and more (the optional peer of
   `./cache`).
+- [`@bunnery/encryption`](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md):
+  encrypts values, requests and replies between a page and your server (the
+  optional peer of `./encryption`).
 - [`@bunnery/ui`](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md):
   the jobs management UI (`jobsUi()`) and the docs viewer.
 - [`@bunnery/client`](https://github.com/bunnery/bunnery/blob/develop/packages/client/README.md):
