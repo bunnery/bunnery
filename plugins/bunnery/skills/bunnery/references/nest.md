@@ -110,6 +110,14 @@ run **below** Nest: no guards, interceptors, global prefix or Swagger.
   - `AuthModule.forRoot({ auth })` mounts better-auth ahead of Nest.
   - `AuthGuard` answers 401 with no session and 403 for a missing role, with
     `@Session()`, `@CurrentUser()`, `@RequireRoles()` and `@AllowAnonymous()`.
+- **`@bunnery/nest/encryption`** (`lib/encryption/index.ts`):
+  - `EncryptionModule.forRoot({ keys })` and `@Encrypted()` on a handler or a
+    controller: pipes and the handler see the opened request, and every answer
+    after that is encrypted, a pipe's 400 and a filter's included. The page
+    sends with `encryptedFetch()` from `@bunnery/encryption`.
+  - It is a guard. Put it **above** `@UseGuards(AuthGuard)`: the decorator
+    nearest to the method runs first, so a stranger's request is not decrypted.
+  - `@InjectDecryptor()` is for single encrypted values.
 - **Throttling, in the root** (`lib/throttler/module.ts`, `lib/throttler/guard.ts`):
   - Use `BunThrottlerModule.forRoot({ throttlers: [{ limit: 10, ttl: "1m" }] })`
     plus `BunThrottlerGuard` as `APP_GUARD`. `ttl` is never a bare number.
@@ -229,6 +237,11 @@ The silent ones come first, then the loud ones.
     storage engine is refused at bootstrap, so use
     `storageType: "disk"` with `dest`. Memory buffers are released once the
     response is sent.
+14. **A global guard that reads the body of an `@Encrypted()` route** sees
+    encrypted bytes: global guards run before it. The refusals of `@Encrypted()`
+    are plain JSON with a `code` and reach no exception filter.
+15. **`@Encrypted()` on a gateway or a message handler** stops the app from
+    starting. Only the HTTP routes of controllers can be encrypted.
 
 ## Testing
 
@@ -296,6 +309,7 @@ bun add @bunnery/nest @nestjs/common @nestjs/core rxjs reflect-metadata
 bun add @nestjs/websockets      # only for WebSocket gateways
 bun add @bunnery/jobs   # only for @bunnery/nest/jobs
 bun add @bunnery/cache  # only for @bunnery/nest/cache
+bun add @bunnery/encryption # only for @bunnery/nest/encryption
 bun add @bunnery/common # only to import its values (validate, DiskStorage, …)
 bun add -d @types/bun           # optional peer, >= 1.4.2
 ```
@@ -321,6 +335,7 @@ The other peers are **optional**, each needed only by what uses it:
 | `@nestjs/websockets` | gateways on [`BunWebSocketAdapter`](https://bunnery.kingsleyweb.net/nest/reference/websockets.md) |
 | `@bunnery/jobs` | `@bunnery/nest/jobs`, `./jobs/testing` and `./jobs/terminus`: [`BunJobsModule`](https://bunnery.kingsleyweb.net/nest/reference/jobs.md) and [the jobs API module](https://bunnery.kingsleyweb.net/nest/reference/jobs-api.md). See [the note there](https://bunnery.kingsleyweb.net/nest/reference/jobs-api.md) for what `tsc` reports without it |
 | `@bunnery/cache` | `@bunnery/nest/cache`: [the cache module](https://bunnery.kingsleyweb.net/nest/reference/cache.md) and `cacheThrottleStore` |
+| `@bunnery/encryption` | `@bunnery/nest/encryption`: [encrypted requests](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#encrypted-requests-encryptionmodule) |
 | `@nestjs/terminus` (`^11.1.1 \|\| ^12.0.0`) | `@bunnery/nest/jobs/terminus`: [the health indicator](https://bunnery.kingsleyweb.net/nest/reference/jobs.md) |
 | `@nestjs/microservices` | `ValidationExceptionFilter`'s answer to an rpc call, loaded only there ([`ValidationExceptionFilter`](https://bunnery.kingsleyweb.net/nest/reference/validation.md)) |
 | `@types/bun` (`>=1.4.2`) | your type checker; a lower version warns at install |
@@ -477,6 +492,12 @@ Types: `AuthModuleAsyncOptions`, `AuthModuleOptions`
 Values: `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `BunCacheInterceptor`, `BunCacheModule`, `CacheEvict`, `CacheKey`, `CacheNotReadyError`, `CachePut`, `CacheTTL`, `CacheTags`, `Cacheable`, `DEFAULT_LIVE_NAMESPACE`, `InjectCache`, `NoCache`, `cacheLiveBus`, `cacheThrottleStore`, `getCacheToken`
 
 Types: `BunCacheInterceptorOptions`, `BunCacheModuleAsyncOptions`, `BunCacheModuleOptions`, `Cache`, `CacheEvictOptions`, `CacheLiveBusOptions`, `CachePutOptions`, `CacheThrottleStore`, `CacheThrottleStoreOptions`, `CacheableOptions`, `CreateCacheOptions`, `GetOrSetOptions`, `SetOptions`
+
+### `@bunnery/nest/encryption`
+
+Values: `DECRYPTOR`, `Encrypted`, `EncryptionModule`, `InjectDecryptor`
+
+Types: `DecryptorSource`, `EncryptedOptions`, `EncryptionModuleAsyncOptions`, `EncryptionModuleOptions`, `EncryptionModuleSettings`
 
 ### `@bunnery/nest/jobs`
 

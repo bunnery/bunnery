@@ -7,7 +7,8 @@
     "packages/cache",
     "packages/security",
     "packages/sql",
-    "packages/auth"
+    "packages/auth",
+    "packages/encryption"
   ],
   "consumerDependencies": [
     "@nestjs/terminus@^12.1.0",
@@ -409,6 +410,35 @@
       "consumerLib": ["DOM"],
       "values": ["AuthModule", "AuthGuard"],
       "types": ["AuthModuleOptions"]
+    },
+    {
+      "$comment": "Needs @bunnery/encryption, an optional peer of this entry alone.",
+      "spelling": "@bunnery/nest/encryption",
+      "peers": ["@bunnery/encryption"],
+      "values": [
+        "EncryptionModule",
+        "Encrypted",
+        "InjectDecryptor",
+        "DECRYPTOR"
+      ],
+      "types": [
+        "DecryptorSource",
+        "EncryptedOptions",
+        "EncryptionModuleAsyncOptions",
+        "EncryptionModuleOptions",
+        "EncryptionModuleSettings"
+      ],
+      "snippet": "import type { Decryptor } from \"@bunnery/encryption/server\";\nexport type _forRoot = Expect<IsAny<ReturnType<typeof m.EncryptionModule.forRoot>>>;\nexport type _keysNotAny = Expect<IsAny<t.EncryptionModuleOptions[\"keys\"]>>;\nexport type _decryptorNotAny = Expect<IsAny<NonNullable<t.DecryptorSource[\"decryptor\"]>>>;\ndeclare const decryptor: Decryptor;\nexport const _a = [m.EncryptionModule.forRoot({ keys: \"from-the-environment\", publicKeysPath: \"/encryption-keys\", maxBytes: 1000 }), m.EncryptionModule.forRoot({ decryptor, global: false }), m.EncryptionModule.forRootAsync({ useFactory: async () => ({ keys: \"from-a-vault\" }) })];\nexport const _encrypted: ClassDecorator & MethodDecorator = m.Encrypted({ required: false, replay: false, path: (req) => req.path });\nexport const _inject: ParameterDecorator = m.InjectDecryptor();\nexport const _token: symbol = m.DECRYPTOR;\n// @ts-expect-error either keys or a decryptor\nm.EncryptionModule.forRoot({ keys: \"a\", decryptor });\n// @ts-expect-error maxBytes is a number\nm.Encrypted({ maxBytes: \"1mb\" });"
+    },
+    {
+      "spelling": "@bunnery/nest/lib/encryption",
+      "peers": ["@bunnery/encryption"],
+      "values": ["EncryptionModule", "Encrypted"],
+      "types": ["EncryptionModuleOptions"]
+    },
+    {
+      "spelling": "@bunnery/nest/lib/encryption/encryption.constants",
+      "values": ["DECRYPTOR", "ENCRYPTED_METADATA"]
     },
     {
       "spelling": "@bunnery/nest/lib/security/security.constants",

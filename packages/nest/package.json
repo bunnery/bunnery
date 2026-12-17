@@ -47,6 +47,11 @@
       "types": "./dts/auth/index.d.ts",
       "default": "./lib/auth/index.ts"
     },
+    "./encryption": {
+      "@bunnery/source": "./lib/encryption/index.ts",
+      "types": "./dts/encryption/index.d.ts",
+      "default": "./lib/encryption/index.ts"
+    },
     "./jobs": {
       "@bunnery/source": "./lib/jobs/index.ts",
       "types": "./dts/jobs/index.d.ts",
@@ -81,6 +86,11 @@
       "@bunnery/source": "./lib/auth/index.ts",
       "types": "./dts/auth/index.d.ts",
       "default": "./lib/auth/index.ts"
+    },
+    "./lib/encryption": {
+      "@bunnery/source": "./lib/encryption/index.ts",
+      "types": "./dts/encryption/index.d.ts",
+      "default": "./lib/encryption/index.ts"
     },
     "./lib/jobs": {
       "@bunnery/source": "./lib/jobs/index.ts",
@@ -147,6 +157,7 @@
   "peerDependencies": {
     "@bunnery/auth": "workspace:^",
     "@bunnery/cache": "workspace:^",
+    "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
     "@nestjs/common": "^11.1.20 || ^12.0.0",
@@ -163,6 +174,9 @@
       "optional": true
     },
     "@bunnery/cache": {
+      "optional": true
+    },
+    "@bunnery/encryption": {
       "optional": true
     },
     "@bunnery/jobs": {
@@ -195,6 +209,7 @@
     "@bunnery/auth": "workspace:^",
     "@bunnery/cache": "workspace:^",
     "@bunnery/client": "workspace:^",
+    "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
     "@nestjs/common": "catalog:",

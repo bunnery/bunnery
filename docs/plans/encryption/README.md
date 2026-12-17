@@ -2,7 +2,8 @@
 
 Status: **approved by the user (2026-12-17)**: the four choices of §2, the
 names of §12 and the recommendations of §13. PR-E1 is built (#1147), and
-PR-E2 is on it. PR-E3 (`./client`) is built. Written against `develop` at `e3fc043a`, on Bun
+PR-E2 is on it. PR-E3 (`./client`) is built, and
+PR-E5 (`@bunnery/nest/encryption`). Written against `develop` at `e3fc043a`, on Bun
 1.5.0-canary.1+a3eb13914, linux-x64.
 
 **Measured** means it was run on this machine for this plan, by the scripts in
@@ -447,6 +448,29 @@ so a caller is authenticated before any decryption is done. `forRootAsync`
 follows the other modules. `@Encrypted` on a controller covers its methods, and
 it composes with `FileInterceptor`.
 
+**As built (E5):**
+
+- The guard runs `encryptedRoute()` itself, so there is one implementation.
+  Options are looked for on the handler, then the controller, then the module;
+  with the decorator on both, the first guard already has the merged ones, so
+  `replay` claims an id once, and before any guard between the two.
+- **After a refusal the guard's promise never settles.** `encryptedRoute()` has
+  answered, and the adapter waits for the answer, not for the guard. `false` or
+  an error would have an exception filter answer once more, in a form whose
+  `code` the client cannot read (it loads the key again on `UNKNOWN_KEY`).
+- **Guards order:** global, controller, handler, and nearest decorator first
+  among one target's. So `@Encrypted()` is written above `@UseGuards(AuthGuard)`.
+- **The document's extension is reflect-metadata on the method**, written while
+  the app is created, under the symbol `listRoutes()` reads (which now reads
+  metadata too) and under `@nestjs/swagger`'s key. Nest copies a method's metadata
+  onto what it registers, and no property. A method that two controllers inherit
+  has one document, so a mix is warned about.
+- **`@Encrypted()` where it would do nothing stops the app:** a gateway, a message
+  handler, another provider. The guard also refuses a context that is not HTTP.
+- The path needed nothing under a global prefix, URI versioning, `RouterModule`
+  or a mounted app: each was tested with the address the client calls.
+- Request-scoped providers are constructed before guards run (Nest's order).
+
 ## 11. WebSocket
 
 This is the largest part: it needs changes in both channel implementations.
@@ -505,6 +529,8 @@ its own places.
 | `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` | `./http` | its types (E2) |
 | `encrypted: true`, `{ decryptor }`, `{ encryptor }` | the channel definition, `handler()`, the client's `channel()` | WebSocket encryption |
 | `EncryptionModule`, `@Encrypted()` | `@bunnery/nest/encryption` | Nest |
+| `@InjectDecryptor()`, `DECRYPTOR`; `publicKeysPath`, `{ decryptor }`, `global`, `replay: false` | `@bunnery/nest/encryption` | the decryptor in a provider; the module's own options (E5) |
+| `EncryptionModuleOptions`, `EncryptionModuleAsyncOptions`, `EncryptionModuleSettings`, `EncryptedOptions`, `DecryptorSource` | `@bunnery/nest/encryption` | its types (E5) |
 | `ENCRYPTION_PRIVATE_KEYS`, `ENCRYPTION_PUBLIC_KEY` | the docs | the suggested variables; the package reads neither |
 
 `.` and `./client` are browser-safe, `sideEffects: false`, with a size budget of
@@ -541,7 +567,7 @@ agent skill.
 | E2 | `req.replaceBody` in common; `./http` with replies, streamed replies and the replay check; `encryptedFetch`; the key route | E1 |
 | E3 | `./client`, `x-bunnery-encryption` in OpenAPI and the generated manifest | E2 |
 | E4 | files | E2 |
-| E5 | `@bunnery/nest/encryption`; its Nest matrix columns | E2, E4 |
+| E5 (built) | `@bunnery/nest/encryption`; its Nest matrix columns | E2, E4 |
 | E6 | WebSocket channels in common and client | E1 |
 | E7 | Nest gateways | E5, E6 |
 | E8 | examples, a playground page that shows the wire beside the plain text, the site's guide | E1 to E7 |

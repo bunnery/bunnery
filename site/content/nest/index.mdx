@@ -13,7 +13,7 @@ Think of a travel plug adapter. Your laptop does not change when you travel; the
 
 - **You have a NestJS app and want to run it on Bun**, without Express or Node.js underneath.
 - **You start a new NestJS app on Bun**, and want file uploads, WebSockets and validation that work there.
-- **You want bunnery's other packages in NestJS**: background jobs, a cache, request defence and sign-in each come as a NestJS module.
+- **You want bunnery's other packages in NestJS**: background jobs, a cache, request defence, sign-in and encryption each come as a NestJS module.
 
 ## When you do not
 
@@ -74,6 +74,7 @@ One install of @bunnery/nest serves NestJS 11 and 12; your code never names the 
 | [Cache NestJS service results on Bun](/nest/cache/)          | `@Cacheable` on a slow method                     |
 | [Rate limit a NestJS app on Bun](/nest/security/)            | @bunnery/security's defences as a NestJS module   |
 | [Sign-in for a NestJS app on Bun](/nest/auth/)               | better-auth's sessions in controllers             |
+| [Encrypt requests to a NestJS app on Bun](/nest/encryption/) | `@Encrypted()`, for requests and their replies    |
 | [Swagger docs for NestJS on Bun](/nest/api-docs/)            | `@nestjs/swagger`, unchanged                      |
 
 Recipes: [Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/). When something fails, [@bunnery/nest error messages and how to fix them](/nest/mistakes/) has the message and the fix.
