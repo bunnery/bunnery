@@ -220,6 +220,13 @@ The silent ones come first, then the loud ones.
     `softPurge: true` throws `UnsupportedOperationError`.
 13. **Redis Cluster or Sentinel** is not supported. Use one primary behind a
     stable address, with `maxmemory-policy volatile-lru`.
+14. **Fields sealed with a `Buffer` key on 3.3.0 to 4.1.0.** `fieldKeyRing()`
+    sealed them under 32 zero bytes, so treat them as plain text and replace
+    the secrets in them. From 4.2.0 they fail with `CacheDecryptError`
+    (`reason: "auth"`). To seal them again, give the key a new id first in the
+    ring and keep the old id on `new Uint8Array(32)` until every value is
+    re-sealed, then remove it (the 4.2.0 changelog has the steps). A string or
+    plain `Uint8Array` key was never affected.
 
 ## Testing
 

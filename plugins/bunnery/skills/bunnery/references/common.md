@@ -265,6 +265,17 @@ The silent ones come first, then the loud ones.
     into your own type where it joins your objects, and use `await`. Each
     change is at least as fast under the JIT. `bun check --aot --explain`
     lists the slow lines.
+13. **Expecting Bun's development error page.** Since 4.2.0 the adapter is in
+    production mode unless the app runs under `bun --hot` or `bun --watch`, or
+    passes `server: { development: true }`, whatever `NODE_ENV` says. Never turn
+    it on in production: the page shows source code and file paths. A second
+    `listen()` on a busy port fails with `EADDRINUSE`, except under
+    `NODE_ENV=production`, where Bun's `reusePort` lets the two share the port
+    silently. (`lib/utils/serverMode.ts`)
+14. **A route that expects a broken body.** A body declared JSON or XML that does
+    not parse is answered `400` before the route runs, XML included since 4.2.0.
+    To answer it as JSON, handle `type: "entity.parse.failed"` in an error
+    handler; the text is in `err.body`.
 
 ## Testing
 

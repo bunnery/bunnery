@@ -246,6 +246,9 @@ The silent ones come first, then the loud ones.
     runs once the connection is encrypted, so authenticate at the upgrade.
     `client.close()` leaves its reason out, and `server.publish()` still sends
     plain text to the clients of plain gateways on the same topic.
+16. **Expecting Bun's development error page.** Since 4.2.0 `BunHttpAdapter` is
+    in production mode unless the app runs under `bun --hot` or `bun --watch`,
+    or passes `server: { development: true }`, whatever `NODE_ENV` says.
 
 ## Testing
 
