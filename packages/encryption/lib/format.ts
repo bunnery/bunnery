@@ -41,6 +41,8 @@ export const SUITE = {
 } as const;
 /** One of {@link SUITE}'s numbers. */
 export type Suite = (typeof SUITE)[keyof typeof SUITE];
+/** The longest key id, in bytes; see `isKeyId()`. */
+const MAX_KEY_ID = 32;
 /** Where the key id starts. */
 const KEY_ID_AT = 5;
 /** AES-GCM's tag, in bytes. */
@@ -120,6 +122,37 @@ export interface ReplyHead {
   readonly s: number;
   /** The body's content type; absent for none. */
   readonly t?: string;
+}
+
+/** The most bytes a request's body may have, by default: 10 MiB. */
+const MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * Checks a `maxBytes` option, on either side, and fills in its default.
+ *
+ * @throws {TypeError} for anything but a whole number above 0.
+ */
+export function checkMaxBytes(maxBytes: unknown = MAX_BYTES): number {
+  // An environment variable's "10mb" would compare as no limit at all.
+  if (!Number.isSafeInteger(maxBytes) || (maxBytes as number) <= 0)
+    throw new TypeError("maxBytes must be a whole number of bytes above 0");
+  return maxBytes as number;
+}
+
+/**
+ * The length no message with a body of `maxBytes` goes over: the longest key
+ * id, `enc` and head there are, and 20 bytes more for each record. How long a
+ * message's head really is cannot be known before it is opened.
+ */
+export function maxMessageBytes(maxBytes: number): number {
+  const content = 2 + 0xffff + maxBytes;
+  return (
+    KEY_ID_AT +
+    MAX_KEY_ID +
+    encBytes(SUITE.hybrid) +
+    content +
+    Math.ceil(content / RECORD_BYTES) * (4 + TAG_BYTES)
+  );
 }
 
 /** The bytes before `enc`, for a message sealed for the key `keyId`. */

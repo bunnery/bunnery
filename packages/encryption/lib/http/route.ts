@@ -6,7 +6,13 @@ import type { RefusalCode } from "./refusal";
 import type { ReplayStore } from "./replay";
 import { fromBase64Url } from "../bytes";
 import { DecryptionError } from "../errors";
-import { MEDIA_TYPE, MESSAGE_HEADER, readContent } from "../format";
+import {
+  checkMaxBytes,
+  maxMessageBytes,
+  MEDIA_TYPE,
+  MESSAGE_HEADER,
+  readContent,
+} from "../format";
 import { internalsOf } from "../server/decryptor";
 import { refuse } from "./refusal";
 import { sealingTransform } from "./reply";
@@ -70,6 +76,15 @@ export interface EncryptedRouteOptions {
    */
   path?: (req: BunRequest) => string;
   /**
+   * The most bytes a request's body may have, as it was before it was
+   * encrypted: for an upload, the whole form. A larger one is refused with a
+   * `413`, before it is read when the app has `deferBody` and the request says
+   * its length, and otherwise before it is opened, or right after when it is
+   * only a little too large. The app's own limits hold as well: the smallest
+   * wins. Default: 10,485,760, which is 10 MiB.
+   */
+  maxBytes?: number;
+  /**
    * Refuse a request that was received before, and one that is too old to
    * tell. Default: off, and a copy of a request is handled again. Where a
    * request passes two `encryptedRoute()`s, it belongs on the first: what runs
@@ -93,6 +108,8 @@ interface Opened {
   readonly decryptor: Decryptor;
   /** Its sealed head. */
   readonly head: RequestHead;
+  /** How many bytes its body has. */
+  readonly size: number;
   /** The stores its id was claimed in. */
   readonly claimed: Set<ReplayStore>;
 }
@@ -117,23 +134,72 @@ function requestHead(
     : undefined;
 }
 
-/** The bytes of the encrypted message `req` carries: in its body, or in a header when it has none. */
+/**
+ * The body of a request that does not say its length, read here because the
+ * app may have no limit: `undefined` once it is over `limit`.
+ */
+async function readUpTo(
+  { body }: Request,
+  limit: number,
+): Promise<Uint8Array<ArrayBuffer> | undefined> {
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  // Leaving the loop cancels the rest.
+  for await (const chunk of body ?? []) {
+    length += chunk.length;
+    if (length > limit) return undefined;
+    chunks.push(chunk);
+  }
+  // Not `concat()`: many small chunks are too many arguments for one call.
+  const bytes = new Uint8Array(length);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.length;
+  }
+  return bytes;
+}
+
+/**
+ * The bytes of the encrypted message `req` carries: in its body, of at most
+ * `limit` bytes, or in a header when it has none.
+ */
 async function messageOf(
   req: BunRequest,
-): Promise<Uint8Array<ArrayBuffer> | "ENCRYPTION_REQUIRED" | "MALFORMED"> {
+  limit: number,
+): Promise<
+  Uint8Array<ArrayBuffer> | "ENCRYPTION_REQUIRED" | "MALFORMED" | "TOO_LARGE"
+> {
   const type = req.getHeader("Content-Type")?.split(";")[0];
   const header = req.getHeader(MESSAGE_HEADER);
   const inBody = type?.trim().toLowerCase() === MEDIA_TYPE;
   if (!inBody && header === null) return "ENCRYPTION_REQUIRED";
-  // Read under the app's own size limit, unless it has been already.
-  if (req.buffer === undefined && (inBody || req.hasBody))
-    await req.parseBody();
-  const body = req.buffer;
+  let body: Uint8Array | undefined = req.buffer;
+  // Not read yet, with `deferBody`.
+  if (body === undefined && (inBody || req.hasBody)) {
+    const declared = req.getHeader("Content-Length");
+    if (declared !== null && Number(declared) > limit) return "TOO_LARGE";
+    if (declared === null && !req.request.bodyUsed) {
+      body = await readUpTo(req.request, limit);
+      if (body === undefined) return "TOO_LARGE";
+    } else {
+      // Under the app's own limit as well. No more arrives than was declared.
+      await req.parseBody();
+      body = req.buffer;
+    }
+  }
+  if (body !== undefined && body.length > limit) return "TOO_LARGE";
   const hasBody = body !== undefined && body.length > 0;
   if (inBody) {
     // Two messages: which one is meant is anyone's guess.
-    if (header !== null || !hasBody) return "MALFORMED";
-    return new Uint8Array(body);
+    if (header !== null || body === undefined || body.length === 0)
+      return "MALFORMED";
+    // A view, not a copy: an upload is in memory often enough.
+    return new Uint8Array(
+      body.buffer as ArrayBuffer,
+      body.byteOffset,
+      body.byteLength,
+    );
   }
   // The header speaks for a request without a body: this one was added.
   if (hasBody) return "ENCRYPTION_REQUIRED";
@@ -188,6 +254,7 @@ export function encryptedRoute(
 ): RouterMiddlewareHandler {
   const { open } = internalsOf(decryptor, "encryptedRoute");
   const { required = true, path = (req) => req.path, replay } = options;
+  const maxBytes = checkMaxBytes(options.maxBytes);
   // An environment variable's "false" must not quietly mean true, nor "" false.
   if (typeof required !== "boolean")
     throw new TypeError("required must be true or false");
@@ -226,8 +293,9 @@ export function encryptedRoute(
   /** What is wrong with an opened request, or nothing. */
   const problemWith = async (
     req: BunRequest,
-    { head, claimed }: Opened,
+    { head, size, claimed }: Opened,
   ): Promise<RefusalCode | undefined> => {
+    if (size > maxBytes) return "TOO_LARGE";
     if (!isFor(head, req)) return "WRONG_ROUTE";
     if (replay === undefined || claimed.has(replay.store)) return undefined;
     const { at, id } = head;
@@ -253,7 +321,7 @@ export function encryptedRoute(
       return;
     }
 
-    const message = await messageOf(req);
+    const message = await messageOf(req, maxMessageBytes(maxBytes));
     // Half encrypted, a message beside a plain body, is not plain: it is refused below.
     if (
       message === "ENCRYPTION_REQUIRED" &&
@@ -295,7 +363,12 @@ export function encryptedRoute(
     )
       return refuse(res, "MALFORMED");
 
-    const state: Opened = { decryptor, head: request, claimed: new Set() };
+    const state: Opened = {
+      decryptor,
+      head: request,
+      size: body.length,
+      claimed: new Set(),
+    };
     const problem = await problemWith(req, state);
     if (problem !== undefined) return refuse(res, problem);
 

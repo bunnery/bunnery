@@ -401,11 +401,31 @@ the whole. File names, types and contents are all hidden. On the server the
 existing upload code parses the decrypted bytes (**measured**, a 200 kB PDF
 beside a text field).
 
-**It is held in memory on both sides**, twice for a moment: the encrypted and
-the decrypted copy. So the cap is separate and explicit: `maxBytes`, 10 MiB by
-default, checked against the declared length first. Over it, the client throws
-before encrypting and the server answers 413. Streaming a large upload through
-decryption straight to disk is later work; the record format already allows it.
+**It is held in memory whole on both sides**, so the cap is separate and
+explicit: `maxBytes`, 10 MiB by default. Over it, the client throws a
+`RangeError` before encrypting and the server answers 413, `TOO_LARGE`. Streaming
+a large upload through decryption straight to disk is later work; the record
+format already allows it.
+
+**Built in E4:**
+
+- E2 already carried every body `fetch` takes, and every kind of download
+  (**measured** on Bun 1.4.2, 1.5.0-canary and in Chrome 158). E4 added the cap,
+  the tests and the docs.
+- **`maxBytes` measures the plain body on both sides**, so one number has one
+  boundary. The server first refuses what no body of that size could make (the
+  longest key id, `enc` and head, and 20 bytes a record), by its declared length or
+  while it is read, and the exact size once opened. Its refusal is plain, as its
+  others are.
+- **The smallest limit wins**: the app's on the encrypted request, `maxBytes`, the
+  app's on the opened body's type, then the form's own. "Before reading" holds with
+  the app's `deferBody` alone: otherwise the adapter has read the body before any
+  middleware runs.
+- **Memory**, the peak above idle for one 10 MiB upload (**measured**): 63 to 71
+  MiB in Chrome's renderer, 35 MiB on the server (48 before E4 removed two copies),
+  16 MiB on the server without encryption.
+- **A download's name stays readable**: `Content-Disposition` is a header. Sealing
+  it in the reply's head is possible, and not decided.
 
 ## 10. NestJS
 
@@ -480,6 +500,7 @@ its own places.
 | `ListedRoute.extensions` | `@bunnery/common` | the `x-` extensions a route's middleware documents it with (E3) |
 | `req.replaceBody(bytes, contentType)` | `@bunnery/common` | the new seam |
 | `res.addResponseTransform(t, { errors: true })`, `applyErrorTransforms(req, response)` | `@bunnery/common` | a transform on the adapter's own error answers too (E2); the second is for another adapter, as @bunnery/nest's |
+| `maxBytes`, on `encryptedFetch()` and `encryptedRoute()`; the code `TOO_LARGE` | `.`, `./http` | the most bytes a body may have before it is encrypted, and the `413` over it (E4) |
 | `EncryptedFetchOptions`, `EncryptedResponse` | `.` | `encryptedFetch`'s types (E2) |
 | `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` | `./http` | its types (E2) |
 | `encrypted: true`, `{ decryptor }`, `{ encryptor }` | the channel definition, `handler()`, the client's `channel()` | WebSocket encryption |
@@ -488,7 +509,7 @@ its own places.
 
 `.` and `./client` are browser-safe, `sideEffects: false`, with a size budget of
 7.5 kB minified for an app importing `createEncryptor` alone (5 kB before the
-hybrid, 7 before `requirePostQuantum`), 12.8 kB with `encryptedFetch` and 15 kB
+hybrid, 7 before `requirePostQuantum`), 13 KiB with `encryptedFetch` and 15.25 KiB
 with `encryptRoutes`.
 `@bunnery/common` and `@bunnery/client` are optional peers, each needed only by
 the entry that names it. `@bunnery/cache` is none (E2): `replayStore` takes

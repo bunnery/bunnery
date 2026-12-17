@@ -336,17 +336,23 @@ export function openRecords(
   { key, baseNonce }: Schedule,
   records: readonly Uint8Array[],
 ): Uint8Array<ArrayBuffer> {
+  let length = 0;
+  for (const record of records) length += record.length - TAG_BYTES;
+  // Written in place: a second copy of an upload would be as large as it is.
+  const content = new Uint8Array(length);
   try {
-    return concat(
-      ...records.map((record, index) =>
-        openAead(
-          key,
-          recordNonce(baseNonce, index),
-          recordAad(index === records.length - 1),
-          record,
-        ),
-      ),
-    );
+    let at = 0;
+    for (const [index, record] of records.entries()) {
+      const opened = openAead(
+        key,
+        recordNonce(baseNonce, index),
+        recordAad(index === records.length - 1),
+        record,
+      );
+      content.set(opened, at);
+      at += opened.length;
+    }
+    return content;
   } catch {
     // The platform's error is left out: every failure must look the same.
     throw new DecryptionError("DECRYPTION_FAILED");

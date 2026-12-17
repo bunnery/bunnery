@@ -5,6 +5,7 @@ import { fromBase64Url, toBase64Url } from "./bytes";
 import { DecryptionError, PlaintextReplyError } from "./errors";
 import {
   BODILESS,
+  checkMaxBytes,
   joinContent,
   MEDIA_TYPE,
   MESSAGE_HEADER,
@@ -16,6 +17,13 @@ import { openReply } from "./reply";
 export interface EncryptedFetchOptions {
   /** What sends the encrypted request. Default: the global `fetch`. */
   fetch?: (request: Request) => Promise<Response>;
+  /**
+   * The most bytes a request's body may have, before it is encrypted: for an
+   * upload, the whole form. A larger one is a `RangeError`, and nothing is
+   * encrypted or sent. Set the same number as the `maxBytes` of
+   * `encryptedRoute()`. Default: 10,485,760, which is 10 MiB.
+   */
+  maxBytes?: number;
 }
 
 /** A `Response` that says whether it was encrypted; see {@link encryptedFetch}. */
@@ -31,6 +39,17 @@ export type EncryptedResponse = Response & {
    */
   readonly encrypted: boolean;
 };
+
+/** The bytes `body` has at least, as far as that is known before it is read. */
+function sizeOf(body: unknown): number {
+  if (body instanceof Blob) return body.size;
+  let size = 0;
+  if (body instanceof FormData)
+    body.forEach((value) => {
+      size += sizeOf(value);
+    });
+  return size;
+}
 
 /** `response`, with `fields` defined on it. */
 function marked(
@@ -111,10 +130,13 @@ function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
  * - `integrity` is refused: it would be compared with the encrypted reply. So
  *   is a `Content-Encoding` header: a body goes uncompressed.
  * - `statusText` is empty: it is the one part of the status that is not checked.
+ * - A body is held in memory whole, so one over `maxBytes` (10 MiB by default)
+ *   is refused with a `RangeError`, before anything is encrypted.
  *
  * @param encryptor What `createEncryptor()` returned.
- * @param options   What sends the request.
- * @throws {TypeError} for an encryptor made by something else.
+ * @param options   What sends the request, and how large it may be.
+ * @throws {TypeError} for an encryptor made by something else, or a
+ *   `maxBytes` that is not a whole number above 0.
  */
 export function encryptedFetch(
   encryptor: Encryptor,
@@ -128,7 +150,16 @@ export function encryptedFetch(
     throw new TypeError(
       "encryptedFetch() takes what createEncryptor() returns",
     );
+  const maxBytes = checkMaxBytes(options.maxBytes);
+  const check = (size: number): void => {
+    if (size > maxBytes)
+      throw new RangeError(
+        `The request was not sent: its body is over maxBytes, ${maxBytes} bytes`,
+      );
+  };
   return async (input, init) => {
+    // Before a large file is read, where its size is known.
+    check(sizeOf(init?.body));
     // A `Request`, an address or a URL: the types have no signature for either.
     const request = new Request(input as Request, init);
     const { method, referrer, referrerPolicy, signal } = request;
@@ -147,6 +178,7 @@ export function encryptedFetch(
     const bytes = new Uint8Array(
       mayHaveBody ? await request.arrayBuffer() : new ArrayBuffer(0),
     );
+    check(bytes.length);
     // The server refuses a message that is not where its content belongs.
     const inBody = type !== null || bytes.length > 0;
     const { pathname, search } = new URL(request.url);

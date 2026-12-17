@@ -137,7 +137,7 @@ const encryptor = createEncryptor({ publicKeys });
 export const secureFetch = encryptedFetch(encryptor);
 ```
 
-Use `secureFetch` in place of `fetch` for the addresses under `/api`. Forms, uploads and streamed replies work too.
+Use `secureFetch` in place of `fetch` for the addresses under `/api`. Forms, uploads and streamed replies work too. A body may have 10 MiB; for a larger upload, set `maxBytes` [on both sides](/encryption/reference/requests/#how-large-an-upload-may-be).
 
 ## With @bunnery/client
 

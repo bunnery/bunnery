@@ -254,7 +254,13 @@ export function createDecryptor(options: DecryptorOptions): Decryptor {
     if (hybrid) used.postQuantum++;
     used.lastOpenedAt = Date.now();
     usage.set(key.id, used);
-    return { content, suite, enc, exporterSecret: agreed.exporterSecret };
+    return {
+      content,
+      suite,
+      // Copied: a view would keep the whole message in memory until the reply.
+      enc: enc.slice(),
+      exporterSecret: agreed.exporterSecret,
+    };
   };
 
   const publicKey = async (): Promise<string> => {

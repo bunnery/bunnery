@@ -314,6 +314,7 @@ It carries what `fetch` does: JSON, forms, uploads, text and bytes, and a
 |---|---|---|---|
 | `required` | `boolean` | `true` | Refuse a plain request with a `415`. With `false` it goes through and is answered in plain text, for a while during which older clients still send those. [What that gives away](#while-plain-requests-are-still-accepted) |
 | `path` | `(req) => string` | `(req) => req.path` | The path the client called, when [a proxy changes it](#behind-a-proxy-that-changes-the-path) |
+| `maxBytes` | `number` | `10_485_760` (10 MiB) | The most bytes a body may have before it is encrypted. A larger one is a `413`. [Beside the app's own limits](#how-large-an-upload-may-be) |
 | `replay` | `{ store, windowMs? }` | none | [Refuse a request that was sent before](#refusing-a-request-that-was-sent-before) |
 
 - **Put it before `validate()` and the handler**, for one route or with
@@ -330,10 +331,9 @@ It carries what `fetch` does: JSON, forms, uploads, text and bytes, and a
   `encryptedRoute()`'s own refusals, what a middleware before this one answers,
   the adapter's own `413` and its timeout, and the empty `404` of a path without
   a route.
-- **The size limit is the app's**, and is checked twice: on the request as it
-  arrives, then on the opened body, under the limit of its own type. With limits
-  set by type, give `parseBody.maxContentLength` too: the encrypted request has
-  a type of its own, for which the default is 100 kB.
+- **The app's own size limits hold beside `maxBytes`**, and are checked twice: on
+  the request as it arrives, then on the opened body, under the limit of its own
+  type. [The smallest wins](#how-large-an-upload-may-be).
 - **A body that opens and is not valid JSON** is a `400`. The error leaves the
   parser's reason out, because parsers quote the body, also when a route parses
   later (`requestParsing()`, `req.parseBody(true)`). An upload's error names the
@@ -381,6 +381,7 @@ A refused request is answered with
 | `DECRYPTION_FAILED` | 400 | Changed on the way, or encrypted for another `audience` |
 | `POST_QUANTUM_REQUIRED` | 400 | The decryptor has `requirePostQuantum`, and the request has no such protection |
 | `WRONG_ROUTE` | 400 | It was encrypted for another method, path or query. Behind a proxy, see [`path`](#behind-a-proxy-that-changes-the-path) |
+| `TOO_LARGE` | 413 | The body is over `maxBytes` |
 | `EXPIRED` | 400 | With `replay`: encrypted longer ago than `windowMs`, or by a clock that is wrong |
 | `REPLAYED` | 409 | With `replay`: received before |
 
@@ -433,8 +434,10 @@ read, and for as short a time as you can.
 ### `encryptedFetch(encryptor, options)`
 
 It answers a function that takes what `fetch` takes. `options.fetch` replaces
-the global `fetch` that sends the request. The `Response` has the plain body
-and its content type, and one property more:
+the global `fetch` that sends the request. `options.maxBytes` is the most bytes a
+body may have before it is encrypted, 10,485,760 (10 MiB) by default: a larger one
+is a `RangeError`, and nothing is sent. The `Response` has the plain body and its
+content type, and one property more:
 
 - **`response.encrypted`** is `true` for a reply that was encrypted: your server
   wrote its status and its body, for this request or for a copy of it. It is
@@ -480,6 +483,110 @@ and its content type, and one property more:
   written it.
 - `response.clone()` is a plain `Response`, without `encrypted`.
 
+### Uploading files
+
+Send a form as you do with `fetch`, or a `Blob`, a `File` or bytes. The form is
+put together first and then encrypted whole, so its files' names, types and
+contents are all hidden, and its fields too:
+
+```ts
+const form = new FormData();
+form.append("note", "Scan of my passport");
+form.append("scan", fileInput.files[0]);
+
+await secureFetch("/api/documents", { method: "POST", body: form });
+```
+
+On the server, @bunnery/common's upload handlers see an ordinary form, with any
+storage:
+
+```ts
+import {
+  BunHttpAdapter,
+  handleMultipartSingleFile,
+  transformUploadOptions,
+} from "@bunnery/common";
+
+const scans = transformUploadOptions({
+  storageType: "disk",
+  dest: "/srv/scans",
+  limits: { fileSize: 2 * 1024 * 1024 },
+});
+
+// `deferBody`: a request that is too large is refused before it is read.
+const app = new BunHttpAdapter(0, { request: { deferBody: true } });
+app.use("/api", encryptedRoute(decryptor, { maxBytes: 5 * 1024 * 1024 }));
+app.post("/api/documents", async (req, res) => {
+  const { file } = await handleMultipartSingleFile(req, "scan", scans);
+  res.json({ stored: file?.filename });
+});
+```
+
+- **What is stored is not encrypted.** Disk storage writes the opened file, also
+  when it goes to a temporary folder. A refused upload's files are removed, as
+  they are without encryption. An accepted one's stay until you remove them.
+- **The limits inside the form hold as ever**: `fileSize`, `files`, `maxCount`, a
+  `filter`. Their errors come back encrypted, as the route's other answers do.
+
+#### How large an upload may be
+
+Four limits can apply, in this order. **The smallest one wins**:
+
+| Limit | What it measures | Over it |
+|---|---|---|
+| The app's `parseBody.maxContentLength`, if it sets one | The encrypted request | The app's `413`, in plain text |
+| `maxBytes` of `encryptedRoute()` | The body before it was encrypted: for an upload, the whole form | A `413` with the code `TOO_LARGE`, in plain text |
+| The app's `parseBody` limit for the opened body's type, such as `contentTypes.multipart.maxContentLength` | The same body | The app's `413`, encrypted |
+| The upload handler's `limits` | Each file, and their number | The handler's error, encrypted |
+
+- **`maxBytes` is the same number on both sides.** It counts the body before it
+  is encrypted, so a form that the page may send is one the server takes. The form
+  is a little larger than its files: about 200 bytes for each file or field.
+- **The encrypted request is larger than the body**, by about 1,300 bytes and 20
+  more for each 64 KiB: 4.5 kB for 10 MiB. A `maxContentLength` of the app needs
+  that much room above `maxBytes`. An app that gives `parseBody` as an object
+  without one has 100 kB for an encrypted request, whatever is in it.
+- **When it is refused depends on the app.** By default, @bunnery/common reads a
+  body before any middleware runs. So a body that is too large has been read, up
+  to the app's own limit, and is not opened. With `request: { deferBody: true }` it
+  is refused by its `Content-Length`, before it is read. One without that header is
+  read no further than `maxBytes` needs, whatever the app's own limit is.
+- **The page knows a file's size before it reads it**, so one that is too large is
+  not loaded first. That holds for a `Blob`, a `File` and a form with one, passed
+  as `body`.
+- **`maxBytes` does not limit a reply.** A large one is opened as it arrives.
+
+**An upload is held in memory, whole, on both sides.** For one of 10 MiB, Chrome
+158 used about 70 MiB more at its peak, and the server about 35 MiB more. The same
+upload without encryption took 16 MiB on that server. So choose `maxBytes` with the
+number of uploads at once in mind, and use something else for very large files.
+
+### Downloading files
+
+Whatever a route answers a file with, `res.download()`, `res.sendFile()`, a
+`Blob`, a `Bun.file()`, a `Buffer` or a stream, comes back whole and with its
+type:
+
+```ts
+const response = await secureFetch("/api/documents/42");
+const file = await response.blob(); // file.type is "application/pdf"
+
+const link = document.createElement("a");
+link.href = URL.createObjectURL(file);
+link.download = "report.pdf";
+link.click();
+```
+
+- **The file's name is not hidden.** It is in the `Content-Disposition` header,
+  and headers stay readable, and can be changed on the way. When the name is
+  private, or matters, put it in a reply of its own: answer `{ name }` as JSON
+  from another encrypted route, and give the file itself a plain name.
+- **From another origin**, the page reads that header only when the server names
+  it: `cors({ exposedHeaders: "Content-Disposition" })`.
+- **A link or an `<img>` cannot decrypt.** Their address must be one that
+  `URL.createObjectURL()` made, as above. A download cannot be resumed either:
+  `Range` is ignored.
+
 ## With @bunnery/client
 
 `encryptRoutes()` is a middleware for
@@ -507,6 +614,7 @@ await api.post("/payments/:id", { params: { id: "42" }, body: { card } });
 |---|---|---|---|
 | `manifest` | the generated `manifest` | none | Encrypts the routes it marks `encrypted: true` |
 | `routes` | a list of keys, such as `"POST /payments/:id"` | none | Encrypts these too |
+| `maxBytes` | a whole number above 0 | 10 MiB | The largest body it encrypts, [as `encryptedFetch()`'s](#how-large-an-upload-may-be) |
 
 **The manifest knows the routes by itself.** `encryptedRoute()` documents every
 route it covers: `generateOpenApi()` writes `x-bunnery-encryption` on them, and
@@ -571,7 +679,8 @@ Whoever is on the way still sees, for a whole request:
 
 - the method, the address and its query (`?card=…` is **not** hidden), and every
   header, with the cookies and the `Authorization` in them;
-- the reply's status and headers, except the content type;
+- the reply's status and headers, except the content type: a
+  [downloaded file's name](#downloading-files) is one of them;
 - when, how often, and about how much.
 
 What somebody there can **change**:
@@ -745,6 +854,7 @@ Decrypt and encrypt them again before you remove it.
 | | `algorithm` | The browser is older than X25519 in WebCrypto |
 | | `post-quantum` | The browser has no ML-KEM, and the encryptor has `requirePostQuantum` |
 | `PlaintextReplyError` | | `encryptedFetch()` or `encryptRoutes()` got a plain reply where an encrypted one belongs; `status` is its status |
+| `RangeError` | | `encryptedFetch()` or `encryptRoutes()` got a body over `maxBytes`, and did not send it |
 | `TypeError` | | A wrong key, option or value: a mistake in the code |
 
 - **A `DecryptionError` is the sender's error**: answer it with a `400`. Its
@@ -861,8 +971,8 @@ choice, and so is the label of the export; they follow the request's own.
   `@bunnery/encryption/server` or `/http` in frontend code.
 - **ESM, named exports, no side effects**: `package.json` declares
   `"sideEffects": false`. An app that imports `createEncryptor` alone gains
-  about 7.6 kB minified, and one that adds `encryptedFetch` about 12.8 kB (5.4 kB
-  compressed). `encryptRoutes` with them is about 15 kB, without @bunnery/client.
+  about 7.6 kB minified, and one that adds `encryptedFetch` about 13.2 kB (5.6 kB
+  compressed). `encryptRoutes` with them is about 15.4 kB, without @bunnery/client.
 - **TypeScript source.** The runtime entry is the package's `.ts` source
   (`lib/`), with built declarations in `dts/` for the type checker. Bun runs it
   directly; for a browser, use a bundler that compiles TypeScript from
