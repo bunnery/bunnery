@@ -2012,7 +2012,7 @@ What such a read does not give back is the bytes:
 - `req.buffer` is `undefined`, and a body parser registered with `rawBody`
   finds none to keep;
 - a `data` listener gets no chunk, only `end`;
-- an invalid JSON body is still a 400 `entity.parse.failed` refused before
+- an invalid JSON or XML body is still a 400 `entity.parse.failed` refused before
   routing, but `err.body` (the text) is not set;
 - a body cannot be parsed again under other options (`parseBody(true)`,
   `requestParsing()`): it keeps what was parsed, and a cap is checked against
@@ -2121,7 +2121,7 @@ How a failure is answered:
 | Status | When |
 |---|---|
 | **415** | a coding that is unsupported or not allowed, in any layer; `inflate: false`; too many stacked codings; `dcb`/`dcz` without `compressionDictionaries`; a `*` sent in `Content-Encoding` |
-| **400** | data a layer cannot decode; a dictionary the header names but that was not provided; a body declared JSON (`application/json`, `+json`) that does not parse — body-parser's `type: "entity.parse.failed"`, with the text in `err.body` (a body sent with no `Content-Type` is only tried as JSON, then as the other kinds) |
+| **400** | data a layer cannot decode; a dictionary the header names but that was not provided; a body declared JSON (`application/json`, `+json`) or XML (`application/xml`, `text/xml`, `+xml`) that does not parse — body-parser's `type: "entity.parse.failed"`, with the text in `err.body` (a body sent with no `Content-Type` is only tried as JSON, then as the other kinds) |
 | **413** | a layer decoding past the body limit |
 
 `decompressBody(bytes, contentEncoding, options)` exposes the same decoder

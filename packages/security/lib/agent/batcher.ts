@@ -45,7 +45,10 @@ export interface EventBatcherOptions {
 
 /** The batcher. */
 export interface EventBatcher {
-  /** Sends what is due now: queued batches first, then a new one. */
+  /**
+   * Sends what is due now: queued batches first, then a new one. Called while
+   * another flush runs, it sends what was recorded since as well.
+   */
   readonly flush: () => Promise<void>;
   /** Batches waiting for a retry. */
   readonly queued: () => number;
@@ -90,6 +93,8 @@ export function createEventBatcher(options: EventBatcherOptions): EventBatcher {
   let notBefore = 0;
   let backoffMs = intervalMs;
   let running: Promise<void> | undefined;
+  /** The one pass that follows the running one, for every caller who came meanwhile. */
+  let following: Promise<void> | undefined;
 
   /** Queues `batch`, dropping the oldest past the bound. */
   const enqueue = (batch: AgentEventBatch) => {
@@ -168,7 +173,8 @@ export function createEventBatcher(options: EventBatcherOptions): EventBatcher {
     }
   };
 
-  const flush = async () => {
+  /** One pass, or the one already running. */
+  const pass = async () => {
     running ??= (async () => {
       try {
         const batch = next();
@@ -181,14 +187,27 @@ export function createEventBatcher(options: EventBatcherOptions): EventBatcher {
     await running;
   };
 
+  const flush = async () => {
+    if (running === undefined) return await pass();
+    // The running pass has taken its batch already, so it misses what was
+    // recorded since: that needs a pass of its own.
+    const current = running;
+    following ??= (async () => {
+      await current.catch(() => undefined);
+      following = undefined;
+      await pass();
+    })();
+    await following;
+  };
+
   const timer = setInterval(() => {
-    void flush();
+    void pass();
   }, intervalMs);
   (timer as { unref?: () => void }).unref?.();
   /** A full ring sends at once rather than at the next tick. */
   const eager = setInterval(
     () => {
-      if (options.source.ring.size() >= MAX_BATCH_EVENTS) void flush();
+      if (options.source.ring.size() >= MAX_BATCH_EVENTS) void pass();
     },
     Math.max(50, Math.floor(intervalMs / 10)),
   );
