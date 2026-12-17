@@ -1352,6 +1352,8 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
       const env = { ...box.fixedLoad(1), HEAVY_MAX_LOAD: "8" };
       const first = box.runJob("mid", "@mid-done", { env });
       await box.phaseIs(first, "direct");
+      // A moment after its phase: its memory limit is set up in between.
+      await until("the first to start", () => box.starts("mid") === 1);
       const second = box.runJob("mid", "@mid-done", { env });
       await box.phaseIs(second, "head");
       await until("the second to look and nap", () => childOf(second, "sleep"));
@@ -1951,6 +1953,109 @@ describe("install-heavy-run.ts: old and new wrappers side by side", () => {
 
       box.finish("first-done");
       expect((await first.done).code).toBe(0);
+    },
+    SLOW,
+  );
+});
+
+/** Whether systemd can make a scope here, which the memory limit needs. */
+const SCOPES =
+  Bun.spawnSync(["systemd-run", "--user", "--scope", "--quiet", "true"], {
+    stdout: "ignore",
+    stderr: "ignore",
+  }).exitCode === 0;
+
+describe.skipIf(!SCOPES)("the memory limit", () => {
+  // A process that takes `MB` of memory and, if it is still there, says so.
+  // It stops at that: with no limit this costs the machine nothing.
+  const take = (mb: number) => [
+    "bun",
+    "-e",
+    `const b = Buffer.alloc(${mb} * 1048576, 1); await Bun.write("survived", String(b.length));`,
+  ];
+
+  scenario(
+    "a job over it is ended, and the wrapper says why",
+    async (box) => {
+      const run = await box.run(take(600), { env: { HEAVY_MEMORY: "300M" } })
+        .done;
+      expect(run.code).not.toBe(0);
+      expect(run.stderr).toContain("more than its memory limit (300M)");
+      expect(existsSync(join(box.dir, "survived"))).toBe(false);
+      // Recorded as a failure, so it never counts towards an estimate.
+      expect(box.lines().at(-1)?.[3]).toBe(String(run.code));
+    },
+    SLOW,
+  );
+
+  scenario(
+    "control: the same job runs with `off`, and under the default",
+    async (box) => {
+      const limits: Record<string, string>[] = [{ HEAVY_MEMORY: "off" }, {}];
+      for (const env of limits) {
+        const run = await box.run(take(600), { env }).done;
+        expect(run).toMatchObject({ code: 0 });
+        expect(run.stderr).not.toContain("memory limit");
+        rmSync(join(box.dir, "survived"));
+      }
+    },
+    SLOW,
+  );
+
+  scenario(
+    "counts what the job starts, and passes its exit status and environment on",
+    async (box) => {
+      const script = `cat /proc/self/cgroup > cgroup; env > env; exit 7`;
+      const run = await box.run(["bash", "-c", script], {
+        env: { HEAVY_MEMORY: "1G", MEMORY: "mine", UNIT: "mine" },
+      }).done;
+      expect(run.code).toBe(7);
+      const cgroup = readFileSync(join(box.dir, "cgroup"), "utf8");
+      expect(cgroup).toMatch(/\/bunnery-heavy-\d+-\d+\.scope$/m);
+      const env = readFileSync(join(box.dir, "env"), "utf8").split("\n");
+      expect(env).toContain("MEMORY=mine");
+      expect(env).toContain("UNIT=mine");
+      expect(env.some((line) => line.startsWith("LIMIT"))).toBe(false);
+    },
+    SLOW,
+  );
+
+  scenario(
+    "the trial takes no name, which the job's own scope could then be refused",
+    async (box) => {
+      // A `systemd-run` that writes down its arguments, then does the work.
+      const bin = join(box.dir, "bin");
+      mkdirSync(bin);
+      const real = Bun.which("systemd-run");
+      writeFileSync(
+        join(bin, "systemd-run"),
+        `#!/bin/bash\necho "$*" >>"${box.dir}/calls"\nexec ${real} "$@"\n`,
+      );
+      chmodSync(join(bin, "systemd-run"), 0o755);
+      const run = await box.runJob("job", 0, {
+        env: { PATH: `${bin}:${process.env.PATH}` },
+      }).done;
+      expect(run.code).toBe(0);
+      const [trial, job, ...more] = readFileSync(join(box.dir, "calls"), "utf8")
+        .trim()
+        .split("\n");
+      expect(trial).toEndWith("-- true");
+      expect(trial).not.toContain("--unit");
+      expect(job).toContain("--unit=bunnery-heavy-");
+      expect(more).toEqual([]);
+    },
+    SLOW,
+  );
+
+  scenario(
+    "a limit systemd does not understand runs the job without one, and says so",
+    async (box) => {
+      const run = await box.runJob("job", 0, {
+        env: { HEAVY_MEMORY: "lots" },
+      }).done;
+      expect(run.code).toBe(0);
+      expect(run.stderr).toContain("no memory limit");
+      expect(box.starts("job")).toBe(1);
     },
     SLOW,
   );
