@@ -396,7 +396,10 @@ limit_memory() {
     return 0
   fi
   UNIT="bunnery-heavy-$$-${EPOCHREALTIME//[!0-9]/}.scope"
-  LIMIT+=("--unit=$UNIT" --)
+  # systemd shows a scope's description to whoever lists the units and writes it
+  # to the system log. Left out, it is the whole command line, where a job may
+  # be given a password.
+  LIMIT+=("--unit=$UNIT" "--description=A heavy job of bunnery" --)
 }
 # Says so when the job was ended for its memory, and forgets its scope.
 report_memory() {
@@ -419,7 +422,10 @@ run_job() {
   read -r l0 _ <"$LOADAVG"
   child_ticks; c0=$REPLY
   t0=${EPOCHREALTIME//[!0-9]/}
-  "${LIMIT[@]}" env -i "${HEAVY_CALLER_ENV_[@]}" HEAVY_SLOT="$HEAVY_SLOT" HEAVY_WAITED="$HEAVY_WAITED" "$@"
+  # `env` outside the limit: as an argument of systemd-run, the caller's
+  # environment, tokens and all, would be part of what systemd is told. The
+  # bare one inside runs the command: a command not found still exits 127.
+  env -i "${HEAVY_CALLER_ENV_[@]}" HEAVY_SLOT="$HEAVY_SLOT" HEAVY_WAITED="$HEAVY_WAITED" "${LIMIT[@]}" env "$@"
   rc=$?
   t1=${EPOCHREALTIME//[!0-9]/}
   child_ticks; c1=$REPLY
