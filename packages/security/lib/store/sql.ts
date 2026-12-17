@@ -1805,7 +1805,20 @@ export function sqlSecurityStore(
            DO UPDATE SET value = ${tables.analyticsCounters}.value + excluded.value`,
           p.values,
         );
-        const written = await dialect.affectedRows(result, tx);
+        // Bun 1.4.2's SQLite client reports a count of 0 for an
+        // `INSERT … SELECT` that wrote rows (oven-sh/bun#30811), so SQLite is
+        // asked, on the connection that wrote and before its next write.
+        // Remove once the minimum Bun has the fix.
+        const written =
+          dialect.name === "sqlite"
+            ? Number(
+                (
+                  (await tx.unsafe("SELECT changes() AS n")) as {
+                    n: number | bigint;
+                  }[]
+                )[0]?.n ?? 0,
+              )
+            : await dialect.affectedRows(result, tx);
         await init.rollupWritten?.(tx);
         const q = new Params(dialect);
         await tx.unsafe(
