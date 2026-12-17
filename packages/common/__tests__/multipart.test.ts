@@ -184,16 +184,14 @@ describe("multipart: busboy limits reject the upload, as multer does", () => {
     });
   }
 
-  it("a body within every limit parses in full", async () => {
-    // busboy refuses `files`/`fields` past the limit, so exactly that many
-    // pass; sizes and `parts` are refused on reaching it (next test).
+  it("a body of exactly every limit parses in full", async () => {
     const req = await limitedRequest(
       {
-        parts: 4,
+        parts: 3,
         files: 1,
         fields: 2,
-        fileSize: 11,
-        fieldSize: 4,
+        fileSize: 10,
+        fieldSize: 3,
         fieldNameSize: 1,
       },
       (fd) => {
@@ -207,28 +205,56 @@ describe("multipart: busboy limits reject the upload, as multer does", () => {
     expect([...files.keys()].map((file) => file.file.length)).toEqual([10]);
   });
 
-  it("reaching parts, fileSize or fieldSize is refused, as busboy (and so multer) counts it", async () => {
-    const atParts = await limitedRequest({ parts: 2 }, (fd) => {
-      fd.append("a", "1");
-      fd.append("b", "2");
-    });
-    expect((await uploadRejection(() => atParts.getMultiParts({}))).code).toBe(
-      "LIMIT_PART_COUNT",
+  it("takes exactly parts, fileSize and fieldSize, and refuses one more", async () => {
+    /** The refusal's code, or `"parsed"`, with the file sniffed and not. */
+    const answers = async (
+      limits: Parameters<typeof limitedRequest>[0],
+      fill: Parameters<typeof limitedRequest>[1],
+    ) => {
+      const codes: string[] = [];
+      for (const detectFileType of [true, false]) {
+        const req = await limitedRequest(limits, fill);
+        codes.push(
+          await req.getMultiParts({ detectFileType }).then(
+            () => "parsed",
+            (error: UploadError) => error.code,
+          ),
+        );
+      }
+      return codes;
+    };
+    const twice = (code: string) => [code, code];
+    const fields = (count: number) => (fd: FormData) => {
+      for (let i = 0; i < count; i++) fd.append("a", "1");
+    };
+    expect(await answers({ parts: 2 }, fields(2))).toEqual(twice("parsed"));
+    expect(await answers({ parts: 2 }, fields(3))).toEqual(
+      twice("LIMIT_PART_COUNT"),
     );
 
-    const atFileSize = await limitedRequest({ fileSize: 10 }, (fd) => {
-      fd.append("d", new File(["0123456789"], "d.txt"));
-    });
-    expect(
-      (await uploadRejection(() => atFileSize.getMultiParts({}))).code,
-    ).toBe("LIMIT_FILE_SIZE");
+    const file = (size: number) => (fd: FormData) =>
+      fd.append("d", new File(["x".repeat(size)], "d.txt"));
+    expect(await answers({ fileSize: 10 }, file(10))).toEqual(twice("parsed"));
+    expect(await answers({ fileSize: 10 }, file(11))).toEqual(
+      twice("LIMIT_FILE_SIZE"),
+    );
+    // Nothing at all is within a limit of nothing.
+    expect(await answers({ fileSize: 0 }, file(0))).toEqual(twice("parsed"));
+    expect(await answers({ fileSize: 0 }, file(1))).toEqual(
+      twice("LIMIT_FILE_SIZE"),
+    );
 
-    const atFieldSize = await limitedRequest({ fieldSize: 3 }, (fd) => {
-      fd.append("a", "abc");
-    });
-    expect(
-      (await uploadRejection(() => atFieldSize.getMultiParts({}))).code,
-    ).toBe("LIMIT_FIELD_VALUE");
+    const field = (size: number) => (fd: FormData) =>
+      fd.append("a", "x".repeat(size));
+    expect(await answers({ fieldSize: 3 }, field(3))).toEqual(twice("parsed"));
+    expect(await answers({ fieldSize: 3 }, field(4))).toEqual(
+      twice("LIMIT_FIELD_VALUE"),
+    );
+    // The default, 1 MiB.
+    expect(await answers({}, field(1024 * 1024))).toEqual(twice("parsed"));
+    expect(await answers({}, field(1024 * 1024 + 1))).toEqual(
+      twice("LIMIT_FIELD_VALUE"),
+    );
   });
 
   it("a file whose field name is over fieldNameSize is LIMIT_FIELD_KEY too", async () => {

@@ -43,6 +43,7 @@ import { parse as parseQueryString } from "picoquery";
 import typeIs from "type-is";
 import { parseBufferedMultipart } from "./multipart/buffered";
 import { UploadError } from "./multipart/errors";
+import { busboyLimits } from "./multipart/busboyLimits";
 import { checkFieldName, resolveFieldNameLimits } from "./multipart/fieldNames";
 import {
   compileTrustProxy,
@@ -3912,7 +3913,10 @@ export class BunRequest<
     if (fileInflator || fieldInflator) {
       return undefined;
     }
-    const parts = parseBufferedMultipart(buffer, contentType, busBoyOpts);
+    const parts = parseBufferedMultipart(buffer, contentType, {
+      ...busBoyOpts,
+      limits: busboyLimits(busBoyOpts.limits),
+    });
     if (parts === undefined) {
       return undefined;
     }
@@ -4052,7 +4056,7 @@ export class BunRequest<
    *
    * busboy `limits` refuse the upload, as multer does, rather than cutting it
    * short: the parse rejects with an {@link UploadError} (status 413) the
-   * moment a limit is hit, stops reading the body, and never resolves with
+   * moment a limit is exceeded, stops reading the body, and never resolves with
    * truncated data — `LIMIT_PART_COUNT` (`parts`), `LIMIT_FILE_COUNT`
    * (`files`), `LIMIT_FIELD_COUNT` (`fields`), `LIMIT_FILE_SIZE` (`fileSize`,
    * `field` naming the file's field), `LIMIT_FIELD_KEY` (`fieldNameSize`) and
@@ -4144,8 +4148,12 @@ export class BunRequest<
         fileInflator,
         fieldInflator,
         detectFileType: detectOption,
-        ...busBoyOpts
+        ...parserOpts
       } = options;
+      const busBoyOpts = {
+        ...parserOpts,
+        limits: busboyLimits(parserOpts.limits),
+      };
       const inflate = isBoolean(inflateOption) ? inflateOption : true;
       const detectFileType = detectOption !== false;
       // The default inflators are synchronous; a custom one is awaited.
