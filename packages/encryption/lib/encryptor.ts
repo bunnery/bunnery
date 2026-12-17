@@ -1,4 +1,5 @@
 /** The encrypting half, for a browser (or any sender that only has the public key). */
+import type { Suite } from "./format";
 import type { ParsedKey } from "./keys";
 import type { Encrypted, KeySource, PurposeOptions } from "./types";
 import { toBase64Url } from "./bytes";
@@ -28,6 +29,12 @@ export interface EncryptorOptions {
    * one audience does not open in another. Default: none.
    */
   audience?: string;
+  /**
+   * Refuse to encrypt in a browser without ML-KEM, with an
+   * `EncryptionUnsupportedError` whose `reason` is `"post-quantum"`, rather
+   * than use X25519 alone. Default: `false`.
+   */
+  requirePostQuantum?: boolean;
 }
 
 /** Encrypts with a server's public key; see {@link createEncryptor}. */
@@ -45,21 +52,55 @@ export interface Encryptor {
   encrypt: <T>(value: T, options: PurposeOptions) => Promise<Encrypted<T>>;
 }
 
+/** A sealed message, and what opens the reply to it. */
+export interface SealedMessage {
+  /** The message. */
+  readonly message: Uint8Array<ArrayBuffer>;
+  /** How its key was agreed. */
+  readonly suite: Suite;
+  /** Its encapsulated key. */
+  readonly enc: Uint8Array<ArrayBuffer>;
+  /** The secret the reply's key is exported from. */
+  readonly exporterSecret: Uint8Array<ArrayBuffer>;
+  /** The public key it was sealed for. */
+  readonly key: ParsedKey;
+}
+
+/**
+ * Seals a content. With `refused`, a key the server did not have, the keys
+ * are loaded again first, when a function loads them.
+ */
+export type Seal = (
+  content: Uint8Array<ArrayBuffer>,
+  refused?: ParsedKey,
+) => Promise<SealedMessage>;
+
+/** An encryptor with what `encryptedFetch()` builds on. Not part of the package's interface. */
+export interface SealingEncryptor extends Encryptor {
+  /** Seals any content, not only a value. */
+  readonly "~seal": Seal;
+}
+
 /**
  * Creates an encryptor from a server's public key. Each message is protected
  * against a future quantum computer (ML-KEM-768 with X25519) where the
- * browser can, and with X25519 alone where it cannot.
+ * browser can, and with X25519 alone where it cannot, unless
+ * `requirePostQuantum` refuses that.
  *
  * ```ts
  * const encryptor = createEncryptor({ publicKeys: "bxp1.…" });
  * const card = await encryptor.encrypt("4242 4242 4242 4242", { purpose: "card" });
  * ```
  *
- * @throws {TypeError} for a malformed key, or a private one.
+ * @throws {TypeError} for a malformed key, a private one, or a
+ *   `requirePostQuantum` that is not a boolean.
  */
 export function createEncryptor(options: EncryptorOptions): Encryptor {
   const audience = checkAudience(options.audience);
-  const source = options.publicKeys;
+  const { publicKeys: source, requirePostQuantum = false } = options;
+  // A build-time variable's "false" must not quietly mean true, nor "" false.
+  if (typeof requirePostQuantum !== "boolean")
+    throw new TypeError("requirePostQuantum must be true or false");
   const read = (keys: string | readonly string[]): ParsedKey =>
     parseKeys(keys, PUBLIC_PREFIX)[0];
   let key: ParsedKey | Promise<ParsedKey> | undefined;
@@ -73,22 +114,43 @@ export function createEncryptor(options: EncryptorOptions): Encryptor {
       key = undefined;
       throw error;
     });
-  return {
+  const seal: Seal = async (content, refused) => {
+    if (refused !== undefined && typeof source === "function") {
+      const held = key;
+      // Only the first of several refused at once loads them again.
+      if ((await held) === refused && key === held) key = undefined;
+    }
+    const used = await (key ??= load(
+      source as Extract<KeySource, () => unknown>,
+    ));
+    const { suite, shared, enc } = await encapsulate(
+      used.bytes,
+      requirePostQuantum,
+    );
+    const prefix = messagePrefix(used.id, suite);
+    const agreed = await schedule(
+      shared,
+      suiteId(suite),
+      infoOf(prefix, audience),
+    );
+    const sealed = await sealRecords(agreed, splitRecords(content));
+    return {
+      message: joinMessage(prefix, enc, sealed),
+      suite,
+      enc,
+      exporterSecret: agreed.exporterSecret,
+      key: used,
+    };
+  };
+  const encryptor: SealingEncryptor = {
+    "~seal": seal,
     async encrypt<T>(
       value: T,
       purposeOptions: PurposeOptions,
     ): Promise<Encrypted<T>> {
       const content = encodeValue(value, checkPurpose(purposeOptions));
-      const { id, bytes } = await (key ??= load(
-        source as Extract<KeySource, () => unknown>,
-      ));
-      const { suite, shared, enc } = await encapsulate(bytes);
-      const prefix = messagePrefix(id, suite);
-      const sealed = await sealRecords(
-        await schedule(shared, suiteId(suite), infoOf(prefix, audience)),
-        splitRecords(content),
-      );
-      return toBase64Url(joinMessage(prefix, enc, sealed)) as Encrypted<T>;
+      return toBase64Url((await seal(content)).message) as Encrypted<T>;
     },
   };
+  return encryptor;
 }

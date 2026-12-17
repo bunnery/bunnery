@@ -1,0 +1,175 @@
+---
+title: Encrypt whole requests and replies in Bun
+navTitle: Encrypt a whole request
+description: Send every field of a request encrypted, and get the reply encrypted too, with encryptedFetch in the page and encryptedRoute on your Bun server.
+---
+
+Encrypting one field works well for a card number. Sometimes every field is private, and so is the answer: a form about someone's health, for example. In this guide you encrypt the whole request and its reply. The route itself stays as it was.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you are new to @bunnery/encryption, start with [Encrypt form data for your Bun server](/encryption/quick-start/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir private-answers
+cd private-answers
+bun init -y
+bun add @bunnery/encryption @bunnery/common zod
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line makes a private key for your server and a public key for the page, and saves both in `.env`.
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/encrypt-a-whole-request/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { z } from "zod";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+const Answer = z.object({ allergies: z.string() });
+
+const app = new BunHttpAdapter();
+
+// Every route under /api takes encrypted requests only.
+const replay = { store: memoryReplayStore() };
+app.use("/api", encryptedRoute(decryptor, { replay }));
+
+// From here on, an ordinary route.
+app.post("/api/answers", validate({ body: Answer }), (req, res) => {
+  res.status(201).json({ saved: req.body.allergies });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`encryptedRoute`** decrypts each request before your route sees it, and encrypts everything the route answers, errors too. A request that is not encrypted is refused.
+- **`replay`** refuses a copy. Someone who copies an encrypted request cannot read it, but could send it again. `memoryReplayStore` remembers the requests of the last few minutes.
+- **The route** is an ordinary one. `req.body` is the decrypted form.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Send an answer
+
+`encryptedFetch` gives you a function that you use like `fetch`. It works the same way in a browser.
+
+This script also keeps a copy of the request, to show what someone on the way could see. Create `page.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/encrypt-a-whole-request/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+// What someone between the page and the server can copy.
+let copy = new ArrayBuffer();
+
+const secureFetch = encryptedFetch(encryptor, {
+  fetch: async (request) => {
+    copy = await request.clone().arrayBuffer();
+    return fetch(request);
+  },
+});
+
+const url = "http://localhost:3000/api/answers";
+const options = {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ allergies: "peanuts" }),
+};
+
+const response = await secureFetch(url, options);
+console.log(response.status, await response.json());
+
+const seen = new TextDecoder().decode(copy);
+console.log("Copy shows peanuts:", seen.includes("peanuts"));
+
+// The copy is sent again, as it was.
+const type = "application/vnd.bunnery.encrypted";
+const again = await fetch(url, {
+  method: "POST",
+  headers: { "content-type": type },
+  body: copy,
+});
+console.log("Copy sent again:", again.status);
+
+// And a request nobody encrypted.
+console.log("Plain request:", (await fetch(url, options)).status);
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+201 {
+  saved: "peanuts",
+}
+Copy shows peanuts: false
+Copy sent again: 409
+Plain request: 415
+```
+
+The route got the answer and replied. The copy says nothing about peanuts, and the server refuses it the second time. A request without encryption is refused as well.
+
+## In your page
+
+```ts title="In your page"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+// Write your own public key here, as text.
+const publicKeys = "bxp1.2026.…";
+const encryptor = createEncryptor({ publicKeys });
+
+export const secureFetch = encryptedFetch(encryptor);
+```
+
+Use `secureFetch` in place of `fetch` for the addresses under `/api`. Forms, uploads and streamed replies work too.
+
+## What can still be seen
+
+Only the body is hidden. The address, the part after the `?`, the headers and cookies, and the reply's status stay readable. So put nothing private in the address: send it in the body.
+
+**Keep cookies out of your logs.** Someone who reads a visitor's cookie there can encrypt a request of their own with your public key, send it with that cookie, and read the reply.
+
+Your server refuses a request whose path or body was changed on the way, the part after the `?` included. The host, the headers and the cookies can be changed without your server noticing, so put what matters in the body.
+
+## Know which replies to believe
+
+- **`response.ok` is `true`**: your server handled the request and wrote this reply. `encryptedFetch` refuses any other success with an error.
+- **`response.ok` is `false`**: the request may have been handled all the same, so do not tell the visitor that nothing was saved. Someone in between can keep the real reply back, send a copy of the request, and pass on what the server says about the copy.
+
+`response.encrypted` says who wrote an error. When it is `true`, your server did, for this request or for a copy of it. When it is `false`, anyone may have: a proxy, or `encryptedRoute` refusing a request.
+
+**If something must not happen twice**, such as a payment, put an id in the body that your page makes once and sends with every attempt. Your server handles each id once.
+
+## Before you go live
+
+- **Put a limit on requests first.** Decrypting costs your server some work, and `memoryReplayStore` remembers every request, without a limit. [@bunnery/common](/common/) has `throttle`, which counts each visitor's requests. Use it before `encryptedRoute`.
+- **If your page is on another domain**, put `cors()` before `encryptedRoute`. Browsers ask for permission with a request that is never encrypted.
+- **If you run more than one server**, they must share what they remember. Use `replayStore(cache)` with a [@bunnery/cache](/cache/) cache in Redis or in your database. A Redis that removes keys when it is full forgets requests: set its `maxmemory-policy` to `noeviction`.
+- **If one server answers for several customers**, each at a domain of their own, give each an `audience`, on `createEncryptor` and on `createDecryptor`. The domain is not checked.
+- **If a proxy changes the path**, so that `/v1/answers` outside is `/answers` in your app, tell `encryptedRoute` the outside path with its `path` option. The path is checked, the part after the `?` too, so that a request for one route cannot be used on another.
+
+## Not working?
+
+**`PlaintextReplyError`.** The reply was not encrypted. Check that the address is under `/api`, where `encryptedRoute` is.
+
+**Status `400` with the code `EXPIRED`.** The clock of the visitor's computer is wrong by more than five minutes. Ask them to set it, or allow more with `replay: { store, windowMs: 900_000 }`.
+
+## Next
+
+[Encrypt requests and replies in the reference](/encryption/reference/requests/) lists every option and every code a request can be refused with.

@@ -19,9 +19,11 @@ Each claim names, in brackets, the source file it comes from, relative to the
 package. The package ships its sources, so after `bun add` they are in
 `node_modules/@bunnery/encryption/` (`packages/encryption/` in the bunnery repository).
 
-**Two entries, one per side.** `@bunnery/encryption` is browser-safe and holds
+**One entry per side.** `@bunnery/encryption` is browser-safe and holds
 only the public key; `@bunnery/encryption/server` holds the private keys and
-uses `node:crypto`. (`lib/encryptor.ts`, `lib/server/decryptor.ts`)
+uses `node:crypto`. `@bunnery/encryption/http` is the middleware for whole
+requests, and needs @bunnery/common. (`lib/encryptor.ts`,
+`lib/server/decryptor.ts`, `lib/http/route.ts`)
 
 - **Frontend:** `createEncryptor({ publicKeys, audience? })`, then
   `await encryptor.encrypt(value, { purpose })`, which gives an `Encrypted<T>`
@@ -37,14 +39,37 @@ uses `node:crypto`. (`lib/encryptor.ts`, `lib/server/decryptor.ts`)
   `ENCRYPTION_PRIVATE_KEYS` and `ENCRYPTION_PUBLIC_KEY`. The package reads no
   environment variable: pass them in. (`lib/server/cli.ts`)
 
+**Whole requests, both ways.** `encryptedFetch(encryptor)` gives a `fetch`
+that encrypts the body and opens the encrypted reply;
+`encryptedRoute(decryptor)` is the middleware at the other end, before
+`validate()`. The handler sees an ordinary request, and everything it answers is
+encrypted, errors and streams included. `encryptedRoute()`'s own refusals never
+are. The method, the path, the query, whether
+there is a body, and the reply's status (also of a `204` or a `HEAD`'s reply)
+stay readable, and are sealed and compared, so a changed one is refused. The
+host and the headers, cookies included, are neither hidden nor protected. (`lib/fetch.ts`,
+`lib/http/route.ts`, `lib/http/reply.ts`)
+
+- `replay: { store, windowMs }` refuses a copied request: `memoryReplayStore()`
+  for one process, `replayStore(cache)` with a shared @bunnery/cache driver for
+  several. Off by default. With two `encryptedRoute()`s on the way, it goes on
+  the first. (`lib/http/replay.ts`)
+- `publicKeys(decryptor)` is a handler that serves the public key. Build the key
+  into the app instead when you can. (`lib/http/publicKeys.ts`)
+- `response.encrypted` is `false` for a plain error, such as a proxy's 502 or a
+  refusal (`WRONG_ROUTE`, `EXPIRED`, `REPLAYED`, …). A plain success throws `PlaintextReplyError`, with a body or without.
+- Headers that could steer the reply are removed from an opened request: the
+  `If-*` conditions, `Range`, `Upgrade`, `Accept-Encoding` and a method
+  override. Put an expected version in the body. (`lib/http/route.ts`)
+
 **A purpose is checked, not a label.** It is sealed in the message, so both
 sides must pass the same word, and a value cannot be moved to another field.
 
 **Post-quantum where the browser can.** Each message uses ML-KEM-768 with
 X25519 when the platform has ML-KEM (Chrome 155, Bun 1.4.2), and X25519 alone
-otherwise. Nothing is configured in the frontend. `stats()` counts them
-(`postQuantum`), and `requirePostQuantum: true` on the decryptor refuses the
-others on arrival, which shuts out Safari today. (`lib/hpke.ts`)
+otherwise. `stats()` counts them (`postQuantum`). `requirePostQuantum: true` on
+the encryptor refuses to encrypt without it, and on the decryptor refuses such
+a message on arrival; both shut out Safari today. (`lib/hpke.ts`)
 
 **The private keys are a ring.** The first is current and the rest only
 decrypt. Every message names its key's id, so a server with both keys reads
@@ -53,6 +78,37 @@ process. (`lib/keys.ts`)
 
 ## Pitfalls
 
+- **Order of the middleware.** `cors()`, a rate limit and `compression()` go
+  before `encryptedRoute()`; `validate()` and the handler after it. A CORS
+  preflight is never encrypted, so one that reaches `encryptedRoute()` gets a
+  `415`.
+- **`parseBody` with limits by type needs `maxContentLength` too.** The
+  encrypted request has a content type of its own, capped at 100 kB otherwise.
+- **Nothing private in the URL.** `encryptedFetch` hides the body, not the
+  query, the headers or the cookies.
+- **`WRONG_ROUTE` behind a proxy** that changes the address: pass `path`, which
+  answers the path the client called. The query is compared with the one that
+  arrived, unless the answer has a `?` and a query of its own.
+- **`new EventSource()` cannot read an encrypted reply.** Read
+  `response.body` from `encryptedFetch`.
+- **No failure says that the request did not run**, not even one with
+  `response.encrypted` `true`: somebody on the way can let the request run, drop
+  its reply, and pass on what the server answers to a copy. Only `response.ok`
+  says that it ran. For anything that must not happen twice, put an idempotency
+  key in the body, one per payment and not per attempt: never just send again
+  after an error, `REPLAYED` included.
+- **A readable cookie can be used.** Whoever sees the session's cookie or
+  `Authorization` on the way can encrypt a request of their own with the public
+  key and read the reply. Keep both out of logs, or prove the session in the body.
+- **Several tenants on one server need an `audience` each**, or the tenant in the
+  body: the host is not checked.
+- **`required: false` lets a `GET` be made plain on the way**, by removing its
+  header; the server then answers in plain text. Use it only for a migration.
+- **The replay check forgets what its store forgets.** `memoryReplayStore()` has
+  no limit, so a rate limit goes first; a Redis behind `replayStore()` needs
+  `maxmemory-policy noeviction`.
+- **The account belongs in the body when it matters.** Cookies can be swapped on
+  the way: compare an account id in the body with the session's.
 - **Wrap the object, not the field.** `z.object({ card: encrypted(…) })`
   throws `expected a Zod schema`. Write
   `encrypted(decryptor, z.object({ card: z.string() }), { fields: { card: "card" } })`.
@@ -81,6 +137,8 @@ process. (`lib/keys.ts`)
 
 ## Testing
 
+- `encryptedFetch(encryptor, { fetch: (request) => app.fetch(request) })` sends
+  through the adapter with no port, encrypted as in production.
 - `generateEncryptionKeys()` makes a pair in the test, so no key is committed.
 - Send the encrypted body through the adapter's `fetch()` with no port, and
   assert that the same body in plain text answers `400`.
@@ -94,10 +152,12 @@ process. (`lib/keys.ts`)
 The guides, a quick start and the reference are on
 [the documentation site](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md).
 
-Encrypt a value in the frontend with a **public key**, and decrypt it in the
-backend with the **private key**. Whatever sits between the two, such as a
-CDN, a load balancer, a request log or an error tracker, sees only an
-encrypted string.
+Encrypt a value, or whole requests and their replies, in the frontend with a
+**public key**, and decrypt them in the backend with the **private key**.
+Whatever sits between the two, such as a CDN, a load balancer, a request log or
+an error tracker, sees encrypted bytes in place of what you encrypted. The rest
+of the request stays readable to it, cookies included:
+[what it protects, and what it does not](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#what-it-protects-and-what-it-does-not).
 
 It is [HPKE (RFC 9180)](https://www.rfc-editor.org/rfc/rfc9180) on the
 platform's own cryptography: WebCrypto in the browser, `node:crypto` and
@@ -115,10 +175,17 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
   that only passes API calls on is not, if the key is built into the app.
 - **It does not say who sent a value.** Anyone can encrypt with a public key.
   Sessions, tokens and CSRF protection are still needed, and so is validation.
+- **It does not protect against someone who has the session.** A cookie and an
+  `Authorization` header stay readable on the way, and the public key is public.
+  Whoever sees both can encrypt a request of their own, send it as your visitor,
+  and read the reply to it. So keep them out of logs, or put what proves the
+  session in the encrypted body and check it there.
 - **It does not stop a value from being sent again.** An encrypted string
-  copied from one request decrypts in another, for the same purpose.
-- **Only the value is hidden.** The URL, the headers, the other fields and the
-  value's approximate size stay visible.
+  copied from one request decrypts in another, for the same purpose. For whole
+  requests there is [a check for that](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#refusing-a-request-that-was-sent-before).
+- **Only what is encrypted is hidden**: one value, or
+  [a request's body and its reply's](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#whole-requests-and-replies). The address,
+  the headers, cookies included, and the approximate sizes stay visible.
 - **A stolen private key opens everything ever encrypted for it.** Rotate keys,
   and destroy the old ones.
 
@@ -131,6 +198,8 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
   newer one.
 - **`@types/bun` 1.4.2 or later** and **TypeScript** 5.9 or later: optional
   peers, for type-checking only.
+- **`@bunnery/common`**: an optional peer, for `@bunnery/encryption/http`
+  alone.
 - **No dependency**: installing it installs nothing else.
 
 ### Installation
@@ -194,9 +263,15 @@ Every name each `exports` entry of @bunnery/encryption's `package.json` exports,
 
 ### `@bunnery/encryption`
 
-Values: `DecryptionError`, `EncryptionUnsupportedError`, `createEncryptor`
+Values: `DecryptionError`, `EncryptionUnsupportedError`, `PlaintextReplyError`, `createEncryptor`, `encryptedFetch`
 
-Types: `DecryptionErrorCode`, `Encrypted`, `Encryptor`, `EncryptorOptions`, `KeySource`, `PurposeOptions`
+Types: `DecryptionErrorCode`, `Encrypted`, `EncryptedFetchOptions`, `EncryptedResponse`, `Encryptor`, `EncryptorOptions`, `KeySource`, `PurposeOptions`
+
+### `@bunnery/encryption/http`
+
+Values: `encryptedRoute`, `memoryReplayStore`, `publicKeys`, `replayStore`
+
+Types: `CounterCache`, `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`
 
 ### `@bunnery/encryption/server`
 

@@ -9,6 +9,7 @@ import type { Suite } from "../format";
 import type { Schedule } from "../hpke";
 import { Buffer } from "node:buffer";
 import {
+  createCipheriv,
   createDecipheriv,
   createHash,
   createHmac,
@@ -146,7 +147,10 @@ export function recipientKey(secret: Uint8Array): RecipientKey {
 }
 
 /** HMAC-SHA256. */
-function hmac(key: Uint8Array, data: Uint8Array): Uint8Array<ArrayBuffer> {
+export function hmac(
+  key: Uint8Array,
+  data: Uint8Array,
+): Uint8Array<ArrayBuffer> {
   return copy(createHmac("sha256", key).update(data).digest());
 }
 
@@ -306,6 +310,20 @@ export function openAead(
   // Checks the tag: nothing is returned before it passes.
   decipher.final();
   return copy(opened);
+}
+
+/** Seals one AES-256-GCM ciphertext, its tag last. */
+export function sealAead(
+  key: Uint8Array,
+  nonce: Uint8Array,
+  aad: Uint8Array,
+  content: Uint8Array,
+): Uint8Array<ArrayBuffer> {
+  const cipher = createCipheriv("aes-256-gcm", key, nonce, {
+    authTagLength: TAG_BYTES,
+  });
+  cipher.setAAD(aad);
+  return concat(cipher.update(content), cipher.final(), cipher.getAuthTag());
 }
 
 /**

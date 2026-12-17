@@ -15,7 +15,7 @@ import {
 } from "@hpke/core";
 import { XWing } from "@hpke/hybridkem-x-wing";
 import { describe, expect, it } from "bun:test";
-import { concat } from "../lib/bytes";
+import { concat, utf8 } from "../lib/bytes";
 import {
   decodeValue,
   encodeValue,
@@ -24,11 +24,15 @@ import {
   messagePrefix,
   readMessage,
   recordAad,
+  REPLY_LABEL,
   splitRecords,
   SUITE,
 } from "../lib/format";
+import { suiteId } from "../lib/hpke";
 import { createEncryptor } from "../lib/index";
 import { createDecryptor } from "../lib/server";
+import { internalsOf } from "../lib/server/decryptor";
+import { exportSecret } from "../lib/server/hpke";
 import { bytesOf, pair, textOf, withoutMlKem } from "./helpers";
 
 /** Fresh for each suite: the library keeps the suite's id inside them. */
@@ -121,6 +125,30 @@ describe.each(suites)("@hpke, with $name", ({ suite, hpke }) => {
     });
     expect(await decryptor.decrypt(message, { purpose: "test" })).toEqual(
       VALUE,
+    );
+  });
+
+  // The reply's key is derived from this export; `reply.test.ts` checks the
+  // rest of the way against Node's HKDF.
+  it("exports the same secret for the reply", async () => {
+    const keys = pair();
+    const prefix = messagePrefix(keys.id, suite);
+    const sender = await hpke.createSenderContext({
+      recipientPublicKey: await hpke.kem.deserializePublicKey(
+        rawKeys(keys, suite).publicKey,
+      ),
+      info: infoOf(prefix, ""),
+    });
+    const message = joinMessage(prefix, new Uint8Array(sender.enc), [
+      new Uint8Array(await sender.seal(utf8("x"), recordAad(true))),
+    ]);
+    const { open } = internalsOf(
+      createDecryptor({ keys: keys.privateKey }),
+      "test",
+    );
+    const opened = await open(message);
+    expect(exportSecret(opened, suiteId(suite), utf8(REPLY_LABEL))).toEqual(
+      new Uint8Array(await sender.export(utf8(REPLY_LABEL), 32)),
     );
   });
 });

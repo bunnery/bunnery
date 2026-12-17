@@ -47,6 +47,19 @@ export class DecryptionError extends Error {
   }
 }
 
+/** Why a browser cannot encrypt; see {@link EncryptionUnsupportedError.reason}. */
+type UnsupportedReason = "insecure-context" | "algorithm" | "post-quantum";
+
+/** Each reason's message. */
+const REASONS: Readonly<Record<UnsupportedReason, string>> = {
+  "insecure-context":
+    "Encryption needs a secure page: serve it over HTTPS, or from localhost",
+  algorithm:
+    "This browser cannot encrypt with X25519: Chrome 133, Firefox 130 or Safari 17 is needed",
+  "post-quantum":
+    "This browser has no post-quantum encryption (ML-KEM-768), which this app requires: Chrome 155 is needed",
+};
+
 /**
  * The browser cannot encrypt: the page is not served over HTTPS (or from
  * localhost), or the browser is older than the algorithm. Nothing was sent,
@@ -55,23 +68,43 @@ export class DecryptionError extends Error {
 export class EncryptionUnsupportedError extends Error {
   /** The error's name, for a check that does not depend on the class. */
   override readonly name = "EncryptionUnsupportedError";
-  /** `"insecure-context"`: serve the page over HTTPS. `"algorithm"`: the browser has no X25519. */
-  readonly reason: "insecure-context" | "algorithm";
+  /**
+   * - `"insecure-context"`: serve the page over HTTPS;
+   * - `"algorithm"`: the browser has no X25519;
+   * - `"post-quantum"`: it has no ML-KEM-768, and the encryptor has
+   *   `requirePostQuantum`.
+   */
+  readonly reason: "insecure-context" | "algorithm" | "post-quantum";
 
   /**
    * @param reason  What is missing.
    * @param options The cause, when the platform gave one.
    */
   constructor(
-    reason: "insecure-context" | "algorithm",
+    reason: "insecure-context" | "algorithm" | "post-quantum",
     options?: ErrorOptions,
   ) {
-    super(
-      reason === "insecure-context"
-        ? "Encryption needs a secure page: serve it over HTTPS, or from localhost"
-        : "This browser cannot encrypt with X25519: Chrome 133, Firefox 130 or Safari 17 is needed",
-      options,
-    );
+    super(REASONS[reason], options);
     this.reason = reason;
+  }
+}
+
+/**
+ * `encryptedFetch()` got a reply that should have been encrypted and was not,
+ * so it refused it: the route has no `encryptedRoute()`, or something in
+ * between answered in its place. The reply's body is not read and not kept.
+ */
+export class PlaintextReplyError extends Error {
+  /** The error's name, for a check that does not depend on the class. */
+  override readonly name = "PlaintextReplyError";
+  /** The status the plain reply came with. */
+  readonly status: number;
+
+  /** @param status The status the plain reply came with. */
+  constructor(status: number) {
+    super(
+      `The reply (status ${status}) is not encrypted, so it was refused: is encryptedRoute() on this route?`,
+    );
+    this.status = status;
   }
 }

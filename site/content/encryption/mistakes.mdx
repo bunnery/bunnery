@@ -52,7 +52,11 @@ The page sent a list or a text where your schema has an object with an encrypted
 
 ## `The message was encrypted without the post-quantum protection this server requires`
 
-Your server has `requirePostQuantum: true`, and the visitor's browser cannot give that protection. Ask them to use a recent Chrome, or remove the option: the message is still encrypted without it, in the way most of the web is today.
+Your server has `requirePostQuantum: true`, and the visitor's browser cannot give that protection. Ask them to use a recent Chrome, or remove the option: the message is still encrypted without it, in the way most of the web is today. With the same option on `createEncryptor`, the page stops before it sends anything.
+
+## `EncryptionUnsupportedError: This browser has no post-quantum encryption (ML-KEM-768), which this app requires: Chrome 155 is needed`
+
+Your page has `requirePostQuantum: true`, and the visitor's browser cannot give that protection, so nothing was sent. Ask them to use a recent Chrome. If you remove the option, their data is still encrypted, in the way most of the web is today.
 
 ## `EncryptionUnsupportedError: Encryption needs a secure page: serve it over HTTPS, or from localhost`
 
@@ -65,6 +69,54 @@ The browser is too old. Ask the person to update it. Do not send the value as it
 ## `TypeError: encrypt() takes a JSON value, a Uint8Array or an ArrayBuffer`
 
 The value is, or contains, something that cannot be sent as it is: `undefined`, a function, a `Map`, a file, or a promise that is missing its `await`. For a file, pass its bytes: `await file.arrayBuffer()`.
+
+## `PlaintextReplyError: The reply (status 200) is not encrypted, so it was refused: is encryptedRoute() on this route?`
+
+`encryptedFetch` sent an encrypted request and got a plain reply. The number is the status of that reply. Most often the route has no `encryptedRoute`, or the address is not under the one you gave to `app.use`. It can also be a login page or a proxy that answered in place of your server. With the status `204`, a proxy may have removed the header `x-bunnery-encryption` from the reply: let it through.
+
+## `This route takes encrypted requests only`
+
+The server answered with a `415`: the request was sent with plain `fetch`. Use the function that `encryptedFetch` gave you. If this happens before your page's own request is sent, your browser is asking for permission to call another domain: put `cors()` before `encryptedRoute`.
+
+## `The request was encrypted for another method, path or query`
+
+`encryptedFetch` seals the path in the request, and the server saw another one. A proxy in front of your server probably changes it, for example from `/v1/answers` to `/answers`. Tell the server the outside path: `encryptedRoute(decryptor, { path: (req) => "/v1" + req.path })`. The part after the `?` must also arrive as it was sent: if the proxy adds to it or sorts it, let `path` answer the path and the query the page called, with the `?` between them. A redirect causes this too: call the final address.
+
+## `The request was encrypted too long ago, or by a clock that is wrong`
+
+With `replay`, a request is accepted for five minutes. The visitor's clock is wrong by more than that, or the request waited somewhere. Ask them to set their clock, or allow more time with `windowMs`.
+
+## `The request was already received`
+
+With `replay`, the server saw this exact request before, and refused the copy. Something on the way sent it twice, or someone copied it. The first one may have run, so do not simply send the data again: that is a new request, and a payment would be made twice. Look up whether the first one went through. Or put an id of your own in the body, the same one for every attempt, and have your server handle each id once.
+
+## `SyntaxError: The body is not valid JSON (the reason is left out: it may quote the body)`
+
+The request was decrypted, and its body is not what its `content-type` says: text sent as JSON, for example. Use `JSON.stringify` on the body in your page. The usual reason is left out, because it repeats a part of the body, and that would end up in your logs.
+
+## `The request is not an encrypted message`
+
+The server answered with a `400` and the code `MALFORMED`. What arrived is not a whole encrypted request: something on the way changed it, or moved its body. It can also be a single value, made with `encryptor.encrypt`, that was sent as the whole body. Send whole requests with `encryptedFetch`.
+
+## `TypeError: encryptedFetch() cannot check integrity: the reply arrives encrypted`
+
+You passed `integrity` to `encryptedFetch`. A browser compares it with the bytes that arrive, and those are encrypted, so it could never match. Remove it: a reply that was changed on the way is refused anyway.
+
+## `TypeError: encryptedFetch() cannot send a Content-Encoding: leave the body uncompressed`
+
+You compressed the body yourself, and said so in a `content-encoding` header. Your server would decrypt the body and not expand it. Send it as it is, without the header.
+
+## `An encrypted reply cannot have a Content-Encoding: leave the body uncompressed`
+
+Your route compressed its own reply. Send it as it is. Encrypted bytes do not get smaller, so @bunnery/common's `compression()` leaves them alone too.
+
+## `TypeError: A chunk of an encrypted reply must be text or bytes`
+
+Your route streams its reply, and one piece of the stream is a number, an object or `null`. Turn it into text first, for example with `JSON.stringify`.
+
+## `TypeError: encryptedFetch() takes what createEncryptor() returns`
+
+Pass the encryptor itself: `encryptedFetch(createEncryptor({ publicKeys }))`. For `encryptedRoute()` and `publicKeys()` the message names `createDecryptor()`, which they need in the same way.
 
 ## `Invalid element at key "card": expected a Zod schema`
 

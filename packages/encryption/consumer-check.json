@@ -1,12 +1,15 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/encryption writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/encryption` from the repo root. Every spelling here worked at some point; removing one hides a regression. Everything outside server/ is browser-safe, so it is also checked as a browser entry. It has no dependency, so it needs no workspaceDependencies.",
+  "$comment": "Import spellings a consumer of @bunnery/encryption writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/encryption` from the repo root. Every spelling here worked at some point; removing one hides a regression. Everything outside server/ and http/ is browser-safe, so it is also checked as a browser entry. Only ./http names a peer, @bunnery/common, whose types it is written in; every other entry is checked without it.",
+  "workspaceDependencies": ["packages/contract", "packages/common"],
   "entries": [
     {
       "spelling": "@bunnery/encryption",
       "values": [
         "createEncryptor",
         "DecryptionError",
-        "EncryptionUnsupportedError"
+        "EncryptionUnsupportedError",
+        "encryptedFetch",
+        "PlaintextReplyError"
       ],
       "types": [
         "Encrypted",
@@ -14,7 +17,9 @@
         "EncryptorOptions",
         "KeySource",
         "PurposeOptions",
-        "DecryptionErrorCode"
+        "DecryptionErrorCode",
+        "EncryptedFetchOptions",
+        "EncryptedResponse"
       ],
       "browser": true
     },
@@ -55,6 +60,28 @@
       "spelling": "@bunnery/encryption/lib/server/decryptor",
       "values": ["createDecryptor"],
       "types": ["Decryptor"]
+    },
+    {
+      "spelling": "@bunnery/encryption/http",
+      "values": [
+        "encryptedRoute",
+        "publicKeys",
+        "memoryReplayStore",
+        "replayStore"
+      ],
+      "types": [
+        "EncryptedRouteOptions",
+        "RefusalCode",
+        "ReplayStore",
+        "CounterCache"
+      ],
+      "peers": ["@bunnery/common"]
+    },
+    {
+      "spelling": "@bunnery/encryption/lib/http",
+      "values": ["encryptedRoute"],
+      "types": ["EncryptedRouteOptions"],
+      "peers": ["@bunnery/common"]
     }
   ]
 }

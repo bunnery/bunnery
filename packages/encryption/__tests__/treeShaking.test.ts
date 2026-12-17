@@ -29,20 +29,40 @@ const MANIFEST = JSON.parse(
   readFileSync(join(ROOT, "package.json"), "utf8"),
 ) as { name: string; files: string[]; sideEffects?: unknown };
 
-/** The most the one-export app may weigh, minified (measured: 314 bytes). */
+/** The most the one-export app may weigh, minified (measured: 454 bytes). */
 const BOUND = 512;
 
-/** The most an app importing only `createEncryptor` may weigh (measured: 7,003 bytes). */
-const ENCRYPTOR_BUDGET = 7 * 1024;
+/**
+ * The most an app importing only `createEncryptor` may weigh (measured: 7,555
+ * bytes). It was 7,003 before `requirePostQuantum`, whose check and message
+ * are 405 of the difference; the other 147 are what `encryptedFetch()` builds
+ * on in the encryptor itself.
+ */
+const ENCRYPTOR_BUDGET = 7.5 * 1024;
 
 /** Text from `lib/errors.ts`'s codes, which `EncryptionUnsupportedError` does not need. */
 const UNRELATED = "UNKNOWN_KEY";
+
+/**
+ * The most an app importing only `createEncryptor` and `encryptedFetch` may
+ * weigh (measured: 12,571 bytes). It was 12,116 before five things: that a
+ * reply without a body is checked (118 bytes), that `integrity` is refused
+ * (107), that a `Content-Encoding` is (105), that the page's referrer is kept
+ * (60) and that the query is sealed (50).
+ */
+const FETCH_BUDGET = 12.5 * 1024;
+
+/** Text only `encryptedFetch()` and the reading of its replies have. */
+const FETCH_ONLY = ["is not encrypted, so it was refused", "/1 response"];
 
 /** The one-export app. */
 const APP = `import { EncryptionUnsupportedError } from "${MANIFEST.name}";\nexport const E = EncryptionUnsupportedError;\n`;
 
 /** The app that encrypts. */
 const ENCRYPTOR_APP = `import { createEncryptor } from "${MANIFEST.name}";\nexport const create = createEncryptor;\n`;
+
+/** The app that sends whole requests encrypted. */
+const FETCH_APP = `import { createEncryptor, encryptedFetch } from "${MANIFEST.name}";\nexport const secureFetch = (publicKeys: string) => encryptedFetch(createEncryptor({ publicKeys }));\n`;
 
 /**
  * Scratch space under the package's `node_modules`, so the package and its
@@ -132,6 +152,14 @@ describe("a browser bundle", () => {
     const code = await bundle(WORK, ENCRYPTOR_APP);
     expect(code).toContain("HPKE-v1");
     expect(code.length).toBeLessThan(ENCRYPTOR_BUDGET);
+    // What encrypts a whole request and reads its reply is not in it.
+    for (const text of FETCH_ONLY) expect(code).not.toContain(text);
+  });
+
+  it("of encryptedFetch stays in its budget", async () => {
+    const code = await bundle(WORK, FETCH_APP);
+    for (const text of FETCH_ONLY) expect(code).toContain(text);
+    expect(code.length).toBeLessThan(FETCH_BUDGET);
   });
 
   it("is the same from a copy of the package as published", async () => {

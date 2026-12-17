@@ -5,7 +5,7 @@ navTitle: "@bunnery/encryption"
 description: What @bunnery/encryption does, when a page and its Bun server need it and when they do not, what it cannot protect against, and where to start.
 ---
 
-@bunnery/encryption encrypts a value in the browser so that only your server can read it. The card number a person types leaves the page as a string of random-looking letters, and turns back into a card number inside your route.
+@bunnery/encryption encrypts a value in the browser so that only your server can read it. The card number a person types leaves the page as a string of random-looking letters, and turns back into a card number inside your route. It can do the same for a whole request and its reply.
 
 Think of a letter box with a slot. Anyone can drop a letter in, and only the person with the key can take the letters out. The slot is the **public key**, which you give to every browser. The key to the box is the **private key**, which never leaves your server.
 
@@ -26,7 +26,9 @@ HTTPS already protects data on its way over the internet. It ends, however, befo
 ## What it cannot do
 
 - **It cannot protect a page that was changed.** Someone who can alter your page's JavaScript can read the value before it is encrypted.
-- **It cannot tell a value that is sent twice.** A copied string decrypts again, for the same purpose.
+- **It cannot tell a single value that is sent twice.** A copied string decrypts again, for the same purpose. For [whole requests](/encryption/how-to/encrypt-a-whole-request/), it can refuse the copy.
+- **It cannot hide where a request goes.** The address, the headers and the size stay readable.
+- **It cannot protect a stolen session.** Cookies stay readable on the way, and anyone can use the public key. Someone who finds a visitor's cookie in a log can send an encrypted request of their own with it, and read the reply. Keep cookies out of logs.
 - **It cannot help once the private key is stolen.** Everything encrypted for that key can then be read. [Replace a key](/encryption/how-to/replace-a-key/) from time to time, and destroy the old one.
 
 ## Is it safe from quantum computers?
@@ -44,4 +46,4 @@ flowchart LR
 
 ## Next
 
-[Encrypt form data in the browser and read it in Bun](/encryption/quick-start/) takes about five minutes, from an empty folder to a server that refuses a card number sent in plain text.
+[Encrypt form data in the browser and read it in Bun](/encryption/quick-start/) takes about five minutes, from an empty folder to a server that refuses a card number sent in plain text. If every field of your form is private, read [Encrypt whole requests and replies](/encryption/how-to/encrypt-a-whole-request/) after it.
