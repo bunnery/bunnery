@@ -13,7 +13,7 @@ import type { WebSocketClientData } from "../lib/BunWebSocket";
 import type { ChannelSpec } from "../lib/contract/channel";
 import type { StandardSchemaV1 } from "../lib/types/standardSchema";
 import type { RawResponseHead } from "./helpers";
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { z } from "zod";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { BunRouter } from "../lib/BunRouter";
@@ -1307,6 +1307,62 @@ describe("defineChannel: publish on a server", () => {
         { type: "said", data: { by: "s", text: "ok" } },
       ]);
     } finally {
+      await adapter.close();
+    }
+  });
+});
+
+describe("defineChannel: what is logged", () => {
+  it("logs a handler that throws, a refused reply, and a mismatch let through", async () => {
+    const said: string[] = [];
+    const keep = (...values: unknown[]) => void said.push(Bun.inspect(values));
+    const spies = [
+      spyOn(console, "error").mockImplementation(keep),
+      spyOn(console, "warn").mockImplementation(keep),
+    ];
+    const chat = defineChannel({
+      path: "/logged",
+      receives: {
+        boom: z.object({}),
+        ask: z.object({}),
+        odd: z.object({ n: z.number() }),
+      },
+      sends: { answer: z.object({ n: z.number() }) },
+      replies: { ask: "answer" },
+      messageValidation: { in: "warn" },
+    });
+    const adapter = new BunHttpAdapter();
+    adapter.ws(
+      chat.path,
+      chat.checks(),
+      chat.handler({
+        boom: () => {
+          throw new Error("the handler broke");
+        },
+        ask: () => ({ n: "not a number" }) as never,
+        odd: () => {},
+      }),
+      chat.options(),
+    );
+    try {
+      const server = await adapter.listen(0);
+      const { client } = await openClient(
+        `ws://127.0.0.1:${server.port}/logged`,
+      );
+      for (const type of ["boom", "ask", "odd"])
+        client.send(JSON.stringify({ type, id: type, data: {} }));
+      const expected = [
+        "the handler broke",
+        "a channel reply failed its contract",
+        "contract mismatch",
+      ];
+      await until(() =>
+        expected.every((text) => said.some((line) => line.includes(text))),
+      );
+      client.close();
+      expect(said.length).toBe(expected.length);
+    } finally {
+      for (const spy of spies) spy.mockRestore();
       await adapter.close();
     }
   });

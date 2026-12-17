@@ -99,7 +99,7 @@ import type { StandardSchemaV1 } from "./types/standardSchema";
 import { channelContract, channelErrorFrame } from "./contract/channel";
 import { createReceiver, createSender } from "./contract/guard";
 import { attachContract } from "./contract/transport";
-import { noopLogger, resolveLogger } from "./logging";
+import { resolveLogger } from "./logging";
 import { validate } from "./BunValidate";
 
 /* ------------------------------------------------------------------ *
@@ -365,7 +365,7 @@ export function defineChannel(
   const built = isChannelContract(input) ? input : channelContract(input);
   const { spec: declared, meta } = built;
   const contract = built.contract;
-  const logger: Logger = resolveLogger(undefined, noopLogger);
+  const logger: Logger = resolveLogger(undefined);
   const inbound = createReceiver(contract, "inbound", {
     policy: declared.messageValidation?.in ?? "error",
     logger,
