@@ -1196,10 +1196,10 @@ response, and ignore return values:
 Not-found handlers keep their own rule: the loop moves to the next handler
 only while a handler returns a truthy value, and stops on `next(err)`.
 
-When no error handler is registered, when the error carries no request, or
-when a handler itself throws, the adapter answers the way Express's
-`finalhandler` does. The standalone `finalErrorResponse(error, { method, path, log })`
-builds that response:
+When no error handler is registered, when the error was raised before the
+request was built, or when a handler itself throws, the adapter answers the way
+Express's `finalhandler` does. The standalone
+`finalErrorResponse(error, { method, path, log })` builds that response:
 
 - The status is `err.status` or `err.statusCode` when it is 4xx or 5xx, else
   `500`. `errorStatusCode(error)` computes it.
@@ -1210,8 +1210,14 @@ builds that response:
 - A `HEAD` request gets no body.
 - The adapter logs the error, except under `NODE_ENV=test`: a 4xx (the
   client's doing, such as a malformed body) at `warn`, anything else at
-  `error`. The request rides on the error as `err.req` for error handlers, but
-  non-enumerable, so a logger printing the error does not print the request.
+  `error`.
+- The request an error handler answers is its `req` argument. `err.req` reads
+  as the same request inside the error handlers and the work they start, so one
+  error object shared by several requests (a rejected connection promise, a
+  constant error) gives each its own. Anywhere else it is the one request the
+  error was raised for, and `undefined` once there were several. It is absent
+  on a frozen error. It is non-enumerable, so a logger printing the error does
+  not print the request.
   (On a plain object thrown in place of an `Error`, Bun's `console` still
   prints it: [docs/bun-bugs](https://github.com/bunnery/bunnery/blob/develop/docs/bun-bugs/inspect-shows-non-enumerable-properties.md).)
 

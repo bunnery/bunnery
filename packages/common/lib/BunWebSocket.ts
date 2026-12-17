@@ -24,12 +24,13 @@ import {
   isRequestTimeoutError,
 } from "./BunRouter";
 import {
-  defineHidden,
-  get,
-  isArray,
-  isFunction,
-  isObject,
-} from "./utils/native";
+  answerFailure,
+  currentFailure,
+  failRequest,
+  releaseError,
+  RequestFailure,
+} from "./requestFailure";
+import { get, isArray, isFunction, isObject } from "./utils/native";
 import type { WsChannelDoc } from "./docs/channelDoc";
 import { attachChannelDoc } from "./docs/channelDoc";
 import {
@@ -307,12 +308,6 @@ function validOf(req: BunRequest): Record<string, unknown> | undefined {
   }
   return { ...parsed };
 }
-
-/**
- * The request each request timeout of a dedicated server's pipeline was
- * raised for, so its log line names it; the error itself carries none.
- */
-const timedOutRequests = new WeakMap<object, BunRequest>();
 
 /**
  * A copy of a match's params, a wildcard's array included: matched layers
@@ -849,6 +844,7 @@ export class BunWebSocket<
   private buildWebsocketServer(port: number) {
     const options = this.options;
     const createOpts = options.newInstance ? options : undefined;
+    const onError = createOpts?.serverOptions?.error;
 
     return Bun.serve<WebSocketClientData<TCustom>>({
       ...(createOpts?.serverOptions || {}),
@@ -899,21 +895,24 @@ export class BunWebSocket<
           }
           routeUsed = routed.routeUsed;
         } catch (e) {
-          // A pipeline parked past the response timeout goes to the `error`
-          // callback as a timed-out response wait always did.
-          if (isRequestTimeoutError(e)) {
-            // Not on the error (a custom `error` callback reads `req` as
-            // "a route threw"): only {@link handleServerError}'s log line
-            // names it.
-            timedOutRequests.set(e as object, req);
-            throw e;
+          if (onError !== undefined) {
+            // The application's own callback, which Bun calls with the error
+            // alone: `error.req` is all it can know the request by. A
+            // pipeline parked past the response timeout reaches it without,
+            // as a timed-out response wait always did.
+            // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows an object unchanged, Error or not
+            throw isRequestTimeoutError(e)
+              ? e
+              : releaseError(failRequest(e, req));
           }
-          // Anything can be thrown; wrap a primitive so the request can ride
-          // along to the `error` callback.
-          const err = isObject(e) ? e : new Error(String(e));
-          defineHidden(err, "req", req);
-          // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows an object unchanged, Error or not, carrying the request to the `error` callback
-          throw err;
+          // Answered here, where the request is known, rather than through
+          // Bun's `error` callback: the same error may reach several requests.
+          const failure = isRequestTimeoutError(e)
+            ? new RequestFailure(e, req)
+            : failRequest(e, req);
+          return answerFailure(failure, () =>
+            this.handleServerError(failure.error as ErrorLike),
+          );
         }
 
         const hasNativeResponse = !!routeUsed;
@@ -967,7 +966,7 @@ export class BunWebSocket<
       // Rethrowing here (as this once did) turns every handler error and
       // response timeout into an uncaught error; answer it instead, unless
       // the caller supplied their own.
-      error: createOpts?.serverOptions?.error ?? this.handleServerError,
+      error: onError ?? this.handleServerError,
     });
   }
 
@@ -980,10 +979,7 @@ export class BunWebSocket<
    */
   protected handleServerError = (error: ErrorLike): Response => {
     const status = errorStatus(error);
-    const req =
-      "req" in error && error.req instanceof BunRequest
-        ? error.req
-        : timedOutRequests.get(error);
+    const { req } = currentFailure(error);
 
     this.router.logger.error("Unhandled error on the WebSocket server", {
       error,
