@@ -2,7 +2,7 @@
 
 Status: **approved by the user (2026-12-17)**: the four choices of §2, the
 names of §12 and the recommendations of §13. PR-E1 is built (#1147), and
-PR-E2 is on it. Written against `develop` at `e3fc043a`, on Bun
+PR-E2 is on it. PR-E3 (`./client`) is built. Written against `develop` at `e3fc043a`, on Bun
 1.5.0-canary.1+a3eb13914, linux-x64.
 
 **Measured** means it was run on this machine for this plan, by the scripts in
@@ -371,6 +371,25 @@ its routes from the generated manifest: `encryptedRoute` documents itself in
 OpenAPI as `x-bunnery-encryption`, and `bun-client generate` carries it over.
 Without a manifest, `routes: ["POST /payments"]` names them.
 
+**As built (E3):**
+
+- `encryptRoutes` calls `encryptedFetch` with the rest of the client's pipeline
+  as its `fetch`, so there is one implementation of every check.
+- The extension's value is `{ mediaType }`, and the manifest's fact is
+  `encrypted: true`. `encryptedRoute` carries the extension under
+  `Symbol.for("@bunnery/common.operationExtensions")`, written by value, since
+  it imports only types; `listRoutes()` collects it as `extensions`.
+- A path that is constrained by a pattern, or by a host, is listed from its own
+  callbacks alone, so an `encryptedRoute` in a `use()` before it is not seen
+  (the generator already warns). Such a route is named in `routes`.
+- What would go in plain text by mistake fails first: a route that is not in the
+  manifest and nothing to encrypt at start-up; an encrypted route called by its
+  address, and a middleware after this one that replaces the request, before
+  anything is sent.
+- A key that never loads now ends with the request's own signal, in
+  `encryptedFetch` too: a client's timeout did not reach it.
+- E5's guard must carry the same symbol itself: Nest wraps what it registers.
+
 **Other packages:** request inspection in `@bunnery/security` that reads
 bodies must run after `encryptedRoute`; IP and header rules are unaffected. An
 open costs about 50 µs of CPU, so rate limits go before it.
@@ -456,6 +475,9 @@ its own places.
 | `encryptedRoute(decryptor, options?)`, `publicKeys(decryptor)` | `./http` | the middleware and the key route |
 | `memoryReplayStore()`, `replayStore(cache)` | `./http` | the replay stores |
 | `encryptRoutes(encryptor, options)` | `./client` | the `@bunnery/client` middleware |
+| `EncryptRoutesOptions` (`manifest`, `routes`) | `./client` | its type (E3) |
+| `encrypted: true` in `RouteManifest` | `@bunnery/client` | the manifest's fact (E3) |
+| `ListedRoute.extensions` | `@bunnery/common` | the `x-` extensions a route's middleware documents it with (E3) |
 | `req.replaceBody(bytes, contentType)` | `@bunnery/common` | the new seam |
 | `res.addResponseTransform(t, { errors: true })`, `applyErrorTransforms(req, response)` | `@bunnery/common` | a transform on the adapter's own error answers too (E2); the second is for another adapter, as @bunnery/nest's |
 | `EncryptedFetchOptions`, `EncryptedResponse` | `.` | `encryptedFetch`'s types (E2) |
@@ -466,7 +488,8 @@ its own places.
 
 `.` and `./client` are browser-safe, `sideEffects: false`, with a size budget of
 7.5 kB minified for an app importing `createEncryptor` alone (5 kB before the
-hybrid, 7 before `requirePostQuantum`), and 12.6 kB with `encryptedFetch`.
+hybrid, 7 before `requirePostQuantum`), 12.8 kB with `encryptedFetch` and 15 kB
+with `encryptRoutes`.
 `@bunnery/common` and `@bunnery/client` are optional peers, each needed only by
 the entry that names it. `@bunnery/cache` is none (E2): `replayStore` takes
 anything with its `namespace().increment()`, so `./http` names no type of it.

@@ -113,8 +113,9 @@ describe("no dependency", () => {
     ).toEqual(["fsevents", "x"]);
   });
 
-  it("has optional peers only: @bunnery/common for ./http, the environment's types, TypeScript", () => {
+  it("has optional peers only: @bunnery/common for ./http, @bunnery/client for ./client, the environment's types, TypeScript", () => {
     expect(Object.keys(manifest.peerDependencies ?? {}).sort()).toEqual([
+      "@bunnery/client",
       "@bunnery/common",
       "@types/bun",
       "typescript",
@@ -211,22 +212,24 @@ describe("package.json exports", () => {
 describe("the consumer check", () => {
   // Everything but `server/` and `http/` is browser-safe, so those spellings
   // are checked as browser entries too (no Node or Bun types in their graph).
-  it("checks the others as browser entries, and only ./http with a peer", () => {
+  it("checks the others as browser entries, and only ./http and ./client with a peer", () => {
     const entries = (checkConfig.entries ?? []) as (NonNullable<
       CheckConfig["entries"]
     >[number] & { browser?: boolean })[];
     for (const entry of entries) {
       const { spelling, browser, peers = [] } = entry;
       const http = spelling.endsWith("/http");
+      const client = spelling.endsWith("/client");
       expect({ spelling, browser, peers }).toEqual({
         spelling,
         browser: http || spelling.includes("/server") ? undefined : true,
-        peers: http ? ["@bunnery/common"] : [],
+        peers: http ? ["@bunnery/common"] : client ? ["@bunnery/client"] : [],
       });
     }
     expect(entries.map((e) => e.spelling)).toEqual(
       expect.arrayContaining([
         "@bunnery/encryption",
+        "@bunnery/encryption/client",
         "@bunnery/encryption/server",
         "@bunnery/encryption/http",
       ]),

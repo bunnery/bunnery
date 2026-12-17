@@ -20,7 +20,7 @@ there is no build step. Every package needs **Bun 1.4.2 or later**.
 | `@bunnery/auth` | Your own better-auth instance mounted on bunnery: `mountAuth`, `requireSession`, a SQL adapter and the `authorize` callbacks for the admin APIs. |
 | `@bunnery/client` | `createClient<Routes>()`, a typed, browser-safe HTTP client with results by status, plus TanStack Query, React, SSE and channels. |
 | `@bunnery/contract` | Dependency-free Standard Schema contracts and guards, shared by servers and browsers. |
-| `@bunnery/encryption` | Public-key encryption of values from a frontend to its API: `createEncryptor` in the browser, `createDecryptor` and the `encrypted()` schema on the server; `encryptedFetch` and `encryptedRoute` for whole requests and their replies. No dependency. |
+| `@bunnery/encryption` | Public-key encryption of values from a frontend to its API: `createEncryptor` in the browser, `createDecryptor` and the `encrypted()` schema on the server; `encryptedFetch` and `encryptedRoute` for whole requests and their replies, `encryptRoutes` for a @bunnery/client. No dependency. |
 | `@bunnery/sql` | The shared SQL layer: dialects, schema definitions and a safe schema sync, keyset cursors, connections. |
 | `@bunnery/ui` | Prebuilt admin UIs mounted as routers: `jobsUi`, `securityUi`, `docsUi`. |
 

@@ -24,8 +24,10 @@
  *   {@link OpenApiOptions.tagGroups} declares (the `x-tagGroups` extension);
  * - the typed client's extensions (typed-client plan §3.0, §8.2):
  *   `x-bun-route-key` on every operation (the listing's key), `x-bun-errors`
- *   from `.describe({ errors })`, `x-bun-cache` from `.describe({ cache })`
- *   and `x-bun-throttle` from the throttles covering the route (with a `429`);
+ *   from `.describe({ errors })`, `x-bun-cache` from `.describe({ cache })`,
+ *   `x-bun-throttle` from the throttles covering the route (with a `429`) and
+ *   what other middleware covering it documents itself with
+ *   (`ListedRoute.extensions`);
  *   on a body's schema, `x-bun-chunks` for a `chunks()` stream's framing and
  *   `x-bun-max-bytes` for a documented file's size limit.
  *
@@ -1871,6 +1873,8 @@ function placeTagGroups(
  * - `x-bun-errors`, from `.describe({ errors })`: the error codes, in order.
  * - `x-bun-cache`, from `.describe({ cache })`: `{ tags?, invalidates? }`,
  *   each template checked against the route's own params.
+ * - whatever the middleware covering the route documents itself with
+ *   (`ListedRoute.extensions`), verbatim: `x-bunnery-encryption`.
  *
  * The typed fields win over a hand-written extension of the same name, with
  * a warning when the two differ; a hand-written one alone passes through
@@ -1965,6 +1969,11 @@ function bunExtensionsFor(
     }));
     agree(THROTTLE_EXTENSION, policies, "the route's throttle");
     out[THROTTLE_EXTENSION] = policies;
+  }
+
+  for (const [name, value] of Object.entries(route.extensions ?? {})) {
+    agree(name, value, "the route's middleware");
+    out[name] = value;
   }
   return out;
 }

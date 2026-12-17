@@ -115,7 +115,11 @@ names):
   `generateEncryptionKeys`), plus the `bunnery-encryption keygen` command.
   Whole requests and their replies: `encryptedFetch` in the root entry, and
   `./http` (`encryptedRoute`, `publicKeys`, the replay stores) on
-  @bunnery/common, an optional peer only that entry needs; it opens a request
+  @bunnery/common, an optional peer only that entry needs. `./client`
+  (`encryptRoutes`) is a @bunnery/client middleware over `encryptedFetch`, for the
+  routes the generated manifest marks `encrypted: true`: `encryptedRoute`
+  carries `x-bunnery-encryption` under a symbol that @bunnery/common's
+  `listRoutes()` reads, and `bun-client generate` carries it on. `./http` opens a request
   through `req.replaceBody()` and encrypts every answer, error answers
   included, through `res.addResponseTransform(t, { first: true, errors: true })`.
   What somebody on the way can change must not steer it: the method, the path,

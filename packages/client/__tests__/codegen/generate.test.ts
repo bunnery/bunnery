@@ -132,6 +132,53 @@ describe("determinism", () => {
     expect(sectioned.routes).toBe(plain.routes);
   });
 
+  it("marks an encrypted route in the manifest, and leaves its types as they are", () => {
+    const warnings: string[] = [];
+    const routeTypes = new Set<string>();
+    const manifestLine = (marker: object): string => {
+      const result = generateRoutes({
+        openapi: "3.1.0",
+        info: { title: "t", version: "1" },
+        paths: {
+          "/payments": {
+            post: {
+              operationId: "pay",
+              ...marker,
+              responses: { 204: { description: "paid" } },
+            },
+          },
+        },
+      });
+      warnings.push(...result.warnings.map(({ message }) => message));
+      const [types, manifest] = result.code
+        .replaceAll(result.hash, "")
+        .split("export const manifest = ");
+      routeTypes.add(types);
+      return /"POST \/payments": (.*),\n/.exec(manifest)![1];
+    };
+    const name = "x-bunnery-encryption";
+    const encrypted =
+      '{ operationId: "pay", statuses: [204], encrypted: true }';
+    const plain = '{ operationId: "pay", statuses: [204] }';
+    // What encryptedRoute() writes, and what somebody writes by hand.
+    expect(
+      manifestLine({
+        [name]: { mediaType: "application/vnd.bunnery.encrypted" },
+      }),
+    ).toBe(encrypted);
+    expect(manifestLine({ [name]: true })).toBe(encrypted);
+    // Controls.
+    expect(manifestLine({ [name]: false })).toBe(plain);
+    expect(manifestLine({})).toBe(plain);
+    expect(warnings).toEqual([]);
+    expect(routeTypes.size).toBe(1);
+    // A mark that cannot be read never means plain text.
+    expect(manifestLine({ [name]: "yes" })).toBe(encrypted);
+    expect(warnings).toEqual([
+      "`x-bunnery-encryption` is neither an object nor a boolean; read as `true`, so the client encrypts this route",
+    ]);
+  });
+
   it("does not mutate the document", async () => {
     const document = await corpus();
     const before = JSON.stringify(document);

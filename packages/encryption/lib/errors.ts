@@ -90,9 +90,10 @@ export class EncryptionUnsupportedError extends Error {
 }
 
 /**
- * `encryptedFetch()` got a reply that should have been encrypted and was not,
- * so it refused it: the route has no `encryptedRoute()`, or something in
- * between answered in its place. The reply's body is not read and not kept.
+ * `encryptedFetch()` or `encryptRoutes()` got a reply that should have been
+ * encrypted and was not, so it refused it: the route has no
+ * `encryptedRoute()`, or something in between answered in its place. The
+ * reply's body is not read and not kept.
  */
 export class PlaintextReplyError extends Error {
   /** The error's name, for a check that does not depend on the class. */

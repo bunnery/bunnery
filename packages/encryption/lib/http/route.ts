@@ -37,6 +37,17 @@ const STEERING_HEADERS = [
   "Upgrade",
   "Accept-Encoding",
 ] as const;
+/**
+ * How `encryptedRoute()` documents the routes it covers: @bunnery/common's
+ * OpenAPI generator writes what a middleware has under this symbol on their
+ * operations, and `bun-client generate` reads it from there. Written by value,
+ * since this module imports only types of @bunnery/common.
+ */
+const DOCUMENTED = {
+  [Symbol.for("@bunnery/common.operationExtensions")]: {
+    "x-bunnery-encryption": { mediaType: MEDIA_TYPE },
+  },
+};
 /** A message's id, as the client makes it and no longer than a key may be. */
 const MESSAGE_ID = /^[\w-]{16,64}$/;
 
@@ -162,6 +173,10 @@ async function messageOf(
  * text. Opening a request costs the server work, and takes room in the replay
  * store, so a rate limit belongs there.
  *
+ * In an OpenAPI document from `generateOpenApi()`, the routes it covers have
+ * `x-bunnery-encryption`, which `bun-client generate` writes in the client's
+ * manifest as `encrypted: true`.
+ *
  * @param decryptor What `createDecryptor()` returned.
  * @param options   What to accept.
  * @throws {TypeError} for a decryptor made by something else, or an option of
@@ -228,7 +243,7 @@ export function encryptedRoute(
     return undefined;
   };
 
-  return async (req, res, next) => {
+  const middleware: RouterMiddlewareHandler = async (req, res, next) => {
     const before = OPENED.get(req);
     if (before?.decryptor === decryptor) {
       // Opened by the same decryptor further up: only this one's checks are left.
@@ -297,4 +312,5 @@ export function encryptedRoute(
     OPENED.set(req, state);
     next();
   };
+  return Object.assign(middleware, DOCUMENTED);
 }

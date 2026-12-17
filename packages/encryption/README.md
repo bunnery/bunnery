@@ -26,6 +26,7 @@ computer. No dependency, and nothing to configure about the algorithm.
 - [Decrypting](#decrypting)
 - [Decrypt and validate in one schema](#decrypt-and-validate-in-one-schema)
 - [Whole requests and replies](#whole-requests-and-replies)
+- [With @bunnery/client](#with-bunneryclient)
 - [What stays readable](#what-stays-readable)
 - [Refusing a request that was sent before](#refusing-a-request-that-was-sent-before)
 - [Serving the public key](#serving-the-public-key)
@@ -70,7 +71,7 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
 - **`@types/bun` 1.4.2 or later** and **TypeScript** 5.9 or later: optional
   peers, for type-checking only.
 - **`@bunnery/common`**: an optional peer, for `@bunnery/encryption/http`
-  alone.
+  alone. **`@bunnery/client`** is another, for `@bunnery/encryption/client`.
 - **No dependency**: installing it installs nothing else.
 
 ## Installation
@@ -479,6 +480,91 @@ and its content type, and one property more:
   written it.
 - `response.clone()` is a plain `Response`, without `encrypted`.
 
+## With @bunnery/client
+
+`encryptRoutes()` is a middleware for
+[@bunnery/client](https://www.npmjs.com/package/@bunnery/client) that encrypts
+the routes which have `encryptedRoute()`, and opens their replies. Your calls and
+their types stay as they were.
+
+```ts
+import { createClient } from "@bunnery/client";
+import { createEncryptor } from "@bunnery/encryption";
+import { encryptRoutes } from "@bunnery/encryption/client";
+import { manifest, type Routes } from "./api.gen";
+
+const encryptor = createEncryptor({ publicKeys: PUBLIC_KEY });
+
+const api = createClient<Routes>({
+  manifest,
+  middleware: [encryptRoutes(encryptor, { manifest })],
+});
+
+await api.post("/payments/:id", { params: { id: "42" }, body: { card } });
+```
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `manifest` | the generated `manifest` | none | Encrypts the routes it marks `encrypted: true` |
+| `routes` | a list of keys, such as `"POST /payments/:id"` | none | Encrypts these too |
+
+**The manifest knows the routes by itself.** `encryptedRoute()` documents every
+route it covers: `generateOpenApi()` writes `x-bunnery-encryption` on them, and
+`bun-client generate` turns that into `encrypted: true`. Generate it again after
+you add `encryptedRoute()` to a route, and run `bun-client generate --check` in
+CI. Until then the page sends that route in plain text, which the server refuses
+after it has travelled.
+
+Two kinds of route need naming in `routes`:
+
+- A route **with a pattern in its path** (`/items/:id(\d+)`), when
+  `encryptedRoute()` is in an `app.use()` before it. The generator warns that it
+  could not see what runs before such a route.
+- A route of a server whose document has no `x-bunnery-encryption`. You can also
+  write it there yourself, with `true` as its value.
+
+Mistakes are found early, because a route that is missed goes in plain text:
+
+- **At start-up**, `encryptRoutes()` throws a `TypeError` for a route that is not
+  in the manifest, for a key without its method, and when there is nothing to
+  encrypt: a manifest from before the routes were encrypted.
+- **Without a manifest, give it your route map**: with
+  `encryptRoutes<keyof Routes>(encryptor, { routes })` a misspelt route does not
+  compile. Nothing else can notice one.
+- **A call is matched by its key, not by its address.** `"POST /payments/42"`
+  is not the key of `"POST /payments/:id"`. Such a call throws a `TypeError`, and
+  is not sent. When it really is another route, which is not encrypted, add its
+  key to the manifest: `{ ...manifest, "GET /users/me": {} }`.
+
+**Put it last in the client's `middleware`.**
+
+- **What is before it** works with the plain request and the plain reply: a log
+  of your own, a mock, a header that is computed from the body.
+- **What is after it** sees the encrypted ones. The middleware of a route and of
+  one call always is. It can set headers, which are not encrypted. One that
+  replaces `ctx.request` throws a `TypeError` before anything is sent, since what
+  it puts there would go in plain text. One that answers without the server gets a
+  `PlaintextReplyError`.
+
+It does what [`encryptedFetch()`](#encryptedfetchencryptor-options) does, with
+the same checks, so all that is said there holds here too:
+
+- **Retries, timeouts and an abort work as before.** Each attempt is encrypted
+  again, and is a new request to `replay` on the server. So put an idempotency key
+  in the body of what must not happen twice.
+- **Errors are the client's own.** A status your route declares is the result's
+  `error`, decrypted and typed. A refusal of `encryptedRoute()`, such as
+  `EXPIRED`, has a status the route need not declare: with a manifest that lists
+  the route's statuses it is then an `UnexpectedStatusError`, whose `response`
+  still has the body to read.
+  `response.encrypted`, on the result and on the error, says whether the server
+  wrote it: `(result.response as EncryptedResponse).encrypted`.
+- **A `PlaintextReplyError` and a `DecryptionError` are thrown as they are**, and
+  never retried: the request may have run.
+- **Streamed replies and `sse()`** are decrypted as they arrive. `channel()` is a
+  WebSocket, which this does not encrypt.
+- **The client checks and encodes the body first**, so uploads and forms work.
+
 ## What stays readable
 
 Whoever is on the way still sees, for a whole request:
@@ -658,7 +744,7 @@ Decrypt and encrypt them again before you remove it.
 | `EncryptionUnsupportedError` | `insecure-context` | The page is not served over HTTPS or from localhost |
 | | `algorithm` | The browser is older than X25519 in WebCrypto |
 | | `post-quantum` | The browser has no ML-KEM, and the encryptor has `requirePostQuantum` |
-| `PlaintextReplyError` | | `encryptedFetch()` got a plain reply where an encrypted one belongs; `status` is its status |
+| `PlaintextReplyError` | | `encryptedFetch()` or `encryptRoutes()` got a plain reply where an encrypted one belongs; `status` is its status |
 | `TypeError` | | A wrong key, option or value: a mistake in the code |
 
 - **A `DecryptionError` is the sender's error**: answer it with a `400`. Its
@@ -763,19 +849,20 @@ choice, and so is the label of the export; they follow the request's own.
 | Entry | Names |
 |---|---|
 | `@bunnery/encryption` | `createEncryptor`, `encryptedFetch`, `DecryptionError`, `EncryptionUnsupportedError`, `PlaintextReplyError`; types `Encryptor`, `EncryptorOptions`, `EncryptedFetchOptions`, `EncryptedResponse`, `Encrypted`, `KeySource`, `PurposeOptions`, `DecryptionErrorCode` |
+| `@bunnery/encryption/client` | `encryptRoutes`; type `EncryptRoutesOptions` |
 | `@bunnery/encryption/server` | `createDecryptor`, `encrypted`, `generateEncryptionKeys`, `DecryptionError`; types `Decryptor`, `DecryptorOptions`, `KeyUsage`, `EncryptedSchema`, `EncryptedFields`, `WithEncrypted`, `EncryptionKeys`, and the shared ones |
 | `@bunnery/encryption/http` | `encryptedRoute`, `publicKeys`, `memoryReplayStore`, `replayStore`; types `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` |
 | `bunnery-encryption` | the command: `keygen [--id <id>]` |
 
 ## Browser safety and tree-shaking
 
-- **The main entry has no server API.** It imports no `node:` or `bun:`
-  module and nothing from `/server`, where the private keys are. Never import
+- **The main entry and `/client` have no server API.** They import no `node:` or
+  `bun:` module and nothing from `/server`, where the private keys are. Never import
   `@bunnery/encryption/server` or `/http` in frontend code.
 - **ESM, named exports, no side effects**: `package.json` declares
   `"sideEffects": false`. An app that imports `createEncryptor` alone gains
-  about 7.6 kB minified, and one that adds `encryptedFetch` about 12.6 kB (5.4 kB
-  compressed).
+  about 7.6 kB minified, and one that adds `encryptedFetch` about 12.8 kB (5.4 kB
+  compressed). `encryptRoutes` with them is about 15 kB, without @bunnery/client.
 - **TypeScript source.** The runtime entry is the package's `.ts` source
   (`lib/`), with built declarations in `dts/` for the type checker. Bun runs it
   directly; for a browser, use a bundler that compiles TypeScript from

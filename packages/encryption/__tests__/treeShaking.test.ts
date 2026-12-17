@@ -45,15 +45,25 @@ const UNRELATED = "UNKNOWN_KEY";
 
 /**
  * The most an app importing only `createEncryptor` and `encryptedFetch` may
- * weigh (measured: 12,571 bytes). It was 12,116 before five things: that a
- * reply without a body is checked (118 bytes), that `integrity` is refused
- * (107), that a `Content-Encoding` is (105), that the page's referrer is kept
- * (60) and that the query is sealed (50).
+ * weigh (measured: 12,777 bytes). It was 12,116 before six things: that a key
+ * that never loads ends with the caller's signal (196 bytes), that a reply
+ * without a body is checked (118), that `integrity` is refused (107), that a
+ * `Content-Encoding` is (105), that the page's referrer is kept (60) and that
+ * the query is sealed (50).
  */
 const FETCH_BUDGET = 12.5 * 1024;
 
 /** Text only `encryptedFetch()` and the reading of its replies have. */
 const FETCH_ONLY = ["is not encrypted, so it was refused", "/1 response"];
+
+/**
+ * The most an app importing `createEncryptor` and `encryptRoutes` may weigh,
+ * without @bunnery/client (measured: 14,937 bytes).
+ */
+const ROUTES_BUDGET = 15 * 1024;
+
+/** Text only `encryptRoutes()` has. */
+const ROUTES_ONLY = "has no route to encrypt";
 
 /** The one-export app. */
 const APP = `import { EncryptionUnsupportedError } from "${MANIFEST.name}";\nexport const E = EncryptionUnsupportedError;\n`;
@@ -63,6 +73,9 @@ const ENCRYPTOR_APP = `import { createEncryptor } from "${MANIFEST.name}";\nexpo
 
 /** The app that sends whole requests encrypted. */
 const FETCH_APP = `import { createEncryptor, encryptedFetch } from "${MANIFEST.name}";\nexport const secureFetch = (publicKeys: string) => encryptedFetch(createEncryptor({ publicKeys }));\n`;
+
+/** The app whose @bunnery/client encrypts some routes. */
+const ROUTES_APP = `import { createEncryptor } from "${MANIFEST.name}";\nimport { encryptRoutes } from "${MANIFEST.name}/client";\nexport const secure = (publicKeys: string) => encryptRoutes(createEncryptor({ publicKeys }), { routes: ["GET /me"] });\n`;
 
 /**
  * Scratch space under the package's `node_modules`, so the package and its
@@ -160,6 +173,14 @@ describe("a browser bundle", () => {
     const code = await bundle(WORK, FETCH_APP);
     for (const text of FETCH_ONLY) expect(code).toContain(text);
     expect(code.length).toBeLessThan(FETCH_BUDGET);
+    expect(code).not.toContain(ROUTES_ONLY);
+  });
+
+  it("of encryptRoutes stays in its budget", async () => {
+    const code = await bundle(WORK, ROUTES_APP);
+    expect(code).toContain(ROUTES_ONLY);
+    for (const text of FETCH_ONLY) expect(code).toContain(text);
+    expect(code.length).toBeLessThan(ROUTES_BUDGET);
   });
 
   it("is the same from a copy of the package as published", async () => {

@@ -11,8 +11,9 @@
  *   `{id}` as `:id` (a document from any server);
  * - `manifest`, the runtime facts the types cannot carry (`operationId` for
  *   `api.op`, the declared statuses for `undeclaredStatus`, `x-bun-cache`'s
- *   tag templates for the query layer, `./query`), checked against `Routes`
- *   by `RouteManifest<Routes>`.
+ *   tag templates for the query layer, `./query`, and which routes are
+ *   encrypted, `x-bunnery-encryption`), checked against `Routes` by
+ *   `RouteManifest<Routes>`.
  *
  * Each entry is the wire side: `params`, `query`, `headers` and
  * `body` are what a sender writes, `responses` what arrives, which the
@@ -517,6 +518,7 @@ export function generateRoutes(
       facts.push(`bodyType: ${quote(built.bodyType)}`);
     if (built.sseData !== undefined)
       facts.push(`sseData: ${quote(built.sseData)}`);
+    if (built.encrypted) facts.push("encrypted: true");
     if (built.chunks !== undefined)
       facts.push([
         "chunks: ",
@@ -782,6 +784,8 @@ interface BuiltEntry {
     /** The tag templates a successful call invalidates. */
     readonly invalidates?: readonly string[];
   };
+  /** Whether the route takes encrypted requests (`x-bunnery-encryption`), for the manifest. */
+  readonly encrypted: boolean;
   /** How a plain-object body is sent, when not as JSON. */
   readonly bodyType?: "multipart" | "urlencoded";
   /** The streamed statuses, by framing. */
@@ -956,6 +960,17 @@ function buildEntry(
       });
   }
 
+  /* encrypted (x-bunnery-encryption): a fact of the manifest, not of the types. */
+  const encryption = operation["x-bunnery-encryption"];
+  // A value it cannot read counts as a mark: encrypting a route that does not
+  // take it fails loudly, where plain text would give the body away.
+  const encrypted = encryption !== undefined && encryption !== false;
+  if (encrypted && encryption !== true && !isRecord(encryption))
+    warn(
+      key,
+      "`x-bunnery-encryption` is neither an object nor a boolean; read as `true`, so the client encrypts this route",
+    );
+
   if (responses.stream) {
     members.push({
       name: "stream",
@@ -988,6 +1003,7 @@ function buildEntry(
       ? {}
       : { statuses: responses.statuses }),
     ...(Object.keys(cacheLists).length === 0 ? {} : { cache: cacheLists }),
+    encrypted,
     ...(requestBody.bodyType === undefined
       ? {}
       : { bodyType: requestBody.bodyType }),

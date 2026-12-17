@@ -728,6 +728,14 @@ export type RouteManifest<R> = {
      */
     readonly sseData?: "json" | "text";
     /**
+     * Whether the route takes encrypted requests and encrypts its replies
+     * (`x-bunnery-encryption`, @bunnery/encryption's `encryptedRoute()`), read
+     * by `encryptRoutes()` from `@bunnery/encryption/client`. The core client
+     * ignores it: without that middleware the route is sent in plain text.
+     * Default: `false`.
+     */
+    readonly encrypted?: boolean;
+    /**
      * The statuses whose body streams, by how
      * it is cut, as @bunnery/common's `chunks()` says: `"ndjson"`, one JSON value
      * per line, each checked as the status's response schema; `"raw"`, the
