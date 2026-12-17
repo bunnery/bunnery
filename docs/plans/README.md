@@ -74,6 +74,7 @@ plan you are about to work on.
 | [`bun-auth/`](bun-auth/README.md) | plan approved 2026-11-20 (names §15, all fourteen recommendations §16); PR-A0 merged (#887); A1 (the package), A3 (`./password`) and A6 (`./sql`) built | A1 lands, then A3 and A6 add their files | the plan, §14 |
 | [`docs-site/`](docs-site/README.md) | plan written 2026-12-05 (#976); tool and host decided; D1 (the site) built in `site/`; D2 (its checks) built | D3, and guides per package | the plan, §11 |
 | [`rename-bunnery/`](rename-bunnery/README.md) | plan written 2026-12-05, every question decided; nothing built | rehearse `scripts/rename.ts` on a branch; R1–R3 in the quiet window after 3.5.0 | the plan, §5 |
+| [`encryption/`](encryption/README.md) | approved 2026-12-17: a new `@bunnery/encryption` (the frontend encrypts with a public key, the API decrypts); the user chose the package, both directions, the first version's scope and opt-in replay checks; nothing built | PR-E1 (the package) | the plan, §14 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and
@@ -448,6 +449,15 @@ blindly.
     overloads; import and `package.json` sorting churn; `--doctor` per
     directory; ESLint, `bun lint`, Prettier and `bun fmt` timed three times
     each; editor-path latency.
+- **[`encryption/`](encryption/README.md)** — `@bunnery/encryption`: a
+  frontend encrypts a request body, a single value or any data with a public
+  key, and the API decrypts it with the private key (HPKE, RFC 9180); replies,
+  uploads, NestJS and WebSocket messages included.
+  - Evidence: [`encryption/evidence/`](encryption/evidence/README.md) —
+    prototypes on Bun 1.5.0-canary.1 at `a3eb13914`: HPKE on WebCrypto and on
+    `node:crypto`, timed and against the RFC's value; the round trip through
+    `@bunnery/client`, `@bunnery/common`, an upload, a Nest guard and headless
+    Chrome.
 
 ## Evidence
 
