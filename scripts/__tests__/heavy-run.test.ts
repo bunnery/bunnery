@@ -2048,6 +2048,31 @@ describe.skipIf(!SCOPES)("the memory limit", () => {
   );
 
   scenario(
+    "systemd is told neither the environment nor the command, which may hold a password",
+    async (box) => {
+      const planted = "demo-value-not-a-real-secret";
+      const script = `
+        unit=$(sed 's|.*/||' /proc/self/cgroup)
+        systemctl --user show "$unit" >unit
+        env >env
+      `;
+      const run = await box.run(["bash", "-c", script, `${planted}-argument`], {
+        env: { HEAVY_MEMORY: "1G", PLANTED: `${planted}-variable` },
+      }).done;
+      expect(run.code).toBe(0);
+      const unit = readFileSync(join(box.dir, "unit"), "utf8");
+      // It is the job's own scope, and the variable did reach the job.
+      expect(unit).toMatch(/^Id=bunnery-heavy-\d+-\d+\.scope$/m);
+      expect(readFileSync(join(box.dir, "env"), "utf8")).toContain(
+        `PLANTED=${planted}-variable`,
+      );
+      expect(unit).not.toContain(planted);
+      expect(unit).toMatch(/^Description=A heavy job of bunnery$/m);
+    },
+    SLOW,
+  );
+
+  scenario(
     "a limit systemd does not understand runs the job without one, and says so",
     async (box) => {
       const run = await box.runJob("job", 0, {
