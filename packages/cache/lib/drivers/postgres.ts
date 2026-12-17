@@ -58,6 +58,7 @@ import type { SqlCacheTable } from "./sql-tables";
 import { sqlCacheIndexName, sqlCacheStoreKey } from "./sql-tables";
 import { withLockRetry } from "./sql-connection";
 import type { PgSubscription } from "./pg-notify";
+import { pgTextArray } from "./pg-array";
 import { pgChannel, pgListen, pgNotify, pgUnlistenAll } from "./pg-notify";
 import { chunkEntries, lastWritePerKey } from "./batch";
 import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
@@ -212,7 +213,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     const fitted = keys.map((key) => this.fit(key));
     const rows = await this.sql.unsafe<EntryRow[]>(
       `SELECT k, v, exp, tg FROM ${this.tables.entries} WHERE ns = $1 AND k = ANY($2::text[]) AND v IS NOT NULL AND (exp IS NULL OR exp > $3)`,
-      [this.fit(ns), fitted, this.now()],
+      [this.fit(ns), pgTextArray(fitted), this.now()],
     );
     const byKey = new Map(rows.map((row) => [row.k, row] as const));
     return keys.map((key, index) => {
@@ -262,10 +263,10 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
       entry.value,
       entry.expiresAt,
       SqlCacheDriverBase.tagsColumn(entry.tags),
-      fencing ? [...this.fitTags(fence.tags).keys()] : [],
+      pgTextArray(fencing ? [...this.fitTags(fence.tags).keys()] : []),
       this.now(),
       fencing ? fence.createdAt : 0,
-      [...this.fitTags(entry.tags).keys()],
+      pgTextArray([...this.fitTags(entry.tags).keys()]),
     ];
     const statement = this.#setStatement();
     const rows = await withLockRetry<{ stored: number }[]>(async () =>
@@ -419,7 +420,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
               { tag: string; at: string | number }[]
             >(
               `SELECT tag, at FROM ${t.stamps} WHERE ns = $1 AND tag = ANY($2::text[]) AND exp > $3::bigint`,
-              [fns, union, now],
+              [fns, pgTextArray(union), now],
             );
             for (const row of rows) {
               stamps.set(row.tag, SqlCacheDriverBase.num(row.at));
@@ -461,7 +462,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   ): Promise<void> {
     const pairKeys: string[] = [];
     const pairTags: string[] = [];
-    const params: unknown[] = [fns, pairKeys, pairTags];
+    const params: unknown[] = [];
     for (const entry of chunk) {
       for (const tag of this.fitTags(entry.tags).keys()) {
         pairKeys.push(entry.key);
@@ -474,8 +475,13 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
         SqlCacheDriverBase.tagsColumn(entry.tags),
       );
     }
-    params.push(now);
-    await sql.unsafe(this.#setManyStatement(chunk.length), params);
+    await sql.unsafe(this.#setManyStatement(chunk.length), [
+      fns,
+      pgTextArray(pairKeys),
+      pgTextArray(pairTags),
+      ...params,
+      now,
+    ]);
   }
 
   async delete(ns: string, keys: readonly string[]): Promise<number> {
@@ -495,7 +501,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
         SELECT ((SELECT count(*) FROM gone) + (SELECT count(*) FROM sketches))::int AS n`,
       [
         this.fit(ns),
-        keys.map((key) => this.fit(key)),
+        pgTextArray(keys.map((key) => this.fit(key))),
         this.fit(sketchNamespace(ns)),
       ],
     );
@@ -579,7 +585,10 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     await this.ready();
     const rows = await this.sql.unsafe<{ v: Uint8Array | null }[]>(
       `SELECT v FROM ${this.tables.entries} WHERE ns = $1 AND k = ANY($2::text[]) AND (exp IS NULL OR exp > floor(extract(epoch FROM clock_timestamp()) * 1000))`,
-      [this.fit(sketchNamespace(ns)), keys.map((key) => this.fit(key))],
+      [
+        this.fit(sketchNamespace(ns)),
+        pgTextArray(keys.map((key) => this.fit(key))),
+      ],
     );
     return sketchCount(rows.map((row) => row.v ?? undefined));
   }
@@ -607,7 +616,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     }
     await this.ready();
     const t = this.tables;
-    const fitted = [...this.fitTags(tags).keys()];
+    const fitted = pgTextArray([...this.fitTags(tags).keys()]);
     const at = this.now();
     const rows = await withLockRetry<{ n: number }[]>(
       async () =>
@@ -652,7 +661,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     const fitted = this.fitTags(tags);
     const rows = await this.sql.unsafe<{ tag: string; at: string | number }[]>(
       `SELECT tag, at FROM ${this.tables.stamps} WHERE ns = $1 AND tag = ANY($2::text[]) AND exp > $3`,
-      [this.fit(ns), [...fitted.keys()], this.now()],
+      [this.fit(ns), pgTextArray([...fitted.keys()]), this.now()],
     );
     for (const row of rows) {
       const original = fitted.get(row.tag);
@@ -677,7 +686,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
       `INSERT INTO ${this.tables.stamps} (ns, tag, at, exp)
        SELECT $1::text, tag, $3::bigint, $4::bigint FROM unnest($2::text[]) AS tag
        ON CONFLICT (ns, tag) DO UPDATE SET at = excluded.at, exp = excluded.exp`,
-      [this.fit(ns), [...this.fitTags(tags).keys()], at, until],
+      [this.fit(ns), pgTextArray([...this.fitTags(tags).keys()]), at, until],
     );
   }
 
@@ -824,8 +833,8 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
             ]);
             if (rows.length > 0) {
               const keys = [
-                rows.map((row) => row.ns),
-                rows.map((row) => row.k),
+                pgTextArray(rows.map((row) => row.ns)),
+                pgTextArray(rows.map((row) => row.k)),
               ];
               await tx.unsafe(
                 `DELETE FROM ${t.entries} WHERE (ns, k) IN (SELECT * FROM unnest($1::text[], $2::text[]))`,
