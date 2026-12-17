@@ -151,10 +151,13 @@ export async function openReply(
     const { head, body } = readContent(first.content);
     if (
       typeof head.s !== "number" ||
-      (head.t !== undefined && typeof head.t !== "string")
+      [head.t, head.d].some(
+        (value) => value !== undefined && typeof value !== "string",
+      )
     )
       throw new DecryptionError("MALFORMED");
-    const opened = { s: head.s, t: head.t };
+    const { s, t, d } = head as unknown as ReplyHead;
+    const opened = { s, t, d };
     if (first.last) {
       await checkEnd(pieces);
       return { head: opened, body };

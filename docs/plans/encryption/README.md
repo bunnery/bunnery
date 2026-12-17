@@ -424,8 +424,8 @@ format already allows it.
 - **Memory**, the peak above idle for one 10 MiB upload (**measured**): 63 to 71
   MiB in Chrome's renderer, 35 MiB on the server (48 before E4 removed two copies),
   16 MiB on the server without encryption.
-- **A download's name stays readable**: `Content-Disposition` is a header. Sealing
-  it in the reply's head is possible, and not decided.
+- **A download's name is hidden** (the user, 2026-12-17): `Content-Disposition`
+  is sealed in the reply's head as `d` and taken off the reply.
 
 ## 10. NestJS
 

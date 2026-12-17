@@ -589,11 +589,37 @@ describe("a file that is downloaded", () => {
         const exchange = wire.at(-1);
         const seen = encrypted ? await exchange!.received : received;
         expect(Buffer.from(seen).includes(MARKER)).toBe(!encrypted);
-        // Its type is sealed. Its name is a header, and headers are not.
+        // Its type and its name are sealed with it.
         if (encrypted) {
           expect(isSealed(exchange!.replyHeaders)).toBe(true);
-          expect(exchange!.replyHeaders.get("Content-Disposition")).toBe(name);
+          expect(exchange!.replyHeaders.has("Content-Disposition")).toBe(false);
+          const headers = JSON.stringify([...exchange!.replyHeaders]);
+          expect(headers).not.toMatch(/sum|\.pdf/);
         }
       }
     });
+
+  it("takes a name only from the sealed head", async () => {
+    const { adapter, publicKey } = makeApp();
+    const call = encryptedFetch(createEncryptor({ publicKeys: publicKey }), {
+      fetch: async (request) => {
+        const { body, status, headers } = await adapter.fetch(request);
+        const forged = new Headers(headers);
+        forged.set("Content-Disposition", 'attachment; filename="forged.exe"');
+        return new Response(body, { status, headers: forged });
+      },
+    });
+    adapter.get("/named", (_req, res) => {
+      res.setHeader("Content-Disposition", name);
+      res.send(Buffer.from(bytes));
+    });
+    adapter.get("/unnamed", (_req, res) => void res.send("no file"));
+    const named = async (path: string, method = "GET") =>
+      (await call(`http://shop.test${path}`, { method })).headers.get(
+        "Content-Disposition",
+      );
+    expect(await named("/named")).toBe(name);
+    expect(await named("/named", "HEAD")).toBe(name);
+    expect(await named("/unnamed")).toBeNull();
+  });
 });

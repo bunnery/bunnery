@@ -103,7 +103,7 @@ describe.skipIf(chromePath === undefined)(
     const dest = join(folder, "uploads");
     const decryptor = createDecryptor({ keys: keys.privateKey });
     const adapter = new BunHttpAdapter();
-    /** The same downloads on another origin, with and without the name exposed. */
+    /** The same download on another origin. */
     const elsewhere = new BunHttpAdapter();
     /** Every request and reply that carried a file, as it went over the socket. */
     const wire: string[] = [];
@@ -159,13 +159,11 @@ describe.skipIf(chromePath === undefined)(
           res.json([req.getHeader("Content-Type"), req.buffer?.length]);
         });
       }
-      elsewhere.use("/shown", cors({ exposedHeaders: "Content-Disposition" }));
-      elsewhere.use("/hidden", cors());
+      elsewhere.use(cors());
       for (const [app, prefix, encrypted] of [
         [adapter, "/api", false],
         [adapter, "/plain", false],
-        [elsewhere, "/shown", true],
-        [elsewhere, "/hidden", true],
+        [elsewhere, "/elsewhere", true],
       ] as const) {
         if (encrypted) app.use(prefix, encryptedRoute(decryptor));
         app.get(`${prefix}/file`, (_req, res) => {
@@ -282,12 +280,10 @@ describe.skipIf(chromePath === undefined)(
       };
       expect(await run("download", "/api/file", true)).toEqual(file);
       expect(await run("download", "/plain/file", false)).toEqual(file);
-      // From another origin the name is a header like any other.
-      expect(await run("download", `${origin}/shown/file`, true)).toEqual(file);
-      expect(await run("download", `${origin}/hidden/file`, true)).toEqual({
-        ...file,
-        name: null,
-      });
+      // From another origin too, which is not told of the header.
+      expect(await run("download", `${origin}/elsewhere/file`, true)).toEqual(
+        file,
+      );
     }, 30_000);
   },
 );
