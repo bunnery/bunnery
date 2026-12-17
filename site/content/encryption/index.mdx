@@ -7,6 +7,12 @@ description: What @bunnery/encryption does, when a page and its Bun server need 
 
 @bunnery/encryption encrypts a value in the browser so that only your server can read it. The card number a person types leaves the page as a string of random-looking letters, and turns back into a card number inside your route. It can do the same for a whole request and its reply.
 
+<Note>
+
+**This package is a preview.** It is new in version 4.2.0, and no security expert outside the project has checked it yet. Try it, but don't let it be the only thing that protects sensitive data until that check is done. Its functions may still change.
+
+</Note>
+
 Think of a letter box with a slot. Anyone can drop a letter in, and only the person with the key can take the letters out. The slot is the **public key**, which you give to every browser. The key to the box is the **private key**, which never leaves your server.
 
 ## When you need it

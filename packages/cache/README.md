@@ -1024,6 +1024,10 @@ const value = new TextDecoder().decode(openField(sealed, ring, context));
   keep opening while it stays in the ring. `fieldKeyId(sealed)` names the
   key a value was sealed with (unauthenticated: for choosing what to
   re-seal, never for trusting it).
+- **Upgrading from 4.1.0 or earlier with a `Buffer` key:** what
+  `fieldKeyRing()` sealed then no longer opens.
+  [The changelog](https://github.com/bunnery/bunnery/blob/develop/CHANGELOG.md)
+  of 4.2.0 says how to seal it again.
 - **`fieldKeyRing(keys)`** validates a ring once and derives each
   purpose's keys on first use; `sealField` and `openField` also take a plain
   ring, at the cost of deriving its keys on every call.

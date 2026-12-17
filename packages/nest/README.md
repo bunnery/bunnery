@@ -4889,6 +4889,10 @@ export class MeController {
 
 ## Encrypted requests: `EncryptionModule`
 
+> **Preview.** No security expert outside the project has reviewed
+> @bunnery/encryption yet. Don't let it be the only thing that protects
+> sensitive data until then.
+
 `@bunnery/nest/encryption` takes requests that the page encrypted with a public
 key, and encrypts what they are answered with, through
 [`@bunnery/encryption`](../encryption/README.md). Pipes, interceptors and

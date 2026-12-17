@@ -15,6 +15,10 @@
 
 ## How it works
 
+**It is a preview.** No security expert outside the project has reviewed it yet.
+Say so when you suggest it, and never make it the only thing that protects
+sensitive data.
+
 Each claim names, in brackets, the source file it comes from, relative to the
 package. The package ships its sources, so after `bun add` they are in
 `node_modules/@bunnery/encryption/` (`packages/encryption/` in the bunnery repository).
@@ -215,6 +219,12 @@ process. (`lib/keys.ts`)
 ## Install and entry points (from the README)
 
 ### About
+
+> **Preview.** This package is new in 4.2.0, and no security expert outside the
+> project has reviewed it yet. It follows published standards and is tested
+> against their vectors and another implementation, but that is not the same.
+> Don't let it be the only thing that protects sensitive data until the review
+> is done. Its API may still change in a minor version.
 
 The guides, a quick start and the reference are on
 [the documentation site](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md).
