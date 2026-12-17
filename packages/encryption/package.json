@@ -1,9 +1,9 @@
 {
   "name": "@bunnery/encryption",
   "type": "module",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "private": false,
-  "description": "Public-key encryption between a frontend and its API: the browser encrypts a value, or whole requests and replies, with a public key, and only the server holding the private key can decrypt them. HPKE (RFC 9180) on the platform's own crypto, with a key ring for rotation, a schema that decrypts and then validates, and middleware for @bunnery/common and @bunnery/client. No dependencies",
+  "description": "Preview: not yet reviewed by an outside security expert. Public-key encryption between a frontend and its API: the browser encrypts a value, or whole requests and replies, with a public key, and only the server holding the private key can decrypt them. HPKE (RFC 9180) on the platform's own crypto, with a key ring for rotation, a schema that decrypts and then validates, and middleware for @bunnery/common and @bunnery/client. No dependencies",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
   "homepage": "https://bunnery.kingsleyweb.net/encryption/",

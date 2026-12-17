@@ -600,7 +600,9 @@ All approved by the user (2026-12-17).
    success reply.
 4. **Uploads are capped at 10 MiB** by default.
 5. **The status code stays visible.**
-6. **An outside review of the package before it leaves a `next` release.** Its
+6. **An outside review of the package before it leaves a `next` release.**
+   (Changed by the user, 2026-12-17: it ships in 4.2.0 marked as a preview, and
+   the label goes after the review.) Its
    failures would be silent, and tests do not find every kind.
    [The brief for it](outside-review.md).
 

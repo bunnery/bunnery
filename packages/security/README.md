@@ -1308,6 +1308,10 @@ const store = postgresStore({ url: process.env.SECURITY_STORE_URL!, codec });
   as `unreadable` beside the others, and rotating it replaces the secret
   ([agents](#agents-the-control-plane-on-other-hosts)). Keep every key
   that still seals something until `resealStore` reports nothing left.
+- **Upgrading from 4.1.0 or earlier with a `Buffer` key:** what was sealed
+  then no longer opens.
+  [The changelog](https://github.com/bunnery/bunnery/blob/develop/CHANGELOG.md)
+  of 4.2.0 says how to seal it again.
 
 ## Events and analytics
 

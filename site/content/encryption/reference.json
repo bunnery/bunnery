@@ -4,7 +4,7 @@
     "title": "Install @bunnery/encryption and encrypt a value",
     "navTitle": "Install and use",
     "description": "What @bunnery/encryption needs, what it protects and what it does not, how to install it and make keys, and both halves in one example.",
-    "intro": "What @bunnery/encryption needs and protects, and both halves in one example. For a guided first run, start with [Encrypt form data for your Bun server](/encryption/quick-start/).",
+    "intro": "**A preview: no security expert outside the project has reviewed this package yet.** What it needs and protects, and both halves in one example. For a guided first run, start with [Encrypt form data for your Bun server](/encryption/quick-start/).",
     "from": [
       "packages/encryption/README.md#contents",
       "packages/encryption/README.md#what-it-protects-and-what-it-does-not",

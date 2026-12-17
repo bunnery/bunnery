@@ -1,7 +1,7 @@
 # Brief for the outside review of `@bunnery/encryption`
 
 For somebody who reviews cryptographic protocols and has not worked on this
-package. It must be done before the package leaves a `next` release.
+package. The package is marked as a preview until it is done.
 
 ## What it is
 
@@ -94,6 +94,6 @@ The evidence behind the design is in [`evidence/`](evidence/README.md).
 ## What we would like back
 
 A list of findings with their severity, the attack, and the file and line; and a
-sentence on whether the package can be released as it is. Please send anything
-that could be used against an application **privately**, to the
-maintainer who sent you this, and not as an issue.
+sentence on whether the preview label can go. Please send anything
+that could be used against an application **privately**, through
+"Report a vulnerability" on the repository's Security tab, and not as an issue.

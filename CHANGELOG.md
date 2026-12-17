@@ -4,6 +4,147 @@ Every package under `packages/` is released together, at one version.
 Newest first. `bun scripts/changelog.ts <version>` writes an entry from the
 commits since the previous tag; `docs/releasing.md` is the whole flow.
 
+## 4.2.0 (2026-12-17)
+
+<!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
+
+Changes since v4.1.0 ([compare](https://github.com/bunnery/bunnery/compare/v4.1.0...v4.2.0)).
+
+A minor release. No function is removed or renamed, so a 4.1.0 app upgrades by
+moving every `@bunnery/*` package to 4.2.0 at once. Two things need a look
+first: **sealed fields, if their key is a `Buffer`**, and **apps that count on
+Bun's development mode**.
+
+### Before you upgrade
+
+- **Fields sealed with a `Buffer` key must be sealed again** (@bunnery/cache's
+  `fieldKeyRing()`, @bunnery/security's `sealedFields()`;
+  [#1144](https://github.com/bunnery/bunnery/pull/1144)).
+  - **Who it affects:** apps on 3.3.0 to 4.1.0 whose `key` is a `Buffer`, such
+    as `Buffer.from(text, "base64")` or `randomBytes(32)`. A key given as a
+    string or a plain `Uint8Array` was always used as it is, and so were
+    `sealField()` and `openField()` with a plain array of keys. If that is you,
+    there is nothing to do.
+  - **What was wrong:** those versions sealed under 32 zero bytes in place of
+    your key. Anyone who can read such values can open them, so treat them as if
+    they had been stored in plain text, and replace the secrets in them.
+  - **What happens now:** 4.2.0 uses your key, so it refuses the old values with
+    a `SealedFieldError` or a `CacheDecryptError` of reason `"auth"`.
+  - **What to do:** back up the store. Then give your key a new id, and keep the
+    old id on the zero bytes until everything is sealed again:
+
+    ```ts
+    const codec = sealedFields({
+      keys: [
+        { id: "main-2", key: yourKey }, // a new id for the same key: it seals
+        { id: "main", key: new Uint8Array(32) }, // the old id: it only opens
+      ],
+    });
+    const store = postgresStore({ url, codec });
+    console.log(await resealStore(store, codec)); // again, until `resealed` is 0
+    ```
+
+    Remove the second entry afterwards. For fields of your own, open each with
+    `openField()` and seal it again with `sealField()`, on the same two keys.
+- **Servers are in production unless you ask for development** (@bunnery/common,
+  @bunnery/nest; [#1165](https://github.com/bunnery/bunnery/pull/1165)).
+  Bun's development mode answers an error that nothing handled with a page that
+  shows source code and file paths. The adapters turned it on whenever `NODE_ENV`
+  was not `production`, so also in a deploy that forgot it. Now it is on only with
+  `server: { development: true }`, which the adapters used to ignore, or under
+  `bun --hot` and `bun --watch`. Newer versions of Bun have the same default.
+
+### Changes you can see
+
+- **A body declared XML that does not parse is answered `400`** before your route
+  runs, as JSON is (@bunnery/common, @bunnery/nest;
+  [#1155](https://github.com/bunnery/bunnery/pull/1155)). It
+  used to reach the route with no `req.body`. XML that ends inside a start tag
+  counts as not parsing ([#1150](https://github.com/bunnery/bunnery/pull/1150)).
+- **An upload of exactly its limit is accepted** (`fileSize`, `fieldSize` and
+  `parts`; [#1163](https://github.com/bunnery/bunnery/pull/1163)).
+  It was refused, though the documentation said otherwise.
+- **`err.req` is the request being answered.** Outside the error handling it is
+  `undefined` once one error was raised for several requests
+  ([#1150](https://github.com/bunnery/bunnery/pull/1150)).
+- **More is logged:** a channel handler that throws, and a channel message that
+  does not fit its contract ([#1156](https://github.com/bunnery/bunnery/pull/1156)).
+- **An agent whose key no longer opens is listed as "unreadable"**, and can be
+  rotated or revoked (@bunnery/security, @bunnery/ui;
+  [#1145](https://github.com/bunnery/bunnery/pull/1145)). One such
+  agent used to make `GET /agents` answer `500` for all of them.
+- **On Bun 1.4.2**, `postgresDriver` of @bunnery/cache works, and SQLite opens the
+  file that a URL names instead of an empty database in memory
+  ([#1153](https://github.com/bunnery/bunnery/pull/1153)).
+
+### New: @bunnery/encryption, a preview
+
+A page encrypts with a public key, and only your server can read it: single
+values, whole requests and their replies, files, WebSocket channels, and NestJS
+controllers and gateways with `@Encrypted()`. Nothing between the two can read
+what was encrypted. It uses HPKE (RFC 9180), with post-quantum protection where
+the browser has it.
+
+**It is a preview.** No security expert outside the project has reviewed it yet.
+Try it, but don't let it be the only thing that protects sensitive data.
+[Its documentation](https://bunnery.kingsleyweb.net/encryption/) says what it
+protects and what it does not.
+
+### Features
+
+- **@bunnery/common, @bunnery/nest, @bunnery/cache**
+  - let a middleware replace the body and transform error replies ([#1154](https://github.com/bunnery/bunnery/pull/1154))
+- **@bunnery/encryption**
+  - add @bunnery/encryption, public-key encryption from a frontend to its API ([#1147](https://github.com/bunnery/bunnery/pull/1147))
+  - encrypt whole requests and replies over HTTP ([#1154](https://github.com/bunnery/bunnery/pull/1154))
+  - encrypt chosen @bunnery/client routes with encryptRoutes ([#1157](https://github.com/bunnery/bunnery/pull/1157))
+  - limit and document encrypted uploads and downloads ([#1158](https://github.com/bunnery/bunnery/pull/1158))
+  - hide the names of downloaded files ([#1159](https://github.com/bunnery/bunnery/pull/1159))
+  - encrypt WebSocket channels, both ways ([#1161](https://github.com/bunnery/bunnery/pull/1161))
+- **@bunnery/nest**
+  - take encrypted requests with @Encrypted() ([#1160](https://github.com/bunnery/bunnery/pull/1160))
+  - encrypt whole WebSocket gateways with @Encrypted() ([#1164](https://github.com/bunnery/bunnery/pull/1164))
+- **examples**
+  - show encrypted requests, files and channels, with a playground page ([#1162](https://github.com/bunnery/bunnery/pull/1162))
+- **site**
+  - the menu on the left, open on wide screens, every branch expanded ([#1137](https://github.com/bunnery/bunnery/pull/1137))
+
+### Fixes
+
+- **@bunnery/cache**
+  - a truncated zstd entry is an EntryDecodeError on Bun's own zstd codec ([#1141](https://github.com/bunnery/bunnery/pull/1141))
+  - copy a Buffer key, AAD or value instead of sharing its memory ([#1144](https://github.com/bunnery/bunnery/pull/1144))
+  - send Postgres arrays as literals, which Bun 1.4.2 needs ([#1153](https://github.com/bunnery/bunnery/pull/1153))
+- **@bunnery/common**
+  - refuse XML that ends inside a start tag ([#1150](https://github.com/bunnery/bunnery/pull/1150))
+  - read an iterable body only as its reader asks ([#1150](https://github.com/bunnery/bunnery/pull/1150))
+  - answer 400 for an XML body that does not parse ([#1155](https://github.com/bunnery/bunnery/pull/1155))
+  - remove every stored file when an upload is refused ([#1156](https://github.com/bunnery/bunnery/pull/1156))
+  - log what goes wrong in a channel ([#1156](https://github.com/bunnery/bunnery/pull/1156))
+  - accept an upload of exactly its limit ([#1163](https://github.com/bunnery/bunnery/pull/1163))
+- **@bunnery/common, @bunnery/nest**
+  - run servers in production unless development is asked for ([#1165](https://github.com/bunnery/bunnery/pull/1165))
+  - keep a failed request beside its error ([#1150](https://github.com/bunnery/bunnery/pull/1150))
+- **@bunnery/security**
+  - renew a bundle before it expires, even when its policy is unchanged ([#1138](https://github.com/bunnery/bunnery/pull/1138))
+  - list and recover an agent whose sealed secret no longer opens ([#1145](https://github.com/bunnery/bunnery/pull/1145))
+  - count what an analytics rollup wrote on SQLite ([#1153](https://github.com/bunnery/bunnery/pull/1153))
+  - send events recorded while another flush runs ([#1155](https://github.com/bunnery/bunnery/pull/1155))
+- **@bunnery/sql**
+  - open the SQLite file a URL names on Bun 1.4.2 ([#1153](https://github.com/bunnery/bunnery/pull/1153))
+
+### Docs
+
+- keep the README, site, llms files and skill in step after every change ([#1139](https://github.com/bunnery/bunnery/pull/1139))
+- **plans**
+  - public-key encryption between a frontend and its API (@bunnery/encryption) ([#1146](https://github.com/bunnery/bunnery/pull/1146))
+
+### Other
+
+- keep a heavy job's environment out of its systemd scope ([#1152](https://github.com/bunnery/bunnery/pull/1152))
+- **scripts**
+  - give every heavy job a memory limit ([#1149](https://github.com/bunnery/bunnery/pull/1149))
+
 ## 4.1.0 (2026-12-10)
 
 <!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
