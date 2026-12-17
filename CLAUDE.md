@@ -112,11 +112,24 @@ names):
   and X25519 where it has not (the user's decision, 2026-12-17), the sender on WebCrypto in the browser-safe
   root entry (`createEncryptor`) and the receiver on `node:crypto` in
   `./server` (`createDecryptor`, the key ring, `encrypted()`,
-  `generateEncryptionKeys`), plus the `bunnery-encryption keygen` command. No
+  `generateEncryptionKeys`), plus the `bunnery-encryption keygen` command.
+  Whole requests and their replies: `encryptedFetch` in the root entry, and
+  `./http` (`encryptedRoute`, `publicKeys`, the replay stores) on
+  @bunnery/common, an optional peer only that entry needs; it opens a request
+  through `req.replaceBody()` and encrypts every answer, error answers
+  included, through `res.addResponseTransform(t, { first: true, errors: true })`.
+  What somebody on the way can change must not steer it: the method, the path,
+  the query and the status are sealed and compared, `route.ts` refuses a
+  message in the place its content does not belong and removes the request
+  headers that shape a reply (`STEERING_HEADERS`), and a bodiless reply carries
+  its sealed status in a header (`onTheWay.test.ts`). No
   dependency. `lib/format.ts` is the wire format, shared by both halves: a
   change to it is a new version byte, never an edit, since applications store
   these messages. Its tests hold both halves to the published vectors and to
-  `@hpke/core`, and the app importing `createEncryptor` alone to 7 kB.
+  `@hpke/core`, the app importing `createEncryptor` alone to 7.5 kB, and a
+  marker value to appearing nowhere on the wire, in the log or in an error
+  (`leaks.test.ts`, in production mode, where @bunnery/common logs). Its replay
+  stores are tested on @bunnery/cache's servers (`BUN_CACHE_TEST_*_URL`).
 
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against

@@ -1,0 +1,223 @@
+/** `encryptedFetch()`: a `fetch` whose requests and replies are encrypted. */
+import type { Encryptor, SealedMessage, SealingEncryptor } from "./encryptor";
+import type { RequestHead } from "./format";
+import { fromBase64Url, toBase64Url } from "./bytes";
+import { DecryptionError, PlaintextReplyError } from "./errors";
+import {
+  BODILESS,
+  joinContent,
+  MEDIA_TYPE,
+  MESSAGE_HEADER,
+  MESSAGE_ID_BYTES,
+} from "./format";
+import { openReply } from "./reply";
+
+/** Options for {@link encryptedFetch}. */
+export interface EncryptedFetchOptions {
+  /** What sends the encrypted request. Default: the global `fetch`. */
+  fetch?: (request: Request) => Promise<Response>;
+}
+
+/** A `Response` that says whether it was encrypted; see {@link encryptedFetch}. */
+export type EncryptedResponse = Response & {
+  /**
+   * `true` for a reply that was encrypted and has been opened: the server
+   * wrote its status and its body, for this request or for a copy of it that
+   * someone on the way sent. So a success says that the request ran, and an
+   * error does not say that it did not. `false` for an error (a status of 400
+   * or more) that came in plain text, as the refusals of `encryptedRoute()`
+   * do, and for a redirect that `redirect: "manual"` stopped at: anyone on the
+   * way may have written those.
+   */
+  readonly encrypted: boolean;
+};
+
+/** `response`, with `fields` defined on it. */
+function marked(
+  response: Response,
+  fields: { encrypted: boolean; url?: string; redirected?: boolean },
+): EncryptedResponse {
+  return Object.defineProperties(
+    response,
+    Object.fromEntries(
+      Object.entries(fields).map(([name, value]) => [name, { value }]),
+    ),
+  ) as EncryptedResponse;
+}
+
+/** Whether `response` has an encrypted body. */
+function hasSealedBody({ headers }: Response): boolean {
+  const type = headers.get("content-type")?.split(";")[0];
+  return type?.trim().toLowerCase() === MEDIA_TYPE;
+}
+
+/** Whether a plain 422 says that the server does not have the key. */
+async function isUnknownKey(response: Response): Promise<boolean> {
+  try {
+    const { code } = (await response.clone().json()) as { code?: unknown };
+    return code === "UNKNOWN_KEY";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A `fetch` that encrypts each request's body with the server's public key,
+ * and opens the encrypted reply. The route it calls has `encryptedRoute()`,
+ * from `@bunnery/encryption/http`.
+ *
+ * ```ts
+ * const secureFetch = encryptedFetch(createEncryptor({ publicKeys: "bxp1.…" }));
+ * const response = await secureFetch("/api/payments", {
+ *   method: "POST",
+ *   headers: { "Content-Type": "application/json" },
+ *   body: JSON.stringify({ card: "4242 4242 4242 4242" }),
+ * });
+ * const receipt = await response.json();
+ * ```
+ *
+ * The method, the address, every other header, and the reply's status and
+ * headers are not encrypted. The method, the path, the query and the status
+ * are checked against sealed copies, so changing one on the way is an error.
+ * The host and the headers are not: anyone on the way can change them, and can
+ * read a cookie or an `Authorization` header and use it.
+ *
+ * - A successful reply that is not encrypted is refused with a
+ *   {@link PlaintextReplyError}, one without a body (a 204, a 304, any reply
+ *   to a `HEAD`) as well. A plain error, such as a proxy's 502, is answered
+ *   with `encrypted: false`: check `encrypted` before believing what an error
+ *   says.
+ * - No error, encrypted or not, says that the request did not run: the one
+ *   that ran may be a copy of it, or its reply may have been held back. For
+ *   anything that must not happen twice, put an idempotency key in the body.
+ * - A body that arrives in pieces (NDJSON, server-sent events) is opened as it
+ *   arrives. One that was cut off fails where it is read.
+ * - When a function loads the public key and the server no longer has it, the
+ *   key is loaded again and the request sent once more, with the same id. The
+ *   server did not open the first one, unless somebody on the way forged that
+ *   answer: the `replay` option of `encryptedRoute()` then refuses the second.
+ * - `integrity` is refused: it would be compared with the encrypted reply. So
+ *   is a `Content-Encoding` header: a body goes uncompressed.
+ * - `statusText` is empty: it is the one part of the status that is not checked.
+ *
+ * @param encryptor What `createEncryptor()` returned.
+ * @param options   What sends the request.
+ * @throws {TypeError} for an encryptor made by something else.
+ */
+export function encryptedFetch(
+  encryptor: Encryptor,
+  options: EncryptedFetchOptions = {},
+): (
+  input: string | URL | Request,
+  init?: RequestInit,
+) => Promise<EncryptedResponse> {
+  const seal = (encryptor as Partial<SealingEncryptor> | undefined)?.["~seal"];
+  if (seal === undefined)
+    throw new TypeError(
+      "encryptedFetch() takes what createEncryptor() returns",
+    );
+  return async (input, init) => {
+    // A `Request`, an address or a URL: the types have no signature for either.
+    const request = new Request(input as Request, init);
+    const { method, referrer, referrerPolicy } = request;
+    if (request.integrity)
+      throw new TypeError(
+        "encryptedFetch() cannot check integrity: the reply arrives encrypted",
+      );
+    if (request.headers.has("content-encoding"))
+      throw new TypeError(
+        "encryptedFetch() cannot send a Content-Encoding: leave the body uncompressed",
+      );
+    // A GET has no body to take, though it may have been given a type.
+    const mayHaveBody = method !== "GET" && method !== "HEAD";
+    // Before the body: Bun 1.4.2 no longer knows a form's type after it.
+    const type = mayHaveBody ? request.headers.get("content-type") : null;
+    const bytes = new Uint8Array(
+      mayHaveBody ? await request.arrayBuffer() : new ArrayBuffer(0),
+    );
+    // The server refuses a message that is not where its content belongs.
+    const inBody = type !== null || bytes.length > 0;
+    const { pathname, search } = new URL(request.url);
+    const head: RequestHead = {
+      m: method,
+      p: pathname,
+      ...(search === "" ? {} : { q: search.slice(1) }),
+      ...(type === null ? {} : { t: type }),
+      at: Date.now(),
+      id: toBase64Url(crypto.getRandomValues(new Uint8Array(MESSAGE_ID_BYTES))),
+    };
+    // Sealed again for another key, it is the same request, with the same id
+    // and time: the server that has seen it knows it for as long as it counts.
+    const content = joinContent(head, bytes);
+
+    const send = ({ message }: SealedMessage): Promise<Response> => {
+      const headers = new Headers(request.headers);
+      if (inBody) headers.set("Content-Type", MEDIA_TYPE);
+      else headers.set(MESSAGE_HEADER, toBase64Url(message));
+      const { fetch = globalThis.fetch } = options;
+      return fetch(
+        new Request(request, {
+          headers,
+          // A copy made with anything new in it forgets these two.
+          referrer,
+          referrerPolicy,
+          // A body that was read needs another in its place, even an empty one.
+          ...(inBody
+            ? { body: message }
+            : request.bodyUsed
+              ? { body: bytes }
+              : {}),
+        }),
+      );
+    };
+
+    let sealed = await seal(content);
+    let response = await send(sealed);
+    if (
+      response.status === 422 &&
+      !hasSealedBody(response) &&
+      // The reply to a HEAD has no body to say it in.
+      (method === "HEAD" || (await isUnknownKey(response)))
+    ) {
+      const again = await seal(content, sealed.key);
+      // The same key again would be refused again.
+      if (again.key.id !== sealed.key.id) {
+        void response.body?.cancel().catch(() => {});
+        sealed = again;
+        response = await send(sealed);
+      }
+    }
+
+    const { status, url, redirected } = response;
+    if (response.type === "opaqueredirect")
+      return marked(response, { encrypted: false });
+    const headers = new Headers(response.headers);
+    // Without a body, the sealed head is in a header.
+    const bodiless = method === "HEAD" || BODILESS.includes(status);
+    const inHeader = bodiless ? headers.get(MESSAGE_HEADER) : null;
+    if (bodiless ? inHeader === null : !hasSealedBody(response)) {
+      if (status >= 400) return marked(response, { encrypted: false });
+      void response.body?.cancel().catch(() => {});
+      throw new PlaintextReplyError(status);
+    }
+    const stream =
+      inHeader === null
+        ? response.body
+        : new Response(fromBase64Url(inHeader)).body;
+    if (stream === null) throw new DecryptionError("DECRYPTION_FAILED");
+    const reply = await openReply(stream, sealed);
+    const { body } = reply;
+    if (reply.head.s !== status) {
+      if (body instanceof ReadableStream) void body.cancel().catch(() => {});
+      throw new DecryptionError("DECRYPTION_FAILED");
+    }
+    for (const name of ["Content-Type", "Content-Length", MESSAGE_HEADER])
+      headers.delete(name);
+    if (reply.head.t !== undefined) headers.set("Content-Type", reply.head.t);
+    return marked(
+      // Without the statusText, which anyone on the way may have written.
+      new Response(bodiless ? null : body, { status, headers }),
+      { encrypted: true, url, redirected },
+    );
+  };
+}

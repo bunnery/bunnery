@@ -971,7 +971,9 @@ export function cacheResponse(
           if (handle.abandoned) {
             // Given up (the hard timeout answered stale): this is that
             // answer, or a late one @bunnery/common already refuses to send.
-            return conditional ? answerConditional(req, response) : response;
+            return conditional
+              ? answerConditional(req, response, context.body === undefined)
+              : response;
           }
           // From here the outcome is always reported: an invalidation of
           // the path waits for what it writes.
@@ -1081,7 +1083,7 @@ export function cacheResponse(
             }
           }
           if (conditional) {
-            out = answerConditional(req, out);
+            out = answerConditional(req, out, context.body === undefined);
           }
 
           if (!decided.ok || tags === undefined || body === undefined) {

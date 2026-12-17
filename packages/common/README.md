@@ -2057,6 +2057,38 @@ the bytes exact there only for a body still unread, so only with the adapter's
 with nothing kept: read through `req.request` directly, or still being read
 (await `req.ready()` first).
 
+**Putting another body in its place (`req.replaceBody()`).** Some requests
+arrive wrapped: encrypted, signed, or inside an envelope. A middleware that
+opens one hands the content on with `await req.replaceBody(bytes, contentType)`.
+The bytes are then parsed as if the client had sent them, so `validate()`, the
+handler, uploads and `req.webRequest()` see an ordinary request:
+
+```ts
+import { Buffer } from "node:buffer";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter();
+
+// A client that can only send JSON wraps another body in base64.
+app.use("/wrapped", async (req, _res, next) => {
+  const { type, data } = req.body as { type: string; data: string };
+  await req.replaceBody(Buffer.from(data, "base64"), type);
+  next();
+});
+app.post("/wrapped/form", (req, res) => res.json(req.body));
+```
+
+- `Content-Type` and `Content-Length` become the new body's, and
+  `Content-Encoding` and `Transfer-Encoding` are removed.
+- The new body is held to `parseBody.maxContentLength`, under the limit of its
+  own type: past it, the call rejects with a `PayloadTooLargeError` (413).
+- With `parseBody` off, the bytes are kept in `req.buffer`, unparsed.
+- A body that does not parse rejects as a received one does. An error about JSON
+  leaves out the parser's reason and the text, which quote the body: what was in
+  an envelope may be what must not reach a log. That holds for a later parse of
+  it too (`requestParsing()`, `req.parseBody(true)`).
+- With `deferBody`, read the received body first (`await req.ready()`).
+
 **How the body is read.** When nothing has to be enforced while the body
 streams — no cap, or a `Content-Length` within it and no `Transfer-Encoding` —
 the request reads it in one native `arrayBuffer()` call and parses it
@@ -4274,6 +4306,24 @@ compressed. Several `first` transforms run newest first. A response
 validation gate (`validate()`'s `responses`) decides before any transform
 runs, so a transform only ever sees a response the gate let through, with
 `responseOutput: "parsed"` its parsed body.
+
+A transform that answers without the body it was given cancels it
+(`response.body?.cancel()`), so that what writes a stream stops: nothing else
+tells it that nobody will read. When `transform` throws, the body is cancelled
+for it and the error goes to the error handlers, also for a stream that
+`res.write()` opens: the `write()` answers `false`.
+
+A transform runs on what is sent through the `res` it was added to. An error
+nobody handled is answered by the adapter with a response of its own, which no
+transform sees. `res.addResponseTransform(transform, { errors: true })` runs it
+on that answer too, for a transform without which nothing may be sent, such as
+one that encrypts. It still runs once for each answer. When it throws there, the
+client gets the adapter's bare error page instead. A request refused before it
+reached the middleware, such as a `413`, and the empty `404` of an app without a
+not-found handler never had the transform.
+
+An adapter of your own that answers errors outside `res` calls
+`applyErrorTransforms(req, response)` on them.
 
 Examples:
 [`compression.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/07-cors-and-static/compression.ts),

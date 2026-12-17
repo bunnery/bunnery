@@ -37,6 +37,19 @@
     ]
   },
   {
+    "url": "/encryption/reference/requests/",
+    "title": "encryptedFetch and encryptedRoute: whole requests",
+    "navTitle": "Requests and replies",
+    "description": "Every option of encryptedFetch and encryptedRoute, the codes a request is refused with, what stays readable, and how copies are refused.",
+    "intro": "Every option of both halves, for whole requests and their replies. For a running example, read [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).",
+    "from": [
+      "packages/encryption/README.md#whole-requests-and-replies",
+      "packages/encryption/README.md#what-stays-readable",
+      "packages/encryption/README.md#refusing-a-request-that-was-sent-before",
+      "packages/encryption/README.md#serving-the-public-key"
+    ]
+  },
+  {
     "url": "/encryption/reference/keys/",
     "title": "Encryption keys: format, rotation and use counts",
     "navTitle": "Keys",

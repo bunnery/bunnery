@@ -1,9 +1,9 @@
 /**
  * The package's main entry is browser-safe: it bundles for a browser with no
  * Bun or Node API in it, and its module graph has nothing from `server/`,
- * where the private keys are, and no other package. Unminified, so
+ * where the private keys are, or from `http/`, and no other package. Unminified, so
  * identifiers survive for the search; the negative control proves the search
- * catches the server entry.
+ * catches the two server entries.
  */
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
@@ -60,25 +60,34 @@ describe("the main entry in a browser bundle", () => {
     const { result, code, modules } = await bundle(join(LIB, "index.ts"));
     expect(result.success).toBe(true);
     expect(code).toContain("function createEncryptor");
+    expect(code).toContain("function encryptedFetch");
     expect(serverMarkersIn(code)).toEqual([]);
     expect(modules).toEqual([
       "lib/bytes.ts",
       "lib/encryptor.ts",
       "lib/errors.ts",
+      "lib/fetch.ts",
       "lib/format.ts",
       "lib/hpke.ts",
       "lib/index.ts",
       "lib/keys.ts",
+      "lib/reply.ts",
       "lib/sha3.ts",
     ]);
   }, 30_000);
 
-  it("negative control: the server entry is caught", async () => {
-    const { result, code, modules } = await bundle(
-      join(LIB, "server/index.ts"),
-    );
-    expect(modules).toContain("lib/server/decryptor.ts");
-    // Either the browser build refuses the server module, or the markers flag it.
-    if (result.success) expect(serverMarkersIn(code).length).toBeGreaterThan(0);
-  }, 30_000);
+  it.each([
+    ["server/index.ts", "lib/server/decryptor.ts"],
+    ["http/index.ts", "lib/http/route.ts"],
+  ])(
+    "negative control: %s is caught",
+    async (entry, module) => {
+      const { result, code, modules } = await bundle(join(LIB, entry));
+      expect(modules).toContain(module);
+      // Either the browser build refuses the server module, or the markers flag it.
+      if (result.success)
+        expect(serverMarkersIn(code).length).toBeGreaterThan(0);
+    },
+    30_000,
+  );
 });

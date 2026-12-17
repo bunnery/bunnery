@@ -3,6 +3,7 @@
  *
  * ```
  * message  "BX" | version 1 | suite | key id length | key id | enc | records
+ * reply    "BX" | version 1 | 128 | response nonce | records
  * record   u32 length | ciphertext and tag
  * content  u16 length | JSON head | the body's bytes
  * ```
@@ -12,6 +13,10 @@
  * `1` for the last record and `0` for the others. So a record cannot be
  * changed, moved, repeated or left out, and a message cut short has no last
  * record. Integers are big-endian.
+ *
+ * A message's records are full, all but the last, and none is empty. A
+ * reply's may be of any size, so that it can be sent as it is written: its
+ * last record alone may be empty, and its head is whole in the first one.
  */
 import type { PurposeOptions } from "./types";
 import { concat, u16, u32, utf8 } from "./bytes";
@@ -49,6 +54,23 @@ const INFO_LABEL = "bunnery/encryption/1";
 /** The longest `purpose` and `audience`, in characters. */
 const MAX_TEXT = 256;
 
+/** A reply's fourth byte, where a message has its suite. */
+const REPLY_KIND = 128;
+/** A reply's clear part before its nonce: "BX", the version and the kind. */
+export const REPLY_PREFIX = [MAGIC_0, MAGIC_1, VERSION, REPLY_KIND] as const;
+/** The random bytes that make each reply's key its own, and their number. */
+export const REPLY_NONCE_BYTES = 32;
+/** The context a reply's secret is exported under. */
+export const REPLY_LABEL = "bunnery/encryption/1 response";
+/** The media type of an encrypted request's body and of an encrypted reply. */
+export const MEDIA_TYPE = "application/vnd.bunnery.encrypted";
+/** The header that carries the message of a request, or the reply, without a body. */
+export const MESSAGE_HEADER = "x-bunnery-encryption";
+/** The statuses a reply has no body with, whatever the method. */
+export const BODILESS: readonly number[] = [204, 205, 304];
+/** A request message's id: 16 random bytes in base64url. */
+export const MESSAGE_ID_BYTES = 16;
+
 /** The encapsulated key's length in bytes: X25519's 32, after ML-KEM-768's 1088 in a hybrid. */
 export function encBytes(suite: Suite): number {
   return suite === SUITE.hybrid ? 1120 : 32;
@@ -74,6 +96,30 @@ export interface ValueHead {
   readonly purpose: string;
   /** How the body is encoded: JSON, or the bytes as they are. */
   readonly type: "json" | "bytes";
+}
+
+/** The sealed head of a request. */
+export interface RequestHead {
+  /** The method it is for. */
+  readonly m: string;
+  /** The path it is for, as it is in the URL and without the query. */
+  readonly p: string;
+  /** The query it is for, as it is in the URL and without the `?`; absent when it is empty. */
+  readonly q?: string;
+  /** The body's content type; absent when it has no body, or an untyped one. */
+  readonly t?: string;
+  /** When it was sealed, in epoch milliseconds. */
+  readonly at?: number;
+  /** A random id, which no other request has. */
+  readonly id?: string;
+}
+
+/** The sealed head of a reply. */
+export interface ReplyHead {
+  /** The reply's status, which must be the one it arrives with. */
+  readonly s: number;
+  /** The body's content type; absent for none. */
+  readonly t?: string;
 }
 
 /** The bytes before `enc`, for a message sealed for the key `keyId`. */
@@ -193,6 +239,50 @@ export function readMessage(message: Uint8Array<ArrayBuffer>): Header {
   };
 }
 
+/** A content: `head` as JSON behind its length, then `body`. */
+export function joinContent(
+  head: ValueHead | RequestHead | ReplyHead,
+  body: Uint8Array,
+): Uint8Array<ArrayBuffer> {
+  const encoded = utf8(JSON.stringify(head));
+  return concat(u16(encoded.length), encoded, body);
+}
+
+/** Strict UTF-8: damaged text is an error, not a replacement character. */
+function strictText(bytes: Uint8Array<ArrayBuffer>): string {
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+    bytes,
+  );
+}
+
+/**
+ * A content's head and body back. The head is whatever JSON was sealed: each
+ * kind's reader checks its own shape, so one kind never passes for another.
+ *
+ * @throws {DecryptionError} `MALFORMED` when it is not whole or not an object.
+ */
+export function readContent(content: Uint8Array<ArrayBuffer>): {
+  /** The head's fields, not checked. */
+  readonly head: Readonly<Record<string, unknown>>;
+  /** The bytes after it. */
+  readonly body: Uint8Array<ArrayBuffer>;
+} {
+  try {
+    const bodyAt = 2 + ((content[0] << 8) | content[1]);
+    if (content.length >= bodyAt) {
+      const head: unknown = JSON.parse(strictText(content.subarray(2, bodyAt)));
+      if (typeof head === "object" && head !== null)
+        return {
+          head: head as Record<string, unknown>,
+          body: content.subarray(bodyAt),
+        };
+    }
+  } catch {
+    // Not JSON, or not text.
+  }
+  throw new DecryptionError("MALFORMED");
+}
+
 /** Refuses, inside a value, what JSON would turn into `{}` or an object of indexes. */
 function refuseLossy(
   this: Record<string, unknown>,
@@ -239,9 +329,10 @@ export function encodeValue(
   const json =
     bytes === undefined ? JSON.stringify(value, refuseLossy) : undefined;
   if (bytes === undefined && json === undefined) throw lossy();
-  const head: ValueHead = { purpose, type: bytes ? "bytes" : "json" };
-  const encoded = utf8(JSON.stringify(head));
-  return concat(u16(encoded.length), encoded, bytes ?? utf8(json!));
+  return joinContent(
+    { purpose, type: bytes ? "bytes" : "json" },
+    bytes ?? utf8(json!),
+  );
 }
 
 /**
@@ -254,24 +345,12 @@ export function decodeValue(
   content: Uint8Array<ArrayBuffer>,
   purpose: string,
 ): unknown {
-  let head: Partial<ValueHead> | null;
-  let body: Uint8Array<ArrayBuffer>;
-  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
-  try {
-    const bodyAt = 2 + ((content[0] << 8) | content[1]);
-    if (content.length < bodyAt) throw new RangeError("cut short");
-    head = JSON.parse(
-      text.decode(content.subarray(2, bodyAt)),
-    ) as Partial<ValueHead> | null;
-    body = content.subarray(bodyAt);
-  } catch {
-    throw new DecryptionError("MALFORMED");
-  }
-  if (typeof head?.purpose !== "string") throw new DecryptionError("MALFORMED");
+  const { head, body } = readContent(content);
+  if (typeof head.purpose !== "string") throw new DecryptionError("MALFORMED");
   if (head.purpose !== purpose) throw new DecryptionError("WRONG_PURPOSE");
   if (head.type === "bytes") return new Uint8Array(body);
   try {
-    if (head.type === "json") return JSON.parse(text.decode(body)) as unknown;
+    if (head.type === "json") return JSON.parse(strictText(body)) as unknown;
   } catch {
     // Not JSON: malformed, as any other type is.
   }

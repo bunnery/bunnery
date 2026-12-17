@@ -113,8 +113,9 @@ describe("no dependency", () => {
     ).toEqual(["fsevents", "x"]);
   });
 
-  it("keeps only the environment's types and TypeScript as (optional) peers", () => {
+  it("has optional peers only: @bunnery/common for ./http, the environment's types, TypeScript", () => {
     expect(Object.keys(manifest.peerDependencies ?? {}).sort()).toEqual([
+      "@bunnery/common",
       "@types/bun",
       "typescript",
     ]);
@@ -122,7 +123,7 @@ describe("no dependency", () => {
 
   // The source, not just the manifest: an import of a package the manifest
   // does not declare would still resolve in the workspace and pass the tests.
-  it("imports nothing from lib/ but its own modules, and Node's in server/", async () => {
+  it("imports nothing from lib/ but its own modules, Node's in server/, and @bunnery/common in http/", async () => {
     const transpiler = new Bun.Transpiler({ loader: "ts" });
     const found: string[] = [];
     for await (const file of new Glob("**/*.ts").scan(join(ROOT, "lib"))) {
@@ -134,7 +135,8 @@ describe("no dependency", () => {
       for (const { path } of transpiler.scanImports(source)) {
         const allowed =
           path.startsWith(".") ||
-          (file.startsWith("server/") && path.startsWith("node:"));
+          (file.startsWith("server/") && path.startsWith("node:")) ||
+          (file.startsWith("http/") && path === "@bunnery/common");
         if (!allowed) found.push(`${file}: ${path}`);
       }
     }
@@ -182,9 +184,10 @@ describe("package.json exports", () => {
       expect(manifest.exports[dir]).toBeDefined();
     }
     expect(manifest.exports["."]).toEqual(manifest.exports["./lib"]);
-    expect(manifest.exports["./server"]).toEqual(
-      manifest.exports["./lib/server"],
-    );
+    for (const entry of ["server", "http"])
+      expect(manifest.exports[`./${entry}`]).toEqual(
+        manifest.exports[`./lib/${entry}`],
+      );
   });
 
   it("keeps the deep-import patterns and package.json", () => {
@@ -206,23 +209,26 @@ describe("package.json exports", () => {
 });
 
 describe("the consumer check", () => {
-  // Everything but `server/` is browser-safe, so those spellings are checked
-  // as browser entries too (no Node or Bun types in their graph).
-  it("checks every spelling outside server/ as a browser entry, with no peer", () => {
+  // Everything but `server/` and `http/` is browser-safe, so those spellings
+  // are checked as browser entries too (no Node or Bun types in their graph).
+  it("checks the others as browser entries, and only ./http with a peer", () => {
     const entries = (checkConfig.entries ?? []) as (NonNullable<
       CheckConfig["entries"]
     >[number] & { browser?: boolean })[];
     for (const entry of entries) {
-      expect({ spelling: entry.spelling, browser: entry.browser }).toEqual({
-        spelling: entry.spelling,
-        browser: entry.spelling.includes("/server") ? undefined : true,
+      const { spelling, browser, peers = [] } = entry;
+      const http = spelling.endsWith("/http");
+      expect({ spelling, browser, peers }).toEqual({
+        spelling,
+        browser: http || spelling.includes("/server") ? undefined : true,
+        peers: http ? ["@bunnery/common"] : [],
       });
-      expect(entry.peers ?? []).toEqual([]);
     }
     expect(entries.map((e) => e.spelling)).toEqual(
       expect.arrayContaining([
         "@bunnery/encryption",
         "@bunnery/encryption/server",
+        "@bunnery/encryption/http",
       ]),
     );
   });

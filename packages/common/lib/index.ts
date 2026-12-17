@@ -359,6 +359,7 @@ export {
 } from "./BunRequest";
 export {
   type BunCookieOptions,
+  applyErrorTransforms,
   BunResponse,
   type BunResponseBody,
   type BunResponseChunk,

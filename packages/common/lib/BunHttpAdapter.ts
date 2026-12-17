@@ -53,6 +53,7 @@ import {
 import { cors } from "./cors";
 import {
   BunRequest,
+  applyErrorTransforms,
   BunResponse,
   BunWebSocket,
   mergeBunRequestOptions,
@@ -1146,7 +1147,15 @@ export class BunHttpAdapter<
         new URL(nativeRequest.url).pathname,
       );
     }
-    const response = await this.#handleFailure(failure);
+    let response = await this.#handleFailure(failure);
+    if (req !== undefined) {
+      try {
+        response = applyErrorTransforms(req, response);
+      } catch (refused) {
+        // The answer must not go out untransformed: the bare error page does.
+        response = this.finalErrorResponse(refused);
+      }
+    }
     const hooks = this.#beforeWriteHooks;
     if (hooks === undefined) {
       return response;

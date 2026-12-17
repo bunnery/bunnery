@@ -1,16 +1,23 @@
 {
   "version": 1,
   "files": {
-    "__tests__/chrome.e2e.test.ts": 305,
-    "__tests__/messages.test.ts": 191,
-    "__tests__/encrypted.test.ts": 142,
-    "__tests__/tampering.test.ts": 99,
-    "__tests__/roundTrip.test.ts": 63,
-    "__tests__/keys.test.ts": 60,
-    "__tests__/interop.test.ts": 48,
-    "__tests__/browserSafety.test.ts": 39,
-    "__tests__/treeShaking.test.ts": 27,
-    "__tests__/vectors.test.ts": 17,
-    "__tests__/packaging.test.ts": 14
+    "__tests__/replayStores.test.ts": 14368,
+    "__tests__/chromeFetch.e2e.test.ts": 1557,
+    "__tests__/encrypted.test.ts": 1451,
+    "__tests__/httpRefusals.test.ts": 1399,
+    "__tests__/tampering.test.ts": 1355,
+    "__tests__/leaks.test.ts": 1343,
+    "__tests__/http.test.ts": 1326,
+    "__tests__/onTheWay.test.ts": 1129,
+    "__tests__/vectors.test.ts": 1090,
+    "__tests__/chrome.e2e.test.ts": 1044,
+    "__tests__/interop.test.ts": 447,
+    "__tests__/messages.test.ts": 402,
+    "__tests__/keys.test.ts": 362,
+    "__tests__/roundTrip.test.ts": 280,
+    "__tests__/reply.test.ts": 261,
+    "__tests__/browserSafety.test.ts": 126,
+    "__tests__/treeShaking.test.ts": 117,
+    "__tests__/packaging.test.ts": 20
   }
 }

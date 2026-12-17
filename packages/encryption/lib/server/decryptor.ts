@@ -2,7 +2,8 @@
 import type { ParsedKey } from "../keys";
 import type { KeySource, PurposeOptions } from "../types";
 import type { RecipientKey } from "./hpke";
-import { fromBase64Url } from "../bytes";
+import type { Suite } from "../format";
+import { concat, fromBase64Url } from "../bytes";
 import { DecryptionError } from "../errors";
 import {
   checkAudience,
@@ -12,7 +13,7 @@ import {
   readMessage,
   SUITE,
 } from "../format";
-import { parseKeys, PRIVATE_PREFIX } from "../keys";
+import { formatKey, parseKeys, PRIVATE_PREFIX, PUBLIC_PREFIX } from "../keys";
 import { openRecords, recipientKey, setupReceiver } from "./hpke";
 
 /** A message with an unknown key id reloads a `keys` function at most once per this many ms. */
@@ -77,6 +78,44 @@ export interface Decryptor {
    * function has answered.
    */
   stats: () => readonly KeyUsage[];
+}
+
+/** A message, opened, and what seals the reply to it. */
+export interface OpenedMessage {
+  /** What it held. */
+  readonly content: Uint8Array<ArrayBuffer>;
+  /** How its key was agreed. */
+  readonly suite: Suite;
+  /** Its encapsulated key. */
+  readonly enc: Uint8Array<ArrayBuffer>;
+  /** The secret the reply's key is exported from. */
+  readonly exporterSecret: Uint8Array<ArrayBuffer>;
+}
+
+/** What the HTTP half needs of a decryptor, and nobody else has. */
+export interface DecryptorInternals {
+  /** Opens a message, whatever its content is. */
+  readonly open: (message: Uint8Array<ArrayBuffer>) => Promise<OpenedMessage>;
+  /** The current key's public half, as text. A `keys` function is asked again, at most once every 10 seconds. */
+  readonly publicKey: () => Promise<string>;
+}
+
+/** Each decryptor's {@link DecryptorInternals}. */
+const INTERNALS = new WeakMap<Decryptor, DecryptorInternals>();
+
+/**
+ * The internals of `decryptor`, for the function `caller`.
+ *
+ * @throws {TypeError} for anything `createDecryptor()` did not return.
+ */
+export function internalsOf(
+  decryptor: Decryptor,
+  caller: string,
+): DecryptorInternals {
+  const internals = INTERNALS.get(decryptor);
+  if (internals === undefined)
+    throw new TypeError(`${caller}() takes what createDecryptor() returns`);
+  return internals;
 }
 
 /** One key of the ring, and its use. */
@@ -192,36 +231,58 @@ export function createDecryptor(options: DecryptorOptions): Decryptor {
     throw new DecryptionError("UNKNOWN_KEY");
   };
 
-  return {
+  const open: DecryptorInternals["open"] = async (message) => {
+    const header = readMessage(message);
+    const { suite, enc } = header;
+    const hybrid = suite === SUITE.hybrid;
+    if (requirePostQuantum && !hybrid)
+      throw new DecryptionError("POST_QUANTUM_REQUIRED");
+    const key = await keyFor(header.keyId);
+    const agreed = await setupReceiver(
+      key,
+      suite,
+      enc,
+      infoOf(header.prefix, audience),
+    );
+    const content = openRecords(agreed, header.records);
+    const used = usage.get(key.id) ?? {
+      opened: 0,
+      postQuantum: 0,
+      lastOpenedAt: undefined,
+    };
+    used.opened++;
+    if (hybrid) used.postQuantum++;
+    used.lastOpenedAt = Date.now();
+    usage.set(key.id, used);
+    return { content, suite, enc, exporterSecret: agreed.exporterSecret };
+  };
+
+  const publicKey = async (): Promise<string> => {
+    if (typeof keys === "function")
+      try {
+        await load(keys, RELOAD_MS);
+      } catch (cause) {
+        // The keys in hand still work.
+        if (ring === undefined) throw cause;
+      }
+    // A ring is never empty: no key at all is refused as it is read.
+    const [{ id, hybrid, classic }] = ring!.values() as Iterable<RingKey> as [
+      RingKey,
+    ];
+    return formatKey(
+      PUBLIC_PREFIX,
+      id,
+      concat(hybrid.publicKey, classic.publicKey),
+    );
+  };
+
+  const decryptor: Decryptor = {
     async decrypt(value, purposeOptions) {
       const purpose = checkPurpose(purposeOptions);
       const message =
         typeof value === "string" ? fromBase64Url(value) : undefined;
       if (message === undefined) throw new DecryptionError("MALFORMED");
-      const header = readMessage(message);
-      const hybrid = header.suite === SUITE.hybrid;
-      if (requirePostQuantum && !hybrid)
-        throw new DecryptionError("POST_QUANTUM_REQUIRED");
-      const key = await keyFor(header.keyId);
-      const content = openRecords(
-        await setupReceiver(
-          key,
-          header.suite,
-          header.enc,
-          infoOf(header.prefix, audience),
-        ),
-        header.records,
-      );
-      const used = usage.get(key.id) ?? {
-        opened: 0,
-        postQuantum: 0,
-        lastOpenedAt: undefined,
-      };
-      used.opened++;
-      if (hybrid) used.postQuantum++;
-      used.lastOpenedAt = Date.now();
-      usage.set(key.id, used);
-      return decodeValue(content, purpose);
+      return decodeValue((await open(message)).content, purpose);
     },
     stats() {
       return [...(ring?.keys() ?? [])].map((id, index) => ({
@@ -233,4 +294,6 @@ export function createDecryptor(options: DecryptorOptions): Decryptor {
       }));
     },
   };
+  INTERNALS.set(decryptor, { open, publicKey });
+  return decryptor;
 }

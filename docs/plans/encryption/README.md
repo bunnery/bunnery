@@ -1,8 +1,8 @@
 # @bunnery/encryption: public-key encryption between a frontend and its API — plan
 
 Status: **approved by the user (2026-12-17)**: the four choices of §2, the
-names of §12 and the recommendations of §13. PR-E1 is next; nothing is built
-yet. Written against `develop` at `e3fc043a`, on Bun
+names of §12 and the recommendations of §13. PR-E1 is built (#1147), and
+PR-E2 is on it. Written against `develop` at `e3fc043a`, on Bun
 1.5.0-canary.1+a3eb13914, linux-x64.
 
 **Measured** means it was run on this machine for this plan, by the scripts in
@@ -71,6 +71,8 @@ The README and the site say the following plainly:
   key. Sessions, tokens and CSRF protection are still needed.
 - **It is not end-to-end between users.** The server reads the data.
 - **The URL, the query, the headers, the status and the sizes stay visible.**
+  The method, the path, the query and the status cannot be changed, and the
+  headers can.
 - **A stolen private key opens every request captured under it.** That is how
   this kind of encryption works (no forward secrecy for the receiver), so keys
   are rotated and old ones destroyed (§7).
@@ -203,13 +205,22 @@ reply     "BX" | version 1 | kind 128 | response nonce (32)               | reco
 record    u32 length | ciphertext and tag      nonce = base nonce XOR record number
                                                AAD   = 1 on the last record, else 0
 content   u16 length | JSON head | the body's bytes
-head      { m: method, p: path, t: content type, at?: sent at (ms), id?: message id }
-          { purpose } for a single value
+head      { m: method, p: path, q?: query, t?: content type, at?: sent at (ms), id?: message id }   a request
+          { purpose, type } for a single value
+          { s: status, t?: content type } for a reply
 ```
 
 - **Everything before the records is bound** through HPKE's `info`, with the
   label `bunnery/encryption/1` and the app's optional `audience`. A message
   for staging does not open in production even if the keys were shared.
+- **The query is sealed, and a changed one is refused** (the user, 2026-12-17).
+  `q` is the raw text after the `?`, and the server compares it with the one that
+  arrived, byte for byte and before any parsing, so another order or `+` for
+  `%20` is refused too. None and a bare `?` are alike, and then there is no `q`.
+  A fragment is never sealed, and a request that arrives with one is refused.
+  **Measured**, in Chrome, Bun 1.4.2 and 1.5.0-canary: the text a client's
+  `URL.search` gives is the one the server's `req.search` has, for non-ASCII,
+  spaces, `+`, quotes, damaged escapes and empty parameters.
 - **The route is inside the message.** The server compares `m` and `p` with
   the request it received and answers `WRONG_ROUTE`. Kept as associated data
   instead, the same mistake would be an unexplained decryption failure.
@@ -218,8 +229,40 @@ head      { m: method, p: path, t: content type, at?: sent at (ms), id?: message
 - **Records** are exactly 64 KiB, and only the last may be shorter: with short
   ones, a 5 MB message took 332 ms to open instead of 30 (measured in E1's
   review). They let a reply stream, and let uploads stream later without a new
-  format. A streamed reply that must flush early needs its own rule (E2). The last-record flag makes a cut-off message
+  format. The last-record flag makes a cut-off message
   fail rather than look complete.
+- **A reply's records have a rule of their own** (E2): any size up to 64 KiB, so
+  that each piece is sent as it is written; only the last may be empty; the
+  whole head is in the first. A reader cannot know which record is the last
+  before the stream ends, so it tries both values of the flag, one AES-GCM
+  attempt more per record. Requests keep the strict rule.
+- **The reply's key** (E2) is Oblivious HTTP's (RFC 9458, §4.4):
+  `secret = Export("bunnery/encryption/1 response", 32)`,
+  `prk = Extract(enc | nonce, secret)`, the key and the base nonce expanded
+  with the labels `key` and `nonce`. Not given by either RFC, and so the
+  points for the outside review: our label, the records under one reply key
+  with the last-record flag (as the chunked OHTTP draft does, whose framing
+  differs), and the status sealed in the head.
+- **`encryptedRoute()`'s own refusals are never sealed** (E2, after its second
+  review, 2026-12-17), also when the request did open and when a second
+  `encryptedRoute()` refuses it. Every copy of a request has the same reply key:
+  somebody could let a payment run, drop its reply, send a copy to the wrong path
+  and hand over the sealed `WRONG_ROUTE`, which the client took for the server's
+  word. The refusals are constant texts, and the sealing transform lets exactly
+  those through. What the **app** answers a copy stays sealed, since it may hold
+  data, so a sealed error means "a copy of this request was answered this way" and
+  never "it did not run". Only a sealed success says that it ran. The docs ask for
+  an idempotency key in the body, and for `replay` on the first of two
+  `encryptedRoute()`s.
+- **The host is not sealed** (E2, the same review). Decided against: a gateway
+  often changes it. The docs ask for an `audience` per tenant.
+- **A body that is not sent is cancelled** (E2, the same review), by the sealing
+  transform for a `HEAD` and a status without a body. In @bunnery/common, so are
+  one whose transform throws, one behind a `304` or a `204`, and one of a
+  socket-free `HEAD`; a `res.write()` that a transform refuses goes to the error
+  handlers, where it never answered before.
+- **One kind never passes for another** (E2): a head with a `purpose` is
+  refused as a request, and one without is refused as a value.
 - Wrong version, wrong suite, an over-long key id or a trailing byte is
   refused before any key is touched.
 
@@ -243,8 +286,11 @@ head      { m: method, p: path, t: content type, at?: sent at (ms), id?: message
     without a new frontend build, but whoever can alter that reply can swap
     the key. The docs say so beside the option.
 - **An unknown key** answers `UNKNOWN_KEY`. A frontend that fetches its keys
-  refreshes once, encrypts again and resends; that is safe, since the first
-  message was never opened. One with built-in keys fails.
+  refreshes once, encrypts again and resends. The server never opened the first
+  message, unless somebody on the way forged that answer: so the second has the
+  same `id` and `at`, and the replay check refuses it (E2). The same `at`, not a
+  new one: the id is kept until `at` + 2 windows and a message accepted until
+  `at` + 1, however long the answer was held back. One with built-in keys fails.
 
 ## 8. HTTP
 
@@ -253,12 +299,16 @@ head      { m: method, p: path, t: content type, at?: sent at (ms), id?: message
 
 1. A plain body is refused with `415 ENCRYPTION_REQUIRED`. `required: false`
    lets a route take both while clients move over.
-2. The body is opened, and `m` and `p` are checked. Behind a gateway that
+2. The body is opened, and `m`, `p` and `q` are checked. `path` covers the query
+   as well: with a `?` in its answer, what follows is the query the client called
+   with; without one, the query that arrived is compared. Behind a gateway that
    rewrites paths, `path: (req) => …` says what the client saw.
 3. The request is given its real body and content type, and parsed as usual:
    JSON, form, text, multipart.
 4. Everything the route answers afterwards is encrypted, **errors included**:
-   it registers a response transform with `{ first: true }`.
+   it registers a response transform with `{ first: true, errors: true }`.
+   `errors` was added to @bunnery/common in E2: the adapter answers an error
+   nobody handled with a response of its own, which no transform saw.
 
 **Needed in `@bunnery/common`:** a public `req.replaceBody(bytes, contentType)`.
 **Measured:** `req.body = …` is enough for JSON, but an upload only parsed
@@ -269,8 +319,15 @@ replacement is held to the same `maxContentLength`.
 
 - The HTTP **status stays visible**, so retries, proxies and monitoring keep
   working. The body and its content type are inside.
-- `Cache-Control: no-store`, and `ETag` is removed: a hash of the plain text
-  would show when two replies are equal.
+- `Cache-Control: no-store, no-transform`, and `ETag` is removed: a hash of the
+  plain text would show when two replies are equal. `no-transform` (E2) is what
+  makes a proxy, and our own `compression()`, leave the ciphertext alone.
+- **The status is also sealed** (E2), and the client refuses a reply that
+  arrives under another: a changed `200` would otherwise look like success.
+- **Request headers that steer the reply are removed** once a request is opened
+  (E2, after its review): with a guessed `If-None-Match`, a visible `304` said
+  whether the guess about the plain reply was right. The same goes for the other
+  conditions, `Range`, `Upgrade`, a method override and `Accept-Encoding`.
 - Encryption runs before `compression()`, which then skips the type.
   Compressing first would leak the content through its size.
 - `@bunnery/cache`'s route cache placed after `encryptedRoute` stores plain
@@ -278,12 +335,21 @@ replacement is held to the same `maxContentLength`.
 - A streamed reply (`res.write`, NDJSON, SSE) is encrypted record by record,
   one per write. The browser's `EventSource` cannot read that;
   `@bunnery/client`'s `sse()` can, through the middleware.
-- `204` and `304` have no body, so nothing is encrypted.
+- **A reply without a body** (`204`, `205`, `304`, any to a `HEAD`) carries its
+  sealed head in an `x-bunnery-encryption` response header (E2, after its
+  review: a forged `204` passed for a success). The transform also names it in
+  `Access-Control-Expose-Headers`, always, since a proxy may be what adds CORS.
 - A `GET` with an encrypted reply sends its exchange in the
-  `x-bunnery-encryption` request header.
+  `x-bunnery-encryption` request header. A message is refused in the place its
+  content does not belong (a body, or a type, was sealed and it arrives in the
+  header, or the reverse), so a body cannot be dropped on the way. **Measured** (E2): 1,634 characters for
+  `/api/me`, 1,696 for a 55-character path, 183 with suite 1. `Bun.serve` takes a
+  header of 16,236 on 1.4.2 and 1.5.0-canary; nginx and Apache take 8 kB a line
+  by default.
 
 **What can still answer in plain text:** whatever runs before the middleware,
-such as a 404, a rate limit, a body over the cap, or a proxy's own 502. So the
+such as a rate limit, a body over the cap, or a proxy's own 502, and the
+adapter's empty 404 and its timeout (E2). So the
 client **refuses a plain success** (`PlaintextReplyError`) and passes a plain
 error through, marked `encrypted: false`. Error codes: `ENCRYPTION_REQUIRED`
 415; `MALFORMED`, `DECRYPTION_FAILED`, `WRONG_ROUTE` and `EXPIRED` 400; `POST_QUANTUM_REQUIRED` 400;
@@ -293,8 +359,10 @@ failed.
 **Replays (opt-in):** `replay: { store, windowMs: 300_000 }`. The head's `at`
 must be inside the window and its `id` unseen. `memoryReplayStore()` covers one
 process. `replayStore(cache)` keeps the ids in a `@bunnery/cache` store shared
-by several; the check must be one atomic set-if-absent, which PR-E2 verifies
-for each driver it names. Retries by the client are new messages, so they
+by several; the check must be one atomic set-if-absent. E2 uses the cache's
+atomic `increment` (the first to count to 1), and tests Redis, Postgres, MySQL,
+MariaDB, SQLite and MongoDB with many claims of one id at once from several
+connections, beside a look-then-write control that fails. Retries by the client are new messages, so they
 pass, and business-level idempotency stays the app's job.
 
 **In the client:** a middleware runs once per attempt, after the body was
@@ -378,7 +446,7 @@ its own places.
 
 | Name | Entry | What it is |
 |---|---|---|
-| `createEncryptor({ publicKeys, audience? })` | `.` | `encrypt(value, { purpose })`, and what the transports build on |
+| `createEncryptor({ publicKeys, audience?, requirePostQuantum? })` | `.` | `encrypt(value, { purpose })`, and what the transports build on. `requirePostQuantum` (the user, 2026-12-17) refuses to encrypt without ML-KEM |
 | `encryptedFetch(encryptor, options?)` | `.` | a `fetch` that encrypts and opens the reply |
 | `Encrypted<T>` | `.` | the string type of an encrypted value |
 | `EncryptionUnsupportedError`, `PlaintextReplyError`, `DecryptionError` | `.` | the errors |
@@ -389,15 +457,19 @@ its own places.
 | `memoryReplayStore()`, `replayStore(cache)` | `./http` | the replay stores |
 | `encryptRoutes(encryptor, options)` | `./client` | the `@bunnery/client` middleware |
 | `req.replaceBody(bytes, contentType)` | `@bunnery/common` | the new seam |
+| `res.addResponseTransform(t, { errors: true })`, `applyErrorTransforms(req, response)` | `@bunnery/common` | a transform on the adapter's own error answers too (E2); the second is for another adapter, as @bunnery/nest's |
+| `EncryptedFetchOptions`, `EncryptedResponse` | `.` | `encryptedFetch`'s types (E2) |
+| `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` | `./http` | its types (E2) |
 | `encrypted: true`, `{ decryptor }`, `{ encryptor }` | the channel definition, `handler()`, the client's `channel()` | WebSocket encryption |
 | `EncryptionModule`, `@Encrypted()` | `@bunnery/nest/encryption` | Nest |
 | `ENCRYPTION_PRIVATE_KEYS`, `ENCRYPTION_PUBLIC_KEY` | the docs | the suggested variables; the package reads neither |
 
 `.` and `./client` are browser-safe, `sideEffects: false`, with a size budget of
-7 kB minified for an app importing `createEncryptor` alone (5 kB before the
-hybrid). `@bunnery/common`,
-`@bunnery/client` and `@bunnery/cache` are optional peers, each needed only by
-the entry that names it.
+7.5 kB minified for an app importing `createEncryptor` alone (5 kB before the
+hybrid, 7 before `requirePostQuantum`), and 12.6 kB with `encryptedFetch`.
+`@bunnery/common` and `@bunnery/client` are optional peers, each needed only by
+the entry that names it. `@bunnery/cache` is none (E2): `replayStore` takes
+anything with its `namespace().increment()`, so `./http` names no type of it.
 
 ## 13. Recommendations
 

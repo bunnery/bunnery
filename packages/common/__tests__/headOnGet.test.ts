@@ -388,10 +388,12 @@ describe("HEAD on a GET route: the fast path", () => {
     expect(fast.headers.get("content-type")).toBe(TEXT);
 
     // Control: with a header set (the full path) the body is built, and
-    // dropped afterwards.
-    await adapter.fetch("/h", { method: "HEAD" });
+    // dropped afterwards, used up as a served one is.
+    const answer = await adapter.fetch("/h", { method: "HEAD" });
+    expect(answer.body).toBeNull();
     const [full] = natives.splice(0);
-    expect(await full.text()).toBe("hello");
+    expect(full.body).not.toBeNull();
+    expect(full.bodyUsed).toBe(true);
 
     // Control: a served HEAD keeps the body Bun measures for Content-Length.
     const server = await adapter.listen(0);

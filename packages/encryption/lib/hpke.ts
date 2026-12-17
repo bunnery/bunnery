@@ -95,7 +95,7 @@ export function hybridInput(
 }
 
 /** WebCrypto, or an error that says how to get it. */
-function subtle(): SubtleCrypto {
+export function subtle(): SubtleCrypto {
   const found = (globalThis.crypto as Crypto | undefined)?.subtle;
   if (found === undefined)
     throw new EncryptionUnsupportedError("insecure-context");
@@ -103,7 +103,7 @@ function subtle(): SubtleCrypto {
 }
 
 /** HMAC-SHA256. An empty key is HMAC's all-zero one; some platforms refuse to import none. */
-async function hmac(
+export async function hmac(
   key: Uint8Array<ArrayBuffer>,
   data: Uint8Array<ArrayBuffer>,
 ): Promise<Uint8Array<ArrayBuffer>> {
@@ -297,14 +297,22 @@ export async function encapsulateHybrid(
   };
 }
 
-/** Agrees a key with a public key's holder, with the best exchange the platform has. */
+/**
+ * Agrees a key with a public key's holder, with the best exchange the platform has.
+ *
+ * @throws {EncryptionUnsupportedError} `"post-quantum"` when `hybridOnly` and
+ *   the platform has no ML-KEM.
+ */
 export async function encapsulate(
   publicKey: Uint8Array<ArrayBuffer>,
+  hybridOnly = false,
 ): Promise<Encapsulated> {
-  return (
-    (await encapsulateHybrid(publicKey.slice(0, HYBRID_PUBLIC_BYTES))) ??
-    encapsulateClassic(publicKey.slice(HYBRID_PUBLIC_BYTES))
+  const hybrid = await encapsulateHybrid(
+    publicKey.slice(0, HYBRID_PUBLIC_BYTES),
   );
+  if (hybrid === undefined && hybridOnly)
+    throw new EncryptionUnsupportedError("post-quantum");
+  return hybrid ?? encapsulateClassic(publicKey.slice(HYBRID_PUBLIC_BYTES));
 }
 
 /** Seals `records`, the last one marked as such. */

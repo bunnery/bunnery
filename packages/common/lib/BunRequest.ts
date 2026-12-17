@@ -771,6 +771,10 @@ function strictViolationOf(value: unknown): string | undefined {
   }
 }
 
+/** What an error says of a body {@link BunRequest.replaceBody} put in place, when it is not JSON. */
+const REPLACED_JSON_MESSAGE =
+  "The body is not valid JSON (the reason is left out: it may quote the body)";
+
 /** The first non-whitespace character of a JSON text, as `JSON.parse` reads it. */
 const JSON_START = /^[\t\n\r ]*[[{"\-\dtfn]/;
 
@@ -1667,6 +1671,8 @@ class BunRequestState {
   multipartFailure: { error: unknown } | undefined = undefined;
   /** Backs BunRequest's `#bodyDecodingError`; see its documentation there. */
   bodyDecodingError: BunHttpClientError | undefined = undefined;
+  /** `true` once {@link BunRequest.replaceBody} put other bytes in the received body's place. */
+  bodyReplaced: boolean = false;
   /** Backs BunRequest's `#storageFiles`; see its documentation there. */
   storageFiles: StorageFile[] | Record<string, StorageFile[]> | undefined =
     undefined;
@@ -3690,7 +3696,8 @@ export class BunRequest<
       return markWebRequest(this.#rebuiltRequest(Buffer.from(text)), "parsed");
     }
     const buffer = this._buffer;
-    if (!original.bodyUsed) {
+    // A replaced body is the request's body, whatever is left of the received one.
+    if (!original.bodyUsed && this.#state?.bodyReplaced !== true) {
       if (original.body === null) {
         return markWebRequest(original, "none");
       }
@@ -4543,9 +4550,14 @@ export class BunRequest<
   /**
    * Builds, and records as {@link bodyDecodingError}, the refusal of a body
    * declared JSON: a `SyntaxError` as body-parser's is, carrying its text when
-   * it was kept.
+   * it was kept, and without either for a body {@link replaceBody} put there.
    */
   #refuseJson(message: string, body: string | undefined): BunHttpClientError {
+    if (this.#state?.bodyReplaced === true) {
+      // Both quote the body: see replaceBody().
+      message = REPLACED_JSON_MESSAGE;
+      body = undefined;
+    }
     return this.#refuseBody(
       Object.assign(new SyntaxError(message), {
         status: 400,
@@ -4968,6 +4980,102 @@ export class BunRequest<
     this._body = undefined;
     this._contentType = undefined;
     await this.parseBody(true);
+  }
+
+  /**
+   * Puts `bytes` in the place of the body the request arrived with, and
+   * parses them as if the client had sent them: for a middleware that opens
+   * an envelope (decrypts, unwraps, verifies and strips a signature) and
+   * hands the content on. `req.body`, {@link buffer}, `rawBody` when it is
+   * kept, uploaded files and {@link webRequest} then all answer for the new
+   * body, and a validator or a handler cannot tell the difference.
+   *
+   * - The request's `Content-Type` becomes `contentType` (none without it)
+   *   and its `Content-Length` the new length; `Content-Encoding` and
+   *   `Transfer-Encoding`, which described the old body, are removed.
+   * - The new body is held to the same `parseBody.maxContentLength` as a
+   *   received one of its type: over it, this rejects with
+   *   {@link PayloadTooLargeError} and {@link isPayloadTooLarge} is `true`.
+   * - It is parsed with the request's `parseBody` options; with `parseBody`
+   *   off the bytes are kept in {@link buffer} and nothing is parsed.
+   *
+   * It rejects with the parse's error (`400` for JSON that does not parse),
+   * which is not kept in {@link bodyDecodingError}: that one is about the
+   * body received. What was inside an envelope may be what must not be logged,
+   * so an error about JSON that does not parse says so without quoting it, here
+   * and in any later parse of this body ({@link parseBody},
+   * `requestParsing()`): its `message` has no reason, and it has no `body`.
+   * An `UploadError` names the field it is about, as for a received body.
+   *
+   * Call it once the received body was read (`await req.ready()` when
+   * parsing is deferred), or when it will not be read at all. A GET or a HEAD
+   * keeps having no body in {@link webRequest}.
+   */
+  async replaceBody(
+    bytes: Uint8Array | ArrayBuffer,
+    contentType?: string,
+  ): Promise<void> {
+    const buffer =
+      bytes instanceof Uint8Array
+        ? Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : Buffer.from(bytes);
+
+    // Nothing of the received body is read, settled or answered from now on.
+    this.#scheduled &= ~EMPTY_BODY_UNSETTLED;
+    this.#bodyDeferred = false;
+    this.#readDirect = false;
+    this.#receivedBody = undefined;
+    this.#bodyParsed = false;
+    this._body = undefined;
+    this._buffer = undefined;
+    this._contentType = undefined;
+    const state = (this.#state ??= new BunRequestState());
+    state.bodyReplaced = true;
+    state.bodyDecodingError = undefined;
+    state.payloadTooLarge = undefined;
+    state.parsedMultipartResp = undefined;
+    state.multipartOptions = undefined;
+    state.multipartFailure = undefined;
+    state.storageFiles = undefined;
+    if (state.rawBody !== undefined) {
+      state.rawBody = buffer;
+    }
+
+    this.removeHeader("Content-Encoding");
+    this.removeHeader("Transfer-Encoding");
+    if (contentType === undefined || contentType === "") {
+      this.removeHeader("Content-Type");
+    } else {
+      this.setHeader("Content-Type", contentType);
+    }
+    this.setHeader("Content-Length", String(buffer.byteLength));
+
+    const contentTypeHeader = this.getHeader("Content-Type");
+    const declaredKind = contentTypeHeader
+      ? this.detectParserKind(contentTypeHeader)
+      : undefined;
+    const limit = this.resolveContentLimit(declaredKind);
+    const settling = this.#bodyState === "pending" && !!this.options.parseBody;
+    try {
+      if (limit !== undefined && buffer.length > limit) {
+        state.payloadTooLarge = { limit, length: buffer.length };
+        throw new PayloadTooLargeError(limit, buffer.length);
+      }
+      if (this.options.parseBody) {
+        await this.#parseBuffer(buffer, contentTypeHeader, declaredKind);
+      } else {
+        this._buffer = buffer;
+      }
+    } catch (error) {
+      state.bodyDecodingError = undefined;
+      if (settling) {
+        this.#bodyFailed(error);
+      }
+      throw error;
+    }
+    if (settling) {
+      this.#bodyEnded();
+    }
   }
 
   /**

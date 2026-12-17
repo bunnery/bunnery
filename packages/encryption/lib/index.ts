@@ -7,5 +7,11 @@
 export type { Encryptor, EncryptorOptions } from "./encryptor";
 export { createEncryptor } from "./encryptor";
 export type { DecryptionErrorCode } from "./errors";
-export { DecryptionError, EncryptionUnsupportedError } from "./errors";
+export {
+  DecryptionError,
+  EncryptionUnsupportedError,
+  PlaintextReplyError,
+} from "./errors";
+export type { EncryptedFetchOptions, EncryptedResponse } from "./fetch";
+export { encryptedFetch } from "./fetch";
 export type { Encrypted, KeySource, PurposeOptions } from "./types";

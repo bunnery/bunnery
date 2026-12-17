@@ -546,13 +546,16 @@ export const sections: Section[] = [
       "Guides to @bunnery/encryption, which encrypts a value in the browser with a public key, so only your Bun server can read it.",
     area: "door",
     gives: [
-      "Values only your server can read",
+      "Values and whole requests only your server can read",
       "Decryption and validation in one schema",
       "Keys you can replace without downtime",
     ],
     menu: [
       { title: "Start here", pages: ["quick-start", "ai-agents"] },
-      { title: "How to", pages: ["how-to/replace-a-key"] },
+      {
+        title: "How to",
+        pages: ["how-to/encrypt-a-whole-request", "how-to/replace-a-key"],
+      },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",
@@ -560,6 +563,7 @@ export const sections: Section[] = [
           "reference/install",
           "reference/encrypting",
           "reference/decrypting",
+          "reference/requests",
           "reference/keys",
           "reference/errors",
           "reference/format",
