@@ -4735,7 +4735,8 @@ app.post("/avatar", async (req, res) => {
 ```
 
 `UploadError` has `code`, `field`, `status` / `statusCode` and
-`expose: true`. The codes:
+`expose: true`. A limit is the most that is allowed: a file of exactly
+`limits.fileSize` bytes is accepted, and one byte more is refused. The codes:
 
 | Code | Status | Cause |
 |---|---|---|

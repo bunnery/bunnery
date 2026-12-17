@@ -12,7 +12,7 @@
  * 2. **busboy `limits`** (`parseBody.contentTypes.multipart.opts`) cap parts
  *    while parsing. Over one, the upload is refused as multer refuses it: an
  *    `UploadError` with status 413 — `LIMIT_FILE_COUNT` for a file past
- *    `files`, `LIMIT_FILE_SIZE` (naming the field) for a file reaching
+ *    `files`, `LIMIT_FILE_SIZE` (naming the field) for a file over
  *    `fileSize`, `LIMIT_FIELD_COUNT` for a field past `fields`. Nothing is
  *    ever cut short or dropped.
  * 3. **`filter`** (upload options) sees each stored file and answers `true`
@@ -316,8 +316,7 @@ adapter.post("/two", (async (req, res) => {
 }) satisfies RouterHandler);
 adapter.use(rejectUpload);
 
-// busboy's rule decides the edge: `files` and `fields` refuse the one past
-// the limit; `fileSize` refuses a file that reaches it.
+// A limit is the most that is allowed: exactly that much is accepted.
 show(
   "within every limit (3 files under 1024 bytes, 2 fields) — accepted",
   await post(
@@ -334,6 +333,10 @@ show(
     "/any",
     [1, 2, 3, 4, 5].map((n) => sized(`f${n}.bin`, 10)),
   ),
+);
+show(
+  "fileSize: 1024 — a file of exactly 1024 bytes: accepted",
+  await post(adapter, "/any", [sized("full.bin", 1024)]),
 );
 show(
   "fileSize: 1024 — a 4096-byte file: refused, 413 LIMIT_FILE_SIZE, never cut short",
