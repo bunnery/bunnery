@@ -102,6 +102,38 @@ describe("the event batcher", () => {
     });
   }
 
+  it("a flush while another runs sends what was recorded since, in one pass for every caller (#1151)", async () => {
+    const sent: number[] = [];
+    const events = source(2);
+    const gates: (() => void)[] = [];
+    const batcher = createEventBatcher({
+      service: "checkout",
+      source: events,
+      send: async (batch) => {
+        sent.push(batch.events.length);
+        await new Promise<void>((resolve) => gates.push(resolve));
+        return { status: 200 };
+      },
+      intervalMs: 60_000,
+    });
+    const first = batcher.flush();
+    events.push(1);
+    const joined = [batcher.flush(), batcher.flush()];
+    events.push(2);
+    joined.push(batcher.flush());
+    expect(sent).toEqual([2]);
+    gates.shift()!();
+    // The first caller waits for its own batch only.
+    await first;
+    while (gates.length === 0) await Bun.sleep(1);
+    expect(sent).toEqual([2, 3]);
+    gates.shift()!();
+    await Promise.all(joined);
+    batcher.close();
+    expect(events.ring.size()).toBe(0);
+    expect(sent).toEqual([2, 3]);
+  });
+
   it("honours Retry-After on a 429", async () => {
     let clock = 0;
     let calls = 0;
