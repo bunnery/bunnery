@@ -227,14 +227,14 @@ process. (`lib/keys.ts`)
 > is done. Its API may still change in a minor version.
 
 The guides, a quick start and the reference are on
-[the documentation site](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md).
+[the documentation site](https://bunnery.kingsleyweb.net/encryption/).
 
 Encrypt a value, whole requests and their replies, or a WebSocket channel, in
 the frontend with a **public key**, and decrypt them in the backend with the **private key**.
 Whatever sits between the two, such as a CDN, a load balancer, a request log or
 an error tracker, sees encrypted bytes in place of what you encrypted. The rest
 of the request stays readable to it, cookies included:
-[what it protects, and what it does not](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#what-it-protects-and-what-it-does-not).
+[what it protects, and what it does not](https://bunnery.kingsleyweb.net/encryption/reference/install.md).
 
 It is [HPKE (RFC 9180)](https://www.rfc-editor.org/rfc/rfc9180) on the
 platform's own cryptography: WebCrypto in the browser, `node:crypto` and
@@ -259,10 +259,10 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
   session in the encrypted body and check it there.
 - **It does not stop a value from being sent again.** An encrypted string
   copied from one request decrypts in another, for the same purpose. For whole
-  requests there is [a check for that](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#refusing-a-request-that-was-sent-before).
+  requests there is [a check for that](https://bunnery.kingsleyweb.net/encryption/reference/requests.md).
 - **Only what is encrypted is hidden**: one value,
-  [a request's body and its reply's](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#whole-requests-and-replies), or
-  [a channel's messages](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#encrypted-websocket-channels). The address, the
+  [a request's body and its reply's](https://bunnery.kingsleyweb.net/encryption/reference/requests.md), or
+  [a channel's messages](https://bunnery.kingsleyweb.net/encryption/reference/channels.md). The address, the
   headers, cookies included, and the approximate sizes stay visible.
 - **A stolen private key opens everything ever encrypted for it.** Rotate keys,
   and destroy the old ones.
@@ -272,13 +272,13 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
 - **Server:** Bun 1.4.2 or later (`engines.bun: ">=1.4.2"`).
 - **Browser:** Chrome 133, Firefox 130 or Safari 17, or later, on a page
   served over HTTPS or from localhost: browsers offer their cryptography
-  nowhere else. [Post-quantum protection](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#post-quantum-protection) needs a
+  nowhere else. [Post-quantum protection](https://bunnery.kingsleyweb.net/encryption/reference/encrypting.md) needs a
   newer one.
 - **`@types/bun` 1.4.2 or later** and **TypeScript** 5.9 or later: optional
   peers, for type-checking only.
 - **`@bunnery/common`**: an optional peer, for `@bunnery/encryption/http`
   alone. **`@bunnery/client`** is another, for `@bunnery/encryption/client`.
-  An [encrypted channel](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#encrypted-websocket-channels) is one of
+  An [encrypted channel](https://bunnery.kingsleyweb.net/encryption/reference/channels.md) is one of
   `@bunnery/common`, and its client is `@bunnery/client`'s.
 - **For an encrypted channel, `@bunnery/common`, `@bunnery/client` and
   `@bunnery/contract` 4.2.0 or later, on both sides.** An older one does not know
@@ -378,8 +378,23 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 
 ### Guides
 
+- ["@bunnery/encryption: encrypt form data for your Bun API"](https://bunnery.kingsleyweb.net/encryption.md): What @bunnery/encryption does, when a page and its Bun server need it and when they do not, what it cannot protect against, and where to start.
+- [Encrypt a WebSocket channel in Bun](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-a-channel.md): Send every message of a WebSocket channel encrypted, in both directions, between a page and your Bun server, with one option on each side.
+- [Encrypt whole requests and replies in Bun](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-a-whole-request.md): Send every field of a request encrypted, and get the reply encrypted too, with encryptedFetch in the page and encryptedRoute on your Bun server.
+- [Keep a value encrypted in your database with Bun](https://bunnery.kingsleyweb.net/encryption/how-to/keep-a-value-encrypted.md): Encrypt a value with a public key, store it in a database, and decrypt it later in the one program that has the private key. No request is involved.
+- [Replace an encryption key without downtime](https://bunnery.kingsleyweb.net/encryption/how-to/replace-a-key.md): Change the key pair of @bunnery/encryption while people use your page. Add the new private key first, then the new public key, then drop the old one.
+- ["@bunnery/encryption errors and how to fix them"](https://bunnery.kingsleyweb.net/encryption/mistakes.md): The messages @bunnery/encryption shows when a key, a page or a value is wrong, what each one means, and the fix. Search the page for yours.
+- [Encrypt form data for your Bun server](https://bunnery.kingsleyweb.net/encryption/quick-start.md): Encrypt a card number in the browser with a public key, and decrypt and check it in a Bun route with the private key. Two files, five minutes.
 
 ### Reference (the README, section by section)
 
+- [Encrypted WebSocket channels and their close codes](https://bunnery.kingsleyweb.net/encryption/reference/channels.md): How to encrypt a @bunnery/common channel on both sides, what publishing costs, what stays readable, and every code a connection closes with.
+- [Decrypt and validate with createDecryptor](https://bunnery.kingsleyweb.net/encryption/reference/decrypting.md): Every option of createDecryptor and encrypted: the private keys, the audience, the purpose, and decrypting named fields before validation.
+- [Encrypt a value with createEncryptor](https://bunnery.kingsleyweb.net/encryption/reference/encrypting.md): Every option of createEncryptor and encrypt: public keys, the audience, the purpose, which values can be encrypted, and post-quantum protection.
+- [@bunnery/encryption errors and their codes](https://bunnery.kingsleyweb.net/encryption/reference/errors.md): Every error @bunnery/encryption throws, with each code and reason, whose mistake it is, and what to answer.
+- [The message format and every export](https://bunnery.kingsleyweb.net/encryption/reference/format.md): The bytes of an encrypted message, for a client in another language or a security review, and every name @bunnery/encryption exports.
+- [Install @bunnery/encryption and encrypt a value](https://bunnery.kingsleyweb.net/encryption/reference/install.md): What @bunnery/encryption needs, what it protects and what it does not, how to install it and make keys, and both halves in one example.
+- [Encryption keys: format, rotation and use counts](https://bunnery.kingsleyweb.net/encryption/reference/keys.md): What a @bunnery/encryption key looks like, how the key ring works, how to replace a key, and how to see which keys are still used.
+- [encryptedFetch and encryptedRoute: whole requests](https://bunnery.kingsleyweb.net/encryption/reference/requests.md): Every option of encryptedFetch, encryptRoutes and encryptedRoute, the refusal codes, what stays readable, and how copies are refused.
 
 <!-- END generated -->
