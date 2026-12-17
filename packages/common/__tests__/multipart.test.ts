@@ -7,7 +7,7 @@ import type {
   UploadErrorCode,
   UploadOptions,
 } from "../lib";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -630,6 +630,112 @@ describe("multipart: filter", () => {
     expect(files.map((file) => file.originalFilename)).toEqual(["keep.txt"]);
     const onDisk = await readdir(dest);
     expect(onDisk).toEqual([(files[0] as DiskStorageFile).filename as string]);
+  });
+});
+
+describe("multipart: a refused upload leaves nothing on disk", () => {
+  /** A refused file beside larger ones, which are written after it is refused. */
+  const refusedBesideLarge = () =>
+    multipartRequest((fd) => {
+      fd.append("f", new File(["x"], "refused.txt"));
+      for (let i = 0; i < 3; i++)
+        fd.append("f", new File([new Uint8Array(3_000_000)], `${i}.bin`));
+    });
+
+  for (const answer of ["a string", "a throw"])
+    for (const [handler, run] of Object.entries({
+      handleMultipartAnyFiles,
+      handleMultipartFileFields: (
+        req: Parameters<typeof handleMultipartAnyFiles>[0],
+        options: Parameters<typeof handleMultipartAnyFiles>[1],
+      ) =>
+        handleMultipartFileFields(
+          req,
+          uploadFieldsToMap([{ name: "f", maxCount: 4 }]),
+          options,
+        ),
+      handleMultipartMultipleFiles: (
+        req: Parameters<typeof handleMultipartAnyFiles>[0],
+        options: Parameters<typeof handleMultipartAnyFiles>[1],
+      ) => handleMultipartMultipleFiles(req, "f", 4, options),
+    }))
+      it(`by ${handler}, for a filter that answers with ${answer}`, async () => {
+        const dest = await freshDir("refused");
+        let refuse = true;
+        const options = transformUploadOptions({
+          storageType: "disk",
+          dest,
+          filter: (_req, file) => {
+            if (!refuse || file.size > 1) return true;
+            if (answer === "a throw") throw new Error("not this one");
+            return "not this one";
+          },
+        });
+        await expect(run(await refusedBesideLarge(), options)).rejects.toThrow(
+          "not this one",
+        );
+        await Bun.sleep(100); // what would be written late
+        expect(await readdir(dest)).toEqual([]);
+        // Control: the same upload, accepted, is there to be seen.
+        refuse = false;
+        await run(await refusedBesideLarge(), options);
+        expect(await readdir(dest)).toHaveLength(4);
+      });
+
+  it("answers why it was refused when two files have one fixed name", async () => {
+    const dest = await freshDir("one-name");
+    const req = await multipartRequest((fd) => {
+      for (let i = 0; i < 3; i++) fd.append("f", new File(["x"], `${i}.txt`));
+    });
+    const error = await uploadRejection(() =>
+      handleMultipartMultipleFiles(
+        req,
+        "f",
+        2,
+        transformUploadOptions({ storageType: "disk", dest, filename: "same" }),
+      ),
+    );
+    expect(error.code).toBe("LIMIT_UNEXPECTED_FILE");
+    expect(await readdir(dest)).toEqual([]);
+  });
+
+  it("when a file could be written only in part", async () => {
+    const dest = await freshDir("partly");
+    const storage = new DiskStorage({ dest, filename: "partly.bin" });
+    let seen: string[] = [];
+    const file = {
+      fieldname: "f",
+      filename: "a.bin",
+      // What is written breaks off after the first piece.
+      file: (async function* () {
+        yield new Uint8Array(100_000);
+        await Bun.sleep(50);
+        seen = await readdir(dest);
+        throw new Error("the disk is full");
+      })(),
+    } as unknown as Parameters<typeof storage.handleFile>[0];
+    await expect(
+      storage.handleFile(file, await multipartRequest(() => {})),
+    ).rejects.toThrow("the disk is full");
+    expect(seen).toEqual(["partly.bin"]); // control: it was there
+    expect(await readdir(dest)).toEqual([]);
+  });
+
+  it("and keeps a file it could not open", async () => {
+    const dest = await freshDir("occupied");
+    // A directory in the file's place: opening it for writing fails.
+    await mkdir(join(dest, "taken"));
+    await expect(
+      handleMultipartAnyFiles(
+        await multipartRequest((fd) => fd.append("f", new File(["x"], "a"))),
+        transformUploadOptions({
+          storageType: "disk",
+          dest,
+          filename: "taken",
+        }),
+      ),
+    ).rejects.toThrow("EISDIR");
+    expect(await readdir(dest)).toEqual(["taken"]);
   });
 });
 
