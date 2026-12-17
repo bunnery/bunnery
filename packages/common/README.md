@@ -1038,7 +1038,7 @@ owns a `Bun.serve` server. Each request goes through one method,
 | `views` | `BunViews` | a `BunViews` of its own | The views every response renders through, its error handlers' included; see the router's `views` option. Configure them with the [view helpers](#adapter-helpers). After `setInstance()` the adapter's views still apply. |
 | `websocket` | `Partial<WebsocketOptions>` | none | Overrides for the built-in `BunWebSocket`, such as `wsOptions` or `onUpgrade`. |
 | `closeDrainTimeout` | `number` | `10_000` | The longest `close()` waits for in-flight requests to finish before cutting them, in milliseconds. `0` waits for nothing: in-flight requests are cut at once. A streamed response is in flight until it ends, so an endless server-sent events stream holds `close()` for the whole cap. WebSockets are not waited for. A negative or non-finite value throws a `RangeError` here. See [Listening and closing](#listening-and-closing). |
-| `server` | `Bun.serve` options | `{}` | Base server options (TLS, `maxRequestBodySize`, ...). `port`, `hostname`, `fetch`, `websocket` and `error` are managed by the adapter. `development` is set from `NODE_ENV !== "production"`. `routes` serves constants natively, ahead of the router; see [Native static routes](#native-static-routes-serverroutes). The adapter sets no `idleTimeout`, so Bun's default applies; if you set one, make it `0` or at least `5` (see the warning below). |
+| `server` | `Bun.serve` options | `{}` | Base server options (TLS, `maxRequestBodySize`, ...). `port`, `hostname`, `fetch`, `websocket` and `error` are managed by the adapter. `development` is off unless you set it or run with `bun --hot` or `bun --watch`; see [Development mode](#development-mode). `routes` serves constants natively, ahead of the router; see [Native static routes](#native-static-routes-serverroutes). The adapter sets no `idleTimeout`, so Bun's default applies; if you set one, make it `0` or at least `5` (see the warning below). |
 
 > **`idleTimeout` from 1 to 4 cuts streams at 4 s.** With `server.idleTimeout`
 > set to `1`–`4`, Bun cuts a response that is still streaming at the next
@@ -1136,6 +1136,24 @@ Example tours:
 Examples:
 [`listen-and-close.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/listen-and-close.ts),
 [`shutdown.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/shutdown.ts) (the drain, `closeDrainTimeout`, `drainAndStop()`).
+
+#### Development mode
+
+In development mode, `Bun.serve` answers an error that nothing handled with a
+page that shows your source code and file paths, and it reloads HTML imports
+as you edit them. The adapter turns the mode on only when you ask for it:
+
+| How the app starts | Development mode |
+|---|---|
+| `bun server.ts` | off, whatever `NODE_ENV` says |
+| `bun --hot server.ts`, `bun --watch server.ts` | on, unless `NODE_ENV` is `production` |
+| `new BunHttpAdapter(3000, { server: { development: true } })` | on (`false`: off), however it starts |
+
+So a deploy that forgets `NODE_ENV` is in production. Up to 4.1.0 such an app
+was in development mode, and the adapter ignored `server.development`.
+
+A port in use is still an error outside `NODE_ENV=production`. To let several
+processes share a port, pass `server: { reusePort: true }`.
 
 #### `bun --hot`
 

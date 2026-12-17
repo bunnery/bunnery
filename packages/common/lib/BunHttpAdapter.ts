@@ -84,6 +84,7 @@ import {
   set,
   waitUntil,
 } from "./utils/native";
+import { serverMode } from "./utils/serverMode";
 import { BunViews } from "./views";
 
 export type BunRequestOptions = ConstructorParameters<typeof BunRequest>[2];
@@ -529,6 +530,11 @@ export class BunHttpAdapter<
        * `ReadableStream` or async iterable passed to `res.send()`. A
        * `res.write()` or `pipe()` stream (server-sent events) is exempt: it
        * turns the idle timeout off for its request.
+       *
+       * `development` turns on Bun's development mode: its error page, which
+       * shows source code and file paths, and hot reloading of HTML imports.
+       * Default: on under `bun --hot` and `bun --watch` unless `NODE_ENV` is
+       * `production`, off otherwise.
        *
        * `id` names the server for `bun --hot`. Leave it unset: Bun then
        * derives it from the address, so a re-evaluated `listen()` reloads
@@ -2348,7 +2354,7 @@ export class BunHttpAdapter<
         ...(this.serverOptions || {}),
         port,
         hostname,
-        development: Bun.env.NODE_ENV !== "production",
+        ...serverMode(this.serverOptions),
         // Not `async`: that would wrap the synchronous path's Response in a
         // promise again.
         fetch(nativeRequest: Request, server) {
