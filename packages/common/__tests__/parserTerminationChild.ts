@@ -103,7 +103,11 @@ const CASES: Record<string, () => unknown> = {
         headers: { "content-type": "application/xml" },
         body,
       });
-      answers.push([response.status, await response.json()]);
+      const text = await response.text();
+      answers.push([
+        response.status,
+        response.ok ? (JSON.parse(text) as unknown) : null,
+      ]);
     }
     return answers;
   },

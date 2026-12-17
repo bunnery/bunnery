@@ -2934,7 +2934,7 @@ export class BunRequest<
       } else if (kind === "urlencoded") {
         this.handleUrlFormEncodingParsing(text);
       } else {
-        this.handleXmlBodyParsing(text);
+        this.handleXmlBodyParsing(text, true, false);
       }
     }
     this.#bodyParsed = true;
@@ -2998,7 +2998,7 @@ export class BunRequest<
           } else if (kind === "urlencoded") {
             this.handleUrlFormEncodingParsing(text);
           } else {
-            this.handleXmlBodyParsing(text);
+            this.handleXmlBodyParsing(text, true, false);
           }
         } catch (error) {
           return this.#failed(error);
@@ -4548,16 +4548,24 @@ export class BunRequest<
   }
 
   /**
-   * Builds, and records as {@link bodyDecodingError}, the refusal of a body
-   * declared JSON: a `SyntaxError` as body-parser's is, carrying its text when
-   * it was kept, and without either for a body {@link replaceBody} put there.
+   * The refusal of a body declared JSON, {@link #refuseParse}, which for a
+   * body {@link replaceBody} put there leaves out the parser's reason: it
+   * quotes the body.
    */
   #refuseJson(message: string, body: string | undefined): BunHttpClientError {
-    if (this.#state?.bodyReplaced === true) {
-      // Both quote the body: see replaceBody().
-      message = REPLACED_JSON_MESSAGE;
-      body = undefined;
-    }
+    return this.#refuseParse(
+      this.#state?.bodyReplaced === true ? REPLACED_JSON_MESSAGE : message,
+      body,
+    );
+  }
+
+  /**
+   * Builds, and records as {@link bodyDecodingError}, the refusal of a body
+   * that does not parse as the type it declares: a `SyntaxError` as
+   * body-parser's is, carrying the text when it was kept, but never that of a
+   * body {@link replaceBody} put there.
+   */
+  #refuseParse(message: string, body: string | undefined): BunHttpClientError {
     return this.#refuseBody(
       Object.assign(new SyntaxError(message), {
         status: 400,
@@ -4565,11 +4573,24 @@ export class BunRequest<
         expose: true as const,
       }),
       "entity.parse.failed",
-      body,
+      this.#state?.bodyReplaced === true ? undefined : body,
     );
   }
 
-  private handleXmlBodyParsing(data: string): boolean {
+  /**
+   * Parses an XML body into `req.body`. A body sent without a content type is
+   * only tried as XML (`false` when it is not). One declared XML that does not
+   * parse is refused as JSON is (see {@link #refuseParse}), with the text in
+   * the error when `kept`; an empty one leaves `req.body` unset.
+   */
+  private handleXmlBodyParsing(
+    data: string,
+    declared = false,
+    kept = true,
+  ): boolean {
+    if (data.length === 0) {
+      return false;
+    }
     try {
       this._body = parseXmlToObject(
         data,
@@ -4577,8 +4598,15 @@ export class BunRequest<
       );
       this._contentType = "xml";
       return true;
-    } catch {
-      // return false;
+    } catch (error) {
+      if (declared) {
+        throw this.#refuseParse(
+          error instanceof RangeError
+            ? "The XML is nested too deeply"
+            : (error as Error).message,
+          kept ? data : undefined,
+        );
+      }
     }
     return false;
   }
@@ -4999,7 +5027,7 @@ export class BunRequest<
    * - It is parsed with the request's `parseBody` options; with `parseBody`
    *   off the bytes are kept in {@link buffer} and nothing is parsed.
    *
-   * It rejects with the parse's error (`400` for JSON that does not parse),
+   * It rejects with the parse's error (`400` for JSON or XML that does not parse),
    * which is not kept in {@link bodyDecodingError}: that one is about the
    * body received. What was inside an envelope may be what must not be logged,
    * so an error about JSON that does not parse says so without quoting it, here
@@ -5532,7 +5560,7 @@ export class BunRequest<
           }
 
           case "xml": {
-            this.handleXmlBodyParsing(buffer.toString());
+            this.handleXmlBodyParsing(buffer.toString(), true);
             break;
           }
 
@@ -5755,8 +5783,8 @@ export class BunRequest<
    * The HTTP error a body read was refused with because its
    * `Content-Encoding` could not be decoded — `415` with `inflate: false` or
    * for an unsupported coding, `400` for a corrupt stream — or because a body
-   * declared JSON does not parse (`400`, `type: "entity.parse.failed"`, as
-   * body-parser). `undefined` while no read hit one.
+   * declared JSON or XML does not parse (`400`, `type: "entity.parse.failed"`,
+   * as body-parser's for JSON). `undefined` while no read hit one.
    *
    * Adapters read it after `init`, next to {@link isPayloadTooLarge}: a body
    * parsed while the request was built is read before any middleware, so the

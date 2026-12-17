@@ -73,14 +73,14 @@ describe("a parser given text cut short anywhere", () => {
   );
 
   it(
-    "answers a truncated XML body, left unparsed like any malformed one",
+    "answers a truncated XML body with a 400",
     async () => {
-      const unparsed = [200, { body: null }];
+      const refused = [400, null];
       expect(await run("request")).toEqual([
-        unparsed,
-        unparsed,
-        unparsed,
-        unparsed,
+        refused,
+        refused,
+        refused,
+        refused,
         [200, { body: { a: 1 } }],
       ]);
     },

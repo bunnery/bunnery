@@ -1468,7 +1468,8 @@ headers and body from each, on every Nest version
 - A returned `Buffer` is sent as its bytes (`application/octet-stream`); Nest
   on Express sends it as JSON (`{"type":"Buffer","data":[…]}`).
 - Nest's default body parsing parses every body type; on Express only JSON and
-  urlencoded bodies are parsed, so a `text/plain` body is `undefined` there.
+  urlencoded bodies are parsed, so a `text/plain` body is `undefined` there,
+  and XML that does not parse, refused with a `400` here, reaches the route.
 - A JSON body is strict and its `charset` read as body-parser's are, with four
   exceptions: `charset=utf8` with no dash is taken as UTF-8 (Express: `415`);
   `utf-32` and `utf-7` are read as UTF-8, so a real UTF-32 body is a `400`
