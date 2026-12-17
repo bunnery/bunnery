@@ -12,6 +12,23 @@ import { each, isArray, keys, merge, unset } from "../utils/native";
 import { UploadError } from "./errors";
 
 /**
+ * Waits for every one of `tasks`, then throws the first error any of them met.
+ * `Promise.all` would throw at once, and what the others stored after that
+ * would be left behind by the clean-up that follows.
+ */
+const settleAll = async (tasks: Promise<void>[]): Promise<void> => {
+  const errors: unknown[] = [];
+  await Promise.all(
+    tasks.map((task) =>
+      task.catch((error: unknown) => {
+        errors.push(error);
+      }),
+    ),
+  );
+  if (errors.length > 0) throw errors[0];
+};
+
+/**
  * Accepts any file on any field — multer's `any()`. Answers the fields in
  * `body` and every kept file, typed by the storage (`TFile`), in `files`.
  *
@@ -32,7 +49,7 @@ export const handleMultipartAnyFiles = async <
   };
 
   try {
-    await Promise.all(
+    await settleAll(
       Array.from(multiPartResp.files.keys()).map(async (fileRecord) => {
         const file = await options.storage.handleFile(fileRecord, req);
 
@@ -100,7 +117,7 @@ export const handleMultipartFileFields = async <
   };
 
   try {
-    await Promise.all(
+    await settleAll(
       Array.from(multiPartResp.files.keys()).map(async (fileRecord) => {
         if (!isArray(files[fileRecord.fieldname])) {
           files[fileRecord.fieldname] = [];
@@ -179,7 +196,7 @@ export const handleMultipartMultipleFiles = async <
   try {
     // The first file that arrived on a field other than `fieldname`.
     let foreignField: string | undefined;
-    await Promise.all(
+    await settleAll(
       Array.from(multiPartResp.files.keys()).map(async (fileRecord) => {
         if (fileRecord.fieldname !== fieldname || foreignField !== undefined) {
           foreignField ??= fileRecord.fieldname;

@@ -2,7 +2,7 @@ import type { DiskStorageFile, RawMultipartFile, Storage } from "..";
 import type { BunRequest } from "../../BunRequest";
 import type { MultiPartFileRecord } from "../../types/general";
 import { createWriteStream } from "node:fs";
-import { mkdir, unlink } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -75,7 +75,18 @@ export class DiskStorage implements Storage<
     const path = join(dest, filename);
     const stream = createWriteStream(path);
 
-    await pump(Readable.from(file.file), stream);
+    // A file that was there and could not be opened is not ours to remove.
+    let opened = false;
+    stream.once("open", () => {
+      opened = true;
+    });
+    try {
+      await pump(Readable.from(file.file), stream);
+    } catch (error) {
+      // Nobody is told of a file written in part, so nobody else removes it.
+      if (opened) await rm(path, { force: true }).catch(() => {});
+      throw error;
+    }
 
     const { encoding, fieldname, mimeType: mimetype, validatedMimeType } = file;
 
@@ -108,7 +119,8 @@ export class DiskStorage implements Storage<
         isString(file.path) &&
         (await pathExists(file.path))
       ) {
-        await unlink((file as DiskStorageFile).path);
+        // `force`: two files may have been stored under one fixed name.
+        await rm(file.path, { force: true });
       } else {
         await Promise.all(
           values(file).map((value) => this.removeFile(value, force)),
