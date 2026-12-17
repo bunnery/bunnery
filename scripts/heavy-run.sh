@@ -106,9 +106,20 @@
 #                    auto lets a job that fits run at once (default: cores)
 #   HEAVY_LOADAVG    the file the load is read from (default /proc/loadavg; for tests)
 #   HEAVY_WAIT       seconds to wait before giving up (default 5400)
+#   HEAVY_MEMORY     the most memory the job and everything it starts may use
+#                    together, such as 24G (default: a third of the machine's
+#                    RAM), or `off`
 #   HEAVY_DIR        where the locks live (default /tmp/claude-1000; for tests)
 #   HEAVY_TICKET     a name for this job (letters, digits, . _ -), see above
 #   HEAVY_RERUN      1 to run a ticket whose job already finished, again
+#
+# A job runs in a systemd scope of its own with a memory limit and no swap, so
+# a runaway process ends that job alone. Without one, a test that grew to 49 GB
+# (2026-12-17) had the kernel kill the terminal and every session in it. A job
+# over its limit is ended whole, with a message on stderr; find what grew
+# before raising HEAVY_MEMORY. Where systemd cannot make a scope (no user
+# session bus, or a HEAVY_MEMORY it does not understand) the job runs without
+# a limit, and the wrapper says so.
 #
 # The command's exit status is passed through, whatever it is. Giving up on the
 # wait exits 75 after a message on stderr, and an unknown HEAVY_MODE exits 64.
@@ -223,6 +234,7 @@ SLOTS=${HEAVY_SLOTS:-2}
 CORES=$(nproc)
 MAX_LOAD=${HEAVY_MAX_LOAD:-$CORES}
 LOADAVG=${HEAVY_LOADAVG:-/proc/loadavg}
+MEMORY=${HEAVY_MEMORY:-}
 WAIT=${HEAVY_WAIT:-5400}
 EXCLUSIVE=${HEAVY_EXCLUSIVE:-0}
 STREAK_MAX=${HEAVY_EXCLUSIVE_STREAK:-1}
@@ -364,6 +376,36 @@ child_ticks() {
   read -r -a f <<<"$s"
   REPLY=$(( ${f[13]:-0} + ${f[14]:-0} ))
 }
+# The words that put a command in a scope of its own with a memory limit (see
+# the header), into LIMIT: empty for `off`, or where systemd cannot do it. UNIT
+# is the scope's name.
+limit_memory() {
+  local total
+  LIMIT=() UNIT=
+  [ "$MEMORY" != off ] || return 0
+  if [ -z "$MEMORY" ]; then
+    read -r _ total _ </proc/meminfo
+    MEMORY=$(( total / 3 ))K
+  fi
+  LIMIT=(systemd-run --user --scope --quiet -p "MemoryMax=$MEMORY" -p MemorySwapMax=0)
+  # The trial has no name: systemd lets go of one only a moment after the scope
+  # ends, and the job's own scope would then be refused.
+  if ! "${LIMIT[@]}" -- true 2>/dev/null; then
+    say "no memory limit: systemd-run cannot make a scope with MemoryMax=$MEMORY here"
+    LIMIT=()
+    return 0
+  fi
+  UNIT="bunnery-heavy-$$-${EPOCHREALTIME//[!0-9]/}.scope"
+  LIMIT+=("--unit=$UNIT" --)
+}
+# Says so when the job was ended for its memory, and forgets its scope.
+report_memory() {
+  [ -n "$UNIT" ] || return 0
+  if [ "$(systemctl --user show -p Result --value "$UNIT" 2>/dev/null)" = oom-kill ]; then
+    say "the job used more than its memory limit ($MEMORY) and was ended; find what grew before raising HEAVY_MEMORY"
+    systemctl --user reset-failed "$UNIT" 2>/dev/null
+  fi
+}
 # Runs the command in the slot(s) this job holds, or none (phase $1, running
 # or direct), and records how it ended and what it used.
 run_job() {
@@ -372,16 +414,18 @@ run_job() {
   # The ticket first, so whoever sees the phase sees the ticket running too.
   record running "$HEAVY_SLOT"
   phase "$ran"
+  limit_memory
   printf -v began '%(%s)T' -1
   read -r l0 _ <"$LOADAVG"
   child_ticks; c0=$REPLY
   t0=${EPOCHREALTIME//[!0-9]/}
-  env -i "${HEAVY_CALLER_ENV_[@]}" HEAVY_SLOT="$HEAVY_SLOT" HEAVY_WAITED="$HEAVY_WAITED" "$@"
+  "${LIMIT[@]}" env -i "${HEAVY_CALLER_ENV_[@]}" HEAVY_SLOT="$HEAVY_SLOT" HEAVY_WAITED="$HEAVY_WAITED" "$@"
   rc=$?
   t1=${EPOCHREALTIME//[!0-9]/}
   child_ticks; c1=$REPLY
   read -r l1 _ <"$LOADAVG"
   record done "$rc"
+  report_memory
   history_add "$began" "$rc" $(( c1 - c0 )) $(( 10#$t1 - 10#$t0 )) "${l0:--}" "${l1:--}" "$@"
   exit "$rc"
 }

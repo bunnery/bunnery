@@ -413,6 +413,14 @@ So plain `bun test` is still the one-process run, as is
   on a busy one. Slot 1 is the old single lock, `/tmp/claude-1000/bunnery-heavy.lock`,
   so a plain `flock` on it still counts. The command's exit status is passed
   through; giving up after `HEAVY_WAIT` (default 90 min) exits 75.
+  - **Each job has a memory limit**, a third of the machine's RAM by default
+    (`HEAVY_MEMORY=24G` sets it, `off` removes it): it runs in a systemd scope
+    of its own, so a runaway process ends that job alone. A test on Bun 1.4.2
+    grew to 49 GB on 2026-12-17, and the kernel killed the terminal with every
+    session in it. "The job used more than its memory limit" in a log means
+    just that: find what grew before raising the limit. A heavy or 1.4.2 run
+    outside the wrapper takes the same limit by hand: `systemd-run --user
+    --scope -q -p MemoryMax=8G -p MemorySwapMax=0 timeout 600 <command>`.
   - **@bunnery/jobs' full suite with database URLs runs alone**: `bun run test`
     and, once per merge window, its serial `--randomize` run. Prefix
     `HEAVY_EXCLUSIVE=1`. It shares five servers and asserts on durations.
