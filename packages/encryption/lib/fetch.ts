@@ -255,9 +255,15 @@ export function encryptedFetch(
       if (body instanceof ReadableStream) void body.cancel().catch(() => {});
       throw new DecryptionError("DECRYPTION_FAILED");
     }
-    for (const name of ["Content-Type", "Content-Length", MESSAGE_HEADER])
-      headers.delete(name);
-    if (reply.head.t !== undefined) headers.set("Content-Type", reply.head.t);
+    for (const name of ["Content-Length", MESSAGE_HEADER]) headers.delete(name);
+    // Only what was sealed: anyone on the way may have written the rest.
+    const { t, d } = reply.head;
+    for (const [name, value] of [
+      ["Content-Type", t],
+      ["Content-Disposition", d],
+    ] as const)
+      if (value === undefined) headers.delete(name);
+      else headers.set(name, value);
     return marked(
       // Without the statusText, which anyone on the way may have written.
       new Response(bodiless ? null : body, { status, headers }),

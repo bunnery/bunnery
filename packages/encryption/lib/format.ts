@@ -122,6 +122,8 @@ export interface ReplyHead {
   readonly s: number;
   /** The body's content type; absent for none. */
   readonly t?: string;
+  /** Its `Content-Disposition`, which may hold a file's name; absent for none. */
+  readonly d?: string;
 }
 
 /** The most bytes a request's body may have, by default: 10 MiB. */

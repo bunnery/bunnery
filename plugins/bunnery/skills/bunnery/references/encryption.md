@@ -101,8 +101,8 @@ process. (`lib/keys.ts`)
 - **An upload is in memory whole**, on both sides, several times over for a
   moment. With the app's `request: { deferBody: true }` one that is too large is
   refused before it is read.
-- **Files on disk are plain**, and a downloaded file's name is readable in
-  `Content-Disposition`.
+- **Files on disk are plain.** A download's `Content-Disposition` is sealed with
+  the reply: a proxy does not see it, and the page reads it from the opened one.
 - **Nothing private in the URL.** `encryptedFetch` hides the body, not the
   query, the headers or the cookies.
 - **`WRONG_ROUTE` behind a proxy** that changes the address: pass `path`, which

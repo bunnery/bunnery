@@ -246,6 +246,7 @@ describe("a damaged reply", () => {
       new Uint8Array(0),
       joinContent({ s: "200" } as never, utf8("x")),
       joinContent({ s: 200, t: 1 } as never, utf8("x")),
+      joinContent({ s: 200, d: 1 } as never, utf8("x")),
       joinContent({ purpose: "card", type: "json" }, utf8("1")),
     ]) {
       const { prefix, seal } = replySealer(server);

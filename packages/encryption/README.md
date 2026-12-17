@@ -577,12 +577,10 @@ link.download = "report.pdf";
 link.click();
 ```
 
-- **The file's name is not hidden.** It is in the `Content-Disposition` header,
-  and headers stay readable, and can be changed on the way. When the name is
-  private, or matters, put it in a reply of its own: answer `{ name }` as JSON
-  from another encrypted route, and give the file itself a plain name.
-- **From another origin**, the page reads that header only when the server names
-  it: `cors({ exposedHeaders: "Content-Disposition" })`.
+- **The file's name is hidden too.** The `Content-Disposition` header, which holds
+  it, is encrypted with the reply and is not sent. The page reads it from the
+  opened one: `response.headers.get("Content-Disposition")`. That works from
+  another origin as well, without naming the header in `cors()`.
 - **A link or an `<img>` cannot decrypt.** Their address must be one that
   `URL.createObjectURL()` made, as above. A download cannot be resumed either:
   `Range` is ignored.
@@ -679,8 +677,8 @@ Whoever is on the way still sees, for a whole request:
 
 - the method, the address and its query (`?card=…` is **not** hidden), and every
   header, with the cookies and the `Authorization` in them;
-- the reply's status and headers, except the content type: a
-  [downloaded file's name](#downloading-files) is one of them;
+- the reply's status and headers, except the content type and the
+  [name of a downloaded file](#downloading-files);
 - when, how often, and about how much.
 
 What somebody there can **change**:
@@ -691,7 +689,7 @@ What somebody there can **change**:
 | The body | Refused by the server |
 | The host | **Not noticed**: see [several hosts](#when-one-server-answers-several-hosts) |
 | The request's headers, cookies included | **Not noticed** |
-| The reply's body and its content type | Refused by `encryptedFetch()` |
+| The reply's body, its content type and a file's name | Refused by `encryptedFetch()` |
 | The reply's status, with or without a body | Refused by `encryptedFetch()`, unless it becomes an error in plain text: that one has `encrypted: false` |
 | The reply's other headers | **Not noticed** |
 
@@ -939,7 +937,10 @@ base nonce      = HKDF-Expand(prk, "nonce", 12)
   be sent as it is written. Only the last may be empty, and the whole head is in
   the first. A reader cannot tell the last record by its place, so it tries both
   values of that byte.
-- **The status in the head** must be the one the reply arrives with.
+- **The head** has the status (`s`), which must be the one the reply arrives with,
+  the body's content type (`t`) and its `Content-Disposition` (`d`), each of the
+  two left out when there is none. The reply arrives without that last header, and
+  a reader ignores one that was added.
 - **A reply without a body** (any to a `HEAD`, and a `204`, `205` or `304`) is the
   same bytes with nothing after the head, as base64url in the reply's header
   `x-bunnery-encryption`. It is named in `Access-Control-Expose-Headers`, so that
@@ -971,7 +972,7 @@ choice, and so is the label of the export; they follow the request's own.
   `@bunnery/encryption/server` or `/http` in frontend code.
 - **ESM, named exports, no side effects**: `package.json` declares
   `"sideEffects": false`. An app that imports `createEncryptor` alone gains
-  about 7.6 kB minified, and one that adds `encryptedFetch` about 13.2 kB (5.6 kB
+  about 7.6 kB minified, and one that adds `encryptedFetch` about 13.3 kB (5.7 kB
   compressed). `encryptRoutes` with them is about 15.4 kB, without @bunnery/client.
 - **TypeScript source.** The runtime entry is the package's `.ts` source
   (`lib/`), with built declarations in `dts/` for the type checker. Bun runs it

@@ -112,7 +112,8 @@ function unread(response: Response, body: unknown): void {
 /**
  * The transform that encrypts every reply to the request `opened` came from.
  * The status and the headers stay as they are, but for the ones that describe
- * the plain body; the body's type is sealed with it. A reply without a body
+ * the plain body; the body's type, and the name of a file in
+ * `Content-Disposition`, are sealed with it. A reply without a body
  * has its sealed head in a header, so that its status can be checked as well.
  * A refusal by an `encryptedRoute()` further down goes out as it is.
  */
@@ -125,6 +126,8 @@ export function sealingTransform(
       const { status, statusText } = response;
       const headers = new Headers(response.headers);
       const type = headers.get("Content-Type");
+      const disposition = headers.get("Content-Disposition");
+      headers.delete("Content-Disposition");
       for (const name of BODY_HEADERS) headers.delete(name);
       // `no-transform`: ciphertext does not compress.
       headers.set("Cache-Control", "no-store, no-transform");
@@ -140,7 +143,11 @@ export function sealingTransform(
           "An encrypted reply cannot have a Content-Encoding: leave the body uncompressed",
         );
       headers.set("Content-Type", MEDIA_TYPE);
-      const head = { s: status, ...(type === null ? {} : { t: type }) };
+      const head = {
+        s: status,
+        ...(type === null ? {} : { t: type }),
+        ...(disposition === null ? {} : { d: disposition }),
+      };
       const sealer = replySealer(opened);
       if (bodiless || res.req.method === "HEAD") {
         const sealed = sealWhole(sealer, joinContent(head, new Uint8Array(0)));
