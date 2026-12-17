@@ -19,7 +19,7 @@ bun run-all.ts 04 10               # only folders 04-* and 10-*
 No install step: `@nestjs/core`, `@nestjs/common`, `@nestjs/websockets`,
 `reflect-metadata`, `rxjs`, `zod`, `yup`, `@nestjs/microservices` (for `07-validation`),
 `@nestjs/swagger` (for `08-openapi`), `@nestjs/terminus` and `@nestjs/testing` (for `15-jobs/health.ts` and `testing.ts`) and — for the `@bunnery/nest/jobs`
-examples — `@bunnery/jobs` and `@bunnery/ui` (and, for `11-cache`, `@bunnery/cache`) resolve from the repo's root `node_modules`
+examples — `@bunnery/jobs` and `@bunnery/ui` (and, for `11-cache`, `@bunnery/cache`, and for `16-encryption`, `@bunnery/encryption`) resolve from the repo's root `node_modules`
 (`@nestjs/platform-express` resolves from there too; only
 `03-file-uploads/module-options.ts` imports it, to show its `MulterModule`
 feeding @bunnery/nest's interceptors). The legacy
@@ -205,6 +205,23 @@ directory: decorators on parameters need the working directory's
 | [`testing.ts`](./15-jobs/testing.ts) | `BunJobsTestingModule`, `runJob` (completed, dead after both attempts, a guard denial dead after one), `overrideGuard` reaching the job, `overrideProvider` on a queue token, and `drainJobs` beside `adapter.fetch({ remoteAddress })` returning a fan-out in settle order |
 | [`api-guards.ts`](./15-jobs/api-guards.ts) | `BunJobsApiModule` with no `jobs`, over `BunJobsModule`'s context, behind `guardsAuthorize` with a role guard: 200, 403 and 401 per role, a denied pause leaving the queue unpaused, `jobsApiContextOf` denying one queue, a throwing guard denying without its message, a guard that allows all as the control; on a listening port 0, the upgrade refused for a stranger and a channel rejected in the ack |
 | [`health.ts`](./15-jobs/health.ts) | `BunJobsHealthIndicator` behind a terminus `/health` through `adapter.fetch()`: up with the queue's figures, down on a backlog above `maxOutstanding`, on `requireWorkers` with demand and no worker, on `ping` false, on `ping` throwing (the cause not in the body) and on a hung `ping` within `timeout`; a worker parked with `BunJobsLifecycle.stop()` still up and listed in `parked`; `queues` left out not reading another service's backlog, `queues: "all"` reading it; skips visibly without `@nestjs/terminus` |
+
+### 16 — Encrypted requests
+
+`EncryptionModule` and `@Encrypted()` from `@bunnery/nest/encryption`. One app
+(`modules/`, a file per role) behind the recording proxy of
+[`examples/encryption`](../encryption): each file asserts that the proxy cannot
+read what was sent, beside a call without encryption that it can read. The keys
+are made by each run. Run them from this directory, as for `15-jobs`. See the
+package README's
+[Encrypted requests](../../packages/nest/README.md#encrypted-requests-encryptionmodule).
+
+| File | Shows |
+|---|---|
+| [`encrypted-routes.ts`](./16-encryption/encrypted-routes.ts) | `EncryptionModule.forRoot` with the module's `replay` and `publicKeysPath`; `@Encrypted()` on a method, a `POST` and a `GET`; `@Validate`'s 400 and an exception's 404 answered encrypted; a copied request refused with a 409, one in plain text with a 415; one encrypted value in a plain body, opened with `@InjectDecryptor()` |
+| [`guard-order.ts`](./16-encryption/guard-order.ts) | a guard below `@Encrypted()` refusing a stranger in plain text with nothing opened (`decryptor.stats()`), and one above it comparing the account in the opened body with the header, which anyone on the way can change |
+| [`upload.ts`](./16-encryption/upload.ts) | `@Encrypted({ maxBytes })` on a controller: `FileInterceptor` and `@UploadedFile()` as without encryption, the name, type, contents and fields of the form hidden; a file over the interceptor's `fileSize` answered encrypted, a form over `maxBytes` refused in plain text |
+| [`generated-client.ts`](./16-encryption/generated-client.ts) | `bun-client generate --check` on the committed `helpers/api.gen.ts`; `encrypted: true` for the routes of a method and of a controller; `encryptRoutes()` encrypting those calls and no other; a declared 404, decrypted and typed |
 
 ## Checking the examples
 

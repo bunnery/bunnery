@@ -1,0 +1,106 @@
+# `@bunnery/encryption` examples
+
+Runnable examples for
+[`@bunnery/encryption`](../../packages/encryption): values, whole requests and
+WebSocket channels, encrypted in the page with a public key and decrypted on
+the server with the private one.
+
+Each file is a script. Its opening comment says what it shows and how to run
+it; its output narrates what happened, and the `✓` lines are assertions (a
+failed one exits non-zero, so `run-all.ts` reports it).
+
+```bash
+cd examples/encryption
+bun 01-values/basics.ts            # start here
+bun run-all.ts                     # every example; prints ok / skip / FAIL
+bun run-all.ts 03 07               # only folders 03-* and 07-*
+```
+
+No install step: the examples use the workspace packages through the repo's
+root `node_modules`, and zod and valibot from the same place. No server and no
+setting is needed either: each run makes its own keys.
+
+**A proxy that records.** The examples that send something do it through
+[`shared/proxy.ts`](./shared/proxy.ts), which stands where a CDN or a load
+balancer does. They send a marker twice, plain and encrypted, and ask the proxy
+each time whether it went past: `proxy.saw("marker")` is `true` for the plain
+call and `false` for the encrypted one. It also finds a marker that was only
+encoded, in base64 for example.
+
+### 01 — Values
+
+| File | Shows |
+|---|---|
+| [`basics.ts`](./01-values/basics.ts) | `createEncryptor()` and `createDecryptor()`; objects and bytes; another string for the same value each time; a purpose and an audience that do not match; the `code` of a `DecryptionError` for a message that was changed, sent in plain text, or made for another key |
+| [`schema.ts`](./01-values/schema.ts) | `encrypted(decryptor, schema, { fields })` under `validate()`, with zod (one field of them nested) and with valibot; a refused value reported by its path and never quoted; a plain string in an encrypted field, which does not compile and is refused; `{ purpose }` for a whole value, without HTTP |
+
+### 02 — Keys
+
+| File | Shows |
+|---|---|
+| [`keygen.ts`](./02-keys/keygen.ts) | the command `bunnery-encryption keygen --id 2027` and its two lines, `generateEncryptionKeys()`, and a wrong or damaged key refused at start-up without being quoted |
+| [`rotation.ts`](./02-keys/rotation.ts) | a key ring with the new key in front; `stats()` saying who still uses the old one; a stored value moved to the new key before the old one goes |
+| [`public-key-route.ts`](./02-keys/public-key-route.ts) | `publicKeys(decryptor)`, and a page that loads the key again by itself when the server has another one |
+| [`post-quantum.ts`](./02-keys/post-quantum.ts) | both kinds of message, with ML-KEM and without it; `stats()` counting them apart; `requirePostQuantum` on either side |
+
+### 03 — Whole requests
+
+| File | Shows |
+|---|---|
+| [`basics.ts`](./03-requests/basics.ts) | `encryptedFetch()` and `encryptedRoute()` over handlers that know nothing of them: JSON, a `GET`, a form, bytes; and what stays readable, the query and the headers |
+| [`errors.ts`](./03-requests/errors.ts) | a validation error and an error handler's answer, encrypted; `encryptedRoute()`'s own refusals, plain with a `code` (`ENCRYPTION_REQUIRED`, `UNKNOWN_KEY`, `WRONG_ROUTE`); `response.encrypted`; a plain success refused with a `PlaintextReplyError`; a reply that was changed |
+| [`streams.ts`](./03-requests/streams.ts) | lines of JSON and server-sent events, opened as they arrive; a stream that was cut off fails where it is read |
+| [`migration.ts`](./03-requests/migration.ts) | `required: false` while older pages are open, counting both kinds, and what it gives away meanwhile |
+| [`behind-a-proxy.ts`](./03-requests/behind-a-proxy.ts) | the option `path` behind a proxy that changes the path, and one that changes the query too |
+
+### 04 — Copies
+
+| File | Shows |
+|---|---|
+| [`one-process.ts`](./04-replay/one-process.ts) | a copied request that pays twice without `replay`; `memoryReplayStore()` refusing it (`REPLAYED`), and one that is too old (`EXPIRED`); a second click, which needs an idempotency key |
+| [`several-processes.ts`](./04-replay/several-processes.ts) | two server processes that share their ids through `replayStore(cache)` on one SQLite file, refusing ten copies sent to both at once; the control with a store for each, where one copy gets through |
+
+### 05 — Files
+
+| File | Shows |
+|---|---|
+| [`upload.ts`](./05-files/upload.ts) | a form with a file and a field, its name, type and contents all hidden, stored by disk storage as it was; a `Blob` without a form |
+| [`limits.ts`](./05-files/limits.ts) | `maxBytes` on the page (a `RangeError`, nothing sent) and on the server (a plain `413`, `TOO_LARGE`), and the form's own `fileSize` (an encrypted answer) |
+| [`download.ts`](./05-files/download.ts) | `res.download()` and a `Blob`, whole and with their type; the file's name, which is hidden too; `Range`, which is ignored |
+
+### 06 — The typed client
+
+The shop in `helpers/api.ts` has some routes behind `encryptedRoute()` and one
+before it. `helpers/api.gen.ts` is generated from it, and committed:
+
+```bash
+bun run gen:client     # write helpers/api.gen.ts again
+bun run check:client   # exit 1 when it is stale
+```
+
+| File | Shows |
+|---|---|
+| [`generated.ts`](./06-typed-client/generated.ts) | `encryptRoutes(encryptor, { manifest })`: the manifest's `encrypted: true` deciding which calls are encrypted; a middleware before it that sees plain text; a declared `402` decrypted and typed; an event stream; an older manifest, and an address in place of a route, both refused |
+| [`routes.ts`](./06-typed-client/routes.ts) | `encryptRoutes<keyof Routes>(encryptor, { routes })` without a manifest, a misspelt route that does not compile, and the control: a client that encrypts nothing |
+
+### 07 — WebSocket channels
+
+| File | Shows |
+|---|---|
+| [`channel.ts`](./07-channels/channel.ts) | `encrypted: true` in a channel's contract, the `decryptor` of `handler()` and the `encryptor` of `channel()`; `publish()` to two pages; a page without an encryptor, refused in the types, at start-up and by the server |
+| [`reconnect.ts`](./07-channels/reconnect.ts) | a lost connection: what waited is sent again in order, encrypted for the new one; a message that goes round the encryption, refused by the client |
+
+A NestJS application is in
+[`examples/nest/16-encryption`](../nest/16-encryption), and a page to try it on
+by hand in the [playground](../../playground).
+
+## Checking the examples
+
+```bash
+bun scripts/typecheck.ts        # from the repo root — includes examples/encryption
+cd examples/encryption
+bun run lint                    # the packages' lint rules, minus no-console
+bun run format:check            # bun fmt --check
+bun run check:client            # the generated client is not stale
+bun run-all.ts                  # run them all
+```

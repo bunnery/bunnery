@@ -247,7 +247,13 @@ try {
   check(
     "openapi.json: every operation is tagged, its tags in the sections",
     JSON.stringify(sections.map((section) => section.name)) ===
-      JSON.stringify(["Jobs API", "Cache lab", "Typed client", "Validation"]) &&
+      JSON.stringify([
+        "Jobs API",
+        "Cache lab",
+        "Typed client",
+        "Validation",
+        "Security",
+      ]) &&
       untagged.length === 0 &&
       !(warned ?? []).some((w) => w.message.includes("no tag")),
     `${sections.map((section) => section.name).join(", ")}; untagged: ${untagged.join(" ")}`,

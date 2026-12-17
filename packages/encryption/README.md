@@ -1208,6 +1208,11 @@ channel's frames and labels are this package's choice too.
 | `@bunnery/encryption/http` | `encryptedRoute`, `publicKeys`, `memoryReplayStore`, `replayStore`; types `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` |
 | `bunnery-encryption` | the command: `keygen [--id <id>]` |
 
+Runnable examples of each are in
+[`examples/encryption`](https://github.com/bunnery/bunnery/tree/develop/examples/encryption):
+they send everything through a proxy that records it, and check that the
+message is not in what it recorded.
+
 ## Browser safety and tree-shaking
 
 - **The main entry and `/client` have no server API.** They import no `node:` or

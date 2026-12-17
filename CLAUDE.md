@@ -134,6 +134,18 @@ names):
   marker value to appearing nowhere on the wire, in the log or in an error
   (`leaks.test.ts`, in production mode, where @bunnery/common logs). Its replay
   stores are tested on @bunnery/cache's servers (`BUN_CACHE_TEST_*_URL`).
+  - **On Nest** it is @bunnery/nest's `./encryption` (`EncryptionModule`,
+    `@Encrypted()`, `@InjectDecryptor()`), a guard around `encryptedRoute()` and
+    never a second implementation. Its promise stays pending after a refusal, so
+    no exception filter can reshape the `code` the client acts on, and it writes
+    `x-bunnery-encryption` as metadata on the controller's method, because Nest
+    wraps what it registers.
+  - **Channels** (`channelContract({ encrypted: true })`): `defineChannel` and
+    `channel()` own the socket, and this package gives them the sealing through
+    the internal `"~channel"` member, so neither imports it. Reading
+    `meta.envelope` of an encrypted contract throws on purpose: a version from
+    before encrypted channels reads it first, and stops there instead of sending
+    plain text.
 
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against
@@ -214,7 +226,7 @@ bun run test               # type-check the tests, then run them in parallel —
 **Lint and format, since PR E of [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
 §7.** The gate is `bun run lint` (`bun lint`; in a `lint` script it is the
 linter) and `bun run format:check` (`bun fmt --check`), two steps (Q6), in each
-of the 24 directories with a `lint` script (the eleven packages, the eight
+of the 25 directories with a `lint` script (the eleven packages, the nine
 `examples/*` (`examples/docs` among them), `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
 `tools/vscode-bun-lint/`), `bun run lint:scripts` and
 `bun run format:check:scripts` from the root for `scripts/`, and
@@ -1119,6 +1131,13 @@ on. These later decisions sit beside them:
   matrix column or consumer-check on a base with no change to that package
   since), naming its base. Build the next item while a heavy job waits, and
   report each item as soon as it is gated.
+- **One full run, by the coordinator** (the user, 2026-12-17). An agent runs
+  only the focused tests of its part: the touched files and their neighbours, on
+  both Buns, with negative controls. The coordinator combines the finished parts
+  in one worktree, runs the full suites, examples, matrix columns and
+  consumer-check once there, and sends each failure to the agent whose part it
+  is. Parts that depend on each other are stacked (the later one's index holds
+  the earlier one, its own work unstaged); each still gets its own commit and PR.
 - **A change report lists every reworded user-visible message**, old text
   and new: the examples match warnings and errors by their exact text
   (2026-10-11: a reworded warning failed 63 of 64 checks after the report
