@@ -72,6 +72,8 @@ import {
   STEP_UP_MAX_AGE,
 } from "./auth";
 import { playgroundOpenApi } from "./docs";
+import { mountEncryptionDemo } from "./encryption";
+import { ENCRYPTION_BASE } from "./encryption-contract";
 import { startMailer } from "./mailer";
 import { startFlows } from "./flows";
 import { startRunners } from "./runners";
@@ -218,6 +220,10 @@ summoning.mount(app);
 // and one cache switchable between drivers, compression and an L1 tier; plus
 // PR-C1's cached report (`/playground/cache/report`).
 const cacheDemo = await mountCacheDemo(app);
+// The encryption page (`/playground/encryption`, encryption.ts): a message or a
+// file sent in plain text and encrypted, on a request and on a WebSocket
+// channel, with what travelled beside what the server read.
+const encryptionDemo = await mountEncryptionDemo(app);
 // The typed client (`/playground/client`, typed-client.ts): @bunnery/client
 // against a small API with its generated route map, live typed calls,
 // validation and the query layer, and a devTypes() endpoint for
@@ -472,6 +478,7 @@ ${OPERATORS.map((operator) => `                ${operator.email}  password ${OPE
   Cache lab     ${origin}/playground/cache  (bun-cache: cached routes with X-Cache HIT/MISS/STALE/BYPASS/UNCACHEABLE, Age and timing, SWR and stale-if-error, invalidation by path and tag, live stats; switch driver, compression, L1)
   Cache report  ${origin}/playground/cache/report  (PR-C1's getOrSet demo: a 250 ms report, cached 10 s + 30 s stale — fire ten at once, one build)
   Typed client  ${origin}${CLIENT_BASE}  (bun-client: the generated route map beside its OpenAPI document, live typed calls, validation, the query layer; devTypes() for bun-client watch${typedClient.dev.token === undefined ? " — off under NODE_ENV=production" : ""})
+  Encryption    ${origin}${ENCRYPTION_BASE}  (@bunnery/encryption: a message, a file or a channel message sent in plain text and encrypted, with what travelled beside what the server read; its keys are new each start)
   Throttle      ${origin}/playground/throttle  (throttle(): 5 requests per 30 s, RateLimit headers, then a 429 with Retry-After — try curl -i in a loop)
   Security      ${origin}${securityDemo.uiBase}  (@bunnery/security: the control plane's UI over three demo services and their agents, its operators the users above, a change asking to step up within ${String(STEP_UP_MAX_AGE)} (password and code) on the UI's step-up page, in a popup; idle for ${IDLE_POLICY.timeout}, it warns ${IDLE_POLICY.warnBefore} before and locks until your password opens it; the attacker loop's figures and the alert emails at ${origin}${SECURITY_DEMO_BASE}; the API at ${origin}${SECURITY_API_BASE}/meta)
   Host shell    ${origin}${EMBED_BASE}  (bun-ui's mount functions: the jobs UI, the security UI and the docs viewer in a page of its own, its menu built from their sections; pick the shell, switch the theme, unmount and mount again)
@@ -511,6 +518,7 @@ async function shutdown(): Promise<void> {
     await cacheDemo.stop();
     // Closes the API's cache and the dev endpoint, removing its token file.
     await typedClient.stop();
+    await encryptionDemo.stop();
     await playgroundAuth.stop();
     await api.close();
     await app.close();

@@ -1,0 +1,15 @@
+{
+  "name": "bun-node-examples-encryption",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runnable, commented examples for @bunnery/encryption: encrypted values, keys and their rotation, whole requests and replies, replay protection, files, the typed client and WebSocket channels, each beside the same call in plain text",
+  "scripts": {
+    "all": "bun run-all.ts",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "gen:client": "bun-client generate --module 06-typed-client/helpers/api.ts --out 06-typed-client/helpers/api.gen.ts",
+    "check:client": "bun-client generate --module 06-typed-client/helpers/api.ts --out 06-typed-client/helpers/api.gen.ts --check"
+  }
+}

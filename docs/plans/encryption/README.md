@@ -597,7 +597,7 @@ agent skill.
 | E5 (built) | `@bunnery/nest/encryption`; its Nest matrix columns | E2, E4 |
 | E6 (built) | WebSocket channels in common and client | E1 |
 | E7 | Nest gateways | E5, E6 |
-| E8 | examples, a playground page that shows the wire beside the plain text, the site's guide | E1 to E7 |
+| E8 (examples and the playground page built) | examples, a playground page that shows the wire beside the plain text, the site's guide | E1 to E7 |
 
 E3, E4 and E6 can be built side by side. E1 to E5 are useful without E6 and
 E7, so they can be released first.

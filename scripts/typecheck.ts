@@ -68,6 +68,7 @@ export const PROJECTS = [
   "examples/cache/tsconfig.json",
   "examples/security/tsconfig.json",
   "examples/auth/tsconfig.json",
+  "examples/encryption/tsconfig.json",
   // The files the documentation site's guides show (docs/plans/docs-site/ §6).
   "examples/docs/tsconfig.json",
   // One guide's files, a project of its own: arktype 3 and the @ark/aot that

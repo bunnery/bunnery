@@ -9,8 +9,8 @@
     "lint": "bun lint",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
-    "gen:client": "bun-client generate --module 12-typed-client/helpers/app.ts --out 12-typed-client/helpers/api.gen.ts --zod 12-typed-client/helpers/api.zod.gen.ts",
-    "check:client": "bun-client generate --module 12-typed-client/helpers/app.ts --out 12-typed-client/helpers/api.gen.ts --zod 12-typed-client/helpers/api.zod.gen.ts --check"
+    "gen:client": "bun-client generate --module 12-typed-client/helpers/app.ts --out 12-typed-client/helpers/api.gen.ts --zod 12-typed-client/helpers/api.zod.gen.ts && bun-client generate --module 16-encryption/helpers/api.ts --out 16-encryption/helpers/api.gen.ts",
+    "check:client": "bun-client generate --module 12-typed-client/helpers/app.ts --out 12-typed-client/helpers/api.gen.ts --zod 12-typed-client/helpers/api.zod.gen.ts --check && bun-client generate --module 16-encryption/helpers/api.ts --out 16-encryption/helpers/api.gen.ts --check"
   },
   "devDependencies": {
     "@nestjs/swagger": "12.0.4"

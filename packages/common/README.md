@@ -5537,6 +5537,7 @@ if (!result.ok) return new Response(result.detail, { status: result.status });
 | [`examples/common`](https://github.com/bunnery/bunnery/tree/develop/examples/common) | Examples of this package: routing, the HTTP adapter, requests and responses, views, validation, CORS, static files, compression, multipart uploads, WebSockets, logging and utilities, plus option tours that assert every option of one part of the API |
 | [`examples/nest`](https://github.com/bunnery/bunnery/tree/develop/examples/nest) | NestJS on Bun: the HTTP adapter, file upload interceptors and the WebSocket adapter, plus option tours |
 | [`examples/jobs`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs) | Background work: queues, workers, the job registry, scheduling, flow control, failures, the runner, every driver and integrations, plus option tours |
+| [`examples/encryption`](https://github.com/bunnery/bunnery/tree/develop/examples/encryption) | Encrypted requests, files and WebSocket channels on this package, with @bunnery/encryption |
 
 ### @bunnery/common examples
 

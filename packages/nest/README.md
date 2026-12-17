@@ -5129,6 +5129,7 @@ programs that assert what they show. The ones closest to this package:
 | [`examples/cache`](https://github.com/bunnery/bunnery/tree/develop/examples/cache) | @bunnery/cache's caches and drivers |
 | [`examples/ui`](https://github.com/bunnery/bunnery/tree/develop/examples/ui) | The jobs UI and the docs viewer |
 | [`examples/auth`](https://github.com/bunnery/bunnery/tree/develop/examples/auth) | better-auth through @bunnery/auth; its `03-nest` is this package's [`AuthModule`](#authentication-authmodule), `AuthGuard` and decorators on a Nest app |
+| [`examples/encryption`](https://github.com/bunnery/bunnery/tree/develop/examples/encryption) | @bunnery/encryption on its own: values, keys, requests, replay protection, files, the typed client and channels |
 
 [`examples/README.md`](https://github.com/bunnery/bunnery/blob/develop/examples/README.md)
 describes the conventions they share.
@@ -5173,6 +5174,10 @@ describes the conventions they share.
 | `15-jobs` | [the folder](https://github.com/bunnery/bunnery/tree/develop/examples/nest/15-jobs) | [Jobs](#jobs-bunjobsmodule): producers, consumers, the pipeline around a job (a guard's denial as `JobForbiddenError`), validation, request scope, the registry, events, `@Cron`/`@Every`, runners, summoned and off-thread workers, a remote executor, `./jobs/testing`, the API behind `guardsAuthorize`, and `./jobs/terminus` |
 | `14-throttle` | [`throttling.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/14-throttle/throttling.ts) | [Throttling](#throttling): `BunThrottlerModule` with a global per-route limit, `@Throttle()` with two per-route trackers, a route that replaces the default, `@SkipThrottle()`, a service exemption by `skipIf`, `headers: "legacy"`, the adapter's `throttle` option counting 404s, a store shared by two applications, and the boot check |
 | `14-throttle` | [`refunds.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/14-throttle/refunds.ts) | `skipSuccessfulRequests` and `skipFailedRequests` per module and per `@Throttle()`, `requestWasSuccessful`, a per-plan `limit` |
+| `16-encryption` | [`encrypted-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/encrypted-routes.ts) | [Encrypted requests](#encrypted-requests-encryptionmodule): `EncryptionModule` and `@Encrypted()` on a method, what the machines on the way can read, a validation error and an exception answered encrypted, `@InjectDecryptor()` |
+| `16-encryption` | [`guard-order.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/guard-order.ts) | [The order of guards](#the-order-of-guards): a stranger refused before anything is opened, and a guard that reads the opened body |
+| `16-encryption` | [`upload.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/upload.ts) | `@Encrypted()` on a controller with `FileInterceptor`, and the two size limits |
+| `16-encryption` | [`generated-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/generated-client.ts) | `bun-client generate` marking the routes `encrypted`, and `encryptRoutes()` calling them |
 
 **Option tours** exercise every option of one part of the API and assert the
 result, so a failed check fails the script:

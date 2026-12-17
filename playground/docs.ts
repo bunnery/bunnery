@@ -53,6 +53,17 @@ export const PLAYGROUND_TAGS: NonNullable<OpenApiOptions["tags"]> = {
     description:
       "The validated chat channel's HTTP side: a route that publishes into a room with no socket, checked like any send. The channel itself is in the AsyncAPI document.",
   },
+  "Agent protocol": {
+    description:
+      "What the demo services' security agents call: the signed bundle, events, bans and heartbeats.",
+  },
+  "Step-up": {
+    description:
+      "The fresh sign-in that a sensitive change in the security UI asks for.",
+  },
+  "Security demo": {
+    description: "The security demo's own page and its state.",
+  },
   "Class DTOs": {
     description:
       "A class-validator DTO on the query (AD (b2)): the wire's strings arrive converted, and a failing query answers 400 with the issues.",
@@ -70,6 +81,38 @@ export const PLAYGROUND_TAG_GROUPS: NonNullable<OpenApiOptions["tagGroups"]> = [
     tags: ["Users", "Orgs", "Failure modes", "Server-sent events"],
   },
   { name: "Validation", tags: ["Class DTOs", "Chat channel"] },
+  {
+    name: "Security",
+    tags: [
+      // @bunnery/security's own, as its API describes its routes.
+      "meta",
+      "roles",
+      "sessions",
+      "services",
+      "policies",
+      "groups",
+      "identities",
+      "approvals",
+      "bans",
+      "agents",
+      "audit",
+      "live",
+      "analytics",
+      "alerts",
+      "rules",
+      "Agent protocol",
+      "Step-up",
+      "Security demo",
+    ],
+  },
+];
+
+/** The tag of the security demo's routes that carry none, by how their path starts. */
+const SECURITY_TAGS: readonly (readonly [start: string, tag: string])[] = [
+  ["/security-api/agent/", "Agent protocol"],
+  ["/security-api/", "meta"],
+  ["/api/auth-step-up/", "Step-up"],
+  ["/playground/security", "Security demo"],
 ];
 
 /** The section the jobs API's tags go in. */
@@ -127,7 +170,12 @@ export function playgroundOpenApi(
       ...PLAYGROUND_TAG_GROUPS,
     ],
     defaultTags: (route) => {
-      if (!route.path.startsWith(prefix)) return undefined;
+      if (!route.path.startsWith(prefix)) {
+        const tag = SECURITY_TAGS.find(([start]) =>
+          route.path.startsWith(start),
+        )?.[1];
+        return tag === undefined ? undefined : [tag];
+      }
       // `/jobs-api/queues/:name` is the API's `/queues/{name}`.
       const template = route.path
         .slice(api.basePath.length)
