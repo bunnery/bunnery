@@ -396,6 +396,7 @@ export const sections: Section[] = [
           "how-to/server-sent-events",
           "how-to/verify-a-webhook",
           "how-to/serve-static-files",
+          "how-to/encrypt-a-gateway",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
@@ -559,6 +560,7 @@ export const sections: Section[] = [
         pages: [
           "how-to/encrypt-a-whole-request",
           "how-to/encrypt-a-channel",
+          "how-to/keep-a-value-encrypted",
           "how-to/replace-a-key",
         ],
       },

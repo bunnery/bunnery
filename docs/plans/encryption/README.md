@@ -3,7 +3,7 @@
 Status: **approved by the user (2026-12-17)**: the four choices of §2, the
 names of §12 and the recommendations of §13. PR-E1 is built (#1147), and
 PR-E2 is on it. PR-E3 (`./client`) is built, and
-PR-E5 (`@bunnery/nest/encryption`). Written against `develop` at `e3fc043a`, on Bun
+PR-E5 (`@bunnery/nest/encryption`), and PR-E7 (Nest gateways). Written against `develop` at `e3fc043a`, on Bun
 1.5.0-canary.1+a3eb13914, linux-x64.
 
 **Measured** means it was run on this machine for this plan, by the scripts in
@@ -465,8 +465,9 @@ it composes with `FileInterceptor`.
   metadata too) and under `@nestjs/swagger`'s key. Nest copies a method's metadata
   onto what it registers, and no property. A method that two controllers inherit
   has one document, so a mix is warned about.
-- **`@Encrypted()` where it would do nothing stops the app:** a gateway, a message
-  handler, another provider. The guard also refuses a context that is not HTTP.
+- **`@Encrypted()` where it would do nothing stops the app:** one message handler,
+  a provider that is no gateway (a whole gateway is §11, E7). The guard also refuses
+  a context that is neither HTTP nor a message of an encrypted connection.
 - The path needed nothing under a global prefix, URI versioning, `RouterModule`
   or a mounted app: each was tested with the address the client calls.
 - Request-scoped providers are constructed before guards run (Nest's order).
@@ -528,8 +529,26 @@ There is **no forward secrecy against the server's private key**: whoever record
 the connection and later steals the key can read it, as for every message of this
 package. Only an ephemeral key of the server's in the answer would change that.
 
-`@bunnery/nest`'s gateways come last (PR-E7): their adapter writes frames in
-its own places.
+### Nest gateways, as built (E7)
+
+`@Encrypted()` on the gateway's class, and nothing on the adapter. The protocol is
+the one above: E6's server half moved from `channel.ts` into
+`packages/common/lib/utils/secureSockets.ts`, and `BunWebSocketAdapter` runs the same
+code (`packages/nest/lib/gatewayEncryption.ts`).
+
+| Decision | Reason |
+|---|---|
+| The decorator, and not an option of the adapter or of `@WebSocketGateway()` | It is where the app says it for HTTP, and the keys are the `EncryptionModule`'s. An adapter option would name gateways by path, away from them, and Nest's own options are not ours to add to |
+| The socket's own methods are replaced on each encrypted client | Nest, the adapter and the app all write through `client.send`, so one place seals them all in order. Wrapping the packets instead would leave the app's own `send()` plain |
+| Subscriptions are kept in JavaScript, and `server.publish()` is wrapped on the first one | Bun's own publish writes the same bytes to all. A client that Bun does not know as a subscriber can never get them |
+| A ping or pong with data, a `Blob`, and a close reason are refused or left out | They would leave in plain text. The reason is dropped with one warning and not thrown for, since a close must close |
+| `handleConnection` waits for the hello | Otherwise what it sends would have to wait, and it would run for clients who are then refused. A copied hello can still make it run, as §11 says of every connection |
+| Gateways that share connections must agree, on the keys and options too, checked while the app starts | Nest hands one socket to all of them. The port the HTTP server is bound to and "none" are one port |
+| The path and port of the gateway that Nest is wiring are read from Nest's `WebSocketsController` (`gatewayWiring.ts`) | Nest does not call `create()` for a gateway that repeats an earlier one's path and port, so the adapter guessed, and could bind it to another path. Plain gateways had that bug too |
+| An `@Encrypted()` gateway's connection, disconnect and message callbacks get encrypted clients only, filtered in the same place | One guard behind every other check, whatever an adapter subclass does |
+| Whoever the router brings to an encrypted gateway's route without being its client is closed with `WRONG_ROUTE`, when a `router.ws()` handler of the app could write to him | The router ignores case and a trailing slash and knows no port, where the adapter compares both |
+| Encrypted gateways on another WebSocket adapter stop the app | That adapter would send plain text |
+| A guard in a `ws` context accepts an encrypted client only | One more check, for what runs through Nest's own context |
 
 ## 12. Names
 
@@ -558,6 +577,7 @@ its own places.
 | `EncryptionModule`, `@Encrypted()` | `@bunnery/nest/encryption` | Nest |
 | `@InjectDecryptor()`, `DECRYPTOR`; `publicKeysPath`, `{ decryptor }`, `global`, `replay: false` | `@bunnery/nest/encryption` | the decryptor in a provider; the module's own options (E5) |
 | `EncryptionModuleOptions`, `EncryptionModuleAsyncOptions`, `EncryptionModuleSettings`, `EncryptedOptions`, `DecryptorSource` | `@bunnery/nest/encryption` | its types (E5) |
+| `@Encrypted()` on a gateway; `socketPath` on it and on the module | `@bunnery/nest/encryption` | encrypted gateways, and the path that a client called behind a proxy (E7, approved by the user 2026-12-17) |
 | `ENCRYPTION_PRIVATE_KEYS`, `ENCRYPTION_PUBLIC_KEY` | the docs | the suggested variables; the package reads neither |
 
 `.` and `./client` are browser-safe, `sideEffects: false`, with a size budget of
@@ -582,6 +602,7 @@ All approved by the user (2026-12-17).
 5. **The status code stays visible.**
 6. **An outside review of the package before it leaves a `next` release.** Its
    failures would be silent, and tests do not find every kind.
+   [The brief for it](outside-review.md).
 
 ## 14. PRs in order
 
@@ -596,7 +617,7 @@ agent skill.
 | E4 | files | E2 |
 | E5 (built) | `@bunnery/nest/encryption`; its Nest matrix columns | E2, E4 |
 | E6 (built) | WebSocket channels in common and client | E1 |
-| E7 | Nest gateways | E5, E6 |
+| E7 (done) | Nest gateways | E5, E6 |
 | E8 (examples and the playground page built) | examples, a playground page that shows the wire beside the plain text, the site's guide | E1 to E7 |
 
 E3, E4 and E6 can be built side by side. E1 to E5 are useful without E6 and

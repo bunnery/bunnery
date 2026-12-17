@@ -34,7 +34,6 @@ import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { MessagePattern } from "@nestjs/microservices";
 import { ExpressAdapter } from "@nestjs/platform-express";
 import { ApiExtension, DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
-import { SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { BunWebSocketAdapter } from "../lib/BunWebSocketAdapter";
@@ -329,16 +328,7 @@ describe("what is wrong fails the start", () => {
     );
   });
 
-  it("@Encrypted() where no HTTP route is", async () => {
-    @WebSocketGateway()
-    class ChatGateway {
-      @Encrypted()
-      @SubscribeMessage("say")
-      say() {}
-    }
-    @WebSocketGateway()
-    @Encrypted()
-    class WholeGateway {}
+  it("@Encrypted() where neither an HTTP route nor a gateway is", async () => {
     @Injectable()
     class Service {
       @Encrypted()
@@ -364,25 +354,16 @@ describe("what is wrong fails the start", () => {
       @Encrypted()
       helper() {}
     }
-    const errors = await Promise.all([
-      ...[ChatGateway, WholeGateway, Service].map((provider) =>
-        bootError(moduleWith({ providers: [provider] })),
-      ),
+    const errors: unknown[] = await Promise.all([
+      bootError(moduleWith({ providers: [Service] })),
       ...[Messages, Mixed, NoRoute].map((controller) =>
         bootError(moduleWith({ controllers: [controller] })),
       ),
     ]);
     expect(errors).toEqual(
-      [
-        "ChatGateway.say",
-        "WholeGateway",
-        "Service.work",
-        "Messages.sum",
-        "Mixed.sum",
-        "NoRoute.helper",
-      ].map(
+      ["Service.work", "Messages.sum", "Mixed.sum", "NoRoute.helper"].map(
         (name) =>
-          `@Encrypted() on ${name}: it covers the HTTP routes of controllers only, not gateways, message handlers or other providers`,
+          `@Encrypted() on ${name}: it covers the HTTP routes of controllers and whole gateways only, not message handlers or other providers`,
       ),
     );
   });
@@ -424,19 +405,24 @@ describe("what is wrong fails the start", () => {
 });
 
 describe("a context that is not HTTP", () => {
-  it("is refused by the guard, never let through", async () => {
+  it("is refused by the guard, but for a message of an encrypted connection", async () => {
     const { app } = await start(moduleWith({ controllers: [CardsController] }));
     const guard = new EncryptedGuard(app.get(EncryptionService));
     const handler = (CardsController.prototype as { add: unknown }).add;
-    for (const type of ["ws", "rpc", "graphql"])
+    for (const [type, what] of [
+      ["ws", "a message in plain text"],
+      ["rpc", 'a "rpc" context'],
+      ["graphql", 'a "graphql" context'],
+    ] as const)
       expect(() =>
         guard.canActivate({
           getType: () => type,
           getClass: () => CardsController,
           getHandler: () => handler,
+          switchToWs: () => ({ getClient: () => ({}) }),
         } as never),
       ).toThrow(
-        `@Encrypted() on CardsController.add: it covers HTTP routes only, not a "${type}" context`,
+        `@Encrypted() on CardsController.add: it covers HTTP routes and the encrypted connections of gateways only, not ${what}`,
       );
   });
 });

@@ -1,0 +1,213 @@
+---
+title: Encrypt a NestJS WebSocket gateway on Bun
+navTitle: Encrypt a gateway
+description: Put @Encrypted on a NestJS WebSocket gateway running on Bun, and every message between the page and your app is encrypted, in both directions.
+---
+
+A support chat can hold an address, a diagnosis or a card number. In this guide you put one decorator on a NestJS **gateway**, the class that answers WebSocket messages, and only the page and your app can then read what is said.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If gateways are new to you, read [NestJS WebSocket gateways on Bun](/nest/websockets/) first.
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir private-support
+cd private-support
+bun init -y
+bun add @bunnery/nest @bunnery/encryption @bunnery/common
+bun add @bunnery/client @bunnery/contract zod
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line makes a private key for your app and a public key for the page, and saves both in `.env`.
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Write the gateway
+
+```ts title="support.gateway.ts" from="examples/docs/nest/how-to/encrypt-a-gateway/support.gateway.ts"
+import type { BunNestWebSocketClient } from "@bunnery/nest";
+import { Encrypted } from "@bunnery/nest/encryption";
+import {
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+
+@WebSocketGateway({ path: "/support" })
+@Encrypted()
+export class SupportGateway {
+  handleConnection(client: BunNestWebSocketClient) {
+    client.emit("said", { text: "How can we help?" });
+  }
+
+  @SubscribeMessage("say")
+  say(@MessageBody() message: { text: string }) {
+    return { event: "said", data: { text: `We got: ${message.text}` } };
+  }
+}
+```
+
+`@Encrypted()` is the only new line. Your methods get each message already decrypted, and what they send or return is encrypted on its way out.
+
+The module gets the private key:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/encrypt-a-gateway/app.module.ts"
+import { EncryptionModule } from "@bunnery/nest/encryption";
+import { Module } from "@nestjs/common";
+import { SupportGateway } from "./support.gateway";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+
+@Module({
+  imports: [EncryptionModule.forRoot({ keys })],
+  providers: [SupportGateway],
+})
+export class AppModule {}
+```
+
+## 3. Start the app
+
+```ts title="main.ts" from="examples/docs/nest/how-to/encrypt-a-gateway/main.ts"
+import "reflect-metadata";
+import type { RouterMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// The sites whose pages may connect.
+const pages = ["http://localhost:3000"];
+
+const ownPages: RouterMiddlewareHandler = (req, res, next) => {
+  const origin = req.get("origin");
+  if (origin === null || pages.includes(origin)) next();
+  else res.status(403).send("Not from this site");
+};
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.use(ownPages);
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+`ownPages` looks at the `Origin` header, where a browser says which site opened the connection. It refuses every site but yours, before the connection opens.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 4. Connect from the page
+
+The page needs to know what the gateway takes and sends:
+
+```ts title="channel.ts" from="examples/docs/nest/how-to/encrypt-a-gateway/channel.ts"
+import { channelContract } from "@bunnery/contract";
+import { z } from "zod";
+
+const Message = z.object({ text: z.string() });
+
+export const support = channelContract({
+  path: "/support",
+  receives: { say: Message },
+  sends: { said: Message },
+  encrypted: true,
+});
+```
+
+This file holds no key. `bun-client generate` can write it for you, from [the document of your app's gateways](/nest/reference/api-docs/).
+
+Create `page.ts`. It works the same way in a browser. Run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/nest/how-to/encrypt-a-gateway/page.ts"
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { createEncryptor } from "@bunnery/encryption";
+import { support } from "./channel";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const api = createClient({ baseUrl: "http://localhost:3000" });
+
+const chat = channel(api, support, { codec: "bun-nest", encryptor });
+chat.on("said", ({ text }) => {
+  console.log(text);
+  if (!text.startsWith("We got")) return;
+  chat.close();
+  connectWithoutKeys();
+});
+chat.send("say", { text: "I am allergic to peanuts" });
+
+/** A client that does not encrypt. */
+function connectWithoutKeys() {
+  const plain = new WebSocket("ws://localhost:3000/support");
+  plain.onopen = () => plain.send('{"type":2,"data":["say",{"text":"hello"}]}');
+  plain.onclose = ({ code, reason }) => console.log("Plain:", code, reason);
+}
+```
+
+`codec: "bun-nest"` says that a NestJS gateway is at the other end.
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+How can we help?
+We got: I am allergic to peanuts
+Plain: 1008 ENCRYPTION_REQUIRED
+```
+
+The first client's messages were encrypted, in both directions. The second client did not encrypt, so its connection was closed. No method of the gateway ran for it, not even `handleConnection`.
+
+## What you can count on
+
+- **`handleConnection` runs once the connection is encrypted.** So what it sends is encrypted too.
+- **Everything the gateway sends is encrypted**: what a method returns, an error, `client.emit`, `client.send` and `server.publish`.
+- **What cannot be encrypted is not sent.** `client.close(4001, "reason")` sends the code and leaves the reason out. `client.ping("data")` throws an error.
+- **`@Encrypted()` goes on the class.** On one method, the app does not start. If several gateways share a path, put it on all of them.
+
+## Before you go live
+
+- **Check who is calling before the connection opens**, in a middleware such as `ownPages`. A page of any other site can open a WebSocket to your app, and the browser sends your visitor's cookies with it.
+- **Use a topic of its own for what is private.** `server.publish` reaches everyone on your server who is subscribed to that topic. Clients of a gateway without `@Encrypted()` get the message in plain text.
+- **Use another path if the gateway is already in use.** A page that was loaded before does not encrypt, and its first message can be read before your app refuses it.
+- **A message can be lost when a connection is cut.** [Encrypt a WebSocket channel in Bun](/encryption/how-to/encrypt-a-channel/#what-happens-on-the-way) says what to do about that, and what can still be seen.
+
+## Not working?
+
+**The connection closes with `1008` and `UNKNOWN_KEY`.** The page has the public key of another pair. Copy it again from the app's `.env`.
+
+**The connection closes with `1008` and `WRONG_ROUTE`.** Write the path in the page exactly as in the gateway: `/support`, not `/Support` or `/support/`. If it is the same, a proxy changes the path on the way. Say what the page called: `@Encrypted({ socketPath: ({ path }) => "/v1" + path })`.
+
+**`@Encrypted() on …: the application's gateways must be served by @bunnery/nest's BunWebSocketAdapter`.** Call `app.useWebSocketAdapter(adapter.webSocketAdapter)` before `app.listen()`.
+
+## Next
+
+[Encrypt requests to a NestJS app on Bun](/nest/encryption/) does the same for ordinary requests. Every option and every way to send is in [NestJS request encryption: EncryptionModule](/nest/reference/encryption/).

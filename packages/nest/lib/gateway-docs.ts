@@ -21,13 +21,15 @@
  * `path` + `namespace`.
  *
  * What is discovered per gateway (the class metadata): `GATEWAY_OPTIONS`'s
- * `path`/`namespace` (concatenated exactly as the adapter's `resolveRoute`)
+ * `path`/`namespace` (concatenated exactly as the adapter does)
  * → the channel's address; `PORT_METADATA` → the servers (one per distinct
  * port, plus a shared one for port-less gateways); `@SubscribeMessage` → a
  * `receive` operation; `"bun:validate:message"` (recorded by
  * `@ValidateMessage`) → the payload/ack schemas; `"bun:validate:emits"`
  * (`@Emits`) → the `send` operations. A wildcard route (`/*`) is unmappable —
- * an AsyncAPI address is a template, not a glob — and warns.
+ * an AsyncAPI address is a template, not a glob — and warns. A gateway with
+ * `@Encrypted()` (`./encryption`) has `x-bunnery-encryption`, from which
+ * `bun-client generate` makes an encrypted channel.
  *
  * `strict: "strict"` escalates every warning to a `ConfigError`, as
  * `generateAsyncApi` does. Deterministic: two calls over one app deep-equal.
@@ -54,6 +56,8 @@ import {
   toJsonSchema,
 } from "@bunnery/common/lib/docs";
 import { MessageEventTypes } from "./BunWebSocketAdapter";
+import { ENCRYPTED_METADATA } from "./encryption/encryption.constants";
+import { gatewayRoute } from "./gatewayRoute";
 
 /* ------------------------------------------------------------------ *
  * The metadata keys, by value
@@ -94,6 +98,8 @@ interface GatewayInfo {
   }[];
   /** The `@Emits` map (server → client), when declared. */
   emits: Readonly<Record<string, StandardSchemaV1 | null>> | undefined;
+  /** Whether it has `@Encrypted()`. */
+  encrypted: boolean;
 }
 
 /** Whether `value` is a plain object. */
@@ -101,19 +107,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null) return false;
   const proto = Object.getPrototypeOf(value) as unknown;
   return proto === Object.prototype || proto === null;
-}
-
-/** The adapter's `resolveRoute`: `path` followed by `namespace`, `"/"` when both are absent. */
-function resolveRoute(path?: string, namespace?: string): string {
-  const segment = (one: string | undefined): string => {
-    if (typeof one !== "string" || one.length === 0 || one === "/") return "";
-    const leading = one.startsWith("/") ? one : `/${one}`;
-    return leading.length > 1 && leading.endsWith("/")
-      ? leading.slice(0, -1)
-      : leading;
-  };
-  const route = `${segment(path)}${segment(namespace)}`;
-  return route.length > 0 ? route : "/";
 }
 
 /** `chat-admin` → `ChatAdmin`, for operation ids and message keys. */
@@ -245,7 +238,7 @@ export function gatewayAsyncApiOf(
       typeof gatewayOptions.namespace === "string"
         ? gatewayOptions.namespace
         : undefined;
-    const route = resolveRoute(
+    const route = gatewayRoute(
       typeof gatewayOptions.path === "string" ? gatewayOptions.path : undefined,
       namespace,
     );
@@ -288,6 +281,8 @@ export function gatewayAsyncApiOf(
       emits: isPlainObject(emits)
         ? (emits as Readonly<Record<string, StandardSchemaV1 | null>>)
         : undefined,
+      encrypted:
+        Reflect.getMetadata(ENCRYPTED_METADATA, metatype) !== undefined,
     });
   }
 
@@ -648,12 +643,18 @@ export function gatewayAsyncApiOf(
       description: [
         `The ${gatewayName} gateway's socket (${gateway.route}).`,
         "Every frame is a socket.io-shaped packet `{ type, namespace, id?, data }` (`MessageEventTypes`): an event is `{ type: 2, namespace, id?, data: [event, ...args] }` with the payload at `data[1]`, answered — when it asks with an `id` and the handler declares an `ack` — by an ACK `{ type: 3, namespace, id, data: [<ack>] }`. The `namespace` on the wire is echoed, not routed.",
+        ...(gateway.encrypted
+          ? [
+              "Every message is encrypted, both ways: what is described here is what it says once it is opened.",
+            ]
+          : []),
       ].join("\n\n"),
       servers: [{ $ref: `#/servers/${server}` }],
       messages: channelMessages,
       bindings: {
         ws: { method: "GET", bindingVersion: WS_BINDING_VERSION },
       },
+      ...(gateway.encrypted ? { "x-bunnery-encryption": true } : {}),
     };
   }
 

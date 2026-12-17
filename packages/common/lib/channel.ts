@@ -104,13 +104,23 @@ import type {
 import type { ValidationIssue } from "./contract/model";
 import type { ContractError } from "./contract/guard";
 import type { StandardSchemaV1 } from "./types/standardSchema";
+import type {
+  ChannelDecryptor,
+  ChannelHandlerOptions,
+} from "./utils/secureSockets";
 import { channelContract, channelErrorFrame } from "./contract/channel";
 import { createReceiver, createSender } from "./contract/guard";
 import { attachContract } from "./contract/transport";
 import { ConfigError } from "./errors";
 import { resolveLogger } from "./logging";
+import { secureSockets } from "./utils/secureSockets";
 import { WS_LIFECYCLE } from "./utils/wsUpgrade";
 import { validate } from "./BunValidate";
+
+export type {
+  ChannelDecryptor,
+  ChannelHandlerOptions,
+} from "./utils/secureSockets";
 
 /* ------------------------------------------------------------------ *
  * The channel's types
@@ -238,52 +248,6 @@ type SendArgs<D> = D extends StandardSchemaV1
 /** `publish`'s arguments after the type: the data (none for a `null` entry). */
 type PublishArgs<D> = D extends StandardSchemaV1 ? [data: DataIn<D>] : [];
 
-/** What an encrypted connection is for, to compare with what the client's hello says. */
-interface ChannelAddress {
-  /** The path the client connected to. */
-  readonly path: string;
-  /** The query, without the `?`; empty for none. */
-  readonly query: string;
-  /** The channel's subprotocol, when it has one. */
-  readonly subprotocol?: string;
-}
-
-/** One encrypted connection's keys at work; each call is for the next message of its direction. */
-interface ChannelSession {
-  /** What the client is sent before anything else. */
-  readonly answer: Uint8Array;
-  /** Seals the next message to the client; throws when the keys have done their share. */
-  readonly seal: (message: string) => Uint8Array;
-  /** Opens the client's next message; throws for any other frame, or a changed one. */
-  readonly open: (frame: Uint8Array) => string | Uint8Array;
-}
-
-/** The server's half of an encrypted channel: what `createDecryptor()` of `@bunnery/encryption/server` returns. */
-export interface ChannelDecryptor {
-  /**
-   * Opens a client's hello: to the connection's keys, or to the code it is
-   * refused with. Rejects when the server itself failed, to load its keys for
-   * example. Called by the channel, never by an app.
-   */
-  readonly "~channel": (
-    hello: Uint8Array,
-    address: ChannelAddress,
-  ) => Promise<ChannelSession | string>;
-}
-
-/** {@link Channel.handler}'s options, for an encrypted channel. */
-export interface ChannelHandlerOptions {
-  /** What opens the clients' messages: `createDecryptor({ keys })`, from `@bunnery/encryption/server`. */
-  readonly decryptor: ChannelDecryptor;
-  /**
-   * The path the client connected to, when a proxy changes it on the way. It
-   * is compared with the one the client sealed. With a `?` in it, what follows
-   * is the client's query; without one, the query that arrived is compared.
-   * Default: the path that arrived, `data.path`.
-   */
-  readonly path?: (data: WebSocketClientData) => string;
-}
-
 /** A channel: its contract, its route pieces, and its typed sends. */
 export interface Channel<S extends ChannelSpec = ChannelSpec> {
   /** The route path the channel is served on. */
@@ -349,7 +313,7 @@ export interface Channel<S extends ChannelSpec = ChannelSpec> {
    *
    * On an encrypted channel each connection has keys of its own, so this
    * encrypts and sends once for each subscriber, and its cost grows with them.
-   * It reaches this channel's own sockets in this process and no others, and
+   * It reaches this channel's own sockets on that server and no others, and
    * resolves to `-1` when any of them is under backpressure, `0` when there was
    * none to send to, else the bytes sent to all of them. `ws.publish()` and
    * `server.publish()` know nothing of the keys: what they send is in plain
@@ -387,29 +351,6 @@ interface SocketState {
  * it is enumerable.
  */
 const SOCKETS = new WeakMap<object, SocketState>();
-
-/** How long a client of an encrypted channel has for its hello, in ms. */
-const HELLO_MS = 10_000;
-/** A socket's close code when its hello is refused: the client's fault, and not worth another try. */
-const REFUSED = 1008;
-/** A socket's close code when its encryption broke off: the client may connect again, for new keys. */
-const BROKEN = 4700;
-
-/** An encrypted channel's state for one socket. */
-interface SecureState {
-  /** The connection's keys, once its hello is accepted. */
-  session?: ChannelSession;
-  /** Whether the hello is being opened, or has been. */
-  started: boolean;
-  /** Whether the socket is closed, or being closed over its encryption: nothing more is read or written. */
-  closed: boolean;
-  /** Resolves once messages can be sent (`true`), or never will be (`false`). */
-  readonly ready: Promise<boolean>;
-  /** Settles {@link ready}. */
-  readonly settle: (ready: boolean) => void;
-  /** Closes a socket whose hello does not come. */
-  readonly timer: ReturnType<typeof setTimeout>;
-}
 
 /** The name a `data`-carrying part has in a channel's contract. */
 const DATA = "data";
@@ -480,169 +421,20 @@ export function defineChannel(
 
   /** The server's half of the encryption, captured by `handler()`; `undefined` on a plain channel. */
   let encryption: ChannelHandlerOptions | undefined;
-  /** Each socket's encryption. Empty on a plain channel. */
-  const secured = new WeakMap<object, SecureState>();
-  /** The server's failure that was logged last. */
-  let logged: unknown;
-  /** The sockets whose hello is accepted: those an encrypted channel publishes to. */
-  const members = new Set<ServerWebSocket<never>>();
-
-  /** Marks `ws` as closed. */
-  const forget = (ws: ServerWebSocket<never>, state: SecureState): void => {
-    state.closed = true;
-    clearTimeout(state.timer);
-    members.delete(ws);
-    state.settle(false);
-  };
-
-  /** Closes `ws` over its encryption; the frames still on their way to it are lost. */
-  const closeSecure = (
-    ws: ServerWebSocket<never>,
-    state: SecureState,
-    code: number,
-    reason: string,
-  ): void => {
-    forget(ws, state);
-    ws.close(code, reason);
-  };
-
-  /** The encryption state of `ws`, which starts its time for the hello. */
-  const secureStateOf = (ws: ServerWebSocket<never>): SecureState => {
-    const known = secured.get(ws);
-    if (known !== undefined) return known;
-    const { promise, resolve } = Promise.withResolvers<boolean>();
-    const state: SecureState = {
-      started: false,
-      closed: false,
-      ready: promise,
-      settle: resolve,
-      timer: setTimeout(
-        () => closeSecure(ws, state, REFUSED, "HELLO_TIMEOUT"),
-        HELLO_MS,
+  /** The sockets of an encrypted channel. Nothing is begun on it by a plain one. */
+  const secured = secureSockets({
+    encryption: () => encryption!,
+    subprotocol: () => meta.subprotocol,
+    failed: (error) =>
+      resolveLogger(undefined).error(
+        `channel "${declared.path}": a client's hello could not be opened`,
+        { error },
       ),
-    };
-    secured.set(ws, state);
-    return state;
-  };
+  });
 
-  /**
-   * Writes one frame to `ws`, encrypted on an encrypted channel, where a
-   * socket without keys is sent nothing. Sealing and sending are one step, so
-   * a frame's number is its place on the wire.
-   */
-  const transmit = (ws: ServerWebSocket<never>, text: string): number => {
-    if (meta.encrypted !== true) return ws.send(text);
-    const state = secured.get(ws);
-    if (state?.session === undefined || state.closed) return 0;
-    let frame: Uint8Array;
-    try {
-      frame = state.session.seal(text);
-    } catch {
-      closeSecure(ws, state, BROKEN, "KEY_LIMIT");
-      return 0;
-    }
-    // Uncompressed: what is encrypted does not get smaller.
-    const status = ws.send(frame, false);
-    // Bun dropped it, and the client would refuse every later one.
-    if (status === 0) closeSecure(ws, state, BROKEN, "FRAME_DROPPED");
-    return status;
-  };
-
-  /** Opens the hello `frame` of `ws`, and answers it. */
-  const acceptHello = async (
-    ws: ServerWebSocket<never>,
-    state: SecureState,
-    frame: Uint8Array,
-  ): Promise<void> => {
-    let result: ChannelSession | string;
-    try {
-      const { decryptor, path } = encryption!;
-      const data = ws.data as WebSocketClientData;
-      const called = path?.(data) ?? data.path;
-      const queryAt = called.indexOf("?");
-      result = await decryptor["~channel"](frame, {
-        path: queryAt === -1 ? called : called.slice(0, queryAt),
-        query:
-          queryAt === -1 ? data.search.slice(1) : called.slice(queryAt + 1),
-        subprotocol: meta.subprotocol,
-      });
-    } catch (error) {
-      // The server's own failure, such as a key service that is down, or a
-      // `path` that throws. Nothing a client sealed is in it. Every hello until
-      // the next load fails with the same error, and anyone may send one: it is
-      // logged once.
-      if (error !== logged) {
-        logged = error;
-        resolveLogger(undefined).error(
-          `channel "${declared.path}": a client's hello could not be opened`,
-          { error },
-        );
-      }
-      if (!state.closed) closeSecure(ws, state, 1011, "ENCRYPTION_UNAVAILABLE");
-      return;
-    }
-    if (state.closed) return;
-    if (typeof result === "string") {
-      closeSecure(ws, state, REFUSED, result);
-      return;
-    }
-    if (ws.send(result.answer, false) === 0) {
-      closeSecure(ws, state, BROKEN, "FRAME_DROPPED");
-      return;
-    }
-    clearTimeout(state.timer);
-    state.session = result;
-    members.add(ws);
-    state.settle(true);
-  };
-
-  /** What an encrypted `frame` says, or `undefined` for a hello and for a frame that closed the socket. */
-  const opened = (
-    ws: ServerWebSocket<never>,
-    frame: string | Buffer,
-  ): string | Uint8Array | undefined => {
-    const state = secureStateOf(ws);
-    if (state.closed) return undefined;
-    if (state.session !== undefined) {
-      try {
-        if (typeof frame !== "string") return state.session.open(frame);
-      } catch {
-        // Closed below. Why it did not open is nobody's to know.
-      }
-      closeSecure(ws, state, BROKEN, "ENCRYPTION_FAILED");
-    } else if (typeof frame === "string") {
-      closeSecure(ws, state, REFUSED, "ENCRYPTION_REQUIRED");
-    } else if (state.started) {
-      // Nothing is sent before the answer.
-      closeSecure(ws, state, REFUSED, "MALFORMED");
-    } else {
-      state.started = true;
-      void acceptHello(ws, state, frame);
-    }
-    return undefined;
-  };
-
-  /** Sends `text` to each of this channel's sockets subscribed to `topic`, encrypted for each, as {@link Channel.publish} says. */
-  const publishSealed = (
-    target: ServerWebSocket<unknown> | Server<unknown>,
-    topic: string,
-    text: string,
-  ): number => {
-    // A server's own subscribers: the channel may be served on several.
-    const port = "upgrade" in target ? target.port : undefined;
-    let bytes = 0;
-    let waits = false;
-    for (const ws of members) {
-      if ((ws as unknown) === target || !ws.isSubscribed(topic)) continue;
-      const accepted = (ws.data as WebSocketClientData).port;
-      if (port !== undefined && accepted !== undefined && accepted !== port)
-        continue;
-      const status = transmit(ws, text);
-      if (status === -1) waits = true;
-      else bytes += status;
-    }
-    return waits ? -1 : bytes;
-  };
+  /** Writes one message to `ws`, encrypted on an encrypted channel. */
+  const transmit = (ws: ServerWebSocket<never>, text: string): number =>
+    meta.encrypted === true ? secured.transmit(ws, text) : ws.send(text);
 
   /** Sends an error frame on `ws`, and closes with 1007 when the channel says so. */
   const refuse = (
@@ -944,29 +736,26 @@ export function defineChannel(
         );
       }
       routeHandlers = handlers as typeof routeHandlers;
-      const left = (ws: ServerWebSocket<never>): void => {
-        const state = secured.get(ws);
-        if (state !== undefined) forget(ws, state);
-      };
       const handler: WebSocketHandler<never> = {
         open(ws) {
           SOCKETS.set(ws, { chain: Promise.resolve() });
-          if (meta.encrypted === true) secureStateOf(ws);
+          if (meta.encrypted === true) secured.begin(ws);
         },
         message(ws, message) {
-          const frame = meta.encrypted === true ? opened(ws, message) : message;
+          const frame =
+            meta.encrypted === true ? secured.open(ws, message) : message;
           if (frame === undefined) return;
           void queued(ws, () => handleFrame(ws, frame), undefined, true);
         },
         close(ws) {
           SOCKETS.delete(ws);
-          left(ws);
+          secured.end(ws);
         },
       };
       // Carried by `{ ...handler, open() { … } }` too, which loses the two above.
       if (meta.encrypted === true)
         Object.assign(handler, {
-          [WS_LIFECYCLE]: { open: secureStateOf, close: left },
+          [WS_LIFECYCLE]: { open: secured.begin, close: secured.end },
         });
       attachContract(handler, contract);
       return handler;
@@ -982,7 +771,7 @@ export function defineChannel(
         meta.encrypted === true
           ? // What is sent before the hello is accepted waits for it.
             async (text) =>
-              (await secured.get(socket)?.ready) ? transmit(socket, text) : 0
+              (await secured.ready(socket)) ? transmit(socket, text) : 0
           : (text) => socket.send(text),
         type,
         data,
@@ -997,7 +786,7 @@ export function defineChannel(
         target,
         (text) =>
           meta.encrypted === true
-            ? publishSealed(target, topic, text)
+            ? secured.publish(target, topic, text)
             : target.publish(topic, text),
         type,
         data,

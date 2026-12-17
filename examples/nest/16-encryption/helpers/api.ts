@@ -9,9 +9,10 @@
  */
 import type { Proxy } from "../../../encryption/shared/proxy";
 import type { INestApplication } from "@nestjs/common";
+import type { Server } from "bun";
 import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { generateEncryptionKeys } from "@bunnery/encryption/server";
-import { BunHttpAdapter } from "@bunnery/nest";
+import { BunHttpAdapter, gatewayAsyncApi } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { startProxy } from "../../../encryption/shared/proxy";
 import { AppModule } from "../modules/app/app.module";
@@ -31,6 +32,7 @@ async function createApp(): Promise<{
     adapter,
     { logger: false },
   );
+  app.useWebSocketAdapter(adapter.webSocketAdapter);
   return { app, adapter };
 }
 
@@ -38,6 +40,8 @@ async function createApp(): Promise<{
 export async function serveApp(): Promise<{
   /** The application, to get its providers from. */
   app: INestApplication;
+  /** The server, to publish to its clients. */
+  server: Server<unknown>;
   /** The proxy. A page calls `proxy.url`. */
   proxy: Proxy;
   /** Stops both. */
@@ -48,6 +52,7 @@ export async function serveApp(): Promise<{
   const proxy = startProxy(`http://127.0.0.1:${adapter.listeningPort}`);
   return {
     app,
+    server: adapter.server as unknown as Server<unknown>,
     proxy,
     close: async () => {
       await proxy.close();
@@ -56,16 +61,19 @@ export async function serveApp(): Promise<{
   };
 }
 
-/** The app's OpenAPI document, for `bun-client generate --module`. */
-export default async function documents(): Promise<{ openapi: object }> {
+/** The app's documents, of its routes and of its gateways, for `bun-client generate --module`. */
+export default async function documents(): Promise<{
+  openapi: object;
+  asyncapi: object;
+}> {
   const { app, adapter } = await createApp();
   await app.init();
   try {
-    const { document } = generateOpenApi(adapter.instance, {
-      title: "Payments",
-      version: "1.0.0",
-    });
-    return { openapi: document };
+    const info = { title: "Payments", version: "1.0.0" };
+    return {
+      openapi: generateOpenApi(adapter.instance, info).document,
+      asyncapi: gatewayAsyncApi(app, info).document,
+    };
   } finally {
     await app.close();
   }

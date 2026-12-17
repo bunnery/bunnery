@@ -1,0 +1,96 @@
+---
+title: Keep a value encrypted in your database with Bun
+navTitle: Keep a value encrypted
+description: Encrypt a value with a public key, store it in a database, and decrypt it later in the one program that has the private key. No request is involved.
+---
+
+`@bunnery/encryption` is not only for requests. Anything you can write as JSON, and any bytes, can be encrypted on its own. You get text back, and text fits anywhere: a database column, a background job, a file. In this guide one program stores a bank account number that it cannot read again itself.
+
+You need [Bun](https://bun.com). You do not need a server or a browser.
+
+## Try it
+
+```sh title="Terminal"
+mkdir keep-a-value
+cd keep-a-value
+bun init -y
+bun add @bunnery/encryption
+```
+
+Create `keep.ts`:
+
+```ts title="keep.ts" from="examples/docs/encryption/how-to/keep-a-value-encrypted/keep.ts"
+import { Database } from "bun:sqlite";
+import { createEncryptor } from "@bunnery/encryption";
+import {
+  createDecryptor,
+  generateEncryptionKeys,
+} from "@bunnery/encryption/server";
+
+const keys = generateEncryptionKeys({ id: "2026" });
+const db = new Database(":memory:");
+db.run("CREATE TABLE accounts (name TEXT, iban TEXT)");
+
+// Your web server: it has the public key, and can only encrypt.
+const encryptor = createEncryptor({
+  publicKeys: keys.publicKey,
+});
+const purpose = "iban";
+const sealed = await encryptor.encrypt("GB00 TEST 1234", {
+  purpose,
+});
+db.run("INSERT INTO accounts VALUES (?, ?)", ["Ada", sealed]);
+
+// What somebody who copies the database sees.
+const row = db
+  .query<{ name: string; iban: string }, []>("SELECT name, iban FROM accounts")
+  .get()!;
+console.log(row.name, "can be read");
+console.log("the IBAN is there:", row.iban.includes("1234"));
+
+// The program that pays people: it has the private key.
+const decryptor = createDecryptor({ keys: keys.privateKey });
+console.log(await decryptor.decrypt(row.iban, { purpose }));
+
+// The same text, taken for something else, is refused.
+try {
+  await decryptor.decrypt(row.iban, { purpose: "phone" });
+} catch {
+  console.log("not a phone number");
+}
+```
+
+Run it:
+
+```sh title="Terminal"
+bun keep.ts
+```
+
+You should see:
+
+```text title="You should see"
+Ada can be read
+the IBAN is there: false
+GB00 TEST 1234
+not a phone number
+```
+
+## What each part does
+
+- **`encryptor.encrypt(value, { purpose })`** gives the text to store. It needs the public key alone, so whoever takes over your web server cannot read what is already stored.
+- **`decryptor.decrypt(text, { purpose })`** gives the value back. Run it only where the private key is, such as the program that makes the payments.
+- **`purpose`** says what the value is. It is sealed inside the text, so a text that was moved to another column does not open there.
+
+In a real project, make the keys once with `bunx bunnery-encryption keygen`, and keep the private one in your secret store. [Encrypt form data for your Bun server](/encryption/quick-start/) shows how.
+
+## Before you store many of them
+
+- **Make the column wide enough.** The text is a third longer than the value, plus about 1,600 characters.
+- **You cannot search or compare encrypted values.** The same value gives another text each time.
+- **Keep every private key that stored values still need.** When you [replace a key](/encryption/how-to/replace-a-key/), give the decryptor both. To drop the old one, decrypt each stored value and encrypt it again with the new key first.
+- **Encryption hides a value, but does not stop anyone replacing it.** Somebody who can write to your database and has the public key can store another value.
+- **Losing the private key loses the values.** Nobody can get them back.
+
+## When one program both encrypts and decrypts
+
+Then you do not need two keys. `sealField` and `openField` of `@bunnery/cache` use one secret key, and their result is much smaller. Read [Encrypt cached values](/cache/reference/encryption/).

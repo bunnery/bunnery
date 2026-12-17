@@ -1,6 +1,6 @@
 /**
- * `@bunnery/nest/encryption`: encrypted requests and replies on a Nest
- * application. Needs `@bunnery/encryption` (an optional peer of
+ * `@bunnery/nest/encryption`: encrypted requests and replies, and
+ * encrypted gateways, on a Nest application. Needs `@bunnery/encryption` (an optional peer of
  * @bunnery/nest, needed by this subpath only).
  *
  * ```ts

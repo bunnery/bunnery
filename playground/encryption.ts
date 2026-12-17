@@ -155,8 +155,7 @@ export async function mountEncryptionDemo(
 
   const files = transformUploadOptions({
     storageType: "memory",
-    // A file of exactly `fileSize` bytes is refused too.
-    limits: { fileSize: MAX_FILE + 1 },
+    limits: { fileSize: MAX_FILE },
   });
 
   /** The route, the same for both ways: it reads an ordinary form. */

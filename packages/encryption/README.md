@@ -25,6 +25,7 @@ computer. No dependency, and nothing to configure about the algorithm.
 - [Post-quantum protection](#post-quantum-protection)
 - [Decrypting](#decrypting)
 - [Decrypt and validate in one schema](#decrypt-and-validate-in-one-schema)
+- [Encrypting a value to store](#encrypting-a-value-to-store)
 - [Whole requests and replies](#whole-requests-and-replies)
 - [With @bunnery/client](#with-bunneryclient)
 - [What stays readable](#what-stays-readable)
@@ -274,6 +275,36 @@ schemas inside `z.object()`.
   `EncryptedFields`.
 - Its JSON Schema, when `schema` can make one, describes what is really sent, so
   an OpenAPI document does too.
+
+## Encrypting a value to store
+
+No request is needed. `encrypt()` answers text and `decrypt()` takes it, so an
+encrypted value can wait in a database column, a job's data or a file, and be
+opened much later by the one program that has the private key:
+
+```ts
+// The web server has the public key, and cannot read what it stored.
+const iban = await encryptor.encrypt(input.iban, { purpose: "iban" });
+await sql`INSERT INTO accounts (id, iban) VALUES (${id}, ${iban})`;
+
+// The program that makes the payments has the private key.
+const value = await decryptor.decrypt(row.iban, { purpose: "iban" });
+```
+
+`createEncryptor` runs in Bun as it does in a browser.
+
+- **Keep every private key that stored values still need.** To drop one, decrypt
+  each value and encrypt it again with the new key first. A lost key loses them.
+- **Give each column a purpose of its own**, so that a text moved to another
+  column does not open there. Put the row's id in it
+  (`` `iban:${id}` ``) and a text moved to another row does not either.
+- **It hides a stored value, and does not protect it from being replaced.**
+  Whoever can write to the database and has the public key can put another
+  encrypted value there.
+- **A whole value is in memory** while it is encrypted or decrypted.
+- **When one program does both**, a public key brings nothing. `sealField()` and
+  `openField()` of `@bunnery/cache/encryption` use one secret key, and what they
+  answer is much smaller.
 
 ## Whole requests and replies
 
@@ -844,7 +875,9 @@ binary messages, the offline buffer and reconnection.
   waits.
 - **Each connection has keys of its own.** After a reconnect, what waited is
   encrypted again for the new one. A hello that somebody copies opens a
-  connection on which he can say nothing and read nothing.
+  connection on which he can say nothing and read nothing. Neither the host nor the
+  port is sealed, so his copy also works at the same path of another server that has
+  the key.
 - **A frame that was changed, moved, repeated or sent back ends the
   connection**, and so does the first one after a frame that was left out. Your
   handlers see neither it nor anything after it. The client then connects again by
@@ -864,6 +897,9 @@ binary messages, the offline buffer and reconnection.
 - **A generated client knows it**: the AsyncAPI document marks the channel
   `x-bunnery-encryption`, and the descriptor `bun-client generate` writes then
   has `encrypted: true`.
+- **In a NestJS app, `@Encrypted()` on a gateway** does the server's half, for the
+  same client:
+  [encrypted gateways](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#encrypted-gateways).
 
 ### Who may connect
 
@@ -915,7 +951,7 @@ on the way can end it whenever he likes, with any code.
 
 `chat.publish()` encrypts a message once for each subscriber, because each has
 other keys. So its cost grows with their number. It reaches this channel's own
-sockets in this process, and answers `-1` when one of them is under
+sockets on the same server, and answers `-1` when one of them is under
 backpressure, `0` when there was nobody, and the bytes sent to all of them
 otherwise. A socket whose hello is not accepted yet is left out, also when your
 `open` has subscribed it: send it what it missed as it joins.
@@ -953,7 +989,7 @@ message, and compare it with the session's.
 | | `UNKNOWN_KEY` | The server no longer has the key | loads its keys again and tries once more, when a function loads them |
 | | `WRONG_ROUTE` | The hello is for another path, query or subprotocol | stops |
 | | `HELLO_TIMEOUT` | No hello came within 10 seconds | connects again |
-| `1011` | `ENCRYPTION_UNAVAILABLE` | The server could not load its own keys; it logs why, once for each load that failed | connects again |
+| `1011` | `ENCRYPTION_UNAVAILABLE` | The server could not load its own keys; it logs why, once for each load that failed and at most once in 10 seconds | connects again |
 | `4700` | `ENCRYPTION_FAILED` | A frame did not open | connects again |
 | | `ANSWER_TIMEOUT` | The server did not answer the hello within 10 seconds | connects again |
 | | `KEY_LIMIT` | The keys have protected 2^32 messages or 1 TiB in one direction | connects again |

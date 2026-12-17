@@ -7,6 +7,7 @@ import type {
   NestModule,
   OnModuleInit,
 } from "@nestjs/common";
+import type { NestContainer } from "@nestjs/core";
 import type {
   DecryptorSource,
   EncryptionModuleAsyncOptions,
@@ -45,10 +46,10 @@ function moduleOf(
 }
 
 /**
- * Encrypted requests and replies on a Nest application served by
- * @bunnery/nest's `BunHttpAdapter`. The module makes one decryptor from the
- * private keys, which `@Encrypted()` opens the requests of its routes with,
- * and which `@InjectDecryptor()` hands to your own code for single values. Its
+ * Encrypted requests and replies, and encrypted gateways, on a Nest application
+ * served by @bunnery/nest's adapters. The module makes one decryptor from the
+ * private keys, which `@Encrypted()` opens the requests of its routes and the
+ * messages of its gateways with, and which `@InjectDecryptor()` hands to your own code for single values. Its
  * other options are the defaults of every `@Encrypted()`. Global unless
  * `global: false`.
  *
@@ -73,9 +74,11 @@ function moduleOf(
  * Different keys for a part of the application: give the modules of that part
  * an `EncryptionModule` of their own, each with `global: false`.
  *
- * @throws ConfigError (@bunnery/common's), while the application is created,
- *   for an invalid key or option, an `@Encrypted()` that covers no HTTP route,
- *   and an application with encrypted routes on another HTTP adapter.
+ * @throws ConfigError (@bunnery/common's), while the application is created
+ *   or initialised, for an invalid key or option, an `@Encrypted()` that covers
+ *   neither an HTTP route nor a gateway, gateways that share connections and do
+ *   not agree on their encryption, and an application with encrypted routes or
+ *   gateways on other adapters.
  */
 export class EncryptionModule implements NestModule, OnModuleInit {
   constructor(
@@ -96,12 +99,16 @@ export class EncryptionModule implements NestModule, OnModuleInit {
   /**
    * Refuses a `forRootAsync()` that injects a request-scoped provider: Nest
    * would make a decryptor, and look at every controller, on each request.
+   * Then checks the application as Nest has built it. Here and not in
+   * {@link configure}, which an application without HTTP does not call, nor a
+   * microservice that starts ahead of the application it is connected to.
    */
   onModuleInit(): void {
     if (!this.#isStatic())
       throw new ConfigError(
         "EncryptionModule.forRootAsync(): inject lists a request-scoped provider (or one that depends on one), so there is no decryptor while the application starts; inject singletons",
       );
+    this.moduleRef.get(EncryptionService).check(containerOf(this.moduleRef));
   }
 
   /** Whether there is one `EncryptionService` for the application. */
@@ -114,7 +121,7 @@ export class EncryptionModule implements NestModule, OnModuleInit {
     return moduleOf(
       {
         useFactory: (host: HttpAdapterHost, modules: ModulesContainer) =>
-          new EncryptionService(options, host.httpAdapter, modules),
+          new EncryptionService(options, host, modules),
         inject: [HttpAdapterHost, ModulesContainer],
       },
       options?.global !== false,
@@ -152,7 +159,7 @@ export class EncryptionModule implements NestModule, OnModuleInit {
           );
           return new EncryptionService(
             built,
-            host.httpAdapter,
+            host,
             modules,
             "EncryptionModule.forRootAsync()",
           );
@@ -163,6 +170,11 @@ export class EncryptionModule implements NestModule, OnModuleInit {
       options.imports,
     );
   }
+}
+
+/** Nest's container, which `ModuleRef` holds for its subclasses. */
+function containerOf(moduleRef: ModuleRef): NestContainer {
+  return (moduleRef as unknown as { container: NestContainer }).container;
 }
 
 // `@Module()` and `@Inject()` by call: Bun reads the decorator options from the
