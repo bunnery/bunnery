@@ -9,10 +9,12 @@
  * is set but unreachable fails, naming the variable (`backends.ts`).
  */
 import process from "node:process";
+import type { SQL } from "bun";
 import { afterAll, describe, expect, it, test } from "bun:test";
 import type { BusMessage, StoredEntry } from "../../lib/index";
 import { createCache } from "../../lib/index";
 import type { PostgresCacheDriver } from "../../lib/drivers/postgres";
+import { pgTextArray } from "../../lib/drivers/pg-array";
 import { sqlCacheIndexName } from "../../lib/drivers/sql-tables";
 import { runCacheDriverConformance } from "../../lib/testing/index";
 import type { SqlBackend } from "./backends";
@@ -74,6 +76,32 @@ function entry(
 ): StoredEntry {
   return { key, value: new Uint8Array(bytes), expiresAt, tags };
 }
+
+/**
+ * Names an array literal must quote or escape to carry: Postgres reads the
+ * bare form of each as something else, or refuses it.
+ */
+const HOSTILE_NAMES: readonly string[] = [
+  "plain",
+  "",
+  "a,b",
+  "{a,b}",
+  "{}",
+  "{",
+  "}",
+  "NULL",
+  "null",
+  'dou"ble',
+  '"quoted"',
+  "back\\slash",
+  "ends with \\",
+  '\\"',
+  "it's",
+  " spaces ",
+  "new\nline\ttab",
+  "é日本🙂",
+  "$1 $&",
+];
 
 /**
  * Waits until `condition` holds, checking every 10 ms; throws after
@@ -701,6 +729,70 @@ export async function registerSqlSuite(
       expect(await driver.delete(ns, ["a", "A", "a "])).toBe(3);
     });
 
+    test("names an array literal must quote go through every operation, and stay distinct", async () => {
+      const hostileNs = `${ns}-hostile`;
+      const names = HOSTILE_NAMES;
+      const until = Date.now() + 60_000;
+      /** The bytes each name's entry holds, `undefined` for a miss. */
+      const bytes = async () =>
+        (await driver.getMany(hostileNs, names)).map((e) => e && [...e.value]);
+      const holes = names.map(() => undefined);
+      const tagOf = (index: number) => [names[index]!, `t-${names[index]}`];
+
+      // One at a time, with a fence no stamp trips.
+      for (const [index, name] of names.entries()) {
+        expect(
+          await driver.set(hostileNs, entry(name, [index], tagOf(index)), {
+            tags: tagOf(index),
+            createdAt: Date.now(),
+          }),
+        ).toBe("stored");
+      }
+      expect(await bytes()).toEqual(names.map((_, index) => [index]));
+      expect(await driver.delete(hostileNs, names)).toBe(names.length);
+      expect(await bytes()).toEqual(holes);
+
+      // As a batch, and each reached by its own tag alone.
+      await driver.setMany!(
+        hostileNs,
+        names.map((name, index) => entry(name, [index], tagOf(index))),
+      );
+      expect(await bytes()).toEqual(names.map((_, index) => [index]));
+      for (const [index, name] of names.entries()) {
+        expect(await driver.deleteByTags!(hostileNs, [name], until)).toBe(1);
+        expect(await driver.get(hostileNs, name)).toBeUndefined();
+        expect((await bytes()).filter((e) => e !== undefined)).toHaveLength(
+          names.length - index - 1,
+        );
+      }
+      const stamps = await driver.getStamps(hostileNs, names);
+      expect([...stamps.keys()].sort()).toEqual([...names].sort());
+
+      // The stamps just written fence a batch loaded before them.
+      const fenced = await driver.setManyFenced!(
+        hostileNs,
+        names.map((name, index) => ({
+          entry: entry(name, [index]),
+          fence: { tags: [name], createdAt: 1 },
+        })),
+      );
+      expect(fenced).toEqual(names.map(() => "fenced"));
+
+      await driver.setStamps!(hostileNs, names, 7, until);
+      expect(
+        [...(await driver.getStamps(hostileNs, names)).values()].every(
+          (at) => at === 7,
+        ),
+      ).toBe(true);
+
+      for (const name of names) {
+        await driver.pfAdd!(hostileNs, name, [name], null);
+      }
+      expect(await driver.pfCount!(hostileNs, names)).toBe(names.length);
+      expect(await driver.delete(hostileNs, names)).toBe(names.length);
+      // Some 170 statements in turn: on a loaded machine, past the default 5 s.
+    }, 30_000);
+
     test("names past 255 characters are hashed, and stay distinct and exact", async () => {
       const longNs = `${ns}-${"n".repeat(300)}`;
       const k1 = `${"k".repeat(300)}-1`;
@@ -899,6 +991,89 @@ export async function registerSqlSuite(
     });
 
     if (name === "postgres") {
+      test("a text[] literal reads back as the array it was made from", async () => {
+        const sql = rawClient(backend);
+        try {
+          for (const values of [
+            [],
+            [null],
+            [...HOSTILE_NAMES, null],
+            ...HOSTILE_NAMES.map((value) => [value]),
+          ]) {
+            // Read back as rows, so nothing here rests on how Bun decodes an
+            // array.
+            const rows = await sql.unsafe<{ v: string | null }[]>(
+              "SELECT v FROM unnest($1::text[]) WITH ORDINALITY AS t(v, n) ORDER BY n",
+              [pgTextArray(values)],
+            );
+            expect(rows.map((row) => row.v)).toEqual(values);
+          }
+        } finally {
+          await sql.close();
+        }
+      });
+
+      test("no statement is given a JavaScript array, which Bun 1.4.2 cannot send", async () => {
+        // On a Bun that sends arrays, nothing else here would notice one.
+        const sql = rawClient(backend);
+        const arrays: string[] = [];
+        let statements = 0;
+        /** `client`, recording every statement given an array, its reserved connections and transactions included. */
+        const watched = <T extends SQL>(client: T): T =>
+          new Proxy(client, {
+            get(target, property) {
+              if (property === "unsafe") {
+                return (query: string, params: unknown[] = []) => {
+                  statements += 1;
+                  if (params.some((param) => Array.isArray(param))) {
+                    arrays.push(query);
+                  }
+                  return target.unsafe(query, params);
+                };
+              }
+              if (property === "reserve") {
+                return async () => watched(await target.reserve());
+              }
+              if (property === "begin") {
+                return async (work: (tx: SQL) => Promise<unknown>) =>
+                  await target.begin(async (tx) => await work(watched(tx)));
+              }
+              const value = Reflect.get(target, property, target) as unknown;
+              return typeof value === "function"
+                ? (value as (...args: unknown[]) => unknown).bind(target)
+                : value;
+            },
+          });
+        const watchedDriver = backend.make({
+          sql: watched(sql),
+          prefix: prefix("params_"),
+          maxEntries: 1,
+        });
+        const until = Date.now() + 60_000;
+        const fence = { tags: ["t"], createdAt: Date.now() + 60_000 };
+        try {
+          await watchedDriver.set(ns, entry("a", [1], ["t"]));
+          await watchedDriver.set(ns, entry("a", [1], ["t"]), fence);
+          await watchedDriver.setMany!(ns, [entry("b", [1], ["t"])]);
+          await watchedDriver.setManyFenced!(ns, [
+            { entry: entry("c", [1], ["t"]), fence },
+          ]);
+          await watchedDriver.getMany(ns, ["a", "b", "c"]);
+          await watchedDriver.sweep!(Date.now(), 10);
+          await watchedDriver.pfAdd!(ns, "d", ["x"], null);
+          await watchedDriver.pfCount!(ns, ["d"]);
+          await watchedDriver.setStamps!(ns, ["s"], 1, until);
+          await watchedDriver.getStamps(ns, ["s"]);
+          await watchedDriver.deleteByTags!(ns, ["t"], until);
+          await watchedDriver.delete(ns, ["a", "d"]);
+          expect(statements).toBeGreaterThan(12);
+          expect(arrays).toEqual([]);
+        } finally {
+          await watchedDriver.close();
+          await sql.close();
+        }
+      });
+
       test("a fenced write is one round trip: BEGIN, the lock, the statement and COMMIT all sent before the first answer", async () => {
         const sql = rawClient(backend);
         /** Each statement a reserved connection was asked for, and when its answer came, in order. */
@@ -1024,8 +1199,10 @@ export async function registerSqlSuite(
           const rows = await sql.unsafe(
             "SELECT relname, relpersistence FROM pg_class WHERE relname = ANY($1::text[]) ORDER BY relname",
             [
-              ["entries", "locks", "stamps", "tags"].map(
-                (table) => `${runPrefix("unlogged_")}${table}`,
+              pgTextArray(
+                ["entries", "locks", "stamps", "tags"].map(
+                  (table) => `${runPrefix("unlogged_")}${table}`,
+                ),
               ),
             ],
           );
