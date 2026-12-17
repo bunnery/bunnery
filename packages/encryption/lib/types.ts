@@ -71,7 +71,7 @@ export interface ChannelSession {
   /** What to send the client before anything else. */
   readonly answer: Uint8Array;
   /** Seals the next message to the client. Throws when the keys have done their share. */
-  readonly seal: (message: string) => Uint8Array;
+  readonly seal: (message: string | Uint8Array) => Uint8Array;
   /** Opens the client's next message. Throws when it is not that one, unchanged. */
   readonly open: (frame: Uint8Array) => string | Uint8Array;
 }

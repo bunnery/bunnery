@@ -1,6 +1,7 @@
 /**
  * The decorators of `@bunnery/nest/encryption`: which routes take encrypted
- * requests, and the injection of the decryptor.
+ * requests and which gateways encrypted connections, and the injection of the
+ * decryptor.
  */
 import type { EncryptedOptions } from "./encryption.interface";
 import { Inject, SetMetadata, UseGuards } from "@nestjs/common";
@@ -35,8 +36,22 @@ import { EncryptedGuard } from "./encryption.guard";
  * route has `x-bunnery-encryption`, which `bun-client generate` writes in the
  * client's manifest as `encrypted: true`.
  *
- * For HTTP routes of controllers only: on a gateway, a message handler or
- * another provider it is refused while the application starts.
+ * **On a gateway class**, every message of its connections is encrypted, both
+ * ways, with keys of each connection's own:
+ *
+ * ```ts
+ * @WebSocketGateway({ path: "/chat" })
+ * @Encrypted()
+ * export class ChatGateway {}
+ * ```
+ *
+ * The client is `channel(…, { encryptor })`, from `@bunnery/client/channel`.
+ * `handleConnection` runs once the connection is encrypted, and what the
+ * gateway sends afterwards, in any way, is encrypted or refused. The gateways
+ * of one path must all have it, or none.
+ *
+ * On one `@SubscribeMessage()` method, a message pattern or another provider
+ * it is refused while the application starts.
  *
  * @param options What to accept, over the controller's and the module's.
  * @throws {TypeError} for options that are not an object, and on an accessor

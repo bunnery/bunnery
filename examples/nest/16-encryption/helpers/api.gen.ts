@@ -4,18 +4,19 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 1ab97976aaedc846
+ * typesHash: 324bf44d410db811
  *
  * Warnings:
  * - GET /encryption-keys: no response is declared; typed `{ 200: unknown }`
  */
 import type { RouteManifest } from "@bunnery/client";
+import type { ChannelDescriptors } from "@bunnery/client/channel";
 
 /**
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "1ab97976aaedc846";
+export const typesHash = "324bf44d410db811";
 
 export interface Routes {
   "GET /documents": {
@@ -161,3 +162,73 @@ export const manifest = {
   "POST /payments/card": { operationId: "postPaymentsCard", statuses: [201] },
   "POST /payments/plain": { operationId: "postPaymentsPlain", statuses: [201] },
 } as const satisfies RouteManifest<Routes>;
+
+/**
+ * The WebSocket channels, from the AsyncAPI document: what `channel()`
+ * (`@bunnery/client/channel`) is typed by, each side in the server's
+ * names (the client sends what the server `receives`).
+ */
+export interface Channels {
+  /**
+   * The SupportGateway gateway's socket (/support).
+   *
+   * Every message is encrypted, both ways: what is described here is what it says once it is opened.
+   */
+  "/support": {
+    params: Record<never, never>;
+    receives: {
+      say: {
+        text: string;
+      };
+    };
+    sends: {
+      exception: {
+        status: "error";
+        message: string;
+        cause?: unknown;
+        /** The id of the event whose handler failed, when it asked for an ack; that ack is never sent. */
+        ackId?: string | number;
+      };
+      error: string;
+      said: {
+        text: string;
+      };
+      news: {
+        text: string;
+      };
+    };
+    replies: Record<never, never>;
+  };
+  /** The PlainSupportGateway gateway's socket (/support/plain). */
+  "/support/plain": {
+    params: Record<never, never>;
+    receives: {
+      say: {
+        text: string;
+      };
+    };
+    sends: {
+      exception: {
+        status: "error";
+        message: string;
+        cause?: unknown;
+        /** The id of the event whose handler failed, when it asked for an ack; that ack is never sent. */
+        ackId?: string | number;
+      };
+      error: string;
+      said: {
+        text: string;
+      };
+      news: {
+        text: string;
+      };
+    };
+    replies: Record<never, never>;
+  };
+}
+
+/** Each channel's runtime facts, for `channel(api, channels["<path>"], …)`. */
+export const channels: ChannelDescriptors<Channels> = {
+  "/support": { path: "/support", codec: "bun-nest", encrypted: true },
+  "/support/plain": { path: "/support/plain", codec: "bun-nest" },
+};

@@ -33,7 +33,8 @@
     "intro": "Every option of the half that runs on your server. For a guided example, read [Encrypt form data for your Bun server](/encryption/quick-start/).",
     "from": [
       "packages/encryption/README.md#decrypting",
-      "packages/encryption/README.md#decrypt-and-validate-in-one-schema"
+      "packages/encryption/README.md#decrypt-and-validate-in-one-schema",
+      "packages/encryption/README.md#encrypting-a-value-to-store"
     ]
   },
   {

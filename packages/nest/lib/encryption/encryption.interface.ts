@@ -1,6 +1,7 @@
 /**
  * The types of `@bunnery/nest/encryption`.
  */
+import type { WebSocketClientData } from "@bunnery/common";
 import type { EncryptedRouteOptions } from "@bunnery/encryption/http";
 import type { Decryptor, DecryptorOptions } from "@bunnery/encryption/server";
 import type {
@@ -9,16 +10,25 @@ import type {
   OptionalFactoryDependency,
 } from "@nestjs/common";
 
+/** What the gateways of an application need beside the decryptor. */
+export interface EncryptedGatewayOptions {
+  /**
+   * The path the client of a gateway connected to, when a proxy changes it on
+   * the way: it is compared with the one the client sealed. With a `?` in it,
+   * what follows is the client's query; without one, the query that arrived is
+   * compared. Default: the path that arrived, `data.path`.
+   */
+  socketPath?: (data: WebSocketClientData) => string;
+}
+
 /**
- * The options of `@Encrypted()`: what `encryptedRoute()` of
- * `@bunnery/encryption/http` takes. One that is left out is the controller's,
+ * The options of `@Encrypted()`. On a route, what `encryptedRoute()` of
+ * `@bunnery/encryption/http` takes: one that is left out is the controller's,
  * when the handler is in a controller with `@Encrypted()` too, and then the
- * module's.
+ * module's. On a gateway, `socketPath` alone, or else the module's.
  */
-export interface EncryptedOptions extends Omit<
-  EncryptedRouteOptions,
-  "replay"
-> {
+export interface EncryptedOptions
+  extends Omit<EncryptedRouteOptions, "replay">, EncryptedGatewayOptions {
   /**
    * Refuse a request that was received before, and one that is too old to
    * tell: where the ids seen are kept, and for how long. `false` turns off
@@ -45,7 +55,8 @@ export type DecryptorSource =
     };
 
 /** What `EncryptionModule` does beside making the decryptor. */
-export interface EncryptionModuleSettings extends EncryptedRouteOptions {
+export interface EncryptionModuleSettings
+  extends EncryptedRouteOptions, EncryptedGatewayOptions {
   /**
    * The path of a `GET` route that answers the current public key, for a
    * frontend that does not have it built in, such as `"/encryption-keys"`.
@@ -60,7 +71,7 @@ export interface EncryptionModuleSettings extends EncryptedRouteOptions {
 /**
  * The options of `EncryptionModule.forRoot()`: where the decryptor comes from,
  * the defaults of every `@Encrypted()` (`required`, `path`, `maxBytes`,
- * `replay`), and whether the module is global.
+ * `replay` for routes, `socketPath` for gateways), and whether the module is global.
  */
 export type EncryptionModuleOptions = DecryptorSource &
   EncryptionModuleSettings & {

@@ -222,3 +222,92 @@ describe("NestJS gateway binding: close()", () => {
     expect(response.status).toBe(404);
   });
 });
+
+describe("gateways that share a path, beside others on the same server", () => {
+  /** A gateway that answers `who` with its name. */
+  const named = (name: string, path: string | undefined, port = 0) => {
+    const said = `${name}${path ?? "/"}`;
+    @WebSocketGateway(port, path === undefined ? {} : { path })
+    class Named {
+      @SubscribeMessage("who")
+      who() {
+        return { event: "name", data: said };
+      }
+    }
+    return Named;
+  };
+
+  /** The names heard on each of `paths` of a server with `gateways`. */
+  const heard = async (
+    gateways: (new () => object)[],
+    paths: string[],
+    adapter: BunHttpAdapter,
+    port = () => Number(adapter.listeningPort),
+  ) => {
+    @Module({ providers: gateways })
+    class Shared {}
+    const shared = await NestFactory.create(Shared, adapter, {
+      logger: false,
+    });
+    shared.useWebSocketAdapter(adapter.webSocketAdapter);
+    await shared.listen(0);
+    const names: Record<string, string[]> = {};
+    for (const path of paths) {
+      const client = await connectWs(`ws://127.0.0.1:${port()}${path}`);
+      client.send({ type: EVENT, namespace: "/", data: ["who", null] });
+      await client.waitFor((m) => m?.data?.[0] === "name");
+      await Bun.sleep(20);
+      names[path] = client.received
+        .map((raw) => JSON.parse(raw) as { data: [string, string] })
+        .map(({ data }) => data[1])
+        .sort();
+      await client.close();
+    }
+    await shared.close();
+    return names;
+  };
+
+  it("each hears the clients of its own path, whichever comes last", async () => {
+    expect(
+      await heard(
+        [
+          named("one", "/a"),
+          named("root", undefined),
+          named("two", "/a"),
+          named("other", "/b"),
+          named("three", "/a"),
+        ],
+        ["/a", "/", "/b"],
+        new BunHttpAdapter(0),
+      ),
+    ).toEqual({
+      "/a": ["one/a", "three/a", "two/a"],
+      "/": ["root/"],
+      "/b": ["other/b"],
+    });
+  });
+
+  it("and when some name the port of the server the others are on", async () => {
+    const free = Bun.serve({ port: 0, fetch: () => new Response() });
+    const port = free.port!;
+    await free.stop(true);
+    for (const [own, others] of [
+      [0, port],
+      [port, 0],
+    ] as const)
+      expect(
+        await heard(
+          [
+            named("one", "/a", own),
+            named("other", "/b", others),
+            named("two", "/a", own),
+          ],
+          ["/a", "/b"],
+          new BunHttpAdapter(0, {
+            websocket: { newInstance: true, listen: { port } },
+          }),
+          () => port,
+        ),
+      ).toEqual({ "/a": ["one/a", "two/a"], "/b": ["other/b"] });
+  });
+});

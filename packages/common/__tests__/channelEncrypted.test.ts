@@ -53,7 +53,8 @@ function fakeDecryptor(limit = Infinity) {
         answer: encode("answer"),
         seal(message) {
           if (sealed >= limit) throw new RangeError("used up");
-          return encode(`${sealed++}:${turn(message)}`);
+          const text = typeof message === "string" ? message : decode(message);
+          return encode(`${sealed++}:${turn(text)}`);
         },
         open(frame) {
           const [number, text] = decode(frame).split(/:(.*)/s);
@@ -278,6 +279,9 @@ describe("defineChannel() with encrypted: true", () => {
   });
 
   it("logs a failure of its own once, however many hellos meet it", async () => {
+    let now = 1_000;
+    const clock = spyOn(performance, "now").mockImplementation(() => now);
+    cleanup.push(() => clock.mockRestore());
     const down = [new Error("down"), new Error("still down")];
     let at = 0;
     const { url } = await serve({
@@ -296,6 +300,9 @@ describe("defineChannel() with encrypted: true", () => {
     expect(lines).toHaveBeenCalledTimes(1);
     expect(Bun.inspect(lines.mock.calls[0])).toContain("down");
     at = 1; // the next load, which failed as well
+    await hellos();
+    expect(lines).toHaveBeenCalledTimes(1);
+    now += 10_000;
     await hellos();
     expect(lines).toHaveBeenCalledTimes(2);
   });
@@ -327,6 +334,58 @@ describe("defineChannel() with encrypted: true", () => {
       await Bun.sleep(30);
       const [oneAfter, twoAfter] = all();
       expect(oneAfter + twoAfter).toBe(one + two + 1);
+    }
+  });
+
+  it("publishes from a socket on that socket's server alone, as a plain one does", async () => {
+    const { decryptor } = fakeDecryptor();
+    for (const encrypted of [false, true]) {
+      const channel = defineChannel(
+        encrypted ? contract : channelContract(spec),
+      );
+      const handlers = {
+        join: (ws: ServerWebSocket<never>) => void ws.subscribe("all"),
+        say: (ws: ServerWebSocket<never>) =>
+          void channel.publish(ws as never, "all", "welcome"),
+      };
+      const handler = channel.handler(
+        handlers as never,
+        encrypted ? { decryptor } : undefined,
+      );
+      const adapters = [new BunHttpAdapter(0), new BunHttpAdapter(0)];
+      for (const adapter of adapters) {
+        adapter.ws(channel.path, handler);
+        await adapter.listen(0);
+        cleanup.push(() => adapter.close());
+      }
+      const join = async ({ server }: BunHttpAdapter) => {
+        const client = await connect(
+          `ws://127.0.0.1:${server!.port}/rooms/a`,
+          encrypted ? "hello" : "",
+        );
+        const say = (message: object) =>
+          encrypted
+            ? client.say(message)
+            : client.socket.send(JSON.stringify(message));
+        say({ type: "join" });
+        return { client, say };
+      };
+      const clients = [
+        await join(adapters[0]),
+        await join(adapters[0]),
+        await join(adapters[1]),
+      ];
+      await Bun.sleep(30);
+      const [sender, beside, elsewhere] = clients.map(({ client }) => client);
+      const before = [sender, beside, elsewhere].map(({ got }) => got.length);
+      clients[0].say({ type: "say", data: { text: "x" } });
+      await until(() => beside.got.length === before[1] + 1);
+      await Bun.sleep(30);
+      expect(
+        [sender, beside, elsewhere].map(
+          ({ got }, at) => got.length - before[at],
+        ),
+      ).toEqual([0, 1, 0]);
     }
   });
 

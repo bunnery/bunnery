@@ -1953,6 +1953,8 @@ await app.listen(3000);
 See
 [`gateway-basics.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/04-websockets/gateway-basics.ts).
 
+`@Encrypted()` on the class [encrypts its connections](#encrypted-gateways).
+
 #### Gateways missing on Nest 11.2.10 and later (a Bun bug)
 
 On Nest 11.2.10 and later under Bun, an app can **randomly start without
@@ -2000,9 +2002,8 @@ whose URL path is `path` followed by `namespace`:
   `404`.
 - Each gateway hears only its own connections. The `namespace` field inside a
   packet is echoed back but does not route.
-- One caveat: when one port serves several `path`s, a gateway that declares the
-  same `path` as an earlier one and no `namespace` cannot be told apart. It is
-  bound to `/` if that is among them. Give it a `namespace`.
+- Gateways with the same `path` and no `namespace` share their connections: each
+  of them hears every client of that path.
 
 ### Gateway ports
 
@@ -2961,6 +2962,9 @@ adapter.use("/docs", docsRouter({ asyncapi: () => gatewayAsyncApi(app).document,
   `@ValidateMessage` schema at `data[1]` (`{}` for a handler without one),
   and an ack is an `ACK` packet (`type: 3`). The `CONNECT`, `DISCONNECT` and
   `ERROR` frames and the `exception` event are on every channel.
+- **[An encrypted gateway](#encrypted-gateways)'s channel** has
+  `x-bunnery-encryption`, so a generated client asks for an encryptor. It
+  describes the messages as they are once they are opened.
 - **Options** are @bunnery/common's `generateAsyncApi` options without `servers`
   and `filter`; `title` defaults to `"WebSocket gateways"` and `version` to
   `"0.0.0"`. A wildcard gateway route (`/*`) cannot be an AsyncAPI address
@@ -4912,7 +4916,8 @@ The client is
 or [`encryptRoutes()`](../encryption/README.md#with-bunneryclient) on a typed
 client. `bunx @bunnery/encryption keygen` makes a pair of keys.
 
-- **`@Encrypted()`** goes on a handler, or on a controller for all its routes.
+- **`@Encrypted()`** goes on a handler, or on a controller for all its routes. On
+  [a WebSocket gateway](#encrypted-gateways) it covers whole connections.
 - **Once a request is opened, every answer to it is encrypted**: what the handler
   returns, what an interceptor makes of it, a pipe's `400`, an exception
   filter's answer, and Nest's own `500`.
@@ -4956,6 +4961,7 @@ pay(@Body() body: PaymentDto) {}
 | `keys`, `audience`, `requirePostQuantum` | as `createDecryptor()` takes them | none | [The private keys, and what to accept](../encryption/README.md#decrypting) |
 | `decryptor` | `Decryptor` | none | One the app made itself, in place of the three above |
 | `required`, `path`, `maxBytes`, `replay` | as `encryptedRoute()` takes them | [its own](../encryption/README.md#encryptedroutedecryptor-options) | The defaults of every `@Encrypted()` |
+| `socketPath` | `(data: WebSocketClientData) => string` | the path that arrived | The path that the client of [a gateway](#encrypted-gateways) called, when a proxy changes it |
 | `publicKeysPath` | `string` | none | A `GET` route that answers [the public key](../encryption/README.md#serving-the-public-key), such as `"/encryption-keys"`. It is the whole path: a global prefix is not added. Middleware and CORS apply to it, guards do not |
 | `global` | `boolean` | `true` | Whether other modules can use `@Encrypted()` and `@InjectDecryptor()` without importing it |
 
@@ -5049,6 +5055,106 @@ export class CardsService {
 }
 ```
 
+### Encrypted gateways
+
+On a gateway class, `@Encrypted()` encrypts every message of its connections, both
+ways. The handlers, pipes and guards see ordinary messages:
+
+```ts
+import { Encrypted } from "@bunnery/nest/encryption";
+import { MessageBody, SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
+
+@WebSocketGateway({ path: "/support" })
+@Encrypted()
+export class SupportGateway {
+  @SubscribeMessage("say")
+  say(@MessageBody() text: string) {
+    return { event: "said", data: text }; // encrypted on the way out
+  }
+}
+```
+
+The app uses [`BunWebSocketAdapter`](#bunwebsocketadapter), as for any gateway, and
+has an `EncryptionModule`. The client is `channel()` of `@bunnery/client/channel`
+with an encryptor. `bun-client generate` writes its descriptor from
+[the app's AsyncAPI document](#gatewayasyncapi-an-asyncapi-document-from-gateways), with
+`encrypted: true`:
+
+```ts
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { createEncryptor } from "@bunnery/encryption";
+import { channels } from "./api.gen";
+
+const api = createClient({ baseUrl: "https://api.example.com" });
+const encryptor = createEncryptor({ publicKeys: PUBLIC_KEY });
+const support = channel(api, channels["/support"], { encryptor });
+support.send("say", "my card is 4242");
+```
+
+It is the protocol of an
+[encrypted channel](../encryption/README.md#encrypted-websocket-channels), so what
+that section says holds here too:
+[who may connect](../encryption/README.md#who-may-connect),
+[what can go missing](../encryption/README.md#when-every-message-counts),
+[what stays readable](../encryption/README.md#what-stays-readable-on-a-channel) and
+[the close codes](../encryption/README.md#how-a-connection-ends).
+
+- **`handleConnection` runs once the connection is encrypted**, so what it sends is
+  encrypted as well. A client that is refused before that, such as one without an
+  encryptor, is closed, and neither `handleConnection` nor `handleDisconnect` hears
+  of it. No guard, pipe or handler runs for it.
+- **Check who is calling [at the upgrade](#authentication-on-upgrade)**, with
+  `onUpgrade`. It runs first, and refuses before anything is decrypted. Whoever
+  copies somebody's first message can make `handleConnection` run, but can then say
+  nothing and read nothing. So let that method act for nobody by itself. The port
+  is not compared, so a copy also works at a gateway with the same path on another
+  port.
+- **A connection is encrypted as a whole.** On one `@SubscribeMessage()` method the
+  decorator is refused at start-up. Gateways that share a path share their
+  connections, so all of them have `@Encrypted()`, or none, and those that have it
+  use the same keys and options. Other paths, namespaces and ports are free to
+  differ.
+- **A gateway never hears of a client that is not encrypted**, even when a WebSocket
+  adapter of your own gives it one. Nothing is sent to such a client for the gateway,
+  and the app logs it.
+- **The options are few**: `socketPath`, on the module or as
+  `@Encrypted({ socketPath })`. It says what the client called when a proxy
+  changes the path: `socketPath: ({ path }) => "/v1" + path`. The options of a route
+  (`required`, `path`, `maxBytes`, `replay`) do not apply to a gateway. The largest
+  message is `wsOptions.maxPayloadLength`, as before.
+
+**Everything that is written to such a client is encrypted, or refused:**
+
+| What writes | What happens |
+|---|---|
+| A handler's return value, an Observable's values, `{ event, data }` | encrypted |
+| `@Ack()`, `WsException`, a validation error, the adapter's own error packets | encrypted |
+| `client.emit()`, `send()`, `sendText()`, `sendBinary()`, also in `cork()` | encrypted |
+| `client.publish()`, `publishText()`, `publishBinary()` | encrypted, for each encrypted subscriber of the topic on this server |
+| `server.publish()` | encrypted for each encrypted subscriber, and as it is for the others |
+| `client.ping()`, `pong()` | sent without data; with data they throw a `TypeError`, as it would leave in plain text |
+| `client.close(code, reason)` | the code is sent, and the reason is left out with a warning |
+| Any other kind of data, such as a `Blob` | a `TypeError` |
+
+- **A topic belongs to the server, not to a gateway.** When clients of a plain
+  gateway subscribe to the same topic, `server.publish()` sends it to them in plain
+  text. Give what is private a topic of its own.
+- **Publishing encrypts once for each subscriber**, as each has other keys. So its
+  cost grows with their number.
+- **A handler of your own on the same route**, registered with `router.ws()`, gets
+  the encrypted frames, and what it sends to the gateway's clients is encrypted. Your
+  router can give that handler clients who are not the gateway's: those who wrote the
+  path in another way, such as `/Support` or `/support/`, and those who came to
+  another port of the app. Their connections are closed with `1008` and `WRONG_ROUTE`,
+  and nothing is sent to them before that.
+- **`client.data` is as it arrived**: the address, the headers and the cookies are
+  not encrypted. Only the path, the query and the subprotocol are compared with
+  what the client encrypted, and neither the host nor the port.
+- **In a test**, `Test.createTestingModule(…).compile()` and then
+  `createNestApplication(adapter)` work as in the app. Give the test app its
+  WebSocket adapter too: `app.useWebSocketAdapter(adapter.webSocketAdapter)`.
+
 ### In an OpenAPI document and a typed client
 
 `@Encrypted()` puts `x-bunnery-encryption` on its routes' operations, in a
@@ -5064,15 +5170,20 @@ method in one of them.
 
 ### What is refused at start-up
 
-Each of these throws a `ConfigError` while the app is created, which names the
-class and the method:
+Each of these throws a `ConfigError` while the app is created or initialised, which
+names the class and the method:
 
 - an invalid key or option, on the module or on an `@Encrypted()`;
-- **`@Encrypted()` on a gateway, a message handler or another provider**. It covers
-  the HTTP routes of controllers only, and a decorator that does nothing would
-  leave you believing that those messages are encrypted;
-- an app with encrypted routes, or with `publicKeysPath`, that is not served by
-  `BunHttpAdapter`.
+- **`@Encrypted()` on one message handler, or on a provider that is no gateway**. It
+  covers the HTTP routes of controllers and whole gateways only, and a decorator
+  that does nothing would leave you believing that those messages are encrypted;
+- gateways that share their connections when only some of them are encrypted, or
+  when they have different keys, other options of the module or another `socketPath`;
+- an option of a route on a gateway;
+- an `@Encrypted()` that your code applies after the app was created;
+- an app with encrypted routes or gateways, or with `publicKeysPath`, that is not
+  served by `BunHttpAdapter`, and encrypted gateways that are not served by a
+  `BunWebSocketAdapter` of that app.
 
 ## Exported API
 
@@ -5178,6 +5289,7 @@ describes the conventions they share.
 | `16-encryption` | [`guard-order.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/guard-order.ts) | [The order of guards](#the-order-of-guards): a stranger refused before anything is opened, and a guard that reads the opened body |
 | `16-encryption` | [`upload.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/upload.ts) | `@Encrypted()` on a controller with `FileInterceptor`, and the two size limits |
 | `16-encryption` | [`generated-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/generated-client.ts) | `bun-client generate` marking the routes `encrypted`, and `encryptRoutes()` calling them |
+| `16-encryption` | [`gateway.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/gateway.ts) | [Encrypted gateways](#encrypted-gateways): `@Encrypted()` on a gateway, its generated client with an encryptor, answers, pushes and `server.publish()` that nobody on the way can read |
 
 **Option tours** exercise every option of one part of the API and assert the
 result, so a failed check fails the script:

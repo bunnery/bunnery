@@ -206,7 +206,7 @@ directory: decorators on parameters need the working directory's
 | [`api-guards.ts`](./15-jobs/api-guards.ts) | `BunJobsApiModule` with no `jobs`, over `BunJobsModule`'s context, behind `guardsAuthorize` with a role guard: 200, 403 and 401 per role, a denied pause leaving the queue unpaused, `jobsApiContextOf` denying one queue, a throwing guard denying without its message, a guard that allows all as the control; on a listening port 0, the upgrade refused for a stranger and a channel rejected in the ack |
 | [`health.ts`](./15-jobs/health.ts) | `BunJobsHealthIndicator` behind a terminus `/health` through `adapter.fetch()`: up with the queue's figures, down on a backlog above `maxOutstanding`, on `requireWorkers` with demand and no worker, on `ping` false, on `ping` throwing (the cause not in the body) and on a hung `ping` within `timeout`; a worker parked with `BunJobsLifecycle.stop()` still up and listed in `parked`; `queues` left out not reading another service's backlog, `queues: "all"` reading it; skips visibly without `@nestjs/terminus` |
 
-### 16 — Encrypted requests
+### 16 — Encrypted requests and gateways
 
 `EncryptionModule` and `@Encrypted()` from `@bunnery/nest/encryption`. One app
 (`modules/`, a file per role) behind the recording proxy of
@@ -222,6 +222,7 @@ package README's
 | [`guard-order.ts`](./16-encryption/guard-order.ts) | a guard below `@Encrypted()` refusing a stranger in plain text with nothing opened (`decryptor.stats()`), and one above it comparing the account in the opened body with the header, which anyone on the way can change |
 | [`upload.ts`](./16-encryption/upload.ts) | `@Encrypted({ maxBytes })` on a controller: `FileInterceptor` and `@UploadedFile()` as without encryption, the name, type, contents and fields of the form hidden; a file over the interceptor's `fileSize` answered encrypted, a form over `maxBytes` refused in plain text |
 | [`generated-client.ts`](./16-encryption/generated-client.ts) | `bun-client generate --check` on the committed `helpers/api.gen.ts`; `encrypted: true` for the routes of a method and of a controller; `encryptRoutes()` encrypting those calls and no other; a declared 404, decrypted and typed |
+| [`gateway.ts`](./16-encryption/gateway.ts) | `@Encrypted()` on a `@WebSocketGateway`, with the generated descriptor and an encryptor: an answer, an error, what `handleConnection` sends and `server.publish()` all hidden from the proxy, beside a plain gateway that it reads; `handleConnection` only for a client whose connection is encrypted; a plain client closed with `1008` |
 
 ## Checking the examples
 

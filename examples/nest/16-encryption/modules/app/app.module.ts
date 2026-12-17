@@ -5,6 +5,7 @@ import { EncryptionModule } from "@bunnery/nest/encryption";
 import { Module } from "@nestjs/common";
 import { DocumentsModule } from "../documents/documents.module";
 import { PaymentsModule } from "../payments/payments.module";
+import { SupportModule } from "../support/support.module";
 
 @Module({})
 export class AppModule {
@@ -22,6 +23,7 @@ export class AppModule {
         }),
         PaymentsModule,
         DocumentsModule,
+        SupportModule,
       ],
     };
   }

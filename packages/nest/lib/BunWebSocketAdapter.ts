@@ -7,6 +7,7 @@ import type {
   BunWebSocketServerType,
   WebSocketClient,
 } from "@bunnery/common";
+import type { BunWebSocketEvents } from "@bunnery/common/lib/BunWebSocket";
 import type { WebSocketAdapter, WsMessageHandler } from "@nestjs/common";
 import type { Observable, Unsubscribable } from "rxjs";
 import { Buffer } from "node:buffer";
@@ -20,7 +21,16 @@ import {
   isString,
   isUndefined,
 } from "@bunnery/common";
+import { seldom } from "@bunnery/common/lib/utils/secureSockets";
 import { Logger } from "@nestjs/common";
+import {
+  EncryptedClients,
+  encryptionFor,
+  gatewayCreated,
+  isEncryptedClient,
+} from "./gatewayEncryption";
+import { gatewayRoute } from "./gatewayRoute";
+import { watchGateways, wiredServer } from "./gatewayWiring";
 import { ACK_ID, withAckId, withAckIdOf } from "./wsAckId";
 
 /**
@@ -566,6 +576,10 @@ interface ServerRoute<customWebsocketDataType> {
   server: BunWebSocketServerType<customWebsocketDataType> | undefined;
   /** The URL path the gateway serves, from its `path` option (default `"/"`). */
   route: string;
+  /** The port it was created for: its own, or `0` on the shared server. */
+  port: number;
+  /** The server as Nest tells servers apart (`wiredServer()`); `undefined` without Nest. */
+  wired: string | undefined;
 }
 
 /**
@@ -790,10 +804,8 @@ function bufferedAmount(client: FlowControlledSocket): number {
  *   whose URL path is `path` followed by `namespace` (`{ path: "/ws" }` →
  *   `/ws`, `{ namespace: "/chat" }` → `/chat`, both → `/ws/chat`; neither →
  *   `/`), and a path no gateway serves refuses the upgrade. platform-ws has
- *   `path` but no namespaces. One caveat: when one port serves several
- *   `path`s, a gateway declaring the same `path` as an earlier one and no
- *   `namespace` gets no `create()` call from NestJS and cannot be told apart,
- *   so it is bound to `/` if that is among them; give it a `namespace`.
+ *   `path` but no namespaces. Gateways with the same `path` and no
+ *   `namespace` share their connections.
  * - **A port is a boundary.** `@WebSocketGateway(port)` binds a dedicated
  *   server on that port, and the gateway handles only clients that server
  *   accepted (`client.data.port === port`); a gateway on port `0` (or none)
@@ -825,6 +837,10 @@ function bufferedAmount(client: FlowControlledSocket): number {
  *   adapter's shared server it closes the adapter's WebSocket connections and
  *   detaches the gateways bound there, leaving the HTTP server to the HTTP
  *   adapter; a dedicated server (a gateway port, or `newInstance`) is stopped.
+ * - **A gateway with `@Encrypted()`** (`@bunnery/nest/encryption`) hears of a
+ *   client once its connection is encrypted: `handleConnection`, the messages
+ *   and `handleDisconnect` follow that, and a client that is refused before
+ *   is never seen. Whatever is then written to it is encrypted, or refused.
  */
 export class BunWebSocketAdapter<
   customWebsocketDataType = unknown,
@@ -905,6 +921,12 @@ export class BunWebSocketAdapter<
     WebSocketClient<customWebsocketDataType>
   >();
 
+  /** The clients of encrypted gateways, once there was one. */
+  private _encrypted: EncryptedClients | undefined = undefined;
+
+  /** Whether to report another client that was closed on arrival. */
+  private readonly _mayReport = seldom();
+
   constructor(
     /**
      * Adapter configuration. Two shapes are accepted:
@@ -920,6 +942,7 @@ export class BunWebSocketAdapter<
     // Before Nest builds the gateways' exception filters: it binds each
     // filter's `catch` then, so a later patch would miss a custom filter.
     routeWsExceptionsThroughEmit();
+    watchGateways();
     // A top-level flow option wins over one inside `localOptions`, which is
     // where `BunHttpAdapter`'s `websocket` option puts it.
     const local = "localOptions" in options ? options.localOptions : undefined;
@@ -951,25 +974,119 @@ export class BunWebSocketAdapter<
     });
   }
 
-  /** Normalises a leading slash and drops a trailing one (`"ws/"` → `"/ws"`). */
-  private normalizeSegment(segment: string | undefined): string {
-    if (!isString(segment) || segment.length === 0 || segment === "/") {
-      return "";
+  /**
+   * Emits an event of a connection, as `BunWebSocket` does. For a client of an
+   * encrypted gateway, `connect` and `open` wait until its connection is
+   * encrypted, a `message` is what the client said and not what was on the
+   * wire, and a client that never got that far is not heard of at all.
+   */
+  public override emit<
+    E extends keyof BunWebSocketEvents<customWebsocketDataType>,
+  >(
+    event: E,
+    ...args: Parameters<BunWebSocketEvents<customWebsocketDataType>[E]>
+  ): boolean {
+    const client = args[0] as WebSocketClient<customWebsocketDataType>;
+    if (event === "connect") this.encryptClient(client);
+    const encrypted = this._encrypted;
+    if (encrypted === undefined || !encrypted.has(client))
+      return super.emit(event, ...args);
+
+    if (event === "message") {
+      const said = encrypted.open(client, args[1] as WsFrameData);
+      return said === undefined ? false : super.emit("message", client, said);
     }
-    const leading = segment.startsWith("/") ? segment : `/${segment}`;
-    return leading.length > 1 && leading.endsWith("/")
-      ? leading.slice(0, -1)
-      : leading;
+    if (event === "disconnect") {
+      encrypted.end(client);
+      this._clients.delete(client);
+    }
+    return isEncryptedClient(client) && event !== "connect" && event !== "open"
+      ? super.emit(event, ...args)
+      : false;
   }
 
   /**
-   * The URL path a gateway serves: its `path` option followed by its
-   * `namespace`, `"/"` when both are absent. A trailing `"/*"` (or a `"*"`
-   * namespace) is a wildcard matching every path below.
+   * Takes over the connection of `client` when its gateways are encrypted.
+   * The clients of other gateways are left as Bun made them.
    */
-  private resolveRoute(path?: string, namespace?: string): string {
-    const route = `${this.normalizeSegment(path)}${this.normalizeSegment(namespace)}`;
-    return route.length > 0 ? route : "/";
+  private encryptClient(
+    client: WebSocketClient<customWebsocketDataType>,
+  ): void {
+    const encryption = encryptionFor(this.router, {
+      isOf: ({ route, port }) =>
+        this.connectionMatchesRoute(client, route) &&
+        this.connectionMatchesPort(client, port),
+      routes: () => this.matchedRoutes(client),
+      hasOwnHandlers: () => this.hasOwnHandlers(client),
+    });
+    if (encryption === undefined) return;
+    this._encrypted ??= new EncryptedClients({
+      accepted: (accepted) => {
+        const ready = accepted as WebSocketClient<customWebsocketDataType>;
+        super.emit("connect", ready);
+        super.emit("open", ready);
+      },
+      serverOf: (one) => this.serverOf(one as typeof client) as never,
+      publishToSelf: () => this.wsHandler.publishToSelf === true,
+      failed: (error) => {
+        wsLogger.error("A client's hello could not be opened");
+        wsLogger.error(error);
+      },
+      warn: (message) => wsLogger.warn(message),
+    });
+    // Known from the start, so that `close()` closes one that says nothing.
+    this._clients.add(client);
+    if (typeof encryption === "function") {
+      this._encrypted.add(client, encryption);
+      return;
+    }
+    // Anyone can connect, again and again.
+    if (this._mayReport())
+      wsLogger.error(
+        encryption === "mixed"
+          ? `A client of ${client.data.path} was closed: it reaches an encrypted gateway and one that is not, which name the same server by different ports. Put @Encrypted() on both, or give them different paths`
+          : `A client of ${client.data.path} on port ${client.data.port} was closed: it reached the route of an encrypted gateway, and is not a client of that gateway. Call it by the gateway's own path, letter for letter, and port`,
+      );
+    this._encrypted.refuse(client, encryption);
+  }
+
+  /** The routes that the path of `client` matches: the one it was upgraded by, and any other the router finds. */
+  private matchedRoutes(
+    client: WebSocketClient<customWebsocketDataType>,
+  ): string[] {
+    const { route, host, originalUrl, path } = client.data;
+    const routes = this.router.routes();
+    return [
+      route ?? path,
+      ...this.router
+        .getMatchedLayers({
+          requestHost: host,
+          requestMethod: "GET",
+          requestUrl: originalUrl ?? path,
+        })
+        .map(({ routeIndex }) => String(routes[routeIndex]?.path)),
+    ];
+  }
+
+  /** Whether `router.ws()` gave the route of `client` a handler beside the gateways'. */
+  private hasOwnHandlers({
+    data,
+  }: WebSocketClient<customWebsocketDataType>): boolean {
+    const route = data.route ?? data.path;
+    const served = this.wsRoutes().find(({ path }) => path === route);
+    const gateways = this._gatewayRoutes.some((entry) => entry.route === route);
+    return (served?.handlers ?? 0) > (gateways ? 1 : 0);
+  }
+
+  /** The server that accepted `client`. */
+  private serverOf(
+    client: WebSocketClient<customWebsocketDataType>,
+  ): BunWebSocketServerType<customWebsocketDataType> | undefined {
+    const port = client.data?.port;
+    return (
+      [...this._dedicatedServers].find((server) => server.port === port) ??
+      this.getServer()
+    );
   }
 
   /** Whether `client` (by its connect path) belongs to `route`. */
@@ -1264,7 +1381,7 @@ export class BunWebSocketAdapter<
     // the upgrade is refused with a 404 — handled cleanly at the HTTP layer
     // rather than by opening then closing the socket. Pass `"/*"` to accept
     // every path.
-    const route = this.resolveRoute(options?.path, options?.namespace);
+    const route = gatewayRoute(options?.path, options?.namespace);
     // `router.ws()` registers on the router's `BunWebSocket`: kept, so the
     // route is unregistered from that same one.
     const owner = (this.router.getBunWebsocket() ??
@@ -1282,12 +1399,19 @@ export class BunWebSocketAdapter<
     // server's own route, which a later gateway reusing that server (NestJS
     // skips `create()` for it) must be bound to.
     const namespace = options?.namespace;
+    const ownPort = Number(port) > 0 ? Number(port) : 0;
     if (!(isString(namespace) && namespace.length > 0)) {
-      this._serverRoutes.push({ server, route });
+      this._serverRoutes.push({
+        server,
+        route,
+        port: ownPort,
+        wired: wiredServer(),
+      });
     }
 
     this._pendingConnectRoute = route;
-    this._pendingConnectPort = Number(port) > 0 ? Number(port) : 0;
+    this._pendingConnectPort = ownPort;
+    gatewayCreated(this.router, this._pendingConnectPort, route);
     return server;
   }
 
@@ -1310,11 +1434,16 @@ export class BunWebSocketAdapter<
     // The route of *this* gateway: the one its `create()` call just named, or
     // — when NestJS reused an existing server and skipped `create()` — the
     // route that server was created for. Never a previous gateway's namespace.
+    const reused = this.reusedServer();
     const route =
-      this._pendingConnectRoute ?? this.routeForServer(server) ?? "/";
+      this._pendingConnectRoute ??
+      reused?.route ??
+      this.routeForServer(server) ??
+      "/";
     this._pendingConnectRoute = undefined;
     // Likewise its port: the one `create()` was given, else the server's.
-    const port = this._pendingConnectPort ?? this.portForServer(server);
+    const port =
+      this._pendingConnectPort ?? reused?.port ?? this.portForServer(server);
     this._pendingConnectPort = undefined;
 
     const listener = (client: WebSocketClient<customWebsocketDataType>) => {
@@ -1333,7 +1462,21 @@ export class BunWebSocketAdapter<
     this._bindings.push({ server, listener });
   }
 
-  /** The route the most recent server-creating `create()` registered for `server`. */
+  /**
+   * What `create()` made for the server that the gateway NestJS is wiring
+   * shares. Several of them can be one `Bun.serve`, so its handle does not say.
+   */
+  private reusedServer(): ServerRoute<customWebsocketDataType> | undefined {
+    const wired = wiredServer();
+    return wired === undefined
+      ? undefined
+      : this._serverRoutes.findLast((entry) => entry.wired === wired);
+  }
+
+  /**
+   * The route the most recent server-creating `create()` registered for
+   * `server`, for a caller that is not NestJS, as far as the handle says it.
+   */
   private routeForServer(
     server: BunWebSocketServerType<customWebsocketDataType> | undefined,
   ): string | undefined {
@@ -1890,7 +2033,11 @@ export class BunWebSocketAdapter<
     if (this.isSharedServer(target)) {
       for (const client of [...this._clients]) {
         this._clients.delete(client);
-        client.close(1001, "Server closing");
+        if (this._encrypted?.has(client)) {
+          this._encrypted.close(client, 1001, "Server closing");
+        } else {
+          client.close(1001, "Server closing");
+        }
       }
       return this;
     }

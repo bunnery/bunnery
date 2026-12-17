@@ -240,8 +240,12 @@ The silent ones come first, then the loud ones.
 14. **A global guard that reads the body of an `@Encrypted()` route** sees
     encrypted bytes: global guards run before it. The refusals of `@Encrypted()`
     are plain JSON with a `code` and reach no exception filter.
-15. **`@Encrypted()` on a gateway or a message handler** stops the app from
-    starting. Only the HTTP routes of controllers can be encrypted.
+15. **`@Encrypted()` on one `@SubscribeMessage()` or `@MessagePattern()` method**
+    stops the app from starting. It goes on a controller, a route, or a whole
+    gateway. All gateways of one path have it, or none. There, `handleConnection`
+    runs once the connection is encrypted, so authenticate at the upgrade.
+    `client.close()` leaves its reason out, and `server.publish()` still sends
+    plain text to the clients of plain gateways on the same topic.
 
 ## Testing
 

@@ -67,6 +67,11 @@ host and the headers, cookies included, are neither hidden nor protected. (`lib/
   `If-*` conditions, `Range`, `Upgrade`, `Accept-Encoding` and a method
   override. Put an expected version in the body. (`lib/http/route.ts`)
 
+**To store a value**, no request is needed: `encrypt()` answers text for a column
+or a job, and `decrypt()` opens it later where the private key is. Keep each old
+private key while stored values need it. When one program does both, use
+`sealField()` and `openField()` of `@bunnery/cache/encryption` instead.
+
 **With @bunnery/client.** `encryptRoutes(encryptor, { manifest })`, from
 `@bunnery/encryption/client`, goes last in the client's `middleware`. It encrypts
 the routes the generated manifest marks `encrypted: true`, which are those with
@@ -76,7 +81,8 @@ were. (`lib/client.ts`)
 
 **On NestJS,** `EncryptionModule` and `@Encrypted()` from
 `@bunnery/nest/encryption` take the place of `encryptedRoute()`, with the same
-options.
+options. On a gateway class `@Encrypted()` encrypts whole connections, for the
+same client as a channel's.
 
 **A WebSocket channel, both ways.** The declaration (`channelContract` or
 `defineChannel`) says `encrypted: true` and holds no key. The server passes
