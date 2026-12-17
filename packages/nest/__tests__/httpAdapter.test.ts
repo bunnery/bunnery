@@ -503,13 +503,19 @@ describe("BunHttpAdapter: responses NestJS sends", () => {
   it("reply() streams an empty source, and destroys the source when the client cancels", async () => {
     const adapter = new BunHttpAdapter();
     let source: Readable | undefined;
+    let reads = 0;
     adapter.get("/empty", (_req, res) => {
       return adapter.reply(res, new StreamableFile(Readable.from([])));
     });
     adapter.get("/endless", (_req, res) => {
       source = new Readable({
         read() {
-          this.push("x".repeat(1024));
+          // A body pulled with nobody reading fails here, not for memory.
+          if (++reads > 1_000) {
+            this.destroy(new Error("read 1,000 chunks for one"));
+          } else {
+            this.push("x".repeat(1024));
+          }
         },
       });
       return adapter.reply(res, new StreamableFile(source));
@@ -522,12 +528,17 @@ describe("BunHttpAdapter: responses NestJS sends", () => {
     const endless = await adapter.fetch("/endless");
     const reader = endless.body!.getReader();
     await reader.read();
+    // The source waits for its reader: it is asked for what fills the buffers.
+    await Bun.sleep(50);
+    expect(reads).toBeLessThan(500);
+    expect(source?.destroyed).toBe(false);
     await reader.cancel();
     await waitUntil(
       () => source?.destroyed === true,
       (destroyed) => destroyed,
     );
     expect(source?.destroyed).toBe(true);
+    expect(reads).toBeLessThan(500);
   });
 
   it("the error handlers answer on the request's response: headers set before the error stay", async () => {

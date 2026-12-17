@@ -38,6 +38,7 @@ import type {
   ReturnsChecked,
   WithoutReturns,
 } from "@bunnery/common/lib/types/returnTyping";
+import type { RequestFailure } from "@bunnery/common/lib/requestFailure";
 import type { NestApplicationOptions } from "@nestjs/common";
 // A deep path names a file, with its `.js` extension: Nest 11's `@nestjs/*`
 // have no `exports` map (the path is resolved as a file), Nest 12's serve it
@@ -103,6 +104,14 @@ import {
   VersioningType,
 } from "@nestjs/common";
 import { containerListenHint } from "@bunnery/common/lib/listenHint";
+import {
+  answerFailure,
+  currentFailure,
+  failRequest,
+  releaseError,
+  toFailure,
+  trackFailure,
+} from "@bunnery/common/lib/requestFailure";
 import { AbstractHttpAdapter } from "@nestjs/core/adapters/http-adapter.js";
 import { BaseExceptionFilter } from "@nestjs/core/exceptions/base-exception-filter.js";
 import { MiddlewareModule } from "@nestjs/core/middleware/middleware-module.js";
@@ -681,13 +690,6 @@ async function* noChunks(): AsyncGenerator<Uint8Array, void, undefined> {
   // Nothing to yield: see `BunHttpAdapter#answerStreamHead`.
 }
 
-/**
- * The key the response a request was answering rides on, on a carried error
- * (see {@link carryRequest}). A symbol, so an error's own `res` or `response`
- * property (a client library's, say) is never mistaken for it.
- */
-const CARRIED_RESPONSE = Symbol("bun-nest.carriedResponse");
-
 /** Marks a response the response hook already waits on, so it runs once. */
 const RESPONSE_HOOK_WATCHED = Symbol("bun-nest.responseHookWatched");
 
@@ -783,17 +785,17 @@ function noteTimedOutRequest(
 }
 
 /**
- * `error` with the request riding on it, for `handleRequestError`, which
- * needs it to run the error handlers; a thrown primitive is wrapped to carry
- * it. A pipeline parked past the request timeout is passed on as is: it is
- * answered as a timed-out response wait always was, without the request.
+ * `error`, raised while `req` was handled, as the pipeline throws it: with the
+ * request beside it, for the error handlers. A pipeline parked past the
+ * request timeout is passed on as is: it is answered as a timed-out response
+ * wait always was, without the request.
  *
- * `res`, when given, is the response the pipeline was building, which rides
+ * `res`, when given, is the response the pipeline was building, which goes
  * along too: the error handlers then answer on it, as Express's error
  * middleware gets the same `res` (so the headers set before the error, a
  * security hook's or CORS's, reach the error's answer).
  */
-function carryRequest(
+function pipelineError(
   error: unknown,
   req: BunRequest,
   res?: BunResponse,
@@ -802,10 +804,7 @@ function carryRequest(
     noteTimedOutRequest(error, req.method, req.path);
     return error;
   }
-  const carrier: object = isObject(error) ? error : new Error(String(error));
-  defineHidden(carrier, "req", req);
-  defineHidden(carrier, CARRIED_RESPONSE, res);
-  return carrier;
+  return failRequest(error, req, res);
 }
 
 /**
@@ -1667,6 +1666,46 @@ export class BunHttpAdapter<
     nativeRequest: Request,
     server: BunWebSocketServerType<customWebsocketDataType>,
   ): Response | undefined | Promise<Response | undefined> {
+    const served = this.#serve(nativeRequest, server);
+    return served instanceof Promise
+      ? served.catch((error: unknown) => {
+          // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows what the pipeline threw, unchanged
+          throw releaseError(error);
+        })
+      : served;
+  }
+
+  /**
+   * What `Bun.serve`'s `fetch` and {@link fetch} run for a request: the
+   * pipeline itself, or an application's override of
+   * {@link handleNativeRequest} or {@link serveNativeRequest}. An error is
+   * thrown with the request it was raised for beside it (`RequestFailure`),
+   * which {@link #answerError} reads; only an override sees the bare error.
+   */
+  #handle(
+    nativeRequest: Request,
+    server: BunWebSocketServerType<customWebsocketDataType>,
+  ): Response | undefined | Promise<Response | undefined> {
+    if (
+      this.handleNativeRequest !== BunHttpAdapter.prototype.handleNativeRequest
+    ) {
+      return trackFailure(() =>
+        this.handleNativeRequest(nativeRequest, server),
+      );
+    }
+    if (
+      this.serveNativeRequest !== BunHttpAdapter.prototype.serveNativeRequest
+    ) {
+      return trackFailure(() => this.serveNativeRequest(nativeRequest, server));
+    }
+    return this.#serve(nativeRequest, server);
+  }
+
+  /** The adapter's pipeline, from the before-read hooks on; see {@link #handle}. */
+  #serve(
+    nativeRequest: Request,
+    server: BunWebSocketServerType<customWebsocketDataType>,
+  ): Response | undefined | Promise<Response | undefined> {
     const hooks = this.#beforeReadHooks;
     return hooks === undefined
       ? this.#readRequest(nativeRequest, server)
@@ -1852,8 +1891,8 @@ export class BunHttpAdapter<
     const router = this.instance;
     const decodingError = req.bodyDecodingError;
     if (decodingError && !router.routesUndecodableBody(req)) {
-      defineHidden(decodingError, "req", req);
-      throw decodingError;
+      // eslint-disable-next-line @typescript-eslint/only-throw-error -- the error, with its request beside it
+      throw failRequest(decodingError, req);
     }
 
     const res = new BunResponse<customWebsocketDataType>(req, {
@@ -1886,7 +1925,7 @@ export class BunHttpAdapter<
             ? this.#produceResponse(res, nativeRequest, server)
             : this.#dispatch(options, nativeRequest, server),
         (error: unknown) => {
-          throw carryRequest(error, req, res);
+          throw pipelineError(error, req, res);
         },
       );
     }
@@ -1921,7 +1960,7 @@ export class BunHttpAdapter<
         this.#serveHooks.lateError(options, error);
       });
     } catch (error) {
-      throw carryRequest(error, req, res);
+      throw pipelineError(error, req, res);
     }
     return routed.then(
       (outcome) => {
@@ -1933,7 +1972,7 @@ export class BunHttpAdapter<
           : this.#beforeWrite(res, produced, outcome.stream !== undefined);
       },
       (error: unknown) => {
-        throw carryRequest(error, req, res);
+        throw pipelineError(error, req, res);
       },
     );
   }
@@ -1970,7 +2009,7 @@ export class BunHttpAdapter<
             true,
           ) as unknown as Response),
     error: (options, error) =>
-      carryRequest(error, options.request, options.response),
+      pipelineError(error, options.request, options.response),
     lateError: (options, error) => {
       // Headers are gone, so nothing but the stream's end can answer it,
       // as Express's finalhandler does once headers were sent.
@@ -2434,21 +2473,31 @@ export class BunHttpAdapter<
       }
     }
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- passes on whatever the hook threw, unchanged, so Nest's filters see the hook's own value
-    return Promise.reject(carryRequest(error, res.req, fresh));
+    return Promise.reject(pipelineError(error, res.req, fresh));
   }
 
   /**
    * {@link handleRequestError}, then the before-write hooks in phase
    * `"error"`, whose refusals are logged and never applied: what
    * `Bun.serve`'s `error` callback and {@link fetch} answer an error with.
+   *
+   * `thrown` is what the pipeline threw: its `RequestFailure` says which
+   * request it was raised for. The error itself is never asked, since the same
+   * one may have been raised for others.
    */
-  async #answerError(error: unknown): Promise<Response> {
+  async #answerError(thrown: unknown): Promise<Response> {
+    const failure = toFailure(thrown);
+    const { req } = failure;
     if (this.#onResponseHook !== undefined) {
-      this.#watchErrorResponse(this.#onResponseHook, error);
+      this.#watchErrorResponse(this.#onResponseHook, failure);
     }
-    const response = await this.handleRequestError(error);
-    const req = get(error, "req", undefined) as BunRequest | undefined;
+    const response = await this.#handleFailure(failure);
     return req === undefined ? response : this.#checkErrorAnswer(req, response);
+  }
+
+  /** {@link handleRequestError} for `failure`, which it and an override of it answer for. */
+  #handleFailure(failure: RequestFailure): Promise<Response> {
+    return answerFailure(failure, () => this.handleRequestError(failure.error));
   }
 
   /**
@@ -2543,29 +2592,30 @@ export class BunHttpAdapter<
   }
 
   /**
-   * Makes the response {@link handleRequestError} will answer `error` on one
+   * Makes the response {@link handleRequestError} will answer `failure` on one
    * the response hook watches: the carried response when it can still be
    * answered on (and is watched already), else a fresh one, carried in its
    * place, so a response the error handling produces reaches the hook as
    * one a route produced does.
    */
-  #watchErrorResponse(hook: BunResponseHook, error: unknown): void {
-    const req = get(error, "req", undefined) as BunRequest | undefined;
-    if (req === undefined || !isObject(error)) {
+  #watchErrorResponse(hook: BunResponseHook, failure: RequestFailure): void {
+    const { req } = failure;
+    if (req === undefined) {
       return;
     }
-    const carried = Reflect.get(error, CARRIED_RESPONSE) as
-      BunResponse<customWebsocketDataType> | undefined;
-    if (carried !== undefined && !carried.headersSent) {
-      this.#runResponseHookOnFinish(hook, req, carried);
-      return;
+    let { res } = failure;
+    if (res === undefined || res.headersSent) {
+      res = new BunResponse<customWebsocketDataType>(req, {
+        etag: this.etagEnabled,
+        views: this.views,
+      });
+      failure.res = res;
     }
-    const fresh = new BunResponse<customWebsocketDataType>(req, {
-      etag: this.etagEnabled,
-      views: this.views,
-    });
-    this.#runResponseHookOnFinish(hook, req, fresh);
-    defineHidden(error, CARRIED_RESPONSE, fresh);
+    this.#runResponseHookOnFinish(
+      hook,
+      req,
+      res as BunResponse<customWebsocketDataType>,
+    );
   }
 
   /**
@@ -2659,11 +2709,7 @@ export class BunHttpAdapter<
     const server = exchange.serverFor(this.getBunServer() ?? FETCH_STUB_SERVER);
     let response: Response | undefined;
     try {
-      const handled =
-        this.handleNativeRequest ===
-        BunHttpAdapter.prototype.handleNativeRequest
-          ? this.serveNativeRequest(nativeRequest, server)
-          : this.handleNativeRequest(nativeRequest, server);
+      const handled = this.#handle(nativeRequest, server);
       response =
         handled instanceof Promise
           ? await exchange.race(
@@ -2675,13 +2721,14 @@ export class BunHttpAdapter<
               },
               // Handled as `Bun.serve`'s `error` callback would, for nobody.
               (error) => {
-                this.handleRequestError(error).catch(() => undefined);
+                this.#handleFailure(toFailure(error)).catch(() => undefined);
               },
             )
           : handled;
     } catch (error) {
       if (exchange.callerGone) {
-        throw error;
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- rejects with the caller's own abort reason
+        throw releaseError(error);
       }
       // The same final error handling `Bun.serve`'s `error` callback runs.
       return exchange.deliver(
@@ -3224,13 +3271,8 @@ export class BunHttpAdapter<
           hostname: string;
         }),
         development: Bun.env.NODE_ENV !== "production",
-        fetch: (nativeRequest: Request, server) => {
-          // The synchronous path, unless a subclass replaced the handler.
-          return this.handleNativeRequest ===
-            BunHttpAdapter.prototype.handleNativeRequest
-            ? this.serveNativeRequest(nativeRequest, server)
-            : this.handleNativeRequest(nativeRequest, server);
-        },
+        fetch: (nativeRequest: Request, server) =>
+          this.#handle(nativeRequest, server),
         websocket: this.buildServerWebSocketHandler(),
         error: (err) => {
           return this.#answerError(err);
@@ -3311,21 +3353,16 @@ export class BunHttpAdapter<
    * as they do on `@nestjs/platform-express`, where that handler is an Express
    * error middleware.
    *
-   * With no handler registered, or when the error carries no request (it was
-   * thrown before one was built, or by response finalisation such as a
-   * timeout), it answers as Express's `finalhandler` does — what an Express
+   * With no handler registered, or when the error was not raised for a built
+   * request (it was thrown before one was, or by response finalisation such as
+   * a timeout), it answers as Express's `finalhandler` does — what an Express
    * app with no error middleware sends; see {@link finalErrorResponse}; it
    * too keeps the headers already set on the request's response. A
    * handler that throws is answered the same way, for the error it threw. It
    * therefore always resolves. Mirrors @bunnery/common's `handleRequestError`.
    */
   protected async handleRequestError(error: unknown): Promise<Response> {
-    const req = get(error, "req", undefined) as BunRequest | undefined;
-    // `req` rides only on an object, and the response with it.
-    const carried = req
-      ? (Reflect.get(error as object, CARRIED_RESPONSE) as
-          BunResponse | undefined)
-      : undefined;
+    const { req, res: carried } = currentFailure(error);
     // One already sent is past answering on: its error handlers ran in the
     // pipeline. A fresh response then, as before one existed.
     const usable = carried && !carried.headersSent ? carried : undefined;

@@ -2339,7 +2339,9 @@ function isXmlBlank(text: string): boolean {
 
 /**
  * Parses an XML string into a plain object keyed by the root element name.
- * Throws if no XML element is present.
+ * Throws if no XML element is present, or when the text ends inside an
+ * element's start tag (`<a`, `<a b="1`). Elements still open at the end are
+ * closed there.
  *
  * Implemented as a single forward pass that builds the result object directly
  * (no intermediate node tree, no second walk) and scans with `charCodeAt` to
@@ -2394,6 +2396,10 @@ export function parseXmlToObject(
     for (;;) {
       while (i < len && isXmlWhitespace(xml.charCodeAt(i))) {
         i++;
+      }
+      if (i >= len) {
+        // Nothing left to move the cursor over: this loop would never end.
+        throw new Error("Unexpected end of XML inside a start tag");
       }
       const c = xml.charCodeAt(i);
       if (c === 47 /* / */) {
@@ -2514,8 +2520,19 @@ export function parseXmlToObject(
           const childName = lastName;
           const o = (obj ??= {});
           const existing = o[childName];
-          if (existing === undefined) {
-            o[childName] = childValue;
+          if (existing === undefined || !Object.hasOwn(o, childName)) {
+            // Own keys only: an element named `toString` or `__proto__` is
+            // data, never the object's inherited member or its prototype.
+            if (childName === "__proto__") {
+              Object.defineProperty(o, childName, {
+                value: childValue,
+                enumerable: true,
+                writable: true,
+                configurable: true,
+              });
+            } else {
+              o[childName] = childValue;
+            }
           } else if (isArray(existing)) {
             existing.push(childValue);
           } else {
