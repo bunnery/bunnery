@@ -26,7 +26,8 @@
       "packages/client",
       "packages/security",
       "packages/sql",
-      "packages/auth"
+      "packages/auth",
+      "packages/encryption"
     ],
     "catalog": {
       "@asyncapi/specs": "^6.11.1",

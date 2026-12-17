@@ -6,7 +6,7 @@ Project knowledge for Claude Code and contributors. Auto-loaded each session.
 
 bunnery (`github.com/bunnery/bunnery`; the checkout is the `bunnery` folder
 and its worktrees `../bunnery-<purpose>`) is a Bun-first monorepo (Bun workspaces +
-lerna + nx) with ten published packages under `packages/`, all in the
+lerna + nx) with eleven published packages under `packages/`, all in the
 `@bunnery` scope since 4.0.0 ("The bunnery rename" below maps their 3.x
 names):
 
@@ -106,6 +106,18 @@ names):
   runtime dependency; @bunnery/security, @bunnery/sql, @bunnery/jobs, @bunnery/client and
   @bunnery/cache are optional peers, each needed only by the entry that names it.
 
+- **`@bunnery/encryption`** — public-key encryption between a frontend and
+  its API ([plan](docs/plans/encryption/README.md)), being built PR by PR:
+  HPKE (RFC 9180) with two suites, MLKEM768-X25519 where the browser has ML-KEM
+  and X25519 where it has not (the user's decision, 2026-12-17), the sender on WebCrypto in the browser-safe
+  root entry (`createEncryptor`) and the receiver on `node:crypto` in
+  `./server` (`createDecryptor`, the key ring, `encrypted()`,
+  `generateEncryptionKeys`), plus the `bunnery-encryption keygen` command. No
+  dependency. `lib/format.ts` is the wire format, shared by both halves: a
+  change to it is a new version byte, never an edit, since applications store
+  these messages. Its tests hold both halves to the published vectors and to
+  `@hpke/core`, and the app importing `createEncryptor` alone to 7 kB.
+
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against
 the root `bunfig.toml` (the [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
@@ -185,7 +197,7 @@ bun run test               # type-check the tests, then run them in parallel —
 **Lint and format, since PR E of [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
 §7.** The gate is `bun run lint` (`bun lint`; in a `lint` script it is the
 linter) and `bun run format:check` (`bun fmt --check`), two steps (Q6), in each
-of the 23 directories with a `lint` script (the ten packages, the eight
+of the 24 directories with a `lint` script (the eleven packages, the eight
 `examples/*` (`examples/docs` among them), `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
 `tools/vscode-bun-lint/`), `bun run lint:scripts` and
 `bun run format:check:scripts` from the root for `scripts/`, and
@@ -1682,7 +1694,7 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   applied by call staying on classes in their own module). A module that only
   re-exports drops its bare imports with it, so the importer of an effect
   module is listed too. The check is each package's
-  `__tests__/treeShaking.test.ts`, in all ten: `Bun.build` a one-export app
+  `__tests__/treeShaking.test.ts`, in all eleven: `Bun.build` a one-export app
   (@bunnery/jobs, @bunnery/cache, @bunnery/nest, @bunnery/security, @bunnery/sql and @bunnery/auth target Bun), assert its bytes stay under a
   measured bound, and that each listed effect survives, with negative controls
   on a copy of the package with the field removed or narrowed. Bun at run time

@@ -1,0 +1,145 @@
+---
+title: Encrypt form data for your Bun server
+navTitle: Quick start
+description: Encrypt a card number in the browser with a public key, and decrypt and check it in a Bun route with the private key. Two files, five minutes.
+---
+
+A card number that a person types into your page passes through other people's machines before it reaches your code, and any of them may write it to a log. In this guide you encrypt the number before it leaves the page. Your server decrypts it and checks it, and refuses a number that arrives as plain text.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir secret-cards
+cd secret-cards
+bun init -y
+bun add @bunnery/encryption @bunnery/common zod
+```
+
+## 2. Make a key pair
+
+```sh title="Terminal"
+bunx @bunnery/encryption keygen > .env
+```
+
+The command makes two keys, and this line saves them to a file named `.env`. Bun reads that file each time it starts.
+
+- **`ENCRYPTION_PRIVATE_KEYS`** decrypts. It starts with `bxk1.` and stays on your server. Never send it to a browser, and never commit `.env` (`bun init` has already told git to leave it out).
+- **`ENCRYPTION_PUBLIC_KEY`** encrypts. It starts with `bxp1.`, and everyone may see it.
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/quick-start/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { createDecryptor, encrypted } from "@bunnery/encryption/server";
+import { z } from "zod";
+
+// The private key stays on the server.
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// What the data looks like once it is decrypted.
+const Profile = z.object({
+  name: z.string(),
+  card: z.string().min(12),
+});
+
+// The card arrives encrypted, for the purpose "card".
+const EncryptedProfile = encrypted(decryptor, Profile, {
+  fields: { card: "card" },
+});
+const checkProfile = validate({ body: EncryptedProfile });
+
+const app = new BunHttpAdapter();
+
+app.post("/profile", checkProfile, (req, res) => {
+  const { name, card } = req.body;
+  res.json({ name, cardEndsIn: card.slice(-4) });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`createDecryptor`** holds your private key. A missing or damaged key stops the server as it starts.
+- **`Profile`** describes the plain data, as it would without encryption.
+- **`encrypted`** puts the decryption in front of it. `fields` names the encrypted field, and its **purpose**: a word that says what the value is for. The browser must use the same word, so a value encrypted as something else is refused here.
+- **`req.body.card`** is the card number, decrypted and checked.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 4. Send a card number
+
+This script does what your page would do. `createEncryptor` and `encrypt` work the same way in a browser.
+
+Create `page.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/encryption/quick-start/page.ts"
+import { createEncryptor } from "@bunnery/encryption";
+
+// In a real page, write the public key here as text.
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+const send = async (card: string) => {
+  const body = JSON.stringify({ name: "Ada", card });
+  console.log("Card readable:", body.includes("4242"));
+  const answer = await fetch("http://localhost:3000/profile", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+  console.log("Status:", answer.status);
+  if (answer.ok) console.log(await answer.json());
+};
+
+const number = "4242 4242 4242 4242";
+
+// Encrypted, as the server expects.
+await send(await encryptor.encrypt(number, { purpose: "card" }));
+
+// Sent as it is: refused.
+await send(number);
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Card readable: false
+Status: 200
+{
+  name: "Ada",
+  cardEndsIn: "4242",
+}
+Card readable: true
+Status: 400
+```
+
+The first request carries a string nobody on the way can read, and the route gets the number. The second carries the number itself, and the server refuses it with a `400`.
+
+## Before you go live
+
+- **Write the public key into your page's code**, or give it to your bundler as a build setting. A page that asks a server for the key trusts whoever can change that answer.
+- **Put the private key in your host's secret settings**, and make another pair for production. The pair in `.env` is for your own computer.
+- **Serve the page over HTTPS.** A browser encrypts only there, and on `localhost`.
+
+## Not working?
+
+**`TypeError: No key was given`.** The server found no `ENCRYPTION_PRIVATE_KEYS`. Check that `.env` is in the folder you run `bun` in, and that it has both lines.
+
+**`Status: 400` for the encrypted card too.** The two sides disagree. Check that `purpose` in `page.ts` and the word in `fields` are the same, and that you restarted the server after making new keys.
+
+## Next
+
+[Replace an encryption key without downtime](/encryption/how-to/replace-a-key/) shows how to change keys while people are using your page.

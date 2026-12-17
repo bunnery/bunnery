@@ -1,0 +1,66 @@
+[
+  {
+    "url": "/encryption/reference/install/",
+    "title": "Install @bunnery/encryption and encrypt a value",
+    "navTitle": "Install and use",
+    "description": "What @bunnery/encryption needs, what it protects and what it does not, how to install it and make keys, and both halves in one example.",
+    "intro": "What @bunnery/encryption needs and protects, and both halves in one example. For a guided first run, start with [Encrypt form data for your Bun server](/encryption/quick-start/).",
+    "from": [
+      "packages/encryption/README.md#contents",
+      "packages/encryption/README.md#what-it-protects-and-what-it-does-not",
+      "packages/encryption/README.md#requirements",
+      "packages/encryption/README.md#installation",
+      "packages/encryption/README.md#usage"
+    ]
+  },
+  {
+    "url": "/encryption/reference/encrypting/",
+    "title": "Encrypt a value with createEncryptor",
+    "navTitle": "Encrypting",
+    "description": "Every option of createEncryptor and encrypt: public keys, the audience, the purpose, which values can be encrypted, and post-quantum protection.",
+    "intro": "Every option of the half that runs in the browser. For a guided example, read [Encrypt form data for your Bun server](/encryption/quick-start/).",
+    "from": [
+      "packages/encryption/README.md#encrypting",
+      "packages/encryption/README.md#post-quantum-protection",
+      "packages/encryption/README.md#browser-safety-and-tree-shaking"
+    ]
+  },
+  {
+    "url": "/encryption/reference/decrypting/",
+    "title": "Decrypt and validate with createDecryptor",
+    "navTitle": "Decrypting",
+    "description": "Every option of createDecryptor and encrypted: the private keys, the audience, the purpose, and decrypting named fields before validation.",
+    "intro": "Every option of the half that runs on your server. For a guided example, read [Encrypt form data for your Bun server](/encryption/quick-start/).",
+    "from": [
+      "packages/encryption/README.md#decrypting",
+      "packages/encryption/README.md#decrypt-and-validate-in-one-schema"
+    ]
+  },
+  {
+    "url": "/encryption/reference/keys/",
+    "title": "Encryption keys: format, rotation and use counts",
+    "navTitle": "Keys",
+    "description": "What a @bunnery/encryption key looks like, how the key ring works, how to replace a key, and how to see which keys are still used.",
+    "intro": "What a key looks like and how several work together. For the steps with a running example, read [Replace an encryption key without downtime](/encryption/how-to/replace-a-key/).",
+    "from": ["packages/encryption/README.md#keys-and-rotation"]
+  },
+  {
+    "url": "/encryption/reference/errors/",
+    "title": "@bunnery/encryption errors and their codes",
+    "navTitle": "Errors",
+    "description": "Every error @bunnery/encryption throws, with each code and reason, whose mistake it is, and what to answer.",
+    "intro": "Every error and code. For the fix to a message you are looking at, read [@bunnery/encryption errors and how to fix them](/encryption/mistakes/).",
+    "from": ["packages/encryption/README.md#errors"]
+  },
+  {
+    "url": "/encryption/reference/format/",
+    "title": "The message format and every export",
+    "navTitle": "Format and exports",
+    "description": "The bytes of an encrypted message, for a client in another language or a security review, and every name @bunnery/encryption exports.",
+    "intro": "The bytes of a message, for a client in another language or for a review, and every name the package exports.",
+    "from": [
+      "packages/encryption/README.md#the-message-format",
+      "packages/encryption/README.md#what-it-exports"
+    ]
+  }
+]

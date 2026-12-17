@@ -50,6 +50,8 @@ encrypted, and no field name or value was readable in the messages sent.
 | Direction | requests **and** replies in the first version |
 | First version | the `@bunnery/client` option, NestJS decorators, file uploads and WebSocket messages |
 | Replays | an opt-in check; every message is always tied to its route |
+| Post-quantum (decided in E1) | a hybrid, X25519 with ML-KEM-768, before the first release: used wherever the browser has ML-KEM, X25519 alone elsewhere, and a server may refuse that. `fields` on `encrypted()` was approved with it |
+| A refused decrypted value (found in E1) | its issue gives the path and a fixed message, and what the schema throws is replaced: arktype, valibot and yup quote the value, even at another field's path, and the default log printed it. The schema runs again on the value as sent, and only messages from that run are passed on |
 
 ## 3. What it protects, and what it does not
 
@@ -79,7 +81,7 @@ The README and the site say the following plainly:
 
 ## 4. How it is used
 
-Keys, once: `bunx bunnery-encryption keygen` prints a private key for the
+Keys, once: `bunx @bunnery/encryption keygen` prints a private key for the
 server's environment and the public key for the frontend.
 
 **The server:**
@@ -122,7 +124,7 @@ await fetch("/profile", { method: "POST", body: JSON.stringify({ name, card }) }
 
 // Backend: by hand, or in the schema, which decrypts and then validates
 await decryptor.decrypt(req.body.card, { purpose: "card" });
-const Profile = z.object({ name: z.string(), card: encrypted(decryptor, z.string().min(12), { purpose: "card" }) });
+const Profile = encrypted(decryptor, z.object({ name: z.string(), card: z.string().min(12) }), { fields: { card: "card" } });
 ```
 
 `purpose` is bound into the message, so a value encrypted as a card cannot be
@@ -131,8 +133,22 @@ pasted into another field.
 ## 5. The cryptography
 
 **HPKE (RFC 9180)**, the IETF standard for encrypting to a public key, in its
-base mode, with one suite: X25519, HKDF-SHA256, AES-256-GCM. We write no new
-cryptography. Replies follow the construction of Oblivious HTTP
+base mode, with HKDF-SHA256, AES-256-GCM and two key exchanges:
+
+- **Suite 2, the default: MLKEM768-X25519** (X-Wing, KEM id `0x647a`), from
+  draft-ietf-hpke-pq. A message copied today stays closed to a future quantum
+  computer, which matters more here than in most places: the copies in logs,
+  proxies and databases are what this package is about.
+- **Suite 1: X25519**, where the browser has no ML-KEM. **Read 2026-12-17**
+  (MDN): Chrome has it from 155, Firefox behind a flag, Safari not.
+
+One 32-byte secret gives both suites' keys, each under its own label, so no
+key is used in two exchanges. The suite is sealed in the message. The one piece
+not taken from the platform is SHA3-256 of a single block, which Chrome 158
+lacks (measured); it is held to `node:crypto`. **Measured:** everything
+works on Bun 1.4.2, the floor; ML-KEM is only in WebCrypto there, so opening
+suite 2 is asynchronous, and sealing a reply, which needs no new exchange,
+stays synchronous. We design no new cryptography. Replies follow the construction of Oblivious HTTP
 (RFC 9458 §4.4): the key comes from the request's own exchange, so the browser
 needs no key pair of its own.
 
@@ -172,8 +188,8 @@ same test vectors, and each opens what the other seals.
   the parts we need are about 1.5 kB. It becomes a devDependency: a third
   implementation to test against.
 - **A P-256 suite** for older browsers: the format has room for it.
-- **Post-quantum (ML-KEM-768)**: Bun and Chrome 158 both have it (measured),
-  Firefox and Safari were not checked. The suite byte leaves room for a hybrid.
+- **A JavaScript ML-KEM for Safari and Firefox**: every message would be
+  post-quantum at once, for a third-party dependency or lattice code of our own.
 
 ## 6. The message format
 
@@ -182,8 +198,8 @@ One format for requests, replies and single values. A body is
 base64url.
 
 ```
-request   "BX" | version 1 | suite 1 | key id length | key id | enc (32) | records
-reply     "BX" | version 1 | kind 2  | response nonce (32)               | records
+request   "BX" | version 1 | suite | key id length | key id | enc (32, or 1120 for suite 2) | records
+reply     "BX" | version 1 | kind 128 | response nonce (32)               | records
 record    u32 length | ciphertext and tag      nonce = base nonce XOR record number
                                                AAD   = 1 on the last record, else 0
 content   u16 length | JSON head | the body's bytes
@@ -197,8 +213,12 @@ head      { m: method, p: path, t: content type, at?: sent at (ms), id?: message
 - **The route is inside the message.** The server compares `m` and `p` with
   the request it received and answers `WRONG_ROUTE`. Kept as associated data
   instead, the same mistake would be an unexplained decryption failure.
-- **Records** (64 KiB by default) let a reply stream, and let uploads stream
-  later without a new format. The last-record flag makes a cut-off message
+- **The fourth byte** is a request's suite or a reply's kind. A reply's is 128,
+  apart from every suite's number (2 was planned here before suite 2 existed).
+- **Records** are exactly 64 KiB, and only the last may be shorter: with short
+  ones, a 5 MB message took 332 ms to open instead of 30 (measured in E1's
+  review). They let a reply stream, and let uploads stream later without a new
+  format. A streamed reply that must flush early needs its own rule (E2). The last-record flag makes a cut-off message
   fail rather than look complete.
 - Wrong version, wrong suite, an over-long key id or a trailing byte is
   refused before any key is touched.
@@ -210,7 +230,8 @@ head      { m: method, p: path, t: content type, at?: sent at (ms), id?: message
   old one when nothing uses it. `decryptor.stats()` counts uses per key id, to
   show when that is.
 - **Text form:** `bxk1.<id>.<base64url>` (private), `bxp1.<id>.<base64url>`
-  (public). Different prefixes, so `createEncryptor` refuses a private key by
+  (public), the bytes ending in a CRC-32: without it, 9 of 10 one-character
+  mistakes in a public key encrypted values nobody could open (measured). Different prefixes, so `createEncryptor` refuses a private key by
   name: the mistake that would ship it to every browser. Secret scanners can
   match `bxk1.` too.
 - **`keys` may be an async function**, for a secret manager, reloaded at
@@ -265,7 +286,7 @@ replacement is held to the same `maxContentLength`.
 such as a 404, a rate limit, a body over the cap, or a proxy's own 502. So the
 client **refuses a plain success** (`PlaintextReplyError`) and passes a plain
 error through, marked `encrypted: false`. Error codes: `ENCRYPTION_REQUIRED`
-415; `MALFORMED`, `DECRYPTION_FAILED`, `WRONG_ROUTE` and `EXPIRED` 400;
+415; `MALFORMED`, `DECRYPTION_FAILED`, `WRONG_ROUTE` and `EXPIRED` 400; `POST_QUANTUM_REQUIRED` 400;
 `UNKNOWN_KEY` 422; `REPLAYED` 409. No message says more about why a decryption
 failed.
 
@@ -361,9 +382,9 @@ its own places.
 | `encryptedFetch(encryptor, options?)` | `.` | a `fetch` that encrypts and opens the reply |
 | `Encrypted<T>` | `.` | the string type of an encrypted value |
 | `EncryptionUnsupportedError`, `PlaintextReplyError`, `DecryptionError` | `.` | the errors |
-| `createDecryptor({ keys, audience? })` | `./server` | `decrypt(value, { purpose })`, `stats()` |
+| `createDecryptor({ keys, audience?, requirePostQuantum? })` | `./server` | `decrypt(value, { purpose })`, `stats()` |
 | `generateEncryptionKeys()`, `bunnery-encryption keygen` | `./server`, the command | a key pair |
-| `encrypted(decryptor, schema, { purpose })` | `./server` | a Standard Schema that decrypts, then validates |
+| `encrypted(decryptor, schema, { purpose })` or `{ fields }` | `./server` | a Standard Schema that decrypts, then validates: the whole value, or the named fields of an object. `fields` was added in E1, because zod and valibot refuse another library's schema inside an object of theirs (measured) |
 | `encryptedRoute(decryptor, options?)`, `publicKeys(decryptor)` | `./http` | the middleware and the key route |
 | `memoryReplayStore()`, `replayStore(cache)` | `./http` | the replay stores |
 | `encryptRoutes(encryptor, options)` | `./client` | the `@bunnery/client` middleware |
@@ -373,7 +394,8 @@ its own places.
 | `ENCRYPTION_PRIVATE_KEYS`, `ENCRYPTION_PUBLIC_KEY` | the docs | the suggested variables; the package reads neither |
 
 `.` and `./client` are browser-safe, `sideEffects: false`, with a size budget of
-5 kB minified for an app importing `createEncryptor` alone. `@bunnery/common`,
+7 kB minified for an app importing `createEncryptor` alone (5 kB before the
+hybrid). `@bunnery/common`,
 `@bunnery/client` and `@bunnery/cache` are optional peers, each needed only by
 the entry that names it.
 
@@ -381,8 +403,8 @@ the entry that names it.
 
 All approved by the user (2026-12-17).
 
-1. **One suite**, X25519 with AES-256-GCM, and no fallback for browsers older
-   than Chrome 133, Firefox 130 or Safari 17.
+1. **No fallback for browsers older than Chrome 133, Firefox 130 or Safari 17.**
+   (One suite was recommended here; the hybrid replaced that in E1.)
 2. **The public key is built into the app** in every guide; the key route is
    the documented alternative.
 3. **A plain request to an encrypted route is refused**, and so is a plain

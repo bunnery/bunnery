@@ -539,6 +539,35 @@ export const sections: Section[] = [
     ],
   },
   {
+    slug: "encryption",
+    package: "@bunnery/encryption",
+    job: "Encrypt what the browser sends",
+    about:
+      "Guides to @bunnery/encryption, which encrypts a value in the browser with a public key, so only your Bun server can read it.",
+    area: "door",
+    gives: [
+      "Values only your server can read",
+      "Decryption and validation in one schema",
+      "Keys you can replace without downtime",
+    ],
+    menu: [
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
+      { title: "How to", pages: ["how-to/replace-a-key"] },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "Reference",
+        pages: [
+          "reference/install",
+          "reference/encrypting",
+          "reference/decrypting",
+          "reference/keys",
+          "reference/errors",
+          "reference/format",
+        ],
+      },
+    ],
+  },
+  {
     slug: "contract",
     package: "@bunnery/contract",
     job: "Check every message it gets",

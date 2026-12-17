@@ -10,6 +10,7 @@ import { join, relative } from "node:path";
 import { beforeAll, describe, expect, it } from "bun:test";
 import type { EntryExports } from "../build-skill";
 import {
+  absoluteLinks,
   MARKERS,
   packageExports,
   renderAll,
@@ -380,6 +381,20 @@ describe("the skill's links", () => {
           }),
         ),
     ).toEqual([]);
+  });
+
+  it("lead to the README while a new package's pages are not live", () => {
+    const line =
+      "[site](https://bunnery.kingsleyweb.net/new/), [a](#a), [b](#b)";
+    const pages = new Map([["a", "/new/a/"]]);
+    const readme = "packages/new/README.md";
+    const github = `https://github.com/bunnery/bunnery/blob/develop/${readme}`;
+    expect(absoluteLinks([line], readme, pages, ["/new/", "/new/a/"])).toEqual([
+      `[site](https://bunnery.kingsleyweb.net/new/), [a](https://bunnery.kingsleyweb.net/new/a.md), [b](${github}#b)`,
+    ]);
+    expect(absoluteLinks([line], readme, new Map(), [])).toEqual([
+      `[site](${github}), [a](${github}#a), [b](${github}#b)`,
+    ]);
   });
 
   it("report a missing file, a dead page and a nested reference (negative control)", () => {

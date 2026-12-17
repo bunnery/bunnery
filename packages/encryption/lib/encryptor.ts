@@ -1,0 +1,94 @@
+/** The encrypting half, for a browser (or any sender that only has the public key). */
+import type { ParsedKey } from "./keys";
+import type { Encrypted, KeySource, PurposeOptions } from "./types";
+import { toBase64Url } from "./bytes";
+import {
+  checkAudience,
+  checkPurpose,
+  encodeValue,
+  infoOf,
+  joinMessage,
+  messagePrefix,
+  splitRecords,
+} from "./format";
+import { encapsulate, schedule, sealRecords, suiteId } from "./hpke";
+import { parseKeys, PUBLIC_PREFIX } from "./keys";
+
+/** Options for {@link createEncryptor}. */
+export interface EncryptorOptions {
+  /**
+   * The server's public key, `bxp1.…`, or several, of which the first is
+   * used. Build it into the app: whoever can alter a key on its way to the
+   * browser can read what is encrypted with it. A function loads it on the
+   * first use and is not called again once it has answered.
+   */
+  publicKeys: KeySource;
+  /**
+   * A name both sides agree on, such as `"shop-production"`. A message for
+   * one audience does not open in another. Default: none.
+   */
+  audience?: string;
+}
+
+/** Encrypts with a server's public key; see {@link createEncryptor}. */
+export interface Encryptor {
+  /**
+   * Encrypts one value into a string for a JSON body, a form field or
+   * anywhere text goes. Each call gives another string, even for the same
+   * value.
+   *
+   * @param value   A JSON value, or bytes (a `Uint8Array` or an
+   *                `ArrayBuffer`), which come back as a `Uint8Array`. JSON's
+   *                rules apply: a `Date` arrives as its string.
+   * @param options What the value is for.
+   */
+  encrypt: <T>(value: T, options: PurposeOptions) => Promise<Encrypted<T>>;
+}
+
+/**
+ * Creates an encryptor from a server's public key. Each message is protected
+ * against a future quantum computer (ML-KEM-768 with X25519) where the
+ * browser can, and with X25519 alone where it cannot.
+ *
+ * ```ts
+ * const encryptor = createEncryptor({ publicKeys: "bxp1.…" });
+ * const card = await encryptor.encrypt("4242 4242 4242 4242", { purpose: "card" });
+ * ```
+ *
+ * @throws {TypeError} for a malformed key, or a private one.
+ */
+export function createEncryptor(options: EncryptorOptions): Encryptor {
+  const audience = checkAudience(options.audience);
+  const source = options.publicKeys;
+  const read = (keys: string | readonly string[]): ParsedKey =>
+    parseKeys(keys, PUBLIC_PREFIX)[0];
+  let key: ParsedKey | Promise<ParsedKey> | undefined;
+  // Keys given as text are read now, so a wrong one fails at start-up.
+  if (typeof source !== "function") key = read(source);
+  /** Loads the key; a failed load is forgotten, so the next call tries again. */
+  const load = (from: Extract<KeySource, () => unknown>): Promise<ParsedKey> =>
+    // `catch` on the promise: inside the function, one that throws at once
+    // would clear `key` before it is set.
+    (async () => read(await from()))().catch((error: unknown) => {
+      key = undefined;
+      throw error;
+    });
+  return {
+    async encrypt<T>(
+      value: T,
+      purposeOptions: PurposeOptions,
+    ): Promise<Encrypted<T>> {
+      const content = encodeValue(value, checkPurpose(purposeOptions));
+      const { id, bytes } = await (key ??= load(
+        source as Extract<KeySource, () => unknown>,
+      ));
+      const { suite, shared, enc } = await encapsulate(bytes);
+      const prefix = messagePrefix(id, suite);
+      const sealed = await sealRecords(
+        await schedule(shared, suiteId(suite), infoOf(prefix, audience)),
+        splitRecords(content),
+      );
+      return toBase64Url(joinMessage(prefix, enc, sealed)) as Encrypted<T>;
+    },
+  };
+}

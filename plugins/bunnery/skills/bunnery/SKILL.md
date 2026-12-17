@@ -1,6 +1,6 @@
 ---
 name: bunnery
-description: Builds and changes Bun applications with the bunnery packages (@bunnery/common, nest, jobs, cache, security, auth, client, contract, sql, ui) - Express 5 style HTTP servers on Bun.serve, NestJS on Bun, schema-validated typed routes, background jobs and schedules, caching, request defence, better-auth sessions, typed HTTP clients and admin UIs. Use when a project depends on any @bunnery/* package, when asked to build an HTTP API, Nest app, job queue, cache, rate limit or login protection on Bun with bunnery, or when debugging behaviour of these packages (validation types lost, jobs not retrying, cache silently bypassed, nothing rate-limited in tests, decorators failing under Bun).
+description: Builds and changes Bun applications with the bunnery packages (@bunnery/common, nest, jobs, cache, security, auth, client, contract, encryption, sql, ui) - Express 5 style HTTP servers on Bun.serve, NestJS on Bun, schema-validated typed routes, background jobs and schedules, caching, request defence, better-auth sessions, public-key encryption of what a browser sends, typed HTTP clients and admin UIs. Use when a project depends on any @bunnery/* package, when asked to build an HTTP API, Nest app, job queue, cache, rate limit or login protection on Bun with bunnery, or when debugging behaviour of these packages (validation types lost, jobs not retrying, cache silently bypassed, nothing rate-limited in tests, decorators failing under Bun).
 license: MIT
 compatibility: Bun 1.4.2 or later; the @bunnery/* 4.x packages (npm). Nest support needs NestJS 11.1.20+ or any 12.x.
 ---
@@ -20,6 +20,7 @@ there is no build step. Every package needs **Bun 1.4.2 or later**.
 | `@bunnery/auth` | Your own better-auth instance mounted on bunnery: `mountAuth`, `requireSession`, a SQL adapter and the `authorize` callbacks for the admin APIs. |
 | `@bunnery/client` | `createClient<Routes>()`, a typed, browser-safe HTTP client with results by status, plus TanStack Query, React, SSE and channels. |
 | `@bunnery/contract` | Dependency-free Standard Schema contracts and guards, shared by servers and browsers. |
+| `@bunnery/encryption` | Public-key encryption of values from a frontend to its API: `createEncryptor` in the browser, `createDecryptor` and the `encrypted()` schema on the server. No dependency. |
 | `@bunnery/sql` | The shared SQL layer: dialects, schema definitions and a safe schema sync, keyset cursors, connections. |
 | `@bunnery/ui` | Prebuilt admin UIs mounted as routers: `jobsUi`, `securityUi`, `docsUi`. |
 
@@ -40,6 +41,7 @@ links to the guides.
 | Sign-in, sessions, roles, better-auth's database, protecting the admin APIs | [references/auth.md](references/auth.md) |
 | Calling an API from a browser, another service or a test, with types | [references/client.md](references/client.md) |
 | Schemas shared by server and browser, message guards, channel contracts | [references/contract.md](references/contract.md) |
+| Encrypting a field in the browser so only the API can read it, key rotation | [references/encryption.md](references/encryption.md) |
 | Your own tables, migrations through schema sync, keyset paging | [references/sql.md](references/sql.md) |
 | Admin UIs for jobs or security, an API docs page | [references/ui.md](references/ui.md) |
 
