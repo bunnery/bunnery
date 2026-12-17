@@ -48,6 +48,12 @@
  * - **Backpressure**: `bufferedAmount`, and `sendWhenReady()`, which
  *   waits (an animation frame at a time, 16 ms outside a browser) until the
  *   socket's buffer is under `highWaterMark` (1 MiB).
+ * - **Encrypted channels** (`encrypted: true` in the contract): the
+ *   `encryptor` option opens the socket ({@link ChannelEncryptor}), and every
+ *   message is encrypted on its way out and opened on its way in. What waits
+ *   here (the offline buffer, the requests to send again) is plain, and is
+ *   encrypted for the connection it goes out on. Without an encryptor,
+ *   `channel()` throws: nothing is ever sent in plain text instead.
  * - **Codecs**: `"bun-common"` (the default), `"bun-nest"` (a
  *   @bunnery/nest gateway: `request()` resolves with the gateway's ack, typed by
  *   its `@ValidateMessage` `ack` schema), or a custom `{ encode, decode }`.
@@ -65,6 +71,7 @@ import type {
   StandardSchemaV1,
   WireInput,
 } from "@bunnery/contract";
+import { ConfigError } from "@bunnery/contract/lib/errors";
 import type { ChannelChecks, Verdict } from "./channelChecks";
 import type { Jsonify } from "./jsonify";
 import type { ClientConfig, FailureMode, PartValidation } from "./types";
@@ -179,6 +186,8 @@ export interface ChannelDescriptor<E extends ChannelEntry = ChannelEntry> {
    * `"bun-common"`.
    */
   readonly codec?: "bun-common" | "bun-nest";
+  /** Whether every message is encrypted: `channel()` then needs an `encryptor`. Default `false`. */
+  readonly encrypted?: boolean;
   /** The entry's type, carried for inference only (never set). */
   readonly "~entry"?: E;
 }
@@ -210,6 +219,17 @@ type UrlParts<E> = Part<
 /** `channel()`'s options: the URL's parts and the channel's own. */
 type ChannelOpenOptions<E extends ChannelEntry> = UrlParts<E> &
   ChannelOptions<E>;
+
+/** `channel()`'s trailing argument for a contract: {@link OpenArgs}, with the encryptor required for an encrypted channel. */
+type ContractArgs<S extends ChannelSpec> = S extends {
+  readonly encrypted: true;
+}
+  ? [
+      options: ChannelOpenOptions<ChannelEntryOf<S>> & {
+        encryptor: ChannelEncryptor;
+      },
+    ]
+  : OpenArgs<ChannelEntryOf<S>>;
 
 /** `channel()`'s trailing argument: required when a URL part is. */
 type OpenArgs<E extends ChannelEntry> = [RequiredKeys<UrlParts<E>>] extends [
@@ -308,6 +328,32 @@ type Payload = Parameters<WebSocket["send"]>[0];
 /** A close code, or an inclusive range of them. */
 type CloseCodes = readonly (number | readonly [from: number, to: number])[];
 
+/** The part of a `WebSocket` a connection uses. A listener's parameter is `never` here, so that a `WebSocket` is one. */
+interface Socket {
+  /** `WebSocket.readyState`. */
+  readonly readyState: number;
+  /** `WebSocket.bufferedAmount`. */
+  readonly bufferedAmount: number;
+  /** `WebSocket.send`. */
+  readonly send: (data: Payload) => void;
+  /** `WebSocket.close`. */
+  readonly close: (code?: number, reason?: string) => void;
+  /** Called once it is open. */
+  onopen: ((event: never) => unknown) | null;
+  /** Called with each message. */
+  onmessage: ((event: never) => unknown) | null;
+  /** Called at the end. */
+  onclose: ((event: never) => unknown) | null;
+}
+
+/** The client's half of an encrypted channel: what `createEncryptor()` of `@bunnery/encryption` returns. */
+export interface ChannelEncryptor {
+  /** Loads what opens an encrypted connection, a socket whose messages are encrypted on the way. Called by `channel()`, never by an app. */
+  readonly "~channel": () => Promise<
+    (url: string, protocols: readonly string[]) => Socket
+  >;
+}
+
 /** {@link channel}'s own options. */
 export interface ChannelOptions<E extends ChannelEntry = ChannelEntry> {
   /**
@@ -382,6 +428,12 @@ export interface ChannelOptions<E extends ChannelEntry = ChannelEntry> {
    * turns it all off. Default: the client's.
    */
   validate?: ChannelValidationConfig | false;
+  /**
+   * What encrypts this channel's messages: `createEncryptor({ publicKeys })`,
+   * from `@bunnery/encryption`. Needed for a channel declared `encrypted:
+   * true`, and refused for any other: `channel()` throws a `ConfigError`.
+   */
+  encryptor?: ChannelEncryptor;
 }
 
 /** A message's arguments after its type: its data (none for a message without), then the call's options. */
@@ -691,6 +743,18 @@ let checksModule: Promise<typeof import("./channelChecks")> | undefined;
 const SOCKETS = new Map<string, Connection>();
 
 /**
+ * Those of the encrypted channels, by encryptor: a handle never shares a
+ * socket that is not encrypted as its own would be.
+ */
+const ENCRYPTED = new WeakMap<ChannelEncryptor, Map<string, Connection>>();
+
+/** The close code of an encrypted connection that broke. The next one has new keys. */
+const BROKEN = 4700;
+
+/** The most bytes that may wait on an encrypted connection: they are encrypted one message at a time. */
+const MAX_WAITING_BYTES = 64 * 1024 * 1024;
+
+/**
  * The one `process` read here, `process.env.NODE_ENV`, as `client.ts`
  * reads it (a type, erased; a bundler's define replaces it).
  */
@@ -746,6 +810,8 @@ interface Facts {
   readonly contract: ChannelContract | undefined;
   /** A generated descriptor's codec, when it names one. */
   readonly codec: "bun-common" | "bun-nest" | undefined;
+  /** Whether its messages are encrypted. */
+  readonly encrypted: boolean;
 }
 
 /** A request waiting for its reply. */
@@ -771,7 +837,7 @@ interface Pending {
 /** One socket, shared by every handle on its URL. */
 class Connection {
   /** The socket, while one is open or opening. */
-  ws: WebSocket | undefined;
+  ws: Socket | undefined;
   /** The socket's state. */
   state: ChannelState = "connecting";
   /** The handles on it. */
@@ -807,6 +873,7 @@ class Connection {
    * @param facts   The channel's facts.
    * @param options The first handle's options (the transport's).
    * @param logger  Where problems are logged.
+   * @param sockets The map it is kept in.
    */
   constructor(
     readonly key: string,
@@ -814,6 +881,7 @@ class Connection {
     readonly facts: Facts,
     readonly options: ChannelOptions,
     readonly logger: Pick<Console, "warn" | "error">,
+    readonly sockets: Map<string, Connection>,
   ) {
     const codec = options.codec ?? facts.codec;
     this.codec =
@@ -828,16 +896,41 @@ class Connection {
 
   /** Opens a socket. */
   #open(): void {
-    const ws = new WebSocket(
-      this.url,
-      this.facts.subprotocol === undefined ? [] : [this.facts.subprotocol],
-    );
+    const { facts, url } = this;
+    const protocols =
+      facts.subprotocol === undefined ? [] : [facts.subprotocol];
+    if (facts.encrypted) {
+      void this.#openEncrypted(protocols);
+      return;
+    }
+    const ws = new WebSocket(url, protocols);
     ws.binaryType = "arraybuffer";
+    this.#use(ws);
+  }
+
+  /** Opens a socket that encrypts; meanwhile there is none, so what is sent waits in the buffer. */
+  async #openEncrypted(protocols: readonly string[]): Promise<void> {
+    try {
+      const open = await this.options.encryptor!["~channel"]();
+      // Closed while that was loading.
+      if (this.state !== "closed") this.#use(open(this.url, protocols));
+    } catch (error) {
+      this.logger.error(
+        `${this.facts.path}: the encrypted connection could not be opened`,
+        error,
+      );
+      this.#dropped(undefined, BROKEN, "");
+    }
+  }
+
+  /** Takes `ws` as the socket. */
+  #use(ws: Socket): void {
     this.ws = ws;
     ws.onopen = () => void this.#opened(ws);
-    ws.onmessage = (event) =>
-      this.#frame(ws, event.data as string | ArrayBuffer);
-    ws.onclose = (event) => this.#dropped(ws, event.code, event.reason);
+    ws.onmessage = (event: { data: string | ArrayBuffer }) =>
+      this.#frame(ws, event.data);
+    ws.onclose = (event: { code: number; reason: string }) =>
+      this.#dropped(ws, event.code, event.reason);
   }
 
   /** Moves to `state`, telling every handle. */
@@ -848,7 +941,7 @@ class Connection {
   }
 
   /** The socket opened: resubscribe, resend, flush. */
-  async #opened(ws: WebSocket): Promise<void> {
+  async #opened(ws: Socket): Promise<void> {
     if (ws !== this.ws) return;
     this.#state("open");
     this.#arm();
@@ -905,7 +998,7 @@ class Connection {
   }
 
   /** Handles one frame. */
-  #frame(ws: WebSocket, raw: string | ArrayBuffer): void {
+  #frame(ws: Socket, raw: string | ArrayBuffer): void {
     if (ws !== this.ws) return;
     this.#arm();
     let message: ChannelMessage | CodecErrorFrame | undefined;
@@ -957,7 +1050,7 @@ class Connection {
   }
 
   /** The socket closed: reject or keep the requests, then reconnect or end. */
-  #dropped(ws: WebSocket, code: number, reason: string): void {
+  #dropped(ws: Socket | undefined, code: number, reason: string): void {
     if (ws !== this.ws) return;
     this.ws = undefined;
     for (const timer of Object.values(this.#timers)) clearTimeout(timer);
@@ -967,6 +1060,10 @@ class Connection {
       else pending.reject(new DisconnectedError(this.facts.path, code, reason));
     }
     if (this.state === "closed") return;
+    if (this.facts.encrypted && code === BROKEN && reason !== "")
+      this.logger.warn(
+        `${this.facts.path}: the encrypted connection was closed (${reason})`,
+      );
     const fatal = (this.options.fatalCloseCodes ?? FATAL).some((entry) =>
       typeof entry === "number"
         ? entry === code
@@ -993,7 +1090,7 @@ class Connection {
 
   /** Ends the socket for good: every handle closed with `error` (none for the last `close()`). */
   end(error?: ChannelClosedError): void {
-    SOCKETS.delete(this.key);
+    this.sockets.delete(this.key);
     for (const timer of Object.values(this.#timers)) clearTimeout(timer);
     const closed =
       error ?? new ChannelClosedError(this.facts.path, "the channel is closed");
@@ -1010,7 +1107,22 @@ class Connection {
 
   /** Writes `payload`, or buffers it while disconnected; throws when it can do neither. */
   write(payload: Payload): void {
+    // Here, and not where it is encrypted: what waits is sent after a
+    // reconnect, when nobody is left to tell.
+    if (
+      this.facts.encrypted &&
+      typeof payload !== "string" &&
+      !isBytes(payload)
+    )
+      throw new TypeError(
+        `${this.facts.path}: an encrypted channel sends text or bytes`,
+      );
     if (this.ws?.readyState === 1) {
+      if (this.facts.encrypted && this.ws.bufferedAmount > MAX_WAITING_BYTES)
+        throw new ChannelClosedError(
+          this.facts.path,
+          "more than 64 MiB wait to be encrypted and sent: use sendWhenReady()",
+        );
       this.ws.send(payload);
       return;
     }
@@ -1463,7 +1575,7 @@ class Handle {
 export function channel<const S extends ChannelSpec>(
   api: { readonly url: (...args: never[]) => string },
   contract: ChannelContract<S>,
-  ...options: OpenArgs<ChannelEntryOf<S>>
+  ...options: ContractArgs<S>
 ): ChannelClient<ChannelEntryOf<S>>;
 /**
  * Opens a typed channel from a generated descriptor
@@ -1502,11 +1614,12 @@ export function channel(
         );
     facts = {
       path: meta.path,
-      idField: meta.envelope.idField,
+      idField: meta.idField ?? meta.envelope.idField,
       replies: meta.replies,
       subprotocol: meta.subprotocol,
       contract: source,
       codec: undefined,
+      encrypted: meta.encrypted === true,
     };
   } else {
     facts = {
@@ -1516,8 +1629,20 @@ export function channel(
       subprotocol: source.subprotocol,
       contract: undefined,
       codec: source.codec,
+      encrypted: source.encrypted === true,
     };
   }
+  const { encryptor } = opened;
+  if (
+    facts.encrypted
+      ? typeof encryptor?.["~channel"] !== "function"
+      : encryptor !== undefined
+  )
+    throw new ConfigError(
+      facts.encrypted
+        ? `channel("${facts.path}"): the channel is encrypted, so it needs the encryptor option, what createEncryptor() of @bunnery/encryption returns`
+        : `channel("${facts.path}"): got an encryptor, and the channel is not encrypted: declare it with encrypted: true`,
+    );
   let url = (api.url as (path: string, options: object) => string)(facts.path, {
     params: opened.params,
     query: opened.query,
@@ -1534,10 +1659,14 @@ export function channel(
   }
   url = url.replace(/^http(s?):/i, "ws$1:");
   const key = `${url} ${facts.subprotocol ?? ""}`;
-  let conn = SOCKETS.get(key);
+  let sockets = encryptor === undefined ? SOCKETS : ENCRYPTED.get(encryptor);
+  if (sockets === undefined)
+    ENCRYPTED.set(encryptor!, (sockets = new Map<string, Connection>()));
+  let conn = sockets.get(key);
   if (conn === undefined) {
-    conn = new Connection(key, url, facts, opened, config.logger ?? console);
-    SOCKETS.set(key, conn);
+    const logger = config.logger ?? console;
+    conn = new Connection(key, url, facts, opened, logger, sockets);
+    sockets.set(key, conn);
   }
   const handle = new Handle(conn, facts, opened, config);
   conn.handles.add(handle);

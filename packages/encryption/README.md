@@ -3,8 +3,8 @@
 The guides, a quick start and the reference are on
 [the documentation site](https://bunnery.kingsleyweb.net/encryption/).
 
-Encrypt a value, or whole requests and their replies, in the frontend with a
-**public key**, and decrypt them in the backend with the **private key**.
+Encrypt a value, whole requests and their replies, or a WebSocket channel, in
+the frontend with a **public key**, and decrypt them in the backend with the **private key**.
 Whatever sits between the two, such as a CDN, a load balancer, a request log or
 an error tracker, sees encrypted bytes in place of what you encrypted. The rest
 of the request stays readable to it, cookies included:
@@ -29,6 +29,7 @@ computer. No dependency, and nothing to configure about the algorithm.
 - [With @bunnery/client](#with-bunneryclient)
 - [What stays readable](#what-stays-readable)
 - [Refusing a request that was sent before](#refusing-a-request-that-was-sent-before)
+- [Encrypted WebSocket channels](#encrypted-websocket-channels)
 - [Serving the public key](#serving-the-public-key)
 - [Keys and rotation](#keys-and-rotation)
 - [Errors](#errors)
@@ -55,9 +56,10 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
 - **It does not stop a value from being sent again.** An encrypted string
   copied from one request decrypts in another, for the same purpose. For whole
   requests there is [a check for that](#refusing-a-request-that-was-sent-before).
-- **Only what is encrypted is hidden**: one value, or
-  [a request's body and its reply's](#whole-requests-and-replies). The address,
-  the headers, cookies included, and the approximate sizes stay visible.
+- **Only what is encrypted is hidden**: one value,
+  [a request's body and its reply's](#whole-requests-and-replies), or
+  [a channel's messages](#encrypted-websocket-channels). The address, the
+  headers, cookies included, and the approximate sizes stay visible.
 - **A stolen private key opens everything ever encrypted for it.** Rotate keys,
   and destroy the old ones.
 
@@ -72,6 +74,15 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
   peers, for type-checking only.
 - **`@bunnery/common`**: an optional peer, for `@bunnery/encryption/http`
   alone. **`@bunnery/client`** is another, for `@bunnery/encryption/client`.
+  An [encrypted channel](#encrypted-websocket-channels) is one of
+  `@bunnery/common`, and its client is `@bunnery/client`'s.
+- **For an encrypted channel, `@bunnery/common`, `@bunnery/client` and
+  `@bunnery/contract` 4.2.0 or later, on both sides.** An older one does not know
+  `encrypted: true`. With a newer `@bunnery/contract` beside it, it throws a
+  `TypeError` as the channel is defined or opened. **When all of them are older,
+  nothing warns you: the messages go in plain text.** So update them together, in
+  the server and in the frontend. A server that is new enough refuses an older
+  client, but only after its first message has left in plain text.
 - **No dependency**: installing it installs nothing else.
 
 ## Installation
@@ -771,6 +782,190 @@ app.use("/api", requireSignIn);
 app.post("/api/payments", encryptedRoute(decryptor), pay);
 ```
 
+## Encrypted WebSocket channels
+
+A channel of `@bunnery/common` declared `encrypted: true` sends nothing in plain
+text, in either direction. Each side brings its half:
+
+```ts
+// channels.ts, which the server and the browser both import. It holds no key.
+import { channelContract } from "@bunnery/contract";
+import { z } from "zod";
+
+export const support = channelContract({
+  path: "/support/:ticket",
+  receives: { say: z.object({ text: z.string() }) },
+  sends: { said: z.object({ text: z.string() }) },
+  replies: { say: "said" },
+  encrypted: true,
+});
+```
+
+```ts
+// server.ts
+import { BunHttpAdapter, defineChannel } from "@bunnery/common";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { support } from "./channels";
+
+const decryptor = createDecryptor({ keys: Bun.env.ENCRYPTION_PRIVATE_KEYS! });
+const chat = defineChannel(support);
+const app = new BunHttpAdapter();
+app.ws(
+  chat.path,
+  chat.checks(),
+  chat.handler({ say: (ws, { text }) => ({ text }) }, { decryptor }),
+);
+await app.listen(3000);
+```
+
+```ts
+// client.ts
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { createEncryptor } from "@bunnery/encryption";
+import { support } from "./channels";
+
+const api = createClient({ baseUrl: "https://api.example.com" });
+const encryptor = createEncryptor({ publicKeys: PUBLIC_KEY });
+const ticket = channel(api, support, { params: { ticket: "42" }, encryptor });
+const { text } = await ticket.request("say", { text: "my card is 4242" });
+```
+
+Everything else is the channel you know: sends, requests, errors, validation,
+binary messages, the offline buffer and reconnection.
+
+- **A missing half stops the app**: `handler()` without a `decryptor` and
+  `channel()` without an `encryptor` throw a `ConfigError`, and so does a half
+  given to a channel that is not encrypted. Neither side ever falls back to
+  plain text.
+- **Nothing is sent before both sides have the keys.** The client's first frame
+  is its hello, and the server's answer proves that it has the private key. That
+  costs one more round trip when a connection opens. What you send meanwhile
+  waits.
+- **Each connection has keys of its own.** After a reconnect, what waited is
+  encrypted again for the new one. A hello that somebody copies opens a
+  connection on which he can say nothing and read nothing.
+- **A frame that was changed, moved, repeated or sent back ends the
+  connection**, and so does the first one after a frame that was left out. Your
+  handlers see neither it nor anything after it. The client then connects again by
+  itself, and [what was lost stays lost](#when-every-message-counts).
+- **The path, the query and the subprotocol are sealed and compared**, as a
+  request's are. Behind a proxy that changes the path, the option `path` of
+  `handler()` says what the client called: `(data) => "/v1" + data.path`, with
+  [the same rules](#behind-a-proxy-that-changes-the-path) as for a request.
+- **Give it a path of its own when the channel is already in use.** A page that was
+  loaded before knows nothing of the encryption, and its first message leaves in
+  plain text before the server closes the connection.
+- **Keep the handler whole.** `{ ...chat.handler(…), open(ws) { … } }` is fine:
+  the time limit for the hello still holds. A `message` of your own in its place
+  gets the encrypted frames.
+- **Share one encryptor.** Two `channel()` calls with the same URL and the same
+  encryptor share a socket; with two encryptors they open two.
+- **A generated client knows it**: the AsyncAPI document marks the channel
+  `x-bunnery-encryption`, and the descriptor `bun-client generate` writes then
+  has `encrypted: true`.
+
+### Who may connect
+
+A browser sends your cookies with a WebSocket that **another site's page** opens,
+and lets that page read the answers: CORS does not apply to it. The encryption
+does not stop such a page either, since it can load your public key as anyone can.
+So where a cookie says who is there, checking the session is not enough. Check the
+`Origin` header too, before the upgrade:
+
+```ts
+import type { RouterMiddlewareHandler } from "@bunnery/common";
+
+const pages = ["https://app.example.com"];
+
+/** Refuses a page of another site. A client that is no browser sends no Origin. */
+const ownPages: RouterMiddlewareHandler = (req, res, next) => {
+  const origin = req.get("origin");
+  if (origin === null || pages.includes(origin)) next();
+  else res.status(403).send("Not from this site");
+};
+
+app.ws(chat.path, ownPages, requireSignIn, chat.checks(), handlers);
+```
+
+A hello costs the server a key exchange, before any message. So limit how often one
+address may connect as well, as for any route that does work for strangers.
+
+### When every message counts
+
+**Within one connection**, the messages that arrived are the first ones that were
+sent, in order and with none missing. **Over a reconnect that is not so.** Somebody
+on the way can leave out one message of his choice. The next one then ends the
+connection, the client opens another by itself, and what you send after that
+arrives. He cannot read what he leaves out, but he can tell messages apart by their
+size and time. A lost connection can do the same by accident.
+
+- **For what must arrive, use `request()`**: its reply says that the handler ran.
+  Without one, it rejects, and the handler may have run or not.
+- **`retry: true` sends it again after a reconnect, so the handler can run twice**:
+  somebody who leaves out a reply makes it so. Put an id of your own in the message,
+  one for each payment and not for each attempt, and handle each id once.
+- **For what you only send, number the messages**, and have the other side notice a
+  number that is missing. The last one needs a reply, or a count that comes later.
+
+**You cannot tell a connection that was cut from one that was closed.** Somebody
+on the way can end it whenever he likes, with any code.
+
+### Publishing to many
+
+`chat.publish()` encrypts a message once for each subscriber, because each has
+other keys. So its cost grows with their number. It reaches this channel's own
+sockets in this process, and answers `-1` when one of them is under
+backpressure, `0` when there was nobody, and the bytes sent to all of them
+otherwise. A socket whose hello is not accepted yet is left out, also when your
+`open` has subscribed it: send it what it missed as it joins.
+
+**`ws.send()`, `ws.publish()` and `server.publish()` go round the encryption.**
+What they send leaves in plain text, and the client closes the connection when
+it arrives. Use `chat.send()` and `chat.publish()`.
+
+### What stays readable on a channel
+
+- The address, the query, the headers and cookies of the connection, as for
+  [a request](#what-stays-readable).
+- When a message is sent, in which direction, and its size: a frame is its JSON
+  and 17 bytes. Somebody who knows your messages may tell them apart by that.
+  Add padding of your own where it matters. Nothing is compressed, because the
+  size of compressed text tells more.
+- WebSocket's own pings and pongs, and **the close code and its reason**, which
+  anyone on the way can also write. Put nothing in a reason that is a secret.
+- **Your server's log.** An error that your own handler throws is logged as it is,
+  with its message. So is the validation message of a reply that your schema
+  refuses: one that repeats the whole value is replaced, but one that quotes a part
+  of it is not. Keep what a message held out of both.
+
+The cookies are not sealed either. Somebody on the way can open a connection with
+a cookie of his own and pass your hello on, and the server then takes your
+messages for his account's. When that matters, send the account's id in a
+message, and compare it with the session's.
+
+### How a connection ends
+
+| Code | Reason | Meaning | The client |
+|---|---|---|---|
+| `1008` | `ENCRYPTION_REQUIRED` | The first frame was text: a client without an encryptor | stops |
+| | `MALFORMED`, `DECRYPTION_FAILED`, `POST_QUANTUM_REQUIRED` | The hello was refused, as [a message](#errors) is | stops |
+| | `UNKNOWN_KEY` | The server no longer has the key | loads its keys again and tries once more, when a function loads them |
+| | `WRONG_ROUTE` | The hello is for another path, query or subprotocol | stops |
+| | `HELLO_TIMEOUT` | No hello came within 10 seconds | connects again |
+| `1011` | `ENCRYPTION_UNAVAILABLE` | The server could not load its own keys; it logs why, once for each load that failed | connects again |
+| `4700` | `ENCRYPTION_FAILED` | A frame did not open | connects again |
+| | `ANSWER_TIMEOUT` | The server did not answer the hello within 10 seconds | connects again |
+| | `KEY_LIMIT` | The keys have protected 2^32 messages or 1 TiB in one direction | connects again |
+| | `FRAME_DROPPED` | Too much was waiting for this client, and Bun dropped a message | connects again |
+| | `TOO_MUCH_WAITING` | More than 64 MiB were waiting to be decrypted in the client | connects again |
+| | `KEY_UNAVAILABLE` | The client could not load the public key, or not within 10 seconds; it logs why | connects again |
+
+- **A client that waits for more than 64 MiB to be encrypted** refuses the next
+  message with a `ChannelClosedError`: use `sendWhenReady()` for large amounts.
+- **`maxPayloadLength`** of the server counts the encrypted frame: 17 bytes more
+  than the message.
+
 ## Serving the public key
 
 A key built into the app is safer. An installed app may keep one for years,
@@ -862,7 +1057,8 @@ Decrypt and encrypt them again before you remove it.
   message never holds a key, a value or the reason a decryption failed. From
   `encryptedFetch()`, it is about the reply: one that was changed, cut off, or
   the answer to another request.
-- **`encryptedRoute()` answers** with [codes of its own](#encryptedroutedecryptor-options).
+- **`encryptedRoute()` answers** with [codes of its own](#encryptedroutedecryptor-options),
+  and an encrypted channel closes with [some of its own](#how-a-connection-ends).
 - **Nothing falls back to plain text.** When `encrypt()` throws, nothing was
   sent: show the person that their browser cannot be used.
 
@@ -949,14 +1145,58 @@ base nonce      = HKDF-Expand(prk, "nonce", 12)
   `x-bunnery-encryption`. It is named in `Access-Control-Expose-Headers`, so that
   a page on another origin can read it. A `101` has none.
 
+A WebSocket channel begins with a message and goes on with frames. Each line is
+one WebSocket message, and all of them are binary:
+
+```text
+hello    a message whose content is its head alone, at most 64 KiB in all
+head     {"c":"/support/42","q":"page=2","sp":"chat.v1"}
+answer   "BX" | version 1 | 129 | answer nonce | the server's frame 0
+frame    AES-256-GCM ciphertext and tag of: type | data
+type     one byte: 0 for text in UTF-8, 1 for bytes, 2 for "accepted"
+```
+
+- **The hello** is the client's first frame. Its head has the path (`c`), the query
+  (`q`, left out when there is none) and the subprotocol the client asked for
+  (`sp`, left out when there is none), written as a request's are. The server
+  compares all three. Only a hello's head has a `c`: it is refused as a request or
+  a value, and they are refused as a hello.
+- **The answer** is the server's first frame. The client sends nothing until it has
+  one whose frame 0 opens to the single byte `2`.
+- **The keys** come from the hello's exchange and the answer's nonce:
+
+```text
+secret          = HPKE Export("bunnery/encryption/1 channel", 32)
+answer nonce    = 32 random bytes, new for every connection
+prk             = HKDF-Extract(salt: enc | answer nonce, secret)
+client key      = HKDF-Expand(prk, "client key", 32)
+client nonce    = HKDF-Expand(prk, "client nonce", 12)
+server key      = HKDF-Expand(prk, "server key", 32)
+server nonce    = HKDF-Expand(prk, "server nonce", 12)
+```
+
+- **Frame `n`** of a side is sealed under that side's key, with its nonce XOR `n`
+  (big-endian, in the last four bytes) and no associated data. The client's first
+  frame after the hello is its frame 0; the server's frame 0 is in the answer, so
+  its first message is frame 1. The number is not sent: each side counts.
+- **Any frame that does not open under the next number** ends the connection, and so
+  does a text frame, or a type other than 0 or 1 after the answer. So do 2^32
+  frames, or 2^40 bytes, in one direction.
+
+[`channel.json`](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/__tests__/fixtures/channel.json)
+has a whole connection in both suites, byte for byte, to test another
+implementation against.
+
 Suite 1 is tested against RFC 9180's test vector on both sides. Suite 2 is tested
 against the IETF draft's on the receiving side and for the key schedule: that
 vector uses another cipher, and no platform lets the sending side repeat it.
-Both suites, and the export a reply's key comes from, are tested against
-`@hpke/core`, another implementation.
+Both suites, and the exports that a reply's and a channel's keys come from, are
+tested against `@hpke/core`, another implementation. The channel's vectors were
+written by a second implementation of this section.
 
 Oblivious HTTP defines a reply as one message. The records are this package's
-choice, and so is the label of the export; they follow the request's own.
+choice, and so is the label of the export; they follow the request's own. A
+channel's frames and labels are this package's choice too.
 
 ## What it exports
 
@@ -975,8 +1215,10 @@ choice, and so is the label of the export; they follow the request's own.
   `@bunnery/encryption/server` or `/http` in frontend code.
 - **ESM, named exports, no side effects**: `package.json` declares
   `"sideEffects": false`. An app that imports `createEncryptor` alone gains
-  about 7.6 kB minified, and one that adds `encryptedFetch` about 13.3 kB (5.7 kB
-  compressed). `encryptRoutes` with them is about 15.4 kB, without @bunnery/client.
+  about 7.7 kB minified, and one that adds `encryptedFetch` about 13.4 kB (5.7 kB
+  compressed). `encryptRoutes` with them is about 15.6 kB, without @bunnery/client.
+  What an encrypted channel needs, 4.1 kB, is loaded when the first one opens. A
+  bundler set not to split its output puts it in the app instead.
 - **TypeScript source.** The runtime entry is the package's `.ts` source
   (`lib/`), with built declarations in `dts/` for the type checker. Bun runs it
   directly; for a browser, use a bundler that compiles TypeScript from

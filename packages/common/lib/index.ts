@@ -542,6 +542,8 @@ export {
 } from "./contract/index";
 export {
   type Channel,
+  type ChannelDecryptor,
+  type ChannelHandlerOptions,
   type ChannelHandlers,
   type ChannelSendTypes,
   type ChannelSocket,

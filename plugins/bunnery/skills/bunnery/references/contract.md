@@ -217,6 +217,13 @@ section: every name there is this package's, under either import path. Its
 shows a complete transport (UDP request and reply) built on the four calls
 above.
 
+A channel's declaration may say **`encrypted: true`**: every message is then
+encrypted, both ways, with
+[`@bunnery/encryption`](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#encrypted-websocket-channels).
+The declaration is shared with the browser, so it never holds a key: a
+`decryptor` or an `encryptor` in it is a `TypeError`, and so is a `fallback`,
+which would be plain text.
+
 ## What each entry exports
 
 Every name each `exports` entry of @bunnery/contract's `package.json` exports, read from its source. An import of a name not listed here fails.

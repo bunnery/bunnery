@@ -26,7 +26,8 @@
  *   both sides is one message when the two are the same, else one per
  *   direction (`<type>.receive`, `<type>.send`);
  * - its meta, as the approved extensions: `x-bun-common-subprotocol`,
- *   `x-bun-common-binary`, `x-bun-common-topics`, `x-bun-common-sse-fallback`.
+ *   `x-bun-common-binary`, `x-bun-common-topics`, `x-bun-common-sse-fallback`,
+ *   and `x-bunnery-encryption` for an encrypted channel.
  *
  * A bare `ws()` route (no contract) documents as an honest stub — one
  * unconstrained message each way, with a warning — until
@@ -744,7 +745,7 @@ export function generateAsyncApi(
     const addressed = addressOf(route.path, where);
     if (addressed === undefined) return;
     const request = meta?.request;
-    const idField = meta?.envelope.idField ?? "id";
+    const idField = meta?.idField ?? meta?.envelope.idField ?? "id";
 
     const id = claimChannelId(
       meta !== undefined &&
@@ -768,6 +769,12 @@ export function generateAsyncApi(
     ) {
       prose.push(
         "The upgrade request also validates cookies (sent in the `Cookie` header, as any HTTP request's).",
+      );
+    }
+
+    if (meta?.encrypted === true) {
+      prose.push(
+        "Every message is encrypted, both ways: what is described here is what it says once it is opened.",
       );
     }
 
@@ -933,6 +940,9 @@ export function generateAsyncApi(
     }
     if (meta?.fallback !== undefined) {
       build.channel["x-bun-common-sse-fallback"] = meta.fallback;
+    }
+    if (meta?.encrypted === true) {
+      build.channel["x-bunnery-encryption"] = true;
     }
     channels[id] = build.channel;
   };

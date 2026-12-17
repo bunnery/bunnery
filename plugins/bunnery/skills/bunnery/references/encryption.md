@@ -78,6 +78,15 @@ were. (`lib/client.ts`)
 `@bunnery/nest/encryption` take the place of `encryptedRoute()`, with the same
 options.
 
+**A WebSocket channel, both ways.** The declaration (`channelContract` or
+`defineChannel`) says `encrypted: true` and holds no key. The server passes
+`chat.handler(handlers, { decryptor })`, the client
+`channel(api, contract, { encryptor })`; a missing half is a `ConfigError`.
+Each connection agrees on keys of its own before any message goes, and a frame
+that was changed, moved, repeated or left out closes it with `4700`; the client
+connects again. The path, the query and the subprotocol are sealed and compared.
+(`lib/channel.ts`, `lib/server/channel.ts`, `lib/channelFormat.ts`)
+
 **A purpose is checked, not a label.** It is sealed in the message, so both
 sides must pass the same word, and a value cannot be moved to another field.
 
@@ -140,6 +149,27 @@ process. (`lib/keys.ts`)
   `maxmemory-policy noeviction`.
 - **The account belongs in the body when it matters.** Cookies can be swapped on
   the way: compare an account id in the body with the session's.
+- **On an encrypted channel, send with `chat.send` and `chat.publish`.**
+  `ws.send`, `ws.publish` and `server.publish` go round the encryption: the text
+  leaves in plain, and the client closes the connection.
+- **`chat.publish` on an encrypted channel costs one encryption per subscriber**,
+  and reaches only this channel's sockets in this process.
+- **One encryptor per page.** `channel()` calls with the same URL share a socket
+  only when they pass the same encryptor.
+- **"None missing" holds within one connection.** The client reconnects by itself,
+  so one frame dropped on the way can remove a message while later ones arrive. Use
+  `request()` for what must arrive, number what is only sent, and with
+  `retry: true` put an id in the message: a dropped reply makes the handler run
+  twice.
+- **Check `Origin` in the upgrade where a cookie says who is there.** Another
+  site's page can open the socket with the visitor's cookies, and CORS does not
+  apply to a WebSocket.
+- **Update `@bunnery/common`, `@bunnery/client` and `@bunnery/contract` together**:
+  versions before 4.2.0 do not know `encrypted: true` and send plain text. With a
+  newer contract they throw.
+- **An old client without the encryptor still sends its first message in plain
+  text** before the server closes with `1008`. Deploy the clients first, or put the
+  encrypted channel on a new path.
 - **Wrap the object, not the field.** `z.object({ card: encrypted(…) })`
   throws `expected a Zod schema`. Write
   `encrypted(decryptor, z.object({ card: z.string() }), { fields: { card: "card" } })`.
@@ -183,8 +213,8 @@ process. (`lib/keys.ts`)
 The guides, a quick start and the reference are on
 [the documentation site](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md).
 
-Encrypt a value, or whole requests and their replies, in the frontend with a
-**public key**, and decrypt them in the backend with the **private key**.
+Encrypt a value, whole requests and their replies, or a WebSocket channel, in
+the frontend with a **public key**, and decrypt them in the backend with the **private key**.
 Whatever sits between the two, such as a CDN, a load balancer, a request log or
 an error tracker, sees encrypted bytes in place of what you encrypted. The rest
 of the request stays readable to it, cookies included:
@@ -214,9 +244,10 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
 - **It does not stop a value from being sent again.** An encrypted string
   copied from one request decrypts in another, for the same purpose. For whole
   requests there is [a check for that](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#refusing-a-request-that-was-sent-before).
-- **Only what is encrypted is hidden**: one value, or
-  [a request's body and its reply's](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#whole-requests-and-replies). The address,
-  the headers, cookies included, and the approximate sizes stay visible.
+- **Only what is encrypted is hidden**: one value,
+  [a request's body and its reply's](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#whole-requests-and-replies), or
+  [a channel's messages](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#encrypted-websocket-channels). The address, the
+  headers, cookies included, and the approximate sizes stay visible.
 - **A stolen private key opens everything ever encrypted for it.** Rotate keys,
   and destroy the old ones.
 
@@ -231,6 +262,15 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
   peers, for type-checking only.
 - **`@bunnery/common`**: an optional peer, for `@bunnery/encryption/http`
   alone. **`@bunnery/client`** is another, for `@bunnery/encryption/client`.
+  An [encrypted channel](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#encrypted-websocket-channels) is one of
+  `@bunnery/common`, and its client is `@bunnery/client`'s.
+- **For an encrypted channel, `@bunnery/common`, `@bunnery/client` and
+  `@bunnery/contract` 4.2.0 or later, on both sides.** An older one does not know
+  `encrypted: true`. With a newer `@bunnery/contract` beside it, it throws a
+  `TypeError` as the channel is defined or opened. **When all of them are older,
+  nothing warns you: the messages go in plain text.** So update them together, in
+  the server and in the frontend. A server that is new enough refuses an older
+  client, but only after its first message has left in plain text.
 - **No dependency**: installing it installs nothing else.
 
 ### Installation

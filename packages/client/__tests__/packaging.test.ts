@@ -288,9 +288,15 @@ describe("dependencies (plan D17, §10.1)", () => {
       }));
       for (const found of imports) {
         if (found.specifier.startsWith("./")) continue;
-        // Values from @bunnery/contract: only the lazily loaded checks module.
+        // Values from @bunnery/contract: only the lazily loaded checks module,
+        // and the small error class that the channel entry throws.
         if (found.specifier.startsWith("@bunnery/contract")) {
-          expect(found.type || file === "validation.ts").toBe(true);
+          expect(
+            found.type ||
+              file === "validation.ts" ||
+              (file === "channel.ts" &&
+                found.specifier === "@bunnery/contract/lib/errors"),
+          ).toBe(true);
           continue;
         }
         // query-core: the ./query entry alone (its optional peer), and its

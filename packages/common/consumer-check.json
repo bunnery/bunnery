@@ -134,6 +134,8 @@
         "Channel",
         "ChannelHandlers",
         "ChannelSendTypes",
+        "ChannelDecryptor",
+        "ChannelHandlerOptions",
         "ChannelContract",
         "ChannelErrorCode",
         "ChannelErrorFrame",

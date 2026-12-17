@@ -1,0 +1,173 @@
+---
+title: Encrypt a WebSocket channel in Bun
+navTitle: Encrypt a WebSocket channel
+description: Send every message of a WebSocket channel encrypted, in both directions, between a page and your Bun server, with one option on each side.
+---
+
+A chat with a support team can hold anything: an address, a diagnosis, a card number. In this guide you encrypt a whole WebSocket channel, so that only the page and your Bun server can read its messages.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you are new to @bunnery/encryption, start with [Encrypt form data for your Bun server](/encryption/quick-start/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir private-chat
+cd private-chat
+bun init -y
+bun add @bunnery/encryption @bunnery/common @bunnery/client @bunnery/contract zod
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line makes a private key for your server and a public key for the page, and saves both in `.env`.
+
+## 2. Describe the channel
+
+Create `channel.ts`. The server and the page both use it:
+
+```ts title="channel.ts" from="examples/docs/encryption/how-to/encrypt-a-channel/channel.ts"
+import { channelContract } from "@bunnery/contract";
+import { z } from "zod";
+
+const Message = z.object({ text: z.string() });
+
+export const support = channelContract({
+  path: "/support/:ticket",
+  receives: { say: Message },
+  sends: { said: Message },
+  replies: { say: "said" },
+  encrypted: true,
+});
+```
+
+`encrypted: true` is the only new line. It holds no key, because your page imports this file too.
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/encrypt-a-channel/server.ts"
+import type { RouterMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter, defineChannel } from "@bunnery/common";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { support } from "./channel";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+const chat = defineChannel(support);
+
+const handlers = chat.handler(
+  {
+    say(ws, { text }) {
+      return { text: `We got: ${text}` };
+    },
+  },
+  { decryptor },
+);
+
+// The sites whose pages may connect.
+const pages = ["http://localhost:3000"];
+
+const ownPages: RouterMiddlewareHandler = (req, res, next) => {
+  const origin = req.get("origin");
+  if (origin === null || pages.includes(origin)) next();
+  else res.status(403).send("Not from this site");
+};
+
+const app = new BunHttpAdapter();
+app.ws(chat.path, ownPages, chat.checks(), handlers);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`ownPages`** looks at the `Origin` header, where a browser says which site opened the connection, and refuses every site but yours. A program that is no browser sends none.
+- **`decryptor`** is the server's half, which `handler` takes after your handlers. They get each message already decrypted and checked, and what they return is encrypted on its way out.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 4. Send a message
+
+Create `page.ts`. It works the same way in a browser. Run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/encrypt-a-channel/page.ts"
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { createEncryptor } from "@bunnery/encryption";
+import { support } from "./channel";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+const api = createClient({ baseUrl: "http://localhost:3000" });
+
+const ticket = channel(api, support, { params: { ticket: "42" }, encryptor });
+const reply = await ticket.request("say", { text: "I am allergic to peanuts" });
+console.log(reply.text);
+ticket.close();
+
+// A client that does not encrypt.
+const plain = new WebSocket("ws://localhost:3000/support/42");
+plain.onopen = () => plain.send('{"type":"say","data":{"text":"hello"}}');
+plain.onclose = ({ code, reason }) => {
+  console.log("Plain:", code, reason);
+
+  // A page of another site: the browser writes the Origin, so we play one.
+  const headers = { origin: "https://other.example" };
+  const other = new WebSocket("ws://localhost:3000/support/42", { headers });
+  other.onopen = () => console.log("Another site: let in");
+  other.onerror = () => console.log("Another site: refused");
+};
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+We got: I am allergic to peanuts
+Plain: 1008 ENCRYPTION_REQUIRED
+Another site: refused
+```
+
+The first message was encrypted, and so was the reply. The second client did not encrypt, so the server closed its connection and no handler saw its message. The third said that it was a page of another site, and was not let in.
+
+## What happens on the way
+
+When a connection opens, the page and the server agree on keys for that connection alone. Messages you send before that wait for it. After a lost connection the page connects again, with new keys.
+
+If somebody on the way changes a message, copies it, or leaves one out, the next one to arrive does not open. The connection then closes, and the page opens another.
+
+**What can still be seen:** the address, the part after the `?`, the cookies, and when a message is sent and how long it is. The reason you give when you close a connection can be read too.
+
+**A message can still be lost.** Within one connection, messages arrive in order and none is missing. But somebody on the way can leave one out, and then cut the connection. Your page connects again, and the messages after that arrive without the one he left out. So:
+
+- **Use `request` for what must arrive.** Its reply says that your server handled it.
+- **With `retry: true`, put an id in the message**, one for each payment or order. `retry` sends the request again after a lost connection, and your server may then get it twice. Handle each id once.
+- **Number the messages that you only send**, so that the other side notices a missing one.
+
+## Before you go live
+
+- **Send with the channel.** `chat.send` and `chat.publish` encrypt. `ws.send`, `ws.publish` and `server.publish` do not: what they send can be read on the way, and the page closes the connection when it gets it.
+- **Know what publishing costs.** Each page has keys of its own, so `chat.publish` encrypts a message once for every subscriber.
+- **Use one encryptor in your page.** Channels with the same address share a connection only when they share the encryptor.
+- **Put the address of your own page in `pages`.** A page of any other site can open a WebSocket to your server, and the browser sends your visitor's cookies with it. `ownPages` refuses such a page. Checking the visitor's session is not enough, because the cookies are right.
+- **Limit how often one address can connect.** Each new connection costs your server some work.
+- **Update the server and the page together.** Encrypted channels need version 4.2.0 or later of `@bunnery/common`, `@bunnery/client` and `@bunnery/contract`. Older ones do not know `encrypted: true`, and send plain text.
+- **If a proxy changes the path**, so that `/v1/support/42` outside is `/support/42` in your app, tell `handler` the outside path: `{ decryptor, path: (data) => "/v1" + data.path }`.
+
+## Not working?
+
+**The connection closes with `1008` and `UNKNOWN_KEY`.** The page has the public key of another pair. Copy it again from the server's `.env`.
+
+**The connection closes with `1008` and `WRONG_ROUTE`.** The server saw another address than the page called. A proxy in between probably changes it: see the last point above.
+
+**`ConfigError: … the channel is encrypted`.** One side is missing its half. The message says which one.
+
+## Next
+
+[Encrypted channels in the reference](/encryption/reference/channels/) has every close code and what it means. For requests instead of messages, read [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/).

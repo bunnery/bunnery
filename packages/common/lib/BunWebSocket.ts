@@ -33,10 +33,12 @@ import {
 import { get, isArray, isFunction, isObject } from "./utils/native";
 import type { WsChannelDoc } from "./docs/channelDoc";
 import { attachChannelDoc } from "./docs/channelDoc";
+import type { WithLifecycle } from "./utils/wsUpgrade";
 import {
   mergeUpgradeHeaders,
   routeUpgradeHook,
   toUpgradeHook,
+  WS_LIFECYCLE,
 } from "./utils/wsUpgrade";
 
 /**
@@ -1104,6 +1106,11 @@ export class BunWebSocket<
         // (the normal `router.ws` use) are unaffected.
         .filter((handler) => handler !== this._wsHandler)
         .map((handler) => {
+          const lifecycle = (handler as unknown as WithLifecycle | undefined)?.[
+            WS_LIFECYCLE
+          ];
+          if (event === "open") lifecycle?.open(ws);
+          else if (event === "close") lifecycle?.close(ws);
           const handlerToExecute = isObject(handler)
             ? handler[event]
             : undefined;

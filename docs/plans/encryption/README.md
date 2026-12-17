@@ -473,34 +473,60 @@ it composes with `FileInterceptor`.
 
 ## 11. WebSocket
 
-This is the largest part: it needs changes in both channel implementations.
+Built in E6. One exchange per connection, and a key and a counter for each
+direction. The wire format, the labels and the fixed vectors are in the package
+README's "The message format" and in `__tests__/fixtures/channel.json`, which a
+second implementation wrote.
 
-- **One exchange per connection.** The client's first frame carries the
-  encrypted hello. Both directions then use keys derived from it, with a
-  counter per direction, so frames cannot be replayed, reordered or dropped
-  unnoticed. A reconnect makes a new exchange.
-- **Cost (measured):** about 1.2 µs to encrypt a 200 B frame on the server.
-
-What has to change, read from the code:
-
-- **`ChannelCodec` is synchronous and WebCrypto is not.** `@bunnery/client`'s
-  `channel()` gets an asynchronous step after the codec, with a queue that
-  keeps frames in order.
-- **The offline buffer holds encoded frames.** They would be encrypted for a
-  connection that is gone, so the buffer keeps plain messages and encrypts as
-  they are sent. Pending requests that are resent need the same.
-- **`publish()` sends one text to every subscriber**, through Bun. With a key
-  per connection that cannot work, so an encrypted channel loops over its own
-  subscribed sockets and encrypts for each. The cost grows with the number of
-  subscribers. The type and the README say so, and `server.publish()` from
-  outside the channel is documented as bypassing it.
+- **Cost (measured, with the evidence scripts):** about 1.2 µs to encrypt a 200 B
+  frame on the server.
 
 **The channel's definition only says `encrypted: true`.** It can live in a
 module the browser imports too (`channelContract`), so a decryptor must never
-go in it. Each side brings its own half: the server
-`chat.handler(handlers, { decryptor })`, the client
-`channel(…, { encryptor })`. A missing half is a `ConfigError` at start-up. A
-client that does not send the hello is closed with `1008`.
+go in it, and one there is a `TypeError`. Each side brings its own half: the
+server `chat.handler(handlers, { decryptor })`, the client
+`channel(…, { encryptor })`. A missing half is a `ConfigError` at start-up, and
+so is a half for a channel that is not encrypted.
+
+How a connection goes:
+
+1. **Hello**, the client's first frame: an ordinary version 1 message of the
+   package, whose head has the path, the query and the subprotocol.
+2. **Answer**, the server's first frame: 32 random bytes, and its frame 0, which
+   holds "accepted".
+3. **Frames.** Both sides derive four secrets (a key and a nonce each) from the
+   exchange's export and the answer's random bytes. The counter is not sent.
+
+The decisions, and why:
+
+| Decision | Reason |
+|---|---|
+| The server adds 32 random bytes to the keys | Without them a copied hello gives the same keys again, and the recorded frames of the first connection replay whole. With them, whoever copies a hello gets a connection that he can neither speak on nor read. So a hello needs no replay store, no time and no id |
+| The client sends nothing before the answer opens | A server without the private key cannot answer, and what the client sent would be under keys that a copied hello could meet again. It costs one round trip |
+| The counter is not sent, and a frame must open under the next number | Nothing to check twice: a dropped, moved, repeated or changed frame fails in the one place |
+| A key for each direction | A frame sent back to its sender does not open |
+| The head of a hello has `c`, and nothing else has | A hello is no request or value, and they are no hello, though they share the format and `info` |
+| The path, the query and the subprotocol are sealed and compared | Somebody on the way could otherwise lead the client to another channel or room. The host, the cookies and the headers are not: the browser's `WebSocket` does not show them to the page |
+| A refused hello closes with `1008`, a broken connection with `4700` | The client's `fatalCloseCodes` hold `1008` and 4400–4499. A broken connection must be opened again, with new keys, and a refused one must not loop |
+| A frame that does not open ends the connection, and nothing after it is delivered | Going on would hide that one is missing. The promise is for one connection: the client reconnects by itself, so one dropped frame can remove a chosen message while later ones arrive. Numbering across connections would need state that outlives one on both sides; the README says to use `request()`, an id and a count |
+| The close reason is a code, and never an error's text | It is readable on the way |
+| An early end cannot be told from a purposeful one, and this is documented | WebSocket's own close frame is not encrypted, and Bun and the browser answer it before our code. A sealed "end" would be one more frame that somebody can drop: the reader would still not know why it is missing |
+| 2^32 frames or 2^40 bytes in a direction end the connection, with no new keys within it | Far under AES-GCM's limits. A reconnect gives new keys, and code for changing them would run once in years |
+| Nothing is compressed | A compressed size tells what is inside when an attacker can add to it |
+| At most 64 KiB of hello, 10 s to send it, and 10 s for the answer | No larger one reaches the cryptography, and no silent connection stays. It is no limit on memory: Bun first collects a whole message, up to `maxPayloadLength` (1 MiB by default), and closes a larger one itself |
+| The time limit and the list of sockets hang on a symbol of the handler, which `BunWebSocket` runs | An app that spreads the handler and writes its own `open` or `close` would lose both |
+| On an encrypted contract, reading `meta.envelope` throws; the field is in `meta.idField` | Every version before this one reads it as it opens or serves a channel, so with the new contract it stops instead of going on in plain text. With an older contract too, nothing can stop it: the README says to update all |
+| A key source that does not answer within 10 s is given up, and asked again by the next connection | Otherwise one load that hangs keeps every later connection waiting for it |
+| The server logs a key source's failure once for each load | Anyone can send a hello with an unknown key, and one line for each would fill the log |
+| The offline buffer, and requests sent again, keep plain messages | They are encrypted for the connection that takes them |
+| `publish()` loops over the channel's own subscribed sockets | Each has its own keys. `ws.publish()` and `server.publish()` go round it. The client refuses their plain frames, and the README says so |
+| A dropped frame (Bun's send answering 0) ends the connection | The counter has moved on, so every later frame would fail |
+| `typedDataChannel` and `fallback` refuse an encrypted contract | Both would send plain text |
+| The client half loads with `import()` when the first channel opens | An app that only encrypts values does not carry it |
+
+There is **no forward secrecy against the server's private key**: whoever records
+the connection and later steals the key can read it, as for every message of this
+package. Only an ephemeral key of the server's in the answer would change that.
 
 `@bunnery/nest`'s gateways come last (PR-E7): their adapter writes frames in
 its own places.
@@ -528,6 +554,7 @@ its own places.
 | `EncryptedFetchOptions`, `EncryptedResponse` | `.` | `encryptedFetch`'s types (E2) |
 | `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` | `./http` | its types (E2) |
 | `encrypted: true`, `{ decryptor }`, `{ encryptor }` | the channel definition, `handler()`, the client's `channel()` | WebSocket encryption |
+| `ChannelDecryptor`, `ChannelHandlerOptions` (with `path`), `ChannelEncryptor`; `ChannelMeta.idField` | `@bunnery/common`, `@bunnery/client/channel`; `@bunnery/contract` | the types of those options; an encrypted contract's id field (E6) |
 | `EncryptionModule`, `@Encrypted()` | `@bunnery/nest/encryption` | Nest |
 | `@InjectDecryptor()`, `DECRYPTOR`; `publicKeysPath`, `{ decryptor }`, `global`, `replay: false` | `@bunnery/nest/encryption` | the decryptor in a provider; the module's own options (E5) |
 | `EncryptionModuleOptions`, `EncryptionModuleAsyncOptions`, `EncryptionModuleSettings`, `EncryptedOptions`, `DecryptorSource` | `@bunnery/nest/encryption` | its types (E5) |
@@ -535,7 +562,7 @@ its own places.
 
 `.` and `./client` are browser-safe, `sideEffects: false`, with a size budget of
 7.5 kB minified for an app importing `createEncryptor` alone (5 kB before the
-hybrid, 7 before `requirePostQuantum`), 13 KiB with `encryptedFetch` and 15.25 KiB
+hybrid, 7 before `requirePostQuantum`), 13.25 KiB with `encryptedFetch` and 15.5 KiB
 with `encryptRoutes`.
 `@bunnery/common` and `@bunnery/client` are optional peers, each needed only by
 the entry that names it. `@bunnery/cache` is none (E2): `replayStore` takes
@@ -568,7 +595,7 @@ agent skill.
 | E3 | `./client`, `x-bunnery-encryption` in OpenAPI and the generated manifest | E2 |
 | E4 | files | E2 |
 | E5 (built) | `@bunnery/nest/encryption`; its Nest matrix columns | E2, E4 |
-| E6 | WebSocket channels in common and client | E1 |
+| E6 (built) | WebSocket channels in common and client | E1 |
 | E7 | Nest gateways | E5, E6 |
 | E8 | examples, a playground page that shows the wire beside the plain text, the site's guide | E1 to E7 |
 

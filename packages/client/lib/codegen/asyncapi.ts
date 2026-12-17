@@ -33,7 +33,8 @@
  * - **Params** are the address's, typed by @bunnery/common's
  *   `x-bun-common-schema` (else `string`); **the query** is the WebSocket
  *   binding's `query` schema; **the subprotocol** is
- *   `x-bun-common-subprotocol`.
+ *   `x-bun-common-subprotocol`; **whether it is encrypted** is
+ *   `x-bunnery-encryption`.
  * - An SSE channel (`x-bun-common-sse`, or an HTTP binding) is not a
  *   WebSocket channel and is left out; a message type starting with `$`
  *   (the client's events' prefix) is left out with a warning.
@@ -69,6 +70,8 @@ export interface ParsedChannel {
   readonly doc: string | undefined;
   /** `"bun-nest"` when the messages are @bunnery/nest's packets. */
   readonly codec?: "bun-nest";
+  /** Whether every message is encrypted (`x-bunnery-encryption`). */
+  readonly encrypted?: true;
 }
 
 /** A route path from an AsyncAPI address: `{room}` → `:room`, the rest literal. */
@@ -380,6 +383,11 @@ export function readChannels(
           : undefined,
       doc: prose === "" ? undefined : prose,
       ...(codec === undefined ? {} : { codec }),
+      // Whatever it is set to but `false`: a client that missed it would send
+      // its messages in plain text.
+      ...((channel["x-bunnery-encryption"] ?? false) === false
+        ? {}
+        : { encrypted: true }),
     });
   }
   return [...out.values()].sort((a, b) =>

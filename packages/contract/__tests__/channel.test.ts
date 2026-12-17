@@ -160,3 +160,64 @@ describe("channelContract: the meta", () => {
     });
   });
 });
+
+describe("channelContract: encrypted", () => {
+  const spec = { path: "/c", receives: { say: Say }, sends: {} } as const;
+
+  it("is in the meta of an encrypted channel, and absent from any other", () => {
+    expect(channelContract({ ...spec, encrypted: true }).meta.encrypted).toBe(
+      true,
+    );
+    expect("encrypted" in channelContract(spec).meta).toBe(false);
+    expect(
+      "encrypted" in channelContract({ ...spec, encrypted: false }).meta,
+    ).toBe(false);
+  });
+
+  it("stops a reader from before encrypted channels, which reads the envelope first", () => {
+    for (const envelope of [undefined, { idField: "ref" }]) {
+      const { meta, contract } = channelContract({
+        ...spec,
+        envelope,
+        encrypted: true,
+      });
+      expect(() => meta.envelope.idField).toThrow(
+        new TypeError(
+          'The channel "/c" is encrypted, and the version of bunnery that reads it cannot encrypt: update every @bunnery package',
+        ),
+      );
+      // A copy has none, so that reader stops on it too.
+      expect("envelope" in { ...meta }).toBe(false);
+      expect(meta.idField).toBe(envelope?.idField ?? "id");
+      expect(contract.meta.channel).toBe(meta);
+    }
+    // Control: any other channel is read as it was.
+    const { meta } = channelContract(spec);
+    expect(meta.envelope).toEqual({ idField: "id" });
+    expect("idField" in meta).toBe(false);
+  });
+
+  it("refuses anything but a boolean: a text must not pass for either", () => {
+    for (const encrypted of ["true", "false", "", 1, 0, null])
+      expect(() => channelContract({ ...spec, encrypted } as never)).toThrow(
+        '"encrypted" must be true or false',
+      );
+  });
+
+  it("refuses a half of the encryption: a browser may import the declaration", () => {
+    for (const half of ["decryptor", "encryptor"])
+      for (const value of [{}, undefined])
+        expect(() =>
+          channelContract({ ...spec, encrypted: true, [half]: value }),
+        ).toThrow("the declaration holds no key");
+  });
+
+  it("refuses a fallback, which would carry the messages in plain text", () => {
+    expect(() =>
+      channelContract({ ...spec, encrypted: true, fallback: "/events" }),
+    ).toThrow('an encrypted channel has no "fallback"');
+    expect(
+      channelContract({ ...spec, fallback: "/events" }).meta.fallback,
+    ).toBe("/events"); // control
+  });
+});

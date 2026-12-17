@@ -1,7 +1,12 @@
 /** The encrypting half, for a browser (or any sender that only has the public key). */
 import type { Suite } from "./format";
 import type { ParsedKey } from "./keys";
-import type { Encrypted, KeySource, PurposeOptions } from "./types";
+import type {
+  ChannelSocket,
+  Encrypted,
+  KeySource,
+  PurposeOptions,
+} from "./types";
 import { toBase64Url } from "./bytes";
 import {
   checkAudience,
@@ -50,6 +55,14 @@ export interface Encryptor {
    * @param options What the value is for.
    */
   encrypt: <T>(value: T, options: PurposeOptions) => Promise<Encrypted<T>>;
+  /**
+   * For `channel()` of `@bunnery/client`, given this encryptor as its
+   * `encryptor` option: loads what opens an encrypted connection. Nothing for
+   * an app to call.
+   */
+  readonly "~channel": () => Promise<
+    (url: string, protocols: readonly string[]) => ChannelSocket
+  >;
 }
 
 /** A sealed message, and what opens the reply to it. */
@@ -144,6 +157,12 @@ export function createEncryptor(options: EncryptorOptions): Encryptor {
   };
   const encryptor: SealingEncryptor = {
     "~seal": seal,
+    // Loaded when it is needed: most apps open no channel.
+    "~channel": async () =>
+      (await import("./channel")).channelOpener(seal, () => {
+        // Still loading: a source that never answers is asked again.
+        if (key instanceof Promise) key = undefined;
+      }),
     async encrypt<T>(
       value: T,
       purposeOptions: PurposeOptions,
