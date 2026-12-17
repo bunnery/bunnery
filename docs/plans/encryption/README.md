@@ -4,7 +4,9 @@ Status: **approved by the user (2026-12-17)**: the four choices of §2, the
 names of §12 and the recommendations of §13. PR-E1 is built (#1147), and
 PR-E2 is on it. PR-E3 (`./client`) is built, and
 PR-E5 (`@bunnery/nest/encryption`), and PR-E7 (Nest gateways). Written against `develop` at `e3fc043a`, on Bun
-1.5.0-canary.1+a3eb13914, linux-x64.
+1.5.0-canary.1+a3eb13914, linux-x64. E1 to E8 shipped in 4.2.0 as a preview.
+§16 (2026-12-18) adds E9 to E12: sign-in, the consoles, their live feed and
+debugging, from #1169 and #1170.
 
 **Measured** means it was run on this machine for this plan, by the scripts in
 [`evidence/`](evidence/README.md). **Assumed** means it was not.
@@ -26,6 +28,7 @@ PR-E5 (`@bunnery/nest/encryption`), and PR-E7 (Nest gateways). Written against `
 - [13. Recommendations](#13-recommendations)
 - [14. PRs in order](#14-prs-in-order)
 - [15. Tests that must exist](#15-tests-that-must-exist)
+- [16. Sign-in, the consoles and debugging](#16-sign-in-the-consoles-and-debugging)
 
 ## 1. What it is
 
@@ -621,6 +624,10 @@ agent skill.
 | E6 (built) | WebSocket channels in common and client | E1 |
 | E7 (done) | Nest gateways | E5, E6 |
 | E8 (examples and the playground page built) | examples, a playground page that shows the wire beside the plain text, the site's guide | E1 to E7 |
+| E9 | sign-in: `before` and `encrypted` on `mountAuth`/`AuthModule`, `markEncrypted`, the login defences on an encrypted body (§16.1) | E5 |
+| E10 | the consoles: `fetch` and `encryptor` on @bunnery/ui's mounts (§16.2) | E2 |
+| E11 | the jobs console's live feed, encrypted (§16.3) | E6, E10 |
+| E12 | debugging in development: the recipe, the debug hook, the production warning (§16.4) | E2, E3, E6 |
 
 E3, E4 and E6 can be built side by side. E1 to E5 are useful without E6 and
 E7, so they can be released first.
@@ -641,3 +648,114 @@ E7, so they can be released first.
   bug in @bunnery/cache).
 - Hostile lengths in the header are refused before memory is allocated.
 - A real browser in the suite, through `Bun.WebView`, as @bunnery/ui does.
+
+## 16. Sign-in, the consoles and debugging
+
+Added 2026-12-18, after 4.2.0 shipped. Two reports from an app that encrypts
+its whole admin API found the places where it could not: better-auth's routes
+(#1169) and @bunnery/ui's consoles (#1170). Both stayed in plain text,
+although they carry the most sensitive bodies an admin app has: passwords,
+one-time codes, job payloads, ban subjects and agent details.
+
+### 16.1 Sign-in (E9, #1169)
+
+**The gap.** `AuthModule` mounts better-auth on the adapter's router ahead of
+Nest's guards, so `@Encrypted()`, a guard, never sees those routes. Plain
+`mountAuth()` has the same shape: nothing documented runs before it. The
+reporter's workaround (a handler registered from `forRootAsync`'s factory)
+works only because of the order in which Nest builds the module.
+
+**Decided (the user, 2026-12-18): both.**
+
+- `before: RouterHandler[]` on `mountAuth()`'s options, which `AuthModule.forRoot`
+  and `forRootAsync` pass on: handlers that run first on the auth base path.
+  Neither @bunnery/auth nor @bunnery/nest/auth depends on @bunnery/encryption for
+  it: `forRootAsync` injects `DECRYPTOR` and returns
+  `before: [encryptedRoute(decryptor)]`.
+- `encrypted: true | EncryptedOptions` on `AuthModule`, the shortcut: the app's
+  `EncryptionModule` decryptor and defaults, refused at start-up without one,
+  as `@Encrypted()` is. Its peer scoping is the builder's to prove: the `./auth`
+  entry's declarations may not reach @bunnery/encryption unless
+  `consumer-check.json` declares it.
+- `markEncrypted(document, { paths? })` in `./http`: writes
+  `x-bunnery-encryption` on an OpenAPI document's operations, so
+  `bun-client generate` marks better-auth's routes `encrypted: true` and
+  `createAuthClient` encrypts them from its manifest. Any OpenAPI document
+  works, not only better-auth's.
+
+**What else it touches.**
+
+- **The login defences.** `authSignInProfiles(auth).identify` reads the attempted
+  username from the sign-in body. A security middleware that runs before the
+  decryption reads ciphertext, finds no username, and the per-username
+  defences (attempts per username, credential stuffing, password spraying)
+  stop **silently**. E9 must prove the combination: a test where they fire
+  through an encrypted sign-in, and a control where the order is wrong. At the
+  least that wrong order must be warned about, never silent. Address limits
+  should still come before the decryption, which costs the server work.
+- **Step-up and unlocking.** `stepUpHandler` and `authSessions`' lock screen
+  take passwords and authenticator codes outside better-auth's base path.
+  `app.use(path, encryptedRoute(...))` in front of them is the recipe; E9 tests it.
+- **The WebSocket handshake.** `AuthService` reads the session at the upgrade.
+  The handshake carries no body, and keeps working with `before` in place
+  (tested in E9).
+- **Unchanged:** the session cookie and better-auth's own browser client. A page
+  that uses `better-auth/client` rather than `createAuthClient` sends plain
+  requests, which `required: true` refuses with `415`: the docs say so.
+
+### 16.2 The consoles (E10, #1170)
+
+**The gap.** `mountJobsUi` and `mountSecurityUi` call their APIs through the
+global `fetch` (`mountFetch`, `app/kit/mount.tsx`), with no way to wrap it.
+
+**Decided (the user, 2026-12-18): both.**
+
+- `fetch` on `MountOptions`: every API call a mounted UI makes goes through it,
+  after the UI's own headers and credentials. It works for any wrapper, not
+  only encryption.
+- `encryptor` on `MountOptions`, the shortcut: the UI wraps its calls with
+  `encryptedFetch` itself. @bunnery/encryption becomes an optional peer of
+  @bunnery/ui, needed only when it is passed, and an app that passes neither
+  bundles none of it (`treeShaking.test.ts`, `budget.test.ts`).
+- E10 lists every request a mounted UI makes and says which the option covers
+  (the security console's step-up page, the docs viewer's "try it").
+
+**Still open, for later:** the consoles `jobsUi()` and `securityUi()` serve as
+whole pages have no host app to pass an encryptor; a page they serve would need
+the public key in its injected config. The docs viewer's "try it" sends to the
+documented API, which refuses plain requests on an encrypted route. Neither
+was asked for in #1170.
+
+### 16.3 The jobs console's live feed (E11)
+
+**Decided (the user, 2026-12-18): encrypt it now**, rather than document that it
+stays on TLS alone. The Events section's WebSocket speaks @bunnery/jobs' own
+protocol (`lib/api/ws/`), not a channel contract, so neither E10's `fetch` nor
+§11's channels cover it. Its design (moving the feed onto an encrypted channel,
+or sealing its frames with the channel format behind a `createJobsApi`
+option), the new names it needs, and what an older console sees against a newer
+server are being worked out. They go to the user before E11 is built, and this
+section will say what was chosen.
+
+### 16.4 Debugging in development (E12)
+
+The user asked (2026-12-18) whether encryption should be switchable, so a
+developer can read requests. **No global switch**: left off in production it
+would send plain text and say nothing, the failure the adapters' development
+mode had until 4.2.0. **Decided (the user, 2026-12-18):**
+
+1. **A recipe, no new API.** In development the browser sends with plain `fetch`
+   (or leaves out `encryptRoutes()`), and the server accepts it with
+   `required: false`. Production servers keep `required: true`, so a production
+   build that sends plain text gets a `415` at once instead of leaking. The
+   README, the site and the skill say how channels fit, since `encrypted: true`
+   is on the contract both sides share.
+2. **A debug hook**, so encryption can stay on while debugging: what is shipped
+   is what is tested (replay checks, size limits, proxies). Proposed:
+   `onExchange({ request, reply })` on `encryptedFetch`, `encryptRoutes` and
+   `channel()`, given the plain request and reply. The browser holds the plain
+   text already, so it shows nothing new; the network tab still shows what was
+   sent. **Its name goes to the user before it is built.**
+3. **A warning:** `encryptedRoute()` logs once at start-up when `required: false`
+   is used while `NODE_ENV=production`.
+
