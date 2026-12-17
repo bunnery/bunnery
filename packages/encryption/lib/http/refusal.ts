@@ -7,6 +7,7 @@ export type RefusalCode =
   | Exclude<DecryptionErrorCode, "WRONG_PURPOSE">
   | "ENCRYPTION_REQUIRED"
   | "WRONG_ROUTE"
+  | "TOO_LARGE"
   | "EXPIRED"
   | "REPLAYED";
 
@@ -30,6 +31,11 @@ const REFUSALS: Readonly<
     400,
     "Bad Request",
     "The request was encrypted for another method, path or query",
+  ],
+  TOO_LARGE: [
+    413,
+    "Content Too Large",
+    "The request is larger than this route accepts",
   ],
   EXPIRED: [
     400,

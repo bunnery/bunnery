@@ -45,22 +45,23 @@ const UNRELATED = "UNKNOWN_KEY";
 
 /**
  * The most an app importing only `createEncryptor` and `encryptedFetch` may
- * weigh (measured: 12,777 bytes). It was 12,116 before six things: that a key
+ * weigh (measured: 13,199 bytes). It was 12,116 before seven things:
+ * that a body over `maxBytes` is refused (422 bytes), that a key
  * that never loads ends with the caller's signal (196 bytes), that a reply
  * without a body is checked (118), that `integrity` is refused (107), that a
  * `Content-Encoding` is (105), that the page's referrer is kept (60) and that
  * the query is sealed (50).
  */
-const FETCH_BUDGET = 12.5 * 1024;
+const FETCH_BUDGET = 13 * 1024;
 
 /** Text only `encryptedFetch()` and the reading of its replies have. */
 const FETCH_ONLY = ["is not encrypted, so it was refused", "/1 response"];
 
 /**
  * The most an app importing `createEncryptor` and `encryptRoutes` may weigh,
- * without @bunnery/client (measured: 14,937 bytes).
+ * without @bunnery/client (measured: 15,388 bytes).
  */
-const ROUTES_BUDGET = 15 * 1024;
+const ROUTES_BUDGET = 15.25 * 1024;
 
 /** Text only `encryptRoutes()` has. */
 const ROUTES_ONLY = "has no route to encrypt";

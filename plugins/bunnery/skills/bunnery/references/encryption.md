@@ -54,6 +54,11 @@ host and the headers, cookies included, are neither hidden nor protected. (`lib/
   for one process, `replayStore(cache)` with a shared @bunnery/cache driver for
   several. Off by default. With two `encryptedRoute()`s on the way, it goes on
   the first. (`lib/http/replay.ts`)
+- Uploads: pass a `FormData`, `Blob` or `File` as `body`. It is encrypted whole,
+  file names included, and the upload handlers of @bunnery/common read it as
+  ever. `maxBytes` (10 MiB by default, the body before encryption) is set on
+  both `encryptedFetch()` (a `RangeError`, nothing sent) and `encryptedRoute()`
+  (a `413`, `TOO_LARGE`). (`lib/fetch.ts`, `lib/http/route.ts`)
 - `publicKeys(decryptor)` is a handler that serves the public key. Build the key
   into the app instead when you can. (`lib/http/publicKeys.ts`)
 - `response.encrypted` is `false` for a plain error, such as a proxy's 502 or a
@@ -91,6 +96,13 @@ process. (`lib/keys.ts`)
   `415`.
 - **`parseBody` with limits by type needs `maxContentLength` too.** The
   encrypted request has a content type of its own, capped at 100 kB otherwise.
+  The smallest of that, `maxBytes` and the upload's own `limits` wins. Give
+  `maxContentLength` a few kB more than `maxBytes`: it measures the encrypted bytes.
+- **An upload is in memory whole**, on both sides, several times over for a
+  moment. With the app's `request: { deferBody: true }` one that is too large is
+  refused before it is read.
+- **Files on disk are plain**, and a downloaded file's name is readable in
+  `Content-Disposition`.
 - **Nothing private in the URL.** `encryptedFetch` hides the body, not the
   query, the headers or the cookies.
 - **`WRONG_ROUTE` behind a proxy** that changes the address: pass `path`, which

@@ -6,6 +6,7 @@
 import type { ClientMiddleware, RequestContext } from "@bunnery/client";
 import type { Encryptor } from "./encryptor";
 import { encryptedFetch } from "./fetch";
+import { checkMaxBytes } from "./format";
 
 /** Which routes {@link encryptRoutes} encrypts: those of the manifest, and those listed. */
 export interface EncryptRoutesOptions<K extends string = string> {
@@ -23,6 +24,13 @@ export interface EncryptRoutesOptions<K extends string = string> {
    * nothing else notices a misspelt one. Default: none.
    */
   routes?: readonly NoInfer<K>[];
+  /**
+   * The most bytes a request's body may have, before it is encrypted, as
+   * `encryptedFetch()`'s. A larger one is a `RangeError`, is not sent and is
+   * not tried again. Set the same number as the `maxBytes` of
+   * `encryptedRoute()`. Default: 10,485,760, which is 10 MiB.
+   */
+  maxBytes?: number;
 }
 
 /** One route of the client's route map: an upper-case method and a path. */
@@ -81,8 +89,8 @@ function patternOf(path: string): RegExp {
  * @param encryptor What `createEncryptor()` returned.
  * @param options   Which routes to encrypt.
  * @throws {TypeError} when there is no route to encrypt, or one that is not
- *   like `"POST /payments"` or not in the manifest, and for an encryptor made
- *   by something else.
+ *   like `"POST /payments"` or not in the manifest, for an encryptor made by
+ *   something else, and for a `maxBytes` that is not a whole number above 0.
  */
 export function encryptRoutes<K extends string>(
   encryptor: Encryptor,
@@ -91,6 +99,7 @@ export function encryptRoutes<K extends string>(
   if (!("~seal" in new Object(encryptor)))
     throw new TypeError("encryptRoutes() takes what createEncryptor() returns");
   const { routes = [] } = options;
+  const maxBytes = checkMaxBytes(options.maxBytes);
   const manifest = new Map<string, { encrypted?: unknown } | undefined>(
     Object.entries(options.manifest ?? {}),
   );
@@ -162,6 +171,7 @@ export function encryptRoutes<K extends string>(
       });
     };
     const send = encryptedFetch(encryptor, {
+      maxBytes,
       fetch: (sealed) => {
         put({
           get: () => sealed,

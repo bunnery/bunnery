@@ -194,6 +194,35 @@ describe("a client made from the generated manifest", () => {
     expect(cards).toEqual([SECRET, SECRET, SECRET]);
   });
 
+  it("refuses a body over maxBytes once, and sends nothing", async () => {
+    const { wire, publicKey, manifest, cards } = secured;
+    const card = "4".repeat(100);
+    const size = JSON.stringify({ card }).length;
+    let attempts = 0;
+    const put = (maxBytes: number) =>
+      createClient<Routes>({
+        baseUrl: `${wire.origin}/v1`,
+        manifest: manifest as RouteManifest<Routes>,
+        retry: FAST,
+        middleware: [
+          (_ctx, next) => {
+            attempts++;
+            return next();
+          },
+          encryptRoutes(encryptorFor(publicKey), { manifest, maxBytes }),
+        ],
+      }).put("/cards/:id", { params: { id: "1" }, body: { card } });
+    cards.length = 0;
+    const error = await put(size - 1).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(RangeError);
+    expect([attempts, cards]).toEqual([1, []]);
+    // Control: the same body, with one byte more allowed.
+    expect(await put(size)).toMatchObject({ status: 200, data: { card } });
+    expect(() =>
+      encryptRoutes(encryptorFor(publicKey), { manifest, maxBytes: 0 }),
+    ).toThrow("maxBytes must be a whole number");
+  });
+
   it("refreshes a token after an encrypted 401, and asks again", async () => {
     const { wire, publicKey, manifest, failures } = secured;
     let refreshed = 0;

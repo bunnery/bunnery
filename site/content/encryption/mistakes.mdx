@@ -94,6 +94,14 @@ With `replay`, the server saw this exact request before, and refused the copy. S
 
 The request was decrypted, and its body is not what its `content-type` says: text sent as JSON, for example. Use `JSON.stringify` on the body in your page. The usual reason is left out, because it repeats a part of the body, and that would end up in your logs.
 
+## `RangeError: The request was not sent: its body is over maxBytes, 10485760 bytes`
+
+The form or file is larger than `encryptedFetch` sends, which is 10 MiB unless you say otherwise. Tell the visitor the file is too large, or allow more on both sides: `encryptedFetch(encryptor, { maxBytes })` in the page and `encryptedRoute(decryptor, { maxBytes })` on the server. An upload is held in memory whole on both, so keep the number as low as you can.
+
+## `The request is larger than this route accepts`
+
+The server answered with a `413` and the code `TOO_LARGE`: the body is over the `maxBytes` of `encryptedRoute`. Set the same number in the page, and a file that is too large is refused there, before it is sent. With a `413` that has no code, the limit is your app's own `maxContentLength`.
+
 ## `The request is not an encrypted message`
 
 The server answered with a `400` and the code `MALFORMED`. What arrived is not a whole encrypted request: something on the way changed it, or moved its body. It can also be a single value, made with `encryptor.encrypt`, that was sent as the whole body. Send whole requests with `encryptedFetch`.
