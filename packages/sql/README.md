@@ -249,7 +249,9 @@ await withLockRetry(() => sql.unsafe("UPDATE …"));
 - **SQLite** takes every form `detectAdapter` calls SQLite: a bare path
   (`/data/app.sqlite`, `./app.sqlite`), `sqlite://`, `file:` and
   `:memory:`. `sqlClientOptions` names the adapter for it (`{ adapter:
-  "sqlite", url }`), since Bun reads a URL with no scheme as Postgres.
+  "sqlite", url, filename }`), since Bun reads a URL with no scheme as
+  Postgres. `filename` is the same value as `url`: with the adapter named,
+  Bun 1.4.2 ignores `url` and opens an in-memory database.
 - **MySQL's `allowPublicKeyRetrieval`**: Bun ignores it in a URL and honours
   it only as a client option, so `sqlClientOptions` takes the URL parameter
   out and passes it as the option. Nothing authenticates the key the server

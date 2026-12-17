@@ -471,10 +471,14 @@ function registerSuite(backend: SqlBackend): void {
       await syncQuoted(definition);
       expect(await syncQuoted(definition)).toEqual([]);
       const table = dialect.quote(definition.tables[0].name);
-      const insert = (id: string) =>
-        sql().unsafe(
+      // Awaited here, so `.rejects` gets a running promise: a query starts only
+      // when awaited, and on Bun 1.4.2 `.rejects` waits on one not started for
+      // ever.
+      const insert = async (id: string) => {
+        await sql().unsafe(
           `INSERT INTO ${table} (${dialect.quote("id")}, ${dialect.quote("user")}, ${dialect.quote("email")}) VALUES ('${id}', 'u', 'a@example.com')`,
         );
+      };
       await insert("1");
       await expect(insert("2")).rejects.toThrow();
     });

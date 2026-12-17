@@ -73,7 +73,11 @@ describe("openSqlClient on SQLite (#886)", () => {
   it("names the adapter in sqlClientOptions for SQLite only", () => {
     expect(
       sqlClientOptions("sqlite", { url: "/data/app.sqlite" }, "t"),
-    ).toEqual({ adapter: "sqlite", url: "/data/app.sqlite" });
+    ).toEqual({
+      adapter: "sqlite",
+      url: "/data/app.sqlite",
+      filename: "/data/app.sqlite",
+    });
     // The server engines' options are as they were: the URL names them.
     expect(
       sqlClientOptions("postgres", { url: "postgres://h/db" }, "t"),

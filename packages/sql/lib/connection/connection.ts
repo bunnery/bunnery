@@ -267,6 +267,8 @@ export function sqlClientOptions(
   adapter?: "sqlite";
   /** The connection URL, or a SQLite file path or `:memory:`, as resolved. */
   url: string;
+  /** SQLite only: the same value as `url`, which Bun 1.4.2 ignores beside `adapter`. */
+  filename?: string;
   /** MySQL and MariaDB only: taken out of the URL (Bun ignores it there) or from the connection fields. */
   allowPublicKeyRetrieval?: boolean;
 } {
@@ -278,7 +280,11 @@ export function sqlClientOptions(
   );
 
   if (adapter === "sqlite") {
-    return { adapter, url: resolved };
+    // On Bun 1.4.2 a client given `adapter: "sqlite"` and `url` ignores the
+    // URL and opens `:memory:`, with no error; `filename` is read there and on
+    // later versions, in every form `url` takes
+    // (docs/bun-bugs/sqlite-adapter-ignores-url.md).
+    return { adapter, url: resolved, filename: resolved };
   }
   if (adapter !== "mysql" && adapter !== "mariadb") {
     return { url: resolved };
