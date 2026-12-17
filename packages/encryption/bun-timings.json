@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "files": {
+    "__tests__/chrome.e2e.test.ts": 305,
+    "__tests__/messages.test.ts": 191,
+    "__tests__/encrypted.test.ts": 142,
+    "__tests__/tampering.test.ts": 99,
+    "__tests__/roundTrip.test.ts": 63,
+    "__tests__/keys.test.ts": 60,
+    "__tests__/interop.test.ts": 48,
+    "__tests__/browserSafety.test.ts": 39,
+    "__tests__/treeShaking.test.ts": 27,
+    "__tests__/vectors.test.ts": 17,
+    "__tests__/packaging.test.ts": 14
+  }
+}

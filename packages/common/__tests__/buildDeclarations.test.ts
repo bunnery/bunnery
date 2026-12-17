@@ -293,6 +293,7 @@ const PUBLISHED = [
   "security",
   "sql",
   "auth",
+  "encryption",
 ];
 
 describe("build-declarations copies", () => {

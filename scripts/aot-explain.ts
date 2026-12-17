@@ -123,6 +123,7 @@ export function defaultEntries(root = ROOT): ExplainEntry[] {
   const pkgs = [
     "common",
     "contract",
+    "encryption",
     "client",
     "nest",
     "jobs",

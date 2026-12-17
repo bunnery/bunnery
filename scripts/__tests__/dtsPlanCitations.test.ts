@@ -148,8 +148,8 @@ describe("every package's dts/ cites no plan (#1047)", () => {
     scans = new Map(names.map((name, index) => [name, results[index]!]));
   }, 300_000);
 
-  it("scans all ten packages, and each emitted declarations", () => {
-    expect(names.length).toBeGreaterThanOrEqual(10);
+  it("scans every package, and each emitted declarations", () => {
+    expect(names.length).toBeGreaterThanOrEqual(11);
     for (const known of KNOWN_CITING) {
       expect(names).toContain(known);
     }

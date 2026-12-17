@@ -58,6 +58,7 @@ export const PROJECTS = [
   "packages/security/tsconfig.json",
   "packages/sql/tsconfig.json",
   "packages/auth/tsconfig.json",
+  "packages/encryption/tsconfig.json",
   "benchmarks/tsconfig.json",
   "playground/tsconfig.json",
   "examples/jobs/tsconfig.json",

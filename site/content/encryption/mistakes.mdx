@@ -1,0 +1,71 @@
+---
+title: "@bunnery/encryption errors and how to fix them"
+navTitle: Common mistakes
+description: The messages @bunnery/encryption shows when a key, a page or a value is wrong, what each one means, and the fix. Search the page for yours.
+---
+
+Each heading below is a message you may see, word for word, from @bunnery/encryption. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+
+## `TypeError: A private key (bxk1.…) was given where a public key belongs (bxp1.…). If it has reached a browser, replace it`
+
+`createEncryptor` was given the private key. Use the public one, which starts with `bxp1.`. If your page was already published with the private key in it, everyone who visited could have copied it. [Replace the key](/encryption/how-to/replace-a-key/) now.
+
+## `TypeError: No key was given`
+
+The setting that holds the key is empty or missing. Bun reads `.env` from the folder you start it in, so check that folder first. `bunx @bunnery/encryption keygen` makes a pair.
+
+## `TypeError: A key here is "bxk1.<id>.<base64url>"`
+
+The text is not a whole private key: a part was lost in copying, or it is the public key. Copy it again, from `bxk1.` to the end. For a public key the message says `bxp1.`.
+
+## `TypeError: A key here is damaged: copy it again from its source`
+
+A character of the key was changed or lost on the way, so nothing encrypted with it could be read. Copy the whole key again from where you first saved it.
+
+## `The value is not an encrypted message`
+
+The server expected an encrypted string and got something else, most often the plain value. Encrypt it in the page with `encryptor.encrypt(value, { purpose })`, and send the answer. `encrypt` takes time, so put `await` before it.
+
+## `The message was encrypted with a key this server does not have`
+
+The page and the server have keys of different pairs. A page for testing may be talking to the real server, or an old key was removed while a page still used it. Both keys have a name in the middle, between the two dots: it must be the same.
+
+## `The message was encrypted for another purpose`
+
+The `purpose` in the page and on the server differ. Use the same word on both sides. If they are the same in your code, a value from one field was put into another.
+
+## `The message could not be decrypted`
+
+The message was changed, cut short, or encrypted for another `audience`. Check that the database column is long enough for the whole string (about 1,600 characters more than the value), and that both sides set the same `audience`, or neither.
+
+## `The value is not valid (encrypted data was sent with it, so the reason is left out)`
+
+The value was decrypted, and then your schema refused it: a card number that is too short, for example. Schemas often repeat the value in their message, and that message would end up in your logs, so the package removes it. Check the value in the page too, before you encrypt it, and show the reason there.
+
+## `Error: The schema threw while checking a decrypted value`
+
+Code of your own inside the schema, such as a `transform`, threw an error. Its message may repeat the value, so it is left out too. The lines below the message in your terminal say where in your code it happened.
+
+## `The value must be an object: it holds an encrypted field`
+
+The page sent a list or a text where your schema has an object with an encrypted field in it. Send the object itself.
+
+## `The message was encrypted without the post-quantum protection this server requires`
+
+Your server has `requirePostQuantum: true`, and the visitor's browser cannot give that protection. Ask them to use a recent Chrome, or remove the option: the message is still encrypted without it, in the way most of the web is today.
+
+## `EncryptionUnsupportedError: Encryption needs a secure page: serve it over HTTPS, or from localhost`
+
+Browsers offer their cryptography only on pages served over HTTPS, and on `localhost`. An address such as `http://192.0.2.10:3000` has none, which people meet when they open their own server from a phone. Serve the page over HTTPS.
+
+## `EncryptionUnsupportedError: This browser cannot encrypt with X25519: Chrome 133, Firefox 130 or Safari 17 is needed`
+
+The browser is too old. Ask the person to update it. Do not send the value as it is instead: that is what you set out to avoid.
+
+## `TypeError: encrypt() takes a JSON value, a Uint8Array or an ArrayBuffer`
+
+The value is, or contains, something that cannot be sent as it is: `undefined`, a function, a `Map`, a file, or a promise that is missing its `await`. For a file, pass its bytes: `await file.arrayBuffer()`.
+
+## `Invalid element at key "card": expected a Zod schema`
+
+zod shows this when `encrypted(…)` is used inside `z.object()`. Put it around the whole object, and name the field: `encrypted(decryptor, z.object({ card: z.string() }), { fields: { card: "card" } })`.

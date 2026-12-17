@@ -261,6 +261,13 @@ export function markdownCopy(url: string): string {
     : `${SITE_URL}${url.slice(0, -1)}.md`;
 }
 
+/** The site's live pages (`site/published.json`): the only ones a link may lead to. */
+function livePages(repo: string): string[] {
+  return JSON.parse(
+    readFileSync(join(repo, "site/published.json"), "utf8"),
+  ) as string[];
+}
+
 /** A section's `reference.json`, or none when the site has no such section. */
 function referenceEntries(repo: string, dir: string): ReferenceEntry[] {
   const path = join(repo, "site/content", dir, "reference.json");
@@ -271,12 +278,14 @@ function referenceEntries(repo: string, dir: string): ReferenceEntry[] {
 
 /**
  * The site page that shows each heading of a README, by anchor: the page
- * that names it, or the one that names its nearest named ancestor.
+ * that names it, or the one that names its nearest named ancestor. A page
+ * that is not live yet, as a new package's are, is left out.
  */
 function pagesByAnchor(
   readme: string,
   readmePath: string,
   entries: readonly ReferenceEntry[],
+  live: readonly string[],
 ): Map<string, string> {
   const named = new Map<string, string>();
   for (const entry of entries)
@@ -291,16 +300,20 @@ function pagesByAnchor(
     while (open.length > 0 && open.at(-1)!.level >= heading.level) open.pop();
     const url = named.get(heading.anchor) ?? open.at(-1)?.url;
     open.push({ level: heading.level, url });
-    if (url !== undefined) pages.set(heading.anchor, url);
+    if (url !== undefined && live.includes(url)) pages.set(heading.anchor, url);
   }
   return pages;
 }
 
-/** Rewrites the links of README lines so they work outside the repository. */
-function absoluteLinks(
+/**
+ * Rewrites the links of README lines so they work outside the repository. A
+ * link to a site page that is not live yet leads to the README instead.
+ */
+export function absoluteLinks(
   lines: readonly string[],
   readmePath: string,
   pages: ReadonlyMap<string, string>,
+  live: readonly string[],
 ): string[] {
   const github = (target: string): string => {
     const [path, anchor] = target.split("#");
@@ -308,6 +321,12 @@ function absoluteLinks(
     return `${GITHUB_BLOB}/${file}${anchor === undefined ? "" : `#${anchor}`}`;
   };
   const fix = (target: string): string => {
+    if (target.startsWith(`${SITE_URL}/`)) {
+      const page = target.slice(SITE_URL.length).split("#")[0];
+      return page.endsWith("/") && !live.includes(page)
+        ? `${GITHUB_BLOB}/${readmePath}`
+        : target;
+    }
     if (/^[a-z][\w+.-]*:/i.test(target)) return target;
     if (target.startsWith("#")) {
       const page = pages.get(target.slice(1));
@@ -410,7 +429,8 @@ function installSections(repo: string, pkg: SkillPackage): string[] {
   const readmePath = `packages/${pkg.dir}/README.md`;
   const readme = readFileSync(join(repo, readmePath), "utf8");
   const entries = referenceEntries(repo, pkg.dir);
-  const pages = pagesByAnchor(readme, readmePath, entries);
+  const live = livePages(repo);
+  const pages = pagesByAnchor(readme, readmePath, entries, live);
   const anchors = (entries[0]?.from ?? [])
     .filter((from) => from.startsWith(`${readmePath}#`))
     .map((from) => from.split("#")[1])
@@ -429,7 +449,7 @@ function installSections(repo: string, pkg: SkillPackage): string[] {
   const out: string[] = [
     "### About",
     "",
-    ...demote(absoluteLinks(intro, readmePath, pages)),
+    ...demote(absoluteLinks(intro, readmePath, pages, live)),
     "",
   ];
   for (const anchor of anchors) {
@@ -438,7 +458,7 @@ function installSections(repo: string, pkg: SkillPackage): string[] {
       SECTION_SUMMARIES[pkg.dir],
     );
     while (section.length > 0 && section.at(-1)!.trim() === "") section.pop();
-    out.push(...demote(absoluteLinks(section, readmePath, pages)), "");
+    out.push(...demote(absoluteLinks(section, readmePath, pages, live)), "");
   }
   return out;
 }
@@ -453,15 +473,12 @@ function frontmatter(text: string): { title?: string; description?: string } {
 
 /** Every live page of a package's site section, as `- [title](copy): description` lines. */
 function documentationPages(repo: string, pkg: SkillPackage): string[] {
-  const published = JSON.parse(
-    readFileSync(join(repo, "site/published.json"), "utf8"),
-  ) as string[];
   const references = new Map(
     referenceEntries(repo, pkg.dir).map((entry) => [entry.url, entry]),
   );
   const guides: string[] = [];
   const reference: string[] = [];
-  for (const url of published) {
+  for (const url of livePages(repo)) {
     if (url !== `/${pkg.dir}/` && !url.startsWith(`/${pkg.dir}/`)) continue;
     const entry = references.get(url);
     let page: { title?: string; description?: string } | undefined = entry;

@@ -1,0 +1,100 @@
+---
+title: Replace an encryption key without downtime
+navTitle: Replace a key
+description: Change the key pair of @bunnery/encryption while people use your page. Add the new private key first, then the new public key, then drop the old one.
+---
+
+Whoever steals your private key can read everything that was ever encrypted for it. Replacing the key from time to time limits what one theft can reach. The trouble is the people who have your page open: it still encrypts with the old key. In this guide the server accepts both keys for a while, so nobody notices the change.
+
+You need a project with `@bunnery/encryption`, such as the one from [Encrypt form data for your Bun server](/encryption/quick-start/).
+
+## Try it
+
+```sh title="Terminal"
+mkdir new-key
+cd new-key
+bun init -y
+bun add @bunnery/encryption
+```
+
+Create `rotate.ts`:
+
+```ts title="rotate.ts" from="examples/docs/encryption/how-to/replace-a-key/rotate.ts"
+import { createEncryptor } from "@bunnery/encryption";
+import {
+  createDecryptor,
+  generateEncryptionKeys,
+} from "@bunnery/encryption/server";
+
+const oldKeys = generateEncryptionKeys({ id: "2026" });
+const newKeys = generateEncryptionKeys({ id: "2027" });
+
+// A page someone opened before you changed the key.
+const oldPage = createEncryptor({
+  publicKeys: oldKeys.publicKey,
+});
+const newPage = createEncryptor({
+  publicKeys: newKeys.publicKey,
+});
+
+// The server has both. The first is the current one.
+const decryptor = createDecryptor({
+  keys: [newKeys.privateKey, oldKeys.privateKey],
+});
+
+const purpose = "note";
+for (const page of [oldPage, newPage, newPage]) {
+  const message = await page.encrypt("hello", { purpose });
+  console.log(await decryptor.decrypt(message, { purpose }));
+}
+
+// How much each key is still used.
+for (const key of decryptor.stats()) {
+  const name = key.current ? "current" : "old";
+  console.log(key.id, name, "opened", key.opened);
+}
+
+// Once the old key is gone, its messages are refused.
+const after = createDecryptor({ keys: newKeys.privateKey });
+const late = await oldPage.encrypt("hello", { purpose });
+try {
+  await after.decrypt(late, { purpose });
+} catch (error) {
+  console.log(String(error));
+}
+```
+
+```sh title="Terminal"
+bun rotate.ts
+```
+
+```text title="You should see"
+hello
+hello
+hello
+2027 current opened 2
+2026 old opened 1
+DecryptionError: The message was encrypted with a key this server does not have
+```
+
+Every message names the key it was encrypted for. The server looks that key up, so both pages work.
+
+## Do it for real
+
+1. **Make a pair** with `bunx @bunnery/encryption keygen`.
+2. **Add the new private key in front of the old one**, with a comma between them, and restart your server: `ENCRYPTION_PRIVATE_KEYS=bxk1.2027.…,bxk1.2026.…`. Do this first. A page with the new key would otherwise reach a server that cannot read it.
+3. **Put the new public key in your page**, and publish it.
+4. **Wait until the old key is no longer used.** `decryptor.stats()` says how many messages each key has opened since the server started, and when it last opened one. With several servers, look at each.
+5. **Remove the old private key**, restart your server, and delete the key everywhere it was kept. Without the restart the server still accepts it.
+
+## If you store encrypted values
+
+A value in your database needs the key it was encrypted for, however old it is. Before step 5, read each one, decrypt it, encrypt it with the new public key, and save it again.
+
+## If a key was stolen
+
+Do steps 1 to 3 at once, and then remove the old key without waiting. People with an old page open get an error until they reload it. What was encrypted before stays readable to the thief, so treat that data as leaked.
+
+## Next
+
+[Errors and how to fix them](/encryption/mistakes/) explains each message @bunnery/encryption can give you.
