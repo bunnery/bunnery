@@ -1,5 +1,5 @@
 /**
- * `encryptedFetch()` in a real browser: headless Chrome sends whole requests
+ * `encryptedFetch()`, and `encryptRoutes()` over it, in a real browser: headless Chrome sends whole requests
  * to a real server with `encryptedRoute()`, over its own WebCrypto, `fetch`
  * and streams, and reads the replies. What went over the socket is checked
  * on the server's side.
@@ -30,7 +30,9 @@ const chromePath = [
 
 /** What the page does, one function per check. */
 const PAGE = `
+import { createClient } from "@bunnery/client";
 import { createEncryptor, encryptedFetch } from "./lib/index.ts";
+import { encryptRoutes } from "./lib/client.ts";
 const secureFetch = encryptedFetch(createEncryptor({
   publicKeys: async () => (await (await fetch("/keys")).json()).publicKeys,
 }));
@@ -48,6 +50,24 @@ window.upload = async () => {
   form.append("title", "marker-title");
   form.append("file", new File([new Uint8Array(150_000)], "a.bin"));
   return read(await secureFetch("/api/upload", { method: "POST", body: form }));
+};
+// The same routes through @bunnery/client, with a retry of the first call.
+window.client = async () => {
+  let calls = 0;
+  const api = createClient({
+    baseUrl: "/api",
+    retry: { baseMs: 1, methods: ["POST", "GET"] },
+    fetch: (request) => ++calls === 1 ? Promise.reject(new TypeError("offline")) : fetch(request),
+    middleware: [encryptRoutes(createEncryptor({
+      publicKeys: async () => (await (await fetch("/keys")).json()).publicKeys,
+    }), { routes: ["POST /echo", "GET /me", "POST /upload"] })],
+  });
+  const posted = await api.post("/echo", { query: { q: 1 }, body: { card: "marker-4242" } });
+  const got = await api.get("/me");
+  const uploaded = await api.post("/upload", {
+    body: { title: "marker-title" }, files: { file: new File([new Uint8Array(150_000)], "a.bin") },
+  });
+  return [calls, ...[posted, got, uploaded].map(({ data, response }) => [data, response.encrypted])];
 };
 window.stream = async () => {
   const response = await secureFetch("/api/lines");
@@ -289,6 +309,19 @@ describe.skipIf(chromePath === undefined)(
       expect(arrived.join("\n")).not.toContain("marker");
       expect(arrived[0]).toStartWith(" BX"); // control: the bodies were seen
       expect(arrived[1].length).toBeGreaterThan(100);
+    }, 30_000);
+
+    it("does the same through @bunnery/client, a retry included", async () => {
+      arrived.length = 0;
+      expect(await run("client")).toEqual([
+        4,
+        [{ body: { card: "marker-4242" }, q: "1" }, true],
+        ["you", true],
+        [[{ title: "marker-title" }, 150_000], true],
+      ]);
+      expect(arrived).toHaveLength(3);
+      expect(arrived.join("\n")).not.toContain("marker");
+      expect(arrived[0]).toStartWith(" BX"); // control: the bodies were seen
     }, 30_000);
 
     it("reads a reply as it is written", async () => {

@@ -62,6 +62,13 @@ host and the headers, cookies included, are neither hidden nor protected. (`lib/
   `If-*` conditions, `Range`, `Upgrade`, `Accept-Encoding` and a method
   override. Put an expected version in the body. (`lib/http/route.ts`)
 
+**With @bunnery/client.** `encryptRoutes(encryptor, { manifest })`, from
+`@bunnery/encryption/client`, goes last in the client's `middleware`. It encrypts
+the routes the generated manifest marks `encrypted: true`, which are those with
+`encryptedRoute()`; `routes: ["POST /payments/:id"]` names others, or all of them
+when there is no manifest. Calls, types, retries, errors and `sse()` stay as they
+were. (`lib/client.ts`)
+
 **A purpose is checked, not a label.** It is sealed in the message, so both
 sides must pass the same word, and a value cannot be moved to another field.
 
@@ -89,8 +96,16 @@ process. (`lib/keys.ts`)
 - **`WRONG_ROUTE` behind a proxy** that changes the address: pass `path`, which
   answers the path the client called. The query is compared with the one that
   arrived, unless the answer has a `?` and a query of its own.
+- **Generate the manifest again after adding `encryptedRoute()`** to a route, and
+  run `bun-client generate --check` in CI: a route the manifest does not mark is
+  sent in plain text by @bunnery/client, and refused only once it has travelled.
+- **Name a route with a pattern in its path in `routes`** (`/items/:id(\d+)`) when
+  `encryptedRoute()` is in an `app.use()` before it. The document generator cannot
+  see that, and says so in a warning.
+- **A client middleware after `encryptRoutes()`**, also a route's or a call's, sees
+  the encrypted request. It may set headers; replacing `ctx.request` throws.
 - **`new EventSource()` cannot read an encrypted reply.** Read
-  `response.body` from `encryptedFetch`.
+  `response.body` from `encryptedFetch`, or use @bunnery/client's `sse()`.
 - **No failure says that the request did not run**, not even one with
   `response.encrypted` `true`: somebody on the way can let the request run, drop
   its reply, and pass on what the server answers to a copy. Only `response.ok`
@@ -199,7 +214,7 @@ place HTTPS ends and your handler**. It does not replace HTTPS.
 - **`@types/bun` 1.4.2 or later** and **TypeScript** 5.9 or later: optional
   peers, for type-checking only.
 - **`@bunnery/common`**: an optional peer, for `@bunnery/encryption/http`
-  alone.
+  alone. **`@bunnery/client`** is another, for `@bunnery/encryption/client`.
 - **No dependency**: installing it installs nothing else.
 
 ### Installation
@@ -266,6 +281,12 @@ Every name each `exports` entry of @bunnery/encryption's `package.json` exports,
 Values: `DecryptionError`, `EncryptionUnsupportedError`, `PlaintextReplyError`, `createEncryptor`, `encryptedFetch`
 
 Types: `DecryptionErrorCode`, `Encrypted`, `EncryptedFetchOptions`, `EncryptedResponse`, `Encryptor`, `EncryptorOptions`, `KeySource`, `PurposeOptions`
+
+### `@bunnery/encryption/client`
+
+Values: `encryptRoutes`
+
+Types: `EncryptRoutesOptions`
 
 ### `@bunnery/encryption/http`
 

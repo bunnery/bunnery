@@ -1,6 +1,6 @@
 /**
- * The package's main entry is browser-safe: it bundles for a browser with no
- * Bun or Node API in it, and its module graph has nothing from `server/`,
+ * The package's main entry and `./client` are browser-safe: each bundles for a
+ * browser with no Bun or Node API in it, and its module graph has nothing from `server/`,
  * where the private keys are, or from `http/`, and no other package. Unminified, so
  * identifiers survive for the search; the negative control proves the search
  * catches the two server entries.
@@ -55,6 +55,20 @@ async function bundle(entry: string) {
   return { result, code, modules: modules.sort() };
 }
 
+/** The modules of the main entry. */
+const MAIN = [
+  "lib/bytes.ts",
+  "lib/encryptor.ts",
+  "lib/errors.ts",
+  "lib/fetch.ts",
+  "lib/format.ts",
+  "lib/hpke.ts",
+  "lib/index.ts",
+  "lib/keys.ts",
+  "lib/reply.ts",
+  "lib/sha3.ts",
+];
+
 describe("the main entry in a browser bundle", () => {
   it("has the encryptor and nothing of a server", async () => {
     const { result, code, modules } = await bundle(join(LIB, "index.ts"));
@@ -62,17 +76,18 @@ describe("the main entry in a browser bundle", () => {
     expect(code).toContain("function createEncryptor");
     expect(code).toContain("function encryptedFetch");
     expect(serverMarkersIn(code)).toEqual([]);
-    expect(modules).toEqual([
-      "lib/bytes.ts",
-      "lib/encryptor.ts",
-      "lib/errors.ts",
-      "lib/fetch.ts",
-      "lib/format.ts",
-      "lib/hpke.ts",
-      "lib/index.ts",
-      "lib/keys.ts",
-      "lib/reply.ts",
-      "lib/sha3.ts",
+    expect(modules).toEqual(MAIN);
+  }, 30_000);
+
+  it("./client adds one module, and nothing of a server or of @bunnery/client", async () => {
+    const { result, code, modules } = await bundle(join(LIB, "client.ts"));
+    expect(result.success).toBe(true);
+    expect(code).toContain("function encryptRoutes");
+    expect(serverMarkersIn(code)).toEqual([]);
+    expect(code).not.toContain("@bunnery/client");
+    // What it needs is less than the main entry has, and nothing else.
+    expect(modules.filter((module) => !MAIN.includes(module))).toEqual([
+      "lib/client.ts",
     ]);
   }, 30_000);
 

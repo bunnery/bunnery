@@ -139,6 +139,33 @@ export const secureFetch = encryptedFetch(encryptor);
 
 Use `secureFetch` in place of `fetch` for the addresses under `/api`. Forms, uploads and streamed replies work too.
 
+## With @bunnery/client
+
+If your page calls your API with [@bunnery/client](/client/), you do not need `secureFetch`. Add a middleware, and your calls stay as they are:
+
+```ts title="In your page"
+import { createClient } from "@bunnery/client";
+import { createEncryptor } from "@bunnery/encryption";
+import { encryptRoutes } from "@bunnery/encryption/client";
+
+interface Routes {
+  "POST /api/answers": {
+    body: { allergies: string };
+    responses: { 201: { saved: string } };
+  };
+}
+
+const encryptor = createEncryptor({ publicKeys: "bxp1.2026.…" });
+
+export const api = createClient<Routes>({
+  middleware: [
+    encryptRoutes<keyof Routes>(encryptor, { routes: ["POST /api/answers"] }),
+  ],
+});
+```
+
+With [types made from your server](/client/generate/), you do not name the routes: pass the generated `manifest` in place of `routes`. It knows which ones have `encryptedRoute`. Generate it again when that changes, because a route it does not know is sent in plain text.
+
 ## What can still be seen
 
 Only the body is hidden. The address, the part after the `?`, the headers and cookies, and the reply's status stay readable. So put nothing private in the address: send it in the body.

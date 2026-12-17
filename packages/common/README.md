@@ -3572,6 +3572,10 @@ const routes = listRoutes(router); // list the root router (or the adapter)
 - **`responseValidation` / `responseOutput`** on the entry are the route
   record's — the innermost router's setting. A validator's own per-validator
   setting wins over it at runtime and is not reflected here.
+- **`extensions`** holds the `x-` extensions that the middleware running for the
+  route documents it with, such as `x-bunnery-encryption` from
+  @bunnery/encryption's `encryptedRoute()`. `generateOpenApi()` writes them on the
+  operation. On a `partial` entry they come from the route's own callbacks alone.
 - **Channels are listed.** A `defineChannel` channel appears as
   `GET <path>` — with its `websocket` contract (the `transport` field names
   it; consumers filter on it) — when its `checks()` are registered, as the
@@ -3794,6 +3798,7 @@ extensions a client needs beside the standard fields:
 | `x-variants` | an `x-sse-events` entry declared with `sseVariants()` (beside its `anyOf`) | `{ "names": ["admin", "user"], "conditional": ["admin"], "descriptions": { … } }` | the variants in `anyOf`'s order, those with a `when`, and their `description`s |
 | `x-bun-max-bytes` | a documented file's schema | `1000000` | `.describe({ request: { files } })`'s `maxBytes` |
 | `x-bun-throttle` | an operation a throttle covers | `[{ "name": "default", "limit": 600, "window": 60000, "algorithm": "sliding-window", "scope": "global" }]` | the throttles ahead of the route and among its callbacks, less what it skips or overrides (`listRoutes()`'s `throttle`); the operation also gets a `429` (problem+json, `Retry-After`, `RateLimit-Policy`, `RateLimit`) unless it declares its own |
+| `x-bunnery-encryption` | an operation `encryptedRoute()` covers | `{ "mediaType": "application/vnd.bunnery.encrypted" }` | [@bunnery/encryption](https://www.npmjs.com/package/@bunnery/encryption)'s middleware, ahead of the route or among its callbacks (`listRoutes()`'s `extensions`) |
 
 ```ts
 app

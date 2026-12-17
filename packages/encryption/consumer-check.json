@@ -1,6 +1,10 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/encryption writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/encryption` from the repo root. Every spelling here worked at some point; removing one hides a regression. Everything outside server/ and http/ is browser-safe, so it is also checked as a browser entry. Only ./http names a peer, @bunnery/common, whose types it is written in; every other entry is checked without it.",
-  "workspaceDependencies": ["packages/contract", "packages/common"],
+  "$comment": "Import spellings a consumer of @bunnery/encryption writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/encryption` from the repo root. Every spelling here worked at some point; removing one hides a regression. Everything outside server/ and http/ is browser-safe, so it is also checked as a browser entry. Two entries name a peer, whose types they are written in: ./http names @bunnery/common and ./client names @bunnery/client. Every other entry is checked without them.",
+  "workspaceDependencies": [
+    "packages/contract",
+    "packages/common",
+    "packages/client"
+  ],
   "entries": [
     {
       "spelling": "@bunnery/encryption",
@@ -28,6 +32,20 @@
       "values": ["createEncryptor"],
       "types": ["Encryptor"],
       "browser": true
+    },
+    {
+      "spelling": "@bunnery/encryption/client",
+      "values": ["encryptRoutes"],
+      "types": ["EncryptRoutesOptions"],
+      "browser": true,
+      "peers": ["@bunnery/client"]
+    },
+    {
+      "spelling": "@bunnery/encryption/lib/client",
+      "values": ["encryptRoutes"],
+      "types": ["EncryptRoutesOptions"],
+      "browser": true,
+      "peers": ["@bunnery/client"]
     },
     {
       "spelling": "@bunnery/encryption/server",

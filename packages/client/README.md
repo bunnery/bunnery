@@ -115,9 +115,10 @@ There are three ways to get one:
 Types do not exist at run time, so a few facts need a small object beside
 the map: each route's `operationId`, for `api.op`, its declared statuses, for
 `undeclaredStatus`, its cache tags, for the query layer
-([below](#the-query-layer-query)), and how its bodies travel (`bodyType`
+([below](#the-query-layer-query)), how its bodies travel (`bodyType`
 and `chunks`, [below](#bodies-beyond-json); `sseData`,
-[below](#server-sent-events-sse)). The generator writes it beside the map. A
+[below](#server-sent-events-sse)), and whether it is `encrypted`
+([below](#what-it-writes)). The generator writes it beside the map. A
 hand-written one is checked against the map:
 
 ```ts
@@ -453,6 +454,12 @@ export const manifest = {
 - **`x-bun-cache`** becomes `cache: { tags; invalidates }`, as literal tuples,
   in the entry and in the manifest, for the query layer
   ([below](#the-query-layer-query)).
+- **`x-bunnery-encryption`** becomes `encrypted: true` in the manifest: the
+  route takes encrypted requests. The types stay those of the plain body.
+  `encryptRoutes()`, from
+  [@bunnery/encryption](https://www.npmjs.com/package/@bunnery/encryption)'s
+  `/client` entry, is the middleware that reads it. Without that middleware the
+  client sends the route in plain text.
 - **Server-sent events**: a 2xx served as `text/event-stream` or carrying
   `x-sse-events` reads no body through the HTTP call (`undefined`); the entry
   is marked `stream: "sse"` and its `events` are typed by name, for `sse()`

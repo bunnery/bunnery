@@ -224,6 +224,39 @@ export interface ListedRoute {
    * generator answers a `429` for them.
    */
   readonly throttle?: readonly ThrottlePolicy[];
+  /**
+   * The vendor extensions (`x-…`) that middleware running for the route
+   * documents it with, such as `x-bunnery-encryption` from
+   * @bunnery/encryption's `encryptedRoute()`; the innermost wins a name.
+   * Absent when there are none. A document generator writes them on the
+   * operation.
+   */
+  readonly extensions?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Under which a middleware carries the `x-` extensions it documents the
+ * routes it covers with, as a plain object. Written by value on the
+ * middleware function, so that a package that only knows @bunnery/common's
+ * types (@bunnery/encryption's `encryptedRoute()`) can write it.
+ */
+const EXTENSIONS: unique symbol = Symbol.for(
+  "@bunnery/common.operationExtensions",
+);
+
+/** The extensions `callbacks` document their route with, the innermost winning a name. */
+function extensionsOf(
+  callbacks: readonly unknown[],
+): Record<string, unknown> | undefined {
+  let found: Record<string, unknown> | undefined;
+  for (const callback of callbacks) {
+    if (typeof callback !== "function") continue;
+    const own = (callback as { [EXTENSIONS]?: Record<string, unknown> })[
+      EXTENSIONS
+    ];
+    if (own !== undefined) found = { ...found, ...own };
+  }
+  return found;
 }
 
 /** What {@link listRoutes} takes. */
@@ -380,6 +413,7 @@ export function listRoutes(
     });
 
     const throttled = throttlePoliciesFor(outer, route.callbacks);
+    const extensions = extensionsOf(routeCallbacks);
 
     listed.push({
       key: own,
@@ -396,6 +430,7 @@ export function listRoutes(
         : { responseOutput: route.responseOutput }),
       ...(partial ? { partial: true as const } : {}),
       ...(throttled.length > 0 ? { throttle: throttled } : {}),
+      ...(extensions === undefined ? {} : { extensions }),
     });
   });
   return listed;

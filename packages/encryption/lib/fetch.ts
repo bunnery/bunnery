@@ -61,6 +61,18 @@ async function isUnknownKey(response: Response): Promise<boolean> {
   }
 }
 
+/** `work`, or why `signal` aborted when that comes first: a key that never loads must not outlast a timeout. */
+function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason as Error);
+    signal.addEventListener("abort", abort);
+    if (signal.aborted) abort();
+    work
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
 /**
  * A `fetch` that encrypts each request's body with the server's public key,
  * and opens the encrypted reply. The route it calls has `encryptedRoute()`,
@@ -119,7 +131,7 @@ export function encryptedFetch(
   return async (input, init) => {
     // A `Request`, an address or a URL: the types have no signature for either.
     const request = new Request(input as Request, init);
-    const { method, referrer, referrerPolicy } = request;
+    const { method, referrer, referrerPolicy, signal } = request;
     if (request.integrity)
       throw new TypeError(
         "encryptedFetch() cannot check integrity: the reply arrives encrypted",
@@ -171,7 +183,7 @@ export function encryptedFetch(
       );
     };
 
-    let sealed = await seal(content);
+    let sealed = await unlessAborted(signal, seal(content));
     let response = await send(sealed);
     if (
       response.status === 422 &&
@@ -179,7 +191,7 @@ export function encryptedFetch(
       // The reply to a HEAD has no body to say it in.
       (method === "HEAD" || (await isUnknownKey(response)))
     ) {
-      const again = await seal(content, sealed.key);
+      const again = await unlessAborted(signal, seal(content, sealed.key));
       // The same key again would be refused again.
       if (again.key.id !== sealed.key.id) {
         void response.body?.cancel().catch(() => {});

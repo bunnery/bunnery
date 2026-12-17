@@ -307,9 +307,10 @@ There are three ways to get one:
 Types do not exist at run time, so a few facts need a small object beside
 the map: each route's `operationId`, for `api.op`, its declared statuses, for
 `undeclaredStatus`, its cache tags, for the query layer
-([below](https://bunnery.kingsleyweb.net/client/reference/query.md)), and how its bodies travel (`bodyType`
+([below](https://bunnery.kingsleyweb.net/client/reference/query.md)), how its bodies travel (`bodyType`
 and `chunks`, [below](https://bunnery.kingsleyweb.net/client/reference/bodies.md); `sseData`,
-[below](https://bunnery.kingsleyweb.net/client/reference/sse.md)). The generator writes it beside the map. A
+[below](https://bunnery.kingsleyweb.net/client/reference/sse.md)), and whether it is `encrypted`
+([below](https://bunnery.kingsleyweb.net/client/reference/generate.md)). The generator writes it beside the map. A
 hand-written one is checked against the map:
 
 ```ts

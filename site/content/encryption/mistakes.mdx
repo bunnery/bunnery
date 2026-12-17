@@ -114,6 +114,18 @@ Your route compressed its own reply. Send it as it is. Encrypted bytes do not ge
 
 Your route streams its reply, and one piece of the stream is a number, an object or `null`. Turn it into text first, for example with `JSON.stringify`.
 
+## `TypeError: encryptRoutes() has no route to encrypt: the manifest marks none, and routes names none.`
+
+The `manifest` you gave it is older than your encrypted routes. Generate it again with `bun-client generate`, after `encryptedRoute` is on them. If your API is documented by something else than @bunnery/common, name the routes yourself: `encryptRoutes(encryptor, { routes: ["POST /answers"] })`.
+
+## `TypeError: "POST /answers/42" was not sent: it is the address of the encrypted route "POST /answers/:id".`
+
+You called a route by its address. @bunnery/client knows routes by their key, and an unknown key would have gone out in plain text. Call the route, and give the value apart: `api.post("/answers/:id", { params: { id: "42" }, body })`.
+
+## `TypeError: A middleware after encryptRoutes() replaced the request`
+
+A middleware of @bunnery/client put another request in `ctx.request`, after yours was encrypted. Put that middleware in the client's list, before `encryptRoutes`. If it only sets a header, use `ctx.request.headers.set(…)`, which works anywhere.
+
 ## `TypeError: encryptedFetch() takes what createEncryptor() returns`
 
 Pass the encryptor itself: `encryptedFetch(createEncryptor({ publicKeys }))`. For `encryptedRoute()` and `publicKeys()` the message names `createDecryptor()`, which they need in the same way.
