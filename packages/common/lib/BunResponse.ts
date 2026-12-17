@@ -258,6 +258,11 @@ export interface BunResponseTransform {
    * `sendFile`, the first `write`, …); answers the `Response` to send — the
    * one given when nothing changes. Its headers may be immutable (a
    * `Response.redirect`), so build a new `Response` to change them.
+   *
+   * One that answers without the body it was given must cancel it
+   * (`response.body?.cancel()`): what writes a stream learns only so that
+   * nobody will read it. When `transform` throws, the body is cancelled for
+   * it, and the error goes to the error handlers.
    */
   transform: (
     response: Response,
@@ -268,6 +273,54 @@ export interface BunResponseTransform {
    * `compression` package's `res.flush()`. Optional.
    */
   flush?: () => void;
+}
+
+/** The transforms a request registered with `errors: true`, each with the response it was registered on. */
+const ERROR_TRANSFORMS = new WeakMap<
+  BunRequest,
+  { readonly transform: BunResponseTransform; readonly res: BunResponse }[]
+>();
+
+/** The transforms each `Response` of a request with {@link ERROR_TRANSFORMS} went through. */
+const TRANSFORMED = new WeakMap<Response, readonly BunResponseTransform[]>();
+
+/** Cancels a body that will not be sent, so that what produces it stops; one being read is left alone. */
+function cancelBody(response: Response): void {
+  response.body?.cancel().catch(ignore);
+}
+
+/**
+ * `response`, an answer an adapter's error handling made for `req`, after
+ * the transforms `req`'s response registered with
+ * `addResponseTransform(transform, { errors: true })`, in their order. One
+ * that ran on it already (an error handler answered on the response the
+ * request started with) is skipped; with none left, the same `Response`.
+ *
+ * For an adapter: both `BunHttpAdapter`s call it on whatever
+ * `setErrorHandler`'s handlers or the final error page answered, which is
+ * built on a response of its own.
+ */
+export function applyErrorTransforms(
+  req: BunRequest,
+  response: Response,
+): Response {
+  const registered = ERROR_TRANSFORMS.get(req);
+  if (registered === undefined) {
+    return response;
+  }
+  const ran = TRANSFORMED.get(response) ?? [];
+  let current = response;
+  try {
+    for (const { transform, res } of registered) {
+      if (!ran.includes(transform)) {
+        current = transform.transform(current, { res, body: undefined });
+      }
+    }
+  } catch (error) {
+    cancelBody(current);
+    throw error;
+  }
+  return current;
 }
 
 /** Whether `value` is a chunk `write`/`end` can stream: text or bytes. */
@@ -700,6 +753,8 @@ export function toFetchResponse(response: Response, method: string): Response {
   if (method.toUpperCase() !== "HEAD" || response.body === null) {
     return response;
   }
+  // As Bun does with a served one's, so that an endless stream is not left running.
+  cancelBody(response);
   return new Response(null, {
     status: response.status,
     statusText: response.statusText,
@@ -1413,7 +1468,25 @@ function isReplacement(
   return (verdict as Partial<ResponseReplacement>).replacement !== undefined;
 }
 
-/** A response's gate and the gate's per-response state; created only when a validator installs one. */
+/**
+ * The gate of a response no validator checks, whose stream a transform would
+ * not open: that is refused as a validator's refusal is.
+ */
+const UNCHECKED: ResponseGate = {
+  commit: () => undefined,
+  undelivered(res, error) {
+    const { method, path } = res.req;
+    routerLoggerOf(
+      (res as Partial<BunResponse>).webSocketUpgradeDefaults,
+    )?.error(
+      "a streamed response could not be opened after the pipeline ended; answered 500",
+      { error, method, path },
+    );
+  },
+  within: (inner) => inner,
+};
+
+/** A response's gate and the gate's per-response state; created only when a validator installs one, or a stream is refused. */
 class ResponseGateSlot {
   /** The gate. */
   gate: ResponseGate;
@@ -2730,7 +2803,9 @@ export class BunResponse<
     }
     slot.stream = verdict;
     slot.streaming = verdict !== undefined || slot.chain !== undefined;
-    this.#openStream();
+    if (!this.#openStream()) {
+      return false;
+    }
     if (chunk !== undefined) {
       this.#enqueueChunk(chunk);
     }
@@ -2890,6 +2965,13 @@ export class BunResponse<
    * through compression's transform. Several `first` transforms run
    * newest first. The response validation gate is unaffected either way: it
    * decides before any transform runs.
+   *
+   * With `{ errors: true }` it also runs on what the adapter's error handling
+   * answers this request with: a `setErrorHandler` handler's answer, or the
+   * final error page, which are built on a response of their own. For a
+   * transform that must never be skipped, as one that encrypts replies. The
+   * answer is a `Response` like any other there, with `context.body`
+   * `undefined`.
    */
   public addResponseTransform(
     transform: BunResponseTransform,
@@ -2900,8 +2982,24 @@ export class BunResponse<
        * Defaults to `false` (registration order).
        */
       first?: boolean;
+      /**
+       * Run on the adapter's own error answers for this request too (see
+       * above). Defaults to `false`.
+       */
+      errors?: boolean;
     },
   ): this {
+    if (options?.errors === true) {
+      const entry = { transform, res: this.#self };
+      const registered = ERROR_TRANSFORMS.get(this.req);
+      if (registered === undefined) {
+        ERROR_TRANSFORMS.set(this.req, [entry]);
+      } else if (options.first === true) {
+        registered.unshift(entry);
+      } else {
+        registered.push(entry);
+      }
+    }
     const transforms = this.#responseTransforms;
     if (transforms === undefined) {
       this.#responseTransforms = [transform];
@@ -2952,13 +3050,24 @@ export class BunResponse<
     }
 
     let current = response;
-    for (const transform of transforms) {
-      const next = transform.transform(current, { res: this.#self, body });
-      if (next !== current) {
-        // The body described no longer is the one being sent.
-        body = undefined;
-        current = next;
+    try {
+      for (const transform of transforms) {
+        const next = transform.transform(current, { res: this.#self, body });
+        if (next !== current) {
+          // The body described no longer is the one being sent.
+          body = undefined;
+          current = next;
+        }
       }
+    } catch (error) {
+      // A `write()` stream has no producer to tell: its `write()` is refused.
+      if (body === undefined && !this._isLongLived) {
+        cancelBody(current);
+      }
+      throw error;
+    }
+    if (ERROR_TRANSFORMS.has(this.req)) {
+      TRANSFORMED.set(current, transforms);
     }
     return current;
   }
@@ -3639,7 +3748,16 @@ export class BunResponse<
     // `FormData`/`URLSearchParams` carry their own Content-Type (a multipart
     // one needs the generated boundary, so never pre-set it); async iterables
     // and `async function*` stream.
-    if (this.#applyFreshnessAndStrip() || isNull(body) || isUndefined(body)) {
+    const dropped = this.#applyFreshnessAndStrip();
+    if (dropped) {
+      // Nobody will read it: what writes it stops, and a file is closed.
+      if (body instanceof ReadableStream) {
+        body.cancel().catch(ignore);
+      } else if (isNodeReadableStream(body)) {
+        body.destroy();
+      }
+    }
+    if (dropped || isNull(body) || isUndefined(body)) {
       this.response = new Response(null, this.#init());
       return this.#self;
     }
@@ -3739,12 +3857,15 @@ export class BunResponse<
         return this.#openGated(slot, undefined);
       }
     }
-    this.#openStream();
-    return true;
+    return this.#openStream();
   }
 
-  /** Builds and commits the long-lived streamed response. */
-  #openStream(): void {
+  /**
+   * Builds and commits the long-lived streamed response. `false` when a
+   * transform threw on it: nothing has gone out, so the error goes to the
+   * error handlers, which can still answer.
+   */
+  #openStream(): boolean {
     this.req.socket.setKeepAlive(true);
     this.req.socket.setNoDelay(true);
     this.req.socket.setTimeout(0);
@@ -3752,7 +3873,25 @@ export class BunResponse<
     this._isLongLived = true;
     this.options.headers = this.headersObj;
     const readableStream = this.readableStream;
-    this.response = new Response(readableStream, this.#init());
+    const response = new Response(readableStream, this.#init());
+    try {
+      this.response = response;
+    } catch (error) {
+      this._isLongLived = false;
+      this.#readableStream = undefined;
+      this.#readableStreamController = undefined;
+      this.#readableStreamClosePromise = undefined;
+      this.#readableStreamCloseResolve = undefined;
+      const holder = (this.#state ??=
+        new BunResponseState<customWebsocketDataType>());
+      const slot = (holder.gate ??= new ResponseGateSlot(UNCHECKED));
+      slot.stream = undefined;
+      slot.streaming = false;
+      slot.refused = true;
+      this.#refuse(slot, toError(error));
+      return false;
+    }
+    return true;
   }
 
   async endLongLivedConnection() {
@@ -4188,7 +4327,7 @@ export class BunResponse<
       void this.initLongLivedConnection();
     }
 
-    return this._isLongLived ? this.#enqueueChunk(chunk) : true;
+    return this._isLongLived && this.#enqueueChunk(chunk);
   }
 
   /**

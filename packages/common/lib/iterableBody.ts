@@ -1,3 +1,4 @@
+import { isNodeReadableStream } from "./utils/general";
 import {
   isAnyArrayBuffer,
   isArrayBufferView,
@@ -30,8 +31,8 @@ function toBytes(chunk: unknown): unknown {
  * one) or an `async function*`, given to `new Response()` in its place.
  *
  * It asks `body` for a chunk only when its reader wants one, and returns the
- * iterator when the reader leaves, which runs a generator's `finally` and
- * destroys a `Readable`. Given the iterable itself, Bun 1.4.2 does neither
+ * iterator when the reader leaves, which runs a generator's `finally`; a
+ * `Readable` is destroyed, read or not. Given the iterable itself, Bun 1.4.2 does neither
  * while `response.body` is read from JavaScript (a socket-free `fetch()`,
  * compression): it takes chunk after chunk into memory until the source ends,
  * so an endless one takes all there is.
@@ -75,6 +76,10 @@ export function iterableBodyStream(body: IterableBody): ReadableStream {
       },
       async cancel() {
         await open().return?.();
+        if (isNodeReadableStream(body)) {
+          // Its iterator does that only once a chunk has been asked for.
+          body.destroy();
+        }
       },
     },
     // Nothing is read ahead of the reader.

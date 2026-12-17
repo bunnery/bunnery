@@ -100,6 +100,28 @@ function gatedStream(
 }
 
 describe("streams: { buffer } (§9.4)", () => {
+  test("behind a 304 the route's stream is cancelled, and sent otherwise (control)", async () => {
+    const router = new BunRouter();
+    let cancelled = 0;
+    router.get("/s", cacheResponse(makeHttpCache()), (_req, res) => {
+      res.setHeader("ETag", '"1"');
+      res.send(
+        new ReadableStream({
+          start: (controller) => controller.enqueue("x"),
+          cancel: () => void cancelled++,
+        }),
+      );
+    });
+    const sent = await router.fetch("/s");
+    expect([sent.status, cancelled]).toEqual([200, 0]);
+    await sent.body?.cancel();
+    const fresh = await router.fetch("/s", {
+      headers: { "If-None-Match": '"1"' },
+    });
+    await Bun.sleep(5);
+    expect([fresh.status, cancelled]).toEqual([304, 2]);
+  });
+
   test("over a real socket: the first chunk arrives before the stream ends, and the whole is stored", async () => {
     const s = gatedStream({ streams: { buffer: 1024 } });
     const adapter = new BunHttpAdapter(0);

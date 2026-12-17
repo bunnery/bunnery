@@ -63,10 +63,16 @@ export function maskConditional(req: BunRequest): boolean {
  * The 304 a conditional request is owed for `response` (RFC 9110 §13.1.1 and
  * RFC 9110 §13.1.3, through @bunnery/common's `fresh()`), or `response` itself when the
  * request's validators do not match or the status is not 2xx.
+ *
+ * @param req      The request.
+ * @param response What it would be answered with.
+ * @param streamed Whether that has a body still being written. Behind a 304 it
+ *   is cancelled, so that what writes it stops.
  */
 export function answerConditional(
   req: BunRequest,
   response: Response,
+  streamed = false,
 ): Response {
   if (response.status < 200 || response.status > 299) {
     return response;
@@ -84,6 +90,11 @@ export function answerConditional(
   );
   if (!isFresh) {
     return response;
+  }
+  if (streamed) {
+    // Once the 304 is handed on: a `res.write()` stream ends the response as
+    // it is cancelled.
+    queueMicrotask(() => void response.body?.cancel().catch(() => {}));
   }
   const headers = new Headers(response.headers);
   for (const name of NOT_MODIFIED_DROPS) {

@@ -58,6 +58,7 @@ import { EventEmitter } from "node:events";
 import { STATUS_CODES } from "node:http";
 import { promisify } from "node:util";
 import {
+  applyErrorTransforms,
   assertExpressPath,
   awaitPipelineOrStream,
   BunRequest,
@@ -2492,7 +2493,17 @@ export class BunHttpAdapter<
       this.#watchErrorResponse(this.#onResponseHook, failure);
     }
     const response = await this.#handleFailure(failure);
-    return req === undefined ? response : this.#checkErrorAnswer(req, response);
+    if (req === undefined) {
+      return response;
+    }
+    let answer: Response;
+    try {
+      answer = applyErrorTransforms(req, response);
+    } catch (error) {
+      // The answer must not go out untransformed: the bare error page does.
+      answer = this.finalErrorResponse(error);
+    }
+    return this.#checkErrorAnswer(req, answer);
   }
 
   /** {@link handleRequestError} for `failure`, which it and an override of it answer for. */
