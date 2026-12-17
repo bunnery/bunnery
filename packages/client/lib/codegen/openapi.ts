@@ -1574,8 +1574,8 @@ function objectOf(members: readonly TsMember[]): TsType {
  * (`params`, `query` when declared, `receives`, `sends`, `replies`), each
  * message's data its JSON Schema's type (`undefined` for none), and each
  * descriptor's runtime facts (`path`, `idField` when not `"id"`, `replies`,
- * `subprotocol`, `codec` for a @bunnery/nest gateway). Nothing when there is no
- * channel.
+ * `subprotocol`, `codec` for a @bunnery/nest gateway, `encrypted`). Nothing
+ * when there is no channel.
  */
 function channelsDoc(
   channels: readonly ParsedChannel[],
@@ -1680,6 +1680,7 @@ function channelsDoc(
       facts.push(`subprotocol: ${quote(channel.subprotocol)}`);
     if (channel.codec !== undefined)
       facts.push(`codec: ${quote(channel.codec)}`);
+    if (channel.encrypted) facts.push("encrypted: true");
     const object = group([
       "{",
       indent([line, join([",", line], facts)]),

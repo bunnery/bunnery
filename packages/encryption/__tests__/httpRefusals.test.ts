@@ -735,7 +735,11 @@ describe("publicKeys()", () => {
 describe("options of the wrong kind", () => {
   it("are refused when the route is made", () => {
     const decryptor = createDecryptor({ keys: pair().privateKey });
-    const other = { decrypt: async () => 1, stats: () => [] };
+    const other = {
+      decrypt: async () => 1,
+      stats: () => [],
+      "~channel": async () => "MALFORMED",
+    };
     expect(() => encryptedRoute(other)).toThrow(
       "encryptedRoute() takes what createDecryptor() returns",
     );
@@ -759,9 +763,9 @@ describe("options of the wrong kind", () => {
       expect(() => encryptedRoute(decryptor, options as never)).toThrow(
         message,
       );
-    expect(() => encryptedFetch({ encrypt: async () => "" as never })).toThrow(
-      "encryptedFetch() takes what createEncryptor() returns",
-    );
+    expect(() =>
+      encryptedFetch({ encrypt: async () => "" as never } as never),
+    ).toThrow("encryptedFetch() takes what createEncryptor() returns");
   });
 });
 

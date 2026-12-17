@@ -4839,6 +4839,26 @@ aside together with the socket route — no middleware is left answering plain
 GETs once the handlers are gone — while registering the path again revives
 both with the new call's middleware and options.
 
+**Check `Origin` where a cookie says who is there.** A page of any other site can
+open a WebSocket to yours. The browser sends your visitor's cookies with it, and
+CORS does not apply, so a check of the session alone lets that page in. Put this
+first in the chain:
+
+```ts
+import type { RouterMiddlewareHandler } from "@bunnery/common";
+
+const pages = ["https://app.example.com"];
+
+/** Refuses a page of another site. A client that is no browser sends no Origin. */
+const ownPages: RouterMiddlewareHandler = (req, res, next) => {
+  const origin = req.get("origin");
+  if (origin === null || pages.includes(origin)) next();
+  else res.status(403).send("Not from this site");
+};
+
+app.ws("/chat/:room", ownPages, requireSignIn, { message(ws, msg) { /* … */ } });
+```
+
 `options` is a `WebSocketRouteOptions`; its one field today is `onUpgrade`.
 `onUpgrade(req, res)` (a `WebSocketUpgradeHook`) runs once per upgrade and may
 be async. Its `req.params` holds the route's params, as a `GET` handler at the
@@ -5150,6 +5170,17 @@ the channel, its types and its documents are the inline form's).
   `receives` and `sends` is one message when the two schemas are the same,
   and otherwise one per direction, `<type>.receive` and `<type>.send`, each
   titled with its direction.
+- **Encrypted channels**: declared `encrypted: true`, a channel sends nothing in
+  plain text, either way, with
+  [`@bunnery/encryption`](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#encrypted-websocket-channels).
+  `handler(handlers, { decryptor })` takes the server's half and the client's
+  `channel()` an `encryptor`; a missing half throws a `ConfigError`. What is sent
+  before a client's keys are agreed waits for them. `publish` then encrypts and
+  sends once for each subscriber among this channel's own sockets, and resolves to
+  `-1` when any of them is under backpressure, `0` when there was none, else the
+  bytes sent to all. A socket still agreeing on its keys is left out. `ws.send`, `ws.publish` and `server.publish` go round it and
+  send plain text, which the client refuses. Such a channel has no `fallback`, and
+  a generated document marks it `x-bunnery-encryption`.
 - **The pure half is browser-safe**: `channelContract(spec)`, the frame types
   (`ChannelMessage`, `ChannelErrorFrame`) and `wsTransport` live under
   `@bunnery/common/contract`, so a channel module can be shared with a

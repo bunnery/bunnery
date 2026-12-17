@@ -10,6 +10,7 @@
  * the unused directive.
  */
 import type {
+  ChannelEncryptor,
   ChannelClient,
   ChannelEntryOf,
   ChannelError,
@@ -173,3 +174,17 @@ async function generatedRequest() {
   type _Joined = Expect<Equal<typeof _joined, { count: number }>>;
 }
 void generatedRequest;
+
+/* An encrypted channel's contract makes the encryptor required. */
+{
+  const spec = { path: "/vault", receives: { ping: null }, sends: {} } as const;
+  const encrypted = channelContract({ ...spec, encrypted: true });
+  const encryptor = {} as ChannelEncryptor;
+  channel(createClient({}), encrypted, { encryptor }).send("ping");
+  // @ts-expect-error no options at all
+  channel(createClient({}), encrypted);
+  // @ts-expect-error options without the encryptor
+  channel(createClient({}), encrypted, { reconnect: false });
+  // Any other channel goes without.
+  channel(createClient({}), channelContract(spec)).send("ping");
+}

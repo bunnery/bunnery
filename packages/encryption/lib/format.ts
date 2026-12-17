@@ -17,18 +17,22 @@
  * A message's records are full, all but the last, and none is empty. A
  * reply's may be of any size, so that it can be sent as it is written: its
  * last record alone may be empty, and its head is whole in the first one.
+ *
+ * A WebSocket channel starts with a message too, its hello; what follows it is
+ * in `channelFormat.ts`.
  */
+import type { HelloHead } from "./channelFormat";
 import type { PurposeOptions } from "./types";
 import { concat, u16, u32, utf8 } from "./bytes";
 import { DecryptionError } from "./errors";
 import { isKeyId } from "./keys";
 
 /** "BX". */
-const MAGIC_0 = 0x42;
+export const MAGIC_0 = 0x42;
 /** See {@link MAGIC_0}. */
-const MAGIC_1 = 0x58;
+export const MAGIC_1 = 0x58;
 /** The format's version. Bump it on any change a reader must know of. */
-const VERSION = 1;
+export const VERSION = 1;
 /**
  * How a message's key is agreed. The rest of HPKE is the same for both:
  * HKDF-SHA256 and AES-256-GCM.
@@ -276,7 +280,7 @@ export function readMessage(message: Uint8Array<ArrayBuffer>): Header {
 
 /** A content: `head` as JSON behind its length, then `body`. */
 export function joinContent(
-  head: ValueHead | RequestHead | ReplyHead,
+  head: ValueHead | RequestHead | ReplyHead | HelloHead,
   body: Uint8Array,
 ): Uint8Array<ArrayBuffer> {
   const encoded = utf8(JSON.stringify(head));
@@ -284,7 +288,7 @@ export function joinContent(
 }
 
 /** Strict UTF-8: damaged text is an error, not a replacement character. */
-function strictText(bytes: Uint8Array<ArrayBuffer>): string {
+export function strictText(bytes: Uint8Array<ArrayBuffer>): string {
   return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
     bytes,
   );

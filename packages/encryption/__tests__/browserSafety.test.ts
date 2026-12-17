@@ -58,6 +58,9 @@ async function bundle(entry: string) {
 /** The modules of the main entry. */
 const MAIN = [
   "lib/bytes.ts",
+  // Loaded when a first channel is opened.
+  "lib/channel.ts",
+  "lib/channelFormat.ts",
   "lib/encryptor.ts",
   "lib/errors.ts",
   "lib/fetch.ts",

@@ -138,6 +138,18 @@ A middleware of @bunnery/client put another request in `ctx.request`, after your
 
 Pass the encryptor itself: `encryptedFetch(createEncryptor({ publicKeys }))`. For `encryptedRoute()` and `publicKeys()` the message names `createDecryptor()`, which they need in the same way.
 
+## `ConfigError: defineChannel("/support/:ticket"): the channel is encrypted, so handler() needs { decryptor }`
+
+The channel says `encrypted: true`, and your server did not bring its half. Pass it after the handlers: `chat.handler(handlers, { decryptor })`. In the page, the message begins with `channel("/support/:ticket")` and asks for the `encryptor` option instead.
+
+## `ConfigError: channel("/support/:ticket"): got an encryptor, and the channel is not encrypted`
+
+You passed an `encryptor`, and the channel does not say `encrypted: true`, so nothing would have been encrypted. Add it where the channel is described. If the page uses generated code, run `bunx bun-client generate` again. On the server the same message names the `decryptor`.
+
+## `the encrypted connection was closed (ENCRYPTION_FAILED)`
+
+A message did not open, so the page closed the connection and opened another. Most often your server sent something with `ws.send` or `server.publish`, which do not encrypt: use `chat.send` and `chat.publish`. It can also be something on the way that changed a message.
+
 ## `Invalid element at key "card": expected a Zod schema`
 
 zod shows this when `encrypted(…)` is used inside `z.object()`. Put it around the whole object, and name the field: `encrypted(decryptor, z.object({ card: z.string() }), { fields: { card: "card" } })`.

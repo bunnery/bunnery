@@ -1744,8 +1744,23 @@ const room = channel(api, channels["/rooms/:room"], { params: { room: "lobby" } 
   `"bun-nest"` is a @bunnery/nest gateway's packets (below); a custom `{ encode,
   decode }` maps another. A generated descriptor names its codec, so it
   needs no option.
+- **Encrypted channels.** A contract (or a generated descriptor) that says
+  `encrypted: true` needs the `encryptor` option, what `createEncryptor()` of
+  [`@bunnery/encryption`](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#encrypted-websocket-channels)
+  returns: `channel(api, chat, { params, encryptor })`. Without it, and for an
+  encryptor on any other channel, `channel()` throws a `ConfigError`. `state`
+  becomes `open` once the server has proved that it has the key, and what you send
+  meanwhile waits, and is encrypted for the connection it goes out on. A message
+  that was already sent when a connection broke can be lost, as on any channel: use
+  `request()` for what must arrive, with an id of your own in it under
+  `retry: true`. A custom codec must give text or bytes: for a `Blob`, `send`
+  throws a `TypeError`. Channels
+  share a socket only when they share the encryptor, so make one and keep it. A
+  connection whose messages were changed on the way closes with `4700` and is
+  opened again. `send` throws a `ChannelClosedError` while more than 64 MiB wait to
+  be encrypted.
 
-The entry is 4.9 KiB gzipped, none of it in the `.` entry; its checks
+The entry is 5.4 KiB gzipped, none of it in the `.` entry; its checks
 (@bunnery/contract's guards) load lazily, as the core client's do. Its error
 classes are exported from `./channel`.
 

@@ -51,6 +51,14 @@
     ]
   },
   {
+    "url": "/encryption/reference/channels/",
+    "title": "Encrypted WebSocket channels and their close codes",
+    "navTitle": "WebSocket channels",
+    "description": "How to encrypt a @bunnery/common channel on both sides, what publishing costs, what stays readable, and every code a connection closes with.",
+    "intro": "Both halves of an encrypted channel, and every way its connection ends. For a running example, read [Encrypt a WebSocket channel in Bun](/encryption/how-to/encrypt-a-channel/).",
+    "from": ["packages/encryption/README.md#encrypted-websocket-channels"]
+  },
+  {
     "url": "/encryption/reference/keys/",
     "title": "Encryption keys: format, rotation and use counts",
     "navTitle": "Keys",

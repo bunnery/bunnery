@@ -1,6 +1,11 @@
 /** The decrypting half: the server's key ring and what opens with it. */
 import type { ParsedKey } from "../keys";
-import type { KeySource, PurposeOptions } from "../types";
+import type {
+  ChannelAddress,
+  ChannelSession,
+  KeySource,
+  PurposeOptions,
+} from "../types";
 import type { RecipientKey } from "./hpke";
 import type { Suite } from "../format";
 import { concat, fromBase64Url } from "../bytes";
@@ -14,6 +19,7 @@ import {
   SUITE,
 } from "../format";
 import { formatKey, parseKeys, PRIVATE_PREFIX, PUBLIC_PREFIX } from "../keys";
+import { acceptHello } from "./channel";
 import { openRecords, recipientKey, setupReceiver } from "./hpke";
 
 /** A message with an unknown key id reloads a `keys` function at most once per this many ms. */
@@ -78,6 +84,15 @@ export interface Decryptor {
    * function has answered.
    */
   stats: () => readonly KeyUsage[];
+  /**
+   * For a channel of `@bunnery/common`, given this decryptor as its
+   * `decryptor` option: opens a client's hello, to the connection's keys, or to
+   * the code it is refused with. Nothing for an app to call.
+   */
+  readonly "~channel": (
+    hello: Uint8Array,
+    address: ChannelAddress,
+  ) => Promise<ChannelSession | string>;
 }
 
 /** A message, opened, and what seals the reply to it. */
@@ -299,6 +314,7 @@ export function createDecryptor(options: DecryptorOptions): Decryptor {
         lastOpenedAt: usage.get(id)?.lastOpenedAt,
       }));
     },
+    "~channel": (hello, address) => acceptHello(open, hello, address),
   };
   INTERNALS.set(decryptor, { open, publicKey });
   return decryptor;

@@ -855,6 +855,10 @@ export function typedDataChannel<
     );
   }
   const { spec, meta } = contract;
+  if (meta.encrypted === true)
+    throw new TypeError(
+      "typedDataChannel(): the contract says encrypted: true, which only channel() does; a data channel has its own encryption between the two peers",
+    );
   const key = meta.path;
   const idField = meta.envelope.idField;
   const logger = options.logger ?? console;

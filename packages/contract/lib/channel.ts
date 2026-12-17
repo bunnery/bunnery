@@ -54,6 +54,13 @@ export interface ChannelMeta {
   readonly request?: ChannelRequestSchemas;
   /** The envelope: the frame's correlation field, `"id"` by default. */
   readonly envelope: { readonly idField: string };
+  /**
+   * The envelope's correlation field, on an encrypted channel alone, where
+   * reading `envelope` throws. A version of `@bunnery/common` or
+   * `@bunnery/client` from before encrypted channels reads `envelope` first, so
+   * it stops there instead of sending plain text.
+   */
+  readonly idField?: string;
   /** An inbound type to the outbound type answering it, where one does. */
   readonly replies: Readonly<Record<string, string>>;
   /** Whether binary frames are accepted: the client may send the JSON envelope as a binary frame (decoded as UTF-8, checked like a text frame). Default `false`: a binary frame is an `UNSUPPORTED_DATA` error. */
@@ -64,6 +71,8 @@ export interface ChannelMeta {
   readonly topics: readonly string[] | undefined;
   /** An SSE endpoint carrying the same messages, when one exists. */
   readonly fallback: string | undefined;
+  /** `true` when every message is encrypted, both ways ({@link ChannelSpec.encrypted}); absent otherwise. */
+  readonly encrypted?: boolean;
 }
 
 /** What {@link channelContract} takes (and {@link defineChannel}). */
@@ -92,6 +101,14 @@ export interface ChannelSpec {
   readonly topics?: readonly string[];
   /** An SSE endpoint carrying the same messages, when one exists. */
   readonly fallback?: string;
+  /**
+   * Every message is encrypted, both ways, with `@bunnery/encryption`. The
+   * server's `handler()` then needs a `decryptor`, and the client's `channel()`
+   * an `encryptor`: without it each throws a `ConfigError`, and neither ever
+   * sends a message in plain text. No key belongs in this declaration, which a
+   * browser may import. Default `false`.
+   */
+  readonly encrypted?: boolean;
   /** A stable name and prose for generated documents. */
   readonly meta?: { readonly name?: string; readonly description?: string };
 }
@@ -230,21 +247,46 @@ export function channelContract<const S extends ChannelSpec>(
       'defineChannel(): "path" must be a route path (starting with "/")',
     );
   }
+  const { encrypted = false } = spec;
+  // A build-time variable's "false" must not quietly mean true, nor "" false.
+  if (typeof encrypted !== "boolean")
+    throw new TypeError('defineChannel(): "encrypted" must be true or false');
+  if ("decryptor" in spec || "encryptor" in spec)
+    throw new TypeError(
+      "defineChannel(): the declaration holds no key, since a browser may import it: give handler() the decryptor, and the client's channel() the encryptor",
+    );
+  if (encrypted && spec.fallback !== undefined)
+    throw new TypeError(
+      'defineChannel(): an encrypted channel has no "fallback": its messages would go out in plain text there',
+    );
   const receives = normalizeSide(spec.receives, "receives");
   const sends = normalizeSide(spec.sends, "sends");
   if (!("error" in sends)) {
     sends.error = { data: documented(ERROR_PAYLOAD_JSON) };
   }
+  const idField = spec.envelope?.idField ?? "id";
   const meta: ChannelMeta = {
     path: spec.path,
     ...(spec.request === undefined ? {} : { request: spec.request }),
-    envelope: { idField: spec.envelope?.idField ?? "id" },
+    envelope: { idField },
     replies: spec.replies ?? {},
     binary: spec.binary === true,
     subprotocol: spec.subprotocol,
     topics: spec.topics,
     fallback: spec.fallback,
+    ...(encrypted ? { encrypted, idField } : {}),
   };
+  // A reader that does not know `encrypted` would go on in plain text. Each
+  // one reads this before it opens or serves anything.
+  if (encrypted)
+    Object.defineProperty(meta, "envelope", {
+      enumerable: false,
+      get() {
+        throw new TypeError(
+          `The channel "${spec.path}" is encrypted, and the version of bunnery that reads it cannot encrypt: update every @bunnery package`,
+        );
+      },
+    });
   const contract = wsTransport.contract(
     { inbound: receives, outbound: sends },
     {

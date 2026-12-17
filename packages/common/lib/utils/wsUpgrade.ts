@@ -87,3 +87,16 @@ export function routeUpgradeHook<TCustom>(
   }
   return undefined;
 }
+
+/**
+ * Where a route handler keeps what must run as its sockets open and close even
+ * when an app spread the handler and wrote its own `open` or `close`: an
+ * encrypted channel's time limit for the hello, and its list of sockets.
+ */
+export const WS_LIFECYCLE = Symbol("bunnery.ws.lifecycle");
+
+/** A route handler that may have a {@link WS_LIFECYCLE}. */
+export interface WithLifecycle {
+  /** Run before the handler's own `open` and `close`. Safe to run twice. */
+  readonly [WS_LIFECYCLE]?: Record<"open" | "close", (ws: unknown) => void>;
+}

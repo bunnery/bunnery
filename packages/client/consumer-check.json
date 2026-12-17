@@ -220,6 +220,7 @@
         "ChannelOptions",
         "ChannelEntry",
         "ChannelDescriptor",
+        "ChannelEncryptor",
         "ChannelCodec",
         "ChannelValidationConfig",
         "ChannelSchemas"

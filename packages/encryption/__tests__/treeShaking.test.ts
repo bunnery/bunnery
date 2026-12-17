@@ -33,10 +33,11 @@ const MANIFEST = JSON.parse(
 const BOUND = 512;
 
 /**
- * The most an app importing only `createEncryptor` may weigh (measured: 7,555
- * bytes). It was 7,003 before `requirePostQuantum`, whose check and message
- * are 405 of the difference; the other 147 are what `encryptedFetch()` builds
- * on in the encryptor itself.
+ * The most an app importing only `createEncryptor` may weigh (measured: 7,657
+ * bytes), without what it loads when a first channel is opened. It was 7,003
+ * before `requirePostQuantum`, whose check and message are 405 of the
+ * difference; 147 are what `encryptedFetch()` builds on in the encryptor
+ * itself, and 102 what loads a channel.
  */
 const ENCRYPTOR_BUDGET = 7.5 * 1024;
 
@@ -45,23 +46,34 @@ const UNRELATED = "UNKNOWN_KEY";
 
 /**
  * The most an app importing only `createEncryptor` and `encryptedFetch` may
- * weigh (measured: 13,287 bytes). It was 12,116 before eight things: that a body
+ * weigh (measured: 13,382 bytes). It was 12,116 before eight things: that a body
  * over `maxBytes` is refused (422 bytes), that a key that never loads ends with
  * the caller's signal (196), that a reply without a body is checked (118), that
  * `integrity` is refused (107), that a `Content-Encoding` is (105), that a
  * downloaded file's name is sealed (88), that the page's referrer is kept (60)
- * and that the query is sealed (50).
+ * and that the query is sealed (50). The 102 that
+ * load a channel came after.
  */
-const FETCH_BUDGET = 13 * 1024;
+const FETCH_BUDGET = 13.25 * 1024;
+
+/**
+ * The most the part an encrypted channel loads may weigh (measured: 4,067
+ * bytes). A bundler that cannot split a program puts it in every app that
+ * encrypts.
+ */
+const CHANNEL_BUDGET = 4 * 1024;
+
+/** Text only an encrypted channel has. */
+const CHANNEL_ONLY = ["/1 channel", "ANSWER_TIMEOUT"];
 
 /** Text only `encryptedFetch()` and the reading of its replies have. */
 const FETCH_ONLY = ["is not encrypted, so it was refused", "/1 response"];
 
 /**
  * The most an app importing `createEncryptor` and `encryptRoutes` may weigh,
- * without @bunnery/client (measured: 15,476 bytes).
+ * without @bunnery/client (measured: 15,571 bytes).
  */
-const ROUTES_BUDGET = 15.25 * 1024;
+const ROUTES_BUDGET = 15.5 * 1024;
 
 /** Text only `encryptRoutes()` has. */
 const ROUTES_ONLY = "has no route to encrypt";
@@ -126,7 +138,21 @@ function copyPackage(sideEffects: unknown): string {
   return dir;
 }
 
-/** Bundles `code`, written in `dir`, as a browser app's production build would. */
+/** Leaves out what is loaded when a first channel is opened. */
+const withoutChannel: Bun.BunPlugin = {
+  name: "without-channel",
+  setup(build) {
+    build.onResolve({ filter: /^\.\/channel$/ }, ({ path }) => ({
+      path,
+      external: true,
+    }));
+  },
+};
+
+/**
+ * Bundles `code`, written in `dir`, as a browser app's production build would,
+ * without what is loaded later.
+ */
 async function bundle(dir: string, code: string): Promise<string> {
   const entry = join(dir, `app-${apps++}.ts`);
   writeFileSync(entry, code);
@@ -136,6 +162,7 @@ async function bundle(dir: string, code: string): Promise<string> {
     format: "esm",
     minify: true,
     throw: false,
+    plugins: [withoutChannel],
     define: { "process.env.NODE_ENV": '"production"' },
   });
   if (!result.success) throw new AggregateError(result.logs, "bundle failed");
@@ -182,6 +209,30 @@ describe("a browser bundle", () => {
     expect(code).toContain(ROUTES_ONLY);
     for (const text of FETCH_ONLY) expect(code).toContain(text);
     expect(code.length).toBeLessThan(ROUTES_BUDGET);
+  });
+
+  it("loads what a channel needs apart, when a first one is opened", async () => {
+    const entry = join(WORK, "channel-app.ts");
+    writeFileSync(entry, ENCRYPTOR_APP);
+    const { outputs } = await Bun.build({
+      entrypoints: [entry],
+      target: "browser",
+      minify: true,
+      splitting: true,
+    });
+    const texts = await Promise.all(outputs.map((output) => output.text()));
+    const lazy = texts.filter((text) => text.includes(CHANNEL_ONLY[0]));
+    expect(lazy).toHaveLength(1);
+    expect(lazy[0].length).toBeLessThan(CHANNEL_BUDGET);
+    for (const text of CHANNEL_ONLY) {
+      expect(lazy[0]).toContain(text);
+      const others = texts.filter((each) => each !== lazy[0]).join("\n");
+      expect(others).not.toContain(text);
+    }
+    // The app itself asks for it, and does not wait for it.
+    const name = outputs[texts.indexOf(lazy[0])].path.split("/").at(-1)!;
+    const app = texts.find((text) => text.includes(name));
+    expect(app).toContain(`import("./${name}")`);
   });
 
   it("is the same from a copy of the package as published", async () => {
