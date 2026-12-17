@@ -75,6 +75,7 @@ import {
   toHttpDate,
 } from "./utils/native";
 import type { Logger } from "./logging";
+import { iterableBodyStream } from "./iterableBody";
 import { isLogger } from "./logging";
 import { sseHeaders } from "./sse/response";
 import { SseWriter } from "./sse/writer";
@@ -3643,6 +3644,7 @@ export class BunResponse<
       return this.#self;
     }
 
+    let native = body as ConstructorParameters<typeof Response>[0];
     if (!(
       body instanceof Blob ||
       body instanceof FormData ||
@@ -3650,11 +3652,14 @@ export class BunResponse<
     )) {
       // A stream, a Node `Readable`, an async iterable or generator.
       noteStreamingBody(this.req.request);
+      if (
+        !(body instanceof ReadableStream) &&
+        (isAsyncIterable(body) || isAsyncGeneratorFunction(body))
+      ) {
+        native = iterableBodyStream(body);
+      }
     }
-    this.response = new Response(
-      body as ConstructorParameters<typeof Response>[0],
-      this.#init(),
-    );
+    this.response = new Response(native, this.#init());
     return this.#self;
   }
 
