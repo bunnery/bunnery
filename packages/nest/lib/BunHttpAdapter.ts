@@ -113,6 +113,7 @@ import {
   toFailure,
   trackFailure,
 } from "@bunnery/common/lib/requestFailure";
+import { serverMode } from "@bunnery/common/lib/utils/serverMode";
 import { AbstractHttpAdapter } from "@nestjs/core/adapters/http-adapter.js";
 import { BaseExceptionFilter } from "@nestjs/core/exceptions/base-exception-filter.js";
 import { MiddlewareModule } from "@nestjs/core/middleware/middleware-module.js";
@@ -1469,6 +1470,11 @@ export class BunHttpAdapter<
        * Base `Bun.serve` options merged into the server created in `listen()`
        * (TLS, `maxRequestBodySize`, etc.). `port`/`hostname`/`fetch`/`websocket`
        * are managed by the adapter and override anything set here.
+       *
+       * `development` turns on Bun's development mode: its error page, which
+       * shows source code and file paths, and hot reloading of HTML imports.
+       * Default: on under `bun --hot` and `bun --watch` unless `NODE_ENV` is
+       * `production`, off otherwise.
        *
        * `id` names the server for `bun --hot`. Leave it unset: Bun then
        * derives it from the address (the port, or the socket path), so a
@@ -3281,7 +3287,7 @@ export class BunHttpAdapter<
           port: number;
           hostname: string;
         }),
-        development: Bun.env.NODE_ENV !== "production",
+        ...serverMode(this.serverOptions),
         fetch: (nativeRequest: Request, server) =>
           this.#handle(nativeRequest, server),
         websocket: this.buildServerWebSocketHandler(),

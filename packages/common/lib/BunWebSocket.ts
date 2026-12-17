@@ -31,6 +31,7 @@ import {
   RequestFailure,
 } from "./requestFailure";
 import { get, isArray, isFunction, isObject } from "./utils/native";
+import { serverMode } from "./utils/serverMode";
 import type { WsChannelDoc } from "./docs/channelDoc";
 import { attachChannelDoc } from "./docs/channelDoc";
 import type { WithLifecycle } from "./utils/wsUpgrade";
@@ -852,7 +853,7 @@ export class BunWebSocket<
       ...(createOpts?.serverOptions || {}),
       port,
       hostname: createOpts?.listen?.host,
-      development: Bun.env.NODE_ENV !== "production",
+      ...serverMode(createOpts?.serverOptions),
       fetch: async (nativeRequest: Request, server) => {
         const req =
           createOpts?.request ||

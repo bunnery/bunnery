@@ -463,7 +463,11 @@ export const adapter = new BunHttpAdapter(10_000, {
 });
 ```
 
-`development` is set to `Bun.env.NODE_ENV !== "production"`. Bodies are
+Bun's development mode, whose error page shows source code, is off unless you
+pass `server: { development: true }` or run with `bun --hot` or `bun --watch`
+(and `NODE_ENV` is not `production`). See
+[Development mode](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#development-mode)
+in @bunnery/common. Bodies are
 parsed by `BunRequest` while the request is built, following `request`. A body
 over `parseBody.maxContentLength` is answered `413` before any middleware or
 route runs.
