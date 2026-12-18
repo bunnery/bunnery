@@ -731,11 +731,51 @@ was asked for in #1170.
 **Decided (the user, 2026-12-18): encrypt it now**, rather than document that it
 stays on TLS alone. The Events section's WebSocket speaks @bunnery/jobs' own
 protocol (`lib/api/ws/`), not a channel contract, so neither E10's `fetch` nor
-§11's channels cover it. Its design (moving the feed onto an encrypted channel,
-or sealing its frames with the channel format behind a `createJobsApi`
-option), the new names it needs, and what an older console sees against a newer
-server are being worked out. They go to the user before E11 is built, and this
-section will say what was chosen.
+§11's channels cover it.
+
+**Built: the bun-jobs.v1 protocol, unchanged, inside §11's channel format.**
+
+- **The option.** `createJobsApi({ websocket: { encryption: { decryptor,
+  path?, allowPlain? } } })`, the type `JobsApiWebSocketEncryption`. The
+  decryptor is any `ChannelDecryptor` (`createDecryptor()` of
+  `@bunnery/encryption/server`), so @bunnery/jobs never imports
+  @bunnery/encryption (a devDependency, for its tests). `path` is the address
+  the client sealed, for a proxy that rewrites it; `allowPlain` (default
+  `false`) keeps plain clients during a migration. A malformed option is a
+  `ConfigError`.
+- **The subprotocol.** `JOBS_API_WS_ENCRYPTED_SUBPROTOCOL =
+  "bun-jobs.v1.encrypted"`, also in `@bunnery/jobs/api/contract`. A plain
+  client is refused at the upgrade with `400 UNSUPPORTED_SUBPROTOCOL` unless
+  `allowPlain`; an API without `encryption` refuses the encrypted one the same
+  way. `/meta`'s `websocket.encrypted` says which (always a boolean now; absent
+  from an older API).
+- **The server.** `lib/api/ws/attach.ts` runs @bunnery/common's internal
+  `lib/utils/secureSockets.ts`, as `channel()` and @bunnery/nest's gateways do:
+  the first binary message is the channel hello, the session starts once it is
+  accepted, and every frame after it is sealed (`SessionSocket` over
+  `transmit`/`close`). A connection awaiting its hello counts towards
+  `maxConnections`, and `close()` ends it with `1001`. The close codes are the
+  channel ones: `1008` refused, `4700` broken (a tampered frame, a plain one),
+  `1011` encryption unavailable.
+- **Nest.** `BunJobsApiModule` takes the option through its `createJobsApi`
+  options with no code change (`packages/nest/__tests__/jobsApiEncrypted.nest.test.ts`,
+  beside a gateway).
+- **The console.** With `encryptor`, a mounted jobs console opens the socket
+  through `encryptor["~channel"]` (`app/jobs/live/encrypted.ts`), offering only
+  `bun-jobs.v1.encrypted`, and never downgrades: against an API whose `/meta`
+  does not say `websocket.encrypted: true`, it opens no socket, its live status
+  says why, and its screens poll. An older console, or one mounted without
+  `encryptor`, is refused by an encrypted socket and polls too.
+- **The pitfall.** `encryptedRoute()` on the API's base path refuses the
+  upgrade (`415 ENCRYPTION_REQUIRED`): attach the socket first, or keep `/ws`
+  out of it, or serve it on `websocket.port`. The README, the consoles' how-to
+  and its example attach it first; a test holds both orders.
+- **Proved** by the jobs tests on a real encryptor and decryptor (the wire is
+  binary and holds no queue name or protocol word; tampering, another key and
+  a plain frame are refused; negative controls: a plain client let in, and a
+  server sending plain, each fail them), the console's unit tests (no plain
+  socket is ever made, with a negative control), and an e2e case in Chrome
+  (`encryptedMount.e2e.test.ts`: every frame both ways binary, none readable).
 
 ### 16.4 Debugging in development (E12)
 

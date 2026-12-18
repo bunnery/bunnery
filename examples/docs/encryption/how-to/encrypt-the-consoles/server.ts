@@ -9,7 +9,8 @@ const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
 const decryptor = createDecryptor({ keys });
 
 // Some work to look at: a queue with one email waiting.
-const jobs = new BunJobs({ namespace: "my-app" });
+// publishEvents: the live updates carry what this process publishes.
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
 await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
 
 // Only you, on this computer, for now.
@@ -20,8 +21,8 @@ const api = createJobsApi({
   jobs,
   basePath: "/admin/jobs-api",
   authorize: fromThisComputer,
-  // The live updates are a WebSocket, which the encryptor does not cover.
-  websocket: false,
+  // The live updates are a WebSocket: encrypted with the same keys.
+  websocket: { encryption: { decryptor } },
 });
 
 // The console's own files: the module your page loads, and its styles.
@@ -43,6 +44,8 @@ const page = `<!doctype html>
 </html>`;
 
 const app = new BunHttpAdapter();
+// The live updates first: encryptedRoute would refuse their upgrade.
+api.websocket!.attach(app);
 // Every request to the API must be encrypted.
 const replay = { store: memoryReplayStore() };
 app.use(api.basePath, encryptedRoute(decryptor, { replay }));

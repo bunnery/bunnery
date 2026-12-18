@@ -20,6 +20,8 @@ import {
   expectUndefined,
 } from "../../harness/assert";
 import { act, LOADED, page, setupDom, waitFor, within } from "./dom";
+import { metaFixture } from "./fixtures";
+import { FakeSocket } from "./live/fakes";
 import { mockFetch } from "./mockFetch";
 import { defaultHandlers } from "./renderApp";
 
@@ -425,6 +427,51 @@ describe("the host's fetch and encryptor", () => {
     expect(loads).toEqual([undefined]);
     expect(api.calls.length).toBeGreaterThan(0);
     for (const call of api.calls) expect(call.headers["x-sealed"]).toBe("1");
+  });
+
+  it("with an encryptor, opens the live socket through it, encrypted, once the API's socket is", async () => {
+    FakeSocket.instances = [];
+    const opened: (readonly string[])[] = [];
+    const encryptor = {
+      ...fakeEncryptor().encryptor,
+      "~channel": () =>
+        Promise.resolve((url: string, protocols: readonly string[]) => {
+          opened.push(protocols);
+          return new FakeSocket(url, [...protocols]) as never;
+        }),
+    };
+    for (const encrypted of [false, true]) {
+      const meta = metaFixture();
+      serveApi({
+        "GET /meta": {
+          body: { ...meta, websocket: { ...meta.websocket!, encrypted } },
+        },
+      });
+      const element = hostElement(`host-${encrypted}`);
+      let ui: MountedUi | undefined;
+      act(() => {
+        ui = mountJobsApp(
+          element,
+          { apiBase: "/jobs-api", basePath: "/jobs", encryptor },
+          // A plain socket would be a FakeSocket too, and counted below.
+          { live: { WebSocket: FakeSocket, random: () => 0 }, retry: false },
+        );
+      });
+      mounted.push(ui!);
+      await within(rootOf(element)).findByTestId("overview", {}, LOADED);
+      if (encrypted) {
+        await waitFor(() => expect(opened).toHaveLength(1));
+        expect(opened[0]).toEqual(["bun-jobs.v1.encrypted"]);
+      } else {
+        await Bun.sleep(20);
+        expectNone(opened, "encrypted sockets");
+      }
+      // Every socket made is the encryptor's: none was plain.
+      expect(FakeSocket.instances).toHaveLength(opened.length);
+      act(() => ui!.unmount());
+      restoreFetch?.();
+      restoreFetch = undefined;
+    }
   });
 
   it("negative control: without them, the page's fetch sends, unmarked", async () => {

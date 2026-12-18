@@ -2,7 +2,9 @@
  * The jobs UI's mount (embedding.md §2): its config made from a host's
  * {@link JobsMountOptions}, its app rendered through the kit's `mountUi`.
  * `mount.tsx` is the entry that exports {@link mountJobsUi}; tests call
- * {@link mountJobsApp} for its internals (a fake socket, no retries).
+ * {@link mountJobsApp} for its internals (a fake socket, no retries). A
+ * host's `encryptor` encrypts the API's requests (the kit's `fetch`) and the
+ * live socket (`LiveOptions.encryptor`).
  */
 import type { JobsUiConfig } from "../../lib/jobs/browser/config.ts";
 import type { JobsMountOptions } from "../../lib/jobs/mount.ts";
@@ -75,13 +77,18 @@ export function mountJobsApp(
     basePath,
     options,
     unauthorizedStatuses: options.unauthorized?.statuses,
-    render: ({ fetch, history, unauthorized, shell }) => {
+    render: ({ fetch, encryptor, history, unauthorized, shell }) => {
       const config = mountConfig(options, shell);
       const client = createApiClient(config, { fetch });
       const queryClient = createQueryClient({ retry: internals.retry });
+      // The host's encryptor encrypts the live socket too.
+      const live: LiveOptions | null =
+        encryptor === undefined
+          ? (internals.live ?? null)
+          : { ...internals.live, encryptor };
       return {
         node: (
-          <LiveOptionsContext value={internals.live ?? null}>
+          <LiveOptionsContext value={live}>
             <AppProviders
               config={config}
               client={client}

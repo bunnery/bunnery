@@ -13,6 +13,10 @@
  *   console is fetched at the first request, from a chunk of its own.
  * - **With `encryptor` and `fetch`**, the host's `fetch` is given the
  *   encrypted requests.
+ * - **The jobs console's live socket**, with `encryptor`, against an API
+ *   whose socket is encrypted: it offers `bun-jobs.v1.encrypted` alone, goes
+ *   live, and every message both ways is binary, with neither the queue's
+ *   name nor the protocol's words readable in it, also once a job is added.
  * - **Negative control, with neither**: the same servers refuse every API
  *   request with `415`, and the console shows no data.
  * - No CSP violation, no console error but the refusals'.
@@ -51,8 +55,24 @@ interface Recorded {
   reply: string | null;
 }
 
+/** One WebSocket message, as the page recorded it on the wire. */
+interface WireMessage {
+  /** Whether it was a binary message. */
+  binary: boolean;
+  /** Its text, or its bytes read as text. */
+  text: string;
+}
+
 /** What the page recorded (`window.__rec`). */
 interface Recording {
+  /** Every WebSocket the page opened. */
+  sockets: {
+    url: string;
+    protocols: string[];
+    sent: WireMessage[];
+    received: WireMessage[];
+    close: number | null;
+  }[];
   /** What the page's `fetch` sent. */
   requests: Recorded[];
   /** What the host's `fetch` was given, in mode `both`. */
@@ -280,6 +300,55 @@ describe.skipIf(chromePath === undefined)(
         for (const call of given) {
           expect(call.type === MEDIA_TYPE || call.sealedHeader).toBe(true);
           expect(call.body).not.toContain(MARKER);
+        }
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "jobs, with encryptor: the live socket is encrypted, goes live, and nothing on it is readable",
+      async () => {
+        await open("jobs", "encrypted");
+        await waitFor('[data-testid="overview"]');
+        // The server's answer to the hello, then its `hello`: live.
+        expect(
+          await view.evaluate<boolean>(`new Promise((resolve) => {
+            const deadline = Date.now() + 20000;
+            const check = () => {
+              if ((window.__rec.sockets[0]?.received.length ?? 0) >= 2) return resolve(true);
+              if (Date.now() > deadline) return resolve(false);
+              setTimeout(check, 50);
+            };
+            check();
+          })`),
+        ).toBe(true);
+        const before = (await rec()).sockets;
+        await host.jobs.queue(MARKER).add("pay", { to: "someone else" });
+        // The event's frame arrives: one more received message.
+        const grew = await view.evaluate<boolean>(`new Promise((resolve) => {
+          const deadline = Date.now() + 20000;
+          const check = () => {
+            const count = window.__rec.sockets.reduce((n, s) => n + s.received.length, 0);
+            if (count > ${before.reduce((n, socket) => n + socket.received.length, 0)}) return resolve(true);
+            if (Date.now() > deadline) return resolve(false);
+            setTimeout(check, 50);
+          };
+          check();
+        })`);
+        expect(grew).toBe(true);
+        const { sockets } = await rec();
+        expect(sockets).toHaveLength(1);
+        const [socket] = sockets;
+        expect(new URL(socket.url).pathname).toBe("/jobs-api/ws");
+        expect(socket.protocols).toEqual(["bun-jobs.v1.encrypted"]);
+        expect(socket.sent.length).toBeGreaterThan(1);
+        expect(socket.received.length).toBeGreaterThan(2);
+        for (const message of [...socket.sent, ...socket.received]) {
+          expect(message.binary).toBe(true);
+          for (const plain of [MARKER, "hello", "subscribe", '"seq"'])
+            expect(message.text).not.toContain(plain);
         }
         expect(await cspViolations()).toEqual([]);
         expect(errors).toEqual([]);

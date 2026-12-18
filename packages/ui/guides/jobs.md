@@ -1144,9 +1144,13 @@ the tags for a page without a bundler.
 
 Every API request it makes goes through the `fetch` you pass, and with
 `encryptor` (what `createEncryptor()` of `@bunnery/encryption` returns) it
-is encrypted, for an API behind `encryptedRoute()`. The live-events
-WebSocket is not: behind `encryptedRoute()` its connection is refused and
-the screens refresh on their timers ([Refreshing](#refreshing)).
+is encrypted, for an API behind `encryptedRoute()`. With `encryptor`, the
+live-events WebSocket is encrypted too, when the API's socket is
+(`websocket.encryption` of `createJobsApi`, which `/meta` reports as
+`websocket.encrypted`): the UI then offers only `bun-jobs.v1.encrypted`.
+Against a socket that is not encrypted it never connects in plain text: its
+live status says the socket is not encrypted, and the screens refresh on
+their timers ([Refreshing](#refreshing)).
 
 With `shell: "full"`, the UI's side nav follows the window's width, not
 your area's: an icon rail (56px) from 768 to 1279px, and below 768px a

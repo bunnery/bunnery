@@ -47,6 +47,8 @@ function renderLive(
     strict?: boolean;
     /** UI config overrides. */
     config?: Parameters<typeof uiConfig>[0];
+    /** Client overrides. Default: {@link OPTIONS}. */
+    live?: LiveClientOverrides;
   } = {},
 ) {
   const queryClient = createQueryClient({ retry: false });
@@ -59,7 +61,7 @@ function renderLive(
             permissions: permissionsFixture(options.actions),
           }}
         >
-          <LiveOptionsContext value={OPTIONS}>
+          <LiveOptionsContext value={options.live ?? OPTIONS}>
             <LiveProvider>{children}</LiveProvider>
           </LiveOptionsContext>
         </MetaContext>
@@ -197,6 +199,72 @@ describe("LiveProvider", () => {
     await waitFor(() => expect(status(container).state).toBe("live"));
     unmount();
     expectNone(openSockets());
+  });
+});
+
+describe("LiveProvider with an encryptor", () => {
+  /** An encryptor whose sockets are `FakeSocket`s, recording what it opened. */
+  function fakeEncryptor() {
+    const opened: (readonly string[])[] = [];
+    const encryptor: NonNullable<LiveClientOverrides["encryptor"]> = {
+      "~channel": () =>
+        Promise.resolve((url: string, protocols: readonly string[]) => {
+          opened.push(protocols);
+          return new FakeSocket(url, [...protocols]) as never;
+        }),
+    };
+    return { encryptor, opened };
+  }
+
+  it("opens no socket, and says why, when the API's socket is not encrypted", async () => {
+    const { encryptor, opened } = fakeEncryptor();
+    for (const encrypted of [undefined, false]) {
+      const { container, unmount } = renderLive(<StatusProbe />, {
+        meta: {
+          websocket: {
+            path: "/jobs-api/ws",
+            heartbeatMs: 25_000,
+            maxSubscriptions: 50,
+            ...(encrypted === undefined ? {} : { encrypted }),
+          },
+        },
+        live: { ...OPTIONS, encryptor },
+      });
+      await Bun.sleep(0);
+      expect(status(container)).toMatchObject({
+        state: "off",
+        detail:
+          "Live updates are off: the API's live-events socket is not encrypted, and this console sends only encrypted messages",
+        interval: 5_000,
+      });
+      unmount();
+    }
+    expectNone(FakeSocket.instances, "sockets");
+    expectNone(opened, "encrypted sockets");
+  });
+
+  it("connects through the encryptor, with bun-jobs.v1.encrypted, when the API's socket is encrypted", async () => {
+    const { encryptor, opened } = fakeEncryptor();
+    const { container } = renderLive(<StatusProbe />, {
+      meta: {
+        websocket: {
+          path: "/jobs-api/ws",
+          heartbeatMs: 25_000,
+          maxSubscriptions: 50,
+          encrypted: true,
+        },
+      },
+      live: { ...OPTIONS, encryptor },
+    });
+    await waitFor(() => expect(opened).toHaveLength(1));
+    expect(opened[0]).toEqual(["bun-jobs.v1.encrypted"]);
+    // The only socket is the encryptor's: the plain constructor made none.
+    expect(FakeSocket.instances).toHaveLength(1);
+    act(() => {
+      FakeSocket.last.open();
+      FakeSocket.last.receive(hello());
+    });
+    await waitFor(() => expect(status(container).state).toBe("live"));
   });
 });
 
