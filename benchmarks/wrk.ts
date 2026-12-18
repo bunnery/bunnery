@@ -12,7 +12,8 @@
  * Method, chosen so a number means what it says:
  *
  * - One fresh server process per (target, mode, scenario) cell
- *   (`scenarios/targets/<target>.ts`, or `hyper-express/scenarios.mjs`), so
+ *   (`scenarios/targets/<target>.ts`, `bunavel/scenarios.ts`, or
+ *   `hyper-express/scenarios.mjs`), so
  *   no cell inherits another's heap, JIT state or caches.
  * - Each Bun target runs in every mode asked for (`--modes`): `plain`
  *   (`bun <entry>`, the control), `aot` (`bun --aot <entry>`: the program
@@ -59,6 +60,7 @@ import { spawn, spawnSync } from "bun";
 const ALL_TARGETS = [
   "bun-common",
   "bun-nest",
+  "bunavel",
   "express",
   "hono",
   "elysia",
@@ -98,6 +100,7 @@ const UNSUPPORTED: Record<string, Record<string, string>> = {
     validated: "no built-in request validation",
   },
   hono: { xml: "no built-in XML parser" },
+  bunavel: { xml: "no built-in XML parser" },
   elysia: { xml: "no built-in XML parser" },
   elysia2: { xml: "no built-in XML parser" },
   "bun-serve": { xml: "no built-in XML parser" },
@@ -132,6 +135,7 @@ const RECORD_SECONDS = "2";
 const LABELS: Record<string, string> = {
   "bun-common": "bun-common (BunHttpAdapter)",
   "bun-nest": "bun-nest (Nest)",
+  bunavel: "bunavel",
   express: "Express 5 (on Bun)",
   hono: "Hono",
   elysia: "Elysia 1.4",
@@ -455,8 +459,22 @@ serverEnv.ROUTES = String(ROUTES);
 serverEnv.NODE_ENV = "production";
 
 /** A target's entry module. */
+/**
+ * Targets served, built and compiled from a directory of their own, for a
+ * tsconfig of their own: bunavel uses standard decorators, and Bun reads the
+ * decorator setting from the working directory's tsconfig
+ * (`bunavel/tsconfig.json`).
+ */
+const OWN_DIRECTORY: Record<string, string> = { bunavel: "bunavel" };
+
+/** The directory `target` runs and builds in. */
+const cwdOf = (target: string) =>
+  join(import.meta.dir, OWN_DIRECTORY[target] ?? "");
+
 const entryOf = (target: string) =>
-  join(import.meta.dir, "scenarios/targets", `${target}.ts`);
+  OWN_DIRECTORY[target] === undefined
+    ? join(import.meta.dir, "scenarios/targets", `${target}.ts`)
+    : join(cwdOf(target), "scenarios.ts");
 
 /** Where the `compiled` mode's executables go. */
 const buildDir =
@@ -490,7 +508,7 @@ function buildExecutable(
       "--outfile",
       outfile,
     ],
-    { cwd: import.meta.dir, env: serverEnv },
+    { cwd: cwdOf(target), env: serverEnv },
   );
   const log = `${result.stdout.toString()}${result.stderr.toString()}`;
   const ok = result.exitCode === 0 && existsSync(outfile);
@@ -522,11 +540,10 @@ async function buildOrdered(target: string): Promise<void> {
   }
   const orderFile = join(buildDir, `${target}.aot-order`);
   rmSync(orderFile, { force: true });
-  const server = await startCommand(
-    [join(buildDir, recorder)],
-    import.meta.dir,
-    { ...serverEnv, BUN_AOT_ORDER_OUT: orderFile },
-  );
+  const server = await startCommand([join(buildDir, recorder)], cwdOf(target), {
+    ...serverEnv,
+    BUN_AOT_ORDER_OUT: orderFile,
+  });
   try {
     for (const name of scenarios) {
       if (UNSUPPORTED[target]?.[name] !== undefined) {
@@ -564,12 +581,12 @@ function serverCommand(
     };
   }
   if (mode === "compiled") {
-    return { argv: [join(buildDir, target)], cwd: import.meta.dir };
+    return { argv: [join(buildDir, target)], cwd: cwdOf(target) };
   }
   if (mode === "ordered") {
     return {
       argv: [join(buildDir, `${target}-ordered`)],
-      cwd: import.meta.dir,
+      cwd: cwdOf(target),
     };
   }
   return {
@@ -578,7 +595,7 @@ function serverCommand(
       ...(mode === "aot" ? ["--aot"] : []),
       entryOf(target),
     ],
-    cwd: import.meta.dir,
+    cwd: cwdOf(target),
   };
 }
 
@@ -595,6 +612,16 @@ async function startTarget(target: string, mode: string) {
   ) {
     throw new Error(
       "not installed: run `npm run setup` in benchmarks/hyper-express",
+    );
+  }
+  if (
+    OWN_DIRECTORY[target] !== undefined &&
+    !(await Bun.file(
+      join(cwdOf(target), "node_modules", target, "package.json"),
+    ).exists())
+  ) {
+    throw new Error(
+      `not installed: run \`bun install --frozen-lockfile\` in benchmarks/${OWN_DIRECTORY[target]}`,
     );
   }
   const { argv, cwd } = serverCommand(target, mode);

@@ -1,0 +1,14 @@
+{
+  "name": "bunnery-benchmarks-bunavel",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "bunavel for ../wrk.ts and ../coldstart.ts: a package of its own, so its standard decorators are compiled by this directory's tsconfig",
+  "dependencies": {
+    "bunavel": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5"
+  },
+  "trustedDependencies": []
+}
