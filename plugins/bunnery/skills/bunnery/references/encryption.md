@@ -391,6 +391,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 ### Guides
 
 - ["@bunnery/encryption: encrypt form data for your Bun API"](https://bunnery.kingsleyweb.net/encryption.md): What @bunnery/encryption does, when a page and its Bun server need it and when they do not, what it cannot protect against, and where to start.
+- [Debug encrypted requests in development](https://bunnery.kingsleyweb.net/encryption/how-to/debug-encrypted-requests.md): Read what your page and your Bun server send each other while @bunnery/encryption is on, or send plain text in development only.
 - [Encrypt a WebSocket channel in Bun](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-a-channel.md): Send every message of a WebSocket channel encrypted, in both directions, between a page and your Bun server, with one option on each side.
 - [Encrypt whole requests and replies in Bun](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-a-whole-request.md): Send every field of a request encrypted, and get the reply encrypted too, with encryptedFetch in the page and encryptedRoute on your Bun server.
 - [Encrypt better-auth sign-ins in Bun](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-sign-in.md): Send passwords and one-time codes to better-auth encrypted, with encryptedFetch in the page and encryptedRoute in front of better-auth on your Bun server.

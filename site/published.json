@@ -127,6 +127,7 @@
   "/contract/share-with-the-server/",
   "/encryption/",
   "/encryption/ai-agents/",
+  "/encryption/how-to/debug-encrypted-requests/",
   "/encryption/how-to/encrypt-a-channel/",
   "/encryption/how-to/encrypt-a-whole-request/",
   "/encryption/how-to/encrypt-sign-in/",
