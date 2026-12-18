@@ -1322,15 +1322,41 @@ Like any benchmark run here, it goes through the heavy-run wrapper,
 exclusive.
 
 **The AOT counts are recorded, not guarded.** `bun scripts/aot-explain.ts
-[<package>…]` runs `bun check --aot --explain` (text and `=json`) on every
-package's `lib/index.ts` and @bunnery/ui's `lib/jobs`, `lib/security` and
-`lib/docs`, and writes `baselines/aot-explain.json`: the share of property
-accesses at full speed (our code, and packages), our code's warnings with
-their places, notes and places by cause, the `TS1000xx` build diagnostics by
-code, and `bun --revision`. `--compare` reports what moved and never fails on
-it, since the counts change with Bun's canaries. A whole run is heavy (about
-20 s and 3 cores per large entry): through the wrapper. `--raw <dir>` keeps
-the outputs; `--from <dir>` reads them back without running.
+[<selector>…]` runs `bun check --aot --explain` (text and `=json`) on every
+package's `lib/index.ts`, @bunnery/ui's `lib/jobs`, `lib/security` and
+`lib/docs`, and the **request entries**, and writes
+`baselines/aot-explain.json`: the share of property accesses at full speed
+(our code, and packages), our code's warnings with their places, notes and
+places by cause, the `TS1000xx` build diagnostics by code, and, per entry,
+`bun --revision` and when it was recorded.
+- **The request entries** are the script's `REQUEST_ENTRIES`, an explicit
+  list with a reason per entry: the public subpaths that run on every request
+  or message an app serves through them, which `lib/index.ts` does not reach
+  (so the root's check never sees them). Today: @bunnery/encryption's
+  `./client`, `./server` and `./http`; @bunnery/auth's `./serve`;
+  @bunnery/cache's `./http` and `./throttle`; @bunnery/security's `./serve`
+  and `./http`; @bunnery/nest's `./auth`, `./cache`, `./encryption` and
+  `./security`. Setup-only subpaths (stores, schema, codegen, test kits,
+  contracts, management APIs, browser-only UIs) stay out. A new middleware,
+  guard, `Bun.serve` wrapper or message path goes on the list;
+  `checkRequestEntries` (in `bun run test:scripts`) fails an entry that is no
+  longer an `exports` key for its file, or that the root now reaches.
+- **Selectors** name a package (`encryption`: its root and its request
+  entries), an entry (`encryption/server`) or a label. A run with selectors
+  merges those entries into the baseline and leaves the rest as recorded, each
+  with its own `bunRevision` and `recordedAt`, so record a new entry that way
+  rather than rewriting the file.
+- **Bun counts only the code an entry runs**: what it does on import and what
+  that calls (a callback handed to `Bun.serve` included); an exported function
+  nothing calls on import is not counted (measured on 1.5.0-canary.1+a3eb13914
+  with a one-file probe). So an entry that only exports functions records no
+  share (@bunnery/encryption's root, `./client` and `./server`), and a request
+  entry's figure is its import's work, not one request's. Bun's report still
+  reads "found no slow code" then (oven-sh/bun#51099).
+- `--compare` reports what moved and never fails on it, since the counts
+  change with Bun's canaries. A run of several entries is heavy (about 20 s
+  and 3 cores per large entry): through the wrapper. `--raw <dir>` keeps the
+  outputs; `--from <dir>` reads them back without running.
 
 **Router speed stays the same or improves** (the user's rule, 2026-10-17).
 Its guard is `benchmarks/router-guard.ts` against `baselines/router.json`
