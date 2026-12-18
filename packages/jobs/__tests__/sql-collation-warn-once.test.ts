@@ -16,6 +16,7 @@ import {
   describe,
   expect,
   it,
+  setDefaultTimeout,
 } from "bun:test";
 import {
   claimCollationWarning,
@@ -31,7 +32,10 @@ import {
   SqlDriver,
 } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The collation warning, said once.

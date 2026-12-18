@@ -1,6 +1,6 @@
 import type { JobsDriver, JobState } from "../lib/index";
 import { noopLogger } from "@bunnery/common";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../lib/index";
 // Reserved queue-state entries are refused without this package's own token,
 // so a test that has to plant one writes it the way the worker does.
@@ -42,6 +42,8 @@ const open: BunQueueWorker<unknown, unknown>[] = [];
 const closers: (() => Promise<unknown>)[] = [];
 
 afterEach(async () => {
+  // Back on the real clock, for a test that stood it still.
+  setSystemTime();
   await Promise.allSettled([
     ...open.map(async (worker) => worker.close({ force: true })),
     ...closers.map(async (close) => close()),
@@ -229,6 +231,12 @@ describe("maintenance sweeps: one worker per queue (C12 item 7)", () => {
     const inner = new MemoryDriver();
     const ns = testNamespace("sweep-one");
     const workers = fleet(inner, ns, 5);
+    // The clock stands still, so the holder's lease (two 50 ms cadences)
+    // cannot lapse while it lives: with 16 busy threads beside the suite a
+    // holder's timer ran more than 100 ms late, and a second worker took the
+    // lapsed lease, as it should. Who takes a lapsed lease is the other
+    // tests' case; this one is that nobody shares a live one.
+    setSystemTime(new Date(Date.now()));
     for (const { instance } of workers) {
       void instance.run();
     }
@@ -783,19 +791,24 @@ describe("the maintenance lease settles on the fastest sweeper", () => {
   it("leaves near-equal cadences alone — under the factor, nobody moves", async () => {
     const inner = new MemoryDriver();
     const ns = testNamespace("sweep-near-equal");
-    // 180 is shorter than 200 but not *materially*: 200 is not more than
-    // twice 180, nor 180 more than twice 200, so neither may take the other's.
-    const quick = worker(inner, ns, { stalledInterval: 180 });
-    const plain = worker(inner, ns, { stalledInterval: 200 });
+    // 900 is shorter than 1,000 but not *materially*: 1,000 is not more than
+    // twice 900, nor 900 more than twice 1,000, so neither may take the
+    // other's. Five times the 180 and 200 this used: a lease lives two
+    // cadences, and with 16 busy threads beside the suite the holder's 200 ms
+    // timer ran more than 400 ms late, its lease lapsed, and the other worker
+    // took it as a dead holder's (rightly), which is not the case this proves.
+    const quick = worker(inner, ns, { stalledInterval: 900 });
+    const plain = worker(inner, ns, { stalledInterval: 1_000 });
 
     void plain.instance.run();
     await waitFor(
       async () => (await lease(inner, ns))?.holder === plain.instance.id,
-      { timeout: 2_000, message: "the first worker never took the lease" },
+      { timeout: 5_000, message: "the first worker never took the lease" },
     );
     void quick.instance.run();
 
-    const holders = await holdersOver(inner, ns, 3_000);
+    // Five of the quick worker's passes, each a chance to take the lease.
+    const holders = await holdersOver(inner, ns, 4_500);
     expect(holders).toEqual([plain.instance.id]);
     expect(quick.counts.stalled).toBe(0);
   }, 20_000);

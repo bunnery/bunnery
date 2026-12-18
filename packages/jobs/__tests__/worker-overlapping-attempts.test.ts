@@ -5,11 +5,22 @@ import type {
   QueueRef,
 } from "../lib/index";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  setDefaultTimeout,
+} from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
 import { QueueLimiter } from "../lib/queue/limits";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Two attempts at one job, running side by side on one worker (#187).

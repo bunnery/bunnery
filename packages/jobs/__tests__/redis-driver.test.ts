@@ -1,7 +1,7 @@
 import type { JobsDriver } from "../lib/index";
 import process from "node:process";
 import { RedisClient as BunRedis } from "bun";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   EXCLUDE_CURSOR_MAX_SIGNATURES,
   EXCLUDE_HEAD_WINDOW,
@@ -9,8 +9,11 @@ import {
 } from "../lib/drivers/redis/scripts";
 import { ConfigError, RedisDriver, RedisKeys } from "../lib/index";
 import { queueEvent } from "../lib/shared/events";
-import { makeJob, testNamespace, waitFor } from "./helpers";
+import { makeJob, testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { driverContract } from "./helpers/driverContract";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The Redis driver.

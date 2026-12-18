@@ -10,7 +10,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { noopLogger } from "@bunnery/common";
 import { Database } from "bun:sqlite";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   toRunnerConfigDto,
   toRunnerInfoDto,
@@ -34,8 +34,11 @@ import {
 } from "../lib/runner/config";
 import { takeBooleanParam } from "../lib/shared/connection";
 import { harness } from "./api/fixtures";
-import { makeTmpDir, testNamespace } from "./helpers";
+import { makeTmpDir, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Old execution-mode spellings in a store, read through the new code (Phase

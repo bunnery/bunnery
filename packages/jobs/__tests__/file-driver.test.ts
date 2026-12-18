@@ -1,6 +1,6 @@
 import type { JobRecord, QueueRef } from "../lib/drivers/driver";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   decodeName,
   decodeSegment,
@@ -9,8 +9,16 @@ import {
 } from "../lib/drivers/file-names";
 import { DriverError, FileDriver } from "../lib/index";
 import { compareCodePoints } from "../lib/shared/strings";
-import { makeJob, makeTmpDir, testNamespace } from "./helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { driverContract } from "./helpers/driverContract";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The file driver against the shared contract, plus the guarantees that are

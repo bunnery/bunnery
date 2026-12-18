@@ -19,6 +19,7 @@ import {
   expect,
   it,
   setSystemTime,
+  setDefaultTimeout,
 } from "bun:test";
 import {
   BunJobs,
@@ -50,7 +51,10 @@ import {
   HOUR_MS,
   SUMMON_MARKER,
 } from "../lib/summon/marker";
-import { makeTmpDir, testNamespace } from "./helpers";
+import { makeTmpDir, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `SummonPolicy.group` with a budget (plan summon-multi-queue §3, PR-A1): one

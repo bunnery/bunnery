@@ -2,10 +2,19 @@ import type { DriverConfig, JobsDriver, QueueRef } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { BunQueueWorker, createDriver, MemoryDriver } from "../lib/index";
-import { makeJob, makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { reachError, reportUnreachable } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * How fast expired jobs leave: the worker's prune sweep, and the drivers'
@@ -203,9 +212,12 @@ for (const backend of BACKENDS) {
 
         // Well inside the minute before the next tick, and no catch-up is
         // owed for a backlog this far under one tick's budget, so only the
-        // first tick can have done it.
+        // first tick can have done it. Half that minute, not 5 s: the worker's
+        // start and the tick's batches are round trips, which a loaded host
+        // stretches (6.4 s seen on Postgres, with 16 busy threads beside the
+        // suite).
         await waitFor(async () => (await finished(driver, q)) === 0, {
-          timeout: 5_000,
+          timeout: 30_000,
           interval: 20,
           message: async () =>
             `${await finished(driver, q)} of 250 expired jobs are still stored after the first maintenance tick`,
@@ -288,8 +300,10 @@ describe("prune rate: catching up", () => {
     cleanups.push(() => worker.close({ force: true }));
     void worker.run();
 
+    // Half the minute it would otherwise wait, not 5 s: 12,000 removals take
+    // 2 s on an idle machine.
     await waitFor(async () => (await finished(driver, q)) === 0, {
-      timeout: 5_000,
+      timeout: 30_000,
       interval: 50,
       message: async () =>
         `${await finished(driver, q)} of 12,000 expired jobs are still stored`,

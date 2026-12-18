@@ -1,6 +1,6 @@
 import type { MongoDriverOptions } from "../lib/drivers/mongo/mongo-driver";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   MINUTE_BUCKET_MS,
   SECOND_BUCKET_MS,
@@ -11,7 +11,10 @@ import {
   durationBin,
 } from "../lib/drivers/metrics";
 import { MongoDriver } from "../lib/drivers/mongo/mongo-driver";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The MongoDB driver's analytics: the storage shape the shared contract cannot

@@ -1,7 +1,7 @@
 import type { BunRunnerOptions, RunRecord } from "../lib/index";
 import { join } from "node:path";
 import { noopLogger } from "@bunnery/common";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   BunQueue,
   BunRunnerManager,
@@ -16,7 +16,10 @@ import {
   DEFAULT_STALE_RUN_AFTER,
   planHistoryClear,
 } from "../lib/runner/clearHistory";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The two clear actions above the driver: `BunQueue.clearJobLogs` and

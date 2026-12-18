@@ -1,9 +1,17 @@
 import type { JobsDriver } from "../lib/index";
 import { noopLogger } from "@bunnery/common";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { createJobsApi } from "../lib/api/createJobsApi";
 import { BunJobs, FileDriver, SqlDriver } from "../lib/index";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+  waitFor,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * B18: on a polling driver, stopping an idle worker with `?wait=` answers the
@@ -70,13 +78,23 @@ async function setup(
   });
   void worker.run();
   await waitFor(() => worker.isRunning, { timeout: 5_000 });
-  await Bun.sleep(300);
   const api = createJobsApi({
     jobs,
     basePath: "/api",
     authorize: () => true,
     logger: noopLogger,
   });
+  // The stop finds the worker by its live record, which a loaded machine
+  // wrote more than 300 ms after the worker started (a 404).
+  await waitFor(
+    async () => {
+      const response = await api.router.fetch("/queues/emails/workers");
+      const { items } = (await response.json()) as { items?: { id: string }[] };
+      return items?.some((item) => item.id === worker.id) ?? false;
+    },
+    { timeout: 15_000 },
+  );
+  await Bun.sleep(300);
 
   /** Sends the stop, waiting up to 2s for the acknowledgement. */
   async function stop(): Promise<{ status: number; body: StopBody }> {

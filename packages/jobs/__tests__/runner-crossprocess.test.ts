@@ -1,10 +1,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { createDriver, runnerKey } from "../lib/index";
-import { makeTmpDir, testNamespace } from "./helpers";
+import { makeTmpDir, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
 import { runBun } from "./helpers/spawnBun";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /** One JSON line a runner process prints. */
 interface Line {

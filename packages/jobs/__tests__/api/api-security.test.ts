@@ -4,7 +4,14 @@ import type {
   JobsApiConfig,
 } from "../../lib/api/config";
 import type { ApiError } from "../../lib/api/errors";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   checkCsrf,
   csrfInfo,
@@ -45,6 +52,10 @@ import {
   openContexts,
   openHarnesses,
 } from "./fixtures";
+import { UNDER_LOAD_TIMEOUT } from "../helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * What the API tells a caller it has not authorized yet, and what it never

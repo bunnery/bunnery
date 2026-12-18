@@ -6,7 +6,9 @@ import {
   writeSync,
 } from "node:fs";
 import process from "node:process";
-import { summonedFromArgs } from "../../../lib/index";
+// The one module it needs, not the package root: the root takes 0.4 to 0.9 s
+// to import, which a unit with a short lifetime under load may not have.
+import { summonedFromArgs } from "../../../lib/summon/args";
 
 /**
  * A unit `localCompute` starts in its tests (`provider/local-compute.test.ts`).

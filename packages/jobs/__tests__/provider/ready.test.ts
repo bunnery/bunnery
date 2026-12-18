@@ -12,7 +12,14 @@ import type {
 } from "../../lib/provider/index";
 import { join } from "node:path";
 import { createTestLogger, noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   BunQueue,
   BunQueueWorker,
@@ -26,7 +33,10 @@ import {
   toStandardSchema,
 } from "../../lib/provider/index";
 import { negotiate } from "../../lib/provider/version";
-import { makeTmpDir, testNamespace } from "../helpers";
+import { makeTmpDir, testNamespace, UNDER_LOAD_TIMEOUT } from "../helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The controller and a provider's `ready` (plugins §6.3, as revised by the

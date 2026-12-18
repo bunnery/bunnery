@@ -10,7 +10,7 @@ import { Buffer } from "node:buffer";
 import process from "node:process";
 import { serializeError } from "@bunnery/common";
 import { RedisClient } from "bun";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { RedisKeys } from "../lib/drivers/redis/keys";
 import {
   EXPLICIT_MASK_FIELD,
@@ -23,7 +23,15 @@ import {
 import { RedisDriver } from "../lib/index";
 import { JOB_OPTION_BITS } from "../lib/queue/jobDefaults";
 import { newToken } from "../lib/shared/ids";
-import { jobOptions, makeJob, testNamespace } from "./helpers";
+import {
+  jobOptions,
+  makeJob,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * What the Redis driver does for queue job defaults beyond the shared driver

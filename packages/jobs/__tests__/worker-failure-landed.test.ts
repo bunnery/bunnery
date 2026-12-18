@@ -1,9 +1,19 @@
 import type { DriverConfig, JobsDriver, QueueRef } from "../lib/index";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A refused failure write is this attempt's failure only on evidence (#194).
@@ -251,7 +261,19 @@ async function completedElsewhere(
   const recoverer = options.workers === 1 ? "first" : "second";
   await waitFor(() => heard.includes(`${recoverer} completed`), {
     timeout: GATE_MS,
-    message: () => `the job was never completed: ${JSON.stringify(heard)}`,
+    // The record says which step stalled: still `active` under the lapsed
+    // lock (the sweep never ran), back in `waiting` (never claimed again),
+    // or `active` under a new lock (the second attempt never finished).
+    message: async () => {
+      const record = await driver.getJob(ref, job.id).catch(() => null);
+      const seen = record && {
+        state: record.state,
+        stalledCount: record.stalledCount,
+        attemptsMade: record.attemptsMade,
+        lockIn: record.lockExpiresAt && record.lockExpiresAt - Date.now(),
+      };
+      return `the job was never completed: ${JSON.stringify({ heard, seen })}`;
+    },
   });
   await waitFor(async () => (await driver.getJob(ref, job.id)) === null, {
     timeout: GATE_MS,

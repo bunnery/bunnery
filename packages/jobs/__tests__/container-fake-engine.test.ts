@@ -1063,19 +1063,18 @@ describe("stopping an attempt", () => {
   it("reports the result, exit 0 and no kill, for a stop that lands after the result arrived", async () => {
     // The CLI stays up after its container has exited, so the stop lands
     // between the result and the CLI's exit.
-    const fake = engine({ exitDelayMs: 4000 });
+    const exitLine = "the container has exited";
+    const fake = engine({ exitDelayMs: 4000, exitLine });
     // A closeTimeout past the CLI's exit, so the backstop never fires.
-    const { handle } = start(executor("quick-log", { closeTimeout: 20_000 }));
-    await waitFor(() => fake.callsOf("run").length > 0, { timeout: 10_000 });
-    await waitFor(
-      () =>
-        fake.containers().length === 0 &&
-        fake.calls().some((call) => call.args[0] === "run"),
-      { timeout: 15_000 },
+    const { handle, output } = start(
+      executor("quick-log", { closeTimeout: 20_000 }),
     );
-    // The container has exited, so its result is in the pipe; give the
-    // reader a moment to take it.
-    await Bun.sleep(1000);
+    await waitFor(() => fake.callsOf("run").length > 0, { timeout: 10_000 });
+    // The CLI prints this after its container has exited, on the same pipe
+    // as the result, so once it is read the result has been too (a fixed
+    // second for the reader was not enough under load).
+    await waitFor(() => output.includes(exitLine), { timeout: 15_000 });
+    expect(fake.containers()).toEqual([]);
     handle.stop("close", { force: true });
     const outcome = await handle.done;
     expect(outcome).toMatchObject({

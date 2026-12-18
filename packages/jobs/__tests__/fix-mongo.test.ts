@@ -3,11 +3,14 @@ import type { MongoClientLike } from "../lib/drivers/mongo/mongo-driver";
 import type { QueueRef } from "../lib/index";
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { MongoDriver } from "../lib/drivers/mongo/mongo-driver";
 import { BunQueue, BunQueueWorker } from "../lib/index";
 import { queueEvent } from "../lib/shared/events";
-import { makeJob, testNamespace, waitFor } from "./helpers";
+import { makeJob, testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * MongoDB driver fixes from the 2026-09-22 deep check, each beyond what the

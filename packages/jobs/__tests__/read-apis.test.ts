@@ -1,6 +1,6 @@
 import type { JobsDriver, PendingThroughput, WorkerInfo } from "../lib/index";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   BunJobs,
   BunQueue,
@@ -15,7 +15,15 @@ import {
   throughputBucket,
   ThroughputBuffer,
 } from "../lib/index";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The read APIs a management UI needs, through the queue, the worker and the

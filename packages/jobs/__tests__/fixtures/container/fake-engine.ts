@@ -29,7 +29,10 @@ import process from "node:process";
  * `runFails` ({ code, stderr }), `killedExit` (what a killed container's
  * `run` exits with instead of 137: a code, or `"signal"` to die of SIGKILL
  * itself, as a CLI that is killed would), and `exitDelayMs` (how long `run`
- * stays up after its container has exited), and `commandExitDelayMs` (how
+ * stays up after its container has exited), `exitLine` (a line `run` prints
+ * on its stdout once its container has exited, before `exitDelayMs`: a test
+ * reading it knows everything the container wrote was read), and
+ * `commandExitDelayMs` (how
  * long `kill` and `rm` take to return after doing their work), and
  * `destroyDelayMs` (how long a container whose process has ended stays
  * listed before the engine destroys it and `run` returns), `killDelayMs`
@@ -48,6 +51,7 @@ interface Config {
   createDelayMs?: number;
   killedExit?: number | "signal";
   exitDelayMs?: number;
+  exitLine?: string;
   commandExitDelayMs?: number;
   destroyDelayMs?: number;
   killDelayMs?: number;
@@ -318,6 +322,9 @@ async function run(argv: string[]): Promise<void> {
   // for a container it killed.
   const killed = record === undefined || record.killed === true;
   rmSync(recordPath(name), { force: true });
+  if (config.exitLine) {
+    process.stdout.write(`${config.exitLine}\n`);
+  }
   if (config.exitDelayMs) {
     await Bun.sleep(config.exitDelayMs);
   }

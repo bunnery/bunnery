@@ -8,7 +8,14 @@ import type {
 import { Buffer } from "node:buffer";
 import { join } from "node:path";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { toWorkerDto } from "../lib/api/serialize";
 import {
   BunQueue,
@@ -26,8 +33,16 @@ import { spawnUnit, unitLines } from "../lib/provider/testing/spawn";
 import { parseSummonArgs } from "../lib/summon/args";
 import { wireRequest } from "../lib/summon/controller";
 import { attemptId, dedupeKeyFor } from "../lib/summon/marker";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Summon multi-queue, PR-B1 (`docs/plans/worker-runtimes/summon-compute/summon-multi-queue.md` §4.7, §4.8,

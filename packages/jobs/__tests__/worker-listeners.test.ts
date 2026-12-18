@@ -1,13 +1,23 @@
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   BunQueue,
   BunQueueWorker,
   MemoryDriver,
   RedisDriver,
 } from "../lib/index";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A worker must not accumulate `abort` listeners as it runs jobs.

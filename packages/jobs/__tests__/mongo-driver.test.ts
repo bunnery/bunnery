@@ -1,6 +1,6 @@
 import type { JobsDriver } from "../lib/index";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { throughputBucket } from "../lib/drivers/readApis";
 import {
   ConfigError,
@@ -8,8 +8,11 @@ import {
   MongoDriver,
   toConnectionUrl,
 } from "../lib/index";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { driverContract } from "./helpers/driverContract";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The MongoDB driver.

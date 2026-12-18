@@ -11,6 +11,7 @@ import {
   MemoryDriver,
   RunnerController,
   RunnerNotFoundError,
+  runnerKey,
 } from "../lib/index";
 import { testNamespace, waitFor } from "./helpers";
 
@@ -242,6 +243,36 @@ describe("BunRunnerManager.controller(): changes reach the owner", () => {
     const runs = finishedRuns(runner);
     await waitFor(() => runner.status === "running" && runs.length === 1);
     expect(runs[0]?.record.source).toBe("queued");
+  });
+
+  it("answers a queued trigger's position even when the owner takes it at once", async () => {
+    const { driver, namespace, owner } = cluster();
+    await addRunner(owner, { control: true }).start();
+    // The observer's driver hands every published event to an owner that
+    // takes the queued trigger before the publish returns: a process woken by
+    // the trigger's own announcement, as one on a backend whose events arrive
+    // at once does. Counted after the announcement, the trigger read as
+    // position 0 (two cross-process backends, with 16 busy threads beside
+    // the suite).
+    const woken = new Proxy(driver, {
+      get(target, name, receiver) {
+        if (name === "publish") {
+          return async (...args: Parameters<MemoryDriver["publish"]>) => {
+            await target.popQueuedTrigger(namespace, runnerKey("reports"));
+            return await target.publish(...args);
+          };
+        }
+        const value: unknown = Reflect.get(target, name, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const observer = new BunRunnerManager({
+      namespace,
+      driver: woken,
+      logger: noopLogger,
+    });
+    const remote = await observer.controller<AppendArgs, string>("reports");
+    expect(await remote.trigger()).toEqual({ outcome: "queued", position: 1 });
   });
 
   it("queues a trigger the owner runs, with its default args", async () => {

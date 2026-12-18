@@ -19,7 +19,14 @@ import type { HarnessResponse } from "./fixtures";
 import { join } from "node:path";
 import process from "node:process";
 import { createDeferred } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   BunJobs,
   FileDriver,
@@ -28,8 +35,11 @@ import {
   RedisDriver,
   SqlDriver,
 } from "../../lib/index";
-import { makeTmpDir, testNamespace } from "../helpers";
+import { makeTmpDir, testNamespace, UNDER_LOAD_TIMEOUT } from "../helpers";
 import { harness, openContexts, openHarnesses } from "./fixtures";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /** Undo steps, run as each case ends — exact names only. */
 const cleanups: (() => Promise<void>)[] = [];

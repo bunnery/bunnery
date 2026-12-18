@@ -5,13 +5,23 @@ import type {
 } from "./fixtures/processes/close-escalation";
 import { join } from "node:path";
 import process from "node:process";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { createDriver } from "../lib/index";
 import { TARGET_CLOSE_GRACE } from "../lib/queue/workerTarget";
 import { SpawnExecutor } from "../lib/runner/executors/spawn";
-import { makeTmpDir, testNamespace } from "./helpers";
+import { makeTmpDir, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
 import { spawnBun } from "./helpers/spawnBun";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A graceful `worker.close()` escalated by `close({ force: true })` must end a
@@ -66,9 +76,10 @@ const SCRIPT = join(
 /**
  * How long, from the force, the closes may take to resolve: the kill and its
  * reaping (`TARGET_CLOSE_REAP`, 500 ms) plus slack for a loaded machine, and
- * still well inside the grace the force cuts short.
+ * still inside the shortest grace the force cuts short (the target's 4,000
+ * ms). 1,934 ms was seen with 16 busy threads beside the suite.
  */
-const PROMPT_MS = 1_500;
+const PROMPT_MS = 3_000;
 
 /** A process as `ps` sees it: gone, a zombie, or alive with its command. */
 function inspect(pid: number): { alive: boolean; args: string } {

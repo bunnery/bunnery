@@ -1,8 +1,11 @@
 import type { JobsDriver, RunRecord } from "../lib/index";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { createDriver, MemoryDriver, runnerKey } from "../lib/index";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Paging `GET /runners/:runner/history` at the storage layer, on every backend.

@@ -8,14 +8,21 @@ import {
 } from "@bunnery/jobs/api/contract";
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { resolveConfig } from "../../lib/api/config";
 import { parseChannel } from "../../lib/api/ws/channels";
 import {
   BunQueueWorker,
   MAX_JOB_ID_LENGTH as QUEUE_MAX_JOB_ID_LENGTH,
 } from "../../lib/index";
-import { makeJob, waitFor } from "../helpers";
+import { makeJob, UNDER_LOAD_TIMEOUT, waitFor } from "../helpers";
 import {
   ECHO_HANDLER,
   harness,
@@ -23,6 +30,10 @@ import {
   openContexts,
   openHarnesses,
 } from "./fixtures";
+
+// The OpenAPI walk makes every read and write a UI does: about 1 s idle,
+// 5.9 s under load (2026-12-18). See UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * What a management UI needs from the API beyond the first cut: the CSRF

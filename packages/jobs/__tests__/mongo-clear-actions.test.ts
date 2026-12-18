@@ -1,9 +1,12 @@
 import type { MongoClient } from "mongodb";
 import type { QueueRef } from "../lib/index";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { MongoDriver } from "../lib/drivers/mongo/mongo-driver";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `clearJobLogs` on the MongoDB driver, beyond the shared contract

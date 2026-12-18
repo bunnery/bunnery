@@ -8,9 +8,13 @@ import type {
 } from "../lib/drivers/driver";
 import { randomUUID } from "node:crypto";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { MongoDriver } from "../lib/drivers/mongo/mongo-driver";
 import { JOB_OPTION_BITS } from "../lib/queue/jobDefaults";
+import { UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The MongoDB driver's `rewritePendingOptions`, and its half of the flow

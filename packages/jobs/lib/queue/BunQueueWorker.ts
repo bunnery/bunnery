@@ -2498,6 +2498,13 @@ export class BunQueueWorker<
       return;
     }
 
+    // Closed while the claim was out: a forced close does not wait for this
+    // loop, so it may have resolved already, and nothing more goes to the
+    // driver on this worker's behalf.
+    if (this.#closing) {
+      return;
+    }
+
     if (this.#limitedFor !== undefined) {
       // Held back by the queue's limits, not short of work: wait for the
       // window to end or for one of this worker's own jobs to finish, and do

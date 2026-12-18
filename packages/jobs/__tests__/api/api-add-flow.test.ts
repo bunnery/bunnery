@@ -1,11 +1,21 @@
 import type { JobsApiAuthorizeContext } from "../../lib/api/config";
 import type { AddFlowBody } from "../../lib/api/contract/types";
 import type { JobsDriver } from "../../lib/index";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { JOB_STATES } from "../../lib/api/schemas/common";
 import { BunJobs, BunQueue, MemoryDriver } from "../../lib/index";
-import { waitFor } from "../helpers";
+import { waitFor, UNDER_LOAD_TIMEOUT } from "../helpers";
 import { harness, jobsContext, openContexts, openHarnesses } from "./fixtures";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `POST /queues/:queue/flows`: `BunQueue.addFlow` over HTTP, with

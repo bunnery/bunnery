@@ -4,7 +4,14 @@ import { join } from "node:path";
 import process from "node:process";
 import { SQL } from "bun";
 import { Database } from "bun:sqlite";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { claimIndexName } from "../lib/drivers/sql/schema";
 import {
   countAddedStatement,
@@ -12,7 +19,10 @@ import {
 } from "../lib/drivers/sql/sql-driver";
 import { SQL_TABLES, SqlDriver } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
-import { makeJob, makeTmpDir } from "./helpers";
+import { makeJob, makeTmpDir, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Counting the jobs added in a range, and `sort: "createdAt"`, on the SQL

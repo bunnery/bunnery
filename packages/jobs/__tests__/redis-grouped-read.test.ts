@@ -1,7 +1,7 @@
 import type { RedisClient } from "bun";
 import type { RedisDriverOptions } from "../lib/drivers/redis/redis-driver";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   MINUTE_BUCKET_MS,
   MINUTE_RETENTION_MS,
@@ -15,7 +15,10 @@ import {
 } from "../lib/drivers/redis/keys";
 import { RedisDriver } from "../lib/drivers/redis/redis-driver";
 import { runnerKey } from "../lib/shared/keys";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The Redis driver's grouped analytics reads: the parts only Redis has.

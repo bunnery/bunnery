@@ -8,7 +8,7 @@ import {
 } from "@bunnery/jobs/api/contract";
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { resolveConfig } from "../../lib/api/config";
 import { createJobsApi } from "../../lib/api/createJobsApi";
 import { parseChannel } from "../../lib/api/ws/channels";
@@ -18,6 +18,10 @@ import {
   WORKER_EVENTS,
 } from "../../lib/api/ws/events";
 import { apiConfig, openContexts } from "./fixtures";
+import { UNDER_LOAD_TIMEOUT } from "../helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * What the UI's docs viewer asked of the AsyncAPI document: the subprotocol as

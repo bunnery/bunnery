@@ -5,12 +5,22 @@ import type {
 } from "../lib/index";
 import { join, sep } from "node:path";
 import { createDeferred, noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
 import { QueueLimiter } from "../lib/queue/limits";
 import { FileTargetExecutor } from "../lib/queue/workerTarget";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `close({ force: true })` landing while a graceful `close()` is under way

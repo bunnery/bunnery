@@ -4,7 +4,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { serializeError } from "@bunnery/common";
 import { SQL } from "bun";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { throughputBucket } from "../lib/drivers/readApis";
 import { queueStateListStatement } from "../lib/drivers/sql/sql-driver";
 import {
@@ -17,9 +17,18 @@ import {
 } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
 import { queueEvent } from "../lib/shared/events";
-import { makeJob, makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { reachError, reportUnreachable } from "./helpers/backends";
 import { driverContract } from "./helpers/driverContract";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The SQL driver against a real database server.
@@ -662,11 +671,12 @@ for (const engine of ENGINES) {
       /** Jobs added. */
       const JOBS = 120;
       /** The lock a claim takes; a stranded job is invisible for this long. */
-      const LOCK_MS = 30_000;
+      const LOCK_MS = 60_000;
       /**
        * How long every job has to settle once the last is added: two thirds of
-       * the lock, so no job can settle by way of the stalled sweep, which
-       * takes back a stranded one only once its lock has lapsed.
+       * the lock. The wait also ends before the first add's time plus the lock,
+       * so no job can settle by way of the stalled sweep, which takes back a
+       * stranded one only once its lock has lapsed, however long the adds took.
        */
       const SETTLE_MS = (LOCK_MS * 2) / 3;
       /**
@@ -674,9 +684,11 @@ for (const engine of ENGINES) {
        * queue has stalled, and the test fails then rather than at
        * `SETTLE_MS`. Measured at a load of 30-52 on 16 cores, the widest gap
        * between completions was 2.4s, and the last job settled up to 16.6s
-       * after the last add; a stalled queue went 29-75s.
+       * after the last add; a stalled queue went 29-75s. With a CPU hog of 16
+       * busy threads beside the suite, a gap passed 5s on Postgres with every
+       * job still settling (2026-12-18).
        */
-      const STALL_MS = 5_000;
+      const STALL_MS = 10_000;
 
       let url: string;
       if (engine.url) {
@@ -778,6 +790,8 @@ for (const engine of ENGINES) {
           workers.push(consumer);
         }
 
+        // Every claim comes after this, so no lock lapses before it plus LOCK_MS.
+        const firstAddAt = Date.now();
         for (let index = 0; index < JOBS; index++) {
           await queue.add(
             index % 3 === 0 ? "capped" : "plain",
@@ -794,7 +808,10 @@ for (const engine of ENGINES) {
 
         // Waits on progress, not a fixed time: a slow machine settles jobs
         // slowly but steadily, a stalled queue not at all.
-        const deadline = Date.now() + SETTLE_MS;
+        const deadline = Math.min(
+          Date.now() + SETTLE_MS,
+          firstAddAt + LOCK_MS - 1_000,
+        );
         let settled = completions.size;
         let settledAt = Date.now();
         while (
@@ -836,7 +853,7 @@ for (const engine of ENGINES) {
       }
       // Adding the jobs alone took up to 16s at a load of 52, before the
       // SETTLE_MS that follows.
-    }, 90_000);
+    }, 120_000);
   });
 }
 

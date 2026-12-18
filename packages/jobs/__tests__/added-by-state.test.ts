@@ -1,5 +1,5 @@
 import type { JobQuery, JobsDriver } from "../lib/index";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   compareCreated,
   countAdded,
@@ -19,7 +19,15 @@ import {
   MemoryDriver,
   NotSupportedError,
 } from "../lib/index";
-import { makeJob, makeTmpDir, testNamespace } from "./helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Jobs read by when they were added — `countAddedJobs` and

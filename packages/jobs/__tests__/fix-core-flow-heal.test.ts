@@ -1,6 +1,6 @@
 import type { JobsDriver, JobState } from "../lib/index";
 import { noopLogger } from "@bunnery/common";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { BunQueueWorker, MemoryDriver } from "../lib/index";
 import { testNamespace, waitFor } from "./helpers";
 
@@ -13,6 +13,8 @@ import { testNamespace, waitFor } from "./helpers";
 const open: BunQueueWorker<unknown, unknown>[] = [];
 
 afterEach(async () => {
+  // Back on the real clock, for a test that stood it still.
+  setSystemTime();
   await Promise.allSettled(
     open.map(async (worker) => worker.close({ force: true })),
   );
@@ -80,6 +82,12 @@ describe("flow healing: one worker per queue (C12)", () => {
     const inner = new MemoryDriver();
     const ns = testNamespace("c12");
     const workers = Array.from({ length: 5 }, () => worker(inner, ns));
+    // The clock stands still while the holder lives, so its lease (two 50 ms
+    // intervals) cannot lapse under it: with 16 busy threads beside the suite
+    // a holder's timer ran more than 100 ms late, and a second worker took
+    // the lapsed lease, as it should. Moved on once the holder has closed.
+    let now = Date.now();
+    setSystemTime(new Date(now));
     for (const { instance } of workers) {
       void instance.run();
     }
@@ -94,6 +102,8 @@ describe("flow healing: one worker per queue (C12)", () => {
     const before = others.map(({ walks }) => walks());
 
     // The lease lasts two stalled intervals (100ms); another takes it after.
+    now += 150;
+    setSystemTime(new Date(now));
     await waitFor(
       () => others.some(({ walks }, index) => walks() > before[index]),
       { timeout: 2_000, message: "no worker took the lease over" },

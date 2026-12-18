@@ -1,6 +1,13 @@
 import type { JobsDriver, BunQueue as Queue } from "../lib/index";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { encodeName, MAX_ENCODED_NAME } from "../lib/drivers/file-names";
 import {
   BunQueue,
@@ -14,8 +21,16 @@ import {
   RESERVED_STATE_PREFIX,
   shortenJobId,
 } from "../lib/index";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `assertJobId`: what a caller may name a job.

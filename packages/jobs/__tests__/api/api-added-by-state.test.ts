@@ -8,6 +8,7 @@ import {
   expect,
   it,
   setSystemTime,
+  setDefaultTimeout,
 } from "bun:test";
 import {
   BunJobs,
@@ -18,8 +19,16 @@ import {
   RedisDriver,
   SqlDriver,
 } from "../../lib/index";
-import { makeJob, makeTmpDir, testNamespace } from "../helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "../helpers";
 import { harness, openHarnesses } from "./fixtures";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The jobs added in a range, by the state each is in now — `GET

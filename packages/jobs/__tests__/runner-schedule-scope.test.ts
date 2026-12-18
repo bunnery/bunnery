@@ -7,7 +7,7 @@ import type {
 } from "../lib/index";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { createTestLogger, noopLogger } from "@bunnery/common";
 import {
   BunRunner,
@@ -25,15 +25,25 @@ import {
   runnerConfigFields,
   runnerConfigResetFields,
 } from "../lib/runner/config";
+import type { FireClaim } from "../lib/runner/fireClaim";
 import {
   claimFire,
+  FIRE_CLAIM_PREFIX,
   fireClaimName,
   fireClaimRef,
   fireClaimUntil,
 } from "../lib/runner/fireClaim";
 import { normalizeSchedule } from "../lib/shared/schedule";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `scheduleScope` (#1004): a scheduled fire runs once across every process
@@ -74,12 +84,45 @@ interface AppendArgs {
   ms?: number;
 }
 
-/** A driver for one instance on `backend`: memory's is shared, the rest are fresh. */
-function driverFor(
-  backend: (typeof BACKENDS)[number],
-  shared: MemoryDriver,
-): JobsDriver | DriverConfig {
-  return backend.config ?? shared;
+/** A fire claim an owner won: which owner, and the scheduled instant. */
+interface FireWin {
+  /** The owner's marker. */
+  owner: string;
+  /** The fire's scheduled instant, epoch ms. */
+  at: number;
+}
+
+/**
+ * `driver`, recording in `wins` every fire claim `owner` writes: the claim
+ * is a compare-and-set, so a write that lands is a fire won.
+ */
+function recordingFireWins(
+  driver: JobsDriver,
+  owner: string,
+  wins: FireWin[],
+): JobsDriver {
+  return new Proxy(driver, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function") {
+        return value;
+      }
+      if (property !== "setQueueState") {
+        return value.bind(target);
+      }
+      const set = value as NonNullable<JobsDriver["setQueueState"]>;
+      return async (
+        ...args: Parameters<NonNullable<JobsDriver["setQueueState"]>>
+      ) => {
+        const written = await set.apply(target, args);
+        const [, name, claim] = args;
+        if (written !== null && name.startsWith(FIRE_CLAIM_PREFIX)) {
+          wins.push({ owner, at: (claim as FireClaim).at });
+        }
+        return written;
+      };
+    },
+  });
 }
 
 /** Purges `namespace` on `backend` after the file. */
@@ -319,9 +362,27 @@ for (const backend of BACKENDS) {
           expect(
             await claimFire(b, namespace, "r2", until, at, "b", Date.now()),
           ).toBe(true);
-          // Past `until`, the next fire is anyone's.
+          // Past `until`, a tick for the same fire still loses: a process
+          // starved for most of the gap must not run it a second time.
           expect(
             await claimFire(b, namespace, "r1", until + 600, at, "b", until),
+          ).toBe(false);
+          const earlier = new Date(at.getTime() - 1_000);
+          expect(
+            await claimFire(b, namespace, "r1", until, earlier, "b", until),
+          ).toBe(false);
+          // Past `until`, the next fire is anyone's.
+          const next = new Date(at.getTime() + 1_000);
+          expect(
+            await claimFire(
+              b,
+              namespace,
+              "r1",
+              until + 1_000,
+              next,
+              "b",
+              until,
+            ),
           ).toBe(true);
 
           // The claim is no runner: listings are unchanged.
@@ -376,7 +437,8 @@ for (const backend of BACKENDS) {
       async function twoOwners(
         scope: "cluster" | "process" | undefined,
         extra: Partial<BunRunnerOptions<AppendArgs>> = {},
-      ): Promise<{ lines: string[]; claimed: number }> {
+        enough?: (lines: string[]) => boolean,
+      ): Promise<{ lines: string[]; claimed: number; claims: FireWin[] }> {
         const namespace = testNamespace("scope-e2e");
         purgeLater(backend, namespace);
         const tmp = await makeTmpDir("bun-jobs-scope");
@@ -386,7 +448,13 @@ for (const backend of BACKENDS) {
         const shared = new MemoryDriver();
 
         let claimed = 0;
-        const runners = ["A", "B"].map((marker) => {
+        const claims: FireWin[] = [];
+        // Each owner's own driver instance (memory's shared), not owned by
+        // its runner, so closed here.
+        const drivers = ["A", "B"].map((): JobsDriver =>
+          backend.config ? createDriver(backend.config) : shared,
+        );
+        const runners = ["A", "B"].map((marker, index) => {
           const runner = new BunRunner<AppendArgs, string>({
             id: "nightly",
             namespace,
@@ -395,7 +463,7 @@ for (const backend of BACKENDS) {
             schedule: "* * * * * *",
             queueRuns: true,
             args: { marker, log, ms: 20 },
-            driver: driverFor(backend, shared),
+            driver: recordingFireWins(drivers[index], marker, claims),
             logger: noopLogger,
             syncInterval: 0,
             ...(scope ? { scheduleScope: scope } : {}),
@@ -413,17 +481,29 @@ for (const backend of BACKENDS) {
           return runner;
         });
 
+        const readLines = async (): Promise<string[]> =>
+          (await readFile(log, "utf8"))
+            .split("\n")
+            .filter((line) => line.length > 0);
         await Promise.all(runners.map((runner) => runner.start()));
         await Bun.sleep(4_300);
+        // A control that needs runs to count keeps both owners going until
+        // it has them: an owner starved past a fire skips it rather than
+        // run it late, so 4.3 s on a loaded machine held five runs, not six
+        // (16 busy threads beside the suite).
+        if (enough) {
+          await waitFor(async () => enough(await readLines()), {
+            timeout: 12_000,
+            message: "the owners never ran enough fires",
+          });
+        }
         await Promise.all(runners.map((runner) => runner.stop()));
 
-        const lines = (await readFile(log, "utf8"))
-          .split("\n")
-          .filter((line) => line.length > 0);
-        if (!backend.config) {
-          await shared.close();
-        }
-        return { lines, claimed };
+        const lines = await readLines();
+        await Promise.all(
+          [...new Set(drivers)].map(async (driver) => await driver.close()),
+        );
+        return { lines, claimed, claims };
       }
 
       /**
@@ -446,28 +526,48 @@ for (const backend of BACKENDS) {
       }
 
       /**
-       * Each fire ran once. Both owners tick every fire within milliseconds
-       * of each other, so a fire run twice shows as two runs well under half
-       * a second apart, while fires once a second keep runs about a second
-       * apart. Counting claimed skips against runs instead was wrong at the
-       * edges: an owner still connecting ticks a fire alone, and a claim
-       * won just before the stop has its run cut short (both measured).
+       * Each fire ran once: no fire was claimed twice, by either owner, and
+       * no owner ran more than it claimed, so every run had a fire of its
+       * own. Read from the claims each owner's driver wrote, not from the
+       * runs' timing. Counting claimed skips against runs was wrong at the
+       * edges (an owner still connecting ticks a fire alone, and a claim
+       * won just before the stop has its run cut short, both measured), and
+       * the gap between two runs' starts was wrong under load: a slow claim
+       * or start put two fires' runs 358 ms apart (16 busy threads beside
+       * the suite).
        */
-      function expectDeduped(lines: string[], claimed: number): void {
+      function expectDeduped(
+        lines: string[],
+        claimed: number,
+        claims: FireWin[],
+      ): void {
         expect(lines.length).toBeGreaterThanOrEqual(3);
         expect(claimed).toBeGreaterThanOrEqual(1);
-        expect(closestRuns(lines)).toBeGreaterThanOrEqual(500);
+        const fires = claims.map((claim) => claim.at);
+        expect(new Set(fires).size).toBe(fires.length);
+        for (const marker of ["A", "B"]) {
+          const runs = lines.filter((line) => line.startsWith(`${marker}:`));
+          const won = claims.filter((claim) => claim.owner === marker);
+          expect(
+            runs.length,
+            `${marker} ran ${runs.length} times on ${won.length} fires won`,
+          ).toBeLessThanOrEqual(won.length);
+        }
       }
 
       it("cluster: each fire runs once across both owners", async () => {
-        const { lines, claimed } = await twoOwners(undefined);
+        const { lines, claimed, claims } = await twoOwners(undefined);
         // Four fires in 4.3 s, give or take one at either edge.
         expect(lines.length).toBeLessThanOrEqual(5);
-        expectDeduped(lines, claimed);
+        expectDeduped(lines, claimed, claims);
       }, 20_000);
 
       it("process (the negative control): each fire runs once per owner", async () => {
-        const { lines, claimed } = await twoOwners("process");
+        const { lines, claimed } = await twoOwners(
+          "process",
+          {},
+          (seen) => seen.length >= 6,
+        );
         expect(claimed).toBe(0);
         // Twice per fire, give or take one at either edge, and the two runs
         // of a fire close together: what expectDeduped refuses.
@@ -475,18 +575,22 @@ for (const backend of BACKENDS) {
         expect(closestRuns(lines)).toBeLessThan(500);
         const markers = new Set(lines.map((line) => line.split(":")[0]));
         expect(markers).toEqual(new Set(["A", "B"]));
-      }, 20_000);
+      }, 30_000);
 
       it("parallel mode fires in every process unless cluster is chosen", async () => {
-        const parallel = await twoOwners(undefined, { runMode: "parallel" });
+        const parallel = await twoOwners(
+          undefined,
+          { runMode: "parallel" },
+          (seen) => seen.length >= 6,
+        );
         expect(parallel.claimed).toBe(0);
         expect(parallel.lines.length).toBeGreaterThanOrEqual(6);
         expect(closestRuns(parallel.lines)).toBeLessThan(500);
 
         const deduped = await twoOwners("cluster", { runMode: "parallel" });
         expect(deduped.lines.length).toBeLessThanOrEqual(5);
-        expectDeduped(deduped.lines, deduped.claimed);
-      }, 30_000);
+        expectDeduped(deduped.lines, deduped.claimed, deduped.claims);
+      }, 45_000);
     },
   );
 }

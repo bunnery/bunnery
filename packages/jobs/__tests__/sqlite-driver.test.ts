@@ -1,10 +1,18 @@
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { throughputBucket } from "../lib/drivers/readApis";
 import { detectAdapter, SqlDriver, toConnectionUrl } from "../lib/index";
-import { makeJob, makeTmpDir, testNamespace } from "./helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { driverContract } from "./helpers/driverContract";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The SQL driver on SQLite: the engine that needs no service, so it runs

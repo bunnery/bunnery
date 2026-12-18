@@ -1,10 +1,13 @@
 import type { SQL } from "bun";
 import process from "node:process";
 import { SQL as BunSQL } from "bun";
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { Arrivals } from "../lib/drivers/sql/arrivals";
 import { SqlDriver } from "../lib/index";
-import { makeJob, testNamespace, waitFor } from "./helpers";
+import { makeJob, testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A `NOTIFY` that lands while nobody is waiting is not lost.
@@ -196,7 +199,8 @@ describe.skipIf(!URL)("SQL driver: Postgres wait after a missed NOTIFY", () => {
       await worker.waitForJob(q, 20_000);
       const took = performance.now() - started;
 
-      expect(took).toBeLessThan(500);
+      // At once, not at the 20 s wait's end; 5 s of slack for a loaded host.
+      expect(took).toBeLessThan(5_000);
       // The job was known without asking: before the fix, the wait's opening
       // poll was the only thing that saw it.
       expect(polls).toBe(0);
@@ -234,7 +238,10 @@ describe.skipIf(!URL)("SQL driver: Postgres wait after a missed NOTIFY", () => {
       const addedAt = performance.now();
       await producer.addJob(q, makeJob({ id: "later", runAt: Date.now() }));
       await waiting;
-      expect(performance.now() - addedAt).toBeLessThan(500);
+      // Woken by the notification, not the 20 s wait running out. 5 s, not
+      // 500 ms: the add's round trip and the notification's delivery took
+      // 604 ms with 16 busy threads beside the suite.
+      expect(performance.now() - addedAt).toBeLessThan(5_000);
     } finally {
       await producer.purge(q.ns).catch(() => {});
       await worker.close().catch(() => {});

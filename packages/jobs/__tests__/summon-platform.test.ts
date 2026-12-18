@@ -4,6 +4,7 @@ import type {
   SummonEventPayload,
 } from "../lib/index";
 import type { SpawningSummonerOptions } from "./helpers/summon";
+import { join } from "node:path";
 import { noopLogger } from "@bunnery/common";
 import {
   afterAll,
@@ -14,7 +15,7 @@ import {
   setDefaultTimeout,
 } from "bun:test";
 import { BunQueue, createDriver, SummonController } from "../lib/index";
-import { testNamespace, waitFor } from "./helpers";
+import { makeTmpDir, testNamespace, waitFor } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
 import { spawningSummoner, workerLines } from "./helpers/summon";
 
@@ -209,15 +210,37 @@ for (const backend of BACKENDS) {
       });
 
       it("summons a replacement for a worker that crashed holding a job, which recovers it", async () => {
+        // The first worker crashes once it holds the job, not on a timer from
+        // its start: with 16 busy threads beside the suite, a worker starved
+        // past 1.2 s died before claiming anything or reporting, its attempt
+        // was lost only at the 20 s boot budget, and the replacement came
+        // after the wait below gave up.
+        const gate = await makeTmpDir("bun-jobs-summon-platform");
+        cleanups.push(gate.cleanup);
         const { queue, platform, checkUntil } = await setup(
           {
-            crashAfterMs: 1_200,
-            env: { SUMMON_TEST_LOCK_MS: "1500", SUMMON_TEST_STALLED_MS: "300" },
+            crashAfterMs: 400,
+            env: {
+              SUMMON_TEST_LOCK_MS: "1500",
+              SUMMON_TEST_STALLED_MS: "300",
+              SUMMON_TEST_CRASH_GO_DIR: gate.path,
+            },
           },
           { bootBudget: 20_000 },
         );
         const job = await queue.add("job", {}, { removeOnComplete: false });
-        await checkUntil(() => platform.calls.length === 2, 30_000);
+        let told = false;
+        await checkUntil(async () => {
+          if (
+            !told &&
+            platform.calls.length > 0 &&
+            (await queue.getJob(job.id))?.state === "active"
+          ) {
+            told = true;
+            await Bun.write(join(gate.path, platform.calls[0].id), "");
+          }
+          return platform.calls.length === 2;
+        }, 30_000);
         expect(await platform.spawned[0].exited).toBe(1);
         expect(
           platform.calls[1].demand.active + platform.calls[1].demand.waiting,

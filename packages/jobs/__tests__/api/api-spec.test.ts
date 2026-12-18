@@ -5,7 +5,7 @@ import type {
 } from "../../lib/api/config";
 import type { AnyRouteDef } from "../../lib/api/routes/define";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { resolveConfig } from "../../lib/api/config";
 import {
   buildJobsApi,
@@ -24,6 +24,10 @@ import {
 import { toAsyncApiSecurityScheme } from "../../lib/api/spec/security";
 import { ConfigError, JobsError } from "../../lib/index";
 import { apiConfig, openContexts, testRoutes } from "./fixtures";
+import { UNDER_LOAD_TIMEOUT } from "../helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 afterAll(async () => {
   await Promise.all(openContexts.map((jobs) => jobs.close()));

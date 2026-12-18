@@ -86,7 +86,13 @@ describe("worker control: one change counter per process (C7)", () => {
       void worker.run();
     }
     await waitFor(() => workers.every((worker) => worker.isRunning));
-    // Past the first read of the counter, which every watcher answers once.
+    // Past the first read of the counter, which every watcher answers once
+    // by reading its worker's two entries: waited for, not slept past. A
+    // fixed 250 ms let those first reads land in the window below with 16
+    // busy threads beside the suite (all 20 of them).
+    await waitFor(() => entryReads(reads) >= 2 * workers.length, {
+      message: "the workers never read their entries",
+    });
     await Bun.sleep(250);
 
     reads.clear();

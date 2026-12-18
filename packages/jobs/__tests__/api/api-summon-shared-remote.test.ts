@@ -8,6 +8,7 @@ import {
   expect,
   it,
   setDefaultTimeout,
+  setSystemTime,
 } from "bun:test";
 import { listWorkerRecords } from "../../lib/drivers/index";
 import {
@@ -48,6 +49,8 @@ afterAll(async () => {
 });
 const perTest: (() => Promise<void>)[] = [];
 afterEach(async () => {
+  // Back on the real clock, for a test that stood it still.
+  setSystemTime();
   for (const cleanup of perTest.splice(0)) {
     await cleanup().catch(() => {});
   }
@@ -214,6 +217,13 @@ for (const backend of BACKENDS) {
           { serve: ["renders"], bootBudget: 400 },
         );
         const controller = unit.summonController("renders");
+        // The clock stands still while the members are read, so the unit is
+        // still inside its 400 ms boot budget, and is moved past it after:
+        // with 16 busy threads beside the suite the reads took longer than
+        // the budget, and found the missing queues settled already. The
+        // workers' records live 6 s, so they stay live across the move.
+        let now = Date.now();
+        setSystemTime(new Date(now));
         expect(await controller.check()).toMatchObject({ action: "summoned" });
         await allListed(jobs, workers, queues);
         const h = harness({ jobs });
@@ -236,6 +246,8 @@ for (const backend of BACKENDS) {
           });
         }
         // Once its boot budget is spent the unit settles as partial.
+        now += 500;
+        setSystemTime(new Date(now));
         await waitFor(
           async () => {
             await controller.check();

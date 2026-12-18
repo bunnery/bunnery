@@ -15,11 +15,15 @@
  */
 import process from "node:process";
 import { SQL } from "bun";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { dialectFor } from "../lib/drivers/sql/dialect";
 import { SQL_TABLES, SqlDriver } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
 import { reachError, reportUnreachable } from "./helpers/backends";
+import { UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /** Drivers per round, and rounds per engine: enough for the race to land (it did in every round measured with 4 drivers). */
 const DRIVERS = 4;

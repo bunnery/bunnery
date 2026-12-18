@@ -3,10 +3,25 @@ import { join } from "node:path";
 import process from "node:process";
 import { SQL } from "bun";
 import { Database } from "bun:sqlite";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { ConfigError, newToken, SQL_TABLES, SqlDriver } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
-import { makeJob, makeTmpDir, testNamespace } from "./helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Job attribution on the SQL driver, beyond the shared contract: what the

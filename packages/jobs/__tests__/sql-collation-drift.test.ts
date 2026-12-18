@@ -12,6 +12,7 @@ import {
   describe,
   expect,
   it,
+  setDefaultTimeout,
 } from "bun:test";
 import { resetCollationWarnings } from "../lib/drivers/sql/collation-guard";
 import { createSchema, schemaDefinition } from "../lib/drivers/sql/schema";
@@ -22,7 +23,10 @@ import {
 } from "../lib/drivers/sql/sync";
 import { dialectFor, resolveDriver, SQL_TABLES, SqlDriver } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
-import { makeTmpDir } from "./helpers";
+import { makeTmpDir, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The warning connecting gives for identifier columns in the wrong collation.

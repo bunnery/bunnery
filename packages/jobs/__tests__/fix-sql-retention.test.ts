@@ -2,9 +2,17 @@ import type { JobFlow, QueueRef } from "../lib/drivers/driver";
 import type { SqlAdapter } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { SqlDriver } from "../lib/index";
-import { makeJob, makeTmpDir, testNamespace } from "./helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Retention sweeps that page past held flow children, and the count sweep

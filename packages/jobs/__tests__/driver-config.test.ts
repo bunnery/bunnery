@@ -1,5 +1,5 @@
 import type { DriverConfig, QueueRef } from "../lib/index";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   ConfigError,
   createDriver,
@@ -9,7 +9,10 @@ import {
   RedisDriver,
   SqlDriver,
 } from "../lib/index";
-import { makeTmpDir, testNamespace } from "./helpers";
+import { makeTmpDir, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `createDriver` and {@link DriverConfig}: the JSON-safe description of a

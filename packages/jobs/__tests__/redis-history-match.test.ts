@@ -1,9 +1,12 @@
 import type { JobsDriver, RunRecord } from "../lib/index";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { RedisDriver } from "../lib/index";
 import { newToken } from "../lib/shared/ids";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The Redis driver finds a stored record by its identifier, never by a

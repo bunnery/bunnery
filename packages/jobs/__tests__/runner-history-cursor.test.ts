@@ -1,6 +1,6 @@
 import type { JobsDriver, RunHistoryCursorKey, RunRecord } from "../lib/index";
 import { Buffer } from "node:buffer";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   createDriver,
   decodeHistoryCursor,
@@ -10,8 +10,11 @@ import {
   readHistoryPage,
   runnerKey,
 } from "../lib/index";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Walking `GET /runners/:runner/history` with a **keyset cursor**, on every

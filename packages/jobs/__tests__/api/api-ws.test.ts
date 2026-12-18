@@ -23,7 +23,14 @@ import {
   createTestLogger,
   noopLogger,
 } from "@bunnery/common";
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  setDefaultTimeout,
+} from "bun:test";
 import { testServer } from "../../../common/__tests__/helpers";
 import { resolveConfig } from "../../lib/api/config";
 import {
@@ -42,8 +49,11 @@ import {
 import { BunJobs, ConfigError, MemoryDriver } from "../../lib/index";
 import { JobsClosedError } from "../../lib/shared/errors";
 import { queueEvent, runnerEvent, workerEvent } from "../../lib/shared/events";
-import { testNamespace, waitFor } from "../helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "../helpers";
 import { apiConfig, ECHO_HANDLER, openContexts } from "./fixtures";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The live-events socket: real connections to a `BunHttpAdapter` on port 0,

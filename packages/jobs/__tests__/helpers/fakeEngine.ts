@@ -48,6 +48,8 @@ export interface FakeEngineConfig {
   killedExit?: number | "signal";
   /** How long `run` stays up after its container has exited, in ms. */
   exitDelayMs?: number;
+  /** A line `run` prints on its stdout once its container has exited, before `exitDelayMs`. */
+  exitLine?: string;
   /** How long `kill` and `rm` take to return after doing their work, in ms. */
   commandExitDelayMs?: number;
   /** How long a container whose process ended stays listed before it is destroyed, in ms. */

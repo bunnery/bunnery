@@ -2,10 +2,22 @@ import type { RandomUUIDOptions } from "node:crypto";
 import type { DriverConfig, JobsDriver } from "../lib/index";
 import nodeCrypto from "node:crypto";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  setDefaultTimeout,
+  setSystemTime,
+} from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A job's lock token belongs to one claim, not to the worker that made it
@@ -51,6 +63,8 @@ afterAll(async () => {
 const closers: (() => Promise<unknown>)[] = [];
 
 afterEach(async () => {
+  // Back on the real clock, for a scenario that stood it still.
+  setSystemTime();
   for (const close of closers.splice(0).reverse()) {
     await close().catch(() => undefined);
   }
@@ -188,10 +202,13 @@ async function stallAndRecover(
               (await driver.getJob(queue.ref, job.id))?.lockExpiresAt ?? null;
             const before = await lockOf();
             // Time must move, or a renewal that did land could leave the
-            // expiry where it was.
+            // expiry where it was. The clock stands still (see below), so
+            // it is moved by hand.
+            setSystemTime(new Date(Date.now() + 5));
             await Bun.sleep(5);
             const extendLock = await job.extendLock(60_000);
             const afterExtendLock = await lockOf();
+            setSystemTime(new Date(Date.now() + 5));
             await Bun.sleep(5);
             await ctx.heartbeat();
             renewal = {
@@ -210,6 +227,14 @@ async function stallAndRecover(
         return "the abandoned attempt";
       }
 
+      // The clock stands still from here, so this attempt's own 600 ms lock
+      // cannot lapse while it waits: on the abandoned attempt's renewals (five
+      // round trips) and, in every scenario, on the abandoned completion's
+      // answer (one more). With 16 busy threads beside the suite those took
+      // longer than the lock, on MongoDB too, and the sweep then took this
+      // attempt's lock as well (a second stall, the job dead). The drivers
+      // stamp locks from this process's clock, so a still clock holds them.
+      setSystemTime(new Date(Date.now()));
       recoveredStarted.open();
       if (options.renew) {
         await within(renewed.promise, "the abandoned attempt's renewals");
@@ -309,16 +334,20 @@ for (const { name, config, available } of BACKENDS) {
     }, 30_000);
 
     it("does not let the abandoned claim renew the recovered claim's lock", async () => {
-      const { outcome, renewal, renewalError } = await stallAndRecover(config, {
-        hold: false,
-        renew: true,
-      });
+      const { outcome, renewal, renewalError, answered } =
+        await stallAndRecover(config, {
+          hold: false,
+          renew: true,
+        });
 
       // Named, so a renewal that threw says why rather than reading `undefined`.
       expect({ renewalError: renewalError && String(renewalError) }).toEqual({
         renewalError: undefined,
       });
-      expect(renewal).toBeDefined();
+      expect(
+        renewal,
+        `no renewal; the job settled as ${JSON.stringify({ outcome, answered })}`,
+      ).toBeDefined();
       expect(renewal!.before).not.toBeNull();
       expect({
         extendLock: renewal!.extendLock,

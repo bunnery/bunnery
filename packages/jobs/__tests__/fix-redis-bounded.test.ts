@@ -1,14 +1,17 @@
 import type { QueueRef } from "../lib/index";
 import process from "node:process";
 import { RedisClient as BunRedis } from "bun";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   CLEAN_SCAN_BUDGET,
   DRAIN_BATCH,
   RETAIN_CAP_BATCH,
 } from "../lib/drivers/redis/scripts";
 import { RedisDriver } from "../lib/index";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * C16 of the 2026-09-22 fix round: `DRAIN`, `CLEAN` on the pending sets and
