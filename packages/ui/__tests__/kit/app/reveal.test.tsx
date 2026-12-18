@@ -9,7 +9,7 @@ import type { Window as HappyWindow } from "happy-dom";
 import type { ReactNode } from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { StrictMode, useState } from "react";
 import { expectAbsent, expectNone } from "../../harness/assert";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
@@ -23,6 +23,14 @@ const { QueryClient, QueryClientProvider, useQuery } =
 const { Spinner } = await import("../../../app/kit/components/Spinner");
 const { ENTER_ATTRIBUTE, LEAVE_ATTRIBUTE, revealOnLeave } =
   await import("../../../app/kit/components/reveal");
+
+beforeAll(() => {
+  // React adds one `selectionchange` listener per document, with its first
+  // root, and never removes it. Make it here, before any ledger records:
+  // under `--randomize` the ledger case can be the file's first render.
+  render(<div />);
+  cleanup();
+});
 
 /** Undoes what a test set up. */
 const undo: (() => void)[] = [];
