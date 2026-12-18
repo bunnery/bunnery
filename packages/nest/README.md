@@ -4079,6 +4079,27 @@ names; with none it can see, `createJobsApi`'s own `ConfigError` stands. Live ev
 built `JobsApi`, so a service can read `api.routes`, `api.openapi()` or
 `api.websocket?.sessions`.
 
+**To encrypt the live events**, give the socket the decryptor of your
+`EncryptionModule` (`./encryption`): inject `DECRYPTOR`. A plain client is
+then refused at the upgrade; see @bunnery/jobs'
+[Encrypting the live events](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md#encrypting-the-live-events).
+
+```ts
+import { DECRYPTOR, EncryptionModule } from "@bunnery/nest/encryption";
+import type { Decryptor } from "@bunnery/encryption/server";
+
+BunJobsApiModule.forRootAsync({
+  imports: [EncryptionModule.forRoot({ keys: process.env.ENCRYPTION_PRIVATE_KEYS! })],
+  inject: [BunJobs, DECRYPTOR],
+  useFactory: (jobs: BunJobs, decryptor: Decryptor) => ({
+    jobs,
+    basePath: "/admin/jobs",
+    authorize,
+    websocket: { encryption: { decryptor } },
+  }),
+});
+```
+
 ### Nest guards as `authorize`: `guardsAuthorize`
 
 The API's routes are a router mounted on the adapter, so Nest guards do not run for them on

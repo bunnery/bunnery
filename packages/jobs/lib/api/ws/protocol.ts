@@ -27,6 +27,7 @@ import { EVENT_TYPES, EventDtoSchema } from "./events";
 /** The WebSocket subprotocol and the server's close codes: defined in the browser-safe contract. */
 export {
   JOBS_API_WS_CLOSE,
+  JOBS_API_WS_ENCRYPTED_SUBPROTOCOL,
   JOBS_API_WS_SUBPROTOCOL,
 } from "../contract/constants";
 

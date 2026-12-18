@@ -56,6 +56,7 @@ export {
   type JobsApiSerializers,
   type JobsApiSocketData,
   type JobsApiWebSocket,
+  type JobsApiWebSocketEncryption,
   type JobsApiWebSocketOptions,
   type OpenApiDocument,
   type OpenApiSecurityScheme,

@@ -62,6 +62,7 @@ export {
   type JobsApiSerializers,
   type JobsApiSocketData,
   type JobsApiWebSocket,
+  type JobsApiWebSocketEncryption,
   type JobsApiWebSocketOptions,
   type OpenApiDocument,
   type OpenApiSecurityScheme,
@@ -211,6 +212,7 @@ export type {
 
 export {
   JOBS_API_WS_CLOSE,
+  JOBS_API_WS_ENCRYPTED_SUBPROTOCOL,
   JOBS_API_WS_SUBPROTOCOL,
   type JobsApiAckMessage,
   type JobsApiAckRejection,

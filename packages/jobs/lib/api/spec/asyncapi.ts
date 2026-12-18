@@ -24,6 +24,7 @@ import {
   HelloMessageSchema,
   JOBS_API_WS_CLOSE,
   JOBS_API_WS_MAX_CHANNELS_PER_FRAME,
+  JOBS_API_WS_ENCRYPTED_SUBPROTOCOL,
   JOBS_API_WS_SUBPROTOCOL,
   PingMessageSchema,
   PongMessageSchema,
@@ -341,6 +342,12 @@ export function generateAsyncApi(
     ResolvedJobsApiConfig["websocket"],
     false
   >;
+  const { encryption } = websocket;
+  /** The subprotocol a client offers: the encrypted one when nothing else is taken. */
+  const subprotocol =
+    encryption !== undefined && !encryption.allowPlain
+      ? JOBS_API_WS_ENCRYPTED_SUBPROTOCOL
+      : JOBS_API_WS_SUBPROTOCOL;
   const components = new Map<string, JsonSchema>();
   const emit = (schema: Schema<unknown>) =>
     toJsonSchema(schema, { components });
@@ -451,16 +458,23 @@ export function generateAsyncApi(
       address: socket.path,
       title: "Connection",
       description: [
-        `The WebSocket itself (subprotocol \`${JOBS_API_WS_SUBPROTOCOL}\`, optional). Control messages travel here; events for the logical channels below arrive over it once subscribed.`,
+        encryption === undefined
+          ? `The WebSocket itself (subprotocol \`${JOBS_API_WS_SUBPROTOCOL}\`, optional). Control messages travel here; events for the logical channels below arrive over it once subscribed.`
+          : `The WebSocket itself (subprotocol \`${JOBS_API_WS_ENCRYPTED_SUBPROTOCOL}\`${encryption.allowPlain ? `, or \`${JOBS_API_WS_SUBPROTOCOL}\` or none for a plain connection` : ", required"}). Control messages travel here; events for the logical channels below arrive over it once subscribed.`,
         "Ordering: live events arrive in `seq` order. A subscribe with `resume` sends the replayed events first, then the `ack`; when events could not be replayed the ack says `resumed: false` and a `gap` follows it. A resume split over several subscribes replays each one's channels in full, so a later one can replay `seq`s below ones already received: resume again from the same position until every resuming subscribe is acked. A connection that falls behind stops receiving events and, once it catches up, receives one `gap` (`slow-consumer`) covering what it skipped. A connection subscribed to `workers` receives one `gap` (`queue-discovered`, `channels: [\"workers\"]`) when the server's discovery pass finds queues another process created: what their workers published before the pass was missed.",
         "Subscriptions are not reference-counted: subscribing to a channel already held replaces its `events` filter (the last subscribe wins), and one unsubscribe removes it.",
         "An upgrade can be refused before any socket exists, with an ordinary HTTP problem response (`x-bun-jobs-upgrade-refusals`); an open connection is closed with the codes in `x-bun-jobs-close-codes`; the limits it is held to are in `x-bun-jobs-limits`.",
+        ...(encryption === undefined
+          ? []
+          : [
+              `Encrypted connections (\`${JOBS_API_WS_ENCRYPTED_SUBPROTOCOL}\`): the client's first message is a hello sealed for the server's public key, with the path, query and subprotocol it connected with; the server answers it, and from then on every message below travels encrypted, in binary frames, in order. They are @bunnery/encryption's encrypted channel format: a client opens one with an encryptor's channel, such as @bunnery/ui's jobs console mounted with \`encryptor\`. A refused hello closes with \`1008\` and a code for its reason, a message that does not open with \`4700\` (connect again, for new keys), and a server that cannot load its keys with \`1011\`.${encryption.allowPlain ? "" : ` A plain connection is refused at the upgrade with \`400\` \`UNSUPPORTED_SUBPROTOCOL\`.`}`,
+            ]),
       ].join("\n\n"),
       messages: Object.fromEntries(
         CONTROL_MESSAGES.map((control) => [control.id, messageRef(control.id)]),
       ),
       bindings: { ws: { method: "GET", bindingVersion: WS_BINDING_VERSION } },
-      "x-bun-jobs-subprotocol": JOBS_API_WS_SUBPROTOCOL,
+      "x-bun-jobs-subprotocol": subprotocol,
       "x-bun-jobs-close-codes": CLOSE_CODES.map((entry) => ({ ...entry })),
       "x-bun-jobs-limits": {
         maxMessageBytes: websocket.maxMessageBytes,
@@ -478,6 +492,13 @@ export function generateAsyncApi(
       },
       "x-bun-jobs-upgrade-refusals": UPGRADE_REFUSALS.map((entry) => ({
         ...entry,
+        ...(entry.code === "UNSUPPORTED_SUBPROTOCOL" && encryption !== undefined
+          ? {
+              description: encryption.allowPlain
+                ? `Sec-WebSocket-Protocol was sent with neither \`${JOBS_API_WS_ENCRYPTED_SUBPROTOCOL}\` nor \`${JOBS_API_WS_SUBPROTOCOL}\`. Offer one of them, or no subprotocol for a plain connection.`
+                : `The connection is not encrypted: Sec-WebSocket-Protocol was sent without \`${JOBS_API_WS_ENCRYPTED_SUBPROTOCOL}\`, or not at all. Offer it.`,
+            }
+          : {}),
         contentType: "application/problem+json",
         ...(entry.headers ? { headers: { ...entry.headers } } : {}),
       })),
@@ -592,7 +613,7 @@ export function generateAsyncApi(
             },
           },
         }),
-    "x-bun-jobs-subprotocol": JOBS_API_WS_SUBPROTOCOL,
+    "x-bun-jobs-subprotocol": subprotocol,
     ...(nativeSecurity.length > 0 ? { security: nativeSecurity } : {}),
     ...(hasSecurity
       ? { "x-bun-jobs-security": structuredClone(requirements) }
