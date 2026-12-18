@@ -33,12 +33,14 @@ const MANIFEST = JSON.parse(
 const BOUND = 512;
 
 /**
- * The most an app importing only `createEncryptor` may weigh (measured: 7,734
- * bytes), without what it loads when a first channel is opened or a UI asks
- * for `encryptedFetch()`. It was 7,003 before `requirePostQuantum`, whose
- * check and message are 405 of the difference; 147 are what
- * `encryptedFetch()` builds on in the encryptor itself, 102 what loads a
- * channel, and 77 what loads `encryptedFetch()` for a UI.
+ * The most an app importing only `createEncryptor` may weigh (measured: 7,927
+ * bytes on Bun 1.5.0-canary.1, 7,923 on 1.4.2), without what it loads when a
+ * first channel is opened or a UI asks for `encryptedFetch()`. It was 7,003
+ * before `requirePostQuantum`, whose check and message are 405 of the
+ * difference; 147 are what `encryptedFetch()` builds on in the encryptor
+ * itself, 102 what loads a channel, and 77 what loads `encryptedFetch()` for
+ * a UI. SHA-3 on 32-bit words and the platform's base64 added 193 (7,734
+ * before them), written small to stay under it: 9 bytes are left.
  */
 const ENCRYPTOR_BUDGET = 7.75 * 1024;
 
@@ -47,7 +49,8 @@ const UNRELATED = "UNKNOWN_KEY";
 
 /**
  * The most an app importing only `createEncryptor` and `encryptedFetch` may
- * weigh (measured: 13,736 bytes). It was 12,116 before eight things: that a body
+ * weigh (measured: 13,928 bytes; 13,736 before SHA-3 on 32-bit words and the
+ * platform's base64). It was 12,116 before eight things: that a body
  * over `maxBytes` is refused (422 bytes), that a key that never loads ends with
  * the caller's signal (196), that a reply without a body is checked (118), that
  * `integrity` is refused (107), that a `Content-Encoding` is (105), that a
@@ -55,9 +58,11 @@ const UNRELATED = "UNKNOWN_KEY";
  * and that the query is sealed (50). The 102 that
  * load a channel came after, and then `onExchange` (275: 13,461 before it,
  * on Bun 1.5.0-canary.1; 13,457 and 13,732 on 1.4.2), which raised the budget
- * from 13.25 KiB.
+ * from 13.25 KiB. SHA-3 on 32-bit words and the platform's base64 then added
+ * 192 (13,928; 13,924 on 1.4.2) for a 2.7 times faster encrypt, which raised it
+ * from 13.5 KiB.
  */
-const FETCH_BUDGET = 13.5 * 1024;
+const FETCH_BUDGET = 13.75 * 1024;
 
 /**
  * The most the part an encrypted channel loads may weigh (measured: 4,067
@@ -74,11 +79,14 @@ const FETCH_ONLY = ["is not encrypted, so it was refused", "/1 response"];
 
 /**
  * The most an app importing `createEncryptor` and `encryptRoutes` may weigh,
- * without @bunnery/client (measured: 15,951 bytes). `onExchange` added 297
+ * without @bunnery/client (measured: 16,143 bytes; 15,951 before SHA-3 on
+ * 32-bit words and the platform's base64). `onExchange` added 297
  * (15,654 before it, on Bun 1.5.0-canary.1; 15,650 and 15,947 on 1.4.2),
- * which raised the budget from 15.5 KiB.
+ * which raised the budget from 15.5 KiB. SHA-3 on 32-bit words and the
+ * platform's base64 then added 192 (16,139 on 1.4.2), which raised it from
+ * 15.75 KiB.
  */
-const ROUTES_BUDGET = 15.75 * 1024;
+const ROUTES_BUDGET = 16 * 1024;
 
 /** Text only `encryptedFetch()` itself has, not the errors it shares with a channel. */
 const FETCH_ITSELF = [

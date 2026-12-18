@@ -9,6 +9,7 @@
 import type { EphemeralKeys } from "../lib/hpke";
 import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it } from "bun:test";
+import { utf8 } from "../lib/bytes";
 import { recordNonce, SUITE } from "../lib/format";
 import { encapsulateClassic, schedule, suiteId } from "../lib/hpke";
 import {
@@ -20,7 +21,7 @@ import {
   schedule as serverSchedule,
   x25519Key,
 } from "../lib/server/hpke";
-import { sha3 } from "../lib/sha3";
+import { permute, sha3 } from "../lib/sha3";
 import hybrid from "./fixtures/mlkem768x25519.json";
 import vector from "./fixtures/rfc9180.json";
 import { hex, toHex } from "./helpers";
@@ -160,7 +161,70 @@ describe("the MLKEM768-X25519 test vector", () => {
   );
 });
 
+/**
+ * SHA3-256 of any length, on the encryptor's permutation: the sponge the
+ * one-block `sha3()` is the first step of, so the FIPS 202 vectors of several
+ * blocks can check the permutation run after run.
+ */
+function sponge(input: Uint8Array): string {
+  const rate = 136;
+  const padded = new Uint8Array(input.length + rate - (input.length % rate));
+  padded.set(input);
+  padded[input.length] ^= 0x06;
+  padded[padded.length - 1] ^= 0x80;
+  const bytes = new Uint8Array(200);
+  const state = new Int32Array(bytes.buffer);
+  for (let at = 0; at < padded.length; at += rate) {
+    for (let i = 0; i < rate; i++) bytes[i] ^= padded[at + i];
+    permute(state);
+  }
+  return toHex(bytes.subarray(0, 32));
+}
+
+/** The SHA3-256 examples published with FIPS 202, and the long-message test. */
+const FIPS_202: readonly (readonly [string, Uint8Array, string])[] = [
+  [
+    "the empty message",
+    new Uint8Array(0),
+    "a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a",
+  ],
+  [
+    '"abc"',
+    utf8("abc"),
+    "3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+  ],
+  [
+    "the 448-bit message",
+    utf8("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+    "41c0dba2a9d6240849100376a8235e2c82e1b9998a999e21db32dd97496d3376",
+  ],
+  [
+    "the 896-bit message, one block and a part",
+    utf8(
+      "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu",
+    ),
+    "916f6061fe879741ca6469b43971dfdb28b1a32dc36cb3254e812be27aad1d18",
+  ],
+  [
+    "200 bytes of 0xa3, two blocks",
+    new Uint8Array(200).fill(0xa3),
+    "79f38adec5c20307a98ef76e8324afbfd46cfd81b22e3973c65fa1bd9de31787",
+  ],
+  [
+    'a million "a", 7,353 blocks',
+    new Uint8Array(1_000_000).fill(0x61),
+    "5c8875ae474a3634ba4fd55ec85bffd661f32aca75c6d699d0cdcb6c115891c1",
+  ],
+];
+
 describe("sha3()", () => {
+  it.each(FIPS_202.filter(([, input]) => input.length < 136))(
+    "gives FIPS 202's digest of %s",
+    (_, input, digest) => {
+      expect(toHex(sha3(input))).toBe(digest);
+    },
+  );
+
   it("equals node:crypto's SHA3-256 for every length it takes", () => {
     for (let length = 0; length < 136; length++)
       for (let i = 0; i < 4; i++) {
@@ -173,5 +237,20 @@ describe("sha3()", () => {
 
   it("refuses what does not fit one block", () => {
     expect(() => sha3(new Uint8Array(136))).toThrow(RangeError);
+  });
+});
+
+describe("the permutation sha3() runs", () => {
+  it.each(FIPS_202)("gives FIPS 202's digest of %s", (_, input, digest) => {
+    expect(sponge(input)).toBe(digest);
+  });
+
+  it("equals node:crypto's SHA3-256 across the block boundaries", () => {
+    for (let length = 0; length <= 3 * 136 + 1; length++) {
+      const input = randomBytes(length);
+      expect(sponge(input)).toBe(
+        createHash("sha3-256").update(input).digest("hex"),
+      );
+    }
   });
 });

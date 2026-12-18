@@ -183,10 +183,13 @@ export async function schedule(
 async function ephemeralKeys(): Promise<EphemeralKeys> {
   const crypto = subtle();
   try {
-    // Bun's types give a key or a pair; an X25519 algorithm gives a pair.
-    return (await crypto.generateKey({ name: "X25519" }, false, [
+    // Bun's types give a key or a pair (1.4.2's only a key, hence the
+    // widening); an X25519 algorithm gives a pair.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+    const keys = (await crypto.generateKey({ name: "X25519" }, false, [
       "deriveBits",
-    ])) as EphemeralKeys;
+    ])) as CryptoKey | CryptoKeyPair;
+    return keys as EphemeralKeys;
   } catch (cause) {
     throw new EncryptionUnsupportedError("algorithm", { cause });
   }
