@@ -18,9 +18,12 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import process from "node:process";
 import { describe, expect, it } from "bun:test";
+import ts from "typescript";
 import {
   checkImports,
+  emitter,
   moduleSpecifiers,
   rewrite,
 } from "../scripts/build-declarations";
@@ -276,6 +279,59 @@ describe("rewrite, on the parsed specifiers", () => {
           .replace(`export * from "./b";`, `export * from "./b.js";`)
           .replace(`import("./b")`, `import("./b.js")`),
       );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("emitter", () => {
+  // TypeScript 7 emits; the parsing above is TypeScript 6's compiler API.
+  it("is TypeScript 7's tsc, not the typescript 6 the parser imports", async () => {
+    const { tsc, version } = emitter();
+    expect(version).toMatch(/^7\./);
+    expect(ts.version).toMatch(/^6\./);
+    const printed = Bun.spawnSync({
+      cmd: [process.execPath, tsc, "--version"],
+      stdout: "pipe",
+    }).stdout.toString();
+    expect(printed.trim()).toBe(`Version ${version}`);
+  });
+
+  it("writes declaration maps whose sources are the shipped lib/", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "bun-common-emit-"));
+    try {
+      await writeFile(
+        join(dir, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: {
+            declaration: true,
+            declarationMap: true,
+            emitDeclarationOnly: true,
+            rootDir: "lib",
+            outDir: "dts",
+            strict: true,
+            module: "esnext",
+            moduleResolution: "bundler",
+            types: [],
+          },
+          include: ["lib"],
+        }),
+      );
+      await Bun.write(
+        join(dir, "lib/sub/index.ts"),
+        "export const answer: number = 42;\n",
+      );
+      const result = Bun.spawnSync({
+        cmd: [process.execPath, emitter().tsc, "-p", dir],
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      expect(result.exitCode).toBe(0);
+      const map = JSON.parse(
+        await readFile(join(dir, "dts/sub/index.d.ts.map"), "utf8"),
+      ) as { sources: string[] };
+      expect(map.sources).toEqual(["../../lib/sub/index.ts"]);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

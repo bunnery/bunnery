@@ -19,6 +19,11 @@
  * verifies. A declaration names the runtime file, `.js`, and TypeScript
  * substitutes the neighbouring `.d.ts` under both `node16` and `bundler`.
  *
+ * The emit is TypeScript 7's `tsc` (`emitter`), the native compiler, which
+ * builds a package's declarations in about a second; the parsing here is
+ * TypeScript 6's compiler API, since TypeScript 7 ships none. TypeScript 7
+ * copies specifiers verbatim too, so the rewrite still has work to do.
+ *
  * An optional peer is the one import a declaration may carry that a consumer
  * need not have, and only behind an entry that exists for it: an entry lists
  * the optional peers it needs as `peers` in `consumer-check.json`, and the
@@ -517,12 +522,44 @@ export async function verify(outDir: string): Promise<string[]> {
   return problems;
 }
 
+/** The TypeScript that emits the declarations: its version and its `tsc`. */
+export interface Emitter {
+  /** Its version, e.g. `7.1.2`. */
+  version: string;
+  /** The absolute path of its `tsc` bin. */
+  tsc: string;
+}
+
+/**
+ * The TypeScript 7 that emits, a devDependency installed as `typescript-7`
+ * (`npm:typescript@7.x`) beside the `typescript` 6 that this script's parser
+ * (`moduleSpecifiers`) and the editor use: TypeScript 7 has no JavaScript
+ * compiler API. Its `tsc` is found by path, from the package's manifest,
+ * because its `exports` do not expose the bin and `node_modules/.bin/tsc` is
+ * TypeScript 6's. Throws when it is missing or not TypeScript 7.
+ */
+export function emitter(): Emitter {
+  const require = createRequire(join(PACKAGE_ROOT, "package.json"));
+  const manifestPath = require.resolve("typescript-7/package.json");
+  const manifest = require(manifestPath) as {
+    name: string;
+    version: string;
+    bin: { tsc: string };
+  };
+  if (manifest.name !== "typescript" || !manifest.version.startsWith("7."))
+    throw new Error(
+      `typescript-7 must be TypeScript 7, found ${manifest.name}@${manifest.version} at ${manifestPath}`,
+    );
+  return {
+    version: manifest.version,
+    tsc: join(dirname(manifestPath), manifest.bin.tsc),
+  };
+}
+
 /** Emits into the configured `outDir` and rewrites specifiers; returns the rewrite count. */
 export async function build(outDir: string): Promise<number> {
   await rm(outDir, { recursive: true, force: true });
-  const tsc = createRequire(join(PACKAGE_ROOT, "package.json")).resolve(
-    "typescript/bin/tsc",
-  );
+  const { tsc, version } = emitter();
   const result = Bun.spawnSync({
     cmd: [process.execPath, tsc, "-p", BUILD_CONFIG, "--pretty", "false"],
     cwd: PACKAGE_ROOT,
@@ -531,7 +568,7 @@ export async function build(outDir: string): Promise<number> {
   });
   if (result.exitCode !== 0) {
     throw new Error(
-      `tsc -p tsconfig.build.json failed:\n${result.stdout.toString()}${result.stderr.toString()}`,
+      `tsc ${version} -p tsconfig.build.json failed:\n${result.stdout.toString()}${result.stderr.toString()}`,
     );
   }
   return rewrite(outDir);
@@ -543,7 +580,7 @@ if (import.meta.main) {
   if (!process.argv.includes("--verify")) {
     const rewritten = await build(outDir);
     console.log(
-      `emitted ${listFiles(outDir, ".d.ts").length} declarations into ${outName}/ ` +
+      `emitted ${listFiles(outDir, ".d.ts").length} declarations into ${outName}/ with TypeScript ${emitter().version} ` +
         `(${rewritten} relative specifiers made explicit)`,
     );
   } else if (!existsSync(outDir)) {

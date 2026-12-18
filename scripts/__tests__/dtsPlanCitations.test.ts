@@ -1,10 +1,12 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { DECLARATION_PLAN_CITATION, planCitations } from "../docsCheck";
 import type { DeclarationScan } from "../dtsPlanCitations";
 import {
+  emitterTsc,
   packageNames,
   REPO,
   scanProject,
@@ -127,8 +129,20 @@ describe("the scan of an emitted project (negative control)", () => {
     expect(scan.citations).toEqual([
       "index.d.ts:1: /** The answer (plan §3.5), and RFC 9111 §5.2 is fine. */",
     ]);
-    // scanProject runs tsc: about 2 s on an idle machine, over bun:test's
-    // 5 s default at a load of 25 (failed twice so), so it gets a minute.
+    // scanProject runs tsc: about 2 s on an idle machine with TypeScript 6,
+    // over bun:test's 5 s default at a load of 25 (failed twice so); it is
+    // TypeScript 7's now, and still gets a minute.
+  }, 60_000);
+
+  it("emits with the TypeScript 7 that build-declarations.ts uses", async () => {
+    const tsc = emitterTsc(dir);
+    const version = Bun.spawnSync({
+      cmd: [process.execPath, tsc, "--version"],
+      stdout: "pipe",
+    }).stdout.toString();
+    expect(version).toMatch(/^Version 7\./);
+    // The fixture resolves no typescript-7 of its own: the repository's.
+    expect(tsc.startsWith(join(REPO, "node_modules"))).toBe(true);
   }, 60_000);
 
   it("never leaves a dts/ behind in the project", async () => {

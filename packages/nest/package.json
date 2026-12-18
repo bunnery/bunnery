@@ -236,6 +236,7 @@
     "rxjs": "catalog:",
     "supertest": "catalog:",
     "typescript": "catalog:",
+    "typescript-7": "catalog:",
     "valibot": "catalog:",
     "ws": "8.22.0",
     "yup": "catalog:",

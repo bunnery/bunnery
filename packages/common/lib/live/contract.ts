@@ -257,6 +257,11 @@ const Invalidate = liveSchema<LiveInvalidate>(
  * `channel(api, liveContract)` from it. Served by `liveInvalidation()` at
  * `/__live`, with its SSE fallback at `/__live/sse`.
  */
+// `as const`, though the type parameter is `const` already: TypeScript 7's
+// declaration emit drops the nested `readonly` of a property whose value is an
+// identifier under a `const` type parameter (microsoft/TypeScript#64059), and
+// the assertion keeps it in the shipped `.d.ts`. The scripts test
+// `declarationReadonly.test.ts` fails without it.
 export const liveContract = channelContract({
   path: "/__live",
   receives: { subscribe: Tags, unsubscribe: Tags, resume: Cursor },
@@ -268,4 +273,4 @@ export const liveContract = channelContract({
     description:
       "Live invalidation: subscribe to cache tags, and hear when one is invalidated, to refetch what is filed under it.",
   },
-});
+} as const);

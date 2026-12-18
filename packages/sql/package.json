@@ -170,6 +170,7 @@
     "@types/bun": "catalog:",
     "bun-types": "catalog:",
     "mongodb": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-7": "catalog:"
   }
 }

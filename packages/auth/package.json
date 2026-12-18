@@ -227,6 +227,7 @@
     "@types/bun": "catalog:",
     "better-auth": "1.7.27",
     "bun-types": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "typescript-7": "catalog:"
   }
 }

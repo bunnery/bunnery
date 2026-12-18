@@ -96,7 +96,9 @@ The summon facet only: @bunnery/jobs has no execute facet yet.
     `check-types.ts` type-checks with `bun check`, so it needs Bun 1.4.3 or
     later; the plugin itself runs wherever @bunnery/jobs does (Bun 1.4.2 or
     later). The declarations are still emitted by `tsc` (`scripts/build.ts`),
-    because `bun check` only checks.
+    because `bun check` only checks: TypeScript 7's, the `typescript-7`
+    devDependency, while `typescript` (6) stays for `check-types.ts`, which
+    uses TypeScript's compiler API.
 
     `bun run test` runs the test files in parallel, slowest first by
     `bun-timings.json`: scheduling hints only, safe to delete or leave stale

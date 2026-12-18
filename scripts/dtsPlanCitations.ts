@@ -18,10 +18,11 @@
  * citation. `scripts/__tests__/dtsPlanCitations.test.ts` runs it for every
  * package in `bun run test:scripts`.
  */
+import { readFileSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { DECLARATION_PLAN_CITATION, planCitations } from "./docsCheck";
 
@@ -48,25 +49,44 @@ export async function packageNames(): Promise<string[]> {
 }
 
 /**
+ * The `tsc` of the TypeScript 7 that `build-declarations.ts` emits with: the
+ * `typescript-7` devDependency the project at `dir` resolves (the
+ * repository's when it resolves none). Found by path from its manifest, as
+ * its `exports` do not expose the bin.
+ */
+export function emitterTsc(dir: string): string {
+  let manifestPath: string;
+  try {
+    manifestPath = createRequire(join(dir, "package.json")).resolve(
+      "typescript-7/package.json",
+    );
+  } catch {
+    manifestPath = createRequire(join(REPO, "package.json")).resolve(
+      "typescript-7/package.json",
+    );
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+    version: string;
+    bin: { tsc: string };
+  };
+  if (!manifest.version.startsWith("7."))
+    throw new Error(
+      `typescript-7 must be TypeScript 7, found ${manifest.version} at ${manifestPath}`,
+    );
+  return join(dirname(manifestPath), manifest.bin.tsc);
+}
+
+/**
  * Emits the declarations of the project at `projectDir` (its
  * `tsconfig.build.json`) into `outDir`, without the maps, with the
- * TypeScript the project resolves (the repository's when it resolves none).
- * Rejects with tsc's output when it fails.
+ * TypeScript 7 `bun run build:types` uses ({@link emitterTsc}). Rejects with
+ * tsc's output when it fails.
  */
 export async function emitDeclarations(
   projectDir: string,
   outDir: string,
 ): Promise<void> {
-  let tsc: string;
-  try {
-    tsc = createRequire(join(projectDir, "package.json")).resolve(
-      "typescript/bin/tsc",
-    );
-  } catch {
-    tsc = createRequire(join(REPO, "package.json")).resolve(
-      "typescript/bin/tsc",
-    );
-  }
+  const tsc = emitterTsc(projectDir);
   const child = Bun.spawn({
     cmd: [
       process.execPath,

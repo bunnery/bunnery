@@ -432,7 +432,9 @@ publishable member that lacks any of these, naming each one:
 - **A `prepack` that builds its declarations**:
   `bun scripts/build-declarations.ts`, with `scripts/build-declarations.ts`
   and `tsconfig.build.json` copied unchanged from another package. Those
-  copies are one file (`CLAUDE.md`, "Packaging types").
+  copies are one file (`CLAUDE.md`, "Packaging types"). The script emits
+  with TypeScript 7, so the package also takes `"typescript-7": "catalog:"`
+  in its `devDependencies` beside `"typescript": "catalog:"`.
 - **A `LICENSE`**: copy the root's.
 - **A `consumer-check.json`** with `entries`, so
   `scripts/consumer-check.ts` checks the package as a consumer sees it.
