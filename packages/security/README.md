@@ -185,7 +185,9 @@ ban, and only one with no ban is challenged. Entries take an `id`, `reason`, `cr
 An account can also be named by its key rather than its id: `userHash` or
 `apiKeyHash`, the id's HMAC under the engine's `secret` (32 lower-case hex
 characters, the same key as `Decision.subject.user` or `.apiKey`). It matches
-exactly as the raw entry it stands for, under that secret only, and its
+exactly as the raw entry it stands for, under that secret, or under a
+previous one still in the engine's list while the secret is rotated (see
+[Rotating the keying secret](#rotating-the-keying-secret)), and its
 default id is `user:<key>` or `apiKey:<key>`. The control plane stores every
 account entry this way (below), so a policy it serves never holds an id.
 
@@ -441,6 +443,8 @@ security.bans(); // the bans in force
   `ban({ user })` and `unban("user:<id>")` take the id your app knows and
   key it; `ban({ userHash })` takes an already-keyed one (as the control
   plane sends it), and `unban()` also takes the `Ban.id` from `bans()`.
+  While the secret is rotated, a ban keyed under a previous secret in the
+  list still applies, and `unban("user:<id>")` lifts it too.
 - **Merging**: a new ban on a subject already banned extends it (the later end
   wins, "until lifted" beats any date), `ban` beats `challenge`, and a manual
   ban replaces an automatic one's reason.
@@ -660,6 +664,50 @@ await security.ready(); // the fleet's bans loaded before the first request
 
 `hybridThrottleStore(shared, { syncInterval })` is the `hybrid` mode as a
 plain `ThrottleStore`, for any `throttle()`.
+
+### Rotating the keying secret
+
+`secret` keys user ids, API key ids, attempted usernames and destinations
+by their HMAC, and signs the device cookie. To replace it, give a list, the
+new secret first, in every process and in the control plane's
+`bans.secret`:
+
+```ts
+const security = createSecurity({
+  policy,
+  store,
+  secret: [process.env.SECURITY_SECRET!, process.env.SECURITY_SECRET_PREVIOUS!],
+});
+```
+
+- **Everything new is keyed under the first secret**: `Decision.subject`'s
+  `user`, `apiKey`, `username` and `destination`, a new ban, an account list
+  entry the control plane keys, a new device cookie.
+- **What a previous secret keyed still matches**: a ban of a user or an API
+  key, and a counted rule's ban on a key that holds one of them (a
+  username, a destination); a list entry's, a request rule's or a canary's
+  `userHash` and `apiKeyHash`; a username's soft lock in the shared store; a
+  device cookie. `unban("user:<id>")` and `unlock(username)` lift under
+  every secret in the list.
+- **Counters start again under the first secret**: limits, counted rules'
+  counts, login failures, distinct counts and an API key's remembered
+  autonomous systems. Each lasts its own window, so the gap ends with it.
+- **Addresses do not depend on the secret**: an address or range ban, a
+  limit or counted rule by `ip`, and the offence scores carry on as they
+  are.
+- **The cost**: one secret costs what it always did. With several, the
+  current key is worked out first; a request's keys under the others are
+  worked out only when a lookup under the current one misses while the
+  engine holds something of that kind (a user ban, a `userHash` entry, …),
+  and then once for the request.
+- **When to drop the old secret**: nothing rewrites what it keyed under the
+  new one, so keep it in the list until its bans have ended or been
+  replaced, and every `userHash` or `apiKeyHash` it keyed in a policy has
+  been written again from the id (the control plane keys a raw `user` or
+  `apiKey` entry under the first secret when a draft is saved).
+- **The list is checked at start**: each entry is at least 32 bytes, and
+  none repeats. An empty list, `secret[1] must be at least 32 bytes` or
+  `secret[2] repeats secret[0]` is a refusal that says which entry.
 
 ## WebSocket message limits
 
@@ -897,7 +945,9 @@ stores them. Tell it the key's **id** (never the key) in `identify()`:
   `HMAC(secret, id)`, as usernames and user ids are (`identify()`'s `user`
   is `subject.user` as `HMAC(secret, "user|" + id)`, and a user list
   entry's default id is `user:<HMAC>`, the same way). With a shared store, give every
-  process the same `secret` (a store without one refuses to start). List
+  process the same `secret` (a store without one refuses to start), or the
+  same list while it is rotated (see
+  [Rotating the keying secret](#rotating-the-keying-secret)). List
   entries and `ban({ apiKey })` still name the id, and the engine maps it:
   an API-key entry's default id, the `rule` of its hits and its `explain()`
   steps, is `apiKey:` and the same HMAC as `subject.apiKey`, never the id.
@@ -987,7 +1037,8 @@ code sent (`otp`), a password reset (`reset`) or a sign-up (`signup`):
 `profile` counts only there; `identify()` adds the attempted `username` or
 the code's `destination`, which are keyed by their HMAC under
 `createSecurity`'s `secret` (at least 32 bytes; required with a shared
-store, the same in every process sharing it), never kept in clear.
+store, the same in every process sharing it; a list while it is
+[rotated](#rotating-the-keying-secret)), never kept in clear.
 
 ```ts
 const security = createSecurity({
@@ -1725,7 +1776,11 @@ await agent.ready; // the last known good is in, before the control plane is ask
   is stored and sent as its HMAC under `bans.secret` (the services'
   `secret`), never the id; what the operator typed comes back in the create
   answer only (`entered`), and the store refuses a raw one. `bans.secret` is
-  required unless `bans: { apiKeys: false, users: false }`.
+  required unless `bans: { apiKeys: false, users: false }`, and checked at
+  start whenever it is given. While the secret is
+  [rotated](#rotating-the-keying-secret) it takes the services' list, the new
+  secret first: new bans and account entries are keyed under the first, and
+  a test of a request matches a ban or an entry keyed under any of them.
   **Account list entries** are keyed the same way: a draft's (or a
   publish's) `lists[].user` and `lists[].apiKey` are stored as `userHash`
   and `apiKeyHash`, keyed with `bans.secret` before anything is written (the

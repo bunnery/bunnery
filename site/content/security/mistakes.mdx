@@ -82,7 +82,15 @@ With a store, several processes key usernames and API keys the same way, so they
 
 ### `@bunnery/security: secret must be at least 32 bytes (a string or a Uint8Array)`
 
-The `secret` is too short to be safe. Make a longer one, as above.
+The `secret` is too short to be safe. Make a longer one, as above. With a list of secrets, the message names the entry: `secret[1] must be at least 32 bytes`.
+
+### `@bunnery/security: secret is an empty list`
+
+A list of secrets needs at least one: the current secret first, then the previous ones you still accept while you replace it. Pass the secret alone when you are not replacing it.
+
+### `@bunnery/security: secret[1] repeats secret[0]`
+
+The same secret is in the list twice, once perhaps as a string and once as bytes. List each secret once, the current one first.
 
 ### `counts in the shared store (state "shared"), but the engine has none`
 

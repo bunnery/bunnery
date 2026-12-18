@@ -40,6 +40,11 @@ export interface LoginKeys {
   readonly device: string | undefined;
   /** The client's address key, if any. */
   readonly ip: string | undefined;
+  /**
+   * While the engine has previous secrets: the username's keys under them,
+   * for a soft lock set before a rotation; `undefined` with one secret.
+   */
+  readonly previous: (() => readonly string[]) | undefined;
 }
 
 /** A hit and how it answers when it refuses. */
@@ -129,6 +134,38 @@ export class LoginDefences {
   }
 
   /**
+   * The username's soft lock: under its key, then, when that holds none and
+   * the engine has previous secrets, under its keys under them (a lock set
+   * before a rotation lasts its time).
+   */
+  #locked(prefix: string, keys: LoginKeys, now: number): MaybePromise<number> {
+    const current = this.#store(
+      (store) =>
+        then(store.get(`${prefix}:login:lock:${keys.username}`), Number),
+      now,
+    );
+    const previous = keys.previous;
+    if (previous === undefined) return current;
+    return then(current, (locked) => {
+      if ((locked || 0) > 0) return locked;
+      const usernames = previous();
+      if (usernames.length === 0) return locked;
+      return this.#store((store) => {
+        // Read once, not per username: a store's shape is its own.
+        const get = store.get.bind(store);
+        return then(
+          all(
+            usernames.map((username) =>
+              then(get(`${prefix}:login:lock:${username}`), Number),
+            ),
+          ),
+          (counts) => Math.max(0, ...counts.map((count) => count || 0)),
+        );
+      }, now);
+    });
+  }
+
+  /**
    * What an attempt meets before its password is checked (read only):
    * the lock, the challenge, the delay, and the `step-up` tag. With `dry`,
    * each refusal is a `log` with what it would have been.
@@ -145,13 +182,7 @@ export class LoginDefences {
         (store) => then(store.get(this.#failures(prefix, keys)), Number),
         now,
       ),
-      keys.device === undefined
-        ? this.#store(
-            (store) =>
-              then(store.get(`${prefix}:login:lock:${keys.username}`), Number),
-            now,
-          )
-        : 0,
+      keys.device === undefined ? this.#locked(prefix, keys, now) : 0,
       // A valid device cookie for the username skips the tag: the owner on
       // a known device is not asked for a second factor while the account
       // is attacked from many addresses (plan §17.19).

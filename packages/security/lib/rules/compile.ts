@@ -14,6 +14,7 @@ import type { Duration } from "@bunnery/common";
 import type { RequestFacts } from "../engine/facts";
 import type { IntelLookup, IntelRecord } from "../intel/types";
 import type { EvaluationStage } from "../engine/stages";
+import type { AccountKeys } from "../engine/lists";
 import { cidrContains, parseAddress, parseCidr } from "../ip/address";
 import type { ParsedAddress, ParsedCidr } from "../ip/address";
 import type { CompiledPolicy } from "../policy/compile";
@@ -47,6 +48,9 @@ const ROUTE_TARGETS = new Set([
   "apiKeyHash",
 ]);
 
+/** No keys. */
+const NO_KEYS: readonly string[] = Object.freeze([]);
+
 /** Nothing known of an address. */
 const NO_INTEL: IntelRecord = Object.freeze({ classes: Object.freeze([]) });
 
@@ -65,8 +69,21 @@ export class RuleInput {
     /** IP intelligence for the `country`, `asn` and `class` targets; none: they never match. */
     readonly lookup?: IntelLookup,
     /** The request's account subjects as keys (the engine's keyed `user` and `apiKey`), for `userHash` and `apiKeyHash`; none: they never match. */
-    readonly keys?: { readonly user?: string; readonly apiKey?: string },
+    readonly keys?: AccountKeys,
+    /** While the engine has previous secrets: {@link keys} under each of them, tried when the current key does not match. */
+    readonly previous?: (keys: AccountKeys) => readonly AccountKeys[],
   ) {}
+
+  /** The request's `kind` keys under the previous secrets (none with one secret). */
+  previousKeys(kind: "user" | "apiKey"): readonly string[] {
+    if (this.keys === undefined || this.previous === undefined) return NO_KEYS;
+    const out: string[] = [];
+    for (const keys of this.previous(this.keys)) {
+      const key = keys[kind];
+      if (key !== undefined && key !== "") out.push(key);
+    }
+    return out;
+  }
 
   /** What IP intelligence knows of the client (an empty record without one). */
   get intel(): IntelRecord {
@@ -386,12 +403,23 @@ function matchTest(
     case "userHash":
     case "apiKeyHash": {
       const kind = target === "userHash" ? "user" : "apiKey";
-      return stringTest(
+      const current = stringTest(
         string,
         (input) => one(input.keys?.[kind]),
         false,
         maxRegexInput,
       );
+      if (string.exists !== undefined) return current;
+      // A key written before a rotation matches the subject's key under
+      // the secret of its day, tried only when the current key does not.
+      const previous = stringTest(
+        string,
+        (input) => input.previousKeys(kind),
+        false,
+        maxRegexInput,
+      );
+      return (input) =>
+        current(input) || (input.previous !== undefined && previous(input));
     }
     case "user":
     case "session":
@@ -530,13 +558,14 @@ export function matchRequestRules(
   facts: RequestFacts,
   stage: EvaluationStage | undefined,
   intel?: IntelLookup,
-  keys?: { readonly user?: string; readonly apiKey?: string },
+  keys?: AccountKeys,
+  previous?: (keys: AccountKeys) => readonly AccountKeys[],
 ): CompiledRequestRule[] {
   const matched: CompiledRequestRule[] = [];
   let input: RuleInput | undefined;
   for (const rule of compiled.rules) {
     if (stage !== undefined && rule.stage !== stage) continue;
-    input ??= new RuleInput(facts, intel, keys);
+    input ??= new RuleInput(facts, intel, keys, previous);
     if (rule.test(input)) matched.push(rule);
   }
   return matched;

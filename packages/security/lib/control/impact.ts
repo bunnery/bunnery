@@ -33,6 +33,7 @@ import { viewerRule } from "./live/view";
 import { ApiProblem } from "./problems";
 import { labelOfHit, ruleLabels } from "./ruleLabels";
 import { effectiveFor, throwawayEngine } from "./ruleTest";
+import type { KeyingSecrets } from "../sensitive/keys";
 
 /** What an estimate takes. */
 export interface ImpactRun {
@@ -47,7 +48,7 @@ export interface ImpactRun {
   /** Aborted when the caller goes away. */
   readonly signal?: AbortSignal;
   /** The fleet secret, for account list entries. */
-  readonly secret?: string | Uint8Array;
+  readonly secret?: KeyingSecrets;
   /** The policy to estimate at {@link scope} in place of its draft (an approval's). */
   readonly candidate?: Readonly<Record<string, unknown>>;
   /** Test seams: the bounds. Default {@link RULE_TEST_LIMITS}'s. */
