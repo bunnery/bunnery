@@ -245,6 +245,58 @@ describe("an agent whose key does not open", () => {
     expect(JSON.stringify(audit)).not.toContain(secret);
   });
 
+  it("rotating or revoking it logs no warning asking for a rotation, while reading it does (#1191)", async () => {
+    /** The warnings that ask for `agent`'s key to be rotated. */
+    const asks = (
+      events: { level: string; message: string }[],
+      agent: string,
+    ) =>
+      events.filter(
+        (event) =>
+          event.level === "warn" &&
+          event.message.includes(`agent "${agent}"'s key did not open`),
+      );
+    // Rotated straight away, as the warning would ask: no warning, and none
+    // from the stale-revision refusal either.
+    const rotating = await changedKey();
+    expect(
+      (
+        await rotating.t.call("POST", "/agents/checkout-1/rotate", {
+          revision: 7,
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await rotating.t.call("POST", "/agents/checkout-1/rotate", {
+          revision: 1,
+        })
+      ).status,
+    ).toBe(200);
+    expect(asks(rotating.events, "checkout-1")).toEqual([]);
+    // Readable afterwards: listing it warns about nothing.
+    await rotating.t.call("GET", "/agents");
+    expect(asks(rotating.events, "checkout-1")).toEqual([]);
+
+    // Revoked straight away: no warning either.
+    const revoking = await changedKey();
+    expect(
+      (
+        await revoking.t.call("POST", "/agents/checkout-1/revoke", {
+          revision: 1,
+        })
+      ).status,
+    ).toBe(200);
+    expect(asks(revoking.events, "checkout-1")).toEqual([]);
+
+    // Negative control: reading the unreadable key still warns, once.
+    const reading = await changedKey();
+    expect((await reading.t.call("GET", "/agents/checkout-1")).status).toBe(
+      200,
+    );
+    expect(asks(reading.events, "checkout-1")).toHaveLength(1);
+  });
+
   it("revokes from the closed read, audited as usual", async () => {
     const { t, oldSecret } = await changedKey();
     const revoked = await t.call("POST", "/agents/checkout-1/revoke", {

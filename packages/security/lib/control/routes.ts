@@ -33,6 +33,7 @@ import { parseResume } from "./live/transports";
 import * as S from "./schemas";
 import { securityPackageVersion } from "./version";
 import { groupScope, serviceScope } from "./scopes";
+import { AGENT_ID_PATTERN } from "../agent/protocol";
 import { sessionsOf } from "./sessions";
 
 /** A route of any shape, for the list. */
@@ -1351,7 +1352,8 @@ export function routes(
             responses: { 200: S.AgentSecret },
             problems: [404, 409],
             handle: async ({ plane, require, params, body, stepUp }) => {
-              const agent = await plane.agents!.get(
+              const agent = await agentToChange(
+                plane,
                 (params as { id: string }).id,
               );
               await require("agents:write", serviceScope(agent.service));
@@ -1376,7 +1378,8 @@ export function routes(
             responses: { 200: S.Agent },
             problems: [404, 409],
             handle: async ({ plane, require, params, body, operator }) => {
-              const agent = await plane.agents!.get(
+              const agent = await agentToChange(
+                plane,
                 (params as { id: string }).id,
               );
               await require("agents:write", serviceScope(agent.service));
@@ -1734,4 +1737,24 @@ async function decideRoute(
       operator,
     ),
   };
+}
+
+/**
+ * The agent a rotation or a revocation changes, for its permission check.
+ * Read without opening its secrets, so a key whose secret no longer opens
+ * logs no warning asking for the very change being made; the change itself
+ * reads the key again. A key the closed read cannot place (unknown, or its
+ * service sealed too) goes through `get()`, which answers it as before.
+ */
+async function agentToChange(
+  plane: ControlPlane,
+  id: string,
+): Promise<{ readonly id: string; readonly service: string }> {
+  if (AGENT_ID_PATTERN.test(id)) {
+    const closed = await plane.store.get("agentKey", id, { open: false });
+    const service = (closed?.doc as { readonly service?: unknown } | undefined)
+      ?.service;
+    if (typeof service === "string") return { id, service };
+  }
+  return await plane.agents!.get(id);
 }

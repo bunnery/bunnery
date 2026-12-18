@@ -157,10 +157,14 @@ export class AgentRegistry {
   /**
    * Reads `id`'s key. When its sealed secret does not open (the sealing key
    * changed or was lost), reads it again without opening it, logs a warning
-   * and answers its other fields; any other error propagates, and so does a
-   * key whose other fields are sealed too.
+   * (unless `warn` is `false`) and answers its other fields; any other error
+   * propagates, and so does a key whose other fields are sealed too.
+   *
+   * @param warn Whether an unreadable key logs the warning that asks for a
+   *   rotation: `false` for a change that replaces the key (`rotate()`,
+   *   `revoke()`), where that advice would already be followed.
    */
-  async #read(id: string): Promise<KeyRead | undefined> {
+  async #read(id: string, warn = true): Promise<KeyRead | undefined> {
     if (!AGENT_ID_PATTERN.test(id)) return undefined;
     try {
       const doc = await this.plane.store.get("agentKey", id);
@@ -170,23 +174,26 @@ export class AgentRegistry {
       const closed = await this.plane.store.get("agentKey", id, {
         open: false,
       });
-      return closed === undefined ? undefined : this.#unreadable(closed, error);
+      return closed === undefined
+        ? undefined
+        : this.#unreadable(closed, error, warn);
     }
   }
 
   /**
    * A key from a closed read whose secret did not open (`error`), with a
-   * warning unless it is revoked; rethrows `error` when its other fields
-   * cannot be read either.
+   * warning unless it is revoked or `warn` is `false`; rethrows `error` when
+   * its other fields cannot be read either.
    */
   #unreadable(
     closed: StoredDoc,
     error: Error & { readonly reason?: unknown; readonly path?: unknown },
+    warn: boolean,
   ): KeyRead {
     const fields = unsealedFieldsOf(closed.doc);
     if (fields === undefined) throw error;
     // A revoked key accepts nothing anyway: listed as revoked, no warning.
-    if (fields.revokedAt !== null)
+    if (fields.revokedAt !== null || !warn)
       return { readable: false, doc: closed, fields };
     const seen = `${closed.id}@${closed.revision}`;
     if (this.#warned.has(seen)) return { readable: false, doc: closed, fields };
@@ -327,10 +334,11 @@ export class AgentRegistry {
 
   /**
    * The key of `id` for a change at `revision`, readable or not; a 404, or
-   * a 409 for a revoked one.
+   * a 409 for a revoked one. An unreadable key logs no warning here: every
+   * change replaces its secret, which is what the warning asks for.
    */
   async #forChange(id: string, revision: number): Promise<KeyRead> {
-    const read = await this.#read(id);
+    const read = await this.#read(id, false);
     if (read === undefined) throw notFound(`agent "${id}"`);
     const revokedAt = read.readable
       ? (read.doc.doc as AgentKeyBody).revokedAt
