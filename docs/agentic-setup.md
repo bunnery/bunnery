@@ -397,8 +397,8 @@ edited or committed, including edits the user made and asked you to commit.
 - **Tests for every change**, and every existing test kept green. Show a
   new check is able to fail: run it on the base, or mutate the code (a
   negative control). Writing tests has repeatedly found real bugs here.
-- **The four `scripts/build-declarations.ts` and four `tsconfig.build.json`
-  are one file**: change all four together or none
+- **The eleven `scripts/build-declarations.ts` and eleven `tsconfig.build.json`
+  are one file**: change all eleven together or none
   (`buildDeclarations.test.ts`). (2026-10-20: a per-package `--fix` turned
   develop red, #433 → #436.)
 - **Never autofix `@typescript-eslint/no-duplicate-type-constituents`**: its
@@ -409,7 +409,8 @@ edited or committed, including edits the user made and asked you to commit.
   table and @bunnery/jobs' scaler recipes are read by examples. (2026-09: a
   docs-only edit turned develop red, #141.)
 - **Type-check with `bun check`**, not `tsc` (2026-10-10). tsc stays only
-  for emitting declarations and consumer-check's TS 5.9/6.0/7.0 matrix.
+  for emitting declarations (TypeScript 7's, the `typescript-7`
+  devDependency, since 2026-12-18) and consumer-check's TS 5.9/6.0/7.0 matrix.
 - **Check the file before claiming how code behaves**, and quote
   `file:line`. Prefer a measurement to an argument. A claim about a knob goes
   stale when the knob changes, so re-read prose against develop.
@@ -764,8 +765,8 @@ short:
   format:check` at the root covers the whole repository). The gate since PR E
   of [`bun-lint-fmt`](plans/bun-lint-fmt/README.md); ESLint and Prettier left
   the repository in its PR F. `bun lint --fix` never
-  edits one of the four `scripts/build-declarations.ts` or `tsconfig.build.json`
-  copies alone (the same change to all four, or none), and never autofixes
+  edits one of the eleven `scripts/build-declarations.ts` or `tsconfig.build.json`
+  copies alone (the same change to all eleven, or none), and never autofixes
   `@typescript-eslint/no-duplicate-type-constituents` (`CLAUDE.md`, "Lint and
   format"). A branch older than the one-time reformat rebases over it with
   `bun scripts/reformat.ts --resolve` (`CLAUDE.md` has the three steps), not by

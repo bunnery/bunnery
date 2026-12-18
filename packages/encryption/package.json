@@ -142,6 +142,7 @@
     "arktype": "catalog:",
     "bun-types": "catalog:",
     "typescript": "catalog:",
+    "typescript-7": "catalog:",
     "valibot": "catalog:",
     "yup": "catalog:",
     "zod": "catalog:"

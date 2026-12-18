@@ -206,6 +206,7 @@
     "miniflare": "4.20260730.0",
     "mongodb": "catalog:",
     "typescript": "catalog:",
+    "typescript-7": "catalog:",
     "zod": "catalog:"
   }
 }

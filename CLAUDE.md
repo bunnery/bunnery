@@ -243,10 +243,10 @@ extension (`tools/vscode-bun-lint/`, its README says how to install it), which
 `.vscode/` recommends and makes the formatter; the ESLint extension is off.
 Two rules for `bun lint --fix`, which no directory may break:
 
-- **The copied files are one file.** The four `scripts/build-declarations.ts`
-  and the four `tsconfig.build.json` change together or not at all
+- **The copied files are one file.** The eleven `scripts/build-declarations.ts`
+  and the eleven `tsconfig.build.json` change together or not at all
   (`packages/common/__tests__/buildDeclarations.test.ts`): never let a
-  per-package `--fix` edit one copy alone; make the same change to all four, or
+  per-package `--fix` edit one copy alone; make the same change to all eleven, or
   revert it.
 - **`@typescript-eslint/no-duplicate-type-constituents` is never autofixed.**
   Its fix deletes deliberate compile-time guards: unions of members that are
@@ -938,7 +938,11 @@ type check. It is a standalone package like the bench ones — its own
   Its checks run `bun check`, which reproduced tsc 6.0's errors for both
   columns, `node16`'s TS2834 on an extensionless relative import in a shipped
   declaration included (measured, 2026-10-10); its `scripts/build.ts` still
-  emits the declarations with tsc. The template's own tests do not take
+  emits the declarations with tsc, TypeScript 7's: the template's own
+  `"typescript-7": "npm:typescript@7.1.2"` devDependency, beside `typescript`
+  6 for `check-types.ts`'s `ts.preProcessFile`. Its lock was edited by hand
+  for it (the entries copied from the root's `bun.lock`), since a plain install
+  fails there (below). The template's own tests do not take
   `bun test --check` and it has no `check` script: inside the repo its
   author's config reaches @bunnery/jobs' source, and fails there.
 - **Lint.** `bun lint` and `bun fmt` read the template's own
@@ -1231,7 +1235,8 @@ Every type check in the repo runs Bun's built-in checker, `bun check`, instead
 of `tsc --noEmit` (the user's decision, 2026-10-10). It reads the same
 `tsconfig.json`, reports the errors of TypeScript 7 (`bun -p
 process.versions.typescript`: 7.0.2, where the repo's own `typescript` is 6.0.3
-for the editor and the declaration build), and uses every core. Measured on
+for the editor and the compiler API; the declarations are TypeScript 7's, see
+[Packaging types](#packaging-types-declarations-ship-sources-ship-alongside)), and uses every core. Measured on
 this machine: all 17 projects gave the same verdict as the tsc version of
 `scripts/typecheck.ts`, clean, in 7–10 s against 109–112 s (load 9–13); a
 deliberate error in
@@ -1275,7 +1280,9 @@ canary (TS2322, TS2339, TS2307, TS7006, TS2578, TS2584, TS2305; tsc exits 2,
   The in-memory build `jobsUi()` makes on a request never checks.
 - **tsc stays only where `bun check` cannot do the job:** emitting
   declarations (`scripts/build-declarations.ts` and `tsconfig.build.json` in
-  each package, the template's `scripts/build.ts`), and
+  each package, `scripts/dtsPlanCitations.ts`, the template's
+  `scripts/build.ts`), with TypeScript 7's tsc since 2026-12-18 (the
+  `typescript-7` devDependency, below), and
   `scripts/consumer-check.ts`, whose matrix reproduces what consumers' own tsc
   5.9, 6.0 and 7.0 report. @bunnery/jobs' `referenceCheck.ts` and `docsCheck.ts` use
   TypeScript's compiler API (the checker's view of exports; snippets compiled
@@ -1732,7 +1739,7 @@ A published package ships built `.d.ts` + `.d.ts.map` in `dts/` next to its
 `.ts` sources in `lib/`. Bun runs `lib/` (`main` and every `exports` `default`
 point there; no JS is emitted); the type checker reads `dts/` (`types` and
 every `exports` `types` condition). The maps point back into `lib/`, so
-go-to-definition lands on real source. All four packages do this (for
+go-to-definition lands on real source. All eleven packages do this (for
 @bunnery/ui, `dts/` sits beside `dist/`, its prebuilt browser bundles). The recipe is
 four files — `tsconfig.build.json` and `scripts/build-declarations.ts` copied
 unchanged (keep the copies identical), a `consumer-check.json`, and
@@ -1773,7 +1780,7 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   assumed.
 - **Build**: `bun run build:types` (`scripts/build-declarations.ts`, also run
   on `prepack`). It runs `tsc -p tsconfig.build.json` — tsc, because
-  `bun check` never emits — (`emitDeclarationOnly`,
+  `bun check` never emits; TypeScript 7's, below — (`emitDeclarationOnly`,
   `declarationMap`, `rootDir` `lib`, `outDir` `dts`), then rewrites every
   relative specifier in the declarations to `.js`/`/index.js` — tsc copies our
   extensionless specifiers verbatim, and `node16` consumers cannot follow
@@ -1781,6 +1788,44 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   targets exist, every `lib` module has a declaration, no import of a package a
   consumer may not have. `dts/` is gitignored. Never run `tsc -p
   tsconfig.build.json` by hand; the rewrite is not optional.
+- **TypeScript 7 emits** (the user's decision, 2026-12-18). The emit runs
+  TypeScript 7's native `tsc`, installed as the devDependency
+  `"typescript-7": "catalog:"` (the root catalog's
+  `"npm:typescript@7.1.2"`, pinned exactly) in the root and every published
+  package, beside `typescript` 6.0.3. Both are needed: TypeScript 7 ships no
+  JavaScript compiler API, and the verify step's parser
+  (`ts.preProcessFile`/`createSourceFile`), `scripts/docsCheck.ts`, the
+  template's `check-types.ts` and the editor use 6's. `typescript` 7.1.2's
+  `bin/tsc` is a small launcher that execs the native binary from
+  `@typescript/typescript-<platform>-<arch>` (an optional dependency; the lock
+  lists all 21, an install fetches the host's), and its `exports` do not
+  expose the bin, so `emitter()` resolves `typescript-7/package.json` and
+  runs its `bin.tsc` by path, refusing anything but a 7.x. Never `bunx tsc`
+  for it: both packages name their bin `tsc`, and `node_modules/.bin/tsc` is
+  6's. Measured on 2026-12-18, the emit alone for all eleven packages took
+  6.0 s (0.05–1.0 s a package) against 142 s with tsc 6 (1.7–34 s), at a
+  load of 13–20; `build:types`, verify included, 25.6 s against 163 s at
+  about 31. The output matched tsc 6's but for 19 of 859
+  declarations (auth 1, common 2, jobs 12, security 4): unions and properties
+  printed in another order (the checker reads the same types), the maps
+  without `"sourceRoot": ""`, `reply.redirect` emitted as a namespace's
+  `export { redirect }` with its JSDoc instead of a `var` (a consumer can no
+  longer assign it), and nested `readonly` dropped under a `const` type
+  parameter when a property's value is an identifier
+  (microsoft/TypeScript#64059). That last changes the types, so
+  `liveContract` (@bunnery/common) and `liveChannel()` (@bunnery/security)
+  pass their spec `as const`, which keeps their declarations byte-identical to
+  tsc 6's; `scripts/__tests__/declarationReadonly.test.ts` emits both and
+  fails if a nested property is not readonly, for a consumer type-checked by
+  TypeScript 7 too, with a fixture of the bare pattern as its negative
+  control. A new value of that shape needs the same, and a row there. A
+  TypeScript 7 upgrade changes the catalog entry (and the template's own
+  `typescript-7`), then a plain `bun install` at the root.
+  **Next, `bun build --dts`**: its output is byte-identical to tsc 7.1.2's for
+  all eleven packages, but it writes no `.d.ts.map` (go-to-definition into
+  `lib/` would be lost) and stable 1.4.5 writes nothing. It replaces this once
+  a stable Bun writes the maps (oven-sh/bun#51121); the prototype of the
+  switch is `../_scratch/bunnery/bun-dts/prototype.diff`.
 - **`exports`**: every entry is `{ "@bunnery/source": lib, "types": dts,
   "default": lib }`, in that order. Keys: `.`, one explicit key per directory
   with an `index.ts` (a `./lib/*` pattern would map `lib/multipart` to a

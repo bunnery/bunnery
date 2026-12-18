@@ -53,6 +53,11 @@ export function isUpgrade(req: BunRequest): boolean {
 
 /** The live channel's contract, for the socket and the AsyncAPI document. */
 export function liveChannel(path: string) {
+  // `as const`, though the type parameter is `const` already: TypeScript 7's
+  // declaration emit drops the nested `readonly` of a property whose value is
+  // an identifier under a `const` type parameter (microsoft/TypeScript#64059),
+  // and the assertion keeps it in the shipped `.d.ts`. The scripts test
+  // `declarationReadonly.test.ts` fails without it.
   return defineChannel({
     path,
     receives: { subscribe: A.SubscribeFrame, unsubscribe: A.UnsubscribeFrame },
@@ -76,7 +81,7 @@ export function liveChannel(path: string) {
       description:
         "The live hub's WebSocket channel: subscribe to topics (overview, events, policy, approvals), with resume",
     },
-  });
+  } as const);
 }
 
 /**
