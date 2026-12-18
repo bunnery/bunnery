@@ -4482,6 +4482,12 @@ export interface MetaDto {
     maxSubscriptions: number;
     /** The dedicated port (the bound one, when configured as `0`); absent when the socket shares the host's port. */
     port?: number;
+    /**
+     * Whether the socket takes encrypted connections, with the
+     * `bun-jobs.v1.encrypted` subprotocol (`websocket.encryption`). Absent
+     * from an API older than the field, which takes none.
+     */
+    encrypted?: boolean;
   } | null;
   /** Docs endpoints, or `null` when they are off. */
   docs: {

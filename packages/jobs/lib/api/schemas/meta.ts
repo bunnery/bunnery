@@ -266,6 +266,12 @@ export const MetaSchema = s.named(
                 "The socket's dedicated port (the bound one, when configured as `0`). Absent when the socket shares the host's port.",
             }),
           ),
+          encrypted: s.optional(
+            s.boolean({
+              description:
+                "Whether the socket takes encrypted connections, with the `bun-jobs.v1.encrypted` subprotocol: each message is encrypted for the server's public key. With it, a plain connection is refused unless the server also allows plain ones. Absent from an API older than the field, which takes none.",
+            }),
+          ),
         }),
       ),
       docs: s.nullable(

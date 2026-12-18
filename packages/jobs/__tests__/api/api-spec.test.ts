@@ -1022,6 +1022,7 @@ describe("the generated AsyncAPI document", () => {
       path: "/admin/jobs/ws",
       heartbeatMs: 1000,
       maxSubscriptions: 7,
+      encrypted: false,
     });
     expect(meta.docs).toEqual({
       openapi: "/admin/jobs/openapi.json",

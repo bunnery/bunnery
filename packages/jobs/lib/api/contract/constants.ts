@@ -181,6 +181,15 @@ export type JobsApiMode = "jobs" | "runner" | "both";
 /** The WebSocket subprotocol. A client offering subprotocols must offer this one. */
 export const JOBS_API_WS_SUBPROTOCOL = "bun-jobs.v1";
 
+/**
+ * The subprotocol of an encrypted connection to the socket: the same messages
+ * as {@link JOBS_API_WS_SUBPROTOCOL}, each one encrypted, after a first
+ * message that agrees the keys. A server with `websocket.encryption` takes
+ * it; one without refuses it at the upgrade with `400`
+ * `UNSUPPORTED_SUBPROTOCOL`.
+ */
+export const JOBS_API_WS_ENCRYPTED_SUBPROTOCOL = "bun-jobs.v1.encrypted";
+
 /** Close codes the server uses. */
 export const JOBS_API_WS_CLOSE = {
   /** A normal close. */

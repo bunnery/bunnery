@@ -252,6 +252,7 @@
       },
       "devDependencies": {
         "@asyncapi/specs": "catalog:",
+        "@bunnery/encryption": "workspace:^",
         "@types/bun": "catalog:",
         "ajv": "catalog:",
         "ajv-formats": "catalog:",

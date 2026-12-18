@@ -2,6 +2,7 @@ import type {
   BunRequest,
   BunRouter,
   BunWebSocketHandlerType,
+  ChannelDecryptor,
   CorsOptions,
   Logger,
   LoggerLike,
@@ -416,6 +417,36 @@ export interface JobsApiWebSocketOptions {
   allowedOrigins?: (string | RegExp)[] | "*";
   /** Coalesce `progress` events per job to at most one per interval, in ms. `0` sends all. Defaults to `250`. */
   coalesceProgressMs?: number;
+  /**
+   * Encrypts the socket's messages, both ways, for a client that connects
+   * with the `bun-jobs.v1.encrypted` subprotocol
+   * (`JOBS_API_WS_ENCRYPTED_SUBPROTOCOL`), such as
+   * @bunnery/ui's jobs console mounted with an `encryptor`. A client that
+   * offers only `bun-jobs.v1`, or no subprotocol, is refused at the upgrade
+   * with `400` `UNSUPPORTED_SUBPROTOCOL` unless `allowPlain` is `true`.
+   * Default: none, every connection is plain.
+   */
+  encryption?: JobsApiWebSocketEncryption;
+}
+
+/** How the socket encrypts its messages: {@link JobsApiWebSocketOptions.encryption}. */
+export interface JobsApiWebSocketEncryption {
+  /** What opens the clients' messages: `createDecryptor({ keys })`, from `@bunnery/encryption/server`. */
+  decryptor: ChannelDecryptor;
+  /**
+   * The socket's path as the browser connected to it, when a proxy changes
+   * the path on the way: the client seals the address it called, and the
+   * server compares it with this. With a `?` in it, what follows is the
+   * client's query; without one, the query that arrived is compared.
+   * Default: the path that arrived.
+   */
+  path?: string;
+  /**
+   * Also take plain connections, offering `bun-jobs.v1` or no subprotocol,
+   * beside encrypted ones: while older clients are moved over, for example.
+   * Default: `false`, a plain connection is refused.
+   */
+  allowPlain?: boolean;
 }
 
 /** The socket options with every default applied. */
@@ -444,6 +475,17 @@ export interface ResolvedJobsApiWebSocketOptions {
   allowedOrigins: readonly (string | RegExp)[] | "*";
   /** Progress coalescing interval in ms; `0` sends all. */
   coalesceProgressMs: number;
+  /** How messages are encrypted, `allowPlain` resolved; `undefined` when they are not. */
+  encryption:
+    | {
+        /** What opens the clients' messages. */
+        decryptor: ChannelDecryptor;
+        /** The path the client connected to, when a proxy changes it; `undefined` for the one that arrived. */
+        path: string | undefined;
+        /** Whether plain connections are taken too. */
+        allowPlain: boolean;
+      }
+    | undefined;
 }
 
 /** CSRF defence for cookie-authenticated deployments. */
@@ -1194,7 +1236,47 @@ function resolveWebSocket(
       "websocket.coalesceProgressMs",
       0,
     ),
+    encryption: resolveEncryption(o.encryption),
   };
+}
+
+/** Resolves `websocket.encryption`. */
+function resolveEncryption(
+  encryption: JobsApiWebSocketEncryption | undefined,
+): ResolvedJobsApiWebSocketOptions["encryption"] {
+  if (encryption === undefined) {
+    return undefined;
+  }
+  if (typeof encryption !== "object" || encryption === null) {
+    throw new ConfigError(
+      "websocket.encryption must be an object of { decryptor, path?, allowPlain? }",
+    );
+  }
+  const { decryptor, path, allowPlain = false } = encryption;
+  if (
+    typeof (decryptor as Partial<ChannelDecryptor> | undefined)?.[
+      "~channel"
+    ] !== "function"
+  ) {
+    throw new ConfigError(
+      "websocket.encryption.decryptor must be what createDecryptor() of @bunnery/encryption/server returns, of a version that encrypts channels",
+    );
+  }
+  if (
+    path !== undefined &&
+    (typeof path !== "string" || !path.startsWith("/"))
+  ) {
+    throw new ConfigError(
+      'websocket.encryption.path must be a path starting with "/"',
+      { path },
+    );
+  }
+  if (typeof allowPlain !== "boolean") {
+    throw new ConfigError("websocket.encryption.allowPlain must be a boolean", {
+      allowPlain,
+    });
+  }
+  return { decryptor, path, allowPlain };
 }
 
 /** Resolves `actions` into a set, refusing names that are not actions. */

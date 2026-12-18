@@ -7281,6 +7281,65 @@ every process that produces events**. On a memory driver events are
 process-local, and transports like Redis pub/sub are at-most-once. Treat
 events as invalidation hints and HTTP as the source of truth.
 
+#### Encrypting the live events
+
+The events carry what your jobs carry: payloads, errors, return values.
+`websocket.encryption` encrypts every message of the socket, both ways, with
+[@bunnery/encryption](https://www.npmjs.com/package/@bunnery/encryption)'s
+public keys, so only the browser and your server can read them, whatever sits
+between them. Give it the decryptor of your server's private keys:
+
+```ts
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize,
+  websocket: {
+    encryption: {
+      decryptor: createDecryptor({ keys: Bun.env.ENCRYPTION_PRIVATE_KEYS! }),
+    },
+  },
+});
+```
+
+- **The protocol is the same**, under the subprotocol
+  `bun-jobs.v1.encrypted` (`JOBS_API_WS_ENCRYPTED_SUBPROTOCOL`, also in
+  `@bunnery/jobs/api/contract`): the client's first message agrees the keys
+  for the connection, and every frame after it is the same JSON, encrypted.
+  It is @bunnery/encryption's encrypted channel format, with its limits and
+  close codes: a refused first message closes `1008`, a message that does not
+  open `4700` (connect again, for new keys), a server that cannot load its
+  keys `1011`. @bunnery/ui's jobs console speaks it when it is mounted with
+  an `encryptor`.
+- **A plain client is refused** at the upgrade, with `400`
+  `UNSUPPORTED_SUBPROTOCOL`, before any socket exists. `allowPlain: true`
+  takes plain connections too, beside encrypted ones, while your clients move
+  over.
+- **`/meta` says so**: `websocket.encrypted` is `true`. A client that can
+  encrypt reads it before it connects; one that cannot, such as an older
+  jobs console, is refused at the upgrade and refreshes on a timer instead.
+- **Behind a proxy that changes the path**, set `path` to the one the browser
+  connects to: the client seals the address it called, and the server
+  compares it with what arrived.
+- **With `encryptedRoute()` on the API's base path**, that middleware refuses
+  the socket's upgrade, which carries no encrypted request (`415`
+  `ENCRYPTION_REQUIRED`). Attach the socket before you mount
+  `encryptedRoute()`, so its upgrade is answered first; or mount
+  `encryptedRoute()` on a path the socket is not under; or serve the socket
+  on its own port (`websocket.port`).
+
+  ```ts
+  api.websocket!.attach(app); // first: the upgrade is answered here
+  app.use(api.basePath, encryptedRoute(decryptor, { replay }));
+  app.use(api.basePath, api.router);
+  ```
+
+The ping, the pong and the close code with its reason are WebSocket's own
+and stay readable, as do the path, the headers and the cookies of the
+upgrade. Nothing in the server's own close reasons is secret.
+
 ### Documentation endpoints
 
 The JSON documents are always served (behind `docs.read`) and cost nothing:
@@ -7340,6 +7399,9 @@ mirror re-encodes anything — or leave the pages off and use the JSON.
   `credentials: true` with a wildcard origin is refused outright.
 - **The socket's `Origin` is checked** on upgrade (same-origin by default),
   because browsers send cookies on cross-site WebSocket handshakes.
+- **Encrypt the live events** when what your jobs carry must not be readable
+  on the way, even behind TLS that ends at a proxy:
+  [`websocket.encryption`](#encrypting-the-live-events).
 - **Behind a proxy, trust it on the app.** The same-origin checks (CSRF and
   the upgrade) and the served AsyncAPI document read the scheme and host the
   way the request itself does: `X-Forwarded-Proto` and `X-Forwarded-Host`
@@ -7414,6 +7476,9 @@ the most levels it may nest (`10`, the top job being level 1).
 - `analytics` — what the [analytics routes](#analytics-routes) can serve, or
   `null` when the backend records none;
 - `websocket.port` — present when the socket has its own port;
+- `websocket.encrypted` — whether the socket takes encrypted connections
+  ([Encrypting the live events](#encrypting-the-live-events)); absent from
+  an older API, which takes none;
 - `driver.capabilities` — `blockingWait`, `events`, `multiProcess`,
   `multiHost` and `jobAttribution`, which is required. They are picked field
   by field, so a capability this version does not know, from a newer or
@@ -7438,7 +7503,8 @@ routes enforce.
 
 For a browser client, `@bunnery/jobs/api/contract` exports the
 constants (`JOBS_API_ACTIONS`, `JOBS_API_MUTATIONS`,
-`JOBS_API_PROTOCOL_VERSION`, `JOBS_API_WS_SUBPROTOCOL`, `JOBS_API_WS_CLOSE`,
+`JOBS_API_PROTOCOL_VERSION`, `JOBS_API_WS_SUBPROTOCOL`,
+`JOBS_API_WS_ENCRYPTED_SUBPROTOCOL`, `JOBS_API_WS_CLOSE`,
 `EVENT_TYPES`, `JOB_STATES`, …) and a named type for every request and
 response (`MetaDto`, `OverviewDto`, `QueueListDto`, `JobDto`, `AddJobBody`,
 `TriggerOutcomeDto`, …), and for the socket every frame

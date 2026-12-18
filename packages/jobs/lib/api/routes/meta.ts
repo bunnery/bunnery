@@ -538,6 +538,7 @@ export function buildMeta(
             heartbeatMs: config.websocket.heartbeatMs,
             maxSubscriptions: config.websocket.maxSubscriptions,
             ...(port === undefined ? {} : { port }),
+            encrypted: config.websocket.encryption !== undefined,
           }
         : null,
     docs: docsOf(config, routes),

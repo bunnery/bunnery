@@ -7,7 +7,8 @@ import type {
   WebSocketClient,
   WebSocketClientData,
 } from "@bunnery/common";
-import type { Server } from "bun";
+import type { SecureSockets } from "@bunnery/common/lib/utils/secureSockets";
+import type { Server, ServerWebSocket } from "bun";
 import type {
   JobsApiSocketData,
   JobsApiWebSocket,
@@ -15,12 +16,15 @@ import type {
   ResolvedJobsApiWebSocketOptions,
 } from "../config";
 import type { WsClock } from "./hub";
+import type { SessionSocket } from "./session";
+import { Buffer } from "node:buffer";
 import {
   BunRequest,
   BunResponse,
   BunRouter,
   BunWebSocket,
 } from "@bunnery/common";
+import { secureSockets } from "@bunnery/common/lib/utils/secureSockets";
 import { ConfigError } from "../../shared/errors";
 import { decide, denialError, originGuard } from "../auth";
 import {
@@ -31,7 +35,11 @@ import {
   toProblem,
 } from "../errors";
 import { EventHub, SYSTEM_CLOCK } from "./hub";
-import { JOBS_API_WS_CLOSE, JOBS_API_WS_SUBPROTOCOL } from "./protocol";
+import {
+  JOBS_API_WS_CLOSE,
+  JOBS_API_WS_ENCRYPTED_SUBPROTOCOL,
+  JOBS_API_WS_SUBPROTOCOL,
+} from "./protocol";
 import { Session } from "./session";
 
 /**
@@ -42,7 +50,9 @@ import { Session } from "./session";
  * produces data. So the guard is a separate layer registered first, at the
  * same full path and in the same way:
  *
- * 1. refuse after `close()` (404), and a subprotocol list without `bun-jobs.v1` (400);
+ * 1. refuse after `close()` (404), and a subprotocol list without `bun-jobs.v1`
+ *    (400); with `encryption`, a client that does not offer
+ *    `bun-jobs.v1.encrypted` (400) unless `allowPlain`;
  * 2. the `Origin` check (403) — browsers send cookies on cross-site upgrades;
  * 3. the connection cap (429);
  * 4. the configured `middleware`;
@@ -95,6 +105,13 @@ function wantsUpgrade(method: string, header: HeaderReader): boolean {
     ((header("upgrade") ?? "") !== "" ||
       (header("connection") ?? "").toLowerCase().includes("upgrade"))
   );
+}
+
+/** The subprotocols a client offers, as it listed them; `undefined` for none. */
+function offeredProtocols(header: string | null): string[] | undefined {
+  return header
+    ? header.split(",").map((protocol) => protocol.trim())
+    : undefined;
 }
 
 /** Whether a routed request asks to upgrade. */
@@ -162,6 +179,17 @@ export function createJobsApiWebSocket(
   let boundRouter: BunRouter | undefined;
   let closed = false;
   let closing: Promise<void> | undefined;
+  const encryption = options.encryption;
+  /** The upgrade requests of encrypted connections, marked when their data is produced. */
+  const encryptedRequests = new WeakSet<BunRequest>();
+  /** The sockets of encrypted connections, from their `open()` on. */
+  const encryptedClients = new WeakSet<object>();
+  /**
+   * Encrypted sockets whose first message (the hello that agrees the keys)
+   * has not been accepted yet. Each holds a connection slot until then, as an
+   * upgrade does until `open()`.
+   */
+  const awaitingHello = new Set<WebSocketClient<JobsApiSocketData>>();
 
   /** Releases a request's reserved slot. */
   const release = (req: BunRequest) => {
@@ -173,7 +201,24 @@ export function createJobsApiWebSocket(
   };
 
   /** Whether another connection would exceed `maxConnections`. */
-  const full = () => sessions.size + slots.size >= options.maxConnections;
+  const full = () =>
+    sessions.size + slots.size + awaitingHello.size >= options.maxConnections;
+
+  /** Whether a client's offer asks for an encrypted connection, which this socket takes. */
+  const wantsEncryption = (offered: readonly string[] | undefined): boolean =>
+    encryption !== undefined &&
+    offered?.includes(JOBS_API_WS_ENCRYPTED_SUBPROTOCOL) === true;
+
+  /** The subprotocol the 101 names: the one this connection speaks, when the client offered any. */
+  const negotiated = (header: string | null): string | undefined => {
+    const offered = offeredProtocols(header);
+    if (offered === undefined) {
+      return undefined;
+    }
+    return wantsEncryption(offered)
+      ? JOBS_API_WS_ENCRYPTED_SUBPROTOCOL
+      : JOBS_API_WS_SUBPROTOCOL;
+  };
 
   /** The refusal for a full API. */
   const limitError = () =>
@@ -191,14 +236,21 @@ export function createJobsApiWebSocket(
     if (closed) {
       return next(closedError());
     }
-    const offered = req.getHeader("sec-websocket-protocol");
-    if (
-      offered &&
-      !offered
-        .split(",")
-        .map((protocol) => protocol.trim())
-        .includes(JOBS_API_WS_SUBPROTOCOL)
-    ) {
+    const offered = offeredProtocols(req.getHeader("sec-websocket-protocol"));
+    if (wantsEncryption(offered)) {
+      return next();
+    }
+    if (encryption !== undefined && !encryption.allowPlain) {
+      return next(
+        new ApiError(
+          "UNSUPPORTED_SUBPROTOCOL",
+          400,
+          `Offer the ${JOBS_API_WS_ENCRYPTED_SUBPROTOCOL} subprotocol: this socket takes encrypted connections only`,
+          { context: { subprotocol: JOBS_API_WS_ENCRYPTED_SUBPROTOCOL } },
+        ),
+      );
+    }
+    if (offered && !offered.includes(JOBS_API_WS_SUBPROTOCOL)) {
       return next(
         new ApiError(
           "UNSUPPORTED_SUBPROTOCOL",
@@ -308,6 +360,90 @@ export function createJobsApiWebSocket(
     return data?.bunJobsApi === true ? sessions.get(client) : undefined;
   };
 
+  /** Starts the session of a socket this API upgraded, writing through `socket`. */
+  const startSession = (
+    client: WebSocketClient<JobsApiSocketData>,
+    socket: SessionSocket,
+  ): void => {
+    const data = client.data.custom;
+    const session: Session = new Session(
+      socket,
+      { bunJobsApi: true, sessionId: data.sessionId, request: data.request },
+      {
+        config,
+        options,
+        hub,
+        clock,
+        onEnded: () => {
+          if (sessions.get(client) === session) {
+            sessions.delete(client);
+          }
+        },
+      },
+    );
+    sessions.set(client, session);
+    session.open();
+  };
+
+  /** A socket, as the encrypted connections know it. */
+  const asSecured = (client: WebSocketClient<JobsApiSocketData>) =>
+    client as unknown as ServerWebSocket<never>;
+
+  /** What a session writes through for an encrypted socket: every message sealed on its way out. */
+  const encryptedSocket = (
+    client: WebSocketClient<JobsApiSocketData>,
+    sockets: SecureSockets,
+  ): SessionSocket => ({
+    // A session sends JSON text only: anything else is not sent.
+    send: (data) =>
+      typeof data === "string" ? sockets.transmit(asSecured(client), data) : 0,
+    close: (code, reason) => sockets.close(asSecured(client), code, reason),
+    getBufferedAmount: () => client.getBufferedAmount(),
+    get readyState() {
+      return client.readyState;
+    },
+  });
+
+  /**
+   * The encrypted connections, when `encryption` is set: the handshake, then
+   * every message sealed and opened in order, with the same format, close
+   * codes and limits as an encrypted channel of @bunnery/common.
+   */
+  const secured: SecureSockets | undefined =
+    encryption === undefined
+      ? undefined
+      : secureSockets({
+          encryption: () => ({
+            decryptor: encryption.decryptor,
+            ...(encryption.path === undefined
+              ? {}
+              : { path: () => encryption.path! }),
+          }),
+          // What the client asked for and what it sealed must be the same.
+          subprotocol: ({ headers }) =>
+            offeredProtocols(headers.get("sec-websocket-protocol"))?.join(),
+          failed: (error) =>
+            config.logger.error(
+              "jobs api could not open an encrypted connection's first message",
+              { error, path: fullPath },
+            ),
+          accepted: (ws) => {
+            const client = ws as unknown as WebSocketClient<JobsApiSocketData>;
+            if (!awaitingHello.delete(client)) {
+              return;
+            }
+            if (closed) {
+              secured!.close(
+                ws,
+                JOBS_API_WS_CLOSE.GOING_AWAY,
+                "server closing",
+              );
+              return;
+            }
+            startSession(client, encryptedSocket(client, secured!));
+          },
+        });
+
   const handler: BunWebSocketHandlerType<JobsApiSocketData> = {
     open(client) {
       const data = client.data?.custom as
@@ -331,28 +467,34 @@ export function createJobsApiWebSocket(
       ) {
         return;
       }
-      const session: Session = new Session(
-        client,
-        { bunJobsApi: true, sessionId: data.sessionId, request: data.request },
-        {
-          config,
-          options,
-          hub,
-          clock,
-          onEnded: () => {
-            if (sessions.get(client) === session) {
-              sessions.delete(client);
-            }
-          },
-        },
-      );
-      sessions.set(client, session);
-      session.open();
+      if (secured !== undefined && encryptedRequests.has(data.request)) {
+        // The session starts once the hello is accepted (`accepted` below):
+        // nothing is sent before the keys are agreed.
+        encryptedClients.add(client);
+        awaitingHello.add(client);
+        secured.begin(asSecured(client));
+        return;
+      }
+      startSession(client, client);
     },
     message(client, message) {
+      if (secured !== undefined && encryptedClients.has(client)) {
+        const opened = secured.open(asSecured(client), message);
+        if (opened !== undefined) {
+          // A binary message inside is refused by the session, as a plain one is.
+          sessionOf(client)?.receive(
+            typeof opened === "string" ? opened : Buffer.from(opened),
+          );
+        }
+        return;
+      }
       sessionOf(client)?.receive(message);
     },
     close(client) {
+      if (secured !== undefined && encryptedClients.has(client)) {
+        awaitingHello.delete(client);
+        secured.end(asSecured(client));
+      }
       sessionOf(client)?.ended();
     },
     drain(client) {
@@ -364,11 +506,14 @@ export function createJobsApiWebSocket(
    * Produces a session's data, after the guard. The marker is what tells this
    * API's connections from another handler's on the same server.
    */
-  const sessionData = (req: BunRequest): JobsApiSocketData => ({
-    bunJobsApi: true,
-    sessionId: crypto.randomUUID(),
-    request: req,
-  });
+  const sessionData = (req: BunRequest): JobsApiSocketData => {
+    if (
+      wantsEncryption(offeredProtocols(req.getHeader("sec-websocket-protocol")))
+    ) {
+      encryptedRequests.add(req);
+    }
+    return { bunJobsApi: true, sessionId: crypto.randomUUID(), request: req };
+  };
 
   /**
    * The last guard step: perform the upgrade ourselves.
@@ -439,11 +584,11 @@ export function createJobsApiWebSocket(
     // raw `upgrade()` path does: `stateGuard` has already refused a list
     // without it, and left to itself Bun answers with the FIRST protocol
     // offered — `["other", "bun-jobs.v1"]` would negotiate `other`.
-    const negotiate: UpgradeToWebsocketOptions | undefined = req.getHeader(
-      "sec-websocket-protocol",
-    )
-      ? { headers: { "Sec-WebSocket-Protocol": JOBS_API_WS_SUBPROTOCOL } }
-      : undefined;
+    const protocol = negotiated(req.getHeader("sec-websocket-protocol"));
+    const negotiate: UpgradeToWebsocketOptions | undefined =
+      protocol === undefined
+        ? undefined
+        : { headers: { "Sec-WebSocket-Protocol": protocol } };
     res.upgradeToWebsocket(
       {
         host: req.host,
@@ -674,11 +819,12 @@ export function createJobsApiWebSocket(
     slots.set(request, {
       timer: clock.setTimeout(() => slots.delete(request), SLOT_TTL_MS),
     });
+    const protocol = negotiated(header("sec-websocket-protocol"));
     const upgraded = server.upgrade(req, {
       data,
-      ...(header("sec-websocket-protocol")
-        ? { headers: { "Sec-WebSocket-Protocol": JOBS_API_WS_SUBPROTOCOL } }
-        : {}),
+      ...(protocol === undefined
+        ? {}
+        : { headers: { "Sec-WebSocket-Protocol": protocol } }),
     });
     if (!upgraded) {
       release(request);
@@ -705,6 +851,14 @@ export function createJobsApiWebSocket(
       closed = true;
       for (const session of [...sessions.values()]) {
         session.close(JOBS_API_WS_CLOSE.GOING_AWAY, "server closing");
+      }
+      for (const client of [...awaitingHello]) {
+        awaitingHello.delete(client);
+        secured?.close(
+          asSecured(client),
+          JOBS_API_WS_CLOSE.GOING_AWAY,
+          "server closing",
+        );
       }
       for (const slot of slots.values()) {
         clock.clearTimeout(slot.timer);
