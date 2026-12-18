@@ -2225,6 +2225,37 @@ request built without `fetch()`.
   `RouterErrorMiddlewareHandler` is exported from
   `packages/common/lib/types/general.ts`.
 
+## JIT and AOT fast paths
+
+Every feature and change is written so that its hot path is fast both on the
+JIT (`bun run`, `bun server.ts`) and compiled ahead of time
+(`bun build --compile --aot`), from its first commit, never retrofitted (the
+user's rule, 2026-12-18). @bunnery/encryption shipped without it, and its
+BigInt SHA3 and hand-written base64url made compiled `--aot` 5–17% slower
+than the JIT; fixing them (#1185) made an encrypt 2.7–2.9 times faster in
+both. Brief every agent with it.
+
+- **Write the hot path with the measured patterns** of
+  `site/content/common/fast-under-aot.mdx` (each one's code and figures in
+  `benchmarks/aot-patterns/`): objects of one fixed shape, options read once
+  at setup and not per request, no per-request clone, merge or `delete`,
+  regular expressions built at setup, int32 arithmetic, no BigInt in a hot
+  loop, and the platform's native APIs (`node:crypto`, `Buffer`,
+  `Uint8Array.fromBase64`) over hand-written JavaScript.
+- **Never trade one for the other:** a change is at least as fast on the JIT
+  as before, and at least as fast compiled.
+- **Check it with `bun check --aot --explain` on a driver**: a small program
+  that sets the feature up as an app does and serves one request at the top
+  level. The check analyses only code that runs, so on a library entry of
+  exported functions it reads "found no slow code" without looking at them
+  (oven-sh/bun#51099). Fix what it reports on the request path in our code; a
+  note may stay with its reason.
+- **A new public entry that serves requests** goes in `REQUEST_ENTRIES` of
+  `scripts/aot-explain.ts`, recorded in `baselines/aot-explain.json`.
+- **Measuring** a hot path, JIT against compiled, uses a benchmark like
+  `benchmarks/aot-encryption.ts`, and is a speed comparison: it still needs
+  the user's yes (see "Router speed stays the same or improves").
+
 ## Working preferences
 
 - Match the real framework's semantics exactly when emulating one (e.g.
