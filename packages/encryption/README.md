@@ -636,6 +636,35 @@ link.click();
   `URL.createObjectURL()` made, as above. A download cannot be resumed either:
   `Range` is ignored.
 
+### The @bunnery/ui consoles
+
+The jobs and security consoles of `@bunnery/ui`, mounted in a page of your
+own, take the encryptor as their `encryptor` option and send every call to
+their API with `encryptedFetch()`, the security console's live updates
+included. Put `encryptedRoute()` before the API:
+
+```ts
+app.use(api.basePath, encryptedRoute(decryptor, { replay }));
+app.use(api.basePath, api.router);
+```
+
+```ts
+mountJobsUi(element, {
+  apiBase: "/admin/jobs-api",
+  basePath: "/admin/jobs",
+  encryptor: createEncryptor({ publicKeys }),
+});
+```
+
+The console loads `encryptedFetch()` from the encryptor at its first call,
+so a page that mounts one without `encryptor` carries none of this package.
+The jobs console's live updates are a WebSocket, which this option does not
+encrypt: behind `encryptedRoute()` their connection is refused, and the
+console refreshes on a timer. The step-up page the security console opens is
+a page of its own, and stays in plain text.
+[Encrypt the consoles](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-the-consoles/)
+builds one.
+
 ## With @bunnery/client
 
 `encryptRoutes()` is a middleware for
@@ -1297,8 +1326,10 @@ message is not in what it recorded.
   `"sideEffects": false`. An app that imports `createEncryptor` alone gains
   about 7.7 kB minified, and one that adds `encryptedFetch` about 13.4 kB (5.7 kB
   compressed). `encryptRoutes` with them is about 15.6 kB, without @bunnery/client.
-  What an encrypted channel needs, 4.1 kB, is loaded when the first one opens. A
-  bundler set not to split its output puts it in the app instead.
+  What an encrypted channel needs, 4.1 kB, is loaded when the first one opens,
+  and `encryptedFetch()` when a [console](#the-bunneryui-consoles) given the
+  encryptor makes its first call. A bundler set not to split its output puts
+  them in the app instead.
 - **TypeScript source.** The runtime entry is the package's `.ts` source
   (`lib/`), with built declarations in `dts/` for the type checker. Bun runs it
   directly; for a browser, use a bundler that compiles TypeScript from

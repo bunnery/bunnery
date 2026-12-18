@@ -3,7 +3,9 @@
  * inside the host's element, its shell, the reader's `rem`, theme and layout
  * on the root, the host's headers and credentials, `onUnauthorized`, both
  * kinds of history, a path outside `basePath`, and teardown, two mounts and
- * a remount. What leaks is `mountLeaks.test.tsx`'s.
+ * a remount; the host's `fetch` and `encryptor`, through which every API
+ * request goes (the kit's `mountFetch` with them, and their checks). What
+ * leaks is `mountLeaks.test.tsx`'s.
  */
 import type { MountedUi } from "../../../lib/kit/browser/mount";
 import type {
@@ -27,6 +29,7 @@ setupDom();
 const { mountConfig, mountJobsApp } =
   await import("../../../app/jobs/mountApp");
 const { mountJobsUi } = await import("../../../app/jobs/mount");
+const { mountFetch } = await import("../../../app/kit/mount");
 
 /** Everything one test mounted, unmounted after it. */
 const mounted: MountedUi[] = [];
@@ -294,6 +297,214 @@ describe("requests from the host", () => {
     await waitFor(() => expect(statuses).toEqual([401]), LOADED);
     // The kit's redirect never ran: the browser is still on the UI.
     expect(window.location.pathname).toBe("/jobs");
+  });
+});
+
+/** A `fetch` as the clients call it. */
+type Fetch = (input: string, init: RequestInit) => Promise<Response>;
+
+/** Makes the page's `fetch` fail the test if anything calls it; returns the spy. */
+function refusePageFetch() {
+  const spy = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.reject(
+      new Error("the page's fetch was called"),
+    )) as unknown as typeof fetch);
+  restoreFetch = () => spy.mockRestore();
+  return spy;
+}
+
+/**
+ * A stand-in for what `createEncryptor()` returns: its `"~fetch"` loads a
+ * "sender" that marks each request (`x-sealed`) and sends it on as
+ * `encryptedFetch()` does, a `Request` through the `fetch` it was given,
+ * else the page's.
+ */
+function fakeEncryptor(loadFails = 0) {
+  const loads: (
+    { fetch?: (request: Request) => Promise<Response> } | undefined
+  )[] = [];
+  let failures = loadFails;
+  const encryptor = {
+    "~fetch": (options?: {
+      fetch?: (request: Request) => Promise<Response>;
+    }) => {
+      loads.push(options);
+      if (failures > 0) {
+        failures -= 1;
+        return Promise.reject(new Error("the chunk did not load"));
+      }
+      return Promise.resolve((input: string, init: RequestInit = {}) => {
+        const headers = new Headers(init.headers);
+        headers.set("x-sealed", "1");
+        const request = new Request(new URL(input, "http://localhost").href, {
+          ...init,
+          headers,
+        });
+        return options?.fetch === undefined
+          ? globalThis.fetch(input, {
+              ...init,
+              headers: Object.fromEntries(headers.entries()),
+            })
+          : options.fetch(request);
+      });
+    },
+    "~channel": () => Promise.reject(new Error("no channel here")),
+  };
+  return { encryptor, loads };
+}
+
+describe("the host's fetch and encryptor", () => {
+  it("sends every API request through the host's fetch, none through the page's", async () => {
+    const api = mockFetch(defaultHandlers());
+    const pageFetch = refusePageFetch();
+    const seen: string[] = [];
+    const element = hostElement();
+    const ui = mount(element, {
+      headers: () => ({ authorization: "Bearer h" }),
+      credentials: "include",
+      fetch: (input, init) => {
+        seen.push(`${init.method ?? "GET"} ${input}`);
+        return api.fetch(input, init);
+      },
+    });
+    const root = rootOf(element);
+    await within(root).findByTestId("overview", {}, LOADED);
+    act(() => ui.navigate("/queues"));
+    await within(root).findByTestId("queues-list", {}, LOADED);
+    act(() => ui.navigate("/workers"));
+    await within(root).findByTestId("workers-list", {}, LOADED);
+    expect(pageFetch).not.toHaveBeenCalled();
+    expect(seen.length).toBeGreaterThan(3);
+    expect(seen).toHaveLength(api.calls.length);
+    expect(seen).toContain("GET /jobs-api/meta");
+    expect(seen).toContain("GET /jobs-api/queues");
+    expect(seen).toContain("GET /jobs-api/workers");
+    // After the UI's own headers and the host's, with the host's credentials.
+    for (const call of api.calls) {
+      expect(call.headers.authorization).toBe("Bearer h");
+      expect(call.headers.accept).toBe("application/json");
+      expect(call.credentials).toBe("include");
+    }
+  });
+
+  it("with an encryptor, loads its sender once and sends every request through it, then through the host's fetch", async () => {
+    const api = mockFetch(defaultHandlers());
+    const pageFetch = refusePageFetch();
+    const { encryptor, loads } = fakeEncryptor();
+    const hostCalls: string[] = [];
+    const element = hostElement();
+    const ui = mount(element, {
+      encryptor,
+      fetch: (input, init) => {
+        hostCalls.push(input);
+        return api.fetch(input, init);
+      },
+    });
+    const root = rootOf(element);
+    await within(root).findByTestId("overview", {}, LOADED);
+    act(() => ui.navigate("/queues"));
+    await within(root).findByTestId("queues-list", {}, LOADED);
+    expect(pageFetch).not.toHaveBeenCalled();
+    expect(loads).toHaveLength(1);
+    expect(typeof loads[0]?.fetch).toBe("function");
+    expect(api.calls.length).toBeGreaterThan(2);
+    for (const call of api.calls) {
+      expect(call.headers["x-sealed"]).toBe("1");
+      expect(call.headers.accept).toBe("application/json");
+    }
+    // The host's fetch is given the sealed request's address, as a string.
+    expect(hostCalls).toContain("http://localhost/jobs-api/meta");
+  });
+
+  it("with an encryptor alone, sends the encrypted requests through the page's fetch", async () => {
+    const api = serveApi();
+    const { encryptor, loads } = fakeEncryptor();
+    const element = hostElement();
+    mount(element, { encryptor });
+    await within(rootOf(element)).findByTestId("overview", {}, LOADED);
+    expect(loads).toEqual([undefined]);
+    expect(api.calls.length).toBeGreaterThan(0);
+    for (const call of api.calls) expect(call.headers["x-sealed"]).toBe("1");
+  });
+
+  it("negative control: without them, the page's fetch sends, unmarked", async () => {
+    const api = serveApi();
+    const element = hostElement();
+    mount(element);
+    await within(rootOf(element)).findByTestId("overview", {}, LOADED);
+    expect(api.calls.length).toBeGreaterThan(0);
+    for (const call of api.calls)
+      expectUndefined(call.headers["x-sealed"], "the x-sealed header");
+  });
+
+  it("loads the sender again after a load failed", async () => {
+    const api = mockFetch(defaultHandlers());
+    const { encryptor, loads } = fakeEncryptor(1);
+    const send = mountFetch({ encryptor, fetch: api.fetch as Fetch });
+    await expect(send("/jobs-api/meta", { method: "GET" })).rejects.toThrow(
+      "the chunk did not load",
+    );
+    const response = await send("/jobs-api/meta", { method: "GET" });
+    expect(response.status).toBe(200);
+    expect(loads).toHaveLength(2);
+  });
+
+  it("hands the host's fetch the encrypted request as (url, init), its body as bytes", async () => {
+    const received: { input: string; init: RequestInit }[] = [];
+    const { encryptor } = fakeEncryptor();
+    const send = mountFetch({
+      encryptor,
+      headers: () => ({ "x-host": "h" }),
+      fetch: (input, init) => {
+        received.push({ input, init });
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      },
+    });
+    const controller = new AbortController();
+    await send("/jobs-api/queues/emails/pause", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-jobs-csrf": "1" },
+      body: '{"a":1}',
+      signal: controller.signal,
+    });
+    expect(received).toHaveLength(1);
+    const [{ input, init }] = received;
+    expect(input).toBe("http://localhost/jobs-api/queues/emails/pause");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({
+      "x-sealed": "1",
+      "x-host": "h",
+      "x-jobs-csrf": "1",
+    });
+    expect(init.body).toBeInstanceOf(Uint8Array);
+    expect(new TextDecoder().decode(init.body as Uint8Array)).toBe('{"a":1}');
+    expect(init.signal).toBeDefined();
+  });
+
+  it("refuses a fetch that is not a function and an encryptor that cannot encrypt a request, with a TypeError", () => {
+    const options = { apiBase: "/jobs-api", basePath: "/jobs" };
+    expect(() =>
+      mountJobsUi(hostElement(), {
+        ...options,
+        fetch: "fetch" as unknown as Fetch,
+      }),
+    ).toThrow("mounting the jobs UI: fetch must be a function");
+    for (const encryptor of [
+      {},
+      null,
+      globalThis.fetch,
+      { encrypt: () => "" },
+    ]) {
+      expect(() =>
+        mountJobsUi(hostElement(), {
+          ...options,
+          encryptor: encryptor as unknown as JobsMountOptions["encryptor"],
+        }),
+      ).toThrow(
+        "mounting the jobs UI: encryptor must be what createEncryptor() of @bunnery/encryption returns",
+      );
+    }
+    expectNone(document.querySelectorAll("[data-bun-ui]"), "mount roots");
   });
 });
 

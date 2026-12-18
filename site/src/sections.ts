@@ -561,6 +561,7 @@ export const sections: Section[] = [
           "how-to/encrypt-a-whole-request",
           "how-to/encrypt-sign-in",
           "how-to/encrypt-a-channel",
+          "how-to/encrypt-the-consoles",
           "how-to/keep-a-value-encrypted",
           "how-to/replace-a-key",
         ],

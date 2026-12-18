@@ -665,10 +665,16 @@ the scope picker and the theme toggle at its top so the header stays one
 
 `mountSecurityUi()` from `@bunnery/ui/security/mount` shows the security UI in your
 page's content area (`apiBase, basePath`, plus the kit's options: `shell`,
-`theme`, `layout`, `headers`, `credentials`, `onNavigate`,
-`onUnauthorized`). See [Mounting a UI in your
+`theme`, `layout`, `headers`, `credentials`, `fetch`, `encryptor`,
+`onNavigate`, `onUnauthorized`). See [Mounting a UI in your
 page](../README.md#mounting-a-ui-in-your-page); `securityUiMountTags(ui)` gives
 the tags for a page without a bundler.
+
+Every API request it makes, the live stream and the audit export
+included, goes through the `fetch` you pass, and with `encryptor` (what
+`createEncryptor()` of `@bunnery/encryption` returns) it is encrypted, for
+an API behind `encryptedRoute()`. The step-up page it opens is a page of its
+own, and is not.
 
 With `shell: "full"`, the UI's side nav follows the window's width, not
 your area's: an icon rail (56px) from 768 to 1279px, and below 768px a

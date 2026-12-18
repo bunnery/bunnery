@@ -47,6 +47,37 @@ describe("a request and its reply", () => {
     expect(isSealed(replyHeaders)).toBe(true);
   });
 
+  it('goes through what the encryptor\'s "~fetch" loads, as a UI given it sends', async () => {
+    const { privateKey, publicKey } = pair();
+    const adapter = new BunHttpAdapter();
+    adapter.use(encryptedRoute(createDecryptor({ keys: privateKey })));
+    adapter.post("/echo", (req, res) => {
+      res.json({ got: req.body });
+    });
+    const sent: { headers: Headers; body: string }[] = [];
+    const secureFetch = await createEncryptor({ publicKeys: publicKey })[
+      "~fetch"
+    ]({
+      fetch: async (request) => {
+        sent.push({
+          headers: new Headers(request.headers),
+          body: await request.clone().text(),
+        });
+        return adapter.fetch(request);
+      },
+    });
+    const response = await secureFetch(
+      "http://shop.test/echo",
+      json({ card: "4242" }),
+    );
+    expect(response.encrypted).toBe(true);
+    expect(await response.json()).toEqual({ got: { card: "4242" } });
+    // What was sent is the message, not the card.
+    expect(sent).toHaveLength(1);
+    expect(isSealed(sent[0].headers)).toBe(true);
+    expect(sent[0].body).not.toContain("4242");
+  });
+
   it("works without ML-KEM too", async () => {
     const app = makeApp();
     app.adapter.post("/echo", (req, res) => {

@@ -277,7 +277,12 @@ describe("this package's peers and the browser bundle", () => {
   it("keeps @bunnery/jobs an optional peer, needed by the jobs server entries alone", () => {
     expect(manifest.peerDependencies["@bunnery/jobs"]).toBeDefined();
     expect(optional).toEqual(
-      new Set(["@bunnery/jobs", "@bunnery/security", "@types/bun"]),
+      new Set([
+        "@bunnery/encryption",
+        "@bunnery/jobs",
+        "@bunnery/security",
+        "@types/bun",
+      ]),
     );
     for (const entry of checkConfig.entries ?? []) {
       const jobsServer =
@@ -298,6 +303,29 @@ describe("this package's peers and the browser bundle", () => {
             : [],
       });
     }
+  });
+
+  // @bunnery/encryption is an optional peer for its version alone: a mount's
+  // `encryptor` is typed by the members the UI calls, and the encryptor loads
+  // its own code, so no entry needs the package installed, no declaration
+  // names it, and no source imports it.
+  it("names @bunnery/encryption nowhere but as a peer: no entry, no import", async () => {
+    expect(optional.has("@bunnery/encryption")).toBe(true);
+    for (const entry of checkConfig.entries ?? []) {
+      expect(entry.peers ?? []).not.toContain("@bunnery/encryption");
+    }
+    const importing: string[] = [];
+    const glob = new Bun.Glob("{lib,app}/**/*.{ts,tsx}");
+    for await (const file of glob.scan({ cwd: ROOT })) {
+      const text = await Bun.file(join(ROOT, file)).text();
+      if (
+        /from\s+["']@bunnery\/encryption|import\(\s*["']@bunnery\/encryption/.test(
+          text,
+        )
+      )
+        importing.push(file);
+    }
+    expect(importing).toEqual([]);
   });
 
   it("marks the root and every browser entry browser-safe, and nothing else", () => {

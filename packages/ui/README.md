@@ -63,7 +63,10 @@ bun add @bunnery/ui @bunnery/security   # for /security
 Requires Bun >= 1.4.2. `@bunnery/common` and `@bunnery/contract`
 (the browser-safe core @bunnery/common is built on) are dependencies and are
 installed with it; `@bunnery/jobs`, `@bunnery/security` and
-`@types/bun` (>= 1.4.2) are optional peers. Bun runs the shipped TypeScript source in `lib/`; your type
+`@types/bun` (>= 1.4.2) are optional peers, and so is
+`@bunnery/encryption`, for a mounted UI's
+[`encryptor`](#mounting-a-ui-in-your-page) alone (the UI never imports it).
+Bun runs the shipped TypeScript source in `lib/`; your type
 checker reads the built declarations in `dts/`, which describe `lib/` only,
 so no React or TanStack type reaches your project.
 
@@ -634,6 +637,8 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   csrfHeader: "x-jobs-csrf",
   onNavigate: (path, { replace }) => router.go(path, { replace }), // your router owns history
   onUnauthorized: (status) => signIn(),
+  fetch: tracedFetch,           // every API request goes through it; default: the page's fetch
+  encryptor,                    // createEncryptor() of @bunnery/encryption: every API request encrypted
 });
 ui.navigate("/queues/emails");  // when your router moves
 ui.setTheme("dark");
@@ -683,6 +688,41 @@ the UI's own page needs are accepted and ignored.
   `<main>` landmark and its screen's `<h1>`, so your page keeps its own
   header and navigation landmarks beside them, as in the [host-shell
   demo](../../playground/README.md).
+
+**Every API request a mounted UI makes goes through `fetch`** when you
+pass one: the screens' reads, the mutations, the documents, the security
+UI's live stream and its audit export, the docs viewer's document and its
+"try it". It is called as `fetch(url, init)`, `url` a string under
+`apiBase` (the document's address for the docs viewer) with its query, and
+`init` with the `method`, the `headers` (the UI's own, its CSRF header
+among them, over those of `headers()`), the `credentials`, a string `body`
+when there is one, and the `signal` that cancels it. Return the `Response`
+as `fetch` does, its body unread. Use it to trace, sign or route requests;
+without it the UI calls the page's `fetch`, looked up per request.
+
+**`encryptor` encrypts them.** Pass what `createEncryptor()` of
+`@bunnery/encryption` returns for your API's public key, and put the API
+behind `encryptedRoute()` of `@bunnery/encryption/http`
+([Encrypt the consoles](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-the-consoles/)).
+Each request goes out encrypted, method, path and query sealed with it, and
+each answer is opened before the UI reads it. The UI never imports
+`@bunnery/encryption`: the encryptor loads `encryptedFetch()` itself at the
+first request, so an app that passes no `encryptor` bundles none of it.
+`@bunnery/encryption` is an optional peer, for its version: the
+`encryptor` option needs the same version as `@bunnery/ui` or later.
+With `fetch` as well, the UI encrypts first and hands `fetch` the encrypted
+request, with the encrypted bytes as a `Uint8Array` body. A server behind
+`encryptedRoute()` answers a UI mounted without `encryptor` with `415`.
+What it does not cover:
+
+- the jobs UI's live updates, a WebSocket: behind `encryptedRoute()` its
+  upgrade is refused, so the UI has no live updates and refreshes by
+  polling ([Refreshing](guides/jobs.md#refreshing)). Leave its path out of
+  `encryptedRoute()` to keep them, in plain text;
+- the security UI's step-up page, which `securityUi()` serves as a page of
+  its own in a popup, and the page a sign-in redirect leads to;
+- the pages `jobsUi()`, `securityUi()` and `docsUi()` serve: only a mounted
+  UI takes `fetch` and `encryptor`.
 
 **Without a bundler**, load the module from the UI's router: `jobsUi()`
 serves `<basePath>/mount.js` and `<basePath>/mount.css` (revalidated on

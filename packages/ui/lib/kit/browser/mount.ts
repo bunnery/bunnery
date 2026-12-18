@@ -130,6 +130,42 @@ export function resolveMountLayout(options?: MountLayoutOptions): MountLayout {
 }
 
 /**
+ * What {@link MountOptions.encryptor} takes: what `createEncryptor()` of
+ * `@bunnery/encryption` returns, spelled by the two members a UI uses, so
+ * these declarations name no package an app may not have. Both members are
+ * the encryptor's internal ones: nothing for an app to call.
+ */
+interface MountEncryptor {
+  /** Loads `encryptedFetch()` for this encryptor, sending through `fetch` when given. */
+  readonly "~fetch": (options?: {
+    /** What sends the encrypted request. Default: the page's `fetch`. */
+    fetch?: (request: Request) => Promise<Response>;
+  }) => Promise<(input: string, init?: RequestInit) => Promise<Response>>;
+  /** Loads what opens an encrypted connection: a socket whose messages are encrypted on the way. */
+  readonly "~channel": () => Promise<
+    (url: string, protocols: readonly string[]) => MountEncryptedSocket
+  >;
+}
+
+/** The part of an encrypted connection a UI uses; a listener's parameter is `never`, so that any socket of this shape is one. */
+interface MountEncryptedSocket {
+  /** `0` until the server has accepted it, then as a `WebSocket`'s. */
+  readonly readyState: number;
+  /** Bytes waiting to be sent. */
+  readonly bufferedAmount: number;
+  /** Sends a text message. */
+  readonly send: (data: string) => void;
+  /** Closes it. */
+  readonly close: (code?: number, reason?: string) => void;
+  /** Called once it is open. */
+  onopen: ((event: never) => unknown) | null;
+  /** Called with each message. */
+  onmessage: ((event: never) => unknown) | null;
+  /** Called at the end. */
+  onclose: ((event: never) => unknown) | null;
+}
+
+/**
  * The options every UI's mount function takes besides its own config
  * (its frame, layout, theme and sections). Every field is optional.
  */
@@ -150,6 +186,31 @@ export interface MountOptions {
   headers?: () => NonNullable<RequestInit["headers"]>;
   /** The API requests' and live streams' `credentials`. Default: `"same-origin"`. */
   credentials?: NonNullable<RequestInit["credentials"]>;
+  /**
+   * What sends every API request the UI makes, its live stream's included,
+   * in place of the page's `fetch`: to add tracing, retry or sign requests,
+   * or to send them some other way. It is called as `fetch(url, init)`: `url`
+   * is a string, the API's address under `apiBase` (or the document's, for
+   * the docs viewer) with its query; `init` has the `method`, the `headers`
+   * (the UI's own, the CSRF header among them, over those of `headers()`),
+   * the `credentials`, the `body` (a string) when there is one, and the
+   * `signal` that cancels it. It returns the `Response` as `fetch` would,
+   * its body unread. With `encryptor`, it is given the encrypted request
+   * instead: the same address, the headers with the encryption's own, and
+   * the encrypted bytes for a body (a `Uint8Array`). Default: the page's
+   * `fetch`, looked up per request.
+   */
+  fetch?: (input: string, init: RequestInit) => Promise<Response>;
+  /**
+   * Encrypts every API request the UI makes, and opens each reply: what
+   * `createEncryptor()` of `@bunnery/encryption` returns, for the API's public
+   * key. The API sits behind `encryptedRoute()` of `@bunnery/encryption/http`.
+   * The UI loads what it needs from the encryptor when it sends its first
+   * request, so an app that does not pass one bundles none of it. With
+   * `fetch` too, the encrypted request is sent through `fetch`. Default: none,
+   * and requests go in plain text.
+   */
+  encryptor?: MountEncryptor;
   /**
    * Called with the full path (under `basePath`, with its query) instead of
    * `pushState`, for a host whose router owns history; `replace` is set for a

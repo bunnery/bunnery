@@ -1137,10 +1137,16 @@ package does not ship.
 
 `mountJobsUi()` from `@bunnery/ui/jobs/mount` shows the jobs UI in your
 page's content area (`apiBase, basePath`, plus the kit's options: `shell`,
-`theme`, `layout`, `headers`, `credentials`, `onNavigate`,
-`onUnauthorized`). See [Mounting a UI in your
+`theme`, `layout`, `headers`, `credentials`, `fetch`, `encryptor`,
+`onNavigate`, `onUnauthorized`). See [Mounting a UI in your
 page](../README.md#mounting-a-ui-in-your-page); `jobsUiMountTags(ui)` gives
 the tags for a page without a bundler.
+
+Every API request it makes goes through the `fetch` you pass, and with
+`encryptor` (what `createEncryptor()` of `@bunnery/encryption` returns) it
+is encrypted, for an API behind `encryptedRoute()`. The live-events
+WebSocket is not: behind `encryptedRoute()` its connection is refused and
+the screens refresh on their timers ([Refreshing](#refreshing)).
 
 With `shell: "full"`, the UI's side nav follows the window's width, not
 your area's: an icon rail (56px) from 768 to 1279px, and below 768px a

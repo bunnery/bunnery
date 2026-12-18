@@ -129,7 +129,9 @@ The silent ones come first, then the loud ones.
    `dev: true` there only.
 4. **No live updates.** Forgetting `api.websocket?.attach(app)` (jobs) leaves
    the UI without them. With `apiUrl` and no `csrfHeader`, mutations fail with
-   `CSRF_REJECTED`.
+   `CSRF_REJECTED`. A jobs API behind `encryptedRoute()` refuses the live
+   socket too: a mounted UI's `encryptor` encrypts its requests, not that
+   WebSocket, so pass `websocket: false` and the screens poll.
 5. **Trusting `returnTo`.** Validate that it is a local path inside the UI.
 6. **The same or a nested `basePath`** for the UI and its API, or
    `basePath: "/"`, throws `ConfigError`.
@@ -196,7 +198,10 @@ bun add @bunnery/ui @bunnery/security   # for /security
 Requires Bun >= 1.4.2. `@bunnery/common` and `@bunnery/contract`
 (the browser-safe core @bunnery/common is built on) are dependencies and are
 installed with it; `@bunnery/jobs`, `@bunnery/security` and
-`@types/bun` (>= 1.4.2) are optional peers. Bun runs the shipped TypeScript source in `lib/`; your type
+`@types/bun` (>= 1.4.2) are optional peers, and so is
+`@bunnery/encryption`, for a mounted UI's
+[`encryptor`](https://bunnery.kingsleyweb.net/ui/reference/mounting.md) alone (the UI never imports it).
+Bun runs the shipped TypeScript source in `lib/`; your type
 checker reads the built declarations in `dts/`, which describe `lib/` only,
 so no React or TanStack type reaches your project.
 

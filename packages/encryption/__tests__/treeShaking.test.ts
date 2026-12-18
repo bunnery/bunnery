@@ -33,13 +33,14 @@ const MANIFEST = JSON.parse(
 const BOUND = 512;
 
 /**
- * The most an app importing only `createEncryptor` may weigh (measured: 7,657
- * bytes), without what it loads when a first channel is opened. It was 7,003
- * before `requirePostQuantum`, whose check and message are 405 of the
- * difference; 147 are what `encryptedFetch()` builds on in the encryptor
- * itself, and 102 what loads a channel.
+ * The most an app importing only `createEncryptor` may weigh (measured: 7,734
+ * bytes), without what it loads when a first channel is opened or a UI asks
+ * for `encryptedFetch()`. It was 7,003 before `requirePostQuantum`, whose
+ * check and message are 405 of the difference; 147 are what
+ * `encryptedFetch()` builds on in the encryptor itself, 102 what loads a
+ * channel, and 77 what loads `encryptedFetch()` for a UI.
  */
-const ENCRYPTOR_BUDGET = 7.5 * 1024;
+const ENCRYPTOR_BUDGET = 7.75 * 1024;
 
 /** Text from `lib/errors.ts`'s codes, which `EncryptionUnsupportedError` does not need. */
 const UNRELATED = "UNKNOWN_KEY";
@@ -74,6 +75,12 @@ const FETCH_ONLY = ["is not encrypted, so it was refused", "/1 response"];
  * without @bunnery/client (measured: 15,571 bytes).
  */
 const ROUTES_BUDGET = 15.5 * 1024;
+
+/** Text only `encryptedFetch()` itself has, not the errors it shares with a channel. */
+const FETCH_ITSELF = [
+  "cannot check integrity",
+  "cannot send a Content-Encoding",
+];
 
 /** Text only `encryptRoutes()` has. */
 const ROUTES_ONLY = "has no route to encrypt";
@@ -138,14 +145,20 @@ function copyPackage(sideEffects: unknown): string {
   return dir;
 }
 
-/** Leaves out what is loaded when a first channel is opened. */
+/**
+ * Leaves out what the encryptor loads later: what a first channel needs, and
+ * `encryptedFetch()` for a UI that asks for it. An app that imports
+ * `encryptedFetch` itself still bundles it: only the dynamic import is left
+ * out.
+ */
 const withoutChannel: Bun.BunPlugin = {
   name: "without-channel",
   setup(build) {
-    build.onResolve({ filter: /^\.\/channel$/ }, ({ path }) => ({
-      path,
-      external: true,
-    }));
+    build.onResolve({ filter: /^\.\/(?:channel|fetch)$/ }, (args) =>
+      args.path === "./channel" || args.kind === "dynamic-import"
+        ? { path: args.path, external: true }
+        : undefined,
+    );
   },
 };
 
@@ -225,6 +238,30 @@ describe("a browser bundle", () => {
     expect(lazy).toHaveLength(1);
     expect(lazy[0].length).toBeLessThan(CHANNEL_BUDGET);
     for (const text of CHANNEL_ONLY) {
+      expect(lazy[0]).toContain(text);
+      const others = texts.filter((each) => each !== lazy[0]).join("\n");
+      expect(others).not.toContain(text);
+    }
+    // The app itself asks for it, and does not wait for it.
+    const name = outputs[texts.indexOf(lazy[0])].path.split("/").at(-1)!;
+    const app = texts.find((text) => text.includes(name));
+    expect(app).toContain(`import("./${name}")`);
+  });
+
+  it("loads encryptedFetch apart, when a UI asks the encryptor for it", async () => {
+    const entry = join(WORK, "ui-fetch-app.ts");
+    writeFileSync(entry, ENCRYPTOR_APP);
+    const { outputs } = await Bun.build({
+      entrypoints: [entry],
+      target: "browser",
+      minify: true,
+      splitting: true,
+    });
+    const texts = await Promise.all(outputs.map((output) => output.text()));
+    const lazy = texts.filter((text) => text.includes(FETCH_ITSELF[0]));
+    expect(lazy).toHaveLength(1);
+    expect(lazy[0].length).toBeLessThan(FETCH_BUDGET);
+    for (const text of FETCH_ITSELF) {
       expect(lazy[0]).toContain(text);
       const others = texts.filter((each) => each !== lazy[0]).join("\n");
       expect(others).not.toContain(text);
