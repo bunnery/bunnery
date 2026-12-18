@@ -170,6 +170,17 @@ export class Keyring {
     return `${body}.${this.#sign(body)}`;
   }
 
+  /**
+   * `device`'s cookie value for `usernameKey` signed under this secret: the
+   * same id and issue time, so a cookie verified under a previous secret is
+   * moved to this one without living longer.
+   */
+  reissueDevice(usernameKey: string, device: Device): string {
+    const tag = this.#mac("device-user", usernameKey).slice(0, 16);
+    const body = `${device.id}.${tag}.${device.issuedAt.toString(36)}`;
+    return `${body}.${this.#sign(body)}`;
+  }
+
   /** The signature of a device cookie's body. */
   #sign(body: string): string {
     return createHmac("sha256", this.#secret)

@@ -156,6 +156,7 @@ assertType<
     | "policy.unavailable"
     | "login.failure-rate"
     | "feed.refresh-failed"
+    | "keying.previous-secret"
   >
 >();
 

@@ -1,7 +1,8 @@
 /**
  * The security store (`@bunnery/security/store`): where durable configuration lives, behind one interface —
  * `memoryStore()`, `sqliteStore({ path })` and the read-only
- * `policyFile(path)` — and the engine's way of following a policy in one.
+ * `policyFile(path)` — and the engine's way of following a policy in one;
+ * `rekeyStore()` moves what it keeps keyed under a previous keying secret.
  *
  * ```ts
  * import { createSecurity } from "@bunnery/security";
@@ -25,6 +26,8 @@ export { memoryStore } from "./memory";
 export type { MemoryStoreOptions } from "./memory";
 export { DEFAULT_STORE_PREFIX, storeSchema, storeTables } from "./sql";
 export { postgresStore } from "./postgres";
+export { rekeyStore } from "./rekey";
+export type { RekeyResult, RekeyStoreOptions } from "./rekey";
 export type { PostgresStoreOptions } from "./postgres";
 export { sqliteStore } from "./sqlite";
 export type { SqliteStoreOptions } from "./sqlite";

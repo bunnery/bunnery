@@ -14,7 +14,7 @@ import type { Duration } from "@bunnery/common";
 import type { RequestFacts } from "../engine/facts";
 import type { IntelLookup, IntelRecord } from "../intel/types";
 import type { EvaluationStage } from "../engine/stages";
-import type { AccountKeys } from "../engine/lists";
+import type { AccountKeys, PreviousSecrets } from "../engine/lists";
 import { cidrContains, parseAddress, parseCidr } from "../ip/address";
 import type { ParsedAddress, ParsedCidr } from "../ip/address";
 import type { CompiledPolicy } from "../policy/compile";
@@ -71,18 +71,23 @@ export class RuleInput {
     /** The request's account subjects as keys (the engine's keyed `user` and `apiKey`), for `userHash` and `apiKeyHash`; none: they never match. */
     readonly keys?: AccountKeys,
     /** While the engine has previous secrets: {@link keys} under each of them, tried when the current key does not match. */
-    readonly previous?: (keys: AccountKeys) => readonly AccountKeys[],
+    readonly previous?: PreviousSecrets,
   ) {}
 
   /** The request's `kind` keys under the previous secrets (none with one secret). */
   previousKeys(kind: "user" | "apiKey"): readonly string[] {
     if (this.keys === undefined || this.previous === undefined) return NO_KEYS;
     const out: string[] = [];
-    for (const keys of this.previous(this.keys)) {
+    for (const keys of this.previous.keysOf(this.keys)) {
       const key = keys[kind];
       if (key !== undefined && key !== "") out.push(key);
     }
     return out;
+  }
+
+  /** Tells the engine a `userHash` or `apiKeyHash` test matched only under a previous secret's key. */
+  matchedPrevious(): void {
+    if (this.keys !== undefined) this.previous?.matched(this.keys, "rules");
   }
 
   /** What IP intelligence knows of the client (an empty record without one). */
@@ -418,8 +423,12 @@ function matchTest(
         false,
         maxRegexInput,
       );
-      return (input) =>
-        current(input) || (input.previous !== undefined && previous(input));
+      return (input) => {
+        if (current(input)) return true;
+        if (input.previous === undefined || !previous(input)) return false;
+        input.matchedPrevious();
+        return true;
+      };
     }
     case "user":
     case "session":
@@ -559,7 +568,7 @@ export function matchRequestRules(
   stage: EvaluationStage | undefined,
   intel?: IntelLookup,
   keys?: AccountKeys,
-  previous?: (keys: AccountKeys) => readonly AccountKeys[],
+  previous?: PreviousSecrets,
 ): CompiledRequestRule[] {
   const matched: CompiledRequestRule[] = [];
   let input: RuleInput | undefined;

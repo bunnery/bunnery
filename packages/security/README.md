@@ -687,8 +687,11 @@ const security = createSecurity({
   key, and a counted rule's ban on a key that holds one of them (a
   username, a destination); a list entry's, a request rule's or a canary's
   `userHash` and `apiKeyHash`; a username's soft lock in the shared store; a
-  device cookie. `unban("user:<id>")` and `unlock(username)` lift under
-  every secret in the list.
+  device cookie, which is then issued again under the first secret (the
+  same device and the same end; `./http` and `./serve` set it, and
+  `security.deviceCookie(facts)` gives it to an app that answers itself).
+  `unban("user:<id>")` and `unlock(username)` lift under every secret in
+  the list.
 - **Counters start again under the first secret**: limits, counted rules'
   counts, login failures, distinct counts and an API key's remembered
   autonomous systems. Each lasts its own window, so the gap ends with it.
@@ -700,14 +703,113 @@ const security = createSecurity({
   worked out only when a lookup under the current one misses while the
   engine holds something of that kind (a user ban, a `userHash` entry, …),
   and then once for the request.
-- **When to drop the old secret**: nothing rewrites what it keyed under the
-  new one, so keep it in the list until its bans have ended or been
-  replaced, and every `userHash` or `apiKeyHash` it keyed in a policy has
-  been written again from the id (the control plane keys a raw `user` or
-  `apiKey` entry under the first secret when a draft is saved).
+- **Moving what the old secret keyed**: `status().keying` counts what
+  still matches only under it, `rekeyOnMatch` writes the engine's own bans
+  again as they match, and `rekeyStore()` moves the control plane's bans
+  and drafts (below). A raw `user` or `apiKey` entry in a draft is keyed
+  under the first secret when the draft is saved.
 - **The list is checked at start**: each entry is at least 32 bytes, and
   none repeats. An empty list, `secret[1] must be at least 32 bytes` or
   `secret[2] repeats secret[0]` is a refusal that says which entry.
+
+#### What still matches the old secret: `status().keying`
+
+```ts
+const { keying } = security.status();
+// { secrets: 2,
+//   previousMatches: { bans: 0, lists: 3, rules: 0, canaries: 0, locks: 0, devices: 12 },
+//   lastPreviousMatchAt: 1797589386566 }
+```
+
+- **`secrets`** is how many secrets `secret` holds (1 without a rotation).
+- **`previousMatches`** counts, by kind, the lookups since the engine
+  started that matched only under a previous secret: a ban, a list entry,
+  a request rule, a canary, a soft lock, a device cookie. `evaluate()`,
+  `signal()` and `socket()` count; `explain()` does not. With one secret
+  every count stays 0, and a lookup that matches under the current key
+  counts nothing.
+- **`lastPreviousMatchAt`** is when the last of them happened, epoch
+  milliseconds on the engine's clock (`now`); `undefined` before the first.
+- **The `keying.previous-secret` warning** goes to `onWarning`, the logger
+  and `status().warnings` when such a lookup happens, at most once a
+  minute. It says what kind matched, never the id or the key.
+
+#### The engine's own bans: `rekeyOnMatch`
+
+```ts
+const security = createSecurity({ policy, store, secret: [current, previous], rekeyOnMatch: true });
+```
+
+With `rekeyOnMatch: true`, a ban the engine wrote itself (`source:
+"auto"`: a counted rule's, the ladder's, a canary's) that a request matched
+only under a previous key is written again under the current key, with the
+same action, reason, rule, code and end, and the old ban is lifted. Both go
+through the shared store's ban log, so every process sharing it follows.
+Manual bans are left as they are: an app's `ban()`, and the control
+plane's, which its agent applies and lifts by the id it gave
+(`rekeyStore()` moves those). Default `false`. A ban no request matches
+keeps its previous key until it ends.
+
+#### The control plane's store: `rekeyStore()`
+
+A key is an HMAC, so it cannot be worked out under the new secret without
+the id. `rekeyStore()` takes the ids the app knows, keys each under every
+secret in the list, and moves what the store holds under a previous key to
+the id's current key:
+
+```ts
+import { postgresStore, rekeyStore } from "@bunnery/security/store";
+
+const store = postgresStore({ url: process.env.SECURITY_STORE_URL! });
+const result = await rekeyStore(store, {
+  secret: [process.env.SECURITY_SECRET!, process.env.SECURITY_SECRET_PREVIOUS!],
+  users: await allUserIds(), // any iterable: an array, a Set, a generator
+  apiKeys: await allApiKeyIds(),
+  dryRun: true, // report only; leave it out to write
+});
+// { scanned: 41, rekeyed: { bans: 0, drafts: 0 },
+//   previous: { bans: 3, entries: 5 }, unmatched: 1, conflicts: 0 }
+```
+
+| Option | Default | |
+|---|---|---|
+| `secret` | required | `[current, ...previous]`, the same list as `createSecurityApi`'s `bans.secret` |
+| `users`, `apiKeys` | none | the raw ids, as `identify()` gives them; a key of an id not given is left as it is |
+| `dryRun` | `false` | count, write nothing |
+| `pageSize` | `100` | bans and documents read per page, 1 to 1000 |
+
+- **Bans** in force of a user or an API key under a previous key are each
+  written again under the current key (the same scope, action, reason,
+  source, author and end) and the old one lifted, both audited as the
+  control plane audits a ban and a lift (`ban.create`, `ban.lift`, by
+  `system`), so the agents follow through the change feed.
+- **Drafts**: every list entry's, canary's and request-rule condition's
+  `userHash` or `apiKeyHash` (`equals` or `in`) under a previous key is
+  replaced, and the draft written back at the revision read, audited as
+  `policy.draft` with its diff. A draft saved in between is a conflict,
+  left as its writer saved it.
+- **Published policies** are append-only: their keys are counted, never
+  rewritten. Publish the rekeyed draft to replace them.
+- **The result**: `scanned` (bans, drafts and published policies read),
+  `rekeyed.bans` and `rekeyed.drafts` (written), `previous.bans` and
+  `previous.entries` (still under a previous secret when the run ends: with
+  `dryRun`, everything it would move, and the published entries),
+  `unmatched` (keys matching none of the ids given, under any secret: an id
+  left out, or one the app no longer has) and `conflicts` (bans and drafts
+  changed by someone else between the read and the write).
+- **A bad option** (a `secret` that is not a list, a `pageSize` outside 1 to
+  1000, an empty id) is a `ConfigError` before anything is read.
+
+#### When the old secret can go
+
+The old secret can be dropped from every list once nothing still needs it:
+
+- `rekeyStore(store, { …, dryRun: true })` reports `previous: { bans: 0,
+  entries: 0 }`, and what `unmatched` counts is not an id still in use; and
+- every engine's `status().keying.previousMatches` has not grown (after a
+  restart: has stayed at 0) for longer than the longest-lived ban, list
+  entry or device cookie keyed under the old secret (a ban until lifted
+  never ends: move it with `rekeyStore()` or `rekeyOnMatch`, or lift it).
 
 ## WebSocket message limits
 
@@ -1292,6 +1394,10 @@ and the store logs one `info` line when it alters the table.
   opened and never a plain value, so a document whose sealed field no
   longer opens can still be read for its revision and its other fields. A
   store without a codec answers the same body either way.
+- **Rotating the keying secret**: `rekeyStore(store, { secret, users,
+  apiKeys })` moves the bans and drafts keyed under a previous secret to
+  the current one ([rotating the keying
+  secret](#rotating-the-keying-secret)).
 - **`./testing`** has `runSecurityStoreConformance(name, factory, options)`,
   the `bun:test` suite every store passes (and a third-party one must), with
   a two-process race for a `multiProcess` store, and `faultyStore(store,

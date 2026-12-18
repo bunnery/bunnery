@@ -92,6 +92,14 @@ A list of secrets needs at least one: the current secret first, then the previou
 
 The same secret is in the list twice, once perhaps as a string and once as bytes. List each secret once, the current one first.
 
+### `a list entry keyed under a previous keying secret matched a request`
+
+A warning, not an error (`keying.previous-secret`): you replaced the `secret` with a list, and something keyed under an old secret is still in use, here a list entry. Keep the old secret in the list. `security.status().keying.previousMatches` counts these by kind, and `rekeyStore()` from `@bunnery/security/store` moves the control plane's bans and drafts to the new secret. Once the counts stop growing, the old secret can go.
+
+### `rekeyStore(): secret must be a list, the current secret first, then the previous ones`
+
+`rekeyStore()` moves what the previous secrets keyed, so it takes the whole list, as `createSecurityApi`'s `bans.secret` does during the change: `secret: [newSecret, oldSecret]`.
+
 ### `counts in the shared store (state "shared"), but the engine has none`
 
 The policy says `state: { mode: "shared" }` or `"hybrid"`, but `createSecurity` was given no `store`. Pass a store, as [Share rate limits and bans between servers](/security/shared-state/) shows, or remove `state`.

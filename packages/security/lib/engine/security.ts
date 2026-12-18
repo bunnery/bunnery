@@ -104,7 +104,7 @@ import type { RequestRoute } from "./keys";
 import { Limiter } from "./limits";
 import type { LimitCount, LimitSet } from "./limits";
 import { evaluateLists } from "./lists";
-import type { ListOutcome } from "./lists";
+import type { ListOutcome, PreviousSecrets } from "./lists";
 import { all, then } from "./maybe";
 import type { MaybePromise } from "./maybe";
 import { Scores } from "./scores";
@@ -142,6 +142,7 @@ import { cookieValue, Keyring } from "../sensitive/keys";
 import type { FailureRateState } from "../sensitive/failureRate";
 import { FailureRateWatch } from "../sensitive/failureRate";
 import { LoginDefences } from "../sensitive/login";
+import type { PreviousUsernames } from "../sensitive/login";
 import { SecurityRefusal } from "../sensitive/refusal";
 import type { PolicyFromStore, PolicySourceStatus } from "../store/follow";
 import { isPolicyFromStore, PolicyFollower } from "../store/follow";
@@ -274,8 +275,20 @@ export interface CreateSecurityOptions<TRequest = Request> {
    * lock and a device cookie made under one of the others still match. Counters
    * (limits, counted rules, login failures, distinct counts) start again
    * under the first. Each entry is at least 32 bytes, and none repeats.
+   * `status().keying` counts what still matches only under a previous
+   * secret, and a device cookie that does is issued again under the first.
    */
   readonly secret?: string | Uint8Array | readonly (string | Uint8Array)[];
+  /**
+   * While `secret` lists previous secrets: whether a ban this engine wrote
+   * itself (a counted rule's, the ladder's, a canary's: `source: "auto"`)
+   * that a request matched only under a previous secret is written again
+   * under the current one, as a new ban with the same action, reason and
+   * end, and the old one lifted, both through the shared store's ban log.
+   * Manual bans (`ban()`, and the control plane's through its agent) are
+   * left as they are. Default `false`.
+   */
+  readonly rekeyOnMatch?: boolean;
   /**
    * Whether a password is known breached (OWASP's advice):
    * `check(facts, "password", password)` refuses one it answers `true`
@@ -461,6 +474,38 @@ export interface SecurityStatus {
   readonly warnings: readonly SecurityWarning[];
   /** The IP intelligence's feeds (`intel`'s `status()`, when it has one), for the heartbeat. */
   readonly intel?: { readonly feeds: readonly IntelFeedStatus[] };
+  /**
+   * The keying secret's rotation: how many secrets `secret` holds, and how
+   * many lookups since the engine started matched only under a previous
+   * one. Once `previousMatches` stays at 0 for longer than the
+   * longest-lived ban, list entry or device cookie keyed under the old
+   * secret, nothing still needs it.
+   */
+  readonly keying: {
+    /** The secrets `createSecurity`'s `secret` holds: 1, or the current one and the previous ones. */
+    readonly secrets: number;
+    /**
+     * Lookups since the engine started that matched only under a previous
+     * secret, by kind. Counted for `evaluate()`, `signal()` and `socket()`,
+     * never for `explain()`. Always 0 with one secret.
+     */
+    readonly previousMatches: {
+      /** A ban of a user, an API key, or a counted rule's key holding one. */
+      readonly bans: number;
+      /** A list entry's `userHash` or `apiKeyHash`. */
+      readonly lists: number;
+      /** A request rule's `userHash` or `apiKeyHash` condition. */
+      readonly rules: number;
+      /** A canary's `userHash` or `apiKeyHash`. */
+      readonly canaries: number;
+      /** A username's soft lock in the shared store. */
+      readonly locks: number;
+      /** A device cookie (issued again under the current secret). */
+      readonly devices: number;
+    };
+    /** When the last of them happened, epoch ms on the engine's clock (`now`); `undefined` before the first. */
+    readonly lastPreviousMatchAt: number | undefined;
+  };
 }
 
 /** The engine `createSecurity()` returns. */
@@ -712,7 +757,82 @@ class AccountValues {
     readonly username: string | undefined,
     /** The destination. */
     readonly destination: string | undefined,
+    /** Whether a match under a previous secret counts (`status().keying`): not while explaining. */
+    readonly counts: boolean,
   ) {}
+}
+
+/** What a lookup matched only under a previous keying secret. */
+type PreviousMatchKind =
+  "bans" | "lists" | "rules" | "canaries" | "locks" | "devices";
+
+/** The lookups that matched only under a previous keying secret, by kind (`status().keying`). */
+class PreviousMatches {
+  /** Bans. */
+  bans = 0;
+  /** List entries. */
+  lists = 0;
+  /** Request rules. */
+  rules = 0;
+  /** Canaries. */
+  canaries = 0;
+  /** Soft locks. */
+  locks = 0;
+  /** Device cookies. */
+  devices = 0;
+  /** When the first was counted, epoch ms. */
+  first: number | undefined = undefined;
+  /** When the last was counted, epoch ms. */
+  last: number | undefined = undefined;
+
+  /** Counts one of `kind` at `now`. */
+  add(kind: PreviousMatchKind, now: number): void {
+    switch (kind) {
+      case "bans":
+        this.bans += 1;
+        break;
+      case "lists":
+        this.lists += 1;
+        break;
+      case "rules":
+        this.rules += 1;
+        break;
+      case "canaries":
+        this.canaries += 1;
+        break;
+      case "locks":
+        this.locks += 1;
+        break;
+      case "devices":
+        this.devices += 1;
+        break;
+    }
+    this.first ??= now;
+    this.last = now;
+  }
+}
+
+/** A device cookie's `Set-Cookie` value, living `maxAge` ms. */
+function deviceSetCookie(name: string, value: string, maxAge: number): string {
+  return `${name}=${value}; Max-Age=${Math.floor(maxAge / 1000)}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+}
+
+/** How a warning names what matched under a previous keying secret. */
+function previousMatchLabel(kind: PreviousMatchKind): string {
+  switch (kind) {
+    case "bans":
+      return "a ban";
+    case "lists":
+      return "a list entry";
+    case "rules":
+      return "a request rule";
+    case "canaries":
+      return "a canary";
+    case "locks":
+      return "a soft lock";
+    case "devices":
+      return "a device cookie";
+  }
 }
 
 /** `subject` with the parts `values` holds keyed under `keyring`. */
@@ -1144,8 +1264,13 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     return values.subjects;
   };
   /** {@link #previousOf} for the lists and request rules, while rotating; `undefined` with one secret. */
-  #previousKeys:
-    ((subject: SubjectKeys) => readonly SubjectKeys[]) | undefined = undefined;
+  #previousSecrets: PreviousSecrets | undefined = undefined;
+  /** The lookups that matched only under a previous secret (`status().keying`). */
+  readonly #previousMatches = new PreviousMatches();
+  /** When the `keying.previous-secret` warning was last raised. */
+  #lastKeyingWarning = Number.NEGATIVE_INFINITY;
+  /** `createSecurity`'s `rekeyOnMatch`. Set once, in the constructor. */
+  #rekeyOnMatch = false;
   /** The login defences. */
   readonly #login: LoginDefences;
   /** The global failure-rate rule's watch (layers.md L11.2). */
@@ -1293,7 +1418,21 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     }
     this.#keyring = new Keyring(options.secret);
     this.#rotating = this.#keyring.previous.length > 0;
-    this.#previousKeys = this.#rotating ? this.#previousOf : undefined;
+    this.#previousSecrets = this.#rotating
+      ? {
+          keysOf: this.#previousOf,
+          matched: (keys, kind) => this.#previousMatched(keys, kind),
+        }
+      : undefined;
+    if (
+      options.rekeyOnMatch !== undefined &&
+      typeof options.rekeyOnMatch !== "boolean"
+    ) {
+      throw new ConfigError(
+        `createSecurity(): rekeyOnMatch must be true or false; got ${String(options.rekeyOnMatch)}`,
+      );
+    }
+    this.#rekeyOnMatch = options.rekeyOnMatch === true;
     this.#apiKeys = new ApiKeyWatch(
       shared,
       new DistinctCounts(
@@ -2235,6 +2374,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       resolveClient(facts, internals),
       facts,
       data,
+      true,
     );
     if (event === "auth.failure" || event === "auth.success") {
       this.#signalled.add(facts);
@@ -2266,7 +2406,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           false,
           this.#keyedEntry,
           resolved.subject,
-          this.#previousKeys,
+          this.#previousSecrets,
         );
     const flags = flagsOf(lists, resolved.service);
     // The device cookie is issued at once, so an integration finds it as
@@ -2368,29 +2508,56 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     ) {
       return;
     }
-    const value = this.#keyring.issueDevice(username, now);
     this.#devices.set(
       facts,
-      `${login.device.cookie}=${value}; Max-Age=${Math.floor(login.device.maxAge / 1000)}; Path=/; HttpOnly; Secure; SameSite=Lax`,
+      deviceSetCookie(
+        login.device.cookie,
+        this.#keyring.issueDevice(username, now),
+        login.device.maxAge,
+      ),
     );
   }
 
   /** While rotating: the attempted username's keys under the previous secrets, worked out when asked (the login defences' soft lock). */
-  #previousUsernames(
-    subject: SubjectKeys,
-  ): (() => readonly string[]) | undefined {
+  #previousUsernames(subject: SubjectKeys): PreviousUsernames | undefined {
     if (!this.#rotating) return undefined;
-    return () => {
-      const out: string[] = [];
-      for (const previous of this.#previousOf(subject)) {
-        if (
-          previous.username !== undefined &&
-          previous.username !== subject.username
-        )
-          out.push(previous.username);
-      }
-      return out;
+    return {
+      usernames: () => {
+        const out: string[] = [];
+        for (const previous of this.#previousOf(subject)) {
+          if (
+            previous.username !== undefined &&
+            previous.username !== subject.username
+          )
+            out.push(previous.username);
+        }
+        return out;
+      },
+      matched: () => this.#previousMatched(subject, "locks"),
     };
+  }
+
+  /**
+   * Counts a lookup of `subject` that matched only under a previous secret
+   * (`status().keying`), and raises the `keying.previous-secret` warning,
+   * at most once a minute. Not while explaining.
+   */
+  #previousMatched(subject: SubjectKeys, kind: PreviousMatchKind): void {
+    if (this.#accountValues.get(subject)?.counts !== true) return;
+    const now = this.#now();
+    this.#previousMatches.add(kind, now);
+    if (now - this.#lastKeyingWarning < 60_000) return;
+    this.#lastKeyingWarning = now;
+    this.#warn(
+      Object.freeze({
+        kind: "keying.previous-secret",
+        message: `@bunnery/security: ${previousMatchLabel(kind)} keyed under a previous keying secret matched a request; keep that secret in the secret list while status().keying.previousMatches still grows`,
+        service: this.#policy.service,
+        minutes: 1,
+        share: 0,
+        since: this.#previousMatches.first ?? now,
+      }),
+    );
   }
 
   /** `copy`, a copy of `subject` with another part added, carrying its account values for `#previousOf`. */
@@ -2405,6 +2572,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
             values.apiKey,
             values.username,
             values.destination,
+            values.counts,
           ),
         );
       }
@@ -2416,11 +2584,15 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
    * `resolved` with the sensitive endpoints' keys (layers.md L2.3): the
    * attempted username's and the destination's HMAC (from `data`, else the
    * facts' identity), and the valid device cookie's id for that username.
+   * `counts`: whether a match under a previous secret counts in
+   * `status().keying` and a device cookie verified under one is issued
+   * again (not while explaining).
    */
   #withAccount(
     resolved: ResolvedClient,
     facts: RequestFacts,
     data: SignalData | undefined,
+    counts: boolean,
   ): ResolvedClient {
     const username = data?.username ?? facts.identity?.username;
     const destination = data?.destination ?? facts.identity?.destination;
@@ -2447,6 +2619,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     if (user !== undefined)
       subject.user = prekeyed ? user : this.#keyring.user(user);
     let attempted: string | undefined;
+    let previousDevice = false;
     if (typeof username === "string" && username.trim() !== "") {
       attempted = prekeyed ? undefined : username.slice(0, 1024);
       subject.username =
@@ -2458,22 +2631,39 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           : cookieValue(facts.headers.cookie, device.cookie);
       if (device !== undefined && value !== undefined) {
         const now = this.#now();
-        // A cookie issued before a rotation verifies under its secret.
-        const verified =
-          this.#keyring.verifyDevice(
+        let verified = this.#keyring.verifyDevice(
+          value,
+          subject.username,
+          now,
+          device.maxAge,
+        );
+        // A cookie issued before a rotation verifies under its secret, and
+        // is issued again under the current one, keeping its device and
+        // its end.
+        if (
+          verified === undefined &&
+          this.#rotating &&
+          attempted !== undefined
+        ) {
+          verified = this.#keyring.verifyPreviousDevice(
             value,
-            subject.username,
+            attempted,
             now,
             device.maxAge,
-          ) ??
-          (this.#rotating && attempted !== undefined
-            ? this.#keyring.verifyPreviousDevice(
-                value,
-                attempted,
-                now,
-                device.maxAge,
-              )
-            : undefined);
+          );
+          if (verified !== undefined && counts) {
+            this.#devices.set(
+              facts,
+              deviceSetCookie(
+                device.cookie,
+                this.#keyring.reissueDevice(subject.username, verified),
+                // What is left of its life, at least a second.
+                Math.max(1000, verified.issuedAt + device.maxAge - now),
+              ),
+            );
+            previousDevice = true;
+          }
+        }
         if (verified !== undefined) subject.device = verified.id;
       }
     }
@@ -2490,8 +2680,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     if (this.#rotating && !prekeyed) {
       this.#accountValues.set(
         subject,
-        new AccountValues(user, apiKey, attempted, bounded),
+        new AccountValues(user, apiKey, attempted, bounded, counts),
       );
+      if (previousDevice) this.#previousMatched(subject, "devices");
     }
     return { ...resolved, subject };
   }
@@ -2855,6 +3046,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       resolveClient(facts, internals),
       facts,
       undefined,
+      true,
     );
     const lists = resolved.service?.exempt.has("lists")
       ? undefined
@@ -2871,7 +3063,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           false,
           this.#keyedEntry,
           resolved.subject,
-          this.#previousKeys,
+          this.#previousSecrets,
         );
     const connection: Connection = {
       subject: resolved.subject,
@@ -3068,6 +3260,24 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       }),
       warnings: Object.freeze(this.#warningsInForce(now)),
       ...this.#intelStatus(),
+      keying: this.#keyingStatus(),
+    });
+  }
+
+  /** `status().keying`. */
+  #keyingStatus(): SecurityStatus["keying"] {
+    const matches = this.#previousMatches;
+    return Object.freeze({
+      secrets: 1 + this.#keyring.previous.length,
+      previousMatches: Object.freeze({
+        bans: matches.bans,
+        lists: matches.lists,
+        rules: matches.rules,
+        canaries: matches.canaries,
+        locks: matches.locks,
+        devices: matches.devices,
+      }),
+      lastPreviousMatchAt: matches.last,
     });
   }
 
@@ -3520,19 +3730,61 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   /**
    * While rotating: the ban in force of `type` for the request's subject
    * keyed under a previous secret (a ban written before the rotation), for
-   * a type with a part the secret keys; `undefined` for any other.
+   * a type with a part the secret keys; `undefined` for any other. `value`
+   * is the subject's key under the current secret, which `rekeyOnMatch`
+   * moves an automatic ban to.
    */
-  #previousBan(type: string, key: CompiledKey, pass: Pass): Ban | undefined {
+  #previousBan(
+    type: string,
+    key: CompiledKey,
+    pass: Pass,
+    value: string,
+  ): Ban | undefined {
     if (!key.parts.some((part) => SECRET_KEYED_PARTS.has(part))) {
       return undefined;
     }
     for (const subject of this.#previousOf(pass.subject)) {
-      const value = keyOf(key, subject, pass.route);
-      if (value === undefined) continue;
-      const ban = this.#bans.find(`${type}:${value}`, pass.now, pass.writes);
-      if (ban !== undefined) return ban;
+      const old = keyOf(key, subject, pass.route);
+      if (old === undefined) continue;
+      const ban = this.#bans.find(`${type}:${old}`, pass.now, pass.writes);
+      if (ban === undefined) continue;
+      this.#previousMatched(pass.subject, "bans");
+      if (this.#rekeyOnMatch && pass.writes && ban.source === "auto") {
+        this.#rekeyBan(ban, { type, value }, pass.now);
+      }
+      return ban;
     }
     return undefined;
+  }
+
+  /**
+   * `rekeyOnMatch`: writes `ban` (an automatic ban keyed under a previous
+   * secret) again for `subject`, its key under the current one, with the
+   * same action, reason, rule, code and end, and lifts the old one; both
+   * go through the shared store's ban log.
+   */
+  #rekeyBan(ban: Ban, subject: BanSubject, now: number): void {
+    this.#writeBan(
+      {
+        subject,
+        action: ban.action,
+        reason: ban.reason,
+        source: "auto",
+        expiresAt: ban.expiresAt,
+        ...(ban.rule === undefined ? {} : { rule: ban.rule }),
+        ...(ban.code === undefined ? {} : { code: ban.code }),
+        ...(ban.step === undefined ? {} : { step: ban.step }),
+      },
+      now,
+    );
+    this.#bans.lift(ban.id, "rekeyOnMatch", now);
+    const scope = this.#scopeKey();
+    this.#banSync?.record({
+      op: "lift",
+      id: ban.id,
+      at: now,
+      ...(scope === "shared" ? {} : { scope }),
+    });
   }
 
   /**
@@ -3558,7 +3810,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       if (value === undefined) continue;
       const ban =
         this.#bans.find(`${type}:${value}`, now, writes) ??
-        (rotating ? this.#previousBan(type, key, pass) : undefined);
+        (rotating ? this.#previousBan(type, key, pass, value) : undefined);
       if (ban) found.push(ban);
     }
     if (pass.address && !flags.internal && pass.stage !== "route") {
@@ -3719,7 +3971,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       pass.stage,
       this.#intelFor(pass),
       pass.subject,
-      this.#previousKeys,
+      this.#previousSecrets,
     );
     if (matched.length === 0) return false;
     const { run, trace, now, writes, flags } = pass;
@@ -3868,7 +4120,10 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           (previous.apiKey === undefined
             ? undefined
             : deception.canaryKeyHashes.get(previous.apiKey));
-        if (canary !== undefined) break;
+        if (canary !== undefined) {
+          this.#previousMatched(keyed, "canaries");
+          break;
+        }
       }
     }
     if (canary !== undefined) {
@@ -4061,6 +4316,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       resolveClient(facts, internals, trace),
       facts,
       undefined,
+      writes,
     );
     if (internals.mode === "off") {
       trace?.push({
@@ -4156,7 +4412,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         exempts(crawler, "geo"),
         this.#keyedEntry,
         resolved.subject,
-        this.#previousKeys,
+        this.#previousSecrets,
       );
       if (lists.decided && ownEntry(lists.decided, stage)) {
         if (lists.decided.action === "challenge") {

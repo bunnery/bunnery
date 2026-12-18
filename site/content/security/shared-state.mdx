@@ -81,7 +81,7 @@ for (const server of servers) await server.stop();
 
 - **`createCache`** with **`sqliteDriver`** opens the database file. Each server opens it on its own, as two processes would.
 - **`cacheStore(cache)`** turns the cache into a store @bunnery/security can count in.
-- **`secret`** must be the same on every process. @bunnery/security scrambles usernames and keys with it before it stores them, and each process must scramble them alike. To replace it, pass a list with the new secret first, `[newSecret, oldSecret]`: what the old one scrambled still matches, and everything new uses the new one ([Rotating the keying secret](/security/reference/shared-state/#rotating-the-keying-secret) says what carries over).
+- **`secret`** must be the same on every process. @bunnery/security scrambles usernames and keys with it before it stores them, and each process must scramble them alike. To replace it, pass a list with the new secret first, `[newSecret, oldSecret]`: what the old one scrambled still matches, and everything new uses the new one. `security.status().keying` counts what still matches only the old one, and `rekeyStore()` from `@bunnery/security/store` moves the control plane's bans and drafts to the new one, so you can tell when the old secret can go ([Rotating the keying secret](/security/reference/shared-state/#rotating-the-keying-secret) says what carries over and how).
 - **`security.ready()`** waits until the bans already in the store are loaded, so the first request is checked against them.
 
 The visits alternate between server A and server B. Run it:

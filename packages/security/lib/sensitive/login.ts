@@ -44,7 +44,15 @@ export interface LoginKeys {
    * While the engine has previous secrets: the username's keys under them,
    * for a soft lock set before a rotation; `undefined` with one secret.
    */
-  readonly previous: (() => readonly string[]) | undefined;
+  readonly previous: PreviousUsernames | undefined;
+}
+
+/** A username's keys under the engine's previous secrets, for a soft lock set before a rotation. */
+export interface PreviousUsernames {
+  /** The keys, newest secret first, worked out when asked. */
+  readonly usernames: () => readonly string[];
+  /** Called when a lock held under one of them is in force (`status().keying`). */
+  readonly matched: () => void;
 }
 
 /** A hit and how it answers when it refuses. */
@@ -148,7 +156,7 @@ export class LoginDefences {
     if (previous === undefined) return current;
     return then(current, (locked) => {
       if ((locked || 0) > 0) return locked;
-      const usernames = previous();
+      const usernames = previous.usernames();
       if (usernames.length === 0) return locked;
       return this.#store((store) => {
         // Read once, not per username: a store's shape is its own.
@@ -159,7 +167,11 @@ export class LoginDefences {
               then(get(`${prefix}:login:lock:${username}`), Number),
             ),
           ),
-          (counts) => Math.max(0, ...counts.map((count) => count || 0)),
+          (counts) => {
+            const held = Math.max(0, ...counts.map((count) => count || 0));
+            if (held > 0) previous.matched();
+            return held;
+          },
         );
       }, now);
     });

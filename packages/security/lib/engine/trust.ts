@@ -73,7 +73,8 @@ export type SecurityWarningKind =
   | "policy.refused"
   | "policy.unavailable"
   | "login.failure-rate"
-  | "feed.refresh-failed";
+  | "feed.refresh-failed"
+  | "keying.previous-secret";
 
 /**
  * A warning: the trust configuration looks wrong, or
