@@ -147,6 +147,8 @@ export function hybridThrottleStore(
   let healthy = true;
   let lastWarn = Number.NEGATIVE_INFINITY;
   let syncing: Promise<void> | undefined;
+  /** The sync a flush asked for while one was in progress, run after it. */
+  let next: Promise<void> | undefined;
   let closed = false;
 
   const failing = (): never => {
@@ -232,7 +234,8 @@ export function hybridThrottleStore(
     if (ok) healthy = true;
   };
 
-  const flush = (): Promise<void> => {
+  /** One sync at a time: the timer's tick joins one in progress. */
+  const tick = (): Promise<void> => {
     syncing ??= sync()
       .catch(failed)
       .finally(() => {
@@ -241,8 +244,23 @@ export function hybridThrottleStore(
     return syncing;
   };
 
+  /**
+   * A sync in progress took its counts when it started, so what was counted
+   * since waits for the next: a flush resolves after a sync that started
+   * after it was called (one more, shared by every flush made meanwhile).
+   */
+  const flush = (): Promise<void> => {
+    const running = syncing;
+    if (running === undefined) return tick();
+    next ??= running.then(() => {
+      next = undefined;
+      return tick();
+    });
+    return next;
+  };
+
   const timer = setInterval(() => {
-    if (!closed) void flush();
+    if (!closed) void tick();
   }, interval);
   timer.unref?.();
 

@@ -402,5 +402,7 @@ describe("the documents", () => {
     ]) {
       expect(paths).toContain(path);
     }
-  });
+    // The document is generated from every route's schemas on each request:
+    // about 100 ms alone, seconds while a loaded machine starts every worker.
+  }, 30_000);
 });

@@ -17,7 +17,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { fieldKeyId } from "@bunnery/cache/encryption";
 import { ConfigError } from "@bunnery/common";
 import {
@@ -34,6 +34,12 @@ import {
   POSTGRES_URL,
   postgresAvailable,
 } from "../store/pgBackend";
+
+// Cases on Postgres create tables and indexes (`CREATE INDEX CONCURRENTLY`
+// waits for every older transaction in the database): milliseconds alone,
+// seconds when every worker of a parallel run shares a loaded machine. A
+// case's limit sized for that, not bun's 5 s.
+setDefaultTimeout(30_000);
 
 const dir = mkdtempSync(join(tmpdir(), "bun-security-sealing-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

@@ -59,6 +59,10 @@ export class ScoreSync {
   #active = new Map<string, number>();
   /** The sync in progress. */
   #syncing: Promise<void> | undefined;
+  /** The sync a flush asked for while one was in progress, run after it. */
+  #next: Promise<void> | undefined;
+  /** The ladder the latest flush named, for {@link #next}. */
+  #flushLadder: CompiledLadder | undefined;
   /** When a failure was last logged. */
   #lastWarn = Number.NEGATIVE_INFINITY;
 
@@ -124,12 +128,33 @@ export class ScoreSync {
     return entry;
   }
 
-  /** Syncs what is pending with the store (one sync at a time). */
+  /**
+   * Syncs what is pending with the store (one sync at a time): the
+   * background tick, which joins a sync in progress.
+   */
   sync(ladder: CompiledLadder | undefined): Promise<void> {
     this.#syncing ??= this.#sync(ladder).finally(() => {
       this.#syncing = undefined;
     });
     return this.#syncing;
+  }
+
+  /**
+   * Syncs everything pending at the call: `security.flush()`. A sync in
+   * progress took its offences when it started, so one scored since waits
+   * for the next; this resolves after a sync that started after the call
+   * (one more, shared by every flush made meanwhile).
+   */
+  flush(ladder: CompiledLadder | undefined): Promise<void> {
+    this.#flushLadder = ladder;
+    const running = this.#syncing;
+    if (running === undefined) return this.sync(ladder);
+    const again = (): Promise<void> => {
+      this.#next = undefined;
+      return this.sync(this.#flushLadder);
+    };
+    this.#next ??= running.then(again, again);
+    return this.#next;
   }
 
   /** {@link sync}, unguarded. */

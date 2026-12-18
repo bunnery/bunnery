@@ -167,7 +167,9 @@ function rotationCases(make: () => Promise<SecurityStoreDriver>) {
     } finally {
       await store.close();
     }
-  });
+    // About thirty requests through three control planes, each a few
+    // queries on Postgres: seconds on a loaded machine.
+  }, 30_000);
 }
 
 describe("rotating bans.secret: memoryStore", () => {

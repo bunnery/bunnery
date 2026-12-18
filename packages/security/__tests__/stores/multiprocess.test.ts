@@ -189,9 +189,19 @@ function proxy(host: string, port: number) {
   return { start, stop };
 }
 
-/** The store options of a run: short intervals, a short circuit. */
+/**
+ * The store options of a run: short intervals, a short circuit, and a call
+ * timeout sized for a loaded machine. A call past its timeout counts at the
+ * process's local share (the documented fallback), which only the cases
+ * that stop the store measure: at 300 ms, a busy machine's slow calls (a
+ * process's first connection above all) let 34 of 45 through a shared
+ * limit of 30, kept a credential stuffer's distinct count to each
+ * process's third, and let 10 to 12 of 12 through a limit of 9 before the
+ * store was stopped. A stopped store still fails at once (the connection
+ * is refused) or within the timeout, and the circuit then answers at once.
+ */
 const storeOptions: CacheStoreOptions = {
-  timeout: "300ms",
+  timeout: "5s",
   circuit: { failures: 2, cooldown: "1s" },
   syncInterval: "100ms",
   pollInterval: "250ms",
