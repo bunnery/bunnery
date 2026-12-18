@@ -1780,7 +1780,8 @@ await agent.ready; // the last known good is in, before the control plane is ask
 - **A key that does not open**: when an agent's sealed secret no longer
   opens (the store's sealing key changed or was lost), `GET /agents` and
   `GET /agents/:id` answer it as `unreadable`, beside the other agents, and
-  log a warning naming it (once per agent and revision in a process); its
+  log a warning naming it (once per agent and revision in a process; not
+  when the read is the rotation or revocation that replaces it); its
   requests are refused with a 401. Rotate it
   (`POST /agents/:id/rotate` with its revision) to replace the secret: the
   new one is shown once, no old one is kept (the audit entry says
