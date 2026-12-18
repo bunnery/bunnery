@@ -520,3 +520,50 @@ pipeline cache thrashes, which no other scenario exposes.
   allocation entirely. Trust the HTTP table for that comparison.
 - `bun-router*` is measured with body/cookie/query parsing disabled, so the
   figure reflects routing rather than request pre-processing.
+
+## @bunnery/encryption under the JIT and as executables (`aot-encryption.ts`)
+
+`aot-encryption.ts` times one @bunnery/encryption operation per process
+(`SCENARIO`), and `aot-encryption-run.ts` runs it in fresh processes,
+interleaved, pinned to `--cpus` with `taskset`, under the JIT and as
+executables, for one checkout or for several side by side (an A/B):
+
+```bash
+bun aot-encryption-run.ts --build-dir <dir> --out <dir>
+bun aot-encryption-run.ts --roots before=<checkout>,after=.. --build-dir <dir> --out <dir>
+SCENARIO=dec-64k bun aot-encryption.ts      # one process by hand
+```
+
+| Scenario | One operation |
+|---|---|
+| `sha3` | the encryptor's SHA3-256 of the hybrid key exchange's input (134 bytes) |
+| `b64-64k`, `b64enc-64k` | decoding a 64 KiB message's base64url text (about 88 kB); encoding 64 KiB |
+| `enc-small`, `dec-small` | `encrypt()` / `decrypt()` of a 16-byte string |
+| `enc-64k`, `dec-64k` | the same with 64 KiB of bytes |
+| `fetch-enc`, `fetch-plain` | `encryptedFetch()` to an `encryptedRoute()` through `adapter.fetch()`, no socket; the same route unencrypted |
+| `served-enc`, `served-plain` | the same over a real `Bun.serve` on port 0 |
+| `startup` | process start to the first decrypted message, `--starts` times per run |
+
+**Modes** (`--modes`, default `jit,aot,compile`): `jit` runs `bun
+aot-encryption.ts`; `aot` an executable `bun build --compile --aot` built,
+`compile` one plain `bun build --compile` built (the control); `aotrun` runs
+`bun --aot aot-encryption.ts`. The executables are built into `--build-dir`
+before the first run and removed after the last (`--keep-build` keeps them).
+
+**Protocol.** Each process warms up for 2 s (`WARMUP_MS`) and then times five
+600 ms windows (`WINDOW_MS`), printing the median and best window, the p50 and
+p99 of one operation and its resident memory. A run is every scenario in every
+checkout and mode, the order of the (checkout, mode) pairs turning by one each
+run; `--runs` (default 5) runs are made and the summary gives the median of
+their medians and the range. `raw.jsonl` keeps every process's line and
+`summary.md` the tables, in `--out`. Each `--roots` entry is a checkout with
+this file in its `benchmarks/`; to measure an older commit, copy it there.
+
+**Keys.** The runner makes one throwaway key pair per invocation and passes
+it to every process in `ENC_PRIVATE` and `ENC_PUBLIC`; a process run by hand
+makes its own. No key is written to a file.
+
+Run it alone on the machine, through the heavy-run wrapper, exclusive: it
+pins four cores and compares figures a few percent apart.
+`results/aot-encryption.md` is the run that measured SHA-3 on 32-bit words
+and the platform's base64url against the code before them.

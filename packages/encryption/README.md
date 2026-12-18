@@ -1400,8 +1400,8 @@ message is not in what it recorded.
   `@bunnery/encryption/server` or `/http` in frontend code.
 - **ESM, named exports, no side effects**: `package.json` declares
   `"sideEffects": false`. An app that imports `createEncryptor` alone gains
-  about 7.7 kB minified, and one that adds `encryptedFetch` about 13.7 kB (5.9 kB
-  compressed). `encryptRoutes` with them is about 16 kB, without @bunnery/client.
+  about 7.9 kB minified, and one that adds `encryptedFetch` about 13.9 kB (6 kB
+  compressed). `encryptRoutes` with them is about 16.1 kB, without @bunnery/client.
   What an encrypted channel needs, 4.1 kB, is loaded when the first one opens,
   and `encryptedFetch()` when a [console](#the-bunneryui-consoles) given the
   encryptor makes its first call. A bundler set not to split its output puts
