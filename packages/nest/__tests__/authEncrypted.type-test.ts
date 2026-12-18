@@ -6,7 +6,10 @@
  * `bun run check`.
  */
 import type { AuthModuleAsyncOptions, AuthModuleOptions } from "../lib/auth";
-import type { EncryptedOptions } from "../lib/encryption";
+import type {
+  EncryptedOptions,
+  EncryptionModuleOptions,
+} from "../lib/encryption";
 
 /** `encrypted`'s options object. */
 type Inline = Exclude<NonNullable<AuthModuleOptions["encrypted"]>, true>;
@@ -23,3 +26,14 @@ export const asyncSame: Same<
   AuthModuleAsyncOptions["encrypted"],
   AuthModuleOptions["encrypted"]
 > = true;
+
+/**
+ * Neither `@Encrypted()` nor `EncryptionModule` takes `encryptedRoute()`'s
+ * `logger`: what it logs goes to Nest's logger, the application's.
+ */
+export const noLoggerOnRoute: "logger" extends keyof EncryptedOptions
+  ? false
+  : true = true;
+export const noLoggerOnModule: "logger" extends keyof EncryptionModuleOptions
+  ? false
+  : true = true;

@@ -203,7 +203,7 @@ On a controller, `@Encrypted()` covers all its routes.
 
 `EncryptionModule.forRootAsync` takes the same from a factory, for keys that come from your own configuration service.
 
-With `required: false` while `NODE_ENV` is `production`, the app logs a warning as it starts. To read encrypted requests while you work, see [Debug encrypted requests in development](/encryption/how-to/debug-encrypted-requests/).
+With `required: false` while `NODE_ENV` is `production`, the app logs a warning as it starts, through Nest's logger. To read encrypted requests while you work, see [Debug encrypted requests in development](/encryption/how-to/debug-encrypted-requests/).
 
 A global prefix and versions in the address need nothing: the page encrypts for the address it calls, and that is the one your app compares.
 

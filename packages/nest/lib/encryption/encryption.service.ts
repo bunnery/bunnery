@@ -75,6 +75,16 @@ const EXTENSION_METADATA: readonly (string | symbol)[] = [
   "swagger/apiExtension",
 ];
 
+/**
+ * Where `encryptedRoute()` logs, such as its warning about `required: false`
+ * in production: Nest's logger, so it reaches the application's
+ * (`app.useLogger()`, `NestFactory.create()`'s `logger`). Without a context of
+ * its own: the context is the name `encryptedRoute()` gives its records,
+ * `bun-encryption`, where one here would be printed beside it as a second
+ * message.
+ */
+const ROUTE_LOGGER = new Logger();
+
 /** Whether `gateway` has `@Encrypted()`. */
 const isEncrypted = ({ encryption }: DeclaredGateway): boolean =>
   encryption !== undefined;
@@ -356,6 +366,7 @@ export class EncryptionService {
     return encryptedRoute(this.decryptor, {
       ...rest,
       ...(replay === undefined || replay === false ? {} : { replay }),
+      logger: ROUTE_LOGGER,
     });
   }
 

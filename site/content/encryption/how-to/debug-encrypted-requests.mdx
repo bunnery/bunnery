@@ -123,7 +123,9 @@ If a production server is started with `required: false`, `encryptedRoute` warns
 2026-12-18T09:00:00.000Z WARN  [bun-encryption] encryptedRoute(): required is false while NODE_ENV is production, so requests that are not encrypted are accepted and answered in plain text. Set required: true once every client encrypts
 ```
 
-On [@bunnery/nest](/nest/encryption/), `@Encrypted({ required: false })` and `EncryptionModule.forRoot({ required: false })` give the same warning as the app starts.
+That line goes to the console. To send it to your own logger, give `encryptedRoute` a `logger`: a pino, winston or NestJS logger, a console-like object, or any other logger that `resolveLogger` from `@bunnery/common` takes. For example, `encryptedRoute(decryptor, { required: false, logger: pino() })`. Its records are named `bun-encryption`.
+
+On [@bunnery/nest](/nest/encryption/), `@Encrypted({ required: false })` and `EncryptionModule.forRoot({ required: false })` give the same warning as the app starts, through Nest's logger, so it reaches the one your app set with `app.useLogger()`.
 
 ## Channels
 
