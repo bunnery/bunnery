@@ -20,7 +20,8 @@ export const LiveContext = createContext<LiveContextValue | null>(null);
 
 /**
  * Overrides for the client `LiveProvider` builds: a socket constructor,
- * timers, backoff. For tests and embedding; the app provides none.
+ * timers, backoff, for tests; and a mounted console's `encryptor`, which
+ * encrypts the socket. The app served whole provides none.
  */
 export type LiveClientOverrides = Partial<Omit<LiveClientOptions, "url">>;
 

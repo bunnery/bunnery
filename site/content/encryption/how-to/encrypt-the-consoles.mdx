@@ -4,7 +4,7 @@ navTitle: Encrypt the consoles
 description: Mount the @bunnery/ui jobs or security console in your own admin page with one option, so every call it makes to your Bun server's API is encrypted.
 ---
 
-A jobs console shows what your jobs carry: addresses, payloads, error messages. A security console shows banned addresses and the services you run. In this guide you mount the jobs console in an admin page of your own, and encrypt every call it makes to its API, so only the page and your Bun server can read them.
+A jobs console shows what your jobs carry: addresses, payloads, error messages. A security console shows banned addresses and the services you run. In this guide you mount the jobs console in an admin page of your own, and encrypt every call it makes to its API and its live updates, so only the page and your Bun server can read them.
 
 You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you are new to @bunnery/encryption, start with [Encrypt whole requests and replies](/encryption/how-to/encrypt-a-whole-request/): the consoles use the same `encryptedRoute` on the server.
 
@@ -36,7 +36,8 @@ const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
 const decryptor = createDecryptor({ keys });
 
 // Some work to look at: a queue with one email waiting.
-const jobs = new BunJobs({ namespace: "my-app" });
+// publishEvents: the live updates carry what this process publishes.
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
 await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
 
 // Only you, on this computer, for now.
@@ -47,8 +48,8 @@ const api = createJobsApi({
   jobs,
   basePath: "/admin/jobs-api",
   authorize: fromThisComputer,
-  // The live updates are a WebSocket, which the encryptor does not cover.
-  websocket: false,
+  // The live updates are a WebSocket: encrypted with the same keys.
+  websocket: { encryption: { decryptor } },
 });
 
 // The console's own files: the module your page loads, and its styles.
@@ -70,6 +71,8 @@ const page = `<!doctype html>
 </html>`;
 
 const app = new BunHttpAdapter();
+// The live updates first: encryptedRoute would refuse their upgrade.
+api.websocket!.attach(app);
 // Every request to the API must be encrypted.
 const replay = { store: memoryReplayStore() };
 app.use(api.basePath, encryptedRoute(decryptor, { replay }));
@@ -88,8 +91,10 @@ console.log("Open http://localhost:3000/admin/jobs");
 ```
 
 - **`encryptedRoute`** sits before the console's API, so every request to `/admin/jobs-api` must be encrypted, and every answer is.
+- **`publishEvents: true`** has this process publish its jobs' events, which the live updates carry.
+- **`websocket: { encryption: { decryptor } }`** encrypts the live updates, a WebSocket, with the same keys: every message both ways, after a first one that agrees the keys for the connection. A plain connection is refused.
+- **`api.websocket!.attach(app)`** comes first, before `encryptedRoute`. The WebSocket's upgrade carries no encrypted request, so `encryptedRoute` would refuse it with `415`.
 - **`jobsUi`** serves the console's own files: the module your page loads and its stylesheet. `jobsUiMountTags` gives the tags that load them.
-- **`websocket: false`** turns the live updates off. They are a WebSocket, which `encryptedRoute` does not cover: the console refreshes its screens on a timer instead.
 - **Your page** is the same at every path under `/admin/jobs`, and carries the public key, which is not a secret.
 
 ## 3. Write the page's script
@@ -116,7 +121,7 @@ mountJobsUi(element, {
 });
 ```
 
-`encryptor` is the only new option. The console encrypts each call with it, and opens each answer before it reads it. It loads what it needs from the encryptor at its first call, so a page that does not encrypt carries none of it.
+`encryptor` is the only new option. The console encrypts each call with it, and opens each answer before it reads it. It encrypts its live updates with it too, and never opens them in plain text: against a server whose WebSocket is not encrypted, it refreshes its screens on a timer instead. It loads what it needs from the encryptor at its first call, so a page that does not encrypt carries none of it.
 
 ## 4. Open the console
 
@@ -128,7 +133,7 @@ bun server.ts
 Open http://localhost:3000/admin/jobs
 ```
 
-Open that address in your browser. The console shows the `emails` queue with its waiting job. Open your browser's developer tools, on the Network tab: each call to `/admin/jobs-api` is sent with the content type `application/vnd.bunnery.encrypted`, and so is each answer. Neither shows `ada@example.com`.
+Open that address in your browser. The console shows the `emails` queue with its waiting job. Open your browser's developer tools, on the Network tab: each call to `/admin/jobs-api` is sent with the content type `application/vnd.bunnery.encrypted`, and so is each answer. Neither shows `ada@example.com`. The WebSocket `/admin/jobs-api/ws` speaks `bun-jobs.v1.encrypted`, and its messages are binary: none of them can be read either.
 
 Now ask the API without encryption, in a second terminal:
 
@@ -152,7 +157,8 @@ The consoles also take `fetch`, to send their calls your own way: to add a trace
 
 ## What stays in plain text
 
-- **The jobs console's live updates**, a WebSocket. Behind `encryptedRoute` their connection is refused, so turn them off as above, or leave their path out of `encryptedRoute` to keep them unencrypted.
+- **A jobs console mounted without `encryptor`, or an older one.** The encrypted WebSocket refuses it, and it refreshes on a timer.
+- **The WebSocket's own parts**: its pings, its close code and reason, and the address, headers and cookies of its upgrade.
 - **The step-up page** the security console opens in a window to confirm a risky action, and the sign-in page a refused call sends the visitor to. They are pages of their own.
 - **The consoles' own pages.** Only a console you mount in your page takes `encryptor`. The page `jobsUi` serves at its own address does not.
 - **The address, the headers and cookies, and the status**, as for every encrypted request: see [What can still be seen](/encryption/how-to/encrypt-a-whole-request/#what-can-still-be-seen).

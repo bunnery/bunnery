@@ -713,12 +713,22 @@ first request, so an app that passes no `encryptor` bundles none of it.
 With `fetch` as well, the UI encrypts first and hands `fetch` the encrypted
 request, with the encrypted bytes as a `Uint8Array` body. A server behind
 `encryptedRoute()` answers a UI mounted without `encryptor` with `415`.
+
+**The jobs UI's live updates are encrypted too**, when its API's socket is:
+`createJobsApi`'s `websocket.encryption` (@bunnery/jobs of the same
+version as this UI or later), whose `/meta` then says
+`websocket.encrypted`. With `encryptor`, the UI
+connects only with the `bun-jobs.v1.encrypted` subprotocol, over the
+encryptor's own socket, and never in plain text: against a socket that is
+not encrypted it opens none, says so in its live status, and refreshes by
+polling ([Refreshing](guides/jobs.md#refreshing)). Attach the socket before
+`encryptedRoute()`, which would refuse its upgrade
+([Encrypt the consoles](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-the-consoles/)).
+A jobs UI mounted without `encryptor`, or one older than this version, is
+refused by an encrypted socket and polls too.
+
 What it does not cover:
 
-- the jobs UI's live updates, a WebSocket: behind `encryptedRoute()` its
-  upgrade is refused, so the UI has no live updates and refreshes by
-  polling ([Refreshing](guides/jobs.md#refreshing)). Leave its path out of
-  `encryptedRoute()` to keep them, in plain text;
 - the security UI's step-up page, which `securityUi()` serves as a page of
   its own in a popup, and the page a sign-in redirect leads to;
 - the pages `jobsUi()`, `securityUi()` and `docsUi()` serve: only a mounted

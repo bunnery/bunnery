@@ -10,11 +10,14 @@ import type {
   JobsApiHelloMessage,
   JobsApiServerMessage,
 } from "../api/types";
+import type { LiveEncryptor } from "./encrypted";
 import {
   JOBS_API_WS_CLOSE,
+  JOBS_API_WS_ENCRYPTED_SUBPROTOCOL,
   JOBS_API_WS_MAX_CHANNELS_PER_FRAME,
   JOBS_API_WS_SUBPROTOCOL,
 } from "@bunnery/jobs/api/contract";
+import { encryptedSocketConstructor } from "./encrypted";
 
 /**
  * The live-events socket client: one connection, shared by every screen
@@ -22,7 +25,9 @@ import {
  * the hooks in `live.ts`) only holds and releases.
  *
  * Wire rules it keeps (design §8, §8.1):
- * - offers only the `bun-jobs.v1` subprotocol;
+ * - offers only the `bun-jobs.v1` subprotocol, or with an `encryptor` only
+ *   `bun-jobs.v1.encrypted`, over the encryptor's socket: never a plain
+ *   connection then;
  * - refcounts channels and merges holders' event filters, because the server
  *   does neither (a re-subscribe replaces a channel's filter, one unsubscribe
  *   drops it); frames are chunked at 256 channels;
@@ -111,8 +116,14 @@ export interface LiveHold {
 export interface LiveClientOptions {
   /** The socket URL, or a function giving it at each connection attempt. */
   url: string | (() => string);
-  /** The socket constructor. Defaults to `globalThis.WebSocket`. */
+  /** The socket constructor. Defaults to `globalThis.WebSocket`. Not used with {@link encryptor}. */
   WebSocket?: LiveSocketConstructor;
+  /**
+   * Encrypts the connection: the host's `encryptor`. The client then offers
+   * only `bun-jobs.v1.encrypted`, over the encryptor's own socket, and never
+   * connects in plain text. Default: none, a plain `WebSocket`.
+   */
+  encryptor?: LiveEncryptor;
   /** Timers and clock. Defaults to the global ones and `Date.now`. */
   timers?: LiveTimers;
   /** A number in `[0, 1)`, for backoff jitter. Defaults to `Math.random`. */
@@ -272,10 +283,14 @@ function policyDetail(code: number): string {
 /** The live-events client. See the module comment. */
 export class LiveClient {
   /** Options, defaults applied. */
-  readonly #options: Required<Omit<LiveClientOptions, "url" | "WebSocket">> & {
+  readonly #options: Required<
+    Omit<LiveClientOptions, "url" | "WebSocket" | "encryptor">
+  > & {
     url: LiveClientOptions["url"];
     WebSocket: LiveSocketConstructor | undefined;
   };
+  /** The encryptor's sockets, when the connection is encrypted. */
+  readonly #encrypted: LiveSocketConstructor | undefined;
 
   /** Snapshot listeners. */
   readonly #listeners = new Set<() => void>();
@@ -393,6 +408,10 @@ export class LiveClient {
       maxFrameChars: options.maxFrameChars ?? 12_000,
       onAuthFailure: options.onAuthFailure ?? (() => {}),
     };
+    this.#encrypted =
+      options.encryptor === undefined
+        ? undefined
+        : encryptedSocketConstructor(options.encryptor);
     this.#heartbeatMs = this.#options.heartbeatMs;
     this.#tokens = this.#options.messagesPerSecond * 2;
     this.#refilledAt = this.#options.timers.now();
@@ -475,7 +494,9 @@ export class LiveClient {
     if (!this.#running) {
       return;
     }
+    // With an encryptor, its socket only: a plain one is never made.
     const Ctor =
+      this.#encrypted ??
       this.#options.WebSocket ??
       (globalThis as { WebSocket?: LiveSocketConstructor }).WebSocket;
     if (!Ctor) {
@@ -490,7 +511,11 @@ export class LiveClient {
         typeof this.#options.url === "function"
           ? this.#options.url()
           : this.#options.url;
-      socket = new Ctor(url, [JOBS_API_WS_SUBPROTOCOL]);
+      socket = new Ctor(url, [
+        this.#encrypted === undefined
+          ? JOBS_API_WS_SUBPROTOCOL
+          : JOBS_API_WS_ENCRYPTED_SUBPROTOCOL,
+      ]);
     } catch (error) {
       this.#refuse(
         `The live-events socket could not be created: ${error instanceof Error ? error.message : String(error)}`,
@@ -511,7 +536,7 @@ export class LiveClient {
     };
     socket.onclose = (event) => {
       if (current()) {
-        this.#onClose(event.code);
+        this.#onClose(event.code, event.reason);
       }
     };
     socket.onerror = () => {
@@ -564,8 +589,8 @@ export class LiveClient {
     this.#armWatchdog();
   }
 
-  /** The socket closed (or was lost). */
-  #onClose(code: number): void {
+  /** The socket closed (or was lost), with its reason when it gave one. */
+  #onClose(code: number, reason?: string): void {
     const opened = this.#opened;
     const stable =
       this.#liveSince !== undefined &&
@@ -584,7 +609,9 @@ export class LiveClient {
       this.#refusedAttempts++;
       if (this.#refusedAttempts > this.#options.maxRefusedRetries) {
         this.#refuse(
-          "The server refused the live-events socket. Check that you are signed in and hold the events.connect permission",
+          this.#encrypted === undefined
+            ? "The server refused the live-events socket. Check that you are signed in and hold the events.connect permission"
+            : `The server refused the encrypted live-events socket${reason ? ` (${reason})` : ""}. Check that the page has the server's public key, that you are signed in and hold the events.connect permission`,
         );
         return;
       }

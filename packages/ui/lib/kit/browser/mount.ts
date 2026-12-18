@@ -207,8 +207,10 @@ export interface MountOptions {
    * key. The API sits behind `encryptedRoute()` of `@bunnery/encryption/http`.
    * The UI loads what it needs from the encryptor when it sends its first
    * request, so an app that does not pass one bundles none of it. With
-   * `fetch` too, the encrypted request is sent through `fetch`. Default: none,
-   * and requests go in plain text.
+   * `fetch` too, the encrypted request is sent through `fetch`. The jobs UI
+   * encrypts its live-events socket with it too, when the API's socket takes
+   * encrypted connections (`websocket.encryption` of `createJobsApi`), and
+   * opens none otherwise. Default: none, and requests go in plain text.
    */
   encryptor?: MountEncryptor;
   /**

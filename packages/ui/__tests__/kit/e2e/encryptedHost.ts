@@ -20,7 +20,13 @@
  * The page records every request the page's `fetch` sends and its answer on
  * `window.__rec`: the address, the method, the content type, whether the
  * encryption's header is there, the body and the reply as text (a live
- * stream's reply is not read), and the status.
+ * stream's reply is not read), and the status. It records every WebSocket
+ * the page opens on `window.__rec.sockets` too: the address, the
+ * subprotocols, each message sent and received as it was on the wire (text,
+ * or bytes read as text), and the close code.
+ *
+ * The jobs API's live-events socket is encrypted (`websocket.encryption`),
+ * and attached before `encryptedRoute()`, which would refuse its upgrade.
  */
 import type { RouterHandler } from "@bunnery/common";
 import type { JobsUi } from "../../../lib/jobs/types";
@@ -56,6 +62,8 @@ export interface EncryptedHost {
   readonly origin: string;
   /** The consoles' own servers. */
   readonly uis: { jobs: JobsUi; security: SecurityUi };
+  /** The jobs console's context: add a job to make a live event. */
+  readonly jobs: BunJobs;
   /** Stops it. */
   readonly close: () => Promise<void>;
 }
@@ -66,6 +74,26 @@ const cfg = JSON.parse(document.getElementById("host-config").textContent);
 const rec = (window.__rec = { requests: [], hostFetch: [], ready: false, error: null });
 const nativeFetch = window.fetch.bind(window);
 const text = (bytes) => new TextDecoder().decode(bytes);
+rec.sockets = [];
+const wire = (data) =>
+  typeof data === "string"
+    ? { binary: false, text: data }
+    : { binary: true, text: data instanceof Blob ? "" : text(data instanceof ArrayBuffer ? new Uint8Array(data) : data) };
+const NativeWebSocket = window.WebSocket;
+window.WebSocket = class extends NativeWebSocket {
+  constructor(url, protocols) {
+    super(url, protocols);
+    const entry = { url: String(url), protocols: [].concat(protocols ?? []), sent: [], received: [], close: null };
+    rec.sockets.push(entry);
+    this.__entry = entry;
+    this.addEventListener("message", (event) => entry.received.push(wire(event.data)));
+    this.addEventListener("close", (event) => { entry.close = event.code; });
+  }
+  send(data) {
+    this.__entry.sent.push(wire(data));
+    super.send(data);
+  }
+};
 window.fetch = async (input, init) => {
   const request = new Request(input, init);
   const entry = {
@@ -138,6 +166,7 @@ export async function startEncryptedHost(): Promise<EncryptedHost> {
     namespace: `ui-encrypted-e2e-${crypto.randomUUID().slice(0, 8)}`,
     driver: new MemoryDriver(),
     logger: noopLogger,
+    publishEvents: true,
   });
   await jobs.queue(MARKER).add("pay", { to: "someone" });
   const jobsApi = createJobsApi({
@@ -147,11 +176,12 @@ export async function startEncryptedHost(): Promise<EncryptedHost> {
     authorize: () => true,
     logger: noopLogger,
     csrf: { header: "x-jobs-csrf" },
-    // The live-events socket is not encrypted by this option.
-    websocket: false,
+    websocket: { encryption: { decryptor } },
   });
   const securityApi = await memorySecurityApi({ basePath: "/sec-api" });
   const app = new BunHttpAdapter(0, { logger: noopLogger });
+  // First: its upgrade is answered before encryptedRoute() would refuse it.
+  jobsApi.websocket!.attach(app);
   for (const api of [jobsApi, securityApi]) {
     app.use(api.basePath, encryptedRoute(decryptor));
     app.use(api.basePath, api.router);
@@ -231,6 +261,7 @@ ${tags[ui].html}
   return {
     origin: `http://127.0.0.1:${server.port}`,
     uis,
+    jobs,
     close: async () => {
       await app.close();
       await jobsApi.close();

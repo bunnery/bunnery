@@ -20,7 +20,9 @@ export interface LiveProviderProps {
  *
  * A client is created when the UI manages anything (`sections.manage`: a
  * docs-only UI has no live screen), the API has a socket (`meta.websocket`),
- * the caller may connect (`events.connect`), and nothing rules events out
+ * encrypted when the host gave an `encryptor` (`meta.websocket.encrypted`:
+ * a console that encrypts never connects in plain text), the caller may
+ * connect (`events.connect`), and nothing rules events out
  * (`events: "local"` with `publishing: false`); otherwise the status is `"off"`
  * with the reason. The client is built during render (it has no side
  * effects) and started and stopped in an effect, so StrictMode's
@@ -45,17 +47,21 @@ export function LiveProvider({ children, options }: LiveProviderProps) {
   const disabled = source?.disabled === true;
 
   const websocket = meta.websocket;
+  // With an encryptor the socket is encrypted or not opened: never plain.
+  const encrypts = source?.encryptor !== undefined;
   const offDetail = disabled
     ? "Live updates are disabled"
     : !config.sections.manage
       ? "Live updates are off: this UI shows documentation only"
       : !websocket
         ? "The API has no live-events socket"
-        : !canConnect
-          ? "You may not connect to live events (events.connect)"
-          : meta.events === "local" && meta.publishing === false
-            ? "Nothing publishes events to this API"
-            : null;
+        : encrypts && websocket.encrypted !== true
+          ? "Live updates are off: the API's live-events socket is not encrypted, and this console sends only encrypted messages"
+          : !canConnect
+            ? "You may not connect to live events (events.connect)"
+            : meta.events === "local" && meta.publishing === false
+              ? "Nothing publishes events to this API"
+              : null;
 
   const url =
     websocket && offDetail === null

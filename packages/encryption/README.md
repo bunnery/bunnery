@@ -641,9 +641,18 @@ link.click();
 The jobs and security consoles of `@bunnery/ui`, mounted in a page of your
 own, take the encryptor as their `encryptor` option and send every call to
 their API with `encryptedFetch()`, the security console's live updates
-included. Put `encryptedRoute()` before the API:
+included. The jobs console's live updates, a WebSocket, are encrypted as a
+channel, when its API's socket takes encrypted connections. Attach that
+socket first, since `encryptedRoute()` would refuse its upgrade, then put
+`encryptedRoute()` before the API:
 
 ```ts
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  websocket: { encryption: { decryptor } },
+});
+api.websocket!.attach(app);
 app.use(api.basePath, encryptedRoute(decryptor, { replay }));
 app.use(api.basePath, api.router);
 ```
@@ -658,9 +667,9 @@ mountJobsUi(element, {
 
 The console loads `encryptedFetch()` from the encryptor at its first call,
 so a page that mounts one without `encryptor` carries none of this package.
-The jobs console's live updates are a WebSocket, which this option does not
-encrypt: behind `encryptedRoute()` their connection is refused, and the
-console refreshes on a timer. The step-up page the security console opens is
+With `encryptor`, the jobs console opens its socket only encrypted: against an
+API whose socket is not, it opens none and refreshes on a timer. The step-up
+page the security console opens is
 a page of its own, and stays in plain text.
 [Encrypt the consoles](https://bunnery.kingsleyweb.net/encryption/how-to/encrypt-the-consoles/)
 builds one.
