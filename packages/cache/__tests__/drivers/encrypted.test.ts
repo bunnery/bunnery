@@ -39,8 +39,15 @@ function registerCases(
   make: (namespace: string) => CacheDriver,
 ): void {
   describe(`encrypted cache on ${name}`, () => {
-    /** A cache over a fresh driver, in its own namespace. */
-    function open(namespace: string): {
+    /**
+     * A cache over a fresh driver, in its own namespace.
+     *
+     * @param now The cache's clock, epoch ms; `Date.now` when not given.
+     */
+    function open(
+      namespace: string,
+      now?: () => number,
+    ): {
       cache: ReturnType<typeof createCache>;
       driver: CacheDriver;
     } {
@@ -50,6 +57,7 @@ function registerCases(
         namespace,
         sweepInterval: 0,
         encrypt: { keys: RING },
+        ...(now === undefined ? {} : { now }),
       });
       return { cache, driver };
     }
@@ -90,20 +98,22 @@ function registerCases(
     });
 
     test("a raised clear expiry gains nothing", async () => {
-      const { cache, driver } = open("enc_expiry");
+      // The cache's clock is moved by hand, so no wall-clock gap decides the
+      // outcome: a loaded machine once took longer than a 1 s TTL to read
+      // the entry back. The driver's own expiry still reads real time, which
+      // the hour-long TTL keeps far away.
+      let at = Date.now();
+      const { cache, driver } = open("enc_expiry", () => at);
       try {
-        // Long enough that a loaded machine still reads it back before it
-        // expires (a 50 ms TTL did not, under the parallel suite).
-        await cache.set("k", SENTINEL, { ttl: 1_000 });
+        await cache.set("k", SENTINEL, { ttl: 3_600_000 });
         const stored = await driver.get("enc_expiry", "k");
-        if (stored === undefined) {
-          throw new Error("the entry expired before the test could raise it");
-        }
+        expect(stored).toBeDefined();
         await driver.set("enc_expiry", {
-          ...stored,
-          expiresAt: Date.now() + 3_600_000,
+          ...stored!,
+          expiresAt: Date.now() + 7_200_000,
         });
-        await Bun.sleep(1_100);
+        // Past the sealed expiry, inside the raised clear one.
+        at += 3_600_001;
         expect(await cache.getEntry("k")).toBeUndefined();
       } finally {
         await cache.close();

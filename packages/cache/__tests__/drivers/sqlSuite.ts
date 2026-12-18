@@ -171,7 +171,9 @@ export async function registerSqlSuite(
     } finally {
       await sql.close();
     }
-  });
+    // Dozens of tables, one DROP at a time: a busy server took longer than
+    // the default 5 s.
+  }, 60_000);
 
   // The kit, on its own tables. On MySQL and MariaDB the bus-gap case
   // forces a gap in the polled log; on Postgres it drops the LISTEN
