@@ -248,6 +248,7 @@ Signed up: 200
 - **WebSocket gateways.** A connection's session is the one its first request carried. Put `@UseGuards(AuthGuard)` on the gateway itself: on NestJS 11, `APP_GUARD` does not reach gateways.
 - **Only on @bunnery/nest.** `AuthModule` needs @bunnery/nest's `BunHttpAdapter`. An app on another adapter is refused when it starts.
 - **Encrypted sign-ins.** With `encrypted: true`, better-auth's routes take only requests the page encrypted with [@bunnery/encryption](/encryption/), using your `EncryptionModule`'s keys. `@Encrypted()` cannot do it, since better-auth answers before Nest's guards run. [Encrypt better-auth sign-ins in Bun](/encryption/how-to/encrypt-sign-in/) shows the page's side.
+- **Limits on sign-in.** With [`SecurityModule`](/nest/security/) in the app too, `AuthModule` runs its checks on better-auth's routes before better-auth answers, which its guard cannot do. [Limit better-auth sign-in attempts](/auth/how-to/limit-sign-in-attempts/) counts the attempts on each account.
 
 ## Next
 

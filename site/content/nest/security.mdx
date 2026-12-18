@@ -156,6 +156,8 @@ Attempt 5: 429 Too Many Requests
 
 A **NestJS guard** is a class that decides whether a method may run. The module installs its own for every route. When the app starts, it sends itself one test request, and refuses to start if the checks are not in place.
 
+better-auth's routes, which [`AuthModule`](/nest/auth/) answers, never reach a NestJS guard: better-auth answers them first. There the module makes the same checks itself, just before better-auth answers, so a limit by account counts sign-ins too, and a refused sign-in gets the same answer as a refused route.
+
 Three decorators change it for one method or controller:
 
 | Decorator                   | What it does                                                           |

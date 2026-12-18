@@ -157,6 +157,10 @@ better-auth refused the first three guesses: the password was wrong. @bunnery/se
 - **`key: ["ip", "username"]`** keeps one count for each address and account. A count per address alone would lock out everyone behind one office network.
 - **`internal: false`** counts requests from your own computer too. @bunnery/security trusts it by default, so without this line the limit seems not to work while you try it.
 
+## In a NestJS app
+
+With @bunnery/nest, the same policy goes in `SecurityModule.forRoot()`, with `identify` reading `signIn.identify(req)`, and better-auth in `AuthModule.forRoot()`. Put `signIn.router` on the adapter with `adapter.use(signIn.router)` before `NestFactory.create`. `AuthModule` then runs the checks on better-auth's routes itself, before better-auth answers, so there is no order of lines to get right. With `encrypted: true`, it runs them after the decryption. [Sign-in for a NestJS app on Bun](/nest/auth/) shows the module.
+
 ## Before you go live
 
 If your page encrypts its sign-ins with [@bunnery/encryption](/encryption/how-to/encrypt-sign-in/), register `encryptedRoute` on `/api/auth` before `installSecurity`. The count per account must read the decrypted e-mail address.

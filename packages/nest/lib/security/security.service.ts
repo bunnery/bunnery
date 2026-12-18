@@ -8,7 +8,9 @@
  * - **the route stage**, run by `SecurityGuard` (Nest's guards see the
  *   handler, so `@SecurityProfile()` and `@SkipSecurity()` work): the
  *   caller (`identify`), the limits keyed on it or the route, canaries, the
- *   CSRF check;
+ *   CSRF check; on better-auth's routes, which answer ahead of Nest's
+ *   guards, the same stage runs as a router handler `AuthModule` mounts
+ *   ahead of better-auth (`securityRouteStage`);
  * - **the response stage**: a head middleware, registered while Nest
  *   builds the module (before Nest's body parsers, middleware and routes),
  *   marks route-not-found and puts a response transform on each response
@@ -28,6 +30,8 @@ import type {
   BunResponseTransformBody,
   BunRouter,
   Logger,
+  NextFunction,
+  RouterMiddlewareHandler,
 } from "@bunnery/common";
 import type {
   Decision,
@@ -41,6 +45,7 @@ import type {
   RefusalOptions,
 } from "@bunnery/security/http";
 import type { SelfTestTrace } from "@bunnery/security/lib/http/state";
+import type { ArgumentsHost } from "@nestjs/common";
 import type { BunHttpAdapter } from "../BunHttpAdapter";
 import type {
   SecurityModuleSettings,
@@ -65,6 +70,8 @@ import {
   isChallengeAnswer,
 } from "@bunnery/security/lib/serve/challenge";
 import { createState, stateOf } from "@bunnery/security/lib/http/state";
+import { BaseExceptionFilter } from "@nestjs/core";
+import { challengeRefusal } from "./security.challenge";
 import { SecurityRefusalException } from "./security.exception";
 
 /** The path of the self-test's request: answered by the head middleware, never routed. */
@@ -136,6 +143,56 @@ function scrubbed(response: Response): Response {
   );
 }
 
+/**
+ * The route stage as a router handler, for a mount Nest's guards never reach.
+ * Set by {@link SecurityService}'s static block, which can reach its private
+ * members, so the class gains no public member for it.
+ */
+let mountStageOf: (service: SecurityService) => RouterMiddlewareHandler;
+
+/**
+ * The route stage as a router handler, for a mount that answers ahead of
+ * Nest's guards: `SecurityModule` provides it as `SECURITY_ROUTE_STAGE`, and
+ * `AuthModule` puts it on better-auth's base path, after its own handlers
+ * (decryption among them) and before better-auth. It decides as
+ * `SecurityGuard` does, with the matched route's key and its
+ * `securityProfile()` marker (`authSignInProfiles`' router) in place of a
+ * handler's metadata, and a refusal is answered as Nest's exception layer
+ * answers `SecurityGuard`'s.
+ */
+export function securityRouteStage(
+  service: SecurityService,
+): RouterMiddlewareHandler {
+  return mountStageOf(service);
+}
+
+/** The `ArgumentsHost` of an HTTP request outside Nest's router, for Nest's exception filter. */
+function httpHost(
+  req: BunRequest,
+  res: BunResponse,
+  next: NextFunction,
+): ArgumentsHost {
+  const args = [req, res, next];
+  const http = {
+    getRequest: <T>() => req as T,
+    getResponse: <T>() => res as T,
+    getNext: <T>() => next as T,
+  };
+  const host: ArgumentsHost = {
+    getArgs: <T extends unknown[]>() => args as T,
+    getArgByIndex: <T>(index: number) => args[index] as T,
+    switchToHttp: () => http,
+    switchToRpc: () => {
+      throw new TypeError("not an RPC context");
+    },
+    switchToWs: () => {
+      throw new TypeError("not a WebSocket context");
+    },
+    getType: <T extends string>() => "http" as T,
+  };
+  return host;
+}
+
 /** The engine of `source` and whether this service made it (and so closes it). */
 function engineOf(source: SecuritySource & SecurityModuleSettings): {
   security: Security<BunRequest>;
@@ -182,6 +239,10 @@ function guardOf(
  * registers later.
  */
 export class SecurityService {
+  static {
+    mountStageOf = (service) => service.#mountStage;
+  }
+
   /** The engine. */
   readonly security: Security<BunRequest>;
   /** Whether this service made the engine, and so closes it. */
@@ -498,9 +559,36 @@ export class SecurityService {
     profile: SecurityProfileMetadata | undefined,
     skip: readonly string[] | undefined,
   ): Promise<boolean> {
+    const route = req.route;
+    return await this.#decide(
+      req,
+      res,
+      profile,
+      skip,
+      route
+        ? `${(route.method || req.method).toUpperCase()} ${route.path}`
+        : undefined,
+    );
+  }
+
+  /**
+   * The route stage for one request, keyed on `routeKey` when it has one.
+   * A request this stage has decided already passes: better-auth's, decided
+   * on its mount, is never counted a second time by `SecurityGuard`.
+   */
+  async #decide(
+    req: BunRequest,
+    res: BunResponse,
+    profile: SecurityProfileMetadata | undefined,
+    skip: readonly string[] | undefined,
+    routeKey: string | undefined,
+  ): Promise<boolean> {
     if (!this.#active) return true;
     const request = req.request;
     const state = stateOf(request) ?? createState(request, this.security);
+    if (state.security === this.security && state.route !== undefined) {
+      return true;
+    }
     if (profile !== undefined) state.profile = profile;
     if (skip !== undefined && skip.length === 0) return true;
     // The early stage decided an admitted request; one it could not check
@@ -510,16 +598,11 @@ export class SecurityService {
     try {
       const base =
         state.facts ?? this.#factsOf(request, req.socketAddress?.address ?? "");
-      const route = req.route;
       const identity: SecurityIdentity | undefined =
         await this.security.identify(req);
       const facts: RequestFacts = {
         ...base,
-        ...(route
-          ? {
-              routeKey: `${(route.method || req.method).toUpperCase()} ${route.path}`,
-            }
-          : {}),
+        ...(routeKey === undefined ? {} : { routeKey }),
         ...(identity === undefined ? {} : { identity }),
         // The route's profile names a sensitive endpoint (layers.md L11).
         ...(profile === undefined ? {} : { profile: profile.name }),
@@ -552,6 +635,39 @@ export class SecurityService {
     }
     return true;
   }
+
+  /**
+   * The route stage on a mount ahead of Nest's guards (see
+   * {@link securityRouteStage}): a refusal is answered by Nest's own
+   * exception filter, as `SecurityGuard`'s is on a route, with the same
+   * status, body and headers.
+   */
+  readonly #mountStage: RouterMiddlewareHandler = (req, res, next) => {
+    if (!this.#active) {
+      next();
+      return undefined;
+    }
+    const found = routeOf(this.#router, req);
+    return this.#decide(req, res, found?.profile, undefined, found?.key).then(
+      () => next(),
+      async (error: unknown) => {
+        if (!(error instanceof SecurityRefusalException)) {
+          next(error as Error);
+          return;
+        }
+        // A challenge is answered with the flow's page or descriptor.
+        const refusal = await challengeRefusal(this.security, req, res, error);
+        // The adapter is Nest's application reference, as HttpAdapterHost
+        // hands it to Nest's own filter (its `useStaticAssets` returns
+        // @bunnery/common's router, not the `HttpServer` Nest's type names).
+        new BaseExceptionFilter(
+          this.#adapter as unknown as ConstructorParameters<
+            typeof BaseExceptionFilter
+          >[0],
+        ).catch(refusal, httpHost(req, res, next));
+      },
+    );
+  };
 
   /** Throws the refusal, its `Retry-After` and `no-store` set on the response Nest answers on. */
   #refuse(res: BunResponse, decision: Decision): never {
