@@ -15,6 +15,7 @@ import type { BunRequest, BunResponse, NextFunction } from "@bunnery/common";
 import { BunRouter } from "@bunnery/common";
 import { ConfigError } from "@bunnery/common/lib/errors";
 import { assertAuthInstance, instanceBasePath } from "../options";
+import { isSealed, markReadSealed } from "../sealed";
 import type { AuthInstance } from "../types";
 import { loadSecurityProfile } from "./load";
 
@@ -78,7 +79,11 @@ export interface AuthSignInProfiles {
    * For `createSecurity`'s `identify`: on a marked route, the attempted
    * username, or the destination of an `otp` code or a `reset` link, read
    * from the body through `req.webRequest()` (better-auth still gets the body); `undefined`
-   * elsewhere. Combine it with the app's own identity:
+   * elsewhere, and for a body that is still encrypted: with
+   * `encryptedRoute()`, register it on the base path before
+   * `installSecurity()`, so the body is open by the time this reads it
+   * (`mountAuth` warns, once, about a sign-in read while encrypted).
+   * Combine it with the app's own identity:
    * `identify: async (req) => ({ ...(await profiles.identify(req)), user: … })`.
    */
   readonly identify: (req: BunRequest) => Promise<SignInIdentity | undefined>;
@@ -133,6 +138,11 @@ async function bodyFields(
   req: BunRequest,
 ): Promise<Record<string, unknown> | undefined> {
   const request = await receivedRequest(req);
+  if (isSealed(request)) {
+    // Still encrypted: nothing to read, and the mount warns about it.
+    markReadSealed(req);
+    return undefined;
+  }
   const type = (request.headers.get("content-type") ?? "").toLowerCase();
   try {
     if (type.includes("json")) {

@@ -10,13 +10,14 @@ import type { AuthInstance } from "@bunnery/auth";
 import type {
   AuthModuleAsyncOptions,
   AuthModuleOptions,
+  RouteEncryption,
 } from "./auth.interface";
 import { ConfigError } from "@bunnery/common";
 import { Inject, Module, Scope } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef, Reflector } from "@nestjs/core";
 import { AUTH } from "./auth.constants";
 import { AuthGuard } from "./auth.guard";
-import { AuthService } from "./auth.service";
+import { AuthService, encryptionInject } from "./auth.service";
 
 /**
  * The module's providers around the one that builds `AuthService`, which
@@ -73,6 +74,14 @@ function moduleOf(
  *
  * `forRootAsync()` builds the instance from the application's own providers.
  *
+ * With `encrypted: true` (and the application's `EncryptionModule`),
+ * better-auth's routes take encrypted requests and encrypt their replies;
+ * `before` runs handlers of the app's own ahead of better-auth.
+ *
+ * ```ts
+ * AuthModule.forRoot({ auth, encrypted: { replay: { store: memoryReplayStore() } } })
+ * ```
+ *
  * @throws ConfigError (@bunnery/common's), while the application is created, when
  * `auth` is not a better-auth instance, an option is invalid, or the
  * application is not served by `BunHttpAdapter`.
@@ -102,11 +111,16 @@ export class AuthModule implements OnModuleInit {
   ): DynamicModule {
     return moduleOf(
       {
-        useFactory: (host: HttpAdapterHost) =>
-          new AuthService(options, host.httpAdapter),
-        inject: [HttpAdapterHost],
+        useFactory: (host: HttpAdapterHost, encryption?: RouteEncryption) =>
+          new AuthService(
+            options,
+            host.httpAdapter,
+            "AuthModule.forRoot()",
+            encryption,
+          ),
+        inject: [HttpAdapterHost, ...encryptionInject(options?.encrypted)],
       },
-      options.global !== false,
+      options?.global !== false,
     );
   }
 
@@ -125,18 +139,35 @@ export class AuthModule implements OnModuleInit {
    * ```
    */
   static forRootAsync(options: AuthModuleAsyncOptions): DynamicModule {
+    const where = "AuthModule.forRootAsync()";
     const build = options.useFactory as (
       ...args: unknown[]
     ) => ReturnType<AuthModuleAsyncOptions["useFactory"]>;
+    const { encrypted } = options;
+    const extra = encryptionInject(encrypted);
     return moduleOf(
       {
-        useFactory: async (host: HttpAdapterHost, ...args: unknown[]) =>
-          new AuthService(
-            await build(...args),
+        useFactory: async (host: HttpAdapterHost, ...rest: unknown[]) => {
+          const encryption = rest[0] as RouteEncryption | undefined;
+          const built: Omit<AuthModuleOptions, "global" | "encrypted"> =
+            await build(...rest.slice(extra.length));
+          if (
+            typeof built === "object" &&
+            built !== null &&
+            (built as { encrypted?: unknown }).encrypted !== undefined
+          ) {
+            throw new ConfigError(
+              `${where}: give encrypted to forRootAsync() itself, not from its factory`,
+            );
+          }
+          return new AuthService(
+            encrypted === undefined ? built : { ...built, encrypted },
             host.httpAdapter,
-            "AuthModule.forRootAsync()",
-          ),
-        inject: [HttpAdapterHost, ...(options.inject ?? [])],
+            where,
+            extra.length > 0 ? encryption : undefined,
+          );
+        },
+        inject: [HttpAdapterHost, ...extra, ...(options.inject ?? [])],
       },
       options.global !== false,
       options.imports,

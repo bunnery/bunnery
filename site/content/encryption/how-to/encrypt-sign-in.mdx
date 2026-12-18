@@ -1,0 +1,182 @@
+---
+title: Encrypt better-auth sign-ins in Bun
+navTitle: Encrypt sign-in
+description: Send passwords and one-time codes to better-auth encrypted, with encryptedFetch in the page and encryptedRoute in front of better-auth on your Bun server.
+---
+
+The sign-in, password and two-factor routes carry the most private things a page sends: passwords and one-time codes. In this guide you put better-auth's routes behind `encryptedRoute`, so a proxy or a request log past your TLS endpoint sees only ciphertext. better-auth still reads the request as usual.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you are new to either package, start with [Encrypt whole requests and replies in Bun](/encryption/how-to/encrypt-a-whole-request/) or [Add sign-up and sign-in to a Bun server](/auth/quick-start/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir private-sign-in
+cd private-sign-in
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/sql
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line makes a private key for your server and a public key for the page, and saves both in `.env`.
+
+## 2. Set up better-auth
+
+Create `auth.ts`. It is the [quick start's](/auth/quick-start/):
+
+```ts title="auth.ts" from="examples/docs/encryption/how-to/encrypt-sign-in/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/encrypt-sign-in/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { auth } from "./auth";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+const replay = { store: memoryReplayStore() };
+
+const app = new BunHttpAdapter();
+
+// better-auth's routes take encrypted requests only.
+mountAuth(app, auth, {
+  before: [encryptedRoute(decryptor, { replay })],
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`before`** runs handlers on better-auth's address, `/api/auth`, ahead of better-auth.
+- **`encryptedRoute`** decrypts each request before better-auth sees it, and encrypts everything better-auth answers. A request that is not encrypted is refused.
+- **`replay`** refuses a copy of a request, such as a sign-in someone saw go by.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 4. Sign up and sign in
+
+Create `page.ts`, and run it in a second terminal, in the same folder. Like a page would, it sends the requests with `encryptedFetch`, and it keeps a copy of the last one, to show what someone on the way could see:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/encrypt-sign-in/page.ts"
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+// What someone between the page and the server can copy.
+let copy = new ArrayBuffer();
+
+const secureFetch = encryptedFetch(encryptor, {
+  fetch: async (request) => {
+    copy = await request.clone().arrayBuffer();
+    return fetch(request);
+  },
+});
+
+const base = "http://localhost:3000/api/auth";
+const email = "ada@example.com";
+const password = "correct horse battery staple";
+
+function post(body: object) {
+  return {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+const up = await secureFetch(
+  `${base}/sign-up/email`,
+  post({ name: "Ada", email, password }),
+);
+console.log("Sign up:", up.status);
+
+const signIn = await secureFetch(
+  `${base}/sign-in/email`,
+  post({ email, password }),
+);
+console.log("Sign in:", signIn.status, "encrypted:", signIn.encrypted);
+const cookies = signIn.headers.getSetCookie();
+console.log("Session cookie:", cookies.length > 0);
+
+const seen = new TextDecoder().decode(copy);
+console.log("Copy shows the password:", seen.includes(password));
+
+// The copy is sent again, as it was.
+const again = await fetch(`${base}/sign-in/email`, {
+  method: "POST",
+  headers: { "content-type": "application/vnd.bunnery.encrypted" },
+  body: copy,
+});
+console.log("Copy sent again:", again.status);
+
+// And a sign-in nobody encrypted.
+const plain = await fetch(`${base}/sign-in/email`, post({ email, password }));
+console.log("Plain sign-in:", plain.status);
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+Sign up: 200
+Sign in: 200 encrypted: true
+Session cookie: true
+Copy shows the password: false
+Copy sent again: 409
+Plain sign-in: 415
+```
+
+better-auth signed Ada up and in, and set her session cookie: cookies stay in the headers, so the browser keeps them as usual. The copy says nothing of the password, and the server refuses it the second time. A sign-in nobody encrypted is refused too, without a cookie.
+
+## With @bunnery/security
+
+If [@bunnery/security](/security/) protects your sign-ins, as in [Limit better-auth sign-in attempts in Bun](/auth/how-to/limit-sign-in-attempts/), its count per account reads the e-mail address from the request. It must read the decrypted one. So do not use `before` there: call `app.use("/api/auth", encryptedRoute(decryptor, { replay }))` before `installSecurity`, then `mountAuth(app, auth)` without it.
+
+The limits per address still run first, before a request is decrypted, so a flood is refused before it costs your server any work. With `encryptedRoute` in `before` instead, the count per account never sees an e-mail address and does not count: @bunnery/auth prints a `sealed-sign-in` warning when that happens.
+
+The step-up routes of `stepUpHandler` and the idle timeout's unlock carry a password or a code too. Put the same `encryptedRoute` on their address before them.
+
+## With the typed client
+
+If your page calls better-auth with the [typed client](/auth/typed-client/), mark better-auth's routes as encrypted in the module that makes its document: `markEncrypted(await auth.api.generateOpenAPISchema())`, from `@bunnery/encryption/http`. `bun-client generate` then writes `encrypted: true` for them, and `encryptRoutes` encrypts them. `markEncrypted(document, { paths: ["/sign-in/email"] })` marks only the paths you name.
+
+## In a NestJS app
+
+On [@bunnery/nest](/nest/), better-auth's routes are answered before Nest's guards, so `@Encrypted()` cannot reach them. Give `AuthModule` the option `encrypted: true` instead: it uses the keys and settings of your `EncryptionModule`. [Use better-auth in a NestJS app on Bun](/auth/nestjs/) shows `AuthModule`.
+
+## Next
+
+[Encrypt requests and replies in the reference](/encryption/reference/requests/) lists every option of `encryptedRoute`, and every code a request can be refused with.

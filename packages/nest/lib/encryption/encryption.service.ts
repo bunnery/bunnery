@@ -320,6 +320,19 @@ export class EncryptionService {
     });
   }
 
+  /**
+   * `encryptedRoute()` with `options` over the module's, for a mount that is
+   * not a Nest route: better-auth's, under `AuthModule`'s `encrypted`. `where`
+   * names it in the error for a wrong option.
+   */
+  routeFor(options: EncryptedOptions, where: string): RouterMiddlewareHandler {
+    return this.#checked(() => {
+      if (options.socketPath !== undefined)
+        throw new TypeError("socketPath is for gateways; a route has path");
+      return this.#build(given(options));
+    }, where);
+  }
+
   /** The `encryptedRoute()` of a route, with the options of its handler, its controller and the module. */
   #middlewareOf(controller: Class, handler: object): RouterMiddlewareHandler {
     let ofClass = this.#middleware.get(controller);

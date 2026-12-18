@@ -559,6 +559,7 @@ export const sections: Section[] = [
         title: "How to",
         pages: [
           "how-to/encrypt-a-whole-request",
+          "how-to/encrypt-sign-in",
           "how-to/encrypt-a-channel",
           "how-to/keep-a-value-encrypted",
           "how-to/replace-a-key",

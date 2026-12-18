@@ -3,6 +3,7 @@
  * `@bunnery/common` (or `@bunnery/nest`) server. The browser's half is
  * `encryptedFetch()`. Server only. Its types need `@bunnery/common`.
  */
+export { markEncrypted } from "./document";
 export { publicKeys } from "./publicKeys";
 export type { RefusalCode } from "./refusal";
 export type { CounterCache, ReplayStore } from "./replay";

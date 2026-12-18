@@ -75,10 +75,11 @@ export class AppController {
 
 All of them come from `@bunnery/nest/auth`, and need `@bunnery/auth` and `better-auth` installed.
 
-## Two things to know
+## Three things to know
 
 - **Gateways.** A WebSocket connection's session is the one its first request carried. Put `@UseGuards(AuthGuard)` on the gateway itself: on NestJS 11, `APP_GUARD` does not reach gateways.
 - **Only on @bunnery/nest.** `AuthModule` needs `BunHttpAdapter`. An app on another adapter is refused when it starts.
+- **Encrypted sign-ins.** better-auth answers before Nest's guards, so `@Encrypted()` cannot reach its routes. `AuthModule.forRoot({ auth, encrypted: true })` takes encrypted requests there with your `EncryptionModule`'s keys, and refuses the others. [Encrypt better-auth sign-ins in Bun](/encryption/how-to/encrypt-sign-in/) shows the page's side.
 
 ## Next
 

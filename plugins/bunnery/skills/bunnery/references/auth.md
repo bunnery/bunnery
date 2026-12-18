@@ -184,6 +184,14 @@ The silent ones come first, then the loud ones.
 11. **`new BunHttpAdapter(3000)`.** The first argument is the request timeout.
 12. **The default secret in production.** better-auth refuses it; set
     `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).
+13. **Encrypted sign-ins under @bunnery/security, with `encryptedRoute()` in
+    `mountAuth`'s `before`.** The route stage runs first, `authSignInProfiles`'
+    `identify()` reads ciphertext, and the per-username limits (attempts per
+    account, credential stuffing, password spraying) count nothing. It is
+    silent apart from one `sealed-sign-in` warning. Register
+    `app.use(basePath, encryptedRoute(...))` before `installSecurity()`
+    instead, and `mountAuth` without `before`. (`lib/security/signIn.ts`,
+    `lib/mount.ts`)
 
 ## Testing
 
