@@ -1306,8 +1306,10 @@ describe("BunWebSocketAdapter: flow control (platform-ws 12.2.0's options)", () 
    * A stand-in for Bun's `ServerWebSocket` with what the flow control reads:
    * `readyState`, `getBufferedAmount()`, `pause()`/`resume()`, `terminate()`,
    * and a `send` answering Bun's status (bytes sent, `-1` queued, `0` dropped).
+   * `pausable: false` leaves out `pause()`/`resume()`, as Bun 1.4.2 and 1.4.3
+   * do.
    */
-  function flowClient(status = 1) {
+  function flowClient(status = 1, { pausable = true } = {}) {
     const calls: string[] = [];
     const state = { buffered: 0, status, readyState: 1 };
     const client = {
@@ -1316,8 +1318,12 @@ describe("BunWebSocketAdapter: flow control (platform-ws 12.2.0's options)", () 
       },
       getBufferedAmount: () => state.buffered,
       send: (_frame: string) => state.status,
-      pause: () => calls.push("pause"),
-      resume: () => calls.push("resume"),
+      ...(pausable
+        ? {
+            pause: () => calls.push("pause"),
+            resume: () => calls.push("resume"),
+          }
+        : {}),
       terminate: () => {
         calls.push("terminate");
         state.readyState = 3;
@@ -1508,6 +1514,112 @@ describe("BunWebSocketAdapter: flow control (platform-ws 12.2.0's options)", () 
       expect(String(warnings.mock.calls[0]?.[0])).toContain(
         '"backpressureLimit"',
       );
+    } finally {
+      warnings.mockRestore();
+    }
+  });
+
+  /**
+   * An adapter handling one message at a time, bound to `client` with a
+   * `work` handler that holds its slot until `releaseAll()`; `ran` lists the
+   * ids it started, in order.
+   */
+  function heldWork(client: WebSocketClient, maxSendBufferSize: number) {
+    const adapter = new BunWebSocketAdapter({
+      httpAdapter: new BunHttpAdapter(),
+      maxConcurrentMessages: 1,
+      maxSendBufferSize,
+    });
+    const ran: unknown[] = [];
+    const held: (() => void)[] = [];
+    adapter.bindMessageHandlers(
+      client,
+      [
+        wsHandler("work", (id: unknown) => {
+          ran.push(id);
+          return new Promise((resolve) => {
+            held.push(() => resolve(undefined));
+          });
+        }),
+      ],
+      nestTransform,
+    );
+    const send = (ids: number[]) => {
+      for (const id of ids) adapter.emit("message", client, event("work", id));
+    };
+    const releaseAll = async () => {
+      while (held.length > 0) {
+        held.shift()?.();
+        await Bun.sleep(1);
+      }
+    };
+    return { ran, send, releaseAll };
+  }
+
+  /**
+   * Room for exactly four waiting `work` messages with a two-digit id: each
+   * counts as its bytes plus 128.
+   */
+  const FOUR_WAITING = 4 * (event("work", 10).length + 128) + 10;
+
+  it("caps the messages waiting for a slot where the socket cannot pause", async () => {
+    const warnings = spyWarnings();
+    try {
+      const { client, calls } = flowClient(1, { pausable: false });
+      const { ran, send, releaseAll } = heldWork(client, FOUR_WAITING);
+      // Under the cap, twice over: every message is handled, in order, and
+      // what was handled no longer counts.
+      send([11, 12, 13, 14, 15]);
+      await releaseAll();
+      send([16, 17, 18, 19, 20]);
+      await releaseAll();
+      expect(ran).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+      expect(calls).toEqual([]);
+      expect(warnings).not.toHaveBeenCalled();
+      // One over it: the client is disconnected, once, and its waiting
+      // messages are not handled.
+      send([21, 22, 23, 24, 25, 26, 27]);
+      expect(calls).toEqual(["terminate"]);
+      await releaseAll();
+      expect(ran).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
+      expect(warnings).toHaveBeenCalledTimes(1);
+      const warning = String(warnings.mock.calls[0]?.[0]);
+      expect(warning).toContain("waiting for a slot");
+      expect(warning).toContain(`"maxSendBufferSize" (${FOUR_WAITING})`);
+      expect(warning).toContain("where Bun cannot pause reading from it");
+    } finally {
+      warnings.mockRestore();
+    }
+  });
+
+  it("where the socket can pause, the waiting messages are not capped: reading pauses", async () => {
+    const warnings = spyWarnings();
+    try {
+      const { client, calls } = flowClient();
+      const { ran, send, releaseAll } = heldWork(client, FOUR_WAITING);
+      const ids = Array.from({ length: 20 }, (_, i) => 21 + i);
+      send(ids);
+      expect(calls).toEqual(["pause"]);
+      await releaseAll();
+      expect(ran).toEqual(ids);
+      expect(calls).toEqual(["pause", "resume"]);
+      expect(warnings).not.toHaveBeenCalled();
+    } finally {
+      warnings.mockRestore();
+    }
+  });
+
+  it("maxSendBufferSize: 0 lifts the cap on the waiting messages too", async () => {
+    const warnings = spyWarnings();
+    try {
+      const { client, calls } = flowClient(1, { pausable: false });
+      const { ran, send, releaseAll } = heldWork(client, 0);
+      const ids = Array.from({ length: 50 }, (_, i) => 41 + i);
+      send(ids);
+      await releaseAll();
+      expect(ran).toEqual(ids);
+      expect(calls).toEqual([]);
+      expect(warnings).not.toHaveBeenCalled();
     } finally {
       warnings.mockRestore();
     }

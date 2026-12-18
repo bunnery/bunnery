@@ -476,6 +476,11 @@ export interface BunWebSocketAdapterFlowOptions {
    * completes holds one for as long as the client stays. `Infinity` lifts the
    * limit; anything else must be at least `1`.
    *
+   * Where Bun's `ServerWebSocket` has no `pause()`/`resume()` (before Bun
+   * 1.4.4), reading cannot pause while messages wait, so the waiting messages
+   * are capped instead: a client whose waiting messages come to more than
+   * `maxSendBufferSize` bytes is disconnected, as for the send side.
+   *
    * @default 1000
    */
   maxConcurrentMessages?: number;
@@ -490,6 +495,9 @@ export interface BunWebSocketAdapterFlowOptions {
    * Independently of it, reading from a client pauses while more than 1 MB is
    * queued for it or while its messages wait for a slot, and resumes once it
    * has caught up (where Bun's `ServerWebSocket` has `pause()`/`resume()`).
+   * Where it has not (before Bun 1.4.4), the same number of bytes caps the
+   * messages waiting for a slot (each counted as its size plus 128 bytes): a
+   * client over it is disconnected the same way. `0` lifts that cap too.
    *
    * @default 134217728 (128 MB)
    */
@@ -667,6 +675,14 @@ const DEFAULT_MAX_SEND_BUFFER_SIZE = 128 * 1024 * 1024;
 /** Reading from a client pauses while more than this is queued for it (platform-ws 12.2.0). */
 const SEND_BUFFER_HIGH_WATER_MARK = 1024 * 1024;
 
+/**
+ * What a waiting message is counted as beyond its own bytes, where the
+ * waiting messages are capped (a socket that cannot pause): the list entry
+ * and the frame's object, measured at 94 to 123 bytes on Bun 1.4.2 and 1.5,
+ * so that empty messages count too.
+ */
+const WAITING_MESSAGE_OVERHEAD = 128;
+
 /** `WebSocket.OPEN`: the only `readyState` in which a client's messages are handled. */
 const OPEN_STATE = 1;
 
@@ -698,6 +714,8 @@ interface FlowControlledSocket {
 interface WaitingMessage {
   /** The frame as received. */
   data: WsFrameData;
+  /** What it counts toward {@link ClientFlow.waitingBytes}: `0` where the waiting messages are not capped. */
+  size: number;
   /** The message that arrived after this one. */
   next: WaitingMessage | undefined;
 }
@@ -726,6 +744,11 @@ interface ClientFlow {
   head: WaitingMessage | undefined;
   /** The newest message waiting for a slot. */
   tail: WaitingMessage | undefined;
+  /**
+   * The waiting messages' sizes added up, where they are capped (a socket
+   * without `pause()`/`resume()`); `0` elsewhere.
+   */
+  waitingBytes: number;
   /** Set while the drain loop runs, so a result settling synchronously does not re-enter it. */
   draining: boolean;
   /** Set when the client disconnects: nothing more is handled. */
@@ -787,6 +810,22 @@ function withBackpressureLimit<TOptions extends { wsOptions?: object }>(
     ...options,
     wsOptions: { backpressureLimit: maxSendBufferSize, ...options.wsOptions },
   };
+}
+
+/** Whether Bun's socket can stop and restart reading from the client (Bun 1.4.4 and later). */
+function canPause(
+  client: FlowControlledSocket,
+): client is FlowControlledSocket &
+  Required<Pick<FlowControlledSocket, "pause" | "resume">> {
+  return isFunction(client.pause) && isFunction(client.resume);
+}
+
+/** What a message waiting for a slot is counted as: its bytes plus {@link WAITING_MESSAGE_OVERHEAD}. */
+function waitingSize(data: WsFrameData): number {
+  return (
+    (isString(data) ? Buffer.byteLength(data) : data.byteLength) +
+    WAITING_MESSAGE_OVERHEAD
+  );
 }
 
 /** Bytes queued for `client`; `0` where Bun's socket cannot say. */
@@ -1278,11 +1317,12 @@ export class BunWebSocketAdapter<
    * Pauses reading from `client` while any of its bindings has messages
    * waiting for a slot or more than 1 MB is queued for it, and resumes it
    * once neither holds, as platform-ws 12.2.0 does. A no-op where Bun's
-   * socket has no `pause`/`resume`.
+   * socket has no `pause`/`resume`: there the messages waiting for a slot
+   * are capped at `maxSendBufferSize` bytes instead (`bindMessageHandlers`).
    */
   private updatePaused(client: WebSocketClient<customWebsocketDataType>): void {
     const socket: FlowControlledSocket = client;
-    if (!isFunction(socket.pause) || !isFunction(socket.resume)) {
+    if (!canPause(socket)) {
       return;
     }
     const flows = this._flows.get(client);
@@ -1324,7 +1364,8 @@ export class BunWebSocketAdapter<
       flow.active < this.maxConcurrentMessages &&
       !flow.closed
     ) {
-      const { data } = flow.head;
+      const { data, size } = flow.head;
+      flow.waitingBytes -= size;
       flow.head = flow.head.next;
       if (!flow.head) {
         flow.tail = undefined;
@@ -1928,6 +1969,7 @@ export class BunWebSocketAdapter<
       active: 0,
       head: undefined,
       tail: undefined,
+      waitingBytes: 0,
       draining: false,
       closed: false,
       subscriptions: new Set(),
@@ -1956,7 +1998,30 @@ export class BunWebSocketAdapter<
       ) {
         return;
       }
-      const waiting: WaitingMessage = { data, next: undefined };
+      // Where Bun cannot pause reading, a message that has to wait for a slot
+      // counts toward a cap of `maxSendBufferSize` bytes, as what is queued
+      // for the client does; where it can, reading pauses instead and the
+      // waiting messages are only those of a read already made.
+      const size =
+        this.maxSendBufferSize > 0 &&
+        (flow.head !== undefined ||
+          flow.active >= this.maxConcurrentMessages) &&
+        !canPause(client)
+          ? waitingSize(data)
+          : 0;
+      if (size > 0 && flow.waitingBytes + size > this.maxSendBufferSize) {
+        const waitingBytes = flow.waitingBytes + size;
+        flow.head = undefined;
+        flow.tail = undefined;
+        flow.waitingBytes = 0;
+        this.disconnectOverLimit(
+          client,
+          `Closing a client with ${waitingBytes} bytes of messages waiting for a slot, more than "maxSendBufferSize" (${this.maxSendBufferSize}), where Bun cannot pause reading from it`,
+        );
+        return;
+      }
+      flow.waitingBytes += size;
+      const waiting: WaitingMessage = { data, size, next: undefined };
       if (flow.tail) {
         flow.tail.next = waiting;
       } else {
@@ -1982,6 +2047,7 @@ export class BunWebSocketAdapter<
       flow.closed = true;
       flow.head = undefined;
       flow.tail = undefined;
+      flow.waitingBytes = 0;
       const subscriptions = [...flow.subscriptions];
       flow.subscriptions.clear();
       for (const subscription of subscriptions) {
