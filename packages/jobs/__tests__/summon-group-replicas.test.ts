@@ -50,16 +50,17 @@ const BACKENDS = await crossProcessBackends({ cleanups });
 const ROUNDS = Number(process.env.SUMMON_GROUP_REPLICA_ROUNDS ?? 5);
 /** Time between two rounds' starts, so a round is over before the next begins. */
 const SLOT_MS = 1_500;
+/**
+ * How long each racer's refunds wait in the late-refund race, per racer:
+ * half quick, half starved for longer than the quick rechecks (about 1.5 s).
+ */
+const LATE_REFUND_MS = [0, 0, 0, 2_500, 2_500, 2_500];
+/** Rounds of the late-refund race. */
+const LATE_ROUNDS = 2;
+/** Time between two late-refund rounds' starts: room for the late refunds. */
+const LATE_SLOT_MS = 25_000;
 /** How long after the racers are given their start the rounds begin. */
 const START_DELAY_MS = 4_000;
-/**
- * How much of the UTC hour a race needs: every round, from the start, plus a
- * minute for slow process starts and checks on a loaded machine. A round
- * that straddles an hour counts in two windows, and one of a limit spends it
- * twice, so a race that would begin too near the hour's end waits for the
- * next one.
- */
-const RACE_SPAN_MS = START_DELAY_MS + ROUNDS * SLOT_MS + 60_000;
 
 /** One line a racer printed. */
 interface RacerLine {
@@ -79,6 +80,16 @@ async function race(
     replicas: number;
     queues: readonly string[];
     perHour: number;
+    /** Rounds to race, {@link ROUNDS} by default. */
+    rounds?: number;
+    /** Time between two rounds' starts, {@link SLOT_MS} by default. */
+    slotMs?: number;
+    /**
+     * How long each racer's refunds of group charges wait first, per racer
+     * (the list is cycled): uneven, as a loaded machine starves some
+     * processes more than others.
+     */
+    refundDelaysMs?: readonly number[];
   },
 ): Promise<{
   lines: RacerLine[];
@@ -87,8 +98,10 @@ async function race(
   const driver: JobsDriver = createDriver(backend.config as never);
   await driver.connect();
   const base = testNamespace(`group-replicas-${options.name}`);
+  const rounds = options.rounds ?? ROUNDS;
+  const slot = options.slotMs ?? SLOT_MS;
   const namespaces = Array.from(
-    { length: ROUNDS },
+    { length: rounds },
     (_, round) => `${base}-r${round}`,
   );
   try {
@@ -103,12 +116,17 @@ async function race(
         await queue.close();
       }
     }
-    await withinOneHour(RACE_SPAN_MS);
+    // How much of the UTC hour the race needs: every round, from the start,
+    // plus a minute for slow process starts and checks on a loaded machine. A
+    // round that straddles an hour counts in two windows, and one of a limit
+    // spends it twice, so a race that would begin too near the hour's end
+    // waits for the next one.
+    await withinOneHour(START_DELAY_MS + rounds * slot + 60_000);
     const env = {
       SUMMON_TEST_DRIVER: JSON.stringify(backend.config),
       SUMMON_TEST_NAMESPACES: namespaces.join(","),
       SUMMON_TEST_START_AT: String(Date.now() + START_DELAY_MS),
-      SUMMON_TEST_SLOT_MS: String(SLOT_MS),
+      SUMMON_TEST_SLOT_MS: String(slot),
       SUMMON_TEST_PER_HOUR: String(options.perHour),
       SUMMON_TEST_CHECKS: "4",
       SUMMON_TEST_QUEUES: options.queues.join(","),
@@ -116,7 +134,15 @@ async function race(
     const runs = await Promise.all(
       Array.from(
         { length: options.replicas },
-        async () => await runBun<RacerLine>(RACER, env),
+        async (_, replica) =>
+          await runBun<RacerLine>(RACER, {
+            ...env,
+            SUMMON_TEST_REFUND_DELAY_MS: String(
+              options.refundDelaysMs?.[
+                replica % options.refundDelaysMs.length
+              ] ?? 0,
+            ),
+          }),
       ),
     );
     for (const run of runs) {
@@ -213,6 +239,48 @@ for (const backend of BACKENDS) {
           })),
         );
       });
+
+      // A loaded machine starves some processes: a loser then refunds its
+      // charge seconds after making it, past the quick rechecks, and was read
+      // as the group being spent (seen with 16 busy threads beside the suite:
+      // a `budget-exhausted` alert and three queues refused in one round). On
+      // one local backend: the delay is the racers', the same everywhere.
+      it.skipIf(backend.name !== "sqlite")(
+        `spends the whole limit with no false budget refusal when losers refund late (${LATE_REFUND_MS.join("/")} ms per racer, ${LATE_ROUNDS} rounds)`,
+        async () => {
+          const perHour = 4;
+          const { lines, entries } = await race(backend, {
+            name: `a2-late-${backend.name}`,
+            replicas: 6,
+            queues: ["q0", "q1", "q2", "q3"],
+            perHour,
+            rounds: LATE_ROUNDS,
+            slotMs: LATE_SLOT_MS,
+            refundDelaysMs: LATE_REFUND_MS,
+          });
+          const rounds = entries.map((entry, round) => {
+            const mine = lines.filter((line) => line.round === round);
+            return {
+              round,
+              calls: mine.filter((line) => line.call !== undefined).length,
+              budgetSkips: mine.filter((line) => line.reason === "budget")
+                .length,
+              alerts: mine.filter((line) => line.alert === "budget-exhausted")
+                .length,
+              hour: entry?.budget.hour,
+            };
+          });
+          expect(rounds).toEqual(
+            rounds.map(({ round }) => ({
+              round,
+              calls: perHour,
+              budgetSkips: 0,
+              alerts: 0,
+              hour: perHour,
+            })),
+          );
+        },
+      );
     },
   );
 }

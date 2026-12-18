@@ -16,12 +16,45 @@ import { createDriver, SummonController } from "../../../lib/index";
  * Prints one JSON line per summoner call, one per check, and one per
  * `onSummonFailed` (`{ round, queue, alert }`). Several processes may name
  * the same queues: then each runs a replica controller on each.
+ *
+ * `SUMMON_TEST_REFUND_DELAY_MS` stalls this process's refunds of group charges
+ * (writes that lower the group's hour count) once a round, for that long:
+ * the first refund starts the stall, every refund until it ends waits for
+ * its end, and refunds after it (a retry that lost its write) go at once. A
+ * process starved between its charge and its refund, as on a loaded
+ * machine.
  */
 
 const driver = createDriver(
   JSON.parse(process.env.SUMMON_TEST_DRIVER!) as DriverConfig,
 );
 await driver.connect();
+const refundDelay = Number(process.env.SUMMON_TEST_REFUND_DELAY_MS ?? 0);
+if (refundDelay > 0) {
+  const get = driver.getQueueState!.bind(driver);
+  const set = driver.setQueueState!.bind(driver);
+  const hourOf = (value: unknown): number | undefined =>
+    (value as { budget?: { hour?: number } } | undefined)?.budget?.hour;
+  const roundsStart = Number(process.env.SUMMON_TEST_START_AT);
+  const roundLength = Number(process.env.SUMMON_TEST_SLOT_MS);
+  /** When this round's stall ends, and the round it began in. */
+  let stall = { until: 0, round: -1 };
+  driver.setQueueState = async (...args) => {
+    const [ref, name, value] = args;
+    const next = hourOf(value);
+    if (next !== undefined) {
+      const now = hourOf((await get(ref, name))?.value);
+      if (now !== undefined && next < now) {
+        const round = Math.floor((Date.now() - roundsStart) / roundLength);
+        if (stall.round !== round) {
+          stall = { until: Date.now() + refundDelay, round };
+        }
+        await Bun.sleep(Math.max(0, stall.until - Date.now()));
+      }
+    }
+    return await set(...args);
+  };
+}
 const namespaces = process.env.SUMMON_TEST_NAMESPACES!.split(",");
 const queues = process.env.SUMMON_TEST_QUEUES!.split(",");
 const startAt = Number(process.env.SUMMON_TEST_START_AT);

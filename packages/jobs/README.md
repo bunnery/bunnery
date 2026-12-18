@@ -4235,9 +4235,11 @@ export const jobs = new BunJobs({
   gives the charge back. Replicas racing for one queue all reach the charge
   and all but one lose the claim, so a controller skips the charge when the
   queue's summon state has moved since it read it, a refund gets twice a
-  charge's rounds, and a refusal is retried (up to about 1.5 s, once per
-  window per controller) before it is believed and told as
-  `budget-exhausted`. Only a replica's attempt really in flight holds that
+  charge's rounds, and a refusal is retried before it is believed and told
+  as `budget-exhausted`: for up to about 1.5 s, then for as long as another
+  replica's charge is under 5 s old (at most 5 s more), since a replica
+  starved between its charge and its refund can still owe one. A group
+  really spent pays that wait once per window per controller. Only a replica's attempt really in flight holds that
   back: when the queue's last charge was made against the very summon state
   this check read, its claim may still land, so the check answers
   `contended` and runs again a debounce later (for at most 5 s after that

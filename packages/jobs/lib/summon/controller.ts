@@ -164,8 +164,10 @@ const RETRY_FLOOR_MS = 50;
  * for each of {@link GROUP_RECHECKS} tries: time for replicas that lost
  * their claims to give their passing charges back, so those never read as
  * the group's budget being spent. At most about 1.5 s in all (25, 50, 100,
- * 200 and 400 ms, each plus up to as long again), paid by a controller only
- * until it confirms an exhaustion in the window.
+ * 200 and 400 ms, each plus up to as long again), then while a charge is
+ * recent enough that its refund may still be owed (at most
+ * {@link GROUP_IN_FLIGHT_MS} more), paid by a controller only until it
+ * confirms an exhaustion in the window.
  */
 const GROUP_RECHECK_MS = 25;
 /**
@@ -183,6 +185,11 @@ const GROUP_RECHECKS = 5;
  * died before claiming holds a spent group's refusal at `contended`.
  */
 const GROUP_IN_FLIGHT_MS = 5_000;
+/**
+ * How often, in ms, a check whose rechecks are spent charges again while a
+ * refund may still be owed (see {@link SummonController#owedRefundWait}).
+ */
+const OWED_REFUND_POLL_MS = 250;
 
 /** What a refund of a group charge needs of it. */
 interface GroupChargeMade {
@@ -2435,6 +2442,8 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       if (charge.outcome === "charged") {
         this.#lastGroupChargeAt = charge.at;
       }
+      /** When the wait for owed refunds ends, on `performance.now()`. */
+      let owedUntil: number | undefined;
       // Refused by the budget: by attempts this queue no longer needs (a
       // replica claimed it meanwhile), or by other replicas' passing charges
       // not yet given back. Neither is the group being spent, so before it is
@@ -2471,10 +2480,22 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
           return { action: "skipped", reason: "contended", demand };
         }
         if (recheck === GROUP_RECHECKS) {
-          break;
+          // The quick rechecks are spent. A replica starved between its charge
+          // and its refund can still owe one: wait while any charge is that
+          // recent, charging again now and then, so a refund that lands
+          // late is not read as the group being spent.
+          owedUntil ??= performance.now() + GROUP_IN_FLIGHT_MS;
+          const owed = this.#owedRefundWait(charge.entry, owedUntil);
+          if (owed <= 0) {
+            break;
+          }
+          await Bun.sleep(Math.min(owed, OWED_REFUND_POLL_MS));
+          // Stays on the last recheck: the in-flight test above still runs.
+          recheck--;
+        } else {
+          const wait = GROUP_RECHECK_MS * 2 ** recheck;
+          await Bun.sleep(wait + Math.random() * wait);
         }
-        const wait = GROUP_RECHECK_MS * 2 ** recheck;
-        await Bun.sleep(wait + Math.random() * wait);
         charge = await this.#chargeGroup(group, version);
         if (charge.outcome === "charged") {
           this.#lastGroupChargeAt = charge.at;
@@ -3038,6 +3059,26 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         perDay,
       },
     });
+  }
+
+  /**
+   * How long, in ms, a budget refusal waits for refunds the group may still
+   * be owed: until the newest charge in `entry` other than this controller's
+   * own is {@link GROUP_IN_FLIGHT_MS} old, and no later than `until` (on
+   * `performance.now()`, so a clock stood still cannot hold it). A replica that
+   * lost a race charged, then lost its claim, then refunds: its refund lands
+   * within that of its charge even on a starved process, while a charge still
+   * in the count after it is spending. 0 when no charge is that recent.
+   */
+  #owedRefundWait(entry: SummonGroupEntry, until: number): number {
+    let newest = Number.NEGATIVE_INFINITY;
+    for (const share of Object.values(entry.queues ?? {})) {
+      if (share.lastAt !== this.#lastGroupChargeAt && share.lastAt > newest) {
+        newest = share.lastAt;
+      }
+    }
+    const owed = newest + GROUP_IN_FLIGHT_MS - Date.now();
+    return Math.max(0, Math.min(owed, until - performance.now()));
   }
 
   /**
