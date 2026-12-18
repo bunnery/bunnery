@@ -147,7 +147,7 @@ The same defences come with the other names `profile` can return: `"mfa"` for a 
 
 ## Before you go live
 
-1. **Give @bunnery/security a `secret`.** It keeps usernames scrambled with this key, never in plain text, and signs device cookies with it. Without one it makes a new key each time it starts, so every device cookie stops working after a restart. Use 32 or more random characters, kept in an environment variable.
+1. **Give @bunnery/security a `secret`.** It keeps usernames scrambled with this key, never in plain text, and signs device cookies with it. Without one it makes a new key each time it starts, so every device cookie stops working after a restart. Use 32 or more random characters, kept in an environment variable. When you replace it, pass `[newSecret, oldSecret]` for a while: device cookies and soft locks made under the old one keep working.
 2. **Set up [challenges](/security/challenges/)**, so a person who forgot their password gets a puzzle rather than a refusal.
 
 ## Next

@@ -129,6 +129,14 @@ process, and `await security.ready()` before serving. A shared store without a
 `secret` throws `ConfigError`. Without a `secret`, a random one is made per
 process, so device cookies die on restart. (`lib/stores/cache.ts`)
 
+**Rotating the secret is a list, the new one first.** `secret: [current,
+previous]` (and the same list in the control plane's `bans.secret`) keys
+everything new under `current`; bans, `userHash`/`apiKeyHash` entries (lists,
+request rules, canaries), soft locks and device cookies made under `previous`
+still match, while counters (limits, counted rules, login failures) start
+again. Changing the single value instead silently unbans every user and API
+key ban and empties every hashed list entry. (`lib/sensitive/keys.ts`)
+
 `evaluate()` is synchronous while every store is in memory and returns a
 promise otherwise, so always `await` it.
 

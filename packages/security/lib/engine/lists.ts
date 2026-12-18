@@ -134,6 +134,25 @@ export interface AccountKeys {
   readonly apiKey?: string;
 }
 
+/**
+ * The entries of `byKey` (entries naming an account by its key) that the
+ * request's `kind` key under a previous secret names, newest secret first,
+ * or `undefined`: an entry keyed before a rotation still matches.
+ */
+function byPreviousKey(
+  byKey: ReadonlyMap<string, readonly CompiledEntry[]>,
+  previous: readonly AccountKeys[],
+  kind: "user" | "apiKey",
+): readonly CompiledEntry[] | undefined {
+  for (const keys of previous) {
+    const key = keys[kind];
+    if (key === undefined) continue;
+    const entries = byKey.get(key);
+    if (entries !== undefined) return entries;
+  }
+  return undefined;
+}
+
 /** Entries matched by an id, then by a key, or `undefined` when neither matched. */
 function joined(
   byId: readonly CompiledEntry[] | undefined,
@@ -147,7 +166,9 @@ function joined(
  * Evaluates the lists for one request. `dryPolicy` makes every entry dry
  * (the whole policy runs in dry run). `user` and `apiKey` are the ids the
  * entries naming an id match; `keys`, the subject's keys, are what the
- * entries naming a key (`userHash`, `apiKeyHash`) match.
+ * entries naming a key (`userHash`, `apiKeyHash`) match; `previous`, while
+ * the engine has previous secrets, the subject's keys under them, tried
+ * only when the current key matches no such entry.
  */
 export function evaluateLists(
   policy: PolicyInternals,
@@ -162,24 +183,45 @@ export function evaluateLists(
   geoExempt = false,
   relabel: (entry: CompiledEntry) => CompiledEntry = (entry) => entry,
   keys: AccountKeys = {},
+  previous?: (keys: AccountKeys) => readonly AccountKeys[],
 ): ListOutcome {
   const byAddress = address ? policy.ips.match(address) : NONE;
   // A user or API-key entry's default id names its subject: the engine's
   // `relabel` keys it before any hit, trace or explanation reports it. An
   // entry naming the key is matched by the subject's key, its id the key's.
+  let byUserHash =
+    keys.user === undefined ? undefined : policy.userHashes.get(keys.user);
+  if (
+    byUserHash === undefined &&
+    keys.user !== undefined &&
+    previous !== undefined &&
+    policy.userHashes.size > 0
+  ) {
+    byUserHash = byPreviousKey(policy.userHashes, previous(keys), "user");
+  }
+  let byApiKeyHash =
+    keys.apiKey === undefined
+      ? undefined
+      : policy.apiKeyHashes.get(keys.apiKey);
+  if (
+    byApiKeyHash === undefined &&
+    keys.apiKey !== undefined &&
+    previous !== undefined &&
+    policy.apiKeyHashes.size > 0
+  ) {
+    byApiKeyHash = byPreviousKey(policy.apiKeyHashes, previous(keys), "apiKey");
+  }
   const byUser = joined(
     user === undefined
       ? undefined
       : policy.users.get(user)?.map((entry) => relabel(entry)),
-    keys.user === undefined ? undefined : policy.userHashes.get(keys.user),
+    byUserHash,
   );
   const byKey = joined(
     apiKey === undefined
       ? undefined
       : policy.apiKeys.get(apiKey)?.map((entry) => relabel(entry)),
-    keys.apiKey === undefined
-      ? undefined
-      : policy.apiKeyHashes.get(keys.apiKey),
+    byApiKeyHash,
   );
   // Country and ASN entries (layers.md L5): the address is looked up only
   // when the policy has some.

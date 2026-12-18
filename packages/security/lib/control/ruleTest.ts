@@ -25,6 +25,9 @@ import { requestFacts } from "../engine/facts";
 import { THROWAWAY_ENGINE, withInternal } from "../engine/internal";
 import { cidrContains, parseAddress, parseCidr } from "../ip/address";
 import { createSecurity } from "../engine/security";
+import { boundKey } from "../engine/identity";
+import { Keyring } from "../sensitive/keys";
+import type { KeyingSecrets } from "../sensitive/keys";
 import { RULE_TEST_LIMITS } from "./contract/ruleTest";
 import { ApiProblem } from "./problems";
 
@@ -170,7 +173,7 @@ const MAX_BANS_READ = 20_000;
  */
 export function throwawayEngine(
   policy: unknown,
-  secret: string | Uint8Array | undefined,
+  secret: KeyingSecrets | undefined,
   intel: IntelLookup,
   now: () => number,
 ): Security {
@@ -233,15 +236,47 @@ export async function effectiveFor(
   };
 }
 
-/** Whether an active ban's subject is the request's. */
+/** A request's account keys under the previous secrets of a rotation. */
+interface PreviousKeys {
+  /** The user id's keys. */
+  readonly users: ReadonlySet<string>;
+  /** The API key id's keys. */
+  readonly apiKeys: ReadonlySet<string>;
+}
+
+/** The identity's account keys under each previous secret in `secret` (none with one secret). */
+function previousKeysOf(
+  secret: KeyingSecrets | undefined,
+  identity: SecurityIdentity | undefined,
+): PreviousKeys {
+  const users = new Set<string>();
+  const apiKeys = new Set<string>();
+  if (
+    secret !== undefined &&
+    (identity?.user !== undefined || identity?.apiKey !== undefined)
+  ) {
+    for (const keyring of new Keyring(secret).previous) {
+      if (typeof identity.user === "string" && identity.user !== "")
+        users.add(keyring.user(boundKey(identity.user)));
+      if (typeof identity.apiKey === "string" && identity.apiKey !== "")
+        apiKeys.add(keyring.apiKey(boundKey(identity.apiKey)));
+    }
+  }
+  return { users, apiKeys };
+}
+
+/** Whether an active ban's subject is the request's: an account's under the current secret or, during a rotation, a previous one. */
 function bansSubject(
   ban: BanRecord,
   client: { address?: string },
   subject: Readonly<Record<string, string>>,
+  previous: PreviousKeys,
 ): boolean {
   const { type, value } = ban.subject;
-  if (type === "user") return subject.user === value;
-  if (type === "apiKey") return subject.apiKey === value;
+  if (type === "user")
+    return subject.user === value || previous.users.has(value);
+  if (type === "apiKey")
+    return subject.apiKey === value || previous.apiKeys.has(value);
   const address = parseAddress(client.address);
   if (address === null) return false;
   if (type === "ip") {
@@ -256,7 +291,7 @@ function bansSubject(
 export async function runRuleTest(
   plane: ControlPlane,
   run: RuleTestRun,
-  secret: string | Uint8Array | undefined,
+  secret: KeyingSecrets | undefined,
 ): Promise<RuleTestResultDto> {
   const effective = await effectiveFor(plane, run.service, run.draft);
   const limits = new Set(
@@ -333,6 +368,9 @@ export async function runRuleTest(
     ) {
       notEvaluated.push("bans.accounts");
     }
+    // A ban written before a rotation names the account by its key under
+    // the secret of its day; the throwaway engine matches it the same way.
+    const previous = previousKeysOf(secret, identity);
     let read = 0;
     let cursor: string | undefined;
     const scopes = await plane.scopesAbove(run.service);
@@ -345,7 +383,8 @@ export async function runRuleTest(
       });
       for (const ban of page.items) {
         read += 1;
-        if (!bansSubject(ban, first.client, first.decision.subject)) continue;
+        if (!bansSubject(ban, first.client, first.decision.subject, previous))
+          continue;
         const { type, value } = ban.subject;
         security.ban({
           ...(type === "user"

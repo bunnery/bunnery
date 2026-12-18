@@ -261,14 +261,21 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly challenge?: ChallengeFlow;
   /**
-   * The secret the sensitive endpoints key with: an
-   * attempted username's and a destination's HMAC, the device cookie's
-   * signature. At least 32 bytes. Required with a shared store (`store`),
-   * the same in every process sharing it: `createSecurity` throws a
-   * `ConfigError` without one. Without a store, a random one of this
-   * process's own (device cookies then last as long as the process).
+   * The keying secret: user ids, API key ids, attempted usernames and
+   * destinations are kept as their HMAC under it, and the device cookie is
+   * signed with it. At least 32 bytes. Required with a shared store
+   * (`store`), the same in every process sharing it: `createSecurity`
+   * throws a `ConfigError` without one. Without a store, a random one of
+   * this process's own (device cookies then last as long as the process).
+   *
+   * To rotate it, give a list, the new secret first: `[current, previous]`.
+   * Everything new is keyed and signed under the first; a ban, a list
+   * entry's, a request rule's or a canary's `userHash`/`apiKeyHash`, a soft
+   * lock and a device cookie made under one of the others still match. Counters
+   * (limits, counted rules, login failures, distinct counts) start again
+   * under the first. Each entry is at least 32 bytes, and none repeats.
    */
-  readonly secret?: string | Uint8Array;
+  readonly secret?: string | Uint8Array | readonly (string | Uint8Array)[];
   /**
    * Whether a password is known breached (OWASP's advice):
    * `check(facts, "password", password)` refuses one it answers `true`
@@ -678,6 +685,57 @@ export interface UnbanOptions {
 /** No hits, no tags: shared by every decision without them. */
 const EMPTY: readonly never[] = Object.freeze([]);
 
+/** The subject parts keyed by the secret: a ban or limit on one of them was keyed under the secret of its day. */
+const SECRET_KEYED_PARTS: ReadonlySet<string> = new Set([
+  "user",
+  "apiKey",
+  "username",
+  "destination",
+  "destinationPrefix",
+]);
+
+/**
+ * A request's account values as `identify()` gave them (bounded), kept while
+ * the engine has previous secrets, so its keys under them are worked out
+ * only when a lookup under the current secret misses; never reported.
+ */
+class AccountValues {
+  /** The subject keyed under each previous secret, once worked out. */
+  subjects: readonly SubjectKeys[] | undefined = undefined;
+
+  constructor(
+    /** The user id. */
+    readonly user: string | undefined,
+    /** The API key id. */
+    readonly apiKey: string | undefined,
+    /** The attempted username. */
+    readonly username: string | undefined,
+    /** The destination. */
+    readonly destination: string | undefined,
+  ) {}
+}
+
+/** `subject` with the parts `values` holds keyed under `keyring`. */
+function keyedUnder(
+  keyring: Keyring,
+  subject: SubjectKeys,
+  values: AccountValues,
+): SubjectKeys {
+  const out: { -readonly [K in keyof SubjectKeys]: SubjectKeys[K] } = {
+    ...subject,
+  };
+  if (values.user !== undefined) out.user = keyring.user(values.user);
+  if (values.apiKey !== undefined) out.apiKey = keyring.apiKey(values.apiKey);
+  if (values.username !== undefined)
+    out.username = keyring.username(values.username);
+  if (values.destination !== undefined) {
+    out.destination = keyring.destination(values.destination);
+    const prefix = keyring.destinationPrefix(values.destination);
+    if (prefix !== undefined) out.destinationPrefix = prefix;
+  }
+  return Object.freeze(out);
+}
+
 /** Headers that mean a proxy forwarded the request. */
 const FORWARDING_HEADERS = [
   "x-forwarded-for",
@@ -1060,6 +1118,34 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   #lastHookError = Number.NEGATIVE_INFINITY;
   /** The sensitive endpoints' keys. */
   readonly #keyring: Keyring;
+  /**
+   * Whether the keyring holds previous secrets (a rotation): lookups that
+   * miss try them. Set once, in the constructor; initialised here so the
+   * field exists from the start (a fixed shape).
+   */
+  #rotating = false;
+  /** While rotating: each request's account values, by its subject. */
+  readonly #accountValues = new WeakMap<SubjectKeys, AccountValues>();
+  /**
+   * The subject's keys under each previous secret, newest first, worked
+   * out once per request on the first lookup that needs them; empty with
+   * one secret, or for a subject with nothing keyed.
+   */
+  readonly #previousOf = (subject: SubjectKeys): readonly SubjectKeys[] => {
+    if (!this.#rotating) return EMPTY;
+    const values = this.#accountValues.get(subject);
+    if (values === undefined) return EMPTY;
+    if (values.subjects === undefined) {
+      const subjects: SubjectKeys[] = [];
+      for (const keyring of this.#keyring.previous)
+        subjects.push(keyedUnder(keyring, subject, values));
+      values.subjects = Object.freeze(subjects);
+    }
+    return values.subjects;
+  };
+  /** {@link #previousOf} for the lists and request rules, while rotating; `undefined` with one secret. */
+  #previousKeys:
+    ((subject: SubjectKeys) => readonly SubjectKeys[]) | undefined = undefined;
   /** The login defences. */
   readonly #login: LoginDefences;
   /** The global failure-rate rule's watch (layers.md L11.2). */
@@ -1206,6 +1292,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       );
     }
     this.#keyring = new Keyring(options.secret);
+    this.#rotating = this.#keyring.previous.length > 0;
+    this.#previousKeys = this.#rotating ? this.#previousOf : undefined;
     this.#apiKeys = new ApiKeyWatch(
       shared,
       new DistinctCounts(
@@ -1887,10 +1975,18 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     let index = this.#keyedLists.get(internals);
     if (index === undefined) {
       index = { users: new Map(), apiKeys: new Map() };
-      for (const id of internals.users.keys())
-        index.users.set(this.#keyring.user(id), id);
-      for (const id of internals.apiKeys.keys())
-        index.apiKeys.set(this.#keyring.apiKey(id), id);
+      // A stored event keyed before a rotation names the id by its key
+      // under the secret of its day.
+      for (const keyring of [this.#keyring, ...this.#keyring.previous]) {
+        for (const id of internals.users.keys()) {
+          const key = keyring.user(id);
+          if (!index.users.has(key)) index.users.set(key, id);
+        }
+        for (const id of internals.apiKeys.keys()) {
+          const key = keyring.apiKey(id);
+          if (!index.apiKeys.has(key)) index.apiKeys.set(key, id);
+        }
+      }
       this.#keyedLists.set(internals, index);
     }
     return index;
@@ -2170,6 +2266,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           false,
           this.#keyedEntry,
           resolved.subject,
+          this.#previousKeys,
         );
     const flags = flagsOf(lists, resolved.service);
     // The device cookie is issued at once, so an integration finds it as
@@ -2240,7 +2337,12 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     ) {
       return EMPTY;
     }
-    const keys = { username, device: subject.device, ip: subject.ip };
+    const keys = {
+      username,
+      device: subject.device,
+      ip: subject.ip,
+      previous: this.#previousUsernames(subject),
+    };
     const prefix = this.#prefix;
     if (event === "auth.failure") {
       const dry = this.#internals.mode === "dryRun" || login.mode === "dryRun";
@@ -2271,6 +2373,43 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       facts,
       `${login.device.cookie}=${value}; Max-Age=${Math.floor(login.device.maxAge / 1000)}; Path=/; HttpOnly; Secure; SameSite=Lax`,
     );
+  }
+
+  /** While rotating: the attempted username's keys under the previous secrets, worked out when asked (the login defences' soft lock). */
+  #previousUsernames(
+    subject: SubjectKeys,
+  ): (() => readonly string[]) | undefined {
+    if (!this.#rotating) return undefined;
+    return () => {
+      const out: string[] = [];
+      for (const previous of this.#previousOf(subject)) {
+        if (
+          previous.username !== undefined &&
+          previous.username !== subject.username
+        )
+          out.push(previous.username);
+      }
+      return out;
+    };
+  }
+
+  /** `copy`, a copy of `subject` with another part added, carrying its account values for `#previousOf`. */
+  #sameAccount(subject: SubjectKeys, copy: SubjectKeys): SubjectKeys {
+    if (this.#rotating) {
+      const values = this.#accountValues.get(subject);
+      if (values !== undefined) {
+        this.#accountValues.set(
+          copy,
+          new AccountValues(
+            values.user,
+            values.apiKey,
+            values.username,
+            values.destination,
+          ),
+        );
+      }
+    }
+    return copy;
   }
 
   /**
@@ -2307,30 +2446,52 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       subject.apiKey = prekeyed ? apiKey : this.#keyring.apiKey(apiKey);
     if (user !== undefined)
       subject.user = prekeyed ? user : this.#keyring.user(user);
+    let attempted: string | undefined;
     if (typeof username === "string" && username.trim() !== "") {
-      subject.username = prekeyed
-        ? username
-        : this.#keyring.username(username.slice(0, 1024));
+      attempted = prekeyed ? undefined : username.slice(0, 1024);
+      subject.username =
+        attempted === undefined ? username : this.#keyring.username(attempted);
       const device = sensitiveOf(this.#policy).login?.device;
       const value =
         device === undefined
           ? undefined
           : cookieValue(facts.headers.cookie, device.cookie);
       if (device !== undefined && value !== undefined) {
-        const verified = this.#keyring.verifyDevice(
-          value,
-          subject.username,
-          this.#now(),
-          device.maxAge,
-        );
+        const now = this.#now();
+        // A cookie issued before a rotation verifies under its secret.
+        const verified =
+          this.#keyring.verifyDevice(
+            value,
+            subject.username,
+            now,
+            device.maxAge,
+          ) ??
+          (this.#rotating && attempted !== undefined
+            ? this.#keyring.verifyPreviousDevice(
+                value,
+                attempted,
+                now,
+                device.maxAge,
+              )
+            : undefined);
         if (verified !== undefined) subject.device = verified.id;
       }
     }
+    let bounded: string | undefined;
     if (typeof destination === "string" && destination.trim() !== "") {
-      const bounded = destination.slice(0, 1024);
+      bounded = destination.slice(0, 1024);
       subject.destination = this.#keyring.destination(bounded);
       const prefix = this.#keyring.destinationPrefix(bounded);
       if (prefix !== undefined) subject.destinationPrefix = prefix;
+    }
+    // While rotating, the values are kept for the lookups that miss under
+    // the current secret (`#previousOf`); a stored event's keys are taken
+    // as they are, so there is nothing to key again.
+    if (this.#rotating && !prekeyed) {
+      this.#accountValues.set(
+        subject,
+        new AccountValues(user, apiKey, attempted, bounded),
+      );
     }
     return { ...resolved, subject };
   }
@@ -2452,11 +2613,16 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         "@bunnery/security: unlock(): the username must be a non-empty string",
       );
     }
+    const now = this.#now();
     await this.#login.unlock(
       this.#prefix,
       this.#keyring.username(username),
-      this.#now(),
+      now,
     );
+    // A lock set before a rotation is held under the secret of its day.
+    for (const keyring of this.#keyring.previous) {
+      await this.#login.unlock(this.#prefix, keyring.username(username), now);
+    }
   }
 
   load(policy: SecurityPolicy | CompiledPolicy): CompiledPolicy {
@@ -2635,9 +2801,17 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     // id the app knows, `user:<key>` (from `bans()`) as it is. Both are
     // tried, so a 32-hex user id and a ban from before ids were keyed lift
     // too; lifting an id with no ban changes nothing.
+    // While rotating, its key under each previous secret too: a ban
+    // written before the rotation lifts with the rest.
     const ids =
       typeof id === "string" && id.startsWith("user:") && id.length <= 1029
-        ? [id, `user:${this.#keyring.user(boundKey(id.slice(5)))}`]
+        ? [
+            id,
+            `user:${this.#keyring.user(boundKey(id.slice(5)))}`,
+            ...this.#keyring.previous.map(
+              (keyring) => `user:${keyring.user(boundKey(id.slice(5)))}`,
+            ),
+          ]
         : [id];
     let lifted: Ban | undefined;
     for (const each of ids) {
@@ -2697,6 +2871,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           false,
           this.#keyedEntry,
           resolved.subject,
+          this.#previousKeys,
         );
     const connection: Connection = {
       subject: resolved.subject,
@@ -3343,6 +3518,24 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   }
 
   /**
+   * While rotating: the ban in force of `type` for the request's subject
+   * keyed under a previous secret (a ban written before the rotation), for
+   * a type with a part the secret keys; `undefined` for any other.
+   */
+  #previousBan(type: string, key: CompiledKey, pass: Pass): Ban | undefined {
+    if (!key.parts.some((part) => SECRET_KEYED_PARTS.has(part))) {
+      return undefined;
+    }
+    for (const subject of this.#previousOf(pass.subject)) {
+      const value = keyOf(key, subject, pass.route);
+      if (value === undefined) continue;
+      const ban = this.#bans.find(`${type}:${value}`, pass.now, pass.writes);
+      if (ban !== undefined) return ban;
+    }
+    return undefined;
+  }
+
+  /**
    * Layer L4: the bans in force for the request's subjects, the exact ones
    * by each banned key type and the ranges through the trie. A ban on an
    * address alone never refuses an internal client; a service exempt from
@@ -3355,6 +3548,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const internals = this.#internals;
     const exempt = flags.service?.exempt.has("bans") === true;
     const found: Ban[] = [];
+    const rotating = this.#rotating;
     for (const type of this.#bans.types()) {
       const key = keyOfType(type);
       // A ban is enforced in the stage its key can be read in.
@@ -3362,7 +3556,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       if (flags.internal && key.addressOnly) continue;
       const value = keyOf(key, subject, pass.route);
       if (value === undefined) continue;
-      const ban = this.#bans.find(`${type}:${value}`, now, writes);
+      const ban =
+        this.#bans.find(`${type}:${value}`, now, writes) ??
+        (rotating ? this.#previousBan(type, key, pass) : undefined);
       if (ban) found.push(ban);
     }
     if (pass.address && !flags.internal && pass.stage !== "route") {
@@ -3523,6 +3719,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       pass.stage,
       this.#intelFor(pass),
       pass.subject,
+      this.#previousKeys,
     );
     if (matched.length === 0) return false;
     const { run, trace, now, writes, flags } = pass;
@@ -3641,7 +3838,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const identity = pass.stage === "early" ? undefined : facts.identity;
     // A canary stored keyed (the control plane's) matches the caller's key.
     const keyed = identity === undefined ? undefined : pass.subject;
-    const canary =
+    let canary =
       (identity?.user === undefined
         ? undefined
         : deception.canaryUsers.get(identity.user)) ??
@@ -3654,6 +3851,26 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       (keyed?.apiKey === undefined
         ? undefined
         : deception.canaryKeyHashes.get(keyed.apiKey));
+    // A canary keyed before a rotation matches the caller's key under the
+    // secret of its day.
+    if (
+      canary === undefined &&
+      keyed !== undefined &&
+      this.#rotating &&
+      (deception.canaryUserHashes.size > 0 ||
+        deception.canaryKeyHashes.size > 0)
+    ) {
+      for (const previous of this.#previousOf(keyed)) {
+        canary =
+          (previous.user === undefined
+            ? undefined
+            : deception.canaryUserHashes.get(previous.user)) ??
+          (previous.apiKey === undefined
+            ? undefined
+            : deception.canaryKeyHashes.get(previous.apiKey));
+        if (canary !== undefined) break;
+      }
+    }
     if (canary !== undefined) {
       const reason = `canary credential "${canary}" used`;
       pass.run.add(
@@ -3863,7 +4080,10 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     if (resolved.hit && !routeStage) run.add(resolved.hit);
     // A verified crawler on its allowance counts under its own limit.
     const subject: SubjectKeys = exempts(crawler, "perIpLimits")
-      ? { ...resolved.subject, crawler: crawler?.id }
+      ? this.#sameAccount(resolved.subject, {
+          ...resolved.subject,
+          crawler: crawler?.id,
+        })
       : resolved.subject;
     const concurrency =
       track && !routeStage ? internals.concurrency : undefined;
@@ -3936,6 +4156,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         exempts(crawler, "geo"),
         this.#keyedEntry,
         resolved.subject,
+        this.#previousKeys,
       );
       if (lists.decided && ownEntry(lists.decided, stage)) {
         if (lists.decided.action === "challenge") {
@@ -4387,7 +4608,12 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     return then(
       this.#login.check(
         login,
-        { username, device: pass.subject.device, ip: pass.subject.ip },
+        {
+          username,
+          device: pass.subject.device,
+          ip: pass.subject.ip,
+          previous: this.#previousUsernames(pass.subject),
+        },
         this.#prefix,
         dry,
         pass.now,

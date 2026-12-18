@@ -16,17 +16,62 @@ export const DEFAULT_DEVICE_COOKIE = "__Host-bun-security-device";
 /** The shortest secret accepted, in bytes. */
 export const MIN_SECRET_BYTES = 32;
 
+/** One keying secret: at least {@link MIN_SECRET_BYTES} bytes. */
+export type KeyingSecret = string | Uint8Array;
+
+/**
+ * A keying secret, or a list of them while one is rotated out: the current
+ * secret first, then the previous ones still in use.
+ */
+export type KeyingSecrets = KeyingSecret | readonly KeyingSecret[];
+
 /** A secret's bytes, checked; a `TypeError` for one too short. */
-export function secretBytes(secret: string | Uint8Array): Uint8Array {
+export function secretBytes(secret: KeyingSecret, name = "secret"): Uint8Array {
   const bytes =
     typeof secret === "string" ? new TextEncoder().encode(secret) : secret;
   if (!(bytes instanceof Uint8Array) || bytes.length < MIN_SECRET_BYTES) {
     throw new TypeError(
-      `@bunnery/security: secret must be at least ${MIN_SECRET_BYTES} bytes (a string or a Uint8Array)`,
+      `@bunnery/security: ${name} must be at least ${MIN_SECRET_BYTES} bytes (a string or a Uint8Array)`,
     );
   }
   return bytes;
 }
+
+/** Whether two secrets hold the same bytes. */
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * The bytes of each secret in `secrets`, the current one first, checked: a
+ * `TypeError` for an empty list, an entry too short, or one repeated.
+ */
+export function secretList(secrets: KeyingSecrets): Uint8Array[] {
+  if (!Array.isArray(secrets)) return [secretBytes(secrets as KeyingSecret)];
+  const list = secrets as readonly KeyingSecret[];
+  if (list.length === 0) {
+    throw new TypeError(
+      "@bunnery/security: secret is an empty list; give the current secret first, then the previous ones still in use",
+    );
+  }
+  const out: Uint8Array[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const bytes = secretBytes(list[i], `secret[${i}]`);
+    const repeated = out.findIndex((seen) => sameBytes(seen, bytes));
+    if (repeated !== -1) {
+      throw new TypeError(
+        `@bunnery/security: secret[${i}] repeats secret[${repeated}]; list each secret once, the current one first`,
+      );
+    }
+    out.push(bytes);
+  }
+  return out;
+}
+
+/** No previous keyrings: one secret. */
+const NO_KEYRINGS: readonly Keyring[] = Object.freeze([]);
 
 /** A device cookie, verified. */
 export interface Device {
@@ -36,19 +81,36 @@ export interface Device {
   readonly issuedAt: number;
 }
 
-/** HMACs and device cookies under one secret. */
+/**
+ * HMACs and device cookies under the current secret, with a keyring per
+ * previous secret ({@link previous}) for what was keyed before a rotation.
+ */
 export class Keyring {
-  /** The secret. */
+  /** The current secret: every new key and cookie is made with it. */
   readonly #secret: Uint8Array;
+  /**
+   * A keyring per previous secret, newest first; empty with one secret.
+   * Read only to match what was keyed before a rotation, never to key
+   * anything new.
+   */
+  readonly previous: readonly Keyring[];
 
   constructor(
-    /** The secret; a random one of this process's own when undefined. */
-    secret: string | Uint8Array | undefined,
+    /**
+     * The secret, or the current one then the previous ones; a random one
+     * of this process's own when undefined.
+     */
+    secret: KeyingSecrets | undefined,
   ) {
-    this.#secret =
+    const secrets =
       secret === undefined
-        ? randomBytes(MIN_SECRET_BYTES)
-        : secretBytes(secret);
+        ? [randomBytes(MIN_SECRET_BYTES)]
+        : secretList(secret);
+    this.#secret = secrets[0] as Uint8Array;
+    this.previous =
+      secrets.length === 1
+        ? NO_KEYRINGS
+        : Object.freeze(secrets.slice(1).map((each) => new Keyring(each)));
   }
 
   /** `HMAC(secret, label|value)`, hex, 128 bits. */
@@ -153,6 +215,29 @@ export class Keyring {
       return undefined;
     }
     return { id, issuedAt };
+  }
+
+  /**
+   * The device a cookie signed under a previous secret names (one issued
+   * before a rotation), for `username` as it was attempted (keyed here under
+   * each previous secret in turn), or `undefined`; see {@link verifyDevice}.
+   */
+  verifyPreviousDevice(
+    value: string,
+    username: string,
+    now: number,
+    maxAge: number,
+  ): Device | undefined {
+    for (const keyring of this.previous) {
+      const device = keyring.verifyDevice(
+        value,
+        keyring.username(username),
+        now,
+        maxAge,
+      );
+      if (device !== undefined) return device;
+    }
+    return undefined;
   }
 }
 

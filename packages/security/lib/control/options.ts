@@ -31,6 +31,7 @@ import { BreakGlass } from "./audit/breakglass";
 import type { ArtefactStore } from "./artefacts";
 import { directoryArtefacts } from "./artefacts";
 import { Keyring } from "../sensitive/keys";
+import type { KeyingSecrets } from "../sensitive/keys";
 import { resolveAuditSigner } from "./audit/keys";
 
 /** Who is calling, as the host's `authenticate` says. */
@@ -216,8 +217,15 @@ export interface SecurityApiOptions {
    * bans).
    */
   readonly bans?: {
-    /** The fleet's keying secret, at least 32 bytes, from the environment. */
-    readonly secret?: string | Uint8Array;
+    /**
+     * The fleet's keying secret, at least 32 bytes, from the environment:
+     * the same value as the services' `createSecurity({ secret })`. During
+     * a rotation, a list with the new secret first (`[current, previous]`):
+     * bans and account list entries are keyed under the first, and a test
+     * of a request matches the bans keyed under any of them. Each entry is
+     * at least 32 bytes, and none repeats.
+     */
+    readonly secret?: string | Uint8Array | readonly (string | Uint8Array)[];
     /** Whether API-key bans are taken. Default `true` (and then `secret` is required). */
     readonly apiKeys?: boolean;
     /** Whether user bans are taken. Default `true` (and then `secret` is required). */
@@ -345,7 +353,7 @@ export interface ResolvedSecurityApiOptions {
   /** Keys API-key and user ban subjects as the engines do; `undefined` when both are off. */
   readonly banKeys: Keyring | undefined;
   /** The fleet's keying secret (`bans.secret`), for the throwaway engines of a test or an estimate; `undefined` without one. */
-  readonly fleetSecret: string | Uint8Array | undefined;
+  readonly fleetSecret: KeyingSecrets | undefined;
   /** Which keyed ban subjects are taken (`bans.apiKeys`, `bans.users`). */
   readonly banKinds: { readonly apiKey: boolean; readonly user: boolean };
   /** Normalised: a leading slash, no trailing one. */
@@ -596,19 +604,24 @@ function resolveBundleRepair(
 
 /** The ban subjects' keyring: required while API-key or user bans are on. */
 function resolveBanKeys(bans: SecurityApiOptions["bans"]): Keyring | undefined {
-  if (bans?.apiKeys === false && bans.users === false) return undefined;
+  const off = bans?.apiKeys === false && bans.users === false;
   if (bans?.secret === undefined) {
+    if (off) return undefined;
     throw new ConfigError(
       "createSecurityApi(): bans.secret is required: the fleet's keying secret (createSecurity's secret), so an API-key or user ban is stored as its HMAC, never the id; or bans: { apiKeys: false, users: false } to take address bans only",
     );
   }
+  // Checked even with both kinds off: a test of a request and an impact
+  // estimate key their throwaway engines' accounts with it.
+  let keys: Keyring;
   try {
-    return new Keyring(bans.secret);
+    keys = new Keyring(bans.secret);
   } catch (error) {
     throw new ConfigError(
       `createSecurityApi(): bans.secret: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  return off ? undefined : keys;
 }
 
 /** Checks the agents' options. */
