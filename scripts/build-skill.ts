@@ -166,6 +166,18 @@ export function packageExports(repo: string = REPO): Map<string, EntryExports> {
   for (const root of roots) {
     const file = program.getSourceFile(root.file);
     if (file === undefined) throw new Error(`could not read ${root.file}`);
+    // A re-export whose module does not resolve (no `bun install` in this
+    // checkout) would list the entry as exporting nothing: refuse instead.
+    for (const statement of file.statements) {
+      if (
+        ts.isExportDeclaration(statement) &&
+        statement.moduleSpecifier !== undefined &&
+        checker.getSymbolAtLocation(statement.moduleSpecifier) === undefined
+      )
+        throw new Error(
+          `${root.specifier} re-exports ${statement.moduleSpecifier.getText(file)}, which does not resolve: run \`bun install --frozen-lockfile\` at the repository root first`,
+        );
+    }
     const module = checker.getSymbolAtLocation(file);
     const values: string[] = [];
     const types: string[] = [];
