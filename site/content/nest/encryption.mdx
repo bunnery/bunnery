@@ -195,13 +195,15 @@ On a controller, `@Encrypted()` covers all its routes.
 
 | Option           | What it does                                                                                       |
 | ---------------- | -------------------------------------------------------------------------------------------------- |
-| `required`       | `false` lets plain requests through as well, while older pages still send those                    |
+| `required`       | `false` lets plain requests through as well, while older pages still send those, or in development |
 | `maxBytes`       | The largest body, before it was encrypted. 10 MiB unless you set it                                |
 | `replay`         | Refuses a copy of a request: `{ store: memoryReplayStore() }`, from `@bunnery/encryption/http`     |
 | `path`           | The address the page called, when a proxy changes it                                               |
 | `publicKeysPath` | Only on the module: a route that answers the public key, for a page that does not have it built in |
 
 `EncryptionModule.forRootAsync` takes the same from a factory, for keys that come from your own configuration service.
+
+With `required: false` while `NODE_ENV` is `production`, the app logs a warning as it starts. To read encrypted requests while you work, see [Debug encrypted requests in development](/encryption/how-to/debug-encrypted-requests/).
 
 A global prefix and versions in the address need nothing: the page encrypts for the address it calls, and that is the one your app compares.
 

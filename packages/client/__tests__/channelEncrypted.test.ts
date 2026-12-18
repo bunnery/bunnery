@@ -9,7 +9,7 @@
 import { channelContract, ConfigError } from "@bunnery/contract";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { z } from "zod";
-import type { ChannelEncryptor } from "../lib/channel";
+import type { ChannelEncryptor, ChannelExchange } from "../lib/channel";
 import { channel } from "../lib/channel";
 import { createClient } from "../lib/index";
 import { typedDataChannel } from "../lib/webrtc";
@@ -314,5 +314,171 @@ describe("what does not encrypt", () => {
     expect(generated({ "x-bunnery-encryption": false })).not.toContain(
       "encrypted",
     );
+  });
+});
+
+describe("onExchange", () => {
+  /** A received message's event, as the socket gives it. */
+  const frame = (data: string | ArrayBuffer) => ({ data }) as never;
+
+  it("is told each message, sent once it is handed to the socket and received before it is handled", async () => {
+    const { api } = setUp();
+    const { encryptor, sockets } = fakeEncryptor();
+    const told: ChannelExchange[] = [];
+    const heard: string[] = [];
+    const room = channel(api, secret, {
+      params,
+      encryptor,
+      reconnect,
+      onExchange: (exchange) => {
+        told.push(exchange);
+        heard.push(`told ${exchange.direction}`);
+      },
+    });
+    cleanup.push(() => room.close());
+    room.on("said", ({ text }) => void heard.push(`handled ${text}`));
+    room.send("say", { text: "waits" });
+    await until(() => sockets.length === 1);
+    // Waiting in the buffer is not sent.
+    expect(told).toEqual([]);
+    sockets[0].open();
+    await until(() => sockets[0].sent.length === 1);
+    room.send("say", { text: "now" });
+    sockets[0].onmessage!(frame('{"type":"said","data":{"text":"hi"}}'));
+    await until(() => heard.includes("handled hi"));
+    expect(told).toEqual([
+      { direction: "send", data: '{"type":"say","data":{"text":"waits"}}' },
+      { direction: "send", data: '{"type":"say","data":{"text":"now"}}' },
+      { direction: "receive", data: '{"type":"said","data":{"text":"hi"}}' },
+    ]);
+    expect(heard.indexOf("told receive")).toBeLessThan(
+      heard.indexOf("handled hi"),
+    );
+    // What it was told is what the socket got.
+    expect(
+      told.flatMap(({ direction, data }): unknown[] =>
+        direction === "send" ? [data] : [],
+      ),
+    ).toEqual(sockets[0].sent);
+  });
+
+  it("is given a copy of bytes that arrive", async () => {
+    const { api } = setUp();
+    const { encryptor, sockets } = fakeEncryptor();
+    const told: ChannelExchange[] = [];
+    const room = channel(api, secret, {
+      params,
+      encryptor,
+      reconnect,
+      codec: {
+        encode: (message) => JSON.stringify(message),
+        decode: (data) =>
+          typeof data === "string"
+            ? undefined
+            : { type: "said", data: { text: String(new Uint8Array(data)[0]) } },
+      },
+      onExchange: (exchange) => {
+        told.push(exchange);
+        // Changing its copy changes nothing the codec reads.
+        new Uint8Array(exchange.data as ArrayBuffer)[0] = 99;
+      },
+    });
+    cleanup.push(() => room.close());
+    const texts: string[] = [];
+    room.on("said", ({ text }) => void texts.push(text));
+    await until(() => sockets.length === 1);
+    sockets[0].open();
+    const bytes = new Uint8Array([7]).buffer;
+    sockets[0].onmessage!(frame(bytes));
+    await until(() => texts.length === 1);
+    expect(texts).toEqual(["7"]);
+    expect(told[0].data).not.toBe(bytes);
+    expect(new Uint8Array(bytes)[0]).toBe(7);
+  });
+
+  it("tells each channel() call that shares the connection, and changes nothing sent", async () => {
+    const { api } = setUp();
+    const { encryptor, sockets } = fakeEncryptor();
+    const first: string[] = [];
+    const second: string[] = [];
+    const a = channel(api, secret, {
+      params,
+      encryptor,
+      reconnect,
+      onExchange: ({ direction }) => void first.push(direction),
+    });
+    const b = channel(api, secret, {
+      params,
+      encryptor,
+      reconnect,
+      onExchange: ({ direction }) => void second.push(direction),
+    });
+    const c = channel(api, secret, { params, encryptor, reconnect });
+    cleanup.push(
+      () => a.close(),
+      () => b.close(),
+      () => c.close(),
+    );
+    await until(() => sockets.length === 1);
+    sockets[0].open();
+    c.send("say", { text: "from c" });
+    await until(() => sockets[0].sent.length === 1);
+    expect(first).toEqual(["send"]);
+    expect(second).toEqual(["send"]);
+    expect(sockets[0].sent).toEqual([
+      '{"type":"say","data":{"text":"from c"}}',
+    ]);
+  });
+
+  it("logs what it throws, or rejects with, and the channel goes on", async () => {
+    const { api, logged } = setUp();
+    const { encryptor, sockets } = fakeEncryptor();
+    let calls = 0;
+    const room = channel(api, secret, {
+      params,
+      encryptor,
+      reconnect,
+      onExchange: () => {
+        if (++calls === 1) throw new Error("hook broke");
+        return Promise.reject(new Error("hook broke later"));
+      },
+    });
+    cleanup.push(() => room.close());
+    const texts: string[] = [];
+    room.on("said", ({ text }) => void texts.push(text));
+    await until(() => sockets.length === 1);
+    sockets[0].open();
+    room.send("say", { text: "out" });
+    sockets[0].onmessage!(frame('{"type":"said","data":{"text":"in"}}'));
+    await until(() => texts.length === 1 && logged.length === 2);
+    expect(sockets[0].sent).toEqual(['{"type":"say","data":{"text":"out"}}']);
+    expect(logged).toEqual([
+      "/rooms/:room: onExchange threw Error: hook broke",
+      "/rooms/:room: onExchange threw Error: hook broke later",
+    ]);
+  });
+
+  it("works on a channel that is not encrypted", async () => {
+    const { api, native } = setUp();
+    const opened: FakeSocket[] = [];
+    native.mockImplementation(((url: string) => {
+      const socket = new FakeSocket(url, []);
+      opened.push(socket);
+      return socket;
+    }) as never);
+    const told: ChannelExchange[] = [];
+    const room = channel(api, plain, {
+      params,
+      reconnect,
+      onExchange: (exchange) => void told.push(exchange),
+    });
+    cleanup.push(() => room.close());
+    await until(() => opened.length === 1);
+    opened[0].open();
+    room.send("say", { text: "plain" });
+    await until(() => told.length === 1);
+    expect(told).toEqual([
+      { direction: "send", data: '{"type":"say","data":{"text":"plain"}}' },
+    ]);
   });
 });

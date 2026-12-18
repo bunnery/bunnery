@@ -221,6 +221,7 @@
         "ChannelEntry",
         "ChannelDescriptor",
         "ChannelEncryptor",
+        "ChannelExchange",
         "ChannelCodec",
         "ChannelValidationConfig",
         "ChannelSchemas"

@@ -4,6 +4,7 @@ import type { RequestHead } from "../format";
 import type { Decryptor } from "../server/decryptor";
 import type { RefusalCode } from "./refusal";
 import type { ReplayStore } from "./replay";
+import { createLogger } from "@bunnery/common";
 import { fromBase64Url } from "../bytes";
 import { DecryptionError } from "../errors";
 import {
@@ -55,6 +56,16 @@ const DOCUMENTED = {
     [ENCRYPTION_EXTENSION]: encryptionExtension(),
   },
 };
+/**
+ * What is logged when `required: false` is used while `NODE_ENV` is
+ * `production`: plain requests are then accepted, and answered in plain text.
+ */
+const PLAIN_IN_PRODUCTION =
+  "encryptedRoute(): required is false while NODE_ENV is production, so requests that are not encrypted are accepted and answered in plain text. Set required: true once every client encrypts";
+
+/** The decryptors whose `required: false` was warned about: once each. */
+const WARNED = new WeakSet<Decryptor>();
+
 /** A message's id, as the client makes it and no longer than a key may be. */
 const MESSAGE_ID = /^[\w-]{16,64}$/;
 
@@ -66,7 +77,10 @@ export interface EncryptedRouteOptions {
   /**
    * Whether a request that is not encrypted is refused, with a `415`. With
    * `false` it goes through as it came, and is answered in plain text, for a
-   * while during which older clients still send those. Default: `true`.
+   * while during which older clients still send those, or in development,
+   * where the page may send plain requests to be read in the network tab.
+   * With `false` while `NODE_ENV` is `production`, a warning is logged once
+   * for each decryptor, when the middleware is made. Default: `true`.
    */
   required?: boolean;
   /**
@@ -117,6 +131,11 @@ interface Opened {
 
 /** The requests opened so far. */
 const OPENED = new WeakMap<BunRequest, Opened>();
+
+/** Whether `NODE_ENV` says production: read when a middleware is made, as a server starts. */
+function isProduction(): boolean {
+  return globalThis.process?.env.NODE_ENV === "production";
+}
 
 /** The head of a request's content, or `undefined` for another kind of content. */
 function requestHead(
@@ -272,6 +291,11 @@ export function encryptedRoute(
       throw new TypeError(
         "replay.windowMs must be a number of milliseconds above 0",
       );
+  }
+  // Once the options are known to be good: a refused one makes no middleware.
+  if (!required && !WARNED.has(decryptor) && isProduction()) {
+    WARNED.add(decryptor);
+    createLogger({ name: "bun-encryption" }).warn(PLAIN_IN_PRODUCTION);
   }
 
   /** Whether `head` was sealed for what `req` asks for. The query is compared as text, before it is parsed. */

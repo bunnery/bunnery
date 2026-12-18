@@ -37,6 +37,7 @@ computer. No dependency, and nothing to configure about the algorithm.
 - [What stays readable](#what-stays-readable)
 - [Refusing a request that was sent before](#refusing-a-request-that-was-sent-before)
 - [Encrypted WebSocket channels](#encrypted-websocket-channels)
+- [Debugging in development](#debugging-in-development)
 - [Serving the public key](#serving-the-public-key)
 - [Keys and rotation](#keys-and-rotation)
 - [Errors](#errors)
@@ -360,7 +361,7 @@ It carries what `fetch` does: JSON, forms, uploads, text and bytes, and a
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `required` | `boolean` | `true` | Refuse a plain request with a `415`. With `false` it goes through and is answered in plain text, for a while during which older clients still send those. [What that gives away](#while-plain-requests-are-still-accepted) |
+| `required` | `boolean` | `true` | Refuse a plain request with a `415`. With `false` it goes through and is answered in plain text, for a while during which older clients still send those, or [in development](#debugging-in-development). With `false` while `NODE_ENV` is `production`, a warning is logged once. [What that gives away](#while-plain-requests-are-still-accepted) |
 | `path` | `(req) => string` | `(req) => req.path` | The path the client called, when [a proxy changes it](#behind-a-proxy-that-changes-the-path) |
 | `maxBytes` | `number` | `10_485_760` (10 MiB) | The most bytes a body may have before it is encrypted. A larger one is a `413`. [Beside the app's own limits](#how-large-an-upload-may-be) |
 | `replay` | `{ store, windowMs? }` | none | [Refuse a request that was sent before](#refusing-a-request-that-was-sent-before) |
@@ -487,8 +488,9 @@ read, and for as short a time as you can.
 It answers a function that takes what `fetch` takes. `options.fetch` replaces
 the global `fetch` that sends the request. `options.maxBytes` is the most bytes a
 body may have before it is encrypted, 10,485,760 (10 MiB) by default: a larger one
-is a `RangeError`, and nothing is sent. The `Response` has the plain body and its
-content type, and one property more:
+is a `RangeError`, and nothing is sent. `options.onExchange` is given each request
+and reply in plain text, [for debugging](#debugging-in-development). The
+`Response` has the plain body and its content type, and one property more:
 
 - **`response.encrypted`** is `true` for a reply that was encrypted: your server
   wrote its status and its body, for this request or for a copy of it. It is
@@ -702,6 +704,7 @@ await api.post("/payments/:id", { params: { id: "42" }, body: { card } });
 | `manifest` | the generated `manifest` | none | Encrypts the routes it marks `encrypted: true` |
 | `routes` | a list of keys, such as `"POST /payments/:id"` | none | Encrypts these too |
 | `maxBytes` | a whole number above 0 | 10 MiB | The largest body it encrypts, [as `encryptedFetch()`'s](#how-large-an-upload-may-be) |
+| `onExchange` | `(exchange) => void` | none | Given the plain request and reply of each route it encrypts, [for debugging](#debugging-in-development) |
 
 **The manifest knows the routes by itself.** `encryptedRoute()` documents every
 route it covers: `generateOpenApi()` writes `x-bunnery-encryption` on them, and
@@ -977,6 +980,8 @@ binary messages, the offline buffer and reconnection.
 - **In a NestJS app, `@Encrypted()` on a gateway** does the server's half, for the
   same client:
   [encrypted gateways](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#encrypted-gateways).
+- **To read the messages while you debug**, give `channel()` an `onExchange`:
+  see [Debugging in development](#debugging-in-development).
 
 ### Who may connect
 
@@ -1078,6 +1083,68 @@ message, and compare it with the session's.
   message with a `ChannelClosedError`: use `sendWhenReady()` for large amounts.
 - **`maxPayloadLength`** of the server counts the encrypted frame: 17 bytes more
   than the message.
+
+## Debugging in development
+
+The network tab of your browser shows encrypted requests as bytes nobody can
+read. There is no switch that turns encryption off, because one left off in
+production would send plain text and say nothing. There are two ways to read
+your traffic instead.
+
+**Keep encryption on, and look at each exchange with `onExchange`.** What is
+shipped is then what you test: the replay checks, the size limits, a proxy on
+the way. `encryptedFetch()`, `encryptRoutes()` and `channel()` of
+@bunnery/client take it:
+
+```ts
+const development = process.env.NODE_ENV !== "production";
+
+const secureFetch = encryptedFetch(encryptor, {
+  onExchange: development
+    ? async ({ request, reply }) =>
+        console.debug(request.method, request.url, await request.text(), reply.status, await reply.text())
+    : undefined,
+});
+```
+
+- **`encryptedFetch()` and `encryptRoutes()`** call it with `{ request, reply }`
+  once for each reply: the request as it was before it was encrypted, and a copy
+  of the reply as the caller gets it, opened. `reply.encrypted` is `false` for an
+  error that came in plain text. It is not called when the call throws, and
+  `encryptRoutes()` calls it only for the routes it encrypts. The copy holds its
+  body until it is read or cancelled, so read it, or leave out a stream that does
+  not end.
+- **`channel()`** calls it with `{ direction, data }` for each message:
+  `"send"` once a message is handed to the socket, `"receive"` before it is
+  handled, and `data` as the codec wrote it or reads it, the JSON text of a
+  message for a `@bunnery/common` channel. Channels that share a connection are
+  each told of every message on it.
+- **It changes nothing that is sent**, and is not called when it is not given.
+  What it throws, or a promise it returns rejects with, is logged: to the console
+  for `encryptedFetch()` and `encryptRoutes()`, to the client's `logger` for
+  `channel()`. The exchange goes on.
+- **It shows nothing the page does not hold already**: the plain text was there
+  before it was encrypted and after it was opened. The network tab still shows
+  what was sent, encrypted.
+
+**Or send plain text in development, and accept it there.** The page sends with
+plain `fetch` (or leaves `encryptRoutes()` out of the client's `middleware`),
+and the server accepts it with `required: false`:
+
+```ts
+const production = process.env.NODE_ENV === "production";
+app.use("/api", encryptedRoute(decryptor, { required: production }));
+```
+
+- **Production keeps `required: true`.** A production build that sends plain text
+  then gets a `415` at its first call, instead of leaking quietly.
+- **`required: false` while `NODE_ENV` is `production` logs a warning**, once for
+  each decryptor, when the middleware is made: on Nest, `@Encrypted({ required:
+  false })` and `EncryptionModule.forRoot({ required: false })` warn the same way,
+  as the application starts.
+- **A channel cannot do this.** `encrypted: true` is in the contract both sides
+  import, so both sides encrypt it or neither does, and a channel that is not
+  encrypted refuses an `encryptor`. Use `onExchange` for a channel.
 
 ## Serving the public key
 
@@ -1315,7 +1382,7 @@ channel's frames and labels are this package's choice too.
 
 | Entry | Names |
 |---|---|
-| `@bunnery/encryption` | `createEncryptor`, `encryptedFetch`, `DecryptionError`, `EncryptionUnsupportedError`, `PlaintextReplyError`; types `Encryptor`, `EncryptorOptions`, `EncryptedFetchOptions`, `EncryptedResponse`, `Encrypted`, `KeySource`, `PurposeOptions`, `DecryptionErrorCode` |
+| `@bunnery/encryption` | `createEncryptor`, `encryptedFetch`, `DecryptionError`, `EncryptionUnsupportedError`, `PlaintextReplyError`; types `Encryptor`, `EncryptorOptions`, `EncryptedFetchOptions`, `EncryptedExchange`, `EncryptedResponse`, `Encrypted`, `KeySource`, `PurposeOptions`, `DecryptionErrorCode` |
 | `@bunnery/encryption/client` | `encryptRoutes`; type `EncryptRoutesOptions` |
 | `@bunnery/encryption/server` | `createDecryptor`, `encrypted`, `generateEncryptionKeys`, `DecryptionError`; types `Decryptor`, `DecryptorOptions`, `KeyUsage`, `EncryptedSchema`, `EncryptedFields`, `WithEncrypted`, `EncryptionKeys`, and the shared ones |
 | `@bunnery/encryption/http` | `encryptedRoute`, `markEncrypted`, `publicKeys`, `memoryReplayStore`, `replayStore`; types `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` |
@@ -1333,8 +1400,8 @@ message is not in what it recorded.
   `@bunnery/encryption/server` or `/http` in frontend code.
 - **ESM, named exports, no side effects**: `package.json` declares
   `"sideEffects": false`. An app that imports `createEncryptor` alone gains
-  about 7.7 kB minified, and one that adds `encryptedFetch` about 13.4 kB (5.7 kB
-  compressed). `encryptRoutes` with them is about 15.6 kB, without @bunnery/client.
+  about 7.7 kB minified, and one that adds `encryptedFetch` about 13.7 kB (5.9 kB
+  compressed). `encryptRoutes` with them is about 16 kB, without @bunnery/client.
   What an encrypted channel needs, 4.1 kB, is loaded when the first one opens,
   and `encryptedFetch()` when a [console](#the-bunneryui-consoles) given the
   encryptor makes its first call. A bundler set not to split its output puts

@@ -5079,7 +5079,10 @@ pay(@Body() body: PaymentDto) {}
 
 `@Encrypted({ required, path, maxBytes, replay })` sets them for one route or one
 controller. Each option is looked for on the handler, then on its controller,
-then on the module. `replay: false` turns off what the module set.
+then on the module. `replay: false` turns off what the module set. `required:
+false` anywhere while `NODE_ENV` is `production` logs one warning as the app
+starts, as `encryptedRoute()` does: see
+[debugging in development](../encryption/README.md#debugging-in-development).
 
 ```ts
 import { memoryReplayStore } from "@bunnery/encryption/http";

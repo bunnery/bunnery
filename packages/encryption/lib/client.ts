@@ -5,6 +5,7 @@
  */
 import type { ClientMiddleware, RequestContext } from "@bunnery/client";
 import type { Encryptor } from "./encryptor";
+import type { EncryptedExchange } from "./fetch";
 import { encryptedFetch } from "./fetch";
 import { checkMaxBytes } from "./format";
 
@@ -31,6 +32,14 @@ export interface EncryptRoutesOptions<K extends string = string> {
    * `encryptedRoute()`. Default: 10,485,760, which is 10 MiB.
    */
   maxBytes?: number;
+  /**
+   * For debugging, in development: called with each exchange of a route this
+   * encrypts, its request before it is encrypted and its reply after it is
+   * opened, as `encryptedFetch()`'s `onExchange`. Once for each attempt. What
+   * is sent does not change, and an error it throws is logged to the console.
+   * Default: none.
+   */
+  onExchange?: (exchange: EncryptedExchange) => void | Promise<void>;
 }
 
 /** One route of the client's route map: an upper-case method and a path. */
@@ -98,7 +107,7 @@ export function encryptRoutes<K extends string>(
 ): ClientMiddleware {
   if (!("~seal" in new Object(encryptor)))
     throw new TypeError("encryptRoutes() takes what createEncryptor() returns");
-  const { routes = [] } = options;
+  const { routes = [], onExchange } = options;
   const maxBytes = checkMaxBytes(options.maxBytes);
   const manifest = new Map<string, { encrypted?: unknown } | undefined>(
     Object.entries(options.manifest ?? {}),
@@ -172,6 +181,7 @@ export function encryptRoutes<K extends string>(
     };
     const send = encryptedFetch(encryptor, {
       maxBytes,
+      onExchange,
       fetch: (sealed) => {
         put({
           get: () => sealed,
