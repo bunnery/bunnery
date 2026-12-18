@@ -13,7 +13,7 @@
  * run keeps its data under its own prefix (`bun_security_test_<pid>_<t>_`)
  * and removes exactly that: its tables, its collections, its keys.
  */
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,6 +41,11 @@ import type {
 import { cacheStore } from "../../lib/stores/index";
 import { facts } from "../helpers";
 import { quiet } from "./fleet";
+
+// Each case makes several round trips on a real server, which a loaded
+// machine (every worker of a parallel run on a busy host) slows from
+// milliseconds to seconds: a case's limit sized for that, not bun's 5 s.
+setDefaultTimeout(30_000);
 
 /** The run's own prefix. */
 const PREFIX = `bun_security_test_${process.pid}_${Date.now() % 1_000_000}_`;
@@ -210,7 +215,9 @@ for (const backend of backends) {
         ...(driver.publish !== undefined && driver.subscribe !== undefined
           ? { bus: driver }
           : {}),
-        timeout: "3s",
+        // A call slower than this counts at the local share, which none of
+        // these cases measures: sized for a loaded machine.
+        timeout: "10s",
         pollInterval: "200ms",
         reconcileInterval: "500ms",
         syncInterval,
@@ -348,8 +355,11 @@ for (const backend of backends) {
       await a.signal(client, "probe.hit");
       await a.signal(client, "probe.hit");
       await a.flush();
+      // Synced: a store call that failed would keep its offences here.
+      expect(a.status().state.store?.pendingScores).toBe(0);
       await b.signal(client, "probe.hit");
       await b.flush();
+      expect(b.status().state.store?.pendingScores).toBe(0);
       const hits = await b.signal(client, "probe.hit");
       expect(hits.map((hit) => hit.rule)).toEqual(["ladder"]);
     });

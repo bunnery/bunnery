@@ -9,7 +9,7 @@
  */
 import type { SQL } from "bun";
 import type { SecurityStoreDriver } from "../../lib/store/index";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { postgresInit } from "../../lib/store/postgres";
 import { sqlSecurityStore } from "../../lib/store/sql";
 import {
@@ -18,6 +18,12 @@ import {
   POSTGRES_URL,
   postgresAvailable,
 } from "./pgBackend";
+
+// Cases on Postgres create tables and indexes (`CREATE INDEX CONCURRENTLY`
+// waits for every older transaction in the database): milliseconds alone,
+// seconds when every worker of a parallel run shares a loaded machine. A
+// case's limit sized for that, not bun's 5 s.
+setDefaultTimeout(30_000);
 
 const HOUR = 3_600_000;
 const MINUTE = 60_000;

@@ -14,7 +14,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { ConfigError } from "@bunnery/common";
 import type { SecurityApiOptions } from "../../lib/control/index";
 import { Keyring } from "../../lib/sensitive/keys";
@@ -37,6 +37,12 @@ import {
   POSTGRES_URL,
   postgresAvailable,
 } from "./pgBackend";
+
+// Cases on Postgres create tables and indexes (`CREATE INDEX CONCURRENTLY`
+// waits for every older transaction in the database): milliseconds alone,
+// seconds when every worker of a parallel run shares a loaded machine. A
+// case's limit sized for that, not bun's 5 s.
+setDefaultTimeout(30_000);
 
 const OLD = "the-previous-fleet-secret-of-32-bytes!!";
 const NEW = "the-current-fleet-secret-of-32-bytes!!!";

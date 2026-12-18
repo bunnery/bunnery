@@ -3317,7 +3317,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     if (banSync === undefined) return;
     try {
       await banSync.write();
-      await this.#scoreSync?.sync(this.#internals.ladder);
+      await this.#scoreSync?.flush(this.#internals.ladder);
       await this.#store?.flush?.();
       if (!this.#closed) await banSync.read();
     } catch (error) {

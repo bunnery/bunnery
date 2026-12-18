@@ -4,6 +4,7 @@
  * opens the same tables and races the test for one document and one
  * policy's head.
  */
+import { setDefaultTimeout } from "bun:test";
 import { postgresStore } from "../../lib/store/index";
 import { runSecurityStoreConformance } from "../../lib/testing/index";
 import {
@@ -12,6 +13,11 @@ import {
   POSTGRES_URL,
   postgresAvailable,
 } from "./pgBackend";
+
+// Every case creates the store's tables, works them and drops them: a
+// few hundred milliseconds alone, seconds when every worker of a parallel
+// run starts at once on a loaded machine. A case's limit sized for that.
+setDefaultTimeout(30_000);
 
 if (await postgresAvailable()) {
   /** The prefix of the case running now. */

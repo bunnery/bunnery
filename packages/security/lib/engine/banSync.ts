@@ -361,28 +361,38 @@ export class BanSync {
     return this.#writing;
   }
 
-  /** {@link write}, unguarded. */
+  /**
+   * {@link write}, unguarded: a record queued while the announcement was
+   * sent is written too, before it resolves, so a `write()` that joined
+   * this one never resolves with its record still queued.
+   */
   async #write(): Promise<void> {
-    let wrote = false;
-    try {
-      while (this.#pending.length > 0) {
-        const record = this.#pending[0];
-        if (record === undefined) break;
-        const n = await this.store.increment(SEQ, 1, null);
-        await this.store.set(logKey(n), record, LOG_TTL);
-        // Dropped meanwhile (a full queue) or not, it is written now.
-        if (this.#pending[0] === record) this.#pending.shift();
-        wrote = true;
-      }
-    } catch (error) {
-      this.#failed("writing a ban", error);
-    }
-    if (wrote) {
+    for (;;) {
+      let wrote = false;
+      let failed = false;
       try {
-        await this.store.notify?.();
+        while (this.#pending.length > 0) {
+          const record = this.#pending[0];
+          if (record === undefined) break;
+          const n = await this.store.increment(SEQ, 1, null);
+          await this.store.set(logKey(n), record, LOG_TTL);
+          // Dropped meanwhile (a full queue) or not, it is written now.
+          if (this.#pending[0] === record) this.#pending.shift();
+          wrote = true;
+        }
       } catch (error) {
-        this.#failed("announcing a ban", error);
+        failed = true;
+        this.#failed("writing a ban", error);
       }
+      if (wrote) {
+        try {
+          await this.store.notify?.();
+        } catch (error) {
+          this.#failed("announcing a ban", error);
+        }
+      }
+      // A failure leaves the rest for the next call.
+      if (failed || !wrote || this.#pending.length === 0) return;
     }
   }
 

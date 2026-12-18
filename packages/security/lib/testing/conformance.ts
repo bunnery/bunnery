@@ -1810,13 +1810,22 @@ export async function runSecurityStoreConformance(
               () => undefined,
             );
             const written = await store.put("service", "a", {}, null);
-            for (let at = 0; at < 100 && heard.length === 0; at++)
+            const seq = written.ok ? written.seq : 0n;
+            // A head read as the subscription starts can arrive after the
+            // write's own push, older than it: a follower reads the feed on
+            // any push, so wait for one at or past the write, up to 3 s.
+            const deadline = Date.now() + 3_000;
+            while (
+              !heard.some((head) => head >= seq) &&
+              Date.now() < deadline
+            ) {
               await Bun.sleep(10);
+            }
             stop();
             expect(heard.length).toBeGreaterThan(0);
-            expect(heard.at(-1)!).toBeGreaterThanOrEqual(
-              written.ok ? written.seq : 0n,
-            );
+            expect(
+              heard.reduce((a, b) => (b > a ? b : a)),
+            ).toBeGreaterThanOrEqual(seq);
           });
         },
       );

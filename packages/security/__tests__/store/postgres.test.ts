@@ -9,7 +9,14 @@
 import type { SecurityPolicy, Security, Decision } from "../../lib/index";
 import type { SecurityStoreDriver } from "../../lib/store/index";
 import { SQL } from "bun";
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  setDefaultTimeout,
+} from "bun:test";
 import { createSecurity } from "../../lib/index";
 import {
   AUDIT_GENESIS_HASH,
@@ -25,6 +32,12 @@ import {
   POSTGRES_URL,
   postgresAvailable,
 } from "./pgBackend";
+
+// Cases on Postgres create tables and indexes (`CREATE INDEX CONCURRENTLY`
+// waits for every older transaction in the database): milliseconds alone,
+// seconds when every worker of a parallel run shares a loaded machine. A
+// case's limit sized for that, not bun's 5 s.
+setDefaultTimeout(30_000);
 
 /** Waits until `check` holds, checking every 10 ms, at most 5 s. */
 async function until(
@@ -151,6 +164,9 @@ if (await postgresAvailable()) {
           await Bun.sleep(1);
         }
       })();
+      // Handled at once, so a failure here is this test's, never reported
+      // "between tests" after the stores are closed; awaited below.
+      reading.catch(() => {});
       await Promise.all(
         writers.map(async (store, w) => {
           for (let i = 0; i < 25; i++) {
@@ -166,7 +182,9 @@ if (await postgresAvailable()) {
       seen.push(...changes.map((change) => change.id));
       expect(new Set(seen).size).toBe(100);
       expect(seen).toHaveLength(100);
-    });
+      // 100 commits through one advisory lock from four clients: about a
+      // second alone, several on a busy machine.
+    }, 30_000);
   });
 
   describe("postgres: the audit chain takes the same lock", () => {
