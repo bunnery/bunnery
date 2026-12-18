@@ -16,9 +16,13 @@ import type {
 import { ConfigError } from "@bunnery/common";
 import { Inject, Module } from "@nestjs/common";
 import { APP_GUARD, HttpAdapterHost, ModuleRef, Reflector } from "@nestjs/core";
-import { BUN_SECURITY, BUN_SECURITY_OPTIONS } from "./security.constants";
+import {
+  BUN_SECURITY,
+  BUN_SECURITY_OPTIONS,
+  SECURITY_ROUTE_STAGE,
+} from "./security.constants";
 import { SecurityGuard } from "./security.guard";
-import { SecurityService } from "./security.service";
+import { SecurityService, securityRouteStage } from "./security.service";
 
 /** Nest's `GUARDS_METADATA` (`@nestjs/common/constants`), by value: where `@UseGuards()` writes. */
 const NEST_GUARDS_METADATA = "__guards__";
@@ -74,6 +78,13 @@ function moduleOf(
         inject: [SecurityService],
       },
       {
+        // The route stage for better-auth's mount, which AuthModule injects
+        // by this registered token when it can see it.
+        provide: SECURITY_ROUTE_STAGE,
+        useFactory: (service: SecurityService) => securityRouteStage(service),
+        inject: [SecurityService],
+      },
+      {
         provide: SecurityGuard,
         useFactory: (service: SecurityService, reflector: Reflector) =>
           new SecurityGuard(service, reflector),
@@ -88,6 +99,7 @@ function moduleOf(
       BUN_SECURITY_OPTIONS,
       SecurityService,
       SecurityGuard,
+      SECURITY_ROUTE_STAGE,
     ],
   };
 }
@@ -97,7 +109,9 @@ function moduleOf(
  * the engine provided as `BUN_SECURITY` (`@InjectSecurity()`),
  * the early stage on the adapter's before-read hook, `SecurityGuard` as a
  * global guard for the route stage, and the response stage (security
- * headers, stack-trace scrubbing, outcomes). Global by default.
+ * headers, stack-trace scrubbing, outcomes). Global by default. With
+ * `AuthModule` in the same application, the route stage also runs on
+ * better-auth's routes, which answer ahead of Nest's guards.
  *
  * When the application bootstraps, the boot self-test sends one marked request
  * through the adapter and checks that `SecurityGuard` is installed (as a

@@ -7,6 +7,7 @@ import type {
   OnModuleInit,
 } from "@nestjs/common";
 import type { AuthInstance } from "@bunnery/auth";
+import type { RouterHandler } from "@bunnery/common";
 import type {
   AuthModuleAsyncOptions,
   AuthModuleOptions,
@@ -15,9 +16,14 @@ import type {
 import { ConfigError } from "@bunnery/common";
 import { Inject, Module, Scope } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef, Reflector } from "@nestjs/core";
+import { SECURITY_ROUTE_STAGE } from "../security/security.constants";
 import { AUTH } from "./auth.constants";
 import { AuthGuard } from "./auth.guard";
-import { AuthService, encryptionInject } from "./auth.service";
+import {
+  AuthService,
+  encryptionInject,
+  SECURITY_ROUTE_STAGE_INJECT,
+} from "./auth.service";
 
 /**
  * The module's providers around the one that builds `AuthService`, which
@@ -78,6 +84,11 @@ function moduleOf(
  * better-auth's routes take encrypted requests and encrypt their replies;
  * `before` runs handlers of the app's own ahead of better-auth.
  *
+ * With the application's `SecurityModule`, its route stage (`identify`, the
+ * limits keyed on the caller or the route, the CSRF check) runs on
+ * better-auth's routes too, after `before` and `encrypted` and ahead of
+ * better-auth, since Nest's guards never run there.
+ *
  * ```ts
  * AuthModule.forRoot({ auth, encrypted: { replay: { store: memoryReplayStore() } } })
  * ```
@@ -103,6 +114,19 @@ export class AuthModule implements OnModuleInit {
         "AuthModule.forRootAsync(): inject lists a request-scoped provider (or one that depends on one), so better-auth cannot be mounted while the application starts; inject singletons",
       );
     }
+    // A SecurityModule this module could not inject (one that is not
+    // global): its route stage still runs on better-auth's routes.
+    const service = this.moduleRef.get(AuthService);
+    if (service.hasRouteStage) return;
+    let stage: RouterHandler | undefined;
+    try {
+      stage = this.moduleRef.get<RouterHandler>(SECURITY_ROUTE_STAGE, {
+        strict: false,
+      });
+    } catch {
+      // No SecurityModule in the application.
+    }
+    if (typeof stage === "function") service.useRouteStage(stage);
   }
 
   /** The module over the app's `betterAuth()` instance and @bunnery/auth's mount options. */
@@ -111,14 +135,23 @@ export class AuthModule implements OnModuleInit {
   ): DynamicModule {
     return moduleOf(
       {
-        useFactory: (host: HttpAdapterHost, encryption?: RouteEncryption) =>
+        useFactory: (
+          host: HttpAdapterHost,
+          routeStage: RouterHandler | undefined,
+          encryption?: RouteEncryption,
+        ) =>
           new AuthService(
             options,
             host.httpAdapter,
             "AuthModule.forRoot()",
             encryption,
+            routeStage,
           ),
-        inject: [HttpAdapterHost, ...encryptionInject(options?.encrypted)],
+        inject: [
+          HttpAdapterHost,
+          SECURITY_ROUTE_STAGE_INJECT,
+          ...encryptionInject(options?.encrypted),
+        ],
       },
       options?.global !== false,
     );
@@ -147,7 +180,11 @@ export class AuthModule implements OnModuleInit {
     const extra = encryptionInject(encrypted);
     return moduleOf(
       {
-        useFactory: async (host: HttpAdapterHost, ...rest: unknown[]) => {
+        useFactory: async (
+          host: HttpAdapterHost,
+          routeStage: RouterHandler | undefined,
+          ...rest: unknown[]
+        ) => {
           const encryption = rest[0] as RouteEncryption | undefined;
           const built: Omit<AuthModuleOptions, "global" | "encrypted"> =
             await build(...rest.slice(extra.length));
@@ -165,9 +202,15 @@ export class AuthModule implements OnModuleInit {
             host.httpAdapter,
             where,
             extra.length > 0 ? encryption : undefined,
+            routeStage,
           );
         },
-        inject: [HttpAdapterHost, ...extra, ...(options.inject ?? [])],
+        inject: [
+          HttpAdapterHost,
+          SECURITY_ROUTE_STAGE_INJECT,
+          ...extra,
+          ...(options.inject ?? []),
+        ],
       },
       options.global !== false,
       options.imports,

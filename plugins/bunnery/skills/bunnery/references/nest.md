@@ -106,6 +106,8 @@ run **below** Nest: no guards, interceptors, global prefix or Swagger.
     its `SecurityGuard` must be a global `APP_GUARD` (a boot check throws
     without it).
   - `@SecurityProfile("login")` and `@SkipSecurity()` mark routes.
+  - Beside `AuthModule`, the module runs the same route stage on better-auth's
+    routes itself, after `before`/`encrypted` and ahead of better-auth.
 - **`@bunnery/nest/auth`** (`lib/auth/index.ts`):
   - `AuthModule.forRoot({ auth })` mounts better-auth ahead of Nest.
   - `AuthGuard` answers 401 with no session and 403 for a missing role, with
@@ -252,7 +254,13 @@ The silent ones come first, then the loud ones.
     `EncryptionModule` the module can reach, or the app does not start), or
     `before: [encryptedRoute(decryptor)]` from `forRootAsync()` with
     `DECRYPTOR` injected.
-17. **Expecting Bun's development error page.** Since 4.2.0 `BunHttpAdapter` is
+17. **Limiting better-auth's sign-ins with `@SecurityProfile()` or a guard.**
+    Neither reaches better-auth's routes. With `SecurityModule` and
+    `AuthModule` both imported, the route stage already runs there: mount
+    `authSignInProfiles(auth).router` on the adapter (`adapter.use(...)` before
+    `NestFactory.create`) for the `login` profile, and give its `identify` to
+    `SecurityModule.forRoot()` so a limit keyed on `username` counts.
+18. **Expecting Bun's development error page.** Since 4.2.0 `BunHttpAdapter` is
     in production mode unless the app runs under `bun --hot` or `bun --watch`,
     or passes `server: { development: true }`, whatever `NODE_ENV` says.
 

@@ -20,3 +20,14 @@ export const SECURITY_PROFILE_METADATA = "bun-security:profile";
 
 /** Where `@SkipSecurity()` records what a route skips. */
 export const SKIP_SECURITY_METADATA = "bun-security:skip";
+
+/**
+ * Provides the route stage as a router handler for a mount that Nest's guards
+ * never reach: `AuthModule` puts it on better-auth's base path, ahead of
+ * better-auth. `@bunnery/nest/auth` names it by this token, as importing the
+ * service would load `@bunnery/security`, which that entry does not need
+ * otherwise. Not exported from the entry.
+ */
+export const SECURITY_ROUTE_STAGE: unique symbol = Symbol.for(
+  "@bunnery/nest/security:route-stage",
+);

@@ -805,6 +805,12 @@ app.use(signIn.router);
 mountAuth(app, auth);
 ```
 
+Under Nest, @bunnery/nest's `AuthModule` runs `SecurityModule`'s route stage
+on better-auth's routes itself, after its `before` and `encrypted` (so
+`identify` reads the opened body) and ahead of better-auth: give
+`identify` to `SecurityModule.forRoot()` and mount `signIn.router` on the
+adapter (@bunnery/nest's README, `AuthModule`).
+
 `stepUpHandler`'s routes and the security API's `POST /session/unlock`
 (`authSessions`) carry a password or a code too, and take the same
 `encryptedRoute()` ahead of them: `app.use(stepUp.basePath, open)` before

@@ -23,6 +23,7 @@ import { assertAuthInstance } from "@bunnery/auth/lib/options";
 import { resolveSession } from "@bunnery/auth/lib/session";
 import { BunHttpAdapter } from "../BunHttpAdapter";
 import { ENCRYPTION_SERVICE } from "../encryption/encryption.constants";
+import { SECURITY_ROUTE_STAGE } from "../security/security.constants";
 
 /**
  * The sessions looked up at a WebSocket handshake, by the upgrade request's
@@ -51,6 +52,16 @@ export function encryptionInject(
     ? []
     : [{ token: ENCRYPTION_SERVICE, optional: true }];
 }
+
+/**
+ * What every `AuthModule` injects first after the adapter: the route stage of
+ * the application's `SecurityModule`, by its registered token, optional, so
+ * an application without one is not affected.
+ */
+export const SECURITY_ROUTE_STAGE_INJECT = {
+  token: SECURITY_ROUTE_STAGE,
+  optional: true,
+} as const;
 
 /** Whether `req` asks for a WebSocket upgrade. */
 function isUpgrade(req: BunRequest): boolean {
@@ -114,19 +125,25 @@ export function readSession(context: ExecutionContext): AuthSession | null {
  *   (@bunnery/auth's lookup, on `req.session` and `req.user`, so @bunnery/common copies
  *   the user to the client's `data.user`) and keeps it for the client;
  * - then, on the instance's base path, the options' `before` handlers, the
- *   `encryptedRoute()` of `encrypted`, and better-auth's handler, with
- *   @bunnery/auth's `mountAuth` (the body and the client's address handed over
- *   intact).
+ *   `encryptedRoute()` of `encrypted`, the route stage of the application's
+ *   `SecurityModule` (the caller from `identify`, the limits keyed on it or
+ *   the route, the CSRF check), which Nest's guards never run here, and
+ *   better-auth's handler, with @bunnery/auth's `mountAuth` (the body and the
+ *   client's address handed over intact).
  *
  * The handshake lookup comes first on purpose: it reads only the upgrade's
  * cookies, and an `encryptedRoute()` would refuse a plain upgrade under the
- * base path before it.
+ * base path before it. The route stage comes after the decryption, so that
+ * `identify` reads the opened body (the attempted username), and after the
+ * early stage, which runs before any of them.
  *
  * Provided by `AuthModule`, which `AuthGuard` injects; not exported.
  */
 export class AuthService {
   /** The app's `betterAuth()` instance. */
   readonly auth: AuthInstance;
+  /** The route stage of the application's `SecurityModule`, once found. */
+  #routeStage: RouterHandler | undefined;
 
   constructor(
     /** The module's options: the instance and @bunnery/auth's mount options. */
@@ -137,6 +154,8 @@ export class AuthService {
     where = "AuthModule.forRoot()",
     /** The application's `EncryptionModule`, when `encrypted` is set and there is one. */
     encryption?: RouteEncryption,
+    /** The route stage of the application's `SecurityModule`, when this module can see one. */
+    routeStage?: RouterHandler,
   ) {
     assertAuthInstance(options?.auth, where);
     if (!(adapter instanceof BunHttpAdapter)) {
@@ -182,10 +201,42 @@ export class AuthService {
         ),
       );
     }
+    this.#routeStage = routeStage;
     const router = adapter.getInstance<BunRouter>();
     router.use(this.#handshake);
-    mountAuth(router, this.auth, { ...mount, before: [...before, ...opened] });
+    mountAuth(router, this.auth, {
+      ...mount,
+      before: [...before, ...opened, this.#securityStage],
+    });
   }
+
+  /** Whether the route stage of a `SecurityModule` runs on better-auth's routes. */
+  get hasRouteStage(): boolean {
+    return this.#routeStage !== undefined;
+  }
+
+  /**
+   * Runs `stage`, a `SecurityModule`'s route stage that this module could not
+   * inject (a module that is not global), on better-auth's routes from now
+   * on. `AuthModule` calls it once every provider is built.
+   */
+  useRouteStage(stage: RouterHandler): void {
+    this.#routeStage ??= stage;
+  }
+
+  /** Runs `SecurityModule`'s route stage ahead of better-auth, when there is one. */
+  readonly #securityStage = (
+    req: BunRequest,
+    res: BunResponse,
+    next: NextFunction,
+  ): unknown => {
+    const stage = this.#routeStage;
+    if (stage === undefined) {
+      next();
+      return undefined;
+    }
+    return stage(req, res, next);
+  };
 
   /** Looks up an upgrade request's session for the gateway's client. */
   readonly #handshake = (

@@ -4747,6 +4747,16 @@ The engine runs in the same three stages as @bunnery/common's `installSecurity`:
   sent by the guard itself (Nest's layer sends only JSON for an error), so
   the exception's `sent` is `true` and a filter of the app's own must leave
   the response alone. The answer to it is taken in the early stage.
+  better-auth's routes under [`AuthModule`](#authentication-authmodule) are
+  answered before Nest's guards, so there the module runs the same route
+  stage itself, on better-auth's base path and ahead of better-auth: the
+  matched route's key, its `securityProfile()` marker (the `login` profile
+  `authSignInProfiles(auth)`'s router sets) and `identify(req)`, then the
+  limits and the CSRF check. A refusal there is the one Nest's own
+  exception layer sends for `SecurityRefusalException` (the same status,
+  body and headers as on a route); exception filters of the app's own do
+  not see it. A request this stage has decided is never decided, or
+  counted, a second time.
 - **The response stage**: a middleware the module registers while Nest builds
   the application, ahead of Nest's body parsers, middleware and routes, marks
   route-not-found (no route matched and the answer is a `404`, so Nest's own
@@ -4887,6 +4897,34 @@ export class MeController {
     ],
   })
   export class AppModule {}
+  ```
+
+- **With `SecurityModule`.** better-auth's routes get
+  [`SecurityModule`](#request-defence-securitymodule)'s route stage, which
+  `SecurityGuard` cannot give them: it runs on the base path after `before`
+  and `encrypted`, so `identify` reads the decrypted body, and ahead of
+  better-auth. The early stage (the limits keyed on the address alone) still
+  runs before the body is read, so before any decryption. Nothing to set:
+  `AuthModule` finds the application's `SecurityModule`, global or not, in
+  either import order. To count sign-ins per account, mark better-auth's
+  sign-in routes and read the attempted username with @bunnery/auth's
+  `authSignInProfiles`
+  ([sign-in protection](../auth/README.md#bunnerysecurity-and-bunnerycache)):
+
+  ```ts
+  const signIn = authSignInProfiles(auth);
+
+  @Module({
+    imports: [
+      SecurityModule.forRoot({ policy, secret, identify: (req: BunRequest) => signIn.identify(req) }),
+      AuthModule.forRoot({ auth }),
+    ],
+  })
+  export class AppModule {}
+
+  const adapter = new BunHttpAdapter();
+  adapter.use(signIn.router);   // the login profile's markers
+  const app = await NestFactory.create(AppModule, adapter);
   ```
 
 - **`before`** runs handlers of the app's own on better-auth's base path,
