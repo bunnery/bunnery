@@ -1694,7 +1694,7 @@ const room = channel(api, channels["/rooms/:room"], { params: { room: "lobby" } 
   first one's socket, and its transport options (`reconnect`,
   `fatalCloseCodes`, `heartbeat`, `ping`, `offline`, `codec`); it closes
   when the last handle does. Each handle has its own listeners, requests,
-  validation and `resubscribe`.
+  validation, `resubscribe` and `onExchange`.
 - **Requests.** `request(type, data, { timeout, retry })` is offered only
   for a type `replies` maps. It stamps the envelope's id field (`"id"`, or
   the contract's `envelope.idField`) with a counter per socket and resolves
@@ -1759,8 +1759,16 @@ const room = channel(api, channels["/rooms/:room"], { params: { room: "lobby" } 
   connection whose messages were changed on the way closes with `4700` and is
   opened again. `send` throws a `ChannelClosedError` while more than 64 MiB wait to
   be encrypted.
+- **Debugging.** `onExchange: ({ direction, data }) => …` is told of each message
+  in plain text, on an encrypted channel too, where the network tab shows only
+  encrypted frames: `"send"` once it is handed to the socket, `"receive"` before
+  it is handled, `data` as the codec wrote it or reads it (an `ArrayBuffer` is a
+  copy). Each handle sharing the socket is told of every message on it. It
+  changes nothing that is sent; what it throws, or a promise it returns rejects
+  with, goes to the client's `logger`. See
+  [debugging in development](https://github.com/bunnery/bunnery/blob/develop/packages/encryption/README.md#debugging-in-development).
 
-The entry is 5.4 KiB gzipped, none of it in the `.` entry; its checks
+The entry is 5.5 KiB gzipped, none of it in the `.` entry; its checks
 (@bunnery/contract's guards) load lazily, as the core client's do. Its error
 classes are exported from `./channel`.
 

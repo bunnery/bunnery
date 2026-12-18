@@ -1,0 +1,170 @@
+---
+title: Debug encrypted requests in development
+navTitle: Debug in development
+description: Read what your page and your Bun server send each other while @bunnery/encryption is on, or send plain text in development only.
+---
+
+Once requests are encrypted, your browser's Network tab shows bytes nobody can read, you included. In this guide you print each request and reply in plain text while encryption stays on, and let the server take plain requests in development only, so a production build can never send them.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you are new to @bunnery/encryption, start with [Encrypt whole requests and replies](/encryption/how-to/encrypt-a-whole-request/).
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir debug-answers
+cd debug-answers
+bun init -y
+bun add @bunnery/encryption @bunnery/common
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line makes a private key for your server and a public key for the page, and saves both in `.env`.
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/debug-encrypted-requests/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// Plain requests are refused in production only.
+const production = Bun.env.NODE_ENV === "production";
+
+const app = new BunHttpAdapter();
+app.use("/api", encryptedRoute(decryptor, { required: production }));
+
+app.post("/api/answers", (req, res) => {
+  res.status(201).json({ saved: req.body });
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`required`** says whether a plain request is refused, with a `415`. Here it is refused in production, and taken in development.
+- **The route** is an ordinary one. It answers with what it got.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 3. Print each exchange
+
+`onExchange` is called with each request as it was before it was encrypted, and each reply after it was opened. Create `page.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="page.ts" from="examples/docs/encryption/how-to/debug-encrypted-requests/page.ts"
+import type { EncryptedExchange } from "@bunnery/encryption";
+import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
+
+const publicKeys = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+const encryptor = createEncryptor({ publicKeys });
+
+// Each exchange in plain text, as the page has it.
+async function show({ request, reply }: EncryptedExchange) {
+  const { pathname } = new URL(request.url);
+  console.log(request.method, pathname);
+  console.log("  sent:", await request.text());
+  console.log("  got:", reply.status, await reply.text());
+}
+
+const shown: Promise<void>[] = [];
+const secureFetch = encryptedFetch(encryptor, {
+  onExchange: (exchange) => void shown.push(show(exchange)),
+});
+
+const url = "http://localhost:3000/api/answers";
+const options = {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ allergies: "peanuts" }),
+};
+
+await secureFetch(url, options);
+await Promise.all(shown);
+
+// Plain text, which the server takes outside production.
+console.log("Plain request:", (await fetch(url, options)).status);
+```
+
+```sh title="Terminal"
+bun page.ts
+```
+
+```text title="You should see"
+POST /api/answers
+  sent: {"allergies":"peanuts"}
+  got: 201 {"saved":{"allergies":"peanuts"}}
+Plain request: 201
+```
+
+- **The request went encrypted**, and so did the reply. `onExchange` saw them in plain text, because the page holds that text anyway: before it encrypts a request, and after it opens a reply.
+- **`onExchange` changes nothing that is sent.** The Network tab still shows the encrypted bytes. The reply it gets is a copy, so reading it leaves the caller's reply whole.
+- **A mistake in `onExchange` does not stop the call.** What it throws is logged to the console, and the exchange goes on.
+- **The plain request was taken**, because the server is not in production.
+
+In your page, give `onExchange` in development only, for example `onExchange: import.meta.env.DEV ? show : undefined` with Vite. With [@bunnery/client](/client/), `encryptRoutes` takes the same `onExchange`, and calls it for the routes it encrypts.
+
+## 4. Keep production strict
+
+With `NODE_ENV=production`, `required` is `true`, and the same plain request gets a `415` at once. A production build that forgot its encryption then fails at its first call, instead of sending plain text quietly.
+
+If a production server is started with `required: false`, `encryptedRoute` warns when it is made, once for each decryptor:
+
+```text
+2026-12-18T09:00:00.000Z WARN  [bun-encryption] encryptedRoute(): required is false while NODE_ENV is production, so requests that are not encrypted are accepted and answered in plain text. Set required: true once every client encrypts
+```
+
+On [@bunnery/nest](/nest/encryption/), `@Encrypted({ required: false })` and `EncryptionModule.forRoot({ required: false })` give the same warning as the app starts.
+
+## Channels
+
+An encrypted WebSocket channel cannot switch to plain text: `encrypted: true` is in the contract that the server and the page both import. Give `channel()` an `onExchange` instead. It is called with each message, `"send"` once it goes to the socket and `"receive"` before your listeners get it:
+
+```ts title="room.ts" from="examples/docs/encryption/how-to/debug-encrypted-requests/room.ts"
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { channelContract } from "@bunnery/contract";
+import { createEncryptor } from "@bunnery/encryption";
+import { z } from "zod";
+
+const Message = z.object({ text: z.string() });
+
+// The contract the server and the page share.
+const support = channelContract({
+  path: "/support/:ticket",
+  receives: { say: Message },
+  sends: { said: Message },
+  replies: { say: "said" },
+  encrypted: true,
+});
+
+const publicKeys = "bxp1.2026.…";
+const encryptor = createEncryptor({ publicKeys });
+const api = createClient({ baseUrl: "https://api.example.com" });
+/** Opens the ticket; `debug` in a development build only. */
+export function openTicket(debug: boolean) {
+  return channel(api, support, {
+    params: { ticket: "42" },
+    encryptor,
+    // Each message, before it is encrypted or after it is opened.
+    onExchange: debug
+      ? ({ direction, data }) => console.debug(direction, data)
+      : undefined,
+  });
+}
+```
+
+Pass `debug` from your bundler's development flag, such as `import.meta.env.DEV` with Vite. `data` is the message as it goes on the socket: for a `@bunnery/common` channel, its JSON text. What `onExchange` throws goes to the client's `logger`. [Encrypt a WebSocket channel in Bun](/encryption/how-to/encrypt-a-channel/) builds the server's half.
+
+## Next
+
+[Requests and replies](/encryption/reference/requests/#debugging-in-development) lists what `onExchange` is given on each side.

@@ -283,10 +283,15 @@ const CHANNEL_BUDGET = {
   // measured 2026-11-03 (Bun 1.4.4-canary.1+11c367163, develop 5b4a6f5c
   // with PR-W4) at 13,434 bytes minified and 5,116 gzipped, 4 bytes under
   // the former 5 KiB gzip limit, which left no room for the next change.
+  // Raised to 15 KiB minified and 5.75 KiB gzipped for `onExchange`, the
+  // debugging hook (measured 2026-12-18 over develop 362d81b0: 15,085 bytes
+  // minified and 5,618 gzipped on Bun 1.5.0-canary.1+a3eb13914, against
+  // 14,781 and 5,520 before it; 15,085 and 5,665 on 1.4.2, against 14,781
+  // and 5,562).
   /** The entry, minified, its checks external, in bytes. */
-  minifiedBytes: 14.5 * 1024,
+  minifiedBytes: 15 * 1024,
   /** The entry gzipped, its checks external, in bytes. */
-  gzipBytes: 5.5 * 1024,
+  gzipBytes: 5.75 * 1024,
 } as const;
 
 /**

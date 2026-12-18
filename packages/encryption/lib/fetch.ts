@@ -24,6 +24,28 @@ export interface EncryptedFetchOptions {
    * `encryptedRoute()`. Default: 10,485,760, which is 10 MiB.
    */
   maxBytes?: number;
+  /**
+   * For debugging, in development: called with each exchange's request and
+   * reply as the page has them, before the request is encrypted and after
+   * the reply is opened. What is sent does not change, nor does the reply the
+   * caller gets: the reply given here is a copy, whose body is held for it
+   * until it is read or cancelled. Called once for each reply this answers
+   * with, and not when it throws. An error the function throws, or a promise
+   * it returns rejects with, is logged to the console and the exchange goes
+   * on. Default: none.
+   *
+   * It shows nothing the page does not hold already. The network tab still
+   * shows what was sent: the encrypted messages.
+   */
+  onExchange?: (exchange: EncryptedExchange) => void | Promise<void>;
+}
+
+/** One exchange of {@link encryptedFetch}, as `onExchange` is given it. */
+export interface EncryptedExchange {
+  /** The request, as it was before it was encrypted. */
+  readonly request: Request;
+  /** A copy of the reply, as the caller gets it: opened when `encrypted` is `true`. */
+  readonly reply: EncryptedResponse;
 }
 
 /** A `Response` that says whether it was encrypted; see {@link encryptedFetch}. */
@@ -134,7 +156,8 @@ function unlessAborted<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
  *   is refused with a `RangeError`, before anything is encrypted.
  *
  * @param encryptor What `createEncryptor()` returned.
- * @param options   What sends the request, and how large it may be.
+ * @param options   What sends the request, how large it may be, and what
+ *   is told of each exchange.
  * @throws {TypeError} for an encryptor made by something else, or a
  *   `maxBytes` that is not a whole number above 0.
  */
@@ -151,6 +174,7 @@ export function encryptedFetch(
       "encryptedFetch() takes what createEncryptor() returns",
     );
   const maxBytes = checkMaxBytes(options.maxBytes);
+  const { onExchange } = options;
   const check = (size: number): void => {
     if (size > maxBytes)
       throw new RangeError(
@@ -193,6 +217,29 @@ export function encryptedFetch(
     // Sealed again for another key, it is the same request, with the same id
     // and time: the server that has seen it knows it for as long as it counts.
     const content = joinContent(head, bytes);
+    /** `response`, once `onExchange` has been told of it. */
+    const answer = (response: EncryptedResponse): EncryptedResponse => {
+      if (onExchange)
+        // Async, so that a throw is caught as a rejection is; called at once.
+        (async () =>
+          onExchange({
+            request: new Request(
+              request,
+              inBody || request.bodyUsed ? { body: bytes } : {},
+            ),
+            // With what `marked()` defined on the reply. Bun types `clone()`
+            // with the Response of undici-types.
+            reply: Object.defineProperties(
+              response.clone() as Response,
+              Object.getOwnPropertyDescriptors(response),
+            ) as EncryptedResponse,
+          }))().catch((error: unknown) => {
+          // The page's console: a debugging hook that fails must be seen.
+          // eslint-disable-next-line no-console
+          console.error("onExchange threw; the exchange went on", error);
+        });
+      return response;
+    };
 
     const send = ({ message }: SealedMessage): Promise<Response> => {
       const headers = new Headers(request.headers);
@@ -234,13 +281,13 @@ export function encryptedFetch(
 
     const { status, url, redirected } = response;
     if (response.type === "opaqueredirect")
-      return marked(response, { encrypted: false });
+      return answer(marked(response, { encrypted: false }));
     const headers = new Headers(response.headers);
     // Without a body, the sealed head is in a header.
     const bodiless = method === "HEAD" || BODILESS.includes(status);
     const inHeader = bodiless ? headers.get(MESSAGE_HEADER) : null;
     if (bodiless ? inHeader === null : !hasSealedBody(response)) {
-      if (status >= 400) return marked(response, { encrypted: false });
+      if (status >= 400) return answer(marked(response, { encrypted: false }));
       void response.body?.cancel().catch(() => {});
       throw new PlaintextReplyError(status);
     }
@@ -264,10 +311,12 @@ export function encryptedFetch(
     ] as const)
       if (value === undefined) headers.delete(name);
       else headers.set(name, value);
-    return marked(
-      // Without the statusText, which anyone on the way may have written.
-      new Response(bodiless ? null : body, { status, headers }),
-      { encrypted: true, url, redirected },
+    return answer(
+      marked(
+        // Without the statusText, which anyone on the way may have written.
+        new Response(bodiless ? null : body, { status, headers }),
+        { encrypted: true, url, redirected },
+      ),
     );
   };
 }

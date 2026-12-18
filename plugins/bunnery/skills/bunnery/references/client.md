@@ -346,7 +346,7 @@ Values: `schemasFromArktype`
 
 Values: `ChannelClosedError`, `ChannelError`, `DisconnectedError`, `RequestTimeoutError`, `channel`
 
-Types: `ChannelClient`, `ChannelCodec`, `ChannelDescriptor`, `ChannelDescriptors`, `ChannelEncryptor`, `ChannelEntry`, `ChannelEntryOf`, `ChannelOptions`, `ChannelSchemas`, `ChannelValidationConfig`, `CodecErrorFrame`
+Types: `ChannelClient`, `ChannelCodec`, `ChannelDescriptor`, `ChannelDescriptors`, `ChannelEncryptor`, `ChannelEntry`, `ChannelEntryOf`, `ChannelExchange`, `ChannelOptions`, `ChannelSchemas`, `ChannelValidationConfig`, `CodecErrorFrame`
 
 ### `@bunnery/client/codegen`
 

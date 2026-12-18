@@ -782,20 +782,59 @@ protocol (`lib/api/ws/`), not a channel contract, so neither E10's `fetch` nor
 The user asked (2026-12-18) whether encryption should be switchable, so a
 developer can read requests. **No global switch**: left off in production it
 would send plain text and say nothing, the failure the adapters' development
-mode had until 4.2.0. **Decided (the user, 2026-12-18):**
+mode had until 4.2.0. **Decided (the user, 2026-12-18): all three**, and the
+hook's name, `onExchange`.
 
-1. **A recipe, no new API.** In development the browser sends with plain `fetch`
-   (or leaves out `encryptRoutes()`), and the server accepts it with
-   `required: false`. Production servers keep `required: true`, so a production
-   build that sends plain text gets a `415` at once instead of leaking. The
-   README, the site and the skill say how channels fit, since `encrypted: true`
-   is on the contract both sides share.
-2. **A debug hook**, so encryption can stay on while debugging: what is shipped
-   is what is tested (replay checks, size limits, proxies). Proposed:
-   `onExchange({ request, reply })` on `encryptedFetch`, `encryptRoutes` and
-   `channel()`, given the plain request and reply. The browser holds the plain
-   text already, so it shows nothing new; the network tab still shows what was
-   sent. **Its name goes to the user before it is built.**
-3. **A warning:** `encryptedRoute()` logs once at start-up when `required: false`
-   is used while `NODE_ENV=production`.
+**As built (E12):**
 
+1. **The recipe**, no new API: the package README's "Debugging in development",
+   the site's how-to `/encryption/how-to/debug-encrypted-requests/` (its files in
+   `examples/docs/encryption/how-to/debug-encrypted-requests/`, followed by
+   `bun run pages`), and a Pitfall in the skill's `references/encryption.md`.
+   The server takes `required: process.env.NODE_ENV === "production"`; the page
+   sends with plain `fetch` in development. A channel cannot switch: its contract
+   is shared, and a plain channel refuses an encryptor, so the recipe points
+   channels at `onExchange`.
+2. **The hook**:
+   - `encryptedFetch(encryptor, { onExchange })` and
+     `encryptRoutes(encryptor, { onExchange })`:
+     `onExchange?: (exchange: EncryptedExchange) => void | Promise<void>`, where
+     `EncryptedExchange` is `{ readonly request: Request; readonly reply:
+     EncryptedResponse }` (exported as a type from the root entry). `request` is
+     a copy of the plain request with its body; `reply` a `clone()` of what the
+     caller gets, with its `encrypted`, `url` and `redirected`. Called once for
+     each reply returned (a plain error with `encrypted: false` included), not
+     when the call throws; `encryptRoutes()` only for the routes it encrypts.
+   - `channel(api, contract, { onExchange })` of @bunnery/client:
+     `onExchange?: (exchange: ChannelExchange) => void | Promise<void>`, where
+     `ChannelExchange` is `{ readonly direction: "send" | "receive"; readonly
+     data: <what WebSocket.send takes> }`: `"send"` once a message is handed to
+     the socket (the encrypted one encodes it at once), `"receive"` before the
+     codec reads it, an `ArrayBuffer` as a copy. Built in the client's
+     `Connection`, so it works on any channel; every handle sharing a socket is
+     told of every message on it.
+   - **A throw or a rejection never breaks the exchange.** The hook is called at
+     once inside an async arrow, so both become a rejection, which is logged:
+     `console.error("onExchange threw; the exchange went on", error)` for the
+     HTTP half (the root entry has no logger), and the client's `logger.error(
+     "<path>: onExchange threw", error)` for a channel. Not `reportError()`:
+     Bun ends the process on it (measured on 1.4.2 and 1.5.0-canary.1).
+   - No type check of the option, to keep the bundles small: a value that is not
+     a function is called, throws a `TypeError`, and is logged as above.
+   - **Sizes.** `createEncryptor` alone is unchanged (7,734 bytes; 7,730 on
+     1.4.2). `encryptedFetch` +275 (13,461 → 13,736) and `encryptRoutes` +297
+     (15,654 → 15,951): `FETCH_BUDGET` 13.25 → 13.5 KiB, `ROUTES_BUDGET` 15.5
+     → 15.75 KiB. @bunnery/client's `./channel` 14,781 → 15,085 minified, 5,520
+     → 5,618 gzipped (5,562 → 5,665 on 1.4.2): `CHANNEL_BUDGET` 14.5 → 15 KiB
+     minified and 5.5 → 5.75 KiB gzipped.
+3. **The warning**: `encryptedRoute()` logs once for each decryptor (a
+   `WeakSet`), when it is made, with `required: false` while
+   `process.env.NODE_ENV === "production"`, through @bunnery/common's default
+   console logger named `bun-encryption` (`./http` may import @bunnery/common
+   at run time; it has no `logger` option, and adding one is a new name):
+   "encryptedRoute(): required is false while NODE_ENV is production, so
+   requests that are not encrypted are accepted and answered in plain text. Set
+   required: true once every client encrypts". On Nest, `EncryptionService`
+   builds every route's `encryptedRoute()` as the application starts (and the
+   module's defaults in its constructor), so `@Encrypted({ required: false })`
+   and `forRoot({ required: false })` warn then, through the same code, once.

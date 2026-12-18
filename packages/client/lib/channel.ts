@@ -434,6 +434,29 @@ export interface ChannelOptions<E extends ChannelEntry = ChannelEntry> {
    * true`, and refused for any other: `channel()` throws a `ConfigError`.
    */
   encryptor?: ChannelEncryptor;
+  /**
+   * For debugging, in development: called with each message the channel's
+   * connection sends, once it is handed to the socket, and each one it
+   * receives, before it is handled, as the codec writes and reads them. On an
+   * encrypted channel, that is before a message is encrypted and after it is
+   * opened, which the network tab does not show. A connection shared by
+   * several `channel()` calls tells each of their `onExchange` of every
+   * message. What is sent does not change; an error it throws, or a
+   * promise it returns rejects with, is logged to the client's logger, and
+   * the channel goes on. Default: none.
+   */
+  onExchange?: (exchange: ChannelExchange) => void | Promise<void>;
+}
+
+/** One message of a channel, as {@link ChannelOptions.onExchange} is given it. */
+export interface ChannelExchange {
+  /** `"send"` for a message the client sent, `"receive"` for one it received. */
+  readonly direction: "send" | "receive";
+  /**
+   * The message as the codec wrote it or reads it: text, or bytes (an
+   * `ArrayBuffer` is a copy). On an encrypted channel, its plain content.
+   */
+  readonly data: Payload;
 }
 
 /** A message's arguments after its type: its data (none for a message without), then the call's options. */
@@ -927,10 +950,33 @@ class Connection {
   #use(ws: Socket): void {
     this.ws = ws;
     ws.onopen = () => void this.#opened(ws);
-    ws.onmessage = (event: { data: string | ArrayBuffer }) =>
+    ws.onmessage = (event: { data: string | ArrayBuffer }) => {
+      if (ws === this.ws) this.#tell("receive", event.data);
       this.#frame(ws, event.data);
+    };
     ws.onclose = (event: { code: number; reason: string }) =>
       this.#dropped(ws, event.code, event.reason);
+  }
+
+  /** Sends `payload` on `ws`, and tells the handles' `onExchange`. */
+  #send(ws: Socket, payload: Payload): void {
+    ws.send(payload);
+    this.#tell("send", payload);
+  }
+
+  /** Tells each handle's `onExchange` of a message; what one throws is logged. */
+  #tell(direction: ChannelExchange["direction"], data: Payload): void {
+    for (const { options, logger } of this.handles)
+      if (options.onExchange)
+        // Async, so that a throw is caught as a rejection is; called at once.
+        (async () =>
+          options.onExchange!({
+            direction,
+            // A copy of bytes that arrive: what the codec reads stays as it came.
+            data: data instanceof ArrayBuffer ? data.slice(0) : data,
+          }))().catch((error: unknown) =>
+          logger.error(`${this.facts.path}: onExchange threw`, error),
+        );
   }
 
   /** Moves to `state`, telling every handle. */
@@ -962,9 +1008,9 @@ class Connection {
     if (ws !== this.ws || ws.readyState !== 1) return;
     for (const pending of this.resend.splice(0)) {
       this.pending.set(pending.id, pending);
-      ws.send(pending.payload);
+      this.#send(ws, pending.payload);
     }
-    for (const payload of this.buffer.splice(0)) ws.send(payload);
+    for (const payload of this.buffer.splice(0)) this.#send(ws, payload);
   }
 
   /** (Re)arms the heartbeat watchdog and the ping timer: any frame counts. */
@@ -981,7 +1027,10 @@ class Connection {
     if (ping !== undefined) {
       const send = (): void => {
         if (this.ws?.readyState === 1)
-          this.ws.send(this.codec.encode({ type: ping.type }, this.envelope));
+          this.#send(
+            this.ws,
+            this.codec.encode({ type: ping.type }, this.envelope),
+          );
         this.#timers.ping = setTimeout(send, ping.intervalMs);
       };
       this.#timers.ping = setTimeout(send, ping.intervalMs);
@@ -1123,7 +1172,7 @@ class Connection {
           this.facts.path,
           "more than 64 MiB wait to be encrypted and sent: use sendWhenReady()",
         );
-      this.ws.send(payload);
+      this.#send(this.ws, payload);
       return;
     }
     const offline = this.options.offline ?? { buffer: 100 };

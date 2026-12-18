@@ -12,6 +12,10 @@ export {
   EncryptionUnsupportedError,
   PlaintextReplyError,
 } from "./errors";
-export type { EncryptedFetchOptions, EncryptedResponse } from "./fetch";
+export type {
+  EncryptedExchange,
+  EncryptedFetchOptions,
+  EncryptedResponse,
+} from "./fetch";
 export { encryptedFetch } from "./fetch";
 export type { Encrypted, KeySource, PurposeOptions } from "./types";

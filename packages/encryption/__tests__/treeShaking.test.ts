@@ -47,15 +47,17 @@ const UNRELATED = "UNKNOWN_KEY";
 
 /**
  * The most an app importing only `createEncryptor` and `encryptedFetch` may
- * weigh (measured: 13,382 bytes). It was 12,116 before eight things: that a body
+ * weigh (measured: 13,736 bytes). It was 12,116 before eight things: that a body
  * over `maxBytes` is refused (422 bytes), that a key that never loads ends with
  * the caller's signal (196), that a reply without a body is checked (118), that
  * `integrity` is refused (107), that a `Content-Encoding` is (105), that a
  * downloaded file's name is sealed (88), that the page's referrer is kept (60)
  * and that the query is sealed (50). The 102 that
- * load a channel came after.
+ * load a channel came after, and then `onExchange` (275: 13,461 before it,
+ * on Bun 1.5.0-canary.1; 13,457 and 13,732 on 1.4.2), which raised the budget
+ * from 13.25 KiB.
  */
-const FETCH_BUDGET = 13.25 * 1024;
+const FETCH_BUDGET = 13.5 * 1024;
 
 /**
  * The most the part an encrypted channel loads may weigh (measured: 4,067
@@ -72,9 +74,11 @@ const FETCH_ONLY = ["is not encrypted, so it was refused", "/1 response"];
 
 /**
  * The most an app importing `createEncryptor` and `encryptRoutes` may weigh,
- * without @bunnery/client (measured: 15,571 bytes).
+ * without @bunnery/client (measured: 15,951 bytes). `onExchange` added 297
+ * (15,654 before it, on Bun 1.5.0-canary.1; 15,650 and 15,947 on 1.4.2),
+ * which raised the budget from 15.5 KiB.
  */
-const ROUTES_BUDGET = 15.5 * 1024;
+const ROUTES_BUDGET = 15.75 * 1024;
 
 /** Text only `encryptedFetch()` itself has, not the errors it shares with a channel. */
 const FETCH_ITSELF = [

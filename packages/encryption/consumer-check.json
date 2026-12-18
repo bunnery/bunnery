@@ -23,6 +23,7 @@
         "PurposeOptions",
         "DecryptionErrorCode",
         "EncryptedFetchOptions",
+        "EncryptedExchange",
         "EncryptedResponse"
       ],
       "browser": true

@@ -153,7 +153,14 @@ process. (`lib/keys.ts`)
 - **Several tenants on one server need an `audience` each**, or the tenant in the
   body: the host is not checked.
 - **`required: false` lets a `GET` be made plain on the way**, by removing its
-  header; the server then answers in plain text. Use it only for a migration.
+  header; the server then answers in plain text. Use it only for a migration, or
+  in development as `required: process.env.NODE_ENV === "production"`. With
+  `false` under `NODE_ENV=production` it logs a warning once, when it is made.
+- **To read encrypted traffic while debugging, do not turn encryption off.** Give
+  `onExchange` to `encryptedFetch`, `encryptRoutes` or `channel()` in development:
+  it gets `{ request, reply }` (or `{ direction, data }` for a channel) in plain
+  text and changes nothing sent. Its reply is a copy whose body is held until read,
+  so do not leave an endless stream's copy unread.
 - **The replay check forgets what its store forgets.** `memoryReplayStore()` has
   no limit, so a rate limit goes first; a Redis behind `replayStore()` needs
   `maxmemory-policy noeviction`.
@@ -357,7 +364,7 @@ Every name each `exports` entry of @bunnery/encryption's `package.json` exports,
 
 Values: `DecryptionError`, `EncryptionUnsupportedError`, `PlaintextReplyError`, `createEncryptor`, `encryptedFetch`
 
-Types: `DecryptionErrorCode`, `Encrypted`, `EncryptedFetchOptions`, `EncryptedResponse`, `Encryptor`, `EncryptorOptions`, `KeySource`, `PurposeOptions`
+Types: `DecryptionErrorCode`, `Encrypted`, `EncryptedExchange`, `EncryptedFetchOptions`, `EncryptedResponse`, `Encryptor`, `EncryptorOptions`, `KeySource`, `PurposeOptions`
 
 ### `@bunnery/encryption/client`
 
@@ -402,6 +409,6 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [The message format and every export](https://bunnery.kingsleyweb.net/encryption/reference/format.md): The bytes of an encrypted message, for a client in another language or a security review, and every name @bunnery/encryption exports.
 - [Install @bunnery/encryption and encrypt a value](https://bunnery.kingsleyweb.net/encryption/reference/install.md): What @bunnery/encryption needs, what it protects and what it does not, how to install it and make keys, and both halves in one example.
 - [Encryption keys: format, rotation and use counts](https://bunnery.kingsleyweb.net/encryption/reference/keys.md): What a @bunnery/encryption key looks like, how the key ring works, how to replace a key, and how to see which keys are still used.
-- [encryptedFetch and encryptedRoute: whole requests](https://bunnery.kingsleyweb.net/encryption/reference/requests.md): Every option of encryptedFetch, encryptRoutes and encryptedRoute, the refusal codes, what stays readable, and how copies are refused.
+- [encryptedFetch and encryptedRoute: whole requests](https://bunnery.kingsleyweb.net/encryption/reference/requests.md): Every option of encryptedFetch, encryptRoutes and encryptedRoute, the refusal codes, what stays readable, how copies are refused, and debugging.
 
 <!-- END generated -->
