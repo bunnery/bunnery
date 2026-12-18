@@ -2,11 +2,19 @@ import type { JobsDriver } from "../lib/index";
 import type { SpawnedProcess } from "./helpers/spawnBun";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { createDriver } from "../lib/index";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
 import { runBun, spawnBun } from "./helpers/spawnBun";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Producers and consumers in **separate processes**, against every driver

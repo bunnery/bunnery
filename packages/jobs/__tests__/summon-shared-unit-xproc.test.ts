@@ -2,7 +2,6 @@ import type {
   JobsDriver,
   SummonControllerOptions,
   SummonEventPayload,
-  SummonFailure,
 } from "../lib/index";
 import type { SpawnedUnit } from "../lib/provider/testing/spawn";
 import { join } from "node:path";
@@ -20,17 +19,19 @@ import { BunQueue, createDriver, SummonController } from "../lib/index";
 import { spawnUnit, unitLines } from "../lib/provider/testing/spawn";
 import { readSummonClaims } from "../lib/summon/claim";
 import { summonGroupRef, summonGroupStateName } from "../lib/summon/group";
-import { testNamespace } from "./helpers";
+import { makeTmpDir, testNamespace } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
 import { runBun } from "./helpers/spawnBun";
 import { spawningSummoner } from "./helpers/summon";
 
 /**
  * The shared unit across real processes (plan summon-multi-queue §7 (B) 1,
- * 2, 4, 5 and 7), on every cross-process backend: one controller for a
+ * 2, 5 and 7), on every cross-process backend: one controller for a
  * group of three queues, and a unit (`fixtures/summoned-unit.ts`) that runs
  * a worker for each. The unit stands in for `runSummoned(workers[])`, which
- * is PR-B2's.
+ * is PR-B2's. The cases that wait for an attempt's `until` are in files of
+ * their own, run beside this one: `summon-shared-unit-partial.test.ts` (B4)
+ * and `summon-shared-unit-late-loss.test.ts` (a death after a clean close).
  */
 
 setDefaultTimeout(240_000);
@@ -49,8 +50,6 @@ const RACER = join(
   "processes",
   "summon-shared-racer.ts",
 );
-/** The backends a death after one queue's clean close is checked on: one of each kind. */
-const CLOSE_BACKENDS = new Set(["file", "sqlite", "postgres", "redis"]);
 /** Rounds of the race per backend. */
 const ROUNDS = 3;
 /** Time between two rounds' starts. */
@@ -280,9 +279,20 @@ for (const backend of BACKENDS) {
         const call = lines.find(
           (line) => line.round === 0 && line.call !== undefined,
         )!;
+        // The unit stays up until the reads below are done: left to its
+        // 400 ms idle exit, it drained, closed and took its records with it
+        // between two of them under load. And its records live 6 s, not
+        // 600 ms, so a unit starved for a moment is not read as gone.
+        const gate = await makeTmpDir("bun-jobs-shared-unit-go");
+        cleanups.push(gate.cleanup);
+        const go = join(gate.path, "go");
         const unit = spawnUnit(
           UNIT,
-          { SUMMON_TEST_DRIVER: JSON.stringify(backend.config) },
+          {
+            SUMMON_TEST_DRIVER: JSON.stringify(backend.config),
+            SUMMON_TEST_GO_FILE: go,
+            SUMMON_TEST_REPORT_MS: "2000",
+          },
           call.argv,
         );
         units.push(unit);
@@ -331,6 +341,7 @@ for (const backend of BACKENDS) {
           outcome: "registered",
         });
         // It drains all three queues and exits on idle.
+        await Bun.write(go, "");
         expect(await unit.exited).toBe(0);
         const said = await unitLines(unit);
         expect(
@@ -364,87 +375,9 @@ for (const backend of BACKENDS) {
         expect(calls).toHaveLength(3);
       });
 
-      for (const skip of ["thumbs", ""]) {
-        it(
-          skip === ""
-            ? "a unit covering every queue registers clean, failures 0 (B4's control)"
-            : "a unit missing a queue registers partial:<queue>, counts one failure each time, and opens the circuit (B4)",
-          async () => {
-            const namespace = fresh(`partial-${skip || "none"}`);
-            await seed(namespace, { renders: 1, thumbs: 1, previews: 1 });
-            const platform = spawningSummoner({
-              driver: backend.config,
-              worker: UNIT,
-              // The unit exits once its own queues are idle, as a real one
-              // would: while it lives, it counts against maxWorkers.
-              env: { SUMMON_TEST_SKIP_QUEUES: skip },
-            });
-            kills.push(platform.kill);
-            const failures: SummonFailure[] = [];
-            const { controller, events } = shared(namespace, {
-              summoner: platform.summoner,
-              // A partial attempt settles only once its `until` passes (the
-              // missing queue could still register), so this is how long each
-              // partial takes. Kept far above a unit's boot (about 260 ms
-              // idle): a boot slower than the budget is a `lost`, which would
-              // spend the circuit's two failures on something else entirely.
-              bootBudget: 8_000,
-              circuit: { failures: 2, resetAfter: 60_000 },
-              onSummonFailed: (failure) => {
-                failures.push(failure);
-              },
-            });
-            await checkUntil(
-              controller,
-              () => events.some((event) => event.outcome === "registered"),
-              30_000,
-              "the first registration",
-            );
-            const first = events.find(
-              (event) => event.outcome === "registered",
-            )!;
-            if (skip === "") {
-              expect(first.detail).toBeUndefined();
-              expect(Object.hasOwn(first, "missing")).toBe(false);
-              expect((await controller.status()).failures).toBe(0);
-              await controller.close();
-              return;
-            }
-            expect(first.detail).toBe("partial:thumbs");
-            // The same queues as a list, beside the detail.
-            expect(first.missing).toEqual(["thumbs"]);
-            const after = await controller.status();
-            expect(after.failures).toBe(1);
-            expect(after.last).toMatchObject({
-              id: first.id,
-              outcome: "registered",
-              detail: "partial:thumbs",
-            });
-            // thumbs still starves, so it summons again — and the second
-            // partial opens the circuit (2 failures): then nothing more.
-            await checkUntil(
-              controller,
-              () =>
-                events.filter((event) => event.detail === "partial:thumbs")
-                  .length >= 2,
-              30_000,
-              "the second partial registration",
-            );
-            expect(await controller.check()).toMatchObject({
-              action: "skipped",
-              reason: "circuit-open",
-            });
-            expect(platform.calls).toHaveLength(2);
-            expect((await controller.status()).failures).toBe(2);
-            await Bun.sleep(50);
-            // Q4: no hook for a partial unit; the circuit's opening is the alert.
-            expect(failures.map((failure) => failure.outcome)).toEqual([
-              "circuit-open",
-            ]);
-            await controller.close();
-          },
-        );
-      }
+      // B4, a unit missing one of its queues, is in
+      // `summon-shared-unit-partial.test.ts`: each of its partials settles
+      // only at the attempt's `until`, which a loaded machine needs long.
 
       for (const count of [1, 2]) {
         it(`a double start of ${count} unit${count === 1 ? "" : "s"} splits no queue's places, and releases once (B5)`, async () => {
@@ -454,7 +387,16 @@ for (const backend of BACKENDS) {
             driver: backend.config,
             worker: UNIT,
             startTwice: true,
-            env: { SUMMON_TEST_JOB_MS: "300", SUMMON_TEST_IDLE_MS: "300" },
+            env: {
+              SUMMON_TEST_JOB_MS: "300",
+              SUMMON_TEST_IDLE_MS: "300",
+              // Records live 6 s, not 600 ms. A holder whose record lapsed is
+              // gone to a claimant, so with 16 busy threads beside the suite
+              // a live holder starved past 600 ms lost its place to the
+              // double start's spare process, and both reported the attempt
+              // until the holder's next report: three records on two places.
+              SUMMON_TEST_REPORT_MS: "2000",
+            },
           });
           kills.push(platform.kill);
           const { controller, events } = shared(namespace, {
@@ -565,66 +507,9 @@ for (const backend of BACKENDS) {
         await controller.close();
       });
 
-      // The watch merges the attempt's claims across every queue: a unit
-      // whose worker on ONE queue closed cleanly and that then died is still
-      // one death. The renders case is the sharp one — the first queue's
-      // claim reads clean, so a watch reading only that claim misses the
-      // death; the previews case is its control. On one backend of each
-      // kind, not all seven: the merge is the controller's, not the driver's.
-      for (const closeQueue of CLOSE_BACKENDS.has(backend.name)
-        ? ["renders", "previews"]
-        : []) {
-        it(`a unit that closed its ${closeQueue} worker cleanly and then died is one late lost (died)`, async () => {
-          const namespace = fresh(`close-${closeQueue}`);
-          await seed(namespace, { thumbs: 1 });
-          const platform = spawningSummoner({
-            driver: backend.config,
-            worker: UNIT,
-            env: {
-              SUMMON_TEST_KILL_AFTER_FIRST: "1500",
-              SUMMON_TEST_CLOSE_QUEUE: closeQueue,
-            },
-          });
-          kills.push(platform.kill);
-          const { controller, events } = shared(namespace, {
-            summoner: platform.summoner,
-            bootBudget: 10_000,
-            cooldown: 600_000,
-            circuit: { failures: 10 },
-          });
-          await checkUntil(
-            controller,
-            () => events.some((event) => event.outcome === "registered"),
-            30_000,
-            "the registration",
-          );
-          const registered = events.find(
-            (event) => event.outcome === "registered",
-          )!;
-          // Every queue covered: a full registration, not a partial one.
-          expect(registered.detail).toBeUndefined();
-          await checkUntil(
-            controller,
-            () => events.some((event) => event.outcome === "lost"),
-            60_000,
-            "the late loss",
-          );
-          for (let index = 0; index < 5; index++) {
-            await controller.check();
-            await Bun.sleep(50);
-          }
-          expect(events.filter((event) => event.outcome === "lost")).toEqual([
-            expect.objectContaining({
-              id: registered.id,
-              outcome: "lost",
-              detail: "died",
-            }),
-          ]);
-          expect((await controller.status()).failures).toBe(1);
-          expect(platform.calls).toHaveLength(1);
-          await controller.close();
-        });
-      }
+      // A unit that closed one queue's worker cleanly and then died is in
+      // `summon-shared-unit-late-loss.test.ts`: its loss is told only after
+      // the attempt's `until`, which a loaded machine needs long.
     },
   );
 }

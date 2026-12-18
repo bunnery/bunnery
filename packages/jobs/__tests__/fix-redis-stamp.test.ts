@@ -1,9 +1,12 @@
 import type { JobWorkerRef, QueueRef } from "../lib/index";
 import process from "node:process";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { packStamp, unpackStamp } from "../lib/drivers/redis/stamp";
 import { RedisDriver } from "../lib/index";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A2 of the 2026-09-22 fix round: a claim no longer decodes the stamp it has

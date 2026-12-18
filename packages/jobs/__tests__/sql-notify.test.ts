@@ -1,7 +1,10 @@
 import process from "node:process";
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { SqlDriver } from "../lib/index";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Postgres `LISTEN`/`NOTIFY`, which is on wherever the engine supports it.

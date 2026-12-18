@@ -4,11 +4,19 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { BunRunnerManager, createDriver } from "../lib/index";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
 import { spawnBun } from "./helpers/spawnBun";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /** One observation the owner process appended. */
 interface Observation {

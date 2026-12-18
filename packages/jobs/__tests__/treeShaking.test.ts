@@ -25,8 +25,12 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { Glob } from "bun";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import ts from "typescript";
+import { UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 const ROOT = resolve(import.meta.dir, "..");
 

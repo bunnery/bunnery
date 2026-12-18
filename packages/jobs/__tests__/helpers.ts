@@ -23,6 +23,18 @@ import { newId } from "../lib/index";
  */
 export const FUTURE_YEAR = new Date().getFullYear() + 1;
 
+/**
+ * The default limit of a file whose tests talk to a database server, start
+ * processes or build bundles: 30 s, where bun:test's own is 5 s. Such a test
+ * takes a fraction of a second on an idle machine, and its time is round
+ * trips and process starts, which stretch with the host's load rather than
+ * with the test's work. With 16 busy threads beside a 16-worker run (load 60
+ * to 86 on 16 cores), one round trip to Postgres or MySQL took up to 5 s, and
+ * tests of 0.1 s took 5 to 8 s (measured 2026-12-18). A test with a deadline
+ * of its own keeps it; this is only the default.
+ */
+export const UNDER_LOAD_TIMEOUT = 30_000;
+
 /** A namespace no other suite will use. */
 export function testNamespace(prefix = "t"): string {
   return `${prefix}-${newId()}`;

@@ -13,6 +13,7 @@ import {
   expect,
   it,
   setDefaultTimeout,
+  setSystemTime,
 } from "bun:test";
 import {
   BunJobs,
@@ -55,6 +56,7 @@ afterAll(async () => {
 /** What one test opened, closed after it (drivers, controllers, queues). */
 const perTest: (() => Promise<void>)[] = [];
 afterEach(async () => {
+  setSystemTime();
   for (const cleanup of perTest.splice(0)) {
     await cleanup().catch(() => {});
   }
@@ -295,13 +297,19 @@ for (const backend of BACKENDS) {
           // first check starts, and on a loaded machine that check alone took
           // 540–830 ms on MongoDB (its round trips around the 100 ms timeout),
           // so at 500 the attempt was already lost when the second check read
-          // it. The wait for `until` below is on the attempt's own `until`.
+          // it. The clock is also frozen across the checks, and moved past
+          // the attempt's own `until` rather than waited for.
           bootBudget: 2_000,
           backoff: { initial: 60_000 },
         });
         summon.on("summon", (event) => events.push(event));
         await queue.add("a", {});
 
+        // The clock stands still from the first check to the second, so the
+        // second reads the attempt inside its budget however slow the
+        // machine is (it ran 30 ms past a 2 s budget under load).
+        let now = Date.now();
+        setSystemTime(new Date(now));
         expect(await summon.check()).toMatchObject({ outcome: "failed" });
         let status = await summon.status();
         expect(status.pending).toHaveLength(1);
@@ -312,15 +320,14 @@ for (const backend of BACKENDS) {
           outcome: "failed",
           detail: "timeout",
         });
-        // It may still start: no second attempt while it is on its way. (The
-        // first assertion says the check is still inside the budget, so a
-        // machine too slow for it fails here, saying so.)
+        // It may still start: no second attempt while it is on its way.
         expect(Date.now()).toBeLessThan(until);
         expect(await summon.check()).toMatchObject({ reason: "pending" });
         expect(calls).toBe(1);
 
         // Its `until` passes with nothing registered: lost.
-        await Bun.sleep(Math.max(0, until - Date.now()) + 20);
+        now = until + 20;
+        setSystemTime(new Date(now));
         expect(await summon.check()).toMatchObject({ reason: "backoff" });
         status = await summon.status();
         expect(status.pending).toHaveLength(0);

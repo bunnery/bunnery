@@ -2,14 +2,17 @@ import type { JobWorkerRef } from "../lib/drivers/driver";
 import type { JobQuery, JobRecord } from "../lib/index";
 import process from "node:process";
 import { RedisClient as BunRedis } from "bun";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   packStamp,
   STAMP_FIELD,
   unpackStamp,
 } from "../lib/drivers/redis/stamp";
 import { newToken, RedisDriver, RedisKeys } from "../lib/index";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Worker attribution on the Redis driver, below what the shared contract's

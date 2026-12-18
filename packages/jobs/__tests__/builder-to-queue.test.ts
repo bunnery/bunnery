@@ -1,6 +1,13 @@
 import type { Job, JobsDriver } from "../lib/index";
 import { noopLogger } from "@bunnery/common";
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   BunJobs,
   BunQueue,
@@ -10,7 +17,15 @@ import {
   MemoryDriver,
   SerializationError,
 } from "../lib/index";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Sending a builder's job to a named queue: `jobs.schedule(...).toQueue(name)`

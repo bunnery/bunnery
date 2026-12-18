@@ -1,7 +1,7 @@
 import type { RedisClient } from "bun";
 import type { RedisDriverOptions } from "../lib/drivers/redis/redis-driver";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   MINUTE_BUCKET_MS,
   SECOND_BUCKET_MS,
@@ -9,7 +9,10 @@ import {
 import { bucketStart, DURATION_HISTOGRAM_SIZE } from "../lib/drivers/metrics";
 import { RedisDriver } from "../lib/drivers/redis/redis-driver";
 import { renderScripts } from "../lib/drivers/redis/scripts";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The Redis driver's analytics: the layout, the roll-up, and the trap that

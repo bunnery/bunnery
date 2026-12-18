@@ -4,7 +4,7 @@ import process from "node:process";
 import { noopLogger } from "@bunnery/common";
 import type { Socket } from "bun";
 import { RedisClient as BunRedis } from "bun";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   BunQueue,
   BunQueueWorker,
@@ -13,8 +13,11 @@ import {
   DriverError,
   RedisDriver,
 } from "../lib/index";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { closedPort, silentServer, startTcpProxy } from "./helpers/tcpProxy";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * How the Redis driver connects: fast when the server is not there, and

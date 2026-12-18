@@ -1,9 +1,12 @@
 import type { DriverEvent } from "../lib/index";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { MONGO_COLLECTIONS, MongoDriver } from "../lib/index";
 import { queueEvent } from "../lib/shared/events";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A MongoDB subscriber hears every event, whichever process published it.

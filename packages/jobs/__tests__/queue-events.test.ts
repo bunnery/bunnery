@@ -1,13 +1,16 @@
 import type { JobsDriver } from "../lib/index";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   BunQueue,
   BunQueueWorker,
   MemoryDriver,
   RedisDriver,
 } from "../lib/index";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The events a producer can observe about work it did not run.

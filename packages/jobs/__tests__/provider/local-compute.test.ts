@@ -847,10 +847,13 @@ describe("localCompute: what a unit starts", () => {
     const file = join(await tmp(), "r.json");
     const local = unitProvider("exit", file);
     // A lifetime long enough for a loaded machine to start the unit and see
-    // it exit first; the check then waits past it and its grace.
+    // it exit first; the check then waits past it and its grace. 2 s was not,
+    // with 16 busy threads beside the suite: the lifetime ended the unit
+    // before it wrote its report.
     const startedAt = Date.now();
+    const lifetime = 4_000;
     const [handle] = handlesOf(
-      await summon(local.summon, request({ maxLifetimeMs: 2_000 })),
+      await summon(local.summon, request({ maxLifetimeMs: lifetime })),
     );
     const { pid } = await report(file);
     await statusUntil(local.summon, handle, (unit) => unit.state !== "running");
@@ -865,7 +868,9 @@ describe("localCompute: what a unit starts", () => {
       await local.summon.cancel!([handle], context());
       // Past the lifetime and its grace (500 ms): the timers went with the
       // unit.
-      await Bun.sleep(Math.max(0, startedAt + 2_000 + 500 + 500 - Date.now()));
+      await Bun.sleep(
+        Math.max(0, startedAt + lifetime + 500 + 500 - Date.now()),
+      );
     } finally {
       process.kill = original;
     }

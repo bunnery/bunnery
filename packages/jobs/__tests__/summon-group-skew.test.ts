@@ -1,6 +1,6 @@
 import type { JobsDriver } from "../lib/index";
 import type { SummonGroupEntry } from "../lib/summon/group";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { createDriver } from "../lib/index";
 import { setReservedState } from "../lib/queue/windows";
 import {
@@ -11,8 +11,11 @@ import {
   summonGroupStateName,
 } from "../lib/summon/group";
 import { DAY_MS, HOUR_MS } from "../lib/summon/marker";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A summon group's refund on a replica whose clock is behind (review of

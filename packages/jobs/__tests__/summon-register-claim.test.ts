@@ -2249,9 +2249,16 @@ for (const backend of BACKENDS.filter((one) =>
       });
 
       it("A2r: a worker whose record outlives the watch, crashing after its first report, is still counted", async () => {
-        const { queue, controller, events } = await setup(
+        // Each worker crashes once its attempt has been seen, as in A2: a
+        // countdown from its start let a worker starved by load die before
+        // its first report on every attempt, so each was lost unseen and no
+        // late loss ever came (seen with 16 busy threads beside the suite).
+        const gate = await makeTmpDir("bun-jobs-summon-a2r");
+        perTest.push(gate.cleanup);
+        const { driver, ref, queue, controller, events } = await setup(
           {
             SUMMON_TEST_CRASH_AFTER_MS: "400",
+            SUMMON_TEST_CRASH_GO_DIR: gate.path,
             // A record lives 12 s: past the watch's end at bootBudget + 5 s.
             SUMMON_TEST_REPORT_MS: "4000",
           },
@@ -2261,15 +2268,42 @@ for (const backend of BACKENDS.filter((one) =>
           { bootBudget: 4_000 },
         );
         await queue.add("a", {});
-        // The first loss of a worker seen running. Under heavy load an
-        // earlier attempt can be lost unseen (see `lateLosses`); the next,
-        // after its backoff, is the case this proves.
+        // The attempts whose workers have been told to crash.
+        const told = new Set<string>();
+        // The first loss of a worker seen running.
         await waitFor(
           async () => {
+            // A check while an attempt is unclaimed could find it past its
+            // boot budget and give it up unseen: wait for its worker's claim
+            // instead, whatever the spawn takes.
+            for (const attempt of (await controller.status()).pending) {
+              const claim = await readClaim(driver, ref, attempt.id);
+              if ((claim?.holders.length ?? 0) === 0) {
+                return false;
+              }
+            }
             await controller.check();
+            // Seen running: its worker may crash now. Lost any other way: its
+            // straggler, if any, too, rather than holding the job for good.
+            for (const event of events) {
+              if (
+                (event.outcome === "registered" || event.outcome === "lost") &&
+                !told.has(event.id)
+              ) {
+                told.add(event.id);
+                await Bun.write(join(gate.path, event.id), "");
+              }
+            }
             return lateLosses(events).length > 0;
           },
-          { timeout: 60_000, interval: 100 },
+          {
+            timeout: 60_000,
+            interval: 100,
+            message: () =>
+              `no late loss; events: ${JSON.stringify(
+                events.map((event) => [event.id, event.outcome, event.detail]),
+              )}`,
+          },
         );
         const lost = lateLosses(events)[0];
         expect(lost.detail).toBe("died");

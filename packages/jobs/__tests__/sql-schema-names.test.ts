@@ -3,10 +3,14 @@ import type { SchemaTableNames } from "../lib/drivers/sql/schema";
 import type { SqlAdapter } from "../lib/index";
 import process from "node:process";
 import { SQL as BunSQL } from "bun";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { createSchema, schemaDefinition } from "../lib/drivers/sql/schema";
 import { ConfigError, dialectFor, SQL_TABLES } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
+import { UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The SQL schema refuses a table it uses but was never given a name for.

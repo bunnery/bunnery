@@ -9,7 +9,7 @@ import type { SqlAdapter } from "../lib/drivers/sql/dialect";
 import { join } from "node:path";
 import process from "node:process";
 import { SQL } from "bun";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { JOB_STATES } from "../lib/drivers/readApis";
 import { claimIndexName } from "../lib/drivers/sql/schema";
 import {
@@ -20,7 +20,16 @@ import {
 import { JOB_OPTION_BITS } from "../lib/queue/jobDefaults";
 import { takeBooleanParam } from "../lib/shared/connection";
 import { newId } from "../lib/shared/ids";
-import { jobOptions, makeJob, makeTmpDir, testNamespace } from "./helpers";
+import {
+  jobOptions,
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The SQL driver's `rewritePendingOptions`, `updateJob`'s priority bit and

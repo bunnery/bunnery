@@ -3,7 +3,14 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   BunJobs,
   BunQueueWorker,
@@ -13,7 +20,15 @@ import {
   RedisDriver,
   SqlDriver,
 } from "../lib/index";
-import { makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+  UNDER_LOAD_TIMEOUT,
+} from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `capabilities.jobAttribution` must say exactly what the claim does.

@@ -1,10 +1,13 @@
 import type { CommandStartedEvent, Document, MongoClient } from "mongodb";
 import type { JobQuery, JobRecord, JobState } from "../lib/drivers/driver";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { sortByCreated } from "../lib/drivers/added";
 import { MongoDriver } from "../lib/drivers/mongo/mongo-driver";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The MongoDB driver's reads by creation time: what the shared contract's

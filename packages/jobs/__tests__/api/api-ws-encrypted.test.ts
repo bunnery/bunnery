@@ -14,7 +14,7 @@ import {
   createDecryptor,
   generateEncryptionKeys,
 } from "@bunnery/encryption/server";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { proxyTo } from "../../../encryption/__tests__/channelHelpers";
 import { createJobsApi } from "../../lib/api/createJobsApi";
 import {
@@ -22,7 +22,10 @@ import {
   JOBS_API_WS_SUBPROTOCOL,
 } from "../../lib/api/ws/protocol";
 import { BunJobs, ConfigError, MemoryDriver } from "../../lib/index";
-import { testNamespace, waitFor } from "../helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "../helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 const KEYS = generateEncryptionKeys({ id: "jobs-ws" });
 const decryptor = createDecryptor({ keys: KEYS.privateKey });

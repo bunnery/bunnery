@@ -27,6 +27,9 @@ import { BunJobs, summonedFromArgs } from "../../lib/index";
  * - `SUMMON_TEST_CLOSE_QUEUE`: once every worker's record is listed, closes
  *   this queue's worker cleanly (an exit mark with code `0` on its claim),
  *   the others running on: a unit that ended well on one queue only.
+ * - `SUMMON_TEST_GO_FILE`: a path; the idle countdown starts only once a
+ *   file exists there, so a test can read the unit's records and claims
+ *   while it is certainly alive, whatever the load.
  *
  * Prints one JSON line per fact: `ready` (with the queues it runs), `record`
  * (each worker's record's `summon`, once listed), `processed`, `closed`,
@@ -131,6 +134,13 @@ if (closeQueue !== undefined) {
   await workers[index].close();
   say({ event: "closed", queue: closeQueue });
   closeDone();
+}
+
+const go = process.env.SUMMON_TEST_GO_FILE;
+if (go !== undefined) {
+  while (!(await Bun.file(go).exists())) {
+    await Bun.sleep(20);
+  }
 }
 
 let idleSince = Date.now();

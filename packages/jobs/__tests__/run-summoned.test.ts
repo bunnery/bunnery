@@ -1,11 +1,14 @@
 import type { Subprocess } from "bun";
 import { join } from "node:path";
 import process from "node:process";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { createDriver } from "../lib/index";
 import { SpawnExecutor } from "../lib/runner/executors/spawn";
-import { makeTmpDir } from "./helpers";
+import { makeTmpDir, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { reachError, reportUnreachable } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `runSummoned` in real processes, so the signals are real: a platform's
@@ -1335,7 +1338,11 @@ for (const backend of ESCALATION_BACKENDS) {
         });
       }
       const file = await pidFile();
-      // The deadline close starts 3 s in, once the attempt's child is up.
+      // The deadline close starts 9 s in, once the attempt's child is up. It
+      // started 3 s in until 16 busy threads beside the suite held the
+      // fixture's boot, its claim and the child's own start past that: the
+      // close came first, no child was ever spawned, and the test failed
+      // waiting for its pid.
       const fixture = start(
         {
           DRIVER: backend.name,
@@ -1344,7 +1351,7 @@ for (const backend of ESCALATION_BACKENDS) {
           TARGET: "child-process",
           PROCESSOR: "spin",
           PID_FILE: file,
-          DEADLINE_IN_MS: "10000",
+          DEADLINE_IN_MS: "16000",
           OPTIONS: JSON.stringify({ idleFor: 60_000 }),
           ...(probe ? { PROBE: probe } : {}),
         },

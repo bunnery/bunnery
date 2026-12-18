@@ -1,9 +1,19 @@
 import type { DriverConfig, JobsDriver, QueueStateEntry } from "../lib/index";
 import { createDeferred, noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { BunQueueWorker, createDriver } from "../lib/index";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `close()` waits for a maintenance pass already under way, and a pass that
@@ -379,3 +389,65 @@ for (const backend of BACKENDS) {
     },
   );
 }
+
+describe("close() and the claim loop in flight", () => {
+  it("a forced close during a claim: the loop asks the driver nothing after it", async () => {
+    // A forced close does not wait for the claim loop, so a claim in flight
+    // when it began comes back after it has resolved. The loop then went on
+    // to promote delayed jobs on a worker that had closed (seen once, on
+    // MySQL, in a full run).
+    const driver = createDriver({ type: "memory" });
+    await driver.connect();
+    const reached = createDeferred<void>();
+    const gate = createDeferred<void>();
+    const lateCalls: string[] = [];
+    let closed = false;
+    let holding = false;
+    const view = new Proxy(driver, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target) as unknown;
+        if (typeof value !== "function" || typeof prop !== "string") {
+          return value;
+        }
+        const call = value as (...args: unknown[]) => unknown;
+        return (...args: unknown[]) => {
+          if (closed) {
+            lateCalls.push(prop);
+          }
+          if (prop === "claimJob" && !holding) {
+            holding = true;
+            reached.resolve();
+            return (async () => {
+              await gate.promise;
+              return await call.apply(target, args);
+            })();
+          }
+          return call.apply(target, args);
+        };
+      },
+    });
+    const worker = new BunQueueWorker("close-loop", async () => "done", {
+      namespace: testNamespace("close-loop"),
+      driver: view,
+      logger: noopLogger,
+      concurrency: 1,
+      pollInterval: 10,
+      waitToExit: false,
+      maintenance: false,
+    });
+    worker.on("error", () => {});
+    closers.push(async () => {
+      gate.resolve();
+      await driver.close();
+    });
+
+    void worker.run();
+    await reached.promise;
+    await worker.close({ force: true });
+    closed = true;
+    gate.resolve();
+    // Time for the claim to come back and the loop to take its next step.
+    await Bun.sleep(100);
+    expect(lateCalls).toEqual([]);
+  });
+});

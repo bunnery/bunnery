@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test, setDefaultTimeout } from "bun:test";
 import {
   discoverTestFiles,
   failedTests,
@@ -13,6 +13,10 @@ import {
   shardArgs,
   withoutDatabaseUrls,
 } from "../scripts/test-seeded";
+import { UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /** Forty made-up test files, enough for pairings to differ between seeds. */
 const FILES = Array.from(

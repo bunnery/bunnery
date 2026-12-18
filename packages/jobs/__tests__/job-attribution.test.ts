@@ -1,5 +1,5 @@
 import type { JobQuery, JobsDriver } from "../lib/index";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   attributionFilter,
   attributionOf,
@@ -11,7 +11,10 @@ import {
   usesAttribution,
 } from "../lib/drivers/index";
 import { BunQueue, ConfigError, MemoryDriver, newToken } from "../lib/index";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Job attribution through the queue, and the shared definitions every backend

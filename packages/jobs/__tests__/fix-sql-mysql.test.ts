@@ -1,9 +1,12 @@
 import type { SqlAdapter } from "../lib/index";
 import process from "node:process";
 import { SQL } from "bun";
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { SqlDriver } from "../lib/index";
-import { makeJob, testNamespace } from "./helpers";
+import { makeJob, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * MySQL and MariaDB read a write's affected rows off its result.
@@ -147,6 +150,11 @@ for (const [adapter, url] of SERVERS) {
 
         /** What `work` sent: statements through the pool, and reservations. */
         const measure = async (work: () => Promise<unknown>) => {
+          // What a write before this one counted is written about a second
+          // later, in the background, and on a loaded machine those writes
+          // landed inside the next write's count. Written now, they cannot.
+          await driver.flushThroughput();
+          await driver.flushMetrics();
           sent.statements = [];
           sent.reserved = 0;
           await work();

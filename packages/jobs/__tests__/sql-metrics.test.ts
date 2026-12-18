@@ -5,7 +5,15 @@ import type { SqlAdapter } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
 import { SQL as BunSQL } from "bun";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   MINUTE_BUCKET_MS,
   SECOND_BUCKET_MS,
@@ -25,7 +33,10 @@ import {
 } from "../lib/drivers/sql/schema";
 import { dialectFor, SqlDriver } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
-import { makeTmpDir, testNamespace } from "./helpers";
+import { makeTmpDir, testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * What is SQL-specific about the analytics tables.

@@ -377,18 +377,20 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
       return await this.#skip("queue-full");
     }
 
+    // Counted before the announcement, which wakes the owner: counted after,
+    // an owner quick to take the trigger left it at position 0. At least 1,
+    // since this trigger was in the queue when it was pushed, and an owner's
+    // own poll can still take it first.
+    const position = Math.max(
+      1,
+      await this.driver.countQueuedTriggers(this.namespace, this.#key),
+    );
     await this.driver.incrementCounters(this.namespace, this.#key, {
       "stat:queued": 1,
     });
     await this.#announce("trigger");
 
-    return {
-      outcome: "queued",
-      position: await this.driver.countQueuedTriggers(
-        this.namespace,
-        this.#key,
-      ),
-    };
+    return { outcome: "queued", position };
   }
 
   /* --- introspection ---------------------------------------------------- */

@@ -8,6 +8,7 @@ import {
   describe,
   expect,
   it,
+  setDefaultTimeout,
 } from "bun:test";
 import {
   BunJobs,
@@ -16,8 +17,11 @@ import {
   JobDraft,
   MemoryDriver,
 } from "../lib/index";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `jobs.create(name, data)`: a job described in Agenda's shape and written

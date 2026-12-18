@@ -1,7 +1,14 @@
 import type { DriverConfig, JobRecord, JobsDriver } from "../lib/index";
 import type { Backend } from "./helpers/backends";
 import { noopLogger, serializeError } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   BunQueue,
   BunQueueWorker,
@@ -11,8 +18,11 @@ import {
   MemoryDriver,
   UnrecoverableJobError,
 } from "../lib/index";
-import { makeJob, testNamespace, waitFor } from "./helpers";
+import { makeJob, testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Flows: a job that runs once the jobs it waits on have settled.

@@ -15,7 +15,14 @@ import type {
 } from "../../lib/provider/index";
 import { join } from "node:path";
 import { createTestLogger, noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+} from "bun:test";
 import {
   BunQueue,
   ConfigError,
@@ -527,12 +534,22 @@ describe("SummonController and each ProviderError kind", () => {
       summoner,
       circuit: { failures: 3, resetAfter: 50 },
     });
-    expect(await summon.check()).toMatchObject({ outcome: "failed" });
-    expect(await summon.check()).toMatchObject({ reason: "circuit-open" });
-    await Bun.sleep(80);
-    // Closed again; one plain failure reopens it, since nothing succeeded.
-    expect(await summon.check()).toMatchObject({ outcome: "failed" });
-    expect((await summon.status()).circuitOpenUntil).toBeNumber();
+    // The clock stands still between the two checks, then moves past
+    // `resetAfter`: on the real clock a loaded machine let 50 ms pass between
+    // them, and the second check summoned instead of finding the circuit open.
+    let now = Date.now();
+    setSystemTime(new Date(now));
+    try {
+      expect(await summon.check()).toMatchObject({ outcome: "failed" });
+      expect(await summon.check()).toMatchObject({ reason: "circuit-open" });
+      now += 80;
+      setSystemTime(new Date(now));
+      // Closed again; one plain failure reopens it, since nothing succeeded.
+      expect(await summon.check()).toMatchObject({ outcome: "failed" });
+      expect((await summon.status()).circuitOpenUntil).toBeNumber();
+    } finally {
+      setSystemTime();
+    }
   });
 
   it("half-open, negative control: without the auth failure, the same plain failures leave a three-failure circuit closed", async () => {

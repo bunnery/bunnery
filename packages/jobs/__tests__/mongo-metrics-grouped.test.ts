@@ -1,11 +1,14 @@
 import type { CommandStartedEvent, Document, MongoClient } from "mongodb";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { MINUTE_BUCKET_MS } from "../lib/api/contract/constants";
 import { bucketStart, NAMESPACE_ENTITY } from "../lib/drivers/metrics";
 import { MongoDriver } from "../lib/drivers/mongo/mongo-driver";
 import { runnerKey } from "../lib/shared/keys";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The MongoDB driver's grouped analytics reads: what the shared contract's

@@ -658,12 +658,21 @@ describe("maxBuffer", () => {
       { lines: 30 },
       { removeOnFail: false, attempts: 1 },
     );
+    let state: string | undefined;
     await waitFor(
       // Out of attempts, a failed job is buried: `dead`.
-      async () => (await queue.getJob(job.id))?.state === "dead",
-      { timeout: 20_000, message: "the job never failed" },
+      async () => {
+        state = (await queue.getJob(job.id))?.state;
+        return state === "dead";
+      },
+      // A child process's start and its 30 lines: under a second idle, and
+      // past 20 s once with 16 busy threads beside the suite.
+      {
+        timeout: 60_000,
+        message: () => `the job never failed; it is ${String(state)}`,
+      },
     );
     const failed = await queue.getJob(job.id);
     expect(failed?.failedReason?.message).toMatch(/over its maxBuffer of 2000/);
-  }, 30_000);
+  }, 90_000);
 });

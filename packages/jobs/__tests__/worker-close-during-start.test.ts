@@ -5,15 +5,25 @@ import type {
 } from "./fixtures/processes/close-during-start";
 import { join } from "node:path";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { BunQueueWorker, createDriver, MemoryDriver } from "../lib/index";
 import {
   closeDuringStart,
   RUNNING_CALLS,
 } from "./fixtures/processes/close-during-start";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
 import { spawnBun } from "./helpers/spawnBun";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A worker closed while `run()` is still starting up — connecting, creating

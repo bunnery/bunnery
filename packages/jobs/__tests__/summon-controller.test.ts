@@ -15,6 +15,7 @@ import {
   expect,
   it,
   setDefaultTimeout,
+  setSystemTime,
 } from "bun:test";
 import {
   BunQueue,
@@ -61,6 +62,8 @@ afterAll(async () => {
  */
 const perTest: (() => Promise<void>)[] = [];
 afterEach(async () => {
+  // Back on the real clock, for a test that stood it still.
+  setSystemTime();
   for (const cleanup of perTest.splice(0)) {
     await cleanup().catch(() => {});
   }
@@ -380,6 +383,12 @@ for (const backend of BACKENDS) {
             throw new Error("not yet");
           },
         );
+        // The clock stands still from before the failure, so its retry is
+        // due 600 ms after it whatever the load: on the real clock, a loaded
+        // machine let the 600 ms pass before the first check below, which
+        // then summoned. Moved past the backoff, the retry comes due.
+        let now = Date.now();
+        setSystemTime(new Date(now));
         void failing.run();
         const job = await queue.add("flaky", {}, { attempts: 2, backoff: 600 });
         await waitFor(
@@ -391,12 +400,9 @@ for (const backend of BACKENDS) {
         await failing.close();
 
         expect((await summon.check()).action).toBe("none");
-        await waitFor(
-          async () => (await summon.check()).action === "summoned",
-          {
-            timeout: 5_000,
-          },
-        );
+        now += 700;
+        setSystemTime(new Date(now));
+        expect((await summon.check()).action).toBe("summoned");
         expect(calls[0].demand.dueNow).toBe(1);
       });
 
@@ -430,9 +436,15 @@ for (const backend of BACKENDS) {
           backoff: { initial: 5_000 },
         });
         await queue.add("a", {});
+        // The clock stands still across the first two checks, then moves past
+        // the boot budget: on the real clock a loaded machine let 300 ms pass
+        // between them, and the second check found the attempt lost already.
+        let now = Date.now();
+        setSystemTime(new Date(now));
         expect((await summon.check()).action).toBe("summoned");
         expect(await summon.check()).toMatchObject({ reason: "pending" });
-        await Bun.sleep(350);
+        now += 350;
+        setSystemTime(new Date(now));
 
         expect(await summon.check()).toMatchObject({
           action: "skipped",

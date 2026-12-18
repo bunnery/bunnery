@@ -1,7 +1,14 @@
 import type { JobsDriver, QueuedTrigger } from "../lib/index";
 import { join } from "node:path";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   BunRunner,
   BunRunnerManager,
@@ -9,8 +16,11 @@ import {
   MemoryDriver,
   runnerKey,
 } from "../lib/index";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * A queued trigger records whether it was forced.

@@ -1,7 +1,14 @@
 import type { JobsDriver, SchemaChange } from "../lib/index";
 import process from "node:process";
 import { SQL } from "bun";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { resolveSyncOptions } from "../lib/drivers/schemaSync";
 import { createSchema, schemaDefinition } from "../lib/drivers/sql/schema";
 import { syncSqlSchema } from "../lib/drivers/sql/sync";
@@ -15,7 +22,10 @@ import {
 } from "../lib/index";
 import { takeBooleanParam } from "../lib/shared/connection";
 import { queueEvent } from "../lib/shared/events";
-import { makeJob, testNamespace, waitFor } from "./helpers";
+import { makeJob, testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Bringing an existing database in line with the schema the current version

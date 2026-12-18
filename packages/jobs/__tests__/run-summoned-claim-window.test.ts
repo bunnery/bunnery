@@ -2,11 +2,21 @@ import type { Subprocess } from "bun";
 import type { SummonClaim } from "../lib/summon/claim";
 import { join } from "node:path";
 import process from "node:process";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { createDriver, SUMMON_ARGS } from "../lib/index";
 import { tallySummonClaim } from "../lib/summon/claim";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * `runSummoned` stopped while a worker's summon claim has committed but the

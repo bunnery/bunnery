@@ -29,7 +29,10 @@ export const FIRE_CLAIM_SHARE = 0.9;
 export interface FireClaim {
   /** Epoch ms the claim lapses at; a tick before it loses. */
   until: number;
-  /** The scheduled instant the claim was taken for, epoch ms. */
+  /**
+   * The scheduled instant the claim was taken for, epoch ms. A tick for this
+   * fire or an earlier one loses whenever it arrives: it was run already.
+   */
   at: number;
   /** The claiming instance's token (`host:pid:…`), for a reader. */
   by: string;
@@ -83,8 +86,9 @@ export function fireClaimUntil(
 
 /**
  * Takes the fire at `scheduledAt` for this process: `true` when it is ours
- * to run, `false` when another process holds the current claim or wrote
- * first. A driver error is thrown, for the caller to fail closed on.
+ * to run, `false` when another process holds the current claim, has claimed
+ * this fire (or a later one) already, or wrote first. A driver error is
+ * thrown, for the caller to fail closed on.
  */
 export async function claimFire(
   /** The runner's driver; it must {@link supportsFireClaim}. */
@@ -106,7 +110,10 @@ export async function claimFire(
   const name = fireClaimName(runnerId);
   const entry = await driver.getQueueState!(ref, name);
   const held = readFireClaim(entry?.value);
-  if (held && held.until > now) {
+  // The claim's window alone is not enough: a tick that arrives after it
+  // lapses (a process starved for most of the gap) would take a fire another
+  // process has already run, and run it again.
+  if (held && (held.until > now || held.at >= scheduledAt.getTime())) {
     return false;
   }
 

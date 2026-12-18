@@ -141,8 +141,17 @@ describe("createTicker", () => {
     }
 
     // Scheduled times sit on the interval grid, so lateness cannot accumulate.
-    expect(fired[1].getTime() - fired[0].getTime()).toBe(20);
-    expect(fired[2].getTime() - fired[1].getTime()).toBe(20);
+    // A whole number of intervals apart, not exactly one: a tick that runs
+    // late skips the fires it missed rather than replaying them, and on a
+    // loaded machine a 20 ms timer runs late (60 ms seen, with 16 busy
+    // threads beside the suite).
+    const gaps = [1, 2].map(
+      (index) => fired[index].getTime() - fired[index - 1].getTime(),
+    );
+    for (const gap of gaps) {
+      expect(gap).toBeGreaterThan(0);
+      expect(gap % 20).toBe(0);
+    }
   });
 
   it("stops firing once stopped", async () => {

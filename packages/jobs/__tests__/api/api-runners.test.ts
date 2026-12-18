@@ -1,10 +1,17 @@
 import type { BunJobs } from "../../lib/index";
 import { Buffer } from "node:buffer";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { MAX_DATE_MS } from "../../lib/api/contract/constants";
 import { scheduleIssuePath } from "../../lib/api/routes/runners";
 import { runnerKey } from "../../lib/index";
-import { waitFor } from "../helpers";
+import { waitFor, UNDER_LOAD_TIMEOUT } from "../helpers";
 import {
   ECHO_HANDLER,
   harness,
@@ -13,6 +20,9 @@ import {
   registerRunnerElsewhere,
   SLEEP_HANDLER,
 } from "./fixtures";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The runner routes over `fetch()`, with `validateResponses` on. `nightly` is

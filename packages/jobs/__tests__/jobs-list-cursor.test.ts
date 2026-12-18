@@ -6,7 +6,14 @@ import type {
   JobState,
 } from "../lib/index";
 import { Buffer } from "node:buffer";
-import { afterAll, describe, expect, it, setSystemTime } from "bun:test";
+import {
+  afterAll,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  setDefaultTimeout,
+} from "bun:test";
 import {
   BunQueue,
   ConfigError,
@@ -19,8 +26,11 @@ import {
   jobWalkIsSeekable,
   MemoryDriver,
 } from "../lib/index";
-import { testNamespace } from "./helpers";
+import { testNamespace, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Walking `GET /queues/:queue/jobs` with a **keyset cursor**, on every

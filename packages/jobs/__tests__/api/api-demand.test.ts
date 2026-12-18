@@ -1,7 +1,14 @@
 import type { JobRecord, JobsDriver } from "../../lib/index";
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { createJobsApi } from "../../lib/api/createJobsApi";
 import {
   DEMAND_METRICS,
@@ -17,8 +24,16 @@ import {
   RedisDriver,
   SqlDriver,
 } from "../../lib/index";
-import { makeJob, makeTmpDir, testNamespace } from "../helpers";
+import {
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  UNDER_LOAD_TIMEOUT,
+} from "../helpers";
 import { harness, openHarnesses } from "./fixtures";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * The depth endpoint — `GET /queues/{queue}/demand` and `GET /demand` — end to

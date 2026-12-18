@@ -9,7 +9,14 @@ import type { ProbeReport } from "./fixtures/processes/spawnProbe";
 import { join } from "node:path";
 import process from "node:process";
 import { noopLogger } from "@bunnery/common";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { toWorkerDto } from "../lib/api/serialize";
 import {
   BunQueueWorker,
@@ -23,8 +30,11 @@ import {
   summonedFromArgs,
 } from "../lib/index";
 import { parseSummonArgs } from "../lib/summon/args";
-import { testNamespace, waitFor } from "./helpers";
+import { testNamespace, waitFor, UNDER_LOAD_TIMEOUT } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
+
+// Database servers, processes or bundles: see UNDER_LOAD_TIMEOUT.
+setDefaultTimeout(UNDER_LOAD_TIMEOUT);
 
 /**
  * Summon provenance (Phase 1.5, PR-2): a worker says it was summoned, by what

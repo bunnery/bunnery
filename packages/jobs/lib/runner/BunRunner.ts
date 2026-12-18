@@ -1638,17 +1638,19 @@ export class BunRunner<
       return await this.#skip("queue-full");
     }
 
+    // Counted before the trigger is told of, which can wake another process
+    // holding the run: counted after, one quick to take it left it at
+    // position 0. At least 1, since this trigger was in the queue when it was
+    // pushed, and a process's own poll can still take it first.
+    const position = Math.max(
+      1,
+      await this.driver.countQueuedTriggers(this.namespace, this.#key),
+    );
     void this.#bump({ queued: 1 });
     this.safeEmit("queued", { id: trigger.id, args });
     void this.#publish("queued", { runId: trigger.id });
 
-    return {
-      outcome: "queued",
-      position: await this.driver.countQueuedTriggers(
-        this.namespace,
-        this.#key,
-      ),
-    };
+    return { outcome: "queued", position };
   }
 
   /** Takes the single-run lock, failing closed on any driver error. */
