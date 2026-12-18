@@ -4,6 +4,83 @@ Every package under `packages/` is released together, at one version.
 Newest first. `bun scripts/changelog.ts <version>` writes an entry from the
 commits since the previous tag; `docs/releasing.md` is the whole flow.
 
+## 4.3.0 (2026-12-18)
+
+<!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
+
+Changes since v4.2.0 ([compare](https://github.com/bunnery/bunnery/compare/v4.2.0...v4.3.0)).
+
+A minor release. No function is removed or renamed, so a 4.2.0 app upgrades by
+moving every `@bunnery/*` package to 4.3.0 at once. It brings encrypted
+sign-ins, an encrypted live feed for the jobs console, tools for debugging
+encrypted requests, and @bunnery/encryption 1.7 to 1.9 times faster per
+encrypted request.
+
+### Behaviour that changes
+
+- **@bunnery/nest's WebSocket adapter on Bun 1.4.2 and 1.4.3** closes a client
+  whose messages waiting for a handler slot pass `maxSendBufferSize`, with a
+  warning, since Bun before 1.4.4 cannot pause reading from it
+  ([#1178](https://github.com/bunnery/bunnery/pull/1178)). On Bun 1.4.4 and
+  later nothing changes. If your clients send large bursts on purpose, raise
+  `maxSendBufferSize`.
+- **`encryptedRoute()` with `required: false` warns once when
+  `NODE_ENV` is `production`**, since it then accepts plain requests
+  ([#1181](https://github.com/bunnery/bunnery/pull/1181)). Its new `logger`
+  option chooses where the warning goes; on Nest it goes to the app's logger
+  ([#1186](https://github.com/bunnery/bunnery/pull/1186)).
+- **@bunnery/jobs' `/meta`** always carries `websocket.encrypted`, a boolean
+  ([#1179](https://github.com/bunnery/bunnery/pull/1179)).
+- **An app bundling `encryptedFetch` or `encryptRoutes` grows by 192 bytes**,
+  for the platform's base64url
+  ([#1185](https://github.com/bunnery/bunnery/pull/1185)).
+
+### Features
+
+- **@bunnery/auth, @bunnery/nest, @bunnery/encryption**
+  - encrypt better-auth sign-ins ([#1173](https://github.com/bunnery/bunnery/pull/1173))
+- **@bunnery/encryption**
+  - onExchange, a production warning for required: false, and a debugging recipe ([#1181](https://github.com/bunnery/bunnery/pull/1181))
+  - encryptedRoute() takes a logger; Nest sends its warning to the app's logger ([#1186](https://github.com/bunnery/bunnery/pull/1186))
+- **@bunnery/jobs**
+  - encrypt the live-events socket with websocket.encryption ([#1179](https://github.com/bunnery/bunnery/pull/1179))
+- **@bunnery/ui**
+  - fetch and encryptor options on the mounted consoles ([#1175](https://github.com/bunnery/bunnery/pull/1175))
+  - the mounted jobs console encrypts its live feed ([#1180](https://github.com/bunnery/bunnery/pull/1180))
+
+### Fixes
+
+- build-skill refuses an uninstalled checkout; a Bun 1.4.2-proof client test ([#1182](https://github.com/bunnery/bunnery/pull/1182))
+- **@bunnery/nest**
+  - run SecurityModule's route stage on AuthModule's routes ([#1174](https://github.com/bunnery/bunnery/pull/1174))
+  - cap the messages waiting for a slot where Bun cannot pause reading ([#1178](https://github.com/bunnery/bunnery/pull/1178))
+
+### Performance
+
+- **@bunnery/encryption**
+  - SHA3-256 on 32-bit words and the platform's base64url, with the aot-encryption benchmark ([#1185](https://github.com/bunnery/bunnery/pull/1185))
+
+### Docs
+
+- every feature is fast on both the JIT and compiled --aot ([#1187](https://github.com/bunnery/bunnery/pull/1187))
+- **plans**
+  - encryption for sign-in, the consoles and debugging ([#1171](https://github.com/bunnery/bunnery/pull/1171))
+- **skill**
+  - add the 4.2.0 changes agents need to know ([#1167](https://github.com/bunnery/bunnery/pull/1167))
+
+### Other
+
+- **@bunnery/nest**
+  - compare a failed stream's reset, not the runtime's flush timing ([#1176](https://github.com/bunnery/bunnery/pull/1176))
+- **@bunnery/ui**
+  - create React's per-document listener before reveal.test's ledger records ([#1184](https://github.com/bunnery/bunnery/pull/1184))
+- **scripts**
+  - record the request entries' --aot explain counts, @bunnery/encryption among them ([#1183](https://github.com/bunnery/bunnery/pull/1183))
+- **site**
+  - published.json after the 4.2.0 deploy ([#1168](https://github.com/bunnery/bunnery/pull/1168))
+  - published.json after the 2026-12-18 deploy ([#1177](https://github.com/bunnery/bunnery/pull/1177))
+  - published.json after the second 2026-12-18 deploy ([#1188](https://github.com/bunnery/bunnery/pull/1188))
+
 ## 4.2.0 (2026-12-17)
 
 <!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
