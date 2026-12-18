@@ -678,7 +678,40 @@ Two kinds of route need naming in `routes`:
   `encryptedRoute()` is in an `app.use()` before it. The generator warns that it
   could not see what runs before such a route.
 - A route of a server whose document has no `x-bunnery-encryption`. You can also
-  write it there yourself, with `true` as its value.
+  write it there yourself, with `true` as its value, or with `markEncrypted()`
+  (below).
+
+**A document made elsewhere: `markEncrypted(document, { paths? })`.** A document
+your app did not generate from its routes, such as better-auth's
+(`auth.api.generateOpenAPISchema()`), says nothing of the `encryptedRoute()` in
+front of them. `markEncrypted()`, from `@bunnery/encryption/http`, writes the
+`x-bunnery-encryption` that `encryptedRoute()` writes on every operation, or on
+those `paths` names, so `bun-client generate` marks them `encrypted: true`:
+
+```ts
+import { markEncrypted } from "@bunnery/encryption/http";
+
+export default async function authOpenApi() {
+  // A module for `bun-client generate --module`.
+  return { openapi: markEncrypted(await auth.api.generateOpenAPISchema()) };
+}
+```
+
+- **`paths`** lists what to mark, as the document writes its paths:
+  `"/sign-in/email"` marks every operation of the path, `"POST /sign-in/email"`
+  that one operation (the method in any case). better-auth's paths are relative
+  to its base path, with parameters in braces (`"/callback/{id}"`). Left out,
+  every operation is marked.
+- **A path or an operation the document does not have is a `TypeError`**, as is
+  an empty `paths`: a route that is missed would go in plain text.
+- **It answers a new document** and leaves the one it was given unchanged; what
+  it does not change is shared between the two.
+
+**Encrypting sign-in.** better-auth's routes take an `encryptedRoute()` ahead of
+them with @bunnery/auth's `mountAuth(app, auth, { before: [encryptedRoute(decryptor)] })`,
+or `encrypted: true` on @bunnery/nest's `AuthModule`. With @bunnery/security's login
+defences, register it on better-auth's base path before `installSecurity()`
+instead, so they read the opened body; @bunnery/auth's README says why.
 
 Mistakes are found early, because a route that is missed goes in plain text:
 
@@ -1247,7 +1280,7 @@ channel's frames and labels are this package's choice too.
 | `@bunnery/encryption` | `createEncryptor`, `encryptedFetch`, `DecryptionError`, `EncryptionUnsupportedError`, `PlaintextReplyError`; types `Encryptor`, `EncryptorOptions`, `EncryptedFetchOptions`, `EncryptedResponse`, `Encrypted`, `KeySource`, `PurposeOptions`, `DecryptionErrorCode` |
 | `@bunnery/encryption/client` | `encryptRoutes`; type `EncryptRoutesOptions` |
 | `@bunnery/encryption/server` | `createDecryptor`, `encrypted`, `generateEncryptionKeys`, `DecryptionError`; types `Decryptor`, `DecryptorOptions`, `KeyUsage`, `EncryptedSchema`, `EncryptedFields`, `WithEncrypted`, `EncryptionKeys`, and the shared ones |
-| `@bunnery/encryption/http` | `encryptedRoute`, `publicKeys`, `memoryReplayStore`, `replayStore`; types `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` |
+| `@bunnery/encryption/http` | `encryptedRoute`, `markEncrypted`, `publicKeys`, `memoryReplayStore`, `replayStore`; types `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`, `CounterCache` |
 | `bunnery-encryption` | the command: `keygen [--id <id>]` |
 
 Runnable examples of each are in

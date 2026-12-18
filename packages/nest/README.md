@@ -4837,8 +4837,8 @@ export class MeController {
   path with @bunnery/auth's `mountAuth`, on the adapter's router while Nest builds
   the application. It runs ahead of Nest's body parsers, middleware, guards
   and routes, with the body and the client's address handed over intact.
-  @bunnery/auth's options (`basePath`, `clientIpHeader`, `warn`, `logger`) are
-  passed on to it. The module provides the instance as `AUTH`
+  @bunnery/auth's options (`basePath`, `clientIpHeader`, `warn`, `logger`,
+  `before`) are passed on to it. The module provides the instance as `AUTH`
   (`@InjectAuth()`), and is global unless `global: false`. It never changes
   the instance's configuration. An application served by another adapter is
   refused with a `ConfigError` while it is created.
@@ -4861,6 +4861,45 @@ export class MeController {
     }),
   })
   ```
+
+- **Encrypted sign-ins: `encrypted`.** `@Encrypted()` is a guard, and
+  better-auth's routes are answered before Nest's guards run, so it cannot
+  reach the sign-in, password and two-factor routes. `encrypted` puts
+  @bunnery/encryption's `encryptedRoute()` on better-auth's base path instead,
+  with the decryptor of the application's
+  [`EncryptionModule`](#encrypted-requests-encryptionmodule): `true` for that
+  module's defaults (`required`, `path`, `maxBytes`, `replay`), or
+  `@Encrypted()`'s route options over them (`replay: false` turns the
+  module's off). A plain request to better-auth is then refused with `415`
+  and `code: "ENCRYPTION_REQUIRED"`, and a copy of one with `409` and
+  `code: "REPLAYED"` when `replay` is set, neither with a cookie; an
+  encrypted sign-in answers encrypted and sets the session cookie as usual.
+  In `forRootAsync()`, `encrypted` is given beside `useFactory`, not by it.
+  Without an `EncryptionModule` the module can reach (a global one, which is
+  the default, or one in `forRootAsync()`'s `imports`), the application does
+  not start (`ConfigError`).
+
+  ```ts
+  @Module({
+    imports: [
+      EncryptionModule.forRoot({ keys: process.env.ENCRYPTION_PRIVATE_KEYS!, replay: { store } }),
+      AuthModule.forRoot({ auth, encrypted: true }),
+    ],
+  })
+  export class AppModule {}
+  ```
+
+- **`before`** runs handlers of the app's own on better-auth's base path,
+  ahead of better-auth and of `encrypted`'s `encryptedRoute()` (a rate limit
+  there refuses a request before it costs a decryption). `forRootAsync()`'s
+  factory can inject `DECRYPTOR` and return an `encryptedRoute()` of its
+  own: `useFactory: (decryptor: Decryptor) => ({ auth, before:
+  [encryptedRoute(decryptor, { replay: { store } })] })`. The module's
+  WebSocket handshake lookup (below) runs ahead of both, on every path: it
+  reads only the upgrade's cookies, and a gateway's upgrade never reaches
+  `before`, which covers better-auth's base path alone. Mark better-auth's
+  OpenAPI document with `markEncrypted()` for the typed auth client
+  ([@bunnery/auth's typed client](../auth/README.md#a-typed-client)).
 
 - **`AuthGuard`** looks the session up once per request with better-auth's
   `getSession`. It answers `401` (`UnauthorizedException`) without a session,

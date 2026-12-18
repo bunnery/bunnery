@@ -83,6 +83,7 @@
       "spelling": "@bunnery/encryption/http",
       "values": [
         "encryptedRoute",
+        "markEncrypted",
         "publicKeys",
         "memoryReplayStore",
         "replayStore"

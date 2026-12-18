@@ -12,6 +12,7 @@ import type {
   RouterHandler,
 } from "@bunnery/common";
 import { webRequestSource } from "@bunnery/common/lib/webRequest";
+import { ConfigError } from "@bunnery/common/lib/errors";
 import { reportServerError, withClientAddress } from "./handover";
 import type { LimiterCheck } from "./limiter";
 import { createLimiterCheck } from "./limiter";
@@ -24,6 +25,7 @@ import {
   throwsErrors,
 } from "./options";
 import type { ResolvedAuthOptions, WarningKind } from "./options";
+import { wasReadSealed } from "./sealed";
 import type { AuthInstance, BunAuthOptions } from "./types";
 
 /** The warning for a body that reached @bunnery/auth without its bytes. */
@@ -34,6 +36,18 @@ const BODY_BYTES_WARNING =
   "without deferBody). better-auth reads such a JSON or form body " +
   "correctly; to hand over the exact bytes, leave retainBuffer at its " +
   "default or set deferBody: true.";
+
+/** The warning for a sign-in @bunnery/security identified while its body was still encrypted. */
+function sealedSignInWarning(path: string): string {
+  return (
+    `@bunnery/auth: authSignInProfiles' identify() read ${path} while its ` +
+    "body was still encrypted, so it found no username, and @bunnery/security's " +
+    "limits keyed on one (attempts per account, credential stuffing, password " +
+    "spraying) did not count the attempt. Open the request before " +
+    "@bunnery/security's route stage reads it: register encryptedRoute() on " +
+    "better-auth's base path before installSecurity(), not in mountAuth's before."
+  );
+}
 
 /** What a mount keeps between requests. */
 interface MountState {
@@ -97,6 +111,11 @@ function handlerFor(auth: AuthInstance, mount: MountState): RouterHandler {
       }
       if (webRequestSource(received) === "parsed") {
         warn("body-bytes", BODY_BYTES_WARNING, {});
+      }
+      if (wasReadSealed(req)) {
+        warn("sealed-sign-in", sealedSignInWarning(req.path), {
+          path: req.path,
+        });
       }
       request = withClientAddress(
         received,
@@ -184,18 +203,50 @@ function adapterBodyOptions(
  * Mount it ahead of the routes that need a session and after any CORS
  * middleware: better-auth answers no preflight itself.
  *
+ * `options.before` runs handlers on the base path ahead of better-auth, in
+ * their order, such as `encryptedRoute()` from `@bunnery/encryption/http`,
+ * so better-auth gets the opened request:
+ *
+ * ```ts
+ * mountAuth(app, auth, { before: [encryptedRoute(decryptor, { replay: { store } })] });
+ * ```
+ *
  * @throws ConfigError (@bunnery/common's) for an invalid option or a value that is
  * not a better-auth instance.
  */
 export function mountAuth(
   app: BunRouter,
   auth: AuthInstance,
-  options?: BunAuthOptions,
+  options?: BunAuthOptions & {
+    /**
+     * Handlers that run on the base path ahead of better-auth, in their
+     * order, each calling `next()` to go on or answering itself: an
+     * `encryptedRoute()` that opens encrypted requests, a rate limit. They
+     * run where better-auth does, so after everything registered on the
+     * router before `mountAuth` (@bunnery/security's route stage among
+     * it). Default: none.
+     */
+    before?: readonly RouterHandler[];
+  },
 ): void {
-  const mount = createMount(auth, options, "mountAuth()", app.logger);
+  const { before = [], ...rest } = options ?? {};
+  if (
+    !Array.isArray(before as unknown) ||
+    before.some((handler) => typeof handler !== "function")
+  ) {
+    throw new ConfigError(
+      "mountAuth(): before must be an array of middleware functions",
+      {
+        before: Array.isArray(before as unknown)
+          ? before.map((handler) => typeof handler)
+          : typeof before,
+      },
+    );
+  }
+  const mount = createMount(auth, rest, "mountAuth()", app.logger);
   const body = adapterBodyOptions(app);
   if (body?.retainBuffer === false && body.deferBody !== true) {
     mount.warn("body-bytes", BODY_BYTES_WARNING, {});
   }
-  app.use(mount.options.basePath, handlerFor(auth, mount));
+  app.use(mount.options.basePath, ...before, handlerFor(auth, mount));
 }

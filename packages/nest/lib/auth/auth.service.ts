@@ -10,17 +10,19 @@ import type {
   BunResponse,
   BunRouter,
   NextFunction,
+  RouterHandler,
 } from "@bunnery/common";
 import type { AuthInstance, AuthSession } from "@bunnery/auth";
 import type { ExecutionContext } from "@nestjs/common";
 import type { AbstractHttpAdapter } from "@nestjs/core";
 import type { BunNestWebSocketClient } from "../BunWebSocketAdapter";
-import type { AuthModuleOptions } from "./auth.interface";
+import type { AuthModuleOptions, RouteEncryption } from "./auth.interface";
 import { ConfigError } from "@bunnery/common";
 import { getAuthSession, mountAuth } from "@bunnery/auth";
 import { assertAuthInstance } from "@bunnery/auth/lib/options";
 import { resolveSession } from "@bunnery/auth/lib/session";
 import { BunHttpAdapter } from "../BunHttpAdapter";
+import { ENCRYPTION_SERVICE } from "../encryption/encryption.constants";
 
 /**
  * The sessions looked up at a WebSocket handshake, by the upgrade request's
@@ -34,6 +36,21 @@ const CLIENTS = new WeakMap<object, AuthSession | null>();
 
 /** Lookups in flight for a client without a handshake session, by the client. */
 const PENDING = new WeakMap<object, Promise<AuthSession | null>>();
+
+/**
+ * What `encrypted` adds to the providers `AuthService` is built from: the
+ * application's `EncryptionModule` service, by its registered token, and
+ * optional so that its absence is refused with a message that says so.
+ * Nothing when `encrypted` is off, so an app without `EncryptionModule` (or
+ * with a request-scoped one) is not affected.
+ */
+export function encryptionInject(
+  encrypted: unknown,
+): { token: symbol; optional: true }[] {
+  return encrypted === undefined
+    ? []
+    : [{ token: ENCRYPTION_SERVICE, optional: true }];
+}
 
 /** Whether `req` asks for a WebSocket upgrade. */
 function isUpgrade(req: BunRequest): boolean {
@@ -93,11 +110,17 @@ export function readSession(context: ExecutionContext): AuthSession | null {
  * application, so what it registers on the adapter's router runs ahead of
  * Nest's body parsers, middleware and routes:
  *
- * - better-auth's handler, with @bunnery/auth's `mountAuth` (the body and the
- *   client's address handed over intact) on the instance's base path;
  * - a head middleware that, for a WebSocket upgrade, looks up the session
  *   (@bunnery/auth's lookup, on `req.session` and `req.user`, so @bunnery/common copies
- *   the user to the client's `data.user`) and keeps it for the client.
+ *   the user to the client's `data.user`) and keeps it for the client;
+ * - then, on the instance's base path, the options' `before` handlers, the
+ *   `encryptedRoute()` of `encrypted`, and better-auth's handler, with
+ *   @bunnery/auth's `mountAuth` (the body and the client's address handed over
+ *   intact).
+ *
+ * The handshake lookup comes first on purpose: it reads only the upgrade's
+ * cookies, and an `encryptedRoute()` would refuse a plain upgrade under the
+ * base path before it.
  *
  * Provided by `AuthModule`, which `AuthGuard` injects; not exported.
  */
@@ -112,6 +135,8 @@ export class AuthService {
     adapter: AbstractHttpAdapter | undefined,
     /** What made it, for error messages. */
     where = "AuthModule.forRoot()",
+    /** The application's `EncryptionModule`, when `encrypted` is set and there is one. */
+    encryption?: RouteEncryption,
   ) {
     assertAuthInstance(options?.auth, where);
     if (!(adapter instanceof BunHttpAdapter)) {
@@ -121,10 +146,45 @@ export class AuthService {
       );
     }
     this.auth = options.auth;
-    const { auth: _auth, global: _global, ...mount } = options;
+    const {
+      auth: _auth,
+      global: _global,
+      encrypted,
+      before = [],
+      ...mount
+    } = options;
+    if (!Array.isArray(before)) {
+      throw new ConfigError(
+        `${where}: before must be an array of middleware functions`,
+        { before: typeof before },
+      );
+    }
+    const opened: RouterHandler[] = [];
+    if (encrypted !== undefined) {
+      if (
+        encrypted !== true &&
+        (typeof encrypted !== "object" || encrypted === null)
+      ) {
+        throw new ConfigError(
+          `${where}: encrypted must be true or the options of @Encrypted()`,
+          { encrypted: typeof encrypted },
+        );
+      }
+      if (encryption === undefined) {
+        throw new ConfigError(
+          `${where}: encrypted needs the application's EncryptionModule: import EncryptionModule.forRoot({ keys }) (global by default), or put it in forRootAsync()'s imports`,
+        );
+      }
+      opened.push(
+        encryption.routeFor(
+          encrypted === true ? {} : encrypted,
+          `${where}: encrypted`,
+        ),
+      );
+    }
     const router = adapter.getInstance<BunRouter>();
     router.use(this.#handshake);
-    mountAuth(router, this.auth, mount);
+    mountAuth(router, this.auth, { ...mount, before: [...before, ...opened] });
   }
 
   /** Looks up an upgrade request's session for the gateway's client. */

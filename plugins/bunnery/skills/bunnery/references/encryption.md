@@ -205,6 +205,11 @@ process. (`lib/keys.ts`)
   values again first.
 - **Never import `/server` in frontend code**, and never pass `bxk1.…` to
   `createEncryptor`, which refuses it.
+- **A document made elsewhere has no `x-bunnery-encryption`.** better-auth's
+  OpenAPI document does not know about the `encryptedRoute()` in front of it, so
+  `bun-client generate` leaves those routes plain and `encryptRoutes()` sends
+  them unencrypted (the server refuses them with `415`). Wrap it in
+  `markEncrypted()` from `/http`; a path it does not have is a `TypeError`.
 
 ## Testing
 
@@ -362,7 +367,7 @@ Types: `EncryptRoutesOptions`
 
 ### `@bunnery/encryption/http`
 
-Values: `encryptedRoute`, `memoryReplayStore`, `publicKeys`, `replayStore`
+Values: `encryptedRoute`, `markEncrypted`, `memoryReplayStore`, `publicKeys`, `replayStore`
 
 Types: `CounterCache`, `EncryptedRouteOptions`, `RefusalCode`, `ReplayStore`
 

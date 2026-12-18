@@ -14,6 +14,7 @@ import {
   readContent,
 } from "../format";
 import { internalsOf } from "../server/decryptor";
+import { ENCRYPTION_EXTENSION, encryptionExtension } from "./document";
 import { refuse } from "./refusal";
 import { sealingTransform } from "./reply";
 
@@ -51,7 +52,7 @@ const STEERING_HEADERS = [
  */
 const DOCUMENTED = {
   [Symbol.for("@bunnery/common.operationExtensions")]: {
-    "x-bunnery-encryption": { mediaType: MEDIA_TYPE },
+    [ENCRYPTION_EXTENSION]: encryptionExtension(),
   },
 };
 /** A message's id, as the client makes it and no longer than a key may be. */
@@ -241,7 +242,8 @@ async function messageOf(
  *
  * In an OpenAPI document from `generateOpenApi()`, the routes it covers have
  * `x-bunnery-encryption`, which `bun-client generate` writes in the client's
- * manifest as `encrypted: true`.
+ * manifest as `encrypted: true`. For a document made elsewhere, such as
+ * better-auth's, `markEncrypted()` adds it.
  *
  * @param decryptor What `createDecryptor()` returned.
  * @param options   What to accept.

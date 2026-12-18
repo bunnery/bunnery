@@ -159,6 +159,8 @@ better-auth refused the first three guesses: the password was wrong. @bunnery/se
 
 ## Before you go live
 
+If your page encrypts its sign-ins with [@bunnery/encryption](/encryption/how-to/encrypt-sign-in/), register `encryptedRoute` on `/api/auth` before `installSecurity`. The count per account must read the decrypted e-mail address.
+
 Remove `internal: false`, so your own servers and health checks are never refused. Then give `BunHttpAdapter` the `trustProxy` option if your app runs behind a proxy, so each visitor is counted by their own address. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows how.
 
 ## Next

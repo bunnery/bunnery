@@ -17,7 +17,7 @@ import type {
 import { ConfigError } from "@bunnery/common";
 import { Inject, Module, Scope } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef, ModulesContainer } from "@nestjs/core";
-import { DECRYPTOR } from "./encryption.constants";
+import { DECRYPTOR, ENCRYPTION_SERVICE } from "./encryption.constants";
 import { EncryptionService } from "./encryption.service";
 
 /** The module's providers around the one that builds `EncryptionService`. */
@@ -40,8 +40,9 @@ function moduleOf(
         useFactory: (built: EncryptionService) => built.decryptor,
         inject: [EncryptionService],
       },
+      { provide: ENCRYPTION_SERVICE, useExisting: EncryptionService },
     ],
-    exports: [DECRYPTOR, EncryptionService],
+    exports: [DECRYPTOR, EncryptionService, ENCRYPTION_SERVICE],
   };
 }
 

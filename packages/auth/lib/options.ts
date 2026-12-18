@@ -23,7 +23,8 @@ export type WarningKind =
   | "client-address"
   | "body-bytes"
   | "rate-limit"
-  | "impersonation-chain";
+  | "impersonation-chain"
+  | "sealed-sign-in";
 
 /** {@link BunAuthOptions}, resolved. */
 export interface ResolvedAuthOptions {

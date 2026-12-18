@@ -219,6 +219,7 @@
     "@better-auth/test-utils": "1.7.27",
     "@bunnery/cache": "workspace:^",
     "@bunnery/client": "workspace:^",
+    "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
     "@bunnery/sql": "workspace:^",

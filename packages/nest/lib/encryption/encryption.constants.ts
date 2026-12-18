@@ -14,3 +14,13 @@ export const DECRYPTOR: unique symbol = Symbol.for(
 
 /** Where `@Encrypted()` records the options of a handler or a controller. */
 export const ENCRYPTED_METADATA = "@bunnery/nest/encryption:encrypted";
+
+/**
+ * Provides `EncryptionModule`'s service under a registered symbol, for
+ * `AuthModule`'s `encrypted` option: `@bunnery/nest/auth` names it by this
+ * token, as importing the service would load `@bunnery/encryption`, which
+ * that entry does not need otherwise. Not exported from the entry.
+ */
+export const ENCRYPTION_SERVICE: unique symbol = Symbol.for(
+  "@bunnery/nest/encryption:service",
+);

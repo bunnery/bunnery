@@ -167,9 +167,36 @@ ahead of the routes that need a session.
 | `clientIpHeader` | `x-bun-auth-client-ip` | The header @bunnery/auth sets to the client's address. |
 | `warn` | `true` | Log the warnings below. Errors are logged either way. |
 | `logger` | the router's (`mountAuth`), else @bunnery/common's console logger | Any logger @bunnery/common accepts. Records are named `bun-auth`. |
+| `before` | none | `mountAuth` only: handlers that run on the base path ahead of better-auth, in their order, each calling `next()` or answering itself. They run after everything registered on the router before `mountAuth`. A value that is not an array of functions is a `ConfigError`. |
 
 `authHandler(auth, options?)` is the middleware alone, for registering it
 yourself (`app.use("/api/auth", authHandler(auth))`).
+
+**Encrypted sign-ins.** The sign-in, password and two-factor routes carry
+passwords and one-time codes. With
+[@bunnery/encryption](../encryption/README.md), `before` puts its
+`encryptedRoute()` ahead of better-auth, so a proxy or a request log past the
+TLS endpoint sees ciphertext, and better-auth gets the opened request:
+
+```ts
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+
+const decryptor = createDecryptor({ keys: process.env.ENCRYPTION_PRIVATE_KEYS! });
+mountAuth(app, auth, {
+  before: [encryptedRoute(decryptor, { replay: { store: memoryReplayStore() } })],
+});
+```
+
+The browser calls those routes with `encryptedFetch()`, or the typed client
+with `encryptRoutes()` and a manifest marked with `markEncrypted()` (see
+[A typed client](#a-typed-client)). An encrypted sign-in answers encrypted
+and sets the session cookie as usual (cookies stay in the headers); a plain
+one is refused with `415` and `code: "ENCRYPTION_REQUIRED"`, and a copy of
+one with `409` and `code: "REPLAYED"` when `replay` is set, neither with a
+cookie. With @bunnery/security installed, register the `encryptedRoute()` on
+the base path before `installSecurity()` instead, so its login defences read
+the opened body (see [Sign-in protection](#bunnerysecurity-and-bunnerycache)).
 
 ## The session on the request
 
@@ -436,6 +463,23 @@ await authClient.op.signOut({ body: {} });             // by operation name
 - **`AuthRoutes`** is what the map must be: a @bunnery/client route map with
   better-auth's session route, `"GET /get-session"`. A map generated from
   another API is a compile error.
+
+**Encrypted routes.** When better-auth's routes are behind an
+`encryptedRoute()` (see [Mounting](#mounting)), mark the document with
+@bunnery/encryption's `markEncrypted()` in the module of step 1, so the map's
+manifest says `encrypted: true` for them and `encryptRoutes()` encrypts them:
+
+```ts
+import { markEncrypted } from "@bunnery/encryption/http";
+
+export default async function authOpenApi() {
+  return { openapi: markEncrypted(await auth.api.generateOpenAPISchema()) };
+}
+```
+
+`markEncrypted(document, { paths })` marks only the paths given, as the
+document writes them (relative to the base path): `"/sign-in/email"` for every
+operation of the path, `"POST /sign-in/email"` for one.
 
 `./client` is the package's one browser entry: ESM, named exports, nothing
 run at load, and nothing in its import graph but @bunnery/client (no `node:*`,
@@ -745,6 +789,30 @@ app.use(signIn.router);
 mountAuth(app, auth);
 ```
 
+With encrypted sign-ins, `identify` must read the opened body: register
+`encryptedRoute()` on better-auth's base path **before** `installSecurity()`,
+not in `mountAuth`'s `before`. The early stage (the limits keyed on the
+address alone) still runs before the body is read, so a flood is refused
+before it costs a decryption; the route stage, with `identify` and the limits
+keyed on the username, runs after it. Run after the `encryptedRoute()`,
+`identify` finds no username and those limits do not count the attempt:
+@bunnery/auth then warns, once (`sealed-sign-in`).
+
+```ts
+app.use("/api/auth", encryptedRoute(decryptor, { replay: { store } }));
+await installSecurity(app, security);
+app.use(signIn.router);
+mountAuth(app, auth);
+```
+
+`stepUpHandler`'s routes and the security API's `POST /session/unlock`
+(`authSessions`) carry a password or a code too, and take the same
+`encryptedRoute()` ahead of them: `app.use(stepUp.basePath, open)` before
+`app.use(stepUp.basePath, stepUp.router)`, and
+``app.use(`${api.basePath}/session/unlock`, open)`` before
+`app.use(api.basePath, api.router)`. Their callers must then encrypt those
+requests.
+
 With @bunnery/security installed it owns rate limits: set better-auth's
 `rateLimit: { enabled: false }` (@bunnery/auth warns when both count a request,
 and never changes the setting itself).
@@ -785,6 +853,7 @@ Each is logged at most once per mount, with a `warning` field naming it:
 | `client-address` | better-auth reads the client's address from a header other than @bunnery/auth's (its default `x-forwarded-for` included), and IP tracking is on. At mount. |
 | `body-bytes` | The adapter reads bodies without keeping their bytes (`retainBuffer: false` without `deferBody`): at mount for `mountAuth` on an adapter, else at the first request whose body arrives rebuilt from its parsed value. |
 | `impersonation-chain` | The admin plugin lets an admin impersonate another admin (`allowImpersonatingAdmins: true`, a role granting `impersonate-admins`, or `adminUserIds` set), so a chained impersonation names only the last admin as `authOperator`'s `realActor`. At mount. |
+| `sealed-sign-in` | `authSignInProfiles`' `identify()` read a sign-in whose body was still encrypted (an `encryptedRoute()` in `before`, after @bunnery/security's route stage), so the limits keyed on the username did not count it. At the first such request. |
 | `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and a limit of @bunnery/security (a declared limit, a preset, a route profile's, the login defences), or a @bunnery/common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |
 
 For the last, @bunnery/auth loads @bunnery/security lazily, only when better-auth's
