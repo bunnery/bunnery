@@ -763,7 +763,8 @@ its guard, against `baselines/cache.json`.
 
 Run `bun install --frozen-lockfile` in each of the four bench directories
 (`packages/common/bench`, `packages/jobs/bench`,
-`packages/cache/bench`, `benchmarks/`), in
+`packages/cache/bench`, `benchmarks/`), in `benchmarks/bunavel/` (the bunavel
+benchmark target, a package of its own for its standard decorators), in
 `templates/compute-provider/` (below), in `site/` (the documentation site), in
 `tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a

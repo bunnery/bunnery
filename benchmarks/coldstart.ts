@@ -35,7 +35,14 @@ import process from "node:process";
 import { parseArgs } from "node:util";
 import { spawn, spawnSync } from "bun";
 
-const ALL_TARGETS = ["bun-common", "hono", "elysia", "bun-serve", "bun-nest"];
+const ALL_TARGETS = [
+  "bun-common",
+  "hono",
+  "elysia",
+  "bun-serve",
+  "bun-nest",
+  "bunavel",
+];
 const ALL_MODES = ["plain", "aot", "compiled", "ordered"];
 
 /** The request each scenario sends, and the body its `200` must carry. */
@@ -66,6 +73,7 @@ const SCENARIOS: Record<
 const LABELS: Record<string, string> = {
   "bun-common": "bunnery (BunHttpAdapter)",
   "bun-nest": "bunnery Nest (reference)",
+  bunavel: "bunavel",
   hono: "Hono",
   elysia: "Elysia 1.4",
   "bun-serve": "Bun.serve routes (floor)",
@@ -148,9 +156,23 @@ for (const [name, value] of Object.entries(process.env)) {
 serverEnv.ROUTES = "1000";
 serverEnv.NODE_ENV = "production";
 
+/**
+ * Targets served from a directory of their own, for a tsconfig of their own:
+ * bunavel uses standard decorators, and Bun reads the decorator setting from
+ * the working directory's tsconfig (`bunavel/tsconfig.json`).
+ */
+const OWN_DIRECTORY: Record<string, string> = { bunavel: "bunavel" };
+
+/** The directory `target` runs in. */
+const cwdOf = (target: string) =>
+  join(import.meta.dir, OWN_DIRECTORY[target] ?? "");
+
 /** The command that serves `target` in `mode`, or why it cannot run. */
 function serverArgv(target: string, mode: string): string[] | string {
-  const entry = join(import.meta.dir, "scenarios/targets", `${target}.ts`);
+  const entry =
+    OWN_DIRECTORY[target] === undefined
+      ? join(import.meta.dir, "scenarios/targets", `${target}.ts`)
+      : join(cwdOf(target), "scenarios.ts");
   if (mode === "plain") {
     return [process.execPath, entry];
   }
@@ -184,10 +206,10 @@ function rssMb(pid: number, field: "VmRSS" | "VmHWM"): number | undefined {
  * Spawns `argv` pinned to CPU 0 and resolves at its `READY <port>` line,
  * with the milliseconds since the spawn.
  */
-async function start(argv: string[]) {
+async function start(argv: string[], cwd: string) {
   const started = performance.now();
   const proc = spawn(pinned ? ["taskset", "-c", "0", ...argv] : argv, {
-    cwd: import.meta.dir,
+    cwd,
     env: serverEnv,
     stdout: "pipe",
     stderr: "pipe",
@@ -300,7 +322,7 @@ for (const target of targets) {
       const waited = await waitForQuiet();
       const load = os.loadavg()[0];
       try {
-        const server = await start(argv);
+        const server = await start(argv, cwdOf(target));
         await Bun.sleep(1000);
         const mb = rssMb(server.proc.pid, "VmRSS");
         await stop(server.proc);
@@ -323,7 +345,7 @@ for (const target of targets) {
         const load = os.loadavg()[0];
         let server: Awaited<ReturnType<typeof start>> | undefined;
         try {
-          server = await start(argv);
+          server = await start(argv, cwdOf(target));
           const ready = performance.now() - server.started;
           const latencies = [await request(server.port, name)];
           const firstResponse = performance.now() - server.started;

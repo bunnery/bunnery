@@ -12,7 +12,17 @@ not load under Bun).
 cd benchmarks
 bun install
 (cd hyper-express && npm run setup)   # optional: the hyper-express entries
+(cd bunavel && bun install --frozen-lockfile)   # the bunavel entry
 ```
+
+**bunavel** (`wrk.ts` and `coldstart.ts`, target `bunavel`) is a package of
+its own in [`bunavel/`](bunavel/), with its own `package.json`, lockfile,
+`node_modules` and `tsconfig.json`, and it is served, built and compiled from
+there. It is written with standard (TC39) decorators, while everything else
+here uses the legacy ones Nest needs, and Bun reads that setting from the
+working directory's `tsconfig.json` when it runs a file but from the file's
+nearest one when `bun build --compile` compiles it (oven-sh/bun#28605): with
+bunavel installed beside its own `tsconfig.json`, both find the same one.
 
 ## Run
 
@@ -414,7 +424,8 @@ bun coldstart.ts --build-dir <dir> --runs 10 --max-load 6 --json out.json
 
 Results are in `results/`: `scenarios-wrk.md` for the routing scenarios,
 `body-scenarios-wrk.md` for the bodies, `aot-frameworks.md` for @bunnery/common,
-Elysia and Hono in the four modes, with their start-up and memory.
+Elysia and Hono in the four modes, with their start-up and memory, and
+`aot-bunavel.md` for bunavel beside them.
 
 ## What it measures
 

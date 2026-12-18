@@ -1,0 +1,19 @@
+{
+  // bunavel is written with standard (TC39) decorators, and the rest of
+  // `benchmarks/` with the legacy ones Nest needs (`experimentalDecorators` in
+  // `tsconfig.base.json`). Bun takes the decorator setting from the working
+  // directory's tsconfig when it runs a file (oven-sh/bun#28605), but from the
+  // file's nearest tsconfig when `bun build --compile` compiles it. So bunavel
+  // is installed here, in this package's own `node_modules`, and served,
+  // built and compiled from this directory: both rules then land on this file.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "experimentalDecorators": false,
+    "emitDecoratorMetadata": false,
+    // Its own `@types/bun` (1.4.5): bunavel ships TypeScript source, checked
+    // here too, and it uses Bun APIs the benchmarks' 1.4.2 types lack
+    // (`ServerWebSocket.pause()`).
+    "typeRoots": ["./node_modules/@types", "../node_modules/@types"]
+  },
+  "include": ["./*.ts"]
+}
