@@ -265,8 +265,21 @@ describe("declared response headers (§5.6)", () => {
 
   it("a download left unread has its headers checked alone, and is released when the check throws", async () => {
     let body: ReadableStream<Uint8Array> | undefined;
+    let cancelled = false;
+    // A stream of our own, not `Blob#stream()`: Bun 1.4.2's `Response` wraps a
+    // Blob's stream, so the wrapper is what gets cancelled and the original
+    // stays locked. The source's own `cancel` is what shows the release.
     const answer = (headers: Record<string, string>) => () => {
-      body = new Blob(["bytes"]).stream();
+      cancelled = false;
+      body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          controller.enqueue(new TextEncoder().encode("bytes"));
+          controller.close();
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
       return new Response(body, {
         headers: { "content-type": "application/octet-stream", ...headers },
       });
@@ -278,7 +291,8 @@ describe("declared response headers (§5.6)", () => {
       throwing.get("/file", { as: "stream" }),
     )) as ValidationError;
     expect(error.issues.map((issue) => issue.path)).toEqual(["x-checksum"]);
-    // Released: a cancelled stream can no longer be read.
+    // Released: the download was cancelled at its source, and can no longer be read.
+    expect(cancelled).toBe(true);
     expect(body!.locked).toBe(false);
     await expect(body!.getReader().read()).resolves.toEqual({
       done: true,
