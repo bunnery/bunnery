@@ -1,8 +1,10 @@
 /**
  * `mountSecurityUi` (embedding.md §2, §5 to §8) in the DOM: its root inside
  * the host's element, shell `"none"` by default with the scope picker kept,
- * the host's headers on every call (the live stream's too), `onNavigate`,
- * and teardown under the {@link HandleLedger}, with its negative control.
+ * the host's headers on every call (the live stream's too), the host's
+ * `fetch` and `encryptor` (every call through them, the live stream and the
+ * audit export included), `onNavigate`, and teardown under the
+ * {@link HandleLedger}, with its negative control.
  */
 import type { MountedUi } from "../../../lib/kit/browser/mount";
 import type { mountSecurityUi as DeclaredSecurity } from "../../../lib/security/mount";
@@ -135,6 +137,180 @@ describe("mountSecurityUi", () => {
     expect(calls).toEqual(["/security/bans"]);
     expect(window.location.pathname).toBe("/security");
     act(() => ui.unmount());
+  });
+});
+
+/** Makes the page's `fetch` fail the test if anything calls it; returns the spy. */
+function refusePageFetch() {
+  const spy = spyOn(globalThis, "fetch").mockImplementation((() =>
+    Promise.reject(
+      new Error("the page's fetch was called"),
+    )) as unknown as typeof fetch);
+  undo.push(() => spy.mockRestore());
+  return spy;
+}
+
+/** The routes the tests below add: an audit log to export, and a live stream that says it subscribed. */
+const MORE_ROUTES: Record<string, MockHandler | MockReply> = {
+  "GET /audit": { body: { items: [] } },
+  "GET /audit/checkpoints": { body: { items: [] } },
+  "GET /audit/export": () =>
+    new Response('{"n":1}\n', {
+      headers: { "content-type": "application/x-ndjson" },
+    }),
+  "GET /live": () =>
+    new Response('event: subscribed\ndata: {"at":"e1:0"}\n\n', {
+      headers: { "content-type": "text/event-stream" },
+    }),
+};
+
+/** Keeps the audit export's download from navigating happy-dom's window away. */
+function catchDownloads(): void {
+  const created = spyOn(URL, "createObjectURL").mockImplementation(
+    () => "blob:audit",
+  );
+  const revoked = spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+  const clicked = spyOn(
+    HTMLAnchorElement.prototype,
+    "click",
+  ).mockImplementation(() => {});
+  undo.push(() => {
+    created.mockRestore();
+    revoked.mockRestore();
+    clicked.mockRestore();
+  });
+}
+
+/** Opens the audit screen of a mounted UI and exports its log; resolves once the export is reported. */
+async function exportAudit(ui: MountedUi, root: HTMLElement): Promise<void> {
+  await act(async () => {
+    ui.navigate("/audit");
+    await nativeSleep(20);
+  });
+  fireEvent.click(await within(root).findByTestId("audit-export", {}, LOADED));
+  expect(
+    (await within(root).findByTestId("audit-export-outcome", {}, LOADED))
+      .textContent,
+  ).toContain("Exported 1 entry");
+}
+
+describe("a mounted security UI's fetch and encryptor", () => {
+  it("send every call through the host's fetch, the live stream and the audit export included, none through the page's", async () => {
+    const api = mockApi("/security/api", {
+      ...defaultRoutes(),
+      ...MORE_ROUTES,
+    });
+    const pageFetch = refusePageFetch();
+    catchDownloads();
+    const seen: string[] = [];
+    const element = hostElement();
+    const ui = mount(
+      element,
+      {
+        headers: () => ({ authorization: "Bearer s" }),
+        fetch: (input: string, init: RequestInit) => {
+          seen.push(
+            `${init.method ?? "GET"} ${new URL(input, "http://x").pathname}`,
+          );
+          return api.fetch(input, init);
+        },
+      },
+      true,
+    );
+    undo.push(() => act(() => ui.unmount()));
+    const root = element.querySelector<HTMLElement>(
+      '[data-bun-ui="security"]',
+    )!;
+    await within(root).findByTestId("analytics", {}, LOADED);
+    await waitFor(() => expect(seen).toContain("GET /security/api/live"));
+    await act(async () => {
+      ui.navigate("/bans");
+      await nativeSleep(20);
+    });
+    await within(root).findByTestId("bans", {}, LOADED);
+    await exportAudit(ui, root);
+    expect(pageFetch).not.toHaveBeenCalled();
+    expect(seen).toContain("GET /security/api/meta");
+    expect(seen).toContain("GET /security/api/bans");
+    expect(seen).toContain("GET /security/api/audit/export");
+    expect(seen).toHaveLength(api.calls.length);
+    for (const call of api.calls)
+      expect(call.headers.get("authorization")).toBe("Bearer s");
+  });
+
+  it("with an encryptor, send every call through what it loads, once, and then through the host's fetch", async () => {
+    const api = mockApi("/security/api", {
+      ...defaultRoutes(),
+      ...MORE_ROUTES,
+    });
+    const pageFetch = refusePageFetch();
+    catchDownloads();
+    const loads: unknown[] = [];
+    const encryptor = {
+      "~fetch": (options?: {
+        fetch?: (request: Request) => Promise<Response>;
+      }) => {
+        loads.push(options);
+        return Promise.resolve((input: string, init: RequestInit = {}) => {
+          const headers = new Headers(init.headers);
+          headers.set("x-sealed", "1");
+          return options!.fetch!(
+            new Request(new URL(input, "http://localhost").href, {
+              ...init,
+              headers,
+            }),
+          );
+        });
+      },
+      "~channel": () => Promise.reject(new Error("no channel here")),
+    };
+    const element = hostElement();
+    const ui = mount(
+      element,
+      {
+        encryptor,
+        fetch: (input: string, init: RequestInit) =>
+          api.fetch(input, {
+            ...init,
+            // The fake mock reads a string body; the sealed one is bytes.
+            body:
+              init.body instanceof Uint8Array
+                ? new TextDecoder().decode(init.body)
+                : init.body,
+          }),
+      },
+      true,
+    );
+    undo.push(() => act(() => ui.unmount()));
+    const root = element.querySelector<HTMLElement>(
+      '[data-bun-ui="security"]',
+    )!;
+    await within(root).findByTestId("analytics", {}, LOADED);
+    await waitFor(() =>
+      expect(api.calls.map((call) => call.path)).toContain("/live"),
+    );
+    await exportAudit(ui, root);
+    expect(pageFetch).not.toHaveBeenCalled();
+    expect(loads).toHaveLength(1);
+    expect(api.calls.length).toBeGreaterThan(3);
+    for (const call of api.calls)
+      expect(call.headers.get("x-sealed")).toBe("1");
+  });
+
+  it("negative control: without them, the page's fetch sends every call", async () => {
+    const api = serveApi(undefined, MORE_ROUTES);
+    const element = hostElement();
+    const ui = mount(element, {}, true);
+    undo.push(() => act(() => ui.unmount()));
+    const root = element.querySelector<HTMLElement>(
+      '[data-bun-ui="security"]',
+    )!;
+    await within(root).findByTestId("analytics", {}, LOADED);
+    await waitFor(() =>
+      expect(api.calls.map((call) => call.path)).toContain("/live"),
+    );
+    for (const call of api.calls)
+      expectAbsent(call.headers.get("x-sealed"), "the x-sealed header");
   });
 });
 

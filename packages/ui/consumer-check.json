@@ -163,7 +163,7 @@
         "MountedUi",
         "MountElement"
       ],
-      "snippet": "declare const element: t.MountElement;\nconst ui = m.mountJobsUi(element, { apiBase: \"/jobs-api\", basePath: \"/jobs\" });\nconst _navigate: Equal<typeof ui.navigate, (path: string) => void> = true;\nconst _options: Equal<t.JobsMountOptions[\"basePath\"], string> = true;",
+      "snippet": "declare const element: t.MountElement;\nconst ui = m.mountJobsUi(element, { apiBase: \"/jobs-api\", basePath: \"/jobs\" });\nconst _navigate: Equal<typeof ui.navigate, (path: string) => void> = true;\nconst _options: Equal<t.JobsMountOptions[\"basePath\"], string> = true;\nconst sent = m.mountJobsUi(element, { apiBase: \"/jobs-api\", basePath: \"/jobs\", fetch: (url, init) => fetch(url, init) });\nexport type _sent = Expect<IsAny<typeof sent>>;\nexport type _encryptor = Expect<IsAny<NonNullable<t.JobsMountOptions[\"encryptor\"]>>>;\nconst _fetch: Equal<t.MountOptions[\"fetch\"], ((input: string, init: RequestInit) => Promise<Response>) | undefined> = true;",
       "browser": true
     },
     {

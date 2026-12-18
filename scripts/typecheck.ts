@@ -71,6 +71,7 @@ export const PROJECTS = [
   "examples/encryption/tsconfig.json",
   // The files the documentation site's guides show (docs/plans/docs-site/ §6).
   "examples/docs/tsconfig.json",
+  "examples/docs/browser/tsconfig.json",
   // One guide's files, a project of its own: arktype 3 and the @ark/aot that
   // pins it, beside the repo's arktype 2. Needs `bun install
   // --frozen-lockfile` there first, like the benches.

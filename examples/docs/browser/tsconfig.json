@@ -1,0 +1,11 @@
+{
+  // The guides' files that run in a browser page, checked as a browser sees
+  // them: the DOM lib, and no Bun or Node types. `../tsconfig.json` leaves
+  // them out; `scripts/typecheck.ts` lists this project.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["../encryption/how-to/encrypt-the-consoles/admin.ts"]
+}

@@ -215,11 +215,15 @@
     "format:check": "bun fmt --check"
   },
   "peerDependencies": {
+    "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
     "@types/bun": ">=1.4.2"
   },
   "peerDependenciesMeta": {
+    "@bunnery/encryption": {
+      "optional": true
+    },
     "@bunnery/jobs": {
       "optional": true
     },
@@ -237,6 +241,7 @@
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:",
     "@bunnery/client": "workspace:^",
+    "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/nest": "workspace:^",
     "@bunnery/security": "workspace:^",

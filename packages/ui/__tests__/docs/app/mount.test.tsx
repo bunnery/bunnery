@@ -1,6 +1,7 @@
 /**
  * `mountDocsUi` (embedding.md §2, §5 to §8) in the DOM: its root inside the
- * host's element, the document through the host's headers, its redirect to
+ * host's element, the document through the host's headers, `fetch` and
+ * `encryptor`, its redirect to
  * the document's section under `onNavigate`, and teardown under the
  * {@link HandleLedger}, with its negative control.
  */
@@ -110,6 +111,70 @@ describe("mountDocsUi", () => {
     expect(seen[0].headers.authorization).toBe("Bearer d");
     act(() => ui.unmount());
     expectNone(element.children, "the host's children");
+  });
+
+  it("reads the document through the host's fetch, and with an encryptor through what it loads", async () => {
+    const pageFetch = spyOn(globalThis, "fetch").mockImplementation((() =>
+      Promise.reject(
+        new Error("the page's fetch was called"),
+      )) as unknown as typeof fetch);
+    undo.push(() => pageFetch.mockRestore());
+    const hostCalls: { url: string; headers: Record<string, string> }[] = [];
+    const hostFetch = (input: string, init: RequestInit) => {
+      hostCalls.push({
+        url: input,
+        headers: (init.headers ?? {}) as Record<string, string>,
+      });
+      return Promise.resolve(
+        new Response(JSON.stringify(DOCUMENT), {
+          headers: { "content-type": "application/json" },
+        }),
+      );
+    };
+    const loads: unknown[] = [];
+    const encryptor = {
+      "~fetch": (options?: {
+        fetch?: (request: Request) => Promise<Response>;
+      }) => {
+        loads.push(options);
+        return Promise.resolve((input: string, init: RequestInit = {}) => {
+          const headers = new Headers(init.headers);
+          headers.set("x-sealed", "1");
+          return options!.fetch!(
+            new Request(new URL(input, "http://localhost").href, {
+              ...init,
+              headers,
+            }),
+          );
+        });
+      },
+      "~channel": () => Promise.reject(new Error("no channel here")),
+    };
+    for (const options of [
+      { fetch: hostFetch },
+      { fetch: hostFetch, encryptor },
+    ]) {
+      hostCalls.length = 0;
+      const element = hostElement();
+      const ui = mount(element, options);
+      undo.push(() => act(() => ui.unmount()));
+      const root = element.querySelector<HTMLElement>('[data-bun-ui="docs"]')!;
+      await within(root).findAllByText(
+        "List the orders",
+        { exact: false },
+        LOADED,
+      );
+      expect(hostCalls.length).toBeGreaterThan(0);
+      expect(new URL(hostCalls[0].url, "http://localhost").pathname).toBe(
+        "/docs/document.json",
+      );
+      expect(hostCalls[0].headers["x-sealed"] ?? "plain").toBe(
+        "encryptor" in options ? "1" : "plain",
+      );
+      act(() => ui.unmount());
+    }
+    expect(loads).toHaveLength(1);
+    expect(pageFetch).not.toHaveBeenCalled();
   });
 
   it("hands its redirect to the document's section to onNavigate, as a replace", async () => {

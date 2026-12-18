@@ -14,5 +14,11 @@
   "include": ["./**/*.ts", "./**/*.tsx"],
   // A guide whose files are a project of their own, with its own
   // node_modules and tsconfig.json (scripts/typecheck.ts lists it).
-  "exclude": ["node_modules", "client/how-to/bundle-arktype-schemas"]
+  // A file that runs in a browser page is checked by browser/tsconfig.json.
+  "exclude": [
+    "node_modules",
+    "client/how-to/bundle-arktype-schemas",
+    "browser",
+    "encryption/how-to/encrypt-the-consoles/admin.ts"
+  ]
 }

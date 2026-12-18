@@ -130,10 +130,16 @@ reference. The page sits in the kit's frame (the `layout` option).
 
 `mountDocsUi()` from `@bunnery/ui/docs/mount` shows the docs viewer in your
 page's content area (`documentUrl, basePath`, plus the kit's options: `shell`,
-`theme`, `layout`, `headers`, `credentials`, `onNavigate`,
-`onUnauthorized`). See [Mounting a UI in your
+`theme`, `layout`, `headers`, `credentials`, `fetch`, `encryptor`,
+`onNavigate`, `onUnauthorized`). See [Mounting a UI in your
 page](../README.md#mounting-a-ui-in-your-page); `docsUiMountTags(ui)` gives
 the tags for a page without a bundler.
+
+The document and every "try it" request go through the `fetch` you pass.
+With `encryptor` (what `createEncryptor()` of `@bunnery/encryption`
+returns) they are encrypted, so the document's address and the documented
+API must both sit behind `encryptedRoute()`: a successful answer that comes
+in plain text is refused (`PlaintextReplyError`).
 
 ## Styling it when mounted
 

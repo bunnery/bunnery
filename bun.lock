@@ -402,6 +402,7 @@
       },
       "devDependencies": {
         "@bunnery/client": "workspace:^",
+        "@bunnery/encryption": "workspace:^",
         "@bunnery/jobs": "workspace:^",
         "@bunnery/nest": "workspace:^",
         "@bunnery/security": "workspace:^",
@@ -423,11 +424,13 @@
         "typescript": "catalog:",
       },
       "peerDependencies": {
+        "@bunnery/encryption": "workspace:^",
         "@bunnery/jobs": "workspace:^",
         "@bunnery/security": "workspace:^",
         "@types/bun": ">=1.4.2",
       },
       "optionalPeers": [
+        "@bunnery/encryption",
         "@bunnery/jobs",
         "@bunnery/security",
         "@types/bun",

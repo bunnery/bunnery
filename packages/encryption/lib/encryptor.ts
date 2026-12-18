@@ -1,4 +1,5 @@
 /** The encrypting half, for a browser (or any sender that only has the public key). */
+import type { EncryptedFetchOptions, EncryptedResponse } from "./fetch";
 import type { Suite } from "./format";
 import type { ParsedKey } from "./keys";
 import type {
@@ -62,6 +63,20 @@ export interface Encryptor {
    */
   readonly "~channel": () => Promise<
     (url: string, protocols: readonly string[]) => ChannelSocket
+  >;
+  /**
+   * For a UI given this encryptor as its `encryptor` option, such as
+   * `mountJobsUi()` of `@bunnery/ui`: loads `encryptedFetch()` and returns it
+   * for this encryptor. Nothing for an app to call: an app calls
+   * `encryptedFetch()`.
+   */
+  readonly "~fetch": (
+    options?: EncryptedFetchOptions,
+  ) => Promise<
+    (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ) => Promise<EncryptedResponse>
   >;
 }
 
@@ -163,6 +178,9 @@ export function createEncryptor(options: EncryptorOptions): Encryptor {
         // Still loading: a source that never answers is asked again.
         if (key instanceof Promise) key = undefined;
       }),
+    // Loaded when it is needed too: a UI that sends whole requests asks for it.
+    "~fetch": async (fetchOptions) =>
+      (await import("./fetch")).encryptedFetch(encryptor, fetchOptions),
     async encrypt<T>(
       value: T,
       purposeOptions: PurposeOptions,

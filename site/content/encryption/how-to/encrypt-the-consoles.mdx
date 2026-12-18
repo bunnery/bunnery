@@ -1,0 +1,162 @@
+---
+title: Encrypt the jobs and security consoles in Bun
+navTitle: Encrypt the consoles
+description: Mount the @bunnery/ui jobs or security console in your own admin page with one option, so every call it makes to your Bun server's API is encrypted.
+---
+
+A jobs console shows what your jobs carry: addresses, payloads, error messages. A security console shows banned addresses and the services you run. In this guide you mount the jobs console in an admin page of your own, and encrypt every call it makes to its API, so only the page and your Bun server can read them.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. If you are new to @bunnery/encryption, start with [Encrypt whole requests and replies](/encryption/how-to/encrypt-a-whole-request/): the consoles use the same `encryptedRoute` on the server.
+
+## 1. Make a project and a key pair
+
+```sh title="Terminal"
+mkdir private-admin
+cd private-admin
+bun init -y
+bun add @bunnery/encryption @bunnery/common @bunnery/jobs @bunnery/ui
+bunx @bunnery/encryption keygen > .env
+```
+
+The last line makes a private key for your server and a public key for the page, and saves both in `.env`.
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/encryption/how-to/encrypt-the-consoles/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
+import { createDecryptor } from "@bunnery/encryption/server";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi, jobsUiMountTags } from "@bunnery/ui/jobs";
+
+const keys = Bun.env.ENCRYPTION_PRIVATE_KEYS!;
+const decryptor = createDecryptor({ keys });
+
+// Some work to look at: a queue with one email waiting.
+const jobs = new BunJobs({ namespace: "my-app" });
+await jobs.queue("emails").add("welcome", { to: "ada@example.com" });
+
+// Only you, on this computer, for now.
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+  // The live updates are a WebSocket, which the encryptor does not cover.
+  websocket: false,
+});
+
+// The console's own files: the module your page loads, and its styles.
+const ui = jobsUi({ api, basePath: "/admin/jobs-console" });
+const tags = await jobsUiMountTags(ui);
+
+// Your page's script, built for the browser.
+const built = await Bun.build({ entrypoints: ["./admin.ts"], minify: true });
+const script = await built.outputs[0].text();
+
+const page = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Admin</title>${tags.html}</head>
+<body>
+<div id="jobs" data-module="${tags.module.href}"
+  data-public-key="${Bun.env.ENCRYPTION_PUBLIC_KEY}"></div>
+<script type="module" src="/admin.js"></script>
+</body>
+</html>`;
+
+const app = new BunHttpAdapter();
+// Every request to the API must be encrypted.
+const replay = { store: memoryReplayStore() };
+app.use(api.basePath, encryptedRoute(decryptor, { replay }));
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+app.get("/admin.js", (req, res) => {
+  res.setHeader("Content-Type", "text/javascript");
+  res.send(script);
+});
+// Your page, at every path of the console.
+app.get("/admin/jobs", (req, res) => res.type("html").send(page));
+app.get("/admin/jobs/*", (req, res) => res.type("html").send(page));
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+- **`encryptedRoute`** sits before the console's API, so every request to `/admin/jobs-api` must be encrypted, and every answer is.
+- **`jobsUi`** serves the console's own files: the module your page loads and its stylesheet. `jobsUiMountTags` gives the tags that load them.
+- **`websocket: false`** turns the live updates off. They are a WebSocket, which `encryptedRoute` does not cover: the console refreshes its screens on a timer instead.
+- **Your page** is the same at every path under `/admin/jobs`, and carries the public key, which is not a secret.
+
+## 3. Write the page's script
+
+Create `admin.ts`. The server builds it for the browser when it starts:
+
+```ts title="admin.ts" from="examples/docs/encryption/how-to/encrypt-the-consoles/admin.ts"
+/// <reference lib="dom" />
+import type { mountJobsUi as MountJobsUi } from "@bunnery/ui/jobs/mount";
+import { createEncryptor } from "@bunnery/encryption";
+
+const element = document.getElementById("jobs")!;
+const { module, publicKey } = element.dataset;
+
+// The console's module, from the address the server wrote on the element.
+const { mountJobsUi } = (await import(module!)) as {
+  mountJobsUi: typeof MountJobsUi;
+};
+
+mountJobsUi(element, {
+  apiBase: "/admin/jobs-api",
+  basePath: "/admin/jobs",
+  encryptor: createEncryptor({ publicKeys: publicKey! }),
+});
+```
+
+`encryptor` is the only new option. The console encrypts each call with it, and opens each answer before it reads it. It loads what it needs from the encryptor at its first call, so a page that does not encrypt carries none of it.
+
+## 4. Open the console
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+Open that address in your browser. The console shows the `emails` queue with its waiting job. Open your browser's developer tools, on the Network tab: each call to `/admin/jobs-api` is sent with the content type `application/vnd.bunnery.encrypted`, and so is each answer. Neither shows `ada@example.com`.
+
+Now ask the API without encryption, in a second terminal:
+
+```sh title="Terminal"
+curl -s http://localhost:3000/admin/jobs-api/meta
+```
+
+```text title="You should see"
+{"type":"urn:bunnery-encryption:error:ENCRYPTION_REQUIRED","title":"Unsupported Media Type","status":415,"code":"ENCRYPTION_REQUIRED","detail":"This route takes encrypted requests only"}
+```
+
+The server refuses it. A console mounted without `encryptor` gets the same answer, and shows no data.
+
+## The security console
+
+`mountSecurityUi`, from `@bunnery/ui/security/mount`, takes `encryptor` the same way. Put `encryptedRoute` before the API that `createSecurityApi` makes, and serve its files with `securityUi` and `securityUiMountTags`. Its live updates are server-sent events, sent through the same calls, so they are encrypted too.
+
+## With a fetch of your own
+
+The consoles also take `fetch`, to send their calls your own way: to add a trace header, for example. With `encryptor` as well, the console encrypts first, and your `fetch` gets the encrypted request: the same address and headers, with the encrypted bytes as its body.
+
+## What stays in plain text
+
+- **The jobs console's live updates**, a WebSocket. Behind `encryptedRoute` their connection is refused, so turn them off as above, or leave their path out of `encryptedRoute` to keep them unencrypted.
+- **The step-up page** the security console opens in a window to confirm a risky action, and the sign-in page a refused call sends the visitor to. They are pages of their own.
+- **The consoles' own pages.** Only a console you mount in your page takes `encryptor`. The page `jobsUi` serves at its own address does not.
+- **The address, the headers and cookies, and the status**, as for every encrypted request: see [What can still be seen](/encryption/how-to/encrypt-a-whole-request/#what-can-still-be-seen).
+
+## Next
+
+[Mounting a UI in your page](/ui/reference/mounting/) lists every option a mounted console takes.

@@ -1,0 +1,353 @@
+/**
+ * End-to-end, the mounted consoles' `encryptor` and `fetch` options in
+ * headless Chrome (`Bun.WebView`), against a real `createJobsApi()` and a
+ * real `createSecurityApi()`, each behind `encryptedRoute()`
+ * (`encryptedHost.ts`):
+ *
+ * - **With `encryptor`**, each console works: its screens load, a queue is
+ *   paused (a mutation, with its CSRF header), the security console's live
+ *   stream is answered. Every request to an API carries an encrypted
+ *   message, in its body or, without one, in its header, and every answer is
+ *   encrypted: a queue's name that the console shows is in no body and no
+ *   answer the page sent or received. The part the encryptor loads for the
+ *   console is fetched at the first request, from a chunk of its own.
+ * - **With `encryptor` and `fetch`**, the host's `fetch` is given the
+ *   encrypted requests.
+ * - **Negative control, with neither**: the same servers refuse every API
+ *   request with `415`, and the console shows no data.
+ * - No CSP violation, no console error but the refusals'.
+ *
+ * Skips visibly without Chrome (`BUN_CHROME_PATH` overrides the search).
+ */
+import type { EncryptedHost } from "./encryptedHost";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { chromeProfile } from "../../jobs/e2e/profile";
+import { chromePath } from "../../security/e2e/harness";
+import { MARKER, startEncryptedHost } from "./encryptedHost";
+
+/** Each Chrome case's deadline: a case loads a console and waits for screens. */
+const CHROME_TEST_TIMEOUT = 60_000;
+
+/** The media type of an encrypted body. */
+const MEDIA_TYPE = "application/vnd.bunnery.encrypted";
+
+/** One request the page's `fetch` sent, as the page recorded it. */
+interface Recorded {
+  /** The full address. */
+  url: string;
+  /** The method. */
+  method: string;
+  /** The request's content type. */
+  type: string | null;
+  /** Whether the request carries its message in the encryption's header. */
+  sealedHeader: boolean;
+  /** The body as text. */
+  body: string;
+  /** The answer's status; `null` until it came. */
+  status: number | null;
+  /** The answer's content type. */
+  replyType: string | null;
+  /** The answer's body as text; `null` while unread, and for a live stream. */
+  reply: string | null;
+}
+
+/** What the page recorded (`window.__rec`). */
+interface Recording {
+  /** What the page's `fetch` sent. */
+  requests: Recorded[];
+  /** What the host's `fetch` was given, in mode `both`. */
+  hostFetch: {
+    url: string;
+    type: string | null;
+    sealedHeader: boolean;
+    body: string;
+  }[];
+  /** Whether the console was mounted. */
+  ready: boolean;
+  /** Why the page's script failed, if it did. */
+  error: string | null;
+}
+
+/** Whether a request carries an encrypted message. */
+function encrypted(request: Recorded): boolean {
+  return request.type === MEDIA_TYPE || request.sealedHeader;
+}
+
+/** Page-side: resolves `true` once `selector` matches, `false` after `ms`. */
+function waitScript(selector: string, ms: number): string {
+  return `new Promise((resolve) => {
+    const deadline = Date.now() + ${ms};
+    const check = () => {
+      if (document.querySelector(${JSON.stringify(selector)})) return resolve(true);
+      if (Date.now() > deadline) return resolve(false);
+      setTimeout(check, 50);
+    };
+    check();
+  })`;
+}
+
+/** Page-side: resolves `true` once the page shows `text`, `false` after `ms`. */
+function waitText(text: string, ms: number): string {
+  return `new Promise((resolve) => {
+    const deadline = Date.now() + ${ms};
+    const check = () => {
+      if (document.body.textContent.includes(${JSON.stringify(text)})) return resolve(true);
+      if (Date.now() > deadline) return resolve(false);
+      setTimeout(check, 50);
+    };
+    check();
+  })`;
+}
+
+describe.skipIf(chromePath === undefined)(
+  `the consoles' encryptor and fetch, in Chrome${chromePath === undefined ? " — SKIPPED: no Chrome found (set BUN_CHROME_PATH)" : ""}`,
+  () => {
+    let host: EncryptedHost;
+    let view: Bun.WebView;
+    const profile = chromeProfile("encrypted-mount");
+    /** Console errors since the last case started. */
+    const errors: string[] = [];
+
+    beforeAll(async () => {
+      host = await startEncryptedHost();
+      // Warm each console's bundle before the browser asks.
+      for (const ui of ["jobs", "security"]) {
+        expect((await fetch(`${host.origin}/ui/${ui}/mount.js`)).status).toBe(
+          200,
+        );
+      }
+      view = new Bun.WebView({
+        backend: {
+          type: "chrome",
+          url: false,
+          path: chromePath!,
+          argv: ["--use-gl=disabled"],
+        },
+        dataStore: profile.dataStore,
+        width: 1280,
+        height: 900,
+        console: (type, ...args) => {
+          if (type === "error") errors.push(args.map(String).join(" "));
+        },
+      });
+    }, 180_000);
+
+    afterAll(async () => {
+      view?.close();
+      await profile.remove();
+      await host?.close();
+    }, 30_000);
+
+    /** Opens a console's page and waits for it to mount. */
+    async function open(ui: string, mode: string): Promise<void> {
+      errors.length = 0;
+      await view.navigate(`${host.origin}/host/${ui}/${mode}/`);
+      await view.evaluate(
+        `document.addEventListener("securitypolicyviolation", (e) => (window.__violations ??= []).push(e.violatedDirective + " " + e.blockedURI))`,
+      );
+      const ready = await view.evaluate<boolean>(`new Promise((resolve) => {
+        const deadline = Date.now() + 20000;
+        const check = () => {
+          if (window.__rec && (window.__rec.ready || window.__rec.error)) return resolve(window.__rec.ready);
+          if (Date.now() > deadline) return resolve(false);
+          setTimeout(check, 50);
+        };
+        check();
+      })`);
+      if (!ready)
+        throw new Error(
+          `${ui}/${mode} did not mount: ${await rec().then((r) => r.error)}`,
+        );
+    }
+
+    /** Waits for `selector`, or fails naming it and the console. */
+    async function waitFor(selector: string): Promise<void> {
+      if (!(await view.evaluate<boolean>(waitScript(selector, 20_000)))) {
+        throw new Error(
+          `${selector} never appeared; console:\n${errors.join("\n")}`,
+        );
+      }
+    }
+
+    /** What the page recorded, once every answer it read is in. */
+    async function rec(): Promise<Recording> {
+      return JSON.parse(
+        await view.evaluate<string>(`new Promise((resolve) => {
+          const deadline = Date.now() + 5000;
+          const check = () => {
+            const rec = window.__rec;
+            const pending = rec.requests.some((r) => r.status === null || (r.reply === null && !new URL(r.url).pathname.endsWith("/live")));
+            if (!pending || Date.now() > deadline) return resolve(JSON.stringify(rec));
+            setTimeout(check, 50);
+          };
+          check();
+        })`),
+      ) as Recording;
+    }
+
+    /** The recorded requests to an API (`/jobs-api`, `/sec-api`). */
+    function apiRequests(recording: Recording): Recorded[] {
+      return recording.requests.filter((request) =>
+        /\/(?:jobs|sec)-api\//.test(new URL(request.url).pathname),
+      );
+    }
+
+    /** The CSP violations the page saw. */
+    async function cspViolations(): Promise<string[]> {
+      return view.evaluate<string[]>("window.__violations ?? []");
+    }
+
+    /** Asserts every API request and answer of `recording` was encrypted, and the marker crossed in neither. */
+    function expectAllEncrypted(recording: Recording): Recorded[] {
+      const requests = apiRequests(recording);
+      expect(requests.length).toBeGreaterThan(2);
+      for (const request of requests) {
+        const where = `${request.method} ${request.url}`;
+        expect({ where, encrypted: encrypted(request) }).toEqual({
+          where,
+          encrypted: true,
+        });
+        expect({ where, status: request.status }).toEqual({
+          where,
+          status: 200,
+        });
+        expect({ where, replyType: request.replyType }).toEqual({
+          where,
+          replyType: MEDIA_TYPE,
+        });
+        expect(request.body).not.toContain(MARKER);
+        expect(request.reply ?? "").not.toContain(MARKER);
+      }
+      return requests;
+    }
+
+    it(
+      "jobs, with encryptor: the screens load, a queue pauses, and every request and answer is encrypted",
+      async () => {
+        await open("jobs", "encrypted");
+        await waitFor('[data-testid="overview"]');
+        await view.evaluate(`window.__ui.navigate("/queues")`);
+        await waitFor('[data-testid="queues-list"]');
+        // The queue the API lists, opened by the console.
+        expect(await view.evaluate<boolean>(waitText(MARKER, 20_000))).toBe(
+          true,
+        );
+        await view.evaluate(`window.__ui.navigate("/queues/${MARKER}")`);
+        await view.evaluate(`new Promise((resolve) => {
+          const deadline = Date.now() + 20000;
+          const check = () => {
+            const button = [...document.querySelectorAll('[aria-label="Queue actions"] button')].find((b) => b.textContent.trim() === "Pause");
+            if (button) { button.click(); return resolve(true); }
+            if (Date.now() > deadline) return resolve(false);
+            setTimeout(check, 50);
+          };
+          check();
+        })`);
+        await waitFor('[aria-label="Queue actions"] button.btn-primary');
+        const recording = await rec();
+        const requests = expectAllEncrypted(recording);
+        const pause = requests.find(
+          (request) =>
+            request.method === "POST" && request.url.endsWith("/pause"),
+        );
+        expect(pause?.type).toBe(MEDIA_TYPE);
+        // The part the encryptor loads for the console came as its own chunk.
+        expect(
+          recording.requests.some((request) =>
+            /\/enc\/chunk-[^/]+\.js$/.test(request.url),
+          ) ||
+            (await view.evaluate<boolean>(
+              `performance.getEntriesByType("resource").some((e) => /\\/enc\\/chunk-/.test(e.name))`,
+            )),
+        ).toBe(true);
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "jobs, with encryptor and fetch: the host's fetch is given the encrypted requests",
+      async () => {
+        await open("jobs", "both");
+        await waitFor('[data-testid="overview"]');
+        const recording = await rec();
+        expectAllEncrypted(recording);
+        const given = recording.hostFetch.filter((call) =>
+          call.url.includes("/jobs-api/"),
+        );
+        expect(given.length).toBeGreaterThan(2);
+        for (const call of given) {
+          expect(call.type === MEDIA_TYPE || call.sealedHeader).toBe(true);
+          expect(call.body).not.toContain(MARKER);
+        }
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "security, with encryptor: the screens load, the live stream is answered, and every request and answer is encrypted",
+      async () => {
+        await open("security", "encrypted");
+        await waitFor('[data-testid="analytics"]');
+        await view.evaluate(`window.__ui.navigate("/bans")`);
+        await waitFor('[data-testid="bans"]');
+        // The live stream: requested, encrypted, answered.
+        expect(
+          await view.evaluate<boolean>(`new Promise((resolve) => {
+            const deadline = Date.now() + 20000;
+            const check = () => {
+              if (window.__rec.requests.some((r) => new URL(r.url).pathname.endsWith("/live") && r.status === 200)) return resolve(true);
+              if (Date.now() > deadline) return resolve(false);
+              setTimeout(check, 50);
+            };
+            check();
+          })`),
+        ).toBe(true);
+        const requests = expectAllEncrypted(await rec());
+        expect(
+          requests.some((request) =>
+            new URL(request.url).pathname.endsWith("/live"),
+          ),
+        ).toBe(true);
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    for (const ui of ["jobs", "security"] as const) {
+      it(
+        `${ui}, negative control without encryptor: the same server refuses every API request with 415`,
+        async () => {
+          await open(ui, "plain");
+          expect(
+            await view.evaluate<boolean>(`new Promise((resolve) => {
+              const deadline = Date.now() + 20000;
+              const check = () => {
+                if (window.__rec.requests.some((r) => r.status === 415)) return resolve(true);
+                if (Date.now() > deadline) return resolve(false);
+                setTimeout(check, 50);
+              };
+              check();
+            })`),
+          ).toBe(true);
+          const requests = apiRequests(await rec());
+          expect(requests.length).toBeGreaterThan(0);
+          for (const request of requests) {
+            expect(encrypted(request)).toBe(false);
+            expect(request.status).toBe(415);
+          }
+          expect(
+            await view.evaluate<boolean>(
+              `document.body.textContent.includes(${JSON.stringify(MARKER)})`,
+            ),
+          ).toBe(false);
+        },
+        CHROME_TEST_TIMEOUT,
+      );
+    }
+  },
+);
