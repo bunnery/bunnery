@@ -1,10 +1,11 @@
 {
-  "recordedAt": "2026-12-09T21:23:29.031Z",
-  "bunRevision": "1.4.6-canary.1+b05d24ecf",
+  "recordedAt": "2026-12-18T05:46:58.251Z",
+  "bunRevision": "1.5.0-canary.1+a3eb13914",
   "entries": {
     "@bunnery/common": {
       "pkg": "common",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -185,6 +186,7 @@
     "@bunnery/contract": {
       "pkg": "contract",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -211,6 +213,7 @@
     "@bunnery/client": {
       "pkg": "client",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -318,6 +321,7 @@
     "@bunnery/nest": {
       "pkg": "nest",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -598,6 +602,7 @@
     "@bunnery/jobs": {
       "pkg": "jobs",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -983,6 +988,7 @@
     "@bunnery/cache": {
       "pkg": "cache",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -1165,6 +1171,7 @@
     "@bunnery/sql": {
       "pkg": "sql",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": null,
@@ -1186,6 +1193,7 @@
     "@bunnery/security": {
       "pkg": "security",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -1362,6 +1370,7 @@
     "@bunnery/auth": {
       "pkg": "auth",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -1399,6 +1408,7 @@
     "@bunnery/ui": {
       "pkg": "ui",
       "file": "lib/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": null,
@@ -1411,6 +1421,7 @@
     "@bunnery/ui/jobs": {
       "pkg": "ui",
       "file": "lib/jobs/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -1592,6 +1603,7 @@
     "@bunnery/ui/security": {
       "pkg": "ui",
       "file": "lib/security/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -1779,6 +1791,7 @@
     "@bunnery/ui/docs": {
       "pkg": "ui",
       "file": "lib/docs/index.ts",
+      "recordedAt": "2026-12-09T21:23:29.031Z",
       "bunRevision": "1.4.6-canary.1+b05d24ecf",
       "exit": 0,
       "ownCode": {
@@ -1957,6 +1970,1233 @@
         ],
         "TS100064": [
           "packages/common/lib/views.ts:187"
+        ],
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/encryption": {
+      "pkg": "encryption",
+      "file": "lib/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": null,
+      "packages": null,
+      "warnings": [],
+      "notes": 0,
+      "causes": {},
+      "diagnostics": {}
+    },
+    "@bunnery/encryption/client": {
+      "pkg": "encryption",
+      "file": "lib/client.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": null,
+      "packages": null,
+      "warnings": [],
+      "notes": 0,
+      "causes": {},
+      "diagnostics": {
+        "TS100058": [
+          "packages/encryption/lib/client.ts:56"
+        ]
+      }
+    },
+    "@bunnery/encryption/server": {
+      "pkg": "encryption",
+      "file": "lib/server/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": null,
+      "packages": null,
+      "warnings": [],
+      "notes": 4,
+      "causes": {
+        "exposed-variable": {
+          "places": 4,
+          "accesses": 2
+        }
+      },
+      "diagnostics": {}
+    },
+    "@bunnery/encryption/http": {
+      "pkg": "encryption",
+      "file": "lib/http/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 100,
+        "fullSpeed": 2,
+        "total": 2
+      },
+      "packages": null,
+      "warnings": [],
+      "notes": 4,
+      "causes": {
+        "exposed-variable": {
+          "places": 4,
+          "accesses": 2
+        }
+      },
+      "diagnostics": {}
+    },
+    "@bunnery/auth/serve": {
+      "pkg": "auth",
+      "file": "lib/serve/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 80,
+        "fullSpeed": 16,
+        "total": 20
+      },
+      "packages": null,
+      "warnings": [],
+      "notes": 8,
+      "causes": {
+        "computed-name": {
+          "places": 1,
+          "accesses": 1
+        },
+        "exposed-variable": {
+          "places": 5,
+          "accesses": 3
+        },
+        "missing-field": {
+          "places": 1,
+          "accesses": 1
+        },
+        "property-read": {
+          "places": 1,
+          "accesses": 1
+        }
+      },
+      "diagnostics": {
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/cache/http": {
+      "pkg": "cache",
+      "file": "lib/http/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 52.2,
+        "fullSpeed": 415,
+        "total": 795
+      },
+      "packages": {
+        "percent": 18.8,
+        "fullSpeed": 13,
+        "total": 69
+      },
+      "warnings": [
+        {
+          "where": "packages/cache/lib/http/frame.ts:182",
+          "cause": "builtin-result",
+          "runs": "in-loop",
+          "accesses": 54
+        }
+      ],
+      "notes": 215,
+      "causes": {
+        "(unranked)": {
+          "places": 14,
+          "accesses": 1
+        },
+        "builtin-property": {
+          "places": 9,
+          "accesses": 9
+        },
+        "builtin-result": {
+          "places": 21,
+          "accesses": 82
+        },
+        "call-result": {
+          "places": 13,
+          "accesses": 13
+        },
+        "changed-shape": {
+          "places": 1,
+          "accesses": 1
+        },
+        "checked-element": {
+          "places": 4,
+          "accesses": 4
+        },
+        "checked-keys": {
+          "places": 6,
+          "accesses": 6
+        },
+        "checked-result": {
+          "places": 1,
+          "accesses": 2
+        },
+        "computed-name": {
+          "places": 7,
+          "accesses": 7
+        },
+        "exposed-object": {
+          "places": 52,
+          "accesses": 94
+        },
+        "exposed-variable": {
+          "places": 18,
+          "accesses": 9
+        },
+        "many-functions": {
+          "places": 3,
+          "accesses": 0
+        },
+        "other-value": {
+          "places": 9,
+          "accesses": 9
+        },
+        "outside-caller": {
+          "places": 16,
+          "accesses": 332
+        },
+        "property-read": {
+          "places": 42,
+          "accesses": 96
+        }
+      },
+      "diagnostics": {
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/cache/throttle": {
+      "pkg": "cache",
+      "file": "lib/throttle/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 75.7,
+        "fullSpeed": 25,
+        "total": 33
+      },
+      "packages": {
+        "percent": 18.8,
+        "fullSpeed": 13,
+        "total": 69
+      },
+      "warnings": [],
+      "notes": 36,
+      "causes": {
+        "(unranked)": {
+          "places": 3,
+          "accesses": 0
+        },
+        "builtin-property": {
+          "places": 10,
+          "accesses": 10
+        },
+        "builtin-result": {
+          "places": 3,
+          "accesses": 4
+        },
+        "call-result": {
+          "places": 1,
+          "accesses": 1
+        },
+        "computed-name": {
+          "places": 3,
+          "accesses": 3
+        },
+        "exposed-variable": {
+          "places": 5,
+          "accesses": 3
+        },
+        "missing-field": {
+          "places": 1,
+          "accesses": 1
+        },
+        "outside-caller": {
+          "places": 5,
+          "accesses": 25
+        },
+        "property-read": {
+          "places": 5,
+          "accesses": 3
+        }
+      },
+      "diagnostics": {
+        "TS100058": [
+          "packages/contract/lib/issues.ts:99",
+          "packages/contract/lib/issues.ts:125"
+        ],
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/security/serve": {
+      "pkg": "security",
+      "file": "lib/serve/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 61.4,
+        "fullSpeed": 271,
+        "total": 441
+      },
+      "packages": {
+        "percent": 18.8,
+        "fullSpeed": 13,
+        "total": 69
+      },
+      "warnings": [],
+      "notes": 101,
+      "causes": {
+        "(unranked)": {
+          "places": 4,
+          "accesses": 4
+        },
+        "builtin-property": {
+          "places": 10,
+          "accesses": 10
+        },
+        "builtin-result": {
+          "places": 3,
+          "accesses": 2
+        },
+        "call-result": {
+          "places": 2,
+          "accesses": 2
+        },
+        "caught-exception": {
+          "places": 1,
+          "accesses": 16
+        },
+        "changed-shape": {
+          "places": 1,
+          "accesses": 1
+        },
+        "checked-element": {
+          "places": 16,
+          "accesses": 16
+        },
+        "checked-keys": {
+          "places": 3,
+          "accesses": 3
+        },
+        "checked-result": {
+          "places": 1,
+          "accesses": 0
+        },
+        "computed-name": {
+          "places": 28,
+          "accesses": 28
+        },
+        "exposed-object": {
+          "places": 5,
+          "accesses": 24
+        },
+        "exposed-variable": {
+          "places": 4,
+          "accesses": 2
+        },
+        "many-functions": {
+          "places": 3,
+          "accesses": 0
+        },
+        "other-value": {
+          "places": 4,
+          "accesses": 4
+        },
+        "outside-caller": {
+          "places": 10,
+          "accesses": 145
+        },
+        "property-read": {
+          "places": 6,
+          "accesses": 6
+        }
+      },
+      "diagnostics": {
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/security/http": {
+      "pkg": "security",
+      "file": "lib/http/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 52.9,
+        "fullSpeed": 400,
+        "total": 755
+      },
+      "packages": {
+        "percent": 18.8,
+        "fullSpeed": 13,
+        "total": 69
+      },
+      "warnings": [],
+      "notes": 152,
+      "causes": {
+        "(unranked)": {
+          "places": 9,
+          "accesses": 4
+        },
+        "builtin-property": {
+          "places": 11,
+          "accesses": 11
+        },
+        "builtin-result": {
+          "places": 5,
+          "accesses": 6
+        },
+        "call-result": {
+          "places": 8,
+          "accesses": 9
+        },
+        "caught-exception": {
+          "places": 1,
+          "accesses": 16
+        },
+        "changed-shape": {
+          "places": 2,
+          "accesses": 2
+        },
+        "checked-element": {
+          "places": 16,
+          "accesses": 16
+        },
+        "checked-keys": {
+          "places": 3,
+          "accesses": 3
+        },
+        "checked-result": {
+          "places": 1,
+          "accesses": 0
+        },
+        "computed-name": {
+          "places": 30,
+          "accesses": 30
+        },
+        "exposed-object": {
+          "places": 6,
+          "accesses": 21
+        },
+        "exposed-variable": {
+          "places": 10,
+          "accesses": 5
+        },
+        "many-functions": {
+          "places": 6,
+          "accesses": 0
+        },
+        "other-value": {
+          "places": 6,
+          "accesses": 6
+        },
+        "outside-caller": {
+          "places": 26,
+          "accesses": 364
+        },
+        "property-read": {
+          "places": 12,
+          "accesses": 18
+        }
+      },
+      "diagnostics": {
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/nest/auth": {
+      "pkg": "nest",
+      "file": "lib/auth/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 59.1,
+        "fullSpeed": 5937,
+        "total": 10042
+      },
+      "packages": {
+        "percent": 35.8,
+        "fullSpeed": 8033,
+        "total": 22401
+      },
+      "warnings": [
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 163
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 31
+        },
+        {
+          "where": "packages/nest/lib/auth/auth.service.ts:168",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 16
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 12
+        },
+        {
+          "where": "packages/common/lib/BunRequest.ts:3917",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 16
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 33
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:647",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/compression.ts:477",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/compression.ts:1195",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/utils/native.ts:3776",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:647",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/common/lib/compression.ts:1195",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/nest/lib/gatewayWiring.ts:189",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/sse/variants.ts:427",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/utils/native.ts:1195",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunRequest.ts:4457",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunResponse.ts:4634",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:1072",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 201
+        },
+        {
+          "where": "packages/common/lib/BunHttpAdapter.ts:2683",
+          "cause": "caught-exception",
+          "runs": "in-loop",
+          "accesses": 3
+        }
+      ],
+      "notes": 2315,
+      "causes": {
+        "(unranked)": {
+          "places": 194,
+          "accesses": 64
+        },
+        "builtin-property": {
+          "places": 235,
+          "accesses": 235
+        },
+        "builtin-result": {
+          "places": 40,
+          "accesses": 804
+        },
+        "call-result": {
+          "places": 132,
+          "accesses": 348
+        },
+        "caught-exception": {
+          "places": 28,
+          "accesses": 46
+        },
+        "changed-shape": {
+          "places": 38,
+          "accesses": 414
+        },
+        "checked-element": {
+          "places": 154,
+          "accesses": 154
+        },
+        "checked-keys": {
+          "places": 39,
+          "accesses": 39
+        },
+        "checked-result": {
+          "places": 25,
+          "accesses": 9
+        },
+        "computed-name": {
+          "places": 39,
+          "accesses": 39
+        },
+        "exposed-object": {
+          "places": 98,
+          "accesses": 74
+        },
+        "exposed-variable": {
+          "places": 102,
+          "accesses": 58
+        },
+        "many-functions": {
+          "places": 95,
+          "accesses": 0
+        },
+        "many-shapes": {
+          "places": 51,
+          "accesses": 51
+        },
+        "missing-field": {
+          "places": 5,
+          "accesses": 5
+        },
+        "other-function": {
+          "places": 2,
+          "accesses": 5
+        },
+        "other-value": {
+          "places": 30,
+          "accesses": 230
+        },
+        "outside-caller": {
+          "places": 184,
+          "accesses": 2409
+        },
+        "property-read": {
+          "places": 842,
+          "accesses": 1018
+        },
+        "static-field": {
+          "places": 1,
+          "accesses": 1
+        }
+      },
+      "diagnostics": {
+        "TS100058": [
+          "packages/common/lib/utils/expressPath.ts:655",
+          "packages/contract/lib/issues.ts:99",
+          "packages/contract/lib/issues.ts:125"
+        ],
+        "TS100064": [
+          "packages/common/lib/views.ts:187"
+        ],
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ],
+        "TS100150": [
+          "packages/nest/lib/BunHttpAdapter.ts:219"
+        ]
+      }
+    },
+    "@bunnery/nest/cache": {
+      "pkg": "nest",
+      "file": "lib/cache/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 52.2,
+        "fullSpeed": 1910,
+        "total": 3658
+      },
+      "packages": {
+        "percent": 34.6,
+        "fullSpeed": 7094,
+        "total": 20473
+      },
+      "warnings": [
+        {
+          "where": "packages/nest/lib/cache/BunCacheModule.ts:138",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 397
+        },
+        {
+          "where": "packages/cache/lib/core/cache.ts:3748",
+          "cause": "exposed-object",
+          "runs": "in-loop",
+          "accesses": 96
+        },
+        {
+          "where": "packages/cache/lib/core/encrypt.ts:148",
+          "cause": "property-read",
+          "runs": "in-loop",
+          "accesses": 18
+        },
+        {
+          "where": "packages/cache/lib/http/key.ts:60",
+          "cause": "property-read",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/cache/lib/core/l1.ts:87",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 3
+        },
+        {
+          "where": "packages/cache/lib/core/names.ts:234",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/cache/lib/core/names.ts:234",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/cache/lib/http/capture.ts:54",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 31
+        },
+        {
+          "where": "packages/cache/lib/core/cache.ts:139",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 81
+        }
+      ],
+      "notes": 979,
+      "causes": {
+        "(unranked)": {
+          "places": 25,
+          "accesses": 0
+        },
+        "builtin-property": {
+          "places": 120,
+          "accesses": 120
+        },
+        "builtin-result": {
+          "places": 30,
+          "accesses": 149
+        },
+        "call-result": {
+          "places": 55,
+          "accesses": 62
+        },
+        "caught-exception": {
+          "places": 5,
+          "accesses": 28
+        },
+        "changed-shape": {
+          "places": 9,
+          "accesses": 488
+        },
+        "checked-element": {
+          "places": 13,
+          "accesses": 13
+        },
+        "checked-keys": {
+          "places": 10,
+          "accesses": 10
+        },
+        "checked-result": {
+          "places": 5,
+          "accesses": 2
+        },
+        "computed-name": {
+          "places": 10,
+          "accesses": 10
+        },
+        "exposed-object": {
+          "places": 52,
+          "accesses": 600
+        },
+        "exposed-variable": {
+          "places": 42,
+          "accesses": 24
+        },
+        "many-functions": {
+          "places": 48,
+          "accesses": 0
+        },
+        "many-shapes": {
+          "places": 53,
+          "accesses": 53
+        },
+        "other-value": {
+          "places": 26,
+          "accesses": 110
+        },
+        "outside-caller": {
+          "places": 75,
+          "accesses": 691
+        },
+        "property-read": {
+          "places": 410,
+          "accesses": 601
+        }
+      },
+      "diagnostics": {
+        "TS100058": [
+          "packages/contract/lib/issues.ts:99",
+          "packages/contract/lib/issues.ts:125"
+        ],
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/nest/encryption": {
+      "pkg": "nest",
+      "file": "lib/encryption/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 59.3,
+        "fullSpeed": 6162,
+        "total": 10379
+      },
+      "packages": {
+        "percent": 35.9,
+        "fullSpeed": 8032,
+        "total": 22362
+      },
+      "warnings": [
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 162
+        },
+        {
+          "where": "packages/nest/lib/encryption/encryption.service.ts:251",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 8
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 31
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 12
+        },
+        {
+          "where": "packages/common/lib/BunRequest.ts:3917",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 16
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 33
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 7
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:647",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/compression.ts:477",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/compression.ts:1195",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/utils/native.ts:3776",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:647",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/common/lib/compression.ts:1195",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/nest/lib/gatewayWiring.ts:189",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/sse/variants.ts:427",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/utils/native.ts:1195",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunRequest.ts:4457",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunResponse.ts:4634",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:1072",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 214
+        },
+        {
+          "where": "packages/common/lib/BunHttpAdapter.ts:2683",
+          "cause": "caught-exception",
+          "runs": "in-loop",
+          "accesses": 3
+        }
+      ],
+      "notes": 2454,
+      "causes": {
+        "(unranked)": {
+          "places": 221,
+          "accesses": 63
+        },
+        "builtin-property": {
+          "places": 256,
+          "accesses": 256
+        },
+        "builtin-result": {
+          "places": 47,
+          "accesses": 851
+        },
+        "call-result": {
+          "places": 147,
+          "accesses": 370
+        },
+        "caught-exception": {
+          "places": 31,
+          "accesses": 54
+        },
+        "changed-shape": {
+          "places": 38,
+          "accesses": 408
+        },
+        "checked-element": {
+          "places": 154,
+          "accesses": 154
+        },
+        "checked-keys": {
+          "places": 39,
+          "accesses": 39
+        },
+        "checked-result": {
+          "places": 24,
+          "accesses": 9
+        },
+        "computed-name": {
+          "places": 41,
+          "accesses": 41
+        },
+        "exposed-object": {
+          "places": 97,
+          "accesses": 74
+        },
+        "exposed-variable": {
+          "places": 111,
+          "accesses": 63
+        },
+        "many-functions": {
+          "places": 108,
+          "accesses": 0
+        },
+        "many-shapes": {
+          "places": 48,
+          "accesses": 48
+        },
+        "missing-field": {
+          "places": 5,
+          "accesses": 5
+        },
+        "other-function": {
+          "places": 2,
+          "accesses": 5
+        },
+        "other-value": {
+          "places": 29,
+          "accesses": 250
+        },
+        "outside-caller": {
+          "places": 185,
+          "accesses": 2465
+        },
+        "property-read": {
+          "places": 890,
+          "accesses": 1014
+        },
+        "static-field": {
+          "places": 1,
+          "accesses": 1
+        }
+      },
+      "diagnostics": {
+        "TS100058": [
+          "packages/common/lib/utils/expressPath.ts:655",
+          "packages/contract/lib/issues.ts:99",
+          "packages/contract/lib/issues.ts:125"
+        ],
+        "TS100064": [
+          "packages/common/lib/views.ts:187"
+        ],
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ],
+        "TS100150": [
+          "packages/nest/lib/BunHttpAdapter.ts:219"
+        ]
+      }
+    },
+    "@bunnery/nest/security": {
+      "pkg": "nest",
+      "file": "lib/security/index.ts",
+      "recordedAt": "2026-12-18T05:46:58.251Z",
+      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "exit": 0,
+      "ownCode": {
+        "percent": 50.1,
+        "fullSpeed": 3754,
+        "total": 7481
+      },
+      "packages": {
+        "percent": 34.8,
+        "fullSpeed": 7112,
+        "total": 20390
+      },
+      "warnings": [
+        {
+          "where": "packages/common/lib/logging.ts:385",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 232
+        },
+        {
+          "where": "packages/security/lib/policy/presets.ts:240",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 4
+        },
+        {
+          "where": "packages/common/lib/logging.ts:385",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 59
+        },
+        {
+          "where": "packages/common/lib/logging.ts:385",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 7
+        },
+        {
+          "where": "packages/common/lib/logging.ts:385",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 2
+        },
+        {
+          "where": "packages/security/lib/engine/concurrency.ts:74",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/nest/lib/security/security.service.ts:678",
+          "cause": "builtin-result",
+          "runs": "in-loop",
+          "accesses": 584
+        },
+        {
+          "where": "packages/nest/lib/security/security.service.ts:191",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 131
+        },
+        {
+          "where": "packages/security/lib/engine/signals.ts:211",
+          "cause": "builtin-result",
+          "runs": "in-loop",
+          "accesses": 2
+        }
+      ],
+      "notes": 1198,
+      "causes": {
+        "(unranked)": {
+          "places": 127,
+          "accesses": 17
+        },
+        "builtin-property": {
+          "places": 184,
+          "accesses": 185
+        },
+        "builtin-result": {
+          "places": 38,
+          "accesses": 1267
+        },
+        "call-result": {
+          "places": 62,
+          "accesses": 1177
+        },
+        "caught-exception": {
+          "places": 13,
+          "accesses": 33
+        },
+        "changed-shape": {
+          "places": 12,
+          "accesses": 325
+        },
+        "checked-element": {
+          "places": 54,
+          "accesses": 54
+        },
+        "checked-keys": {
+          "places": 11,
+          "accesses": 11
+        },
+        "checked-result": {
+          "places": 9,
+          "accesses": 2
+        },
+        "computed-name": {
+          "places": 39,
+          "accesses": 39
+        },
+        "exposed-object": {
+          "places": 17,
+          "accesses": 54
+        },
+        "exposed-variable": {
+          "places": 34,
+          "accesses": 128
+        },
+        "many-functions": {
+          "places": 108,
+          "accesses": 0
+        },
+        "many-shapes": {
+          "places": 31,
+          "accesses": 31
+        },
+        "missing-field": {
+          "places": 2,
+          "accesses": 2
+        },
+        "other-value": {
+          "places": 18,
+          "accesses": 163
+        },
+        "outside-caller": {
+          "places": 66,
+          "accesses": 744
+        },
+        "property-read": {
+          "places": 382,
+          "accesses": 919
+        }
+      },
+      "diagnostics": {
+        "TS100058": [
+          "packages/security/lib/rules/regex.ts:738",
+          "packages/security/lib/rules/regex.ts:755"
         ],
         "TS100096": [
           "packages/common/lib/views.ts:184"

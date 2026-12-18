@@ -11,6 +11,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
+  checkRequestEntries,
   compareBaselines,
   defaultEntries,
   main,
@@ -19,7 +20,9 @@ import {
   parseRows,
   parseShare,
   rawNames,
+  readBaseline,
   recordOf,
+  REQUEST_ENTRIES,
   selectEntries,
 } from "../aot-explain";
 
@@ -186,32 +189,53 @@ describe("parsing", () => {
     });
   });
 
-  it("records an entry with its exit status and Bun's revision", () => {
+  it("records an entry with its exit status, Bun's revision and its time", () => {
     const record = recordOf(
       { label: "@bunnery/contract", pkg: "contract", file: "lib/index.ts" },
       { text: text({ own: ["100%", "7", "7"], exit: 0 }), json: json([]) },
       "fallback",
+      "2026-12-18T00:00:00.000Z",
     );
     expect(record.exit).toBe(0);
     expect(record.bunRevision).toBe("1.4.6-canary.1+test");
+    expect(record.recordedAt).toBe("2026-12-18T00:00:00.000Z");
   });
 });
 
 describe("entries", () => {
   const all = defaultEntries();
 
-  it("are every package's root and @bunnery/ui's three UIs", () => {
+  it("are every package's root, @bunnery/ui's three UIs, then the request entries", () => {
     const labels = all.map((entry) => entry.label);
     expect(labels).toContain("@bunnery/common");
+    expect(labels).toContain("@bunnery/encryption");
     expect(labels).toContain("@bunnery/ui");
-    expect(labels.slice(-3)).toEqual([
+    const uis = labels.indexOf("@bunnery/ui/jobs");
+    expect(labels.slice(uis, uis + 3)).toEqual([
       "@bunnery/ui/jobs",
       "@bunnery/ui/security",
       "@bunnery/ui/docs",
     ]);
+    expect(labels.slice(uis + 3)).toEqual(
+      REQUEST_ENTRIES.map((e) => `@bunnery/${e.pkg}/${e.subpath}`),
+    );
     expect(all.find((e) => e.label === "@bunnery/ui/jobs")?.file).toBe(
       "lib/jobs/index.ts",
     );
+    expect(all.find((e) => e.label === "@bunnery/encryption/server")).toEqual({
+      label: "@bunnery/encryption/server",
+      pkg: "encryption",
+      file: "lib/server/index.ts",
+    });
+  });
+
+  it("list the request entries of @bunnery/encryption, each with a reason", () => {
+    expect(
+      REQUEST_ENTRIES.filter((e) => e.pkg === "encryption").map(
+        (e) => e.subpath,
+      ),
+    ).toEqual(["client", "server", "http"]);
+    for (const entry of REQUEST_ENTRIES) expect(entry.why).not.toBe("");
   });
 
   it("are picked by package, entry or label, and an unknown one is refused", () => {
@@ -221,6 +245,17 @@ describe("entries", () => {
       "@bunnery/ui/security",
       "@bunnery/ui/docs",
     ]);
+    expect(selectEntries(all, ["encryption"]).map((e) => e.label)).toEqual([
+      "@bunnery/encryption",
+      "@bunnery/encryption/client",
+      "@bunnery/encryption/server",
+      "@bunnery/encryption/http",
+    ]);
+    expect(
+      selectEntries(all, ["encryption/server", "@bunnery/nest/encryption"]).map(
+        (e) => e.label,
+      ),
+    ).toEqual(["@bunnery/encryption/server", "@bunnery/nest/encryption"]);
     expect(
       selectEntries(all, ["ui/docs", "@bunnery/common"]).map((e) => e.label),
     ).toEqual(["@bunnery/common", "@bunnery/ui/docs"]);
@@ -239,11 +274,86 @@ describe("entries", () => {
   });
 });
 
+describe("the request entries", () => {
+  it("are each an exports entry their package's root does not reach", () => {
+    expect(checkRequestEntries()).toEqual([]);
+  });
+
+  /** A package under a scratch root: its `exports` and its files. */
+  function fixture(
+    name: string,
+    exports: Record<string, unknown>,
+    files: Record<string, string>,
+  ): string {
+    const root = join(scratch, name);
+    const dir = join(root, "packages", "demo");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ exports }));
+    for (const [file, source] of Object.entries(files)) {
+      mkdirSync(join(dir, file, ".."), { recursive: true });
+      writeFileSync(join(dir, file), source);
+    }
+    return root;
+  }
+
+  const entry = {
+    pkg: "demo",
+    subpath: "http",
+    file: "lib/http/index.ts",
+    why: "middleware",
+  };
+  const exportsMap = {
+    ".": { types: "./dts/index.d.ts", default: "./lib/index.ts" },
+    "./http": {
+      types: "./dts/http/index.d.ts",
+      default: "./lib/http/index.ts",
+    },
+  };
+
+  it("pass an entry the root does not reach", () => {
+    const root = fixture("clean", exportsMap, {
+      "lib/index.ts": "export const a = 1;\n",
+      "lib/http/index.ts": "export const b = 2;\n",
+    });
+    expect(checkRequestEntries([entry], root)).toEqual([]);
+  });
+
+  it("fail an entry the root reaches, through another module (negative control)", () => {
+    const root = fixture("reached", exportsMap, {
+      "lib/index.ts": 'export * from "./more";\n',
+      "lib/more.tsx": 'export { b } from "./http/index";\n',
+      "lib/http/index.ts": "export const b = 2;\n",
+    });
+    expect(checkRequestEntries([entry], root)).toEqual([
+      "@bunnery/demo/http: lib/index.ts reaches lib/http/index.ts, so its root check covers it",
+    ]);
+  });
+
+  it("fail an entry that is not an exports key for its file (negative control)", () => {
+    const files = {
+      "lib/index.ts": "export const a = 1;\n",
+      "lib/http/index.ts": "export const b = 2;\n",
+    };
+    const missing = fixture("missing", { ".": "./lib/index.ts" }, files);
+    const moved = fixture(
+      "moved",
+      { ".": "./lib/index.ts", "./http": "./lib/http.ts" },
+      files,
+    );
+    const problem = [
+      "@bunnery/demo/http: ./http is not an exports entry for lib/http/index.ts",
+    ];
+    expect(checkRequestEntries([entry], missing)).toEqual(problem);
+    expect(checkRequestEntries([entry], moved)).toEqual(problem);
+  });
+});
+
 /** A record with the given changes. */
 function record(changes: Partial<EntryRecord> = {}): EntryRecord {
   return {
     pkg: "common",
     file: "lib/index.ts",
+    recordedAt: "2026-12-09T00:00:00.000Z",
     bunRevision: "r1",
     exit: 0,
     ownCode: { percent: 59, fullSpeed: 6178, total: 10464 },
@@ -269,6 +379,17 @@ describe("compareBaselines", () => {
       compareBaselines(
         { "@bunnery/common": record() },
         { "@bunnery/common": record() },
+      ),
+    ).toEqual(["@bunnery/common: nothing moved"]);
+  });
+
+  it("does not count a later recording time as a move", () => {
+    expect(
+      compareBaselines(
+        { "@bunnery/common": record() },
+        {
+          "@bunnery/common": record({ recordedAt: "2026-12-18T00:00:00.000Z" }),
+        },
       ),
     ).toEqual(["@bunnery/common: nothing moved"]);
   });
@@ -391,6 +512,39 @@ describe("the command", () => {
     expect(readFileSync(baseline, "utf8")).toBe(
       `${JSON.stringify(written, null, 2)}\n`,
     );
+  });
+
+  it("merges the entries it ran and keeps the others as recorded", async () => {
+    const baseline = join(scratch, "merge.json");
+    const { recordedAt: _dropped, ...old } = record();
+    writeFileSync(
+      baseline,
+      `${JSON.stringify({ recordedAt: "2026-12-09T00:00:00.000Z", bunRevision: "r1", entries: { "@bunnery/common": old } }, null, 2)}\n`,
+    );
+    expect(readBaseline(baseline).entries["@bunnery/common"]?.recordedAt).toBe(
+      "2026-12-09T00:00:00.000Z",
+    );
+    const run = from("merge", text({ own: ["100%", "7", "7"] }), json([]));
+    expect(
+      await main(
+        ["contract", "--from", run, "--baseline", baseline],
+        undefined,
+        () => undefined,
+      ),
+    ).toBe(0);
+    const merged = JSON.parse(
+      readFileSync(baseline, "utf8"),
+    ) as ExplainBaseline;
+    expect(merged.entries["@bunnery/common"]).toEqual(record());
+    expect(Object.keys(merged.entries["@bunnery/common"]).slice(0, 3)).toEqual([
+      "pkg",
+      "file",
+      "recordedAt",
+    ]);
+    const contract = merged.entries["@bunnery/contract"];
+    expect(contract?.bunRevision).toBe("1.4.6-canary.1+test");
+    expect(contract?.recordedAt).toBe(merged.recordedAt);
+    expect(contract?.recordedAt).not.toBe("2026-12-09T00:00:00.000Z");
   });
 
   it("exits 1 for a run that did not complete, and 2 for bad usage", async () => {

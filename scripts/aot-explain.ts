@@ -6,14 +6,27 @@
  * ```bash
  * bun scripts/aot-explain.ts                 # every entry; rewrites the baseline
  * bun scripts/aot-explain.ts common ui/jobs  # some entries, merged into it
+ * bun scripts/aot-explain.ts encryption      # its root and request entries
  * bun scripts/aot-explain.ts --compare       # what moved; writes nothing
  * ```
  *
- * For each entry (every package's `lib/index.ts`, and @bunnery/ui's
- * `lib/jobs`, `lib/security` and `lib/docs`) it runs, in the package's
- * directory, `bun check --aot --explain <entry>` and
+ * The entries are every package's `lib/index.ts`, @bunnery/ui's `lib/jobs`,
+ * `lib/security` and `lib/docs`, and the request entries
+ * ({@link REQUEST_ENTRIES}): the public subpaths that run on every request
+ * an app serves through them (a middleware, a guard or interceptor, a
+ * `Bun.serve` wrapper, the code that opens or seals each message) and that
+ * `lib/index.ts` does not reach, so its check never sees them. Setup-only
+ * subpaths (stores, schema, codegen, test kits, contracts, management APIs,
+ * browser-only UIs) stay out. Each listed entry says why it is there, and
+ * {@link checkRequestEntries} fails one that is no longer an `exports` entry
+ * or that the root now reaches.
+ *
+ * For each entry it runs, in the package's directory,
+ * `bun check --aot --explain <entry>` and
  * `bun check --aot --explain=json <entry>`, about 20 s and 3 cores each for
- * the large ones, so a whole run is a heavy job (the heavy-run wrapper). It
+ * the large ones, so a run of several entries is a heavy job (the heavy-run
+ * wrapper), with `AGENT`, `CLAUDECODE` and `REPL_ID` removed from the
+ * checker's environment (they switch its output to a format for agents). It
  * keeps:
  *
  * - the share of property accesses at full speed, in our code and in
@@ -22,12 +35,23 @@
  *   its place, cause and accesses, and its notes counted;
  * - places and accesses by cause (`outside-caller`, `changed-shape`, …);
  * - the `TS1000xx` build diagnostics in our code, by code, with their places;
- * - `bun --revision`, since the counts change with Bun's canaries.
+ * - `bun --revision` and when it was recorded, since the counts change with
+ *   Bun's canaries.
  *
  * "Our code" is everything Bun reads as source, so an entry's figure
  * includes the sibling packages it imports.
  *
- * The baseline is `baselines/aot-explain.json`. `--compare` reports each
+ * Bun counts only the code an entry runs: what it does on import and what
+ * that calls (a callback handed to `Bun.serve` included). An exported
+ * function nothing calls on import is not counted, so an entry that only
+ * exports functions (@bunnery/encryption's root, measured on
+ * 1.5.0-canary.1+a3eb13914) prints no share at all, and a request entry's
+ * figure is its import's work, not one request's. Bun's report then reads
+ * "found no slow code" all the same (oven-sh/bun#51099).
+ *
+ * The baseline is `baselines/aot-explain.json`. A run with selectors merges
+ * its entries into it and leaves the others as recorded, so each entry keeps
+ * its own `bunRevision` and `recordedAt`. `--compare` reports each
  * figure that moved against it and always exits 0 once the runs completed:
  * the counts are information, not a gate. `--raw <dir>` keeps each run's
  * output there; `--from <dir>` reads such a directory instead of running.
@@ -35,7 +59,7 @@
  * Exit: 0 done, 1 an entry's run did not complete, 2 bad usage.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, normalize, relative } from "node:path";
+import { dirname, join, normalize, relative } from "node:path";
 import process from "node:process";
 
 /** The repository root. */
@@ -90,6 +114,11 @@ export interface EntryRecord {
   pkg: string;
   /** The entry file, relative to the package. */
   file: string;
+  /**
+   * When this entry was recorded (ISO 8601). A run with selectors leaves the
+   * other entries' as they were, so entries of one file can differ.
+   */
+  recordedAt: string;
   /** `bun --revision` of the run. */
   bunRevision: string;
   /** The text run's exit status. */
@@ -110,12 +139,174 @@ export interface EntryRecord {
 
 /** The baseline file's shape. */
 export interface ExplainBaseline {
-  /** When it was last written (ISO 8601). */
+  /** When it was last written (ISO 8601); each entry has its own. */
   recordedAt: string;
-  /** `bun --revision` of the last write. */
+  /** `bun --revision` of the last write; each entry has its own. */
   bunRevision: string;
   /** Each entry's record, by label. */
   entries: Record<string, EntryRecord>;
+}
+
+/** A request entry: a public subpath, and why it is checked. */
+export interface RequestEntry {
+  /** The package's directory under `packages/`. */
+  pkg: string;
+  /** The `exports` key, without the leading `./`: `server`, `http`. */
+  subpath: string;
+  /** The entry file, relative to the package: the key's target. */
+  file: string;
+  /** What runs on every request, which is why it is checked. */
+  why: string;
+}
+
+/**
+ * The public subpaths checked beside the roots: each runs on every request
+ * (or message) an app serves through it, and `lib/index.ts` does not reach
+ * it. A new one goes here when it is such an entry; a setup-only subpath
+ * does not. {@link checkRequestEntries} keeps the list true.
+ */
+export const REQUEST_ENTRIES: readonly RequestEntry[] = [
+  {
+    pkg: "encryption",
+    subpath: "client",
+    file: "lib/client.ts",
+    why: "encryptRoutes: seals each marked request a @bunnery/client sends and opens its reply",
+  },
+  {
+    pkg: "encryption",
+    subpath: "server",
+    file: "lib/server/index.ts",
+    why: "createDecryptor: opens every encrypted message and seals its reply",
+  },
+  {
+    pkg: "encryption",
+    subpath: "http",
+    file: "lib/http/index.ts",
+    why: "encryptedRoute: opens each request, checks replay, encrypts every answer",
+  },
+  {
+    pkg: "auth",
+    subpath: "serve",
+    file: "lib/serve/index.ts",
+    why: "withAuth: puts the session on every request of a plain Bun.serve",
+  },
+  {
+    pkg: "cache",
+    subpath: "http",
+    file: "lib/http/index.ts",
+    why: "cacheResponse and coalesceRequests: middleware on every cached route",
+  },
+  {
+    pkg: "cache",
+    subpath: "throttle",
+    file: "lib/throttle/index.ts",
+    why: "cacheThrottleStore: counts every throttled request",
+  },
+  {
+    pkg: "security",
+    subpath: "serve",
+    file: "lib/serve/index.ts",
+    why: "withSecurity: decides every request of a plain Bun.serve",
+  },
+  {
+    pkg: "security",
+    subpath: "http",
+    file: "lib/http/index.ts",
+    why: "securityMiddleware, csrf, securityHeaders: middleware on every request",
+  },
+  {
+    pkg: "nest",
+    subpath: "auth",
+    file: "lib/auth/index.ts",
+    why: "AuthGuard: reads the session on every guarded Nest request",
+  },
+  {
+    pkg: "nest",
+    subpath: "cache",
+    file: "lib/cache/index.ts",
+    why: "the cache interceptor on every cached Nest route",
+  },
+  {
+    pkg: "nest",
+    subpath: "encryption",
+    file: "lib/encryption/index.ts",
+    why: "the @Encrypted() guard around encryptedRoute on every encrypted Nest route",
+  },
+  {
+    pkg: "nest",
+    subpath: "security",
+    file: "lib/security/index.ts",
+    why: "SecurityGuard: decides every Nest request",
+  },
+];
+
+/** The files `file`'s relative imports reach, `file` included (absolute paths). */
+export function localGraph(file: string): Set<string> {
+  const ts = new Bun.Transpiler({ loader: "ts" });
+  const tsx = new Bun.Transpiler({ loader: "tsx" });
+  const seen = new Set<string>();
+  const stack = [file];
+  while (stack.length > 0) {
+    const next = stack.pop()!;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    if (!/\.[cm]?[jt]sx?$/.test(next) || !existsSync(next)) continue;
+    const transpiler = next.endsWith(".tsx") ? tsx : ts;
+    for (const { path } of transpiler.scanImports(readFileSync(next, "utf8"))) {
+      if (!path.startsWith(".")) continue;
+      try {
+        stack.push(Bun.resolveSync(path, dirname(next)));
+      } catch {
+        // An unresolvable import is the type checker's to report.
+      }
+    }
+  }
+  return seen;
+}
+
+/**
+ * What is wrong with `entries` in the packages under `root`: one line per
+ * entry that is not its package's `exports` key for its file, or that the
+ * package's `lib/index.ts` reaches (its root check already covers it).
+ */
+export function checkRequestEntries(
+  entries: readonly RequestEntry[] = REQUEST_ENTRIES,
+  root = ROOT,
+): string[] {
+  const problems: string[] = [];
+  const roots = new Map<string, Set<string>>();
+  for (const entry of entries) {
+    const dir = join(root, "packages", entry.pkg);
+    const label = `@bunnery/${entry.pkg}/${entry.subpath}`;
+    const manifest = JSON.parse(
+      readFileSync(join(dir, "package.json"), "utf8"),
+    ) as { exports?: Record<string, unknown> };
+    const target = manifest.exports?.[`./${entry.subpath}`];
+    const source =
+      typeof target === "object" && target !== null && "default" in target
+        ? target.default
+        : target;
+    if (
+      typeof source !== "string" ||
+      normalize(join(dir, source)) !== normalize(join(dir, entry.file))
+    ) {
+      problems.push(
+        `${label}: ./${entry.subpath} is not an exports entry for ${entry.file}`,
+      );
+      continue;
+    }
+    let reached = roots.get(entry.pkg);
+    if (reached === undefined) {
+      reached = localGraph(join(dir, "lib/index.ts"));
+      roots.set(entry.pkg, reached);
+    }
+    if (reached.has(join(dir, entry.file))) {
+      problems.push(
+        `${label}: lib/index.ts reaches ${entry.file}, so its root check covers it`,
+      );
+    }
+  }
+  return problems;
 }
 
 /** Every entry checked, in the order they run. */
@@ -143,6 +334,13 @@ export function defaultEntries(root = ROOT): ExplainEntry[] {
       label: `@bunnery/ui/${ui}`,
       pkg: "ui",
       file: `lib/${ui}/index.ts`,
+    });
+  }
+  for (const entry of REQUEST_ENTRIES) {
+    entries.push({
+      label: `@bunnery/${entry.pkg}/${entry.subpath}`,
+      pkg: entry.pkg,
+      file: entry.file,
     });
   }
   return entries;
@@ -312,17 +510,19 @@ export interface RawRun {
 
 /**
  * An entry's record from its two outputs; `revision` stands in when the text
- * names no `bun <revision>`.
+ * names no `bun <revision>`, and `recordedAt` is when it is recorded.
  */
 export function recordOf(
   entry: ExplainEntry,
   raw: RawRun,
   revision: string,
+  recordedAt = new Date().toISOString(),
 ): EntryRecord {
   const exit = /^exit (\d+)$/m.exec(raw.text);
   return {
     pkg: entry.pkg,
     file: entry.file,
+    recordedAt,
     bunRevision: /^bun (\S+)$/m.exec(raw.text)?.[1] ?? revision,
     exit: exit ? Number(exit[1]) : -1,
     ownCode: parseShare(raw.text, "your code"),
@@ -554,11 +754,36 @@ function shown(root: string, file: string): string {
   return rel === "" || rel.startsWith("..") ? file : rel;
 }
 
-/** Reads the baseline, or an empty one when there is none. */
+/**
+ * Reads the baseline, or an empty one when there is none. An entry written
+ * before entries carried their own `recordedAt` takes the file's, which was
+ * when the whole file was recorded.
+ */
 export function readBaseline(file: string): ExplainBaseline {
   if (!existsSync(file))
     return { recordedAt: "", bunRevision: "", entries: {} };
-  return JSON.parse(readFileSync(file, "utf8")) as ExplainBaseline;
+  const read = JSON.parse(readFileSync(file, "utf8")) as Omit<
+    ExplainBaseline,
+    "entries"
+  > & {
+    entries: Record<
+      string,
+      Omit<EntryRecord, "recordedAt"> & { recordedAt?: string }
+    >;
+  };
+  const entries: Record<string, EntryRecord> = {};
+  for (const [
+    label,
+    { pkg, file: entryFile, recordedAt, ...rest },
+  ] of Object.entries(read.entries)) {
+    entries[label] = {
+      pkg,
+      file: entryFile,
+      recordedAt: recordedAt ?? read.recordedAt,
+      ...rest,
+    };
+  }
+  return { ...read, entries };
 }
 
 /** Runs the command line; the exit status. */
@@ -575,11 +800,12 @@ export async function main(
   } catch (error) {
     log(`aot-explain: ${(error as Error).message}`);
     log(
-      "usage: bun scripts/aot-explain.ts [<package>…] [--compare] [--raw <dir>] [--from <dir>] [--baseline <file>]",
+      "usage: bun scripts/aot-explain.ts [<package>|<package>/<entry>…] [--compare] [--raw <dir>] [--from <dir>] [--baseline <file>]",
     );
     return 2;
   }
   const revision = bunRevision();
+  const recordedAt = new Date().toISOString();
   const records: Record<string, EntryRecord> = {};
   let incomplete = 0;
   for (const entry of entries) {
@@ -598,7 +824,7 @@ export async function main(
         writeFileSync(join(options.raw, names.json), raw.json);
       }
     }
-    const record = recordOf(entry, raw, revision);
+    const record = recordOf(entry, raw, revision, recordedAt);
     if (!isComplete(raw, record)) {
       incomplete++;
       log(`${entry.label}: the run did not complete (exit ${record.exit})`);
@@ -620,7 +846,7 @@ export async function main(
     }
   } else {
     const merged: ExplainBaseline = {
-      recordedAt: new Date().toISOString(),
+      recordedAt,
       bunRevision: revision,
       entries: { ...baseline.entries, ...records },
     };
