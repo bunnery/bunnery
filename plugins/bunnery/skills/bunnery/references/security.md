@@ -136,6 +136,17 @@ request rules, canaries), soft locks and device cookies made under `previous`
 still match, while counters (limits, counted rules, login failures) start
 again. Changing the single value instead silently unbans every user and API
 key ban and empties every hashed list entry. (`lib/sensitive/keys.ts`)
+Nothing old is dropped by itself: `security.status().keying.previousMatches`
+counts lookups that matched only under `previous` (by kind; never for
+`explain()`), with a `keying.previous-secret` warning at most once a minute;
+an old device cookie is re-sent signed under `current`; `rekeyOnMatch: true`
+rewrites the engine's own (`source: "auto"`) bans as they match, never manual
+or control-plane ones; and `rekeyStore(store, { secret: [current, previous],
+users, apiKeys, dryRun })` from `@bunnery/security/store` moves the control
+plane's bans and drafts, given the raw ids (published policies are counted,
+not rewritten: publish the rekeyed draft). Drop `previous` only when a
+`dryRun` reports `previous: { bans: 0, entries: 0 }` and the counts have
+stopped growing. (`lib/store/rekey.ts`)
 
 `evaluate()` is synchronous while every store is in memory and returns a
 promise otherwise, so always `await` it.
@@ -723,9 +734,9 @@ Types: `HardenServeOptions`, `HardenableServeOptions`, `RequestIpServer`, `WithS
 
 ### `@bunnery/security/store`
 
-Values: `AUDIT_GENESIS_HASH`, `DEFAULT_POLICY_POLL_MS`, `DEFAULT_POLICY_RECONCILE_MS`, `DEFAULT_STORE_PREFIX`, `DOC_KINDS`, `MAX_AUDIT_SCOPES`, `MAX_BATCH_COUNTERS`, `MAX_BATCH_EVENTS`, `MAX_FILTER_SERVICES`, `MAX_PAGE_LIMIT`, `MAX_SERIES_POINTS`, `TIER_MS`, `banId`, `isPolicyFromStore`, `memoryStore`, `policyFile`, `postgresStore`, `sqliteStore`, `storeSchema`, `storeTables`
+Values: `AUDIT_GENESIS_HASH`, `DEFAULT_POLICY_POLL_MS`, `DEFAULT_POLICY_RECONCILE_MS`, `DEFAULT_STORE_PREFIX`, `DOC_KINDS`, `MAX_AUDIT_SCOPES`, `MAX_BATCH_COUNTERS`, `MAX_BATCH_EVENTS`, `MAX_FILTER_SERVICES`, `MAX_PAGE_LIMIT`, `MAX_SERIES_POINTS`, `TIER_MS`, `banId`, `isPolicyFromStore`, `memoryStore`, `policyFile`, `postgresStore`, `rekeyStore`, `sqliteStore`, `storeSchema`, `storeTables`
 
-Types: `AppendAuditResult`, `AppendResult`, `AuditAppended`, `AuditCheckpoint`, `AuditHead`, `AuditInput`, `AuditQuery`, `AuditRecord`, `BanInputRecord`, `BanQuery`, `BanRecord`, `BundleInput`, `Change`, `ChangeKind`, `CounterQuery`, `CounterRow`, `CounterValue`, `DocKind`, `DocReadOptions`, `EventFilter`, `EventListQuery`, `ListQuery`, `MemoryStoreOptions`, `Page`, `PolicyFileOptions`, `PolicyFromStore`, `PolicyHead`, `PolicySourceStatus`, `PolicyVersionInput`, `PolicyVersionRecord`, `PostgresStoreOptions`, `PutBundleResult`, `PutResult`, `RetainedTable`, `SecurityEvent`, `SecurityEventSubjects`, `SecurityStoreCapabilities`, `SecurityStoreDriver`, `SeriesPoint`, `SeriesQuery`, `SqliteStoreOptions`, `StoreCodec`, `StoreCodecContext`, `StoredBanSubject`, `StoredBundle`, `StoredDoc`, `Tier`, `TopKQuery`, `TopKRow`
+Types: `AppendAuditResult`, `AppendResult`, `AuditAppended`, `AuditCheckpoint`, `AuditHead`, `AuditInput`, `AuditQuery`, `AuditRecord`, `BanInputRecord`, `BanQuery`, `BanRecord`, `BundleInput`, `Change`, `ChangeKind`, `CounterQuery`, `CounterRow`, `CounterValue`, `DocKind`, `DocReadOptions`, `EventFilter`, `EventListQuery`, `ListQuery`, `MemoryStoreOptions`, `Page`, `PolicyFileOptions`, `PolicyFromStore`, `PolicyHead`, `PolicySourceStatus`, `PolicyVersionInput`, `PolicyVersionRecord`, `PostgresStoreOptions`, `PutBundleResult`, `PutResult`, `RekeyResult`, `RekeyStoreOptions`, `RetainedTable`, `SecurityEvent`, `SecurityEventSubjects`, `SecurityStoreCapabilities`, `SecurityStoreDriver`, `SeriesPoint`, `SeriesQuery`, `SqliteStoreOptions`, `StoreCodec`, `StoreCodecContext`, `StoredBanSubject`, `StoredBundle`, `StoredDoc`, `Tier`, `TopKQuery`, `TopKRow`
 
 ### `@bunnery/security/stores`
 

@@ -135,6 +135,17 @@ export interface AccountKeys {
 }
 
 /**
+ * While the engine has previous keying secrets: how a lookup reaches what
+ * was keyed under them, and tells the engine when one matched.
+ */
+export interface PreviousSecrets {
+  /** The subject's keys under each previous secret, newest first. */
+  readonly keysOf: (keys: AccountKeys) => readonly AccountKeys[];
+  /** Called when a lookup matched only under a previous secret's key (`status().keying`). */
+  readonly matched: (keys: AccountKeys, kind: "lists" | "rules") => void;
+}
+
+/**
  * The entries of `byKey` (entries naming an account by its key) that the
  * request's `kind` key under a previous secret names, newest secret first,
  * or `undefined`: an entry keyed before a rotation still matches.
@@ -183,7 +194,7 @@ export function evaluateLists(
   geoExempt = false,
   relabel: (entry: CompiledEntry) => CompiledEntry = (entry) => entry,
   keys: AccountKeys = {},
-  previous?: (keys: AccountKeys) => readonly AccountKeys[],
+  previous?: PreviousSecrets,
 ): ListOutcome {
   const byAddress = address ? policy.ips.match(address) : NONE;
   // A user or API-key entry's default id names its subject: the engine's
@@ -197,7 +208,12 @@ export function evaluateLists(
     previous !== undefined &&
     policy.userHashes.size > 0
   ) {
-    byUserHash = byPreviousKey(policy.userHashes, previous(keys), "user");
+    byUserHash = byPreviousKey(
+      policy.userHashes,
+      previous.keysOf(keys),
+      "user",
+    );
+    if (byUserHash !== undefined) previous.matched(keys, "lists");
   }
   let byApiKeyHash =
     keys.apiKey === undefined
@@ -209,7 +225,12 @@ export function evaluateLists(
     previous !== undefined &&
     policy.apiKeyHashes.size > 0
   ) {
-    byApiKeyHash = byPreviousKey(policy.apiKeyHashes, previous(keys), "apiKey");
+    byApiKeyHash = byPreviousKey(
+      policy.apiKeyHashes,
+      previous.keysOf(keys),
+      "apiKey",
+    );
+    if (byApiKeyHash !== undefined) previous.matched(keys, "lists");
   }
   const byUser = joined(
     user === undefined
