@@ -609,6 +609,43 @@ export function referenceHasFlowControl(): boolean {
   );
 }
 
+/**
+ * Whether this Bun's `ServerWebSocket` can stop and restart reading from a
+ * client (`pause()`/`resume()`, which Bun 1.4.2 and 1.4.3 lack): read off a
+ * socket of a throwaway server, a capability, never a version string.
+ */
+export async function bunSocketCanPause(): Promise<boolean> {
+  let canPause = false;
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(req, srv) {
+      return srv.upgrade(req)
+        ? undefined
+        : new Response("upgrade only", { status: 400 });
+    },
+    websocket: {
+      open(ws) {
+        const socket = ws as unknown as { pause?: unknown; resume?: unknown };
+        canPause =
+          typeof socket.pause === "function" &&
+          typeof socket.resume === "function";
+        ws.close();
+      },
+      message() {},
+    },
+  });
+  try {
+    const client = new WebSocket(`ws://127.0.0.1:${server.port}`);
+    await new Promise((resolve) => {
+      client.addEventListener("close", resolve, { once: true });
+    });
+  } finally {
+    await server.stop(true);
+  }
+  return canPause;
+}
+
 /** The parts of platform-ws's `WsAdapter` {@link referenceCatchesResultErrors} drives. */
 interface ResultErrorProbe {
   /** The adapter's logger: only `error` is called on this path. */

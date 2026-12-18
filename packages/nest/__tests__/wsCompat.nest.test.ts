@@ -50,6 +50,7 @@ import {
 } from "./wsCompat/gateways";
 import {
   boot,
+  bunSocketCanPause,
   captureUnhandled,
   connect,
   connectRaw,
@@ -838,9 +839,15 @@ describe("WebSocket differential: 12.2.0's backpressure (db4e586c5)", () => {
   it(
     "a client that does not read is read from no more, and loses nothing once it reads",
     async () => {
+      // Bun 1.4.2 and 1.4.3 cannot pause reading (`ServerWebSocket` has no
+      // `pause()`): there every message is handled while the client reads
+      // nothing, its replies queue up (to `maxSendBufferSize`), and all of
+      // them arrive, in order, once it reads. Nothing to compare with the
+      // reference, which stops reading.
+      const pauses = await bunSocketCanPause();
       const seen = {} as Record<Side, unknown>;
       const sides = SIDES.filter(
-        (side) => side === "bun" || referenceHasFlowControl(),
+        (side) => side === "bun" || (pauses && referenceHasFlowControl()),
       );
       for (const side of sides) {
         const b = await boot(side, [FlowGateway], { providers: [Gate] });
@@ -850,12 +857,25 @@ describe("WebSocket differential: 12.2.0's backpressure (db4e586c5)", () => {
           raw.pause();
           const frame = (id: number) =>
             b.wire.encode("big", { id, size: SIZE });
+          let sent = 0;
+          if (side === "bun" && !pauses) {
+            // Everything in one go: the server reads it all.
+            raw.sendTexts(
+              Array.from({ length: COUNT }, (_, index) => frame(index + 1)),
+            );
+            sent = COUNT;
+            await until(
+              () => gate.started.length,
+              (n) => n >= COUNT,
+              SLOW_MS,
+              "every message handled while the client reads nothing",
+            );
+          }
           // One message at a time, each once the last was handled, so each
           // arrives in a read of its own: pausing stops the next read, not the
           // messages of one already made (Bun and ws both hand those over). The
           // first message the server does not handle within the quiet window
           // is where it stopped reading.
-          let sent = 0;
           while (sent < COUNT) {
             sent += 1;
             raw.sendText(frame(sent));
@@ -895,9 +915,11 @@ describe("WebSocket differential: 12.2.0's backpressure (db4e586c5)", () => {
           await b.app.close();
         }
       }
-      const expected = referenceHasFlowControl()
-        ? seen.ws
-        : { stalled: true, delivered: COUNT, inOrder: true, ended: false };
+      const expected = !pauses
+        ? { stalled: false, delivered: COUNT, inOrder: true, ended: false }
+        : referenceHasFlowControl()
+          ? seen.ws
+          : { stalled: true, delivered: COUNT, inOrder: true, ended: false };
       expect(seen.bun).toEqual(expected);
     },
     SLOW_MS * 2,

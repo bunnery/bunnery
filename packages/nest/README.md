@@ -2195,7 +2195,13 @@ Nest version, per connection:
   So a client that sends faster than it reads its replies is read more
   slowly as well. Pausing stops the next read only: the messages of a read
   already made are still handled, up to the bound, as on platform-ws. (This needs `ServerWebSocket.pause()`/`resume()`, in the
-  Bun 1.4.4 runtime; without them the other two rules still hold.)
+  Bun 1.4.4 runtime and later.)
+- **Where Bun cannot pause reading** (1.4.2 and 1.4.3, which lack
+  `pause()`/`resume()`), the messages waiting for a slot are capped instead:
+  a client whose waiting messages come to more than `maxSendBufferSize` bytes
+  (each counted as its size plus 128 bytes) is disconnected the same way as
+  below. `0` lifts this cap too. Where Bun can pause, the waiting messages
+  are only those of a read already made, and are not capped.
 - **A client with more than `maxSendBufferSize` bytes queued for it is
   disconnected** (`terminate()`, with a warning; default 128 MB, `0` lifts
   it). What can still queue up while a client is paused is what is already on
@@ -2224,8 +2230,8 @@ that bind the built-in adapter to the HTTP adapter:
 | Field | Description |
 |---|---|
 | `wsOptions` | Bun `WebSocketHandler` settings: `idleTimeout` (default `30` seconds), `maxPayloadLength` (default 1 MB), `perMessageDeflate` (default on), `backpressureLimit` (default `maxSendBufferSize`), `closeOnBackpressureLimit`, `sendPings`, `publishToSelf`. The lifecycle callbacks are supplied by the adapter. |
-| `maxConcurrentMessages` | Messages of one client handled at once, per gateway; later ones wait. Default `1000`; `Infinity` lifts it. See [Flow control](#flow-control). |
-| `maxSendBufferSize` | Bytes queued for a client before it is disconnected. Default 128 MB; `0` lifts it. See [Flow control](#flow-control). |
+| `maxConcurrentMessages` | Messages of one client handled at once, per gateway; later ones wait (reading pauses meanwhile, or on Bun 1.4.2 and 1.4.3 the waiting messages are capped at `maxSendBufferSize` bytes). Default `1000`; `Infinity` lifts it. See [Flow control](#flow-control). |
+| `maxSendBufferSize` | Bytes queued for a client before it is disconnected; on a Bun that cannot pause reading, also the cap on its messages waiting for a slot. Default 128 MB; `0` lifts it. See [Flow control](#flow-control). |
 | `onUpgrade` | `(req, res) => WebSocketUpgradeResult \| void`, may be async, run on every gateway upgrade. Its `custom` becomes `client.data.custom`, its `headers` go out on the `101`, and its `data` replaces `client.data` (`route`, `params` and `port` filled in from the match where left out). The adapter's first generic types `custom`: `new BunHttpAdapter<Session>()`. |
 | `customDataToWsClientFn` | **Deprecated.** `(req, res) => Custom \| Promise<Custom>`, treated as `onUpgrade` returning `{ custom }`. Beside `onUpgrade` it is ignored, with one warning. |
 | `router` | The `BunRouter` upgrade routes are registered on. Defaults to the HTTP adapter's. |
