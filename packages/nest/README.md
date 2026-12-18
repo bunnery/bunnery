@@ -5081,7 +5081,8 @@ pay(@Body() body: PaymentDto) {}
 controller. Each option is looked for on the handler, then on its controller,
 then on the module. `replay: false` turns off what the module set. `required:
 false` anywhere while `NODE_ENV` is `production` logs one warning as the app
-starts, as `encryptedRoute()` does: see
+starts, as `encryptedRoute()` does, through Nest's logger (the application's,
+from `app.useLogger()` or `NestFactory.create()`'s `logger`): see
 [debugging in development](../encryption/README.md#debugging-in-development).
 
 ```ts

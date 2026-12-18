@@ -365,6 +365,7 @@ It carries what `fetch` does: JSON, forms, uploads, text and bytes, and a
 | `path` | `(req) => string` | `(req) => req.path` | The path the client called, when [a proxy changes it](#behind-a-proxy-that-changes-the-path) |
 | `maxBytes` | `number` | `10_485_760` (10 MiB) | The most bytes a body may have before it is encrypted. A larger one is a `413`. [Beside the app's own limits](#how-large-an-upload-may-be) |
 | `replay` | `{ store, windowMs? }` | none | [Refuse a request that was sent before](#refusing-a-request-that-was-sent-before) |
+| `logger` | `LoggerLike`, from @bunnery/common | a console logger named `bun-encryption` | Where what it logs goes: the warning about `required: false` in production. Any logger @bunnery/common's `resolveLogger` takes: a `Logger`, a function that takes each record, a console-like object, or a pino, bunyan, winston, consola, log4js, tslog or NestJS logger. Its records are named `bun-encryption`. Anything else is a `TypeError` |
 
 - **Put it before `validate()` and the handler**, for one route or with
   `app.use()` for all of them. They then see an ordinary request.
@@ -1139,9 +1140,13 @@ app.use("/api", encryptedRoute(decryptor, { required: production }));
 - **Production keeps `required: true`.** A production build that sends plain text
   then gets a `415` at its first call, instead of leaking quietly.
 - **`required: false` while `NODE_ENV` is `production` logs a warning**, once for
-  each decryptor, when the middleware is made: on Nest, `@Encrypted({ required:
-  false })` and `EncryptionModule.forRoot({ required: false })` warn the same way,
-  as the application starts.
+  each decryptor, when the middleware is made. It goes to the console, or to the
+  route's `logger` when it has one, such as
+  `encryptedRoute(decryptor, { required: false, logger: pino() })`. On Nest,
+  `@Encrypted({ required: false })` and `EncryptionModule.forRoot({ required:
+  false })` warn the same way, as the application starts, through Nest's logger,
+  so the one the application set with `app.useLogger()` or `NestFactory.create()`
+  gets it.
 - **A channel cannot do this.** `encrypted: true` is in the contract both sides
   import, so both sides encrypt it or neither does, and a channel that is not
   encrypted refuses an `encryptor`. Use `onExchange` for a channel.

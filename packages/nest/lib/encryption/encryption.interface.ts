@@ -28,7 +28,9 @@ export interface EncryptedGatewayOptions {
  * module's. On a gateway, `socketPath` alone, or else the module's.
  */
 export interface EncryptedOptions
-  extends Omit<EncryptedRouteOptions, "replay">, EncryptedGatewayOptions {
+  extends
+    Omit<EncryptedRouteOptions, "replay" | "logger">,
+    EncryptedGatewayOptions {
   /**
    * Refuse a request that was received before, and one that is too old to
    * tell: where the ids seen are kept, and for how long. `false` turns off
@@ -56,7 +58,7 @@ export type DecryptorSource =
 
 /** What `EncryptionModule` does beside making the decryptor. */
 export interface EncryptionModuleSettings
-  extends EncryptedRouteOptions, EncryptedGatewayOptions {
+  extends Omit<EncryptedRouteOptions, "logger">, EncryptedGatewayOptions {
   /**
    * The path of a `GET` route that answers the current public key, for a
    * frontend that does not have it built in, such as `"/encryption-keys"`.

@@ -1,10 +1,15 @@
 /** `encryptedRoute()`: the middleware that opens requests and encrypts replies. */
-import type { BunRequest, RouterMiddlewareHandler } from "@bunnery/common";
+import type {
+  BunRequest,
+  Logger,
+  LoggerLike,
+  RouterMiddlewareHandler,
+} from "@bunnery/common";
 import type { RequestHead } from "../format";
 import type { Decryptor } from "../server/decryptor";
 import type { RefusalCode } from "./refusal";
 import type { ReplayStore } from "./replay";
-import { createLogger } from "@bunnery/common";
+import { createLogger, resolveLogger } from "@bunnery/common";
 import { fromBase64Url } from "../bytes";
 import { DecryptionError } from "../errors";
 import {
@@ -63,6 +68,9 @@ const DOCUMENTED = {
 const PLAIN_IN_PRODUCTION =
   "encryptedRoute(): required is false while NODE_ENV is production, so requests that are not encrypted are accepted and answered in plain text. Set required: true once every client encrypts";
 
+/** The name of what `encryptedRoute()` logs, given or not. */
+const LOGGER_NAME = "bun-encryption";
+
 /** The decryptors whose `required: false` was warned about: once each. */
 const WARNED = new WeakSet<Decryptor>();
 
@@ -80,7 +88,8 @@ export interface EncryptedRouteOptions {
    * while during which older clients still send those, or in development,
    * where the page may send plain requests to be read in the network tab.
    * With `false` while `NODE_ENV` is `production`, a warning is logged once
-   * for each decryptor, when the middleware is made. Default: `true`.
+   * for each decryptor, to {@link logger}, when the middleware is made.
+   * Default: `true`.
    */
   required?: boolean;
   /**
@@ -115,6 +124,15 @@ export interface EncryptedRouteOptions {
      */
     windowMs?: number;
   };
+  /**
+   * Where what the middleware logs goes: the warning about `required: false`
+   * in production. Any logger @bunnery/common's `resolveLogger` accepts: a
+   * `Logger`, a function that takes each record, a console-like object, or a
+   * pino, bunyan, winston, consola, log4js, tslog or NestJS logger. Its records
+   * are named `bun-encryption`. It is never given a key, nor anything of a
+   * request. Default: a console logger named `bun-encryption`.
+   */
+  logger?: LoggerLike;
 }
 
 /** A request this module has opened, for a second `encryptedRoute()` on its way. */
@@ -135,6 +153,29 @@ const OPENED = new WeakMap<BunRequest, Opened>();
 /** Whether `NODE_ENV` says production: read when a middleware is made, as a server starts. */
 function isProduction(): boolean {
   return globalThis.process?.env.NODE_ENV === "production";
+}
+
+/**
+ * The logger `logger` names, under this package's name, or `undefined` when
+ * none is given: the console logger is made only when there is something to
+ * log.
+ */
+function loggerOf(logger: LoggerLike | undefined): Logger | undefined {
+  if (logger === undefined) return undefined;
+  let resolved: Logger | undefined;
+  let cause: unknown;
+  try {
+    // `null` is refused too: only a missing logger means the default.
+    if (logger !== null) resolved = resolveLogger(logger);
+  } catch (error) {
+    cause = error;
+  }
+  if (resolved === undefined)
+    throw new TypeError(
+      "logger must be a Logger, a function that takes each record, a console-like object, or a pino, bunyan, winston, consola, log4js, tslog or NestJS logger",
+      { cause },
+    );
+  return resolved.child({}, { name: LOGGER_NAME });
 }
 
 /** The head of a request's content, or `undefined` for another kind of content. */
@@ -281,6 +322,7 @@ export function encryptedRoute(
     throw new TypeError("required must be true or false");
   if (typeof path !== "function")
     throw new TypeError("path must be a function that answers the path");
+  const logger = loggerOf(options.logger);
   const windowMs = replay?.windowMs ?? WINDOW_MS;
   if (replay !== undefined) {
     if (typeof (replay as Partial<typeof replay>).store?.claim !== "function")
@@ -295,7 +337,7 @@ export function encryptedRoute(
   // Once the options are known to be good: a refused one makes no middleware.
   if (!required && !WARNED.has(decryptor) && isProduction()) {
     WARNED.add(decryptor);
-    createLogger({ name: "bun-encryption" }).warn(PLAIN_IN_PRODUCTION);
+    (logger ?? createLogger({ name: LOGGER_NAME })).warn(PLAIN_IN_PRODUCTION);
   }
 
   /** Whether `head` was sealed for what `req` asks for. The query is compared as text, before it is parsed. */
