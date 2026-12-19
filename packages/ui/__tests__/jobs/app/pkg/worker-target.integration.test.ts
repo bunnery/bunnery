@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { BunRouter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * Where a worker's attempts run (`WorkerDto.target`), against a REAL
@@ -242,7 +241,7 @@ describe("a worker's target against a real API", () => {
     expect(view.kind).toBe("Child process");
     expect(view.processor).toBe("File");
     // Withheld, and nothing on the card hints that a path exists.
-    expectAbsent(view.file);
+    expect(view.file).toBeNull();
     expect(view.labels).toEqual(["Runs in", "Processor"]);
     expect(view.card).not.toContain("processor.ts");
     ui.unmount();
@@ -277,7 +276,7 @@ describe("a worker's target against a real API", () => {
     expect(view.badge).toBe("Runs in: In process");
     expect(view.kind).toBe("In process");
     expect(view.processor).toBe("Function");
-    expectAbsent(view.file);
+    expect(view.file).toBeNull();
     ui.unmount();
   }, 30_000);
 });

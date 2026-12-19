@@ -20,10 +20,10 @@ export function withClientAddress(
   headers.delete(header);
   if (address !== "") headers.set(header, address);
   if (headers.keys().next().done === true) {
-    // Bun keeps the input's headers when `init.headers` is empty
-    // (oven-sh/bun#49395), which would hand the client's forged copy on:
-    // build the request from its parts instead. Remove once a stable Bun
-    // has the fix.
+    // Bun before 1.5.0 keeps the input's headers when `init.headers` is
+    // empty (oven-sh/bun#49395), which would hand the client's forged copy
+    // on: build the request from its parts instead. Remove once
+    // `engines.bun` starts at 1.5.0.
     return new Request(request.url, {
       method: request.method,
       headers,

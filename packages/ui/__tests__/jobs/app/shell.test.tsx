@@ -20,7 +20,6 @@ import {
   jobsSectionsFor,
 } from "../../../lib/jobs/browser/sections";
 import { sectionsFor } from "../../../lib/kit/browser/sections";
-import { expectNone, expectUndefined } from "../../harness/assert";
 import { fireEvent, LOADED, page, render, setupDom, within } from "./dom";
 import { metaFixture, permissionsFixture, uiConfig } from "./fixtures";
 import { renderApp } from "./renderApp";
@@ -189,7 +188,7 @@ describe("shell", () => {
     expect(page().getByRole("navigation", { name: "Sections" }).className).toBe(
       "app-nav",
     );
-    expectNone(page().queryAllByTestId("app-bar"), "compact bars");
+    expect(page().queryAllByTestId("app-bar"), "compact bars").toHaveLength(0);
   });
 
   it('"tabs": the top-level sections as tabs and the live badge; no brand, chips or theme toggle', async () => {
@@ -210,12 +209,12 @@ describe("shell", () => {
     ]);
     const bar = page().getByTestId("app-bar");
     expect(within(bar).getByTestId("live-status")).toBeTruthy();
-    expectNone(page().queryAllByRole("banner"), "headers");
-    expectNone(page().queryAllByLabelText("API"), "chip groups");
-    expectNone(
+    expect(page().queryAllByRole("banner"), "headers").toHaveLength(0);
+    expect(page().queryAllByLabelText("API"), "chip groups").toHaveLength(0);
+    expect(
       page().queryAllByRole("button", { name: /^Theme:/ }),
       "theme toggles",
-    );
+    ).toHaveLength(0);
     expect(page().getByTestId("app-ready").dataset.shell).toBe("tabs");
     // The current section's tab is current; the screen is under the bar.
     expect(
@@ -230,9 +229,9 @@ describe("shell", () => {
     renderApp({ config: { shell: "none" } });
     await page().findByTestId("overview", {}, LOADED);
     expect(page().getByTestId("app-ready").dataset.shell).toBe("none");
-    expectNone(page().queryAllByTestId("app-bar"), "compact bars");
-    expectNone(page().queryAllByRole("banner"), "headers");
-    expectNone(page().queryAllByRole("navigation"), "navs");
+    expect(page().queryAllByTestId("app-bar"), "compact bars").toHaveLength(0);
+    expect(page().queryAllByRole("banner"), "headers").toHaveLength(0);
+    expect(page().queryAllByRole("navigation"), "navs").toHaveLength(0);
     expect(page().getByRole("main")).toBeTruthy();
   });
 
@@ -272,7 +271,10 @@ describe("the theme toggle themes the UI's root", () => {
     renderToggle(element);
     fireEvent.click(page().getByRole("button", { name: /^Theme:/ }));
     expect(element.dataset.theme).toBe("light");
-    expectUndefined(document.documentElement.dataset.theme, "<html>'s theme");
+    expect(
+      document.documentElement.dataset.theme,
+      "<html>'s theme",
+    ).toBeUndefined();
   });
 
   it("negative control: without a mount element, the shell's root, <html>", () => {

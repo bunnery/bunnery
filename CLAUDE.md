@@ -161,33 +161,27 @@ each declares an optional `@types/bun >=1.4.2` peer so a consumer on older
 types is warned instead of hitting opaque type errors. That floor matters
 because @bunnery/jobs' Redis and SQL drivers use `RedisClient.eval`/`xadd`/… and
 `sql.listen`, which 1.4.2 is the first `bun-types` release to declare.
-**Developing** the repo needs **Bun ≥ 1.4.4** (the user's decision,
-2026-10-17), for `bun lint` and `bun fmt`; until 1.4.4 is stable that is the
-canary, **`bun upgrade --canary`** (plain `bun upgrade` after). 1.4.3 was the
-first stable release with `bun check` (2026-10-10), which every type check
-here runs (see [Typechecking](#typechecking)). The root `package.json` has
-`packageManager: bun@1.4.4` and `engines.bun >=1.4.4`, and
-`scripts/typecheck.ts` refuses an older Bun. Every 1.4.4 canary reports
-`Bun.version` "1.4.4", so the floor cannot tell them apart: the lint and
-format setup was verified on **1.4.4-canary.1+5f5799ed1** (`bun --revision`),
-and the plan's figures are as old as that build. The machine moved to
-**1.4.4-canary.1+6bb5dc195** on 2026-10-20 (the user's decision): `bun lint`
-gave the same findings, rule by rule, in all 12 linted directories,
-`bun fmt --check` flagged the same 92 files (before PR E's reformat), and `scripts/typecheck.ts` stayed
-clean (measured against the old binary on develop f325f269). It has run
-**1.4.4-canary.1+11c367163** since early November: on develop 5a8c331e
-(2026-11-08) `bun lint` has 0 errors in every linted directory and `scripts/`,
-and `bun fmt --check` is clean (2611 files); its warnings were not compared
-rule by rule with 6bb5dc195's. **A later canary can change
-rule or format output**: a new finding or a reformatted file after
-`bun upgrade --canary` is the canary's, and goes to the bun-lint-fmt plan's
-lead with both revisions rather than being fixed in passing. Using the
-packages still needs only 1.4.2. The packages' `bun-types` devDeps stay
-`^1.4.3` (there are no stable 1.4.4 types). The `@types/bun` devDeps stay `^1.4.2`, because `@types/bun` 1.4.3 is not
-on npm yet; the range takes it when it lands. Until then `@types/bun` 1.4.2
-pins `bun-types` 1.4.2 exactly, so the checks still read the 1.4.2
-declarations, and `bun.lock` holds both copies. On Bun 1.4.2, a package's
-`"check": "bun check"` script runs itself forever (measured): `bun upgrade --canary`.
+**Developing** the repo needs **Bun ≥ 1.5.0** (the user's decision,
+2026-12-19, the day after 1.5.0 shipped; it was 1.4.4 from 2026-10-17, for
+`bun lint` and `bun fmt`): **`bun upgrade`**. The tests rely on Bun fixes
+that shipped in 1.5.0 (`toBeNull` on a large DOM tree, `toMatchObject`
+leaving the received value alone, `.rejects` on a promise that never
+settles, CommonJS evaluation order, `idleTimeout`), so their workarounds
+are gone; [`docs/bun-bugs/`](docs/bun-bugs/README.md) lists every fix. The
+root `package.json` has `packageManager: bun@1.5.0` and `engines.bun
+>=1.5.0`, and `scripts/typecheck.ts` refuses an older Bun. The machine runs
+stable **1.5.0+9749a871a** since 2026-12-19 (`bun --revision`). **A later
+release can change rule or format output**: a new finding or a reformatted
+file after `bun upgrade` is that release's, and goes to the bun-lint-fmt
+plan's lead with both revisions rather than being fixed in passing.
+**Using** the packages still needs only 1.4.2, so **a workaround in shipped
+code stays** until the users' floor reaches the release that fixed its bug,
+even when the development Bun no longer needs it (the user's decision,
+2026-12-19), and a security check stays even then. The packages take
+`bun-types` and `@types/bun` from the root catalog, locked at 1.4.3 and
+1.4.2, so their checks read declarations close to the users' floor, not the
+development Bun's. On Bun 1.4.2, a package's `"check": "bun
+check"` script runs itself forever (measured).
 
 @bunnery/nest's `BunHttpAdapter.use/get/post/...` delegate to `this.instance`,
 which is a @bunnery/common `BunRouter` — so routing/middleware behaviour lives in
@@ -1539,8 +1533,11 @@ serial `--randomize` process:
 - `__tests__/harness/domLeak.test.ts` is the guard over **all of
   `__tests__/`**: every file reaching a `register-dom` (or the harness's
   `dom.ts`) calls `setupDom()`, none reaches react-dom statically.
-  `__tests__/harness/assert.test.ts` keeps every UI's app tests on the
-  absence helpers (`assert.ts`).
+- Absence is asserted with the plain matchers (`expect(el, "the pager")
+  .toBeNull()`, `.toHaveLength(0)`). Until Bun 1.5.0 a failing `toBeNull()`
+  on an element in a large DOM tree could pass silently
+  (oven-sh/bun#37310), so the tests went through helpers that compared
+  first; 1.5.0 fixed it and the development floor is 1.5.0.
 - The suite must pass under `bun test --randomize`, not just in file order.
 
 **Pre-merge gate:** `bun scripts/typecheck.ts`; `bun run lint`,

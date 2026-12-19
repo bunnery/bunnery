@@ -15,7 +15,6 @@ import {
   RANGE_LIVE_DELAY_MS,
 } from "../../../app/jobs/screens/queues/live";
 import { RUNNER_STATE_EVENTS } from "../../../app/jobs/screens/runners/live";
-import { expectAbsent } from "../../harness/assert";
 import { act, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { metaFixture, permissionsFixture } from "./fixtures";
 import {
@@ -424,7 +423,9 @@ describe("live Job screen", () => {
         ?.progress,
     ).toEqual({ step: 3, of: 7 });
     await waitFor(() =>
-      expectAbsent(page().queryByRole("progressbar", { name: "Progress" })),
+      expect(
+        page().queryByRole("progressbar", { name: "Progress" }),
+      ).toBeNull(),
     );
     expect(
       page().getByRole("list", { name: "Progress" }).textContent,
@@ -467,7 +468,7 @@ describe("live Job screen", () => {
     await waitFor(() => expect(gets(calls, path)).toBe(before + 1));
     // Dead: the fail action is gone, and retry is offered.
     await waitFor(() =>
-      expectAbsent(page().queryByRole("button", { name: "Fail…" })),
+      expect(page().queryByRole("button", { name: "Fail…" })).toBeNull(),
     );
     const group = page().getByRole("group", { name: "Job actions" });
     expect(within(group).getByRole("button", { name: "Retry" })).toBeTruthy();

@@ -11,7 +11,6 @@ import { BREAK_GLASS_STORAGE_KEY } from "../../../app/security/session/breakGlas
 import { SECURITY_UI_CONFIG_ELEMENT_ID } from "../../../lib/security/browser/config.ts";
 import { sectionsFor } from "../../../lib/kit/browser/sections";
 import { SECURITY_SECTIONS } from "../../../lib/security/browser/sections";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { LOADED, page, setupDom, within } from "./dom";
 import { securityConfig } from "./config";
 import { defaultRoutes } from "./mockApi";
@@ -75,7 +74,7 @@ describe("shell", () => {
     expect(page().getByTestId("app-ready").dataset.shell).toBe("full");
     expect(page().getByRole("banner")).toBeTruthy();
     expect(page().getByRole("button", { name: /^Theme:/ })).toBeTruthy();
-    expectNone(page().queryAllByTestId("app-bar"), "compact bars");
+    expect(page().queryAllByTestId("app-bar"), "compact bars").toHaveLength(0);
   });
 
   it('"tabs": the sections as tabs, with the scope picker and live badge; no brand, nav or theme toggle', async () => {
@@ -87,12 +86,12 @@ describe("shell", () => {
     expect(within(bar).getByTestId("scope-picker")).toBeTruthy();
     expect(within(bar).getByTestId("live-status")).toBeTruthy();
     expect(page().getByTestId("app-ready").dataset.shell).toBe("tabs");
-    expectNone(page().queryAllByRole("banner"), "headers");
-    expectNone(page().queryAllByTestId("nav"), "side navs");
-    expectNone(
+    expect(page().queryAllByRole("banner"), "headers").toHaveLength(0);
+    expect(page().queryAllByTestId("nav"), "side navs").toHaveLength(0);
+    expect(
       page().queryAllByRole("button", { name: /^Theme:/ }),
       "theme toggles",
-    );
+    ).toHaveLength(0);
     // The screen is there, under the bar.
     await page().findByTestId("analytics", {}, LOADED);
     // A tab keeps the scope, as the side nav's links do.
@@ -117,10 +116,13 @@ describe("shell", () => {
     await page().findByTestId("analytics", {}, LOADED);
     const bar = page().getByTestId("app-bar");
     expect(within(bar).getByTestId("scope-picker")).toBeTruthy();
-    expectNone(within(bar).queryAllByTestId("live-status"), "live badges");
-    expectNone(page().queryAllByTestId("section-tabs"), "tab bars");
-    expectNone(page().queryAllByTestId("nav"), "side navs");
-    expectNone(page().queryAllByRole("banner"), "headers");
+    expect(
+      within(bar).queryAllByTestId("live-status"),
+      "live badges",
+    ).toHaveLength(0);
+    expect(page().queryAllByTestId("section-tabs"), "tab bars").toHaveLength(0);
+    expect(page().queryAllByTestId("nav"), "side navs").toHaveLength(0);
+    expect(page().queryAllByRole("banner"), "headers").toHaveLength(0);
     expect(page().getByTestId("app-ready").dataset.shell).toBe("none");
   });
 
@@ -149,7 +151,7 @@ describe("shell", () => {
   it("negative control: without a session, no break-glass badge", async () => {
     renderApp({ config: { shell: "none", breakGlass: true } });
     await page().findByTestId("app-bar", {}, LOADED);
-    expectAbsent(page().queryByTestId("break-glass-session"));
+    expect(page().queryByTestId("break-glass-session")).toBeNull();
   });
 });
 
@@ -193,7 +195,7 @@ describe("the operator badge (PR-T2)", () => {
     try {
       const { view } = renderApp({ config: { breakGlass: true } });
       await page().findByTestId("break-glass-session", {}, LOADED);
-      expectAbsent(page().queryByTestId("operator-badge"));
+      expect(page().queryByTestId("operator-badge")).toBeNull();
       view.unmount();
     } finally {
       window.sessionStorage.removeItem(BREAK_GLASS_STORAGE_KEY);
@@ -202,7 +204,7 @@ describe("the operator badge (PR-T2)", () => {
     expect(
       (await page().findByTestId("operator-badge", {}, LOADED)).textContent,
     ).toBe("Operator");
-    expectAbsent(page().queryByTestId("break-glass-session"));
+    expect(page().queryByTestId("break-glass-session")).toBeNull();
   });
 });
 

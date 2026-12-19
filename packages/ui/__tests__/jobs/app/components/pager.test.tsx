@@ -8,7 +8,6 @@ import {
   pagerState,
   pageSizeOptions,
 } from "../../../../app/kit/components/pagerState";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 import { fireEvent, page, render, setupDom } from "../dom";
 import { choices } from "../../../harness/choices";
 
@@ -263,12 +262,12 @@ describe("Pager", () => {
     const nav = page().getByRole("navigation", { name: "Pagination" });
     expect(nav.textContent).toContain("Page 3");
     // No page control at all: nothing can bound it without a page count.
-    expectAbsent(page().queryByLabelText("Page"));
+    expect(page().queryByLabelText("Page")).toBeNull();
     expect(nav.querySelector(".pager-page-static")).toBeTruthy();
     // Nothing is rendered disabled-and-unexplained: the size select is still
     // the only combobox, and prev/next still work.
     expect(nav.querySelectorAll("select")).toHaveLength(1);
-    expectNone(nav.querySelectorAll("input"));
+    expect(nav.querySelectorAll("input")).toHaveLength(0);
     expect(
       (page().getByRole("button", { name: "Next" }) as HTMLButtonElement)
         .disabled,
@@ -285,7 +284,7 @@ describe("Pager", () => {
       />,
     );
     expect(nav.textContent).not.toContain("Page");
-    expectAbsent(nav.querySelector(".pager-page-static"));
+    expect(nav.querySelector(".pager-page-static")).toBeNull();
     // ...and the rest of the pager is untouched.
     expect(page().getByLabelText("Rows per page")).toBeTruthy();
     expect(nav.textContent).toContain("1–3");
@@ -427,7 +426,7 @@ describe("Pager, walking by cursor", () => {
     expect(nav.textContent).not.toContain("1–20");
     // And no page number either, for the same reason.
     expect(nav.textContent).not.toContain("Page");
-    expectAbsent(page().queryByLabelText("Page"));
+    expect(page().queryByLabelText("Page")).toBeNull();
   });
 
   it("numbers the range again where the walked page does know where it sits", () => {

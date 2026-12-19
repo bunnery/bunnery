@@ -3,7 +3,6 @@ import type { MockHandler, MockReply } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
 import { summonInert } from "../../../../app/jobs/screens/queues/panels/summonText";
 import { summonTabPath } from "../../../../app/jobs/screens/summoning/paths";
-import { expectAbsent } from "../../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -202,7 +201,7 @@ describe("the Summoning screen", () => {
       "Ready",
     );
     const working = within(screen).getByTestId("summoning-row-emails");
-    expectAbsent(within(working).queryByTestId("summoning-inert"));
+    expect(within(working).queryByTestId("summoning-inert")).toBeNull();
   });
 
   it("shows Elsewhere, not a readiness, for a queue whose controller runs in another process", async () => {
@@ -220,14 +219,14 @@ describe("the Summoning screen", () => {
     const remote = await within(screen).findByTestId("summoning-row-reports");
     const elsewhere = within(remote).getByText("Elsewhere");
     expect(elsewhere.title).toBe("Its controller runs in another process");
-    expectAbsent(within(remote).queryByTestId("summoning-readiness"));
-    expectAbsent(within(remote).queryByTestId("summoning-inert"));
+    expect(within(remote).queryByTestId("summoning-readiness")).toBeNull();
+    expect(within(remote).queryByTestId("summoning-inert")).toBeNull();
     // A local row in the same list keeps its badge.
     const local = within(screen).getByTestId("summoning-row-emails");
     expect(within(local).getByTestId("summoning-readiness").textContent).toBe(
       "Ready",
     );
-    expectAbsent(within(local).queryByText("Elsewhere"));
+    expect(within(local).queryByText("Elsewhere")).toBeNull();
   });
 
   it("shows a remote queue's counts with its limits unknown, not as off, and a kind never recorded as a dash", async () => {
@@ -266,7 +265,7 @@ describe("the Summoning screen", () => {
     expect(kind.title).toContain("Not recorded yet");
     // A row with its kind keeps it, and no dash (negative control).
     const local = within(screen).getByTestId("summoning-row-emails");
-    expectAbsent(within(local).queryByTestId("summoning-kind-unknown"));
+    expect(within(local).queryByTestId("summoning-kind-unknown")).toBeNull();
     expect(local.textContent).toContain("ecs");
   });
 
@@ -350,7 +349,7 @@ describe("the Summoning screen", () => {
       "Summon controllers run in the API's own process",
     );
     expect(screen.textContent).toContain("None runs in this one");
-    expectAbsent(within(screen).queryByRole("table"));
+    expect(within(screen).queryByRole("table")).toBeNull();
   });
 
   it("explains an empty list where the API also lists remote queues, without saying they are not listed", async () => {
@@ -382,7 +381,7 @@ describe("the Summoning screen", () => {
           : list([controller()]),
     });
     await within(screen).findByText("Could not load the summon controllers");
-    expectAbsent(within(screen).queryByRole("table"));
+    expect(within(screen).queryByRole("table")).toBeNull();
     fail = false;
     fireEvent.click(within(screen).getByRole("button", { name: /Retry/ }));
     await within(screen).findByTestId("summoning-row-emails");
@@ -422,7 +421,7 @@ describe("a shared summon unit's row", () => {
     );
     // A controller of one queue has no unit line.
     const single = within(screen).getByTestId("summoning-row-emails");
-    expectAbsent(within(single).queryByTestId("summoning-unit-emails"));
+    expect(within(single).queryByTestId("summoning-unit-emails")).toBeNull();
     expect(single.textContent).not.toContain("Shared unit");
   });
 });

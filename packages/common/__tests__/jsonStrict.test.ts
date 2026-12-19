@@ -363,8 +363,8 @@ describe.each(READS)("a charset, %s", (_name, options) => {
 describe.each(READS)("decoding, %s", (_name, options) => {
   it("drops a UTF-8 BOM, and judges what follows it", async () => {
     const app = echo(options);
-    // oven-sh/bun#48380. As bytes, as a client sends them: Bun's `json()` keeps the BOM of a
-    // `Request` built in process from a string, against the fetch spec.
+    // As bytes, as a client sends them. Bun 1.4's `json()` kept the BOM of a `Request` built
+    // in process from a string, against the fetch spec (oven-sh/bun#48380, fixed in 1.5.0).
     const withBom = (text: string) =>
       new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(text)]);
     const object = await app.fetch("/e", post(JSON_TYPE, withBom('{"a":1}')));

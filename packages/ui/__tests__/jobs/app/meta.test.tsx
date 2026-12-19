@@ -2,7 +2,6 @@ import type { JobsApiAction } from "../../../app/jobs/api/contract";
 import type { Permissions } from "../../../app/jobs/api/types";
 import { describe, expect, it } from "bun:test";
 import { canPerform, useCan, useFeature } from "../../../app/jobs/meta/hooks";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, render, setupDom, waitFor } from "./dom";
 import { metaFixture, permissionsFixture, problem } from "./fixtures";
 import { renderApp } from "./renderApp";
@@ -57,7 +56,7 @@ describe("the bootstrap", () => {
     expect(screen.textContent).toContain("Sign in required");
     expect(screen.textContent).toContain("Your session expired");
     expect(screen.textContent).toContain("UNAUTHORIZED");
-    expectAbsent(page().queryByTestId("app-ready"));
+    expect(page().queryByTestId("app-ready")).toBeNull();
 
     denied = false;
     fireEvent.click(page().getByRole("button", { name: "Retry" }));

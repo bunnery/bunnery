@@ -11,11 +11,6 @@ import {
   validateAddForm,
 } from "../../../../app/jobs/screens/job/addJobForm";
 import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../../harness/assert";
-import {
   act,
   fireEvent,
   LOADED,
@@ -252,7 +247,7 @@ describe("the add-job dialog: data and options", () => {
     expect(errorOf(dialog, "Job id")).toBe(
       `At most ${MAX_JOB_ID_LENGTH} characters (this one has ${MAX_JOB_ID_LENGTH + 1}).`,
     );
-    expectNone(posts());
+    expect(posts()).toHaveLength(0);
     type(dialog, "Job id", "x".repeat(MAX_JOB_ID_LENGTH));
     await submit(dialog);
     await waitFor(() => expect(posts()).toHaveLength(1));
@@ -265,7 +260,7 @@ describe("the add-job dialog: data and options", () => {
     type(dialog, "Run", "delay");
     type(dialog, "Delay (ms)", "500");
     type(dialog, "Run", "runAt");
-    expectAbsent(within(dialog).queryByLabelText(labelled("Delay (ms)")));
+    expect(within(dialog).queryByLabelText(labelled("Delay (ms)"))).toBeNull();
     type(dialog, "Run at", "2026-10-01T09:30");
     await submit(dialog);
     await waitFor(() => expect(posts()).toHaveLength(1));
@@ -293,13 +288,13 @@ describe("the add-job dialog: data and options", () => {
     raw.restore();
     expect(errorOf(dialog, "Run at")).toBe(DATE_TIME_OUT_OF_RANGE);
     await submit(dialog);
-    expectNone(posts());
+    expect(posts()).toHaveLength(0);
     // The field goes with its timing, and takes its problem with it.
     type(dialog, "Run", "now");
     expect(addButton.disabled).toBe(false);
     await submit(dialog);
     await waitFor(() => expect(posts()).toHaveLength(1));
-    expectUndefined(JSON.parse(posts()[0].body!).opts);
+    expect(JSON.parse(posts()[0].body!).opts).toBeUndefined();
   });
 
   it("sends only the delay when a delay is chosen", async () => {
@@ -330,7 +325,7 @@ describe("the add-job dialog: data and options", () => {
     expect(errorOf(dialog, "Attempts")).toBe("Enter 1 or more.");
     expect(errorOf(dialog, "Backoff (ms)")).toBe("Enter 0 or more.");
     expect(errorOf(dialog, "Timeout (ms)")).toBe("Enter a whole number.");
-    expectNone(posts());
+    expect(posts()).toHaveLength(0);
   });
 
   it("meters the data against maxJobDataBytes and refuses more", async () => {
@@ -347,7 +342,7 @@ describe("the add-job dialog: data and options", () => {
     expect(errorOf(dialog, "Data")).toBe(
       "The data is larger than the API accepts.",
     );
-    expectNone(posts());
+    expect(posts()).toHaveLength(0);
   });
 });
 
@@ -432,7 +427,7 @@ describe("the add-job dialog: results and errors", () => {
       expect(errorOf(dialog, "Attempts")).toBe("Must be ≥ 1"),
     );
     expect(errorOf(dialog, "Name")).toBe("Too long");
-    expectAbsent(within(dialog).queryByRole("alert"), "a banner");
+    expect(within(dialog).queryByRole("alert"), "a banner").toBeNull();
   });
 
   it("shows a VALIDATION issue no field shows in a banner", async () => {
@@ -525,7 +520,7 @@ describe("validateAddForm / addBody / checkJobId", () => {
   it("refuses a leading dot and control characters in a job id", () => {
     expect(checkJobId(".hidden")).toBe("An id cannot start with a dot.");
     expect(checkJobId("ab")).toBe("An id cannot contain control characters.");
-    expectUndefined(checkJobId("ok id/1"));
+    expect(checkJobId("ok id/1")).toBeUndefined();
   });
 
   it("ignores a delay while the timing is runAt", () => {

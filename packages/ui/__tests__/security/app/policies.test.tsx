@@ -10,7 +10,6 @@
  */
 import type { MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { draftBodies, editorApi } from "./policiesApi";
 import { defaultRoutes, problem, T0 } from "./mockApi";
@@ -129,10 +128,10 @@ describe("inheritance", () => {
     expect(
       page().getByRole("region", { name: "Identity and trust (L2)" }),
     ).toBeTruthy();
-    expectAbsent(
+    expect(
       page().queryByRole("tablist", { name: "Policy layers" }),
       "the old tab strip",
-    );
+    ).toBeNull();
     // The actions sit in the kit's action bar, at the foot of the section's
     // column (beside the nav, never over its links).
     const bar = page().getByTestId("policy-bar");
@@ -177,14 +176,14 @@ describe("inheritance", () => {
     expect(page().getByTestId("item-origin-scanners").textContent).toBe(
       "Locked by Group payments",
     );
-    expectAbsent(
+    expect(
       page().queryByTestId("item-override-scanners"),
       "Override on a locked item",
-    );
-    expectAbsent(
+    ).toBeNull();
+    expect(
       page().queryByTestId("item-off-scanners"),
       "Turn off on a locked item",
-    );
+    ).toBeNull();
     expect(page().getByTestId("item-origin-per-route").textContent).toBe(
       "Inherited from Global",
     );
@@ -232,19 +231,22 @@ describe("inheritance", () => {
       ...serviceFake().routes,
       "GET /meta/permissions": permissions,
     });
-    expectAbsent(
+    expect(
       page().queryByTestId("override-trustCheck.threshold"),
       "Override",
-    );
-    expectAbsent(page().queryByTestId("reset-trustCheck.minRequests"), "Reset");
+    ).toBeNull();
+    expect(
+      page().queryByTestId("reset-trustCheck.minRequests"),
+      "Reset",
+    ).toBeNull();
     expect(
       page().getByTestId<HTMLInputElement>("control-trustCheck.minRequests")
         .disabled,
     ).toBe(true);
     fireEvent.click(page().getByRole("link", { name: "Rate limits (L9)" }));
     await page().findByTestId("tab-limits", {}, LOADED);
-    expectAbsent(page().queryByTestId("item-off-per-route"), "Turn off");
-    expectAbsent(page().queryByTestId("policy-save"), "Save draft");
+    expect(page().queryByTestId("item-off-per-route"), "Turn off").toBeNull();
+    expect(page().queryByTestId("policy-save"), "Save draft").toBeNull();
   });
 });
 
@@ -296,7 +298,10 @@ describe("saving", () => {
         "revision 5",
       ),
     );
-    expectAbsent(page().queryByTestId("policy-unsaved"), "the unsaved badge");
+    expect(
+      page().queryByTestId("policy-unsaved"),
+      "the unsaved badge",
+    ).toBeNull();
   });
 
   it("lists the draft's changes against the published version", async () => {
@@ -395,10 +400,10 @@ describe("crawlers", () => {
     await page().findByTestId("crawler-conflicts-none", {}, LOADED);
     fireEvent.click(page().getByTestId("policy-publish"));
     const dialog = await page().findByRole("dialog", {}, LOADED);
-    expectAbsent(
+    expect(
       within(dialog).queryByTestId("publish-conflicts"),
       "the conflict notice",
-    );
+    ).toBeNull();
   });
 
   it("a service's tab counts only its own agents' conflicts", async () => {
@@ -634,7 +639,7 @@ describe("a draft's effect on each service", () => {
       LOADED,
     );
     expect(limited.textContent).toContain("Too many estimates this minute");
-    expectAbsent(page().queryByRole("alert"), "an error banner");
+    expect(page().queryByRole("alert"), "an error banner").toBeNull();
     expect(calls).toBe(1);
     fireEvent.click(within(limited).getByTestId("draft-effect-retry"));
     await page().findByTestId("draft-effect", {}, LOADED);
@@ -652,10 +657,10 @@ describe("a draft's effect on each service", () => {
       "GET /policies/:scope/draft/effect": { body: EFFECT },
     });
     await page().findByTestId("draft-changes-none", {}, LOADED);
-    expectAbsent(
+    expect(
       page().queryByTestId("draft-effect"),
       "the per-service effect",
-    );
+    ).toBeNull();
     expect(api.calls.some((call) => call.path.endsWith("/draft/effect"))).toBe(
       false,
     );

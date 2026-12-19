@@ -524,9 +524,10 @@ export class BunHttpAdapter<
       /**
        * Base `Bun.serve` options merged into the server created in `listen()`
        * (TLS, `maxRequestBodySize`, etc.). `port`/`hostname`/`fetch`/`websocket`
-       * are managed by the adapter and override anything set here. Keep an
-       * `idleTimeout` of `0` or at least `5`: from `1` to `4`, Bun cuts even
-       * an actively streaming body at 4 s (oven-sh/bun#46211) — a
+       * are managed by the adapter and override anything set here. On Bun
+       * before 1.5.0, keep an `idleTimeout` of `0` or at least `5`: from `1`
+       * to `4`, Bun 1.4 cuts even an actively streaming body at 4 s
+       * (oven-sh/bun#46211, fixed in Bun 1.5.0) — a
        * `ReadableStream` or async iterable passed to `res.send()`. A
        * `res.write()` or `pipe()` stream (server-sent events) is exempt: it
        * turns the idle timeout off for its request.

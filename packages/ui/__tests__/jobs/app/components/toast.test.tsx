@@ -5,7 +5,6 @@ import {
   useToast,
 } from "../../../../app/kit/components/toast";
 import { ToastProvider } from "../../../../app/kit/components/ToastProvider";
-import { expectNone } from "../../../harness/assert";
 import { act, fireEvent, page, render, setupDom } from "../dom";
 
 // Registered ahead of setupDom()'s hooks, which run in order and need
@@ -43,8 +42,8 @@ describe("toasts", () => {
   it("render into live regions present from the start: success/info polite, errors assertive", () => {
     const { api } = renderToasts();
     const { polite, assertive } = regions();
-    expectNone(polite.children);
-    expectNone(assertive.children);
+    expect(polite.children).toHaveLength(0);
+    expect(assertive.children).toHaveLength(0);
     act(() => {
       api.success("Queue paused", { description: "emails" });
       api.info("Heads up");
@@ -102,7 +101,7 @@ describe("toasts", () => {
     expect(regions().polite.children).toHaveLength(1);
     expect(regions().polite.textContent).toContain("Also sticky");
     act(() => api.dismiss(id));
-    expectNone(regions().polite.children);
+    expect(regions().polite.children).toHaveLength(0);
   });
 
   it("run an action, then dismiss", () => {
@@ -113,7 +112,7 @@ describe("toasts", () => {
     });
     fireEvent.click(page().getByRole("button", { name: "Undo" }));
     expect(onClick).toHaveBeenCalledTimes(1);
-    expectNone(regions().polite.children);
+    expect(regions().polite.children).toHaveLength(0);
   });
 
   it("stack up to the limit, dropping the oldest", () => {

@@ -10,7 +10,6 @@
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { STEP_UP_MESSAGE_TYPE } from "../../../app/security/stepUp";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { policyApi, publishes } from "./listsApi";
 import { allPermissions, defaultRoutes, problem } from "./mockApi";
@@ -119,7 +118,10 @@ describe("publish", () => {
         "Showing published version 4",
       ),
     );
-    expectAbsent(page().queryByTestId("lists-draft-badge"), "the draft badge");
+    expect(
+      page().queryByTestId("lists-draft-badge"),
+      "the draft badge",
+    ).toBeNull();
   });
 
   it("a 401 step_up_required opens the host's step-up popup and, on its ok from its origin, retries the publish once", async () => {
@@ -163,7 +165,7 @@ describe("publish", () => {
     stepUpMessage("http://localhost", true);
     await page().findByText("Published version 4", {}, LOADED);
     expect(publishes(api.calls).length).toBe(2);
-    expectAbsent(page().queryByTestId("step-up-notice"), "the notice");
+    expect(page().queryByTestId("step-up-notice"), "the notice").toBeNull();
   });
 
   it("a step-up cancelled from the notice retries nothing: the dialog says it wasn't confirmed, naming no URL", async () => {
@@ -185,7 +187,7 @@ describe("publish", () => {
     expect(alert.textContent).not.toContain("/auth/step-up");
     expect(alert.textContent).not.toContain("stepUpUrl");
     expect(publishes(api.calls).length).toBe(1);
-    expectAbsent(page().queryByTestId("step-up-notice"), "the notice");
+    expect(page().queryByTestId("step-up-notice"), "the notice").toBeNull();
   });
 
   it("a 202 shows the approval opened instead of a new version", async () => {
@@ -216,7 +218,7 @@ describe("publish", () => {
     expect(publishes(api.calls).length).toBe(1);
     // It leaves after its closing transition.
     await waitFor(() =>
-      expectAbsent(page().queryByRole("dialog"), "the publish dialog"),
+      expect(page().queryByRole("dialog"), "the publish dialog").toBeNull(),
     );
   });
 
@@ -265,7 +267,7 @@ describe("publish", () => {
     );
     // It leaves after its closing transition.
     await waitFor(() =>
-      expectAbsent(page().queryByRole("dialog"), "the publish dialog"),
+      expect(page().queryByRole("dialog"), "the publish dialog").toBeNull(),
     );
     fireEvent.click(page().getByTestId("lists-reload"));
     await waitFor(() =>
@@ -330,10 +332,10 @@ describe("the impact estimate", () => {
     const { dialog } = await openPublish({
       routes: { "GET /meta/permissions": permissions(false) },
     });
-    expectAbsent(
+    expect(
       within(dialog).queryByRole("button", { name: "Estimate impact" }),
       "Estimate impact",
-    );
+    ).toBeNull();
   });
 });
 
@@ -353,7 +355,7 @@ describe("permissions", () => {
       },
     });
     await page().findByTestId("lists-diff", {}, LOADED);
-    expectAbsent(page().queryByTestId("lists-publish"), "Publish");
+    expect(page().queryByTestId("lists-publish"), "Publish").toBeNull();
     // The draft's own controls are there: the absence is the permission's.
     expect(page().getByTestId("lists-discard-draft").textContent).toBe(
       "Discard draft",

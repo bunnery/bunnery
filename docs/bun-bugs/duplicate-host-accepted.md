@@ -4,6 +4,7 @@
 |---|---|
 | **Bun** | 1.4.2 to 1.4.5-canary.1 (`862278db7`), Linux x64 |
 | **Status** | Filed: [oven-sh/bun#44232](https://github.com/oven-sh/bun/issues/44232) (open; our builds confirmed in comments, 2026-11-07 and 2026-11-16) |
+| **Fixed in** | Bun 1.5.0 (measured 2026-12-19 on 1.5.0+9749a871a: the reproduction exits 1 on 1.4.5; 1.5.0 answers `400 Bad Request`). The workaround in shipped code stays until the packages' `engines.bun` starts at 1.5.0; workarounds in tests and examples went with the development floor of 1.5.0 |
 | **Reproduction** | [`duplicate-host-accepted.ts`](./duplicate-host-accepted.ts) (exits 1 while present) |
 | **Worked around in** | @bunnery/security's layer L6, `shape.host` (`packages/security/lib/engine/shape.ts`) |
 

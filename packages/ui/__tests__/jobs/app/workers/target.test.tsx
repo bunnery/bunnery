@@ -5,7 +5,6 @@ import type {
 } from "../../../../app/jobs/api/types";
 import { describe, expect, it } from "bun:test";
 import { WORKER_TARGET_KINDS } from "../../../../app/jobs/api/contract";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 import { LOADED, page, setupDom, visit, within } from "../dom";
 import { renderApp } from "../renderApp";
 import { workerFixture } from "./fixtures";
@@ -137,7 +136,7 @@ describe("the target badge in a worker table", () => {
       workerFixture({ id: "w-new", target: target("worker-thread") }),
     ]);
     await within(list).findByTestId("worker-row-w-old");
-    expectAbsent(badgeOf(list, "w-old"));
+    expect(badgeOf(list, "w-old")).toBeNull();
     const row = within(list).getByTestId("worker-row-w-old");
     expect(row.textContent).not.toContain("In process");
     // No column was added for it: the dash convention is the columns'.
@@ -202,14 +201,14 @@ describe("the worker page's Target card", () => {
       within(card).getByTestId("worker-target-processor").textContent,
     ).toBe("File");
     // The path was withheld: nothing hints that one exists.
-    expectAbsent(within(card).queryByTestId("worker-target-file"));
-    expectAbsent(within(card).queryByText("File", { selector: "dt" }));
+    expect(within(card).queryByTestId("worker-target-file")).toBeNull();
+    expect(within(card).queryByText("File", { selector: "dt" })).toBeNull();
     // Not custom: no name.
-    expectAbsent(within(card).queryByTestId("worker-target-name"));
+    expect(within(card).queryByTestId("worker-target-name")).toBeNull();
     // A fact, not a setting: the card says so, and offers nothing to change.
     expect(card.textContent).toContain("not a setting");
-    expectNone(within(card).queryAllByRole("button"));
-    expectAbsent(within(card).queryByTestId("worker-target-differs"));
+    expect(within(card).queryAllByRole("button")).toHaveLength(0);
+    expect(within(card).queryByTestId("worker-target-differs")).toBeNull();
   });
 
   it("shows the file's path when the API sent it", async () => {
@@ -263,7 +262,7 @@ describe("the worker page's Target card", () => {
       within(card).getByTestId("worker-target-predates").textContent,
     ).toContain("predates target reporting");
     expect(card.textContent).not.toContain("In process");
-    expectAbsent(within(card).queryByTestId("worker-target-processor"));
+    expect(within(card).queryByTestId("worker-target-processor")).toBeNull();
   });
 
   it("lists every target when the instances disagree, each with the instances that report it", async () => {
@@ -287,7 +286,7 @@ describe("the worker page's Target card", () => {
       "——1 instance: api.emails.d4",
     ]);
     // Not the first instance's answer standing for all of them.
-    expectAbsent(within(card).queryByTestId("worker-target-kind"));
+    expect(within(card).queryByTestId("worker-target-kind")).toBeNull();
   });
 
   it("names the first five instances of a target and counts the rest", async () => {

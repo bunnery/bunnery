@@ -19,7 +19,6 @@ import {
   createUnauthorizedRedirect,
 } from "@bunnery/ui/docs/embed/unauthorized";
 import { RouterProvider, Routes } from "../../../app/jobs/router";
-import { expectAbsent } from "../../harness/assert";
 import { act, LOADED, page, render, setupDom, visit, waitFor } from "./dom";
 import { metaFixture, problem, uiConfig } from "./fixtures";
 import { FakeSocket, hello, settle } from "./live/fakes";
@@ -282,14 +281,14 @@ describe("unauthorized: API failures", () => {
       });
     }
     expect(assign).not.toHaveBeenCalled();
-    expectAbsent(page().queryByTestId("bootstrap-error"));
+    expect(page().queryByTestId("bootstrap-error")).toBeNull();
   });
 });
 
 describe("parseUiConfig: unauthorized", () => {
   it("reads a missing field as off, passes a resolved option, and refuses a malformed one", () => {
     const { unauthorized: _omit, ...withoutField } = uiConfig();
-    expectAbsent(parseUiConfig(withoutField).unauthorized);
+    expect(parseUiConfig(withoutField).unauthorized).toBeNull();
     expect(
       parseUiConfig(uiConfig({ unauthorized: TO_LOGIN })).unauthorized,
     ).toEqual(TO_LOGIN);

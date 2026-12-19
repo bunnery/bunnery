@@ -6,7 +6,6 @@
  * checked), putting a rule into a policy, and the pasted-request readers
  * (a raw HTTP request, a curl command).
  */
-import { expectUndefined } from "../../harness/assert";
 import { describe, expect, it } from "bun:test";
 import {
   conditionJson,
@@ -77,16 +76,19 @@ describe("the condition model", () => {
       op: "regex" as const,
       value: "^/admin/[a-z]+$",
     };
-    expectUndefined(regexVerdict(accepted), "the accepted pattern's refusal");
+    expect(
+      regexVerdict(accepted),
+      "the accepted pattern's refusal",
+    ).toBeUndefined();
     const nested = { ...newMatch(), op: "regex" as const, value: "(a+)+" };
     const verdict = regexVerdict(nested);
     expect(typeof verdict).toBe("string");
     expect(conditionJson(nested)).toEqual({ error: `Path: ${verdict}` });
     // The control: a glob is not judged as a regex.
-    expectUndefined(
+    expect(
       regexVerdict({ ...nested, op: "glob" }),
       "a glob's regex verdict",
-    );
+    ).toBeUndefined();
   });
 
   it("says what a test lacks", () => {

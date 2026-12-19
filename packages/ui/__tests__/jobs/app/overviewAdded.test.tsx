@@ -2,7 +2,6 @@ import type { AddedByStateDto, MetaDto } from "../../../app/jobs/api/types";
 import type { RecordedCall } from "./mockFetch";
 import { describe, expect, it } from "bun:test";
 import { formatNumber } from "../../../app/jobs/format";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { LOADED, page, setupDom, visit, waitFor, within } from "./dom";
 import { metaFixture, problem } from "./fixtures";
 import { renderApp } from "./renderApp";
@@ -71,8 +70,8 @@ describe("the Over the range tile's added-by-state group", () => {
     // Let the rest of the page load too, then look at every request it made.
     await page().findByTestId("jobs-series", {}, LOADED);
     await page().findByTestId("queue-row-emails", {}, LOADED);
-    expectNone(addedReads(calls));
-    expectAbsent(within(stat).queryByTestId("range-stat-added"));
+    expect(addedReads(calls)).toHaveLength(0);
+    expect(within(stat).queryByTestId("range-stat-added")).toBeNull();
     expect(stat.textContent).not.toContain("Added in range");
     expect(stat.textContent).not.toContain("Retrying");
     // Group 1 alone, unlabelled, as before.
@@ -85,7 +84,7 @@ describe("the Over the range tile's added-by-state group", () => {
     await tile();
     await page().findByTestId("queue-row-emails", {}, LOADED);
     expect(metaFixture().features.addedByState).toBe(false);
-    expectNone(addedReads(calls));
+    expect(addedReads(calls)).toHaveLength(0);
   });
 
   it("reads the range on screen and shows every state apart from the finished figures", async () => {
@@ -138,7 +137,7 @@ describe("the Over the range tile's added-by-state group", () => {
     expect(text).toContain("added, not finished");
     expect(text).toContain("remove finished jobs");
     // Compact: nothing in the headline font.
-    expectAbsent(stat.querySelector(".stat-value"));
+    expect(stat.querySelector(".stat-value")).toBeNull();
   });
 
   it("shows the group even where no analytics are recorded", async () => {

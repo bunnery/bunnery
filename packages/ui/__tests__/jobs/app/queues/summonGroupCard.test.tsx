@@ -6,7 +6,6 @@ import type { JobsUiConfig } from "../../../../lib/jobs/browser/config";
 import type { MockReply } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
 import { summonGroupPath } from "../../../../app/jobs/screens/summoning/paths";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 import { page, setupDom, within } from "../dom";
 import { metaFixture } from "../fixtures";
 import { renderQueue } from "./fixtures";
@@ -162,7 +161,10 @@ describe("the Summon tab's group card", () => {
     const name = within(panel).getByTestId("summon-group-name");
     expect(name.tagName).toBe("SPAN");
     expect(name.textContent).toBe("gpu pool");
-    expectNone(panel.querySelectorAll('a[href*="/jobs/summon"]'), "links");
+    expect(
+      panel.querySelectorAll('a[href*="/jobs/summon"]'),
+      "links",
+    ).toHaveLength(0);
     // The queue's own Summon tab, and its links to other queues' tabs, stay.
     expect(
       within(panel).getByRole("link", { name: "reports" }).getAttribute("href"),
@@ -202,7 +204,7 @@ describe("the Summon tab's group card", () => {
     expect(
       within(card).getByTestId("summon-group-shares-empty").textContent,
     ).toBe("No attempts charged to the group today.");
-    expectAbsent(card.querySelector("table"));
+    expect(card.querySelector("table")).toBeNull();
   });
 
   it("marks a shared unit, and words its shares as attempts serving each queue, not adding up to the budget", async () => {
@@ -254,16 +256,16 @@ describe("the Summon tab's group card", () => {
     expect(
       within(card).getByTestId("summon-group-shares-empty").textContent,
     ).toBe("No attempts served the unit's queues today.");
-    expectAbsent(card.querySelector("table"));
+    expect(card.querySelector("table")).toBeNull();
     // With no shares, "these do not add up" says nothing: no note.
-    expectAbsent(within(card).queryByTestId("summon-group-shares-note"));
+    expect(within(card).queryByTestId("summon-group-shares-note")).toBeNull();
   });
 
   it("keeps a per-queue group's card as it was: no unit mark, no note, Charged today (negative control)", async () => {
     const panel = await openPanel(statusFixture());
     const card = within(panel).getByTestId("summon-group");
-    expectAbsent(within(card).queryByTestId("summon-group-unit"));
-    expectAbsent(within(card).queryByTestId("summon-group-shares-note"));
+    expect(within(card).queryByTestId("summon-group-unit")).toBeNull();
+    expect(within(card).queryByTestId("summon-group-shares-note")).toBeNull();
     expect(card.textContent).not.toContain("Shared unit");
     expect(within(card).getByRole("heading", { level: 3 }).textContent).toBe(
       "Summon group gpu pool",
@@ -343,7 +345,9 @@ describe("the Summon tab's group card", () => {
   it("shows no circuit row where the group shares no circuit", async () => {
     const panel = await openPanel(statusFixture());
     const card = within(panel).getByTestId("summon-group");
-    expectAbsent(card.querySelector('[data-testid^="summon-group-circuit"]'));
+    expect(
+      card.querySelector('[data-testid^="summon-group-circuit"]'),
+    ).toBeNull();
     expect(card.textContent).not.toContain("Shared circuit");
   });
 
@@ -409,7 +413,7 @@ describe("the Summon tab's group card", () => {
         },
       }),
     );
-    expectAbsent(within(panel).queryByTestId("summon-group"));
+    expect(within(panel).queryByTestId("summon-group")).toBeNull();
     expect(within(panel).getByTestId("summon-budget").textContent).toBe(
       "Off: 41 this hour, 120 today (UTC), no limit",
     );

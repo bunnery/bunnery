@@ -7,7 +7,6 @@ import {
   CLEAR_LOGS_EMPTY_REASON,
   clearLogsBlocker,
 } from "../../../../app/jobs/screens/job/clearLogs";
-import { expectAbsent, expectUndefined } from "../../../harness/assert";
 import {
   act,
   fireEvent,
@@ -97,26 +96,26 @@ describe("clear logs: gating", () => {
   it("is offered on a finished job with jobs.clearLogs", async () => {
     await renderLogs(jobFixture("completed"));
     expect(clearButton()!.disabled).toBe(false);
-    expectAbsent(page().queryByTestId("clear-logs-reason"));
+    expect(page().queryByTestId("clear-logs-reason")).toBeNull();
   });
 
   it("is absent without jobs.clearLogs", async () => {
     await renderLogs(jobFixture("completed"), {
       actions: { "jobs.clearLogs": false },
     });
-    expectAbsent(clearButton());
+    expect(clearButton()).toBeNull();
   });
 
   it("is absent while the route is not registered (the action missing from the map)", async () => {
     await renderLogs(jobFixture("completed"), {
       actions: { "jobs.clearLogs": undefined },
     });
-    expectAbsent(clearButton());
+    expect(clearButton()).toBeNull();
   });
 
   it("is absent on a read-only API, whatever the permissions say", async () => {
     await renderLogs(jobFixture("completed"), { readOnly: true });
-    expectAbsent(clearButton());
+    expect(clearButton()).toBeNull();
   });
 
   it("is disabled on an active job, with the reason shown and wired to it", async () => {
@@ -140,7 +139,7 @@ describe("clear logs: gating", () => {
 
   it("is offered on every state but active", async () => {
     for (const state of ["waiting", "delayed", "failed", "dead"] as const) {
-      expectAbsent(clearLogsBlocker(state, 3));
+      expect(clearLogsBlocker(state, 3)).toBeNull();
     }
     expect(clearLogsBlocker("active", 3)).toBe(CLEAR_LOGS_ACTIVE_REASON);
     // Active wins over empty: the reason that will still hold after lines arrive.
@@ -183,7 +182,7 @@ describe("clear logs: the request", () => {
     const deletes = calls.filter((call) => call.method === "DELETE");
     expect(deletes).toHaveLength(1);
     expect(deletes[0].path).toBe(LOGS);
-    expectUndefined(deletes[0].body);
+    expect(deletes[0].body).toBeUndefined();
     const keys = invalidate.mock.calls.map(
       (args) => (args[0] as { queryKey: unknown }).queryKey,
     );

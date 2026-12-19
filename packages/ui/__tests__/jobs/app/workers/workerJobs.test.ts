@@ -14,7 +14,6 @@ import {
   readWorkerJobFilters,
   writeFinishedRange,
 } from "../../../../app/jobs/screens/workers/workerJobs";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * The job-attribution half of the jobs reader, and the worker page's URL
@@ -183,7 +182,7 @@ describe("the worker page's jobs URL state", () => {
         "k",
         LIMITS,
       );
-      expectAbsent(filters.attribution?.finished);
+      expect(filters.attribution?.finished).toBeNull();
     }
     expect(rangeApplies("all")).toBe(true);
     expect(rangeApplies("completed")).toBe(true);
@@ -191,7 +190,7 @@ describe("the worker page's jobs URL state", () => {
   });
 
   it("round-trips the range, leaving out only its own default", () => {
-    expectAbsent(writeFinishedRange(DEFAULT_FINISHED_RANGE));
+    expect(writeFinishedRange(DEFAULT_FINISHED_RANGE)).toBeNull();
     // The analytics default is NOT this section's, so it is written.
     expect(writeFinishedRange({ kind: "preset", seconds: 3600 })).toBe("3600s");
     expect(readFinishedRange("3600s")).toEqual({
@@ -219,7 +218,7 @@ describe("the worker page's jobs URL state", () => {
   });
 
   it("lets a picker with no longest span take any length", () => {
-    expectAbsent(rangeProblem(NOW - 90 * DAY, NOW, null));
+    expect(rangeProblem(NOW - 90 * DAY, NOW, null)).toBeNull();
     expect(rangeProblem(NOW, NOW - 1, null)).toBe(
       "The end must be after the start.",
     );

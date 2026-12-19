@@ -19,7 +19,6 @@ import {
   withStepUp,
 } from "../../../app/security/stepUp";
 import { mockApi, problem } from "./mockApi";
-import { expectAbsent, expectUndefined } from "../../harness/assert";
 import { securityConfig } from "./config";
 import { fakeWindow, ORIGIN } from "./stepUpWindow";
 
@@ -91,7 +90,7 @@ function expectNotConfirmed(error: unknown, detail: RegExp): void {
   expect(api.title).toBe("Not confirmed");
   expect(api.detail).toMatch(detail);
   expect(api.context).toEqual({});
-  expectUndefined(api.stepUpUrl, "the step-up URL");
+  expect(api.stepUpUrl, "the step-up URL").toBeUndefined();
   expect(`${api.message} ${api.detail}`).not.toContain("/auth/step-up");
 }
 
@@ -141,7 +140,7 @@ describe("withStepUp", () => {
     expect((await result).id).toBe("b1");
     expect(bans(api).length).toBe(2);
     expect(fake.listeners.size).toBe(0);
-    expectAbsent(stepUpPrompt(), "the prompt");
+    expect(stepUpPrompt(), "the prompt").toBeNull();
   });
 
   it("with no notice watching, a popup closed without the message retries nothing and fails, naming no URL", async () => {
@@ -157,7 +156,7 @@ describe("withStepUp", () => {
     );
     expect(bans(api).length).toBe(1);
     expect(fake.listeners.size).toBe(0);
-    expectAbsent(stepUpPrompt(), "the prompt");
+    expect(stepUpPrompt(), "the prompt").toBeNull();
   });
 
   it("with no notice watching, ok: false and a blocked popup retry nothing", async () => {
@@ -204,7 +203,7 @@ describe("withStepUp", () => {
     fake.signal(true);
     expect((await result).id).toBe("b1");
     expect(bans(api).length).toBe(2);
-    expectAbsent(stepUpPrompt(), "the prompt");
+    expect(stepUpPrompt(), "the prompt").toBeNull();
     expect(fake.listeners.size).toBe(0);
   });
 
@@ -242,7 +241,7 @@ describe("withStepUp", () => {
       /wasn't confirmed/,
     );
     expect(bans(api).length).toBe(1);
-    expectAbsent(stepUpPrompt(), "the prompt");
+    expect(stepUpPrompt(), "the prompt").toBeNull();
     expect(fake.listeners.size).toBe(0);
   });
 

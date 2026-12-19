@@ -5,7 +5,6 @@
  */
 import type { MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent, expectUndefined } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { metaFixture, problem } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -94,7 +93,7 @@ describe("the Sessions screen", () => {
       },
     });
     await page().findByText(/No access/, {}, LOADED);
-    expectAbsent(page().queryByRole("link", { name: "Sessions" }));
+    expect(page().queryByRole("link", { name: "Sessions" })).toBeNull();
   });
 
   it("shows the form's shape while the setting loads, then the setting", async () => {
@@ -109,7 +108,7 @@ describe("the Sessions screen", () => {
     expect(skeleton.getAttribute("aria-busy")).toBe("true");
     answer(view());
     await loaded();
-    expectAbsent(page().queryByTestId("sessions-skeleton"));
+    expect(page().queryByTestId("sessions-skeleton")).toBeNull();
     expect(
       (page().getByTestId("sessions-timeout") as HTMLInputElement).value,
     ).toBe("15m");
@@ -164,7 +163,7 @@ describe("the Sessions screen", () => {
     type("sessions-timeout", "");
     expect(errorOf("sessions-timeout")).toContain("Enter a duration");
     type("sessions-timeout", "10m");
-    expectUndefined(errorOf("sessions-timeout"), "the timeout's error");
+    expect(errorOf("sessions-timeout"), "the timeout's error").toBeUndefined();
     type("sessions-warn", "5s");
     expect(errorOf("sessions-warn")).toBe("Warn at least 10 seconds before.");
     type("sessions-warn", "6m");
@@ -172,7 +171,7 @@ describe("the Sessions screen", () => {
       "Warn at most half the timeout before: 5 minutes.",
     );
     type("sessions-warn", "5m");
-    expectUndefined(errorOf("sessions-warn"), "the warning's error");
+    expect(errorOf("sessions-warn"), "the warning's error").toBeUndefined();
     for (const kind of ["pointer", "keyboard", "navigation", "write"])
       fireEvent.click(page().getByTestId(`sessions-activity-${kind}`));
     expect(page().getByTestId("sessions-activity").textContent).toContain(
@@ -190,7 +189,7 @@ describe("the Sessions screen", () => {
   it("asks what unlocks only when the screen locks", async () => {
     renderSessions();
     await loaded();
-    expectAbsent(page().queryByTestId("sessions-unlock-with"));
+    expect(page().queryByTestId("sessions-unlock-with")).toBeNull();
     fireEvent.click(page().getByTestId("sessions-on-expire-lock"));
     const select = page().getByTestId(
       "sessions-unlock-with",
@@ -277,7 +276,7 @@ describe("the Sessions screen", () => {
       ).toBe(2),
     );
     await waitFor(() =>
-      expectAbsent(page().queryByTestId("sessions-conflict")),
+      expect(page().queryByTestId("sessions-conflict")).toBeNull(),
     );
   });
 
@@ -318,7 +317,7 @@ describe("the Sessions screen", () => {
     expect(
       (page().getByTestId("sessions-enabled") as HTMLInputElement).disabled,
     ).toBe(true);
-    expectAbsent(page().queryByTestId("sessions-save"));
+    expect(page().queryByTestId("sessions-save")).toBeNull();
   });
 
   it("every text field has a label and an example placeholder", async () => {

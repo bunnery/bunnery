@@ -1,10 +1,5 @@
 import type { MockHandler, MockReply, RecordedCall } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
-import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import {
   metaFixture,
@@ -173,7 +168,7 @@ describe("the limits editor", () => {
     );
     expect(callsTo(calls, "DELETE", "/queues/emails/limits")).toHaveLength(1);
     expect(callsTo(calls, "PUT", "/queues/emails/limits")).toEqual([]);
-    await waitFor(() => expectAbsent(openDialog()));
+    await waitFor(() => expect(openDialog()).toBeNull());
   });
 
   it("shows VALIDATION issues on their fields", async () => {
@@ -213,7 +208,7 @@ describe("the limits editor", () => {
         .getAttribute("aria-invalid"),
     ).toBe("true");
     // Field issues are not repeated in a banner.
-    expectAbsent(within(form).queryByRole("alert"));
+    expect(within(form).queryByRole("alert")).toBeNull();
   });
 
   it("shows a VALIDATION issue no field shows in a banner, beside the field ones", async () => {
@@ -285,7 +280,9 @@ describe("the limits editor", () => {
     await within(panel).findByText("Queue");
     expect(panel.textContent).toContain("10 per 1m");
     expect(panel.textContent).toContain("4 at once");
-    expectAbsent(within(panel).queryByRole("button", { name: "Save limits" }));
+    expect(
+      within(panel).queryByRole("button", { name: "Save limits" }),
+    ).toBeNull();
   });
 });
 
@@ -335,7 +332,7 @@ describe("the other panels", () => {
       within(await panelTabs()).getByRole("tab", { name: "Workers" }),
     );
     await page().findByTestId("worker-row-w-1", {}, LOADED);
-    expectAbsent(page().queryByTestId("sweep-warning"));
+    expect(page().queryByTestId("sweep-warning")).toBeNull();
   });
 
   it("warns when every live worker reports that it does not sweep", async () => {
@@ -399,7 +396,7 @@ describe("the other panels", () => {
       within(await panelTabs()).getByRole("tab", { name: "Workers" }),
     );
     await page().findByTestId("worker-row-w-2", {}, LOADED);
-    expectAbsent(page().queryByTestId("sweep-warning"));
+    expect(page().queryByTestId("sweep-warning")).toBeNull();
   });
 
   it("charts throughput with a window select and an accessible table", async () => {
@@ -589,7 +586,7 @@ describe("the other panels", () => {
       },
     });
     expect(await panelLabels()).toEqual([]);
-    expectAbsent(page().queryByText("Details"));
+    expect(page().queryByText("Details")).toBeNull();
   });
 });
 
@@ -628,12 +625,12 @@ describe("repeatables, disable and enable", () => {
       },
     });
     const enabledRow = await row();
-    expectAbsent(within(enabledRow).queryByText("Disabled"));
-    expectAbsent(
+    expect(within(enabledRow).queryByText("Disabled")).toBeNull();
+    expect(
       within(enabledRow).queryByRole("button", {
         name: "Enable repeatable digest:cron",
       }),
-    );
+    ).toBeNull();
     const reads = callsTo(calls, "GET", "/queues/emails/repeatables").length;
     fireEvent.click(
       within(enabledRow).getByRole("button", {
@@ -650,7 +647,7 @@ describe("repeatables, disable and enable", () => {
       "POST",
       "/queues/emails/repeatables/digest%3Acron/disable",
     )[0];
-    expectUndefined(call.body);
+    expect(call.body).toBeUndefined();
     await waitFor(() =>
       expect(
         callsTo(calls, "GET", "/queues/emails/repeatables").length,
@@ -684,11 +681,11 @@ describe("repeatables, disable and enable", () => {
     expect(page().getByTestId("repeatable-next-digest:cron").textContent).toBe(
       "paused (disabled)",
     );
-    expectAbsent(
+    expect(
       within(disabledRow).queryByRole("button", {
         name: "Disable repeatable digest:cron",
       }),
-    );
+    ).toBeNull();
     fireEvent.click(
       within(disabledRow).getByRole("button", {
         name: "Enable repeatable digest:cron",
@@ -743,11 +740,11 @@ describe("repeatables, disable and enable", () => {
     const enabledRow = await row();
     // The per-queue answer can arrive after the row; wait for it to settle.
     await waitFor(() =>
-      expectAbsent(
+      expect(
         within(enabledRow).queryByRole("button", {
           name: "Disable repeatable digest:cron",
         }),
-      ),
+      ).toBeNull(),
     );
     expect(
       within(enabledRow).getByRole("button", {
@@ -771,9 +768,9 @@ describe("repeatables, disable and enable", () => {
     });
     const disabledRow = await row();
     await waitFor(() =>
-      expectNone(
+      expect(
         within(disabledRow).queryAllByRole("button", { name: /repeatable/ }),
-      ),
+      ).toHaveLength(0),
     );
     // The badge is not an action: it shows whatever the caller may do.
     expect(within(disabledRow).getByText("Disabled")).toBeTruthy();
@@ -797,9 +794,9 @@ describe("repeatables, disable and enable", () => {
     });
     const disabledRow = await row();
     expect(within(disabledRow).getByText("Disabled")).toBeTruthy();
-    expectNone(
+    expect(
       within(disabledRow).queryAllByRole("button", { name: /repeatable/ }),
-    );
+    ).toHaveLength(0);
   });
 });
 
@@ -858,11 +855,11 @@ describe("editing a repeat series' data (#767)", () => {
       { name: "Disable repeatable digest:cron" },
       LOADED,
     );
-    expectAbsent(
+    expect(
       within(row).queryByRole("button", {
         name: "Edit the data of repeatable digest:cron",
       }),
-    );
+    ).toBeNull();
   });
 
   it("starts from the series' data, PATCHes the new data, toasts and refetches", async () => {
@@ -894,7 +891,7 @@ describe("editing a repeat series' data (#767)", () => {
     expect(JSON.parse(patches(calls)[0].body!)).toEqual({
       data: { list: "daily" },
     });
-    await waitFor(() => expectAbsent(openDialog()));
+    await waitFor(() => expect(openDialog()).toBeNull());
     await waitFor(() =>
       expect(
         callsTo(calls, "GET", "/queues/emails/repeatables").length,
@@ -911,7 +908,7 @@ describe("editing a repeat series' data (#767)", () => {
     await waitFor(() =>
       expect(dataError(dialog)).toBe("The data is not valid JSON."),
     );
-    expectNone(patches(calls));
+    expect(patches(calls)).toHaveLength(0);
   });
 
   it("shows a schema's VALIDATION issues beside the editor, at their paths", async () => {
@@ -929,7 +926,9 @@ describe("editing a repeat series' data (#767)", () => {
     await waitFor(() => expect(dataError(dialog)).toBe("list: Invalid option"));
     // Kept open, with no banner repeating what the field says.
     expect(openDialog()).toBe(dialog);
-    expectAbsent(within(dialog).queryByRole("alert", { name: /Validation/ }));
+    expect(
+      within(dialog).queryByRole("alert", { name: /Validation/ }),
+    ).toBeNull();
   });
 
   it("explains a series that no longer exists", async () => {
@@ -964,6 +963,8 @@ describe("editing a repeat series' data (#767)", () => {
       {},
       LOADED,
     );
-    expectNone(within(row).queryAllByRole("button", { name: /repeatable/ }));
+    expect(
+      within(row).queryAllByRole("button", { name: /repeatable/ }),
+    ).toHaveLength(0);
   });
 });

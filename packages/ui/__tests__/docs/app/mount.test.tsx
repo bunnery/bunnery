@@ -7,7 +7,6 @@
  */
 import type { MountedUi } from "../../../lib/kit/browser/mount";
 import type { mountDocsUi as DeclaredDocs } from "../../../lib/docs/mount";
-import { expectNone } from "../../harness/assert";
 import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
 import { LOADED } from "../../harness/dom";
@@ -110,7 +109,7 @@ describe("mountDocsUi", () => {
     expect(seen[0].url).toBe("/docs/document.json");
     expect(seen[0].headers.authorization).toBe("Bearer d");
     act(() => ui.unmount());
-    expectNone(element.children, "the host's children");
+    expect(element.children, "the host's children").toHaveLength(0);
   });
 
   it("reads the document through the host's fetch, and with an encryptor through what it loads", async () => {

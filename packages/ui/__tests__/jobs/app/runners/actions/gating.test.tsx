@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import { runnerActionGates } from "../../../../../app/jobs/screens/runners/actions/gating";
-import { expectAbsent } from "../../../../harness/assert";
 import { fireEvent, page, setupDom, within } from "../../dom";
 import {
   actionGroup,
@@ -76,7 +75,7 @@ describe("which runner actions are offered", () => {
 
   it("offers nothing on a read-only API, whatever the permissions say", async () => {
     await renderActions({ runner: runningRunner(), meta: { readOnly: true } });
-    expectAbsent(actionGroup());
+    expect(actionGroup()).toBeNull();
   });
 
   it("offers nothing when every write is denied", async () => {
@@ -91,7 +90,7 @@ describe("which runner actions are offered", () => {
         "runners.clearHistory": false,
       },
     });
-    expectAbsent(actionGroup());
+    expect(actionGroup()).toBeNull();
   });
 
   it("drops kill and reset stats on a remote runner, with a hint", async () => {
@@ -107,7 +106,7 @@ describe("which runner actions are offered", () => {
       runner: nonLocalRunner(),
       scoped: { "runners.kill": false, "runners.resetStats": false },
     });
-    expectAbsent(page().queryByTestId("runner-non-local-hint"));
+    expect(page().queryByTestId("runner-non-local-hint")).toBeNull();
   });
 
   it("offers nothing in the header when clear history is the only write granted", async () => {
@@ -122,7 +121,7 @@ describe("which runner actions are offered", () => {
         "runners.resetStats": false,
       },
     });
-    expectAbsent(actionGroup());
+    expect(actionGroup()).toBeNull();
     expect(clearHistoryButton()).not.toBeNull();
   });
 });
@@ -155,9 +154,9 @@ describe("clear history: in the History card, not the header", () => {
     expect(clearHistoryButton()).not.toBeNull();
     const group = actionGroup()!;
     expect(group).not.toBeNull();
-    expectAbsent(
+    expect(
       within(group).queryByRole("button", { name: "Clear history…" }),
-    );
+    ).toBeNull();
     expect(actionNames()).not.toContain("Clear history…");
     // One button on the page: the card's.
     expect(
@@ -172,7 +171,7 @@ describe("clear history: in the History card, not the header", () => {
       scoped: { "runners.kill": false, "runners.resetStats": false },
     });
     expect(clearHistoryButton()).not.toBeNull();
-    expectAbsent(page().queryByTestId("runner-non-local-hint"));
+    expect(page().queryByTestId("runner-non-local-hint")).toBeNull();
   });
 
   it("is offered on a remote runner beside the remote hint for kill and reset stats", async () => {
@@ -191,7 +190,7 @@ describe("clear history: in the History card, not the header", () => {
       history: finishedHistory(),
       scoped: { "runners.clearHistory": false },
     });
-    expectAbsent(clearHistoryButton());
+    expect(clearHistoryButton()).toBeNull();
     // The rest of the card is still there.
     expect(within(historyCard()).getByLabelText("Runs shown")).not.toBeNull();
   });
@@ -202,7 +201,7 @@ describe("clear history: in the History card, not the header", () => {
       scoped: { "runners.clearHistory": undefined },
       permissions: { "runners.clearHistory": undefined },
     });
-    expectAbsent(clearHistoryButton());
+    expect(clearHistoryButton()).toBeNull();
   });
 
   it("is dropped on a read-only API", async () => {
@@ -210,8 +209,8 @@ describe("clear history: in the History card, not the header", () => {
       history: finishedHistory(),
       meta: { readOnly: true },
     });
-    expectAbsent(clearHistoryButton());
-    expectAbsent(page().queryByRole("button", { name: "Clear history…" }));
+    expect(clearHistoryButton()).toBeNull();
+    expect(page().queryByRole("button", { name: "Clear history…" })).toBeNull();
   });
 
   it("is disabled, saying so, when the history is empty", async () => {
@@ -228,7 +227,7 @@ describe("clear history: in the History card, not the header", () => {
     expect(button.title).toBe("No runs to clear.");
     fireEvent.click(button);
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expectAbsent(openDialog());
+    expect(openDialog()).toBeNull();
     expect(calls.filter((call) => call.method === "DELETE")).toEqual([]);
   });
 });

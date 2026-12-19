@@ -11,7 +11,6 @@ import { Spinner } from "../../../app/kit/components/Spinner";
 import { StateBadge } from "../../../app/jobs/components/StateBadge";
 import { Table } from "../../../app/kit/components/Table";
 import { createLimiter } from "../../../app/jobs/limiter";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, page, render, setupDom } from "./dom";
 
 setupDom();
@@ -155,7 +154,7 @@ describe("ErrorView", () => {
     expect(page().getByRole("alert").textContent).toBe(
       "Something went wrongboom",
     );
-    expectAbsent(page().queryByRole("button"));
+    expect(page().queryByRole("button")).toBeNull();
   });
 });
 

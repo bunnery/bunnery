@@ -12,7 +12,6 @@ import {
   isKnownAction,
 } from "../../../../../app/jobs/screens/docs/ws/links";
 import { JOBS_ADDRESS } from "../../../../../app/jobs/screens/docs/ws/address";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 import { wsFixture } from "./fixtures";
 
 const both = wsModel.readWsDoc(wsFixture("both"));
@@ -63,12 +62,12 @@ describe("the console links", () => {
     expect(eventsLink("queue/mail", [], "both")).toBe(
       "/events?channel=queue%2Fmail",
     );
-    expectAbsent(console.channelLink("connection", []));
+    expect(console.channelLink("connection", [])).toBeNull();
   });
 
   it("gives no link for a channel the console cannot open in the mode", () => {
-    expectAbsent(eventsLink("all", [], "jobs"));
-    expectAbsent(eventsLink("runner/x", [], "jobs"));
+    expect(eventsLink("all", [], "jobs")).toBeNull();
+    expect(eventsLink("runner/x", [], "jobs")).toBeNull();
     expect(eventsLink("queue/x", ["completed"], "jobs")).toBe(
       "/events?channel=queue%2Fx&types=completed",
     );
@@ -89,7 +88,7 @@ describe("the console links", () => {
     expect(console.messageLink(message(both, "worker.state"), both)).toBe(
       "/events?channel=workers&types=state",
     );
-    expectAbsent(console.messageLink(message(both, "hello"), both));
+    expect(console.messageLink(message(both, "hello"), both)).toBeNull();
   });
 
   it("marks only the API's own actions as known", () => {
@@ -124,50 +123,50 @@ describe("the address contract (JOBS_ADDRESS)", () => {
   });
 
   it("refuses an incomplete address or an invalid name", () => {
-    expectAbsent(
+    expect(
       wsModel.fillAddress(
         "queue/{queue}/job/{jobId}",
         { queue: "mail" },
         {},
         JOBS_ADDRESS,
       ),
-    );
-    expectAbsent(
+    ).toBeNull();
+    expect(
       wsModel.fillAddress(
         "queue/{queue}",
         { queue: "has space" },
         {},
         JOBS_ADDRESS,
       ),
-    );
-    expectAbsent(
+    ).toBeNull();
+    expect(
       wsModel.fillAddress("queue/{queue}", { queue: ".." }, {}, JOBS_ADDRESS),
-    );
-    expectAbsent(
+    ).toBeNull();
+    expect(
       wsModel.fillAddress(
         "queue/{queue}",
         { queue: "x".repeat(201) },
         {},
         JOBS_ADDRESS,
       ),
-    );
+    ).toBeNull();
     expect(
       wsModel.parameterProblem("queue", "has/slash", undefined, JOBS_ADDRESS),
     ).not.toBeNull();
-    expectAbsent(
+    expect(
       wsModel.parameterProblem("queue", "", undefined, JOBS_ADDRESS),
-    );
-    expectAbsent(
+    ).toBeNull();
+    expect(
       wsModel.parameterProblem("jobId", "any / thing", undefined, JOBS_ADDRESS),
-    );
+    ).toBeNull();
   });
 
   it("the document's schema decides when it gives one, with the contract's wording", () => {
     const strict = { pattern: "^[a-z]+$", maxLength: 5 };
     // Accepted by the contract's rule, refused by the document's.
-    expectAbsent(
+    expect(
       wsModel.parameterProblem("queue", "a.b", undefined, JOBS_ADDRESS),
-    );
+    ).toBeNull();
     expect(wsModel.parameterProblem("queue", "a.b", strict, JOBS_ADDRESS)).toBe(
       "Must match ^[a-z]+$.",
     );
@@ -182,17 +181,17 @@ describe("the address contract (JOBS_ADDRESS)", () => {
 
   it("the real schema refuses what the server refuses, worded as the contract", () => {
     const schema = channel(both, "queue").parameters[0].schema;
-    expectAbsent(
+    expect(
       wsModel.parameterProblem("queue", "mail.v2-x_1", schema, JOBS_ADDRESS),
-    );
+    ).toBeNull();
     for (const bad of [".", "..", "a/b", "has space", "ümlaut"]) {
       expect(
         wsModel.parameterProblem("queue", bad, schema, JOBS_ADDRESS),
       ).toContain("Letters, digits");
     }
-    expectAbsent(
+    expect(
       wsModel.parameterProblem("queue", "x".repeat(200), schema, JOBS_ADDRESS),
-    );
+    ).toBeNull();
     expect(
       wsModel.parameterProblem("queue", "x".repeat(201), schema, JOBS_ADDRESS),
     ).toBe("At most 200 characters (this is 201).");
@@ -208,7 +207,7 @@ describe("the address contract (JOBS_ADDRESS)", () => {
     delete document.channels.queue.parameters!.queue["x-bun-jobs-schema"];
     const read = wsModel.readWsDoc(document);
     const queue = channel(read, "queue");
-    expectUndefined(queue.parameters[0].schema);
+    expect(queue.parameters[0].schema).toBeUndefined();
     expect(
       wsModel.tryProblems(queue, { queue: "x".repeat(201) }, JOBS_ADDRESS)[0],
     ).toContain("Letters, digits");

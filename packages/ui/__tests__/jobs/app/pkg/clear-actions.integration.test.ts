@@ -13,7 +13,6 @@ import {
   SqlDriver,
 } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import { GATES } from "./fixtures/clear-actions/gated-runner";
 
 /**
@@ -588,7 +587,7 @@ for (const label of ["memory", "file", "SQLite"]) {
           (view) => view.lines.length === LOGGED_LINES,
         );
         expect(before.button).toBe("enabled");
-        expectAbsent(before.reason);
+        expect(before.reason).toBeNull();
         expect(before.total).toBe(LOGGED_LINES);
 
         const { confirmation, toast } = await ui.clear();
@@ -691,7 +690,7 @@ for (const label of ["memory", "file", "SQLite"]) {
           (view) => view.button === "enabled",
           15_000,
         );
-        expectAbsent(done.reason);
+        expect(done.reason).toBeNull();
         expect(done.total).toBe(2);
         ui.unmount();
       },
@@ -809,7 +808,7 @@ for (const label of ["memory", "file", "SQLite"]) {
         );
         const jobView = await job.awaitView((view) => view.total === 3);
         expect(jobView.button).toBe("absent");
-        expectAbsent(jobView.reason);
+        expect(jobView.reason).toBeNull();
         job.unmount();
         const runner = await runners.mountRunnerHistory(
           deploy.restricted,
@@ -878,7 +877,7 @@ async function expectClear(
     inActionGroup: false,
   });
   if (isLocal) {
-    expectAbsent(before.nonLocalHint);
+    expect(before.nonLocalHint).toBeNull();
   } else {
     // The hint names what a remote runner cannot do here; clearing is not
     // among them.

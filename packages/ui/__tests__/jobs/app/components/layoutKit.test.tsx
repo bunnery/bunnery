@@ -15,7 +15,6 @@ import { labelColumns } from "../../../../app/kit/components/tableColumns";
 import { Toolbar } from "../../../../app/kit/components/Toolbar";
 import type { NavigateOptions } from "../../../../app/kit/routing";
 import { RouterContext } from "../../../../app/kit/routing";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 import { act, fireEvent, page, render, setupDom } from "../dom";
 
 setupDom();
@@ -81,8 +80,8 @@ describe("Table", () => {
   it("shows the empty state instead of the table, header and all", () => {
     render(<Pets empty />);
     expect(page().getByText("No pets yet")).toBeTruthy();
-    expectAbsent(page().queryByTestId("pets"), "the table");
-    expectAbsent(page().queryByRole("region"), "the table's region");
+    expect(page().queryByTestId("pets"), "the table").toBeNull();
+    expect(page().queryByRole("region"), "the table's region").toBeNull();
   });
 
   it("keeps the table with cards={false}", () => {
@@ -147,16 +146,19 @@ describe("PageHeader", () => {
     expect(page().getByText("Banned by the probe-scan rule.")).toBeTruthy();
     expect(page().getByRole("button", { name: "Lift" })).toBeTruthy();
     // No landmark of its own: the page's one banner is the app header.
-    expectNone(page().queryAllByRole("banner"), "banners");
+    expect(page().queryAllByRole("banner"), "banners").toHaveLength(0);
   });
 
   it("draws only the title when given nothing else", () => {
     render(<PageHeader title="Bans" />);
-    expectAbsent(
+    expect(
       page().queryByRole("navigation", { name: "Breadcrumb" }),
       "a breadcrumb",
-    );
-    expectAbsent(document.querySelector(".page-header-actions"), "actions");
+    ).toBeNull();
+    expect(
+      document.querySelector(".page-header-actions"),
+      "actions",
+    ).toBeNull();
   });
 });
 
@@ -192,7 +194,7 @@ describe("Toolbar", () => {
         onSubmit={() => submitted++}
       />,
     );
-    expectAbsent(page().queryByTestId("toolbar-more"), "a Filters button");
+    expect(page().queryByTestId("toolbar-more"), "a Filters button").toBeNull();
     const form = page().getByRole("form", { name: "Search" });
     fireEvent.submit(form);
     expect(submitted).toBe(1);

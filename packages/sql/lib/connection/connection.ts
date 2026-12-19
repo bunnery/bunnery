@@ -280,8 +280,8 @@ export function sqlClientOptions(
   );
 
   if (adapter === "sqlite") {
-    // On Bun 1.4.2 a client given `adapter: "sqlite"` and `url` ignores the
-    // URL and opens `:memory:`, with no error; `filename` is read there and on
+    // On Bun 1.4.2 and 1.4.3 a client given `adapter: "sqlite"` and `url`
+    // ignores the URL and opens `:memory:`, with no error (fixed in 1.4.4); `filename` is read there and on
     // later versions, in every form `url` takes
     // (docs/bun-bugs/sqlite-adapter-ignores-url.md).
     return { adapter, url: resolved, filename: resolved };

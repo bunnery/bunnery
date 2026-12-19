@@ -22,11 +22,6 @@ import {
   summonPartialText,
   summonStateKnown,
 } from "../../../../app/jobs/screens/queues/panels/summonText";
-import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import { metaFixture, permissionsFixture, problem } from "../fixtures";
 import {
@@ -147,7 +142,7 @@ describe("the Summon tab", () => {
     });
     await page().findByTestId("queue-screen", {}, LOADED);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expectAbsent(page().queryByRole("tab", { name: "Summon" }));
+    expect(page().queryByRole("tab", { name: "Summon" })).toBeNull();
     expect(calls.some((call) => call.path === "/queues/emails/summon")).toBe(
       false,
     );
@@ -178,8 +173,8 @@ describe("the Summon panel", () => {
     expect(summoner.textContent).toContain("jobs-prod");
     expect(summoner.textContent).toContain("Launch: starts new units");
     // No backoff or circuit running: not shown.
-    expectAbsent(within(panel).queryByTestId("summon-backoff"));
-    expectAbsent(within(panel).queryByTestId("summon-circuit"));
+    expect(within(panel).queryByTestId("summon-backoff")).toBeNull();
+    expect(within(panel).queryByTestId("summon-circuit")).toBeNull();
     // No handles sent: no column, nothing marks them withheld.
     expect(panel.textContent).not.toMatch(/handle/i);
   });
@@ -274,11 +269,11 @@ describe("the Summon panel", () => {
       "summon-backoff",
       "summon-circuit",
     ]) {
-      expectAbsent(within(panel).queryByTestId(testId));
+      expect(within(panel).queryByTestId(testId)).toBeNull();
     }
     expect(panel.textContent).not.toContain("On their way");
     expect(panel.textContent).not.toContain("Consecutive failures");
-    expectAbsent(within(panel).queryByRole("table"));
+    expect(within(panel).queryByRole("table")).toBeNull();
   });
 
   it("still shows the counts of other inert state, zeros included", async () => {
@@ -425,9 +420,9 @@ describe("the summoner's readiness and Test connection", () => {
       expect(first.calls.some((call) => call.path === "/providers")).toBe(true),
     );
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expectAbsent(
+    expect(
       within(first.panel).queryByRole("button", { name: /Test connection/ }),
-    );
+    ).toBeNull();
     first.unmount();
 
     // providers.validate alone: the preflight is unknown, so nothing is read or offered.
@@ -441,9 +436,9 @@ describe("the summoner's readiness and Test connection", () => {
       },
     });
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expectAbsent(
+    expect(
       within(second.panel).queryByRole("button", { name: /Test connection/ }),
-    );
+    ).toBeNull();
     expect(second.calls.some((call) => call.path === "/providers")).toBe(false);
   });
 });
@@ -518,7 +513,7 @@ describe("Summon now and Reset", () => {
     const post = calls.find(
       (call) => call.path === "/queues/emails/summon/reset",
     )!;
-    expectUndefined(post.body);
+    expect(post.body).toBeUndefined();
   });
 
   /**
@@ -544,8 +539,10 @@ describe("Summon now and Reset", () => {
       );
       await within(header).findByRole("button", { name: /Pause/ });
     }
-    expectAbsent(within(panel).queryByRole("button", { name: "Summon now…" }));
-    expectAbsent(within(panel).queryByRole("button", { name: "Reset…" }));
+    expect(
+      within(panel).queryByRole("button", { name: "Summon now…" }),
+    ).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Reset…" })).toBeNull();
     return panel;
   }
 
@@ -744,7 +741,7 @@ describe("a shared summon unit", () => {
       "/jobs/queues/previews?panel=summon",
     ]);
     // No overlaps reported: no notice.
-    expectAbsent(within(panel).queryByTestId("summon-overlaps"));
+    expect(within(panel).queryByTestId("summon-overlaps")).toBeNull();
   });
 
   it("warns when another group's summoned workers were seen on the unit's queues", async () => {
@@ -780,16 +777,20 @@ describe("a shared summon unit", () => {
       LOADED,
     );
     await within(header).findByRole("button", { name: /Pause/ });
-    expectAbsent(within(panel).queryByRole("button", { name: "Summon now…" }));
-    expectAbsent(within(panel).queryByRole("button", { name: "Reset…" }));
+    expect(
+      within(panel).queryByRole("button", { name: "Summon now…" }),
+    ).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Reset…" })).toBeNull();
   });
 
   it("offers neither while a member's map is still loading", async () => {
     const { panel } = await openUnit(
       unitHandlers({ emails: true, thumbs: "pending", previews: true }),
     );
-    expectAbsent(within(panel).queryByRole("button", { name: "Summon now…" }));
-    expectAbsent(within(panel).queryByRole("button", { name: "Reset…" }));
+    expect(
+      within(panel).queryByRole("button", { name: "Summon now…" }),
+    ).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Reset…" })).toBeNull();
   });
 
   it("offers neither read-only, whatever the members allow", async () => {
@@ -797,8 +798,10 @@ describe("a shared summon unit", () => {
       ...unitHandlers({ emails: true, thumbs: true, previews: true }),
       "GET /meta": { body: metaFixture({ readOnly: true }) },
     });
-    expectAbsent(within(panel).queryByRole("button", { name: "Summon now…" }));
-    expectAbsent(within(panel).queryByRole("button", { name: "Reset…" }));
+    expect(
+      within(panel).queryByRole("button", { name: "Summon now…" }),
+    ).toBeNull();
+    expect(within(panel).queryByRole("button", { name: "Reset…" })).toBeNull();
   });
 
   it("says a 403 on Summon now needs queues.summon on every queue of the unit", async () => {
@@ -856,8 +859,8 @@ describe("a shared summon unit", () => {
     const { panel, calls } = await openPanel(granted());
     await within(panel).findByRole("button", { name: "Summon now…" });
     expect(within(panel).getByRole("button", { name: "Reset…" })).toBeTruthy();
-    expectAbsent(within(panel).queryByTestId("summon-unit"));
-    expectAbsent(within(panel).queryByTestId("summon-overlaps"));
+    expect(within(panel).queryByTestId("summon-unit")).toBeNull();
+    expect(within(panel).queryByTestId("summon-overlaps")).toBeNull();
     expect(panel.textContent).not.toContain("Shared unit");
     // No other queue's map is read.
     expect(
@@ -898,7 +901,7 @@ describe("a shared summon unit", () => {
     expect(within(panel).getByTestId("summon-overlaps").textContent).toBe(
       "Workers summoned for another summon group (media) were seen on this queue at the last check: two units may be serving the same queue.",
     );
-    expectAbsent(within(panel).queryByTestId("summon-unit"));
+    expect(within(panel).queryByTestId("summon-unit")).toBeNull();
   });
 
   /** The `data-testid`s of the coverage badges in an attempt's row, in order. */
@@ -980,7 +983,7 @@ describe("a shared summon unit", () => {
     );
     // An attempt without coverage, beside one with (negative control): "—".
     const bare = within(panel).getByTestId("summon-pending-s-2");
-    expectNone(coverageIds(bare));
+    expect(coverageIds(bare)).toHaveLength(0);
     expect(bare.querySelectorAll("td")[4]?.textContent).toBe("—");
   });
 
@@ -990,10 +993,10 @@ describe("a shared summon unit", () => {
       unitHandlers({ emails: true, thumbs: true, previews: true }),
     );
     const row = within(panel).getByTestId("summon-pending-s-1");
-    expectAbsent(
+    expect(
       within(panel).queryByRole("columnheader", { name: "Coverage" }),
-    );
-    expectNone(coverageIds(row));
+    ).toBeNull();
+    expect(coverageIds(row)).toHaveLength(0);
     expect(row.querySelectorAll("td")).toHaveLength(4);
   });
 
@@ -1047,7 +1050,7 @@ describe("a shared summon unit", () => {
       ),
     );
     const last = within(panel).getByTestId("summon-last");
-    expectAbsent(within(last).queryByTestId("summon-last-missing"));
+    expect(within(last).queryByTestId("summon-last-missing")).toBeNull();
     expect(last.textContent).toEndWith(" — partial:previews");
     expect(panel.textContent).not.toContain(SUMMON_PARTIAL_HINT);
   });
@@ -1138,14 +1141,14 @@ describe("a shared unit's summon text", () => {
       ),
     ).toEqual(["a", "b"]);
     // No coverage (one queue's attempt, a failed read), or not an object.
-    expectUndefined(attemptCoverage(undefined, ["emails"], "emails"));
-    expectUndefined(
+    expect(attemptCoverage(undefined, ["emails"], "emails")).toBeUndefined();
+    expect(
       attemptCoverage(
         ["emails"] as unknown as Record<string, "pending">,
         undefined,
         "emails",
       ),
-    );
+    ).toBeUndefined();
     expect(showCoverage([{}, { coverage: {} }])).toBe(true);
     expect(showCoverage([{}, {}])).toBe(false);
   });
@@ -1156,20 +1159,20 @@ describe("a shared unit's summon text", () => {
     );
     const partial = { detail: "partial:previews", missing: ["previews"] };
     expect(summonLastMissing(partial)).toEqual(["previews"]);
-    expectUndefined(summonLastDetail(partial));
+    expect(summonLastDetail(partial)).toBeUndefined();
     // Without missing, the detail is all there is.
     expect(summonLastDetail({ detail: "partial:previews" })).toBe(
       "partial:previews",
     );
-    expectNone(summonLastMissing({}));
-    expectNone(
+    expect(summonLastMissing({})).toHaveLength(0);
+    expect(
       summonLastMissing({ missing: "previews" as unknown as string[] }),
-    );
+    ).toHaveLength(0);
     // Another detail stays beside missing.
     expect(summonLastDetail({ detail: "quota", missing: ["previews"] })).toBe(
       "quota",
     );
-    expectUndefined(summonLastDetail({}));
+    expect(summonLastDetail({})).toBeUndefined();
   });
 
   it("names the queue whose demand a check read", () => {
@@ -1287,16 +1290,19 @@ describe("the Policy block", () => {
   it("is not shown with the feature off, policy or not (negative control)", async () => {
     const { panel } = await openPanel(withPolicy({}, false));
     await within(panel).findByTestId("summon-summoner");
-    expectAbsent(within(panel).queryByTestId("summon-policy"), "the block");
-    expectAbsent(
+    expect(
+      within(panel).queryByTestId("summon-policy"),
+      "the block",
+    ).toBeNull();
+    expect(
       within(panel).queryByTestId("summon-policy-elsewhere"),
       "the line",
-    );
+    ).toBeNull();
     // Nor is the Budget row tagged.
-    expectNone(
+    expect(
       within(panel).queryAllByTestId("summon-policy-default"),
       "default tags",
-    );
+    ).toHaveLength(0);
   });
 
   it("says in one line that a stored status's policy is known only where its controller runs", async () => {
@@ -1308,7 +1314,10 @@ describe("the Policy block", () => {
       "Its policy is known only where its controller runs.",
     );
     expect(line.className).toBe("muted");
-    expectAbsent(within(panel).queryByTestId("summon-policy"), "the block");
+    expect(
+      within(panel).queryByTestId("summon-policy"),
+      "the block",
+    ).toBeNull();
   });
 
   it("shows a shared unit's per-queue capacities with their overrides, and none for one queue", async () => {
@@ -1331,10 +1340,10 @@ describe("the Policy block", () => {
     const table = within(block).getByTestId("summon-policy-per-queue");
     const emails = within(table).getByTestId("summon-policy-per-queue-emails");
     expect(emails.textContent).toBe("emails2 jobs per worker4");
-    expectNone(
+    expect(
       within(emails).queryAllByTestId("summon-policy-override"),
       "emails' overrides",
-    );
+    ).toHaveLength(0);
     const thumbs = within(table).getByTestId("summon-policy-per-queue-thumbs");
     expect(thumbs.textContent).toBe(
       "thumbsone regardless of depth override1 override",
@@ -1352,10 +1361,10 @@ describe("the Policy block", () => {
   it("has no per-queue table for one queue's controller (negative control)", async () => {
     const { panel } = await openPanel(withPolicy());
     const block = await within(panel).findByTestId("summon-policy");
-    expectAbsent(
+    expect(
       within(block).queryByTestId("summon-policy-per-queue"),
       "the per-queue table",
-    );
+    ).toBeNull();
   });
 
   it('takes the shutdown from the summoner\'s capabilities, "none" included, and has none before them', async () => {
@@ -1389,10 +1398,10 @@ describe("the Policy block", () => {
       }),
     );
     const block = await within(pending.panel).findByTestId("summon-policy");
-    expectAbsent(
+    expect(
       within(block).queryByTestId("summon-policy-shutdown"),
       "the Shutdown row",
-    );
+    ).toBeNull();
   });
 
   it("shows no group thresholds on a shared unit, and shows them for a per-queue member of a shared circuit", async () => {
@@ -1408,10 +1417,10 @@ describe("the Policy block", () => {
       }),
     );
     const block = await within(unit.panel).findByTestId("summon-policy");
-    expectAbsent(
+    expect(
       within(block).queryByTestId("summon-policy-group-circuit"),
       "the group's thresholds",
-    );
+    ).toBeNull();
     unit.unmount();
 
     // Control: a per-queue member with circuit.group shows them.

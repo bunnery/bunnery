@@ -2,7 +2,6 @@ import type { WorkerDto } from "../../../../app/jobs/api/types";
 import type { MockHandler, MockReply } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
 import { WORKER_CONTROL_WAIT_MS } from "../../../../app/jobs/api/workers";
-import { expectAbsent, expectUndefined } from "../../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -84,7 +83,7 @@ describe("a worker's lifecycle buttons", () => {
     // `wait` is a query parameter, not a body field: in the body it is
     // ignored and every instruction reads as unacknowledged.
     expect(recorded[0].query).toBe(`wait=${WORKER_CONTROL_WAIT_MS}`);
-    expectUndefined(recorded[0].body);
+    expect(recorded[0].body).toBeUndefined();
     expect(
       await page().findByText(/Paused api\.emails/, {}, LOADED),
     ).toBeTruthy();
@@ -114,8 +113,8 @@ describe("a worker's lifecycle buttons", () => {
         },
       },
     });
-    expectAbsent(within(row).queryByRole("button", { name: "Pause" }));
-    expectAbsent(within(row).queryByRole("button", { name: "Resume" }));
+    expect(within(row).queryByRole("button", { name: "Pause" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Resume" })).toBeNull();
     fireEvent.click(within(row).getByRole("button", { name: "Start" }));
     await waitFor(() => expect(recorded).toHaveLength(1));
   });
@@ -153,13 +152,13 @@ describe("the Stop dialog", () => {
     const dialog = await page().findByRole("alertdialog", {}, LOADED);
     expect(dialog.textContent).toContain("finishes the job it is running");
     expect(dialog.textContent).toContain("A redeploy or a restart brings this");
-    expectAbsent(within(dialog).queryByRole("combobox"));
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Stop worker" }),
     );
     await waitFor(() => expect(recorded).toHaveLength(1));
     // No choice offered, so no `persist` is sent: the deployment decides.
-    expectUndefined(recorded[0].body);
+    expect(recorded[0].body).toBeUndefined();
   });
 
   it("offers both persistences when the deployment allows a choice, and sends it", async () => {
@@ -314,8 +313,8 @@ describe("a worker between states", () => {
       grant: { "workers.configure": true },
     });
     expect(within(row).getByRole("button", { name: "Settings…" })).toBeTruthy();
-    expectAbsent(within(row).queryByRole("button", { name: "Pause" }));
-    expectAbsent(within(row).queryByRole("button", { name: "Stop…" }));
+    expect(within(row).queryByRole("button", { name: "Pause" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Stop…" })).toBeNull();
     expect(
       within(row).getByTestId("worker-blocked-api.emails.9f3c1d20").textContent,
     ).toContain("between states");
@@ -323,7 +322,7 @@ describe("a worker between states", () => {
 
   it("explains them when nothing at all is offered", async () => {
     const { row } = await openWorkers({ worker: stopping });
-    expectAbsent(within(row).queryByRole("button"));
+    expect(within(row).queryByRole("button")).toBeNull();
     expect(
       within(row).getByTestId("worker-blocked-api.emails.9f3c1d20").textContent,
     ).toContain("between states");
@@ -335,16 +334,16 @@ describe("a worker between states", () => {
       grant: { "workers.configure": true, "workers.pause": false },
     });
     expect(within(row).getByRole("button", { name: "Settings…" })).toBeTruthy();
-    expectAbsent(
+    expect(
       within(row).queryByTestId("worker-blocked-api.emails.9f3c1d20"),
-    );
+    ).toBeNull();
   });
 });
 
 describe("the Settings dialog", () => {
   it("is absent without the opt-in action", async () => {
     const { row } = await openWorkers();
-    expectAbsent(within(row).queryByRole("button", { name: "Settings…" }));
+    expect(within(row).queryByRole("button", { name: "Settings…" })).toBeNull();
   });
 
   it("sends only what changed, keyed by the stable key, with the seq it read", async () => {

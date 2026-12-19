@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Tabs, UrlTabs } from "../../../../app/kit/components/Tabs";
 import { useUrlTab } from "../../../../app/kit/hooks/useUrlTab";
 import { RouterProvider } from "../../../../app/jobs/router";
-import { expectAbsent } from "../../../harness/assert";
 import { act, fireEvent, page, render, setupDom, visit } from "../dom";
 
 setupDom();
@@ -113,7 +112,7 @@ describe("Tabs", () => {
     fireEvent.click(active);
     expect(onChange).toHaveBeenCalledWith("active");
     // No children: no panel.
-    expectAbsent(page().queryByRole("tabpanel"));
+    expect(page().queryByRole("tabpanel")).toBeNull();
   });
 });
 

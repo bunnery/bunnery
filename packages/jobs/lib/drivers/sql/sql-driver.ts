@@ -8558,9 +8558,10 @@ export class SqlDriver implements JobsDriver {
         WHERE ns = ${bind(q.ns)} AND queue = ${bind(q.queue)}
           AND id = ${bind(id)} AND log_key IS NOT NULL`;
 
-    // Counted from `RETURNING` where the engine has it. Bun's SQLite client
-    // reports a count of 0 for an `INSERT … SELECT` that did insert a row, so
-    // the affected-row count would say every job is missing.
+    // Counted from `RETURNING` where the engine has it. Before Bun 1.4.4 the
+    // SQLite client reports a count of 0 for an `INSERT … SELECT` that did
+    // insert a row (oven-sh/bun#30811), so the affected-row count would say
+    // every job is missing.
     return this.dialect.supportsReturning
       ? (
           await this.#all<{ seq: unknown }>(

@@ -18,7 +18,6 @@ import {
 import { sparkBars, sparkPoints } from "../../../app/kit/charts/sparkPoints";
 import { StackedBars } from "../../../app/kit/charts/StackedBars";
 import { rangeBuckets } from "../../../app/security/analytics/api";
-import { expectAbsent } from "../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -169,7 +168,7 @@ describe("StackedBars", () => {
   it("draws no column for no point, and still draws its axis", () => {
     const { columns, svg } = bars([]);
     expect(columns).toEqual([]);
-    expectAbsent(svg.querySelector(".chart-overlay"), "the overlay line");
+    expect(svg.querySelector(".chart-overlay"), "the overlay line").toBeNull();
     expect(svg.querySelector(".chart-axis")).toBeTruthy();
   });
 
@@ -366,10 +365,10 @@ describe("the traffic chart", () => {
     renderApp({ routes: analyticsRoutes({ series: { requests: [] } }) });
     const panel = await page().findByTestId("panel-traffic", {}, LOADED);
     await within(panel).findByText("Nothing in this range.", {}, LOADED);
-    expectAbsent(
+    expect(
       within(panel).queryByRole("button", { name: "Table" }),
       "the Table button",
-    );
+    ).toBeNull();
   });
 });
 
@@ -393,7 +392,7 @@ describe("the sparklines and the ban timeline", () => {
     );
     const columns = [...spark.querySelectorAll(".sparkline-bar")];
     expect(columns).toHaveLength(1);
-    expectAbsent(spark.querySelector(".sparkline-primary"), "a line");
+    expect(spark.querySelector(".sparkline-primary"), "a line").toBeNull();
     // A slot each for the range's 24 or 25 hours, the column in T0's: two
     // hours before this one when the fixtures loaded, three if the hour has
     // turned since (a serial run that crosses an hour).

@@ -4,6 +4,7 @@
 |---|---|
 | **Bun** | 1.4.2 (`744846f8`), Linux x64. Not present in 1.5.0-canary.1 (`a3eb1391`). Reported upstream on 1.3.13 (through `sql(object)`), 1.4.0 and 1.4.3; 1.4.4 and 1.4.5 were not run |
 | **Status** | Closed upstream: [oven-sh/bun#39878](https://github.com/oven-sh/bun/issues/39878), as a duplicate of [#29551](https://github.com/oven-sh/bun/issues/29551), closed 2026-10-17 |
+| **Fixed in** | Bun 1.4.4 (measured 2026-12-19 on 1.5.0+9749a871a: the reproduction exits 1 on 1.4.3, 0 on 1.4.4, 1.4.5 and 1.5.0). The workaround in shipped code stays until the packages' `engines.bun` starts at 1.4.4; workarounds in tests and examples went with the development floor of 1.5.0 |
 | **Reproduction** | [`sql-unsafe-array-parameter-bare-csv.ts`](./sql-unsafe-array-parameter-bare-csv.ts) (needs `POSTGRES_URL`; exits 1 while present) |
 | **Worked around in** | @bunnery/cache's `pgTextArray` (`lib/drivers/pg-array.ts`), used by every `text[]` parameter of `postgresDriver` |
 | **Guarded by** | @bunnery/cache's `__tests__/drivers/pg-array.test.ts` (the literal) and "names an array literal must quote" in `sqlSuite.ts` (the driver) |

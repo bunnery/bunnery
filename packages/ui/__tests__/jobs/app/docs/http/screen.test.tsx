@@ -1,7 +1,6 @@
 import type { SpecDocument } from "../../../../../app/jobs/api/docs";
 import type { RenderAppOptions } from "../../renderApp";
 import { beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -272,8 +271,8 @@ describe("try it", () => {
       /^\d+ ms$/,
     );
     const call = calls.filter((item) => item.path === "/meta").at(-1)!;
-    expectUndefined(call.headers[CSRF]);
-    expectUndefined(call.headers["content-type"]);
+    expect(call.headers[CSRF]).toBeUndefined();
+    expect(call.headers["content-type"]).toBeUndefined();
   });
 
   it("shows the real status, the visible headers, and no documented note when the status is documented", async () => {
@@ -302,7 +301,7 @@ describe("try it", () => {
     expect(
       headers.querySelector('[data-header="content-type"] dd')!.textContent,
     ).toBe("application/json");
-    expectAbsent(within(result).queryByTestId("tryit-documented"));
+    expect(within(result).queryByTestId("tryit-documented")).toBeNull();
   });
 
   it("shows a status the operation does not document, with the documented one as a note", async () => {
@@ -343,7 +342,7 @@ describe("try it", () => {
       ),
     );
     expect(result.textContent).toContain("No body.");
-    expectAbsent(within(result).queryByTestId("tryit-documented"));
+    expect(within(result).queryByTestId("tryit-documented")).toBeNull();
   });
 
   it("builds query arrays as repeated keys, and percent-encodes path params", async () => {
@@ -383,7 +382,7 @@ describe("try it", () => {
     expect(call.path).toBe("/queues/emails/pause");
     expect(call.headers["content-type"]).toBe("application/json");
     expect(call.headers[CSRF]).toBe("1");
-    expectUndefined(call.body);
+    expect(call.body).toBeUndefined();
   });
 
   it("needs the operation id typed before a destructive send", async () => {

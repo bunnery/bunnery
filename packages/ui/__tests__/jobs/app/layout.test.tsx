@@ -12,7 +12,6 @@ import {
   clearLayout,
   CONTENT_MAX_WIDTH_PROPERTY,
 } from "../../../app/kit/layout";
-import { expectUndefined } from "../../harness/assert";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "../../../lib/jobs/browser/config.ts";
 import { act, LOADED, page, setupDom } from "./dom";
 import { uiConfig } from "./fixtures";
@@ -74,7 +73,10 @@ describe("applyLayout on a mount element (embedding.md §6)", () => {
     expect(element.style.getPropertyValue(CONTENT_MAX_WIDTH_PROPERTY)).toBe(
       "960px",
     );
-    expectUndefined(document.documentElement.dataset.align, "<html>'s align");
+    expect(
+      document.documentElement.dataset.align,
+      "<html>'s align",
+    ).toBeUndefined();
   });
 
   it('takes maxWidth "none": no cap, the host\'s area decides', () => {
@@ -97,9 +99,9 @@ describe("applyLayout on a mount element (embedding.md §6)", () => {
       element,
     );
     clearLayout(element);
-    expectUndefined(element.dataset.align, "data-align");
-    expectUndefined(element.dataset.layoutScope, "data-layout-scope");
-    expectUndefined(element.dataset.density, "data-density");
+    expect(element.dataset.align, "data-align").toBeUndefined();
+    expect(element.dataset.layoutScope, "data-layout-scope").toBeUndefined();
+    expect(element.dataset.density, "data-density").toBeUndefined();
     expect(element.style.getPropertyValue(CONTENT_MAX_WIDTH_PROPERTY)).toBe("");
     expect(element.dataset.host).toBe("kept");
     expect(element.style.getPropertyValue("--accent")).toBe("#123456");

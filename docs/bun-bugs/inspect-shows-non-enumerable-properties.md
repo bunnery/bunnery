@@ -4,6 +4,7 @@
 |---|---|
 | **Bun** | 1.4.2 (`744846f8`), Linux x64 |
 | **Status** | Not filed upstream yet |
+| **Fixed in** | Bun 1.5.0 (measured 2026-12-19 on 1.5.0+9749a871a: the reproduction exits 1 on 1.4.5, 0 on 1.5.0). The workaround in shipped code stays until the packages' `engines.bun` starts at 1.5.0; workarounds in tests and examples went with the development floor of 1.5.0 |
 | **Reproduction** | [`inspect-shows-non-enumerable-properties.ts`](./inspect-shows-non-enumerable-properties.ts) (exits 1 while present) |
 | **Worked around in** | `packages/common/lib/utils/native.ts`, `defineHidden` (callers: both adapters' `carryRequest` and body-error path, `BunWebSocket`) |
 

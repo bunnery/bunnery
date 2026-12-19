@@ -91,5 +91,5 @@ bun scripts/typecheck.ts        # every project (21), with bun check — must be
 bun run check && bun run lint && bun run format:check && bun run test
 ```
 
-Development needs Bun ≥ 1.4.4, which until it is stable means the canary
-(`bun upgrade --canary`). The packages' users need Bun ≥ 1.4.2.
+Development needs Bun ≥ 1.5.0 (`bun upgrade`). The packages' users need
+Bun ≥ 1.4.2.

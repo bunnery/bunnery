@@ -4,7 +4,6 @@
  * its submit in the kit's action bar.
  */
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { LOADED, page, setupDom } from "./dom";
 import { renderApp } from "./renderApp";
 
@@ -27,7 +26,10 @@ describe("a form", () => {
       expect(button.closest(".action-bar")).toBeTruthy();
       const form = button.closest("form") ?? document.querySelector("form");
       expect(form?.querySelector(".card .form-grid")).toBeTruthy();
-      expectAbsent(document.querySelector(".screen .filters"), "a filter row");
+      expect(
+        document.querySelector(".screen .filters"),
+        "a filter row",
+      ).toBeNull();
       const crumb = page()
         .getByRole("navigation", { name: "Breadcrumb" })
         .querySelector("a");

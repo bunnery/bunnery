@@ -17,11 +17,6 @@ import {
   INCLUDE_UNMARKED_HINT,
   RESET_CANNOT_RESTORE,
 } from "../../../../app/jobs/screens/queues/panels/jobDefaults/text";
-import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import { metaFixture, permissionsFixture, problem } from "../fixtures";
 import {
@@ -155,7 +150,9 @@ describe("the Job defaults panel's gate", () => {
       handlers: { "GET /meta": { body: meta } },
     });
     expect(await panelLabels()).not.toContain("Job defaults");
-    expectNone(callsTo(calls, "GET", "/queues/emails/job-defaults"));
+    expect(callsTo(calls, "GET", "/queues/emails/job-defaults")).toHaveLength(
+      0,
+    );
   });
 
   it("offers Settings… but not Apply where the apply route is not served", async () => {
@@ -169,7 +166,9 @@ describe("the Job defaults panel's gate", () => {
     expect(
       within(panel).getByRole("button", { name: "Settings…" }),
     ).toBeTruthy();
-    expectAbsent(within(panel).queryByRole("button", { name: /^Apply to/ }));
+    expect(
+      within(panel).queryByRole("button", { name: /^Apply to/ }),
+    ).toBeNull();
   });
 
   it("is a read-only summary when the read succeeds and neither action is granted", async () => {
@@ -187,8 +186,12 @@ describe("the Job defaults panel's gate", () => {
     // The pending counts, per state and in total.
     expect(panel.textContent).toContain("1,200");
     expect(panel.textContent).toContain("1,215");
-    expectAbsent(within(panel).queryByRole("button", { name: "Settings…" }));
-    expectAbsent(within(panel).queryByRole("button", { name: /^Apply to/ }));
+    expect(
+      within(panel).queryByRole("button", { name: "Settings…" }),
+    ).toBeNull();
+    expect(
+      within(panel).queryByRole("button", { name: /^Apply to/ }),
+    ).toBeNull();
   });
 
   it("builds one row per contract key, in the contract's order", async () => {
@@ -208,7 +211,9 @@ describe("the Job defaults panel's gate", () => {
     expect(
       within(panel).getByRole("button", { name: "Settings…" }),
     ).toBeTruthy();
-    expectAbsent(within(panel).queryByRole("button", { name: /^Apply to/ }));
+    expect(
+      within(panel).queryByRole("button", { name: /^Apply to/ }),
+    ).toBeNull();
   });
 
   it("offers Apply with queues.applyDefaults alone, and no Settings…", async () => {
@@ -219,7 +224,9 @@ describe("the Job defaults panel's gate", () => {
         name: "Apply to 1,215 pending jobs…",
       }),
     ).toBeTruthy();
-    expectAbsent(within(panel).queryByRole("button", { name: "Settings…" }));
+    expect(
+      within(panel).queryByRole("button", { name: "Settings…" }),
+    ).toBeNull();
   });
 
   it("shows the panel at once when queues.defaults is granted, before the read answers", async () => {
@@ -238,8 +245,12 @@ describe("the Job defaults panel's gate", () => {
   it("offers neither button on a read-only API, whatever the permissions say", async () => {
     renderDefaults({ actions: BOTH, readOnly: true });
     const panel = await openPanel();
-    expectAbsent(within(panel).queryByRole("button", { name: "Settings…" }));
-    expectAbsent(within(panel).queryByRole("button", { name: /^Apply to/ }));
+    expect(
+      within(panel).queryByRole("button", { name: "Settings…" }),
+    ).toBeNull();
+    expect(
+      within(panel).queryByRole("button", { name: /^Apply to/ }),
+    ).toBeNull();
   });
 
   it("is absent without queues.read, and never reads", async () => {
@@ -252,8 +263,10 @@ describe("the Job defaults panel's gate", () => {
         0,
       ),
     );
-    expectNone(callsTo(calls, "GET", "/queues/emails/job-defaults"));
-    expectAbsent(page().queryByRole("tab", { name: "Job defaults" }));
+    expect(callsTo(calls, "GET", "/queues/emails/job-defaults")).toHaveLength(
+      0,
+    );
+    expect(page().queryByRole("tab", { name: "Job defaults" })).toBeNull();
   });
 
   it("says why Apply is not offered when nothing is overridden", async () => {
@@ -273,7 +286,9 @@ describe("the Job defaults panel's gate", () => {
     expect(
       within(panel).getByTestId("apply-unavailable").textContent,
     ).toContain("Nothing is overridden");
-    expectAbsent(within(panel).queryByRole("button", { name: /^Apply to/ }));
+    expect(
+      within(panel).queryByRole("button", { name: /^Apply to/ }),
+    ).toBeNull();
   });
 });
 
@@ -343,7 +358,7 @@ describe("the job defaults editor", () => {
       priority: 7,
       expectedSeq: 4,
     });
-    await waitFor(() => expectAbsent(openDialog()));
+    await waitFor(() => expect(openDialog()).toBeNull());
   });
 
   it("sends a backoff and a retention in the stored shapes", async () => {
@@ -396,7 +411,9 @@ describe("the job defaults editor", () => {
       name: "Save defaults",
     }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
-    expectNone(callsTo(calls, "PUT", "/queues/emails/job-defaults"));
+    expect(callsTo(calls, "PUT", "/queues/emails/job-defaults")).toHaveLength(
+      0,
+    );
   });
 
   it("resets every key with DELETE, and says beside Reset that rewritten jobs cannot be restored", async () => {
@@ -472,7 +489,7 @@ describe("the job defaults editor", () => {
         (within(dialog).getByLabelText("Priority") as HTMLInputElement).value,
       ).toBe("0"),
     );
-    expectAbsent(within(dialog).queryByRole("alert"));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
     type(within(dialog).getByLabelText("Priority"), "8");
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Save defaults" }),
@@ -713,7 +730,7 @@ describe("applying the defaults to pending jobs", () => {
       handlers: { "GET /queues/emails/job-defaults": { body: raised } },
     });
     const dialog = await openApply();
-    expectAbsent(within(dialog).queryByTestId("exhausted-warning"));
+    expect(within(dialog).queryByTestId("exhausted-warning")).toBeNull();
   });
 
   it("stops on DEFAULTS_CHANGED, asks to re-read, and applies the new seq after", async () => {
@@ -765,6 +782,6 @@ describe("applying the defaults to pending jobs", () => {
     const bodies = applyBodies(calls);
     expect(bodies[0].seq).toBe(4);
     expect(bodies[2].seq).toBe(6);
-    expectUndefined(bodies[2].cursor);
+    expect(bodies[2].cursor).toBeUndefined();
   });
 });

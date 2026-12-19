@@ -4,6 +4,7 @@
 |---|---|
 | **Bun** | 1.4.2, 1.4.3, 1.4.4-canary.1+11c367163, Linux x64 |
 | **Status** | Filed as [oven-sh/bun#48215](https://github.com/oven-sh/bun/issues/48215) (2026-11-08). The related no-size case is [oven-sh/bun#28162](https://github.com/oven-sh/bun/issues/28162) (no output limit) |
+| **Fixed in** | Bun 1.5.0 (measured 2026-12-19 on 1.5.0+9749a871a: the reproduction exits 1 on 1.4.5, 0 on 1.5.0; the upstream issue is still open). The workaround in shipped code stays until the packages' `engines.bun` starts at 1.5.0; workarounds in tests and examples went with the development floor of 1.5.0 |
 | **Reproduction** | [`zstd-declared-size-over-16mib.ts`](./zstd-declared-size-over-16mib.ts) (exits 1 while present) |
 | **Worked around in** | `packages/cache/lib/core/decompress.ts`: `nativeBound` and `NATIVE_LIMIT` (the native zstd decoder runs only on a payload whose frames all declare their size, the total at most 16 MiB and at most the cap; everything else goes to node:zlib with `maxOutputLength`) |
 

@@ -5,7 +5,6 @@ import { createQueryClient } from "../../../../../app/docs/queryClient";
 import { RouterProvider } from "../../../../../app/docs/router";
 import { ParamsContext } from "../../../../../app/docs/routing";
 import { WsReference } from "../../../../../app/docs/screens/docs/ws/index";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 import { fireEvent, page, render, setupDom, visit, within } from "../../dom";
 import { wsFixture } from "./fixtures";
 
@@ -111,12 +110,16 @@ describe("the console seam", () => {
 
   it("no console, no try-it (the standalone viewer's shape)", async () => {
     await renderWs("/channel-queue");
-    expectAbsent(document.body.querySelector('[data-testid="ws-try-channel"]'));
+    expect(
+      document.body.querySelector('[data-testid="ws-try-channel"]'),
+    ).toBeNull();
   });
 
   it("an event message without a console has no try-it either", async () => {
     await renderWs("/message-queue.completed");
-    expectAbsent(document.body.querySelector('[data-testid="ws-try-link"]'));
+    expect(
+      document.body.querySelector('[data-testid="ws-try-link"]'),
+    ).toBeNull();
   });
 });
 
@@ -134,7 +137,7 @@ describe("the permission probe", () => {
     await renderWs("/operation-subscribe");
     const marker = main().getByTestId("ws-permission-events.subscribe");
     expect(marker.textContent).toContain("events.subscribe");
-    expectUndefined(marker.dataset.has);
+    expect(marker.dataset.has).toBeUndefined();
   });
 });
 

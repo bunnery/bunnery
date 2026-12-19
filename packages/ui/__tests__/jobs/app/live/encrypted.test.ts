@@ -6,7 +6,6 @@ import {
 } from "@bunnery/jobs/api/contract";
 import { beforeEach, describe, expect, it } from "bun:test";
 import { LiveClient } from "../../../../app/jobs/live/client";
-import { expectNone } from "../../../harness/assert";
 import { FakeSocket, FakeTimers, hello } from "./fakes";
 
 /** Lets the encryption's load and every promise after it settle. */
@@ -102,7 +101,7 @@ describe("LiveClient with an encryptor", () => {
     hold.release();
     client.stop();
     expect(socket.closedWith).toBe(1000);
-    expectNone(plain, "plain sockets");
+    expect(plain, "plain sockets").toHaveLength(0);
   });
 
   it("negative control: without an encryptor, the same client makes a plain socket with bun-jobs.v1", async () => {
@@ -132,7 +131,7 @@ describe("LiveClient with an encryptor", () => {
     expect(loads).toHaveLength(1);
     expect(opened[1].protocols).toEqual([JOBS_API_WS_ENCRYPTED_SUBPROTOCOL]);
     client.stop();
-    expectNone(plain, "plain sockets");
+    expect(plain, "plain sockets").toHaveLength(0);
   });
 
   it("makes no socket when stopped while the encryption loads", async () => {
@@ -141,7 +140,7 @@ describe("LiveClient with an encryptor", () => {
     client.start();
     client.stop();
     await settle();
-    expectNone(opened, "encrypted sockets");
+    expect(opened, "encrypted sockets").toHaveLength(0);
     expect(client.getSnapshot().state).toBe("off");
   });
 
@@ -183,6 +182,6 @@ describe("LiveClient with an encryptor", () => {
         "The server refused the encrypted live-events socket (UNKNOWN_KEY). Check that the page has the server's public key, that you are signed in and hold the events.connect permission",
       lastEventAt: null,
     });
-    expectNone(plain, "plain sockets");
+    expect(plain, "plain sockets").toHaveLength(0);
   });
 });

@@ -79,13 +79,13 @@ describe("HEAD on a GET route: what it answers", () => {
     adapter.post("/post-only", (_req, res) => res.send("post"));
     const server = await adapter.listen(0);
     try {
-      // `res.json(undefined)` has no body at all (a `null` one). Bun before
-      // 1.4.6 wrote `Content-Length: 0` on a HEAD answer with no body; from
-      // 1.4.6 it writes none (oven-sh/bun#49300: it cannot know what GET
-      // would send, and RFC 9110 §8.6 lets a HEAD answer leave it out).
-      // Express 5 on Node leaves it out for this route too, so both pass:
-      // the users' floor is Bun 1.4.2. A `""` body is still measured, "0".
-      const NO_BODY = ["0", undefined];
+      // `res.json(undefined)` has no body at all (a `null` one), and Bun
+      // writes no `Content-Length` on a HEAD answer with no body
+      // (oven-sh/bun#49300, Bun 1.5.0: it cannot know what GET would send,
+      // and RFC 9110 §8.6 lets a HEAD answer leave it out), as Express 5 on
+      // Node does for this route. Bun 1.4 wrote `0`. A `""` body is still
+      // measured, "0".
+      const NO_BODY = [undefined];
       const cases: [string, number, string, (string | undefined)[]][] = [
         ["/text", 200, TEXT, ["5"]],
         ["/created", 201, TEXT, ["4"]],

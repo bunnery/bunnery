@@ -15,8 +15,8 @@ integration of its own (`bun lint --lsp` is "Not supported" today).
 
 ## Install
 
-It needs **Bun 1.4.4 or later** (until 1.4.4 is stable, the canary:
-`bun upgrade --canary`), the repository's development floor.
+It needs **Bun 1.4.4 or later**, the first release with `bun lint` and
+`bun fmt` (`bun upgrade`); the repository itself is developed on 1.5.0.
 
 ```bash
 cd tools/vscode-bun-lint

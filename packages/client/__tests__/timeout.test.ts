@@ -202,29 +202,17 @@ describe("abort", () => {
   });
 
   it("ends the call even when a custom fetch never looks at the signal", async () => {
-    // Settled against a timer, not with `expect(call).rejects`: a call left
-    // pending forever (the bug this guards against) hangs `.rejects` and the
-    // whole run on Bun 1.4.4-canary instead of failing (oven-sh/bun#45714).
-    const within = (call: Promise<unknown>) =>
-      Promise.race([
-        call.then(
-          () => "resolved",
-          (thrown: unknown) => thrown,
-        ),
-        Bun.sleep(1_000).then(() => "still pending"),
-      ]);
     const never = () => new Promise<Response>(() => {});
 
-    const timedOut = await within(
+    await expect(
       createClient<Routes>({ timeout: 30, fetch: never }).get("/slow"),
-    );
-    expect(timedOut).toBeInstanceOf(TimeoutError);
+    ).rejects.toBeInstanceOf(TimeoutError);
 
     const controller = new AbortController();
     const call = createClient<Routes>({ fetch: never }).get("/slow", {
       signal: controller.signal,
     });
     controller.abort();
-    expect(await within(call)).toMatchObject({ name: "AbortError" });
+    await expect(call).rejects.toMatchObject({ name: "AbortError" });
   });
 });

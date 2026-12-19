@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import { LOADED, page, setupDom, within } from "../dom";
 import { childrenFixture, jobApiPath, jobFixture, logPage } from "./fixtures";
 import { renderJobScreen } from "./render";
@@ -54,7 +53,7 @@ describe("the job's flow", () => {
 
     const gone = within(flow).getByTestId("flow-child-archive:gone-7");
     expect(gone.textContent).toContain("unreachable");
-    expectAbsent(gone.querySelector(".state-badge"));
+    expect(gone.querySelector(".state-badge")).toBeNull();
 
     const failed = within(flow).getByTestId("flow-child-images:resize-2");
     expect(failed.textContent).toContain("ResizeError: bad format");
@@ -64,7 +63,7 @@ describe("the job's flow", () => {
       (call) => call.path === `${jobApiPath()}/children`,
     )!;
     expect([...request.query.keys()]).toEqual([]);
-    expectAbsent(page().queryByTestId("flow-truncated"));
+    expect(page().queryByTestId("flow-truncated")).toBeNull();
   });
 
   it("says when the children list is truncated", async () => {
@@ -100,7 +99,7 @@ describe("the job's flow", () => {
       handlers: handlers(),
     });
     await page().findByRole("region", { name: "Data" }, LOADED);
-    expectAbsent(page().queryByRole("region", { name: "Flow" }));
+    expect(page().queryByRole("region", { name: "Flow" })).toBeNull();
     expect(calls.some((call) => call.path.endsWith("/children"))).toBe(false);
   });
 });

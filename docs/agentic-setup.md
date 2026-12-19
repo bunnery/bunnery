@@ -118,7 +118,7 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
 
 ### On another machine
 
-- Clone, then `bun upgrade --canary` (development needs Bun ≥ 1.4.4).
+- Clone, then `bun upgrade` (development needs Bun ≥ 1.5.0).
   Install as in step 6 above. Provide the databases with
   `bun scripts/setup-databases.ts --docker`. For @bunnery/ui's e2e tests and
   examples, provide a Chrome (`BUN_CHROME_PATH`).
@@ -738,13 +738,10 @@ short:
   the merge, the site is deployed (with the user's yes) so the live pages and
   `llms.txt` files match. `CLAUDE.md`, "The four stay in step", has the detail.
 - `bun scripts/typecheck.ts` — every project, with `bun check`, and all must
-  pass (Bun ≥ 1.4.4 for development, which until it is stable is the canary:
-  `bun upgrade --canary`, verified on 1.4.4-canary.1+5f5799ed1, then
-  6bb5dc195 and 11c367163, and since 2026-12-08 on
-  1.4.5-canary.1+862278db7; the packages'
-  users need 1.4.2; the user's decisions of 2026-10-10 and 2026-10-17). A new
-  lint finding or reformatted file after a `bun upgrade --canary` is the
-  canary's: report it to the bun-lint-fmt lead with both `bun --revision`s
+  pass (Bun ≥ 1.5.0 for development, `bun upgrade`, on stable
+  1.5.0+9749a871a since 2026-12-19; the packages' users need 1.4.2; the
+  user's decisions of 2026-10-10, 2026-10-17 and 2026-12-19). A new lint
+  finding or reformatted file after a `bun upgrade` is that release's: report it to the bun-lint-fmt lead with both `bun --revision`s
   rather than fixing it in passing. Check one project with a bare `bun --check`
   in its directory, not `bun check -p`: `bun check` runs the nearest
   `package.json`'s `check` script, and the root's runs the whole repo. In a

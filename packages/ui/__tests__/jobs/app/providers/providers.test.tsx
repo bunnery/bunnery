@@ -2,7 +2,6 @@ import type { ProviderValidationDto } from "../../../../app/jobs/api/types";
 import type { MockReply } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
 import { validationSummary } from "../../../../app/jobs/screens/providers/providerText";
-import { expectAbsent } from "../../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -109,7 +108,7 @@ describe("the Providers screen", () => {
     });
     await page().findByRole("navigation", { name: "Sections" }, LOADED);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expectAbsent(page().queryByRole("link", { name: "Providers" }));
+    expect(page().queryByRole("link", { name: "Providers" })).toBeNull();
     expect(calls.some((call) => call.path === "/providers")).toBe(false);
   });
 });
@@ -195,9 +194,9 @@ describe("Test connection", () => {
     const first = await openScreen({
       "GET /providers": { body: list([provider({ preflight: false })]) },
     });
-    expectAbsent(
+    expect(
       within(await card()).queryByRole("button", { name: /Test connection/ }),
-    );
+    ).toBeNull();
     first.unmount();
     // No providers.validate.
     const second = await openScreen({
@@ -205,17 +204,17 @@ describe("Test connection", () => {
         body: permissionsFixture({ "providers.read": true }),
       },
     });
-    expectAbsent(
+    expect(
       within(await card()).queryByRole("button", { name: /Test connection/ }),
-    );
+    ).toBeNull();
     second.unmount();
     // Read-only: a mutation, so never, even when named.
     await openScreen({
       "GET /meta": { body: metaFixture({ readOnly: true }) },
     });
-    expectAbsent(
+    expect(
       within(await card()).queryByRole("button", { name: /Test connection/ }),
-    );
+    ).toBeNull();
   });
 });
 
@@ -241,8 +240,8 @@ describe("the config schema", () => {
     await openScreen({
       "GET /providers": { body: list([provider({ configSchema: false })]) },
     });
-    expectAbsent(
+    expect(
       within(await card()).queryByRole("button", { name: "Config schema" }),
-    );
+    ).toBeNull();
   });
 });

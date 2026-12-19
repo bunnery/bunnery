@@ -9,7 +9,6 @@ import {
   summonUnitHint,
   summonUnitLabel,
 } from "../../../../app/jobs/screens/workers/summon";
-import { expectAbsent } from "../../../harness/assert";
 import { LOADED, page, setupDom, visit, within } from "../dom";
 import { renderApp } from "../renderApp";
 import { workerFixture } from "./fixtures";
@@ -143,7 +142,7 @@ describe("the summon badge in a worker table", () => {
       workerFixture({ id: "w-summoned", summon: summon({ kind: "fly" }) }),
     ]);
     await within(list).findByTestId("worker-row-w-plain", {}, LOADED);
-    expectAbsent(badgeOf(list, "w-plain"));
+    expect(badgeOf(list, "w-plain")).toBeNull();
     const row = within(list).getByTestId("worker-row-w-plain");
     expect(row.textContent).not.toMatch(/summon/i);
     // No column was added for it.
@@ -194,7 +193,7 @@ describe("the summon badge in a worker table", () => {
     expect(badges.at(-2)).toBe(badgeOf(list, "w-unit")!);
     // A worker summoned for one queue names no group, so it has no unit badge.
     expect(badgeOf(list, "w-single")!.textContent).toBe("Summoned by ecs");
-    expectAbsent(unitOf(list, "w-single"));
+    expect(unitOf(list, "w-single")).toBeNull();
     expect(
       within(list).getByTestId("worker-row-w-single").textContent,
     ).not.toContain("Unit of");
@@ -244,7 +243,7 @@ describe("the worker page's Summoned card", () => {
       workerFixture({ id: "api.emails.a1" }),
       workerFixture({ id: "api.emails.b2" }),
     ]);
-    expectAbsent(card);
+    expect(card).toBeNull();
     expect(page().getByTestId("worker-screen").textContent).not.toContain(
       "Summoned",
     );
@@ -290,7 +289,7 @@ describe("the worker page's Summoned card", () => {
     expect(card.textContent).toContain("what the summoner requested");
     // No handle was sent, so there is no column and nothing marks one withheld.
     expect(card.textContent).not.toMatch(/handle/i);
-    expectAbsent(within(card).queryByTestId("worker-summon-others"));
+    expect(within(card).queryByTestId("worker-summon-others")).toBeNull();
   });
 
   it("leaves out a column no instance has a value for, rather than defaulting it", async () => {

@@ -8,11 +8,6 @@
  */
 import { describe, expect, it } from "bun:test";
 import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../harness/assert";
-import {
   cleanup,
   fireEvent,
   LOADED,
@@ -79,7 +74,10 @@ describe("adding an entry", () => {
     expect(within(dialog).getByTestId("lists-new-summary").textContent).toBe(
       "Range 192.0.2.0/25: challenge on /login, /api/auth",
     );
-    expectNone(draftPuts(api.calls), "draft writes before the confirm");
+    expect(
+      draftPuts(api.calls),
+      "draft writes before the confirm",
+    ).toHaveLength(0);
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Add to the draft" }),
     );
@@ -102,7 +100,7 @@ describe("adding an entry", () => {
       revision: 2,
     });
     expect(put?.headers.get("x-bun-security-csrf")).toBe("1");
-    expectAbsent(page().queryByTestId("lists-entered"), "an account echo");
+    expect(page().queryByTestId("lists-entered"), "an account echo").toBeNull();
   });
 
   it("starts a draft (revision null) from the head when there is none", async () => {
@@ -147,7 +145,7 @@ describe("adding an entry", () => {
     await waitFor(() =>
       expect(page().getAllByTestId("lists-row").length).toBe(2),
     );
-    expectAbsent(page().queryByTestId("lists-entered"), "the echo");
+    expect(page().queryByTestId("lists-entered"), "the echo").toBeNull();
     expect(page().getByTestId("lists").textContent).toContain(keyOf("alice"));
     expect(page().getByTestId("lists").textContent).not.toContain("alice");
   });
@@ -168,7 +166,7 @@ describe("adding an entry", () => {
     const before = reads();
     fireEvent.click(page().getByTestId("lists-reload"));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
-    expectAbsent(page().queryByTestId("lists-conflict"), "the conflict");
+    expect(page().queryByTestId("lists-conflict"), "the conflict").toBeNull();
     // The form kept what was written.
     expect(control("lists-new-value").value).toBe("192.0.2.9");
     fireEvent.click(
@@ -203,9 +201,9 @@ describe("checks", () => {
     expect(errorOf("lists-new-value")).toBe("Already listed in this scope");
     // It leaves after its closing transition.
     await waitFor(() =>
-      expectAbsent(page().queryByRole("dialog"), "the confirm dialog"),
+      expect(page().queryByRole("dialog"), "the confirm dialog").toBeNull(),
     );
-    expectNone(draftPuts(api.calls), "draft writes");
+    expect(draftPuts(api.calls), "draft writes").toHaveLength(0);
   });
 
   it("a country may not be allowed: the action is not offered, and the form says why", async () => {
@@ -240,7 +238,7 @@ describe("checks", () => {
     });
     const denied = await page().findByTestId("no-access", {}, LOADED);
     expect(denied.textContent).toContain("policy:draft");
-    expectAbsent(page().queryByTestId("lists-new"), "the form");
+    expect(page().queryByTestId("lists-new"), "the form").toBeNull();
   });
 });
 
@@ -264,12 +262,15 @@ describe("pre-fill", () => {
       expect(control("lists-new-value").value).toBe(value);
       expect(control("lists-new-action").value).toBe("drop");
       expect(control("lists-new-reason").value).toBe("top offender");
-      expectUndefined(errorOf("lists-new-value"), "the value's error");
+      expect(errorOf("lists-new-value"), "the value's error").toBeUndefined();
       // Nothing is saved until the operator confirms.
       const dialog = await submit();
-      expectNone(draftPuts(api.calls), "draft writes before the confirm");
+      expect(
+        draftPuts(api.calls),
+        "draft writes before the confirm",
+      ).toHaveLength(0);
       fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-      expectNone(draftPuts(api.calls), "draft writes after Cancel");
+      expect(draftPuts(api.calls), "draft writes after Cancel").toHaveLength(0);
     });
   }
 
@@ -285,7 +286,7 @@ describe("pre-fill", () => {
     );
     // Typing clears the flag.
     type("lists-new-value", keyOf("alice"));
-    expectUndefined(errorOf("lists-new-value"), "the value's error");
+    expect(errorOf("lists-new-value"), "the value's error").toBeUndefined();
   });
 
   it("a bad action, or allow for a country, leaves the action empty and flagged", async () => {

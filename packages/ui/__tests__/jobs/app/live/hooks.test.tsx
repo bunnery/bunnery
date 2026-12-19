@@ -18,7 +18,6 @@ import {
 } from "../../../../app/jobs/live";
 import { MetaContext } from "../../../../app/jobs/meta/hooks";
 import { createQueryClient } from "../../../../app/jobs/queryClient";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 import { act, render, setupDom, waitFor } from "../dom";
 import { metaFixture, permissionsFixture, uiConfig } from "../fixtures";
 import { FakeSocket, hello, queueEvent } from "./fakes";
@@ -113,7 +112,7 @@ describe("LiveProvider", () => {
       detail: "The API has no live-events socket",
       interval: 5_000,
     });
-    expectNone(FakeSocket.instances);
+    expect(FakeSocket.instances).toHaveLength(0);
   });
 
   it("is off, with why, when events.connect is denied", () => {
@@ -122,7 +121,7 @@ describe("LiveProvider", () => {
     });
     expect(status(container).state).toBe("off");
     expect(status(container).detail).toMatch(/events\.connect/);
-    expectNone(FakeSocket.instances);
+    expect(FakeSocket.instances).toHaveLength(0);
   });
 
   it("is off, with why, when the UI shows documentation only (sections.manage false)", () => {
@@ -134,7 +133,7 @@ describe("LiveProvider", () => {
       detail: "Live updates are off: this UI shows documentation only",
       interval: 5_000,
     });
-    expectNone(FakeSocket.instances);
+    expect(FakeSocket.instances).toHaveLength(0);
   });
 
   it("is off when events are local and nothing publishes", () => {
@@ -142,7 +141,7 @@ describe("LiveProvider", () => {
       meta: { events: "local", publishing: false },
     });
     expect(status(container).state).toBe("off");
-    expectNone(FakeSocket.instances);
+    expect(FakeSocket.instances).toHaveLength(0);
   });
 
   it("connects once, goes live on hello, notes local events, and relaxes polling", async () => {
@@ -176,7 +175,7 @@ describe("LiveProvider", () => {
       FakeSocket.last.receive(hello({ events: "push" }));
     });
     await waitFor(() => expect(status(container).state).toBe("live"));
-    expectAbsent(status(container).detail);
+    expect(status(container).detail).toBeNull();
   });
 
   it("closes the socket on unmount", () => {
@@ -184,7 +183,7 @@ describe("LiveProvider", () => {
     const socket = FakeSocket.last;
     unmount();
     expect(socket.closedWith).toBe(1000);
-    expectNone(openSockets());
+    expect(openSockets()).toHaveLength(0);
   });
 
   it("survives StrictMode's double mount with exactly one open socket", async () => {
@@ -198,7 +197,7 @@ describe("LiveProvider", () => {
     });
     await waitFor(() => expect(status(container).state).toBe("live"));
     unmount();
-    expectNone(openSockets());
+    expect(openSockets()).toHaveLength(0);
   });
 });
 
@@ -239,8 +238,8 @@ describe("LiveProvider with an encryptor", () => {
       });
       unmount();
     }
-    expectNone(FakeSocket.instances, "sockets");
-    expectNone(opened, "encrypted sockets");
+    expect(FakeSocket.instances, "sockets").toHaveLength(0);
+    expect(opened, "encrypted sockets").toHaveLength(0);
   });
 
   it("connects through the encryptor, with bun-jobs.v1.encrypted, when the API's socket is encrypted", async () => {
@@ -351,7 +350,7 @@ describe("useLiveSubscription", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expectNone(socket.ops("unsubscribe"));
+    expect(socket.ops("unsubscribe")).toHaveLength(0);
     act(() => show({ first: false, second: false }));
     await waitFor(() => expect(socket.ops("unsubscribe")).toHaveLength(1));
   });
@@ -399,7 +398,7 @@ describe("useLiveSubscription", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expectNone(socket.sent);
+    expect(socket.sent).toHaveLength(0);
   });
 });
 

@@ -21,7 +21,6 @@ import {
   DEFAULT_ANALYTICS_RESOLUTION,
   MAX_ANALYTICS_SERIES,
 } from "../../../../app/jobs/api/contract";
-import { expectAbsent, expectUndefined } from "../../../harness/assert";
 import {
   jobsSeriesFixture,
   metaFixture,
@@ -206,14 +205,14 @@ describe("the analytics reads", () => {
       expect(call.query.get("from")).toBe(String(request.from));
       expect(call.query.get("to")).toBe(String(request.to));
       expect(call.query.get("resolution")).toBe("60");
-      expectAbsent(call.query.get("minutes"));
+      expect(call.query.get("minutes")).toBeNull();
     }
   });
 
   it("reads the runners roll-up without `ids`, and the batch with one `ids` per name", async () => {
     const { api, calls } = client();
     const rollup = await getRunnersAnalytics(api, request);
-    expectUndefined(rollup.seriesByRunner);
+    expect(rollup.seriesByRunner).toBeUndefined();
     expect(calls[0].query.getAll("ids")).toEqual([]);
     const batch = await getRunnersAnalytics(api, request, [
       "nightly",

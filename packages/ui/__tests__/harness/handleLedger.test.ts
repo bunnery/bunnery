@@ -8,7 +8,6 @@
 import type { LedgerSocket, LedgerSocketClass } from "./handleLedger";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { setupDom } from "../docs/app/dom";
-import { expectNone } from "./assert";
 import {
   HandleLedger,
   InertSocket,
@@ -110,7 +109,10 @@ describe("each kind is open until closed, and reported while open", () => {
 
   it("an observer: open while it observes, not from its construction", () => {
     const observer = new MutationObserver(() => {});
-    expectNone(ledger.handles, "handles of an observer that observes nothing");
+    expect(
+      ledger.handles,
+      "handles of an observer that observes nothing",
+    ).toHaveLength(0);
     observer.observe(document.body, { childList: true });
     expectReported("observer MutationObserver");
     observer.disconnect();

@@ -1038,13 +1038,14 @@ owns a `Bun.serve` server. Each request goes through one method,
 | `views` | `BunViews` | a `BunViews` of its own | The views every response renders through, its error handlers' included; see the router's `views` option. Configure them with the [view helpers](#adapter-helpers). After `setInstance()` the adapter's views still apply. |
 | `websocket` | `Partial<WebsocketOptions>` | none | Overrides for the built-in `BunWebSocket`, such as `wsOptions` or `onUpgrade`. |
 | `closeDrainTimeout` | `number` | `10_000` | The longest `close()` waits for in-flight requests to finish before cutting them, in milliseconds. `0` waits for nothing: in-flight requests are cut at once. A streamed response is in flight until it ends, so an endless server-sent events stream holds `close()` for the whole cap. WebSockets are not waited for. A negative or non-finite value throws a `RangeError` here. See [Listening and closing](#listening-and-closing). |
-| `server` | `Bun.serve` options | `{}` | Base server options (TLS, `maxRequestBodySize`, ...). `port`, `hostname`, `fetch`, `websocket` and `error` are managed by the adapter. `development` is off unless you set it or run with `bun --hot` or `bun --watch`; see [Development mode](#development-mode). `routes` serves constants natively, ahead of the router; see [Native static routes](#native-static-routes-serverroutes). The adapter sets no `idleTimeout`, so Bun's default applies; if you set one, make it `0` or at least `5` (see the warning below). |
+| `server` | `Bun.serve` options | `{}` | Base server options (TLS, `maxRequestBodySize`, ...). `port`, `hostname`, `fetch`, `websocket` and `error` are managed by the adapter. `development` is off unless you set it or run with `bun --hot` or `bun --watch`; see [Development mode](#development-mode). `routes` serves constants natively, ahead of the router; see [Native static routes](#native-static-routes-serverroutes). The adapter sets no `idleTimeout`, so Bun's default applies; on Bun before 1.5.0, if you set one, make it `0` or at least `5` (see the warning below). |
 
-> **`idleTimeout` from 1 to 4 cuts streams at 4 s.** With `server.idleTimeout`
-> set to `1`–`4`, Bun cuts a response that is still streaming at the next
-> 4-second timeout sweep, even while it writes and the client reads every
-> chunk ([oven-sh/bun#46211](https://github.com/oven-sh/bun/issues/46211);
-> Bun 1.4.2 to 1.4.4-canary, any client). `0` or `5` and up are fine. Through
+> **On Bun before 1.5.0, `idleTimeout` from 1 to 4 cuts streams at 4 s.**
+> With `server.idleTimeout` set to `1`–`4`, Bun 1.4 cuts a response that is
+> still streaming at the next 4-second timeout sweep, even while it writes and
+> the client reads every chunk
+> ([oven-sh/bun#46211](https://github.com/oven-sh/bun/issues/46211), fixed in
+> Bun 1.5.0). `0` or `5` and up are fine on every version. Through
 > the adapter this hits a stream passed to `res.send()` (a `ReadableStream`,
 > an async generator, a Node `Readable`). A stream written with `res.write()`,
 > `flushHeaders()` or piped into `res`, server-sent events included, is
@@ -1183,8 +1184,8 @@ WebSockets stay open and reach the new handlers, and there is no
 - The old evaluation's timers and listeners keep running: `--hot` does not
   dispose them (oven-sh/bun#8963). Keep them on `globalThis`, or clear them
   yourself.
-- Bun 1.4.4 misses an editor's atomic save (a temporary file renamed over
-  the source) when the file is outside the working directory
+- Bun, up to 1.5.0 at least, misses an editor's atomic save (a temporary
+  file renamed over the source) when the file is outside the working directory
   (oven-sh/bun#47787), so start `bun --hot` from the project root.
 
 @bunnery/nest's adapter behaves the same, with `app.listen()` on a port or a
@@ -2362,10 +2363,11 @@ Two things end a stream besides `end()`:
 - **The adapter's `close()`** waits for an open stream at most
   `closeDrainTimeout` (10 s by default), then cuts it; see
   [Listening and closing](#listening-and-closing).
-- **A small `idleTimeout`.** With `server.idleTimeout` set to `1`–`4`, Bun
-  cuts a stream passed to `send()` at 4 s however actively it flows
-  ([oven-sh/bun#46211](https://github.com/oven-sh/bun/issues/46211)); use `0`
-  or `5` and up. A `write()` stream turns the idle timeout off for its own
+- **A small `idleTimeout`, on Bun before 1.5.0.** With `server.idleTimeout`
+  set to `1`–`4`, Bun 1.4 cuts a stream passed to `send()` at 4 s however
+  actively it flows
+  ([oven-sh/bun#46211](https://github.com/oven-sh/bun/issues/46211), fixed in
+  Bun 1.5.0); use `0` or `5` and up. A `write()` stream turns the idle timeout off for its own
   request, so it is not affected.
 
 Example:

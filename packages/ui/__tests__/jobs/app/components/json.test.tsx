@@ -14,7 +14,6 @@ import {
   parseJsonText,
 } from "../../../../app/kit/components/jsonParse";
 import { JsonView } from "../../../../app/kit/components/JsonView";
-import { expectAbsent, expectUndefined } from "../../../harness/assert";
 import { act, fireEvent, page, render, setupDom } from "../dom";
 
 setupDom();
@@ -81,7 +80,7 @@ describe("JsonView", () => {
     fireEvent.click(root);
     expect(root.getAttribute("aria-expanded")).toBe("false");
     expect(root.textContent).toContain("1 key");
-    expectAbsent(page().queryByText("x:", { exact: false }));
+    expect(page().queryByText("x:", { exact: false })).toBeNull();
   });
 
   it("truncates long strings with show more", () => {
@@ -277,7 +276,7 @@ describe("JsonEditor", () => {
     fireEvent.change(input, { target: { value: '{\n  "a": tru\n}' } });
     const last = onState.mock.calls.at(-1)![0];
     expect(last.valid).toBe(false);
-    expectUndefined(last.value);
+    expect(last.value).toBeUndefined();
     expect(last.error).toMatchObject({ line: 2, column: 11 });
     const error = page().getByText(/^Line 2, column 11:/);
     expect(error.textContent).toContain("Expected 'true'");

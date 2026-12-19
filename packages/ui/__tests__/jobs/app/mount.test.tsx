@@ -14,11 +14,6 @@ import type {
 } from "../../../lib/jobs/mount";
 import type { MockHandler, MockReply } from "./mockFetch";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../harness/assert";
 import { act, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { metaFixture } from "./fixtures";
 import { FakeSocket } from "./live/fakes";
@@ -109,8 +104,8 @@ describe("the mount root", () => {
     const root = rootOf(element);
     await within(root).findByTestId("overview", {}, LOADED);
     expect(within(root).getByTestId("app-ready").dataset.shell).toBe("none");
-    expectNone(within(root).queryAllByRole("banner"), "headers");
-    expectNone(within(root).queryAllByRole("navigation"), "navs");
+    expect(within(root).queryAllByRole("banner"), "headers").toHaveLength(0);
+    expect(within(root).queryAllByRole("navigation"), "navs").toHaveLength(0);
   });
 
   it('draws the shell the host asks for ("tabs")', async () => {
@@ -172,7 +167,10 @@ describe("the mount root", () => {
     expect(() =>
       mountJobsUi(hostElement(), { apiBase: "/jobs-api" } as JobsMountOptions),
     ).toThrow("mountJobsUi needs basePath");
-    expectNone(document.querySelectorAll("[data-bun-ui]"), "mount roots");
+    expect(
+      document.querySelectorAll("[data-bun-ui]"),
+      "mount roots",
+    ).toHaveLength(0);
   });
 });
 
@@ -192,7 +190,7 @@ describe("the reader's rem, the theme and the layout", () => {
       const root = rootOf(element);
       expect(root.style.getPropertyValue("--bun-ui-rem")).toBe("20px");
       // The probe is gone.
-      expectNone(root.querySelectorAll("span[style]"), "probes");
+      expect(root.querySelectorAll("span[style]"), "probes").toHaveLength(0);
     } finally {
       spy.mockRestore();
     }
@@ -227,12 +225,18 @@ describe("the reader's rem, the theme and the layout", () => {
     expect(root.dataset.align).toBe("center");
     expect(root.dataset.layoutScope).toBe("content");
     expect(root.style.getPropertyValue("--content-max-width")).toBe("960px");
-    expectUndefined(document.documentElement.dataset.theme, "<html>'s theme");
-    expectUndefined(document.documentElement.dataset.align, "<html>'s align");
+    expect(
+      document.documentElement.dataset.theme,
+      "<html>'s theme",
+    ).toBeUndefined();
+    expect(
+      document.documentElement.dataset.align,
+      "<html>'s align",
+    ).toBeUndefined();
     act(() => ui.setTheme("light"));
     expect(root.dataset.theme).toBe("light");
     act(() => ui.setTheme("system"));
-    expectUndefined(root.dataset.theme, "the root's theme under system");
+    expect(root.dataset.theme, "the root's theme under system").toBeUndefined();
   });
 
   it("defaults to theme \"inherit\" (the host's, via themeSource) and the host's width", () => {
@@ -464,7 +468,7 @@ describe("the host's fetch and encryptor", () => {
         expect(opened[0]).toEqual(["bun-jobs.v1.encrypted"]);
       } else {
         await Bun.sleep(20);
-        expectNone(opened, "encrypted sockets");
+        expect(opened, "encrypted sockets").toHaveLength(0);
       }
       // Every socket made is the encryptor's: none was plain.
       expect(FakeSocket.instances).toHaveLength(opened.length);
@@ -481,7 +485,7 @@ describe("the host's fetch and encryptor", () => {
     await within(rootOf(element)).findByTestId("overview", {}, LOADED);
     expect(api.calls.length).toBeGreaterThan(0);
     for (const call of api.calls)
-      expectUndefined(call.headers["x-sealed"], "the x-sealed header");
+      expect(call.headers["x-sealed"], "the x-sealed header").toBeUndefined();
   });
 
   it("loads the sender again after a load failed", async () => {
@@ -551,7 +555,10 @@ describe("the host's fetch and encryptor", () => {
         "mounting the jobs UI: encryptor must be what createEncryptor() of @bunnery/encryption returns",
       );
     }
-    expectNone(document.querySelectorAll("[data-bun-ui]"), "mount roots");
+    expect(
+      document.querySelectorAll("[data-bun-ui]"),
+      "mount roots",
+    ).toHaveLength(0);
   });
 });
 
@@ -604,8 +611,8 @@ describe("history", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expectAbsent(within(root).queryByTestId("app-ready"));
-    expectAbsent(within(root).queryByText(/not found/i));
+    expect(within(root).queryByTestId("app-ready")).toBeNull();
+    expect(within(root).queryByText(/not found/i)).toBeNull();
   });
 });
 
@@ -616,10 +623,10 @@ describe("teardown and more than one mount", () => {
     const ui = mount(element);
     await within(rootOf(element)).findByTestId("overview", {}, LOADED);
     act(() => ui.unmount());
-    expectNone(element.children, "the host's children");
+    expect(element.children, "the host's children").toHaveLength(0);
     act(() => ui.unmount());
     act(() => ui.navigate("/queues"));
-    expectNone(element.children, "the host's children");
+    expect(element.children, "the host's children").toHaveLength(0);
   });
 
   it("two mounts on one page each render in their own root", async () => {
@@ -630,10 +637,10 @@ describe("teardown and more than one mount", () => {
     mount(second, { shell: "tabs" });
     await within(rootOf(first)).findByTestId("overview", {}, LOADED);
     await within(rootOf(second)).findByTestId("section-tabs", {}, LOADED);
-    expectNone(
+    expect(
       within(rootOf(first)).queryAllByTestId("section-tabs"),
       "tabs in the first",
-    );
+    ).toHaveLength(0);
     expect(page().getAllByTestId("app-ready")).toHaveLength(2);
   });
 

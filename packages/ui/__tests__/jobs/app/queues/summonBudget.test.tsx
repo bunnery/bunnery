@@ -4,7 +4,6 @@ import type {
 } from "../../../../app/jobs/api/types";
 import type { MockReply, RecordedCall } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent, expectUndefined } from "../../../harness/assert";
 import { fireEvent, page, setupDom, waitFor, within } from "../dom";
 import { metaFixture, permissionsFixture } from "../fixtures";
 import { findDialog, notifications, renderQueue } from "./fixtures";
@@ -173,7 +172,7 @@ describe("the Summon panel's budget", () => {
     expect(budget.title).toBe(
       `Counts reset at ${utcTime(HOUR_RESET)} and at ${utcTime(DAY_RESET)}`,
     );
-    expectAbsent(within(panel).queryByTestId("summon-budget-hour"));
+    expect(within(panel).queryByTestId("summon-budget-hour")).toBeNull();
     // No used-counts note either: the counts are the text.
     expect(panel.textContent).not.toContain("Used 41");
   });
@@ -227,8 +226,10 @@ describe("Reset's Also clear budget usage", () => {
     const dialog = await openReset(panel);
     // The dialog is there, and says what Reset does; only the box is missing.
     expect(dialog.textContent).toContain("Clears the consecutive failures");
-    expectAbsent(within(dialog).queryByLabelText("Also clear budget usage"));
-    expectAbsent(within(dialog).queryByRole("checkbox"));
+    expect(
+      within(dialog).queryByLabelText("Also clear budget usage"),
+    ).toBeNull();
+    expect(within(dialog).queryByRole("checkbox")).toBeNull();
   });
 
   it("checked, sends { budget: true }, says the usage was cleared and re-reads the status", async () => {
@@ -264,7 +265,7 @@ describe("Reset's Also clear budget usage", () => {
     );
     const posts = resets(calls);
     expect(posts.length).toBe(1);
-    expectUndefined(posts[0].body);
+    expect(posts[0].body).toBeUndefined();
   });
 
   it("starts unchecked each time the dialog opens", async () => {

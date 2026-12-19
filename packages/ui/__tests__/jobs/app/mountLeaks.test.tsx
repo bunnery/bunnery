@@ -19,7 +19,6 @@ import {
   spyOn,
 } from "bun:test";
 import { sharedClockState } from "../../../app/jobs/hooks/useNow";
-import { expectNone } from "../../harness/assert";
 import { act, cleanup, render, setupDom, within } from "./dom";
 import { HandleLedger, nativeSleep } from "./handleLedger";
 import { hello } from "./live/fakes";
@@ -136,7 +135,7 @@ describe("a mounted jobs UI", () => {
         await flush();
       }
       await unmountAndDrain(ui);
-      expectNone(element.children, "the host's children");
+      expect(element.children, "the host's children").toHaveLength(0);
       ledger.assertNoneOpen();
       expect(ledger.sockets.every((socket) => socket.closedWith === 1000)).toBe(
         true,
@@ -170,6 +169,9 @@ describe("a mounted jobs UI", () => {
     element.addEventListener("click", () => {});
     await unmountAndDrain(ui);
     expect(() => ledger.assertNoneOpen()).toThrow("listener host click");
-    expectNone(within(document.body).queryAllByTestId("app-ready"), "apps");
+    expect(
+      within(document.body).queryAllByTestId("app-ready"),
+      "apps",
+    ).toHaveLength(0);
   });
 });

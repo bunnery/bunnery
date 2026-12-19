@@ -4,7 +4,6 @@ import { EmptyState } from "../../../../app/kit/components/EmptyState";
 import { ErrorView } from "../../../../app/jobs/components/ErrorView";
 import { Link, RouterProvider, Routes } from "../../../../app/jobs/router";
 import { onDemand } from "../../../../app/jobs/screens/lazy";
-import { expectAbsent } from "../../../harness/assert";
 import { act, fireEvent, LOADED, page, render, setupDom, visit } from "../dom";
 import { auditDocument, formatFindings } from "./audit";
 
@@ -184,7 +183,7 @@ describe("the per-screen error boundary", () => {
         LOADED,
       ),
     ).toBeTruthy();
-    expectAbsent(page().queryByTestId("screen-error"));
+    expect(page().queryByTestId("screen-error")).toBeNull();
   });
 
   it("stays failed on a reload that crashes again, and recovers by navigating away", async () => {
@@ -199,7 +198,7 @@ describe("the per-screen error boundary", () => {
       fireEvent.click(page().getByRole("link", { name: "Fine" }));
     });
     expect(page().getByRole("heading", { name: "Fine" })).toBeTruthy();
-    expectAbsent(page().queryByTestId("screen-error"));
+    expect(page().queryByTestId("screen-error")).toBeNull();
   });
 
   it("retries a lazy screen whose chunk failed to load", async () => {

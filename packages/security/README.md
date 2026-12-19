@@ -493,9 +493,9 @@ refuses (`400` unless noted, problem code `rejected`):
   included), a path over 2,048 bytes (`414`);
 - a query over 8,192 bytes (`414`), with more than 256 parameters, or nested
   deeper than 5;
-- **a duplicate `Host`** (Bun accepts two lines,
-  [oven-sh/bun#44232](https://github.com/oven-sh/bun/issues/44232)), or a
-  `Host` outside `hosts`;
+- **a duplicate `Host`** (Bun before 1.5.0 accepts two lines,
+  [oven-sh/bun#44232](https://github.com/oven-sh/bun/issues/44232); 1.5.0
+  refuses them itself, and the check stays), or a `Host` outside `hosts`;
 - more than 100 headers, or a value over 8 KiB (`cookie`: 16 KiB) (`431`);
 - a `Content-Length` over the route's `maxBodySize` (or the policy's) (`413`),
   and a body of a media type the route does not accept (`415`):

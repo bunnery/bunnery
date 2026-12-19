@@ -8,7 +8,6 @@
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { act, fireEvent, LOADED, page, setupDom, waitFor } from "./dom";
 import { defaultRoutes, problem } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -97,10 +96,10 @@ describe("the open alerts", () => {
       await page().findAllByTestId("alert-open-row", {}, LOADED)
     )[0]!;
     expect(row.textContent).toContain("storm");
-    expectAbsent(
+    expect(
       page().queryByRole("button", { name: /close|acknowledge/i }),
       "a close button",
-    );
+    ).toBeNull();
   });
 });
 
@@ -181,12 +180,12 @@ describe("the rules", () => {
   it("a new rule's page has no side column", async () => {
     renderApp({ path: "/alerts/rules/new", routes: alertsRoutes() });
     await page().findByTestId("rule-id", {}, LOADED);
-    expectAbsent(
+    expect(
       page()
         .getByTestId("alert-rule-form")
         .querySelector(".detail-layout-side"),
       "the side column",
-    );
+    ).toBeNull();
   });
 
   it("refuses a form it cannot send, and says when the rule changed meanwhile", async () => {
@@ -383,7 +382,10 @@ describe("permissions", () => {
     expect(tabs).toEqual(["Open", "Rules"]);
     fireEvent.click(page().getByRole("tab", { name: "Rules" }));
     await page().findAllByTestId("alert-rule-row", {}, LOADED);
-    expectAbsent(page().queryByTestId("new-alert-rule"), "the new rule link");
+    expect(
+      page().queryByTestId("new-alert-rule"),
+      "the new rule link",
+    ).toBeNull();
   });
 
   it("a control plane without alerting says so, with no tabs", async () => {
@@ -394,7 +396,7 @@ describe("permissions", () => {
     expect(
       (await page().findByTestId("alerts-off", {}, LOADED)).textContent,
     ).toContain("runs no alerting");
-    expectAbsent(page().queryByRole("tab"), "a tab");
+    expect(page().queryByRole("tab"), "a tab").toBeNull();
   });
 
   it("the control: with them, every tab and the new rule link", async () => {

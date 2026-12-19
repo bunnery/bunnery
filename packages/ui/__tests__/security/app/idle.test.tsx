@@ -30,7 +30,6 @@ import { RouterProvider } from "../../../app/security/router";
 import { useNavigate } from "../../../app/security/routing";
 import { breakGlassStore } from "../../../app/security/session/breakGlass";
 import { IdleActivityReporter } from "../../../app/security/session/SecurityIdle";
-import { expectAbsent } from "../../harness/assert";
 import {
   act,
   fireEvent,
@@ -186,7 +185,7 @@ describe("the security app's idle timeout", () => {
     const lock = await page().findByTestId("idle-lock", {}, LOADED);
     expect(lock.textContent).toContain("Signed in as Operator (op)");
     expect(stage.isConnected).toBe(false);
-    expectAbsent(page().queryByTestId("operator-badge"));
+    expect(page().queryByTestId("operator-badge")).toBeNull();
     expect(document.title).toBe("Security is locked");
     // The refusal went to the guard, not the sign-in redirect.
     expect(reports).toEqual([]);

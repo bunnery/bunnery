@@ -8,7 +8,6 @@
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { defaultRoutes, problem, T0 } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -181,9 +180,15 @@ describe("the services list", () => {
       },
     });
     await page().findAllByTestId("service-row", {}, LOADED);
-    expectAbsent(page().queryByTestId("service-agents"), "the agents column");
-    expectAbsent(page().queryByTestId("service-rate"), "the traffic column");
-    expectAbsent(page().queryByTestId("new-service"), "New service");
+    expect(
+      page().queryByTestId("service-agents"),
+      "the agents column",
+    ).toBeNull();
+    expect(
+      page().queryByTestId("service-rate"),
+      "the traffic column",
+    ).toBeNull();
+    expect(page().queryByTestId("new-service"), "New service").toBeNull();
   });
 });
 
@@ -293,10 +298,10 @@ describe("a service", () => {
     expect(within(fieldset).getByRole("status").textContent).toBe(
       "Loading the groups",
     );
-    expectAbsent(
+    expect(
       within(fieldset).queryByText(/^No group yet\./),
       "the empty state",
-    );
+    ).toBeNull();
     answer({ body: { items: [group("cards")] } });
     expect(
       await within(fieldset).findByLabelText("cards (cards)", {}, LOADED),
@@ -318,10 +323,10 @@ describe("a service", () => {
     const fieldset = await page().findByTestId("service-groups", {}, LOADED);
     const alert = await within(fieldset).findByRole("alert", {}, LOADED);
     expect(alert.textContent).toContain("The groups could not be read");
-    expectAbsent(
+    expect(
       within(fieldset).queryByText(/^No group yet\./),
       "the empty state",
-    );
+    ).toBeNull();
     failing = false;
     fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(
@@ -355,10 +360,10 @@ describe("groups", () => {
     expect(payments.querySelector(".groups-node")?.textContent).toContain(
       "Checkout",
     );
-    expectAbsent(
+    expect(
       page().getByTestId("group-ops").closest('[data-testid="group-payments"]'),
       "ops under payments",
-    );
+    ).toBeNull();
   });
 
   it("a group's parent cannot be itself or one under it", async () => {
@@ -428,11 +433,14 @@ describe("write rights on an item's own scope", () => {
     await page().findByTestId("group-edit-payments", {}, LOADED);
     page().getByTestId("group-edit-cards");
     page().getByTestId("group-delete-emea");
-    expectAbsent(
+    expect(
       page().queryByTestId("group-edit-ops"),
       "Edit on a sibling group",
-    );
-    expectAbsent(page().queryByTestId("new-group"), "New group without global");
+    ).toBeNull();
+    expect(
+      page().queryByTestId("new-group"),
+      "New group without global",
+    ).toBeNull();
   });
 
   it("…and Save on a service in that group", async () => {
@@ -451,14 +459,14 @@ describe("write rights on an item's own scope", () => {
     await page().findByTestId("service-form", {}, LOADED);
     // Its rights are read before the buttons show: give them a moment.
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expectAbsent(
+    expect(
       page().queryByTestId("service-save"),
       "Save outside the group",
-    );
-    expectAbsent(
+    ).toBeNull();
+    expect(
       page().queryByTestId("service-delete"),
       "Delete outside the group",
-    );
+    ).toBeNull();
   });
 
   it("global write shows every Edit and New group", async () => {
@@ -475,8 +483,8 @@ describe("write rights on an item's own scope", () => {
     });
     await page().findByTestId("group-payments", {}, LOADED);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expectAbsent(page().queryByTestId("group-edit-payments"), "Edit");
-    expectAbsent(page().queryByTestId("group-delete-ops"), "Delete");
-    expectAbsent(page().queryByTestId("new-group"), "New group");
+    expect(page().queryByTestId("group-edit-payments"), "Edit").toBeNull();
+    expect(page().queryByTestId("group-delete-ops"), "Delete").toBeNull();
+    expect(page().queryByTestId("new-group"), "New group").toBeNull();
   });
 });

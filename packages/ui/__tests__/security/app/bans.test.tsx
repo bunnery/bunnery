@@ -9,7 +9,6 @@
  */
 import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { act, fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { defaultRoutes, problem } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -223,7 +222,7 @@ describe("the bans list", () => {
     fireEvent.click(page().getByTestId("new-bans"));
     await waitFor(() => expect(listCalls(api.calls).length).toBe(before + 1));
     await waitFor(() =>
-      expectAbsent(page().queryByTestId("new-bans"), "the chip"),
+      expect(page().queryByTestId("new-bans"), "the chip").toBeNull(),
     );
     stream.end();
   });
@@ -257,7 +256,7 @@ describe("the bans list", () => {
       within(empty).getByRole("link", { name: "New ban" }).getAttribute("href"),
     ).toBe("/security/bans/new?scope=global");
     // The table, header and all, gives way to it.
-    expectAbsent(page().queryByTestId("bans-table"), "the table");
+    expect(page().queryByTestId("bans-table"), "the table").toBeNull();
   });
 
   it("offers no new ban and no bulk lift without bans:write", async () => {
@@ -271,8 +270,8 @@ describe("the bans list", () => {
       },
     });
     await page().findAllByTestId("ban-row", {}, LOADED);
-    expectAbsent(page().queryByTestId("new-ban"), "the new-ban link");
-    expectAbsent(page().queryByTestId("bulk-lift-open"), "the bulk lift");
+    expect(page().queryByTestId("new-ban"), "the new-ban link").toBeNull();
+    expect(page().queryByTestId("bulk-lift-open"), "the bulk lift").toBeNull();
   });
 });
 
@@ -476,7 +475,7 @@ describe("the manual ban form", () => {
       routes: defaultRoutes({ address: "198.51.100.42" }),
     });
     await page().findByTestId("ban-form", {}, LOADED);
-    expectAbsent(page().queryByTestId("ban-own-address"), "the warning");
+    expect(page().queryByTestId("ban-own-address"), "the warning").toBeNull();
   });
 
   it("shows a typed account id once, and only its key after", async () => {
@@ -593,10 +592,10 @@ describe("a ban's detail", () => {
     expect(page().getByTestId("ban-others").textContent).toContain(
       "Service ledger",
     );
-    expectAbsent(
+    expect(
       page().queryByTestId("ban-ladder"),
       "the ladder step (not reported yet)",
-    );
+    ).toBeNull();
     // The actions follow bans:write on the ban's own scope.
     await waitFor(() =>
       expect(
@@ -642,7 +641,10 @@ describe("a ban's detail", () => {
     expect(page().getByTestId("ban-events").textContent).toContain(
       "No stored event of the subject before it.",
     );
-    expectAbsent(page().queryByTestId("ban-others"), "the other scopes' bans");
+    expect(
+      page().queryByTestId("ban-others"),
+      "the other scopes' bans",
+    ).toBeNull();
     const actions = await page().findByTestId("ban-actions", {}, LOADED);
     const side = detailPage.querySelector(".detail-layout-side");
     const main = detailPage.querySelector(".detail-layout-main");
@@ -674,7 +676,7 @@ describe("a ban's detail", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    expectAbsent(page().queryByTestId("ban-actions"), "the actions");
+    expect(page().queryByTestId("ban-actions"), "the actions").toBeNull();
   });
 
   it("widens to the range and opens the new ban", async () => {

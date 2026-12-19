@@ -1,7 +1,6 @@
 import type { MetaDto } from "../../../../app/jobs/api/types";
 import type { RecordedCall } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -55,7 +54,7 @@ describe("the queue's jobs table", () => {
     expect(jobReads(calls).length).toBeGreaterThan(1);
     expect(jobReads(calls).some((call) => call.query.has("sort"))).toBe(false);
     // Nothing about creation order is said where it is not offered.
-    expectAbsent(page().queryByText(/creation order/));
+    expect(page().queryByText(/creation order/)).toBeNull();
   });
 
   it("sorts by creation time, newest first, on a one-state tab with the flag", async () => {

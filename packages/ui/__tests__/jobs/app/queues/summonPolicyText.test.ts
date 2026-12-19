@@ -14,7 +14,6 @@ import {
   summonPolicyRows,
   summonPolicyVisibility,
 } from "../../../../app/jobs/screens/queues/panels/summonPolicyText";
-import { expectUndefined } from "../../../harness/assert";
 import { policyFixture } from "./summonPolicyFixture";
 
 /**
@@ -359,7 +358,7 @@ describe("the policy's rows", () => {
 
 describe("a shared unit's per-queue capacities", () => {
   it("list each queue in order, marking what its override set; none for one queue", () => {
-    expectUndefined(summonPolicyPerQueue(policyFixture()));
+    expect(summonPolicyPerQueue(policyFixture())).toBeUndefined();
     expect(
       summonPolicyPerQueue(
         policyFixture({

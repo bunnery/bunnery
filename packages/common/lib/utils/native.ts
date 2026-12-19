@@ -648,8 +648,8 @@ export function get(
  * property: readable as usual, and left out of `Object.keys`, JSON and
  * Node's `util.inspect`. Used to let the request ride on an error without
  * every logger printing all of it. Bun's `console`/`Bun.inspect` leave it out
- * of an `Error` but, unlike Node, print it on a plain object or class
- * instance. A
+ * of an `Error`; before Bun 1.5.0, unlike Node, they print it on a plain
+ * object or class instance. A
  * frozen or sealed target is left as it is.
  */
 export function defineHidden(

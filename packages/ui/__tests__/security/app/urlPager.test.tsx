@@ -5,7 +5,6 @@
  */
 import type { UrlCursor } from "../../../app/security/components/urlCursor";
 import { describe, expect, it } from "bun:test";
-import { expectUndefined } from "../../harness/assert";
 import {
   trailOf,
   useUrlCursor,
@@ -114,6 +113,6 @@ describe("the URL cursor", () => {
       </RouterProvider>,
     );
     expect(seen?.limit).toBe(200);
-    expectUndefined(seen?.cursor);
+    expect(seen?.cursor).toBeUndefined();
   });
 });

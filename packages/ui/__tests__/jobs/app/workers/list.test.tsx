@@ -1,7 +1,6 @@
 import type { WorkerDto } from "../../../../app/jobs/api/types";
 import { describe, expect, it } from "bun:test";
 import { groupByServer, matchesWorker } from "../../../../app/jobs/api/workers";
-import { expectAbsent } from "../../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -191,7 +190,7 @@ describe("the workers screen", () => {
     expect(cellAt("w-a")).toBe("256.0 MiB");
     expect(cellAt("w-b")).toBe("256.0 MiB");
     // And nowhere a sum of them: no footer, and no 512 MiB anywhere.
-    expectAbsent(table.querySelector("tfoot"));
+    expect(table.querySelector("tfoot")).toBeNull();
     expect(screen.textContent).not.toContain("512.0 MiB");
   });
 
@@ -257,7 +256,7 @@ describe("the workers screen", () => {
     });
     const screen = await page().findByTestId("workers-list", {}, LOADED);
     await within(screen).findByTestId("worker-row-w-hooks");
-    expectAbsent(within(screen).queryByRole("link", { name: "webhooks" }));
+    expect(within(screen).queryByRole("link", { name: "webhooks" })).toBeNull();
   });
 
   it("reports a failed read with a retry", async () => {

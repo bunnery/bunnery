@@ -4,8 +4,9 @@
 |---|---|
 | **Bun** | 1.4.5-canary.1 (`862278db7`) and 1.4.3 (`c6da4a4d3`), Linux x64 |
 | **Status** | Filed: [oven-sh/bun#49614](https://github.com/oven-sh/bun/issues/49614) (2026-11-26) |
+| **Fixed in** | Bun 1.5.0 (measured 2026-12-19 on 1.5.0+9749a871a: the reproduction exits 1 on 1.4.5, 0 on 1.5.0). @bunnery/nest's README keeps the workaround for apps on Bun before 1.5.0; the tests and the example dropped it with the development floor of 1.5.0 |
 | **Reproduction** | [`cjs-imports-evaluated-out-of-order.ts`](./cjs-imports-evaluated-out-of-order.ts) (exits 1 while present) |
-| **Worked around in** | `examples/nest/07-validation/standard-validation.ts`, and @bunnery/nest's `__tests__/validationGateway.nest.test.ts` and `validationGatewayPipes.nest.test.ts` |
+| **Worked around in** | documented only, since 2026-12-19: @bunnery/nest's README, "Gateways missing on Nest 11.2.10 and later", for apps on Bun before 1.5.0. Until then also `examples/nest/07-validation/standard-validation.ts` and @bunnery/nest's `validationGateway` tests |
 
 ## What happens
 

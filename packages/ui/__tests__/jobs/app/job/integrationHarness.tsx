@@ -12,7 +12,6 @@ import { App } from "../../../../app/jobs/App";
 import { AppProviders } from "../../../../app/jobs/providers";
 import { createQueryClient } from "../../../../app/jobs/queryClient";
 import { AddJobDialog } from "../../../../app/jobs/screens/job";
-import { expectAbsent } from "../../../harness/assert";
 import {
   act,
   cleanup,
@@ -78,7 +77,7 @@ async function confirmAction(action: string, role: "dialog" | "alertdialog") {
   await act(async () => {
     fireEvent.click(within(dialog).getByRole("button", { name: action }));
   });
-  await waitFor(() => expectAbsent(page().queryByRole(role)), {
+  await waitFor(() => expect(page().queryByRole(role)).toBeNull(), {
     timeout: STEP_TIMEOUT_MS,
   });
 }
@@ -164,7 +163,7 @@ export function createJobUiHarness({
       await act(async () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
       });
-      await waitFor(() => expectAbsent(page().queryByRole("dialog")), {
+      await waitFor(() => expect(page().queryByRole("dialog")).toBeNull(), {
         timeout: STEP_TIMEOUT_MS,
       });
       await waitFor(
@@ -213,9 +212,12 @@ export function createJobUiHarness({
           within(dialog).getByRole("button", { name: "Fail job" }),
         );
       });
-      await waitFor(() => expectAbsent(page().queryByRole("alertdialog")), {
-        timeout: STEP_TIMEOUT_MS,
-      });
+      await waitFor(
+        () => expect(page().queryByRole("alertdialog")).toBeNull(),
+        {
+          timeout: STEP_TIMEOUT_MS,
+        },
+      );
       const toasts = document.querySelector(
         '.toast-viewport [aria-live="polite"]',
       );
