@@ -334,8 +334,9 @@ describe("res.sse()", () => {
 
 describe("the idle-timeout exemption", () => {
   // Bun sweeps idle connections on a 4 s tick that runs while any socket is
-  // open. An `idleTimeout` of 1 to 4 cuts at the next tick, which can be
-  // milliseconds after a connection opens (oven-sh/bun#46211); 5 cuts 4 to 8 s
+  // open. An `idleTimeout` of 1 to 4 cuts at the next tick, which on Bun
+  // before 1.5.0 could be milliseconds after a connection opens
+  // (oven-sh/bun#46211); 5 cuts 4 to 8 s
   // after, so both clients get their first read whatever the tick's phase. The
   // control (a quiet stream nobody exempted) proves the timeout is live in this
   // server.

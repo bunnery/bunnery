@@ -16,7 +16,6 @@ import {
   requestUrl,
   tryItGate,
 } from "../../../../../app/docs/screens/docs/http/tryIt";
-import { expectUndefined } from "../../../../harness/assert";
 import { openApiFixture } from "./openapiFixture";
 
 let doc: SpecDocument;
@@ -134,7 +133,7 @@ describe("bodies", () => {
 
   it("offers no editor for a bodiless POST that only requires the media type", () => {
     expect(op("pauseQueue").requestBody).toBeDefined();
-    expectUndefined(bodySchema(op("pauseQueue")));
+    expect(bodySchema(op("pauseQueue"))).toBeUndefined();
     expect(initialBodyText(op("pauseQueue"), doc)).toBe("");
   });
 });
@@ -256,9 +255,9 @@ describe("gating", () => {
 
 describe("documentedNote", () => {
   it("is silent for a documented status, success or error", () => {
-    expectUndefined(documentedNote(op("getMeta"), 200));
-    expectUndefined(documentedNote(op("removeJob"), 204));
-    expectUndefined(documentedNote(op("getQueue"), 404));
+    expect(documentedNote(op("getMeta"), 200)).toBeUndefined();
+    expect(documentedNote(op("removeJob"), 204)).toBeUndefined();
+    expect(documentedNote(op("getQueue"), 404)).toBeUndefined();
   });
 
   it("names the documented success statuses for one the operation does not document", () => {

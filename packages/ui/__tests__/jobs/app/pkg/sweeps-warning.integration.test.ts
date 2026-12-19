@@ -8,7 +8,6 @@ import {
   MemoryDriver,
 } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * The queue screen's HOUSEKEEPING NOTE against a REAL `createJobsApi` with
@@ -359,7 +358,7 @@ describe("the housekeeping note against a real API", () => {
       // Still nothing after another real read, not merely before the first.
       await panel.refresh();
       await panel.awaitRows([worker.id]);
-      expectAbsent(panel.note());
+      expect(panel.note()).toBeNull();
       panel.unmount();
     },
     TEST_TIMEOUT_MS,

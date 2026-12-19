@@ -230,9 +230,6 @@ describe("GET /queues/{queue}/summon: policy", () => {
       { budget: true },
     );
     expect(reset.status).toBe(200);
-    // Validated first, and no asymmetric matcher below: Bun's `toMatchObject`
-    // overwrites a received value an asymmetric matcher matched
-    // (oven-sh/bun#3521), which would corrupt the body under test.
     expect(await validates(reset.body)).toBe(true);
     expect(reset.body.policy.maxWorkers).toBe(2);
     expect(reset.body.policy.explicit).toContain("maxWorkers");

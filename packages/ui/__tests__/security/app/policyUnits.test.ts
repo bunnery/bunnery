@@ -5,7 +5,6 @@
  * conflicts across agents and the scope's services. No DOM.
  */
 import { describe, expect, it } from "bun:test";
-import { expectUndefined } from "../../harness/assert";
 import {
   conflictsOf,
   countsOf,
@@ -78,19 +77,22 @@ describe("paths", () => {
 
   it("an object's origin is its own, else its first leaf's", () => {
     expect(originOf(EFFECTIVE, "trustCheck")).toBe("global");
-    expectUndefined(originOf(EFFECTIVE, "shape"), "an unset section's origin");
+    expect(
+      originOf(EFFECTIVE, "shape"),
+      "an unset section's origin",
+    ).toBeUndefined();
   });
 
   it("a lock binds only the scopes below the one that set it", () => {
     expect(lockedAbove(EFFECTIVE, "service:s", "limits[id=a]")).toBe("global");
-    expectUndefined(
+    expect(
       lockedAbove(EFFECTIVE, "service:s", "limits[id=b]"),
       "a lock set on the scope itself",
-    );
-    expectUndefined(
+    ).toBeUndefined();
+    expect(
       lockedAbove(EFFECTIVE, "service:s", "limits[id=c]"),
       "an unlocked item's lock",
-    );
+    ).toBeUndefined();
   });
 });
 

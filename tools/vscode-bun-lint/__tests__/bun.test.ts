@@ -136,7 +136,7 @@ describe("checkBun", () => {
     expect(result.ok).toBe(false);
     if (!result.ok)
       expect(result.reason).toContain('Bun 1.4.3 has no "bun lint"');
-    if (!result.ok) expect(result.reason).toContain("bun upgrade --canary");
+    if (!result.ok) expect(result.reason).toContain("bun upgrade");
   });
 
   test("a missing binary fails, naming the setting", async () => {

@@ -12,7 +12,6 @@
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it, spyOn } from "bun:test";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { act, fireEvent, LOADED, page, setupDom, waitFor } from "./dom";
 import { defaultRoutes, problem } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -133,7 +132,7 @@ describe("the audit log", () => {
     ).toContain("ak_1");
     const verifies = () =>
       api.calls.filter((call) => call.path === "/audit/verify");
-    expectNone(verifies(), "verifications before asking");
+    expect(verifies(), "verifications before asking").toHaveLength(0);
     fireEvent.click(page().getByTestId("audit-verify"));
     const verdict = await page().findByTestId("audit-verdict", {}, LOADED);
     expect(verdict.textContent).toContain("Intact");
@@ -211,10 +210,10 @@ describe("the audit log", () => {
     // One column (an entry has no actions), every part a card, the change
     // table's values wrapping rather than hiding a column.
     expect(detail.querySelector(".detail-layout-main")).toBeTruthy();
-    expectAbsent(
+    expect(
       detail.querySelector(".detail-layout-side"),
       "the side column",
-    );
+    ).toBeNull();
     expect(
       page()
         .getByTestId("audit-entry-diff")
@@ -299,12 +298,15 @@ describe("the audit log", () => {
       },
     });
     await page().findAllByTestId("audit-row", {}, LOADED);
-    expectAbsent(page().queryByTestId("audit-export"), "the export button");
+    expect(
+      page().queryByTestId("audit-export"),
+      "the export button",
+    ).toBeNull();
     // Nor the sections it may not read.
-    expectAbsent(
+    expect(
       page().queryByRole("link", { name: "Agents" }),
       "the agents section",
-    );
+    ).toBeNull();
     expect(page().getByRole("link", { name: "Audit" })).toBeTruthy();
   });
 });

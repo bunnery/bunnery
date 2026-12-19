@@ -4,7 +4,6 @@ import type {
 } from "../../../../app/jobs/api/types";
 import { afterEach, describe, expect, it, jest } from "bun:test";
 import { NON_LOCAL_RUNNER_NOTE } from "../../../../app/jobs/screens/runners/runnerFormat";
-import { expectAbsent } from "../../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import { permissionsFixture, problem } from "../fixtures";
 import {
@@ -91,7 +90,7 @@ describe("the runner screen", () => {
     expect(page().getByTestId("runner-id").textContent).toBe("nightly");
     expect(summaryValue("Namespace")).toBe("shop");
     expect(summaryValue("Registered here")).toBe("Yes (local)");
-    expectAbsent(summaryValue("File"));
+    expect(summaryValue("File")).toBeNull();
     expect(summaryValue("Schedule")).toBe("Cron 0 3 * * * in Europe/London");
     expect(summaryValue("Execution mode")).toBe("worker-thread");
     expect(summaryValue("Run mode")).toBe("single");
@@ -101,7 +100,7 @@ describe("the runner screen", () => {
     expect(summaryValue("Running on")).toBe("—");
     expect(summaryValue("Last error")).toBe("—");
     expect(summaryValue("Next run")).not.toBe("Not scheduled");
-    expectAbsent(page().queryByTestId("non-local-note"));
+    expect(page().queryByTestId("non-local-note")).toBeNull();
 
     await waitFor(() => expect(tiles().Success).toBe("41"));
     expect(tiles()).toEqual({
@@ -160,7 +159,7 @@ describe("the runner screen", () => {
     expect(
       within(run).getByRole("button", { name: "Copy run id run-4" }),
     ).toBeTruthy();
-    expectAbsent(page().queryByTestId("no-active-runs"));
+    expect(page().queryByTestId("no-active-runs")).toBeNull();
   });
 
   it("shows a paused local runner, and a local runner another process is running", async () => {
@@ -194,7 +193,7 @@ describe("the runner screen", () => {
       (badge) => badge.textContent,
     );
     expect(badges).toEqual(["Paused", "Other process"]);
-    expectAbsent(page().queryByTestId("runner-id"));
+    expect(page().queryByTestId("runner-id")).toBeNull();
     expect(page().getByTestId("non-local-note").textContent).toBe(
       NON_LOCAL_RUNNER_NOTE,
     );
@@ -207,7 +206,7 @@ describe("the runner screen", () => {
     expect(summaryValue("Queues triggers")).toBe("—");
     expect(summaryValue("Max concurrency")).toBe("unlimited");
     expect(summaryValue("Queued triggers")).toBe("2");
-    expectAbsent(page().queryByRole("region", { name: "Active runs" }));
+    expect(page().queryByRole("region", { name: "Active runs" })).toBeNull();
     expect(
       page().getByRole("region", { name: "Last run" }).textContent,
     ).toContain("has not run yet");
@@ -324,7 +323,9 @@ describe("the runner history", () => {
     fireEvent.click(
       within(killed).getByRole("button", { name: "Hide run run-1" }),
     );
-    await waitFor(() => expectAbsent(within(table).queryByTestId("run-run-1")));
+    await waitFor(() =>
+      expect(within(table).queryByTestId("run-run-1")).toBeNull(),
+    );
   });
 
   it("asks for min(50, maxHistory) runs and offers sizes only up to maxHistory", async () => {
@@ -441,7 +442,7 @@ describe("the runner screen's access gate", () => {
     );
     await settle(50);
     expect(runnerReads(calls)).toBe(0);
-    expectAbsent(page().queryByTestId("runner-screen"));
+    expect(page().queryByTestId("runner-screen")).toBeNull();
   });
 
   /** Renders the screen with the runner's own permissions answered on demand. */
@@ -478,14 +479,14 @@ describe("the runner screen's access gate", () => {
     await advance(5_000);
     // The untargeted map grants runners.read, but the runner's is pending.
     expect(reads()).toBe(0);
-    expectAbsent(page().queryByTestId("runner-hidden"));
+    expect(page().queryByTestId("runner-hidden")).toBeNull();
 
     release();
     await advance(100, 10);
     expect(page().getByTestId("runner-hidden").textContent).toContain(
       "Runner hidden",
     );
-    expectAbsent(page().queryByTestId("runner-screen"));
+    expect(page().queryByTestId("runner-screen")).toBeNull();
     await advance(20_000);
     expect(reads()).toBe(0);
   });
@@ -509,7 +510,7 @@ describe("the runner screen's access gate", () => {
     });
     const panel = await page().findByTestId("runner-hidden", {}, LOADED);
     expect(panel.textContent).toContain("Not your team's runner");
-    expectAbsent(page().queryByText("Could not load the runner"));
+    expect(page().queryByText("Could not load the runner")).toBeNull();
     await settle(50);
     expect(calls.filter((call) => call.path === runnerApiPath())).toHaveLength(
       1,
@@ -541,7 +542,7 @@ describe("the runner screen's access gate", () => {
     const panel = await page().findByTestId("runner-not-found", {}, LOADED);
     expect(panel.textContent).toContain("Runner not found");
     expect(panel.textContent).toContain("ghost");
-    expectAbsent(page().queryByTestId("runner-hidden"));
+    expect(page().queryByTestId("runner-hidden")).toBeNull();
     await settle(50);
     expect(
       calls.filter((call) => call.path === runnerApiPath("ghost")),

@@ -10,7 +10,6 @@
  */
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
-import { expectNone } from "../harness/assert";
 import { scan } from "./scan";
 
 const ROOT = join(import.meta.dir, "../..");
@@ -30,10 +29,10 @@ describe("placeholders", () => {
       findings.push(...scan(file, await Bun.file(join(ROOT, file)).text()));
     }
     expect(files).toBeGreaterThan(100);
-    expectNone(
+    expect(
       findings.map((f) => `${f.file}:${f.line} ${f.element} has no ${f.lacks}`),
       "fields without a placeholder",
-    );
+    ).toHaveLength(0);
     // TypeScript's parser over every app file is CPU-bound: 1.4–2.4 s alone,
     // and over bun:test's 5 s on a loaded machine (a 16-worker run beside
     // other heavy jobs, 2026-12-03), so it gets the bundling tests' 30 s.

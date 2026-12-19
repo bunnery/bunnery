@@ -3,7 +3,6 @@ import type { FetchLike } from "../../../../app/jobs/api/client";
 import { BunRouter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectNone } from "../../../harness/assert";
 
 /**
  * The runner history's pager against a REAL `createJobsApi`, over a real
@@ -183,7 +182,9 @@ describe("the runner history against a real API", () => {
     expect(second.runIds).toHaveLength(PAGE);
     expect(third.runIds).toHaveLength(RUNS - 2 * PAGE);
     // Page two holds runs page one never had: the rows were read, not sliced.
-    expectNone(first.runIds.filter((id) => second.runIds.includes(id)));
+    expect(
+      first.runIds.filter((id) => second.runIds.includes(id)),
+    ).toHaveLength(0);
     expect(
       new Set([...first.runIds, ...second.runIds, ...third.runIds]).size,
     ).toBe(RUNS);
@@ -223,7 +224,7 @@ describe("the runner history against a real API", () => {
       `?history=${PAGE}&offset=${RUNS * 10}`,
       0,
     );
-    expectNone(only.runIds);
+    expect(only.runIds).toHaveLength(0);
     expect(only.emptyPage).toBe(true);
     // The runner has run: the card must not say otherwise, and Clear
     // history… must not go dead on a page that happens to hold nothing.

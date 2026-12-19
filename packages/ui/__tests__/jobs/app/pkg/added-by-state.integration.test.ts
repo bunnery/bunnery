@@ -18,7 +18,6 @@ import {
   SqlDriver,
 } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * "Added in range, by state" and the job list's `sort=createdAt`, against a
@@ -737,7 +736,7 @@ for (const { title, pick } of SERVED) {
             ).toEqual(CREATED_DESC);
           }
           expect(sorted.rows).toEqual(CREATED_DESC);
-          expectAbsent(sorted.totalHint);
+          expect(sorted.totalHint).toBeNull();
 
           // Counting: no sort, the natural order, and the hint says so.
           const beforeTotal = all.exchanges.length;
@@ -874,10 +873,10 @@ describe("added by state off: the file driver", () => {
       const overview = await h.mountOverview(all.fetch);
       try {
         const tile = await h.awaitRangeStat((view) => view.finished !== null);
-        expectAbsent(tile.added);
+        expect(tile.added).toBeNull();
         expect(tile.text).not.toContain("Added in");
         // Alone, the finished group is unlabelled, as before the feature.
-        expectAbsent(tile.finished!.heading);
+        expect(tile.finished!.heading).toBeNull();
         expect(tile.finished!.rows.map(([label]) => label)).toEqual([
           "Completed",
           "Failed attempts",
@@ -928,7 +927,7 @@ describe("added by state off: the file driver", () => {
         ).toEqual([]);
         // Nothing about creation order where it is not offered.
         const counted = await ui.awaitTable((one) => one.rows.length === 3);
-        expectAbsent(counted.totalHint);
+        expect(counted.totalHint).toBeNull();
       } finally {
         ui.unmount();
       }

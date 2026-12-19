@@ -12,7 +12,6 @@ import {
   summonBudgetView,
   utcResetLabel,
 } from "../../../../app/jobs/screens/queues/panels/budgetText";
-import { expectUndefined } from "../../../harness/assert";
 
 /**
  * The summon budget in plain words (`budgetText.ts`), which the Summon panel
@@ -152,7 +151,7 @@ describe("a budget that is off", () => {
       text: "Off: 41 this hour, 120 today (UTC), no limit",
       resets: "Counts reset at 14:00 UTC and at midnight UTC",
     });
-    expectUndefined(budgetUsedText(input));
+    expect(budgetUsedText(input)).toBeUndefined();
   });
 
   it("is off when a limit is missing, rather than measured against an invented one", () => {
@@ -189,7 +188,7 @@ describe("a budget whose limits were never stored (limitsUnknown)", () => {
     expect(budgetOff(input)).toBe(false);
     expect(budgetLimitsUnknown(input)).toBe(true);
     // Its counts are its whole text, as an off budget's are.
-    expectUndefined(budgetUsedText(input));
+    expect(budgetUsedText(input)).toBeUndefined();
   });
 
   it("reads the same counts without the flag as off (negative control)", () => {

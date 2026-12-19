@@ -1806,9 +1806,9 @@ export function sqlSecurityStore(
           p.values,
         );
         // Bun 1.4.2's SQLite client reports a count of 0 for an
-        // `INSERT … SELECT` that wrote rows (oven-sh/bun#30811), so SQLite is
-        // asked, on the connection that wrote and before its next write.
-        // Remove once the minimum Bun has the fix.
+        // `INSERT … SELECT` that wrote rows (oven-sh/bun#30811, fixed in
+        // 1.4.4), so SQLite is asked, on the connection that wrote and before
+        // its next write. Remove once `engines.bun` starts at 1.4.4.
         const written =
           dialect.name === "sqlite"
             ? Number(

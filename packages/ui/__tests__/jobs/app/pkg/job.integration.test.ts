@@ -8,7 +8,6 @@ import {
   MemoryDriver,
 } from "@bunnery/jobs";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import { native } from "../register-dom";
 
 /**
@@ -173,7 +172,7 @@ describe("the job UI against a real createJobsApi", () => {
     await waitingJob("emails", id);
     await ui.openJob("emails", id);
     expect(await ui.remove()).toBe("/jobs/queues/emails");
-    expectAbsent(await jobs.queue("emails").getJob(id));
+    expect(await jobs.queue("emails").getJob(id)).toBeNull();
   });
 
   it("fails a waiting job through the dialog: the API reads it back dead, with the reason", async () => {
@@ -206,7 +205,7 @@ describe("the job UI against a real createJobsApi", () => {
     await ui.toggleRepeatable("digests", "hourly", "disable");
     expect((await series())?.disabled).toBe(true);
     // Its pending occurrence went with it.
-    expectAbsent(await queue.getJob(pending));
+    expect(await queue.getJob(pending)).toBeNull();
 
     ui.cleanup();
     await ui.toggleRepeatable("digests", "hourly", "enable");

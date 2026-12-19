@@ -9,7 +9,6 @@
 import type { RuleJson } from "../../../app/security/screens/rules/ruleModel";
 import { describe, expect, it } from "bun:test";
 import { useState } from "react";
-import { expectAbsent } from "../../harness/assert";
 import { RequestRulesEditor } from "../../../app/security/screens/rules/RequestRulesEditor";
 import { fireEvent, page, render, setupDom } from "./dom";
 
@@ -118,7 +117,7 @@ describe("the request-rules list editor", () => {
 
   it("disabled, it offers no change (the cases above, enabled, are the control)", () => {
     mount([A], { disabled: true });
-    expectAbsent(page().queryByTestId("request-rule-add"), "add");
-    expectAbsent(page().queryByTestId("request-rule-edit-a"), "edit");
+    expect(page().queryByTestId("request-rule-add"), "add").toBeNull();
+    expect(page().queryByTestId("request-rule-edit-a"), "edit").toBeNull();
   });
 });

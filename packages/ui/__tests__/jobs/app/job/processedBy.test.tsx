@@ -1,6 +1,5 @@
 import type { MetaDto } from "../../../../app/jobs/api/types";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import { LOADED, page, setupDom, within } from "../dom";
 import {
   allPermissions,
@@ -63,7 +62,7 @@ describe("the job screen's Processed by line", () => {
     expect(text).toContain("pid 4242");
     expect(text).toContain("last attempt");
     // A finished job has no holder, so no "Held by" row.
-    expectAbsent(page().queryByText("Held by"));
+    expect(page().queryByText("Held by")).toBeNull();
   });
 
   it("says no worker is recorded when processedBy is null", async () => {
@@ -86,8 +85,8 @@ describe("the job screen's Processed by line", () => {
       }),
       { meta: meta(false), handlers },
     );
-    expectAbsent(await processedByRow());
-    expectAbsent(page().queryByTestId("job-processed-by"));
+    expect(await processedByRow()).toBeNull();
+    expect(page().queryByTestId("job-processed-by")).toBeNull();
   });
 
   it("shows the key as text when the worker pages are not routed", async () => {
@@ -102,7 +101,7 @@ describe("the job screen's Processed by line", () => {
       },
     );
     const value = (await processedByRow())!;
-    expectAbsent(within(value).queryByRole("link"));
+    expect(within(value).queryByRole("link")).toBeNull();
     expect(within(value).getByTestId("job-processed-by-key").textContent).toBe(
       "api.emails",
     );
@@ -114,7 +113,7 @@ describe("the job screen's Processed by line", () => {
       { meta: meta(true), handlers },
     );
     const value = (await processedByRow())!;
-    expectAbsent(within(value).queryByRole("link"));
+    expect(within(value).queryByRole("link")).toBeNull();
     expect(value.textContent).toContain("worker-1");
     // Active: the holder is shown too.
     expect(page().getByText("Held by")).toBeTruthy();

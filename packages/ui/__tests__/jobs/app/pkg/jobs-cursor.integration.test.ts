@@ -3,7 +3,6 @@ import type { FetchLike } from "../../../../app/jobs/api/client";
 import { BunRouter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * The jobs table's cursor navigation against a REAL `createJobsApi`.
@@ -554,7 +553,7 @@ describe("the jobs table's cursor navigation against a real API", () => {
       // and the route mints no cursor there.
       expect(first.query.has("sort")).toBe(false);
       expect(first.status).toBe(200);
-      expectAbsent(first.next);
+      expect(first.next).toBeNull();
 
       // So Next moved the offset, and no request carried a cursor.
       const turn = ours.find((call) => call.query.has("offset"));
@@ -595,7 +594,7 @@ describe("the jobs table's cursor navigation against a real API", () => {
       expect(natural.status).toBe(200);
       expect(natural.body.items ?? []).toHaveLength(PAGE);
       expect(natural.body.page?.hasMore).toBe(true);
-      expectAbsent(natural.body.page?.next);
+      expect(natural.body.page?.next).toBeNull();
 
       // And a cursor sent there — even a genuine one, minted by the walk
       // above — is refused for the order, naming the key that moves.

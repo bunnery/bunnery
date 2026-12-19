@@ -13,7 +13,6 @@ import {
   selectItem,
   subprotocolSource,
 } from "../../../../../app/docs/screens/docs/ws/model";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 import { wsFixture } from "./fixtures";
 
 const both = readWsDoc(wsFixture("both"));
@@ -239,9 +238,9 @@ describe("readWsDoc on a real document (mode both)", () => {
     expect(
       eventPayloadSchema(message(both, "queue.completed").payload, root),
     ).toEqual({ $ref: "#/components/schemas/QueueCompletedPayload" });
-    expectUndefined(
+    expect(
       eventPayloadSchema(message(both, "subscribe").payload, root),
-    );
+    ).toBeUndefined();
   });
 
   it("reads the queue and runner parameter schemas, and none for a job id", () => {
@@ -251,7 +250,7 @@ describe("readWsDoc on a real document (mode both)", () => {
       pattern: "^(?!\\.\\.?$)[\\w.-]+$",
       maxLength: 200,
     });
-    expectUndefined(jobId.schema);
+    expect(jobId.schema).toBeUndefined();
     expect(channel(both, "runner").parameters[0].schema).toMatchObject({
       maxLength: 200,
     });
@@ -356,8 +355,8 @@ describe("readWsDoc on other configurations", () => {
     expect(read.channels).toEqual([]);
     expect(read.operations).toEqual([]);
     expect(read.messages).toEqual([]);
-    expectAbsent(read.limits);
-    expectAbsent(read.server);
+    expect(read.limits).toBeNull();
+    expect(read.server).toBeNull();
     expect(read.subprotocol).toEqual({
       value: undefined,
       fromDocument: false,
@@ -413,7 +412,7 @@ describe("the extension prefixes", () => {
     connection["x-acme-limits"] = { maxWidgets: 3 };
     connection["x-acme-close-codes"] = [{ code: 4999, name: "ACME" }];
     const read = readWsDoc(document);
-    expectAbsent(read.limits);
+    expect(read.limits).toBeNull();
     expect(read.closeCodes).toEqual([]);
     expect(read.refusals).toEqual([]);
     expect(read.extensionKeys).toEqual({
@@ -449,10 +448,10 @@ describe("the extension prefixes", () => {
     parameters.queue["x-acme-schema"] = { type: "string", maxLength: 7 };
 
     const plain = readWsDoc(document);
-    expectUndefined(
+    expect(
       plain.operations.find((entry) => entry.key === "subscribe")!.permission,
-    );
-    expectUndefined(channel(plain, "queue").parameters[0].schema);
+    ).toBeUndefined();
+    expect(channel(plain, "queue").parameters[0].schema).toBeUndefined();
 
     const acme = readWsDoc(document, { extensions: ["x-acme"] });
     expect(
@@ -532,8 +531,8 @@ describe("the sidebar", () => {
     expect(selectItem(both, "upgrade-refusals")).toEqual({
       kind: "upgrade-refusals",
     });
-    expectAbsent(selectItem(both, "channel-nope"));
-    expectAbsent(selectItem(runner, "channel-queue"));
+    expect(selectItem(both, "channel-nope")).toBeNull();
+    expect(selectItem(runner, "channel-queue")).toBeNull();
     expect(itemPath("message-queue.completed")).toBe(
       "/ws/message-queue.completed",
     );
@@ -691,11 +690,11 @@ describe("message examples", () => {
       id: "welcome:ada@example.com",
       returnValue: {},
     });
-    expectUndefined(
+    expect(
       exampleEventPayload(message(both, "subscribe").examples[0].payload),
-    );
-    expectUndefined(exampleEventPayload(null));
-    expectUndefined(exampleEventPayload({ event: 3 }));
+    ).toBeUndefined();
+    expect(exampleEventPayload(null)).toBeUndefined();
+    expect(exampleEventPayload({ event: 3 })).toBeUndefined();
   });
 
   it("drops malformed examples rather than throwing", () => {

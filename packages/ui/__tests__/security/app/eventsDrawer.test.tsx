@@ -7,7 +7,6 @@
  */
 import type { MockHandler, MockReply, PermissionTable } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import {
   API_KEY_KEY,
@@ -158,7 +157,7 @@ describe("the event drawer", () => {
     openDrawer({ detail: { body: { ...EVENT, sample: undefined } } });
     const dialog = await drawer();
     await within(dialog).findByTestId("event-no-sample", {}, LOADED);
-    expectAbsent(within(dialog).queryByTestId("event-sample"));
+    expect(within(dialog).queryByTestId("event-sample")).toBeNull();
   });
 
   it("a 403 shows No access in the drawer", async () => {
@@ -171,8 +170,8 @@ describe("the event drawer", () => {
     );
     expect(denied.textContent).toContain("No access");
     expect(denied.textContent).toContain("events:read");
-    expectAbsent(within(dialog).queryByTestId("event-detail"));
-    expectAbsent(within(dialog).queryByTestId("event-not-found"));
+    expect(within(dialog).queryByTestId("event-detail")).toBeNull();
+    expect(within(dialog).queryByTestId("event-not-found")).toBeNull();
   });
 
   it("a 404 shows Not found in the drawer", async () => {
@@ -184,7 +183,7 @@ describe("the event drawer", () => {
       LOADED,
     );
     expect(missing.textContent).toContain("Not found");
-    expectAbsent(within(dialog).queryByTestId("event-no-access"));
+    expect(within(dialog).queryByTestId("event-no-access")).toBeNull();
   });
 
   it("Escape goes back to the list with its query", async () => {
@@ -195,7 +194,7 @@ describe("the event drawer", () => {
     expect(window.location.pathname).toBe("/security/events");
     expect(window.location.search).toBe("?scope=global&rule=login-ladder");
     await waitFor(
-      () => expectAbsent(page().queryByRole("dialog"), "the drawer"),
+      () => expect(page().queryByRole("dialog"), "the drawer").toBeNull(),
       LOADED,
     );
   });
@@ -216,7 +215,7 @@ describe("the event drawer", () => {
     fireEvent.click(close);
     expect(window.location.pathname).toBe("/security/events");
     await waitFor(
-      () => expectAbsent(page().queryByRole("dialog"), "the drawer"),
+      () => expect(page().queryByRole("dialog"), "the drawer").toBeNull(),
       LOADED,
     );
   });
@@ -260,13 +259,13 @@ describe("the event drawer", () => {
     openDrawer({ permissions: allBut("bans:write", "policy:draft") });
     const dialog = await drawer();
     await within(dialog).findByTestId("event-detail", {}, LOADED);
-    expectNone(
+    expect(
       within(dialog).queryAllByRole("link", { name: /^Ban this/ }),
       "ban links",
-    );
-    expectAbsent(
+    ).toHaveLength(0);
+    expect(
       within(dialog).queryByRole("link", { name: "Allow / deny in lists" }),
-    );
+    ).toBeNull();
   });
 
   it("each link is there with its own permission alone (the negative control)", async () => {
@@ -276,19 +275,19 @@ describe("the event drawer", () => {
     expect(
       within(dialog).queryAllByRole("link", { name: /^Ban this/ }).length,
     ).toBe(3);
-    expectAbsent(
+    expect(
       within(dialog).queryByRole("link", { name: "Allow / deny in lists" }),
-    );
+    ).toBeNull();
   });
 
   it("with policy:draft but not bans:write: only the list link", async () => {
     openDrawer({ permissions: allBut("bans:write") });
     const dialog = await drawer();
     await within(dialog).findByTestId("event-detail", {}, LOADED);
-    expectNone(
+    expect(
       within(dialog).queryAllByRole("link", { name: /^Ban this/ }),
       "ban links",
-    );
+    ).toHaveLength(0);
     expect(
       within(dialog).getByRole("link", { name: "Allow / deny in lists" }),
     ).toBeTruthy();

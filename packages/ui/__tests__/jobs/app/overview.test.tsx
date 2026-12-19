@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { formatNumber } from "../../../app/jobs/format";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -79,7 +78,7 @@ describe("the Overview's range control", () => {
         return null;
       }
       // Never the deprecated `minutes`.
-      expectAbsent(read.query.get("minutes"));
+      expect(read.query.get("minutes")).toBeNull();
       return (
         (Number(read.query.get("to")) - Number(read.query.get("from"))) / 1_000
       );
@@ -141,22 +140,22 @@ describe("the Overview's range control", () => {
     renderApp();
     await overview();
     await page().findByTestId("jobs-series", {}, LOADED);
-    expectAbsent(page().queryByTestId("jobs-range-caption"));
+    expect(page().queryByTestId("jobs-range-caption")).toBeNull();
   });
 
   it("switches between one control for the page and one per section", async () => {
     renderApp();
     await overview();
     // On by default: one control, no per-section ones.
-    expectAbsent(page().queryByRole("group", { name: "Jobs range" }));
+    expect(page().queryByRole("group", { name: "Jobs range" })).toBeNull();
     fireEvent.click(page().getByLabelText("Apply date filter to page"));
     await waitFor(() =>
       expect(page().getByRole("group", { name: "Jobs range" })).toBeTruthy(),
     );
     expect(page().getByRole("group", { name: "Queues range" })).toBeTruthy();
-    expectAbsent(
+    expect(
       page().queryByRole("group", { name: "Range for every section" }),
-    );
+    ).toBeNull();
     expect(window.location.search).toContain("rangeScope=section");
   });
 });
@@ -207,7 +206,7 @@ describe("the Overview screen", () => {
     expect(tile.textContent).toContain("Failed attempts1");
     expect(tile.textContent).toContain("in 1-minute buckets");
     // No figure is set in the headline font, which is what made it too big.
-    expectAbsent(tile.querySelector(".stat-value"));
+    expect(tile.querySelector(".stat-value")).toBeNull();
     expect(formatNumber(98231)).toBe("98,231");
   });
 
@@ -245,9 +244,11 @@ describe("the Overview screen", () => {
     expect(summary).toContain("Total jobs");
     // Every analytics route is pruned, so nothing asks for one.
     expect(calls.some((call) => call.path.includes("/analytics/"))).toBe(false);
-    expectAbsent(page().queryByTestId("runners-analytics"));
-    expectAbsent(page().queryByTestId("workers-analytics"));
-    expectAbsent(page().queryByRole("columnheader", { name: "Throughput" }));
+    expect(page().queryByTestId("runners-analytics")).toBeNull();
+    expect(page().queryByTestId("workers-analytics")).toBeNull();
+    expect(
+      page().queryByRole("columnheader", { name: "Throughput" }),
+    ).toBeNull();
   });
 
   it("renders the queue table with paused badges, per-state counts and totals", async () => {
@@ -292,7 +293,7 @@ describe("the Overview screen", () => {
     });
     await overview();
     await page().findByText("No queues yet", {}, LOADED);
-    expectAbsent(page().queryByRole("table", { name: "Queues" }));
+    expect(page().queryByRole("table", { name: "Queues" })).toBeNull();
   });
 
   it("filters by name through the search box, kept in the URL", async () => {
@@ -376,7 +377,7 @@ describe("the Overview screen", () => {
     ]);
     // `from`/`to`/`resolution`, never the deprecated `minutes`.
     expect(reads[0].query.get("resolution")).toBe("60");
-    expectAbsent(reads[0].query.get("minutes"));
+    expect(reads[0].query.get("minutes")).toBeNull();
     expect(Number(reads[0].query.get("to"))).toBeGreaterThan(
       Number(reads[0].query.get("from")),
     );
@@ -410,12 +411,14 @@ describe("the Overview screen", () => {
     });
     await overview();
     await page().findByTestId("queue-row-emails", {}, LOADED);
-    expectAbsent(page().queryByRole("columnheader", { name: "Throughput" }));
-    expectNone(
+    expect(
+      page().queryByRole("columnheader", { name: "Throughput" }),
+    ).toBeNull();
+    expect(
       within(page().getByRole("table", { name: "Queues" })).queryAllByRole(
         "img",
       ),
-    );
+    ).toHaveLength(0);
     expect(
       calls.some(
         (call) =>
@@ -433,8 +436,10 @@ describe("the Overview screen", () => {
     });
     await page().findByTestId("overview", {}, LOADED);
     await page().findByTestId("queue-row-emails", {}, LOADED);
-    expectAbsent(page().queryByTestId("state-counts"));
-    expectAbsent(page().queryByRole("columnheader", { name: "Throughput" }));
+    expect(page().queryByTestId("state-counts")).toBeNull();
+    expect(
+      page().queryByRole("columnheader", { name: "Throughput" }),
+    ).toBeNull();
     expect(calls.some((call) => call.path === "/overview")).toBe(false);
   });
 
@@ -447,7 +452,7 @@ describe("the Overview screen", () => {
       },
     });
     await overview();
-    expectAbsent(page().queryByRole("table", { name: "Queues" }));
+    expect(page().queryByRole("table", { name: "Queues" })).toBeNull();
   });
 
   it("shows an error with a retry when the overview fails", async () => {

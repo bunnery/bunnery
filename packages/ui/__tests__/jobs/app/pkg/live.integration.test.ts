@@ -9,7 +9,6 @@ import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterEach, describe, expect, it } from "bun:test";
 import { LiveClient, liveSocketUrl } from "../../../../app/jobs/live/client";
-import { expectNone } from "../../../harness/assert";
 
 /**
  * `LiveClient` against a REAL live-events socket: `createJobsApi` over the
@@ -278,7 +277,7 @@ describe("LiveClient against a real API socket", () => {
     );
     a.release();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expectNone(sentOps(wire, "unsubscribe", from));
+    expect(sentOps(wire, "unsubscribe", from)).toHaveLength(0);
     b.release();
     await until(
       () => sentOps(wire, "unsubscribe", from).length === 1 && allAcked(wire),

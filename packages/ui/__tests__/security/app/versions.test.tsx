@@ -6,7 +6,6 @@
  */
 import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { defaultRoutes, problem } from "./mockApi";
 import { editorApi } from "./policiesApi";
@@ -59,10 +58,10 @@ describe("versions", () => {
       },
     });
     fireEvent.click(page().getByTestId("version-pick-1"));
-    expectAbsent(
+    expect(
       page().queryByTestId("versions-diff"),
       "a diff of one version",
-    );
+    ).toBeNull();
     fireEvent.click(page().getByTestId("version-pick-2"));
     const diff = await page().findByTestId("versions-diff", {}, LOADED);
     expect(diff.textContent).toBe('mode: "enforce" → "dryRun"');
@@ -107,7 +106,7 @@ describe("versions", () => {
         permissions: { global: { "policy:read": true } },
       })["GET /meta/permissions"],
     });
-    expectAbsent(page().queryByTestId("version-rollback-1"), "Roll back");
+    expect(page().queryByTestId("version-rollback-1"), "Roll back").toBeNull();
     page().getByTestId("version-vs-head-1");
   });
 });

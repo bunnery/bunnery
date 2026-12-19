@@ -7,7 +7,6 @@
 import type { MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
 import { createSecurityClient } from "../../../app/security/api/client";
-import { expectAbsent } from "../../harness/assert";
 import { breakGlassStore } from "../../../app/security/session/breakGlass";
 import { securityIdleCalls } from "../../../app/security/session/idleCalls";
 import { securityConfig } from "./config";
@@ -132,7 +131,7 @@ describe("securityIdleCalls", () => {
         },
       },
     });
-    expectAbsent(calls.timeoutMs(), "the timeout before any answer");
+    expect(calls.timeoutMs(), "the timeout before any answer").toBeNull();
     await calls.state({ signal });
     // The length, though only a second is left.
     expect(calls.timeoutMs()).toBe(420_000);

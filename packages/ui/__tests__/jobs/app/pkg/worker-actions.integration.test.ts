@@ -8,7 +8,6 @@ import {
   MemoryDriver,
 } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectUndefined } from "../../../harness/assert";
 
 /**
  * The worker CONTROL surface against a REAL `createJobsApi` with real
@@ -274,7 +273,7 @@ describe("a worker's row against a real API", () => {
     // acknowledges within the call: the message is the done one.
     const pauseCall = callsTo(`/workers/${worker.id}/pause`).at(-1)!;
     expect(pauseCall.query).toBe("wait=2000");
-    expectUndefined(pauseCall.body);
+    expect(pauseCall.body).toBeUndefined();
     expect(pauseCall.status).toBe(200);
     expect(pauseCall.json).toMatchObject({ desired: "paused", applied: true });
     expect(paused).toContain(`Paused ${worker.id}`);

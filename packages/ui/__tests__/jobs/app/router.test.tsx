@@ -8,7 +8,6 @@ import {
   useParams,
   useQueryParam,
 } from "../../../app/jobs/routing";
-import { expectAbsent } from "../../harness/assert";
 import { act, fireEvent, page, render, setupDom, visit } from "./dom";
 
 setupDom();
@@ -24,9 +23,9 @@ describe("stripBasePath", () => {
   });
 
   it("refuses paths outside the base, including a shared prefix", () => {
-    expectAbsent(stripBasePath("/jobsx", "/jobs"));
-    expectAbsent(stripBasePath("/other", "/jobs"));
-    expectAbsent(stripBasePath("/", "/jobs"));
+    expect(stripBasePath("/jobsx", "/jobs")).toBeNull();
+    expect(stripBasePath("/other", "/jobs")).toBeNull();
+    expect(stripBasePath("/", "/jobs")).toBeNull();
   });
 
   it("handles a nested base and a root mount", () => {
@@ -49,9 +48,9 @@ describe("matchPath", () => {
   });
 
   it("requires the same number of segments", () => {
-    expectAbsent(matchPath("/queues/:queue", "/queues"));
-    expectAbsent(matchPath("/queues/:queue", "/queues/a/b"));
-    expectAbsent(matchPath("/queues", "/runners"));
+    expect(matchPath("/queues/:queue", "/queues")).toBeNull();
+    expect(matchPath("/queues/:queue", "/queues/a/b")).toBeNull();
+    expect(matchPath("/queues", "/runners")).toBeNull();
     expect(matchPath("/", "/")).toEqual({});
   });
 
@@ -156,9 +155,9 @@ describe("RouterProvider, Routes and Link", () => {
     expect(window.location.pathname).toBe("/jobs/queues");
     expect(page().getByRole("heading").textContent).toBe("Queue list");
     expect(queues.getAttribute("aria-current")).toBe("page");
-    expectAbsent(
+    expect(
       page().getByRole("link", { name: "Home" }).getAttribute("aria-current"),
-    );
+    ).toBeNull();
   });
 
   it("binds params through useParams", () => {
@@ -179,7 +178,7 @@ describe("RouterProvider, Routes and Link", () => {
     // `fireEvent` returns false when the default action was prevented.
     const leftToBrowser = fireEvent.click(link, { ctrlKey: true });
     expect(leftToBrowser).toBe(true);
-    expectAbsent(page().queryByText("Queue list"));
+    expect(page().queryByText("Queue list")).toBeNull();
     visit("/jobs");
     const handled = fireEvent.click(link);
     expect(handled).toBe(false);

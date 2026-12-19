@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../../harness/assert";
 import { fireEvent, page, setupDom, waitFor, within } from "../../dom";
 import { renderViewer } from "../../renderViewer";
 import { wsFixture } from "./fixtures";
@@ -116,7 +115,7 @@ describe("the WebSocket reference screen", () => {
   it("a control message shows its payload, not an event payload", async () => {
     await renderWs("/message-subscribe");
     expect(within(main()).getByTestId("ws-message-payload")).toBeTruthy();
-    expectAbsent(main().querySelector('[data-testid="ws-event-payload"]'));
+    expect(main().querySelector('[data-testid="ws-event-payload"]')).toBeNull();
   });
 
   it("the connection carries the limits, close codes and refusal panels", async () => {
@@ -208,13 +207,13 @@ describe("the WebSocket reference screen", () => {
       channels.connection["x-acme-unknown"] = { anything: ["goes"] };
     });
     await renderWs("/channel-connection", { document: spec });
-    expectAbsent(
+    expect(
       document.body.querySelector('[data-testid="ws-limit-maxWidgets"]'),
-    );
+    ).toBeNull();
     // No Connection group in the sidebar, and the pane still renders.
-    expectAbsent(
+    expect(
       document.body.querySelector('[data-testid="ws-group-Connection"]'),
-    );
+    ).toBeNull();
     expect(within(main()).getByTestId("ws-channel-address").textContent).toBe(
       "/jobs-api/ws",
     );

@@ -7,7 +7,6 @@
  */
 import type { PermissionTable } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import {
   API_KEY_KEY,
@@ -118,10 +117,13 @@ describe("the automatic bans", () => {
     });
     await page().findByTestId("auto-bans-rules", {}, LOADED);
     // The form offers only the rule and the time range.
-    expectAbsent(page().queryByLabelText("Action"));
-    expectAbsent(page().queryByLabelText("Address"));
+    expect(page().queryByLabelText("Action")).toBeNull();
+    expect(page().queryByLabelText("Address")).toBeNull();
     // One field beyond the time range: it stays in the bar, no Filters button.
-    expectAbsent(page().queryByTestId("toolbar-more"), "the Filters button");
+    expect(
+      page().queryByTestId("toolbar-more"),
+      "the Filters button",
+    ).toBeNull();
     fireEvent.click(
       within(page().getByTestId("auto-bans-rules")).getByRole("link", {
         name: "login-ladder",
@@ -223,11 +225,13 @@ describe("the automatic bans", () => {
     // The rows are there...
     expect(rowOf("b1")).toBeTruthy();
     // ...without the link or its column.
-    expectNone(
+    expect(
       page().queryAllByRole("link", { name: /^Make a fleet ban/ }),
       "fleet-ban links",
-    );
-    expectAbsent(page().queryByRole("columnheader", { name: "Fleet ban" }));
+    ).toHaveLength(0);
+    expect(
+      page().queryByRole("columnheader", { name: "Fleet ban" }),
+    ).toBeNull();
   });
 
   it("with bans:write the link is there (the negative control)", async () => {
@@ -262,8 +266,8 @@ describe("the automatic bans", () => {
     const denied = await page().findByTestId("no-access", {}, LOADED);
     expect(denied.textContent).toContain("Automatic bans");
     expect(denied.textContent).toContain("analytics:read");
-    expectAbsent(page().queryByTestId("auto-bans"));
-    expectNone(eventReads(api.calls), "event reads");
+    expect(page().queryByTestId("auto-bans")).toBeNull();
+    expect(eventReads(api.calls), "event reads").toHaveLength(0);
   });
 
   it("with analytics:read the same operator sees the list (the negative control)", async () => {
@@ -277,6 +281,6 @@ describe("the automatic bans", () => {
       },
     });
     await page().findByTestId("auto-bans", {}, LOADED);
-    expectAbsent(page().queryByTestId("no-access"));
+    expect(page().queryByTestId("no-access")).toBeNull();
   });
 });

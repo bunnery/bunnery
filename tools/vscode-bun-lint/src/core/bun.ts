@@ -266,7 +266,7 @@ export async function checkBun(
   if (compareVersions(version, MIN_BUN) < 0)
     return {
       ok: false,
-      reason: `Bun ${version} has no "bun lint" or "bun fmt"; they need Bun ${MIN_BUN} or later. Run "bun upgrade --canary" (until 1.4.4 is stable), or set "bunLint.bunPath".`,
+      reason: `Bun ${version} has no "bun lint" or "bun fmt"; they need Bun ${MIN_BUN} or later. Run "bun upgrade", or set "bunLint.bunPath".`,
     };
   return { ok: true, version };
 }

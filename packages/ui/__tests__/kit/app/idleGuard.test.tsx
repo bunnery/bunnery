@@ -24,7 +24,6 @@ import {
 } from "bun:test";
 import { useState } from "react";
 import { createIdleTracker } from "../../../app/kit/idle/tracker";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
 import { act, cleanup, fireEvent, page, render, setupDom } from "./dom";
 import { FakeIdleServer, settle } from "./idleServer";
@@ -319,7 +318,10 @@ describe("the idle guard: the lock screen", () => {
     );
     expect(document.body.textContent).not.toContain("203.0.113.7");
     expect(document.body.textContent).not.toContain("draft reason");
-    expectNone(page().queryAllByTestId("screen"), "the page while locked");
+    expect(
+      page().queryAllByTestId("screen"),
+      "the page while locked",
+    ).toHaveLength(0);
     expect(document.title).toBe("Security is locked");
     expect(window.location.search).toBe("");
     expect(window.location.hash).toBe("");
@@ -385,10 +387,10 @@ describe("the idle guard: the lock screen", () => {
     expect(code.value).toBe("");
     expect(document.activeElement).toBe(password);
     // Not which of the two was wrong.
-    expectAbsent(
+    expect(
       page().queryByText("Enter your password."),
       "the password's message",
-    );
+    ).toBeNull();
 
     server.wrongTries = 3;
     type(password, "nope");
@@ -404,7 +406,10 @@ describe("the idle guard: the lock screen", () => {
     mount({ onExpire: "lock", unlockWith: "totp" });
     await flush();
     await toZero();
-    expectAbsent(page().queryByLabelText(/Password/), "the password field");
+    expect(
+      page().queryByLabelText(/Password/),
+      "the password field",
+    ).toBeNull();
     expect(document.activeElement).toBe(
       page().getByLabelText(/Authenticator code/),
     );
@@ -449,7 +454,10 @@ describe("the idle guard: the lock screen", () => {
     expect(overlay.dataset.leaving).toBe("true");
     expect(page().getByTestId("screen")).toBeTruthy();
     await advance(200, 200);
-    expectNone(page().queryAllByTestId("idle-lock"), "the lock after its fade");
+    expect(
+      page().queryAllByTestId("idle-lock"),
+      "the lock after its fade",
+    ).toHaveLength(0);
 
     cleanup();
     const real = window.matchMedia.bind(window);
@@ -467,10 +475,10 @@ describe("the idle guard: the lock screen", () => {
       await second.tracker.unlock({ password: "correct horse" });
     });
     await advance(1, 1);
-    expectNone(
+    expect(
       page().queryAllByTestId("idle-lock"),
       "the lock, reduced motion",
-    );
+    ).toHaveLength(0);
   });
 });
 

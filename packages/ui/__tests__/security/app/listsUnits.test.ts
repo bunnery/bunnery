@@ -5,7 +5,6 @@
  * schema's. No DOM.
  */
 import { describe, expect, it } from "bun:test";
-import { expectNone } from "../../harness/assert";
 import {
   cidrContains,
   isAddress,
@@ -251,10 +250,10 @@ describe("checkEntry", () => {
     expect(check({ kind: "user", value: "has space" }).value).toBe(
       "Not a user id (1-256 characters, no spaces)",
     );
-    expectNone(
+    expect(
       Object.keys(check({ kind: "apiKey", value: "key_1", action: "drop" })),
       "problems with an API key id",
-    );
+    ).toHaveLength(0);
   });
 
   it("writes defaults as absent", () => {

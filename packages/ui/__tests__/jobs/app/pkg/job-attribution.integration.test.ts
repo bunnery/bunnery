@@ -13,7 +13,6 @@ import { BunJobs, createJobsApi, MemoryDriver, SqlDriver } from "@bunnery/jobs";
 import { STAMP_COLUMNS } from "@bunnery/jobs/lib/drivers/sql/schema.ts";
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * Job attribution end to end, against a REAL `createJobsApi` over real
@@ -539,7 +538,7 @@ async function checkDefaultView(
       (one) => one.rows.length > 0 || one.empty || one.alert !== null,
     );
     const after = Date.now();
-    expectAbsent(view.alert);
+    expect(view.alert).toBeNull();
     expect(view.range).toContain("Last 24 hours");
 
     const reads = jobReads(deployment, start);
@@ -626,7 +625,7 @@ async function checkActiveTab(
       expect(job.processedBy?.key).toBe(key);
     }
     expect(sorted(view.rows)).toEqual(sorted(active));
-    expectAbsent(view.range);
+    expect(view.range).toBeNull();
     expect(view.noRange).toContain("Active jobs have not finished");
     for (const exchange of deployment.exchanges.slice(start)) {
       expect(exchange.query.get("total")).not.toBe("true");
@@ -739,7 +738,7 @@ for (const { title, pick } of ATTRIBUTED) {
           await harness()
         ).readProcessedBy(deployment.fetch, QUEUE, id);
         expect(view.present).toBe(true);
-        expectAbsent(view.none);
+        expect(view.none).toBeNull();
         expect(view.key).toBe(KEY.api);
         expect(view.href).toBe(`/jobs/workers/${QUEUE}/${KEY.api}`);
         expect(view.text).toContain(`incarnation ${worker.id}`);
@@ -757,13 +756,13 @@ for (const { title, pick } of ATTRIBUTED) {
           `/queues/${QUEUE}/jobs/${IDS.delayed}`,
         );
         expect(job.state).toBe("delayed");
-        expectAbsent(job.processedBy);
+        expect(job.processedBy).toBeNull();
 
         const view = await (
           await harness()
         ).readProcessedBy(deployment.fetch, QUEUE, IDS.delayed);
         expect(view.present).toBe(true);
-        expectAbsent(view.key);
+        expect(view.key).toBeNull();
         expect(view.none).toBe("No worker recorded");
         expect(view.text).toContain("never claimed");
       },

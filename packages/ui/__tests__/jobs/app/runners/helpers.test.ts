@@ -21,7 +21,6 @@ import {
   runDuration,
   runnerBadges,
 } from "../../../../app/jobs/screens/runners/runnerFormat";
-import { expectAbsent } from "../../../harness/assert";
 import { setupDom } from "../dom";
 import {
   nonLocalRunnerFixture,
@@ -76,7 +75,7 @@ describe("the runner's settings", () => {
   it("describes trigger queueing, and leaves it out when a remote runner does not say", () => {
     expect(describeQueueing(runnerFixture())).toBe("Yes, up to 100");
     expect(describeQueueing(runnerFixture({ queueRuns: false }))).toBe("No");
-    expectAbsent(describeQueueing(nonLocalRunnerFixture()));
+    expect(describeQueueing(nonLocalRunnerFixture())).toBeNull();
   });
 
   it("badges the local status, or the shared flags of a remote runner", () => {
@@ -127,9 +126,9 @@ describe("the runner's settings", () => {
         }),
       ),
     ).toBe("1m 30s");
-    expectAbsent(
+    expect(
       runDuration(runFixture({ durationMs: undefined, finishedAt: undefined })),
-    );
+    ).toBeNull();
   });
 });
 

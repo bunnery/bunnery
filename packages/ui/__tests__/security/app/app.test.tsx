@@ -4,7 +4,6 @@
  * default and the readable-only scope picker (the user's decisions 1–4).
  */
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { defaultRoutes } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -112,7 +111,7 @@ describe("a deep link the operator may not read", () => {
     expect(panel.textContent).toContain("Analytics");
     expect(panel.textContent).toContain("Service checkout");
     expect(panel.textContent).toContain("analytics:read");
-    expectAbsent(page().queryByTestId("analytics"), "the analytics page");
+    expect(page().queryByTestId("analytics"), "the analytics page").toBeNull();
   });
 });
 

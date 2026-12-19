@@ -1,7 +1,6 @@
 import type { WorkerDto } from "../../../../app/jobs/api/types";
 import { describe, expect, it } from "bun:test";
 import { sweepWarning } from "../../../../app/jobs/screens/workers/sweeps";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * The three-state rule behind the queue panel's housekeeping note. It is a
@@ -31,14 +30,14 @@ describe("the housekeeping warning", () => {
     // Absent is not `false`: these workers predate `sweeps` and have said
     // nothing. Warning here would make every fleet mid-upgrade read as
     // misconfigured.
-    expectAbsent(sweepWarning([worker(), worker()]));
-    expectAbsent(sweepWarning([]));
+    expect(sweepWarning([worker(), worker()])).toBeNull();
+    expect(sweepWarning([])).toBeNull();
   });
 
   it("says nothing when any live worker reports that it sweeps", () => {
-    expectAbsent(sweepWarning([worker(false), worker(true)]));
-    expectAbsent(sweepWarning([worker(true)]));
-    expectAbsent(sweepWarning([worker(true), worker()]));
+    expect(sweepWarning([worker(false), worker(true)])).toBeNull();
+    expect(sweepWarning([worker(true)])).toBeNull();
+    expect(sweepWarning([worker(true), worker()])).toBeNull();
   });
 
   it("warns, without hedging, when every live worker reports `false`", () => {

@@ -47,7 +47,7 @@ function utf16(text: string, bigEndian = false): Uint8Array {
   return new Uint8Array(bytes);
 }
 
-/** `text` as UTF-8 bytes, after a BOM: as a string, Bun keeps the BOM (oven-sh/bun#48380). */
+/** `text` as UTF-8 bytes, after a BOM, as a client sends it (Bun 1.4 kept a string body's BOM, oven-sh/bun#48380). */
 function withBom(text: string): Uint8Array {
   return new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(text)]);
 }

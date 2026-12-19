@@ -17,7 +17,6 @@ import {
   readDateTimeLocal,
   toDateTimeLocal,
 } from "../../../../app/kit/components/inputValues";
-import { expectUndefined } from "../../../harness/assert";
 import { fireEvent, page, render, setupDom } from "../dom";
 import { stubRawValue } from "../rawInput";
 
@@ -141,9 +140,9 @@ describe("NumberInput", () => {
   });
 
   it("parses input values", () => {
-    expectUndefined(parseNumberInput(""));
-    expectUndefined(parseNumberInput("  "));
-    expectUndefined(parseNumberInput("abc"));
+    expect(parseNumberInput("")).toBeUndefined();
+    expect(parseNumberInput("  ")).toBeUndefined();
+    expect(parseNumberInput("abc")).toBeUndefined();
     expect(parseNumberInput("0")).toBe(0);
     expect(parseNumberInput("-1.5")).toBe(-1.5);
   });
@@ -160,8 +159,8 @@ describe("DateTimeInput", () => {
       withSeconds,
     );
     expect(toDateTimeLocal(undefined)).toBe("");
-    expectUndefined(fromDateTimeLocal(""));
-    expectUndefined(fromDateTimeLocal("not a date"));
+    expect(fromDateTimeLocal("")).toBeUndefined();
+    expect(fromDateTimeLocal("not a date")).toBeUndefined();
   });
 
   it("shows the value, emits epoch ms and names the time zone", () => {
@@ -186,7 +185,7 @@ describe("DateTimeInput", () => {
     expect(lastValue(onChange)).toBe(new Date(2026, 11, 31, 23, 59).getTime());
     fireEvent.change(input, { target: { value: "" } });
     expect(onChange).toHaveBeenCalledTimes(2);
-    expectUndefined(lastValue(onChange));
+    expect(lastValue(onChange)).toBeUndefined();
   });
 });
 
@@ -237,14 +236,14 @@ describe("DateTimeInput: the API's range, and what the browser cannot read", () 
     const input = page().getByLabelText("Run at") as HTMLInputElement;
     const raw = stubRawValue(input, "275760-12-31T00:00");
     fireEvent.change(input);
-    expectUndefined(lastValue(onChange));
+    expect(lastValue(onChange)).toBeUndefined();
     expect(lastValue(onProblem)).toBe(DATE_TIME_OUT_OF_RANGE);
     // The typed text stays: the field is not blanked under its error.
     expect(raw.written).not.toContain("");
     raw.restore();
     fireEvent.change(input, { target: { value: "2026-12-31T23:59" } });
     expect(lastValue(onChange)).toBe(new Date(2026, 11, 31, 23, 59).getTime());
-    expectUndefined(lastValue(onProblem));
+    expect(lastValue(onProblem)).toBeUndefined();
   });
 
   it("reports a half-typed entry as unreadable, not as cleared", () => {
@@ -270,7 +269,7 @@ describe("DateTimeInput: the API's range, and what the browser cannot read", () 
     // Emptied for real, it is no longer a problem.
     raw.restore();
     fireEvent.blur(input);
-    expectUndefined(lastValue(onProblem));
+    expect(lastValue(onProblem)).toBeUndefined();
   });
 
   it("clears its problem as it unmounts", () => {
@@ -303,7 +302,7 @@ describe("DateTimeInput: the API's range, and what the browser cannot read", () 
     fireEvent.change(input);
     expect(lastValue(onProblem)).toBe(DATE_TIME_OUT_OF_RANGE);
     fireEvent.click(page().getByRole("button", { name: "Hide" }));
-    expectUndefined(lastValue(onProblem));
+    expect(lastValue(onProblem)).toBeUndefined();
   });
 });
 

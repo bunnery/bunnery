@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, jest } from "bun:test";
 import { JOB_STATES } from "../../../../app/jobs/api/contract";
 import { STATE_LABELS } from "../../../../app/jobs/format";
 import { ProgressValue } from "../../../../app/jobs/screens/job/JobScreen";
-import { expectAbsent } from "../../../harness/assert";
 import {
   act,
   fireEvent,
@@ -163,7 +162,7 @@ describe("the job screen", () => {
     expect(
       page().getByRole("list", { name: "Progress" }).textContent,
     ).toContain("step");
-    expectAbsent(page().queryByRole("progressbar"));
+    expect(page().queryByRole("progressbar")).toBeNull();
   });
 
   it("shows number progress as a percentage bar with its value", async () => {
@@ -200,14 +199,14 @@ describe("the job screen", () => {
       handlers: sideHandlers(),
     });
     await heading();
-    expectAbsent(page().queryByRole("progressbar"));
-    expectAbsent(page().queryByTestId("job-progress"));
+    expect(page().queryByRole("progressbar")).toBeNull();
+    expect(page().queryByTestId("job-progress")).toBeNull();
   });
 
   it("still renders any other value as text, for an older API that passes it through", () => {
     render(<ProgressValue progress="half" />);
     expect(page().getByText("half")).toBeTruthy();
-    expectAbsent(page().queryByRole("progressbar"));
+    expect(page().queryByRole("progressbar")).toBeNull();
   });
 
   it("shows a friendly not-found panel linking back to the queue on 404 JOB_NOT_FOUND", async () => {
@@ -369,7 +368,7 @@ describe("the job screen", () => {
       meta: jobMeta({ features: { ...jobMeta().features, logs: false } }),
     });
     await heading();
-    expectAbsent(page().queryByRole("region", { name: "Logs" }));
+    expect(page().queryByRole("region", { name: "Logs" })).toBeNull();
   });
 
   it("polls an unfinished job every 5 s, and stops once it has finished", async () => {
@@ -442,7 +441,7 @@ describe("the job screen's access gate", () => {
     });
     await settle(50);
     expect(calls.filter((call) => call.path.includes("/jobs/"))).toEqual([]);
-    expectAbsent(page().queryByTestId("job-screen"));
+    expect(page().queryByTestId("job-screen")).toBeNull();
   });
 
   /** Renders the job screen with the queue's scoped permissions held back until released. */
@@ -478,14 +477,14 @@ describe("the job screen's access gate", () => {
     await advance(5_000);
     // The untargeted map grants jobs.read, but the queue's is still pending.
     expect(reads()).toBe(0);
-    expectAbsent(page().queryByTestId("job-hidden"));
+    expect(page().queryByTestId("job-hidden")).toBeNull();
 
     release();
     await advance(100, 10);
     expect(page().getByTestId("job-hidden").textContent).toContain(
       "Job hidden",
     );
-    expectAbsent(page().queryByTestId("job-screen"));
+    expect(page().queryByTestId("job-screen")).toBeNull();
     await advance(15_000);
     expect(reads()).toBe(0);
   });
@@ -514,8 +513,8 @@ describe("the job screen's access gate", () => {
     expect(
       within(panel).getByRole("link", { name: "Back to emails" }),
     ).toBeTruthy();
-    expectAbsent(page().queryByText("Could not load the job"));
-    expectAbsent(page().queryByRole("button", { name: "Retry" }));
+    expect(page().queryByText("Could not load the job")).toBeNull();
+    expect(page().queryByRole("button", { name: "Retry" })).toBeNull();
     // Not polled after the refusal.
     await settle(50);
     expect(calls.filter((call) => call.path === jobApiPath())).toHaveLength(1);
@@ -538,7 +537,7 @@ describe("the job screen's access gate", () => {
       }),
     });
     expect(await page().findByTestId("job-not-found", {}, LOADED)).toBeTruthy();
-    expectAbsent(page().queryByTestId("job-hidden"));
+    expect(page().queryByTestId("job-hidden")).toBeNull();
   });
 });
 

@@ -9,7 +9,6 @@ import {
   readWsDoc,
   tryProblems,
 } from "../../../../../app/docs/screens/docs/ws/model";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 import { wsFixture } from "./fixtures";
 
 const both = readWsDoc(wsFixture("both"));
@@ -50,7 +49,9 @@ describe("the try-it machinery (seam of the console the host injects)", () => {
       fillAddress("queue/{queue}/job/{jobId}", { queue: "mail", jobId: "a/b" }),
     ).toBe("queue/mail/job/a/b");
     // A missing value never fills.
-    expectAbsent(fillAddress("queue/{queue}/job/{jobId}", { queue: "mail" }));
+    expect(
+      fillAddress("queue/{queue}/job/{jobId}", { queue: "mail" }),
+    ).toBeNull();
   });
 
   it("the document's schema decides when it gives one, the host's rule otherwise", () => {
@@ -63,7 +64,7 @@ describe("the try-it machinery (seam of the console the host injects)", () => {
     expect(
       parameterProblem("queue", "has space", queue.schema, JOBS_LIKE),
     ).toBe('Letters, digits, "_", "." and "-" only.');
-    expectAbsent(parameterProblem("queue", "mail.v2-x_1", queue.schema));
+    expect(parameterProblem("queue", "mail.v2-x_1", queue.schema)).toBeNull();
     // Lengths count code points.
     expect(parameterProblem("queue", "abc", { maxLength: 2 })).toBe(
       "At most 2 characters (this is 3).",
@@ -72,17 +73,17 @@ describe("the try-it machinery (seam of the console the host injects)", () => {
       "At least 2 characters.",
     );
     // A pattern that does not compile is skipped, not a refusal of everything.
-    expectAbsent(parameterProblem("queue", "a b", { pattern: "(" }));
+    expect(parameterProblem("queue", "a b", { pattern: "(" })).toBeNull();
     // No schema: the host's rule, or anything goes.
-    expectAbsent(parameterProblem("queue", "has space"));
+    expect(parameterProblem("queue", "has space")).toBeNull();
     expect(parameterProblem("queue", "has space", undefined, JOBS_LIKE)).toBe(
       "bad name",
     );
-    expectAbsent(
+    expect(
       parameterProblem("jobId", "any / thing", undefined, JOBS_LIKE),
-    );
+    ).toBeNull();
     // Empty is never refused (the form marks it missing instead).
-    expectAbsent(parameterProblem("queue", "", { maxLength: 1 }));
+    expect(parameterProblem("queue", "", { maxLength: 1 })).toBeNull();
   });
 
   it("lists every empty or refused parameter, in template order", () => {
@@ -114,6 +115,6 @@ describe("the try-it machinery (seam of the console the host injects)", () => {
   it("parameterSchemas maps the parameters' schemas by name", () => {
     const schemas = parameterSchemas(channel("job").parameters);
     expect(schemas.queue).toMatchObject({ maxLength: 200 });
-    expectUndefined(schemas.jobId);
+    expect(schemas.jobId).toBeUndefined();
   });
 });

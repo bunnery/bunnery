@@ -1,6 +1,5 @@
 import type { RecordedCall } from "../mockFetch";
 import { afterEach, describe, expect, it, jest } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import {
   act,
   fireEvent,
@@ -153,7 +152,7 @@ describe("the job logs", () => {
     jest.useFakeTimers();
     const { logCalls } = await renderLogs("completed", 500, false);
     await advance(100, 10);
-    expectAbsent(page().queryByTestId("logs-follow"));
+    expect(page().queryByTestId("logs-follow")).toBeNull();
     const before = logCalls().length;
     await advance(9_000);
     expect(logCalls().length).toBe(before);

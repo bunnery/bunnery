@@ -3,7 +3,6 @@ import type { FetchLike } from "../../../../app/jobs/api/client";
 import { BunRouter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectNone } from "../../../harness/assert";
 
 /**
  * The RUN LOG view against a REAL `createJobsApi` with real runs that really
@@ -281,7 +280,7 @@ describe("the run log against a real API", () => {
       await screens()
     ).mountRunLog("quiet", runId, fetchShim);
     const view = await mounted.awaitText("This run logged nothing");
-    expectNone(view.lines);
+    expect(view.lines).toHaveLength(0);
     // A 200 with no lines, not a 409: the log is retained and empty.
     expect(view.text).not.toContain("Run logs are not retained");
     mounted.unmount();

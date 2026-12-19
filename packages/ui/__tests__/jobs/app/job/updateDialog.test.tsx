@@ -9,7 +9,6 @@ import {
   updateBody,
   validateUpdateForm,
 } from "../../../../app/jobs/screens/job/updateJobForm";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 import {
   act,
   fireEvent,
@@ -73,7 +72,7 @@ describe("the update dialog", () => {
     expect(within(dialog).getByRole("alert").textContent).toBe(
       "Change at least one of data, priority or run time.",
     );
-    expectNone(patches());
+    expect(patches()).toHaveLength(0);
   });
 
   it("PATCHes only the priority when only the priority is given, then closes and toasts", async () => {
@@ -82,7 +81,7 @@ describe("the update dialog", () => {
       target: { value: "1" },
     });
     await save(dialog);
-    await waitFor(() => expectAbsent(page().queryByRole("dialog")));
+    await waitFor(() => expect(page().queryByRole("dialog")).toBeNull());
     expect(patches()).toHaveLength(1);
     const call = patches()[0];
     expect(call.path).toBe(jobApiPath());
@@ -137,7 +136,7 @@ describe("the update dialog", () => {
     await act(async () => {
       fireEvent.submit(dialog.querySelector("form")!);
     });
-    expectNone(patches());
+    expect(patches()).toHaveLength(0);
     fireEvent.change(input, { target: { value: "2026-10-01T09:30" } });
     expect(errorOf(dialog, "Run at")).toBe("");
     expect(saveButton.disabled).toBe(false);
@@ -199,7 +198,7 @@ describe("the update dialog", () => {
     expect(errorOf(dialog, "Data")).toBe(
       "The data is larger than the API accepts.",
     );
-    expectNone(patches());
+    expect(patches()).toHaveLength(0);
   });
 
   it("shows VALIDATION issues beside their fields", async () => {

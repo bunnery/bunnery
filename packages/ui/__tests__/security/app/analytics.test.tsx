@@ -12,7 +12,6 @@ import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
 import { segments } from "../../../app/security/analytics/api";
 import { p95 } from "../../../app/security/analytics/latency";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { analyticsRoutes, defaultRoutes, problem, T0 } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -91,11 +90,11 @@ describe("the panels an operator sees", () => {
     await page().findByTestId("panel-traffic", {}, LOADED);
     await page().findByTestId("panel-offenders", {}, LOADED);
     for (const id of ["panel-bans", "panel-agents", "panel-intel"])
-      expectAbsent(page().queryByTestId(id), id);
-    expectAbsent(
+      expect(page().queryByTestId(id), id).toBeNull();
+    expect(
       page().queryByTestId("headline-active-bans"),
       "the active bans tile",
-    );
+    ).toBeNull();
     expect(reads(api.calls, "/analytics/bans")).toEqual([]);
     expect(reads(api.calls, "/agents")).toEqual([]);
     expect(reads(api.calls, "/bans")).toEqual([]);
@@ -131,10 +130,10 @@ describe("the range", () => {
     expect(
       bar.getByRole("button", { name: "24h" }).getAttribute("aria-pressed"),
     ).toBe("true");
-    expectAbsent(
+    expect(
       bar.queryByRole("combobox"),
       "the picker before Other is pressed",
-    );
+    ).toBeNull();
     fireEvent.click(bar.getByRole("button", { name: "Other…" }));
     const picker = within(
       page().getByRole("group", { name: "Other analytics range" }),
@@ -233,7 +232,7 @@ describe("accessible charts", () => {
     expect(rows === 24 || rows === 25).toBe(true);
     expect(table.textContent).toContain("Blocked");
     // The control: the image is gone while the table shows.
-    expectAbsent(within(chart).queryByRole("img"), "the chart image");
+    expect(within(chart).queryByRole("img"), "the chart image").toBeNull();
     // No inline style anywhere (the CSP's style-src 'self').
     const styled = [...document.querySelectorAll("[style]")].map(
       (node) => node.tagName,
@@ -292,7 +291,7 @@ describe("top offenders", () => {
       "group:payments",
     );
     // The control: the analytics page is gone.
-    expectAbsent(page().queryByTestId("analytics"), "the analytics page");
+    expect(page().queryByTestId("analytics"), "the analytics page").toBeNull();
   });
 
   it("an analytics reader alone gets addresses only and no link", async () => {
@@ -308,18 +307,18 @@ describe("top offenders", () => {
     });
     const panel = await page().findByTestId("panel-offenders", {}, LOADED);
     await within(panel).findByText("203.0.113.7", {}, LOADED);
-    expectAbsent(
+    expect(
       within(panel).queryByRole("combobox", { name: "Subject kind" }),
       "the kind picker",
-    );
-    expectAbsent(
+    ).toBeNull();
+    expect(
       within(panel).queryByRole("link", { name: "Ban" }),
       "the ban link",
-    );
-    expectAbsent(
+    ).toBeNull();
+    expect(
       within(panel).queryByRole("link", { name: "Allow" }),
       "the allow link",
-    );
+    ).toBeNull();
   });
 });
 
@@ -481,7 +480,10 @@ describe("the activity feed", () => {
     stream.send("event", event("ev2", "203.0.113.2"));
     await within(panel).findByRole("button", { name: "1 new" }, LOADED);
     // Held: not listed yet.
-    expectAbsent(within(panel).queryByText("203.0.113.2"), "the held event");
+    expect(
+      within(panel).queryByText("203.0.113.2"),
+      "the held event",
+    ).toBeNull();
     fireEvent.mouseLeave(feed);
     await within(panel).findByText("203.0.113.2", {}, LOADED);
     expect(

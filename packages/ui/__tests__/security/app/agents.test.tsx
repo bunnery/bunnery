@@ -10,7 +10,6 @@
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { act, fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { defaultRoutes, problem } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -185,7 +184,7 @@ describe("an agent", () => {
     expect(rotated).toBe(1);
     fireEvent.click(page().getByTestId("secret-done"));
     await waitFor(() =>
-      expectAbsent(page().queryByTestId("secret-value"), "the secret"),
+      expect(page().queryByTestId("secret-value"), "the secret").toBeNull(),
     );
   });
 
@@ -241,8 +240,8 @@ describe("an agent", () => {
         await act(async () => {
           await new Promise((resolve) => setTimeout(resolve, 20));
         });
-        expectAbsent(page().queryByTestId("agent-rotate"), "rotate");
-        expectAbsent(page().queryByTestId("agent-revoke"), "revoke");
+        expect(page().queryByTestId("agent-rotate"), "rotate").toBeNull();
+        expect(page().queryByTestId("agent-revoke"), "revoke").toBeNull();
       }
       view.unmount();
     }
@@ -309,7 +308,7 @@ describe("an agent whose key does not open", () => {
   it("negative control: a readable agent shows no such notice", async () => {
     renderApp({ path: "/agents/a1", routes: agentsRoutes([agent("a1")]) });
     await page().findByTestId("agent-facts", {}, LOADED);
-    expectAbsent(page().queryByTestId("agent-unreadable"), "the notice");
+    expect(page().queryByTestId("agent-unreadable"), "the notice").toBeNull();
   });
 });
 

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import { DATE_TIME_OUT_OF_RANGE } from "../../../../../app/kit/components/inputValues";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 import { fireEvent, setupDom, waitFor, within } from "../../dom";
 import { problem } from "../../fixtures";
 import { stubRawValue } from "../../rawInput";
@@ -115,7 +114,7 @@ describe("the schedule editor: saving", () => {
       schedule: { cron: "0 9 * * 1", tz: "Europe/London" },
     });
     expect(invalidated).toEqual([["runner", "nightly"], ["runners"]]);
-    await waitFor(() => expectAbsent(openDialog()));
+    await waitFor(() => expect(openDialog()).toBeNull());
   });
 
   it("converts an interval in hours to ms, with an anchor", async () => {
@@ -213,7 +212,7 @@ describe("the schedule editor: validation", () => {
         "“Mars/Base” is not a known time zone",
       ),
     );
-    expectUndefined(callTo(calls, "PUT", PATH));
+    expect(callTo(calls, "PUT", PATH)).toBeUndefined();
   });
 
   it("refuses a malformed cron and an empty interval before sending", async () => {
@@ -230,7 +229,7 @@ describe("the schedule editor: validation", () => {
         "Enter an interval greater than zero.",
       ),
     );
-    expectUndefined(callTo(calls, "PUT", PATH));
+    expect(callTo(calls, "PUT", PATH)).toBeUndefined();
   });
 
   it("refuses an anchor or a one-off time outside the API's range, with Save disabled", async () => {
@@ -262,7 +261,7 @@ describe("the schedule editor: validation", () => {
     expect(fieldError(/^Run at/)).toBe(DATE_TIME_OUT_OF_RANGE);
     expect(saveButton.disabled).toBe(true);
     fireEvent.submit(dialog.querySelector("form")!);
-    expectUndefined(callTo(calls, "PUT", PATH));
+    expect(callTo(calls, "PUT", PATH)).toBeUndefined();
   });
 
   it("shows INVALID_SCHEDULE on the field its issue names", async () => {
@@ -289,7 +288,7 @@ describe("the schedule editor: validation", () => {
       expect(input.getAttribute("aria-invalid")).toBe("true"),
     );
     expect(dialog.textContent).toContain("bad minute");
-    expectAbsent(within(dialog).queryByRole("alert"));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
     expect(openDialog()).toBeTruthy();
     expect(errorToasts().textContent).toBe("");
   });
@@ -449,7 +448,7 @@ describe("the schedule editor: validation", () => {
         .getByLabelText(/^Interval/)
         .getAttribute("aria-invalid"),
     ).not.toBe("true");
-    expectAbsent(within(dialog).queryByRole("alert"));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
   });
 
   it("shows any other failure as a banner, explained", async () => {

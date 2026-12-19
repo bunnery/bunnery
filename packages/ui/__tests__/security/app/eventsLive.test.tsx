@@ -6,7 +6,6 @@
  */
 import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor } from "./dom";
 import { eventFixture, eventReads, liveStreams } from "./eventsFixtures";
 import { renderApp } from "./renderApp";
@@ -86,7 +85,7 @@ describe("the events list's live chip", () => {
       LOADED,
     );
     await waitFor(() => expect(rowIds()).toEqual(["ev-new", "ev-old"]), LOADED);
-    expectAbsent(page().queryByTestId("events-new"), "the chip");
+    expect(page().queryByTestId("events-new"), "the chip").toBeNull();
     live.end();
   });
 
@@ -132,7 +131,7 @@ describe("the events list's live chip", () => {
     });
     await waitFor(() => expect(rowIds()).toEqual(["ev-old"]), LOADED);
     await untilLive(live);
-    expectAbsent(page().queryByTestId("events-new"), "the chip");
+    expect(page().queryByTestId("events-new"), "the chip").toBeNull();
     live.send("gap", { reason: "slow", epoch: "e1", seq: 9 });
     const chip = await page().findByTestId("events-new", {}, LOADED);
     expect(chip.textContent).toBe("New events may have arrived — show");

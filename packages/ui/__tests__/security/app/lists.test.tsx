@@ -8,7 +8,6 @@
  */
 import type { MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it, spyOn } from "bun:test";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { draftPuts, keyOf, policyApi } from "./listsApi";
 import { defaultRoutes, problem } from "./mockApi";
@@ -77,7 +76,10 @@ describe("listing", () => {
     expect(page().getByTestId("lists-source").textContent).toContain(
       "Showing published version 3",
     );
-    expectAbsent(page().queryByTestId("lists-draft-badge"), "the draft badge");
+    expect(
+      page().queryByTestId("lists-draft-badge"),
+      "the draft badge",
+    ).toBeNull();
     // The head's content came from its version.
     expect(api.calls.map((call) => call.path)).toContain(
       "/policies/global/versions/pv_3",
@@ -239,7 +241,7 @@ describe("changing the draft", () => {
       "Unsaved changes: 0 entries to add, 1 to remove.",
     );
     expect(rows()[1].getAttribute("data-state")).toBe("removing");
-    expectNone(draftPuts(api.calls), "draft writes before Save");
+    expect(draftPuts(api.calls), "draft writes before Save").toHaveLength(0);
     fireEvent.click(page().getByTestId("lists-save"));
     await page().findByTestId("lists-draft-badge", {}, LOADED);
     const [put] = draftPuts(api.calls);
@@ -263,11 +265,11 @@ describe("changing the draft", () => {
     const { api } = await openLists("scope=global", routes);
     fireEvent.click(within(rows()[0]).getByTestId("lists-remove"));
     fireEvent.click(within(rows()[0]).getByRole("button", { name: "Undo" }));
-    expectAbsent(page().queryByTestId("lists-unsaved"), "the unsaved bar");
+    expect(page().queryByTestId("lists-unsaved"), "the unsaved bar").toBeNull();
     fireEvent.click(within(rows()[1]).getByTestId("lists-remove"));
     fireEvent.click(page().getByTestId("lists-discard-changes"));
-    expectAbsent(page().queryByTestId("lists-unsaved"), "the unsaved bar");
-    expectNone(draftPuts(api.calls), "draft writes");
+    expect(page().queryByTestId("lists-unsaved"), "the unsaved bar").toBeNull();
+    expect(draftPuts(api.calls), "draft writes").toHaveLength(0);
   });
 
   it("a save the draft changed under is a 409: shown with a reload, which drops the unsaved changes", async () => {
@@ -287,8 +289,8 @@ describe("changing the draft", () => {
     await page().findByTestId("lists-conflict", {}, LOADED);
     fireEvent.click(page().getByTestId("lists-reload"));
     await waitFor(() => expect(values()).toEqual(["198.51.100.7"]));
-    expectAbsent(page().queryByTestId("lists-conflict"), "the conflict");
-    expectAbsent(page().queryByTestId("lists-unsaved"), "the unsaved bar");
+    expect(page().queryByTestId("lists-conflict"), "the conflict").toBeNull();
+    expect(page().queryByTestId("lists-unsaved"), "the unsaved bar").toBeNull();
     expect(page().getByTestId("lists-source").textContent).toContain(
       "revision 3, by other",
     );
@@ -317,15 +319,15 @@ describe("changing the draft", () => {
     expect(deleted.query.get("revision")).toBe("2");
     expect(deleted.headers.get("x-bun-security-csrf")).toBe("1");
     // Nothing was written over the draft: it was deleted.
-    expectNone(draftPuts(api.calls), "draft writes");
+    expect(draftPuts(api.calls), "draft writes").toHaveLength(0);
     expect(state.draft).toBe(null);
     await waitFor(() =>
-      expectAbsent(
+      expect(
         page().queryByTestId("lists-discard-draft"),
         "Discard draft",
-      ),
+      ).toBeNull(),
     );
-    expectAbsent(page().queryByTestId("lists-publish"), "Publish");
+    expect(page().queryByTestId("lists-publish"), "Publish").toBeNull();
   });
 });
 
@@ -512,8 +514,8 @@ describe("CSV", () => {
       ).disabled,
     ).toBe(true);
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expectAbsent(page().queryByTestId("lists-unsaved"), "unsaved changes");
-    expectNone(draftPuts(api.calls), "draft writes");
+    expect(page().queryByTestId("lists-unsaved"), "unsaved changes").toBeNull();
+    expect(draftPuts(api.calls), "draft writes").toHaveLength(0);
   });
 
   it("a file read from disk is checked the same way", async () => {
@@ -582,9 +584,12 @@ describe("permissions", () => {
       "GET /policies/:scope": routes["GET /policies/:scope"],
     });
     expect(rows().length).toBe(2);
-    expectAbsent(page().queryByTestId("lists-add"), "Add entry");
-    expectAbsent(page().queryByTestId("lists-import"), "Import CSV");
-    expectNone(page().queryAllByTestId("lists-remove"), "Remove buttons");
+    expect(page().queryByTestId("lists-add"), "Add entry").toBeNull();
+    expect(page().queryByTestId("lists-import"), "Import CSV").toBeNull();
+    expect(
+      page().queryAllByTestId("lists-remove"),
+      "Remove buttons",
+    ).toHaveLength(0);
     expect(page().getByTestId("lists-export").textContent).toBe("Export CSV");
   });
 
@@ -609,6 +614,6 @@ describe("permissions", () => {
       "Discard draft",
     );
     // No policy:publish: no Publish on a draft that changes something.
-    expectAbsent(page().queryByTestId("lists-publish"), "Publish");
+    expect(page().queryByTestId("lists-publish"), "Publish").toBeNull();
   });
 });

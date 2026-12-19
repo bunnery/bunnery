@@ -18,7 +18,6 @@ import {
 } from "../../../lib/kit/assets";
 import { ASSET_CACHE_CONTROL } from "../../../lib/kit/browser/shared";
 import { mountGuardRule, scopeStylesheet } from "../../../lib/kit/scopeCss";
-import { expectUndefined } from "../../harness/assert";
 import { fetchShell, fixtureUi } from "../../jobs/server/helpers";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "bun-ui-mount-assets-"));
@@ -51,7 +50,7 @@ describe("buildAssets({ mount })", () => {
       sourcemap: "none",
       mount: "jobs",
     });
-    expectUndefined(plain.mount, "a plain build's mount stylesheets");
+    expect(plain.mount, "a plain build's mount stylesheets").toBeUndefined();
     expect(mounted.entry).toEqual(plain.entry);
     for (const [name, file] of plain.files) {
       expect(mounted.files.get(name)?.integrity).toBe(file.integrity);
@@ -90,7 +89,7 @@ describe("buildAssets({ mount })", () => {
     });
     const dir = join(SCRATCH, "dist-plain");
     await writeAssets(assets, dir);
-    expectUndefined(loadDistAssets(dir).mount, "an older dist's mount");
+    expect(loadDistAssets(dir).mount, "an older dist's mount").toBeUndefined();
 
     const manifest = (await Bun.file(
       join(dir, MANIFEST_FILE),
@@ -129,7 +128,7 @@ describe("buildAssets({ mount })", () => {
       "theme",
       ":root{--accent:#123456}",
     );
-    expectUndefined(plain.mount, "a plain bundle's mount");
+    expect(plain.mount, "a plain bundle's mount").toBeUndefined();
   });
 });
 

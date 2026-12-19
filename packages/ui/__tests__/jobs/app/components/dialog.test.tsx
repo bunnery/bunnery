@@ -4,7 +4,6 @@ import { ApiError } from "../../../../app/jobs/api/errors";
 import { ConfirmDialog } from "../../../../app/jobs/components/ConfirmDialog";
 import { Dialog, DialogPresence } from "../../../../app/kit/components/Dialog";
 import { DIALOG_EXIT_CAP_MS } from "../../../../app/kit/components/dialogTiming";
-import { expectAbsent } from "../../../harness/assert";
 import { act, fireEvent, page, render, setupDom, waitFor } from "../dom";
 
 setupDom();
@@ -125,7 +124,7 @@ describe("Dialog", () => {
   it("closes on Escape and restores focus to the opener", () => {
     const opener = openHarness();
     fireEvent.keyDown(page().getByRole("dialog"), { key: "Escape" });
-    expectAbsent(page().queryByRole("dialog"));
+    expect(page().queryByRole("dialog")).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
 
@@ -134,7 +133,7 @@ describe("Dialog", () => {
     fireEvent.click(page().getByLabelText("First"));
     expect(page().queryByRole("dialog")).not.toBeNull();
     fireEvent.click(page().getByRole("dialog"));
-    expectAbsent(page().queryByRole("dialog"));
+    expect(page().queryByRole("dialog")).toBeNull();
   });
 
   it("can refuse Escape and the backdrop", () => {
@@ -144,7 +143,7 @@ describe("Dialog", () => {
     fireEvent.click(dialog);
     expect(page().queryByRole("dialog")).not.toBeNull();
     fireEvent.click(page().getByRole("button", { name: "Close" }));
-    expectAbsent(page().queryByRole("dialog"));
+    expect(page().queryByRole("dialog")).toBeNull();
   });
 
   it("stays drawn while its closing transition runs: closed, inert and focus back at once, then leaves", async () => {
@@ -165,7 +164,7 @@ describe("Dialog", () => {
       expect(dialog.isConnected).toBe(true);
       await held.end();
       expect(dialog.isConnected).toBe(false);
-      expectAbsent(page().queryByRole("dialog"));
+      expect(page().queryByRole("dialog")).toBeNull();
     } finally {
       held.restore();
     }
@@ -477,6 +476,6 @@ describe("ConfirmDialog", () => {
         onConfirm={() => {}}
       />,
     );
-    expectAbsent(page().queryByRole("dialog"));
+    expect(page().queryByRole("dialog")).toBeNull();
   });
 });

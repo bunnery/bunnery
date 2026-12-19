@@ -8,7 +8,6 @@ import { RouterProvider } from "../../../../../app/docs/router";
 import { ParamsContext } from "../../../../../app/docs/routing";
 import { HttpReference } from "../../../../../app/docs/screens/docs/http/index";
 import { viewerConfig } from "../../renderViewer";
-import { expectAbsent } from "../../../../harness/assert";
 import { fireEvent, page, render, setupDom, visit, within } from "../../dom";
 import { openApiFixture } from "./openapiFixture";
 
@@ -99,7 +98,9 @@ describe("the HTTP reference's host seams", () => {
       "queues.pause",
     );
     expect(view().getByTestId("op-permission").textContent).toContain("Needs");
-    expectAbsent(document.body.querySelector('[data-testid="tryit-disabled"]'));
+    expect(
+      document.body.querySelector('[data-testid="tryit-disabled"]'),
+    ).toBeNull();
   });
 
   it("a mutation's send goes through the injected client and calls onChanged", async () => {

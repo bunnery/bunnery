@@ -15,7 +15,6 @@ import {
   IDLE_OFF_RECHECK_MS,
   IDLE_SEND_EVERY_MS,
 } from "../../../app/kit/idle/tracker";
-import { expectAbsent } from "../../harness/assert";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
 import { setupDom } from "./dom";
 import { FakeIdleServer, settle } from "./idleServer";
@@ -218,7 +217,7 @@ describe("the idle tracker, fake timers", () => {
     ]);
     const snapshot = tracker.getSnapshot();
     expect(snapshot.phase).toBe("active");
-    expectAbsent(snapshot.pending, "the pending action");
+    expect(snapshot.pending, "the pending action").toBeNull();
     expect(snapshot.deadline).toBe(Date.now() + 15 * MINUTE);
   });
 
@@ -267,12 +266,12 @@ describe("the idle tracker, fake timers", () => {
     snapshot = tracker.getSnapshot();
     expect(snapshot.phase).toBe("locked");
     expect(snapshot.attemptsLeft).toBe(4);
-    expectAbsent(snapshot.pending, "the pending action");
+    expect(snapshot.pending, "the pending action").toBeNull();
 
     await tracker.unlock({ password: "correct horse" });
     snapshot = tracker.getSnapshot();
     expect(snapshot.phase).toBe("active");
-    expectAbsent(snapshot.attemptsLeft, "the tries left");
+    expect(snapshot.attemptsLeft, "the tries left").toBeNull();
     expect(snapshot.deadline).toBe(Date.now() + 15 * MINUTE);
   });
 

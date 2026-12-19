@@ -13,7 +13,6 @@
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { act, fireEvent, LOADED, page, setupDom, waitFor } from "./dom";
 import { defaultRoutes } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -206,7 +205,7 @@ describe("another change", () => {
     await page().findByTestId("approval-detail", {}, LOADED);
     expect(page().getByText(/1204/)).toBeTruthy();
     expect(api.calls.some((c) => c.path.endsWith("/diff"))).toBe(false);
-    expectAbsent(page().queryByTestId("approval-impact"), "the estimate");
+    expect(page().queryByTestId("approval-impact"), "the estimate").toBeNull();
   });
 });
 
@@ -237,15 +236,15 @@ describe("who may decide", () => {
     expect(page().getByTestId("approval-facts").textContent).toContain(
       "you: another operator decides",
     );
-    expectAbsent(page().queryByTestId("approval-approve"), "approve");
-    expectAbsent(page().queryByTestId("approval-reject"), "reject");
+    expect(page().queryByTestId("approval-approve"), "approve").toBeNull();
+    expect(page().queryByTestId("approval-reject"), "reject").toBeNull();
     // Nothing to decide here: one column, no side.
-    expectAbsent(
+    expect(
       page()
         .getByTestId("approval-detail")
         .querySelector(".detail-layout-side"),
       "the side column",
-    );
+    ).toBeNull();
   });
 
   it("not without the change's permission on its scope (and no estimate without rules:test); the control: with them", async () => {
@@ -273,8 +272,11 @@ describe("who may decide", () => {
         expect(page().getByTestId("approval-approve")).toBeTruthy();
         expect(page().getByTestId("approval-impact")).toBeTruthy();
       } else {
-        expectAbsent(page().queryByTestId("approval-approve"), "approve");
-        expectAbsent(page().queryByTestId("approval-impact"), "the estimate");
+        expect(page().queryByTestId("approval-approve"), "approve").toBeNull();
+        expect(
+          page().queryByTestId("approval-impact"),
+          "the estimate",
+        ).toBeNull();
       }
       view.unmount();
     }
@@ -335,8 +337,8 @@ describe("real actors", () => {
       approval("ap1", { authorRealActor: XAVIER }),
       XAVIER,
     );
-    expectAbsent(page().queryByTestId("approval-approve"), "approve");
-    expectAbsent(page().queryByTestId("approval-reject"), "reject");
+    expect(page().queryByTestId("approval-approve"), "approve").toBeNull();
+    expect(page().queryByTestId("approval-reject"), "reject").toBeNull();
     expect(page().getByTestId("approval-overlap").textContent).toContain(
       "Xavier is behind both this request and your session",
     );
@@ -347,10 +349,10 @@ describe("real actors", () => {
     const { view } = await decidable(approval("ap1", { author: "xavier" }), {
       id: "xavier",
     });
-    expectAbsent(page().queryByTestId("approval-approve"), "approve");
+    expect(page().queryByTestId("approval-approve"), "approve").toBeNull();
     view.unmount();
     await decidable(approval("ap1", { authorRealActor: { id: "op" } }), null);
-    expectAbsent(page().queryByTestId("approval-approve"), "approve");
+    expect(page().queryByTestId("approval-approve"), "approve").toBeNull();
     expect(page().getByTestId("approval-overlap").textContent).toContain(
       "Operator is behind both",
     );
@@ -361,6 +363,6 @@ describe("real actors", () => {
       id: "yan",
     });
     expect(page().getByTestId("approval-approve")).toBeTruthy();
-    expectAbsent(page().queryByTestId("approval-overlap"), "the reason");
+    expect(page().queryByTestId("approval-overlap"), "the reason").toBeNull();
   });
 });

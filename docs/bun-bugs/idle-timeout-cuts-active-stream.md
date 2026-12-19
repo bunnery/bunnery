@@ -4,6 +4,7 @@
 |---|---|
 | **Bun** | 1.4.4-canary.1 (`6bb5dc19`, measured here), and 1.4.2 (`744846f8`) and 1.4.3 (`c6da4a4d`) as measured in the comment on the issue; Linux x64 |
 | **Status** | Filed: [oven-sh/bun#46211](https://github.com/oven-sh/bun/issues/46211) (the streaming case is a comment on it) |
+| **Fixed in** | Bun 1.5.0 (measured 2026-12-19 on 1.5.0+9749a871a: the reproduction exits 1 on 1.4.5, 0 on 1.5.0). @bunnery/common's README and the `server` option's JSDoc now say the cut happens on Bun before 1.5.0 |
 | **Reproduction** | [`idle-timeout-cuts-active-stream.ts`](./idle-timeout-cuts-active-stream.ts) (exits 1 while present; about 18 s) |
 | **Worked around in** | Nothing to work around in code: @bunnery/common's adapter sets no `idleTimeout`. Documented where a user can set one: the `server` option's JSDoc in `packages/common/lib/BunHttpAdapter.ts` and the warning under the adapter options in `packages/common/README.md`. A `res.write()` stream already exempts its own request (`req.socket.setTimeout(0)` → `server.timeout(request, 0)`), so only a stream passed to `res.send()` is exposed |
 

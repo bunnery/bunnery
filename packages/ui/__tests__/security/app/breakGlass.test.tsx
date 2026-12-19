@@ -12,7 +12,6 @@ import {
 } from "../../../app/security/session/breakGlass";
 import { dataOf } from "../../../app/security/api/client";
 import { withStepUp } from "../../../app/security/stepUp";
-import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor } from "./dom";
 import { defaultRoutes, problem } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -57,10 +56,10 @@ describe("the link", () => {
     expect(
       (await page().findByTestId("bootstrap-error", {}, LOADED)).textContent,
     ).toContain("Sign in required");
-    expectAbsent(
+    expect(
       page().queryByTestId("break-glass-link"),
       "the break-glass link",
-    );
+    ).toBeNull();
   });
 
   it("is absent on a 403 even when the account exists", async () => {
@@ -71,10 +70,10 @@ describe("the link", () => {
     expect(
       (await page().findByTestId("bootstrap-error", {}, LOADED)).textContent,
     ).toContain("Access denied");
-    expectAbsent(
+    expect(
       page().queryByTestId("break-glass-link"),
       "the break-glass link",
-    );
+    ).toBeNull();
   });
 });
 
@@ -129,7 +128,7 @@ describe("a login", () => {
     expect(
       (await page().findByTestId("break-glass-error", {}, LOADED)).textContent,
     ).toContain("wrong");
-    expectAbsent(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY));
+    expect(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY)).toBeNull();
   });
 
   it("a 429 lockout is shown", async () => {
@@ -145,7 +144,7 @@ describe("a login", () => {
     expect(
       (await page().findByTestId("break-glass-error", {}, LOADED)).textContent,
     ).toContain("locked");
-    expectAbsent(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY));
+    expect(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY)).toBeNull();
   });
 });
 
@@ -162,9 +161,9 @@ describe("the session ends", () => {
     });
     await page().findByTestId("break-glass-session", {}, LOADED);
     await page().findByTestId("bootstrap-error", {}, LOADED);
-    expectAbsent(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY));
+    expect(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY)).toBeNull();
     const last = api.calls.at(-1)!;
-    expectAbsent(last.headers.get(HEADER));
+    expect(last.headers.get(HEADER)).toBeNull();
   });
 
   it("on a 401: the token is cleared", async () => {
@@ -182,15 +181,15 @@ describe("the session ends", () => {
     });
     await page().findByTestId("bootstrap-error", {}, LOADED);
     await waitFor(() =>
-      expectAbsent(
+      expect(
         window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY),
         "the stored session",
-      ),
+      ).toBeNull(),
     );
-    expectAbsent(
+    expect(
       page().queryByTestId("break-glass-session"),
       "the session badge",
-    );
+    ).toBeNull();
   });
 });
 
@@ -259,11 +258,11 @@ describe("the store", () => {
     store.save({ token: "t", expiresAt: 2_000, header: HEADER });
     expect(store.current()?.token).toBe("t");
     now = 2_000;
-    expectAbsent(store.current());
-    expectAbsent(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY));
+    expect(store.current()).toBeNull();
+    expect(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY)).toBeNull();
     window.sessionStorage.setItem(BREAK_GLASS_STORAGE_KEY, "{not json");
-    expectAbsent(store.current());
-    expectAbsent(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY));
+    expect(store.current()).toBeNull();
+    expect(window.sessionStorage.getItem(BREAK_GLASS_STORAGE_KEY)).toBeNull();
   });
 
   it("keeps the session for the page when storage refuses it", () => {
@@ -283,9 +282,9 @@ describe("the store", () => {
     store.save({ token: "t", expiresAt: 10, header: HEADER });
     expect(store.current()?.token).toBe("t");
     now = 10;
-    expectAbsent(store.current());
+    expect(store.current()).toBeNull();
     store.save({ token: "u", expiresAt: 20, header: HEADER });
     store.clear();
-    expectAbsent(store.current());
+    expect(store.current()).toBeNull();
   });
 });

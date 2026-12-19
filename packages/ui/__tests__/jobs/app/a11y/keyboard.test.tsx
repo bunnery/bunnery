@@ -6,7 +6,6 @@ import {
   SHORTCUT_HELP,
   shortcutFor,
 } from "../../../../app/jobs/layout/shortcuts";
-import { expectAbsent } from "../../../harness/assert";
 import { wsFixture } from "../docs/ws/fixtures";
 import {
   act,
@@ -53,16 +52,16 @@ describe("shortcutFor", () => {
   it("maps / and ? and nothing else", () => {
     expect(shortcutFor(key("/"))).toBe("focus-search");
     expect(shortcutFor(key("?"))).toBe("show-help");
-    expectAbsent(shortcutFor(key("a")));
-    expectAbsent(shortcutFor(key("Escape")));
+    expect(shortcutFor(key("a"))).toBeNull();
+    expect(shortcutFor(key("Escape"))).toBeNull();
   });
 
   it("ignores a key with Ctrl, Meta or Alt, during composition, or already handled", () => {
-    expectAbsent(shortcutFor(key("/", { ctrlKey: true })));
-    expectAbsent(shortcutFor(key("/", { metaKey: true })));
-    expectAbsent(shortcutFor(key("?", { altKey: true })));
-    expectAbsent(shortcutFor(key("/", { isComposing: true })));
-    expectAbsent(shortcutFor(key("/", { defaultPrevented: true })));
+    expect(shortcutFor(key("/", { ctrlKey: true }))).toBeNull();
+    expect(shortcutFor(key("/", { metaKey: true }))).toBeNull();
+    expect(shortcutFor(key("?", { altKey: true }))).toBeNull();
+    expect(shortcutFor(key("/", { isComposing: true }))).toBeNull();
+    expect(shortcutFor(key("/", { defaultPrevented: true }))).toBeNull();
   });
 
   it("ignores a key typed into a field", () => {
@@ -75,8 +74,8 @@ describe("shortcutFor", () => {
     editable.append(inside);
     document.body.append(input, textarea, select, editable);
     for (const target of [input, textarea, select, editable, inside]) {
-      expectAbsent(shortcutFor(key("/", { target })));
-      expectAbsent(shortcutFor(key("?", { target })));
+      expect(shortcutFor(key("/", { target }))).toBeNull();
+      expect(shortcutFor(key("?", { target }))).toBeNull();
     }
   });
 
@@ -178,7 +177,7 @@ describe("the ? shortcut", () => {
 
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => {
-      expectAbsent(page().queryByRole("dialog"));
+      expect(page().queryByRole("dialog")).toBeNull();
     });
     expect(document.activeElement).toBe(toggle);
   });
@@ -187,7 +186,7 @@ describe("the ? shortcut", () => {
     const search = await renderOverview();
     search.focus();
     fireEvent.keyDown(search, { key: "?" });
-    expectAbsent(page().queryByRole("dialog"));
+    expect(page().queryByRole("dialog")).toBeNull();
   });
 });
 
@@ -224,8 +223,8 @@ describe("arrowTarget", () => {
     expect(arrowTarget("ArrowUp", items, a)).toBe(a);
     expect(arrowTarget("Home", items, c)).toBe(a);
     expect(arrowTarget("End", items, a)).toBe(c);
-    expectAbsent(arrowTarget("Enter", items, a));
-    expectAbsent(arrowTarget("ArrowDown", [], null));
+    expect(arrowTarget("Enter", items, a)).toBeNull();
+    expect(arrowTarget("ArrowDown", [], null)).toBeNull();
   });
 });
 

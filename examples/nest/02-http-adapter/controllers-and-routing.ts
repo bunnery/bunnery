@@ -874,8 +874,9 @@ step("idleTimeout: a quiet @Sse() stream stays open");
 // A second app whose server cuts idle connections. `idleTimeout` is in
 // seconds. Bun sweeps idle connections on a fixed 4s tick, whose phase is set
 // by the process's earlier connections, and rounds up to it: 5 cuts a quiet
-// stream 4 to 8s after it opens, where 1 to 4 cut at the next tick, which can
-// be milliseconds after it opens, before its first event (oven-sh/bun#46211).
+// stream 4 to 8s after it opens, where 1 to 4 cut at the next tick, which on
+// Bun before 1.5.0 can be milliseconds after it opens, before its first event
+// (oven-sh/bun#46211).
 // How long it lasted says little; how it ended says more: a cut connection
 // makes the read fail (ECONNRESET), a stream that ends by itself is read to a
 // clean end.

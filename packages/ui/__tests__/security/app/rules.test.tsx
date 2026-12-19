@@ -10,7 +10,6 @@
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { analyticsRoutes, defaultRoutes, T0 } from "./mockApi";
 import { draftPuts, policyApi } from "./listsApi";
@@ -164,10 +163,13 @@ describe("the rules list", () => {
       },
     });
     await page().findAllByTestId("rule-row", {}, LOADED);
-    expectAbsent(page().queryByTestId("new-rule"), "new rule");
-    expectAbsent(page().queryByTestId("rule-edit-a"), "edit");
-    expectAbsent(page().queryByTestId("rule-remove-a"), "remove");
-    expectAbsent(page().queryByTestId("rules-test-link"), "test a request");
+    expect(page().queryByTestId("new-rule"), "new rule").toBeNull();
+    expect(page().queryByTestId("rule-edit-a"), "edit").toBeNull();
+    expect(page().queryByTestId("rule-remove-a"), "remove").toBeNull();
+    expect(
+      page().queryByTestId("rules-test-link"),
+      "test a request",
+    ).toBeNull();
   });
 });
 
@@ -230,7 +232,7 @@ describe("a new rule", () => {
     expect(
       (await page().findByTestId("rule-error", {}, LOADED)).textContent,
     ).toStartWith("Path:");
-    expectNone(draftPuts(api.calls), "draft writes");
+    expect(draftPuts(api.calls), "draft writes").toHaveLength(0);
     fireEvent.change(page().getByTestId("match-value-0"), {
       target: { value: "^/a[0-9]+$" },
     });
@@ -520,7 +522,7 @@ describe("test a request", () => {
     expect(
       page().getByTestId("test-headers").closest(".form-grid-wide"),
     ).toBeTruthy();
-    expectAbsent(form.closest(".filters"), "the old filter row");
+    expect(form.closest(".filters"), "the old filter row").toBeNull();
   });
 
   it("refuses a form it cannot send, before asking", async () => {
@@ -541,6 +543,6 @@ describe("test a request", () => {
     expect(
       (await page().findByTestId("test-error", {}, LOADED)).textContent,
     ).toBe("“per-ip: lots” is not limit=count");
-    expectNone(sent, "tests sent");
+    expect(sent, "tests sent").toHaveLength(0);
   });
 });

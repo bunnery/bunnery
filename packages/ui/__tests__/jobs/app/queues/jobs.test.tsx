@@ -1,6 +1,5 @@
 import type { RecordedCall } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import { metaFixture, permissionsFixture, problem } from "../fixtures";
 import {
@@ -70,7 +69,7 @@ describe("the jobs table", () => {
     });
     const row = within(await jobsTable()).getByTestId("job-row-job-1");
     expect(row.textContent).toContain("(invalid)");
-    expectAbsent(page().queryByTestId("screen-error"));
+    expect(page().queryByTestId("screen-error")).toBeNull();
   });
 
   it("shows the queue's error state when its detail answers the wrong shape", async () => {
@@ -140,7 +139,7 @@ describe("the jobs table", () => {
       "Failed an attempt, waiting to retry",
     );
     expect(retrying.getAttribute("title")).toContain("Dead");
-    expectAbsent(within(tabs).queryByRole("tab", { name: /Failed/ }));
+    expect(within(tabs).queryByRole("tab", { name: /Failed/ })).toBeNull();
     // Only the state that needs one carries a tooltip.
     expect(
       within(tabs).getByRole("tab", { name: /Dead/ }).hasAttribute("title"),
@@ -167,7 +166,7 @@ describe("the jobs table", () => {
     await waitFor(() =>
       expect(lastJobs(calls).query.getAll("state")).toEqual(["failed"]),
     );
-    expectAbsent(lastJobs(calls).query.get("offset"));
+    expect(lastJobs(calls).query.get("offset")).toBeNull();
     const url = new URLSearchParams(window.location.search);
     expect(url.get("state")).toBe("failed");
     expect(url.has("offset")).toBe(false);
@@ -255,7 +254,7 @@ describe("the jobs table", () => {
     const request = lastJobs(calls);
     expect(request.url).toContain("name=send&name=digest");
     expect(request.query.get("search")).toBe("job-4");
-    expectAbsent(request.query.get("offset"));
+    expect(request.query.get("offset")).toBeNull();
     expect(new URLSearchParams(window.location.search).get("name")).toBe(
       "send,digest",
     );
@@ -414,7 +413,7 @@ describe("bulk actions", () => {
         calls.find((c) => c.path === "/queues/emails/jobs/remove")!.body!,
       ),
     ).toEqual({ ids: ["job-1"] });
-    await waitFor(() => expectAbsent(openDialog()));
+    await waitFor(() => expect(openDialog()).toBeNull());
     // The emptied selection disabled the opener, so focus stays in the bulk
     // bar. Compared by identity: `toBe` on happy-dom nodes is very slow.
     const bar = page().getByRole("group", { name: "Bulk actions" });
@@ -469,8 +468,8 @@ describe("bulk actions", () => {
       },
     });
     const table = await jobsTable();
-    expectAbsent(within(table).queryByRole("checkbox"));
-    expectAbsent(page().queryByRole("group", { name: "Bulk actions" }));
+    expect(within(table).queryByRole("checkbox")).toBeNull();
+    expect(page().queryByRole("group", { name: "Bulk actions" })).toBeNull();
   });
 
   it("offers only the permitted bulk actions", async () => {
@@ -486,7 +485,9 @@ describe("bulk actions", () => {
     expect(
       page().getByRole("button", { name: "Promote selected" }),
     ).toBeTruthy();
-    expectAbsent(page().queryByRole("button", { name: "Remove selected…" }));
+    expect(
+      page().queryByRole("button", { name: "Remove selected…" }),
+    ).toBeNull();
   });
 
   it("uses the counts fixture", () => {

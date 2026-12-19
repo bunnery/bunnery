@@ -6,7 +6,6 @@ import type {
 import type { MockHandler, MockReply } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
 import { utcResetLabel } from "../../../../app/jobs/screens/queues/panels/budgetText";
-import { expectAbsent } from "../../../harness/assert";
 import { fireEvent, page, setupDom, visit, waitFor, within } from "../dom";
 import { metaFixture, problem } from "../fixtures";
 import { renderApp } from "../renderApp";
@@ -136,7 +135,7 @@ describe("the Summoning screen's summon groups", () => {
     const { screen, calls } = await openScreen({ "GET /meta": remote(false) });
     // Give a stray read the chance to be made.
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expectAbsent(within(screen).queryByTestId("summon-groups"));
+    expect(within(screen).queryByTestId("summon-groups")).toBeNull();
     expect(screen.textContent).not.toContain("Summon groups");
     expect(calls.some((call) => call.path === "/summon/groups")).toBe(false);
   });
@@ -197,7 +196,9 @@ describe("the Summoning screen's summon groups", () => {
       within(off).getByTestId("summon-groups-budget-cpu").textContent,
     ).toBe("Off: 0 this hour, 0 today (UTC), no limit");
     expect(off.textContent).toContain("None today");
-    expectAbsent(off.querySelector('[data-testid^="summon-groups-circuit-"]'));
+    expect(
+      off.querySelector('[data-testid^="summon-groups-circuit-"]'),
+    ).toBeNull();
     // No `?group=`: nothing is marked.
     expect(row.hasAttribute("aria-current")).toBe(false);
   });
@@ -249,7 +250,7 @@ describe("the Summoning screen's summon groups", () => {
     const perQueue = within(other).getByTestId("summon-groups-unit-cpu");
     expect(perQueue.textContent).toBe("Per queue");
     expect(perQueue.hasAttribute("title")).toBe(false);
-    expectAbsent(within(other).queryByTestId("summon-groups-note-cpu"));
+    expect(within(other).queryByTestId("summon-groups-note-cpu")).toBeNull();
     expect(other.textContent).not.toContain("each attempt serves every queue");
   });
 
@@ -263,7 +264,7 @@ describe("the Summoning screen's summon groups", () => {
       "Shared",
     );
     expect(row.textContent).toContain("None today");
-    expectAbsent(within(row).queryByTestId("summon-groups-note-gpu"));
+    expect(within(row).queryByTestId("summon-groups-note-gpu")).toBeNull();
   });
 
   it("reads a per-queue group's row as before, under the renamed header (negative control)", async () => {
@@ -273,7 +274,7 @@ describe("the Summoning screen's summon groups", () => {
     expect(within(row).getByTestId("summon-groups-unit-gpu").textContent).toBe(
       "Per queue",
     );
-    expectAbsent(within(row).queryByTestId("summon-groups-note-gpu"));
+    expect(within(row).queryByTestId("summon-groups-note-gpu")).toBeNull();
     expect(row.querySelectorAll("td")[0]?.textContent).toBe("Per queue");
     expect(section.textContent).not.toContain("Charged today");
     expect(
@@ -322,7 +323,7 @@ describe("the Summoning screen's summon groups", () => {
     const empty = await within(screen).findByTestId("summon-groups-empty");
     expect(empty.textContent).toBe("No summon groups in this namespace.");
     const section = within(screen).getByTestId("summon-groups");
-    expectAbsent(section.querySelector("table"));
+    expect(section.querySelector("table")).toBeNull();
   });
 
   it("shows a failed read inside the section, with Retry, and keeps the controllers", async () => {
@@ -397,7 +398,7 @@ describe("a controller row's circuit", () => {
   it("shows no circuit badge on a row whose circuit is closed (negative control)", async () => {
     const { screen } = await openScreen();
     const row = within(screen).getByTestId("summoning-row-emails");
-    expectAbsent(within(row).queryByTestId("summoning-circuit"));
+    expect(within(row).queryByTestId("summoning-circuit")).toBeNull();
     expect(row.textContent).not.toContain("Circuit open");
   });
 });

@@ -34,7 +34,6 @@ import {
   MOUNT_ALIAS_CACHE_CONTROL,
   mountAliases,
 } from "../../../lib/kit/serve";
-import { expectUndefined } from "../../harness/assert";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "bun-ui-mount-module-"));
 afterAll(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -87,7 +86,7 @@ describe("buildAssets({ mountEntry })", () => {
     expect(siblingMountEntry(WITH_MOUNT)).toBe(
       join(SCRATCH, "with-mount", "mount.tsx"),
     );
-    expectUndefined(siblingMountEntry(WITHOUT_MOUNT), "a mount entry");
+    expect(siblingMountEntry(WITHOUT_MOUNT), "a mount entry").toBeUndefined();
   });
 
   it("is recorded in the manifest, read back, and refused when it does not match", async () => {
@@ -219,7 +218,7 @@ describe("buildAssets({ mountEntry })", () => {
       sourcemap: "none",
       mount: "jobs",
     });
-    expectUndefined(assets.mount?.js, "a mount module");
+    expect(assets.mount?.js, "a mount module").toBeUndefined();
     await expect(
       writeMountExports(assets, join(SCRATCH, "none")),
     ).rejects.toThrow("no mount module");
@@ -272,7 +271,7 @@ describe("a UI's router: /mount.js and /mount.css", () => {
       sourcemap: "none",
       mount: "jobs",
     });
-    expectUndefined(mountAliases(assets), "the aliases");
+    expect(mountAliases(assets), "the aliases").toBeUndefined();
   });
 });
 

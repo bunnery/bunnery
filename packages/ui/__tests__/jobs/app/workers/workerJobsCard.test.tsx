@@ -5,7 +5,6 @@ import type {
 } from "../../../../app/jobs/api/types";
 import type { MockHandler, MockReply, RecordedCall } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -120,7 +119,7 @@ describe("the worker page's jobs section", () => {
     await within(card).findByTestId("worker-jobs-unrecorded");
     // Let the rest of the page settle, then look at every request it made.
     await page().findByTestId("worker-config", {}, LOADED);
-    expectNone(jobReads(calls));
+    expect(jobReads(calls)).toHaveLength(0);
     expect(anyAttributionParam(calls)).toBe(false);
     expect(card.textContent).not.toContain("Could not load");
   });
@@ -162,7 +161,7 @@ describe("the worker page's jobs section", () => {
       "Last 24 hours",
     );
     // No count is offered: the range is what keeps the read fast.
-    expectAbsent(within(card).queryByLabelText("Count total"));
+    expect(within(card).queryByLabelText("Count total")).toBeNull();
   });
 
   it("has no Processed by column: every row there is this key", async () => {
@@ -175,8 +174,8 @@ describe("the worker page's jobs section", () => {
     );
     expect(headers).toContain("Processed");
     expect(headers).not.toContain("Processed by");
-    expectAbsent(table.querySelector(".job-processed-by-col"));
-    expectAbsent(within(card).queryByTestId("jobs-processed-by-key"));
+    expect(table.querySelector(".job-processed-by-col")).toBeNull();
+    expect(within(card).queryByTestId("jobs-processed-by-key")).toBeNull();
   });
 
   it("titles the Retrying tab: failed an attempt, waiting to retry", async () => {
@@ -185,7 +184,7 @@ describe("the worker page's jobs section", () => {
     await within(card).findByTestId("job-row-job-1");
     const tab = within(card).getByRole("tab", { name: "Retrying" });
     expect(tab.getAttribute("title")).toContain("waiting to retry");
-    expectAbsent(within(card).queryByRole("tab", { name: "Failed" }));
+    expect(within(card).queryByRole("tab", { name: "Failed" })).toBeNull();
   });
 
   it("drops the range for running jobs, and says why", async () => {
@@ -211,7 +210,7 @@ describe("the worker page's jobs section", () => {
     );
     const note = await within(card).findByTestId("worker-jobs-no-range");
     expect(note.textContent).toContain("Active jobs have not finished");
-    expectAbsent(within(card).queryByTestId("worker-jobs-range"));
+    expect(within(card).queryByTestId("worker-jobs-range")).toBeNull();
   });
 
   it("sends a custom span from the link as both ends", async () => {
@@ -256,20 +255,20 @@ describe("the worker page's jobs section", () => {
     const { calls } = open({ path: "/workers/emails/a%2Cb" });
     await page().findByTestId("worker-jobs-unfilterable", {}, LOADED);
     await page().findByTestId("worker-config", {}, LOADED);
-    expectNone(jobReads(calls));
+    expect(jobReads(calls)).toHaveLength(0);
   });
 
   it("is hidden without jobs.list, and reads nothing", async () => {
     const { calls } = open({ grant: { "jobs.list": false } });
     await page().findByTestId("worker-jobs-hidden", {}, LOADED);
     await page().findByTestId("worker-config", {}, LOADED);
-    expectNone(jobReads(calls));
+    expect(jobReads(calls)).toHaveLength(0);
   });
 
   it("shows ids as text when the job screen is not routed", async () => {
     open({ grant: { "queues.list": false } });
     const row = await page().findByTestId("job-row-job-1", {}, LOADED);
-    expectAbsent(within(row).queryByRole("link", { name: "job-1" }));
+    expect(within(row).queryByRole("link", { name: "job-1" })).toBeNull();
     expect(row.textContent).toContain("job-1");
   });
 });

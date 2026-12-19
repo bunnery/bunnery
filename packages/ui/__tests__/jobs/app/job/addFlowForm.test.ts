@@ -27,7 +27,6 @@ import {
   validateFlow,
 } from "../../../../app/jobs/screens/job/addFlowForm";
 import { emptyAddForm } from "../../../../app/jobs/screens/job/addJobForm";
-import { expectUndefined } from "../../../harness/assert";
 import { problem } from "../fixtures";
 
 /** The screen's queue in every test. */
@@ -174,8 +173,8 @@ describe("validateFlow", () => {
   });
 
   it("checks a child's own queue name, and lets an empty one take its parent's", () => {
-    expectUndefined(checkFlowQueue(""));
-    expectUndefined(checkFlowQueue("reports.v2-eu_1"));
+    expect(checkFlowQueue("")).toBeUndefined();
+    expect(checkFlowQueue("reports.v2-eu_1")).toBeUndefined();
     for (const bad of ["a b", ".", "..", "x/y"]) {
       expect(checkFlowQueue(bad)).toBe(
         "Letters, digits, “_”, “.” and “-” only, and not “.” or “..”.",
@@ -217,7 +216,7 @@ describe("validateFlow", () => {
     expect(errors).toEqual({
       [a1.key]: { node: "A flow may hold at most 2 jobs." },
     });
-    expectUndefined(errors[b.key], "an error on the fourth node");
+    expect(errors[b.key], "an error on the fourth node").toBeUndefined();
   });
 
   it("marks the first node deeper than maxDepth", () => {
@@ -416,7 +415,7 @@ describe("flowProblemErrors", () => {
     expect(placed.errors[b.key].name).toContain(
       "Jobs named “b” may not be added",
     );
-    expectUndefined(placed.errors[a.key]);
+    expect(placed.errors[a.key]).toBeUndefined();
     // Without a path it cannot be placed.
     expect(
       flowProblemErrors(
@@ -501,7 +500,7 @@ describe("resolveFlowPath", () => {
         field: "opts.runAt",
       },
     );
-    expectUndefined(resolveFlowPath(placed, "children.0.children.3"));
+    expect(resolveFlowPath(placed, "children.0.children.3")).toBeUndefined();
   });
 });
 

@@ -514,13 +514,12 @@ describe("a bad FIRST chunk over a socket, under error (accepted behaviour)", ()
     return { attempt: get("/x"), events };
   }
 
-  // Up to Bun 1.4.5 the header block of a streamed response is finished only
-  // by its first body write, so a piped stream cut at its first chunk resets
-  // the connection before any response. From 1.4.6 Bun finishes the headers
-  // as soon as the handler returns (oven-sh/bun#48449), so the client gets
-  // the 200 and then a body that fails. Both are a cut, never a clean end and
-  // never the bad chunk; both are accepted, since users run Bun 1.4.2 and up.
-  it("a piped stream is cut at its first chunk: a reset before any response, or a 200 whose body fails; logged at error", async () => {
+  // Bun finishes a streamed response's headers as soon as the handler returns
+  // (oven-sh/bun#48449, Bun 1.5.0), so the client gets the 200 and then a
+  // body that fails: a cut, never a clean end and never the bad chunk. Bun 1.4
+  // finished them only with the first body write, so there the connection is
+  // reset before any response.
+  it("a piped stream is cut at its first chunk: a 200 whose body fails; logged at error", async () => {
     const { attempt, events } = await first("piped");
     let outcome: string;
     try {
@@ -530,7 +529,7 @@ describe("a bad FIRST chunk over a socket, under error (accepted behaviour)", ()
     } catch {
       outcome = "reset";
     }
-    expect(["reset", 'status 200, "", error']).toContain(outcome);
+    expect(outcome).toBe('status 200, "", error');
     await until(() => streamLogs(events, "error").length === 1);
     expect(JSON.stringify(events)).not.toContain("LEAK");
   });

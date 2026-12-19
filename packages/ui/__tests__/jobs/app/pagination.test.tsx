@@ -6,7 +6,6 @@ import type {
 } from "../../../app/jobs/api/types";
 import type { RecordedCall } from "./mockFetch";
 import { describe, expect, it } from "bun:test";
-import { expectNone } from "../../harness/assert";
 import {
   fireEvent,
   LOADED,
@@ -58,17 +57,7 @@ function pager(label: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`nav[aria-label="${label}"]`);
 }
 
-/**
- * How many pagers carry this accessible name — `0` where a table has none.
- *
- * A count, not `expect(pager(label)).toBeNull()`: that assertion passed
- * against a live happy-dom element here (the same query printed the element
- * on the line above), so a single-page table growing a pager went unnoticed
- * in two of these checks until a deliberately broken build was run past them.
- * The same false pass is why every absence check here now goes through
- * `./assert` (`expectAbsent`, `expectNone`), which compares before it prints.
- * Bun's issue: https://github.com/oven-sh/bun/issues/37310.
- */
+/** How many pagers carry this accessible name — `0` where a table has none. */
 function pagerCount(label: string): number {
   return document.querySelectorAll(`nav[aria-label="${label}"]`).length;
 }
@@ -594,7 +583,9 @@ describe("a runner's history", () => {
     expect(
       await page().findByText("No runs on this page", {}, LOADED),
     ).toBeTruthy();
-    expectNone(document.querySelectorAll("[data-testid^=history-row-]"));
+    expect(
+      document.querySelectorAll("[data-testid^=history-row-]"),
+    ).toHaveLength(0);
     // The history is not empty, so Clear history… stays live and the pager is
     // there to come back with.
     const clear = page().getByRole("button", {

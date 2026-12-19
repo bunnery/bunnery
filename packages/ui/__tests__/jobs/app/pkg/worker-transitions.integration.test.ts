@@ -8,7 +8,6 @@ import {
   MemoryDriver,
 } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * The worker screens against a REAL `createJobsApi` where the worker is not
@@ -292,7 +291,7 @@ describe("the worker screens against a real API, mid-transition", () => {
     );
     const ui = await mountWorkerRow(queue, worker.id, fetchShim, CSRF);
     await ui.awaitState("Running");
-    expectAbsent(ui.blockedHint());
+    expect(ui.blockedHint()).toBeNull();
 
     const toast = await ui.stop();
     // The API accepted the stop, but the worker is finishing its job.
@@ -318,7 +317,7 @@ describe("the worker screens against a real API, mid-transition", () => {
       () => `the worker is ${worker.state}`,
     );
     await ui.awaitState("Stopped");
-    expectAbsent(ui.blockedHint());
+    expect(ui.blockedHint()).toBeNull();
   }, 30_000);
 
   it("pauses a busy worker at once: the toast's Paused is true", async () => {

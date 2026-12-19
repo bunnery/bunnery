@@ -13,7 +13,6 @@ import {
   MemoryDriver,
 } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 
 /**
  * The Overview's analytics against REAL data: a real `createJobsApi` over real
@@ -441,7 +440,7 @@ describe("the Overview over real recorded analytics", () => {
         );
         // 6 + 3 + 4 jobs, one of them failed: what the real workers did.
         expect(jobs.sparklines[0]).toContain("12 completed, 1 failed");
-        expectAbsent(jobs.alert);
+        expect(jobs.alert).toBeNull();
 
         const runners = await overview.section(
           "runners",
@@ -494,7 +493,7 @@ describe("the Overview over real recorded analytics", () => {
         expect(workersView.text).toContain(
           "It is not a list of running workers",
         );
-        expectAbsent(workersView.truncated);
+        expect(workersView.truncated).toBeNull();
       } finally {
         overview.unmount();
       }
@@ -596,7 +595,7 @@ describe("the Overview over real recorded analytics", () => {
             "No numbers are kept for this range",
           );
           expect(view.notRetained).toContain("its oldest figure is from");
-          expectAbsent(view.alert);
+          expect(view.alert).toBeNull();
         }
         const refused = live.exchanges
           .slice(start)
@@ -652,7 +651,7 @@ describe("the Workers section with more keys than a roll-up returns", () => {
         expect(rollup.totalRows).toBe(FLEET_KEYS);
         // Mode `jobs` mounts no runner analytics, whatever the driver counts.
         expect(overview.has("runners")).toBe(false);
-        expectNone(reads(fleet, "/analytics/runners", start).all);
+        expect(reads(fleet, "/analytics/runners", start).all).toHaveLength(0);
       } finally {
         overview.unmount();
       }

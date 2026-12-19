@@ -371,8 +371,9 @@ describe("socket.setTimeout(0) exempts the request from idleTimeout", () => {
   });
 
   // Bun sweeps idle connections on a 4 s tick that runs while any socket is
-  // open. An `idleTimeout` of 1 to 4 cuts at the next tick, which can be
-  // milliseconds after a connection opens (oven-sh/bun#46211); 5 cuts 4 to 8 s
+  // open. An `idleTimeout` of 1 to 4 cuts at the next tick, which on Bun
+  // before 1.5.0 could be milliseconds after a connection opens
+  // (oven-sh/bun#46211); 5 cuts 4 to 8 s
   // after, so every client gets its first event whatever the tick's phase. The
   // control (a stream nobody exempted) proves the timeout is live in this
   // server, so the exempt streams outliving it is the exemption.

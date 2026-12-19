@@ -4,6 +4,7 @@
 |---|---|
 | **Bun** | 1.4.2 (`744846f8`), Linux x64 |
 | **Status** | Filed: [oven-sh/bun#46337](https://github.com/oven-sh/bun/issues/46337) (2026-10-21, still present on 1.4.4-canary.1+6bb5dc195) |
+| **Fixed in** | Bun 1.5.0 (measured 2026-12-19 on 1.5.0+9749a871a: the reproduction exits 1 on 1.4.5, 0 on 1.5.0). The workaround in shipped code stays until the packages' `engines.bun` starts at 1.5.0; workarounds in tests and examples went with the development floor of 1.5.0 |
 | **Reproduction** | [`head-response-loses-implicit-content-type.ts`](./head-response-loses-implicit-content-type.ts) (exits 1 while present) |
 | **Worked around in** | `packages/common/lib/BunResponse.ts`, `#respondToHead` |
 

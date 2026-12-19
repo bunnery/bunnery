@@ -10,7 +10,6 @@ import {
   JOBS_API_ACTIONS,
 } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * The Summoning screen and the Summon panel's "Also clear budget usage"
@@ -367,7 +366,10 @@ describe("the Summon tab's read against a real API (#786)", () => {
       { apiBase: BASE, csrfHeader: CSRF },
       { fetch: fetchApi },
     );
-    expectAbsent(await getSummonStatus(api, PLAIN), "plain's summon status");
+    expect(
+      await getSummonStatus(api, PLAIN),
+      "plain's summon status",
+    ).toBeNull();
     // The control: a queue with a controller here reads as its status.
     expect(await getSummonStatus(api, QUEUES.listed)).toMatchObject({
       configured: true,

@@ -9,7 +9,6 @@ import { describe, expect, it } from "bun:test";
 import { DocsUiConfigError, parseDocsUiConfig } from "../../../app/docs/config";
 import { docsSectionAt } from "../../../app/docs/layout/sections";
 import { DOCS_SECTIONS } from "../../../lib/docs/browser/sections";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { LOADED } from "../../harness/dom";
 import { page, setupDom, waitFor, within } from "./dom";
 import { renderViewer, viewerConfig } from "./renderViewer";
@@ -57,9 +56,9 @@ describe("DOCS_SECTIONS", () => {
     expect(docsSectionAt("/http")?.id).toBe("http");
     expect(docsSectionAt("/http/listOrders")?.id).toBe("http");
     expect(docsSectionAt("/ws/orders")?.id).toBe("ws");
-    expectAbsent(docsSectionAt("/"));
-    expectAbsent(docsSectionAt("/httpx"));
-    expectAbsent(docsSectionAt(null));
+    expect(docsSectionAt("/")).toBeNull();
+    expect(docsSectionAt("/httpx")).toBeNull();
+    expect(docsSectionAt(null)).toBeNull();
   });
 });
 
@@ -85,7 +84,10 @@ describe("shell", () => {
         () => expect(window.location.pathname).toBe("/docs/http"),
         LOADED,
       );
-      expectNone(page().queryAllByTestId("app-bar"), `bars under ${shell}`);
+      expect(
+        page().queryAllByTestId("app-bar"),
+        `bars under ${shell}`,
+      ).toHaveLength(0);
       unmount();
     }
   });

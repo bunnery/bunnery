@@ -3,7 +3,6 @@ import type { FetchLike } from "../../../../app/jobs/api/client";
 import { BunRouter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 
 /**
  * Where a summoned worker came from (`WorkerDto.summon`), against a REAL
@@ -314,8 +313,8 @@ describe("a summoned worker against a real API", () => {
 
     const ui = await mount(plainFetch, queue);
     const view = await ui.awaitView((one) => one.ready);
-    expectAbsent(view.badge);
-    expectAbsent(view.headers);
+    expect(view.badge).toBeNull();
+    expect(view.headers).toBeNull();
     expect(view.card).toBe("");
     ui.unmount();
   }, 30_000);

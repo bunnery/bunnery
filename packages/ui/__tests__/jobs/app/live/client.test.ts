@@ -10,11 +10,6 @@ import { JOBS_API_WS_SUBPROTOCOL } from "@bunnery/jobs/api/contract";
 import { beforeEach, describe, expect, it } from "bun:test";
 import { LiveClient, liveSocketUrl } from "../../../../app/jobs/live/client";
 import { liveChannels } from "../../../../app/jobs/live/live";
-import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../../harness/assert";
 import { FakeSocket, FakeTimers, hello, queueEvent, settle } from "./fakes";
 
 /**
@@ -126,7 +121,7 @@ describe("connection", () => {
     expect(socket.url).toBe("ws://localhost/jobs-api/ws");
     expect(states).toEqual(["connecting", "live"]);
     expect(client.sessionId).toBe("s1");
-    expectAbsent(client.getSnapshot().detail);
+    expect(client.getSnapshot().detail).toBeNull();
   });
 
   it("stops with code 1000 and state off, and can start again", async () => {
@@ -160,7 +155,7 @@ describe("subscriptions", () => {
     await settle();
     subscribes = socket.ops("subscribe");
     expect(subscribes).toHaveLength(2);
-    expectUndefined(subscribes[1].events);
+    expect(subscribes[1].events).toBeUndefined();
 
     // Its release narrows the filter again: a re-subscribe, not an unsubscribe.
     c.release();
@@ -168,7 +163,7 @@ describe("subscriptions", () => {
     subscribes = socket.ops("subscribe");
     expect(subscribes).toHaveLength(3);
     expect(subscribes[2].events).toEqual(["added", "completed"]);
-    expectNone(socket.ops("unsubscribe"));
+    expect(socket.ops("unsubscribe")).toHaveLength(0);
 
     // Its release narrows the merged filter once more.
     a.release();
@@ -193,7 +188,7 @@ describe("subscriptions", () => {
     expect(socket.ops("subscribe")).toHaveLength(1);
     a.release();
     await settle();
-    expectNone(socket.ops("unsubscribe"));
+    expect(socket.ops("unsubscribe")).toHaveLength(0);
     b.release();
     await settle();
     expect(socket.ops("unsubscribe")).toHaveLength(1);
@@ -219,10 +214,10 @@ describe("subscriptions", () => {
     const socket = FakeSocket.last;
     socket.open();
     await settle();
-    expectNone(socket.sent);
+    expect(socket.sent).toHaveLength(0);
     socket.receive(hello());
     expect(socket.ops("subscribe")).toHaveLength(1);
-    expectUndefined(socket.ops("subscribe")[0].resume);
+    expect(socket.ops("subscribe")[0].resume).toBeUndefined();
   });
 
   it("routes ack rejections to the holders of those channels only, by the raw name", async () => {
@@ -325,7 +320,7 @@ describe("events", () => {
     socket.receive(queueEvent(1, ["queue/emails", job]));
     expect(a.events).toHaveLength(1);
     expect(b.events).toHaveLength(1);
-    expectNone(c.events);
+    expect(c.events).toHaveLength(0);
   });
 
   it("applies each holder's own filter on a shared channel", async () => {
@@ -396,7 +391,7 @@ describe("a channel held throughout a change of subscriptions loses nothing (#96
     expect(socket.ops("subscribe").map((op) => op.channels)).toEqual([
       ["runners"],
     ]);
-    expectNone(socket.ops("unsubscribe"));
+    expect(socket.ops("unsubscribe")).toHaveLength(0);
     socket.receive(queueEvent(2, ["queue/emails"], "completed", { id: "2" }));
     socket.ackAll();
     socket.receive(queueEvent(3, ["queue/emails"], "completed", { id: "3" }));
@@ -433,7 +428,7 @@ describe("a channel held throughout a change of subscriptions loses nothing (#96
     expect(socket.ops("subscribe").map((op) => op.events)).toEqual([
       ["added", "completed"],
     ]);
-    expectNone(socket.ops("unsubscribe"));
+    expect(socket.ops("unsubscribe")).toHaveLength(0);
     // Before the re-subscribe is answered, under the old filter.
     socket.receive(queueEvent(1, [channel], "completed", { id: "1" }));
     socket.ackAll();
@@ -461,7 +456,7 @@ describe("gaps", () => {
       channels: ["queue/a"],
     });
     expect(a.gaps).toHaveLength(1);
-    expectNone(b.gaps);
+    expect(b.gaps).toHaveLength(0);
     socket.receive({
       type: "gap",
       epoch: "e1",
@@ -499,7 +494,7 @@ describe("reconnect and resume", () => {
     second.receive(queueEvent(7, ["queue/emails"]));
     second.ackAll({ resumed: true });
     expect(holder.events.map((event) => event.id)).toEqual(["1", "4", "8"]);
-    expectNone(holder.gaps);
+    expect(holder.gaps).toHaveLength(0);
     expect(client.getSnapshot().state).toBe("live");
   });
 
@@ -526,7 +521,7 @@ describe("reconnect and resume", () => {
       channels: ["queue/emails"],
     });
     expect(holder.gaps).toHaveLength(1);
-    expectNone(other.gaps);
+    expect(other.gaps).toHaveLength(0);
 
     // A later gap is delivered normally.
     second.receive({
@@ -560,7 +555,7 @@ describe("reconnect and resume", () => {
     expect(frames).toHaveLength(2);
     expect(frames.every((frame) => frame.resume !== undefined)).toBe(true);
     second.ackAll({ resumed: true });
-    expectNone(queue.gaps);
+    expect(queue.gaps).toHaveLength(0);
     expect(job.gaps).toHaveLength(1);
   });
 
@@ -651,7 +646,7 @@ describe("reconnect and resume", () => {
       status: 500,
       detail: "boom",
     });
-    expectNone(a.gaps);
+    expect(a.gaps).toHaveLength(0);
     expect(b.gaps).toEqual([
       expect.objectContaining({
         reason: "resume-expired",
@@ -662,7 +657,7 @@ describe("reconnect and resume", () => {
     timers.advance(timers.pending()[0]);
     const retried = next.ops("subscribe");
     expect(retried).toHaveLength(1);
-    expectUndefined(retried[0].resume);
+    expect(retried[0].resume).toBeUndefined();
     next.drop(1006);
     timers.advance(timers.pending()[0]);
     FakeSocket.last.open();
@@ -724,7 +719,7 @@ describe("reconnect and resume", () => {
     expect(holder.gaps).toEqual([
       expect.objectContaining({ reason: "epoch-changed", epoch: "e2" }),
     ]);
-    expectUndefined(second.ops("subscribe")[0].resume);
+    expect(second.ops("subscribe")[0].resume).toBeUndefined();
     // seq 3 of the new epoch is a different event: not a duplicate.
     second.receive(
       queueEvent(3, ["queue/emails"], "completed", { epoch: "e2" }),
@@ -766,10 +761,10 @@ describe("heartbeat", () => {
     const { client, socket } = await connected();
     socket.receive(hello({ heartbeatMs: 1000 }));
     timers.advance(6_999);
-    expectUndefined(socket.closedWith);
+    expect(socket.closedWith).toBeUndefined();
     socket.receive({ type: "heartbeat", seq: 0, at: 0 });
     timers.advance(6_999);
-    expectUndefined(socket.closedWith);
+    expect(socket.closedWith).toBeUndefined();
     timers.advance(1);
     expect(socket.closedWith).toBe(4000);
     expect(client.getSnapshot().state).toBe("reconnecting");
@@ -840,7 +835,7 @@ describe("close codes", () => {
     socket.ackAll();
     socket.drop(4008);
     expect(client.getSnapshot().state).toBe("reconnecting");
-    expectNone(holder.gaps);
+    expect(holder.gaps).toHaveLength(0);
     timers.advance(250);
     FakeSocket.last.open();
     FakeSocket.last.receive(hello());
@@ -893,7 +888,7 @@ describe("error frames", () => {
     });
     client.hold({ channels: ["queue/b"] });
     await settle();
-    expectNone(socket.sent);
+    expect(socket.sent).toHaveLength(0);
     timers.advance(2_000);
     await settle();
     const channels = socket.ops("subscribe").flatMap((sent) => sent.channels);
@@ -918,7 +913,7 @@ describe("error frames", () => {
     timers.advance(timers.pending()[0]);
     expect(socket.ops("subscribe")).toHaveLength(1);
     socket.ackAll();
-    expectAbsent(client.getSnapshot().detail);
+    expect(client.getSnapshot().detail).toBeNull();
   });
 
   it("keeps sends within its own budget", async () => {

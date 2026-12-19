@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { ApiError } from "../../../app/security/api/errors";
 import { StepUpNotice } from "../../../app/security/components/StepUpNotice";
 import { stepUpPrompt, withStepUp } from "../../../app/security/stepUp";
-import { expectAbsent, expectUndefined } from "../../harness/assert";
 import { act, fireEvent, LOADED, page, render, setupDom } from "./dom";
 import { fakeWindow } from "./stepUpWindow";
 
@@ -54,7 +53,7 @@ async function notice(text: string): Promise<HTMLElement> {
 describe("StepUpNotice", () => {
   it("renders nothing with no step-up", () => {
     render(<StepUpNotice />);
-    expectAbsent(page().queryByTestId("step-up-notice"), "the notice");
+    expect(page().queryByTestId("step-up-notice"), "the notice").toBeNull();
   });
 
   it("while the window is open, says to confirm there; Reopen opens it again, and the page's ok retries once", async () => {
@@ -70,7 +69,7 @@ describe("StepUpNotice", () => {
     await act(async () => fake.signal(true));
     expect(await result).toBe("done");
     expect(calls()).toBe(2);
-    expectAbsent(page().queryByTestId("step-up-notice"), "the notice");
+    expect(page().queryByTestId("step-up-notice"), "the notice").toBeNull();
   });
 
   it("a window closed early is said so, as an alert; reopening it from the notice and confirming retries once", async () => {
@@ -106,9 +105,9 @@ describe("StepUpNotice", () => {
       (failure: unknown) => failure,
     )) as ApiError;
     expect(error.title).toBe("Not confirmed");
-    expectUndefined(error.stepUpUrl, "the step-up URL");
+    expect(error.stepUpUrl, "the step-up URL").toBeUndefined();
     expect(calls()).toBe(1);
-    expectAbsent(page().queryByTestId("step-up-notice"), "the notice");
+    expect(page().queryByTestId("step-up-notice"), "the notice").toBeNull();
     expect(document.body.textContent ?? "").not.toContain("/auth/step-up");
   });
 

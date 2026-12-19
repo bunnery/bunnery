@@ -13,7 +13,6 @@ import {
   statusOf,
   watchAuthFailures,
 } from "../../../app/kit/unauthorized";
-import { expectAbsent, expectUndefined } from "../../harness/assert";
 
 /** `unauthorized: { redirectTo: "/login" }`, resolved. */
 const TO_LOGIN: UiUnauthorized = {
@@ -51,10 +50,10 @@ describe("statusOf", () => {
   it("reads a numeric status from any error-like value", () => {
     expect(statusOf({ status: 401 })).toBe(401);
     expect(statusOf(Object.assign(new Error("x"), { status: 403 }))).toBe(403);
-    expectUndefined(statusOf({ status: "401" }));
-    expectUndefined(statusOf(new Error("x")));
-    expectUndefined(statusOf(null));
-    expectUndefined(statusOf("401"));
+    expect(statusOf({ status: "401" })).toBeUndefined();
+    expect(statusOf(new Error("x"))).toBeUndefined();
+    expect(statusOf(null)).toBeUndefined();
+    expect(statusOf("401")).toBeUndefined();
   });
 });
 
@@ -216,10 +215,10 @@ describe("parseDocsUiConfig: unauthorized", () => {
   };
 
   it("reads a missing field as off (an older shell, or bun-common's docsRouter, which mirrors the config)", () => {
-    expectAbsent(parseDocsUiConfig(base).unauthorized);
-    expectAbsent(
+    expect(parseDocsUiConfig(base).unauthorized).toBeNull();
+    expect(
       parseDocsUiConfig({ ...base, unauthorized: null }).unauthorized,
-    );
+    ).toBeNull();
   });
 
   it("passes a resolved option through, and refuses a malformed one", () => {

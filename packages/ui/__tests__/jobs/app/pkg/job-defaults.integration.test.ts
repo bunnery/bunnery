@@ -12,7 +12,6 @@ import {
   SqlDriver,
 } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent, expectUndefined } from "../../../harness/assert";
 
 /**
  * The queue screen's Job defaults panel against a REAL `createJobsApi`:
@@ -648,7 +647,7 @@ function expectChained(calls: Exchange[], dryRun: boolean, seq: number) {
     expect(answer.dryRun).toBe(dryRun);
     expect(answer.examined).toBeLessThanOrEqual(BATCH);
     if (index === 0) {
-      expectUndefined(body.cursor);
+      expect(body.cursor).toBeUndefined();
     } else {
       expect(body.cursor).toBe((calls[index - 1].json as ApplyDto).next ?? "");
     }
@@ -1203,8 +1202,8 @@ for (const label of ["memory", "SQLite"]) {
           override: "Overridden",
         });
         expect(view.settings).toBe(false);
-        expectAbsent(view.apply);
-        expectAbsent(view.unavailable);
+        expect(view.apply).toBeNull();
+        expect(view.unavailable).toBeNull();
         ui.unmount();
         const sent = deploy.exchanges.slice(from).filter((one) => !one.direct);
         expect(sent.every((one) => one.api === "restricted")).toBe(true);
@@ -1288,8 +1287,8 @@ for (const label of ["memory", "SQLite"]) {
           (one) => one.pending.Total === "1",
         );
         expect(view.settings).toBe(true);
-        expectAbsent(view.apply);
-        expectAbsent(view.unavailable);
+        expect(view.apply).toBeNull();
+        expect(view.unavailable).toBeNull();
         settingsOnly.unmount();
         expect(
           deploy.exchanges

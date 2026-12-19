@@ -1,7 +1,6 @@
 import type { LiveStatus } from "../../../app/jobs/live";
 import { describe, expect, it } from "bun:test";
 import { liveStatusInfo } from "../../../app/jobs/layout/liveStatusInfo";
-import { expectAbsent } from "../../harness/assert";
 import { act, LOADED, page, setupDom } from "./dom";
 import { installLiveFake } from "./liveFake";
 import { renderApp } from "./renderApp";
@@ -178,7 +177,7 @@ describe("the live-status announcer", () => {
     renderApp();
     await page().findByTestId("live-status", {}, LOADED);
     expect(announcer().getAttribute("aria-live")).toBe("polite");
-    expectAbsent(announcer().getAttribute("role"));
+    expect(announcer().getAttribute("role")).toBeNull();
     expect(announcer().textContent).toBe("");
     // The badge's own text is unchanged by it.
     expect(badge().text).toBe("Connecting…");

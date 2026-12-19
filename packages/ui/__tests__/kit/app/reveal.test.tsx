@@ -11,7 +11,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { StrictMode, useState } from "react";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
 import { act, cleanup, fireEvent, render, setupDom, waitFor } from "./dom";
 
@@ -114,7 +113,7 @@ describe("content arriving after a loading state", () => {
     const content = view.getByTestId("content");
     expect(content.hasAttribute(ENTER_ATTRIBUTE)).toBe(true);
     expect(heading.hasAttribute(ENTER_ATTRIBUTE)).toBe(false);
-    expectAbsent(view.queryByRole("status"), "the spinner");
+    expect(view.queryByRole("status"), "the spinner").toBeNull();
   });
 
   it("finds the content when it replaced the spinner's wrapper rather than the spinner", async () => {
@@ -151,10 +150,10 @@ describe("content arriving after a loading state", () => {
     const view = render(<Panel loading />);
     view.rerender(<Panel loading={false} />);
     await flush();
-    expectNone(
+    expect(
       document.querySelectorAll(`[${LEAVE_ATTRIBUTE}]`),
       "leaving copies",
-    );
+    ).toHaveLength(0);
   });
 
   it("marks nothing when the loading state closes with nothing in its place", async () => {
@@ -183,10 +182,10 @@ describe("content arriving after a loading state", () => {
       </StrictMode>,
     );
     await flush();
-    expectNone(
+    expect(
       view.getByTestId("box").querySelectorAll(`[${ENTER_ATTRIBUTE}]`),
       "entering elements",
-    );
+    ).toHaveLength(0);
   });
 
   it("works for a skeleton that takes the ref", async () => {

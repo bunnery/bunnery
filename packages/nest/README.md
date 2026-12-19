@@ -1961,10 +1961,11 @@ See
 
 #### Gateways missing on Nest 11.2.10 and later (a Bun bug)
 
-On Nest 11.2.10 and later under Bun, an app can **randomly start without
-its WebSocket gateways**: an upgrade to a gateway's path answers 404, and
-no gateway handler runs. Measured: 7 of 15 starts on Nest 11.2.12, none on
-12.4.2.
+On Nest 11.2.10 and later under **Bun before 1.5.0**, an app can **randomly
+start without its WebSocket gateways**: an upgrade to a gateway's path
+answers 404, and no gateway handler runs. Measured on Bun 1.4: 7 of 15
+starts on Nest 11.2.12, none on 12.4.2. Bun 1.5.0 fixed it, so on 1.5.0 and
+later nothing here is needed.
 
 The cause is a Bun bug,
 [oven-sh/bun#49614](https://github.com/oven-sh/bun/issues/49614): CommonJS
@@ -1976,8 +1977,8 @@ share a dependency. Nest 11.2.10 added a require cycle through
 the wrong end, and Nest then has no WebSocket module. @bunnery/nest cannot see
 Nest's private `SocketModule`, so it cannot detect this.
 
-The workaround: load those two modules with `import()` after your static
-imports (measured: 0 of 20 starts failed).
+The workaround, on Bun before 1.5.0: load those two modules with
+`import()` after your static imports (measured: 0 of 20 starts failed).
 
 ```ts
 import { NestFactory } from "@nestjs/core";
@@ -1987,7 +1988,8 @@ await import("@nestjs/microservices");
 ```
 
 `docs/bun-bugs/cjs-imports-evaluated-out-of-order.md` has the minimal
-reproduction; remove the workaround once a stable Bun ships the fix.
+reproduction; once your app runs on Bun 1.5.0 or later, the workaround can
+go.
 
 ### Namespaces and paths
 

@@ -1957,8 +1957,8 @@ export class BunResponse<
    * Sends the answer to a `HEAD` with no `Headers` object passed in, as the
    * full path would send it: `text` as the body, which `Bun.serve` measures
    * for `Content-Length` and drops, and `contentType` set on the built
-   * response, because Bun writes no implicit type for a served `HEAD`
-   * (oven-sh/bun#46337;
+   * response, because Bun before 1.5.0 writes no implicit type for a served
+   * `HEAD` (oven-sh/bun#46337;
    * docs/bun-bugs/head-response-loses-implicit-content-type.md). Set there,
    * it costs well under a `Headers` object in the init. A socket-free
    * `fetch()` gets no body at all: {@link toFetchResponse} would drop it,

@@ -6,7 +6,6 @@ import {
   formatDemandFigure,
   qualify,
 } from "../../../../app/jobs/screens/queues/panels/demand";
-import { expectAbsent } from "../../../harness/assert";
 import { LOADED, page, setupDom, visit, waitFor, within } from "../dom";
 import {
   demandFixture,
@@ -67,9 +66,9 @@ describe("the Demand panel", () => {
       within(panel).getByTestId("demand-next-due").querySelector("time"),
     ).not.toBeNull();
     // Nothing to qualify, so no note and no marked figure.
-    expectAbsent(within(panel).queryByTestId("demand-capped"));
-    expectAbsent(within(panel).queryByTestId("demand-approximate"));
-    expectAbsent(within(panel).queryByTestId("demand-paused"));
+    expect(within(panel).queryByTestId("demand-capped")).toBeNull();
+    expect(within(panel).queryByTestId("demand-approximate")).toBeNull();
+    expect(within(panel).queryByTestId("demand-paused")).toBeNull();
     expect(panel.textContent).not.toMatch(/[≥≈]/);
     // What a scaler points at is named beside the figure.
     expect(panel.textContent).toContain("launch-style scaler");
@@ -190,7 +189,7 @@ describe("the Demand panel", () => {
       const { calls, unmount } = renderQueue({ handlers });
       await page().findByTestId("queue-screen", {}, LOADED);
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expectAbsent(page().queryByRole("tab", { name: "Demand" }));
+      expect(page().queryByRole("tab", { name: "Demand" })).toBeNull();
       expect(calls.some((call) => call.path.endsWith("/demand"))).toBe(false);
       unmount();
     }

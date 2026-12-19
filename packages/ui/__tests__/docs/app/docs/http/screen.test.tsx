@@ -1,6 +1,5 @@
 import type { SpecDocument } from "../../../../../app/docs/api/docs";
 import { beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 import { fireEvent, page, setupDom, waitFor, within } from "../../dom";
 import type { RenderViewerOptions } from "../../renderViewer";
 import { renderViewer } from "../../renderViewer";
@@ -190,8 +189,8 @@ describe("the HTTP reference", () => {
     }
     await open("/pauseQueue", { document: renamed });
     const view = await operation();
-    expectAbsent(within(view).queryByTestId("op-permission"));
-    expectAbsent(within(view).queryByTestId("op-csrf"));
+    expect(within(view).queryByTestId("op-permission")).toBeNull();
+    expect(within(view).queryByTestId("op-csrf")).toBeNull();
     // Not known as a mutation anymore: no Mutation badge, no confirm dialog.
     expect(within(view).getByTestId("op-mutation").textContent).toBe("Read");
   });
@@ -290,7 +289,7 @@ describe("the HTTP reference", () => {
     );
     expect(sent.headers["content-type"]).toBe("application/json");
     expect(sent.headers[CSRF]).toBe("1");
-    expectUndefined(sent.body);
+    expect(sent.body).toBeUndefined();
   });
 
   it("needs the operation id typed before a destructive send", async () => {

@@ -9,7 +9,6 @@ import {
   schemaSkeleton,
   typeLabel,
 } from "../../../../../app/docs/screens/docs/schema";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 
 /** A document with components, a cycle, a ref chain and an escaped name. */
 const doc = {
@@ -56,9 +55,11 @@ describe("resolveRef", () => {
   });
 
   it("answers undefined for a missing target or a remote document", () => {
-    expectUndefined(resolveRef(doc, "#/components/schemas/Nope"));
-    expectUndefined(resolveRef(doc, "other.json#/x"));
-    expectUndefined(resolveRef(doc, "#/components/schemas/Job/required/9"));
+    expect(resolveRef(doc, "#/components/schemas/Nope")).toBeUndefined();
+    expect(resolveRef(doc, "other.json#/x")).toBeUndefined();
+    expect(
+      resolveRef(doc, "#/components/schemas/Job/required/9"),
+    ).toBeUndefined();
   });
 });
 
@@ -76,7 +77,7 @@ describe("deref", () => {
   it("stops at a ref cycle instead of looping", () => {
     const result = deref({ $ref: "#/components/schemas/LoopA" }, doc);
     expect(result.cycle).toBe(true);
-    expectUndefined(result.schema);
+    expect(result.schema).toBeUndefined();
   });
 });
 
@@ -144,7 +145,7 @@ describe("additionalFields", () => {
     expect(additionalFields({ additionalProperties: { type: "string" } })).toBe(
       "typed",
     );
-    expectAbsent(additionalFields({ type: "object" }));
+    expect(additionalFields({ type: "object" })).toBeNull();
   });
 });
 

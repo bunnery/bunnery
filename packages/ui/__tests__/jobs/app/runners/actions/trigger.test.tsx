@@ -1,7 +1,6 @@
 import type { SkipReason } from "../../../../../app/jobs/screens/runners/actions/explain";
 import { describe, expect, it } from "bun:test";
 import { SKIP_REASONS } from "../../../../../app/jobs/screens/runners/actions/explain";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 import { fireEvent, setupDom, waitFor, within } from "../../dom";
 import { problem } from "../../fixtures";
 import {
@@ -38,9 +37,9 @@ describe("trigger", () => {
       within(notifications()).getByRole("button", { name: "Copy run id" }),
     ).toBeTruthy();
     const call = callTo(calls, "POST", PATH)!;
-    expectUndefined(call.body);
+    expect(call.body).toBeUndefined();
     expect(call.headers["content-type"]).toBe("application/json");
-    await waitFor(() => expectAbsent(openDialog()));
+    await waitFor(() => expect(openDialog()).toBeNull());
     expect(invalidated).toEqual([["runner", "nightly"], ["runners"]]);
   });
 
@@ -85,14 +84,14 @@ describe("trigger", () => {
       fireEvent.click(dialogButton(dialog, "Trigger"));
       await toastSays("Run skipped on nightly");
       expect(notifications().textContent).toContain(SKIP_REASONS[reason]);
-      await waitFor(() => expectAbsent(openDialog()));
+      await waitFor(() => expect(openDialog()).toBeNull());
     });
   }
 
   it("has no args editor unless the API accepts run arguments", async () => {
     await renderActions({ meta: { runnerTriggerArgs: false } });
     const dialog = await openAction("Trigger…");
-    expectAbsent(within(dialog).queryByLabelText("Arguments"));
+    expect(within(dialog).queryByLabelText("Arguments")).toBeNull();
   });
 
   it("sends args with runnerTriggerArgs, and blocks invalid JSON", async () => {

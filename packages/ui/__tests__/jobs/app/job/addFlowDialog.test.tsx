@@ -8,7 +8,6 @@ import type { MockHandler, MockReply } from "../mockFetch";
 import { describe, expect, it, mock } from "bun:test";
 import { queueKeys } from "../../../../app/jobs/api/queues";
 import { AddFlowDialog } from "../../../../app/jobs/screens/job/AddFlowDialog";
-import { expectAbsent, expectNone } from "../../../harness/assert";
 import {
   act,
   fireEvent,
@@ -179,24 +178,24 @@ describe("the Add flow button on the queue screen", () => {
       { "jobs.add": true },
     );
     expect(page().getByRole("button", { name: "Add job" })).toBeTruthy();
-    expectAbsent(page().queryByRole("button", { name: "Add flow" }));
+    expect(page().queryByRole("button", { name: "Add flow" })).toBeNull();
   });
 
   it("is absent without jobs.add (opt-in), whatever the capability says", async () => {
     await queueWith(metaFixture({ addableNames: null }), {});
-    expectAbsent(page().queryByRole("button", { name: "Add flow" }));
+    expect(page().queryByRole("button", { name: "Add flow" })).toBeNull();
   });
 
   it("is absent under readOnly, even with a map granting jobs.add", async () => {
     await queueWith(metaFixture({ addableNames: null, readOnly: true }), {
       "jobs.add": true,
     });
-    expectAbsent(page().queryByRole("button", { name: "Add flow" }));
+    expect(page().queryByRole("button", { name: "Add flow" })).toBeNull();
   });
 
   it("is absent when no name is addable", async () => {
     await queueWith(metaFixture({ addableNames: [] }), { "jobs.add": true });
-    expectAbsent(page().queryByRole("button", { name: "Add flow" }));
+    expect(page().queryByRole("button", { name: "Add flow" })).toBeNull();
   });
 
   it("opens with focus inside, and gives focus back to the button on Cancel and on Escape", async () => {
@@ -223,9 +222,9 @@ describe("the Add flow button on the queue screen", () => {
         });
       }
       await waitFor(() =>
-        expectAbsent(
+        expect(
           page().queryByRole("dialog", { name: "Add a flow to emails" }),
-        ),
+        ).toBeNull(),
       );
       expect(document.activeElement === button).toBe(true);
     }
@@ -307,10 +306,12 @@ describe("the add-flow dialog: building the tree", () => {
     expect(errorOf(node(dialog, "Child 1.1"), "Name")).toBe(
       "Pick or enter a job name.",
     );
-    expectNone(posts());
+    expect(posts()).toHaveLength(0);
 
     await press(dialog, "Remove Child 1");
-    expectAbsent(within(dialog).queryByRole("group", { name: "Child 1.1" }));
+    expect(
+      within(dialog).queryByRole("group", { name: "Child 1.1" }),
+    ).toBeNull();
     // Focus goes back to the parent's Add child.
     expect(document.activeElement?.textContent).toBe("Add child to Top job");
     expect(page().getByTestId("flow-count").textContent).toContain(
@@ -512,7 +513,7 @@ describe("the add-flow dialog: errors on their nodes", () => {
     );
     expect(errorOf(node(dialog, "Top job"), "Name")).toBe("");
     expect(errorOf(node(dialog, "Child 1"), "Name")).toBe("");
-    expectAbsent(dialog.querySelector(".problem-banner"));
+    expect(dialog.querySelector(".problem-banner")).toBeNull();
   });
 
   it("puts NAME_NOT_ADDABLE on the name at context.path", async () => {
@@ -529,7 +530,7 @@ describe("the add-flow dialog: errors on their nodes", () => {
     );
     expect(errorOf(node(dialog, "Top job"), "Name")).toBe("");
     expect(errorOf(node(dialog, "Child 1"), "Name")).toBe("");
-    expectAbsent(dialog.querySelector(".problem-banner"));
+    expect(dialog.querySelector(".problem-banner")).toBeNull();
   });
 
   it("puts a FORBIDDEN naming a queue on every node going there", async () => {

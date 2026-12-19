@@ -12,7 +12,6 @@ import {
   splitInterval,
   validateScheduleForm,
 } from "../../../../../app/jobs/screens/runners/actions/schedule";
-import { expectAbsent, expectUndefined } from "../../../../harness/assert";
 
 const ZONES = ["UTC", "Europe/London", "America/New_York"];
 
@@ -62,11 +61,11 @@ describe("interval conversion", () => {
   });
 
   it("refuses empty, zero, negative and sub-millisecond amounts", () => {
-    expectUndefined(intervalMs(undefined, "minutes"));
-    expectUndefined(intervalMs(0, "minutes"));
-    expectUndefined(intervalMs(-1, "minutes"));
-    expectUndefined(intervalMs(0.0001, "seconds"));
-    expectUndefined(intervalMs(Number.NaN, "seconds"));
+    expect(intervalMs(undefined, "minutes")).toBeUndefined();
+    expect(intervalMs(0, "minutes")).toBeUndefined();
+    expect(intervalMs(-1, "minutes")).toBeUndefined();
+    expect(intervalMs(0.0001, "seconds")).toBeUndefined();
+    expect(intervalMs(Number.NaN, "seconds")).toBeUndefined();
   });
 
   it("splits a sub-second interval as fractional seconds", () => {
@@ -104,7 +103,7 @@ describe("scheduleBody", () => {
   });
 
   it("sends null for none, which unschedules", () => {
-    expectAbsent(scheduleBody(emptyScheduleForm("none")));
+    expect(scheduleBody(emptyScheduleForm("none"))).toBeNull();
   });
 
   it("round-trips every stored form", () => {
@@ -143,9 +142,9 @@ describe("time zones", () => {
 
 describe("validateScheduleForm", () => {
   it("checks the cron shape: 5 or 6 fields, or a nickname", () => {
-    expectAbsent(cronShapeError("0 3 * * *"));
-    expectAbsent(cronShapeError("*/10 * * * * *"));
-    expectAbsent(cronShapeError("@hourly"));
+    expect(cronShapeError("0 3 * * *")).toBeNull();
+    expect(cronShapeError("*/10 * * * * *")).toBeNull();
+    expect(cronShapeError("@hourly")).toBeNull();
     expect(cronShapeError("")).toBe("Enter a cron expression.");
     expect(cronShapeError("0 3 *")).toContain("3 fields");
     expect(cronShapeError("1 2 3 4 5 6 7")).toContain("7 fields");

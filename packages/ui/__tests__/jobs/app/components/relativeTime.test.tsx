@@ -8,7 +8,6 @@ import {
   NOW_TICK_MS,
   sharedClockState,
 } from "../../../../app/jobs/hooks/useNow";
-import { expectAbsent } from "../../../harness/assert";
 import { act, page, render, setupDom } from "../dom";
 
 // Ahead of setupDom()'s hooks, which need real timers to settle.
@@ -73,9 +72,9 @@ describe("formatRelativeTime", () => {
   });
 
   it("normalises inputs", () => {
-    expectAbsent(toEpochMs(null));
-    expectAbsent(toEpochMs(undefined));
-    expectAbsent(toEpochMs("garbage"));
+    expect(toEpochMs(null)).toBeNull();
+    expect(toEpochMs(undefined)).toBeNull();
+    expect(toEpochMs("garbage")).toBeNull();
     expect(toEpochMs(new Date(NOW))).toBe(NOW);
     expect(toEpochMs(new Date(NOW).toISOString())).toBe(NOW);
     expect(toEpochMs(NOW)).toBe(NOW);
@@ -116,7 +115,7 @@ describe("RelativeTime", () => {
       </>,
     );
     expect(page().getAllByText("—")).toHaveLength(2);
-    expectAbsent(document.querySelector("time"));
+    expect(document.querySelector("time")).toBeNull();
     expect(sharedClockState()).toEqual({ subscribers: 0, running: false });
   });
 

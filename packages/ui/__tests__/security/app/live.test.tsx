@@ -11,7 +11,6 @@
  */
 import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { act, LOADED, page, setupDom, waitFor } from "./dom";
 import { eventFixture } from "./eventsFixtures";
 import { defaultRoutes, problem } from "./mockApi";
@@ -234,7 +233,10 @@ describe("the live stream reads its own answers (#955)", () => {
         .headers.get("last-event-id"),
     ).toBe("e1:7");
     await page().findByText("Live", {}, RECONNECTED);
-    expectAbsent(page().queryByTestId("bootstrap-error"), "a sign-in page");
+    expect(
+      page().queryByTestId("bootstrap-error"),
+      "a sign-in page",
+    ).toBeNull();
     opened.at(-1)!.end();
   });
 

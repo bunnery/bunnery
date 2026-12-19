@@ -666,8 +666,8 @@ step("idleTimeout: which quiet streams Bun cuts, and which stay open");
 
 // `idleTimeout` is in seconds. Bun sweeps idle connections on a fixed 4s tick,
 // and rounds up to it: 5 cuts a quiet connection 4 to 8s in, where 1 to 4 cut
-// at the next tick, which can be milliseconds after it opens
-// (oven-sh/bun#46211). Each route sends one comment line and then nothing.
+// at the next tick, which on Bun before 1.5.0 can be milliseconds after it
+// opens (oven-sh/bun#46211). Each route sends one comment line and then nothing.
 const quietServer = new BunHttpAdapter(0, { server: { idleTimeout: 5 } });
 /** One SSE comment line, then silence: a stream that never closes. */
 const quietStream = () =>

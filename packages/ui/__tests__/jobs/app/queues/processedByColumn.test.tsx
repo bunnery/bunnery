@@ -1,6 +1,5 @@
 import type { JobDto, MetaDto } from "../../../../app/jobs/api/types";
 import { describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import { LOADED, page, setupDom, within } from "../dom";
 import { metaFixture, permissionsFixture } from "../fixtures";
 import { jobFixture, jobPageFixture, renderQueue } from "./fixtures";
@@ -72,7 +71,7 @@ describe("the jobs table's Processed by column", () => {
       "Finished",
       "Failure",
     ]);
-    expectAbsent(table.querySelector(".job-processed-by-col"));
+    expect(table.querySelector(".job-processed-by-col")).toBeNull();
   });
 
   it("sits after Processed, with a header tooltip, when the flag is on", async () => {
@@ -102,7 +101,7 @@ describe("the jobs table's Processed by column", () => {
     const key = within(row).getByTestId("jobs-processed-by-key");
     expect(key.textContent).toBe("api.emails");
     expect(key.tagName).not.toBe("A");
-    expectAbsent(within(row).queryByRole("link", { name: "api.emails" }));
+    expect(within(row).queryByRole("link", { name: "api.emails" })).toBeNull();
   });
 
   it("shows the incarnation id as text when no key was recorded", async () => {
@@ -111,7 +110,7 @@ describe("the jobs table's Processed by column", () => {
     expect(within(row).getByTestId("jobs-processed-by-id").textContent).toBe(
       "worker-7",
     );
-    expectAbsent(within(row).queryByRole("link", { name: "worker-7" }));
+    expect(within(row).queryByRole("link", { name: "worker-7" })).toBeNull();
   });
 
   it("shows a dash, titled, when no worker is recorded", async () => {

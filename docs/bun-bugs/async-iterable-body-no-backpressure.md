@@ -4,6 +4,7 @@
 |---|---|
 | **Bun** | 1.4.2 (`744846f8`), Linux x64. Fixed in 1.4.3 (`c6da4a4d`) |
 | **Status** | Fixed by [oven-sh/bun#41757](https://github.com/oven-sh/bun/pull/41757) (merged 2026-09-08), which closed [#18315](https://github.com/oven-sh/bun/issues/18315) (`cancel` of a direct stream). An earlier attempt at the unbounded loop: [#36092](https://github.com/oven-sh/bun/pull/36092). Nothing to file |
+| **Fixed in** | Bun 1.4.3 (measured 2026-12-19 on 1.5.0+9749a871a: the reproduction exits 0 on 1.4.3, 1.4.4, 1.4.5 and 1.5.0). The workaround in shipped code stays until the packages' `engines.bun` starts at 1.4.3; workarounds in tests and examples went with the development floor of 1.5.0 |
 | **Reproduction** | [`async-iterable-body-no-backpressure.ts`](./async-iterable-body-no-backpressure.ts) (exits 1 while present; its sources end after 10 MB) |
 | **Worked around in** | `packages/common/lib/iterableBody.ts`, `iterableBodyStream`, used by `BunResponse.send` |
 

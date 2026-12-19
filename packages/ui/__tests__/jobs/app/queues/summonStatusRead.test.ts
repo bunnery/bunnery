@@ -4,7 +4,6 @@ import { describe, expect, it } from "bun:test";
 import { createApiClient } from "../../../../app/jobs/api/client";
 import { isApiError } from "../../../../app/jobs/api/errors";
 import { getSummonStatus } from "../../../../app/jobs/api/summon";
-import { expectAbsent } from "../../../harness/assert";
 import { problem } from "../fixtures";
 import { mockFetch } from "../mockFetch";
 
@@ -63,14 +62,14 @@ async function failure(
 
 describe("getSummonStatus", () => {
   it("reads configured: false as no summoning (null)", async () => {
-    expectAbsent(
+    expect(
       await readWith({ body: { queue: "emails", configured: false } }),
       "the status",
-    );
+    ).toBeNull();
   });
 
   it("reads an older API's 409 SUMMON_NOT_CONFIGURED as no summoning too", async () => {
-    expectAbsent(
+    expect(
       await readWith({
         status: 409,
         body: problem(
@@ -80,17 +79,17 @@ describe("getSummonStatus", () => {
         ),
       }),
       "the status",
-    );
+    ).toBeNull();
   });
 
   it("reads a server without the summon routes (404) as no summoning", async () => {
-    expectAbsent(
+    expect(
       await readWith({
         status: 404,
         body: problem(404, "ROUTE_NOT_FOUND", "Route not found"),
       }),
       "the status",
-    );
+    ).toBeNull();
   });
 
   it("answers a status as itself, with configured: true or, from an older API, without it", async () => {

@@ -14,7 +14,7 @@
  * and `benchmarks/` while every documented command reported success.
  *
  * Each project runs through Bun's type checker (Bun ≥ 1.4.3; the repo's
- * development floor is 1.4.4, for `bun lint` and `bun fmt`), which reports
+ * development floor is 1.5.0), which reports
  * the same errors as `tsc --noEmit` on every core: measured when this script
  * moved to `bun check`, the same verdict as the tsc version of this script
  * in 7–10 s against 109–112 s (the user's decision, 2026-10-10). The projects
@@ -92,11 +92,11 @@ export const PROJECTS = [
 ] as const;
 
 /**
- * The repo's development floor: `bun check` arrived in 1.4.3, and `bun lint`
- * and `bun fmt` in 1.4.4, which until it is stable means the canary (every
- * 1.4.4 canary reports `Bun.version` "1.4.4"; docs/plans/bun-lint-fmt/ §6).
+ * The repo's development floor: `bun check` arrived in 1.4.3, `bun lint` and
+ * `bun fmt` in 1.4.4, and the tests rely on fixes that shipped in 1.5.0
+ * (docs/bun-bugs/README.md lists them).
  */
-export const MIN_BUN = "1.4.4";
+export const MIN_BUN = "1.5.0";
 
 /** What one project's check found. */
 export interface ProjectResult {
@@ -242,8 +242,8 @@ if (import.meta.main) {
 
   if (Bun.semver.order(Bun.version, MIN_BUN) < 0) {
     console.error(
-      `Developing this repo needs Bun >= ${MIN_BUN} (this is ${Bun.version}), for \`bun check\`, \`bun lint\` and \`bun fmt\`; ` +
-        `using its packages needs only 1.4.2. Run \`bun upgrade --canary\` until 1.4.4 is stable, then \`bun upgrade\`.`,
+      `Developing this repo needs Bun >= ${MIN_BUN} (this is ${Bun.version}), for its tools and the Bun fixes its tests rely on; ` +
+        `using its packages needs only 1.4.2. Run \`bun upgrade\`.`,
     );
     process.exit(1);
   }

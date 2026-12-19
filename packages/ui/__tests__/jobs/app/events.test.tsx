@@ -20,11 +20,6 @@ import {
   typesFor,
 } from "../../../app/jobs/screens/events/eventLog";
 import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../harness/assert";
-import {
   act,
   fireEvent,
   LOADED,
@@ -192,7 +187,7 @@ describe("eventLog", () => {
     expect(channelName({ scope: "queueWorkers", queue: "emails" })).toBe(
       "queue/emails/workers",
     );
-    expectAbsent(parseChannel("workers", "runner"));
+    expect(parseChannel("workers", "runner")).toBeNull();
     expect(typesFor({ scope: "workers" })).toEqual(WORKER_EVENT_TYPES);
   });
 
@@ -215,11 +210,11 @@ describe("eventLog", () => {
       scope: "runner",
       runner: "nightly",
     });
-    expectAbsent(parseChannel("runner/nightly", "jobs"));
-    expectAbsent(parseChannel("all", "jobs"));
-    expectAbsent(parseChannel("queue/a/b", "both"));
-    expectAbsent(parseChannel("queue/emails/job/%E0%A4%A", "both"));
-    expectAbsent(parseChannel(null, "both"));
+    expect(parseChannel("runner/nightly", "jobs")).toBeNull();
+    expect(parseChannel("all", "jobs")).toBeNull();
+    expect(parseChannel("queue/a/b", "both")).toBeNull();
+    expect(parseChannel("queue/emails/job/%E0%A4%A", "both")).toBeNull();
+    expect(parseChannel(null, "both")).toBeNull();
     const job = { scope: "job", queue: "emails", id: "a/b c" } as const;
     expect(parseChannel(channelName(job), "both")).toEqual(job);
   });
@@ -402,7 +397,7 @@ describe("the Events console", () => {
     expect(
       summon.querySelector('[aria-label^="Payload of summon"]'),
     ).toBeTruthy();
-    expectAbsent(within(job).queryByTestId("event-summon-summary"));
+    expect(within(job).queryByTestId("event-summon-summary")).toBeNull();
   });
 
   it("shows a shared unit's event once, naming its queues and the ones it missed", async () => {
@@ -518,7 +513,7 @@ describe("the Events console", () => {
     expect(page().getByTestId("events-types-summary").textContent).toBe(
       "Types: completed, failed",
     );
-    expectAbsent(page().queryByTestId("events-types-ignored"));
+    expect(page().queryByTestId("events-types-ignored")).toBeNull();
   });
 
   it("notes unknown types instead of silently showing every type", async () => {
@@ -527,14 +522,14 @@ describe("the Events console", () => {
     expect(note.textContent).toBe(
       "Ignored in the link's types: bogus (not an event type); runner.started (queues does not carry it). Showing every type.",
     );
-    expectUndefined(subscription().events);
+    expect(subscription().events).toBeUndefined();
     // The names stay in the URL, so a reload shows the same note.
     expect(url().get("types")).toBe("bogus,runner.started");
 
     // Choosing a type from the filter replaces them.
     fireEvent.click(page().getByLabelText("completed"));
     await waitFor(() => expect(url().get("types")).toBe("completed"));
-    expectAbsent(page().queryByTestId("events-types-ignored"));
+    expect(page().queryByTestId("events-types-ignored")).toBeNull();
   });
 
   it("falls back to the default channel for one the mode lacks", async () => {
@@ -556,13 +551,13 @@ describe("the Events console", () => {
         queueEvent({ type: "progress", target: "emails", id: "x" }),
       );
     });
-    expectNone(rows());
+    expect(rows()).toHaveLength(0);
     await emit(completed("1"));
     expect(rows()).toHaveLength(1);
 
     fireEvent.click(page().getByRole("button", { name: "All types" }));
-    await waitFor(() => expectAbsent(url().get("types")));
-    expectUndefined(subscription().events);
+    await waitFor(() => expect(url().get("types")).toBeNull());
+    expect(subscription().events).toBeUndefined();
   });
 
   it("picks a queue from the queue list", async () => {
@@ -646,7 +641,7 @@ describe("the Events console", () => {
       (row) => row.querySelector(".events-id")!.textContent,
     );
     expect(shown).toEqual(["p2", "p1", "before"]);
-    expectAbsent(page().queryByTestId("events-held"));
+    expect(page().queryByTestId("events-held")).toBeNull();
   });
 
   it("caps what a pause holds, counting the rest as dropped", async () => {
@@ -666,7 +661,7 @@ describe("the Events console", () => {
     await emit(completed("1"), completed("2"));
     expect(rows()).toHaveLength(2);
     fireEvent.click(page().getByRole("button", { name: "Clear" }));
-    expectNone(rows());
+    expect(rows()).toHaveLength(0);
     expect(page().getByText("Waiting for events")).toBeTruthy();
   });
 

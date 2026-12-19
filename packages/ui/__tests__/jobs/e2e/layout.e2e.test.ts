@@ -30,7 +30,6 @@ import { existsSync } from "node:fs";
 import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { expectAbsent } from "../../harness/assert";
 import { DEFAULT_ENTRY as DOCS_ENTRY } from "../../../lib/docs/assets";
 import { createDocsUi } from "../../../lib/docs/docsUi";
 import { DEFAULT_ENTRY as JOBS_ENTRY } from "../../../lib/jobs/assets";
@@ -476,7 +475,7 @@ describe.skipIf(chromePath === undefined)(
           `${SECURITY_CASES.default.path}/step-up`,
           STEP_UP_READY,
         );
-        expectAbsent(result.nav, "a nav");
+        expect(result.nav, "a nav").toBeNull();
         expect(result.screen.width).toBe(720);
         const { left, right } = gaps(result);
         expect(left).toBeGreaterThan(400);

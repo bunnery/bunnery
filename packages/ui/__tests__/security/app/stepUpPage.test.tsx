@@ -21,11 +21,6 @@ import {
 } from "../../../app/security/screens/stepUp/words";
 import { STEP_UP_MESSAGE_TYPE } from "../../../app/security/stepUp";
 import {
-  expectAbsent,
-  expectNone,
-  expectUndefined,
-} from "../../harness/assert";
-import {
   act,
   cleanup,
   fireEvent,
@@ -271,7 +266,10 @@ describe("the step-up page", () => {
     expect(page().getByRole("status").textContent).toContain(
       STEP_UP_WORDS.checking,
     );
-    expectNone(page().queryAllByRole("textbox"), "inputs while loading");
+    expect(
+      page().queryAllByRole("textbox"),
+      "inputs while loading",
+    ).toHaveLength(0);
   });
 
   it("asks for the password, names the operator, and sends it as JSON, same-origin", async () => {
@@ -338,10 +336,10 @@ describe("the step-up page", () => {
     await phase("done");
     assertPosted(run.posts, [true]);
     expect(run.closes()).toBe(1);
-    expectUndefined(
+    expect(
       run.sent.find((s) => s.route === "POST /totp"),
       "a code request",
-    );
+    ).toBeUndefined();
   });
 
   it("opened without an opener: says so, posts nothing, closes nothing", async () => {
@@ -543,7 +541,7 @@ describe("the step-up page", () => {
     await page().findByTestId("step-up-code-form", {}, LOADED);
     fireEvent.click(page().getByRole("button", { name: "Start again" }));
     await phase("password");
-    expectAbsent(page().queryByTestId("step-up-message"), "a message");
+    expect(page().queryByTestId("step-up-message"), "a message").toBeNull();
     fireEvent.click(page().getByRole("button", { name: "Cancel" }));
     expect(run.closes()).toBe(1);
     assertPosted(run.posts, []);

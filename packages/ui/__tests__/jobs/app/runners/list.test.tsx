@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, jest } from "bun:test";
-import { expectAbsent } from "../../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import { permissionsFixture, problem } from "../fixtures";
 import {
@@ -203,7 +202,7 @@ describe("the runner list screen", () => {
       permissions: permissionsFixture({ "runners.list": false }),
     });
     await page().findByTestId("not-found", {}, LOADED);
-    expectAbsent(page().queryByTestId("runners-list"));
+    expect(page().queryByTestId("runners-list")).toBeNull();
     expect(calls.some((call) => call.path === "/runners")).toBe(false);
   });
 

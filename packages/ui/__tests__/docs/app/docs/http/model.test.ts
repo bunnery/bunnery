@@ -10,7 +10,6 @@ import {
   readInfo,
   resolveServerUrl,
 } from "../../../../../app/docs/screens/docs/http/model";
-import { expectUndefined } from "../../../../harness/assert";
 import { openApiFixture } from "./openapiFixture";
 
 let doc: SpecDocument;
@@ -52,7 +51,7 @@ describe("reading a real generated document", () => {
       requireJson: true,
     });
     expect(op("getMeta").mutation).toBe(false);
-    expectUndefined(op("getMeta").csrf);
+    expect(op("getMeta").csrf).toBeUndefined();
     expect(op("getQueueThroughput").requires).toEqual(["getThroughput"]);
   });
 
@@ -78,9 +77,9 @@ describe("reading a real generated document", () => {
     expect(notFound.content[0].contentType).toBe("application/problem+json");
     // @bunnery/jobs lists only the statuses an operation answers (no `default`,
     // as @bunnery/common's generator does)…
-    expectUndefined(
+    expect(
       list.responses.find((response) => response.status === "default"),
-    );
+    ).toBeUndefined();
   });
 
   it("resolves a response given as a $ref to components.responses", () => {
@@ -259,12 +258,12 @@ describe("sections (x-tagGroups)", () => {
   }
 
   it("is undefined without x-tagGroups, so the sidebar stays one level (the control)", () => {
-    expectUndefined(groupBySection(doc, groupByTag(doc, operations)));
+    expect(groupBySection(doc, groupByTag(doc, operations))).toBeUndefined();
     // An empty or malformed list reads as none.
     for (const raw of [[], [{ tags: ["Meta"] }], [{ name: 1, tags: [] }], {}]) {
-      expectUndefined(
+      expect(
         groupBySection(grouped(raw), groupByTag(doc, operations)),
-      );
+      ).toBeUndefined();
     }
   });
 

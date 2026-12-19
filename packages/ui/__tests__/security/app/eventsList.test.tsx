@@ -5,7 +5,6 @@
  * and a row opening the drawer with the list's query kept.
  */
 import { describe, expect, it } from "bun:test";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { act, fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import {
   API_KEY_KEY,
@@ -224,7 +223,7 @@ describe("the events list", () => {
     expect(window.location.search).toBe("?scope=global");
     expect(page().getByLabelText<HTMLInputElement>("Rule").value).toBe("");
     // Nothing filtered: no Clear link.
-    expectAbsent(page().queryByTestId("filters-clear"));
+    expect(page().queryByTestId("filters-clear")).toBeNull();
   });
 
   it("searches by address and keeps time and action in the bar; the rest behind Filters, counted", async () => {
@@ -274,15 +273,15 @@ describe("the events list", () => {
     // The other filters are there (the form rendered)...
     expect(page().getByLabelText("Address")).toBeTruthy();
     // ...but no account filter.
-    expectAbsent(page().queryByLabelText("User key"));
-    expectAbsent(page().queryByLabelText("API key key"));
-    expectAbsent(page().queryByLabelText("Username key"));
-    expectNone(
+    expect(page().queryByLabelText("User key")).toBeNull();
+    expect(page().queryByLabelText("API key key")).toBeNull();
+    expect(page().queryByLabelText("Username key")).toBeNull();
+    expect(
       document.querySelectorAll(
         '[data-testid="filter-user"], [data-testid="filter-apiKey"], [data-testid="filter-username"]',
       ),
       "account-key filters",
-    );
+    ).toHaveLength(0);
   });
 
   it("with events:read, an account key is a filter (the negative control)", async () => {
@@ -345,7 +344,7 @@ describe("the events list", () => {
     expect(window.location.pathname).toBe("/security/events");
     expect(window.location.search).toBe("?scope=global&action=block");
     await waitFor(
-      () => expectAbsent(page().queryByRole("dialog"), "the drawer"),
+      () => expect(page().queryByRole("dialog"), "the drawer").toBeNull(),
       LOADED,
     );
   });

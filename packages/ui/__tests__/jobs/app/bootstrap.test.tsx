@@ -14,7 +14,6 @@ import {
   THEME_STORAGE_KEY,
 } from "../../../app/jobs/theme";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "../../../lib/jobs/browser/config.ts";
-import { expectAbsent, expectUndefined } from "../../harness/assert";
 import { act, fireEvent, LOADED, page, setupDom } from "./dom";
 import { uiConfig } from "./fixtures";
 import { mockFetch } from "./mockFetch";
@@ -82,7 +81,7 @@ describe("theme", () => {
     applyTheme("dark", root);
     expect(root.dataset.theme).toBe("dark");
     applyTheme("system", root);
-    expectUndefined(root.dataset.theme);
+    expect(root.dataset.theme).toBeUndefined();
   });
 
   it("remembers the choice, preferring it over the mount's default", () => {
@@ -91,7 +90,7 @@ describe("theme", () => {
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
     expect(initialTheme("dark")).toBe("light");
     localStorage.setItem(THEME_STORAGE_KEY, "neon");
-    expectAbsent(readStoredTheme());
+    expect(readStoredTheme()).toBeNull();
   });
 
   it("survives storage that throws", () => {
@@ -106,7 +105,7 @@ describe("theme", () => {
       },
     });
     try {
-      expectAbsent(readStoredTheme());
+      expect(readStoredTheme()).toBeNull();
       expect(() => storeTheme("dark")).not.toThrow();
       expect(initialTheme("light")).toBe("light");
     } finally {
@@ -133,7 +132,7 @@ describe("boot", () => {
 
       // The header's toggle cycles and remembers the theme.
       fireEvent.click(page().getByRole("button", { name: /^Theme: Dark/ }));
-      expectUndefined(document.documentElement.dataset.theme);
+      expect(document.documentElement.dataset.theme).toBeUndefined();
       expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
     } finally {
       act(() => root.unmount());

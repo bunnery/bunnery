@@ -8,7 +8,6 @@ import {
   groupSharesText,
   groupUnitLabel,
 } from "../../../../app/jobs/screens/queues/panels/summonGroupText";
-import { expectNone, expectUndefined } from "../../../harness/assert";
 
 /**
  * A summon group in the shapes its views draw (`summonGroupText.ts`): the
@@ -55,7 +54,7 @@ describe("a group's shares", () => {
   });
 
   it("is empty with no attempts charged today", () => {
-    expectNone(groupShares(group()));
+    expect(groupShares(group())).toHaveLength(0);
   });
 });
 
@@ -91,14 +90,14 @@ describe("a group's shared circuits", () => {
     expect(groupCircuits(shared, "ecs")).toEqual([
       { kind: "ecs", failures: 2, openUntil: undefined, openedBy: undefined },
     ]);
-    expectUndefined(groupCircuits(shared, undefined)[0]?.kind);
+    expect(groupCircuits(shared, undefined)[0]?.kind).toBeUndefined();
     expect(groupCircuits(shared, undefined)).toHaveLength(1);
     // An empty `circuits` falls back to `circuit` too.
     expect(groupCircuits({ ...shared, circuits: {} }, "ecs")).toHaveLength(1);
   });
 
   it("is empty where the group shares no circuit", () => {
-    expectNone(groupCircuits(group(), "ecs"));
+    expect(groupCircuits(group(), "ecs")).toHaveLength(0);
   });
 
   it("names an unknown kind as this summoner", () => {

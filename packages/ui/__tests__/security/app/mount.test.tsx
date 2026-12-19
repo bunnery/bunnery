@@ -9,7 +9,6 @@
 import type { MountedUi } from "../../../lib/kit/browser/mount";
 import type { mountSecurityUi as DeclaredSecurity } from "../../../lib/security/mount";
 import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
-import { expectAbsent, expectNone } from "../../harness/assert";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
 import {
   act,
@@ -94,9 +93,9 @@ describe("mountSecurityUi", () => {
     await within(root).findByTestId("analytics", {}, LOADED);
     expect(within(root).getByTestId("app-bar")).toBeTruthy();
     expect(within(root).getByTestId("scope-picker")).toBeTruthy();
-    expectNone(within(root).queryAllByTestId("nav"), "side navs");
+    expect(within(root).queryAllByTestId("nav"), "side navs").toHaveLength(0);
     act(() => ui.unmount());
-    expectNone(element.children, "the host's children");
+    expect(element.children, "the host's children").toHaveLength(0);
   });
 
   it("sends the host's headers and credentials on every call", async () => {
@@ -310,7 +309,7 @@ describe("a mounted security UI's fetch and encryptor", () => {
       expect(api.calls.map((call) => call.path)).toContain("/live"),
     );
     for (const call of api.calls)
-      expectAbsent(call.headers.get("x-sealed"), "the x-sealed header");
+      expect(call.headers.get("x-sealed"), "the x-sealed header").toBeNull();
   });
 });
 
@@ -405,7 +404,7 @@ describe("a mounted security UI's idle timeout", () => {
     const lock = await within(root).findByTestId("idle-lock", {}, LOADED);
     // The lock is a section of the host's page, not its <main>.
     expect(lock.tagName).toBe("SECTION");
-    expectAbsent(root.querySelector("main"), "a <main> in the mount");
+    expect(root.querySelector("main"), "a <main> in the mount").toBeNull();
     expect(beside.isConnected).toBe(true);
     // The host owns the address bar: its query stays.
     expect(window.location.search).toBe("?q=other");
