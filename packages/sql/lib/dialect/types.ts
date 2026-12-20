@@ -495,7 +495,17 @@ export interface SqlDialect {
    * row by primary key takes a record lock at any level, and runs bare.
    */
   readonly rangedWritesNeedTransaction: boolean;
-  /** Runs `fn` inside a transaction. */
+  /**
+   * Runs `fn` inside a transaction.
+   *
+   * On SQLite the client is one connection, so the transaction is open for
+   * every statement on it: while it is, `sql.unsafe` statements from other
+   * callers wait until it commits or rolls back, and never see its
+   * uncommitted rows or join it. Statements `fn` issues, through `tx` or the
+   * client, from anywhere in its async context, run at once. `fn` must not
+   * wait for work outside it that uses the same client: that work waits for
+   * `fn`.
+   */
   transaction: <T>(sql: SQL, fn: (tx: SQL) => Promise<T>) => Promise<T>;
   /**
    * Refreshes the planner's statistics for a table, or `null` where the engine
