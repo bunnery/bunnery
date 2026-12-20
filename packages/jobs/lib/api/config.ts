@@ -156,15 +156,22 @@ export type JobsApiAuthorize = (
   context: JobsApiAuthorizeContext,
 ) => JobsApiAuthorizeResult | Promise<JobsApiAuthorizeResult>;
 
-/** Hooks that shape what leaves the process: redact, trim, or enrich. */
+/**
+ * Hooks that shape what leaves the process: redact, trim, or enrich.
+ *
+ * Each call is handed its own copy of the shaped object, so a change made in
+ * place for one request or WebSocket session reaches neither the stored
+ * record nor what anyone else is sent. With no hook set, nothing is copied.
+ */
 export interface JobsApiSerializers {
   /**
    * Maps a stored job to what a client sees. Receives the default DTO (already
-   * without `lockToken`) and the raw record. Return a new object; mutating is
-   * allowed but not required. Runs for lists, single reads, children and lookups.
+   * without `lockToken`), a copy of its own for this call, and the raw record.
+   * Return a new object; mutating the DTO is allowed but not required. Runs for
+   * lists, single reads, children and lookups.
    */
   job?: (dto: JobDto, record: JobRecord, req: BunRequest) => JobDto;
-  /** Maps a repeat definition. */
+  /** Maps a repeat definition. Receives a copy of the DTO of its own for this call. */
   repeatable?: (
     dto: RepeatableDto,
     record: RepeatRecord,
@@ -172,18 +179,22 @@ export interface JobsApiSerializers {
   ) => RepeatableDto;
   /**
    * Maps runner info, for runners registered in this process or another.
-   * Default omits `file` unless `exposeRunnerFiles` is on.
+   * Default omits `file` unless `exposeRunnerFiles` is on. Receives a copy of
+   * the DTO of its own for this call.
    */
   runner?: (
     dto: RunnerInfoDto,
     info: SharedRunnerInfo,
     req: BunRequest,
   ) => RunnerInfoDto;
-  /** Maps one run record (history, activeRuns, lastRun). */
+  /** Maps one run record (history, activeRuns, lastRun). Receives a copy of the DTO of its own for this call. */
   run?: (dto: RunRecordDto, record: RunRecord, req: BunRequest) => RunRecordDto;
   /**
    * Maps an event before it is sent to one WebSocket session; `null` drops it
-   * for that session. Receives the upgrade request of the session.
+   * for that session. Receives the upgrade request of the session. One event
+   * reaches every subscribed session and is kept for a resume, so each call
+   * gets a DTO and an event whose payload is a copy of its own: a change made
+   * for this session is sent to this session alone.
    */
   event?: (
     dto: EventDto,

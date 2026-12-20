@@ -44,6 +44,7 @@ import type {
   SummonStatusDto,
 } from "./contract/types";
 import type { EventWire } from "./ws/events";
+import { jsonClone } from "@bunnery/common";
 import { factProblem } from "../provider/redact";
 import { explicitKeys } from "../queue/jobDefaults";
 import { normalizeExecutionMode } from "../runner/config";
@@ -444,6 +445,21 @@ function toFlowDto(
   };
 }
 
+/**
+ * What a `serialize` hook is handed: a copy of the DTO of its own.
+ *
+ * A DTO is built field by field, but carries some of the record's nested
+ * values as they are (`data`, `returnValue`, options, progress, an error's
+ * `data`, a run's `result`), and a hook may change what it is given in place.
+ * Each call therefore gets its own copy, so a change made for one request
+ * reaches neither the stored record nor what another request is sent. Made
+ * only when a hook is set: with none, a DTO costs nothing more. The DTO is
+ * what goes out as JSON, so a JSON copy is exact.
+ */
+function hookInput<T>(dto: T): T {
+  return jsonClone<T, T>(dto);
+}
+
 /** What a job DTO is built for. */
 export interface JobDtoInput {
   /** The queue the job is in. */
@@ -500,7 +516,7 @@ export function toJobDto(
   if (input.include.has("opts")) {
     dto.opts = toJobOptionsDto(record.opts);
   }
-  return options.job ? options.job(dto, record, input.req) : dto;
+  return options.job ? options.job(hookInput(dto), record, input.req) : dto;
 }
 
 /**
@@ -583,7 +599,9 @@ export function toRepeatableDto(
   if (input.include.has("data")) {
     dto.data = record.data;
   }
-  return options.repeatable ? options.repeatable(dto, record, input.req) : dto;
+  return options.repeatable
+    ? options.repeatable(hookInput(dto), record, input.req)
+    : dto;
 }
 
 /**
@@ -649,7 +667,7 @@ export function toRunRecordDto(
   if (record.error) {
     dto.error = toErrorDto(record.error, options);
   }
-  return options.run ? options.run(dto, record, req) : dto;
+  return options.run ? options.run(hookInput(dto), record, req) : dto;
 }
 
 /**
@@ -800,7 +818,7 @@ export function toRunnerInfoDto(
       message: info.lastError.message,
     };
   }
-  return options.runner ? options.runner(dto, info, req) : dto;
+  return options.runner ? options.runner(hookInput(dto), info, req) : dto;
 }
 
 /** Whether a payload value is a serialised error. */
@@ -823,7 +841,18 @@ export function toEventDto(
   req: BunRequest,
   options: ResolvedJobsApiSerializers,
 ): EventDto | null {
-  const payload = event.payload as Record<string, unknown>;
+  const hook = options.event;
+  // One event is shaped for every session it reaches, and kept for a later
+  // resume, so a hook, which may change what it is given, gets a payload of
+  // its own: its changes are for this session alone. Copied only when a hook
+  // is set, so an event costs nothing more without one.
+  const source: DriverEvent = hook
+    ? ({
+        ...event,
+        payload: jsonClone<unknown, unknown>(event.payload),
+      } as DriverEvent)
+    : event;
+  const payload = source.payload as Record<string, unknown>;
   let shaped =
     "error" in payload && isSerializedError(payload.error)
       ? { ...payload, error: toErrorDto(payload.error, options) }
@@ -849,7 +878,7 @@ export function toEventDto(
     ...(event.id === undefined ? {} : { id: event.id }),
     payload: shaped,
   } as EventDto;
-  return options.event ? options.event(dto, event, req) : dto;
+  return hook ? hook(dto, source, req) : dto;
 }
 
 /** Fact keys that name a machine, served only with `exposeHosts`. */
