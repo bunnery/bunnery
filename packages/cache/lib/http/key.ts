@@ -9,6 +9,7 @@
  * past `maxKeyLength`.
  */
 import type { BunRequest } from "@bunnery/common";
+import type { CookieReader } from "./cookies";
 
 /** The prefix of every key and tag `cacheResponse()` writes. */
 const PREFIX = "http:";
@@ -67,12 +68,22 @@ export function normaliseQuery(
   return new URLSearchParams(entries).toString();
 }
 
-/** The values of `names` on the request, `""` for an absent header. */
+/**
+ * The values of `names` (lower-cased) on the request, `""` for an absent
+ * header; with `cookieOf` (under `ignoreCookies`), `cookie` is read through
+ * it, without the ignored cookies.
+ */
 export function headerValues(
   req: BunRequest,
   names: readonly string[],
+  cookieOf?: CookieReader,
 ): string[] {
-  return names.map((name) => req.getHeader(name) ?? "");
+  return names.map(
+    (name) =>
+      (cookieOf !== undefined && name === "cookie"
+        ? cookieOf(req)
+        : req.getHeader(name)) ?? "",
+  );
 }
 
 /**
@@ -108,6 +119,8 @@ export interface BaseKeyInput {
   varyBy: readonly string[];
   /** The `key` function's result, when one is given: it replaces host, path, query and `varyBy`. */
   custom: string | undefined;
+  /** Reads `Cookie` without the ignored cookies, under `ignoreCookies`; `undefined` reads it as it is. */
+  cookieOf: CookieReader | undefined;
 }
 
 /** The base key of a request. */
@@ -122,7 +135,7 @@ export function baseKey(req: BunRequest, input: BaseKeyInput): string {
     normaliseQuery(input.target.query, input.query),
   ];
   if (input.varyBy.length > 0) {
-    parts.push(headerValues(req, input.varyBy));
+    parts.push(headerValues(req, input.varyBy, input.cookieOf));
   }
   return `${PREFIX}${JSON.stringify(parts)}`;
 }

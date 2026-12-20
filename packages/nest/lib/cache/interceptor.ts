@@ -294,7 +294,9 @@ function routeName(context: ExecutionContext): string {
  *   exception's answer), and anything the response's own `Cache-Control`
  *   refuses. A request with `Authorization` or a `Cookie` is stored only
  *   under a `@CacheKey`, a `varyBy` naming that header, or a response that
- *   allows it (`public`, `s-maxage`).
+ *   allows it (`public`, `s-maxage`); for a `Cookie`, also a response whose
+ *   `Vary` names it (one entry per cookie value). Cookies named in
+ *   `ignoreCookies` do not count.
  * - **`@nestjs/cache-manager`'s** `@CacheKey()` and `@CacheTTL()` are read
  *   too, when ours are absent.
  * - **Needs @bunnery/nest's adapter**: it throws on another platform's response.

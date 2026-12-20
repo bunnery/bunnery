@@ -12,6 +12,7 @@
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import type { BunRequest } from "@bunnery/common";
+import type { CookieReader } from "./cookies";
 
 /** The internal request header carrying the replay token. */
 export const REVALIDATE_HEADER = "x-bun-cache-revalidate";
@@ -57,16 +58,21 @@ export function replayIdOf(req: BunRequest): string | undefined {
  * and only the request headers the key reads (`names`: the `varyBy` ones
  * and the response's `Vary`), plus the replay header. Nothing else of the
  * client's request is carried: no cookie or credential the key does not
- * vary on, no conditional, no `Cache-Control`.
+ * vary on, no conditional, no `Cache-Control`. With `cookieOf` (under
+ * `ignoreCookies`), a `Cookie` it carries holds only the cookies that count.
  */
 export function replayRequest(
   req: BunRequest,
   names: readonly string[],
   id: string,
+  cookieOf?: CookieReader,
 ): Request {
   const headers = new Headers();
   for (const name of names) {
-    const value = req.getHeader(name);
+    const value =
+      name === "cookie" && cookieOf !== undefined
+        ? cookieOf(req)
+        : req.getHeader(name);
     if (value !== null) {
       headers.set(name, value);
     }

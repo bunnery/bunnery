@@ -3,7 +3,9 @@
  * session guard or better-auth would: a request carrying a `Cookie` is
  * treated as one carrying `Authorization`. Its answer is not stored unless
  * `@CacheKey` (or `varyBy` naming the cookie) says the key covers it, or the
- * response allows a shared cache to store it. Through a real Nest
+ * response allows a shared cache to store it, or varies on the cookie
+ * (`Vary: Cookie`, one entry per cookie value); `ignoreCookies` leaves named
+ * cookies out of the rule and of the key. Through a real Nest
  * application on @bunnery/nest's adapter, answered by its socket-free
  * `fetch()`, over a real cache on the memory driver.
  */
@@ -94,7 +96,42 @@ class VaryController {
   }
 }
 
-/** An application of the two controllers over a memory cache. */
+@UseInterceptors(BunCacheInterceptor)
+@CacheTTL(60_000)
+@Controller("varies")
+class VariesController {
+  @Header("Vary", "Cookie")
+  @Get("me")
+  varies(@Req() req: BunRequest) {
+    return me("varies", req);
+  }
+}
+
+@UseInterceptors(
+  BunCacheInterceptor.with({ ignoreCookies: ["_ga", /^consent/] }),
+)
+@CacheTTL(60_000)
+@Controller("ignoring")
+class IgnoringController {
+  @Get("me")
+  plain(@Req() req: BunRequest) {
+    return me("ignoring", req);
+  }
+}
+
+@UseInterceptors(
+  BunCacheInterceptor.with({ varyBy: ["cookie"], ignoreCookies: ["_ga"] }),
+)
+@CacheTTL(60_000)
+@Controller("ignoring-vary")
+class IgnoringVaryController {
+  @Get("me")
+  varied(@Req() req: BunRequest) {
+    return me("ignoringVary", req);
+  }
+}
+
+/** An application of the controllers over a memory cache. */
 async function boot(): Promise<BunHttpAdapter> {
   runs = {};
   class AppModule {}
@@ -102,7 +139,13 @@ async function boot(): Promise<BunHttpAdapter> {
     imports: [
       BunCacheModule.forRoot({ driver: memoryDriver(), sweepInterval: 0 }),
     ],
-    controllers: [SessionController, VaryController],
+    controllers: [
+      SessionController,
+      VaryController,
+      VariesController,
+      IgnoringController,
+      IgnoringVaryController,
+    ],
   })(AppModule);
   const adapter = new BunHttpAdapter(0);
   const app = await NestFactory.create(AppModule, adapter, { logger: false });
@@ -119,6 +162,19 @@ async function get(
 ): Promise<{ xCache: string | null; user: string | null }> {
   const response = await adapter.fetch(`http://localhost${path}`, {
     headers: session === undefined ? {} : { cookie: `session=${session}` },
+  });
+  const body = (await response.json()) as { user: string | null };
+  return { xCache: response.headers.get("x-cache"), user: body.user };
+}
+
+/** `GET path` with the `Cookie` header `cookie` (none for `undefined`): `X-Cache` and the user answered. */
+async function send(
+  adapter: BunHttpAdapter,
+  path: string,
+  cookie: string | undefined,
+): Promise<{ xCache: string | null; user: string | null }> {
+  const response = await adapter.fetch(`http://localhost${path}`, {
+    headers: cookie === undefined ? {} : { cookie },
   });
   const body = (await response.json()) as { user: string | null };
   return { xCache: response.headers.get("x-cache"), user: body.user };
@@ -182,5 +238,72 @@ describe("BunCacheInterceptor: a request with a Cookie", () => {
     await settle();
     expect((await get(adapter, "/session/public", "bob")).xCache).toBe("HIT");
     expect(runs.public).toBe(1);
+  });
+});
+
+describe("BunCacheInterceptor: Vary: Cookie and ignoreCookies", () => {
+  it("an answer with Vary: Cookie is stored per session, never served to another", async () => {
+    const adapter = await boot();
+    await get(adapter, "/varies/me", "alice");
+    await settle();
+    const again = await get(adapter, "/varies/me", "alice");
+    expect(again.xCache).toBe("HIT");
+    expect(again.user).toBe("alice");
+    const bob = await get(adapter, "/varies/me", "bob");
+    expect(bob.xCache).toBe("MISS");
+    expect(bob.user).toBe("bob");
+    await settle();
+    expect((await get(adapter, "/varies/me", "bob")).user).toBe("bob");
+    expect((await get(adapter, "/varies/me", "alice")).user).toBe("alice");
+    expect(runs.varies).toBe(2);
+  });
+
+  it("only ignored cookies: stored and shared as a request without a cookie", async () => {
+    const adapter = await boot();
+    expect((await send(adapter, "/ignoring/me", "_ga=1")).xCache).toBe("MISS");
+    await settle();
+    const other = await send(adapter, "/ignoring/me", "_ga=2; consent_v2=yes");
+    expect(other.xCache).toBe("HIT");
+    expect((await send(adapter, "/ignoring/me", undefined)).xCache).toBe("HIT");
+    expect(runs.ignoring).toBe(1);
+  });
+
+  it("an ignored cookie beside a session cookie: not stored", async () => {
+    const adapter = await boot();
+    const alice = await send(adapter, "/ignoring/me", "_ga=1; session=alice");
+    expect(alice.user).toBe("alice");
+    expect(alice.xCache).toBe("UNCACHEABLE");
+    await settle();
+    const bob = await send(adapter, "/ignoring/me", "_ga=1; session=bob");
+    expect(bob.user).toBe("bob");
+    expect(runs.ignoring).toBe(2);
+  });
+
+  it('varyBy: ["cookie"]: sessions differing only in ignored cookies share an entry', async () => {
+    const adapter = await boot();
+    await send(adapter, "/ignoring-vary/me", "session=alice; _ga=1");
+    await settle();
+    const same = await send(
+      adapter,
+      "/ignoring-vary/me",
+      "_ga=2; session=alice",
+    );
+    expect(same.xCache).toBe("HIT");
+    expect(same.user).toBe("alice");
+    expect(
+      (await send(adapter, "/ignoring-vary/me", "session=bob; _ga=1")).user,
+    ).toBe("bob");
+    expect(runs.ignoringVary).toBe(2);
+  });
+
+  it("with() refuses a value that is not a list of cookie names and RegExps", () => {
+    expect(() =>
+      BunCacheInterceptor.with({ ignoreCookies: ["_ga=1"] }),
+    ).toThrow(/ignoreCookies/);
+    expect(() =>
+      BunCacheInterceptor.with({
+        ignoreCookies: "_ga" as unknown as readonly string[],
+      }),
+    ).toThrow(/ignoreCookies/);
   });
 });

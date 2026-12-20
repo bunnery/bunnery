@@ -4451,8 +4451,9 @@ export class PostsController {
 | `@NoCache()` | leaves the route out: no read, no store, no invalidation |
 
 **Options.** `BunCacheInterceptor.with(options)` makes an interceptor class
-with `cacheResponse()`'s options (`ttl`, `varyBy`, `query`, `host`, `bypass`,
-`statusHeader`, `honorRequest`, `allowSetCookie`, `statuses`, `omitHeaders`,
+with `cacheResponse()`'s options (`ttl`, `varyBy`, `ignoreCookies`, `query`,
+`host`, `bypass`, `statusHeader`, `honorRequest`, `allowSetCookie`,
+`statuses`, `omitHeaders`,
 `invalidateOnUnsafe`, `coalesce`, `uncacheableTtl`, `etag`,
 `staleWhileRevalidate`, `staleIfError`, `hardTimeout`, `streams`, `revalidate`)
 plus `cache`, a cache's `name` (the default cache otherwise). They are checked
@@ -4511,7 +4512,11 @@ The refusals apply either way: `no-store`, `private`, a cookie, `statuses`.
   so, and anything the response's `Cache-Control` refuses. A request with
   `Authorization` or a `Cookie` (a cookie session) is stored only under a
   `@CacheKey`, a `varyBy` naming that header, or an answer that allows it
-  (`public`, `s-maxage`), per RFC 9111 §3.5.
+  (`public`, `s-maxage`), per RFC 9111 §3.5; for a `Cookie`, also an answer
+  whose `Vary` names it (`@Header("Vary", "Cookie")`), stored once per
+  cookie value. Cookies named in `with({ ignoreCookies })` (`["cookie_consent",
+  /^_ga/]`) do not count, and are left out of a key that varies on the
+  cookie.
 - **Only `GET`** is cached (and `HEAD`, from `GET`'s entry), also under a
   `@CacheKey` — `@nestjs/cache-manager` caches any method under one. A
   `POST`, `PUT`, `PATCH` or `DELETE` the interceptor sees that answers 2xx or

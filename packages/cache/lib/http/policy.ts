@@ -46,7 +46,7 @@ export type Refusal =
   | "no-cache"
   /** The request had `Authorization` and nothing allowed a shared cache to store the answer. */
   | "authorization"
-  /** The request had a `Cookie` and nothing allowed a shared cache to store the answer, as for `Authorization`. */
+  /** The request had a `Cookie` and nothing allowed a shared cache to store the answer (as for `Authorization`), nor did the response's `Vary` name `Cookie`. */
   | "cookie"
   /** The handler set a cookie, and `allowSetCookie` is off. */
   | "set-cookie"
@@ -83,7 +83,8 @@ export interface StorePolicy {
   /**
    * The identity header the request carried that the key does not vary on:
    * `"authorization"` (unless `varyBy` names it or a `key` function is
-   * given), else `"cookie"` (the same, for `Cookie`); `undefined` when none.
+   * given), else `"cookie"` (the same, for `Cookie`, counting only the
+   * cookies `ignoreCookies` does not name); `undefined` when none.
    */
   identity: Identity | undefined;
   /** The route's stale-while-revalidate window in ms, in place of the response's directive; `undefined` takes the directive. */
@@ -230,7 +231,9 @@ export function headerLines(
  * (which `must-understand` overrides for a status the cache stores,
  * RFC 9111 §5.2.2.3); `private` and `no-cache`, unqualified (their qualified forms
  * only withhold the fields they name); `Authorization`, or a `Cookie`
- * (`public`, `s-maxage` or `must-revalidate` allow it); a new `Set-Cookie`;
+ * (`public`, `s-maxage` or `must-revalidate` allow it, and for a `Cookie`
+ * a `Vary` naming it, which stores the answer per cookie value); a new
+ * `Set-Cookie`;
  * `Vary: *`;
  * then the lifetime.
  */
@@ -253,11 +256,15 @@ export function decideStore(
   if (cc.noCache === true) {
     return { ok: false, reason: "no-cache" };
   }
+  const vary = parseVary(headers.get("vary"));
   if (
     policy.identity !== undefined &&
     cc.public !== true &&
     cc.sMaxAge === undefined &&
-    cc.mustRevalidate !== true
+    cc.mustRevalidate !== true &&
+    // `Vary: Cookie` stores the answer under the request's cookie, as
+    // `varyBy: ["cookie"]` would: one entry per cookie value.
+    !(policy.identity === "cookie" && vary !== "*" && vary.includes("cookie"))
   ) {
     return { ok: false, reason: policy.identity };
   }
@@ -270,7 +277,6 @@ export function decideStore(
     return { ok: false, reason: "set-cookie" };
   }
 
-  const vary = parseVary(headers.get("vary"));
   if (vary === "*") {
     return { ok: false, reason: "vary" };
   }

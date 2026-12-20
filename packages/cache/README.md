@@ -2756,6 +2756,17 @@ own `Vary` is learned per URL: the first answer stores a record naming the
 headers (and carries that first variant), and every other combination of
 values gets an entry of its own. `Vary: *` is never stored.
 
+**Cookies the page does not depend on** (an analytics id, a consent flag)
+go in `ignoreCookies`: names, exact and case sensitive, or RegExps tested
+against each name (`ignoreCookies: ["cookie_consent", /^_ga/]`). A request
+carrying only those counts as one with no cookie: its answer is stored,
+shared and coalesced like a cookie-less request's. A key that varies on the
+cookie (`varyBy: ["cookie"]`, or a response's `Vary: Cookie`) reads the
+`Cookie` header without them, so two visitors who differ only in those
+cookies share an entry. A request carrying any other cookie is treated as
+below. The list is checked when the middleware is built (a `TypeError` for
+anything but cookie names and RegExps).
+
 **What is stored** (RFC 9111 §3, for a shared cache): only a `GET` whose
 status is in `statuses` (by default RFC 9110's heuristically cacheable set:
 200, 203, 204, 300, 301, 308, 404, 405, 410, 414, 501) and
@@ -2767,8 +2778,11 @@ status is in `statuses` (by default RFC 9110's heuristically cacheable set:
 - for a request with `Authorization`, a `public`, `s-maxage` or
   `must-revalidate` answer, unless the key varies on the identity
   (`varyBy: ["authorization"]`, or a `key` function); a request with a
-  `Cookie` (a cookie session) the same, with `varyBy: ["cookie"]`. Such a
-  request still reads what a request without them stored;
+  `Cookie` (a cookie session) the same, with `varyBy: ["cookie"]`, or an
+  answer whose own `Vary` names `Cookie`, which is then stored once per
+  cookie value, as with `varyBy: ["cookie"]` (`Vary: Authorization` does not
+  do the same for `Authorization`). Cookies in `ignoreCookies` do not count.
+  Such a request still reads what a request without them stored;
 - no `Set-Cookie` from the handler, unless `allowSetCookie`;
 - a buffered body, or a stream under `streams: { buffer }` that ends within
   the buffer (`text/event-stream` never; see
@@ -2834,7 +2848,10 @@ long. When the leader's answer may not be stored (`private`, a cookie, a
 hit-for-miss) and its requests run side by side meanwhile; a storable answer
 replaces the mark at once. Requests with `Authorization` or a `Cookie`
 (and a key that does not vary on it) are never coalesced, and their answers
-write no mark.
+write no mark; a request with a `Cookie` whose URL has learned `Vary:
+Cookie` is coalesced only with requests sending the same cookies (those in
+`ignoreCookies` left out), and one carrying only cookies in `ignoreCookies`
+is coalesced as one without a cookie.
 
 **The request's own `Cache-Control`** is ignored by default, as CDNs do, so
 a client cannot push its load onto the origin. `honorRequest: true` honours
@@ -2846,20 +2863,24 @@ a client cannot push its load onto the origin. `honorRequest: true` honours
 fresh response, outside the transforms: they are never stored. The write never delays the response, so a request arriving right
 after a miss may miss too.
 
-**`coalesceRequests({ key?, wait? })`** is the coalescing alone, with no
-store: identical in-flight `GET`s share one run, and each follower gets a
-copy of the leader's buffered answer through its own `res.send()`. Requests
-with `Cookie` or `Authorization` run on their own unless your `key` includes
-the identity, and an answer that sets a cookie or is `private`, `no-store`
-or `no-cache` is not shared. An answer with `Vary` goes only to the
-followers that send the leader's values for every header it names, whatever
-the key, and `Vary: *` to none; the others run the handler themselves.
+**`coalesceRequests({ key?, wait?, ignoreCookies? })`** is the coalescing
+alone, with no store: identical in-flight `GET`s share one run, and each
+follower gets a copy of the leader's buffered answer through its own
+`res.send()`. Requests with `Cookie` or `Authorization` run on their own
+unless your `key` includes the identity, and an answer that sets a cookie or
+is `private`, `no-store` or `no-cache` is not shared. An answer with `Vary`
+goes only to the followers that send the leader's values for every header it
+names, whatever the key, and `Vary: *` to none; the others run the handler
+themselves. `ignoreCookies` works as for `cacheResponse()`: under the default
+key, a request carrying only those cookies is coalesced as one without a
+cookie, and `Vary: Cookie` compares the cookies without them.
 
 | Option | Default | |
 |---|---|---|
 | `ttl` | `"headers"` | ms; the freshness headers; or `"headers-or-cache"`, the headers else the cache's TTL |
 | `tags` | none | a list, or `(req, res) => tags` |
 | `varyBy` | none | request headers in the key; `authorization` or `cookie` lets answers to requests carrying it be stored, each under its value |
+| `ignoreCookies` | none | cookie names or RegExps that do not count as a cookie, and are left out of a key that varies on the cookie |
 | `query` | `"all"` | `"all"`, names to keep, or `false` |
 | `host` | `false` | the host in the key and the path tag |
 | `key` | none | `(req) => string`, replacing host, path, query, `varyBy` |
@@ -2910,7 +2931,8 @@ the stale entry at once, and **one** background replay refreshes it:
   the router or adapter you pass, the outermost one, so it routes as the
   request did — with no socket. It carries the host, the `varyBy` headers
   and the response's `Vary` headers, nothing else of the client's request
-  (no cookie or credential the key does not vary on, no conditional), and
+  (no cookie or credential the key does not vary on, no cookie in
+  `ignoreCookies`, no conditional), and
   an internal `x-bun-cache-revalidate` header: this process's random token
   and the id of a replay the middleware is waiting on. Only a request
   carrying both is a replay; anything else with that header is an ordinary

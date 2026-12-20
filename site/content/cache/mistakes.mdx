@@ -43,7 +43,8 @@ cache.on("error", ({ error }) => {
 - **No lifetime.** Without a `ttl` option, an answer needs a `Cache-Control` header such as `s-maxage=60`. Pass `ttl: 60_000`, or set the header.
 - **A cookie.** An answer that sets a cookie is not kept. Set the cookie on another route, or pass `allowSetCookie: true` if every visitor should get the same cookie.
 - **`Cache-Control: private` or `no-store`**, set by your code or by a middleware.
-- **A signed-in request.** A request with an `Authorization` header or a cookie is kept only when the answer says `public` or `s-maxage`, or the key includes the visitor (`varyBy: ["authorization"]`, or `varyBy: ["cookie"]` for a cookie session).
+- **A signed-in request.** A request with an `Authorization` header or a cookie is kept only when the answer says `public` or `s-maxage`, or the key includes the visitor (`varyBy: ["authorization"]`, or `varyBy: ["cookie"]` for a cookie session). An answer with the header `Vary: Cookie` is kept too, one copy for each visitor's cookies.
+- **A cookie the page does not use.** A consent or analytics cookie counts as a signed-in visitor too. List the cookies your pages never read in `ignoreCookies`, such as `ignoreCookies: ["cookie_consent", /^_ga/]`: a visitor with only those is served like one with no cookie, and they are left out when the cache keeps one copy per visitor.
 
 ### A cached value changes on its own
 

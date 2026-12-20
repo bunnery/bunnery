@@ -165,6 +165,25 @@ describe("stale-while-revalidate (§9.4)", () => {
     expect(await hit.text()).toBe("body 2");
   });
 
+  test("under ignoreCookies, the replay's Cookie holds only the cookies the key reads", async () => {
+    const f = fixture({ varyBy: ["cookie"], ignoreCookies: ["_ga"] });
+    await prime(f, { headers: { cookie: "sid=a; _ga=one" } });
+    at(15);
+    const refreshed = nextSet(f.cache);
+    const stale = await f.router.fetch("/r", {
+      headers: { cookie: "_ga=two; sid=a" },
+    });
+    expect(stale.headers.get("x-cache")).toBe("STALE");
+    await refreshed;
+    expect(f.headers[1].get("cookie")).toBe("sid=a");
+    // The refresh landed on the same entry: the next visitor of sid=a hits it.
+    const hit = await f.router.fetch("/r", {
+      headers: { cookie: "sid=a; _ga=three" },
+    });
+    expect(hit.headers.get("x-cache")).toBe("HIT");
+    expect(await hit.text()).toBe("body 2");
+  });
+
   test("the same through bun-common's BunHttpAdapter.fetch()", async () => {
     const cache = makeHttpCache();
     const adapter = new BunHttpAdapter(0);
