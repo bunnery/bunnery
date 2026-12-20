@@ -3,7 +3,8 @@
  * one handler run, with no store. The first request runs the handler; those
  * arriving while it runs wait, and each gets a copy of its buffered answer —
  * status, headers and bytes — sent through its own `res.send` (so each still
- * gets its own 304, compression and the rest).
+ * gets its own 304, compression and the rest). An answer with `Vary` goes
+ * only to the followers whose request headers it names match the leader's.
  */
 import type {
   BunRequest,
@@ -18,6 +19,7 @@ import {
   maskConditional,
   snapshotHeaders,
 } from "./capture";
+import { headerValues, parseVary } from "./key";
 import { headerLines } from "./policy";
 
 /** How long a follower waits for the leader by default, in ms. */
@@ -29,7 +31,9 @@ export interface CoalesceRequestsOptions {
    * The key identical requests share; `undefined` runs the request on its
    * own. Defaults to the host and the URL, and leaves requests with
    * `Authorization` or `Cookie` on their own — a key function that is to
-   * coalesce those must include the identity in the key.
+   * coalesce those must include the identity in the key. Whatever the key,
+   * an answer with `Vary` goes only to the followers that send the leader's
+   * values for the headers it names.
    */
   key?: (req: BunRequest) => string | undefined;
   /**
@@ -51,12 +55,28 @@ interface Shared {
   headers: [string, string][];
   /** The body. */
   body: Uint8Array;
+  /** The request headers the answer's `Vary` names, lower-cased and sorted; empty without `Vary`. */
+  vary: string[];
+  /** The leader's values of those headers, in the same order (`""` when absent). */
+  values: string[];
+}
+
+/** Whether `req` sends the same values as the leader for every header the shared answer varies on. */
+function sameVariant(req: BunRequest, shared: Shared): boolean {
+  const { vary, values } = shared;
+  for (let i = 0; i < vary.length; i++) {
+    if ((req.getHeader(vary[i]) ?? "") !== values[i]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
  * Whether a captured answer may be handed to other requests: not one that
  * sets a new cookie, and not `private`, `no-store` or `no-cache` — what
- * Varnish's waiting list releases to the backend rather than share.
+ * Varnish's waiting list releases to the backend rather than share. A
+ * `Vary` is checked apart, per follower ({@link sameVariant}).
  */
 function shareable(response: Response, presetCookies: Set<string>): boolean {
   if (
@@ -82,8 +102,10 @@ function shareable(response: Response, presetCookies: Set<string>): boolean {
  * ```
  *
  * Followers get a copy of the leader's answer only when it is shareable —
- * buffered (not streamed), setting no cookie, and not `private`,
- * `no-store` or `no-cache` — and otherwise run the handler themselves.
+ * buffered (not streamed), setting no cookie, not `private`, `no-store` or
+ * `no-cache`, and not `Vary: *` — and, when it has `Vary`, only those whose
+ * request sends the same values as the leader's for every header it names
+ * (RFC 9111 §4.1); the others run the handler themselves.
  * Headers set by middleware ahead of it are each request's own, never
  * copied. `cacheResponse()` coalesces its own misses already.
  */
@@ -130,13 +152,16 @@ export function coalesceRequests(
     res.addResponseTransform(
       {
         transform: (response, context) => {
-          const body = shareable(response, presetCookies)
-            ? captureBody(response, context)
-            : undefined;
-          if (body === undefined) {
+          const vary = parseVary(response.headers.get("vary"));
+          const body =
+            vary !== "*" && shareable(response, presetCookies)
+              ? captureBody(response, context)
+              : undefined;
+          if (body === undefined || vary === "*") {
             settle(undefined);
           } else {
             const headers = headerLines(response.headers, preset, new Set());
+            const values = headerValues(req, vary);
             void Promise.resolve(body).then(
               (bytes) =>
                 settle({
@@ -144,6 +169,8 @@ export function coalesceRequests(
                   statusText: response.statusText,
                   headers,
                   body: bytes,
+                  vary,
+                  values,
                 }),
               () => settle(undefined),
             );
@@ -184,7 +211,7 @@ export function coalesceRequests(
       return;
     }
     const shared = await flight;
-    if (shared === undefined) {
+    if (shared === undefined || !sameVariant(req, shared)) {
       next();
       return;
     }

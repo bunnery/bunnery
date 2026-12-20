@@ -4438,7 +4438,7 @@ export class PostsController {
 
 | Decorator | What it sets (on a handler, or a controller; the handler's wins) |
 |---|---|
-| `@CacheKey(key)` | the key, a string or a function of the `ExecutionContext`, in place of the path, the query and `varyBy` (the response's own `Vary` still applies). A key also lets a request carrying `Authorization` be stored: it is taken to cover the requester's identity, so put the user in the key on a per-user route |
+| `@CacheKey(key)` | the key, a string or a function of the `ExecutionContext`, in place of the path, the query and `varyBy` (the response's own `Vary` still applies). A key also lets a request carrying `Authorization` or a `Cookie` be stored: it is taken to cover the requester's identity, so put the user in the key on a per-user route |
 | `@CacheTTL(ms)` | how long an answer stays fresh, in **ms**: a number, or a function of the `ExecutionContext`, sync or async. It overrides the freshness headers and the cache's TTL, not the refusals (`no-store`, `private`). `0` stores nothing |
 | `@CacheTags(...tags)` | tags for the stored answers, strings or one function of the `ExecutionContext`, beside the path's own tag; `addCacheTags(res, …)` from `@bunnery/cache/http` adds more from the handler. `cache.invalidateTags([tag])` drops them |
 | `@NoCache()` | leaves the route out: no read, no store, no invalidation |
@@ -4502,8 +4502,9 @@ The refusals apply either way: `no-store`, `private`, a cookie, `statuses`.
 - **Never cached**: `@Sse()` routes (passed through untouched), a
   `StreamableFile` or any streamed answer unless `streams: { buffer }` says
   so, and anything the response's `Cache-Control` refuses. A request with
-  `Authorization` is stored only under a `@CacheKey` or an answer that allows
-  it (`public`, `s-maxage`), per RFC 9111 §3.5.
+  `Authorization` or a `Cookie` (a cookie session) is stored only under a
+  `@CacheKey`, a `varyBy` naming that header, or an answer that allows it
+  (`public`, `s-maxage`), per RFC 9111 §3.5.
 - **Only `GET`** is cached (and `HEAD`, from `GET`'s entry), also under a
   `@CacheKey` — `@nestjs/cache-manager` caches any method under one. A
   `POST`, `PUT`, `PATCH` or `DELETE` the interceptor sees that answers 2xx or

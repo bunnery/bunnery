@@ -145,7 +145,10 @@ describe("stale-while-revalidate (§9.4)", () => {
         "cache-control": "no-cache",
       },
     };
-    await prime(f, init);
+    // Primed without the cookie: an answer to a request with one is not
+    // stored. A request with one still reads the stored entry.
+    const { cookie: _cookie, ...anonymous } = init.headers;
+    await prime(f, { headers: anonymous });
     at(15);
     const refreshed = nextSet(f.cache);
     expect((await f.router.fetch("/r", init)).headers.get("x-cache")).toBe(

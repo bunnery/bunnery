@@ -825,11 +825,15 @@ class CacheImpl<
       );
     }
     let value = codec.decode(payload);
-    if (
-      (header.flags & ENTRY_FLAGS.rawString) !== 0 &&
-      codec.id === CODEC_IDS.raw
-    ) {
-      value = new TextDecoder().decode(value as Uint8Array);
+    if (codec.id === CODEC_IDS.raw) {
+      // `payload` may be a view of the driver's own stored bytes (the memory
+      // driver keeps them in process): each read answers bytes of its own,
+      // so changing them never changes what is stored. One copy, as an
+      // out-of-process driver's read already makes.
+      value =
+        (header.flags & ENTRY_FLAGS.rawString) !== 0
+          ? new TextDecoder().decode(value as Uint8Array)
+          : (value as Uint8Array).slice();
     }
     return { value, negative: false, header, size: payload.byteLength };
   }

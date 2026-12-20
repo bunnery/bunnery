@@ -60,7 +60,7 @@ import {
   targetOf,
   variantKey,
 } from "./key";
-import type { PresetHeaders, Refusal, StoreDecision } from "./policy";
+import type { Identity, PresetHeaders, Refusal, StoreDecision } from "./policy";
 import { decideStore } from "./policy";
 import { drain, replayIdOf, replayRequest } from "./replay";
 import type { SurrogateKeysHeader, SurrogateSkip } from "./surrogate";
@@ -144,7 +144,9 @@ export interface CacheResponseOptions {
   /**
    * Request headers whose values are part of the key, besides the ones the
    * response's own `Vary` names (those are learned per URL). Case
-   * insensitive. Defaults to none.
+   * insensitive. Defaults to none. Naming `authorization` or `cookie` lets
+   * the answers to requests carrying that header be stored, each under its
+   * value.
    */
   varyBy?: readonly string[];
   /**
@@ -157,7 +159,8 @@ export interface CacheResponseOptions {
   /**
    * The key, from the request, in place of host, path, query and `varyBy`
    * (the response's `Vary` still applies). A key function also lifts the
-   * `Authorization` rule: it is taken to include the requester's identity.
+   * `Authorization` and `Cookie` rule: it is taken to include the
+   * requester's identity.
    */
   key?: (req: BunRequest) => string;
   /** Requests for which the cache is skipped entirely, answered `BYPASS`: no read, no store. */
@@ -375,8 +378,13 @@ interface Exchange {
   base: string;
   /** The path's tag. */
   tag: string;
-  /** Whether the request carries `Authorization` and the key does not vary on identity. */
-  anonymousOnly: boolean;
+  /**
+   * The identity header the request carries that the key does not vary on
+   * (`Authorization` first, then `Cookie`), or `undefined`. Such a request
+   * reads what is stored but stores nothing, unless the response allows a
+   * shared cache to, and never joins another request's miss.
+   */
+  identity: Identity | undefined;
 }
 
 /** The variant a key belongs to: the base key's vary record's headers and this request's values. */
@@ -551,7 +559,19 @@ export function cacheResponse(
   const queryOption = options.query ?? "all";
   const keyHost = options.host === true;
   const keyFn = options.key;
-  const identityKeyed = keyFn !== undefined || varyBy.includes("authorization");
+  const authorizationKeyed =
+    keyFn !== undefined || varyBy.includes("authorization");
+  const cookieKeyed = keyFn !== undefined || varyBy.includes("cookie");
+  /** The identity header `req` carries that the key does not vary on: one or two header reads. */
+  const identityOf = (req: BunRequest): Identity | undefined => {
+    if (!authorizationKeyed && req.getHeader("authorization") !== null) {
+      return "authorization";
+    }
+    if (!cookieKeyed && req.getHeader("cookie") !== null) {
+      return "cookie";
+    }
+    return undefined;
+  };
   const statuses = new Set<number>(options.statuses ?? DEFAULT_STATUSES);
   const omitHeaders = new Set(
     (options.omitHeaders ?? []).map((name) => name.toLowerCase()),
@@ -1003,8 +1023,7 @@ export function cacheResponse(
             allowSetCookie: options.allowSetCookie ?? false,
             omitHeaders,
             statusHeader: statusHeaderName,
-            authorization: req.getHeader("authorization") !== null,
-            identityKeyed,
+            identity: exchange.identity,
             staleWhileRevalidate: routeSwr,
             staleIfError: routeSie,
             now,
@@ -1507,6 +1526,7 @@ export function cacheResponse(
         if (
           outcome.reason !== undefined &&
           outcome.reason !== "authorization" &&
+          outcome.reason !== "cookie" &&
           uncacheableTtl > 0
         ) {
           writeOptions.ttl = uncacheableTtl;
@@ -1684,6 +1704,7 @@ export function cacheResponse(
       replayed !== undefined &&
       !isFailure(outcome) &&
       outcome.reason !== "authorization" &&
+      outcome.reason !== "cookie" &&
       uncacheableTtl > 0
     ) {
       writeOptions.ttl = uncacheableTtl;
@@ -1904,7 +1925,7 @@ export function cacheResponse(
         custom: keyFn?.(req),
       }),
       tag,
-      anonymousOnly: req.getHeader("authorization") !== null && !identityKeyed,
+      identity: identityOf(req),
     };
 
     if (method === "GET") {
@@ -2016,7 +2037,7 @@ export function cacheResponse(
       key = found.key;
       variant = found.variant;
     }
-    if (exchange.anonymousOnly || !coalescing) {
+    if (exchange.identity !== undefined || !coalescing) {
       runAndStore(exchange, key, variant, stale);
       return;
     }
