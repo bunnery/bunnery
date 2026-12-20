@@ -28,8 +28,8 @@ const HOP_BY_HOP = new Set([
 const RECOMPUTED = new Set(["content-length", "age"]);
 
 /**
- * Why a response was not stored. Every reason but `"authorization"` marks
- * the key uncacheable for `uncacheableTtl` (hit-for-miss).
+ * Why a response was not stored. Every reason but `"authorization"` and
+ * `"cookie"` marks the key uncacheable for `uncacheableTtl` (hit-for-miss).
  */
 export type Refusal =
   /** The status is not in `statuses`. */
@@ -46,6 +46,8 @@ export type Refusal =
   | "no-cache"
   /** The request had `Authorization` and nothing allowed a shared cache to store the answer. */
   | "authorization"
+  /** The request had a `Cookie` and nothing allowed a shared cache to store the answer, as for `Authorization`. */
+  | "cookie"
   /** The handler set a cookie, and `allowSetCookie` is off. */
   | "set-cookie"
   /** `Vary: *` (RFC 9111 §4.1). */
@@ -59,6 +61,13 @@ export type Refusal =
   /** No lifetime: `ttl: "headers"` and no freshness information, or a lifetime of 0 or less once `Age` is taken off (also under `"headers-or-cache"`: a header's lifetime wins). */
   | "lifetime";
 
+/**
+ * A request header that identifies the requester: the answer to a request
+ * carrying one is not stored, and not shared, unless the key varies on it or
+ * the response allows a shared cache to store it.
+ */
+export type Identity = "authorization" | "cookie";
+
 /** What {@link decideStore} is told about the route and the request. */
 export interface StorePolicy {
   /** The storable statuses. */
@@ -71,10 +80,12 @@ export interface StorePolicy {
   omitHeaders: ReadonlySet<string>;
   /** The status header's lower-cased name, never stored; `undefined` when off. */
   statusHeader: string | undefined;
-  /** Whether the request carried `Authorization`. */
-  authorization: boolean;
-  /** Whether the key varies on the requester's identity (`varyBy: ["authorization"]`, or a `key` function). */
-  identityKeyed: boolean;
+  /**
+   * The identity header the request carried that the key does not vary on:
+   * `"authorization"` (unless `varyBy` names it or a `key` function is
+   * given), else `"cookie"` (the same, for `Cookie`); `undefined` when none.
+   */
+  identity: Identity | undefined;
   /** The route's stale-while-revalidate window in ms, in place of the response's directive; `undefined` takes the directive. */
   staleWhileRevalidate: number | undefined;
   /** The route's stale-if-error window in ms, in place of the response's directive; `undefined` takes the directive. */
@@ -218,8 +229,9 @@ export function headerLines(
  * RFC 9111 §3 for a shared cache, in this order: the status; `no-store`
  * (which `must-understand` overrides for a status the cache stores,
  * RFC 9111 §5.2.2.3); `private` and `no-cache`, unqualified (their qualified forms
- * only withhold the fields they name); `Authorization` (`public`,
- * `s-maxage` or `must-revalidate` allow it); a new `Set-Cookie`; `Vary: *`;
+ * only withhold the fields they name); `Authorization`, or a `Cookie`
+ * (`public`, `s-maxage` or `must-revalidate` allow it); a new `Set-Cookie`;
+ * `Vary: *`;
  * then the lifetime.
  */
 export function decideStore(
@@ -242,13 +254,12 @@ export function decideStore(
     return { ok: false, reason: "no-cache" };
   }
   if (
-    policy.authorization &&
-    !policy.identityKeyed &&
+    policy.identity !== undefined &&
     cc.public !== true &&
     cc.sMaxAge === undefined &&
     cc.mustRevalidate !== true
   ) {
-    return { ok: false, reason: "authorization" };
+    return { ok: false, reason: policy.identity };
   }
 
   const presetCookies = new Set(preset.get("set-cookie") ?? []);

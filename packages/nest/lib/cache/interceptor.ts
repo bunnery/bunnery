@@ -96,7 +96,7 @@ type CacheTagsValue =
  * The route's cache key, in place of the method, path, query and `varyBy`
  * headers (the response's own `Vary` still applies): a string, or a
  * function of the request's `ExecutionContext`. It is taken to include the
- * requester's identity, so a request with `Authorization` is cached under it
+ * requester's identity, so a request with `Authorization` or a `Cookie` is cached under it
  * too (bun-cache/http's rule for a `key` function) — include the user in a
  * key on a per-user route. Only `GET` (and `HEAD`, from `GET`'s entry) is
  * ever cached. On a handler or a controller; the handler's wins.
@@ -292,8 +292,9 @@ function routeName(context: ExecutionContext): string {
  *   answers (a `StreamableFile` included) unless `streams` says so, statuses
  *   outside `statuses` (by default anything but 200, 203 and 204, so no
  *   exception's answer), and anything the response's own `Cache-Control`
- *   refuses. A request with `Authorization` is stored only under a
- *   `@CacheKey` or a response that allows it (`public`, `s-maxage`).
+ *   refuses. A request with `Authorization` or a `Cookie` is stored only
+ *   under a `@CacheKey`, a `varyBy` naming that header, or a response that
+ *   allows it (`public`, `s-maxage`).
  * - **`@nestjs/cache-manager`'s** `@CacheKey()` and `@CacheTTL()` are read
  *   too, when ours are absent.
  * - **Needs @bunnery/nest's adapter**: it throws on another platform's response.

@@ -363,7 +363,11 @@ export interface Codec {
   id: number;
   /** Encodes a value. */
   encode: (value: unknown) => Uint8Array;
-  /** Decodes what {@link encode} wrote. */
+  /**
+   * Decodes what {@link encode} wrote. `bytes` may be a view of the
+   * driver's stored entry: a codec that answers them unchanged should copy
+   * them, so a caller changing the value does not change what is stored.
+   */
   decode: (bytes: Uint8Array) => unknown;
 }
 

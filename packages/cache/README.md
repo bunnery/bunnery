@@ -473,7 +473,7 @@ additions).
 |---|---|
 | `"structured"` (default) | `Date`, `Map`, `Set`, `Uint8Array`, `BigInt`, `undefined` fields, `NaN`, `RegExp`, `Error`, cycles. Class instances become plain objects |
 | `"json"` | JSON values only: a `Date` reads back as a string, `Map`/`Set` as objects; `BigInt` throws on write |
-| `"raw"` | `Uint8Array` and `string`, unchanged |
+| `"raw"` | `Uint8Array` and `string`, unchanged; each read answers a `Uint8Array` of its own |
 | a `Codec` | `{ id: 128–255, encode(v): Uint8Array, decode(b): unknown }` |
 
 The codec id is stored in each entry's header, so changing `codec` needs no
@@ -2766,7 +2766,9 @@ status is in `statuses` (by default RFC 9110's heuristically cacheable set:
   `no-cache="X"` withhold just those fields;
 - for a request with `Authorization`, a `public`, `s-maxage` or
   `must-revalidate` answer, unless the key varies on the identity
-  (`varyBy: ["authorization"]`, or a `key` function);
+  (`varyBy: ["authorization"]`, or a `key` function); a request with a
+  `Cookie` (a cookie session) the same, with `varyBy: ["cookie"]`. Such a
+  request still reads what a request without them stored;
 - no `Set-Cookie` from the handler, unless `allowSetCookie`;
 - a buffered body, or a stream under `streams: { buffer }` that ends within
   the buffer (`text/event-stream` never; see
@@ -2830,8 +2832,9 @@ the handler itself; a leader whose answer bypasses the response transforms
 long. When the leader's answer may not be stored (`private`, a cookie, a
 5xx…), the key is marked uncacheable for `uncacheableTtl` (30 s; Varnish's
 hit-for-miss) and its requests run side by side meanwhile; a storable answer
-replaces the mark at once. Requests with `Authorization` (and a key that
-does not vary on identity) are never coalesced.
+replaces the mark at once. Requests with `Authorization` or a `Cookie`
+(and a key that does not vary on it) are never coalesced, and their answers
+write no mark.
 
 **The request's own `Cache-Control`** is ignored by default, as CDNs do, so
 a client cannot push its load onto the origin. `honorRequest: true` honours
@@ -2848,13 +2851,15 @@ store: identical in-flight `GET`s share one run, and each follower gets a
 copy of the leader's buffered answer through its own `res.send()`. Requests
 with `Cookie` or `Authorization` run on their own unless your `key` includes
 the identity, and an answer that sets a cookie or is `private`, `no-store`
-or `no-cache` is not shared.
+or `no-cache` is not shared. An answer with `Vary` goes only to the
+followers that send the leader's values for every header it names, whatever
+the key, and `Vary: *` to none; the others run the handler themselves.
 
 | Option | Default | |
 |---|---|---|
 | `ttl` | `"headers"` | ms; the freshness headers; or `"headers-or-cache"`, the headers else the cache's TTL |
 | `tags` | none | a list, or `(req, res) => tags` |
-| `varyBy` | none | request headers in the key |
+| `varyBy` | none | request headers in the key; `authorization` or `cookie` lets answers to requests carrying it be stored, each under its value |
 | `query` | `"all"` | `"all"`, names to keep, or `false` |
 | `host` | `false` | the host in the key and the path tag |
 | `key` | none | `(req) => string`, replacing host, path, query, `varyBy` |
