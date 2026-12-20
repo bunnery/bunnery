@@ -18,6 +18,9 @@
  * the packages built on it issues its statements through `unsafe`. A statement
  * is judged when `unsafe` is called, which is when every caller here awaits it.
  *
+ * Bun's own `sql.begin()` on SQLite shares its transaction the same way
+ * (oven-sh/bun#51452).
+ *
  * Bun only: it guards `bun`'s `SQL` client.
  */
 import type { SQL } from "bun";
