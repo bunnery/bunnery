@@ -19,6 +19,8 @@ import {
   maskConditional,
   snapshotHeaders,
 } from "./capture";
+import type { CookieReader } from "./cookies";
+import { cookieReader } from "./cookies";
 import { headerValues, parseVary } from "./key";
 import { headerLines } from "./policy";
 
@@ -36,6 +38,15 @@ export interface CoalesceRequestsOptions {
    * values for the headers it names.
    */
   key?: (req: BunRequest) => string | undefined;
+  /**
+   * Cookies the response never depends on (an analytics id, a consent
+   * flag): names, exact and case sensitive, or RegExps tested against each
+   * name. Under the default key, a request carrying only these is coalesced
+   * as one with no cookie; and an answer with `Vary: Cookie` goes to the
+   * followers whose cookies match the leader's once these are left out.
+   * Checked when the middleware is built. Defaults to none.
+   */
+  ignoreCookies?: readonly (string | RegExp)[];
   /**
    * How long followers wait for the leader's answer, in ms, counted from
    * the leader's start; after it they run the handler themselves. A leader
@@ -61,11 +72,24 @@ interface Shared {
   values: string[];
 }
 
-/** Whether `req` sends the same values as the leader for every header the shared answer varies on. */
-function sameVariant(req: BunRequest, shared: Shared): boolean {
+/**
+ * Whether `req` sends the same values as the leader for every header the
+ * shared answer varies on; `Cookie` read through `cookieOf` when given
+ * (without the ignored cookies).
+ */
+function sameVariant(
+  req: BunRequest,
+  shared: Shared,
+  cookieOf: CookieReader | undefined,
+): boolean {
   const { vary, values } = shared;
   for (let i = 0; i < vary.length; i++) {
-    if ((req.getHeader(vary[i]) ?? "") !== values[i]) {
+    const name = vary[i];
+    const value =
+      cookieOf !== undefined && name === "cookie"
+        ? cookieOf(req)
+        : req.getHeader(name);
+    if ((value ?? "") !== values[i]) {
       return false;
     }
   }
@@ -118,6 +142,8 @@ export function coalesceRequests(
       "coalesceRequests(): wait must be a finite number of ms, 0 or more",
     );
   }
+  /** Reads `Cookie` without the ignored cookies; `undefined` when `ignoreCookies` names none. */
+  const cookieOf = cookieReader("coalesceRequests()", options.ignoreCookies);
   /** The flights in progress, by key. */
   const flights = new Map<string, Promise<Shared | undefined>>();
 
@@ -161,7 +187,7 @@ export function coalesceRequests(
             settle(undefined);
           } else {
             const headers = headerLines(response.headers, preset, new Set());
-            const values = headerValues(req, vary);
+            const values = headerValues(req, vary, cookieOf);
             void Promise.resolve(body).then(
               (bytes) =>
                 settle({
@@ -197,7 +223,8 @@ export function coalesceRequests(
       key = options.key(req);
     } else if (
       req.getHeader("authorization") === null &&
-      req.getHeader("cookie") === null
+      (cookieOf === undefined ? req.getHeader("cookie") : cookieOf(req)) ===
+        null
     ) {
       key = `${req.host.toLowerCase()} ${req.originalUrl}`;
     }
@@ -211,7 +238,7 @@ export function coalesceRequests(
       return;
     }
     const shared = await flight;
-    if (shared === undefined || !sameVariant(req, shared)) {
+    if (shared === undefined || !sameVariant(req, shared, cookieOf)) {
       next();
       return;
     }

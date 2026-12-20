@@ -211,6 +211,11 @@ The silent ones come first, then the loud ones.
    - `compression()` goes before it.
    - Without a `ttl` or a `Cache-Control` lifetime, nothing is stored
      (`X-Cache: UNCACHEABLE`).
+   - A request with `Authorization` or any cookie (a consent or analytics
+     cookie too) is not stored unless `varyBy` names that header, a `key` is
+     given, or the answer is `public`/`s-maxage`; for a cookie, also an
+     answer with `Vary: Cookie` (one entry per cookie value). List cookies
+     the pages never read in `ignoreCookies: ["cookie_consent", /^_ga/]`.
 
    (`lib/http/cacheResponse.ts`)
 10. **`parent.clear()` expected to clear child namespaces.** It does not.

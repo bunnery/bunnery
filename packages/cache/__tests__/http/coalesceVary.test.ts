@@ -3,6 +3,8 @@
  * gets the leader's answer only when it sends the leader's values for every
  * request header the answer names, and never for `Vary: *`; the others run
  * the handler themselves. Each answer names the header value it was made for.
+ * `ignoreCookies` leaves named cookies out of the default key's cookie check
+ * and out of the `Cookie` values compared.
  */
 import { describe, expect, test } from "bun:test";
 import type { BunRequest } from "@bunnery/common";
@@ -128,5 +130,120 @@ describe("coalesceRequests() and Vary", () => {
       ).tenant;
     expect(await Promise.all([get("A"), get("B")])).toEqual(["A", "B"]);
     expect(runs).toBe(2);
+  });
+});
+
+/**
+ * A router with `coalesceRequests(options)` before a gated `/c` handler that
+ * sets `Vary: <vary>` (none for `undefined`) and answers the request's
+ * `sid` cookie.
+ */
+function cookied(
+  vary: string | undefined,
+  options?: Parameters<typeof coalesceRequests>[0],
+) {
+  const router = new BunRouter();
+  const gate = createDeferred<void>();
+  let runs = 0;
+  router.get("/c", coalesceRequests(options), async (req: BunRequest, res) => {
+    runs++;
+    await gate.promise;
+    if (vary !== undefined) {
+      res.setHeader("Vary", vary);
+    }
+    const sid = /sid=(\w+)/.exec(req.getHeader("cookie") ?? "")?.[1];
+    res.send(`sid ${sid ?? "none"}`);
+  });
+  /** Starts one request per `Cookie` header (`undefined` sends none), and waits until they are in flight. */
+  const fire = async (cookies: (string | undefined)[]) => {
+    const pending = cookies.map((cookie) =>
+      router.fetch("/c", cookie === undefined ? {} : { headers: { cookie } }),
+    );
+    await Bun.sleep(5);
+    return pending;
+  };
+  /** Opens the gate and answers each body, in order. */
+  const bodies = async (pending: Promise<Response>[]) => {
+    gate.resolve();
+    return await Promise.all(
+      (await Promise.all(pending)).map(async (r) => await r.text()),
+    );
+  };
+  return { fire, bodies, runs: () => runs };
+}
+
+describe("coalesceRequests() and ignoreCookies", () => {
+  test("requests carrying only ignored cookies are coalesced as ones without a cookie", async () => {
+    const c = cookied(undefined, { ignoreCookies: ["_ga", /^_utm/] });
+    const pending = await c.fire(["_ga=1", "_ga=2; _utmz=3", undefined]);
+    expect(await c.bodies(pending)).toEqual([
+      "sid none",
+      "sid none",
+      "sid none",
+    ]);
+    expect(c.runs()).toBe(1);
+  });
+
+  test("without the option, a request with any cookie runs on its own", async () => {
+    const c = cookied(undefined);
+    const pending = await c.fire(["_ga=1", "_ga=2", undefined]);
+    await c.bodies(pending);
+    expect(c.runs()).toBe(3);
+  });
+
+  test("an ignored cookie beside another one: the request runs on its own", async () => {
+    const c = cookied(undefined, { ignoreCookies: ["_ga"] });
+    const pending = await c.fire([undefined, "_ga=1; sid=alice"]);
+    expect(await c.bodies(pending)).toEqual(["sid none", "sid alice"]);
+    expect(c.runs()).toBe(2);
+  });
+
+  test("Vary: Cookie compares the cookies without the ignored ones", async () => {
+    const c = cookied("Cookie", {
+      key: (req) => req.originalUrl,
+      ignoreCookies: ["_ga"],
+    });
+    const pending = await c.fire([
+      "sid=alice; _ga=1",
+      "_ga=2; sid=alice",
+      "sid=bob; _ga=1",
+    ]);
+    expect(await c.bodies(pending)).toEqual([
+      "sid alice",
+      "sid alice",
+      "sid bob",
+    ]);
+    expect(c.runs()).toBe(2);
+  });
+
+  test("Vary: Cookie: only ignored cookies match no cookie at all", async () => {
+    const c = cookied("Cookie", {
+      key: (req) => req.originalUrl,
+      ignoreCookies: ["_ga"],
+    });
+    const pending = await c.fire(["_ga=3", undefined, "sid=alice"]);
+    expect(await c.bodies(pending)).toEqual([
+      "sid none",
+      "sid none",
+      "sid alice",
+    ]);
+    expect(c.runs()).toBe(2);
+  });
+
+  test("without the option, Vary: Cookie compares the whole header", async () => {
+    const c = cookied("Cookie", { key: (req) => req.originalUrl });
+    const pending = await c.fire(["sid=alice; _ga=1", "sid=alice; _ga=2"]);
+    await c.bodies(pending);
+    expect(c.runs()).toBe(2);
+  });
+
+  test("a value that is not a list of cookie names and RegExps throws", () => {
+    for (const ignoreCookies of ["_ga", [""], ["a=b"], [1]]) {
+      expect(() =>
+        coalesceRequests({
+          ignoreCookies: ignoreCookies as readonly (string | RegExp)[],
+        }),
+      ).toThrow(/^coalesceRequests\(\): ignoreCookies /);
+    }
   });
 });

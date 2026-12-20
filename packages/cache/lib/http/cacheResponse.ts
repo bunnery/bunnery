@@ -51,6 +51,7 @@ import {
   encodeVary,
 } from "./frame";
 import type { Target } from "./key";
+import { cookieReader } from "./cookies";
 import {
   baseKey,
   headerValues,
@@ -146,9 +147,21 @@ export interface CacheResponseOptions {
    * response's own `Vary` names (those are learned per URL). Case
    * insensitive. Defaults to none. Naming `authorization` or `cookie` lets
    * the answers to requests carrying that header be stored, each under its
-   * value.
+   * value. A response whose own `Vary` names `Cookie` does the same for the
+   * cookie, without `varyBy`.
    */
   varyBy?: readonly string[];
+  /**
+   * Cookies the response never depends on (an analytics id, a consent
+   * flag): names, exact and case sensitive, or RegExps tested against each
+   * name. A request carrying only these counts as one with no cookie (its
+   * answer is stored, shared and coalesced as such), and a key that varies on
+   * the cookie (`varyBy: ["cookie"]`, or a response's `Vary: Cookie`) reads
+   * the `Cookie` header without them, so two visitors who differ only in
+   * them share an entry. A request carrying any other cookie is treated as
+   * before. Checked when the middleware is built. Defaults to none.
+   */
+  ignoreCookies?: readonly (string | RegExp)[];
   /**
    * The query string in the key: `"all"` (sorted by name), only the names
    * listed, or `false` to ignore it. Defaults to `"all"`.
@@ -380,9 +393,11 @@ interface Exchange {
   tag: string;
   /**
    * The identity header the request carries that the key does not vary on
-   * (`Authorization` first, then `Cookie`), or `undefined`. Such a request
-   * reads what is stored but stores nothing, unless the response allows a
-   * shared cache to, and never joins another request's miss.
+   * (`Authorization` first, then `Cookie`, counting only the cookies
+   * `ignoreCookies` does not name), or `undefined`. Such a request reads
+   * what is stored but stores nothing, unless the response allows a shared
+   * cache to (or, for `Cookie`, varies on it), and never joins another
+   * request's miss, except a `Cookie` one at a variant keyed by its cookie.
    */
   identity: Identity | undefined;
 }
@@ -562,12 +577,18 @@ export function cacheResponse(
   const authorizationKeyed =
     keyFn !== undefined || varyBy.includes("authorization");
   const cookieKeyed = keyFn !== undefined || varyBy.includes("cookie");
+  /** Reads `Cookie` without the ignored cookies; `undefined` when `ignoreCookies` names none, and the header is read as it is. */
+  const cookieOf = cookieReader("cacheResponse()", options.ignoreCookies);
   /** The identity header `req` carries that the key does not vary on: one or two header reads. */
   const identityOf = (req: BunRequest): Identity | undefined => {
     if (!authorizationKeyed && req.getHeader("authorization") !== null) {
       return "authorization";
     }
-    if (!cookieKeyed && req.getHeader("cookie") !== null) {
+    if (
+      !cookieKeyed &&
+      (cookieOf === undefined ? req.getHeader("cookie") : cookieOf(req)) !==
+        null
+    ) {
       return "cookie";
     }
     return undefined;
@@ -1181,7 +1202,7 @@ export function cacheResponse(
       ? encodeResponse(outcome.response)
       : encodeVary({
           vary,
-          values: headerValues(exchange.req, vary),
+          values: headerValues(exchange.req, vary, cookieOf),
           response: outcome.response,
         });
   };
@@ -1441,7 +1462,7 @@ export function cacheResponse(
       return found(base, exchange.base, undefined, [], frame.response);
     }
     const { record } = frame;
-    const values = headerValues(exchange.req, record.vary);
+    const values = headerValues(exchange.req, record.vary, cookieOf);
     if (sameList(values, record.values)) {
       return found(
         base,
@@ -1607,7 +1628,7 @@ export function cacheResponse(
       return;
     }
     const { record } = frame;
-    const values = headerValues(exchange.req, record.vary);
+    const values = headerValues(exchange.req, record.vary, cookieOf);
     if (sameList(values, record.values)) {
       serveStored(exchange, record.response, statusOf(record.response));
       return;
@@ -1738,6 +1759,7 @@ export function cacheResponse(
       req,
       [...new Set([...varyBy, ...entry.vary])],
       id,
+      cookieOf,
     );
     const writeOptions = loadOptions();
     void cache
@@ -1793,7 +1815,7 @@ export function cacheResponse(
         : variantKey(
             exchange.base,
             replay.variant.vary,
-            headerValues(exchange.req, replay.variant.vary),
+            headerValues(exchange.req, replay.variant.vary, cookieOf),
           );
     if (exchange.base !== replay.base || key !== replay.key) {
       // The key reads something the replay does not carry (a `key`
@@ -1923,6 +1945,7 @@ export function cacheResponse(
         query: queryOption,
         varyBy,
         custom: keyFn?.(req),
+        cookieOf,
       }),
       tag,
       identity: identityOf(req),
@@ -2037,7 +2060,13 @@ export function cacheResponse(
       key = found.key;
       variant = found.variant;
     }
-    if (exchange.identity !== undefined || !coalescing) {
+    if (
+      !coalescing ||
+      (exchange.identity !== undefined &&
+        // A `Cookie` request at a variant keyed by its cookie (a learned
+        // `Vary: Cookie`) joins only requests sending the same cookies.
+        !(exchange.identity === "cookie" && variant?.vary.includes("cookie")))
+    ) {
       runAndStore(exchange, key, variant, stale);
       return;
     }
