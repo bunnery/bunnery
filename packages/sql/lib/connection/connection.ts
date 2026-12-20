@@ -14,6 +14,7 @@ import type { SqlAdapter } from "../dialect/types";
 import type { SqlErrorOptions } from "../errors";
 import { SQL as BunSQL } from "bun";
 import { failWith } from "../errors";
+import { sqliteTransactionLock } from "./sqlite-lock";
 
 /**
  * A connection described as fields rather than a URL (@bunnery/jobs'
@@ -315,6 +316,11 @@ export interface SqlClientLimits {
 /**
  * Opens a client for a connection ({@link sqlClientOptions}), with the pool
  * limits given; a limit left out is Bun's default.
+ *
+ * A SQLite client is one connection, so while a transaction the dialect
+ * opened on it (`SqlDialect.transaction`) is open, its `unsafe` statements
+ * from other callers wait until that transaction commits or rolls back;
+ * the transaction's own statements run at once.
  */
 export function openSqlClient(
   adapter: SqlAdapter,
@@ -323,13 +329,19 @@ export function openSqlClient(
   limits: SqlClientLimits = {},
   options?: SqlErrorOptions,
 ): SQL {
-  return new BunSQL({
+  const client = new BunSQL({
     ...sqlClientOptions(adapter, input, what, options),
     ...(limits.max === undefined ? {} : { max: limits.max }),
     ...(limits.connectionTimeout === undefined
       ? {}
       : { connectionTimeout: limits.connectionTimeout }),
   });
+  if (adapter === "sqlite") {
+    // Guarded from the start, so no statement issued before the first
+    // transaction can run inside it.
+    sqliteTransactionLock(client);
+  }
+  return client;
 }
 
 /**

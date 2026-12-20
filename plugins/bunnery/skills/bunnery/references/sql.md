@@ -157,6 +157,12 @@ The silent ones come first, then the loud ones.
    `suffix: "NOT NULL DEFAULT 0"`.
 9. **Passing raw options to `syncSqlSchema`.** Wrap them with
    `resolveSyncOptions(...)`.
+10. **A SQLite transaction that waits for other work on its client.** While
+    `dialect.transaction` is open, the client's `unsafe` statements from
+    outside it wait for it to finish, so awaiting such work inside the
+    callback never ends. Do that work before the transaction or after it.
+    Tagged templates (`` sql`…` ``) are not held back: issue statements
+    through `unsafe`. (`lib/connection/sqlite-lock.ts`)
 
 ## Testing
 

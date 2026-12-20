@@ -96,8 +96,8 @@ Among its members:
 - **DDL**: `addColumn`, `alterColumnType(s)`, `dropIndex`, `partialIndex`,
   `concurrentIndex`, `describeColumns`, `describeIndexes`, `normalizeType`.
 - **Behaviour**: `transaction` (READ COMMITTED with lock retries on MySQL and
-  MariaDB; `BEGIN IMMEDIATE` behind a process-wide lock on SQLite),
-  `affectedRows`, `isUniqueViolation`, `isDuplicateIndex`, `analyze`,
+  MariaDB; `BEGIN IMMEDIATE` behind a process-wide lock on SQLite, see
+  [Connections](#connections)), `affectedRows`, `isUniqueViolation`, `isDuplicateIndex`, `analyze`,
   `estimatedRows`, `keysetAfter`.
 
 Each member's description in `lib/dialect/types.ts` gives the measurement
@@ -252,6 +252,16 @@ await withLockRetry(() => sql.unsafe("UPDATE …"));
   "sqlite", url, filename }`), since Bun reads a URL with no scheme as
   Postgres. `filename` is the same value as `url`: with the adapter named,
   Bun 1.4.2 ignores `url` and opens an in-memory database.
+- **A SQLite transaction keeps to itself.** Bun's SQLite client is one
+  connection, so a transaction on it would otherwise take in every statement
+  that runs while it is open. While `dialect.transaction` has one open,
+  statements other callers issue through the client's `unsafe` wait until it
+  commits or rolls back: they never read its uncommitted rows, and their
+  writes are never rolled back with it. The transaction's own statements,
+  through `tx` or the client, run at once. A client from `openSqlClient` is
+  guarded from the start, any other from its first transaction. Tagged
+  templates (`` sql`…` ``) are not guarded, and a transaction must not wait
+  for other work that uses the same client, which is waiting for it.
 - **MySQL's `allowPublicKeyRetrieval`**: Bun ignores it in a URL and honours
   it only as a client option, so `sqlClientOptions` takes the URL parameter
   out and passes it as the option. Nothing authenticates the key the server

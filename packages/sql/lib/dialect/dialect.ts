@@ -14,6 +14,7 @@ import type {
 } from "./types";
 import { Mutex } from "@bunnery/common/lib/utils/native";
 import { withLockRetry } from "../connection/connection";
+import { sqliteTransactionLock } from "../connection/sqlite-lock";
 import { failWith } from "../errors";
 
 /** Postgres' clause changing one column's type. */
@@ -885,22 +886,31 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     notifyingInsert: (statement) => statement,
     rangedWritesNeedTransaction: false,
     countsChangedRows: false,
-    transaction: async (sql, fn) =>
+    transaction: async (sql, fn) => {
+      // The client is one connection, so the transaction is open for every
+      // statement on it: its lock makes other callers' statements wait until
+      // it settles, while the callback's own run at once.
+      const lock = sqliteTransactionLock(sql);
       // The mutex serialises writers inside this process; the retry handles the
       // ones in other processes, which contend for the file's single write lock.
-      await sqliteWriteLock.runExclusive(async () =>
-        withLockRetry(async () => {
-          await sql.unsafe("BEGIN IMMEDIATE");
-          try {
-            const result = await fn(sql);
-            await sql.unsafe("COMMIT");
-            return result;
-          } catch (error) {
-            await sql.unsafe("ROLLBACK").catch(() => {});
-            throw error;
-          }
-        }),
-      ),
+      return await sqliteWriteLock.runExclusive(
+        async () =>
+          await lock.run(
+            async () =>
+              await withLockRetry(async () => {
+                await sql.unsafe("BEGIN IMMEDIATE");
+                try {
+                  const result = await fn(sql);
+                  await sql.unsafe("COMMIT");
+                  return result;
+                } catch (error) {
+                  await sql.unsafe("ROLLBACK").catch(() => {});
+                  throw error;
+                }
+              }),
+          ),
+      );
+    },
     pragmas: [
       // WAL lets a reader work while a writer holds the lock.
       "PRAGMA journal_mode=WAL",
