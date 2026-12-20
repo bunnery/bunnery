@@ -294,8 +294,8 @@ const params = new BunRouter();
 params.get(
   "/users/:id",
   (req, _res, next) => {
-    // Replace wholesale: the bound object is shared by every request with
-    // this path, so mutating it in place would leak into the next one.
+    // Replacing them reaches the route's later callbacks. Changing them in
+    // place does too: each request has its own params object, as on Express.
     req.params = { id: req.params.id === "me" ? "42" : req.params.id };
     next();
   },

@@ -2022,8 +2022,10 @@ matched route.
   devDependency for its differential fuzz only). Routejs-only forms (`:x?`,
   `:x(re)`) are bridged; a malformed path throws `PathSyntaxError`. Plain
   paths compile byte-identical to routejs, so the RouteTree and the route
-  cache treat them as before. A named wildcard's array is frozen, since
-  matched params are cached and shared across requests.
+  cache treat them as before. Matched params are cached with the
+  pipeline and frozen there; each request gets its own writable copy
+  (`lib/utils/params.ts`, `__tests__/sharedParams.test.ts`), which a
+  handler may change in place, as on Express.
 
 ## Typed routes (generated overloads)
 

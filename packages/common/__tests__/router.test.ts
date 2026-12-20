@@ -1531,25 +1531,19 @@ describe("BunRouter: Express 5 (path-to-regexp 8) path semantics", () => {
     expect(Object.keys(params ?? {})).toEqual(["splat"]);
   });
 
-  it("gives every request the same wildcard array, which a handler cannot change", async () => {
-    // The matched params come from the pipeline cache, shared by every
-    // request with the same signature: the array is frozen, so a mutation
-    // throws instead of reaching the next request.
+  it("gives every request its own wildcard array, which a handler may change", async () => {
+    // Express gives each request a fresh array. The router caches the match,
+    // so the request's array is a copy: a handler's `shift()` works, and the
+    // next request to the same path still sees the whole path.
     const router = new BunRouter();
     router.get("/files/*path", (req, res) => {
-      const path = req.params.path;
-      let threw = false;
-      try {
-        path.shift();
-      } catch {
-        threw = true;
-      }
-      res.json({ threw, path: [...path] });
+      const first = req.params.path.shift();
+      res.json({ first, rest: req.params.path });
     });
     for (let i = 0; i < 2; i++) {
       expect(await (await router.fetch("/files/a/b")).json()).toEqual({
-        threw: true,
-        path: ["a", "b"],
+        first: "a",
+        rest: ["b"],
       });
     }
   });

@@ -89,6 +89,7 @@ import {
   orderBy,
   pick,
 } from "./utils/native";
+import { copyParams, markWildcards } from "./utils/params";
 import { FifoCache } from "./utils/routeIndex";
 import { RouteTree } from "./utils/routeTree";
 import { BunViews } from "./views";
@@ -439,12 +440,10 @@ function applyPlan(
 
 /**
  * `value` split on `/`, each segment decoded: a wildcard's `string[]`,
- * **frozen**. The matched params are cached with the pipeline and bound to
- * every request with the same signature by reference, so a handler's
- * `req.params.rest.shift()` would otherwise change the next request's value;
- * frozen, the mutation throws instead. Built on a cache miss only, so a hit
- * pays nothing. Typed `string[]`, as Express types it; copy it
- * (`[...req.params.rest]`) to change it.
+ * **frozen**. The matched params are cached with the pipeline; each request
+ * gets its own writable copy ({@link copyParams}), and the cached array stays
+ * frozen so nothing can change it for the next request. Built on a cache miss
+ * only, so a hit pays nothing. Typed `string[]`, as Express types it.
  */
 function decodeWildcard(value: string): string[] {
   const segments = value.split("/");
@@ -9414,6 +9413,7 @@ export class BunRouter<
       // A wildcard capture is split on `/` and decoded per segment, as
       // Express 5 publishes it (`string[]`); a route without one skips this.
       const kinds = (route as RouteWithGroup).paramKinds;
+      let wildcards: string[] | undefined;
       for (let i = 1; i < pathMatch.length; i++) {
         const name = paramNames[i - 1];
         const value = pathMatch[i];
@@ -9425,7 +9425,11 @@ export class BunRouter<
           params[name] = decodeParam(value);
         } else if (kind !== CAPTURE_OPTIONAL_WILDCARD || value !== "") {
           params[name] = decodeWildcard(value);
+          (wildcards ??= []).push(name);
         }
+      }
+      if (wildcards !== undefined) {
+        markWildcards(params, wildcards);
       }
     }
 
@@ -9436,8 +9440,12 @@ export class BunRouter<
       method: route.method,
       path: route.path,
       callbacks: route.callbacks,
-      params,
-      subdomains,
+      // Frozen: a match is cached and shared by every request with the same
+      // signature. A request gets its own copy of `params` (`copyParams`), so
+      // nothing should write here; if something ever does, it throws rather
+      // than reaching another request.
+      params: Object.freeze(params),
+      subdomains: Object.freeze(subdomains),
     };
   }
 
@@ -9627,8 +9635,8 @@ export class BunRouter<
           method: route.method,
           path: route.path,
           callbacks: route.callbacks,
-          params: {},
-          subdomains: {},
+          params: Object.freeze({}),
+          subdomains: Object.freeze({}),
         };
       }
 
@@ -9917,11 +9925,11 @@ export class BunRouter<
         // follow it in the same route — re-binding on every callback would
         // silently undo that.
         //
-        // Note the bound object comes from the matched-pipeline cache and is
-        // therefore shared by every request with the same signature: replace
-        // `req.params` wholesale, never mutate it in place.
+        // The match comes from the matched-pipeline cache and is shared by
+        // every request with the same signature, so each request gets its
+        // own copy: an in-place write must never reach another request.
         if (layer.routeIndex !== state.paramsBoundToRoute) {
-          request.params = layer.matched.params as ParamsDictionary;
+          request.params = copyParams(layer.matched.params as ParamsDictionary);
           // Express sets `req.route` on entering a route. `req.subdomains` is
           // left alone: it is the request's subdomain list (a `string[]`),
           // while a `domain()` pattern's captures are already in `params`.

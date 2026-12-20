@@ -31,6 +31,7 @@ import {
   RequestFailure,
 } from "./requestFailure";
 import { get, isArray, isFunction, isObject } from "./utils/native";
+import { copyParams } from "./utils/params";
 import { serverMode } from "./utils/serverMode";
 import type { WsChannelDoc } from "./docs/channelDoc";
 import { attachChannelDoc } from "./docs/channelDoc";
@@ -310,19 +311,6 @@ function validOf(req: BunRequest): Record<string, unknown> | undefined {
     return undefined;
   }
   return { ...parsed };
-}
-
-/**
- * A copy of a match's params, a wildcard's array included: matched layers
- * are cached and shared across requests (and their arrays frozen).
- */
-function copyParams(matched: ParamsDictionary): ParamsDictionary {
-  const params: ParamsDictionary = {};
-  for (const key of Object.keys(matched)) {
-    const value = matched[key];
-    params[key] = Array.isArray(value) ? [...value] : value;
-  }
-  return params;
 }
 
 /**

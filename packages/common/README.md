@@ -262,9 +262,12 @@ Paths follow **Express 5's syntax**, path-to-regexp 8, the grammar it uses:
   each segment decoded, so `a%2Fb/c` gives `["a/b", "c"]` and `a//b` gives
   `["a", "", "b"]`. It sets **no positional key**; a bare `*` (or `{*}`) still
   sets `"0"` as a string. An optional wildcard that matched nothing leaves its
-  key absent. The array is frozen, because matched params are cached and
-  shared by every request with the same path: replace `req.params` (or the
-  key), never mutate it in place.
+  key absent.
+- **Each request has its own `req.params`**, as on Express: a middleware,
+  guard or handler may change it in place (`req.params.id = …`, or a
+  wildcard's `shift()`), and the change stays with that request. Within one
+  route the callbacks share it, so a change reaches the route's later
+  callbacks.
 - A malformed `%` sequence in a path segment is a `URIError` with
   `status: 400`, passed to the error handlers as Express does; with none,
   the adapters answer **400**.
