@@ -566,8 +566,8 @@ const EMPTY_BODY_UNSETTLED = 32;
  */
 const EMPTY_BODY_BUFFER = Buffer.alloc(0);
 
-/** What `#configuredCookieSecrets` returns when no secret is configured; never mutated. */
-const EMPTY_SECRETS: string[] = [];
+/** What `#configuredCookieSecrets` returns when no secret is configured: one list every request reads, so frozen (`configuredCookieSecrets` hands out copies). */
+const EMPTY_SECRETS: readonly string[] = Object.freeze([]);
 
 /**
  * The parser options {@link DEFAULT_PARSE_QUERY_OPTS} hands picoquery: what
@@ -1321,7 +1321,7 @@ const PARSER_KINDS = new Map<string, ContentParserType | undefined>();
  */
 const COOKIE_SECRETS = new WeakMap<
   readonly unknown[],
-  { source: unknown[]; list: string[] }
+  { source: unknown[]; list: readonly string[] }
 >();
 
 /** The parser kind for a `Content-Type` (see `BunRequest#detectParserKind`). */
@@ -2712,7 +2712,7 @@ export class BunRequest<
   }
 
   /** The cookie secrets in force (an object `parseCookies`'s `secret`, else the deprecated `cookieSecret`) as a list of non-empty secrets; `[]` when unset. */
-  #configuredCookieSecrets(): string[] {
+  #configuredCookieSecrets(): readonly string[] {
     const cookies = this.options?.parseCookies;
     const configured =
       isObject(cookies) && cookies.secret !== undefined
@@ -2734,6 +2734,8 @@ export class BunRequest<
     ) {
       return cached.list;
     }
+    // Every request with this configuration reads this one list, so it never
+    // leaves the class: `configuredCookieSecrets` hands out a copy.
     const list = configured.filter(
       (secret): secret is string => isString(secret) && secret !== "",
     );
@@ -5143,9 +5145,13 @@ export class BunRequest<
     return this;
   }
 
-  /** The configured cookie secrets, as `parseCookies` verifies with them. */
+  /**
+   * The configured cookie secrets, as `parseCookies` verifies with them: a
+   * copy of the list every request with this configuration shares, so a
+   * write to it changes nothing for this request or any other.
+   */
   get configuredCookieSecrets(): readonly string[] {
-    return this.#configuredCookieSecrets();
+    return [...this.#configuredCookieSecrets()];
   }
 
   /**
@@ -5242,7 +5248,7 @@ export class BunRequest<
     /** Overwrite `req.cookies`/`req.signedCookies` even when already parsed. */
     forceUpdateRequest?: boolean;
     /** Secret(s) to verify signed cookies with; the first becomes `req.secret` when unset. */
-    secret?: BunRequest["secret"];
+    secret?: string | readonly string[];
   }): BunRequestCookies {
     const forceUpdateRequest = isBoolean(opts?.forceUpdateRequest)
       ? opts?.forceUpdateRequest
@@ -5257,7 +5263,7 @@ export class BunRequest<
     const sentSecret = !isUndefined(opts?.secret) ? opts?.secret : "";
 
     if (!this.secret && sentSecret) {
-      this.secret = isArray(sentSecret) ? sentSecret[0] : sentSecret;
+      this.secret = typeof sentSecret === "string" ? sentSecret : sentSecret[0];
     }
 
     // `Headers#get` ignores case, so one lookup covers `Cookie` too.

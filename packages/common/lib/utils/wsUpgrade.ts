@@ -43,6 +43,58 @@ export function mergeUpgradeHeaders(
 }
 
 /**
+ * A copy of `layer`, a router-wide or per-request `webSocketUpgradeData`, for
+ * one connection's `ws.data`. Every plain object (one whose prototype is
+ * `Object.prototype` or `null`) and every array in it is copied, at any
+ * depth, so a connection that writes to `ws.data.custom.…` changes its own
+ * data only: neither the layer nor another connection sees the write.
+ * Anything else (a class instance, a `Map`, a `Date`, a function, `Headers`)
+ * is kept as the same object, shared as it was given. A value met twice
+ * (a cycle, or one object under two keys) is copied once. Runs once per
+ * upgrade, never per message.
+ */
+export function copyUpgradeData<T extends object>(
+  layer: T | undefined,
+): T | undefined {
+  return layer === undefined
+    ? undefined
+    : (copyPlainData(layer, new Map()) as T);
+}
+
+/** `value` with its plain objects and arrays copied; see {@link copyUpgradeData}. */
+function copyPlainData(value: unknown, seen: Map<object, unknown>): unknown {
+  if (typeof value !== "object" || value === null) {
+    return value;
+  }
+  const known = seen.get(value);
+  if (known !== undefined) {
+    return known;
+  }
+  if (Array.isArray(value)) {
+    const copy: unknown[] = [];
+    seen.set(value, copy);
+    for (const item of value as unknown[]) {
+      copy.push(copyPlainData(item, seen));
+    }
+    return copy;
+  }
+  const proto: unknown = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    return value;
+  }
+  // Enumerable own keys, symbols included, as the spread it replaces.
+  const copy = Object.assign(
+    Object.create(proto) as Record<PropertyKey, unknown>,
+    value,
+  );
+  seen.set(value, copy);
+  for (const key of Reflect.ownKeys(copy)) {
+    copy[key] = copyPlainData(copy[key], seen);
+  }
+  return copy;
+}
+
+/**
  * Normalises one of the accepted upgrade functions into a
  * {@link WebSocketUpgradeHook}:
  *

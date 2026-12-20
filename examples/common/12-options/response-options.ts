@@ -442,10 +442,17 @@ checkEqual(
   "fn",
 );
 const passthrough = await makeRes();
+passthrough.set("X-From-Res", "yes");
 const nativeGiven = new Response("native", { status: 299 });
+const passed = await native(passthrough.send(nativeGiven));
+checkEqual(
+  "Response: passed through with its status and body, res's headers added",
+  [passed.status, await passed.text(), passed.headers.get("x-from-res")],
+  [299, "native", "yes"],
+);
 check(
-  "Response: passed through as-is",
-  (await native(passthrough.send(nativeGiven))) === nativeGiven,
+  "…on a copy: the given Response is never changed",
+  passed !== nativeGiven && !nativeGiven.headers.has("x-from-res"),
 );
 const outer = await makeRes();
 const inner = new BunResponse(outer.req).status(203);

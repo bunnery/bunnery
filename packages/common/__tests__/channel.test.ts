@@ -1170,10 +1170,29 @@ describe("defineChannel: send status", () => {
       await until(() => sockets.length === 1);
       const ws = sockets[0];
       const text = "x".repeat(4 * 1024 * 1024);
-      const first = chat.send(ws, "blob", { text });
-      const second = chat.send(ws, "blob", { text });
-      expect(await first).toBe(-1);
-      expect(await second).toBe(0);
+      // How much one send() writes before Bun queues the rest is the
+      // kernel's socket buffers' size, which grows with use and load: a
+      // first 4 MB message can be taken whole, reporting its bytes instead
+      // of -1 (seen once at a load of about 50). The sends are issued
+      // together, so all of them run before the event loop lets the client
+      // read any: keep sending, up to a bound far past any buffer, and find
+      // the one that was queued. Every send before it was written whole, and
+      // the backpressure limit drops every send after it.
+      const results = await Promise.all(
+        Array.from({ length: 16 }, () => chat.send(ws, "blob", { text })),
+      );
+      const queued = results.indexOf(-1);
+      expect(queued, `results: ${results.join(", ")}`).toBeGreaterThanOrEqual(
+        0,
+      );
+      expect(queued).toBeLessThan(results.length - 1);
+      for (const written of results.slice(0, queued)) {
+        expect(written).toBeGreaterThan(text.length);
+      }
+      expect(results[queued + 1]).toBe(0);
+      expect(results.slice(queued + 1)).toEqual(
+        results.slice(queued + 1).map(() => 0),
+      );
       client.close();
     } finally {
       await adapter.close();

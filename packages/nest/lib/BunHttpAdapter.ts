@@ -849,7 +849,7 @@ export type BunBeforeWriteBody =
   | { kind: "blob"; value: Blob }
   /** `FormData` or `URLSearchParams`. */
   | { kind: "form"; value: FormData | URLSearchParams }
-  /** A native `Response` sent as the body, or one the adapter answered with itself; `clone()` it to read. */
+  /** A native `Response` sent as the body (the response being written, which carries its status, headers and body; the one passed to `send()` is left unchanged), or one the adapter answered with itself; `clone()` it to read. */
   | { kind: "response"; value: Response }
   /** A `StreamableFile` a route returned: its headers are in the context; its bytes are not read. */
   | { kind: "streamable-file"; file: StreamableFile }
@@ -975,10 +975,10 @@ interface BeforeWriteState {
   capture: BunResponseTransform;
 }
 
-/** The body kind with no value, shared. */
-const EMPTY_BODY: BunBeforeWriteBody = { kind: "empty" };
-/** The stream kind, shared. */
-const STREAM_BODY: BunBeforeWriteBody = { kind: "stream" };
+/** The body kind with no value, shared by every response, so frozen: a hook cannot write to it. */
+const EMPTY_BODY: BunBeforeWriteBody = Object.freeze({ kind: "empty" });
+/** The stream kind, shared by every response, so frozen: a hook cannot write to it. */
+const STREAM_BODY: BunBeforeWriteBody = Object.freeze({ kind: "stream" });
 
 /** The kind of `sent`, a body passed to `send`/`json`/`end` (see `BunResponse.getBody`). */
 function bodyOfSent(sent: unknown, native: Response): BunBeforeWriteBody {
@@ -997,10 +997,9 @@ function bodyOfSent(sent: unknown, native: Response): BunBeforeWriteBody {
   if (sent instanceof FormData || sent instanceof URLSearchParams) {
     return { kind: "form", value: sent };
   }
-  if (sent instanceof Response) {
-    return { kind: "response", value: sent };
-  }
-  if (sent instanceof BunResponse) {
+  if (sent instanceof Response || sent instanceof BunResponse) {
+    // The response being written, not the one sent: `res.send()` sends a
+    // copy of a `Response`, whose body the copy now holds.
     return { kind: "response", value: native };
   }
   if (

@@ -1351,20 +1351,26 @@ describe("zero cost without responses", () => {
     expect(checking.routes()[0].callbacks[0]).not.toBe(middleware);
   });
 
-  it("the committed Response is the very one produced, and a sync request stays sync", async () => {
+  it("the committed Response is the very one send() built, and a sync request stays sync", async () => {
     for (const router of [
       new BunRouter(),
       new BunRouter({ responseValidation: "off" }),
     ]) {
       const produced = Response.json({ n: 1 });
+      let built: Response | undefined;
       router.get(
         "/x",
         validate({}, { responses: { 200: N_ZOD } }),
-        (_req, res) => res.send(produced),
+        (_req, res) => {
+          res.send(produced);
+          built = res.settledResponse;
+        },
       );
       const { result, response } = await dispatch(router);
       expect(result).not.toBeInstanceOf(Promise);
-      expect(response.settledResponse).toBe(produced);
+      expect(built).toBeInstanceOf(Response);
+      expect(response.settledResponse).toBe(built);
+      expect(await response.settledResponse?.json()).toEqual({ n: 1 });
     }
   });
 

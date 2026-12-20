@@ -1486,7 +1486,7 @@ export type JsonCookies<T extends Record<string, string>> = {
  */
 export function extractSignedCookies(
   cookies: Record<string, string>,
-  secrets: string[],
+  secrets: readonly string[],
 ): Record<string, string> {
   const signed: Record<string, string> = {};
 

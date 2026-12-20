@@ -145,7 +145,7 @@ function applyCookies(req: BunRequest, parseCookies: ParseCookiesOption): void {
   const secrets = req.configuredCookieSecrets;
   req.parseCookies({
     forceUpdateRequest: true,
-    secret: secrets.length ? [...secrets] : undefined,
+    secret: secrets.length ? secrets : undefined,
   });
 }
 
