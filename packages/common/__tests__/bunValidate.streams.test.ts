@@ -20,7 +20,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { afterAll, afterEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as yup from "yup";
 import { z } from "zod";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
@@ -1441,24 +1441,21 @@ describe("opaque(): the media type is declared, the body never read", () => {
   });
 
   it("a passed-through Response is not cloned; negative control: under a whole-body schema it is", async () => {
-    let clones = 0;
-    const native = (): Response => {
-      const r = new Response(new Uint8Array([1]), {
-        headers: { "content-type": "image/png" },
-      });
-      const clone = r.clone.bind(r);
-      Object.defineProperty(r, "clone", {
-        value: () => {
-          clones++;
-          return clone();
-        },
-      });
-      return r;
-    };
-    expect((await route(opaque(), native)).status).toBe(200);
-    expect(clones).toBe(0);
-    expect((await route(never, native)).status).toBe(500);
-    expect(clones).toBeGreaterThan(0);
+    // send() writes a copy of the given Response, so the clone is counted on
+    // every Response, not only the one the route built.
+    const clone = spyOn(Response.prototype, "clone");
+    try {
+      const native = (): Response =>
+        new Response(new Uint8Array([1]), {
+          headers: { "content-type": "image/png" },
+        });
+      expect((await route(opaque(), native)).status).toBe(200);
+      expect(clone).toHaveBeenCalledTimes(0);
+      expect((await route(never, native)).status).toBe(500);
+      expect(clone.mock.calls.length).toBeGreaterThan(0);
+    } finally {
+      clone.mockRestore();
+    }
   });
 
   it("the media type is still checked", async () => {

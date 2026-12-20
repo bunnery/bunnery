@@ -51,6 +51,7 @@ import {
 } from "./BunResponse";
 import { attachRouteDoc } from "./docs/routeDoc";
 import { resolveLogger } from "./logging";
+import { callErrorHandler } from "./requestFailure";
 import { returnValueHint } from "./returnHint";
 import { ConfigError } from "./errors";
 import {
@@ -9974,7 +9975,10 @@ export class BunRouter<
           // An error handler's response is checked against a declared
           // contract but only reported, never refused (plan Q-H2).
           markResponseErrorPath(response, true);
-          invoked = (layer.callback as RouterErrorMiddlewareHandler)(
+          // Inside it, `err.req` is this request, whoever else the same
+          // error object reaches (a constant error, a shared rejection).
+          invoked = callErrorHandler(
+            layer.callback as RouterErrorMiddlewareHandler,
             state.currentError,
             request,
             response,

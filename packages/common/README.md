@@ -418,7 +418,7 @@ app.post("/users", validate({ body: NewUser }), returns(async (req, res) => {
 |---|---|
 | an object, an array, a class instance with `toJSON`, a number, a boolean | `res.json(value)` |
 | a string | `res.send(value)`: `text/plain;charset=utf-8`, or the type set before with `charset=utf-8` |
-| a `Response` | as it is, with headers set on `res` added where it lacks them |
+| a `Response` | its status, headers and body, with headers set on `res` added where it lacks them (see `send()`) |
 | bytes, a `Blob`, a `ReadableStream`, a Node stream, `FormData`, `URLSearchParams` | `res.send(value)` |
 | an `Error` | nothing: it goes to the error handlers, as if it had been thrown |
 | `undefined`, `null`, or `res` itself | nothing: the request waits as it would without `returns()` |
@@ -1239,7 +1239,8 @@ Express's `finalhandler` does. The standalone
   constant error) gives each its own. Anywhere else it is the one request the
   error was raised for, and `undefined` once there were several. It is absent
   on a frozen error. It is non-enumerable, so a logger printing the error does
-  not print the request.
+  not print the request. Assigning to it changes what it reads for the request
+  whose handling assigned it, and for no other request the same error reaches.
   (On a plain object thrown in place of an `Error`, Bun's `console` still
   prints it: [docs/bun-bugs](https://github.com/bunnery/bunnery/blob/develop/docs/bun-bugs/inspect-shows-non-enumerable-properties.md).)
 
@@ -2162,7 +2163,7 @@ Example:
 | Method | Behaviour |
 |---|---|
 | `status(code)`, `statusText(text)`, `sendStatus(code)` | Set the status; `sendStatus` also sends the reason phrase as text. |
-| `send(body)` | Accepts a string (`text/plain;charset=utf-8`; a type set before is kept with its charset made `utf-8`, as Express does: `type("application/xml")` sends `application/xml; charset=utf-8`), a plain object or array (JSON), a `Buffer` / typed array / `ArrayBuffer` (`application/octet-stream`), a `Blob` or `BunFile`, `FormData`, `URLSearchParams`, a `ReadableStream`, a Node `Readable`, an async iterable or `async function*`, or a `Response` / `BunResponse` (passed through). A number or boolean is sent as a string, where Express 5 sends JSON. |
+| `send(body)` | Accepts a string (`text/plain;charset=utf-8`; a type set before is kept with its charset made `utf-8`, as Express does: `type("application/xml")` sends `application/xml; charset=utf-8`), a plain object or array (JSON), a `Buffer` / typed array / `ArrayBuffer` (`application/octet-stream`), a `Blob` or `BunFile`, `FormData`, `URLSearchParams`, a `ReadableStream`, a Node `Readable`, an async iterable or `async function*`, or a `Response` / `BunResponse` (passed through: its status, headers and body go out on a response of this request's own, with each header set on `res` added under a name it lacks, every `Set-Cookie` line included; the given `Response` is never changed, so one kept in a constant can answer every request, and what `compression()` or a before-write hook adds reaches only this answer. A body can be sent once: a `Response` with a body is built per request, and sending one whose body was already sent is an error for the error handlers). A number or boolean is sent as a string, where Express 5 sends JSON. |
 | `json(body)` | `application/json;charset=utf-8`, or a type set earlier, kept with its charset made `utf-8` (`application/vnd.api+json; charset=utf-8`), as Express does; the same for `send(object)`. Use `json<Dto>(body)` to check the body's shape. |
 | `jsonp(body)` | Wraps the body in `?callback=` as `text/javascript; charset=utf-8`, with Express's sanitising and `nosniff`. |
 | `type(t)` / `contentType(t)`, `attachment(filename?)`, `location(url)`, `links(map)`, `vary(fields)` | Header helpers with Express semantics. `type()`, `attachment()`, `format()` and `set("Content-Type", t)` (or `header()`) add a type's default charset when it names none, as Express does: `text/*` and `application/json` get `utf-8`, so `type("txt")` is `text/plain; charset=utf-8`, and `set("Content-Type", "html")` expands to `text/html; charset=utf-8`. `setHeader()` writes the value as given, as Node's does. |
@@ -5041,6 +5042,13 @@ app.use("/live", (req, res, next) => {
   hook's `custom` then wins over both layers, and `route`, `params` and `port`
   always come from the match. A hook's `data` replaces the lot, filled in as
   described above.
+- **Each connection gets its own copy of the layers' data.** Every plain
+  object and array in the router's and the response's `webSocketUpgradeData`
+  is copied for each upgrade, at any depth, so a handler writing to
+  `ws.data.custom.session.user` changes that connection's data only, never the
+  next connection's or the layer's. Anything else (a class instance, a `Map`,
+  a function) is the object given, shared by every connection: keep state
+  meant to be shared in one of those. The copy is made once per upgrade.
 - **Explicit `data` is used as is.** `res.upgradeToWebsocket(data)` gets
   exactly `data` — no router or response data is merged into it, at any depth.
   The layers apply only to data that is *built*: `upgradeToWebsocket()` with

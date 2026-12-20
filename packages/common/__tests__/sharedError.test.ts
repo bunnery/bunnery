@@ -566,4 +566,134 @@ describe("error.req", () => {
     await app.fetch("/x");
     expect(seen).toEqual([true, [], "mine", []]);
   });
+
+  it("is the request in a router's own error handlers too", async () => {
+    await throughBoth(
+      () => {
+        const error = new Error("constant");
+        const app = new BunHttpAdapter();
+        app.post("/x", () => {
+          throw error;
+        });
+        app.use(echo(error));
+        return app;
+      },
+      async (send) => {
+        for (const user of USERS) {
+          expect(await (await send("/x", post(user))).json()).toEqual({
+            user,
+            sameError: true,
+            onError: user,
+          });
+        }
+      },
+    );
+  });
+
+  /**
+   * An error handler that assigns `error.req` for alice alone (what an
+   * error-reporting library tagging the error does), then answers what it
+   * reads back, before and after its own assignment and once alice's is in.
+   */
+  function tagging(
+    alicesTurn: ReturnType<typeof Promise.withResolvers<void>>,
+  ): RouterErrorMiddlewareHandler {
+    return async (error, req, res, _next) => {
+      const raised = error as { req?: unknown };
+      const user = (req.body as { user: string }).user;
+      const before = raised.req === req;
+      if (user === "alice") {
+        raised.req = "tagged-by-alice";
+        alicesTurn.resolve();
+      } else {
+        await alicesTurn.promise;
+      }
+      const after = raised.req;
+      res.status(503).json({
+        user,
+        before,
+        after: after === req ? "own request" : after,
+      });
+    };
+  }
+
+  /** What {@link tagging} answers each user when nothing is mixed up. */
+  const TAGGED = [
+    { user: "alice", before: true, after: "tagged-by-alice" },
+    { user: "bob", before: true, after: "own request" },
+  ];
+
+  it("an assignment in one request's error handling is that request's alone", async () => {
+    await throughBoth(
+      () => {
+        const error = new Error("db down");
+        const connection = sharedFailure(error);
+        const app = new BunHttpAdapter();
+        app.setErrorHandler(tagging(Promise.withResolvers<void>()));
+        app.post("/x", async () => {
+          await connection();
+        });
+        return app;
+      },
+      async (send) => expect(await answers(send)).toEqual(TAGGED),
+    );
+  });
+
+  it("holds in a router's own error handlers, and for every later request", async () => {
+    await throughBoth(
+      () => {
+        const error = new Error("constant");
+        const app = new BunHttpAdapter();
+        app.post("/x", () => {
+          throw error;
+        });
+        app.post("/later", () => {
+          throw error;
+        });
+        app.use("/x", tagging(Promise.withResolvers<void>()));
+        app.use("/later", ((err, req, res, _next) => {
+          res.status(503).json({ own: (err as { req?: unknown }).req === req });
+        }) satisfies RouterErrorMiddlewareHandler);
+        return app;
+      },
+      async (send) => {
+        expect(await answers(send)).toEqual(TAGGED);
+        expect(await (await send("/later", post("carol"))).json()).toEqual({
+          own: true,
+        });
+      },
+    );
+  });
+
+  it("carries from a router's error handler to the adapter's for the same request", async () => {
+    const error = new Error("constant");
+    const app = new BunHttpAdapter();
+    const seen: unknown[] = [];
+    app.get("/x", () => {
+      throw error;
+    });
+    app.use(((err, _req, _res, next) => {
+      (err as { req?: unknown }).req = "tagged";
+      next(err as Error);
+    }) satisfies RouterErrorMiddlewareHandler);
+    app.setErrorHandler(((err, _req, res, _next) => {
+      seen.push((err as { req?: unknown }).req);
+      void res.status(500).end();
+    }) satisfies RouterErrorMiddlewareHandler);
+    await app.fetch("/x");
+    await app.fetch("/x");
+    expect(seen).toEqual(["tagged", "tagged"]);
+  });
+
+  it("an assignment outside any request's handling is read back there", async () => {
+    const error: Error & { req?: unknown } = new Error("constant");
+    const app = new BunHttpAdapter();
+    app.get("/:user", () => {
+      throw error;
+    });
+    await app.fetch("/alice");
+    error.req = "set later";
+    expect(error.req).toBe("set later");
+    expect(Object.keys(error)).not.toContain("req");
+  });
 });

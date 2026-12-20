@@ -1261,7 +1261,10 @@ and headers every answer must carry. The hook gets a context with:
   headers are live, and a change made in place is written;
 - `body`: the body by kind (`empty`, `json`, `text`, `binary`, `blob`,
   `form`, `response`, `streamable-file` or `stream`), with the value of a
-  buffered body. A stream is never read;
+  buffered body. A stream is never read. For a `Response` a route sent, the
+  value is `native`, which carries its status, headers and body; the route's
+  own `Response` is never changed. `empty` and `stream` are frozen, one object
+  for every response;
 - `request`, and `response`, the Nest-facing `BunResponse`. In phase
   `"error"` it is `undefined`: the context's type is a union on `phase`
   (`BunBeforeWriteResponseContext | BunBeforeWriteErrorContext`), so a check
@@ -2287,7 +2290,11 @@ app.use((req: BunRequest, res: BunResponse, next: () => void) => {
 
 Headers merge by name, a later layer replacing every value of a name it gives.
 Data merges shallowly, later winning per key, with `onUpgrade`'s `custom` on
-top; a gateway's `route`, `params` and `port` always come from its match. Data
+top; a gateway's `route`, `params` and `port` always come from its match. Each
+connection gets its own copy of the router's and the response's data (plain
+objects and arrays, at any depth), so a gateway writing to
+`client.data.custom` changes that connection's alone; a class instance, a
+`Map` or a function in it is shared as given. Data
 passed outright — `res.upgradeToWebsocket(data)` or `onUpgrade`'s `data` — is
 used as is, with no router or response data merged in; headers are inherited
 all the same, and an explicit header wins per name (`inherit: false` sends only

@@ -37,6 +37,7 @@ import type { WsChannelDoc } from "./docs/channelDoc";
 import { attachChannelDoc } from "./docs/channelDoc";
 import type { WithLifecycle } from "./utils/wsUpgrade";
 import {
+  copyUpgradeData,
   mergeUpgradeHeaders,
   routeUpgradeHook,
   toUpgradeHook,
@@ -1309,10 +1310,14 @@ export class BunWebSocket<
             // declared by a caller who supplies one, and defaults to `unknown`
             // (which admits `undefined`) otherwise.
             custom: undefined as TCustom,
-            // The router-wide base carries no custom type of its own.
-            ...(defaults.webSocketUpgradeData as
-              Partial<WebSocketClientData<TCustom>> | undefined),
-            ...responseData,
+            // The router-wide base carries no custom type of its own. Both
+            // layers are copied for this connection (see copyUpgradeData):
+            // the router's is shared by every upgrade.
+            ...copyUpgradeData(
+              defaults.webSocketUpgradeData as
+                Partial<WebSocketClientData<TCustom>> | undefined,
+            ),
+            ...copyUpgradeData(responseData),
             // Dispatch keys: always the match's, whatever a layer said.
             route: path,
             params,

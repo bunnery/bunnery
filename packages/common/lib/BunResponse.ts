@@ -80,7 +80,7 @@ import { isLogger } from "./logging";
 import { sseHeaders } from "./sse/response";
 import { SseWriter } from "./sse/writer";
 import { withDefaultCharset } from "./utils/contentType";
-import { mergeUpgradeHeaders } from "./utils/wsUpgrade";
+import { copyUpgradeData, mergeUpgradeHeaders } from "./utils/wsUpgrade";
 import { BunViews } from "./views";
 
 type WriteHeadersInput = Record<string, string | string[]> | string[];
@@ -287,6 +287,46 @@ const TRANSFORMED = new WeakMap<Response, readonly BunResponseTransform[]>();
 /** Cancels a body that will not be sent, so that what produces it stops; one being read is left alone. */
 function cancelBody(response: Response): void {
   response.body?.cancel().catch(ignore);
+}
+
+/**
+ * The response a request sends for `source`, a `Response` handed to
+ * `res.send()` (or returned, or produced by another `BunResponse`): a new
+ * one with `source`'s status, reason and body, and `source`'s headers with
+ * every header of `own` added under a name `source` does not have (each
+ * `Set-Cookie` line among them).
+ *
+ * `source` itself is never changed, here or by anything that edits the
+ * response afterwards (`compression()`'s `Vary`, a before-write hook), so a
+ * `Response` kept and sent again goes out each time with only that request's
+ * headers. Bun keeps a body it knows the size of (a string, bytes, a
+ * `Blob`/`BunFile`) sized through the copy, `Content-Length` included.
+ *
+ * @throws TypeError when `source`'s body was already read or sent: a body
+ *   can be sent once, so a `Response` with a body is built per request.
+ */
+function passThroughResponse(
+  source: Response,
+  own: Headers | undefined,
+): Response {
+  const body = source.body;
+  if (source.bodyUsed || (body !== null && body.locked)) {
+    throw new TypeError(
+      "res.send() was given a Response whose body was already read or sent; a body can be sent once, so build a new Response for each request.",
+    );
+  }
+  const theirs = source.headers;
+  const headers = new Headers(theirs);
+  own?.forEach((value, name) => {
+    if (!theirs.has(name)) {
+      headers.append(name, value);
+    }
+  });
+  return new Response(body, {
+    status: source.status,
+    statusText: source.statusText,
+    headers,
+  });
 }
 
 /**
@@ -3569,10 +3609,14 @@ export class BunResponse<
       ),
       ip: this.req.ip,
       custom: {} as customWebsocketDataType,
-      // The router-wide base carries no custom type of its own.
-      ...(defaults?.webSocketUpgradeData as
-        Partial<WebSocketClientData<customWebsocketDataType>> | undefined),
-      ...(inherit ? this._webSocketUpgradeData : undefined),
+      // The router-wide base carries no custom type of its own. Both layers
+      // are copied for this connection (see copyUpgradeData): the router's
+      // is shared by every upgrade.
+      ...copyUpgradeData(
+        defaults?.webSocketUpgradeData as
+          Partial<WebSocketClientData<customWebsocketDataType>> | undefined,
+      ),
+      ...(inherit ? copyUpgradeData(this._webSocketUpgradeData) : undefined),
     } satisfies WebSocketClientData<customWebsocketDataType>;
     return this;
   }
@@ -3653,11 +3697,13 @@ export class BunResponse<
     this.options.headers = this.headersObj;
 
     // Pass-through bodies carry their own status and headers; ours are merged
-    // in only where the produced response lacks them.
+    // in only where the produced response lacks them, on a copy of this
+    // request's own (see passThroughResponse): the given `Response` may be
+    // sent by other requests too.
     if (body instanceof BunResponse || body instanceof Response) {
-      let response: Response;
+      let source: Response;
       if (body instanceof Response) {
-        response = body;
+        source = body;
       } else {
         // Use the already-produced native response when available.
         const peeked = Bun.peek(body.getNativeResponse(0));
@@ -3665,15 +3711,10 @@ export class BunResponse<
           this.response = new Response(undefined, this.#init());
           return this.#self;
         }
-        response = peeked;
+        source = peeked;
       }
 
-      const respHeaders = response.headers;
-      this.headersObj.forEach((headerValue, key) => {
-        if (!respHeaders.has(key)) {
-          respHeaders.set(key, headerValue);
-        }
-      });
+      const response = passThroughResponse(source, this.headersObj);
       if (body instanceof Response) {
         // A passed-through `Response` (a proxied `fetch()`, typically) may
         // still be streaming.
