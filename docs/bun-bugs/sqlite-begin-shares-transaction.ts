@@ -6,7 +6,8 @@
  *
  *   bun docs/bun-bugs/sqlite-begin-shares-transaction.ts
  *
- * Exits 1 while the behaviour is present, 0 once it is fixed.
+ * Exits 1 while the behaviour is present, 0 if Bun ever changes it. Bun
+ * documents it as intended (oven-sh/bun#51452, closed as not planned).
  */
 import process from "node:process";
 import { SQL } from "bun";
