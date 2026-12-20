@@ -3179,3 +3179,117 @@ describe("worker channels", () => {
     });
   });
 });
+
+describe("serialize.event with several sessions", () => {
+  /** A progress event on `work` whose payload has a nested value. */
+  const progressEvent = (jobs: BunJobs, id: string): DriverEvent =>
+    queueEvent(
+      { ns: jobs.namespace, target: "work", type: "progress", origin: "o" },
+      { id, progress: { step: "upload", detail: { owner: "ada" } } },
+    );
+
+  /**
+   * A hook that marks the payload, in place, with the session's user, and
+   * blanks a nested field for everyone but `admin`.
+   */
+  const stampInPlace: NonNullable<
+    NonNullable<JobsApiConfig["serialize"]>["event"]
+  > = (dto, _event, req) => {
+    const user = req.getHeader("x-user");
+    if (user !== "admin") {
+      const payload = dto.payload as unknown as {
+        viewer?: string | null;
+        progress: { detail: { owner: string } };
+      };
+      payload.viewer = user;
+      payload.progress.detail.owner = "***";
+    }
+    return dto;
+  };
+
+  /** A session of `user`, subscribed to the `work` queue. */
+  async function session(url: string, user: string): Promise<Client> {
+    const client = await connect(url, { headers: { "x-user": user } });
+    client.send({ op: "subscribe", id: "s", channels: ["queue/work"] });
+    await client.next("ack");
+    return client;
+  }
+
+  /** The payload `client` was sent for job `id`. */
+  async function payloadOf(client: Client, id: string): Promise<unknown> {
+    return (await client.next("event", (frame) => frame.event.id === id)).event
+      .payload;
+  }
+
+  it("sends each session only its own edits, whichever session the hook ran for first", async () => {
+    const h = await served({ serialize: { event: stampInPlace } });
+    const mallory = await session(h.url, "mallory");
+    const admin = await session(h.url, "admin");
+
+    await h.jobs.driver.publish(progressEvent(h.jobs, "j1"));
+
+    expect(await payloadOf(mallory, "j1")).toEqual({
+      id: "j1",
+      progress: { step: "upload", detail: { owner: "***" } },
+      viewer: "mallory",
+    });
+    expect(await payloadOf(admin, "j1")).toEqual({
+      id: "j1",
+      progress: { step: "upload", detail: { owner: "ada" } },
+    });
+  });
+
+  it("replays a retained event to a later session as it was published", async () => {
+    const h = await served({ serialize: { event: stampInPlace } });
+    const mallory = await connect(h.url, { headers: { "x-user": "mallory" } });
+    const { epoch } = await mallory.next("hello");
+    mallory.send({ op: "subscribe", id: "s", channels: ["queue/work"] });
+    await mallory.next("ack");
+    await h.jobs.driver.publish(progressEvent(h.jobs, "j0"));
+    const first = await mallory.next("event", (f) => f.event.id === "j0");
+    await h.jobs.driver.publish(progressEvent(h.jobs, "j1"));
+    expect(await payloadOf(mallory, "j1")).toMatchObject({ viewer: "mallory" });
+
+    const admin = await connect(h.url, { headers: { "x-user": "admin" } });
+    await admin.next("hello");
+    admin.send({
+      op: "subscribe",
+      id: "r",
+      channels: ["queue/work"],
+      resume: { epoch, afterSeq: first.seq },
+    });
+    expect((await admin.next("ack")).resumed).toBe(true);
+    expect(await payloadOf(admin, "j1")).toEqual({
+      id: "j1",
+      progress: { step: "upload", detail: { owner: "ada" } },
+    });
+  });
+
+  it("keeps sessions apart when many events reach many sessions at once", async () => {
+    const h = await served({ serialize: { event: stampInPlace } });
+    const users = ["u1", "u2", "u3", "u4", "admin"];
+    const clients = await Promise.all(
+      users.map((user) => session(h.url, user)),
+    );
+    const ids = Array.from({ length: 20 }, (_, i) => `c${i}`);
+
+    await Promise.all(
+      ids.map((id) => h.jobs.driver.publish(progressEvent(h.jobs, id))),
+    );
+
+    for (const [index, client] of clients.entries()) {
+      const user = users[index];
+      for (const id of ids) {
+        expect(await payloadOf(client, id)).toEqual(
+          user === "admin"
+            ? { id, progress: { step: "upload", detail: { owner: "ada" } } }
+            : {
+                id,
+                progress: { step: "upload", detail: { owner: "***" } },
+                viewer: user,
+              },
+        );
+      }
+    }
+  });
+});

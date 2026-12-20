@@ -1246,6 +1246,12 @@ methods go to the driver and return what the driver decided. Those that answer
 with a job answer `this` type, or `null`: a job narrowed by a
 [typed registry](#typed-jobs) stays narrowed.
 
+Every job you are handed is your own copy, on every driver: what `add()`
+returns, what a read returns, and the job a processor receives. Changing its
+`data` (or any nested value) in place changes neither the stored job, nor what
+another reader sees, nor the data a retry starts from; `updateData()` is how
+the stored data changes.
+
 | Member | Meaning |
 |---|---|
 | `id`, `name`, `data`, `opts`, `state`, `priority`, `runAt`, `createdAt` | Identity and placement. |
@@ -7036,6 +7042,11 @@ entry, like `failedReason`, is the error's `name` and `message`, plus `code`,
 are epoch milliseconds throughout. `serialize.job` (and the `repeatable`,
 `runner`, `run` and `event` hooks) is where you redact before anything leaves
 the process.
+Each hook call is handed its own copy of the shaped object (the `event` hook
+also gets its own copy of the event's payload, in the event it is passed), so
+a change made in place for one request or one WebSocket session reaches
+neither the stored record nor what anyone else is sent. Returning a new object
+works as well. With no hook set, nothing is copied.
 
 ### Errors
 
@@ -8483,7 +8494,7 @@ export const drivers: DriverConfig[] = [
 
 | Config `type` | Fields | Defaults and notes |
 |---|---|---|
-| `memory` | | In-process only. Jobs live in the instance, so share one instance. |
+| `memory` | | In-process only. Jobs live in the instance, so share one instance. Like the other drivers, it hands out copies: a job, repeat series or run record you read is yours to change. |
 | `file` | `root` | A directory the driver owns, created on demand. |
 | `sql` | `url`, `connection`, `adapter`, `tablePrefix`, `tables`, `notify`, `syncSchema` | See below. |
 | `redis` | `url`, `connection`, `cluster`, `keyPrefix`, `maxBlockSeconds`, `firstConnectTimeout`, `connectionTimeout`, `maxRetries`, `autoReconnect` | See below. |

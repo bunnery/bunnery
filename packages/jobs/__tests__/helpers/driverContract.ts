@@ -4761,6 +4761,193 @@ export function driverContract(
       });
     });
 
+    /* --- returned records ------------------------------------------- */
+
+    describe("returned records", () => {
+      /**
+       * Changes every object and array inside `value`, in place, however
+       * deep: what a caller that edits what it was given does. A record
+       * whose nested values are the stored ones carries the change into the
+       * store, so the next read shows it.
+       */
+      function changeEverything(value: unknown): void {
+        if (Array.isArray(value)) {
+          for (const item of value) {
+            changeEverything(item);
+          }
+          value.push("changed by the caller");
+        } else if (typeof value === "object" && value !== null) {
+          for (const item of Object.values(value)) {
+            changeEverything(item);
+          }
+          (value as Record<string, unknown>).changedByTheCaller = true;
+        }
+      }
+
+      /** A copy that shares nothing with what it was taken from. */
+      function snapshot<T>(value: T): T {
+        return JSON.parse(JSON.stringify(value)) as T;
+      }
+
+      it("hands out jobs whose nested values a caller may change without changing the stored job", async () => {
+        const q = { ns, queue: "returned-jobs" };
+        await driver.ensureQueue(q);
+        const now = Date.now();
+        const given = makeJob({
+          id: "nested",
+          data: { tenant: "a", items: [{ n: 1 }] },
+          progress: { step: { done: 1 } },
+          returnValue: { kept: { deep: [1] } },
+          failedReason: {
+            name: "Error",
+            message: "earlier",
+            data: { detail: { code: 1 } },
+          },
+          stacktrace: [{ name: "Error", message: "earlier" }],
+          maxAttempts: 3,
+          runAt: now - 1,
+          createdAt: now - 1,
+        });
+
+        const added = await driver.addJob(q, given);
+        const stored = snapshot(await driver.getJob(q, "nested"));
+        // What was given is not kept by reference either.
+        changeEverything(given);
+        changeEverything(added.job);
+        expect(await driver.getJob(q, "nested")).toEqual(stored);
+
+        // Every read path, each handing its result to a caller that edits it.
+        changeEverything(await driver.getJob(q, "nested"));
+        if (driver.getJobs) {
+          changeEverything(await driver.getJobs(q, ["nested"]));
+        }
+        changeEverything(
+          await driver.listJobs(q, ["waiting"], {
+            offset: 0,
+            limit: 10,
+            order: "asc",
+          }),
+        );
+        if (driver.findJobs) {
+          changeEverything(
+            await driver.findJobs(q, {
+              states: ["waiting"],
+              offset: 0,
+              limit: 10,
+              order: "asc",
+            }),
+          );
+        }
+        if (driver.updateJob) {
+          const updated = await driver.updateJob(
+            q,
+            "nested",
+            { data: { tenant: "a", items: [{ n: 1 }] } },
+            now,
+          );
+          expect(updated?.data).toEqual({ tenant: "a", items: [{ n: 1 }] });
+          changeEverything(updated);
+        }
+        expect(await driver.getJob(q, "nested")).toEqual(stored);
+
+        // An attempt that edits its job leaves the stored job, and so the
+        // next attempt, as it was.
+        const claimed = await driver.claimJob(q, {
+          workerId: "returned-worker",
+          token: newToken(),
+          lockMs: 30_000,
+          now,
+        });
+        expect(claimed?.id).toBe("nested");
+        const atClaim = snapshot(await driver.getJob(q, "nested"));
+        expect(atClaim?.data).toEqual({ tenant: "a", items: [{ n: 1 }] });
+        changeEverything(claimed);
+        expect(await driver.getJob(q, "nested")).toEqual(atClaim);
+
+        // A finished job's return value, read back and edited.
+        expect(
+          await driver.completeJob(
+            q,
+            "nested",
+            claimed!.lockToken!,
+            { result: { deep: [1] } },
+            false,
+            now + 1,
+          ),
+        ).toBe(true);
+        const done = snapshot(await driver.getJob(q, "nested"));
+        expect(done?.returnValue).toEqual({ result: { deep: [1] } });
+        changeEverything(await driver.getJob(q, "nested"));
+        changeEverything(
+          await driver.listJobs(q, ["completed"], {
+            offset: 0,
+            limit: 10,
+            order: "asc",
+          }),
+        );
+        expect(await driver.getJob(q, "nested")).toEqual(done);
+
+        await driver.removeJob(q, "nested");
+      });
+
+      it("hands out repeat series and run history a caller may change without changing the stored ones", async () => {
+        const q = { ns, queue: "returned-repeats" };
+        await driver.ensureQueue(q);
+        const now = Date.now();
+        const definition = {
+          key: "returned",
+          name: "report",
+          data: { filters: { region: ["eu"] } },
+          opts: makeJob().opts,
+          every: 60_000,
+          count: 0,
+          nextRunAt: now + 60_000,
+          nextJobId: "repeat:returned:1",
+          createdAt: now,
+          updatedAt: now,
+        };
+        await driver.upsertRepeat(q, definition);
+        const storedRepeat = snapshot(await driver.getRepeat(q, "returned"));
+        changeEverything(definition);
+        changeEverything(await driver.getRepeat(q, "returned"));
+        changeEverything(await driver.listRepeats(q));
+        expect(await driver.getRepeat(q, "returned")).toEqual(storedRepeat);
+        await driver.removeRepeat(q, "returned");
+
+        const key = runnerKey("returned-history");
+        const run: RunRecord = {
+          runId: "run-1",
+          runnerId: "returned-history",
+          attempt: 1,
+          source: "manual",
+          mode: "in-process",
+          host: "test",
+          startedAt: now,
+          status: "failed",
+          result: { rows: [{ id: 1 }] },
+          error: {
+            name: "Error",
+            message: "failed",
+            data: { detail: { code: 1 } },
+          },
+        };
+        await driver.appendHistory(ns, key, run, 10);
+        const storedHistory = snapshot(await driver.listHistory(ns, key));
+        changeEverything(run);
+        changeEverything(await driver.listHistory(ns, key));
+        if (driver.pageHistory) {
+          changeEverything(
+            await driver.pageHistory(ns, key, {
+              offset: 0,
+              limit: 10,
+              order: "desc",
+            }),
+          );
+        }
+        expect(await driver.listHistory(ns, key)).toEqual(storedHistory);
+      });
+    });
+
     /* --- flows ------------------------------------------------------- */
 
     describe("flows", () => {

@@ -482,6 +482,39 @@ function isStalled(job: JobRecord, now: number): boolean {
   );
 }
 
+/** A nested value of a stored record as a caller gets it: its own copy. */
+function ownCopy<T>(value: T): T {
+  // Stored values went through `jsonClone` on the way in, so a JSON copy is
+  // exact; a scalar is a value already.
+  return typeof value === "object" && value !== null
+    ? jsonClone<T, T>(value)
+    : value;
+}
+
+/**
+ * A stored job as a caller gets it: its own object, nested values included,
+ * as every driver that stores jobs as text returns one. A producer editing
+ * what `addJob` returned, an attempt editing `job.data`, or an API hook
+ * editing a read then never changes the stored job, the next attempt or
+ * another reader. Only the nested values are copied; the rest are scalars.
+ */
+function jobCopy(job: JobRecord): JobRecord {
+  const copy: JobRecord = {
+    ...job,
+    data: ownCopy(job.data),
+    opts: ownCopy(job.opts),
+    progress: ownCopy(job.progress),
+    returnValue: ownCopy(job.returnValue),
+    failedReason: ownCopy(job.failedReason),
+    stacktrace: ownCopy(job.stacktrace),
+    flow: ownCopy(job.flow),
+  };
+  if (job.processedBy) {
+    copy.processedBy = { ...job.processedBy };
+  }
+  return copy;
+}
+
 /** How long a claimed-out prefix may grow before the waiting list is copied. */
 const COMPACT_AFTER = 1_000;
 
@@ -496,6 +529,12 @@ function compareKeys(
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 }
 
+/**
+ * Keeps every job, schedule and run record in this process, for tests and
+ * single-process apps. Like the drivers that store them elsewhere, it hands
+ * out copies: a job, repeat series or run record a caller reads, or gets back
+ * from `addJob` or a claim, is the caller's to change.
+ */
 export class MemoryDriver implements JobsDriver {
   /** Identifies the implementation in errors and capability checks. */
   readonly name = "memory";
@@ -731,7 +770,7 @@ export class MemoryDriver implements JobsDriver {
   ): Promise<RunRecord[]> {
     const history = this.#existingRunner(ns, key)?.history ?? [];
     const slice = limit && limit > 0 ? history.slice(0, limit) : history;
-    return slice.map((entry) => ({ ...entry }));
+    return slice.map((entry) => jsonClone<RunRecord, RunRecord>(entry));
   }
 
   async pageHistory(
@@ -741,7 +780,15 @@ export class MemoryDriver implements JobsDriver {
   ): Promise<RunHistoryPage> {
     // One synchronous read of the array, so the page and its total describe
     // the same instant. Free: the array is already here.
-    return pageRunHistory(this.#existingRunner(ns, key)?.history ?? [], opts);
+    const page = pageRunHistory(
+      this.#existingRunner(ns, key)?.history ?? [],
+      opts,
+    );
+    // Its records are the caller's own, nested values included.
+    page.records = page.records.map((entry) =>
+      jsonClone<RunRecord, RunRecord>(entry),
+    );
+    return page;
   }
 
   async clearHistory(ns: string, key: string): Promise<void> {
@@ -921,7 +968,7 @@ export class MemoryDriver implements JobsDriver {
     const queue = this.#queue(q);
     const existing = queue.jobs.get(job.id);
     if (existing) {
-      return { job: { ...existing }, added: false };
+      return { job: jobCopy(existing), added: false };
     }
 
     // `undefined` is not JSON; every other driver stores it as null.
@@ -940,7 +987,7 @@ export class MemoryDriver implements JobsDriver {
       this.#enterIndexes(queue, stored);
     }
 
-    return { job: { ...stored }, added: true };
+    return { job: jobCopy(stored), added: true };
   }
 
   async addJobs(
@@ -984,7 +1031,7 @@ export class MemoryDriver implements JobsDriver {
     // settle clears it.
     job.processedBy = attributionOf(opts);
 
-    return { ...job };
+    return jobCopy(job);
   }
 
   async extendJobLock(
@@ -1187,7 +1234,7 @@ export class MemoryDriver implements JobsDriver {
       this.#wake(queue);
     }
 
-    return { ...job };
+    return jobCopy(job);
   }
 
   async rewritePendingOptions(
@@ -1269,7 +1316,9 @@ export class MemoryDriver implements JobsDriver {
           this.#leaveWaiting(queue, job.id);
         }
 
-        job.opts = plan.opts;
+        // The plan carries the request's values as given: the stored job keeps
+        // its own copy, as on every other write.
+        job.opts = jsonClone(plan.opts);
         job.priority = plan.priority;
         job.maxAttempts = plan.maxAttempts;
 
@@ -1349,7 +1398,7 @@ export class MemoryDriver implements JobsDriver {
 
   async getJob(q: QueueRef, id: string): Promise<JobRecord | null> {
     const job = this.#queue(q).jobs.get(id);
-    return job ? { ...job } : null;
+    return job ? jobCopy(job) : null;
   }
 
   async recordChild(
@@ -1513,9 +1562,7 @@ export class MemoryDriver implements JobsDriver {
       sorted.reverse();
     }
 
-    return sorted
-      .slice(opts.offset, opts.offset + opts.limit)
-      .map((job) => ({ ...job }));
+    return sorted.slice(opts.offset, opts.offset + opts.limit).map(jobCopy);
   }
 
   async countJobs(q: QueueRef): Promise<Record<JobState, number>> {
@@ -1603,7 +1650,7 @@ export class MemoryDriver implements JobsDriver {
           );
     const jobs = matching
       .slice(offset, offset + Math.max(0, Math.floor(query.limit)))
-      .map((job) => ({ ...job }));
+      .map(jobCopy);
 
     return {
       jobs,
@@ -1618,7 +1665,7 @@ export class MemoryDriver implements JobsDriver {
 
     for (const id of ids) {
       const job = queue.jobs.get(id);
-      found.set(id, job ? { ...job } : null);
+      found.set(id, job ? jobCopy(job) : null);
     }
 
     return orderByIds(ids, found);
@@ -2657,13 +2704,13 @@ export class MemoryDriver implements JobsDriver {
 
   async getRepeat(q: QueueRef, key: string): Promise<RepeatRecord | null> {
     const repeat = this.#queue(q).repeats.get(key);
-    return repeat ? { ...repeat } : null;
+    return repeat ? jsonClone<RepeatRecord, RepeatRecord>(repeat) : null;
   }
 
   async listRepeats(q: QueueRef): Promise<RepeatRecord[]> {
-    return [...this.#queue(q).repeats.values()].map((repeat) => ({
-      ...repeat,
-    }));
+    return [...this.#queue(q).repeats.values()].map((repeat) =>
+      jsonClone<RepeatRecord, RepeatRecord>(repeat),
+    );
   }
 
   async removeRepeat(q: QueueRef, key: string): Promise<boolean> {
