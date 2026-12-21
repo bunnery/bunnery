@@ -155,7 +155,8 @@ process. (`lib/keys.ts`)
 - **`required: false` lets a `GET` be made plain on the way**, by removing its
   header; the server then answers in plain text. Use it only for a migration, or
   in development as `required: process.env.NODE_ENV === "production"`. With
-  `false` under `NODE_ENV=production` it logs a warning once, when it is made.
+  `false` under `NODE_ENV=production` it logs a warning once, when it is made: to
+  the console, or to `encryptedRoute()`'s `logger`; on Nest, to the app's logger.
 - **To read encrypted traffic while debugging, do not turn encryption off.** Give
   `onExchange` to `encryptedFetch`, `encryptRoutes` or `channel()` in development:
   it gets `{ request, reply }` (or `{ direction, data }` for a channel) in plain

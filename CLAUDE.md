@@ -640,7 +640,7 @@ is not.
 
 The repo's own tooling in the root `scripts/` (`typecheck.ts`,
 `setup-databases.ts`, `consumer-check.ts`, `nest-matrix.ts`,
-`better-auth-matrix.ts`, `reformat.ts`, `aot-explain.ts`,
+`better-auth-matrix.ts`, `reformat.ts`, `aot-explain.ts`, `docsSync.ts`,
 the release's `publish.ts`, `pack-guard.ts` and `changelog.ts`, and the heavy-run
 wrapper `heavy-run.sh`, `heavy-queue.sh` and `install-heavy-run.ts`) belongs to
 no package, so it has its own lint config and its own tests; after touching one,
@@ -1031,7 +1031,17 @@ port 4321 and reloads as you save.
   - `bun scripts/build-skill.ts`, its reference files committed (and, when
     an agent needs to know it, a README section that `reference.json`
     picks, or the hand-written Pitfalls);
-  - a clean `cd site && bun run build` and `bun scripts/build-skill.ts --check`.
+  - a clean `cd site && bun run build` and `bun scripts/build-skill.ts --check`;
+  - a clean **`bun scripts/docsSync.ts`** (also in `bun run test:scripts`),
+    which compares the branch with `origin/develop`, uncommitted work included:
+    a package whose code changed (comments aside) needs a README change, and
+    one whose README changed needs a change in the hand-written part of its
+    skill file. `build-skill.ts --check` cannot see that second gap: it reads
+    only the generated parts, and three fixes passed it in 2026-12 with their
+    new behaviour missing from the skill. A change that needs neither says why
+    in the commit message, one line per package, `Readme-note: <package>:
+    <reason>` or `Skill-note: <package>: <reason>`; before the commit exists,
+    the same line goes in `DOCS_NOTES` or `--note`.
 
   The live pages and llms files change only on a deploy, so after merging
   a PR that touches a README, `site/` or the skill, deploy the site

@@ -276,6 +276,15 @@ The silent ones come first, then the loud ones.
     not parse is answered `400` before the route runs, XML included since 4.2.0.
     To answer it as JSON, handle `type: "entity.parse.failed"` in an error
     handler; the text is in `err.body`.
+15. **A `Response` with a body kept and sent again.** Its body can be sent once:
+    the second `res.send(kept)` is an error for the error handlers. Build it
+    per request. One without a body can be kept: `res.send()` answers on a copy
+    and never changes the `Response` you gave it. (`lib/BunResponse.ts`)
+16. **State meant to be shared, put where each request or connection has its
+    own copy.** A change to `req.params` stays with that request. The plain
+    objects and arrays in `webSocketUpgradeData` are copied for each
+    connection. Keep shared state in a class instance or a `Map`, which is
+    passed as given. (`lib/utils/params.ts`, `lib/utils/wsUpgrade.ts`)
 
 ## Testing
 
