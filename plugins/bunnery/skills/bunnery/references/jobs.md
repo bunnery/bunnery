@@ -270,6 +270,16 @@ The silent ones come first, then the loud ones.
     and the API never belongs on the public internet.
 12. **Non-JSON job data.** `BigInt`, cycles and class instances throw
     `SerializationError`; a `Date` becomes a string.
+13. **Changing a job in place and expecting it to be stored.** The job that
+    `add()`, a read or a processor hands you is your own copy, on the memory
+    driver too. Call `job.updateData()` to change the stored data. The hooks of
+    `createJobsApi`'s `serialize` get copies as well, so return or edit what
+    they are given. (`lib/drivers/memory-driver.ts`, `lib/api/serialize.ts`)
+14. **Live events readable on the way.** `encryptedRoute()` before the API
+    encrypts its requests, not its WebSocket. Pass
+    `websocket: { encryption: { decryptor } }` to `createJobsApi`, and attach
+    the socket before `encryptedRoute()`. A plain client is then refused with
+    `400` unless `allowPlain: true`. (`lib/api/ws/`)
 
 ## Testing
 

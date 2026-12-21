@@ -734,7 +734,9 @@ short:
 - **Docs in step** (the user's rule, 2026-12-11): every change updates its
   README, the site pages that state the old behaviour and the skill
   (`bun scripts/build-skill.ts`) in the same PR, and passes
-  `cd site && bun run build` and `bun scripts/build-skill.ts --check`. After
+  `cd site && bun run build`, `bun scripts/build-skill.ts --check` and
+  `bun scripts/docsSync.ts`, which fails when a package's code changed without
+  its README, or its README without the skill's hand-written guidance. After
   the merge, the site is deployed (with the user's yes) so the live pages and
   `llms.txt` files match. `CLAUDE.md`, "The four stay in step", has the detail.
 - `bun scripts/typecheck.ts` — every project, with `bun check`, and all must

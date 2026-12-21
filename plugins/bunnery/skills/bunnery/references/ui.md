@@ -129,9 +129,11 @@ The silent ones come first, then the loud ones.
    `dev: true` there only.
 4. **No live updates.** Forgetting `api.websocket?.attach(app)` (jobs) leaves
    the UI without them. With `apiUrl` and no `csrfHeader`, mutations fail with
-   `CSRF_REJECTED`. A jobs API behind `encryptedRoute()` refuses the live
-   socket too: a mounted UI's `encryptor` encrypts its requests, not that
-   WebSocket, so pass `websocket: false` and the screens poll.
+   `CSRF_REJECTED`. With a mounted jobs UI's `encryptor`, the live socket is
+   encrypted too, and never opened in plain text: give `createJobsApi`
+   `websocket: { encryption: { decryptor } }`, or the screens only poll. Call
+   `api.websocket!.attach(app)` before `encryptedRoute()`, which otherwise
+   refuses the socket's upgrade.
 5. **Trusting `returnTo`.** Validate that it is a local path inside the UI.
 6. **The same or a nested `basePath`** for the UI and its API, or
    `basePath: "/"`, throws `ConfigError`.

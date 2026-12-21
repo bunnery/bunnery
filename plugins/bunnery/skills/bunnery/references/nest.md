@@ -263,6 +263,19 @@ The silent ones come first, then the loud ones.
 18. **Expecting Bun's development error page.** Since 4.2.0 `BunHttpAdapter` is
     in production mode unless the app runs under `bun --hot` or `bun --watch`,
     or passes `server: { development: true }`, whatever `NODE_ENV` says.
+19. **The cache interceptor skipping requests with cookies.** A request with any
+    cookie is stored only when `varyBy` names the header, a key is given, or
+    the answer says `public`, `s-maxage` or `Vary: Cookie` (one entry per
+    cookie value). List cookies the route never reads in
+    `with({ ignoreCookies: ["cookie_consent", /^_ga/] })`.
+20. **A `Response` or `client.data.custom` expected to be shared.** A route's
+    `Response` with a body can be sent once, so build it per request. Each
+    WebSocket connection gets its own copy of the plain objects in the
+    upgrade data; a class instance or a `Map` is shared as given.
+21. **A WebSocket client disconnected while it sends a large burst.** Past
+    `maxConcurrentMessages` the adapter stops reading from that client. Bun
+    1.4.2 and 1.4.3 cannot pause, so there a client whose waiting messages pass
+    `maxSendBufferSize` bytes is closed. Run Bun 1.4.4 or later, or raise it.
 
 ## Testing
 
