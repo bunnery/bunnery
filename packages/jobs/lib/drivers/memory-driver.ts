@@ -95,6 +95,7 @@ import {
 import { canBury } from "./bury";
 import { awaitsDelivery, flowKey, listsChild, unsettledChildren } from "./flow";
 import { jobOrderFields, seekJobIndex } from "./jobCursor";
+import { copyJson } from "./json-copy";
 import {
   addBusynessSample,
   addDuration,
@@ -482,32 +483,24 @@ function isStalled(job: JobRecord, now: number): boolean {
   );
 }
 
-/** A nested value of a stored record as a caller gets it: its own copy. */
-function ownCopy<T>(value: T): T {
-  // Stored values went through `jsonClone` on the way in, so a JSON copy is
-  // exact; a scalar is a value already.
-  return typeof value === "object" && value !== null
-    ? jsonClone<T, T>(value)
-    : value;
-}
-
 /**
  * A stored job as a caller gets it: its own object, nested values included,
  * as every driver that stores jobs as text returns one. A producer editing
  * what `addJob` returned, an attempt editing `job.data`, or an API hook
  * editing a read then never changes the stored job, the next attempt or
  * another reader. Only the nested values are copied; the rest are scalars.
+ * They went through `jsonClone` on the way in, so `copyJson` is exact.
  */
 function jobCopy(job: JobRecord): JobRecord {
   const copy: JobRecord = {
     ...job,
-    data: ownCopy(job.data),
-    opts: ownCopy(job.opts),
-    progress: ownCopy(job.progress),
-    returnValue: ownCopy(job.returnValue),
-    failedReason: ownCopy(job.failedReason),
-    stacktrace: ownCopy(job.stacktrace),
-    flow: ownCopy(job.flow),
+    data: copyJson(job.data),
+    opts: copyJson(job.opts),
+    progress: copyJson(job.progress),
+    returnValue: copyJson(job.returnValue),
+    failedReason: copyJson(job.failedReason),
+    stacktrace: copyJson(job.stacktrace),
+    flow: copyJson(job.flow),
   };
   if (job.processedBy) {
     copy.processedBy = { ...job.processedBy };
@@ -770,7 +763,7 @@ export class MemoryDriver implements JobsDriver {
   ): Promise<RunRecord[]> {
     const history = this.#existingRunner(ns, key)?.history ?? [];
     const slice = limit && limit > 0 ? history.slice(0, limit) : history;
-    return slice.map((entry) => jsonClone<RunRecord, RunRecord>(entry));
+    return slice.map((entry) => copyJson(entry));
   }
 
   async pageHistory(
@@ -785,9 +778,7 @@ export class MemoryDriver implements JobsDriver {
       opts,
     );
     // Its records are the caller's own, nested values included.
-    page.records = page.records.map((entry) =>
-      jsonClone<RunRecord, RunRecord>(entry),
-    );
+    page.records = page.records.map((entry) => copyJson(entry));
     return page;
   }
 
@@ -1145,7 +1136,7 @@ export class MemoryDriver implements JobsDriver {
 
     // Taken before retention, which may remove the job: the caller still
     // needs what it buried, to announce it and file its dead letter.
-    const buried = jsonClone(job);
+    const buried = jobCopy(job);
     this.#applyRetention(queue, job, opts.retention, now);
     return { ...buried, expiresAt: job.expiresAt };
   }
@@ -2626,7 +2617,7 @@ export class MemoryDriver implements JobsDriver {
   ): Promise<QueueStateEntry | null> {
     const entry = this.#queue(q).state.get(name);
     return entry
-      ? { value: jsonClone(entry.value), version: entry.version }
+      ? { value: copyJson(entry.value), version: entry.version }
       : null;
   }
 
@@ -2704,12 +2695,12 @@ export class MemoryDriver implements JobsDriver {
 
   async getRepeat(q: QueueRef, key: string): Promise<RepeatRecord | null> {
     const repeat = this.#queue(q).repeats.get(key);
-    return repeat ? jsonClone<RepeatRecord, RepeatRecord>(repeat) : null;
+    return repeat ? copyJson(repeat) : null;
   }
 
   async listRepeats(q: QueueRef): Promise<RepeatRecord[]> {
     return [...this.#queue(q).repeats.values()].map((repeat) =>
-      jsonClone<RepeatRecord, RepeatRecord>(repeat),
+      copyJson(repeat),
     );
   }
 
