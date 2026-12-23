@@ -1684,9 +1684,22 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
       factors: async (operator) => ["password", "totp"],
       verify: async (req, operator, { password, code }) => true,
       maxIdle: "30m", // optional: on from the start, never longer
+      // optional: the setting in force until an admin saves one
+      policy: { enabled: true, timeout: "5m", onExpire: "lock", unlockWith: "totp-or-password" },
     },
   });
   ```
+
+  - **The host's default setting** (`sessions.policy`): any fields of the
+    setting, the rest from the default (off, `15m`, warned `1m` before,
+    activity all but `scroll` and `read`, `logout`, `password`). It is in
+    force until an admin saves one with `PUT /session-policy`, which then
+    replaces it (within `maxIdle`). With `maxIdle` it is on, and its
+    `timeout` defaults to `maxIdle`; a `warnBefore` left out is at most half
+    the timeout. `createSecurityApi` checks it as a saved one is checked and
+    throws a `ConfigError` for one that cannot hold: `onExpire: "lock"`
+    without `factors` and `verify`, a timeout outside `1m` to `24h` or above
+    `maxIdle`, an unknown value.
 
   - **What counts as activity**: a change, and what the browser reports with
     `POST /session/activity` (`pointer`, `keyboard`, `scroll`, `navigation`,
@@ -1725,6 +1738,46 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     it is break-glass or someone acting on another's behalf, and when
     `factors` does not list what the setting asks for. A session locked for
     90 days is signed out.
+  - **`unlockWith: "totp-or-password"`** asks each person for their
+    authenticator's code when `factors` lists `totp` for them, and for their
+    password when it does not; someone with neither is signed out. The
+    session's answers (`GET /session`, `POST /session/activity`,
+    `POST /session/unlock`) give `idle.unlockWith` as resolved for the
+    caller (`totp` or `password`), so the lock screen shows the right field.
+    It is their factor, not a choice: the other one given instead is a wrong
+    try, counted. A session keeps the factor it locked with until it is
+    unlocked.
+  - **The host's own routes** (`api.sessions`): the timeout refuses a locked
+    or expired session only on the management API. To refuse it on your
+    app's routes too, check it there:
+
+    ```ts
+    app.use(async (req, res, next) => {
+      const session = await api.sessions.check(req, res);
+      if (session.problem !== null) {
+        res.status(session.problem.status).json(session.problem); // 401 session_locked or session_expired
+        return;
+      }
+      next();
+    });
+    // After a change on your own routes, so working there keeps the session open:
+    await api.sessions.activity(req, ["write"], res);
+    ```
+
+    `check(req, res?)` answers `{ state, operator, remainingMs, unlockWith,
+    problem }`, where `state` is `active`, `locked`, `expired` or
+    `untracked` (the timeout off, nobody signed in, or no session id). It
+    never extends the session and never counts as activity, so polling it
+    keeps nothing open; it ends (or locks) one whose time is up, as the
+    management API does, and answers the same on every instance sharing
+    the store. `activity(req, kinds, res?)` reports activity there (`write`,
+    or the browser's kinds), counted as `POST /session/activity` counts it;
+    a read never extends the session, and a locked or expired one is
+    answered as such. Neither marks the session as one whose browser shows
+    a lock screen: only the browser's own `GET /session` and
+    `POST /session/activity` do, so checking from middleware never turns a
+    sign-out into a lock. `res` lets `end` clear cookies when the session
+    ends there.
   - [`examples/security/20-control/idle-timeout.ts`](https://github.com/bunnery/bunnery/tree/develop/examples/security/20-control/idle-timeout.ts)
     runs it on a fake clock: the length and what is left, polling that never
     counts, the warning window, the sign-out, and a lock opened with the

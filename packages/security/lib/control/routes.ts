@@ -216,7 +216,7 @@ export function routes(
         const sessions = sessionsOf(plane)!;
         return {
           status: 200,
-          body: sessions.state(
+          body: await sessions.state(
             operator,
             // A browser that asks shows a lock screen: it may be locked.
             await sessions.check(
@@ -243,7 +243,7 @@ export function routes(
         const { kinds } = body as Infer<typeof S.SessionActivityBody>;
         return {
           status: 200,
-          body: sessions.state(
+          body: await sessions.state(
             operator,
             await sessions.active(
               operator,
@@ -271,7 +271,7 @@ export function routes(
         const given = body as Infer<typeof S.SessionUnlockBody>;
         return {
           status: 200,
-          body: sessions.state(
+          body: await sessions.state(
             operator,
             await sessions.unlock(operator, given, { req, res }),
           ),

@@ -77,6 +77,7 @@ export type {
   SessionPolicy,
   SessionStateDto,
   UnlockFactor,
+  UnlockWith,
 } from "./types";
 export { DRAFT_EFFECT_LIMITS } from "./draftEffect";
 export type { DraftEffectDto, DraftServiceEffectDto } from "./draftEffect";
