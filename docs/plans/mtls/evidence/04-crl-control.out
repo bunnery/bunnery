@@ -1,0 +1,12 @@
+== Bun.serve crl=false
+  revoked   (client) : 200
+  unrevoked (client2): 200
+== Bun.serve crl=true
+  revoked   (client) : threw ECONNRESET
+  unrevoked (client2): 200
+== node:https crl=false
+  revoked   (client) : 200
+  unrevoked (client2): 200
+== node:https crl=true
+  revoked   (client) : threw ECONNRESET
+  unrevoked (client2): 200

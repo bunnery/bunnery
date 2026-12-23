@@ -1,0 +1,3 @@
+before reload, revoked client: 200 v1
+after reload({ tls: { crl } }), revoked client: 200 v2
+after reload, unrevoked client2: 200 v2

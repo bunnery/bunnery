@@ -1,0 +1,21 @@
+Server methods: address,closeIdleConnections,development,fetch,hostname,id,pendingRequests,pendingWebSockets,port,protocol,publish,ref,reload,requestIP,stop,subscriberCount,timeout,unref,upgrade,url
+== A requestCert:true rejectUnauthorized:true ca:[ca]
+  with trusted client cert: status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":60114},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}
+  no client cert: fetch threw EPROTO EPROTO: The TLS handshake failed. Does the server speak TLS on this port?
+  cert from untrusted CA: fetch threw ECONNRESET ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+  serverAuth-only cert (wrong EKU): fetch threw ECONNRESET ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+== B requestCert:true rejectUnauthorized:false ca:[ca]
+  with trusted client cert: status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":54990},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}
+  no client cert: status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":55000},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}
+  cert from untrusted CA: status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":55008},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}
+  serverAuth-only cert (wrong EKU): status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":55022},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}
+== C requestCert:true, no ca (Mozilla roots)
+  with trusted client cert: fetch threw ECONNRESET ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+  no client cert: fetch threw EPROTO EPROTO: The TLS handshake failed. Does the server speak TLS on this port?
+  cert from untrusted CA: fetch threw ECONNRESET ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+  serverAuth-only cert (wrong EKU): fetch threw ECONNRESET ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+== D ca only, requestCert unset
+  with trusted client cert: status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":45912},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}
+  no client cert: status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":45922},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}
+  cert from untrusted CA: status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":45924},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}
+  serverAuth-only cert (wrong EKU): status=200 body=ok handlerSaw={"requestIP":{"address":"127.0.0.1","family":"IPv4","port":45934},"serverHasPeerCert":"undefined","serverHasPeerCertificate":"undefined","reqKeysWithTlsOrCert":[],"headerCert":null}

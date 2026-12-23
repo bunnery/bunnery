@@ -1,0 +1,5 @@
+tls.rootCertificates: 118 entries
+  no tls option                     : 200
+  tls.ca = [our CA] only            : threw UNABLE_TO_GET_ISSUER_CERT_LOCALLY unable to get local issuer certificate
+  tls.ca = our CA string            : threw UNABLE_TO_GET_ISSUER_CERT_LOCALLY unable to get local issuer certificate
+  tls.ca = [...rootCertificates, CA]: 200

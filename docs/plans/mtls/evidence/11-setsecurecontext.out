@@ -1,0 +1,2 @@
+before: client(ca) threw ECONNRESET  rogue(ca2) 200
+after setSecureContext({ ca: ca }): client(ca) 200  rogue(ca2) threw ECONNRESET

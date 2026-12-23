@@ -81,6 +81,11 @@ Sub-plans:
 - [`idle-timeout.md`](idle-timeout.md) — signing out or locking an inactive
   admin (#977): the setting, server enforcement, host hooks, the countdown and
   the lock screen. Planned 2026-12-05, not built.
+- [`captcha.md`](captcha.md) — more CAPTCHA providers (reCAPTCHA v2, v3 and
+  Enterprise, Friendly Captcha, fixes to Turnstile, hCaptcha and the proof of
+  work) and a CAPTCHA gate the engine runs on its own from the policy, with
+  outage modes, a browser helper, Nest and better-auth. Researched 2026-12-23,
+  not started; open questions await the maintainer.
 
 ---
 
