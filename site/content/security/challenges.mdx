@@ -151,6 +151,8 @@ The first answer was `403` with the code `challenge_required` and the puzzle. `s
 
 A browser gets the same pass as a cookie, so it needs no code from you.
 
+A single-page app that calls your API with `fetch` gets the `403` instead of the page. It can solve the puzzle in the browser with `answerChallenge` from `@bunnery/security/challenge/browser`: check the body with `isChallengeProblem`, call `answerChallenge(body)`, then send the request again. The pass comes back as a cookie too. That entry has no server code in it, so your bundler keeps only what you use. `solvePow` solves a puzzle alone, with the browser's own crypto.
+
 ## What a pass does, and does not
 
 - **It lasts 30 minutes**, and works only from the same network and the same browser.

@@ -872,7 +872,32 @@ const security = createSecurity({
 - **An API client** gets `403` problem+json, `code: "challenge_required"`,
   with `challenge: { provider, field, path, data }`. It posts
   `{ "answer": … }` as JSON to `path` and gets `{ clearance, header }`; it
-  sends the token back in `x-security-clearance`.
+  sends the token back in `x-security-clearance`. A wrong answer gets a new
+  `403` with `code: "challenge_failed"`.
+- **A single-page app** answers the proof of work itself with
+  `@bunnery/security/challenge/browser`, which imports nothing at run time
+  (no `node:*`, no server code) and is tree-shakable:
+
+  ```ts
+  import { answerChallenge, isChallengeProblem } from "@bunnery/security/challenge/browser";
+
+  let response = await fetch("/api/login", init);
+  const body: unknown = await response.clone().json().catch(() => undefined);
+  if (response.status === 403 && isChallengeProblem(body)) {
+    await answerChallenge(body); // solves it, posts { answer } to its path
+    response = await fetch("/api/login", init); // the clearance cookie is set
+  }
+  ```
+
+  `solvePow(data, { signal?, maxNumber? })` solves `challenge.data` with Web
+  Crypto and returns the answer `powChallenge` verifies (`undefined` when no
+  number fits). `answerChallenge(problem, { fetch?, baseUrl?, credentials?,
+  signal? })` solves it, posts it, and returns `{ clearance, header,
+  expiresAt }`; it throws a `ChallengeAnswerError` (with `status`, and the
+  new `problem` after a wrong answer) when the answer is refused, and for a
+  hosted CAPTCHA, which is answered with its widget. A client that sends no
+  cookies puts `clearance` in the `header` it names. `solvePowChallenge` is
+  the synchronous solver, for a server-side client or a test.
 - **A cleared client passes challenges, never blocks or bans**: the hit is
   logged ("challenge passed"), and a ban, a block list entry or a rule that
   blocks still refuses it.

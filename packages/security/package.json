@@ -98,10 +98,20 @@
       "types": "./dts/challenge/index.d.ts",
       "default": "./lib/challenge/index.ts"
     },
+    "./challenge/browser": {
+      "@bunnery/source": "./lib/challenge/browser/index.ts",
+      "types": "./dts/challenge/browser/index.d.ts",
+      "default": "./lib/challenge/browser/index.ts"
+    },
     "./lib/challenge": {
       "@bunnery/source": "./lib/challenge/index.ts",
       "types": "./dts/challenge/index.d.ts",
       "default": "./lib/challenge/index.ts"
+    },
+    "./lib/challenge/browser": {
+      "@bunnery/source": "./lib/challenge/browser/index.ts",
+      "types": "./dts/challenge/browser/index.d.ts",
+      "default": "./lib/challenge/browser/index.ts"
     },
     "./intel": {
       "@bunnery/source": "./lib/intel/index.ts",
