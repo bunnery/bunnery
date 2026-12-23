@@ -160,7 +160,10 @@ last store write, then close the store and the cache yourself.
   for a policy kept in a reviewed file. Pass `lastKnownGood`, or
   `await security.ready()`, or it starts on an empty policy.
 - `@bunnery/security/control`: `createSecurityApi`, the admin control plane,
-  with `secureAdmin` on 127.0.0.1.
+  with `secureAdmin` on 127.0.0.1. A public address needs
+  `allowPublicBind: true` plus required client certificates
+  (`tls.requestCert: true` and your own `tls.ca`, never
+  `rejectUnauthorized: false`) or a trusted proxy (`trustProxy`).
 - `@bunnery/security/testing`: attack simulators (`runAttack`) and
   `faultyStore`.
 - `@bunnery/ui/security`: the management UI.
