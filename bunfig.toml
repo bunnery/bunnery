@@ -10,6 +10,9 @@ ignorePatterns = [
   "docs/**",
   "benchmarks/results/**",
   "**/bench/**/results/**",
+  # Hyper's framework, vendored as its CLI copied it and pinned by the hashes
+  # in benchmarks/hyper/hyper.lock.json: never edited here.
+  "benchmarks/hyper/src/hyper/**",
 ]
 reportUnusedDisableDirectives = "warn"
 
@@ -411,6 +414,10 @@ ignorePatterns = [
   "**/*.md",
   "docs/**",
   "benchmarks/results/**",
+  # Hyper's vendored framework and the lock its CLI writes: a reformatted file
+  # no longer matches its hash in benchmarks/hyper/hyper.lock.json.
+  "benchmarks/hyper/src/hyper/**",
+  "benchmarks/hyper/hyper.lock.json",
   "**/bun-timings*.json",
   "**/baselines/*.json",
   "lerna.json",

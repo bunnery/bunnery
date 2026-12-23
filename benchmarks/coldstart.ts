@@ -42,6 +42,7 @@ const ALL_TARGETS = [
   "bun-serve",
   "bun-nest",
   "bunavel",
+  "hyper",
 ];
 const ALL_MODES = ["plain", "aot", "compiled", "ordered"];
 
@@ -74,6 +75,7 @@ const LABELS: Record<string, string> = {
   "bun-common": "bunnery (BunHttpAdapter)",
   "bun-nest": "bunnery Nest (reference)",
   bunavel: "bunavel",
+  hyper: "Hyper",
   hono: "Hono",
   elysia: "Elysia 1.4",
   "bun-serve": "Bun.serve routes (floor)",
@@ -159,9 +161,14 @@ serverEnv.NODE_ENV = "production";
 /**
  * Targets served from a directory of their own, for a tsconfig of their own:
  * bunavel uses standard decorators, and Bun reads the decorator setting from
- * the working directory's tsconfig (`bunavel/tsconfig.json`).
+ * the working directory's tsconfig (`bunavel/tsconfig.json`); Hyper's app
+ * imports its vendored framework through the `@hyper/*` paths of
+ * `hyper/tsconfig.json`.
  */
-const OWN_DIRECTORY: Record<string, string> = { bunavel: "bunavel" };
+const OWN_DIRECTORY: Record<string, string> = {
+  bunavel: "bunavel",
+  hyper: "hyper",
+};
 
 /** The directory `target` runs in. */
 const cwdOf = (target: string) =>

@@ -1,0 +1,28 @@
+{
+  // Hyper's own compiler options, as `hyper init` writes them: the vendored
+  // framework (`src/hyper/`) is compiled under the options it was written
+  // for, which are stricter than `tsconfig.base.json` in places
+  // (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`). `paths` is
+  // the `@hyper/*` alias the app imports the framework through; Bun reads it
+  // from this file when it runs, checks or compiles `scenarios.ts`, so the
+  // target is served and built from this directory (`OWN_DIRECTORY` in
+  // `../wrk.ts`).
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["@types/bun"],
+    "paths": {
+      "@hyper/*": ["./src/hyper/*", "./src/hyper/*/index.ts"]
+    }
+  },
+  "include": ["./*.ts", "./src/**/*.ts"]
+}

@@ -62,6 +62,10 @@ export const PROJECTS = [
   "benchmarks/tsconfig.json",
   // bunavel's benchmark target: standard decorators, so a project of its own.
   "benchmarks/bunavel/tsconfig.json",
+  // Hyper's benchmark target: its vendored framework under Hyper's own
+  // compiler options and `@hyper/*` paths, so a project of its own. Needs
+  // `bun install --frozen-lockfile` there first, for its `@types/bun`.
+  "benchmarks/hyper/tsconfig.json",
   "playground/tsconfig.json",
   "examples/jobs/tsconfig.json",
   "examples/common/tsconfig.json",

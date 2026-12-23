@@ -6,6 +6,7 @@
   "description": "Router throughput benchmarks: BunRouter vs Express 5 vs Bun.serve vs Elysia vs Hono",
   "scripts": {
     "bench": "bun bench.ts",
+    "test": "bun test --check",
     "lint": "bun lint",
     "format": "bun fmt",
     "format:check": "bun fmt --check"

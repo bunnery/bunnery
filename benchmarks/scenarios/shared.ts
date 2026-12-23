@@ -50,7 +50,8 @@ export function validatedReply(
 
 /** The request an Express-style handler sees. */
 export interface Req {
-  params: Record<string, string>;
+  /** The one param the shared routes read (`/user/:id`, `/r<i>/:id`). */
+  params: { id: string };
   body: { n: number };
   hits?: number;
 }
