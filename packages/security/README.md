@@ -1571,6 +1571,13 @@ const api = createSecurityApi({
 const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told otherwise
 ```
 
+- **A public address.** `secureAdmin` binds loopback or an internal address.
+  Any other (`0.0.0.0`, `::`, a public IP, a host name) needs
+  `allowPublicBind: true` and one of two things in front: required client
+  certificates, meaning `tls.requestCert: true` with a `tls.ca` of your own
+  (`tls.rejectUnauthorized: false` or no `ca` is refused, and an unset
+  `rejectUnauthorized` is set to `true`), or a trusted proxy (`trustProxy`).
+
 - **Scopes and inheritance.** A policy is kept per scope: `global`,
   `group:<id>` (groups nest up to 4 deep) and `service:<id>`. A service's
   effective policy is global ← its groups, outermost first ← its own:

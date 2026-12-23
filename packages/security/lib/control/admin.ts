@@ -46,14 +46,23 @@ export interface SecureAdminOptions {
   readonly ui?: AdminMount;
   /**
    * Bind a public or wildcard address (`0.0.0.0`, `::`, a public IP, a host
-   * name). Refused unless it is set and the listener asks for client
-   * certificates (`tls.requestCert`) or sits behind a trusted proxy
+   * name). Refused unless it is set and the listener requires client
+   * certificates (`tls.requestCert: true` with a `tls.ca` of your own, and
+   * `tls.rejectUnauthorized` not `false`) or sits behind a trusted proxy
    * (`trustProxy`). Default `false`.
    */
   readonly allowPublicBind?: boolean;
-  /** TLS, as `Bun.serve` takes it; `requestCert` with `ca` for client certificates. */
+  /**
+   * TLS, as `Bun.serve` takes it. For client certificates: `requestCert:
+   * true` and the `ca` that signs them; `rejectUnauthorized` is then set to
+   * `true` unless given, and a public bind refuses `false`, which would
+   * admit a client with no certificate.
+   */
   readonly tls?: Readonly<Record<string, unknown>> & {
+    /** Ask each client for a certificate. */
     readonly requestCert?: boolean;
+    /** Refuse a client whose certificate is missing or not signed by `ca`. */
+    readonly rejectUnauthorized?: boolean;
   };
   /** The proxies in front of the listener (@bunnery/common's trust-proxy). */
   readonly trustProxy?: TrustProxyOption;
@@ -73,6 +82,30 @@ export interface AdminListener {
   readonly adapter: BunHttpAdapter;
   /** Stops it. */
   readonly close: () => Promise<void>;
+}
+
+/**
+ * Whether `tls` makes every client present a certificate signed by a CA of
+ * the app's own. `requestCert` alone only asks: with `rejectUnauthorized:
+ * false` a client with no certificate is still served, and without a `ca`
+ * the public roots decide.
+ */
+function requiresClientCertificates(tls: SecureAdminOptions["tls"]): boolean {
+  if (tls?.requestCert !== true || tls.rejectUnauthorized === false)
+    return false;
+  const ca = tls.ca;
+  return Array.isArray(ca)
+    ? ca.length > 0
+    : ca !== undefined && ca !== null && ca !== "";
+}
+
+/** The TLS handed to the server: client certificates enforced when requested. */
+function serveTls(
+  tls: NonNullable<SecureAdminOptions["tls"]>,
+): NonNullable<SecureAdminOptions["tls"]> {
+  return tls.requestCert === true && tls.rejectUnauthorized === undefined
+    ? { ...tls, rejectUnauthorized: true }
+    : tls;
 }
 
 /** Whether `hostname` binds only loopback or internal addresses. */
@@ -99,10 +132,11 @@ export async function secureAdmin(
   const hostname = options.hostname ?? "127.0.0.1";
   if (!isPrivateBind(hostname)) {
     const guarded =
-      options.tls?.requestCert === true || options.trustProxy !== undefined;
+      requiresClientCertificates(options.tls) ||
+      options.trustProxy !== undefined;
     if (options.allowPublicBind !== true || !guarded) {
       throw new ConfigError(
-        `secureAdmin(): "${hostname}" is not a loopback or internal address; the control plane never listens publicly unless allowPublicBind is set with client certificates (tls.requestCert) or a trusted proxy`,
+        `secureAdmin(): "${hostname}" is not a loopback or internal address; the control plane never listens publicly unless allowPublicBind is set with required client certificates (tls.requestCert with your own tls.ca, and tls.rejectUnauthorized not false) or a trusted proxy`,
         { hostname },
       );
     }
@@ -149,7 +183,7 @@ export async function secureAdmin(
   const server = await adapter.setListenOptions({
     hostname,
     port: options.port,
-    ...(options.tls === undefined ? {} : { tls: options.tls }),
+    ...(options.tls === undefined ? {} : { tls: serveTls(options.tls) }),
   });
   const port = server?.port ?? options.port;
   const scheme = options.tls === undefined ? "http" : "https";

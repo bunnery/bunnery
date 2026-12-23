@@ -42,7 +42,7 @@ describe("secureAdmin", () => {
     }
     await expect(
       secureAdmin({ hostname: "0.0.0.0", port: 0, api, allowPublicBind: true }),
-    ).rejects.toThrow(/client certificates/);
+    ).rejects.toThrow(/required client certificates/);
     for (const hostname of [
       "127.0.0.1",
       "::1",
@@ -51,6 +51,37 @@ describe("secureAdmin", () => {
       "192.168.0.4",
     ]) {
       expect(isPrivateBind(hostname)).toBe(true);
+    }
+  });
+
+  it("counts client certificates for a public bind only when they are required and signed by the app's own CA", async () => {
+    const { api } = testApi();
+    const base = { hostname: "0.0.0.0", port: 0, api, allowPublicBind: true };
+    const pem =
+      "-----BEGIN CERTIFICATE-----\nnot-a-real-certificate\n-----END CERTIFICATE-----";
+    // Each only asks for a certificate, or trusts the public roots: refused before binding.
+    for (const tls of [
+      { requestCert: true },
+      { requestCert: true, rejectUnauthorized: false, ca: pem },
+      { requestCert: true, rejectUnauthorized: true },
+      { requestCert: true, ca: [] },
+      { requestCert: true, ca: "" },
+      { requestCert: false, ca: pem },
+      { ca: pem },
+    ]) {
+      await expect(secureAdmin({ ...base, tls })).rejects.toThrow(
+        /required client certificates/,
+      );
+    }
+    // Required and with a CA of its own, the guard lets it through: it then
+    // fails only on the placeholder certificate, not on the guard.
+    for (const tls of [
+      { requestCert: true, ca: pem },
+      { requestCert: true, rejectUnauthorized: true, ca: [pem] },
+    ]) {
+      const attempt = secureAdmin({ ...base, tls, logger: () => {} });
+      await expect(attempt).rejects.toThrow();
+      await expect(attempt).rejects.not.toThrow(/required client certificates/);
     }
   });
 
