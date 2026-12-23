@@ -18,6 +18,8 @@ import { FakeIdleServer } from "./idleServer";
 import "../../../app/kit/styles/tokens.css";
 import "../../../app/kit/styles/base.css";
 import "../../../app/kit/components/components.css";
+// The idle screens' styles: a page entry imports them, never the guard.
+import "../../../app/kit/idle/idle.css";
 
 declare global {
   interface Window {

@@ -254,6 +254,11 @@ describe("the budget rows", () => {
  * (90.1 KiB gzipped) and its largest chunk 82.6 KiB (27.4 KiB gzipped),
  * past 273 / 89 and 82 / 27 KiB: the idle guard wraps the mounted app as it
  * does the page's (the page row says why it cannot be lazy).
+ *
+ * Added 2026-12-23 (Bun 1.5.0, #1219): **idle**, the idle timeout over a
+ * host's page (`@bunnery/ui/idle/mount`), one module of 236.6 KiB (74.8 KiB
+ * gzipped), nearly all of it React and ReactDOM: the guard, the popup and
+ * the lock screen show at once, so nothing is lazy.
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -275,6 +280,13 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     entryGzipBytes: 119 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
+    lazy: false,
+  },
+  idle: {
+    entryBytes: 261 * 1024,
+    entryGzipBytes: 83 * 1024,
+    chunkBytes: 20 * 1024,
+    chunkGzipBytes: 8 * 1024,
     lazy: false,
   },
 };
@@ -342,7 +354,7 @@ describe("the mount budget rows", () => {
       // The kit's `mount.tsx` is what every UI's builds on, not a UI.
       .filter((ui) => ui !== "kit")
       .sort();
-    expect(uis).toEqual(["docs", "jobs", "security"]);
+    expect(uis).toEqual(["docs", "idle", "jobs", "security"]);
     expect(Object.keys(MOUNT_BUDGETS).sort()).toEqual(uis);
   });
 });

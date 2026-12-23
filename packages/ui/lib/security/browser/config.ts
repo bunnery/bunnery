@@ -6,6 +6,7 @@
  */
 import type { UiShell } from "../../kit/browser/mount";
 import type { UiLayout, UiTheme } from "../../kit/browser/shared";
+import type { UiIdleText } from "../../kit/browser/idleText";
 import type { UiUnauthorized } from "../../kit/browser/unauthorized";
 
 export type { UiTheme };
@@ -14,27 +15,10 @@ export type { UiTheme };
 export const SECURITY_UI_CONFIG_ELEMENT_ID = "bun-security-ui-config";
 
 /**
- * Wording of the idle timeout's screens (the `idleText` option). Each string
- * replaces one default; a key left out keeps it. Two placeholders are
- * filled in: `{app}`, the UI's `title`, in every string, and `{duration}`,
- * the timeout in words ("15 minutes"), in `signedOut` only.
+ * Wording of the idle timeout's screens (the `idleText` option): the kit's
+ * {@link UiIdleText}, which `mountIdleTimeout()` takes too.
  */
-export interface SecurityIdleText {
-  /**
-   * The signed-out screen's sentence, after a sign-out for inactivity (one
-   * the person chose keeps its own). `{duration}` reads "a while" when the
-   * page has not yet seen the timeout. Default "You were signed out after
-   * {duration} without activity. Sign in again to carry on." At most 400
-   * characters.
-   */
-  signedOut?: string;
-  /** The browser tab's title while the page is covered. Default "{app} is locked". At most 120 characters. */
-  coveredTitle?: string;
-  /** The warning popup's heading. Default "Are you still there?". At most 120 characters. */
-  warningTitle?: string;
-  /** The lock screen's heading. Default "{app} is locked". At most 120 characters. */
-  lockTitle?: string;
-}
+export type SecurityIdleText = UiIdleText;
 
 /** The configuration the security UI's app is given. */
 export interface SecurityUiConfig {

@@ -64,7 +64,12 @@ function directoryEntries(dir = join(ROOT, "lib")): string[] {
  * the types, and the repository's source condition, are the typed facade
  * in `lib/<ui>/mount.ts`.
  */
-const MOUNT_KEYS = ["./jobs/mount", "./security/mount", "./docs/mount"];
+const MOUNT_KEYS = [
+  "./jobs/mount",
+  "./security/mount",
+  "./docs/mount",
+  "./idle/mount",
+];
 
 describe("package.json exports", () => {
   const conditional = Object.entries(manifest.exports).filter(
@@ -111,6 +116,15 @@ describe("package.json exports", () => {
         expect(types).toMatch(/^\.\/app\/(?:docs|kit)\//);
         continue;
       }
+      // `./idle/embed` (#1219) is source too, for the host's bundler and
+      // React, but typed by its declarations facade `lib/idle/embed.ts`, so
+      // the consumer check proves its React peer is scoped to it.
+      if (key === "./idle/embed") {
+        expect(source).toBe("./app/idle/embed.ts");
+        expect(types).toBe("./dts/idle/embed.d.ts");
+        expect(existsSync(join(ROOT, "lib", "idle", "embed.ts"))).toBe(true);
+        continue;
+      }
       expect(types).toBe(
         source.replace(/^\.\/lib\//, "./dts/").replace(/\.ts$/, ".d.ts"),
       );
@@ -144,7 +158,7 @@ describe("package.json exports", () => {
   });
 
   it("exports each UI's mount stylesheet from its dist/ (embedding.md §4)", () => {
-    for (const ui of ["jobs", "security", "docs"]) {
+    for (const ui of ["jobs", "security", "docs", "idle"]) {
       expect(manifest.exports[`./${ui}/mount.css`]).toBe(
         `./dist/${ui}/mount.css`,
       );
@@ -282,6 +296,8 @@ describe("this package's peers and the browser bundle", () => {
         "@bunnery/jobs",
         "@bunnery/security",
         "@types/bun",
+        "react",
+        "react-dom",
       ]),
     );
     for (const entry of checkConfig.entries ?? []) {
@@ -291,6 +307,9 @@ describe("this package's peers and the browser bundle", () => {
       const securityServer =
         /^@bunnery\/ui\/(?:lib\/)?security(?:\/|$)/.test(entry.spelling) &&
         !/\/(?:browser|mount)(?:\/|$)/.test(entry.spelling);
+      // The host-React embed entries alone need React (the user's rule of
+      // 2026-12-23: every UI ships a prebuilt mount and a host-React embed).
+      const hostReact = /^@bunnery\/ui\/[a-z]+\/embed$/.test(entry.spelling);
       expect({
         spelling: entry.spelling,
         peers: entry.peers ?? [],
@@ -300,7 +319,9 @@ describe("this package's peers and the browser bundle", () => {
           ? ["@bunnery/jobs"]
           : securityServer
             ? ["@bunnery/security"]
-            : [],
+            : hostReact
+              ? ["react", "react-dom"]
+              : [],
       });
     }
   });
@@ -337,9 +358,10 @@ describe("this package's peers and the browser bundle", () => {
       /** Checked as a browser entry (no Bun or Node types in its graph). */
       browser?: boolean;
     }[];
-    // The mount entries are browser modules too (embedding.md §3).
+    // The mount entries are browser modules too (embedding.md §3), and so
+    // are the host-React embeds (#1219).
     const browserSafe = (spelling: string) =>
-      /\/(?:browser(?:\/|$)|mount$)/.test(spelling) ||
+      /\/(?:browser(?:\/|$)|mount$|embed$)/.test(spelling) ||
       spelling === "@bunnery/ui" ||
       spelling === "@bunnery/ui/lib/index";
     for (const entry of entries) {

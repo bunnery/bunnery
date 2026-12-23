@@ -1,11 +1,17 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/ui writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/ui` from the repo root. Every spelling here worked at some point; removing one hides a regression. An entry's `peers` names the optional peers it legitimately needs: it is checked in a consumer that has exactly them, and every entry without `peers` in one that has none, so the root and every `/<ui>/browser` entry are proved to need no domain package. `/jobs` needs bun-jobs (its types name `JobsApi`, and it throws bun-jobs' `ConfigError`); `/security` needs bun-security (its types name `SecurityApi`, and it reads the contract's CSRF header default); `/docs` and `/docs/hosted` need none. The `/<ui>/mount` entries are browser modules (React bundled in, prebuilt in `dist/<ui>/mount/` on pack) typed by their facades in `lib/<ui>/mount.ts`, checked as `browser` entries and imported under Bun, which must run nothing at load. The `./docs/embed*` entries (the viewer's screens, for a host app that bundles them) are NOT here: TSX with CSS side-effect imports and React types, shipped as source, a bundler-only surface covered in-repo by the jobs app importing them by name (`app/jobs`), and by `__tests__/entryIsolation.test.ts`.",
+  "$comment": "Import spellings a consumer of @bunnery/ui writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/ui` from the repo root. Every spelling here worked at some point; removing one hides a regression. An entry's `peers` names the optional peers it legitimately needs: it is checked in a consumer that has exactly them, and every entry without `peers` in one that has none, so the root and every `/<ui>/browser` entry are proved to need no domain package. `/jobs` needs bun-jobs (its types name `JobsApi`, and it throws bun-jobs' `ConfigError`); `/security` needs bun-security (its types name `SecurityApi`, and it reads the contract's CSRF header default); `/docs` and `/docs/hosted` need none. The `/<ui>/mount` entries are browser modules (React bundled in, prebuilt in `dist/<ui>/mount/` on pack) typed by their facades in `lib/<ui>/mount.ts`, checked as `browser` entries and imported under Bun, which must run nothing at load. `./idle/embed` is the idle timeout as source for a host's own React (its runtime the TSX in `app/idle/`, built by the host's bundler; its types the facade `lib/idle/embed.ts`): it lists the optional peers `react` and `react-dom`, installed (with their `@types`, from `consumerDependencies`) only in the consumer that checks it, which proves no other entry needs React. The `./docs/embed*` entries (the viewer's screens, for a host app that bundles them) are NOT here: TSX with CSS side-effect imports and React types, shipped as source, a bundler-only surface covered in-repo by the jobs app importing them by name (`app/jobs`), and by `__tests__/entryIsolation.test.ts`.",
   "workspaceDependencies": [
     "packages/contract",
     "packages/common",
     "packages/jobs",
     "packages/sql",
     "packages/security"
+  ],
+  "consumerDependencies": [
+    "react@^19.2.0",
+    "react-dom@^19.2.0",
+    "@types/react@^19.2.0",
+    "@types/react-dom@^19.2.0"
   ],
   "entries": [
     {
@@ -459,6 +465,43 @@
         "MountElement"
       ],
       "snippet": "declare const element: t.MountElement;\nconst ui = m.mountSecurityUi(element, { apiBase: \"/security/api\", basePath: \"/security\" });\nconst _navigate: Equal<typeof ui.navigate, (path: string) => void> = true;\nconst _options: Equal<t.SecurityMountOptions[\"basePath\"], string> = true;\nconst worded = m.mountSecurityUi(element, { apiBase: \"/security/api\", basePath: \"/security\", idleText: { lockTitle: \"{app} is paused\" } });\nexport type _worded = Expect<IsAny<typeof worded>>;",
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/idle/mount",
+      "values": ["mountIdleTimeout"],
+      "types": [
+        "IdleMountOptions",
+        "IdleTimeout",
+        "IdleHostActivity",
+        "IdleRefusal",
+        "UiIdleText",
+        "MountElement",
+        "MountTheme"
+      ],
+      "snippet": "declare const element: t.MountElement;\nconst idle = m.mountIdleTimeout(element, { apiBase: \"/security/api\", appName: \"Back office\", idleText: { lockTitle: \"{app} is paused\" } });\nconst _report: Equal<typeof idle.report, (kind: t.IdleHostActivity) => void> = true;\nconst _refused: Equal<Parameters<typeof idle.refused>[0], \"expired\" | \"locked\"> = true;\nconst _covered: Equal<ReturnType<typeof idle.covered>, boolean> = true;\nconst _apiBase: Equal<t.IdleMountOptions[\"apiBase\"], string> = true;\nconst sent = m.mountIdleTimeout(element, { apiBase: \"/security/api\", fetch: (url, init) => fetch(url, init), onCoveredChange: (out) => void out });\nexport type _sent = Expect<IsAny<typeof sent>>;",
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/idle/embed",
+      "peers": ["react", "react-dom"],
+      "values": [
+        "IdleTimeout",
+        "useIdleTimeout",
+        "controlPlaneSessionCalls",
+        "idleChannelName",
+        "DEFAULT_SESSION_CSRF_HEADER"
+      ],
+      "types": [
+        "IdleTimeoutProps",
+        "IdleTimeoutHandle",
+        "IdleMountOptions",
+        "IdleSessionCalls",
+        "IdleAnswer",
+        "ControlPlaneSessionCalls",
+        "UiIdleText"
+      ],
+      "snippet": "import { createElement, type ReactNode } from \"react\";\nconst node: ReactNode = createElement(m.IdleTimeout, { apiBase: \"/security/api\", appName: \"Back office\", onCoveredChange: (out: boolean) => void out }, \"app\");\nexport type _node = Expect<IsAny<typeof node>>;\nconst _handle: Equal<ReturnType<typeof m.useIdleTimeout>, t.IdleTimeoutHandle | null> = true;\nconst _covered: Equal<t.IdleTimeoutHandle[\"covered\"], boolean> = true;\nconst calls = m.controlPlaneSessionCalls({ apiBase: \"/security/api\", csrfHeader: \"x-csrf\" });\nconst _state: Equal<ReturnType<typeof calls.state>, Promise<t.IdleAnswer>> = true;\nconst _csrf: Equal<typeof m.DEFAULT_SESSION_CSRF_HEADER, \"x-bun-security-csrf\"> = true;",
       "browser": true
     },
     {

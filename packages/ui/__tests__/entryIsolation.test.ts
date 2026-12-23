@@ -74,6 +74,10 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./jobs/mount": ["@bunnery/client", "@bunnery/jobs", "@bunnery/ui"],
   "./security/mount": ["@bunnery/client", "@bunnery/security", "@bunnery/ui"],
   "./docs/mount": [],
+  // The idle timeout over a host's page (#1219): the kit alone, no package.
+  "./idle/mount": [],
+  // Its host-React embed: the kit's source, no package (React is the host's).
+  "./idle/embed": [],
 };
 
 /**
@@ -84,6 +88,7 @@ const MOUNT_SOURCES: Record<string, string> = {
   "./jobs/mount": "app/jobs/mount.tsx",
   "./security/mount": "app/security/mount.tsx",
   "./docs/mount": "app/docs/mount.tsx",
+  "./idle/mount": "app/idle/mount.tsx",
 };
 
 /** Entries a browser bundle may import: no Node or Bun built-in either. */
@@ -94,7 +99,8 @@ const BROWSER = new Set(
       key === "./lib" ||
       key.endsWith("/browser") ||
       key.endsWith("/mount") ||
-      key.startsWith("./docs/embed"),
+      key.startsWith("./docs/embed") ||
+      key.endsWith("/embed"),
   ),
 );
 
