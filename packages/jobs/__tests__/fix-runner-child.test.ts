@@ -61,8 +61,11 @@ describe("spawned child module graph", () => {
     }
     // develop's eleven, plus `optionBits.ts` and the contract constants that
     // `shared/constants.ts` now re-exports run-log values from (measured: no
-    // difference beyond noise, 24.0 vs 24.3 ms).
-    expect(modules.length).toBeLessThanOrEqual(13);
+    // difference beyond noise, 24.0 vs 24.3 ms), plus @bunnery/common's
+    // `utils/lazyDeps.ts`, through which `native.ts` loads `node:crypto` and
+    // `node:zlib` on first use instead of at import (builtins are not in
+    // `require.cache`, so the child loads less while the count rises by one).
+    expect(modules.length).toBeLessThanOrEqual(14);
   });
 });
 
