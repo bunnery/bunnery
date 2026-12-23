@@ -1,4 +1,4 @@
-import type { Route } from "@routejs/router";
+import type { Route } from "../lib/utils/route";
 import { describe, expect, it } from "bun:test";
 import { BunRouter } from "../lib/BunRouter";
 import { RouteTree } from "../lib/utils/routeTree";

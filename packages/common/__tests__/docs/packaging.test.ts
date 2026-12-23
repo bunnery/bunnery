@@ -9,7 +9,7 @@
  *
  * AD (c) widened the graph further: `docsRouter` constructs a `BunRouter`, so
  * the graph now includes the whole router stack and @bunnery/common's declared
- * runtime dependencies (`@routejs/router`, `accepts`, …). The rule is
+ * runtime dependencies (`busboy`, `accepts`, …). The rule is
  * therefore: the `lib/docs/` modules are exactly the expected set, no schema
  * vendor appears, and every `node_modules` module belongs to the dependency
  * closure of @bunnery/common's declared `dependencies` — nothing a consumer would

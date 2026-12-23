@@ -3,10 +3,9 @@ import type {
   RouterErrorMiddlewareHandler,
   RouterHandler,
 } from "../lib/types/general";
-import { Router } from "@routejs/router";
 import { describe, expect, it } from "bun:test";
 import { BunResponse } from "../lib/BunResponse";
-import { BunRouter, isRequestTimeoutError } from "../lib/BunRouter";
+import { BunRouter, isRequestTimeoutError, RouteClass } from "../lib/BunRouter";
 import { BunWebSocket } from "../lib/BunWebSocket";
 import { createTestLogger, isLogger } from "../lib/logging";
 import { PathSyntaxError } from "../lib/utils/expressPath";
@@ -1964,15 +1963,30 @@ describe("BunRouter: group() and domain() call forms", () => {
     expect(await (await router.fetch("/v2/items/5")).text()).toBe("id=5");
   });
 
-  it("routes from a plain @routejs/router Router bind their params", async () => {
+  it("routes from a router that only lists them (as @routejs/router's does) bind their params", async () => {
     const router = new BunRouter();
-    const plain = new Router();
-    plain.use((_req: BunRequest, _res: BunResponse, next: () => void) => {
-      next();
-    });
-    plain.get("/items/:id", (req: BunRequest, res: BunResponse) => {
-      res.send(`id=${String(req.params.id)}`);
-    });
+    // What a plain `@routejs/router` `Router` hands over: `routes()`, whose
+    // routes carry no BunRouter tags. Middleware has a group, a route a path.
+    const listed = [
+      new RouteClass({
+        group: "/",
+        callbacks: [
+          (_req: BunRequest, _res: BunResponse, next: () => void) => {
+            next();
+          },
+        ],
+      }),
+      new RouteClass({
+        path: "/items/:id",
+        method: "get",
+        callbacks: [
+          (req: BunRequest, res: BunResponse) => {
+            res.send(`id=${String(req.params.id)}`);
+          },
+        ],
+      }),
+    ];
+    const plain = { routes: () => listed };
     router.group("/plain", plain);
 
     expect(await (await router.fetch("/plain/items/9")).text()).toBe("id=9");
@@ -2368,4 +2382,119 @@ describe("BunRouter: query() — the HTTP QUERY verb", () => {
       body: { a: 1 },
     });
   });
+});
+
+describe("BunRouter: which method reaches which route", () => {
+  /** A router with one route per method form, each layer named. */
+  function build(routeCacheMax: number | undefined) {
+    const router = new BunRouter({ routeCacheMax });
+    const named = (name: string): RouterHandler => {
+      const handler: RouterHandler = (_req, _res, next) => next();
+      Object.defineProperty(handler, "name", { value: name });
+      return handler;
+    };
+    router.use("/m", named("use"));
+    router.useMethod("POST", "/m", named("use-post"));
+    router.get("/m", named("get"));
+    router.head("/m", named("head"));
+    router.post("/m", named("post"));
+    router.any(["GET", "PURGE"], "/m", named("get-purge"));
+    router.add("purge", "/m", named("purge"));
+    router.add("PROPFIND", "/m", named("propfind"));
+    router.all("/m", named("all"));
+    router.get("/p/:id", named("get-param"));
+    return router;
+  }
+  const names = (router: BunRouter, method: string, url = "/m") =>
+    layersFor(router, method, url).map((layer) => layer.callback.name);
+
+  for (const [cache, routeCacheMax] of [
+    ["cache on", undefined],
+    ["cache off", 0],
+  ] as const) {
+    it(`matches by method, HEAD reaching GET's routes too (${cache})`, () => {
+      const router = build(routeCacheMax);
+      // Twice each: the first fills the cache when it is on.
+      for (let round = 0; round < 2; round++) {
+        expect(names(router, "GET")).toEqual([
+          "use",
+          "get",
+          "get-purge",
+          "all",
+        ]);
+        expect(names(router, "HEAD")).toEqual([
+          "use",
+          "get",
+          "head",
+          "get-purge",
+          "all",
+        ]);
+        expect(names(router, "POST")).toEqual([
+          "use",
+          "use-post",
+          "post",
+          "all",
+        ]);
+        expect(names(router, "PURGE")).toEqual([
+          "use",
+          "get-purge",
+          "purge",
+          "all",
+        ]);
+        // A method outside the standard set arrives as the client sent it.
+        expect(names(router, "purge")).toEqual([
+          "use",
+          "get-purge",
+          "purge",
+          "all",
+        ]);
+        expect(names(router, "PROPFIND")).toEqual(["use", "propfind", "all"]);
+        expect(names(router, "LINK")).toEqual(["use", "all"]);
+        expect(names(router, "DELETE")).toEqual(["use", "all"]);
+        expect(names(router, "HEAD", "/p/7")).toEqual(["get-param"]);
+        expect(names(router, "POST", "/p/7")).toEqual([]);
+      }
+    });
+  }
+
+  it("gives each request with the cache off a fresh array of equal layers", () => {
+    const router = build(0);
+    const first = layersFor(router, "GET", "/m");
+    const second = layersFor(router, "GET", "/m");
+    expect(second).not.toBe(first);
+    expect(second).toEqual(first);
+  });
+});
+
+describe("BunRouter: literal paths indexed at registration", () => {
+  for (const [cache, routeCacheMax] of [
+    ["cache on", undefined],
+    ["cache off", 0],
+  ] as const) {
+    it(`matches a literal path in any case, with a trailing slash, beside params (${cache})`, async () => {
+      const router = new BunRouter({ routeCacheMax });
+      router.get("/static", (_req, res) => res.send("static"));
+      // Same length and last character as "/static": they share a slot in
+      // the index's filter, and must still be told apart.
+      router.get("/:name/c", (req, res) =>
+        res.send(`param ${req.params.name}`),
+      );
+      router.get("/users/all", (_req, res) => res.send("all"));
+      router.get("/users/:id", (req, res) => res.send(`user ${req.params.id}`));
+      const text = async (path: string) => (await router.fetch(path)).text();
+      for (let round = 0; round < 2; round++) {
+        expect(await text("/static")).toBe("static");
+        expect(await text("/STATIC")).toBe("static");
+        expect(await text("/static/")).toBe("static");
+        expect(await text("/stat/c")).toBe("param stat");
+        expect(await text("/users/all")).toBe("all");
+        expect(await text("/Users/All/")).toBe("all");
+        expect(await text("/users/alm")).toBe("user alm");
+        expect((await router.fetch("/statics")).status).toBe(404);
+      }
+      // A route added after the first request is indexed too.
+      router.get("/later", (_req, res) => res.send("later"));
+      expect(await text("/later")).toBe("later");
+    });
+  }
 });

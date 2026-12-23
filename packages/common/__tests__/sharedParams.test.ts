@@ -73,22 +73,28 @@ const SHAPES: [path: string, url: string, params: Record<string, unknown>][] = [
 ];
 
 describe("req.params is the request's own", () => {
-  for (const [path, url, params] of SHAPES) {
-    it(`${path}: a write in place never reaches the next request`, async () => {
-      const router = new BunRouter();
-      const bound: ParamsDictionary[] = [];
-      router.get(path, (req, res) => {
-        bound.push(req.params);
-        const seen = snapshot(req.params);
-        scribble(req.params);
-        res.json(seen);
+  // With the cache off a match is made for one request and bound as it is;
+  // with it on, the cached match is shared and each request binds a copy.
+  for (const [cache, routeCacheMax] of [
+    ["cache on", undefined],
+    ["cache off", 0],
+  ] as const)
+    for (const [path, url, params] of SHAPES) {
+      it(`${path} (${cache}): a write in place never reaches the next request`, async () => {
+        const router = new BunRouter({ routeCacheMax });
+        const bound: ParamsDictionary[] = [];
+        router.get(path, (req, res) => {
+          bound.push(req.params);
+          const seen = snapshot(req.params);
+          scribble(req.params);
+          res.json(seen);
+        });
+        for (let i = 0; i < 3; i++) {
+          expect(await (await router.fetch(url)).json()).toEqual(params);
+        }
+        expect(new Set(bound).size).toBe(3);
       });
-      for (let i = 0; i < 3; i++) {
-        expect(await (await router.fetch(url)).json()).toEqual(params);
-      }
-      expect(new Set(bound).size).toBe(3);
-    });
-  }
+    }
 
   it("holds through a mounted router, for the mount's params and the route's", async () => {
     const router = new BunRouter();

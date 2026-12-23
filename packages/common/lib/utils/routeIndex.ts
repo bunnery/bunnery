@@ -163,10 +163,29 @@ export class FifoCache<V> {
       map.set(key, value);
       return this;
     }
-    // Admission off: store one new key in ADMISSION_SAMPLE.
-    if (!this.#admitting && this.#offered++ % ADMISSION_SAMPLE !== 0) {
-      return this;
+    if (this.admits()) {
+      this.add(key, value);
     }
+    return this;
+  }
+
+  /**
+   * Whether a new key offered now would be considered for storage: always
+   * while admitting; otherwise one offer in {@link ADMISSION_SAMPLE}, which
+   * this call counts. A caller that knows its key is absent asks this before
+   * building the value, then stores it with {@link add}.
+   */
+  admits(): boolean {
+    return this.#admitting || this.#offered++ % ADMISSION_SAMPLE === 0;
+  }
+
+  /**
+   * Stores an entry whose key is not held (the caller's lookup just missed),
+   * after {@link admits} said yes: {@link set} without its lookup or its
+   * admission count. The byte budget still applies.
+   */
+  add(key: string, value: V): this {
+    const map = this.#map;
     const sizeOf = this.#sizeOf;
     if (sizeOf !== undefined) {
       const cost = sizeOf(key);

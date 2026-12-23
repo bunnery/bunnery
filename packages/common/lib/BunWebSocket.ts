@@ -1218,7 +1218,7 @@ export class BunWebSocket<
       res: BunResponse,
       next: NextFunction,
     ) => {
-      // Every handler removed: `@routejs/router` cannot drop the layer, so it
+      // Every handler removed: a route cannot be unregistered, so the layer
       // stands aside and the request goes on to whatever matches next (or a
       // 404). One `Map` lookup, paid by every request reaching this layer
       // (plain HTTP to the path included), ahead of the header reads.

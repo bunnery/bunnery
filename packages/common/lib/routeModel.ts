@@ -18,7 +18,7 @@
  * It lives at the package root, not the browser-safe `/contract` entry,
  * because it reads the router.
  */
-import type { Route } from "@routejs/router";
+import type { Route } from "./utils/route";
 import type { ContractDescription, ContractEntry } from "./contract/describe";
 import { describeContract, mergeContracts } from "./contract/describe";
 import { httpTransport } from "./contract/http";
