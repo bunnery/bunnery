@@ -285,6 +285,10 @@ The silent ones come first, then the loud ones.
     objects and arrays in `webSocketUpgradeData` are copied for each
     connection. Keep shared state in a class instance or a `Map`, which is
     passed as given. (`lib/utils/params.ts`, `lib/utils/wsUpgrade.ts`)
+17. **Comparing `accepts` or `typeIs` with the packages' own functions.** The
+    root's `accepts` and `typeIs` load `accepts` and `type-is` on first call
+    and answer as they do, but they are wrappers: `accepts ===
+    require("accepts")` is `false`. Compare answers, not functions.
 
 ## Testing
 

@@ -20,6 +20,9 @@ import type * as fileTypeModule from "file-type";
 import type mimeModule from "mime";
 import type * as parseDomainModule from "parse-domain";
 import type typeIsModule from "type-is";
+import type * as serveStaticModule from "../serveStatic";
+import type * as sseResponseModule from "../sse/response";
+import type * as sseWriterModule from "../sse/writer";
 
 /** `mime`'s default instance, once loaded. */
 let mimeInstance: typeof mimeModule | undefined;
@@ -130,6 +133,18 @@ export function lazyInstance<T extends object>(load: () => T): T {
  * request rarely needs one.
  */
 
+/** `node:events`, once loaded. */
+let nodeEvents: typeof import("node:events") | undefined;
+/**
+ * `node:events`' `EventEmitter`: the request, response, socket and adapter
+ * events are made on the first listener, and loading the module costs about
+ * 1.5 MB of resident memory (measured on 1.5.0, compiled).
+ */
+export function loadEventEmitter(): typeof import("node:events").EventEmitter {
+  return (nodeEvents ??= require("node:events") as typeof import("node:events"))
+    .EventEmitter;
+}
+
 /** `node:stream`, once loaded. */
 let nodeStream: typeof import("node:stream") | undefined;
 /** `node:stream`. */
@@ -160,9 +175,63 @@ export function loadUtil(): typeof import("node:util") {
   return (nodeUtil ??= require("node:util") as typeof import("node:util"));
 }
 
+/** `node:fs/promises`, once loaded. */
+let nodeFsPromises: typeof import("node:fs/promises") | undefined;
+/**
+ * `node:fs/promises`: only sending a file (`res.sendFile`, `res.download`,
+ * static files) and `pathExists` read the file system, and loading it costs
+ * about 0.8 MB of resident memory beside `node:fs` (measured on 1.5.0,
+ * compiled).
+ */
+export function loadFsPromises(): typeof import("node:fs/promises") {
+  return (nodeFsPromises ??=
+    require("node:fs/promises") as typeof import("node:fs/promises"));
+}
+
+/** `node:os`, once loaded. */
+let nodeOs: typeof import("node:os") | undefined;
+/** `node:os`: only an upload to disk with no destination asks it (`tmpdir()`). */
+export function loadOs(): typeof import("node:os") {
+  return (nodeOs ??= require("node:os") as typeof import("node:os"));
+}
+
 /** `node:net`, once loaded. */
 let nodeNet: typeof import("node:net") | undefined;
 /** `node:net`. */
 export function loadNet(): typeof import("node:net") {
   return (nodeNet ??= require("node:net") as typeof import("node:net"));
+}
+
+/*
+ * This package's own optional areas, the same way: modules only some
+ * applications use, loaded the first time one is used rather than by every
+ * server that imports the adapter.
+ */
+
+/** `./serveStatic`, once loaded. */
+let serveStatic: typeof serveStaticModule | undefined;
+/** `./serveStatic`: static files (`useStaticAssets`, the adapters' `static()`). */
+export function loadServeStatic(): typeof serveStaticModule {
+  return (serveStatic ??=
+    require("../serveStatic") as typeof serveStaticModule);
+}
+
+/** `./sse/writer` and `./sse/response`, once loaded. */
+let sse:
+  | {
+      /** `./sse/writer`'s `SseWriter`. */
+      SseWriter: typeof sseWriterModule.SseWriter;
+      /** `./sse/response`'s `sseHeaders`. */
+      sseHeaders: typeof sseResponseModule.sseHeaders;
+    }
+  | undefined;
+/** What `res.sse()` needs: the writer, and the headers an event stream is sent with. */
+export function loadSse(): NonNullable<typeof sse> {
+  if (sse === undefined) {
+    const { SseWriter } = require("../sse/writer") as typeof sseWriterModule;
+    const { sseHeaders } =
+      require("../sse/response") as typeof sseResponseModule;
+    sse = { SseWriter, sseHeaders };
+  }
+  return sse;
 }

@@ -8,7 +8,6 @@ import type {
   RouterHandler,
   ServeStaticOptions,
 } from "./types/general";
-import { stat } from "node:fs/promises";
 import { STATUS_CODES } from "./utils/statusCodes";
 import { basename, join, resolve, sep } from "node:path";
 import {
@@ -17,6 +16,7 @@ import {
   rankEncodings,
   resolveEncodingOrder,
 } from "./compression";
+import { loadFsPromises } from "./utils/lazyDeps";
 import { encodeUrl } from "./utils/native";
 
 /**
@@ -150,7 +150,7 @@ function emptyEntry(directory: boolean): StaticEntry {
 /** `fs.stat` that answers `null` instead of throwing for a missing path. */
 async function statPath(filePath: string): Promise<Stats | null> {
   try {
-    return await stat(filePath);
+    return await loadFsPromises().stat(filePath);
   } catch {
     return null;
   }

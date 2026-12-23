@@ -1,4 +1,5 @@
 import type { BunFile, SocketAddress } from "bun";
+import type { Stats } from "node:fs";
 import type { Readable } from "node:stream";
 import type { BunRequest, SetCookieHeaderName } from "./BunRequest";
 import type {
@@ -25,11 +26,10 @@ import type {
   VariantNames,
 } from "./types/responseTyping";
 import type { SseEvents } from "./sse/declaration";
-import type { SseWriterOptions } from "./sse/writer";
+import type { SseWriter, SseWriterOptions } from "./sse/writer";
 import type { CookieSerializeOptions } from "./utils/native";
 import type { RenderCallback, RenderLocals } from "./views";
-import { EventEmitter } from "node:events";
-import { stat } from "node:fs/promises";
+import type { EventEmitter } from "node:events";
 import { STATUS_CODES } from "./utils/statusCodes";
 import {
   basename,
@@ -46,7 +46,13 @@ import {
   isNodeReadableStream,
   SOCKET_FREE,
 } from "./utils/general";
-import { loadMime, loadUtil } from "./utils/lazyDeps";
+import {
+  loadEventEmitter,
+  loadFsPromises,
+  loadMime,
+  loadSse,
+  loadUtil,
+} from "./utils/lazyDeps";
 import {
   appendVary,
   each,
@@ -75,8 +81,6 @@ import {
 import type { Logger } from "./logging";
 import { iterableBodyStream } from "./iterableBody";
 import { isLogger } from "./logging";
-import { sseHeaders } from "./sse/response";
-import { SseWriter } from "./sse/writer";
 import { withDefaultCharset } from "./utils/contentType";
 import { copyUpgradeData, mergeUpgradeHeaders } from "./utils/wsUpgrade";
 import { BunViews } from "./views";
@@ -2402,7 +2406,7 @@ export class BunResponse<
   /** Returns the emitter, creating (and wiring lifecycle bridges) on demand. */
   private get events(): EventEmitter {
     if (!this.#emitter) {
-      const emitter = new EventEmitter();
+      const emitter = new (loadEventEmitter())();
       emitter.setMaxListeners(0);
       this.#emitter = emitter;
 
@@ -2592,7 +2596,9 @@ export class BunResponse<
   }
 
   public getMaxListeners(): number {
-    return this.#emitter?.getMaxListeners() ?? EventEmitter.defaultMaxListeners;
+    return (
+      this.#emitter?.getMaxListeners() ?? loadEventEmitter().defaultMaxListeners
+    );
   }
 
   /** The native `Response`; assigning notifies any {@link getNativeResponse} waiters. */
@@ -4073,6 +4079,7 @@ export class BunResponse<
       throw new Error("res.sse(): a response was already sent");
     }
     const req = this.req;
+    const { SseWriter, sseHeaders } = loadSse();
     const writer = new SseWriter<C>({
       ...options,
       lastEventId: req.get("last-event-id"),
@@ -5032,9 +5039,9 @@ export class BunResponse<
       }
     }
 
-    let stats: Awaited<ReturnType<typeof stat>>;
+    let stats: Stats;
     try {
-      stats = await stat(fullPath);
+      stats = await loadFsPromises().stat(fullPath);
     } catch (error) {
       // Something may have answered while the file was looked up.
       if (this.headersSent) {

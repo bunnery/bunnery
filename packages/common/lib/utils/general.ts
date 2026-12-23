@@ -1,9 +1,8 @@
 import type { Constructor } from "../types/general";
 import { Buffer } from "node:buffer";
-import { stat } from "node:fs/promises";
 import { extname } from "node:path";
 import type { Readable } from "node:stream";
-import { loadCrypto, loadMime, loadStream } from "./lazyDeps";
+import { loadCrypto, loadFsPromises, loadMime, loadStream } from "./lazyDeps";
 
 /**
  * Set on a native `Request` that is answered without a socket — by a
@@ -54,7 +53,7 @@ export const randomBytes = (size: number): Promise<Buffer> =>
 
 export const pathExists = async (path: string) => {
   try {
-    await stat(path);
+    await loadFsPromises().stat(path);
   } catch {
     return false;
   }

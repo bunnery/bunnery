@@ -38,7 +38,7 @@ import type {
 } from "./responseValidation";
 import type { ThrottleHandler, ThrottleOptions } from "./throttle";
 import type { ViewEngine } from "./views";
-import { EventEmitter } from "node:events";
+import type { EventEmitter } from "node:events";
 import { STATUS_CODES } from "./utils/statusCodes";
 import { isPromise } from "node:util/types";
 import {
@@ -51,16 +51,20 @@ import {
   RequestPipelineOptions,
 } from "./BunRouter";
 import { cors } from "./cors";
+// Each from its own module, not the package root: the root re-exports
+// every optional area, and the adapter must not load them all.
 import {
   BunRequest,
+  mergeBunRequestOptions,
+  validateParseBodyOption,
+} from "./BunRequest";
+import {
   applyErrorTransforms,
   BunResponse,
-  BunWebSocket,
-  mergeBunRequestOptions,
   normalizeEtagOption,
   toFetchResponse,
-  validateParseBodyOption,
-} from "./index";
+} from "./BunResponse";
+import { BunWebSocket } from "./BunWebSocket";
 import { containerListenHint } from "./listenHint";
 import { resolveLogger } from "./logging";
 import {
@@ -71,7 +75,6 @@ import {
   toFailure,
   trackFailure,
 } from "./requestFailure";
-import { createServeStaticHandler } from "./serveStatic";
 import {
   each,
   get,
@@ -84,6 +87,7 @@ import {
   set,
   waitUntil,
 } from "./utils/native";
+import { loadEventEmitter, loadServeStatic } from "./utils/lazyDeps";
 import { serverMode } from "./utils/serverMode";
 import { BunViews } from "./views";
 
@@ -451,9 +455,18 @@ export class BunHttpAdapter<
    * once {@link close} has stopped it. Also what the `nodeHttpServer()` shim's
    * `on`/`once`/`emit` delegate to.
    */
-  public readonly eventEmitter = new EventEmitter<
+  public get eventEmitter(): EventEmitter<
     BunHttpAdapterEvents<customWebsocketDataType>
-  >();
+  > {
+    return (this.#eventEmitter ??= new (loadEventEmitter())<
+      BunHttpAdapterEvents<customWebsocketDataType>
+    >());
+  }
+
+  /** Backs {@link eventEmitter}: made on first read, so a server nobody listens to never loads `node:events`. */
+  #eventEmitter:
+    EventEmitter<BunHttpAdapterEvents<customWebsocketDataType>> | undefined =
+    undefined;
 
   constructor(
     /**
@@ -2400,7 +2413,8 @@ export class BunHttpAdapter<
     if (hint !== undefined) {
       this.logger.info(hint, { hostname, port: Number(this._listeningPort) });
     }
-    this.eventEmitter.emit("listening", serverInstance);
+    // Nobody can be listening to an emitter not made yet.
+    this.#eventEmitter?.emit("listening", serverInstance);
 
     await callback(this._serverInstance);
 
@@ -2522,7 +2536,10 @@ export class BunHttpAdapter<
    *   Nest's `useStaticAssets(path, options?)`).
    */
   public useStaticAssets(path: string, options?: ServeStaticOptions) {
-    const { prefix, handler } = createServeStaticHandler(path, options);
+    const { prefix, handler } = loadServeStatic().createServeStaticHandler(
+      path,
+      options,
+    );
 
     if (prefix) {
       this.instance.get(prefix, handler);
@@ -2686,7 +2703,7 @@ export class BunHttpAdapter<
         error: err,
       });
     }
-    this.eventEmitter.emit("close");
+    this.#eventEmitter?.emit("close");
     this._serverInstance = undefined;
     this.isServerListening = false;
   }
