@@ -1,0 +1,15 @@
+sign-up status 200
+stored plan             "enterprise" (string)
+stored seats            "many" (string)
+stored marketing        "yes" (string)
+stored favouriteColour  undefined (undefined)
+zod ~standard.jsonSchema present: true
+zod handle as JSON Schema: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"string","minLength":3,"maxLength":20,"pattern":"^[a-z0-9-]+$"}
+zod enum as JSON Schema: {"$schema":"https://json-schema.org/draft/2020-12/schema","type":"string","enum":["free","team"]}
+429 headers: [["x-retry-after","10"]]
+first verify-totp (turns it on): 200 {"token":"<token>","user":{"name":"M","email":"mfa@exam
+sign-in with two-factor on: 200 {"twoFactorRedirect":true,"twoFactorMethods":["totp","otp"]}
+  cookies set: better-auth.session_token, better-auth.session_data, better-auth.two_factor
+verify-totp wrong code: 401 {"message":"Invalid code","code":"INVALID_CODE"}
+verify-backup-code: 200 {"token":"<token>","user":{"name":"M","email":"mfa@exam | session cookie set: true
+send-otp after the sign-in finished: 401 {"message":"Invalid two factor cookie","code":"INVALID_TWO_FACTOR_COOKIE"}

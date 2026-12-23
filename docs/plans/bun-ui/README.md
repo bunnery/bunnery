@@ -46,6 +46,7 @@ standing rule).
 ### Sub-plans
 
 - [Embedding a UI in a host app](embedding.md) (2026-11-18, approved; built in PRs EM-1 to EM-4): `mountJobsUi`, `mountSecurityUi`, `mountDocsUi` into a host's element, the sections a host's side menu shows, a kit-level `shell` option.
+- [Sign-in pages: `@bunnery/ui/auth`](auth.md) (2026-12-24, plan only; to build in 4.4.0, its open questions awaiting answers): the pages an app's users sign in through, on @bunnery/auth over better-auth (password flows, two-factor, passwordless and social, account and organisation), the app's own sign-up fields declared once and enforced on both sides, served by `authUi()`, mounted prebuilt or embedded in a host's React. Evidence in [`evidence/auth-ui/`](evidence/auth-ui/README.md).
 
 ### Contents
 

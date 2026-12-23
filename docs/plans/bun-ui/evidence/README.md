@@ -27,3 +27,8 @@ Each is quoted in the plan with `file:line` at `d0d53ee1` [S]:
 - `checkPeerScopes` in the copied `scripts/build-declarations.ts` and the
   two-consumer arrangement in `scripts/consumer-check.ts` (plan §4);
 - every file outside the two packages that names either of them (plan §6).
+
+## The sign-in UI's probes
+
+[`auth-ui/`](auth-ui/README.md) holds the probes behind [`../auth.md`](../auth.md)
+(2026-12-24, better-auth 1.7.27, Bun 1.5.0+9749a871a), with their own index.

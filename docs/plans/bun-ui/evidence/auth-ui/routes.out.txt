@@ -1,0 +1,99 @@
+better-auth 1.7.27: 87 endpoints
+GET        /account-info                                    accountInfo
+GET|POST   /callback/:id                                    callbackOAuth
+POST       /change-email                                    changeEmail
+POST       /change-password                                 changePassword
+POST       /delete-user                                     deleteUser
+GET        /delete-user/callback                            deleteUserCallback
+POST       /email-otp/change-email                          changeEmailEmailOTP
+POST       /email-otp/check-verification-otp                checkVerificationOTP
+POST       /email-otp/request-email-change                  requestEmailChangeEmailOTP
+POST       /email-otp/request-password-reset                requestPasswordResetEmailOTP
+POST       /email-otp/reset-password                        resetPasswordEmailOTP
+POST       /email-otp/send-verification-otp                 sendVerificationOTP
+POST       /email-otp/verify-email                          verifyEmailOTP
+GET        /error                                           error
+POST       /forget-password/email-otp                       forgetPasswordEmailOTP
+POST       /get-access-token                                getAccessToken
+GET|POST   /get-session                                     getSession
+POST       /is-username-available                           isUsernameAvailable
+POST       /link-social                                     linkSocialAccount
+GET        /list-accounts                                   listUserAccounts
+GET        /list-sessions                                   listSessions
+GET        /magic-link/verify                               magicLinkVerify
+GET        /ok                                              ok
+GET        /open-api/generate-schema                        generateOpenAPISchema
+POST       /organization/accept-invitation                  acceptInvitation
+POST       /organization/cancel-invitation                  cancelInvitation
+POST       /organization/check-slug                         checkOrganizationSlug
+POST       /organization/create                             createOrganization
+POST       /organization/delete                             deleteOrganization
+GET        /organization/get-active-member                  getActiveMember
+GET        /organization/get-active-member-role             getActiveMemberRole
+GET        /organization/get-full-organization              getFullOrganization
+GET        /organization/get-invitation                     getInvitation
+GET        /organization/get-organization                   getOrganization
+POST       /organization/has-permission                     hasPermission
+POST       /organization/invite-member                      createInvitation
+POST       /organization/leave                              leaveOrganization
+GET        /organization/list                               listOrganizations
+GET        /organization/list-invitations                   listInvitations
+GET        /organization/list-members                       listMembers
+GET        /organization/list-user-invitations              listUserInvitations
+POST       /organization/reject-invitation                  rejectInvitation
+POST       /organization/remove-member                      removeMember
+POST       /organization/set-active                         setActiveOrganization
+POST       /organization/update                             updateOrganization
+POST       /organization/update-member-role                 updateMemberRole
+POST       /passkey/delete-passkey                          deletePasskey
+GET        /passkey/generate-authenticate-options           generatePasskeyAuthenticationOptions
+GET        /passkey/generate-register-options               generatePasskeyRegistrationOptions
+GET        /passkey/list-user-passkeys                      listPasskeys
+POST       /passkey/update-passkey                          updatePasskey
+POST       /passkey/verify-authentication                   verifyPasskeyAuthentication
+POST       /passkey/verify-registration                     verifyPasskeyRegistration
+POST       /phone-number/request-password-reset             requestPasswordResetPhoneNumber
+POST       /phone-number/reset-password                     resetPasswordPhoneNumber
+POST       /phone-number/send-otp                           sendPhoneNumberOTP
+POST       /phone-number/verify                             verifyPhoneNumber
+GET        /reference                                       openAPIReference
+POST       /refresh-token                                   refreshToken
+POST       /request-password-reset                          requestPasswordReset
+POST       /reset-password                                  resetPassword
+GET        /reset-password/:token                           requestPasswordResetCallback
+POST       /revoke-other-sessions                           revokeOtherSessions
+POST       /revoke-session                                  revokeSession
+POST       /revoke-sessions                                 revokeSessions
+POST       /send-verification-email                         sendVerificationEmail
+POST       /sign-in/email                                   signInEmail
+POST       /sign-in/email-otp                               signInEmailOTP
+POST       /sign-in/magic-link                              signInMagicLink
+POST       /sign-in/phone-number                            signInPhoneNumber
+POST       /sign-in/social                                  signInSocial
+POST       /sign-in/username                                signInUsername
+POST       /sign-out                                        signOut
+POST       /sign-up/email                                   signUpEmail
+POST       /two-factor/disable                              disableTwoFactor
+POST       /two-factor/enable                               enableTwoFactor
+POST       /two-factor/generate-backup-codes                generateBackupCodes
+POST       /two-factor/get-totp-uri                         getTOTPURI
+POST       /two-factor/send-otp                             sendTwoFactorOTP
+POST       /two-factor/verify-backup-code                   verifyBackupCode
+POST       /two-factor/verify-otp                           verifyTwoFactorOTP
+POST       /two-factor/verify-totp                          verifyTOTP
+POST       /unlink-account                                  unlinkAccount
+POST       /update-session                                  updateSession
+POST       /update-user                                     updateUser
+GET        /verify-email                                    verifyEmail
+POST       /verify-password                                 verifyPassword
+
+open-api document: 85 paths
+
+plugin ids: open-api, two-factor, passkey, magic-link, email-otp, phone-number, username, organization
+social providers: github
+emailAndPassword: {"enabled":true,"requireEmailVerification":false,"min":10,"max":64,"reset":"function"}
+additionalFields: {"company":{"type":"string","required":false,"input":true},"plan":{"type":["free","team"],"required":true,"defaultValue":"free","input":true},"seats":{"type":"number","required":false,"input":true},"marketing":{"type":"boolean","required":false,"defaultValue":false,"input":true},"handle":{"type":"string","required":false,"input":true,"validator":{"input":{"def":{"type":"string","checks":[{},{},{}]},"type":"string"}}},"internalScore":{"type":"number","required":false,"input":false}}
+context.socialProviders ids: github
+context.trustedOrigins: ["http://localhost:3000","http://localhost:3000"]
+context.options.basePath: /api/auth baseURL: http://localhost:3000/api/auth
+user table fields (getTables): name, email, emailVerified, image, createdAt, updatedAt, twoFactorEnabled, phoneNumber, phoneNumberVerified, username, displayUsername, company, plan, seats, marketing, handle, internalScore
