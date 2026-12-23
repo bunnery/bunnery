@@ -2,12 +2,10 @@ import type { DiskStorageFile, RawMultipartFile, Storage } from "..";
 import type { BunRequest } from "../../BunRequest";
 import type { MultiPartFileRecord } from "../../types/general";
 import { createWriteStream } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getUniqueFilename, pathExists } from "../../utils/general";
 import { isObject, isString, values } from "../../utils/native";
-import { loadStream } from "../../utils/lazyDeps";
+import { loadFsPromises, loadOs, loadStream } from "../../utils/lazyDeps";
 import { pump } from "../stream";
 
 /** A fixed string, or a function deciding one per file and request. */
@@ -69,7 +67,7 @@ export class DiskStorage implements Storage<
     const dest = await this.getFileDestination(file, req, this.options?.dest);
 
     if (!(await pathExists(dest))) {
-      await mkdir(dest, { recursive: true });
+      await loadFsPromises().mkdir(dest, { recursive: true });
     }
 
     const path = join(dest, filename);
@@ -84,7 +82,10 @@ export class DiskStorage implements Storage<
       await pump(loadStream().Readable.from(file.file), stream);
     } catch (error) {
       // Nobody is told of a file written in part, so nobody else removes it.
-      if (opened) await rm(path, { force: true }).catch(() => {});
+      if (opened)
+        await loadFsPromises()
+          .rm(path, { force: true })
+          .catch(() => {});
       throw error;
     }
 
@@ -120,7 +121,7 @@ export class DiskStorage implements Storage<
         (await pathExists(file.path))
       ) {
         // `force`: two files may have been stored under one fixed name.
-        await rm(file.path, { force: true });
+        await loadFsPromises().rm(file.path, { force: true });
       } else {
         await Promise.all(
           values(file).map((value) => this.removeFile(value, force)),
@@ -145,6 +146,6 @@ export class DiskStorage implements Storage<
     req: BunRequest,
     obj?: DiskStorageOptionHandler,
   ): Promise<string> {
-    return executeStorageHandler(file, req, obj) ?? tmpdir();
+    return executeStorageHandler(file, req, obj) ?? loadOs().tmpdir();
   }
 }

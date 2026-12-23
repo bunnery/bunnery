@@ -233,13 +233,15 @@ export const DEFAULT_COMPRESSION_THRESHOLD = 1024;
  */
 export const DEFAULT_COMPRESSION_ASYNC_THRESHOLD = 64 * 1024;
 
-/** The encodings this runtime can produce, in default preference order. */
+/**
+ * The encodings this runtime can produce, in default preference order.
+ * `br` is node:zlib's, in every Bun this package runs on (1.4.2 and later),
+ * so it is not asked for here: asking would load node:zlib, about 3,700
+ * objects and 0.5 MB of heap, in every process that imports the package.
+ */
 export const SUPPORTED_COMPRESSION_ENCODINGS: readonly CompressionEncoding[] =
   Object.freeze(
     DEFAULT_COMPRESSION_ENCODINGS.filter((encoding) => {
-      if (encoding === "br") {
-        return typeof loadZlib().brotliCompressSync === "function";
-      }
       if (encoding === "zstd") {
         return typeof Bun.zstdCompressSync === "function";
       }

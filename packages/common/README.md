@@ -1693,7 +1693,11 @@ Negotiation is backed by `accepts` and `type-is`:
   match, or `null` when there is no body.
 
 The standalone `accepts(requestLike)` and `typeIs(requestLike, types)` take
-any object with `headers`.
+any object with `headers`. They answer as the `accepts` and `type-is`
+packages do, and load them only when first called, so an app that never
+negotiates does not load them. They are wrappers, so
+`accepts === require("accepts")` is `false`; `typeIs.is`, `typeIs.hasBody`,
+`typeIs.normalize` and `typeIs.match` are there as well.
 
 #### Request cookies
 

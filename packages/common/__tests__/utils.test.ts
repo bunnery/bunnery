@@ -86,13 +86,80 @@ describe("index: accepts and typeIs compatibility exports", () => {
     );
   });
 
-  it("are the packages' own functions, only retyped", async () => {
+  it("answer as the packages' own functions do", async () => {
     const { accepts, typeIs } = await import("../lib/index");
     const acceptsModule = (await import("accepts")).default;
     const typeIsModule = (await import("type-is")).default;
-
-    expect(accepts as unknown).toBe(acceptsModule);
-    expect(typeIs as unknown).toBe(typeIsModule);
+    // Loaded on first use, so they are wrappers rather than the packages'
+    // function objects; every call and member answers as the package does.
+    const requests = [
+      { headers: {} },
+      {
+        headers: {
+          accept: "text/html, application/json;q=0.9, */*;q=0.1",
+          "accept-encoding": "gzip, br;q=0.8",
+          "accept-language": "en-GB, fr;q=0.5",
+          "accept-charset": "utf-8",
+          "content-type": "application/vnd.api+json; charset=utf-8",
+          "content-length": "2",
+        },
+      },
+      {
+        headers: {
+          "content-type": "multipart/form-data; boundary=x",
+          "transfer-encoding": "chunked",
+        },
+      },
+      { headers: { "content-type": "text/plain" } },
+    ];
+    const typeSets: (string | string[])[][] = [
+      [],
+      [["json", "urlencoded"]],
+      ["+json", "text/*"],
+      ["multipart/*"],
+      [["html"]],
+    ];
+    for (const request of requests) {
+      const ours = accepts(request);
+      const theirs = acceptsModule(request as never);
+      expect(ours.types()).toEqual(theirs.types());
+      expect(ours.types(["json", "html"])).toEqual(
+        theirs.types(["json", "html"]),
+      );
+      expect(ours.encodings()).toEqual(theirs.encodings());
+      expect(ours.languages(["fr", "en"])).toEqual(
+        theirs.languages(["fr", "en"]),
+      );
+      expect(ours.charsets()).toEqual(theirs.charsets());
+      for (const types of typeSets) {
+        expect(Reflect.apply(typeIs, undefined, [request, ...types])).toEqual(
+          Reflect.apply(typeIsModule, undefined, [request, ...types]),
+        );
+      }
+      expect(typeIs.hasBody(request)).toBe(
+        typeIsModule.hasBody(request as never),
+      );
+    }
+    for (const [mediaType, types] of [
+      ["application/vnd.api+json", ["+json"]],
+      ["text/html; charset=utf-8", ["html", "json"]],
+      ["image/png", ["text/*"]],
+      ["", ["json"]],
+    ] as const) {
+      expect(typeIs.is(mediaType, [...types])).toEqual(
+        typeIsModule.is(mediaType, [...types]),
+      );
+    }
+    expect(typeIs.normalize("urlencoded")).toBe(
+      typeIsModule.normalize("urlencoded"),
+    );
+    expect(typeIs.normalize("+json")).toBe(typeIsModule.normalize("+json"));
+    expect(typeIs.match("text/*", "text/html")).toBe(
+      typeIsModule.match("text/*", "text/html"),
+    );
+    expect(typeIs.match("text/*", "image/png")).toBe(
+      typeIsModule.match("text/*", "image/png"),
+    );
   });
 
   it("accepts negotiates every Accept-* header from plain headers", async () => {

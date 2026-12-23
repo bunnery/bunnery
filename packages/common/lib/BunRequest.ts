@@ -34,7 +34,7 @@ import type {
   RangeParserResult,
 } from "./utils/native";
 import { Buffer } from "node:buffer";
-import { EventEmitter } from "node:events";
+import type { EventEmitter } from "node:events";
 import { parse as parseQueryString } from "picoquery";
 import { parseBufferedMultipart } from "./multipart/buffered";
 import { UploadError } from "./multipart/errors";
@@ -50,6 +50,7 @@ import {
   hasBody,
   loadAccepts,
   loadBusboy,
+  loadEventEmitter,
   loadFileType,
   loadParseDomain,
   loadTypeIs,
@@ -3224,7 +3225,7 @@ export class BunRequest<
   /** Returns the emitter, creating (and wiring the abort bridge) on demand. */
   private get events(): EventEmitter {
     if (!this.#emitter) {
-      const emitter = new EventEmitter();
+      const emitter = new (loadEventEmitter())();
       emitter.setMaxListeners(0);
       this.#emitter = emitter;
 
@@ -3440,7 +3441,9 @@ export class BunRequest<
   }
 
   public getMaxListeners(): number {
-    return this.#emitter?.getMaxListeners() ?? EventEmitter.defaultMaxListeners;
+    return (
+      this.#emitter?.getMaxListeners() ?? loadEventEmitter().defaultMaxListeners
+    );
   }
 
   /**
@@ -3653,7 +3656,7 @@ export class BunRequest<
 
     const events = (): EventEmitter => {
       if (!emitter) {
-        const created = new EventEmitter();
+        const created = new (loadEventEmitter())();
         created.setMaxListeners(0);
         emitter = created;
 

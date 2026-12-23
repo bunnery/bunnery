@@ -178,6 +178,8 @@ the host installs neither and has no build step.
 | `@bunnery/ui/security` | `securityUi()`: the management UI for `@bunnery/security`'s control plane, and `securityStepUpUrl(basePath)`, its step-up page's address before the UI is made. [Guide](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/security.md) | `@bunnery/security` |
 | `@bunnery/ui/security/browser` | the security UI's browser-safe config contract (`SecurityUiConfig`, `SECURITY_UI_CONFIG_ELEMENT_ID`, …), and `securityStepUpUrl(basePath)` for a host's browser code | nothing |
 | `@bunnery/ui/security/mount`, `/security/mount.css` | `mountSecurityUi()`: the security UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | nothing |
+| `@bunnery/ui/idle/mount`, `/idle/mount.css` | `mountIdleTimeout()`: `@bunnery/security`'s idle timeout over your own app (the warning popup, the lock screen, the signed-out screen), prebuilt with React bundled in ([The idle timeout over your own app](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#the-idle-timeout-over-your-own-app-idlemount)) | `@bunnery/security`'s control plane on your server |
+| `@bunnery/ui/idle/embed` | `<IdleTimeout>` and `useIdleTimeout()`: the same idle timeout as a React component your own React 19 app renders, with your React; links the same `/idle/mount.css` ([With your own React](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#with-your-own-react-idleembed)) | `react` and `react-dom` 19 (optional peers, this entry only) |
 | `@bunnery/ui/docs` | `docsUi()`: a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document. [Guide](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/docs.md) | nothing |
 | `@bunnery/ui/docs/browser` | the docs viewer's browser-safe config contract and the `unauthorized` helpers | nothing |
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | nothing |
@@ -346,6 +348,22 @@ Types: `DocsMountOptions`, `MountElement`, `MountOptions`, `MountedUi`
 ### `@bunnery/ui/docs/mount.css`
 
 A stylesheet (`./dist/docs/mount.css`); it exports no names.
+
+### `@bunnery/ui/idle/embed`
+
+Values: `DEFAULT_SESSION_CSRF_HEADER`, `IdleTimeout`, `controlPlaneSessionCalls`, `idleChannelName`, `useIdleTimeout`
+
+Types: `ControlPlaneSessionCalls`, `ControlPlaneSessionCallsOptions`, `HostColorScheme`, `IdleActivityKind`, `IdleAnswer`, `IdleCallOptions`, `IdleHostActivity`, `IdleMountOptions`, `IdleRefusal`, `IdleReportKind`, `IdleSession`, `IdleSessionCalls`, `IdleTimeoutHandle`, `IdleTimeoutProps`, `IdleUnlockFactor`, `IdleUnlockInput`, `IdleUnlockWith`, `MountElement`, `MountTheme`, `SessionFetch`, `UiIdleText`
+
+### `@bunnery/ui/idle/mount`
+
+Values: `mountIdleTimeout`
+
+Types: `HostColorScheme`, `IdleHostActivity`, `IdleMountOptions`, `IdleRefusal`, `IdleTimeout`, `MountElement`, `MountOptions`, `MountTheme`, `UiIdleText`
+
+### `@bunnery/ui/idle/mount.css`
+
+A stylesheet (`./dist/idle/mount.css`); it exports no names.
 
 ### `@bunnery/ui/jobs`
 

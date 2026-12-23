@@ -1,7 +1,7 @@
 /* eslint-disable perfectionist/sort-exports */
-import acceptsFn from "accepts";
+import type acceptsFn from "accepts";
 import type mimeInstance from "mime";
-import typeIsFn from "type-is";
+import type typeIsFn from "type-is";
 import {
   appendVary,
   etag,
@@ -12,7 +12,13 @@ import {
   signCookie,
   unsignCookie,
 } from "./utils/native";
-import { lazyInstance, loadMime } from "./utils/lazyDeps";
+import {
+  hasBody,
+  lazyInstance,
+  loadAccepts,
+  loadMime,
+  loadTypeIs,
+} from "./utils/lazyDeps";
 
 export {
   getMimeFromStr,
@@ -571,26 +577,33 @@ export {
  * @bunnery/jobs.
  * ------------------------------------------------------------------ */
 export { ConfigError } from "./errors";
+// From the modules that define them, not `./docs/index`: that barrel also
+// loads the OpenAPI and AsyncAPI generators, the viewers and the docs router,
+// which the root does not export.
 export {
-  arktypeConverter,
-  bunJobsConverter,
   type ConversionWarning,
   type ConvertContext,
   type JsonSchemaConverter,
   type JsonSchemaDialect,
   type JsonSchemaLike,
-  liftComponents,
-  type LiftComponentsOptions,
-  type LiftedSchema,
   registerJsonSchemaConverter,
   type SchemaDirection,
   toJsonSchema,
   type ToJsonSchemaOptions,
-  valibotConverter,
   withJsonSchema,
+} from "./docs/convert";
+export {
+  arktypeConverter,
+  bunJobsConverter,
+  valibotConverter,
   yupConverter,
   zodConverter,
-} from "./docs/index";
+} from "./docs/converters";
+export {
+  liftComponents,
+  type LiftComponentsOptions,
+  type LiftedSchema,
+} from "./docs/lift";
 export type {
   AsyncApiDocument,
   AsyncApiOptions,
@@ -888,14 +901,31 @@ export interface TypeIsFunction {
  * `negotiator` read nothing except `request.headers`, so this is the same
  * function typed to take any {@link RequestHeadersLike}.
  */
-export const accepts: AcceptsFunction = acceptsFn as AcceptsFunction;
+export const accepts: AcceptsFunction = (request) =>
+  (loadAccepts() as unknown as AcceptsFunction)(request);
 /**
  * The `type-is` package's function, with `is`/`normalize`/`match`/`hasBody`.
  *
  * Typed like {@link accepts}: `type-is` reads only the `content-type`,
  * `transfer-encoding` and `content-length` headers of a request.
  */
-export const typeIs: TypeIsFunction = typeIsFn as TypeIsFunction;
+export const typeIs: TypeIsFunction = Object.assign(
+  (request: RequestHeadersLike, ...types: (string | string[])[]) =>
+    Reflect.apply(loadTypeIs(), undefined, [request, ...types]) as
+      string | false | null,
+  {
+    normalize: ((type) =>
+      loadTypeIs().normalize(type)) as typeof typeIsFn.normalize,
+    hasBody: (request: RequestHeadersLike) => hasBody(request),
+    is: ((mediaType, ...types) =>
+      Reflect.apply(loadTypeIs().is, undefined, [
+        mediaType,
+        ...types,
+      ])) as typeof typeIsFn.is,
+    match: ((expected, actual) =>
+      loadTypeIs().match(expected, actual)) as typeof typeIsFn.match,
+  },
+) as TypeIsFunction;
 /**
  * The `mime` package's default instance (`mime.getType("json")`,
  * `mime.getExtension("text/html")`, …), loaded on first use: every property

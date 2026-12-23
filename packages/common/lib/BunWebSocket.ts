@@ -12,7 +12,7 @@ import type {
   NextFunction,
 } from "./index";
 import type { ParamsDictionary } from "./types/routeParams";
-import { EventEmitter } from "node:events";
+import type { EventEmitter } from "node:events";
 import { BunRequest } from "./BunRequest";
 import { BunResponse } from "./BunResponse";
 // A value import (not just a type): an instance built without a `router`
@@ -30,6 +30,7 @@ import {
   releaseError,
   RequestFailure,
 } from "./requestFailure";
+import { loadEventEmitter } from "./utils/lazyDeps";
 import { get, isArray, isFunction, isObject } from "./utils/native";
 import { copyParams } from "./utils/params";
 import { serverMode } from "./utils/serverMode";
@@ -690,7 +691,7 @@ export class BunWebSocket<
   /** Returns the emitter, creating it on demand. */
   private get events(): EventEmitter {
     if (!this.#emitter) {
-      const emitter = new EventEmitter();
+      const emitter = new (loadEventEmitter())();
       emitter.setMaxListeners(0);
       this.#emitter = emitter;
     }
@@ -792,7 +793,9 @@ export class BunWebSocket<
   }
 
   public getMaxListeners(): number {
-    return this.#emitter?.getMaxListeners() ?? EventEmitter.defaultMaxListeners;
+    return (
+      this.#emitter?.getMaxListeners() ?? loadEventEmitter().defaultMaxListeners
+    );
   }
 
   public setMaxListeners(maxListeners: number): this {
