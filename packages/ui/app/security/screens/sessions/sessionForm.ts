@@ -52,15 +52,28 @@ export const ACTIVITY_CHOICES: readonly {
   },
 ];
 
-/** What unlocks a locked session, with its label. */
+/**
+ * Each setting of what unlocks a locked session, with its label: a key per
+ * value the API takes (the generated `UnlockWith`), so a value the API
+ * gains fails the type-check until it has a label here and a choice in the
+ * form. `totp-or-password` asks each operator for their authenticator code
+ * when they have one set up, else for their password.
+ */
+const UNLOCK_LABELS: Readonly<Record<UnlockWith, string>> = {
+  password: "Password",
+  totp: "Authenticator code",
+  "password+totp": "Password and authenticator code",
+  "totp-or-password": "Authenticator code, or password without one",
+};
+
+/** What unlocks a locked session, with its label, in the form's order. */
 export const UNLOCK_CHOICES: readonly {
   readonly value: UnlockWith;
   readonly label: string;
-}[] = [
-  { value: "password", label: "Password" },
-  { value: "totp", label: "Authenticator code" },
-  { value: "password+totp", label: "Password and authenticator code" },
-];
+}[] = (Object.keys(UNLOCK_LABELS) as UnlockWith[]).map((value) => ({
+  value,
+  label: UNLOCK_LABELS[value],
+}));
 
 /** The API's bounds (`IDLE_LIMITS`): the timeout from 1 minute to 24 hours, the warning from 10 seconds. */
 export const IDLE_BOUNDS = Object.freeze({

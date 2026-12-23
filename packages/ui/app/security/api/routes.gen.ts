@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: c7b5ca7368d6ae0a
+ * typesHash: 751ac628d4b20fb1
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "c7b5ca7368d6ae0a";
+export const typesHash = "751ac628d4b20fb1";
 
 export interface Schema1 {
   id: string;
@@ -22394,7 +22394,8 @@ export interface Routes {
             "pointer" | "keyboard" | "scroll" | "navigation" | "read" | "write"
           )[];
           onExpire: "logout" | "lock";
-          unlockWith: "password" | "totp" | "password+totp";
+          unlockWith:
+            "password" | "totp" | "password+totp" | "totp-or-password";
         };
         revision: number | null;
         maxIdle: string | null;
@@ -22576,7 +22577,7 @@ export interface Routes {
           "pointer" | "keyboard" | "scroll" | "navigation" | "read" | "write"
         )[];
         onExpire: "logout" | "lock";
-        unlockWith: "password" | "totp" | "password+totp";
+        unlockWith: "password" | "totp" | "password+totp" | "totp-or-password";
       };
       revision: number | null;
     };
@@ -22590,7 +22591,8 @@ export interface Routes {
             "pointer" | "keyboard" | "scroll" | "navigation" | "read" | "write"
           )[];
           onExpire: "logout" | "lock";
-          unlockWith: "password" | "totp" | "password+totp";
+          unlockWith:
+            "password" | "totp" | "password+totp" | "totp-or-password";
         };
         revision: number | null;
         maxIdle: string | null;
