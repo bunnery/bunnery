@@ -75,6 +75,11 @@ plan you are about to work on.
 | [`docs-site/`](docs-site/README.md) | plan written 2026-12-05 (#976); tool and host decided; D1 (the site) built in `site/`; D2 (its checks) built | D3, and guides per package | the plan, §11 |
 | [`rename-bunnery/`](rename-bunnery/README.md) | plan written 2026-12-05, every question decided; nothing built | rehearse `scripts/rename.ts` on a branch; R1–R3 in the quiet window after 3.5.0 | the plan, §5 |
 | [`encryption/`](encryption/README.md) | approved 2026-12-17: a new `@bunnery/encryption` (the frontend encrypts with a public key, the API decrypts); the user chose the package, both directions, the first version's scope and opt-in replay checks; **built**: PR-E1 to PR-E8, shipped in 4.2.0 as a preview; §16 (2026-12-18) adds E9 to E12: sign-in (#1169), the consoles (#1170), their live feed, debugging | E9, E10 and E12 being built, E11's design; the [outside review](encryption/outside-review.md), before its preview label goes | the plan, §14 |
+| [`memory-benchmark/`](memory-benchmark/README.md) | researched 2026-12-23, not started; open questions await the maintainer | **next after 4.4.0**: the maintainer chose it to be built first of the plans researched on 2026-12-23 | the plan, §12 |
+| [`mtls/`](mtls/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §10 |
+| [`idempotency/`](idempotency/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §10 |
+| [`create-bunnery/`](create-bunnery/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §13 |
+| [`bun-security/captcha.md`](bun-security/captcha.md) (a sub-plan of the @bunnery/security plan) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the sub-plan, §13 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and
@@ -272,6 +277,16 @@ blindly.
   - [`idle-timeout.md`](bun-security/idle-timeout.md) — signing out or locking
     an inactive admin (#977); planned 2026-12-05, not built. Evidence:
     [`bun-security/evidence/idle-timeout/`](bun-security/evidence/idle-timeout/README.md).
+  - [`captcha.md`](bun-security/captcha.md) — more CAPTCHA providers
+    (reCAPTCHA v2, v3 and Enterprise, Friendly Captcha, fixes to Turnstile,
+    hCaptcha and the proof of work) and a CAPTCHA gate the engine runs on its
+    own from the policy (which routes need a token, from which provider, and
+    when), with outage modes, a browser helper, Nest and better-auth.
+    Researched 2026-12-23, not started; open questions await the maintainer.
+    Evidence: [`bun-security/evidence/captcha/`](bun-security/evidence/captcha/README.md)
+    — on Bun 1.5.0+9749a871a: the providers' published test keys against
+    their real verify endpoints, and today's adapters probed with an injected
+    `fetch`.
   - Evidence: [`bun-security/evidence/`](bun-security/evidence/README.md) —
     on Bun 1.4.4-canary.1+11c367163, behaviour only: what `requestIP()`
     reports (IPv4-mapped addresses on a default listener), how Bun
@@ -458,6 +473,42 @@ blindly.
     `node:crypto`, timed and against the RFC's value; the round trip through
     `@bunnery/client`, `@bunnery/common`, an upload, a Nest guard and headless
     Chrome.
+- **[`memory-benchmark/`](memory-benchmark/README.md)** — a memory benchmark
+  for every compared framework (an exact number of requests per body kind,
+  readings before and after a forced GC, a leak verdict calibrated against a
+  planted leak), Hyper as a new benchmark target, every compared library at
+  its latest with a check that warns when one falls behind, and a short
+  pass/fail leak check for bunnery's own packages. Researched 2026-12-23, not
+  started; open questions await the maintainer. **Next after 4.4.0**: the
+  maintainer chose it to be built first.
+- **[`mtls/`](mtls/README.md)** — client certificates in and out: a verified
+  client-certificate identity from a trusted proxy's header, from a
+  `Bun.serve` listener that verifies (identity unknown), or from a
+  `node:https` front; configuration checks that refuse a listener that
+  verifies nothing; thumbprint helpers; outbound helpers that add a private
+  CA to the system roots; certificate service identity in
+  @bunnery/security; a dev CLI. Researched 2026-12-23, not started; open
+  questions await the maintainer.
+  - Evidence: [`mtls/evidence/`](mtls/evidence/README.md) — probes on Bun
+    1.5.0+9749a871a: what `Bun.serve` and `node:https` verify and expose,
+    `reload()` keeping the old TLS settings (oven-sh/bun#43815), `crl` with
+    its negative control, the fetch pool with two client certificates,
+    `X509Certificate` on a forwarded PEM, a bare `ca` replacing the roots,
+    `setSecureContext()`, and a `node:https` front over `router.fetch()`.
+    Their throwaway certificates are made outside the repository (the
+    plan's §13).
+- **[`idempotency/`](idempotency/README.md)** — `Idempotency-Key` handling
+  (the IETF draft) as an `idempotency()` middleware in @bunnery/cache's
+  `./http`, a Nest interceptor and `@Idempotent()`, @bunnery/client sending
+  one key per call and retrying keyed calls, and a `requestId()` middleware
+  in @bunnery/common. Researched 2026-12-23, not started; open questions
+  await the maintainer.
+- **[`create-bunnery/`](create-bunnery/README.md)** — `bun create bunnery`: a
+  starter app with @bunnery/common, @bunnery/security and a typed
+  @bunnery/client wired in, optional packages by flag or prompt, and a
+  scaffold matrix that builds every option set against this checkout's
+  packages. Researched 2026-12-23, not started; open questions await the
+  maintainer.
 
 ## Evidence
 

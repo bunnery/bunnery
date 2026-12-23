@@ -1,0 +1,8 @@
+== reload
+  before reload, client(ca) : threw ECONNRESET
+  before reload, rogue(ca2) : 200 v1
+  reload({ tls }) did not throw
+  after reload, client(ca)  : threw ECONNRESET
+  after reload, rogue(ca2)  : 200 v2
+== crl (crl file present: true)
+  revoked client with crl option: threw ECONNRESET
