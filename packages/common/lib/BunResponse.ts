@@ -30,7 +30,7 @@ import type { CookieSerializeOptions } from "./utils/native";
 import type { RenderCallback, RenderLocals } from "./views";
 import { EventEmitter } from "node:events";
 import { stat } from "node:fs/promises";
-import { STATUS_CODES } from "node:http";
+import { STATUS_CODES } from "./utils/statusCodes";
 import {
   basename,
   extname,
@@ -41,14 +41,12 @@ import {
   sep,
 } from "node:path";
 import process from "node:process";
-import { ReadableStream } from "node:stream/web";
-import { inspect } from "node:util";
-import mime from "mime";
 import {
   getMimeFromStr,
   isNodeReadableStream,
   SOCKET_FREE,
 } from "./utils/general";
+import { loadMime, loadUtil } from "./utils/lazyDeps";
 import {
   appendVary,
   each,
@@ -384,9 +382,9 @@ function describeReceived(value: unknown): string {
     const name: unknown = value.constructor?.name;
     return typeof name === "string" && name
       ? `an instance of ${name}`
-      : inspect(value, { depth: -1 });
+      : loadUtil().inspect(value, { depth: -1 });
   }
-  let shown = inspect(value, { colors: false });
+  let shown = loadUtil().inspect(value, { colors: false });
   if (shown.length > 28) {
     shown = `${shown.slice(0, 25)}...`;
   }
@@ -772,7 +770,7 @@ const expressContentType = perHeaderValue(expressContentTypeOf);
  */
 function expressContentTypeOf(value: string): string {
   return withDefaultCharset(
-    value.includes("/") ? value : (mime.getType(value) ?? value),
+    value.includes("/") ? value : (loadMime().getType(value) ?? value),
   );
 }
 
@@ -3260,7 +3258,7 @@ export class BunResponse<
       withDefaultCharset(
         type.includes("/")
           ? type
-          : (mime.getType(type) ?? "application/octet-stream"),
+          : (loadMime().getType(type) ?? "application/octet-stream"),
       ),
     );
     return this.#self;

@@ -8,6 +8,15 @@ import type { ParamsDictionary } from "../types/routeParams";
  */
 export const WILDCARD_KEYS: unique symbol = Symbol("bunnery.wildcardKeys");
 
+/**
+ * The params of every cached match that captured nothing, shared and frozen,
+ * so a route without params costs its cache entry no object of its own and
+ * {@link copyParams} a literal `{}` rather than a spread.
+ *
+ * @internal
+ */
+export const NO_PARAMS: ParamsDictionary = Object.freeze({});
+
 /** Cached match params, with the wildcard keys {@link markWildcards} set. */
 type MarkedParams = ParamsDictionary & {
   readonly [WILDCARD_KEYS]?: readonly string[];
@@ -39,6 +48,9 @@ export function markWildcards(
  * @internal
  */
 export function copyParams(matched: ParamsDictionary): ParamsDictionary {
+  if (matched === NO_PARAMS) {
+    return {};
+  }
   const params: ParamsDictionary = { ...matched };
   const wildcards = (matched as MarkedParams)[WILDCARD_KEYS];
   if (wildcards !== undefined) {

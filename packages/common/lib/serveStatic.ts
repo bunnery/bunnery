@@ -9,7 +9,7 @@ import type {
   ServeStaticOptions,
 } from "./types/general";
 import { stat } from "node:fs/promises";
-import { STATUS_CODES } from "node:http";
+import { STATUS_CODES } from "./utils/statusCodes";
 import { basename, join, resolve, sep } from "node:path";
 import {
   compression,

@@ -39,7 +39,6 @@ import type {
   RoutePathPlan,
 } from "./utils/expressPath";
 import { Buffer } from "node:buffer";
-import { isIP } from "node:net";
 import path, { join } from "node:path";
 import { Router } from "@routejs/router";
 import { BunRequest as BunRequestClass } from "./BunRequest";
@@ -90,7 +89,8 @@ import {
   orderBy,
   pick,
 } from "./utils/native";
-import { copyParams, markWildcards } from "./utils/params";
+import { copyParams, markWildcards, NO_PARAMS } from "./utils/params";
+import { loadNet } from "./utils/lazyDeps";
 import { FifoCache } from "./utils/routeIndex";
 import { RouteTree } from "./utils/routeTree";
 import { BunViews } from "./views";
@@ -309,6 +309,9 @@ export const RouteClass: RouteConstructor = routejsRouteClass();
  */
 const EXPRESS_MODE_PLACEHOLDER = "/";
 
+/** The subdomains of every cached match that captured none, shared and frozen. */
+const NO_SUBDOMAINS: Readonly<Record<string, string>> = Object.freeze({});
+
 /**
  * Whether a `use()` prefix gets its own plan. `"/"` and `""` stay routejs's,
  * which matches every path, as Express's `use("/")` does (its router's
@@ -466,6 +469,40 @@ function decodeWildcard(value: string): string[] {
  * modest. Override per adapter, or pass `0` to disable the cache.
  */
 export const DEFAULT_ROUTE_CACHE_MAX = 50_000;
+
+/**
+ * The most memory the matched-pipeline cache holds, as
+ * {@link routeCacheEntryBytes} estimates it, whatever `routeCacheMax` allows:
+ * its key is the request's path, so the client decides how many entries it
+ * makes and how long each one is. Without it, 50,000 entries of fresh 8-digit
+ * ids held 29 MB of heap and 107 MB of resident memory, and paths near Bun's
+ * 16 KB request-line limit about 800 MB (measured on Bun 1.5.0). With it,
+ * about 10,000 short paths fit, which a working set that pays for the cache
+ * rarely exceeds; the oldest is evicted to make room.
+ */
+const ROUTE_CACHE_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Paths longer than this are matched afresh on every request and never
+ * cached: a long path is rare, and the one a client invents to fill the
+ * cache.
+ */
+const ROUTE_CACHE_MAX_PATH_LENGTH = 1024;
+
+/**
+ * Bytes per cache entry that do not grow with the path: the entry record, the
+ * layers array and a layer, the match and its params, the map slot (measured
+ * about 730 for one route's pipeline on Bun 1.5.0).
+ */
+const ROUTE_CACHE_ENTRY_BYTES = 768;
+
+/**
+ * A cache entry's estimated size: {@link ROUTE_CACHE_ENTRY_BYTES} plus its
+ * key, which the entry holds once (a param's value shares the path's string).
+ */
+function routeCacheEntryBytes(key: string): number {
+  return ROUTE_CACHE_ENTRY_BYTES + key.length;
+}
 
 /**
  * A `@routejs/router` `Route` tagged with BunRouter metadata:
@@ -1015,7 +1052,7 @@ function fetchPeer(
   if (address === undefined) {
     return undefined;
   }
-  const version = typeof address === "string" ? isIP(address) : 0;
+  const version = typeof address === "string" ? loadNet().isIP(address) : 0;
   if (version === 0) {
     throw new TypeError(
       `fetch(): remoteAddress must be an IPv4 or IPv6 address, got ${JSON.stringify(address)}`,
@@ -1752,6 +1789,12 @@ export class BunRouter<
             // One-off paths (a fresh id per request) would fill it with
             // entries never read again; see FifoCache's admission.
             admission: true,
+            maxBytes: ROUTE_CACHE_MAX_BYTES,
+            maxEntryBytes: routeCacheEntryBytes(
+              "x".repeat(ROUTE_CACHE_MAX_PATH_LENGTH),
+            ),
+            sizeOf: routeCacheEntryBytes,
+            secondChance: true,
           })
         : undefined;
 
@@ -9383,8 +9426,10 @@ export class BunRouter<
     }
 
     // 3. Host — only routes that declare one pay for this.
-    let subdomains: Record<string, string> = {};
-    const params: Record<string, string | string[]> = {};
+    // Made only when the match captures something: most do not, and share
+    // the frozen empties instead (NO_PARAMS, NO_SUBDOMAINS).
+    let subdomains: Record<string, string> | undefined;
+    let params: Record<string, string | string[]> | undefined;
     const hostRegexp = route.hostRegexp;
     if (hostRegexp) {
       const hostMatch = hostRegexp.exec(hostSource.requestHost);
@@ -9403,7 +9448,7 @@ export class BunRouter<
             subdomains[name] = decoded;
             // Host params reach handlers through `req.params`; the path's
             // params are assigned below and win on a shared name.
-            params[name] = decoded;
+            (params ??= {})[name] = decoded;
           }
         }
       }
@@ -9423,13 +9468,13 @@ export class BunRouter<
         }
         const kind = kinds === undefined ? CAPTURE_PARAM : kinds[i - 1];
         if (kind === CAPTURE_PARAM) {
-          params[name] = decodeParam(value);
+          (params ??= {})[name] = decodeParam(value);
         } else if (kind !== CAPTURE_OPTIONAL_WILDCARD || value !== "") {
-          params[name] = decodeWildcard(value);
+          (params ??= {})[name] = decodeWildcard(value);
           (wildcards ??= []).push(name);
         }
       }
-      if (wildcards !== undefined) {
+      if (wildcards !== undefined && params !== undefined) {
         markWildcards(params, wildcards);
       }
     }
@@ -9445,8 +9490,9 @@ export class BunRouter<
       // signature. A request gets its own copy of `params` (`copyParams`), so
       // nothing should write here; if something ever does, it throws rather
       // than reaching another request.
-      params: Object.freeze(params),
-      subdomains: Object.freeze(subdomains),
+      params: params === undefined ? NO_PARAMS : Object.freeze(params),
+      subdomains:
+        subdomains === undefined ? NO_SUBDOMAINS : Object.freeze(subdomains),
     };
   }
 
@@ -9636,8 +9682,8 @@ export class BunRouter<
           method: route.method,
           path: route.path,
           callbacks: route.callbacks,
-          params: Object.freeze({}),
-          subdomains: Object.freeze({}),
+          params: NO_PARAMS,
+          subdomains: NO_SUBDOMAINS,
         };
       }
 

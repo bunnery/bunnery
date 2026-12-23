@@ -17,6 +17,25 @@ export const ADMISSION_MIN_HIT_RATIO = 0.25;
 /** While admission is off, one new key in this many is still stored. */
 export const ADMISSION_SAMPLE = 64;
 
+/** Bits in the second-chance filter (see {@link FifoCacheOptions.secondChance}): 1 Mbit, 128 KiB. */
+const SECOND_CHANCE_BITS = 1 << 20;
+
+/**
+ * Keys the second-chance filter records before it starts afresh, so it keeps
+ * answering for recent keys with few false positives (about 0.4% at this
+ * fill, with two probes).
+ */
+const SECOND_CHANCE_RESET = 1 << 15;
+
+/** FNV-1a over a string's UTF-16 code units: a 32-bit hash in int32 arithmetic. */
+function hashKey(key: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
+  }
+  return hash;
+}
+
 /**
  * A bounded map with first-in-first-out eviction in O(1).
  *
@@ -42,6 +61,12 @@ export const ADMISSION_SAMPLE = 64;
 export class FifoCache<V> {
   /** Whether {@link set} is throttled by the hit ratio (see the class). */
   readonly #admission: boolean;
+  /** The most estimated bytes held; `Infinity` without `maxBytes`. */
+  readonly #maxBytes: number;
+  /** The largest estimated size one entry may have to be stored. */
+  readonly #maxEntryBytes: number;
+  /** An entry's estimated bytes, from its key; `undefined` without `maxBytes`. */
+  readonly #sizeOf: ((key: string) => number) | undefined;
   /** Lookups in the current window. */
   #lookups = 0;
   /** Hits in the current window. */
@@ -53,12 +78,22 @@ export class FifoCache<V> {
   /** The entries. */
   #map = new Map<string, V>();
   /**
-   * Keys in insertion order. It grows to `max` and is then reused as a ring,
-   * with the oldest key at {@link #head} — so an unused cache costs nothing.
+   * Keys in insertion order, from the oldest at {@link #head}. It grows to
+   * `max` and is then reused as a ring — so an unused cache costs nothing. An
+   * evicted key's slot is emptied at once, so the ring never keeps a key
+   * alive.
    */
   #ring: string[] = [];
-  /** Once the ring is full, the slot the next insertion takes: the oldest key. */
+  /** The slot of the oldest key. */
   #head = 0;
+  /** The estimated bytes of every entry held (`maxBytes` only). */
+  #bytes = 0;
+  /** Whether new keys need a second sighting once half the bytes are used. */
+  readonly #secondChance: boolean;
+  /** The keys seen once while that applies, as bits; made on first use. */
+  #seen: Int32Array | undefined = undefined;
+  /** Keys recorded in {@link #seen} since it was last cleared. */
+  #seenCount = 0;
 
   constructor(
     /** The most entries held; a positive integer. */
@@ -67,6 +102,17 @@ export class FifoCache<V> {
     options?: FifoCacheOptions,
   ) {
     this.#admission = options?.admission === true;
+    this.#secondChance = options?.secondChance === true;
+    const maxBytes = options?.maxBytes;
+    if (maxBytes !== undefined && options?.sizeOf !== undefined) {
+      this.#maxBytes = maxBytes;
+      this.#maxEntryBytes = options.maxEntryBytes ?? maxBytes;
+      this.#sizeOf = options.sizeOf;
+    } else {
+      this.#maxBytes = Infinity;
+      this.#maxEntryBytes = Infinity;
+      this.#sizeOf = undefined;
+    }
   }
 
   /**
@@ -81,6 +127,11 @@ export class FifoCache<V> {
   /** The number of entries held. */
   get size(): number {
     return this.#map.size;
+  }
+
+  /** The estimated bytes of the entries held; `0` without `maxBytes`. */
+  get bytes(): number {
+    return this.#bytes;
   }
 
   /** The entry for `key`, or `undefined`. Counted as a lookup for admission. */
@@ -101,8 +152,10 @@ export class FifoCache<V> {
   }
 
   /**
-   * Stores an entry, evicting the oldest when full. Replacing an existing key
-   * keeps its place in the eviction order, as `Map#set` keeps its position.
+   * Stores an entry, evicting the oldest while the count or the bytes would
+   * pass their bound. An entry estimated over `maxEntryBytes` is not stored.
+   * Replacing an existing key keeps its place in the eviction order, as
+   * `Map#set` keeps its position.
    */
   set(key: string, value: V): this {
     const map = this.#map;
@@ -114,16 +167,83 @@ export class FifoCache<V> {
     if (!this.#admitting && this.#offered++ % ADMISSION_SAMPLE !== 0) {
       return this;
     }
+    const sizeOf = this.#sizeOf;
+    if (sizeOf !== undefined) {
+      const cost = sizeOf(key);
+      if (cost > this.#maxEntryBytes) {
+        return this;
+      }
+      if (
+        this.#secondChance &&
+        this.#bytes * 2 >= this.#maxBytes &&
+        !this.#seenBefore(key)
+      ) {
+        return this;
+      }
+      while (this.#bytes + cost > this.#maxBytes && map.size > 0) {
+        this.#evictOldest();
+      }
+      this.#bytes += cost;
+    }
     const ring = this.#ring;
+    if (map.size === this.max) {
+      this.#evictOldest();
+    }
     if (ring.length < this.max) {
+      // Still growing: the live keys are `ring[head..]`, so the next goes last.
       ring.push(key);
     } else {
-      map.delete(ring[this.#head]);
-      ring[this.#head] = key;
-      this.#head = (this.#head + 1) % this.max;
+      const slot = this.#head + map.size;
+      ring[slot < this.max ? slot : slot - this.max] = key;
     }
     map.set(key, value);
     return this;
+  }
+
+  /**
+   * Whether `key` was offered before, since the filter last started afresh;
+   * records it if not. A Bloom filter of two probes: a false "seen" only
+   * stores a key one sighting early.
+   */
+  #seenBefore(key: string): boolean {
+    let seen = this.#seen;
+    if (seen === undefined || this.#seenCount >= SECOND_CHANCE_RESET) {
+      if (seen === undefined) {
+        seen = this.#seen = new Int32Array(SECOND_CHANCE_BITS >>> 5);
+      } else {
+        seen.fill(0);
+      }
+      this.#seenCount = 0;
+    }
+    const hash = hashKey(key);
+    const first = hash & (SECOND_CHANCE_BITS - 1);
+    const second =
+      Math.imul(hash ^ (hash >>> 15), 0x2c1b3c6d) & (SECOND_CHANCE_BITS - 1);
+    const firstBit = 1 << (first & 31);
+    const secondBit = 1 << (second & 31);
+    if (
+      (seen[first >>> 5] & firstBit) !== 0 &&
+      (seen[second >>> 5] & secondBit) !== 0
+    ) {
+      return true;
+    }
+    seen[first >>> 5] |= firstBit;
+    seen[second >>> 5] |= secondBit;
+    this.#seenCount++;
+    return false;
+  }
+
+  /** Drops the oldest entry and empties its slot. */
+  #evictOldest(): void {
+    const ring = this.#ring;
+    const head = this.#head;
+    const key = ring[head];
+    this.#map.delete(key);
+    if (this.#sizeOf !== undefined) {
+      this.#bytes -= this.#sizeOf(key);
+    }
+    ring[head] = "";
+    this.#head = head + 1 === this.max ? 0 : head + 1;
   }
 
   /** Removes every entry, and starts admission afresh. */
@@ -131,6 +251,9 @@ export class FifoCache<V> {
     this.#map.clear();
     this.#ring = [];
     this.#head = 0;
+    this.#bytes = 0;
+    this.#seen = undefined;
+    this.#seenCount = 0;
     this.#lookups = 0;
     this.#hits = 0;
     this.#admitting = true;
@@ -145,4 +268,23 @@ export interface FifoCacheOptions {
    * Default `false`: every key is stored.
    */
   admission?: boolean;
+  /**
+   * The most bytes the entries may hold, as {@link sizeOf} estimates them;
+   * the oldest are evicted to stay under it. Needs `sizeOf`. Default: no
+   * bound but the count.
+   */
+  maxBytes?: number;
+  /**
+   * The largest estimate one entry may have to be stored at all. Default
+   * `maxBytes`.
+   */
+  maxEntryBytes?: number;
+  /** An entry's estimated bytes, from its key. Needs `maxBytes`. */
+  sizeOf?: (key: string) => number;
+  /**
+   * Once the entries hold half of `maxBytes`, store a new key only the second
+   * time it is offered, so keys offered once (a fresh id per request) stop
+   * displacing the ones that come back. Needs `maxBytes`. Default `false`.
+   */
+  secondChance?: boolean;
 }

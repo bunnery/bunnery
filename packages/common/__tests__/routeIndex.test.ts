@@ -608,3 +608,110 @@ describe("BunRouter route cache admission", () => {
     expect((await router.fetch("/nope")).status).toBe(404);
   });
 });
+
+describe("FifoCache byte bound", () => {
+  const size = (key: string): number => 100 + key.length;
+
+  it("evicts the oldest entries to stay under maxBytes, and counts what it holds", () => {
+    const cache = new FifoCache<number>(1000, { maxBytes: 1000, sizeOf: size });
+    for (let i = 0; i < 50; i++) {
+      cache.set(`k${String(i).padStart(3, "0")}`, i);
+      expect(cache.bytes).toBeLessThanOrEqual(1000);
+    }
+    // 104 bytes an entry: nine fit in 1000.
+    expect(cache.size).toBe(9);
+    expect(cache.bytes).toBe(9 * 104);
+    expect(cache.get("k049")).toBe(49);
+    expect(cache.get("k041")).toBe(41);
+    expect(cache.get("k040")).toBeUndefined();
+    cache.clear();
+    expect([cache.size, cache.bytes]).toEqual([0, 0]);
+  });
+
+  it("replacing a key's value keeps its count and its bytes", () => {
+    const cache = new FifoCache<number>(10, { maxBytes: 1000, sizeOf: size });
+    cache.set("a", 1);
+    cache.set("a", 2);
+    expect([cache.size, cache.bytes, cache.get("a")]).toEqual([1, 101, 2]);
+  });
+
+  it("does not store an entry larger than maxEntryBytes", () => {
+    const cache = new FifoCache<number>(10, {
+      maxBytes: 10_000,
+      maxEntryBytes: 200,
+      sizeOf: size,
+    });
+    cache.set("short", 1);
+    cache.set("x".repeat(101), 2);
+    expect(cache.get("short")).toBe(1);
+    expect(cache.get("x".repeat(101))).toBeUndefined();
+    expect([cache.size, cache.bytes]).toEqual([1, 105]);
+  });
+
+  it("stores a new key only on its second offer once half the bytes are used", () => {
+    const cache = new FifoCache<number>(1000, {
+      maxBytes: 1000,
+      sizeOf: size,
+      secondChance: true,
+    });
+    for (let i = 0; i < 5; i++) {
+      cache.set(`k${i}`, i);
+    }
+    // 5 × 102 = 510: past half. A one-off key no longer displaces anything.
+    expect(cache.size).toBe(5);
+    cache.set("fresh", 9);
+    expect(cache.get("fresh")).toBeUndefined();
+    expect(cache.size).toBe(5);
+    // Offered again, it is stored.
+    cache.set("fresh", 9);
+    expect(cache.get("fresh")).toBe(9);
+    // A stream of one-off keys leaves the cache as it was.
+    for (let i = 0; i < 1000; i++) {
+      cache.set(`once${i}`, i);
+    }
+    expect(cache.get("k0")).toBe(0);
+    expect(cache.size).toBe(6);
+  });
+});
+
+describe("BunRouter route cache bound", () => {
+  it("does not hold long paths, so a client cannot fill memory with them", async () => {
+    // Long one-off paths mixed with repeated ones, which keep the hit ratio
+    // (and so admission) up. Bounded by count alone, each of these 4 KB
+    // paths was held, about 4.8 KB apiece; now none is.
+    const router = new BunRouter();
+    router.get("/r/:id", (req, res) => res.send(`r:${req.params.id.length}`));
+    router.get("/static", (_req, res) => res.send("static"));
+    const long = "a".repeat(4000);
+    for (let i = 0; i < 2000; i++) {
+      const response = await router.fetch(`/r/${long}${i}`);
+      expect(await response.text()).toBe(`r:${4000 + String(i).length}`);
+      for (let j = 0; j < 3; j++) {
+        expect(await (await router.fetch("/static")).text()).toBe("static");
+      }
+    }
+    const cache = (
+      router as unknown as { routeCacheLayers: FifoCache<unknown> }
+    ).routeCacheLayers;
+    expect(cache.admitting).toBe(true);
+    expect(cache.size).toBeLessThan(5);
+    expect(cache.bytes).toBeLessThan(10_000);
+  });
+
+  it("keeps the estimated bytes of one-off paths under its budget", async () => {
+    const router = new BunRouter();
+    router.get("/r/:id", (req, res) => res.send(req.params.id));
+    const id = "b".repeat(1000);
+    for (let i = 0; i < 12_000; i++) {
+      await router.fetch(`/r/${id}${i}`);
+      if (i % 2 === 0) {
+        await router.fetch(`/r/${id}${i}`);
+      }
+    }
+    const cache = (
+      router as unknown as { routeCacheLayers: FifoCache<unknown> }
+    ).routeCacheLayers;
+    expect(cache.bytes).toBeLessThanOrEqual(8 * 1024 * 1024);
+    expect(cache.size).toBeGreaterThan(0);
+  });
+});

@@ -35,12 +35,7 @@ import type {
 } from "./utils/native";
 import { Buffer } from "node:buffer";
 import { EventEmitter } from "node:events";
-import accepts from "accepts";
-import busboy from "busboy";
-import { fileTypeFromBuffer } from "file-type";
-import { parseDomain, ParseResultType, Validation } from "parse-domain";
 import { parse as parseQueryString } from "picoquery";
-import typeIs from "type-is";
 import { parseBufferedMultipart } from "./multipart/buffered";
 import { UploadError } from "./multipart/errors";
 import { busboyLimits } from "./multipart/busboyLimits";
@@ -51,6 +46,14 @@ import {
   resolveClientAddress,
 } from "./trustProxy";
 import { SOCKET_FREE, streamToBuffer } from "./utils/general";
+import {
+  hasBody,
+  loadAccepts,
+  loadBusboy,
+  loadFileType,
+  loadParseDomain,
+  loadTypeIs,
+} from "./utils/lazyDeps";
 import {
   cloneDeep,
   ContentCodingLimitError,
@@ -3945,6 +3948,7 @@ export class BunRequest<
   }
 
   private extractSubdomains(): string[] {
+    const { parseDomain, ParseResultType, Validation } = loadParseDomain();
     const parsed = parseDomain(this.hostname, {
       validation: Validation.Lax,
     });
@@ -4428,7 +4432,7 @@ export class BunRequest<
               ? await streamToBuffer(stream)
               : (file as Buffer);
             const mimeTypeResp: FileTypeResult | undefined = detectFileType
-              ? await fileTypeFromBuffer(fileBuffer)
+              ? await loadFileType().fileTypeFromBuffer(fileBuffer)
               : undefined;
             let inflated: { data: unknown } | undefined;
             if (inflate && !inflateFile) {
@@ -4574,7 +4578,7 @@ export class BunRequest<
           }
           onClose().catch(fail);
         } else {
-          const bb = busboy({ ...busBoyOpts, headers: this.headers });
+          const bb = loadBusboy()({ ...busBoyOpts, headers: this.headers });
           bb.on("partsLimit", () => abort("LIMIT_PART_COUNT"));
           bb.on("filesLimit", () => abort("LIMIT_FILE_COUNT"));
           bb.on("fieldsLimit", () => abort("LIMIT_FIELD_COUNT"));
@@ -4957,8 +4961,7 @@ export class BunRequest<
     // request before looking at its encoding.
     if (
       codings.length === 0 ||
-      (buffer.length === 0 &&
-        !typeIs.hasBody(this as unknown as IncomingMessage))
+      (buffer.length === 0 && !hasBody(this as unknown as IncomingMessage))
     ) {
       return buffer;
     }
@@ -5607,7 +5610,7 @@ export class BunRequest<
       // `as unknown as IncomingMessage` here and below: `type-is` and
       // `accepts` are typed for Node's request, and read only the headers
       // this class exposes under the same names.
-      if (typeIs.hasBody(this as unknown as IncomingMessage) && declaredKind) {
+      if (hasBody(this as unknown as IncomingMessage) && declaredKind) {
         if (!this.isParserAllowed(declaredKind)) {
           this.leaveBodyAsRaw(buffer);
         } else if (declaredKind === "json" || declaredKind === "urlencoded") {
@@ -5731,7 +5734,8 @@ export class BunRequest<
     // (`fetch()`, tests) does not carry even with a body.
     const contentType = this.getHeader("Content-Type");
     return Boolean(
-      contentType && typeIs.is(contentType, isString(type) ? [type] : type),
+      contentType &&
+      loadTypeIs().is(contentType, isString(type) ? [type] : type),
     );
   }
 
@@ -6465,7 +6469,7 @@ export class BunRequest<
   public accepts(types: string[]): string | false;
   public accepts(...types: string[]): string | false;
   public accepts(...args: string[] | [string[]]): string[] | string | false {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
     // eslint-disable-next-line prefer-spread
     return accept.types.apply(accept, flattenDeep(args));
   }
@@ -6477,7 +6481,7 @@ export class BunRequest<
   public acceptsTypes(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
     // eslint-disable-next-line prefer-spread
     return accept.types.apply(accept, flattenDeep(args));
   }
@@ -6489,7 +6493,7 @@ export class BunRequest<
   public acceptsType(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
     // eslint-disable-next-line prefer-spread
     return accept.types.apply(accept, flattenDeep(args));
   }
@@ -6498,7 +6502,7 @@ export class BunRequest<
   public acceptsEncodings(encodings: string[]): string | false;
   public acceptsEncodings(...encodings: string[]): string | false;
   public acceptsEncodings(...args: string[] | [string[]]) {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
 
     if (!args.length) {
       return accept.encodings();
@@ -6515,7 +6519,7 @@ export class BunRequest<
   public acceptsEncoding(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
     // eslint-disable-next-line prefer-spread
     return accept.encodings.apply(accept, flattenDeep(args));
   }
@@ -6524,7 +6528,7 @@ export class BunRequest<
   public acceptsCharsets(charsets: string[]): string | false;
   public acceptsCharsets(...charsets: string[]): string | false;
   public acceptsCharsets(...args: string[] | [string[]]) {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
 
     if (!args.length) {
       return accept.charsets();
@@ -6541,7 +6545,7 @@ export class BunRequest<
   public acceptsCharset(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
     // eslint-disable-next-line prefer-spread
     return accept.charsets.apply(accept, flattenDeep(args));
   }
@@ -6550,7 +6554,7 @@ export class BunRequest<
   public acceptsLanguages(languages: string[]): string | false;
   public acceptsLanguages(...languages: string[]): string | false;
   public acceptsLanguages(...args: string[] | [string[]]) {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
 
     if (!args.length) {
       return accept.languages();
@@ -6567,7 +6571,7 @@ export class BunRequest<
   public acceptsLanguage(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = accepts(this as unknown as IncomingMessage);
+    const accept = loadAccepts()(this as unknown as IncomingMessage);
     // eslint-disable-next-line prefer-spread
     return accept.languages.apply(accept, flattenDeep(args));
   }
@@ -6664,13 +6668,13 @@ export class BunRequest<
     // as it is may not (`fetch()` frames only a body it builds itself), so
     // its body stream decides instead, as in {@link hasBody}.
     if (
-      !typeIs.hasBody(this as unknown as IncomingMessage) &&
+      !hasBody(this as unknown as IncomingMessage) &&
       this.request.body !== null
     ) {
       const contentType = this.headers["content-type"];
-      return typeIs.is(isString(contentType) ? contentType : "", types);
+      return loadTypeIs().is(isString(contentType) ? contentType : "", types);
     }
-    return typeIs(this as unknown as IncomingMessage, types);
+    return loadTypeIs()(this as unknown as IncomingMessage, types);
   }
 
   end() {

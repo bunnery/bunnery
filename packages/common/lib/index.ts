@@ -1,5 +1,6 @@
 /* eslint-disable perfectionist/sort-exports */
 import acceptsFn from "accepts";
+import type mimeInstance from "mime";
 import typeIsFn from "type-is";
 import {
   appendVary,
@@ -11,6 +12,7 @@ import {
   signCookie,
   unsignCookie,
 } from "./utils/native";
+import { lazyInstance, loadMime } from "./utils/lazyDeps";
 
 export {
   getMimeFromStr,
@@ -894,7 +896,12 @@ export const accepts: AcceptsFunction = acceptsFn as AcceptsFunction;
  * `transfer-encoding` and `content-length` headers of a request.
  */
 export const typeIs: TypeIsFunction = typeIsFn as TypeIsFunction;
-export { default as mime } from "mime";
+/**
+ * The `mime` package's default instance (`mime.getType("json")`,
+ * `mime.getExtension("text/html")`, …), loaded on first use: every property
+ * read is the loaded instance's, its methods bound to it.
+ */
+export const mime: typeof mimeInstance = lazyInstance(loadMime);
 /** The graceful stop both adapters' `close()` share (`closeDrainTimeout`). */
 export { drainAndStop, validateCloseDrainTimeout } from "./serverDrain";
 

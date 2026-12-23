@@ -219,16 +219,34 @@ interface TreeNode {
   leaves: number[];
 }
 
+/**
+ * The one empty list every node starts with, in place of five arrays per node
+ * (most nodes hold no route of most kinds): a node's own array is made by
+ * {@link own} when it first takes an entry. Never pushed to.
+ */
+const NONE: number[] = [];
+
+/** `list` to push onto: itself, or a new array in place of {@link NONE}. */
+function own<K extends "ends" | "prefixes" | "rests" | "restKinds" | "leaves">(
+  node: TreeNode,
+  key: K,
+): TreeNode[K] {
+  if (node[key] === NONE) {
+    node[key] = [] as TreeNode[K];
+  }
+  return node[key];
+}
+
 function createNode(label: string): TreeNode {
   return {
     label,
     children: undefined,
     param: undefined,
-    ends: [],
-    prefixes: [],
-    rests: [],
-    restKinds: [],
-    leaves: [],
+    ends: NONE,
+    prefixes: NONE,
+    rests: NONE,
+    restKinds: NONE as RestKind[],
+    leaves: NONE,
   };
 }
 
@@ -267,11 +285,11 @@ function descend(node: TreeNode, text: string): TreeNode {
       child.children = [];
       child.children[tail.label.charCodeAt(0)] = tail;
       child.param = undefined;
-      child.ends = [];
-      child.prefixes = [];
-      child.rests = [];
-      child.restKinds = [];
-      child.leaves = [];
+      child.ends = NONE;
+      child.prefixes = NONE;
+      child.rests = NONE;
+      child.restKinds = NONE as RestKind[];
+      child.leaves = NONE;
     }
     current = child;
     rest = rest.slice(common);
@@ -331,9 +349,10 @@ export class RouteTree {
       }
       if (compiled === undefined) {
         const fixed = fixedPrefix(regexp);
-        descend(root, insensitive ? fixed.toLowerCase() : fixed).leaves.push(
-          index,
-        );
+        own(
+          descend(root, insensitive ? fixed.toLowerCase() : fixed),
+          "leaves",
+        ).push(index);
         continue;
       }
       let node = root;
@@ -355,14 +374,14 @@ export class RouteTree {
         if (part.kind === "param") {
           node = node.param ??= createNode("");
         } else {
-          node.rests.push(index);
-          node.restKinds.push(part.rest);
+          own(node, "rests").push(index);
+          own(node, "restKinds").push(part.rest);
           added = true;
         }
       }
       if (!added) {
         node = descend(node, pending);
-        (compiled.prefix ? node.prefixes : node.ends).push(index);
+        own(node, compiled.prefix ? "prefixes" : "ends").push(index);
       }
     }
   }

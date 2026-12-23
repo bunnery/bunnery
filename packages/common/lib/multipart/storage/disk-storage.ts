@@ -5,9 +5,9 @@ import { createWriteStream } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Readable } from "node:stream";
 import { getUniqueFilename, pathExists } from "../../utils/general";
 import { isObject, isString, values } from "../../utils/native";
+import { loadStream } from "../../utils/lazyDeps";
 import { pump } from "../stream";
 
 /** A fixed string, or a function deciding one per file and request. */
@@ -81,7 +81,7 @@ export class DiskStorage implements Storage<
       opened = true;
     });
     try {
-      await pump(Readable.from(file.file), stream);
+      await pump(loadStream().Readable.from(file.file), stream);
     } catch (error) {
       // Nobody is told of a file written in part, so nobody else removes it.
       if (opened) await rm(path, { force: true }).catch(() => {});
