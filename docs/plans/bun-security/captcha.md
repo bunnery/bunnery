@@ -771,6 +771,36 @@ responsive, transitions) and the guide's "What each element needs" row.
 
 ## 13. Open questions
 
+**Decided 2026-12-24: every proposal accepted by the user** (asked and
+relayed by the coordinator session). Where a question had no proposal, the
+first-listed option was taken. What that settles, question by question:
+
+| Q | Decision |
+|---|---|
+| 1 | `captcha: captchaProviders({ … })` on `createSecurity` |
+| 2 | `requireCaptcha({ … })` middleware; `@RequireCaptcha()` on Nest |
+| 3 | `action: "captcha"` on counted rules, lists and request rules |
+| 4 | header `x-captcha-response`, JSON field `captchaToken`; reading a cloned body on plain `Bun.serve` is opt-in (`body: true`) |
+| 5 | one rule per action (no `minScore` map) |
+| 6 | the token stays in `req.body` (§5.3's proposal: no per-request `delete`) |
+| 7 | wave 1 as §4, wave 2 Enterprise and Friendly Captcha; GeeTest and CaptchaFox later (§11); mCaptcha is a custom-provider example only |
+| 8 | 5000 ms |
+| 9 | `403` for `captcha_required`/`captcha_failed`, `503` for `captcha_unavailable` |
+| 10 | `"closed"` (`{ fallback: "pow" }` only when a rule asks for it) |
+| 11 | reuse `challenges()`'s `secret`; cookie `bun-security-captcha`. Not covered by the question, and the builder's call: with no challenge flow, `captchaProviders` takes a `secret` of its own for `remember` |
+| 12 | `cdata` checked in wave 1 (C1) |
+| 13 | `remoteip` sent by default (`sendClientIp: false` turns it off) |
+| 14 | new `captcha.passed`/`captcha.failed`/`captcha.unavailable` |
+| 15 | test-key answers refused outside test mode; a known test secret at construction under `NODE_ENV=production` without `testMode` is a `ConfigError` |
+| 16 | a challenge route for ALTCHA's widget, `altcha` as a devDependency for its e2e, and an `altcha` name for `powChallenge` |
+| 17 | `@bunnery/security/challenge/browser` and `@bunnery/security/client` |
+| 18 | warn on double verification only |
+| 19 | filed with C0: #1214 (already open), bunnery/bunnery#1230 (test keys and the hostname check), better-auth/better-auth#13602 (a scoreless answer passes `minScore`) |
+| 20 | API key and a token callback only |
+| 21 | later, in a UI plan (C10 is not built here) |
+
+The questions as they were asked:
+
 Names are proposals; alternatives in brackets.
 
 1. **The providers option**: `captcha: captchaProviders({ … })` on

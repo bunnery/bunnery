@@ -347,6 +347,15 @@ The silent ones come first, then the loud ones.
     entry (the 4.2.0 changelog has the steps). A string or plain `Uint8Array`
     key was never affected.
 
+15. **CAPTCHA test keys refused in tests.** Turnstile's and hCaptcha's
+    published test keys answer a fixed host (`example.com`,
+    `dummy-key-pass`), never the request's, so the default hostname check
+    refuses them. Add that host to `hostnames` in tests only, and leave
+    Turnstile's `action` unset with its test keys (the test answer has none).
+16. **`hcaptcha({ action })` throws a `ConfigError`.** hCaptcha's verify
+    answer names no action, so the option would refuse every token; it is a
+    type error too. Only `turnstile()` checks an action.
+
 ## Testing
 
 - **Requests:** call `app.fetch()` with `remoteAddress` set to a documentation

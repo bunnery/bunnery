@@ -31,14 +31,30 @@ function originOf(url: string): string | undefined {
   }
 }
 
+/**
+ * A CSP host source with its scheme (`https://*.example.com`,
+ * `https://example.com:8443/path/`): a host, an optional port and path,
+ * nothing else (no keyword, space, quote or `;`), so a descriptor's script
+ * origins can only add hosts to `script-src`.
+ */
+const HOST_SOURCE =
+  /^https?:\/\/[\w*.-]+(?::(?:\d{1,5}|\*))?(?:\/[\w.~%/-]*)?$/;
+
 /** The page's Content-Security-Policy for a descriptor and a nonce. */
 export function challengeCsp(
   descriptor: ChallengeDescriptor,
   nonce: string,
 ): string {
-  const scripts = (descriptor.scripts ?? [])
-    .map(originOf)
-    .filter((o): o is string => o !== undefined);
+  const scripts: string[] = [];
+  for (const url of descriptor.scripts ?? []) {
+    const origin = originOf(url);
+    if (origin !== undefined && !scripts.includes(origin)) scripts.push(origin);
+  }
+  for (const source of descriptor.origins?.script ?? []) {
+    if (HOST_SOURCE.test(source) && !scripts.includes(source)) {
+      scripts.push(source);
+    }
+  }
   const join = (values: readonly string[] | undefined) =>
     (values ?? []).join(" ");
   return [

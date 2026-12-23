@@ -35,6 +35,15 @@ export interface ChallengeDescriptor {
   readonly script?: string;
   /** Origins the page's CSP allows beside `'self'`, by directive. */
   readonly origins?: {
+    /**
+     * `script-src`, beside the origins of {@link ChallengeDescriptor.scripts}:
+     * where a widget's script loads more script from (hCaptcha's
+     * `https://*.hcaptcha.com`). Each must be an `http:` or `https:` host
+     * source, such as `https://*.example.com`; anything else (a keyword such
+     * as `'unsafe-inline'`, a value with a space or `;`) is left out of the
+     * policy.
+     */
+    readonly script?: readonly string[];
     /** `frame-src` (a CAPTCHA's iframe). */
     readonly frame?: readonly string[];
     /** `connect-src`. */
