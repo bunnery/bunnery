@@ -74,6 +74,16 @@
     ]
   },
   {
+    "url": "/ui/reference/idle-timeout/",
+    "title": "Show @bunnery/security's idle timeout over your own pages",
+    "navTitle": "Idle timeout",
+    "description": "Put @bunnery/security's idle timeout (warning, lock and signed-out screens) over your own pages with mountIdleTimeout, or in React with IdleTimeout.",
+    "intro": "The idle timeout's screens over your own app's pages, prebuilt or with your own React. Read [Show a @bunnery/ui dashboard inside your own page](/ui/reference/mounting/) first.",
+    "from": [
+      "packages/ui/README.md#the-idle-timeout-over-your-own-app-idlemount"
+    ]
+  },
+  {
     "url": "/ui/reference/serving/",
     "title": "What a @bunnery/ui dashboard serves, and troubleshooting",
     "navTitle": "Serving and troubleshooting",
