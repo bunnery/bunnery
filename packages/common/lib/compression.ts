@@ -29,7 +29,7 @@
  * as the package leaves it.
  */
 import type { Transform } from "node:stream";
-import type { BrotliOptions, ZlibOptions, ZstdOptions } from "node:zlib";
+import type { BrotliOptions, Zlib, ZlibOptions, ZstdOptions } from "node:zlib";
 import type { BunRequest } from "./BunRequest";
 import type {
   BunResponse,
@@ -43,7 +43,7 @@ import type {
   DictionaryContentEncoding,
 } from "./utils/native";
 import { Buffer } from "node:buffer";
-import * as zlib from "node:zlib";
+import { loadZlib } from "./utils/lazyDeps";
 import {
   appendVary,
   compressionDictionaryHash,
@@ -238,7 +238,7 @@ export const SUPPORTED_COMPRESSION_ENCODINGS: readonly CompressionEncoding[] =
   Object.freeze(
     DEFAULT_COMPRESSION_ENCODINGS.filter((encoding) => {
       if (encoding === "br") {
-        return typeof zlib.brotliCompressSync === "function";
+        return typeof loadZlib().brotliCompressSync === "function";
       }
       if (encoding === "zstd") {
         return typeof Bun.zstdCompressSync === "function";
@@ -276,17 +276,17 @@ export function dictionaryCompressionSupported(
   dictionarySupport ??= {
     dcb: roundTripsOnlyWithDictionary(
       (input, dictionary) =>
-        zlib.brotliCompressSync(input, { dictionary } as BrotliOptions),
+        loadZlib().brotliCompressSync(input, { dictionary } as BrotliOptions),
       (input, dictionary) =>
-        zlib.brotliDecompressSync(input, { dictionary } as BrotliOptions),
+        loadZlib().brotliDecompressSync(input, { dictionary } as BrotliOptions),
     ),
     dcz:
-      typeof zlib.zstdCompressSync === "function" &&
+      typeof loadZlib().zstdCompressSync === "function" &&
       roundTripsOnlyWithDictionary(
         (input, dictionary) =>
-          zlib.zstdCompressSync(input, { dictionary } as ZstdOptions),
+          loadZlib().zstdCompressSync(input, { dictionary } as ZstdOptions),
         (input, dictionary) =>
-          zlib.zstdDecompressSync(input, { dictionary } as ZstdOptions),
+          loadZlib().zstdDecompressSync(input, { dictionary } as ZstdOptions),
       ),
   };
   return dictionarySupport[encoding];
@@ -650,7 +650,7 @@ export function formatUseAsDictionary(options: UseAsDictionaryOptions): string {
 type CompressInput = string | Uint8Array;
 
 /** A `node:zlib` streaming compressor. */
-type ZlibStream = Transform & zlib.Zlib;
+type ZlibStream = Transform & Zlib;
 
 /** Every coding a response can be given. */
 type ProducedEncoding = CompressionEncoding | DictionaryContentEncoding;
@@ -708,7 +708,7 @@ interface CodecOptions {
 
 /** Normalises the compressor options once per middleware. */
 function resolveCodecOptions(options: CompressionOptions): CodecOptions {
-  const constants = zlib.constants;
+  const constants = loadZlib().constants;
   const zstd: ZstdOptions = { ...options.zstd };
   const zstdParams = zstd.params ?? {};
   const levelKey = constants.ZSTD_c_compressionLevel;
@@ -741,7 +741,7 @@ function resolveCodecOptions(options: CompressionOptions): CodecOptions {
     zstd,
     bunZstd: typeof zstdLevel === "number" ? { level: zstdLevel } : undefined,
     bunZstdCapable:
-      typeof zlib.zstdCompressSync !== "function" ||
+      typeof loadZlib().zstdCompressSync !== "function" ||
       Object.keys(zstdParams).every((key) => Number(key) === levelKey),
   };
 }
@@ -752,17 +752,19 @@ function createCodec(
   options: CodecOptions,
   dictionary?: { bytes: Uint8Array; hash: Uint8Array },
 ): Codec {
-  const constants = zlib.constants;
+  const constants = loadZlib().constants;
   switch (encoding) {
     case "gzip": {
       const bunGzip = options.bunGzip;
       return {
         sync: bunGzip
           ? (input) => Bun.gzipSync(input as Uint8Array<ArrayBuffer>, bunGzip)
-          : (input) => zlib.gzipSync(input, options.zlib),
+          : (input) => loadZlib().gzipSync(input, options.zlib),
         async: (input) =>
-          viaCallback((callback) => zlib.gzip(input, options.zlib, callback)),
-        stream: () => zlib.createGzip(options.zlib),
+          viaCallback((callback) =>
+            loadZlib().gzip(input, options.zlib, callback),
+          ),
+        stream: () => loadZlib().createGzip(options.zlib),
         format: "gzip",
         flushKind: constants.Z_SYNC_FLUSH,
         prefix: undefined,
@@ -772,12 +774,12 @@ function createCodec(
     // writes raw DEFLATE whatever windowBits says, so node:zlib it is.
     case "deflate":
       return {
-        sync: (input) => zlib.deflateSync(input, options.zlib),
+        sync: (input) => loadZlib().deflateSync(input, options.zlib),
         async: (input) =>
           viaCallback((callback) =>
-            zlib.deflate(input, options.zlib, callback),
+            loadZlib().deflate(input, options.zlib, callback),
           ),
-        stream: () => zlib.createDeflate(options.zlib),
+        stream: () => loadZlib().createDeflate(options.zlib),
         format: "deflate",
         flushKind: constants.Z_SYNC_FLUSH,
         prefix: undefined,
@@ -801,12 +803,12 @@ function createCodec(
           }
         : options.brotli;
       return {
-        sync: (input) => zlib.brotliCompressSync(input, brotli),
+        sync: (input) => loadZlib().brotliCompressSync(input, brotli),
         async: (input) =>
           viaCallback((callback) =>
-            zlib.brotliCompress(input, brotli, callback),
+            loadZlib().brotliCompress(input, brotli, callback),
           ),
-        stream: () => zlib.createBrotliCompress(brotli),
+        stream: () => loadZlib().createBrotliCompress(brotli),
         format: "brotli",
         flushKind: constants.BROTLI_OPERATION_FLUSH,
         prefix:
@@ -831,16 +833,16 @@ function createCodec(
       return {
         sync: native
           ? (input) => Bun.zstdCompressSync(input, bunZstd)
-          : (input) => zlib.zstdCompressSync(input, zstd),
+          : (input) => loadZlib().zstdCompressSync(input, zstd),
         async: native
           ? (input) => Bun.zstdCompress(input, bunZstd)
           : (input) =>
               viaCallback((callback) =>
-                zlib.zstdCompress(input, zstd, callback),
+                loadZlib().zstdCompress(input, zstd, callback),
               ),
         stream:
-          typeof zlib.createZstdCompress === "function"
-            ? () => zlib.createZstdCompress(zstd)
+          typeof loadZlib().createZstdCompress === "function"
+            ? () => loadZlib().createZstdCompress(zstd)
             : undefined,
         format: "zstd",
         flushKind: constants.ZSTD_e_flush,

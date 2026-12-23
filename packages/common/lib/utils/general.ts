@@ -1,11 +1,9 @@
 import type { Constructor } from "../types/general";
 import { Buffer } from "node:buffer";
-import { randomBytes as createRandomBytes } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { extname } from "node:path";
-import { isReadable, Readable } from "node:stream";
-import { promisify } from "node:util";
-import mime from "mime";
+import type { Readable } from "node:stream";
+import { loadCrypto, loadMime, loadStream } from "./lazyDeps";
 
 /**
  * Set on a native `Request` that is answered without a socket — by a
@@ -19,7 +17,7 @@ export const SOCKET_FREE: unique symbol = Symbol(
 );
 
 export function streamToBuffer(stream: Readable): Promise<Buffer> {
-  if (isReadable(stream)) {
+  if (loadStream().isReadable(stream)) {
     return new Promise((resolve, reject) => {
       const buffs: Uint8Array[] = [];
       stream.on("data", function (d: Uint8Array) {
@@ -39,7 +37,20 @@ export function streamToBuffer(stream: Readable): Promise<Buffer> {
   throw new Error("Stream is not readable");
 }
 
-export const randomBytes = promisify(createRandomBytes);
+/**
+ * `node:crypto`'s `randomBytes`, promisified: `size` random bytes. Loads
+ * `node:crypto` on its first call.
+ */
+export const randomBytes = (size: number): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    loadCrypto().randomBytes(size, (error, bytes) => {
+      if (error) {
+        reject(error);
+      } else {
+        resolve(bytes);
+      }
+    });
+  });
 
 export const pathExists = async (path: string) => {
   try {
@@ -58,11 +69,11 @@ export const getUniqueFilename = async (filename: string) => {
 };
 
 export const isMime = (str: string) => {
-  return !!mime.getExtension(str);
+  return !!loadMime().getExtension(str);
 };
 
 export const getMimeFromStr = (str: string) => {
-  return isMime(str) ? str : mime.getType(str);
+  return isMime(str) ? str : loadMime().getType(str);
 };
 
 export function applyMixins<T extends Constructor>(
@@ -84,13 +95,14 @@ export function applyMixins<T extends Constructor>(
 /**
  * True for a Node `Readable`, or anything shaped like one (`pipe` and `read`
  * methods). Takes `unknown`: inspecting an arbitrary value is its purpose.
+ * Every `Readable` has both on its prototype, so the shape alone decides, and
+ * the check needs no `node:stream` loaded.
  */
 export function isNodeReadableStream(value: unknown): value is Readable {
   return (
-    value instanceof Readable ||
-    (value !== null &&
-      typeof value === "object" &&
-      typeof (value as { pipe?: unknown }).pipe === "function" &&
-      typeof (value as { read?: unknown }).read === "function")
+    value !== null &&
+    typeof value === "object" &&
+    typeof (value as { pipe?: unknown }).pipe === "function" &&
+    typeof (value as { read?: unknown }).read === "function"
   );
 }

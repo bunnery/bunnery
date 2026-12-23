@@ -8,15 +8,7 @@
  * and Bun primitives.
  */
 import { Buffer, kMaxLength } from "node:buffer";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import {
-  brotliCompressSync,
-  brotliDecompressSync,
-  gunzipSync,
-  inflateSync,
-  zstdCompressSync,
-  zstdDecompressSync,
-} from "node:zlib";
+import { loadCrypto, loadZlib } from "./lazyDeps";
 
 /* ------------------------------------------------------------------ *
  * Shared type helpers
@@ -1413,7 +1405,8 @@ export function serializeCookie(
 
 /** Signs a cookie value with an HMAC-SHA256 of the supplied secret. */
 export function signCookie(value: string, secret: string): string {
-  const signature = createHmac("sha256", secret)
+  const signature = loadCrypto()
+    .createHmac("sha256", secret)
     .update(value)
     .digest("base64")
     .replace(/=+$/, "");
@@ -1437,7 +1430,7 @@ export function unsignCookie(input: string, secret: string): string | false {
 
   if (
     expectedBuf.length === inputBuf.length &&
-    timingSafeEqual(expectedBuf, inputBuf)
+    loadCrypto().timingSafeEqual(expectedBuf, inputBuf)
   ) {
     return value;
   }
@@ -3499,7 +3492,7 @@ function decodeZstd(
       }
     } else {
       output = decodeWithZlib(
-        zstdDecompressSync,
+        loadZlib().zstdDecompressSync,
         bytes,
         encoding,
         limit === undefined ? undefined : limit - total,
@@ -3548,7 +3541,7 @@ function dictionaryMagic(encoding: DictionaryContentEncoding): Buffer {
  * `Available-Dictionary` request header identify it (RFC 9842 §2.2, §4, §5).
  */
 export function compressionDictionaryHash(dictionary: Uint8Array): Buffer {
-  return createHash("sha256").update(dictionary).digest();
+  return loadCrypto().createHash("sha256").update(dictionary).digest();
 }
 
 /**
@@ -3677,8 +3670,14 @@ function dictionaryDecodingSupported(
   encoding: DictionaryContentEncoding,
 ): boolean {
   dictionarySupport ??= {
-    dcb: roundTripsOnlyWithDictionary(brotliCompressSync, brotliDecompressSync),
-    dcz: roundTripsOnlyWithDictionary(zstdCompressSync, zstdDecompressSync),
+    dcb: roundTripsOnlyWithDictionary(
+      loadZlib().brotliCompressSync,
+      loadZlib().brotliDecompressSync,
+    ),
+    dcz: roundTripsOnlyWithDictionary(
+      loadZlib().zstdCompressSync,
+      loadZlib().zstdDecompressSync,
+    ),
   };
   return dictionarySupport[encoding];
 }
@@ -3735,7 +3734,7 @@ function decodeDictionaryCompressed(
     return decodeZstd(input, payloadStart, encoding, limit, 0, dictionary);
   }
   return decodeWithZlib(
-    brotliDecompressSync,
+    loadZlib().brotliDecompressSync,
     input.subarray(payloadStart),
     encoding,
     limit,
@@ -3878,7 +3877,7 @@ function decodeLayer(
       if (output && isWholeGzipMember(input, output)) {
         return checkedFastPathOutput(output, coding, limit);
       }
-      return decodeWithZlib(gunzipSync, input, coding, limit);
+      return decodeWithZlib(loadZlib().gunzipSync, input, coding, limit);
     }
 
     case "deflate": {
@@ -3888,11 +3887,16 @@ function decodeLayer(
       if (output) {
         return checkedFastPathOutput(output, coding, limit);
       }
-      return decodeWithZlib(inflateSync, input, coding, limit);
+      return decodeWithZlib(loadZlib().inflateSync, input, coding, limit);
     }
 
     case "br":
-      return decodeWithZlib(brotliDecompressSync, input, coding, limit);
+      return decodeWithZlib(
+        loadZlib().brotliDecompressSync,
+        input,
+        coding,
+        limit,
+      );
 
     case "zstd":
       return decodeZstd(input, 0, coding, limit, fastPathLimit);

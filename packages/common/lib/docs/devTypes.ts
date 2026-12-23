@@ -61,7 +61,6 @@
  */
 import type { ServerWebSocket, WebSocketHandler } from "bun";
 import { Buffer } from "node:buffer";
-import { timingSafeEqual } from "node:crypto";
 import {
   mkdirSync,
   readFileSync,
@@ -83,6 +82,7 @@ import { defineChannel } from "../channel";
 import { attachContract, getContract } from "../contract/transport";
 import { ConfigError } from "../errors";
 import { generateAsyncApi } from "./asyncapi";
+import { loadCrypto } from "../utils/lazyDeps";
 import { typesHash } from "./hash";
 import { generateOpenApi } from "./openapi";
 import { attachRouteDoc } from "./routeDoc";
@@ -498,7 +498,7 @@ function digest(value: string): Buffer {
 /** Whether `presented` is `token`, compared in constant time. */
 function tokenMatches(presented: string | undefined, token: string): boolean {
   if (presented === undefined) return false;
-  return timingSafeEqual(digest(presented), digest(token));
+  return loadCrypto().timingSafeEqual(digest(presented), digest(token));
 }
 
 /** The bearer token of `Authorization: Bearer <t>` (the scheme case-insensitive). */

@@ -39,7 +39,7 @@ import type {
 import type { ThrottleHandler, ThrottleOptions } from "./throttle";
 import type { ViewEngine } from "./views";
 import { EventEmitter } from "node:events";
-import { STATUS_CODES } from "node:http";
+import { STATUS_CODES } from "./utils/statusCodes";
 import { isPromise } from "node:util/types";
 import {
   awaitPipelineOrStream,

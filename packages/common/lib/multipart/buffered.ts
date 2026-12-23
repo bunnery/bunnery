@@ -18,9 +18,6 @@
  * anyway.
  */
 import { Buffer } from "node:buffer";
-// busboy ships no types for its helpers (`BusboyUtils` below describes them).
-// @ts-expect-error TS7016: no declaration file for `busboy/lib/utils.js`.
-import busboyUtils from "busboy/lib/utils.js";
 
 /** The helpers busboy's own parser uses, from `busboy/lib/utils.js`. */
 interface BusboyUtils {
@@ -62,13 +59,43 @@ interface BusboyUtils {
 }
 
 // busboy has no `exports` map, so its own helpers are reachable; reusing them
-// keeps parameter and charset decoding identical by construction. A static
-// import, not a computed `createRequire`, so `bun build --compile` embeds them.
-const utils = busboyUtils as BusboyUtils;
-// Read once at load: `utils` is busboy's module object, whose fields a
-// compiled build cannot see, so each read in a parse is a lookup by name.
-const { basename, convertToUTF8, getDecoder, parseContentType } = utils;
-const parseDispositionSlow = utils.parseDisposition;
+// keeps parameter and charset decoding identical by construction. A
+// `require` of a constant name, not a computed `createRequire`, so
+// `bun build --compile` embeds them. Loaded on the first multipart body
+// rather than with the package: about 1.5 MB of resident memory a server
+// without uploads never needs (measured on Bun 1.5.0).
+/** {@link busboyUtils}, once loaded. */
+let utils: BusboyUtils | undefined;
+/** busboy's helpers, copied into an object of one fixed shape on first use. */
+function busboyUtils(): BusboyUtils {
+  if (utils === undefined) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on first use, see above
+    const loaded = require("busboy/lib/utils.js") as BusboyUtils;
+    // Copied once: `loaded` is busboy's module object, whose fields a
+    // compiled build cannot see, so each read in a parse would be a lookup
+    // by name.
+    utils = {
+      basename: loaded.basename,
+      convertToUTF8: loaded.convertToUTF8,
+      getDecoder: loaded.getDecoder,
+      parseContentType: loaded.parseContentType,
+      parseDisposition: loaded.parseDisposition,
+    };
+  }
+  return utils;
+}
+
+// The body's own charset gives way to a part's, as in busboy.
+const basename: BusboyUtils["basename"] = (path) =>
+  busboyUtils().basename(path);
+const convertToUTF8: BusboyUtils["convertToUTF8"] = (data, charset, hint) =>
+  busboyUtils().convertToUTF8(data, charset, hint);
+const getDecoder: BusboyUtils["getDecoder"] = (charset) =>
+  busboyUtils().getDecoder(charset);
+const parseContentType: BusboyUtils["parseContentType"] = (str) =>
+  busboyUtils().parseContentType(str);
+const parseDispositionSlow: BusboyUtils["parseDisposition"] = (str, decoder) =>
+  busboyUtils().parseDisposition(str, decoder);
 
 /** The busboy options the buffered parse honours, as busboy reads them. */
 export interface BufferedMultipartConfig {
