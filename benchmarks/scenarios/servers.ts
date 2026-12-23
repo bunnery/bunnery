@@ -41,7 +41,9 @@
  *
  * Targets (`targets/*.ts`): @bunnery/common, @bunnery/nest, express, hono,
  * elysia, elysia2, bun-serve (Bun's native `routes`). hyper-express is a Node.js addon and runs from
- * `../hyper-express/scenarios.mjs` instead (see `../wrk.ts`).
+ * `../hyper-express/scenarios.mjs` instead (see `../wrk.ts`); bunavel and
+ * Hyper are served from their own directories (`../bunavel/scenarios.ts`,
+ * `../hyper/scenarios.ts`), each for a tsconfig of its own.
  */
 import process from "node:process";
 import { serve } from "./shared";

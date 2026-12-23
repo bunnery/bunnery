@@ -12,8 +12,8 @@
  * Method, chosen so a number means what it says:
  *
  * - One fresh server process per (target, mode, scenario) cell
- *   (`scenarios/targets/<target>.ts`, `bunavel/scenarios.ts`, or
- *   `hyper-express/scenarios.mjs`), so
+ *   (`scenarios/targets/<target>.ts`, `bunavel/scenarios.ts`,
+ *   `hyper/scenarios.ts`, or `hyper-express/scenarios.mjs`), so
  *   no cell inherits another's heap, JIT state or caches.
  * - Each Bun target runs in every mode asked for (`--modes`): `plain`
  *   (`bun <entry>`, the control), `aot` (`bun --aot <entry>`: the program
@@ -65,6 +65,7 @@ const ALL_TARGETS = [
   "hono",
   "elysia",
   "elysia2",
+  "hyper",
   "bun-serve",
   "hyper-express-node",
   "hyper-express-bun",
@@ -103,6 +104,7 @@ const UNSUPPORTED: Record<string, Record<string, string>> = {
   bunavel: { xml: "no built-in XML parser" },
   elysia: { xml: "no built-in XML parser" },
   elysia2: { xml: "no built-in XML parser" },
+  hyper: { xml: "no built-in XML parser" },
   "bun-serve": { xml: "no built-in XML parser" },
   "hyper-express-node": {
     xml: "no built-in XML parser",
@@ -140,6 +142,7 @@ const LABELS: Record<string, string> = {
   hono: "Hono",
   elysia: "Elysia 1.4",
   elysia2: "Elysia 2 (rc)",
+  hyper: "Hyper",
   "bun-serve": "Bun.serve routes (floor)",
   "hyper-express-node": "hyper-express (Node.js)",
   "hyper-express-bun": "hyper-express (Bun)",
@@ -458,14 +461,24 @@ for (const [key, value] of Object.entries(process.env)) {
 serverEnv.ROUTES = String(ROUTES);
 serverEnv.NODE_ENV = "production";
 
-/** A target's entry module. */
 /**
  * Targets served, built and compiled from a directory of their own, for a
  * tsconfig of their own: bunavel uses standard decorators, and Bun reads the
  * decorator setting from the working directory's tsconfig
- * (`bunavel/tsconfig.json`).
+ * (`bunavel/tsconfig.json`); Hyper's app imports its vendored framework
+ * through the `@hyper/*` paths of `hyper/tsconfig.json`.
  */
-const OWN_DIRECTORY: Record<string, string> = { bunavel: "bunavel" };
+const OWN_DIRECTORY: Record<string, string> = {
+  bunavel: "bunavel",
+  hyper: "hyper",
+};
+
+/**
+ * The package each own-directory target needs installed there to run, if
+ * any. Hyper's framework is vendored source (`hyper/src/hyper/`), so it
+ * runs without an install.
+ */
+const INSTALLED_PACKAGE: Record<string, string> = { bunavel: "bunavel" };
 
 /** The directory `target` runs and builds in. */
 const cwdOf = (target: string) =>
@@ -615,9 +628,14 @@ async function startTarget(target: string, mode: string) {
     );
   }
   if (
-    OWN_DIRECTORY[target] !== undefined &&
+    INSTALLED_PACKAGE[target] !== undefined &&
     !(await Bun.file(
-      join(cwdOf(target), "node_modules", target, "package.json"),
+      join(
+        cwdOf(target),
+        "node_modules",
+        INSTALLED_PACKAGE[target],
+        "package.json",
+      ),
     ).exists())
   ) {
     throw new Error(
@@ -852,6 +870,24 @@ for (const name of [
   if (version !== undefined) {
     versions[name] = version;
   }
+}
+/**
+ * Hyper's version is its vendored `core` component's, from
+ * `hyper/hyper.lock.json`: it is copied source, not a package.
+ */
+function hyperCoreVersion(): string | undefined {
+  try {
+    const lock = JSON.parse(
+      readFileSync(join(import.meta.dir, "hyper/hyper.lock.json"), "utf8"),
+    ) as { components?: { core?: { version?: string } } };
+    return lock.components?.core?.version;
+  } catch {
+    return undefined;
+  }
+}
+const hyperCore = hyperCoreVersion();
+if (hyperCore !== undefined) {
+  versions["hyper core"] = hyperCore;
 }
 const cpuModel = os.cpus()[0]?.model ?? "unknown CPU";
 const loadAtStart = os.loadavg()[0];

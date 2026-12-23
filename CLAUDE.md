@@ -759,6 +759,9 @@ Run `bun install --frozen-lockfile` in each of the four bench directories
 (`packages/common/bench`, `packages/jobs/bench`,
 `packages/cache/bench`, `benchmarks/`), in `benchmarks/bunavel/` (the bunavel
 benchmark target, a package of its own for its standard decorators), in
+`benchmarks/hyper/` (the Hyper target: its framework vendored and pinned by
+`hyper.lock.json`, which `benchmarks/__tests__/hyperLock.test.ts` checks;
+the install is its `@types/bun`), in
 `templates/compute-provider/` (below), in `site/` (the documentation site), in
 `tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a

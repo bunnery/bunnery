@@ -13,6 +13,7 @@
   },
   "include": [
     "./*.ts",
+    "./__tests__/**/*.ts",
     "./pages/**/*.ts",
     "./scenarios/**/*.ts",
     "./aot-patterns/**/*.ts"

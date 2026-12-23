@@ -2,8 +2,9 @@
 
 Throughput comparison of **BunRouter** (`@bunnery/common`) against
 **Express 5**, **Bun.serve** native routes, **Elysia 1.4**, **Elysia 2** (release candidate, the `elysia2` alias),
-**Hono** and **hyper-express** (uWebSockets.js, in its own process under Node.js
-and under Bun — see [`hyper-express/README.md`](hyper-express/README.md); it does
+**Hono**, **Hyper** ([hyperjs.ai](https://hyperjs.ai), `wrk.ts` and
+`coldstart.ts` only) and **hyper-express** (uWebSockets.js, in its own process
+under Node.js and under Bun — see [`hyper-express/README.md`](hyper-express/README.md); it does
 not load under Bun).
 
 ## Setup
@@ -13,6 +14,8 @@ cd benchmarks
 bun install
 (cd hyper-express && npm run setup)   # optional: the hyper-express entries
 (cd bunavel && bun install --frozen-lockfile)   # the bunavel entry
+(cd hyper && bun install --frozen-lockfile)     # Hyper's types, for the type check
+bun test                                        # the vendored Hyper matches its lock
 ```
 
 **bunavel** (`wrk.ts` and `coldstart.ts`, target `bunavel`) is a package of
@@ -23,6 +26,17 @@ here uses the legacy ones Nest needs, and Bun reads that setting from the
 working directory's `tsconfig.json` when it runs a file but from the file's
 nearest one when `bun build --compile` compiles it (oven-sh/bun#28605): with
 bunavel installed beside its own `tsconfig.json`, both find the same one.
+
+**Hyper** (`wrk.ts` and `coldstart.ts`, target `hyper`) lives in
+[`hyper/`](hyper/), the same way. Its CLI copies the framework's source into
+the app rather than installing a package, so the copy is vendored in
+`hyper/src/hyper/` and pinned by `hyper/hyper.lock.json` (the `core`
+component's version and a SHA-256 per file; `__tests__/hyperLock.test.ts`
+recomputes them). The app imports it through the `@hyper/*` paths of
+`hyper/tsconfig.json`, Hyper's own compiler options, so it is served, built
+and compiled from there. It needs no install to run; the install gives its
+type check `@types/bun` and the `hyper` CLI that updates the copy
+([`hyper/README.md`](hyper/README.md)).
 
 ## Run
 
@@ -351,7 +365,8 @@ scenarios do).
 near 70k req/s. `wrk.ts` drives every framework with the native `wrk`, one
 fresh server process per (framework, mode, scenario) cell
 (`scenarios/targets/<target>.ts`, each importing only its own framework; the
-Nest app in `scenarios/nest-app.ts`), pinned to CPU 0 with `wrk` on the
+Nest app in `scenarios/nest-app.ts`; bunavel and Hyper in `bunavel/` and
+`hyper/`), pinned to CPU 0 with `wrk` on the
 other cores. It checks each response before timing it, interleaves rounds and
 reports medians and each cell's spread.
 
@@ -388,7 +403,7 @@ server and `wrk` themselves account for about 3 on a 16-core machine.
 | Scenario | Request |
 |---|---|
 | `static`, `param`, `wildcard` | `GET /static`, `GET /user/42`, `GET /assets/css/app.css` |
-| `validated` | `POST /validated/42?limit=10 {"name":"ada","age":36}`: the body and the query checked by the framework's own validation (zod through @bunnery/common's `validate()`, @bunnery/nest's `@Validate` and `@hono/zod-validator`; Elysia's `t`), JSON back. Four invalid requests must be refused with a 4xx before it is timed |
+| `validated` | `POST /validated/42?limit=10 {"name":"ada","age":36}`: the body and the query checked by the framework's own validation (zod through @bunnery/common's `validate()`, @bunnery/nest's `@Validate`, `@hono/zod-validator`, bunavel's and Hyper's route schema options; Elysia's `t`), JSON back. Four invalid requests must be refused with a 4xx before it is timed |
 | `middleware` | `GET /mw/hit` through three middleware |
 | `routes-1000`, `param-random` | `GET /r999/42` among 1,000 param routes; the same with a fresh id per request |
 | `async`, `headers` | an `async` handler; three response headers set |
@@ -406,6 +421,13 @@ once in `scenarios/parse-body.ts`. A framework without a built-in parser for
 a kind is listed under **Not measured** with the reason, not given a
 third-party one: Express has none for multipart or XML, and only @bunnery/common
 and @bunnery/nest parse XML.
+
+Hyper runs with its defaults, as an app made by `hyper init` has them: its
+secure-by-default checks and response headers (`X-Content-Type-Options`,
+`X-Frame-Options` and four more on every answer), a 10-second idle timeout
+and a 1 MiB body limit. Its `/mw` middleware sit on a sub-app mounted at
+`/mw`; its param routes go into `Bun.serve`'s native route table, and the
+wildcard to its own router.
 
 ## Start-up benchmark (`coldstart.ts`)
 

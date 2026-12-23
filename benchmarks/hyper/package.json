@@ -1,0 +1,12 @@
+{
+  "name": "bunnery-benchmarks-hyper",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Hyper (hyperjs.ai) for ../wrk.ts and ../coldstart.ts: its framework code is copied into the app by its CLI, so it is vendored here (src/hyper/, pinned by hyper.lock.json) and served from this directory, with its own tsconfig",
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "@usehyper/cli": "1.3.1"
+  },
+  "trustedDependencies": []
+}
