@@ -182,6 +182,14 @@ An admin can set the idle timeout to lock the screen instead (`onExpire: "lock"`
 
 A session that cannot be unlocked is signed out instead: an account with no password (one that signs in with a social account), and a session where an admin is acting as someone else, since only the account's owner knows its password.
 
+To lock from the first day, before any admin saves a setting, give the setting yourself: `sessions: { ...authSessions(auth), policy: { enabled: true, timeout: "5m", onExpire: "lock", unlockWith: "totp-or-password" } }`. An admin's saved setting replaces it later. `createSecurityApi` refuses a setting that cannot work, such as `lock` without `factors` and `verify`.
+
+`unlockWith: "totp-or-password"` asks each admin for their authenticator code if they turned on two-factor sign-in, and for their password if they did not. `GET /session` says which one in `idle.unlockWith`, so the lock screen shows the right field. The other one is counted as a wrong try.
+
+## Your own pages
+
+The control plane refuses a locked or expired session only on its own routes. To refuse it on your app's pages too, call `api.sessions.check(req, res)` in a middleware, and answer its `problem` (a `401`) when it has one. Checking never keeps a session open. When someone makes a change on your pages, call `api.sessions.activity(req, ["write"], res)`, so working there counts as activity.
+
 ## Things to know
 
 - **better-auth's cookie cache.** If you turn on better-auth's `session.cookieCache`, a deleted session stays readable from its cookie until the cache runs out, 5 minutes by default. `end` clears the cookies when it has a request to answer. When the time runs out with no request, such as on a closed laptop, your app's other pages may accept the cookie until then, while the control plane refuses it at once.

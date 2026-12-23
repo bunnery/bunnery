@@ -21,21 +21,24 @@
  *   signed out. Each unlock try is counted in the document before it is
  *   checked, so five tries are five across instances; a code works once.
  *
- * Internal, never exported from `./control`.
+ * Internal, never exported from `./control`: a host reaches it through
+ * `createSecurityApi`'s answer (`api.sessions`).
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
 import type {
+  ProblemDto,
   SessionActivityKind,
   SessionPolicy,
   SessionStateDto,
   UnlockFactor,
+  UnlockWith,
 } from "./contract/types";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
 import type { ControlPlane } from "./plane";
 import type { StoredDoc } from "../store/types";
-import { parseDuration, withTimeout } from "@bunnery/common";
+import { ConfigError, parseDuration, withTimeout } from "@bunnery/common";
 import { breakGlassOperators } from "./audit/context";
-import { BREAK_GLASS_SESSIONS } from "./caller";
+import { BREAK_GLASS_SESSIONS, callerOf } from "./caller";
 import { ApiProblem, conflict } from "./problems";
 
 /** The request an operator's session ends with, when there is one. */
@@ -44,6 +47,67 @@ export interface SessionExchange {
   readonly req: BunRequest;
   /** Its response, for a host clearing cookies. */
   readonly res: BunResponse;
+}
+
+/**
+ * What {@link SecurityApiSessions.check} finds of a request's session: the
+ * idle timeout's answer for the host's own routes.
+ */
+export interface SessionCheck {
+  /**
+   * `active`: open. `locked`: locked until its operator unlocks it; refuse
+   * the request. `expired`: signed out by the idle timeout; refuse it.
+   * `untracked`: the timeout does not apply (it is off, nobody is signed in,
+   * or the sign-in has no session id).
+   */
+  readonly state: "active" | "locked" | "expired" | "untracked";
+  /** Who is calling, as the host's `authenticate` says; `null` when nobody is signed in. */
+  readonly operator: Operator | null;
+  /** How long until the timeout ends an active session, ms; `null` otherwise. */
+  readonly remainingMs: number | null;
+  /**
+   * What unlocks a locked session, resolved for its operator (`totp`,
+   * `password` or `password+totp`); `null` otherwise.
+   */
+  readonly unlockWith: UnlockFactor | "password+totp" | null;
+  /**
+   * The problem to answer a `locked` or `expired` request with: a `401`
+   * whose `code` is `session_locked` or `session_expired`, as the
+   * management API answers. `null` otherwise.
+   */
+  readonly problem: ProblemDto | null;
+}
+
+/**
+ * The idle timeout for the host's own routes, on
+ * {@link SecurityApi.sessions}. Neither method marks the session as one
+ * whose browser shows a lock screen: only the browser's own
+ * `GET /session` and `POST /session/activity` do, so a check from the
+ * host's middleware never turns a sign-out into a lock.
+ */
+export interface SecurityApiSessions {
+  /**
+   * The session `req` is made with, as the idle timeout sees it. Never
+   * extends it and never counts as activity, so polling it cannot keep a
+   * session open. A session whose time is up ends (or locks) here, as on
+   * the management API, and starts being tracked on first sight. Answers
+   * the same on every instance sharing the store. `res` lets the host's
+   * `sessions.end` clear cookies when the session ends now.
+   */
+  readonly check: (req: BunRequest, res?: BunResponse) => Promise<SessionCheck>;
+  /**
+   * Reports activity on the host's own routes, for a host whose people
+   * work outside the management API: `write` for a change they made, or
+   * the browser's kinds. Extends the session only for the kinds the
+   * setting counts (in the warning, only `write`), as `POST
+   * /session/activity` does; a read never extends it. A locked or expired
+   * session is answered as such, not extended.
+   */
+  readonly activity: (
+    req: BunRequest,
+    kinds: readonly SessionActivityKind[],
+    res?: BunResponse,
+  ) => Promise<SessionCheck>;
 }
 
 /** The setting before anyone saves one. */
@@ -93,6 +157,20 @@ const UNLOCK_RACES = 100;
 /** How long a code that was tried stays used, ms: longer than any authenticator accepts one. */
 const CODE_KEPT_MS = 10 * 60_000;
 
+/** How long an instance uses what it read of an active operator's factors (for `totp-or-password`), ms. */
+const FACTORS_CACHE_MS = 30_000;
+
+/** The kinds a host may report: the browser's, `write`, and `confirm`. */
+const REPORTABLE: ReadonlySet<string> = new Set([
+  "pointer",
+  "keyboard",
+  "scroll",
+  "navigation",
+  "read",
+  "write",
+  "confirm",
+]);
+
 /** The setting's document id. */
 const POLICY_ID = "global";
 
@@ -125,6 +203,11 @@ interface SessionBody {
   readonly locks?: boolean;
   /** The unlock tries since it locked, each counted before it is checked. */
   readonly unlockTries?: number;
+  /**
+   * What unlocks it, resolved for its operator when it locked under
+   * `totp-or-password`. Absent otherwise: the setting's own value applies.
+   */
+  readonly unlockWith?: Resolved;
 }
 
 /** A session's document as read: its id, body and revision. */
@@ -171,11 +254,43 @@ interface Tracked {
   readonly remainingMs: number;
 }
 
-/** What `unlockWith` asks for. */
-function unlockFactors(
-  unlockWith: SessionPolicy["unlockWith"],
-): readonly UnlockFactor[] {
+/** What unlocks one operator's session: the setting's `unlockWith`, resolved for them. */
+type Resolved = Exclude<UnlockWith, "totp-or-password">;
+
+/** Whether `value` lists kinds of activity a setting or a host may name (not `confirm`). */
+function isActivityKinds(
+  value: unknown,
+): value is readonly SessionActivityKind[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (kind: unknown) =>
+        typeof kind === "string" && kind !== "confirm" && REPORTABLE.has(kind),
+    )
+  );
+}
+
+/** What a resolved `unlockWith` asks for. */
+function unlockFactors(unlockWith: Resolved): readonly UnlockFactor[] {
   return unlockWith === "password+totp" ? ["password", "totp"] : [unlockWith];
+}
+
+/**
+ * What `unlockWith` asks of an operator who can unlock with `has`:
+ * `totp-or-password` is their authenticator's code when they have one, else
+ * their password. `undefined` when they lack what it asks.
+ */
+function resolveUnlock(
+  unlockWith: UnlockWith,
+  has: readonly UnlockFactor[],
+): Resolved | undefined {
+  if (unlockWith === "totp-or-password") {
+    if (has.includes("totp")) return "totp";
+    return has.includes("password") ? "password" : undefined;
+  }
+  return unlockFactors(unlockWith).every((factor) => has.includes(factor))
+    ? unlockWith
+    : undefined;
 }
 
 /** Milliseconds as a duration to read: `15m`, `90s`. */
@@ -229,10 +344,63 @@ export class OperatorSessions {
   readonly #options: ResolvedSecurityApiOptions;
   /** The setting as last read. */
   #cached: { readonly at: number; readonly rule: Rule } | undefined;
+  /** The setting while none is saved: the default, with the host's `sessions.policy`. */
+  readonly #default: SessionPolicy;
+  /** What each operator's `totp-or-password` resolved to, and when, for an active session. */
+  readonly #resolved = new Map<
+    string,
+    { readonly at: number; readonly unlockWith: Resolved }
+  >();
 
+  /** Throws a `ConfigError` for a host's `sessions.policy` that could not hold. */
   constructor(plane: ControlPlane, options: ResolvedSecurityApiOptions) {
     this.#plane = plane;
     this.#options = options;
+    this.#default = this.#hostDefault();
+  }
+
+  /** The default setting with the host's own fields, checked as a saved one would be. */
+  #hostDefault(): SessionPolicy {
+    const sessions = this.#options.sessions;
+    const given = sessions?.policy;
+    const ceiling = sessions?.maxIdleMs;
+    if (given === undefined) return DEFAULT_SESSION_POLICY;
+    const timeout =
+      given.timeout ??
+      (ceiling === undefined
+        ? DEFAULT_SESSION_POLICY.timeout
+        : durationText(ceiling));
+    // A host's value may be anything: checkPolicy below names what is wrong.
+    const timeoutMs =
+      typeof timeout === "string" ? (parseDuration(timeout) ?? 0) : 0;
+    const merged: SessionPolicy = {
+      ...DEFAULT_SESSION_POLICY,
+      enabled: ceiling !== undefined,
+      warnBefore:
+        given.warnBefore ??
+        durationText(
+          Math.max(
+            IDLE_LIMITS.minWarn,
+            Math.min(
+              parseDuration(DEFAULT_SESSION_POLICY.warnBefore)!,
+              Math.floor(timeoutMs / 2 / 1_000) * 1_000,
+            ),
+          ),
+        ),
+      ...given,
+      timeout,
+    };
+    try {
+      return Object.freeze(this.checkPolicy(merged));
+    } catch (error) {
+      if (error instanceof ApiProblem) {
+        throw new ConfigError(
+          `createSecurityApi(): sessions.policy: ${error.message}`,
+          { policy: given },
+        );
+      }
+      throw error;
+    }
   }
 
   // ── The setting ───────────────────────────────────────────────────────────
@@ -240,7 +408,7 @@ export class OperatorSessions {
   /** A stored setting under the ceiling. */
   #ruleOf(doc: StoredDoc | undefined): Rule {
     const stored = doc?.doc as PolicyBody | undefined;
-    const policy = stored?.policy ?? DEFAULT_SESSION_POLICY;
+    const policy = stored?.policy ?? this.#default;
     const ceiling = this.#options.sessions?.maxIdleMs;
     const chosen = parseDuration(policy.timeout)!;
     const timeoutMs =
@@ -315,6 +483,28 @@ export class OperatorSessions {
       throw new ApiProblem(422, "invalid_request", detail);
     };
     const { sessions } = this.#options;
+    // A host's `sessions.policy` comes here unchecked by the routes' schema.
+    if (typeof input.enabled !== "boolean")
+      refuse("enabled must be true or false");
+    if (
+      typeof input.timeout !== "string" ||
+      typeof input.warnBefore !== "string"
+    )
+      refuse("timeout and warnBefore must be durations, such as 15m");
+    if (!isActivityKinds(input.activity))
+      refuse(
+        "activity must list kinds of pointer, keyboard, scroll, navigation, read and write",
+      );
+    if (input.onExpire !== "logout" && input.onExpire !== "lock")
+      refuse('onExpire must be "logout" or "lock"');
+    if (
+      !["password", "totp", "password+totp", "totp-or-password"].includes(
+        input.unlockWith,
+      )
+    )
+      refuse(
+        'unlockWith must be "password", "totp", "password+totp" or "totp-or-password"',
+      );
     const timeoutMs = parseDuration(input.timeout) ?? 0;
     const warnMs = parseDuration(input.warnBefore) ?? 0;
     if (timeoutMs < IDLE_LIMITS.min || timeoutMs > IDLE_LIMITS.max)
@@ -553,8 +743,14 @@ export class OperatorSessions {
     throw new Error("@bunnery/security: the session's record keeps changing");
   }
 
-  /** What `GET /session` answers about a session {@link check} or {@link active} found. */
-  state(operator: Operator, found: Tracked | undefined): SessionStateDto {
+  /**
+   * What `GET /session` answers about a session {@link check} or
+   * {@link active} found, `unlockWith` resolved for the operator.
+   */
+  async state(
+    operator: Operator,
+    found: Tracked | undefined,
+  ): Promise<SessionStateDto> {
     return {
       operatorId: operator.id,
       idle:
@@ -567,9 +763,52 @@ export class OperatorSessions {
               warnBeforeMs: found.rule.warnBeforeMs,
               activity: found.rule.policy.activity,
               onExpire: found.rule.policy.onExpire,
-              unlockWith: found.rule.policy.unlockWith,
+              unlockWith: await this.#shown(found),
             },
     };
+  }
+
+  /**
+   * What unlocks the session, as its operator is told: the setting's own
+   * value, or `totp-or-password` resolved for them. A locked session says
+   * what it locked with; an open one what the host says now (read at most
+   * every 30 s; the password when the host cannot say, as that session
+   * would then be signed out, not locked).
+   */
+  async #shown(found: Tracked): Promise<Resolved> {
+    const { unlockWith } = found.rule.policy;
+    if (unlockWith !== "totp-or-password") return unlockWith;
+    const { body } = found.doc;
+    if (found.state === "locked" && body.unlockWith !== undefined)
+      return body.unlockWith;
+    const now = this.#options.now();
+    const known = this.#resolved.get(body.operator.id);
+    if (known !== undefined && Math.abs(now - known.at) < FACTORS_CACHE_MS)
+      return known.unlockWith;
+    let resolved: Resolved = "password";
+    try {
+      resolved =
+        resolveUnlock(unlockWith, await this.#factorsOf(body.operator)) ??
+        "password";
+    } catch (error) {
+      this.#plane.logger.error(
+        "@bunnery/security api: could not read what unlocks a session",
+        { error, operator: body.operator.id },
+      );
+    }
+    if (this.#resolved.size >= 10_000) this.#resolved.clear();
+    this.#resolved.set(body.operator.id, { at: now, unlockWith: resolved });
+    return resolved;
+  }
+
+  /** What `operator` can unlock with, from the host; throws when it cannot say in time. */
+  async #factorsOf(operator: Operator): Promise<readonly UnlockFactor[]> {
+    const { factors } = this.#options.sessions!;
+    if (factors === undefined) return [];
+    return await withTimeout(
+      async () => await factors(operator),
+      HOOK_TIMEOUT_MS,
+    );
   }
 
   // ── Its end, or its lock ──────────────────────────────────────────────────
@@ -580,31 +819,28 @@ export class OperatorSessions {
    * (not break-glass, nobody acting for them), and the host can check what
    * unlocks it for them.
    */
-  async #locks(body: SessionBody, rule: Rule): Promise<boolean> {
+  async #locks(body: SessionBody, rule: Rule): Promise<Resolved | undefined> {
     if (
       rule.policy.onExpire !== "lock" ||
       body.locks !== true ||
       body.breakGlass ||
       body.operator.realActor !== undefined
     ) {
-      return false;
+      return undefined;
     }
     const { factors, verify } = this.#options.sessions!;
-    if (factors === undefined || verify === undefined) return false;
+    if (factors === undefined || verify === undefined) return undefined;
     try {
-      const has = await withTimeout(
-        async () => await factors(body.operator),
-        HOOK_TIMEOUT_MS,
-      );
-      return unlockFactors(rule.policy.unlockWith).every((factor) =>
-        has.includes(factor),
+      return resolveUnlock(
+        rule.policy.unlockWith,
+        await this.#factorsOf(body.operator),
       );
     } catch (error) {
       this.#plane.logger.error(
         "@bunnery/security api: could not read what unlocks a session; signing it out instead",
         { error, operator: body.operator.id },
       );
-      return false;
+      return undefined;
     }
   }
 
@@ -620,11 +856,15 @@ export class OperatorSessions {
       operatorSession: doc.body.operator.sessionId ?? null,
       timeout: rule.policy.timeout,
     };
-    if (await this.#locks(doc.body, rule)) {
+    const resolved = await this.#locks(doc.body, rule);
+    if (resolved !== undefined) {
       const locked: SessionBody = {
         ...doc.body,
         state: "locked",
         unlockTries: 0,
+        ...(rule.policy.unlockWith === "totp-or-password"
+          ? { unlockWith: resolved }
+          : {}),
       };
       const written = await store.put(
         "operatorSession",
@@ -778,7 +1018,7 @@ export class OperatorSessions {
       });
       if (found === undefined || found.state === "active") return found;
       const { rule, doc } = found;
-      const asks = unlockFactors(rule.policy.unlockWith);
+      const asks = unlockFactors(await this.#shown(found));
       const wants = {
         ...(asks.includes("password") ? { password: given.password } : {}),
         ...(asks.includes("totp") ? { code: given.code } : {}),
@@ -786,7 +1026,12 @@ export class OperatorSessions {
       const missing = Object.entries(wants)
         .filter(([, value]) => value === undefined)
         .map(([name]) => name);
-      if (missing.length > 0) {
+      // Under totp-or-password the factor is the operator's own, not theirs
+      // to choose: the other one given instead is a wrong try, counted.
+      const otherGiven =
+        rule.policy.unlockWith === "totp-or-password" &&
+        (given.password !== undefined || given.code !== undefined);
+      if (missing.length > 0 && !otherGiven) {
         throw new ApiProblem(
           422,
           "invalid_request",
@@ -802,7 +1047,7 @@ export class OperatorSessions {
         doc.revision,
       );
       if (!counted.ok) continue;
-      let right = tries <= UNLOCK_TRIES;
+      let right = tries <= UNLOCK_TRIES && missing.length === 0;
       if (right && wants.code !== undefined) {
         right = await store.claimKey(
           `unlockCode:${new Bun.CryptoHasher("sha256")
@@ -996,6 +1241,80 @@ export class OperatorSessions {
       if (old.length < items.length || items.length === 0 || gone === 0) return;
     }
   }
+}
+
+/** The idle timeout for the host's own routes: {@link SecurityApiSessions}. */
+export function hostSessions(
+  sessions: OperatorSessions,
+  options: ResolvedSecurityApiOptions,
+): SecurityApiSessions {
+  const answer = async (
+    req: BunRequest,
+    res: BunResponse | undefined,
+    find: (
+      operator: Operator,
+      exchange: SessionExchange | undefined,
+    ) => Promise<Tracked | undefined>,
+  ): Promise<SessionCheck> => {
+    const operator = await callerOf(req, options);
+    const none = {
+      operator,
+      remainingMs: null,
+      unlockWith: null,
+      problem: null,
+    } as const;
+    if (operator === null) return { state: "untracked", ...none };
+    let found: Tracked | undefined;
+    try {
+      found = await find(
+        operator,
+        res === undefined ? undefined : { req, res },
+      );
+    } catch (error) {
+      if (error instanceof ApiProblem && error.code === "session_expired")
+        return { ...none, state: "expired", problem: error.toBody() };
+      if (error instanceof ApiProblem && error.code === "session_locked") {
+        // Reported activity on a locked session: answered as locked.
+        found = await sessions.check(operator, undefined, { locked: true });
+      } else throw error;
+    }
+    if (found === undefined) return { state: "untracked", ...none };
+    if (found.state === "locked") {
+      return {
+        ...none,
+        state: "locked",
+        unlockWith: (await sessions.state(operator, found)).idle!.unlockWith,
+        problem: lockedProblem().toBody(),
+      };
+    }
+    return { ...none, state: "active", remainingMs: found.remainingMs };
+  };
+  return Object.freeze({
+    check: async (req: BunRequest, res?: BunResponse) =>
+      await answer(
+        req,
+        res,
+        async (operator, exchange) =>
+          await sessions.check(operator, exchange, { locked: true }),
+      ),
+    activity: async (
+      req: BunRequest,
+      kinds: readonly SessionActivityKind[],
+      res?: BunResponse,
+    ) => {
+      if (!isActivityKinds(kinds)) {
+        throw new TypeError(
+          "@bunnery/security api: sessions.activity() takes kinds of pointer, keyboard, scroll, navigation, read and write",
+        );
+      }
+      return await answer(
+        req,
+        res,
+        async (operator, exchange) =>
+          await sessions.active(operator, kinds, exchange),
+      );
+    },
+  });
 }
 
 /** Each control plane's sessions. */

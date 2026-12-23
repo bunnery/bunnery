@@ -17,6 +17,7 @@ import type { SecurityApiPermission } from "./contract/constants";
 import type {
   PolicyScopeId,
   SecurityAlertDto,
+  SessionPolicy,
   UnlockFactor,
 } from "./contract/types";
 import type { BundleSigner, ResolvedSigner } from "./signing";
@@ -126,6 +127,16 @@ export interface OperatorSessionsOptions {
    * off or exceed it. Default none.
    */
   readonly maxIdle?: Duration;
+  /**
+   * The setting in force while no admin has saved one: any of its fields,
+   * the rest from the default (off, `15m`, warned `1m` before, `logout`,
+   * unlocked with the `password`). With {@link maxIdle} it is on and its
+   * timeout defaults to `maxIdle`. Checked at start-up as a saved one is, so
+   * `onExpire: "lock"` needs {@link factors} and {@link verify}. A setting an
+   * admin saves (`PUT /session-policy`) replaces it, within `maxIdle`.
+   * Default none: the default setting.
+   */
+  readonly policy?: Partial<SessionPolicy>;
 }
 
 /** Options for {@link createSecurityApi}. */
@@ -319,6 +330,8 @@ export interface ResolvedSecurityApiOptions {
         readonly verify: OperatorSessionsOptions["verify"];
         /** In milliseconds. */
         readonly maxIdleMs: number | undefined;
+        /** As given; `undefined` without. Checked when the sessions are made. */
+        readonly policy: Partial<SessionPolicy> | undefined;
       }
     | undefined;
   /** What an operator with a `realActor` may do. */
@@ -412,7 +425,21 @@ function resolveSessions(
         ? undefined
         : (req, operator, given) => verify(req, operator, given),
     maxIdleMs,
+    policy: policyOf(sessions.policy),
   });
+}
+
+/** `sessions.policy`'s shape: an object, or nothing (its fields are checked with the setting). */
+function policyOf(
+  policy: Partial<SessionPolicy> | undefined,
+): Partial<SessionPolicy> | undefined {
+  if (policy === undefined) return undefined;
+  if (typeof policy !== "object" || policy === null || Array.isArray(policy)) {
+    throw new ConfigError(
+      "createSecurityApi(): sessions.policy must be an object: the idle timeout's setting",
+    );
+  }
+  return Object.freeze({ ...policy });
 }
 
 /** Checks `options`; throws a `ConfigError` naming the first problem. */

@@ -208,6 +208,16 @@ describe("package.json exports", () => {
     }
   });
 
+  it("gives the browser's challenge answer ./challenge/browser", () => {
+    for (const key of ["./challenge/browser", "./lib/challenge/browser"]) {
+      expect(manifest.exports[key]).toEqual({
+        "@bunnery/source": "./lib/challenge/browser/index.ts",
+        types: "./dts/challenge/browser/index.d.ts",
+        default: "./lib/challenge/browser/index.ts",
+      });
+    }
+  });
+
   it("gives the agent ./agent (PR-CP4)", () => {
     for (const key of ["./agent", "./lib/agent"]) {
       expect(manifest.exports[key]).toEqual({

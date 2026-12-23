@@ -20,7 +20,8 @@ import { csrf } from "../http/csrf";
 import { agentEventsRoute } from "./agentEvents";
 import { resolveOptions } from "./options";
 import { ControlPlane } from "./plane";
-import { OperatorSessions, setSessions } from "./sessions";
+import { hostSessions, OperatorSessions, setSessions } from "./sessions";
+import type { SecurityApiSessions } from "./sessions";
 import { ApiProblem, clientErrorProblem } from "./problems";
 import { addRoute, sendProblem } from "./route";
 import { routes } from "./routes";
@@ -112,6 +113,25 @@ export interface SecurityApi {
   readonly purgeAutoBans: () => Promise<number>;
   /** Stops what the API runs by itself (the bundle repair, ban retention and idle session passes, alerting). The store is the host's: never closed here. */
   readonly close: () => void;
+  /**
+   * The idle timeout for the host's own routes: refuse a locked or expired
+   * session there as the management API does (`check`), and report the
+   * activity people do there (`activity`). Answers `untracked` without the
+   * `sessions` option.
+   *
+   * @example
+   * ```ts
+   * app.use(async (req, res, next) => {
+   *   const session = await api.sessions.check(req, res);
+   *   if (session.problem !== null) {
+   *     res.status(401).json(session.problem);
+   *     return;
+   *   }
+   *   next();
+   * });
+   * ```
+   */
+  readonly sessions: SecurityApiSessions;
   /** Signs and writes a checkpoint of the chain's head now; `null` when the chain is empty. */
   readonly checkpointAudit: () => Promise<AuditCheckpoint | null>;
   /**
@@ -390,6 +410,7 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
       alerts?.close();
     },
     breakGlass: resolved.breakGlass !== undefined,
+    sessions: hostSessions(sessions, resolved),
     plane,
     live,
     alerts,

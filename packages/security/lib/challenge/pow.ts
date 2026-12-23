@@ -28,6 +28,8 @@ import {
 } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { ConfigError } from "@bunnery/common";
+import { powAnswer } from "./browser/index";
+import type { PowChallengeData } from "./browser/index";
 import { clearanceNetwork } from "./clearance";
 import type { SharedStateStore } from "../engine/shared";
 import type {
@@ -38,18 +40,7 @@ import type {
 } from "./types";
 
 /** The challenge a proof of work issues (ALTCHA's v1 challenge). */
-export interface PowChallengeData {
-  /** Always `SHA-256`. */
-  readonly algorithm: "SHA-256";
-  /** `hex(SHA-256(salt + number))`. */
-  readonly challenge: string;
-  /** The largest number to try. */
-  readonly maxnumber: number;
-  /** Random hex, then `?expires=…&c=…&`. */
-  readonly salt: string;
-  /** `hex(HMAC-SHA-256(key, challenge))`. */
-  readonly signature: string;
-}
+export type { PowChallengeData };
 
 /** Options for {@link powChallenge}. */
 export interface PowChallengeOptions {
@@ -279,21 +270,15 @@ export function powChallenge(options: PowChallengeOptions): ChallengeProvider {
 }
 
 /**
- * Solves a proof-of-work challenge by trying every number: what the page's
- * script does, for an API client or a test. `undefined` when none fits.
+ * Solves a proof-of-work challenge by trying every number, synchronously:
+ * for a server-side client or a test. A browser uses `solvePow` from
+ * `@bunnery/security/challenge/browser`, which answers the same with Web
+ * Crypto. `undefined` when none fits.
  */
 export function solvePowChallenge(data: PowChallengeData): string | undefined {
   for (let number = 0; number <= data.maxnumber; number++) {
     if (sha256Hex(data.salt + number) === data.challenge) {
-      return Buffer.from(
-        JSON.stringify({
-          algorithm: data.algorithm,
-          challenge: data.challenge,
-          number,
-          salt: data.salt,
-          signature: data.signature,
-        }),
-      ).toString("base64");
+      return powAnswer(data, number);
     }
   }
   return undefined;

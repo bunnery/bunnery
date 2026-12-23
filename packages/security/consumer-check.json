@@ -242,7 +242,12 @@
         "clearanceNetwork",
         "DEFAULT_CHALLENGE_PATH",
         "DEFAULT_CLEARANCE_COOKIE",
-        "DEFAULT_CLEARANCE_HEADER"
+        "DEFAULT_CLEARANCE_HEADER",
+        "solvePow",
+        "answerChallenge",
+        "isChallengeProblem",
+        "ChallengeAnswerError",
+        "powAnswer"
       ],
       "types": [
         "ChallengeFlow",
@@ -265,6 +270,33 @@
       "spelling": "@bunnery/security/lib/challenge",
       "values": ["challenges", "powChallenge"],
       "types": ["ChallengeProvider"]
+    },
+    {
+      "$comment": "Answering a challenge from a browser: the proof of work solved with Web Crypto, and the challenge problem answered over fetch; no runtime import.",
+      "spelling": "@bunnery/security/challenge/browser",
+      "browser": true,
+      "values": [
+        "solvePow",
+        "powAnswer",
+        "isChallengeProblem",
+        "answerChallenge",
+        "ChallengeAnswerError"
+      ],
+      "types": [
+        "PowChallengeData",
+        "SolvePowOptions",
+        "ChallengeProblem",
+        "ChallengeProblemChallenge",
+        "ChallengeClearance",
+        "AnswerChallengeOptions"
+      ],
+      "snippet": "const data: t.PowChallengeData = { algorithm: \"SHA-256\", challenge: \"\", maxnumber: 1, salt: \"\", signature: \"\" };\nexport const _solved: Promise<string | undefined> = m.solvePow(data, { signal: new AbortController().signal });\nexport type _solvedNotAny = Expect<IsAny<typeof _solved>>;\nexport const _answer: string = m.powAnswer(data, 0);\nconst body: unknown = {};\nexport const _clearance: Promise<t.ChallengeClearance> | undefined = m.isChallengeProblem(body) ? m.answerChallenge(body, { baseUrl: \"https://api.example.com\", credentials: \"include\" }) : undefined;\nexport const _error: number | undefined = new m.ChallengeAnswerError(\"x\", 403).status;"
+    },
+    {
+      "spelling": "@bunnery/security/lib/challenge/browser",
+      "browser": true,
+      "values": ["solvePow", "answerChallenge"],
+      "types": ["ChallengeProblem"]
     },
     {
       "$comment": "IP intelligence (layers.md L5, PR-S10): the MaxMind DB reader, range feeds and ipIntel, which createSecurity's intel option takes.",
@@ -363,9 +395,11 @@
         "SecurityApiAgentsOptions",
         "ResolvedAgentsOptions",
         "HeaderState",
-        "SecurityApiLive"
+        "SecurityApiLive",
+        "SecurityApiSessions",
+        "SessionCheck"
       ],
-      "snippet": "import { memoryStore } from \"@bunnery/security/store\";\nconst api = m.createSecurityApi({ store: memoryStore(), authenticate: () => ({ id: \"op\" }), owners: [\"op\"], approvals: \"two-person\", signing: { keyId: \"k\", sign: (bytes: Uint8Array) => bytes }, audit: { signing: { keyId: \"ak\", sign: (bytes: Uint8Array) => bytes, publicKey: \"pem\" }, sinks: [m.fileCheckpointSink(\"./checkpoints.jsonl\")] } });\nexport const _verified: Promise<boolean> = api.verifyAudit().then((result) => result.ok);\nexport const _purged: Promise<number> = api.purgeAudit({ before: 0 });\nconst sink: t.CheckpointSink = m.callbackCheckpointSink({ write: () => {} });\nexport const _sinkName: string = sink.name;\nexport type _apiNotAny = Expect<IsAny<typeof api>>;\nexport const _base: string = api.basePath;\nconst merged = m.mergePolicies([{ scope: \"global\", policy: {} }]);\nexport const _locked: readonly t.LockedOverride[] = merged.locked;\nexport const _admin: Promise<t.AdminListener> = m.secureAdmin({ port: 0, api });"
+      "snippet": "import { memoryStore } from \"@bunnery/security/store\";\nconst api = m.createSecurityApi({ store: memoryStore(), authenticate: () => ({ id: \"op\" }), owners: [\"op\"], approvals: \"two-person\", signing: { keyId: \"k\", sign: (bytes: Uint8Array) => bytes }, audit: { signing: { keyId: \"ak\", sign: (bytes: Uint8Array) => bytes, publicKey: \"pem\" }, sinks: [m.fileCheckpointSink(\"./checkpoints.jsonl\")] } });\nexport const _verified: Promise<boolean> = api.verifyAudit().then((result) => result.ok);\nexport const _purged: Promise<number> = api.purgeAudit({ before: 0 });\nconst sink: t.CheckpointSink = m.callbackCheckpointSink({ write: () => {} });\nexport const _sinkName: string = sink.name;\nexport type _apiNotAny = Expect<IsAny<typeof api>>;\nexport const _base: string = api.basePath;\nexport const _session = async (req: Parameters<t.SecurityApiSessions[\"check\"]>[0]): Promise<\"active\" | \"locked\" | \"expired\" | \"untracked\"> => (await api.sessions.check(req)).state;\nexport type _sessionNotAny = Expect<IsAny<t.SessionCheck>>;\nconst merged = m.mergePolicies([{ scope: \"global\", policy: {} }]);\nexport const _locked: readonly t.LockedOverride[] = merged.locked;\nexport const _admin: Promise<t.AdminListener> = m.secureAdmin({ port: 0, api });"
     },
     {
       "spelling": "@bunnery/security/lib/control",

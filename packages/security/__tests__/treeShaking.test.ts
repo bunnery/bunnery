@@ -248,6 +248,73 @@ describe("the management API's browser-safe contract (./control/contract, PR-CP2
   });
 });
 
+describe("answering a challenge from a browser (./challenge/browser)", () => {
+  /** A page that only recognises the challenge problem. */
+  const CHECK_APP = `import { isChallengeProblem } from "${MANIFEST.name}/challenge/browser";\nexport const check = isChallengeProblem;\n`;
+  /** A page that answers it. */
+  const ANSWER_APP = `import { answerChallenge } from "${MANIFEST.name}/challenge/browser";\nexport const answer = answerChallenge;\n`;
+  /** Text only the solver carries. */
+  const SOLVER_MARKER = "not a proof of work's challenge";
+  /** Text only answerChallenge carries. */
+  const ANSWER_MARKER = "is answered with its own widget";
+  /** Text only the server's proof of work carries. */
+  const SERVER_MARKER = "oversized answer";
+  /**
+   * The most the answering page may weigh, minified: the solver, the
+   * problem check and the post. Measured 2026-12-23 (Bun 1.5.0): about
+   * 2.5 KB.
+   */
+  const ANSWER_BOUND = 4_096;
+
+  it("bundles for a browser without the server's proof of work, and the check without the solver", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const answer = await bundle(dir, ANSWER_APP, "browser");
+    expect(answer).toContain(ANSWER_MARKER);
+    expect(answer).toContain(SOLVER_MARKER);
+    expect(answer).toContain("crypto.subtle.digest");
+    expect(answer).not.toContain(SERVER_MARKER);
+    expect(answer).not.toContain("node:");
+    expect(answer.length).toBeLessThanOrEqual(ANSWER_BOUND);
+    const check = await bundle(dir, CHECK_APP, "browser");
+    expect(check).toContain("challenge_required");
+    expect(check).not.toContain(SOLVER_MARKER);
+    expect(check).not.toContain(ANSWER_MARKER);
+  });
+
+  /** A page that imports the entry and uses none of it. */
+  const UNUSED_APP = `import { powAnswer } from "${MANIFEST.name}/challenge/browser";\nexport const nothing = 1;\nif (false) powAnswer;\n`;
+
+  it("has no effect at load; negative control: one planted there stays without the sideEffects field", async () => {
+    // With no sideEffects field at all, nothing of the module reaches a
+    // page that does not use it: it does nothing when loaded.
+    const bare = await bundle(copyPackage(undefined), UNUSED_APP, "browser");
+    expect(bare).not.toContain(SOLVER_MARKER);
+    expect(bare).not.toContain("challenge_required");
+    // A planted effect is kept without the field, and dropped with it.
+    for (const [sideEffects, kept] of [
+      [undefined, true],
+      [MANIFEST.sideEffects, false],
+    ] as const) {
+      const dir = copyPackage(sideEffects);
+      const entry = join(
+        dir,
+        "node_modules",
+        ...MANIFEST.name.split("/"),
+        "lib/challenge/browser/index.ts",
+      );
+      writeFileSync(
+        entry,
+        `${readFileSync(entry, "utf8")}\n(globalThis as Record<string, unknown>).plantedChallengeEffect = 1;\n`,
+      );
+      const code = await bundle(dir, UNUSED_APP, "browser");
+      expect([
+        sideEffects === undefined,
+        code.includes("plantedChallengeEffect"),
+      ]).toEqual([sideEffects === undefined, kept]);
+    }
+  });
+});
+
 describe("the agent (./agent, PR-CP4)", () => {
   /** A service's app connecting its agent. */
   const AGENT_APP = `import { connectAgent } from "${MANIFEST.name}/agent";\nexport const connect = connectAgent;\n`;

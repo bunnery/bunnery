@@ -888,6 +888,15 @@ export type SessionActivityKind =
 /** What unlocks a locked session. */
 export type UnlockFactor = "password" | "totp";
 
+/**
+ * What the setting asks to unlock a locked session: the password, the
+ * authenticator's code, both, or `totp-or-password`, which asks each
+ * operator for their authenticator's code when they have one set up and
+ * for their password when they do not (one or the other, never a choice:
+ * the other is refused as a wrong try).
+ */
+export type UnlockWith = UnlockFactor | "password+totp" | "totp-or-password";
+
 /** The idle timeout: one setting for the whole control plane. */
 export interface SessionPolicy {
   /** Whether an inactive operator is signed out. Off until someone turns it on. */
@@ -905,7 +914,7 @@ export interface SessionPolicy {
    */
   readonly onExpire: "logout" | "lock";
   /** What unlocks a locked session. Default `password`. */
-  readonly unlockWith: UnlockFactor | "password+totp";
+  readonly unlockWith: UnlockWith;
 }
 
 /** The calling operator's session (`GET /session`). */
@@ -929,7 +938,12 @@ export interface SessionStateDto {
     readonly activity: readonly SessionActivityKind[];
     /** What happens at the end. */
     readonly onExpire: "logout" | "lock";
-    /** What unlocks a locked session. */
+    /**
+     * What unlocks this operator's session: the setting's `unlockWith`,
+     * with `totp-or-password` resolved for them (`totp` when they have an
+     * authenticator set up, else `password`), so a lock screen shows the
+     * field they need.
+     */
     readonly unlockWith: UnlockFactor | "password+totp";
   } | null;
 }

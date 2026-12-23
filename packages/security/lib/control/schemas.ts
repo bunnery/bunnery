@@ -913,8 +913,16 @@ const ActivityKinds = [
 /** What happens when an operator's time is up. */
 const OnExpire = s.enum(["logout", "lock"]);
 
-/** What unlocks a locked session. */
-const UnlockWith = s.enum(["password", "totp", "password+totp"]);
+/** What the setting asks to unlock a locked session. */
+const UnlockWith = s.enum([
+  "password",
+  "totp",
+  "password+totp",
+  "totp-or-password",
+]);
+
+/** What unlocks one operator's session: the setting's, resolved for them. */
+const UnlockWithResolved = s.enum(["password", "totp", "password+totp"]);
 
 /** The idle timeout. */
 const IdlePolicy: Schema<SessionPolicy> = s.object({
@@ -950,7 +958,7 @@ export const SessionState: Schema<SessionStateDto> = s.object({
       warnBeforeMs: s.int({ min: 0 }),
       activity: s.array(s.enum(ActivityKinds), 6),
       onExpire: OnExpire,
-      unlockWith: UnlockWith,
+      unlockWith: UnlockWithResolved,
     }),
   ),
 });

@@ -8,6 +8,9 @@
  *   verified over `fetch`), or one's own {@link ChallengeProvider};
  * - {@link challengePage}, {@link challengeCsp}: the page under its strict
  *   CSP, for an app that renders its own.
+ * - {@link solvePow}, {@link answerChallenge}: answering the proof of work
+ *   from a browser; import them from `@bunnery/security/challenge/browser`
+ *   there, which has no server import.
  *
  * Without a flow, every `challenge` action falls back to a `block`.
  */
@@ -32,6 +35,18 @@ export {
   DEFAULT_CLEARANCE_COOKIE,
   DEFAULT_CLEARANCE_HEADER,
 } from "./flow";
+export {
+  answerChallenge,
+  type AnswerChallengeOptions,
+  ChallengeAnswerError,
+  type ChallengeClearance,
+  type ChallengeProblem,
+  type ChallengeProblemChallenge,
+  isChallengeProblem,
+  powAnswer,
+  solvePow,
+  type SolvePowOptions,
+} from "./browser/index";
 export { challengeCsp, challengePage, type ChallengePageOptions } from "./page";
 export {
   type PowChallengeData,
