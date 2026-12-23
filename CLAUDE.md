@@ -1517,13 +1517,37 @@ scoped under `[data-bun-ui="<ui>"]` after an `all: revert` guard, and
 keyframes are named `bun-ui-<ui>-<name>`: an `@layer` lost to any unlayered
 host rule (measured in Chrome). **Every text field has an example
 placeholder and every select an empty "Choose a …" first option**: the user's
-rule, guarded across `app/{jobs,security,docs,kit}` by
+rule, guarded across `app/{jobs,security,docs,idle,kit}` by
 `__tests__/placeholders/placeholders.test.ts`, with negative controls.
+
+**Every UI ships a prebuilt mount and a host-React embed (the user's rule,
+2026-12-23):** "That should be the default for all bunnery ui
+implementations to have a prebuilt mount and a host react embedded entry."
+The mount (`./<ui>/mount`, `./<ui>/mount.css`) is prebuilt with React
+bundled in, for any host. The embed (`./<ui>/embed`) is the UI as TSX
+source that a host's own React 19 app bundles with its own React. The
+pattern to copy is `./idle/embed`:
+- its runtime is the source (`app/idle/embed.ts`), and its types are a
+  declarations facade (`lib/idle/embed.ts`);
+- `react` and `react-dom` are optional peers that only the embed entries
+  list in `consumer-check.json` (`packaging.test.ts` checks that);
+- its screens render through a portal into a scoped
+  `<div data-bun-ui="<ui>">` styled by the same `mount.css`, and it imports
+  no stylesheet itself, so the kit's unscoped CSS never reaches the host's
+  page (`treeShaking.test.ts` checks that).
+
+Mount and embed share one core, so they can't drift. Today: **docs**
+(`./docs/mount` and `./docs/embed`, the older source-typed shape) and
+**idle** (`./idle/mount` and `./idle/embed`, #1219) comply. **jobs** and
+**security** have the mount only; their embeds are #1225. A new UI ships
+both from the start.
 
 **Two build outputs, both gitignored, both built on `prepack`:** `dist/<ui>/`
 is a UI's browser bundle (`bun scripts/build.ts`), `dts/` the declarations of
 `lib/` alone (`bun run build:types`). `app/**` and the tests never reach
-`dts/`, so no React or TanStack type does either.
+`dts/`, so no TanStack type does either. React types reach it only through
+an embed's facade (`lib/idle/embed.ts`), behind the optional `react` peer
+that the entry alone declares (`checkPeerScopes`, the consumer check).
 
 **DOM tests — rules learned the hard way.** `bun test` shares globals and
 modules across files, so order leaks are real, and every UI's tests share one

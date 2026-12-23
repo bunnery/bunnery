@@ -625,6 +625,27 @@ The option is checked when the UI is made (`mountSecurityUi` throws a
 blank, at most 120 characters (400 for `signedOut`), with no placeholder
 other than the two above (`{App}` or `{duration}` in a title is refused).
 
+### Over your own app (`@bunnery/ui/idle/mount`)
+
+An app of your own on the same control plane (an admin back office beside
+the security console) can use the same timeout and the same screens:
+`mountIdleTimeout()` of `@bunnery/ui/idle/mount` puts the warning, the lock
+screen and the signed-out screen over your app's root element, taking it
+out of the page while the session is locked or ended, as the security UI
+does with its own. It takes the control plane's `apiBase`, your `fetch`,
+`headers` or `encryptor`, `csrfHeader`, `appName`, `who`, and the same
+`idleText`, checked the same way. Tabs on the same `apiBase` share one
+channel with the security UI, so a lock in one reaches the other. See the
+README's [The idle timeout over your own app](../README.md#the-idle-timeout-over-your-own-app-idlemount).
+A React 19 app can render the same thing as a component with its own React
+(`<IdleTimeout>` of `@bunnery/ui/idle/embed`), with the same options and
+the same stylesheet: see
+[With your own React](../README.md#with-your-own-react-idleembed).
+
+The lock screen shows the field the session's state names
+(`idle.unlockWith` of `GET /session`), so it follows the setting as
+resolved for the person signed in.
+
 ## Break-glass sign-in
 
 When the API has a break-glass account, the **Sign in required** view (a

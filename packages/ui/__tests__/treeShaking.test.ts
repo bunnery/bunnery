@@ -296,6 +296,7 @@ const MOUNT_ROWS = [
   ["jobs", "mountJobsUi", "Summoning", "bun-security-ui:break-glass"],
   ["security", "mountSecurityUi", "bun-security-ui:break-glass", "Summoning"],
   ["docs", "mountDocsUi", "WebSocket API", "Summoning"],
+  ["idle", "mountIdleTimeout", "Stay signed in", "Summoning"],
 ] as const;
 
 /** A copy of the package's `app/` and `lib/` with its manifest's `sideEffects` set to `sideEffects` (absent for `undefined`); its root. */
@@ -338,6 +339,53 @@ describe("a mount module in a browser bundle", () => {
       `import "${join(copy, "app", "jobs", "mount.tsx")}";\n`,
     );
     expect(js.length).toBeGreaterThan(10_000);
+  });
+});
+
+/**
+ * The idle timeout's host-React embed (`./idle/embed`, #1219): one small
+ * export (`idleChannelName`) weighs itself and carries no React (measured
+ * 81 bytes, 2026-12-23, Bun 1.5.0); the component brings the kit's guard
+ * and no stylesheet at all, since a host links the scoped `mount.css` and
+ * the kit's unscoped rules must never reach its page. The negative control
+ * removes `sideEffects`: the React contexts made at load stay in.
+ */
+describe("the idle embed in a browser bundle", () => {
+  const ONE = `import { idleChannelName } from "${MANIFEST.name}/idle/embed";\nexport const name = idleChannelName("/security/api");\n`;
+  /** What is wrong with the one-export app; empty when nothing is. */
+  const embedProblems = (js: string): string[] => [
+    ...(js.length > 256 ? [`${js.length} bytes, over 256`] : []),
+    ...(js.includes("createContext") || js.includes("react.context")
+      ? ["contains React"]
+      : []),
+  ];
+
+  it("one export weighs itself, without React", async () => {
+    const { js } = await bundle(WORK, ONE);
+    expect(embedProblems(js)).toEqual([]);
+    expect(js).toContain("bun-ui:security:idle:");
+  });
+
+  it("the same from a copy of the package as published", async () => {
+    const { js } = await bundle(copyPackage(MANIFEST.sideEffects).app, ONE);
+    expect(embedProblems(js)).toEqual([]);
+  });
+
+  it("the component brings the guard and no stylesheet", async () => {
+    const { js, css } = await bundle(
+      WORK,
+      `import { IdleTimeout } from "${MANIFEST.name}/idle/embed";\nexport const Guard = IdleTimeout;\n`,
+    );
+    expect(js).toContain("Stay signed in");
+    expect(css).toBe("");
+  });
+
+  it("negative control: without sideEffects the one-export check fails", async () => {
+    const { js } = await bundle(copyPackage(undefined).app, ONE);
+    expect(embedProblems(js)).toEqual([
+      expect.stringMatching(/bytes, over 256/),
+      "contains React",
+    ]);
   });
 });
 

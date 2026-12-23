@@ -8,7 +8,7 @@
  * unscoped stylesheet and on a planted rule.
  */
 import { describe, expect, it } from "bun:test";
-import { buildAssets, uiEntry } from "../../../lib/kit/assets";
+import { buildAssets, uiEntry, uiMountEntry } from "../../../lib/kit/assets";
 import {
   MOUNT_REM_PROPERTY,
   mountGuardRule,
@@ -244,10 +244,11 @@ describe("the escape checker", () => {
 });
 
 describe("every UI's mount stylesheet", () => {
-  for (const ui of ["jobs", "security", "docs"]) {
+  // The idle timeout is a mount alone (#1219): its mount entry is its page.
+  for (const ui of ["jobs", "security", "docs", "idle"]) {
     it(`${ui}: nothing escapes the root, and every keyframes name is the UI's`, async () => {
       const assets = await buildAssets({
-        entry: uiEntry(ui),
+        entry: ui === "idle" ? uiMountEntry(ui) : uiEntry(ui),
         sourcemap: "none",
         mount: ui,
       });

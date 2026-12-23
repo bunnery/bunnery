@@ -38,17 +38,4 @@ export function parseDuration(input: string): number | null {
   return text.replace(PART, "").trim().length === 0 ? total : null;
 }
 
-/** A length of time in words, to the second: `15 minutes`, `1 hour 30 minutes`, `1 minute 30 seconds`. */
-export function durationWords(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1_000));
-  const hours = Math.floor(total / 3_600);
-  const minutes = Math.floor((total % 3_600) / 60);
-  const seconds = total % 60;
-  const unit = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  const parts = [
-    hours > 0 ? unit(hours, "hour") : "",
-    minutes > 0 ? unit(minutes, "minute") : "",
-    seconds > 0 ? unit(seconds, "second") : "",
-  ].filter(Boolean);
-  return parts.length === 0 ? "0 seconds" : parts.join(" ");
-}
+export { durationWords } from "../../kit/idle/format";

@@ -198,7 +198,36 @@ describe("the Sessions screen", () => {
       "Password",
       "Authenticator code",
       "Password and authenticator code",
+      "Authenticator code, or password without one",
     ]);
+  });
+
+  it("saves totp-or-password: the authenticator code for those who set one up, else the password", async () => {
+    const { api } = renderSessions({
+      "PUT /session-policy": (call) => ({
+        body: {
+          policy: (call.body as { policy: unknown }).policy,
+          revision: 4,
+          maxIdle: null,
+        },
+      }),
+    });
+    await loaded();
+    fireEvent.click(page().getByTestId("sessions-enabled"));
+    fireEvent.click(page().getByTestId("sessions-on-expire-lock"));
+    fireEvent.change(page().getByTestId("sessions-unlock-with"), {
+      target: { value: "totp-or-password" },
+    });
+    fireEvent.click(await loaded());
+    await page().findByText("Session setting saved", {}, LOADED);
+    const put = api.calls.find((call) => call.method === "PUT")!;
+    expect(put.body).toMatchObject({
+      policy: { onExpire: "lock", unlockWith: "totp-or-password" },
+      revision: 3,
+    });
+    expect(
+      (page().getByTestId("sessions-unlock-with") as HTMLSelectElement).value,
+    ).toBe("totp-or-password");
   });
 
   it("saves at the revision read and shows the saved setting", async () => {

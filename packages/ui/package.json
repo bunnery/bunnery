@@ -66,6 +66,17 @@
       "types": "./dts/security/mount.d.ts",
       "default": "./dist/security/mount/index.js"
     },
+    "./idle/mount.css": "./dist/idle/mount.css",
+    "./idle/mount": {
+      "@bunnery/source": "./lib/idle/mount.ts",
+      "types": "./dts/idle/mount.d.ts",
+      "default": "./dist/idle/mount/index.js"
+    },
+    "./idle/embed": {
+      "@bunnery/source": "./app/idle/embed.ts",
+      "types": "./dts/idle/embed.d.ts",
+      "default": "./app/idle/embed.ts"
+    },
     "./docs": {
       "@bunnery/source": "./lib/docs/index.ts",
       "types": "./dts/docs/index.d.ts",
@@ -191,6 +202,7 @@
   },
   "files": [
     "app/docs",
+    "app/idle",
     "app/kit",
     "dist",
     "dts",
@@ -218,7 +230,9 @@
     "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
-    "@types/bun": ">=1.4.2"
+    "@types/bun": ">=1.4.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "peerDependenciesMeta": {
     "@bunnery/encryption": {
@@ -231,6 +245,12 @@
       "optional": true
     },
     "@types/bun": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
       "optional": true
     }
   },

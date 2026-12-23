@@ -22,7 +22,7 @@ describe("placeholders", () => {
     const findings = [];
     let files = 0;
     for (const file of new Bun.Glob(
-      "app/{jobs,security,docs,kit}/**/*.tsx",
+      "app/{jobs,security,docs,idle,kit}/**/*.tsx",
     ).scanSync({ cwd: ROOT })) {
       if (DEFINITIONS.has(file)) continue;
       files++;

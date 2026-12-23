@@ -30,6 +30,11 @@
  * `bun run build:types` (whose verify step needs every export target to
  * exist) works on a tree with no `dist/`. With no manifest, a UI's server
  * never mistakes it for a build and keeps building in memory.
+ *
+ * A mount-only UI ({@link MOUNT_ONLY}, the idle timeout) has no page and no
+ * server: its mount entry is bundled alone, its own stylesheets scoped, and
+ * only `mount.css`, `mount/index.js` and the module's files are written,
+ * with or without `--exports`.
  */
 import process from "node:process";
 import { parseArgs } from "node:util";
@@ -46,7 +51,13 @@ import {
  * Every UI the package builds, by name: `app/<name>/main.tsx` into
  * `dist/<name>/` (the kit's `uiEntry`, `uiDistDir`). A new UI is a new name.
  */
-const UIS = ["jobs", "docs", "security"] as const;
+const UIS = ["jobs", "docs", "security", "idle"] as const;
+
+/**
+ * The UIs that are only a mount (`app/<name>/mount.tsx`, no `main.tsx` and
+ * no server): `@bunnery/ui/idle/mount` (bunnery/bunnery#1219).
+ */
+const MOUNT_ONLY: ReadonlySet<string> = new Set(["idle"]);
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
@@ -78,8 +89,36 @@ function kib(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
+/** Builds a mount-only UI: its mount entry stands for the page, so its stylesheets are the ones scoped. */
+async function buildMountOnly(name: string, check: boolean): Promise<void> {
+  const started = performance.now();
+  const out = values.out ?? uiDistDir(name);
+  const entry = values.entry ?? uiMountEntry(name);
+  const assets = await buildAssets({
+    entry,
+    check,
+    sourcemap: "none",
+    mount: name,
+    mountEntry: entry,
+  });
+  await writeMountExports(assets, out, { moduleFiles: true });
+  let total = 0;
+  for (const file of [
+    ...(assets.mount?.files ?? []),
+    ...(assets.mount?.css ?? []),
+  ])
+    total += assets.files.get(file)?.size ?? 0;
+  process.stdout.write(
+    `built ${name} (mount only): ${entry} → ${out}/mount.css and ${out}/mount/ in ${Math.round(performance.now() - started)} ms, ${kib(total)}\n`,
+  );
+}
+
 if (values.exports === true) {
   for (const name of names) {
+    if (MOUNT_ONLY.has(name)) {
+      await buildMountOnly(name, false);
+      continue;
+    }
     const out = values.out ?? uiDistDir(name);
     const assets = await buildAssets({
       entry: values.entry ?? uiEntry(name),
@@ -94,6 +133,10 @@ if (values.exports === true) {
 }
 
 for (const name of names) {
+  if (MOUNT_ONLY.has(name)) {
+    await buildMountOnly(name, true);
+    continue;
+  }
   const entry = values.entry ?? uiEntry(name);
   const out = values.out ?? uiDistDir(name);
   const started = performance.now();

@@ -43,3 +43,33 @@ export function announcement(openedAt: number, secondsLeft: number): string {
   );
   return due === undefined ? "" : `${due} seconds left.`;
 }
+
+/** A length of time in words, to the second: `15 minutes`, `1 hour 30 minutes`, `1 minute 30 seconds`. */
+export function durationWords(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1_000));
+  const hours = Math.floor(total / 3_600);
+  const minutes = Math.floor((total % 3_600) / 60);
+  const seconds = total % 60;
+  const unit = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const parts = [
+    hours > 0 ? unit(hours, "hour") : "",
+    minutes > 0 ? unit(minutes, "minute") : "",
+    seconds > 0 ? unit(seconds, "second") : "",
+  ].filter(Boolean);
+  return parts.length === 0 ? "0 seconds" : parts.join(" ");
+}
+
+/** What the placeholders stand for. */
+export interface IdleTextValues {
+  /** The UI's title (`{app}`). */
+  app: string;
+  /** The timeout in words (`{duration}`, from `GET /session`'s `idle.timeoutMs`), "a while" when the page has not seen it. */
+  duration?: string;
+}
+
+/** `template` with its placeholders filled; an unknown one is left as written. */
+export function fillIdleText(template: string, values: IdleTextValues): string {
+  return template.replaceAll(/\{(app|duration)\}/g, (whole, name: string) =>
+    name === "app" ? values.app : (values.duration ?? whole),
+  );
+}

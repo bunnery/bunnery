@@ -20,6 +20,8 @@ the host installs neither and has no build step.
 | `@bunnery/ui/security` | `securityUi()`: the management UI for `@bunnery/security`'s control plane, and `securityStepUpUrl(basePath)`, its step-up page's address before the UI is made. [Guide](guides/security.md) | `@bunnery/security` |
 | `@bunnery/ui/security/browser` | the security UI's browser-safe config contract (`SecurityUiConfig`, `SECURITY_UI_CONFIG_ELEMENT_ID`, …), and `securityStepUpUrl(basePath)` for a host's browser code | nothing |
 | `@bunnery/ui/security/mount`, `/security/mount.css` | `mountSecurityUi()`: the security UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
+| `@bunnery/ui/idle/mount`, `/idle/mount.css` | `mountIdleTimeout()`: `@bunnery/security`'s idle timeout over your own app (the warning popup, the lock screen, the signed-out screen), prebuilt with React bundled in ([The idle timeout over your own app](#the-idle-timeout-over-your-own-app-idlemount)) | `@bunnery/security`'s control plane on your server |
+| `@bunnery/ui/idle/embed` | `<IdleTimeout>` and `useIdleTimeout()`: the same idle timeout as a React component your own React 19 app renders, with your React; links the same `/idle/mount.css` ([With your own React](#with-your-own-react-idleembed)) | `react` and `react-dom` 19 (optional peers, this entry only) |
 | `@bunnery/ui/docs` | `docsUi()`: a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document. [Guide](guides/docs.md) | nothing |
 | `@bunnery/ui/docs/browser` | the docs viewer's browser-safe config contract and the `unauthorized` helpers | nothing |
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
@@ -47,6 +49,7 @@ UI never loads another's code or bundle.
 - [Forms](#forms)
 - [The mount stylesheet](#the-mount-stylesheet)
 - [Mounting a UI in your page](#mounting-a-ui-in-your-page)
+- [The idle timeout over your own app: `/idle/mount`](#the-idle-timeout-over-your-own-app-idlemount)
 - [What a UI serves](#what-a-ui-serves)
 - [Tree-shaking](#tree-shaking)
 - [Troubleshooting](#troubleshooting)
@@ -748,6 +751,114 @@ const tags = await jobsUiMountTags(ui, { nonce });
 
 Your page's CSP must allow the module and its chunks (`script-src` your
 origin), the stylesheet (`style-src`) and the API (`connect-src`).
+
+## The idle timeout over your own app: `/idle/mount`
+
+`@bunnery/security`'s idle timeout (`createSecurityApi`'s session policy:
+sign out or lock an inactive operator) works in any page that asks its
+control plane, not only in the security UI. `mountIdleTimeout()` puts the
+security UI's own screens over your app, whatever renders it (React of any
+version, another framework, none): the warning popup with its countdown and
+"Stay signed in", the lock screen (the password and/or authenticator code,
+as the session asks, with the tries left, and "Sign out instead") and the
+signed-out screen.
+
+```ts
+import { mountIdleTimeout } from "@bunnery/ui/idle/mount";
+import "@bunnery/ui/idle/mount.css";
+
+const idle = mountIdleTimeout(document.getElementById("app")!, {
+  apiBase: "/admin/security-api", // the control plane's basePath: its /session routes
+  appName: "Back office",         // "Back office is locked"
+  // optional, all of them:
+  who: "Ada Obi (ada@example.com)", // on the lock screen
+  csrfHeader: "x-bun-security-csrf", // (default) the control plane's
+  idleText: { lockTitle: "{app} is paused" }, // as securityUi()'s idleText
+  headers: () => ({ authorization: `Bearer ${token()}` }),
+  fetch: tracedFetch,             // every call goes through it; default: the page's fetch
+  encryptor,                      // createEncryptor() of @bunnery/encryption
+  theme: "inherit",
+  onCoveredChange: (out) => (out ? queries.pause() : queries.resume()),
+  onSignedOut: () => router.go("/sign-in"),
+  onSignIn: () => router.go("/sign-in"), // "Sign in again"; default: reload the page
+});
+router.afterEach(() => idle.report("navigation")); // what the page cannot see
+api.on401((code) => {
+  if (code === "session_locked") idle.refused("locked");
+  if (code === "session_expired") idle.refused("expired");
+});
+idle.unmount();
+```
+
+- **Your app's element leaves the page while it is covered**: until the
+  first answer, while the session is locked, and once signed out. It is put
+  back where it was, with what was typed, its scroll positions and focus,
+  so nothing of your data shows (or is read by an extension) behind the
+  lock. Your renderer keeps rendering into it meanwhile.
+  `onCoveredChange` tells you when, so you can stop polling. `unmount()`
+  always puts it back.
+- **The screens render in a `<div data-bun-ui="idle">`** appended to the
+  `<body>` (or to `container`), never inside your element. `mount.css` is
+  scoped to it as every UI's mount stylesheet is
+  ([The mount stylesheet](#the-mount-stylesheet)).
+- **It asks `GET /session` at once.** The control plane only locks a
+  session whose page has asked it, so the lock screen can show; a session
+  of a page that never asked is signed out instead.
+- **The lock screen shows the field the session names** (`idle.unlockWith`
+  in the `/session` answers): the password field (`autocomplete=
+  "current-password"`), the authenticator code (`inputmode="numeric"`,
+  `autocomplete="one-time-code"`), or both.
+- **Activity anywhere on the page counts**: pointer, keyboard and scroll.
+  Tabs on the same `apiBase` (the security UI's included) tell each
+  other, so working in one keeps the others open and a lock reaches all.
+- An API without the session routes (an older `@bunnery/security`), or a
+  caller who is not signed in, answers as "no idle timeout": your app
+  shows, and your own sign-in deals with it.
+
+### With your own React: `/idle/embed`
+
+A React 19 app can render the same timeout as a component, with its own
+React instead of the copy `/idle/mount` bundles. Your bundler builds it
+from source. It takes the mount's options as props, and your app as its
+children:
+
+```tsx
+import { IdleTimeout, useIdleTimeout } from "@bunnery/ui/idle/embed";
+import "@bunnery/ui/idle/mount.css";
+
+createRoot(document.getElementById("root")!).render(
+  <IdleTimeout
+    apiBase="/admin/security-api"
+    appName="Back office"
+    who={operator.name}
+    encryptor={encryptor}
+    onCoveredChange={(out) => (out ? queryClient.cancelQueries() : queryClient.invalidateQueries())}
+    onSignedOut={() => navigate("/sign-in")}
+  >
+    <App />
+  </IdleTimeout>,
+);
+
+function Router() {
+  const idle = useIdleTimeout(); // null outside <IdleTimeout>
+  useEffect(() => idle?.report("navigation"), [location.pathname]);
+  // idle.covered, idle.refused("locked"), idle.signOut()
+}
+```
+
+- Your app renders from the first answer on, and while the session is locked
+  it stays rendered (React state, typed input) but out of the document, as
+  with the mount.
+- The screens render in a portal to a `<div data-bun-ui="idle">` appended to
+  `<body>` (or `container`), never inside your tree, so `mount.css` styles
+  them and none of it reaches your page. The entry imports no stylesheet
+  of its own.
+- `apiBase`, the transport (`fetch`, `headers`, `credentials`, `encryptor`,
+  `csrfHeader`), `idleText` and `container` are read when it mounts (give it
+  a new `key` to change them). `theme`, `who` and the callbacks are read on
+  every render.
+- `react` and `react-dom` 19 are optional peers of this entry alone. No
+  other entry needs them.
 
 ## What a UI serves
 

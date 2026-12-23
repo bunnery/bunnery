@@ -6,10 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { isIdleCovered, useIdleTracker } from "../../kit/idle/context";
 
-/** The `BroadcastChannel` the security UI's tabs share, per API (plan §9.5). */
-export function idleChannelName(apiBase: string): string {
-  return `bun-ui:security:idle:${apiBase}`;
-}
+export { idleChannelName } from "../../kit/idle/sessionCalls";
 
 /** Whether the nearest idle guard covers the page; `false` outside one. */
 export function useIdleCovered(): boolean {
