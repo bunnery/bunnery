@@ -603,7 +603,7 @@ function ownEnumerable(value: object, key: PropertyKey): boolean {
 }
 
 /*
- * `withUtf8Charset` ports Express 5.3's `setCharset(type, "utf-8")` over
+ * `utf8CharsetOf` ports Express 5.3's `setCharset(type, "utf-8")` over
  * `content-type` 2.0.0's `parse` and `format`
  * (https://github.com/jshttp/content-type, MIT, Copyright (c) 2015 Douglas
  * Christopher Wilson): the type lowercased, every parameter kept in order
@@ -650,6 +650,33 @@ function skipToSemicolon(header: string, index: number): number {
 }
 
 /**
+ * `make`, its answers kept per header value: an app sends the same few
+ * `Content-Type`s, and working one out took about 0.8 µs a response. `make` must
+ * depend on the value alone. A long value (a client's own, echoed back) is
+ * worked out each time, so what is kept stays small.
+ */
+function perHeaderValue<T>(make: (header: string) => T): (header: string) => T {
+  const known = new Map<string, T>();
+  return (header) => {
+    const kept = known.get(header);
+    if (kept !== undefined || known.has(header)) {
+      return kept as T;
+    }
+    const made = make(header);
+    if (header.length <= 128) {
+      if (known.size >= 256) {
+        known.clear();
+      }
+      known.set(header, made);
+    }
+    return made;
+  };
+}
+
+/** {@link utf8CharsetOf}, its answers kept per header value. */
+const withUtf8Charset = perHeaderValue(utf8CharsetOf);
+
+/**
  * `header` with its charset set to `utf-8`, as Express's `res.send` sets it on
  * a string body's existing `Content-Type`; `undefined` for a type or parameter
  * `content-type` cannot write (where Express throws). `res.set()` expands a
@@ -657,7 +684,7 @@ function skipToSemicolon(header: string, index: number): number {
  * `setHeader()` does not (nor does Node's), so the caller falls back to
  * JSON's own type, or keeps the type as set, rather than fail.
  */
-function withUtf8Charset(header: string): string | undefined {
+function utf8CharsetOf(header: string): string | undefined {
   const typeStart = skipOws(header, 0);
   let index = skipToSemicolon(header, typeStart);
   const type = header
@@ -733,6 +760,9 @@ function withUtf8Charset(header: string): string | undefined {
   return result;
 }
 
+/** {@link expressContentTypeOf}, its answers kept per value. */
+const expressContentType = perHeaderValue(expressContentTypeOf);
+
 /**
  * The `Content-Type` Express's `res.set("Content-Type", value)` writes:
  * `mime-types`' `contentType`, a value without a `/` looked up as an
@@ -740,7 +770,7 @@ function withUtf8Charset(header: string): string | undefined {
  * (Express writes `false`), then the type's default charset added when it
  * names none (`text/csv` is `text/csv; charset=utf-8`).
  */
-function expressContentType(value: string): string {
+function expressContentTypeOf(value: string): string {
   return withDefaultCharset(
     value.includes("/") ? value : (mime.getType(value) ?? value),
   );

@@ -1388,6 +1388,53 @@ class BodyParseConfig {
   maxContentCodings: number = DEFAULT_MAX_CONTENT_CODINGS;
   /** Backs BunRequest's `#compressionDictionaries`; see its documentation there. */
   compressionDictionaries: CompressionDictionaries | undefined = undefined;
+  /**
+   * The `Content-Type` values this config reads without their bytes, so the
+   * decision is made once per value (see BunRequest's `#readInitialBody`).
+   * Only on a shared, frozen config: `undefined` on one request's own.
+   */
+  directReads: Map<string, DirectRead> | undefined = undefined;
+}
+
+/** The kinds of body one native call can read without their bytes. */
+type DirectReadKind = "json" | "text" | "urlencoded" | "xml";
+
+/**
+ * What a config and a `Content-Type` decide about reading a body without its
+ * bytes. What a request or a later change to the options can alter is not
+ * here, and is checked on every request (see BunRequest's `#canReadAsBefore`).
+ */
+interface DirectRead {
+  /** The kind the body is parsed as; allowed by the config. */
+  readonly kind: DirectReadKind;
+  /** The cap on a body of that kind, in bytes; `undefined` for none. */
+  readonly limit: number | undefined;
+  /** The kind's parser options, the app's own object: read again each time. */
+  readonly opts: unknown;
+  /** The kind's own `retainBuffer`; `undefined` leaves it to the request's. */
+  readonly retainBuffer: boolean | undefined;
+}
+
+/** Whether `opts` let a body of `kind` be parsed from a native read. */
+function optsReadDirect(kind: DirectReadKind, opts: unknown): boolean {
+  if (kind === "json") {
+    const json = opts as ContentTypeParserOptsMap["json"] | undefined;
+    return json?.reviver === undefined;
+  }
+  if (kind === "text") {
+    const text = opts as ContentTypeParserOptsMap["text"] | undefined;
+    return isUtf8Encoding(text?.encoding);
+  }
+  return true;
+}
+
+/**
+ * `config` with room to keep its direct-read decisions, and frozen: one shared
+ * by every request with the same options.
+ */
+function shareBodyConfig(config: BodyParseConfig): BodyParseConfig {
+  config.directReads = new Map();
+  return Object.freeze(config);
 }
 
 /**
@@ -1396,7 +1443,7 @@ class BodyParseConfig {
  * and frozen so a write to it throws. A request that tailors its own config
  * (the per-request setters) copies it first (`#writableBodyConfig`).
  */
-const DEFAULT_BODY_CONFIG: BodyParseConfig = Object.freeze(
+const DEFAULT_BODY_CONFIG: BodyParseConfig = shareBodyConfig(
   new BodyParseConfig(),
 );
 
@@ -1436,7 +1483,7 @@ function resolveBodyParseConfig(
     if (cached && matchesSnapshot(cached.snapshot, config)) {
       return cached.config;
     }
-    const resolved = Object.freeze(buildBodyParseConfig(config, undefined));
+    const resolved = shareBodyConfig(buildBodyParseConfig(config, undefined));
     RESOLVED_BODY_CONFIGS.set(config, {
       snapshot: parseBodySnapshot(config),
       config: resolved,
@@ -1449,7 +1496,7 @@ function resolveBodyParseConfig(
 /**
  * Every value of an object-form `parseBody` that its resolved config is
  * built from, in a fixed order: a cached config is reused only while these
- * are all the same (`Object.is`), so a mutated options object is resolved
+ * are all the same (`===`), so a mutated options object is resolved
  * again. Nested objects (`opts`, `encodings`, dictionaries) are compared by
  * identity, as the resolved config holds them by reference.
  */
@@ -1485,6 +1532,10 @@ function parseBodySnapshot(config: ParseBodyConfig): unknown[] {
  * Whether `config` still holds the values of `snapshot`, taken by
  * {@link parseBodySnapshot}: the same walk, compared in place rather than
  * allocating a second snapshot per request.
+ *
+ * It runs on every request with a body, so each kind is read by name, in
+ * {@link VALID_PARSER_KINDS}' order, rather than by walking that set: compiled
+ * ahead of time, the walk and its computed reads cost about 0.6 µs a request.
  */
 function matchesSnapshot(
   snapshot: unknown[],
@@ -1492,36 +1543,45 @@ function matchesSnapshot(
 ): boolean {
   const contentTypes = config.contentTypes;
   if (
-    !Object.is(snapshot[0], config.maxContentLength) ||
-    !Object.is(snapshot[1], config.inflate) ||
-    !Object.is(snapshot[2], config.decompressionFastPathLimit) ||
-    !Object.is(snapshot[3], config.encodings) ||
-    !Object.is(snapshot[4], config.maxContentCodings) ||
-    !Object.is(snapshot[5], config.compressionDictionaries) ||
-    !Object.is(snapshot[6], contentTypes)
+    snapshot[0] !== config.maxContentLength ||
+    snapshot[1] !== config.inflate ||
+    snapshot[2] !== config.decompressionFastPathLimit ||
+    snapshot[3] !== config.encodings ||
+    snapshot[4] !== config.maxContentCodings ||
+    snapshot[5] !== config.compressionDictionaries ||
+    snapshot[6] !== contentTypes
   ) {
     return false;
   }
   let at = 7;
   if (isObject(contentTypes)) {
-    for (const kind of VALID_PARSER_KINDS) {
-      const entry = contentTypes[kind];
-      if (!Object.is(snapshot[at++], entry)) {
-        return false;
-      }
-      if (isObject(entry)) {
-        const typeConfig = entry as ParseBodyContentTypeConfig;
-        if (
-          !Object.is(snapshot[at++], typeConfig.opts) ||
-          !Object.is(snapshot[at++], typeConfig.maxContentLength) ||
-          !Object.is(snapshot[at++], typeConfig.retainBuffer)
-        ) {
-          return false;
-        }
-      }
-    }
+    at = matchesKind(snapshot, at, contentTypes.json);
+    at = matchesKind(snapshot, at, contentTypes.urlencoded);
+    at = matchesKind(snapshot, at, contentTypes.xml);
+    at = matchesKind(snapshot, at, contentTypes.multipart);
+    at = matchesKind(snapshot, at, contentTypes.text);
+    at = matchesKind(snapshot, at, contentTypes.raw);
   }
   return at === snapshot.length;
+}
+
+/**
+ * Compares one kind's entry with `snapshot` from `at`, answering the index
+ * after it, or `-1` when it (or an earlier kind, `at` being `-1`) differs.
+ */
+function matchesKind(snapshot: unknown[], at: number, entry: unknown): number {
+  if (at === -1 || snapshot[at] !== entry) {
+    return -1;
+  }
+  if (!isObject(entry)) {
+    return at + 1;
+  }
+  const typeConfig = entry as ParseBodyContentTypeConfig;
+  return snapshot[at + 1] === typeConfig.opts &&
+    snapshot[at + 2] === typeConfig.maxContentLength &&
+    snapshot[at + 3] === typeConfig.retainBuffer
+    ? at + 4
+    : -1;
 }
 
 /** Builds a fresh {@link BodyParseConfig} (see {@link resolveBodyParseConfig}). */
@@ -1773,6 +1833,7 @@ export class BunRequest<
       return config;
     }
     const own = Object.assign(new BodyParseConfig(), config);
+    own.directReads = undefined;
     this.#bodyConfig = own;
     return own;
   }
@@ -2753,6 +2814,18 @@ export class BunRequest<
    */
   #readInitialBody(): Promise<this> {
     const contentTypeHeader = this.getHeader("Content-Type");
+    const { directReads } = this.#resolvedBodyConfig();
+    const before =
+      contentTypeHeader && directReads !== undefined
+        ? directReads.get(contentTypeHeader)
+        : undefined;
+    if (
+      before !== undefined &&
+      this.parseBody === BunRequest.prototype.parseBody &&
+      this.#canReadAsBefore(before)
+    ) {
+      return this.#readDirectInitial(before.kind);
+    }
     const declaredKind = contentTypeHeader
       ? this.detectParserKind(contentTypeHeader)
       : undefined;
@@ -2761,9 +2834,21 @@ export class BunRequest<
       this.parseBody === BunRequest.prototype.parseBody &&
       this.#canReadDirect(declaredKind, limit, contentTypeHeader)
     ) {
-      return this.#readDirectInitial(
-        declaredKind as "json" | "text" | "urlencoded" | "xml",
-      );
+      const kind = declaredKind as DirectReadKind;
+      // A client chooses this value, so only short ones are kept, and a
+      // full map starts again: made-up types cannot shut the real ones out.
+      if (directReads !== undefined && contentTypeHeader!.length <= 128) {
+        if (directReads.size >= 256) {
+          directReads.clear();
+        }
+        directReads.set(contentTypeHeader!, {
+          kind,
+          limit,
+          opts: this.getParserOpts(kind),
+          retainBuffer: this.#perTypeConfig?.get(kind)?.retainBuffer,
+        });
+      }
+      return this.#readDirectInitial(kind);
     }
     if (
       this.parseBody !== BunRequest.prototype.parseBody ||
@@ -2849,11 +2934,9 @@ export class BunRequest<
       return false;
     }
     if (
-      declaredKind === "json"
-        ? this.getParserOpts("json")?.reviver !== undefined ||
-          !isUtf8JsonCharset(charsetOf(contentTypeHeader ?? ""))
-        : declaredKind === "text" &&
-          !isUtf8Encoding(this.getParserOpts("text")?.encoding)
+      !optsReadDirect(declaredKind, this.getParserOpts(declaredKind)) ||
+      (declaredKind === "json" &&
+        !isUtf8JsonCharset(charsetOf(contentTypeHeader ?? "")))
     ) {
       return false;
     }
@@ -2875,6 +2958,36 @@ export class BunRequest<
     return length === null
       ? this.#transferEncoding() !== null
       : Number(length) > 0;
+  }
+
+  /**
+   * Whether this body can be read as `before`, decided by
+   * {@link #canReadDirect} for an earlier request with the same config and
+   * `Content-Type`: that decision's other half, what this request or a change
+   * to the parser options can alter. Stricter where it is cheaper to be (any
+   * `Content-Encoding`, no declared length): `false` only means deciding afresh.
+   */
+  #canReadAsBefore(before: DirectRead): boolean {
+    if (
+      (before.retainBuffer ?? this.options.retainBuffer !== false) ||
+      this._buffer !== undefined ||
+      this.request.bodyUsed ||
+      !optsReadDirect(before.kind, before.opts) ||
+      this.getHeader("Content-Encoding") !== null
+    ) {
+      return false;
+    }
+    const length = Number(this.#contentLength());
+    if (!Number.isInteger(length) || length <= 0) {
+      return false;
+    }
+    return (
+      before.limit === undefined ||
+      (length <= before.limit &&
+        this.#transferEncoding() === null &&
+        (this.request as Request & { [SOCKET_FREE]?: unknown })[SOCKET_FREE] ===
+          undefined)
+    );
   }
 
   /**

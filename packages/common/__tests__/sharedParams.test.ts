@@ -259,3 +259,79 @@ describe("the cached match is never handed out writable", () => {
     });
   }
 });
+
+describe("req.params within one request", () => {
+  it("is one object for the whole route, and stays what a handler set", async () => {
+    const router = new BunRouter();
+    router.get(
+      "/users/:id",
+      (req, _res, next) => {
+        const first = req.params;
+        (first as Record<string, string>).seen = "yes";
+        expect(req.params).toBe(first);
+        next();
+      },
+      (req, res) => {
+        res.json(req.params);
+      },
+    );
+    router.get(
+      "/replaced/:id",
+      (req, _res, next) => {
+        (req as { params: unknown }).params = { id: "mine" };
+        next();
+      },
+      (req, res) => {
+        res.json(req.params);
+      },
+    );
+    router.get("/cleared/:id", (req, res) => {
+      (req as { params: unknown }).params = undefined;
+      res.json(req.params);
+    });
+    for (let i = 0; i < 2; i++) {
+      expect(await (await router.fetch("/users/7")).json()).toEqual({
+        id: "7",
+        seen: "yes",
+      });
+      expect(await (await router.fetch("/replaced/7")).json()).toEqual({
+        id: "mine",
+      });
+      expect(await (await router.fetch("/cleared/7")).json()).toEqual({});
+    }
+  });
+
+  it("is the current route's, whether or not an earlier route read it", async () => {
+    for (const reads of [true, false]) {
+      const router = new BunRouter();
+      router.get("/:first", (req, _res, next) => {
+        if (reads) {
+          expect(req.params).toEqual({ first: "x" });
+        }
+        next();
+      });
+      router.get("/:second", (req, res) => {
+        res.json(req.params);
+      });
+      expect(await (await router.fetch("/x")).json()).toEqual({ second: "x" });
+    }
+  });
+
+  it("read first after other requests ran, is still its own request's", async () => {
+    const router = new BunRouter();
+    const gate = Promise.withResolvers<void>();
+    router.get("/slow/:id", async (req, res) => {
+      await gate.promise;
+      const { params } = req;
+      const answer = { ...params };
+      scribble(params);
+      res.json(answer);
+    });
+    const all = ["a", "b", "a", "b"].map((id) => router.fetch(`/slow/${id}`));
+    gate.resolve();
+    const ids = await Promise.all(
+      all.map(async (response) => (await response).json()),
+    );
+    expect(ids).toEqual([{ id: "a" }, { id: "b" }, { id: "a" }, { id: "b" }]);
+  });
+});
