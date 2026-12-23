@@ -451,6 +451,7 @@ export const sections: Section[] = [
           "reference/sign-in",
           "reference/look",
           "reference/mounting",
+          "reference/idle-timeout",
           "reference/serving",
         ],
       },
