@@ -346,6 +346,12 @@ blindly.
   as optional peers scoped per entry, @bunnery/common's `"self-hosted"` viewer
   on `/docs/hosted`, the old names deprecated on npm; @bunnery/security's UI
   becomes its `/security` entry (applied to that plan).
+  - Sub-plan: [`bun-ui/auth.md`](bun-ui/auth.md) — `@bunnery/ui/auth`, the
+    sign-in pages for @bunnery/auth (written 2026-12-24, plan only, to build
+    in 4.4.0; its open questions await answers); evidence in
+    [`bun-ui/evidence/auth-ui/`](bun-ui/evidence/auth-ui/README.md), on
+    better-auth 1.7.27 and Bun 1.5.0: what a sign-in UI must handle, and
+    better-auth storing wrong-typed custom fields (better-auth/better-auth#13604).
   - Evidence: [`bun-ui/evidence/`](bun-ui/evidence/README.md) — on Bun
     1.4.4-canary.1+11c367163, bytes and behaviour only: both bundles built
     and the rc.0 tarballs broken down (one @bunnery/ui ≈ 6.8 MB unpacked, 71%

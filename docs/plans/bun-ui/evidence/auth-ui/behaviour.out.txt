@@ -1,0 +1,74 @@
+sign-up new (requireEmailVerification false)               200 {"token":"<token>","user":{"name":"First","email":"first@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:38.813Z","updatedAt":"2026-12-23T23:45:38.813Z","twoFactorEnabled":false,
+sign-up existing (requireEmailVerification false)          422 {"message":"User already exists. Use another email.","code":"USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"}
+sign-in unverified (requireEmailVerification false)        200 {"redirect":false,"token":"<token>","user":{"name":"First","email":"first@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:38.813Z","updatedAt":"2026-12-23T23:45:38.813Z","twoFact
+sign-up new (requireEmailVerification true)                200 {"token":null,"user":{"name":"First","email":"first@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:38.980Z","updatedAt":"2026-12-23T23:45:38.980Z","twoFactorEnabled":false,"plan":"free","marketing":fals
+sign-up existing (requireEmailVerification true)           200 {"token":null,"user":{"name":"First","email":"first@example.com","emailVerified":false,"image":null,"createdAt":"2026-12-23T23:45:39.054Z","updatedAt":"2026-12-23T23:45:39.054Z","twoFactorEnabled":false,"phoneNumber":nul
+sign-in unverified (requireEmailVerification true)         403 {"message":"Email not verified","code":"EMAIL_NOT_VERIFIED"}
+2026-12-23T23:45:39.273Z WARN [Better Auth]: Invalid password
+sign-in wrong password                                     401 {"message":"Invalid email or password","code":"INVALID_EMAIL_OR_PASSWORD"}
+2026-12-23T23:45:39.345Z WARN [Better Auth]: User not found
+sign-in no such account                                    401 {"message":"Invalid email or password","code":"INVALID_EMAIL_OR_PASSWORD"}
+request-password-reset existing                            200 {"status":true,"message":"If this email exists in our system, check your email for the reset link"}
+2026-12-23T23:45:39.350Z WARN [Better Auth]: Reset Password: User not found
+request-password-reset missing                             200 {"status":true,"message":"If this email exists in our system, check your email for the reset link"}
+2026-12-23T23:45:39.350Z ERROR [Better Auth]: Invalid redirectURL: https://evil.example/steal
+request-password-reset untrusted redirectTo                403 {"message":"Invalid redirectURL","code":"INVALID_REDIRECT_URL"}
+2026-12-23T23:45:39.352Z WARN [Better Auth]: Password is too short
+sign-up password too short                                 400 {"message":"Password too short","code":"PASSWORD_TOO_SHORT"}
+2026-12-23T23:45:39.353Z ERROR [Better Auth]: Invalid origin: https://evil.example
+sign-in, untrusted Origin, no cookie                       403 {"message":"Invalid origin","code":"INVALID_ORIGIN"}
+2026-12-23T23:45:39.354Z ERROR [Better Auth]: Invalid origin: https://evil.example
+update-user, untrusted Origin, with cookie                 403 {"message":"Invalid origin","code":"INVALID_ORIGIN"}
+update-user, no Origin, with cookie                        403 {"message":"Missing or null Origin","code":"MISSING_OR_NULL_ORIGIN"}
+update-user, own Origin, with cookie                       200 {"status":true}
+2026-12-23T23:45:39.429Z WARN [Better Auth]: Invalid password
+sign-in, form-encoded body                                 401 {"message":"Invalid email or password","code":"INVALID_EMAIL_OR_PASSWORD"}
+sign-in callbackURL /dashboard                             200 {"redirect":true,"token":"<token>","url":"/dashboard","user":{"name":"Second B","email":"second@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:39.198Z","updatedAt":"2026-12-23T2
+sign-in callbackURL http://localhost:3000/dashboard        200 {"redirect":true,"token":"<token>","url":"http://localhost:3000/dashboard","user":{"name":"Second B","email":"second@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:39.198Z","upd
+2026-12-23T23:45:39.565Z ERROR [Better Auth]: Invalid callbackURL: https://evil.example/
+sign-in callbackURL https://evil.example/                  403 {"message":"Invalid callbackURL","code":"INVALID_CALLBACK_URL"}
+2026-12-23T23:45:39.566Z ERROR [Better Auth]: Invalid callbackURL: //evil.example/
+sign-in callbackURL //evil.example/                        403 {"message":"Invalid callbackURL","code":"INVALID_CALLBACK_URL"}
+2026-12-23T23:45:39.567Z ERROR [Better Auth]: Invalid callbackURL: javascript:alert(1)
+sign-in callbackURL javascript:alert(1)                    403 {"message":"Invalid callbackURL","code":"INVALID_CALLBACK_URL"}
+2026-12-23T23:45:39.567Z ERROR [Better Auth]: Invalid callbackURL: https://evil.example/
+sign-in/social untrusted callbackURL                       403 {"message":"Invalid callbackURL","code":"INVALID_CALLBACK_URL"}
+sign-in/social trusted callbackURL                         200 {"url":"https://github.com/login/oauth/authorize?response_type=code&client_id=probe-client-id&state=<state>&scope=read%3Auser+user%3Aemail&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fauth%
+sign-up field: plan-unknown                                200 {"token":"<token>","user":{"name":"F","email":"plan-unknown@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:39.643Z","updatedAt":"2026-12-23T23:45:39.643Z","twoFactorEnabled":fal
+sign-up field: seats-string                                200 {"token":"<token>","user":{"name":"F","email":"seats-string@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:39.711Z","updatedAt":"2026-12-23T23:45:39.711Z","twoFactorEnabled":fal
+sign-up field: marketing-string                            200 {"token":"<token>","user":{"name":"F","email":"marketing-string@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:39.779Z","updatedAt":"2026-12-23T23:45:39.779Z","twoFactorEnabled"
+sign-up field: handle-short                                400 {"message":"Too small: expected string to have >=3 characters","code":"VALIDATION_ERROR"}
+sign-up field: handle-pattern                              400 {"message":"Invalid string: must match pattern /^[a-z0-9-]+$/","code":"VALIDATION_ERROR"}
+sign-up field: internal-input-false                        400 {"message":"internalScore is not allowed to be set","code":"FIELD_NOT_ALLOWED"}
+sign-up field: unknown-field                               200 {"token":"<token>","user":{"name":"F","email":"unknown-field@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:39.853Z","updatedAt":"2026-12-23T23:45:39.853Z","twoFactorEnabled":fa
+sign-up field: all-good                                    200 {"token":"<token>","user":{"name":"F","email":"all-good@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:39.924Z","updatedAt":"2026-12-23T23:45:39.924Z","twoFactorEnabled":false,"
+update-user handle invalid                                 400 {"message":"Too small: expected string to have >=3 characters","code":"VALIDATION_ERROR"}
+update-user internalScore (input false)                    400 {"message":"internalScore is not allowed to be set","code":"FIELD_NOT_ALLOWED"}
+update-user email (not allowed here)                       400 {"message":"Email can not be updated","code":"EMAIL_CAN_NOT_BE_UPDATED"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2F","token":"<token>","keys":"user,url,token"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2F","token":"<token>","keys":"user,url,token"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2F","token":"<token>","keys":"user,url,token"}
+sent reset-password   {"url":"http://localhost:3000/api/auth/reset-password/<token>?callbackURL=http%3A%2F%2Flocalhost%3A3000%2Fauth%2Freset-password","token":"<token>","keys":"user,url,token"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2F","token":"<token>","keys":"user,url,token"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2F","token":"<token>","keys":"user,url,token"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2F","token":"<token>","keys":"user,url,token"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2F","token":"<token>","keys":"user,url,token"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2F","token":"<token>","keys":"user,url,token"}
+sent magic-link       {"url":"http://localhost:3000/api/auth/magic-link/verify?token=<token>&callbackURL=%2Fdashboard","token":"<token>","keys":"email,url,token,metadata"}
+sent verify-email     {"url":"http://localhost:3000/api/auth/verify-email?token=<token>&callbackURL=%2Fwelcome","token":"<token>","keys":"user,url,token"}
+sent invitation       {"id":"<invitation id>","keys":"id,role,email,organization,inviter,invitation"}
+GET reset link                                             302 location=http://localhost:3000/auth/reset-password?token=<token>
+2026-12-23T23:45:40.444Z ERROR [Better Auth]: Invalid callbackURL: https://evil.example/
+GET reset link, callbackURL rewritten to evil               403 location=null {"message":"Invalid callbackURL","code":"INVALID_CALLBACK_URL"}
+GET reset link, bad token                                  302 location=http://localhost:3000/auth/reset-password?error=INVALID_TOKEN
+GET /error                                                 302 null
+GET /error with onAPIError.errorURL                        302 location=/auth/error?error=state_mismatch
+GET verify-email bad token                                 302 location=/welcome?error=INVALID_TOKEN
+two-factor/enable                                          200 {"method":"totp","totpURI":"otpauth://totp/Better%20Auth:second%40example.com?secret=<secret>&issuer=Better+Auth&digits=6&period=30","backupCodes":["<codes>"
+get-totp-uri                                               otpauth://totp/Better%20Auth:second%40example.com?secret=<secret>&issuer=Better+Auth&digits=6&period=30
+sign-in after enable, before first verify                  200 {"redirect":false,"token":"<token>","user":{"name":"Second B","email":"second@example.com","emailVerified":false,"createdAt":"2026-12-23T23:45:39.198Z","updatedAt":"2026-12-23T23:45:39.359Z","two
+2026-12-23T23:45:40.686Z WARN [Better Auth]: Rate limiting could not determine a client IP and is falling back to a single shared per-path bucket. Ensure your runtime forwards a trusted client IP header, then set `advanced.ipAddress.ipAddressHeaders` or `advanced.ipAddress.trustedProxies` so the address can be resolved.
+2026-12-23T23:45:40.820Z WARN [Better Auth]: Invalid password
+2026-12-23T23:45:40.888Z WARN [Better Auth]: Invalid password
+2026-12-23T23:45:40.964Z WARN [Better Auth]: Invalid password
+sign-in 5th try, rate limit on                             429 {"message":"Too many requests. Please try again later."} retry-after=10

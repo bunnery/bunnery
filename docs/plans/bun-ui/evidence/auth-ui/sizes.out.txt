@@ -1,0 +1,1 @@
+idle mount (app/idle/mount.tsx, minified, browser): 243,206 B, 76,165 B gzipped; react + react-dom alone: 211,271 B, 65,274 B gzipped (bun build --minify --target browser, Bun 1.5.0+9749a871a, 2026-12-24)

@@ -1,0 +1,4 @@
+sign-up on SQLite: 200 
+stored plan       "enterprise" (string)
+stored seats      "many" (string)
+stored marketing  "yes" (string)

@@ -1,0 +1,9 @@
+open-api       (no options object)
+two-factor     otpOptions:object
+passkey        (no options object)
+magic-link     sendMagicLink:function
+email-otp      sendVerificationOTP:function
+phone-number   sendOTP:function
+username       (no options object)
+organization   sendInvitationEmail:function
+captcha        provider:string, secretKey:string
