@@ -90,8 +90,9 @@ describe("index: accepts and typeIs compatibility exports", () => {
     const { accepts, typeIs } = await import("../lib/index");
     const acceptsModule = (await import("accepts")).default;
     const typeIsModule = (await import("type-is")).default;
-    // Loaded on first use, so they are wrappers rather than the packages'
-    // function objects; every call and member answers as the package does.
+    // Built in rather than the packages' function objects; every call and
+    // member answers as the package does (accepts 2.0, type-is 2.1, the
+    // devDependencies kept for these comparisons).
     const requests = [
       { headers: {} },
       {

@@ -122,9 +122,11 @@ the package's source.
   [Serving and viewing the documents](#serving-and-viewing-the-documents-docsrouter)).
 
 The runtime dependencies are small parsers that a native API does not replace:
-`busboy`, `file-type`, `mime`, `parse-domain`, `accepts`, `type-is` and
+`busboy`, `file-type`, `mime`, `parse-domain` and
 `picoquery`, plus `@bunnery/contract`, the contract
 core (see [Contracts](#contracts)), which has no dependency of its own.
+Content negotiation and media type matching are built in (they answer as
+`accepts` 2.0 and `type-is` 2.1 do).
 
 ## Installation
 
@@ -1704,21 +1706,40 @@ secret })` then `req.parseCookies({ forceUpdateRequest: true })`, and
 
 #### Content negotiation
 
-Negotiation is backed by `accepts` and `type-is`:
+Negotiation is built in and answers as Express 5's does (the `accepts` 2.0
+and `type-is` 2.1 packages), loading no dependency:
 
 - `req.accepts("json", "html")` returns the best match or `false`; with no
-  argument it returns the whole list.
+  argument it returns the whole list. Parameters after `q` in an `Accept`
+  range count (`text/html;q=0.9;level=1` accepts `text/html;level=1`, not a
+  plain `text/html`), and the first of a repeated `q` or parameter wins, as
+  in `accepts` 2.0; `accepts` 1.3 (Express 4's) stopped at `q`.
 - `acceptsEncodings`, `acceptsCharsets` and `acceptsLanguages` work the same
   way, and each has a singular alias.
 - `req.is("json")` returns the matched type, `false` when the body does not
   match, or `null` when there is no body.
 
 The standalone `accepts(requestLike)` and `typeIs(requestLike, types)` take
-any object with `headers`. They answer as the `accepts` and `type-is`
-packages do, and load them only when first called, so an app that never
-negotiates does not load them. They are wrappers, so
-`accepts === require("accepts")` is `false`; `typeIs.is`, `typeIs.hasBody`,
-`typeIs.normalize` and `typeIs.match` are there as well.
+any object with `headers`. They answer as the `accepts` 2.0 and `type-is`
+2.1 packages do, but they are this package's own functions, not the
+packages': `accepts === require("accepts")` is `false`. `typeIs.is`,
+`typeIs.hasBody`, `typeIs.normalize` and `typeIs.match` are there as well.
+An extension (`"json"`, `"csv"`) is looked up with `mime`'s answers, the
+common ones from a built-in table.
+
+Since 4.4.0, these answers differ from earlier versions:
+
+- Negotiation follows `accepts` 2.0, as above. It is checked against
+  `accepts` 2.0.0 with `negotiator` 1.1.0, the version a new Express 5
+  install resolves.
+- Every method looks an extension up with `mime`'s answers. `mp4` and `mpg4`
+  are `video/mp4` in `req.is()` and `typeIs` too, which answered
+  `application/mp4`. `exe`, `dll`, `msi`, `deb`, `dmg` and `iso` are
+  `application/octet-stream`, where `req.accepts()` and `req.is()` answered a
+  specific type for each (`application/x-msdos-program` for `exe`).
+- `req.is()` and `typeIs` answer `false` for a `Content-Type` whose media
+  type is empty (`"; charset=utf-8"`). They threw before, as `type-is`
+  does.
 
 #### Request cookies
 

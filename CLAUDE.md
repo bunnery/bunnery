@@ -1761,8 +1761,12 @@ keep the dependency surface small.
 - `qs` → `picoquery` for query parsing (`DEFAULT_PARSE_QUERY_OPTS` uses
   `nestingSyntax: "js"`, `arrayRepeat: true`; strip a leading `?` before
   parsing).
+- `accepts` and `type-is` → `lib/utils/accepts.ts` and `lib/utils/typeIs.ts`
+  (4.4.0), which answer as Express 5's `accepts` 2.0 and `type-is` 2.1 do.
+  Those packages stay devDependencies for the differential test alone
+  (`negotiation.differential.test.ts`).
 - **Kept deliberately** (parsers where native is insufficient):
-  `busboy`, `file-type`, `parse-domain`, `mime`, `accepts`, `type-is`.
+  `busboy`, `file-type`, `parse-domain`, `mime`.
   `@routejs/router` was replaced by BunRouter's own routes: its path and host
   compilers are ported in `lib/utils/routejsPath.ts` (MIT) and its `Route` is
   `lib/utils/route.ts`, held to 600 recorded cases by
@@ -1924,8 +1928,9 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   three `api/contract` spellings checked as `browser` entries (no Bun or Node
   types in their graph).
 - **`@types/*` backing a type a shipped declaration imports stays a runtime
-  `dependency`**, not a `devDependency` (`@types/accepts`, `@types/busboy`,
-  `@types/type-is`). Measured: moved to devDependencies, 30 consumer cells
+  `dependency`**, not a `devDependency` (`@types/busboy`; `@types/accepts`
+  and `@types/type-is` were too, until @bunnery/common carried its own
+  negotiation in 4.4.0). Measured: moved to devDependencies, 30 consumer cells
   broke with `TS7016` in `dts/index.d.ts` with `skipLibCheck` off, and with it
   on the root entry went silently `any`. Exceptions: `@types/bun` stays a devDep
   (runtime-env types the consumer already provides; pinning it risks a version

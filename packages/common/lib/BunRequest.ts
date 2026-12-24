@@ -47,14 +47,25 @@ import {
 } from "./trustProxy";
 import { SOCKET_FREE, streamToBuffer } from "./utils/general";
 import {
+  headerText,
+  listCharsets,
+  listEncodings,
+  listLanguages,
+  listMediaTypes,
+  listOf,
+  negotiateCharset,
+  negotiateEncoding,
+  negotiateLanguage,
+  negotiateMediaType,
+} from "./utils/accepts";
+import {
   hasBody,
-  loadAccepts,
   loadBusboy,
   loadEventEmitter,
   loadFileType,
   loadParseDomain,
-  loadTypeIs,
 } from "./utils/lazyDeps";
+import { typeIsValue } from "./utils/typeIs";
 import {
   cloneDeep,
   ContentCodingLimitError,
@@ -4962,10 +4973,7 @@ export class BunRequest<
     // No body at all (no `Content-Length`, no `Transfer-Encoding`, as
     // `type-is` defines it) is never decoded — body-parser skips such a
     // request before looking at its encoding.
-    if (
-      codings.length === 0 ||
-      (buffer.length === 0 && !hasBody(this as unknown as IncomingMessage))
-    ) {
+    if (codings.length === 0 || (buffer.length === 0 && !hasBody(this))) {
       return buffer;
     }
 
@@ -5610,10 +5618,7 @@ export class BunRequest<
 
     if (buffer.length === 0) {
       this._body = undefined;
-      // `as unknown as IncomingMessage` here and below: `type-is` and
-      // `accepts` are typed for Node's request, and read only the headers
-      // this class exposes under the same names.
-      if (hasBody(this as unknown as IncomingMessage) && declaredKind) {
+      if (hasBody(this) && declaredKind) {
         if (!this.isParserAllowed(declaredKind)) {
           this.leaveBodyAsRaw(buffer);
         } else if (declaredKind === "json" || declaredKind === "urlencoded") {
@@ -5737,8 +5742,7 @@ export class BunRequest<
     // (`fetch()`, tests) does not carry even with a body.
     const contentType = this.getHeader("Content-Type");
     return Boolean(
-      contentType &&
-      loadTypeIs().is(contentType, isString(type) ? [type] : type),
+      contentType && typeIsValue(contentType, isString(type) ? [type] : type),
     );
   }
 
@@ -6464,17 +6468,32 @@ export class BunRequest<
   }
 
   /**
-   * Content negotiation on `Accept`, as Express's `req.accepts`. With no
-   * types, every acceptable type in preference order (`string[]`); with types
-   * (a list or spread), the best match or `false`.
+   * A negotiation header as `accepts` reads it: from {@link headers} once
+   * that view exists (it may have been reassigned or edited), else from the
+   * native headers, which join a repeated header the same way.
+   */
+  #negotiationHeader(name: string): string | undefined {
+    const view = this.#headers;
+    return headerText(
+      view === undefined ? this.headersObj.get(name) : view[name],
+    );
+  }
+
+  /**
+   * Content negotiation on `Accept`, as Express 5's `req.accepts`
+   * (`accepts` 2.0). With no types, every acceptable type in preference
+   * order (`string[]`); with types (a list or spread, media types or
+   * extensions such as `"json"`), the best match as given, or `false`.
    */
   public accepts(): string[];
   public accepts(types: string[]): string | false;
   public accepts(...types: string[]): string | false;
   public accepts(...args: string[] | [string[]]): string[] | string | false {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-    // eslint-disable-next-line prefer-spread
-    return accept.types.apply(accept, flattenDeep(args));
+    const types = listOf(flattenDeep(args));
+    const accept = this.#negotiationHeader("accept");
+    return types.length === 0
+      ? listMediaTypes(accept)
+      : negotiateMediaType(accept, types);
   }
 
   /** Alias of {@link accepts}. */
@@ -6484,9 +6503,7 @@ export class BunRequest<
   public acceptsTypes(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-    // eslint-disable-next-line prefer-spread
-    return accept.types.apply(accept, flattenDeep(args));
+    return this.accepts(...(args as string[]));
   }
 
   /** Alias of {@link accepts}. */
@@ -6496,23 +6513,25 @@ export class BunRequest<
   public acceptsType(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-    // eslint-disable-next-line prefer-spread
-    return accept.types.apply(accept, flattenDeep(args));
+    return this.accepts(...(args as string[]));
   }
 
+  /**
+   * Negotiation on `Accept-Encoding`, as Express 5's `req.acceptsEncodings`:
+   * with none given, every acceptable coding (`identity` included unless
+   * refused); with codings, the best, or `false`.
+   */
   public acceptsEncodings(): string[];
   public acceptsEncodings(encodings: string[]): string | false;
   public acceptsEncodings(...encodings: string[]): string | false;
-  public acceptsEncodings(...args: string[] | [string[]]) {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-
-    if (!args.length) {
-      return accept.encodings();
-    }
-
-    // eslint-disable-next-line prefer-spread
-    return accept.encodings.apply(accept, flattenDeep(args));
+  public acceptsEncodings(
+    ...args: string[] | [string[]]
+  ): string[] | string | false {
+    const encodings = listOf(flattenDeep(args));
+    const header = this.#negotiationHeader("accept-encoding");
+    return encodings.length === 0
+      ? listEncodings(header)
+      : negotiateEncoding(header, encodings);
   }
 
   /** Alias of {@link acceptsEncodings}. */
@@ -6522,23 +6541,25 @@ export class BunRequest<
   public acceptsEncoding(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-    // eslint-disable-next-line prefer-spread
-    return accept.encodings.apply(accept, flattenDeep(args));
+    return this.acceptsEncodings(...(args as string[]));
   }
 
+  /**
+   * Negotiation on `Accept-Charset`, as Express 5's `req.acceptsCharsets`:
+   * with none given, every acceptable charset; with charsets, the best, or
+   * `false`.
+   */
   public acceptsCharsets(): string[];
   public acceptsCharsets(charsets: string[]): string | false;
   public acceptsCharsets(...charsets: string[]): string | false;
-  public acceptsCharsets(...args: string[] | [string[]]) {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-
-    if (!args.length) {
-      return accept.charsets();
-    }
-
-    // eslint-disable-next-line prefer-spread
-    return accept.charsets.apply(accept, flattenDeep(args));
+  public acceptsCharsets(
+    ...args: string[] | [string[]]
+  ): string[] | string | false {
+    const charsets = listOf(flattenDeep(args));
+    const header = this.#negotiationHeader("accept-charset");
+    return charsets.length === 0
+      ? listCharsets(header)
+      : negotiateCharset(header, charsets);
   }
 
   /** Alias of {@link acceptsCharsets}. */
@@ -6548,23 +6569,26 @@ export class BunRequest<
   public acceptsCharset(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-    // eslint-disable-next-line prefer-spread
-    return accept.charsets.apply(accept, flattenDeep(args));
+    return this.acceptsCharsets(...(args as string[]));
   }
 
+  /**
+   * Negotiation on `Accept-Language`, as Express 5's
+   * `req.acceptsLanguages`: with none given, every acceptable language;
+   * with languages, the best (`en` matches `en-GB` and the reverse), or
+   * `false`.
+   */
   public acceptsLanguages(): string[];
   public acceptsLanguages(languages: string[]): string | false;
   public acceptsLanguages(...languages: string[]): string | false;
-  public acceptsLanguages(...args: string[] | [string[]]) {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-
-    if (!args.length) {
-      return accept.languages();
-    }
-
-    // eslint-disable-next-line prefer-spread
-    return accept.languages.apply(accept, flattenDeep(args));
+  public acceptsLanguages(
+    ...args: string[] | [string[]]
+  ): string[] | string | false {
+    const languages = listOf(flattenDeep(args));
+    const header = this.#negotiationHeader("accept-language");
+    return languages.length === 0
+      ? listLanguages(header)
+      : negotiateLanguage(header, languages);
   }
 
   /** Alias of {@link acceptsLanguages}. */
@@ -6574,9 +6598,7 @@ export class BunRequest<
   public acceptsLanguage(
     ...args: string[] | [string[]]
   ): string[] | string | false {
-    const accept = loadAccepts()(this as unknown as IncomingMessage);
-    // eslint-disable-next-line prefer-spread
-    return accept.languages.apply(accept, flattenDeep(args));
+    return this.acceptsLanguages(...(args as string[]));
   }
 
   /**
@@ -6670,14 +6692,14 @@ export class BunRequest<
     // always has one; a `Request` built in process and handed to `fetch()`
     // as it is may not (`fetch()` frames only a body it builds itself), so
     // its body stream decides instead, as in {@link hasBody}.
-    if (
-      !hasBody(this as unknown as IncomingMessage) &&
-      this.request.body !== null
-    ) {
-      const contentType = this.headers["content-type"];
-      return loadTypeIs().is(isString(contentType) ? contentType : "", types);
+    const contentType = this.headers["content-type"];
+    if (!hasBody(this)) {
+      if (this.request.body === null) {
+        return null;
+      }
+      return typeIsValue(isString(contentType) ? contentType : "", types);
     }
-    return loadTypeIs()(this as unknown as IncomingMessage, types);
+    return typeIsValue(contentType, types);
   }
 
   end() {

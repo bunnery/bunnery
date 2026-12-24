@@ -36,8 +36,10 @@ describe("lazy dependencies", () => {
     );
     // Each is loaded on the first request that needs it: busboy for a
     // multipart body, file-type for a sniffed upload, parse-domain for
-    // `req.subdomains`, mime for a type looked up by name, accepts and
-    // type-is for the exports of the same names and content negotiation.
+    // `req.subdomains`, mime for a type looked up by a name outside the
+    // built-in table. accepts and type-is (and their mime-types and
+    // mime-db) are no longer dependencies: negotiation is built in, and
+    // they are here so a stray import of the devDependencies is caught.
     for (const name of [
       "busboy",
       "file-type",
@@ -47,6 +49,7 @@ describe("lazy dependencies", () => {
       "type-is",
       "mime-types",
       "mime-db",
+      "negotiator",
     ]) {
       expect(loaded, name).not.toContain(name);
     }

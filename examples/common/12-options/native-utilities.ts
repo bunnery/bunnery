@@ -1169,11 +1169,11 @@ check(
 step("accepts, typeIs, mime, getMimeFromStr, isMime");
 
 checkEqual(
-  "accepts and typeIs: the packages' callable functions",
+  "accepts and typeIs: callable functions, as the packages are",
   [typeof accepts, typeof typeIs],
   ["function", "function"],
 );
-// Both packages read only `headers`, and @bunnery/common types them that way
+// Both read only `headers`, and @bunnery/common types them that way
 // (`RequestHeadersLike`): a plain header object needs no cast.
 const browser = accepts({
   headers: {

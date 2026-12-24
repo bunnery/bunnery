@@ -2,11 +2,11 @@
  * The dependencies a request rarely needs, loaded on first use rather than at
  * import. Each one costs memory the moment it is imported whether or not a
  * request ever reaches it: measured on Bun 1.5.0, after a full GC, `mime`
- * with `mime-types`, `accepts` and `type-is` cost about 16 MB of resident
- * memory and 21,000 heap objects, `file-type` about 14 MB and 10,000,
- * `busboy` about 6 MB, `parse-domain` about 5 MB. Most servers answer
- * requests that never negotiate content, sniff an upload or read a
- * subdomain.
+ * about 10 MB of resident memory, `file-type` about 14 MB and 10,000 heap
+ * objects, `busboy` about 6 MB, `parse-domain` about 5 MB. Most servers
+ * answer requests that never sniff an upload, read a subdomain or name a
+ * type outside the built-in mime table (`./mimeTable`). Content negotiation
+ * and type matching are built in (`./accepts`, `./typeIs`) and load nothing.
  *
  * `require`, not `import()`: the callers are synchronous, and
  * `bun build --compile` bundles a `require` of a constant name (it leaves
@@ -14,22 +14,16 @@
  * the first call pays the load and every later one a field read.
  */
 /* eslint-disable @typescript-eslint/no-require-imports -- loading on first use is this module's purpose (see above) */
-import type acceptsModule from "accepts";
 import type busboyModule from "busboy";
 import type * as fileTypeModule from "file-type";
 import type mimeModule from "mime";
 import type * as parseDomainModule from "parse-domain";
-import type typeIsModule from "type-is";
 import type * as serveStaticModule from "../serveStatic";
 import type * as sseResponseModule from "../sse/response";
 import type * as sseWriterModule from "../sse/writer";
 
 /** `mime`'s default instance, once loaded. */
 let mimeInstance: typeof mimeModule | undefined;
-/** `accepts`, once loaded. */
-let acceptsFunction: typeof acceptsModule | undefined;
-/** `type-is`, once loaded. */
-let typeIsFunction: typeof typeIsModule | undefined;
 /** `busboy`, once loaded. */
 let busboyFunction: typeof busboyModule | undefined;
 /** `parse-domain`, once loaded. */
@@ -41,16 +35,6 @@ let fileTypeExports: typeof fileTypeModule | undefined;
 export function loadMime(): typeof mimeModule {
   return (mimeInstance ??= (require("mime") as { default: typeof mimeModule })
     .default);
-}
-
-/** The `accepts` package's function. */
-export function loadAccepts(): typeof acceptsModule {
-  return (acceptsFunction ??= require("accepts") as typeof acceptsModule);
-}
-
-/** The `type-is` package's function, with `is`, `normalize`, `match`, `hasBody`. */
-export function loadTypeIs(): typeof typeIsModule {
-  return (typeIsFunction ??= require("type-is") as typeof typeIsModule);
 }
 
 /** The `busboy` package's function. */
@@ -72,7 +56,7 @@ export function loadFileType(): typeof fileTypeModule {
 /**
  * Whether a request has a body, as `type-is`'s `hasBody` decides it: a
  * `Transfer-Encoding` header, or a `Content-Length` that is a number. The
- * same expression, so the body path need not load `type-is` for it.
+ * same expression.
  */
 export function hasBody(request: {
   headers: Record<string, string | string[] | undefined>;

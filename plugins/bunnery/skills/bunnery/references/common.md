@@ -290,9 +290,15 @@ The silent ones come first, then the loud ones.
     connection. Keep shared state in a class instance or a `Map`, which is
     passed as given. (`lib/utils/params.ts`, `lib/utils/wsUpgrade.ts`)
 17. **Comparing `accepts` or `typeIs` with the packages' own functions.** The
-    root's `accepts` and `typeIs` load `accepts` and `type-is` on first call
-    and answer as they do, but they are wrappers: `accepts ===
-    require("accepts")` is `false`. Compare answers, not functions.
+    root's `accepts` and `typeIs` are built in and answer as `accepts` 2.0
+    (Express 5's) and `type-is` 2.1 do, so `accepts === require("accepts")`
+    is `false`. Compare answers, not functions. Parameters after `q` count
+    (`text/html;q=0.9;level=1` does not accept a plain `text/html`), which
+    Express 4's `accepts` 1.3 ignored. Since 4.4.0 every method looks an
+    extension up with `mime`'s answers (`mp4` is `video/mp4` in `req.is()`
+    too; `exe`, `dll`, `msi`, `deb`, `dmg` and `iso` are
+    `application/octet-stream`), and an empty media type (`"; charset=utf-8"`)
+    answers `false` instead of throwing. (`lib/utils/accepts.ts`)
 
 ## Testing
 
@@ -346,9 +352,11 @@ the package's source.
   [Serving and viewing the documents](https://bunnery.kingsleyweb.net/common/reference/api-docs.md)).
 
 The runtime dependencies are small parsers that a native API does not replace:
-`busboy`, `file-type`, `mime`, `parse-domain`, `accepts`, `type-is` and
+`busboy`, `file-type`, `mime`, `parse-domain` and
 `picoquery`, plus `@bunnery/contract`, the contract
 core (see [Contracts](https://bunnery.kingsleyweb.net/common/reference/contracts.md)), which has no dependency of its own.
+Content negotiation and media type matching are built in (they answer as
+`accepts` 2.0 and `type-is` 2.1 do).
 
 ### Installation
 
