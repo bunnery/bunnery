@@ -5,13 +5,16 @@
     "packages/common",
     "packages/jobs",
     "packages/sql",
-    "packages/security"
+    "packages/security",
+    "packages/auth"
   ],
   "consumerDependencies": [
     "react@^19.2.0",
     "react-dom@^19.2.0",
     "@types/react@^19.2.0",
-    "@types/react-dom@^19.2.0"
+    "@types/react-dom@^19.2.0",
+    "better-auth@1.7.27",
+    "@better-auth/core@1.7.27"
   ],
   "entries": [
     {
@@ -350,6 +353,35 @@
       "spelling": "@bunnery/ui/lib/docs/hosted",
       "values": ["resolveHostedAssets", "ASSET_CACHE_CONTROL"],
       "types": ["UiAssets"]
+    },
+    {
+      "$comment": "The sign-in pages' server: @bunnery/auth (and better-auth, its required peer) are optional peers this entry alone needs. better-auth's declarations name DOM globals, so it is checked with the DOM lib.",
+      "spelling": "@bunnery/ui/auth",
+      "peers": ["@bunnery/auth", "better-auth"],
+      "consumerLib": ["DOM"],
+      "values": ["authUi", "authUiLinks"],
+      "types": ["AuthUi", "AuthUiOptions"],
+      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true, requireEmailVerification: true } });\nconst options: t.AuthUiOptions = { auth, basePath: \"/auth\", afterSignIn: \"/app\", pages: { signUp: false }, brand: { name: \"Example\" } };\nconst ui: t.AuthUi = m.authUi(options);\nconst router: import(\"@bunnery/common\").BunRouter = ui.router;\nconst redirect: string = ui.unauthorized.redirectTo;\nconst link: string = m.authUiLinks({ basePath: \"/auth\", origin: \"https://app.example.com\" }).signIn(\"/billing\");\nexport async function fieldCount(): Promise<number> {\n  return (await ui.description).signUp.fields.length;\n}\nexport type _uiNotAny = Expect<IsAny<t.AuthUi>>;\nexport type _optionsNotAny = Expect<IsAny<t.AuthUiOptions>>;\nexport const _u = [router, redirect, link];"
+    },
+    {
+      "spelling": "@bunnery/ui/lib/auth",
+      "peers": ["@bunnery/auth", "better-auth"],
+      "consumerLib": ["DOM"],
+      "values": ["authUi"],
+      "types": ["AuthUiOptions"]
+    },
+    {
+      "spelling": "@bunnery/ui/auth/browser",
+      "values": ["isAuthUiDescription", "checkField", "safeReturnTo"],
+      "types": ["AuthUiConfig"],
+      "browser": true,
+      "snippet": "type Field = t.AuthUiConfig[\"description\"][\"signUp\"][\"fields\"][number];\nexport function check(field: Field, value: string): string | null {\n  return m.checkField(field, value);\n}\nexport const next: string = m.safeReturnTo(\"/billing\", { origin: \"https://app.example.com\", basePath: \"/auth\", fallback: \"/\" });\nexport function read(value: unknown): t.AuthUiConfig[\"description\"] | null {\n  return m.isAuthUiDescription(value) ? value : null;\n}\nexport type _configNotAny = Expect<IsAny<t.AuthUiConfig>>;\nexport type _fieldNotAny = Expect<IsAny<Field>>;"
+    },
+    {
+      "spelling": "@bunnery/ui/lib/auth/browser",
+      "values": ["checkField"],
+      "types": ["AuthUiConfig"],
+      "browser": true
     },
     {
       "spelling": "@bunnery/ui/security",
