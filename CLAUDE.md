@@ -1778,6 +1778,9 @@ keep the dependency surface small.
   - `mime` sits behind `lib/utils/mimeTable.ts`: the common types are
     answered from a built-in table with `mime`'s answers, and `mime`'s full
     table loads only on a miss (`mimeTable.test.ts` holds the two equal).
+  - `file-type` sits behind `lib/utils/sniff.ts`: JPEG, GIF, WebP and still
+    PNG uploads are recognised synchronously with `file-type`'s answers, and
+    it loads only for any other file (`sniff.differential.test.ts`).
 
 Before adding any dependency, check whether a Bun API or `native.ts` already
 covers it; add new helpers to `native.ts` rather than new deps.

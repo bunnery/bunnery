@@ -58,12 +58,8 @@ import {
   negotiateLanguage,
   negotiateMediaType,
 } from "./utils/accepts";
-import {
-  hasBody,
-  loadBusboy,
-  loadEventEmitter,
-  loadFileType,
-} from "./utils/lazyDeps";
+import { hasBody, loadBusboy, loadEventEmitter } from "./utils/lazyDeps";
+import { detectBufferType } from "./utils/sniff";
 import { subdomainsOf } from "./utils/subdomains";
 import { typeIsValue } from "./utils/typeIs";
 import {
@@ -4432,7 +4428,7 @@ export class BunRequest<
               ? await streamToBuffer(stream)
               : (file as Buffer);
             const mimeTypeResp: FileTypeResult | undefined = detectFileType
-              ? await loadFileType().fileTypeFromBuffer(fileBuffer)
+              ? await detectBufferType(fileBuffer)
               : undefined;
             let inflated: { data: unknown } | undefined;
             if (inflate && !inflateFile) {

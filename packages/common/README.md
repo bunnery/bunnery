@@ -4746,7 +4746,7 @@ repeated names become arrays.
 | `inflate` | `true` | Parse field values as JSON or urlencoded. `false` keeps the raw strings. |
 | `fieldInflator`, `fileInflator` | none | Custom inflation of a field value or a file's bytes. |
 | `isPartAFile` | ignored | Deprecated: busboy 1.x never read it. A part is a file when it has a `filename` or is `application/octet-stream`. |
-| `detectFileType` | `true` | Sniff each file's bytes with `file-type` for `validatedMimeType`. `false` skips it, and `validatedMimeType` is `undefined`. |
+| `detectFileType` | `true` | Sniff each file's bytes for `validatedMimeType`, with `file-type`'s answers. JPEG, GIF, WebP and still PNG files are recognised without loading `file-type`; any other file loads it on first need. `false` skips it, and `validatedMimeType` is `undefined`. |
 
 Every stored file carries `fieldname`, `originalFilename`, `mimetype`,
 `encoding`, `size` and `validatedMimeType` (sniffed from the bytes by

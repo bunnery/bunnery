@@ -5,9 +5,10 @@
  * `api.staging.example.com`, `["a"]` for `a.b.example.co.uk`.
  *
  * The answers are those this package gave with `parse-domain` (8.3, lax
- * validation), with `tldts` for the list lookup: about 600 times faster per
- * call (parse-domain's IP check ran each regular expression in a `node:vm`
- * context with a timeout, about 150 µs a call) and a smaller table in memory.
+ * validation), with `tldts` for the list lookup. It is a few hundred times
+ * faster per call (measured about 1.6 µs against 500 µs on a loaded machine:
+ * parse-domain's IP check ran each regular expression in a `node:vm` context
+ * with a timeout), and the list costs 360 heap objects against 38,000.
  * parse-domain's own steps come first, ported here: an IP address (bare or in
  * brackets) has none; one trailing dot is dropped; a name over 253 bytes, or
  * with a label that is empty or over 63 bytes, has none; a reserved
