@@ -157,6 +157,7 @@ assertType<
     | "login.failure-rate"
     | "feed.refresh-failed"
     | "keying.previous-secret"
+    | "captcha.unavailable"
   >
 >();
 

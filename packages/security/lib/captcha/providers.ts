@@ -13,7 +13,8 @@
  * });
  * ```
  */
-import { ConfigError } from "@bunnery/common";
+import { ConfigError, toDurationMs } from "@bunnery/common";
+import type { Duration } from "@bunnery/common";
 import type { CaptchaProvider } from "../challenge/types";
 
 /** The remembered pass's default cookie name (`__Host-` before it over HTTPS). */
@@ -21,6 +22,26 @@ export const DEFAULT_CAPTCHA_COOKIE = "bun-security-captcha";
 
 /** The header an API client sends its remembered pass in. */
 export const DEFAULT_CAPTCHA_CLEARANCE_HEADER = "x-security-captcha";
+
+/** How a provider that keeps failing to answer is marked down (`captchaProviders()`'s `breaker`). */
+export interface CaptchaBreakerOptions {
+  /** How many unavailable answers in a row mark it down. Default `5`. */
+  readonly failures?: number;
+  /** How close together they must come: a longer gap starts the count again. Default `"30s"`. */
+  readonly window?: Duration;
+  /** How long it stays down, answered by the rule's `onUnavailable` with no call, before one trial call. Default `"30s"`. */
+  readonly cooldown?: Duration;
+}
+
+/** A breaker's settings, resolved. */
+export interface CaptchaBreaker {
+  /** Unavailable answers in a row that open it. */
+  readonly failures: number;
+  /** The longest gap between them, ms. */
+  readonly windowMs: number;
+  /** How long it stays open, ms. */
+  readonly cooldownMs: number;
+}
 
 /** Options for {@link captchaProviders}. */
 export interface CaptchaProvidersOptions {
@@ -41,6 +62,13 @@ export interface CaptchaProvidersOptions {
   readonly cookie?: string;
   /** The header an API client sends its remembered pass in. Default `x-security-captcha`. */
   readonly header?: string;
+  /**
+   * Each provider's breaker: after `failures` unavailable answers in a row
+   * (5, each within `window` of the last, 30 s), the provider is down for
+   * `cooldown` (30 s), then one trial call decides. In memory, per process.
+   * `false` turns it off. Default on.
+   */
+  readonly breaker?: CaptchaBreakerOptions | false;
 }
 
 /** The providers {@link captchaProviders} registers. */
@@ -55,6 +83,8 @@ export interface CaptchaProviders {
   readonly cookie: string;
   /** The remembered pass's header name, lower case. */
   readonly header: string;
+  /** The breaker's settings; `undefined` when it is off. */
+  readonly breaker: CaptchaBreaker | undefined;
 }
 
 /** A provider's name. */
@@ -138,5 +168,46 @@ export function captchaProviders(
     testMode: options.testMode,
     cookie,
     header: header.toLowerCase(),
+    breaker: resolveBreaker(options.breaker),
   });
+}
+
+/** The breaker's settings, checked. */
+function resolveBreaker(
+  breaker: CaptchaBreakerOptions | false | undefined,
+): CaptchaBreaker | undefined {
+  if (breaker === false) return undefined;
+  if (
+    breaker !== undefined &&
+    (typeof breaker !== "object" || breaker === null)
+  ) {
+    throw new ConfigError(
+      "captchaProviders(): breaker must be { failures, window, cooldown } or false",
+    );
+  }
+  const failures = breaker?.failures ?? 5;
+  if (!Number.isInteger(failures) || failures < 1 || failures > 1000) {
+    throw new ConfigError(
+      `captchaProviders(): breaker.failures must be a whole number from 1 to 1000; got ${String(failures)}`,
+    );
+  }
+  const windowMs = toDurationMs(
+    breaker?.window ?? "30s",
+    "captchaProviders(): breaker.window",
+  );
+  const cooldownMs = toDurationMs(
+    breaker?.cooldown ?? "30s",
+    "captchaProviders(): breaker.cooldown",
+  );
+  for (const [name, ms] of [
+    ["window", windowMs],
+    ["cooldown", cooldownMs],
+  ] as const) {
+    if (ms < 1000 || ms > 3_600_000) {
+      throw new ConfigError(
+        `captchaProviders(): breaker.${name} must be from a second to an hour`,
+      );
+    }
+  }
+  return Object.freeze({ failures, windowMs, cooldownMs });
 }

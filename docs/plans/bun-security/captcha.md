@@ -830,6 +830,28 @@ relayed by the coordinator session): `CaptchaPolicy`, `CaptchaRulePolicy`
 and `CaptchaTokenPolicy` are exported from `@bunnery/security`'s root, as
 `RequestRulesPolicy` is, so an app can type a policy it writes in code.
 
+**C5's names and behaviours, approved by the user on 2026-12-24** (asked
+and relayed by the coordinator session):
+
+1. `breaker: { failures, window, cooldown } | false` on `captchaProviders()`
+   (type `CaptchaBreakerOptions`), one breaker per provider name, defaults
+   5 failures, 30 s window, 30 s cooldown;
+2. `security.status().captcha` as `{ providers: readonly
+   CaptchaProviderStatus[] }`, each `{ provider, state: "up" | "down" |
+   "trial", failures, downUntil, lastUnavailableAt }`;
+3. the outcomes `"unverified"` (`onUnavailable: "open"` let the request
+   through) and `"escalated"`;
+4. the signal `captcha.escalated`;
+5. the warning kind `"captcha.unavailable"`, raised when a breaker opens;
+6. no `captcha-unverified` tag on the decision (the check runs after the
+   decision is returned): the outcome, the signal and its count show it;
+7. a fallback provider's token is accepted only while the main provider is
+   down, or within its cooldown of its last unavailable answer, per
+   process;
+8. with alternatives, `action` and `minScore` are checked by each listed
+   provider whose answers carry them; the rule is refused only when its
+   first provider lacks them.
+
 The questions as they were asked:
 
 Names are proposals; alternatives in brackets.

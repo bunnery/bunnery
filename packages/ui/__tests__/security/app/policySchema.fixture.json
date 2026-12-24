@@ -1752,8 +1752,23 @@
                 "description": "the route profile it covers"
               },
               "provider": {
-                "type": "string",
-                "description": "the provider's name in captchaProviders()"
+                "description": "the provider's name in captchaProviders(), or alternatives in order",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "description": "a provider's name"
+                  },
+                  {
+                    "type": "array",
+                    "description": "alternatives, in order",
+                    "items": {
+                      "type": "string",
+                      "description": "a provider's name"
+                    },
+                    "minItems": 1,
+                    "maxItems": 5
+                  }
+                ]
               },
               "action": {
                 "type": "string",
@@ -1765,6 +1780,49 @@
                 "description": "the lowest score that passes, 0 to 1",
                 "minimum": 0,
                 "maximum": 1
+              },
+              "onUnavailable": {
+                "description": "what happens when the provider cannot answer; default closed",
+                "anyOf": [
+                  {
+                    "enum": ["closed", "open"],
+                    "description": "refuse with 503, or let through"
+                  },
+                  {
+                    "type": "object",
+                    "description": "ask for another provider's token instead",
+                    "properties": {
+                      "fallback": {
+                        "type": "string",
+                        "description": "the fallback provider's name"
+                      }
+                    },
+                    "patternProperties": {
+                      "^\\$": {}
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "escalate": {
+                "type": "object",
+                "description": "a second provider for a middling score",
+                "properties": {
+                  "below": {
+                    "type": "number",
+                    "description": "the score under which a pass is escalated",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "to": {
+                    "type": "string",
+                    "description": "the provider asked for instead"
+                  }
+                },
+                "patternProperties": {
+                  "^\\$": {}
+                },
+                "additionalProperties": false
               },
               "require": {
                 "enum": ["always"],

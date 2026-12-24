@@ -23,6 +23,9 @@ const HEADER_RE = /^[a-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
 /** A JSON field's name. */
 const FIELD_RE = /^[\w.-]{1,64}$/;
 
+/** How many alternative providers a rule may list. */
+const MAX_ALTERNATIVES = 5;
+
 /** The keys of a rule. */
 const RULE_KEYS = [
   "id",
@@ -31,6 +34,8 @@ const RULE_KEYS = [
   "provider",
   "action",
   "minScore",
+  "onUnavailable",
+  "escalate",
   "require",
   "remember",
   "mode",
@@ -119,11 +124,94 @@ function checkRule(
       `must be a profile's name (1 to 64 letters, digits, "_", "." and "-"); got ${describe(value.profile)}`,
     );
   }
-  if (typeof value.provider !== "string" || !NAME_RE.test(value.provider)) {
+  const providerName = `must name a provider of captchaProviders() (1 to 64 letters, digits, "_", "." and "-")`;
+  if (Array.isArray(value.provider)) {
+    const names: unknown[] = value.provider;
+    if (names.length === 0 || names.length > MAX_ALTERNATIVES) {
+      add(
+        "provider",
+        `must list 1 to ${MAX_ALTERNATIVES} providers; got ${names.length}`,
+      );
+    }
+    names.forEach((name, i) => {
+      if (typeof name !== "string" || !NAME_RE.test(name)) {
+        issues.push({
+          path: [...path, "provider", i],
+          message: `${providerName}; got ${describe(name)}`,
+        });
+      } else if (names.indexOf(name) !== i) {
+        issues.push({
+          path: [...path, "provider", i],
+          message: `lists ${JSON.stringify(name)} twice`,
+        });
+      }
+    });
+  } else if (
+    typeof value.provider !== "string" ||
+    !NAME_RE.test(value.provider)
+  ) {
     add(
       "provider",
-      `must name a provider of captchaProviders() (1 to 64 letters, digits, "_", "." and "-"); got ${describe(value.provider)}`,
+      `${providerName}, or list them; got ${describe(value.provider)}`,
     );
+  }
+  const onUnavailable = value.onUnavailable;
+  if (
+    onUnavailable !== undefined &&
+    onUnavailable !== "closed" &&
+    onUnavailable !== "open"
+  ) {
+    if (!isRecord(onUnavailable)) {
+      add(
+        "onUnavailable",
+        `must be "closed", "open" or { fallback: "<provider>" }; got ${describe(onUnavailable)}`,
+      );
+    } else {
+      unknownKeys(issues, [...path, "onUnavailable"], onUnavailable, [
+        "fallback",
+      ]);
+      const fallback = onUnavailable.fallback;
+      if (typeof fallback !== "string" || !NAME_RE.test(fallback)) {
+        issues.push({
+          path: [...path, "onUnavailable", "fallback"],
+          message: `${providerName}; got ${describe(fallback)}`,
+        });
+      }
+    }
+  }
+  const escalate = value.escalate;
+  if (escalate !== undefined) {
+    if (!isRecord(escalate)) {
+      add("escalate", `must be { below, to }; got ${describe(escalate)}`);
+    } else {
+      unknownKeys(issues, [...path, "escalate"], escalate, ["below", "to"]);
+      const below = escalate.below;
+      if (
+        typeof below !== "number" ||
+        !Number.isFinite(below) ||
+        below <= 0 ||
+        below > 1
+      ) {
+        issues.push({
+          path: [...path, "escalate", "below"],
+          message: `must be a number above 0, at most 1; got ${describe(below)}`,
+        });
+      } else if (
+        typeof value.minScore === "number" &&
+        below <= value.minScore
+      ) {
+        issues.push({
+          path: [...path, "escalate", "below"],
+          message: `must be above minScore (${value.minScore}), or no score would be escalated; got ${below}`,
+        });
+      }
+      if (typeof escalate.to !== "string" || !NAME_RE.test(escalate.to)) {
+        issues.push({
+          path: [...path, "escalate", "to"],
+          message: `${providerName}; got ${describe(escalate.to)}`,
+        });
+      }
+    }
   }
   if (
     value.action !== undefined &&

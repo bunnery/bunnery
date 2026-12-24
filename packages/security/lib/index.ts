@@ -97,6 +97,7 @@ export type {
   CaptchaProblemProvider,
   CaptchaTokenReader,
 } from "./captcha/gate";
+export type { CaptchaProviderStatus } from "./captcha/breaker";
 export type {
   CaptchaPolicy,
   CaptchaRulePolicy,

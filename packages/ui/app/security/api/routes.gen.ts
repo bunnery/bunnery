@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 9a92f7abaf169491
+ * typesHash: 7493fa9a1692b28a
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "9a92f7abaf169491";
+export const typesHash = "7493fa9a1692b28a";
 
 export interface Schema1 {
   id: string;
@@ -709,12 +709,29 @@ export interface SecurityPolicy {
       when?: Record<string, unknown>;
       /** the route profile it covers */
       profile?: string;
-      /** the provider's name in captchaProviders() */
-      provider?: string;
+      /** the provider's name in captchaProviders(), or alternatives in order */
+      provider?: string | string[];
       /** the action the token must have been made for */
       action?: string;
       /** the lowest score that passes, 0 to 1 */
       minScore?: number;
+      /** what happens when the provider cannot answer; default closed */
+      onUnavailable?:
+        | "closed"
+        | "open"
+        | {
+            /** the fallback provider's name */
+            fallback?: string;
+            [key: string]: unknown;
+          };
+      /** a second provider for a middling score */
+      escalate?: {
+        /** the score under which a pass is escalated */
+        below?: number;
+        /** the provider asked for instead */
+        to?: string;
+        [key: string]: unknown;
+      };
       /** when a token is asked for */
       require?: "always";
       /** how long a pass is remembered for the client */
