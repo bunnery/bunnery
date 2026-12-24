@@ -18,6 +18,7 @@
         "variants",
         "createLogger",
         "cors",
+        "requestId",
         "compileTrustProxy",
         "behindCloudflare",
         "isIpAddress",

@@ -147,6 +147,56 @@ try {
 
 The logger keeps the error's name, message and stack in their own place on the record, so a log service shows them as an error. Do not write `logger.error("Payment failed", error)`. The second argument is the fields, so TypeScript refuses it, and the error would be lost. You can also pass the error as the message itself: `logger.error(error)`.
 
+## One id per request
+
+When many requests arrive at once, their lines mix in the log. A **request id** names each request, so you can find every line one request wrote. `requestId()` gives each request one, as `req.id`, sends it back to the caller in the `x-request-id` header, and adds it to every record written through `req.log`:
+
+```ts title="request-id.ts" from="examples/docs/common/logging/request-id.ts"
+import {
+  BunHttpAdapter,
+  consoleSink,
+  createLogger,
+  requestId,
+} from "@bunnery/common";
+
+const logger = createLogger({
+  name: "shop",
+  sink: consoleSink(),
+  // A fixed clock, so that what you see matches this page.
+  // Leave it out in your own app.
+  time: () => Date.parse("2026-01-01T09:00:00Z"),
+});
+
+// Believe the id a proxy on this machine sends; anyone else gets a new one.
+const app = new BunHttpAdapter(0, { logger, trustProxy: "loopback" });
+app.use(requestId());
+
+app.get("/orders/:id", (req, res) => {
+  req.log.info("Order viewed", { order: req.params.id });
+  res.json({ id: req.params.id });
+});
+
+const response = await app.fetch("/orders/42", {
+  headers: { "x-request-id": "edge-7f3a" },
+  remoteAddress: "127.0.0.1",
+});
+console.log("x-request-id:", response.headers.get("x-request-id"));
+```
+
+```sh title="Terminal"
+bun request-id.ts
+```
+
+```text title="You should see"
+2026-01-01T09:00:00.000Z INFO  [shop] Order viewed {
+  requestId: "edge-7f3a",
+  order: "42",
+}
+x-request-id: edge-7f3a
+```
+
+A proxy in front of your app often sets the id already, so the proxy's log and yours share it. `requestId()` keeps an incoming id only from a proxy that `trustProxy` trusts, and only when it is short and plain (letters, digits and `. _ : -`). Anyone else's request gets a new id, so a caller cannot write into your log through the header. Without `requestId()`, `req.id` and `req.log` still work, with an id made for the request.
+
 ## Already using pino or winston?
 
 Every `logger` option in @bunnery/common also takes a logger from another library: pino, bunyan, winston, consola, log4js, tslog, NestJS's logger, or `console`. @bunnery/common recognises its shape and writes through it, so `new BunHttpAdapter(0, { logger: pino() })` sends the app's own records to your pino. Your library keeps its own level and format.

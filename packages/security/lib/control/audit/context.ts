@@ -15,7 +15,11 @@ export interface AuditRequestContext {
   readonly address: string | null;
   /** The host's session id for the operator, when `authenticate` gave one. */
   readonly sessionId: string | null;
-  /** The request's id (`x-request-id`, or one made up). */
+  /**
+   * The request's id, `req.id`: `requestId()`'s when the app uses it (an
+   * incoming `x-request-id` only from a trusted proxy), otherwise one made for
+   * the request.
+   */
   readonly requestId: string;
   /** The permissions checked, in order. */
   readonly permissions: string[];

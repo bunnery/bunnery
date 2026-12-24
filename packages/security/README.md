@@ -2023,6 +2023,13 @@ canonical JSON (who, from which address, the request's id, the permissions
 checked, whether a step-up was proven, the target, and the state before
 and after or the policy's diff).
 
+The request's id is `req.id`: with @bunnery/common's `requestId()` mounted
+in front of the control plane, the id it echoes in `x-request-id` (a
+trusted proxy's, or a fresh one), so an entry can be matched with the
+request's log lines; without it, one made for the request. Since 4.4.0 a
+client's own `x-request-id` is never recorded as it was sent: it is believed
+only through `requestId()`'s rules.
+
 - **Intent first.** Before a change, an `intent` entry is appended. If it
   cannot be written (after three tries), the change is refused with `503
   audit_unavailable` and nothing changes: no change exists without a trace.

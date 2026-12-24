@@ -261,6 +261,7 @@ export {
   type CorsOrigin,
   type CorsStaticOrigin,
 } from "./cors";
+export { requestId, type RequestIdOptions } from "./requestId";
 // Re-export the `busboy` types that appear in @bunnery/common's public type surface
 // (`MultiPartOptions`, `MultiPartFileRecord`, `MultiPartFieldRecord`,
 // `getMultiParts`, ...). Without this a consumer can use those composed types
