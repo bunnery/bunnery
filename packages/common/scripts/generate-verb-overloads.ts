@@ -185,10 +185,10 @@ function overloadsFor(
  * Inserts (or refreshes) each verb's block immediately above its first existing
  * overload, `<verb>(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;`.
  *
- * That line carries `override` when the base class (`@routejs/router`, or
- * Nest's `AbstractHttpAdapter`) declares the verb, and omits it when the base
- * lacks it (`proppatch` and `query` on `BunRouter`: `override` there is
- * TS4113). The block copies the anchor's modifier, so each generated overload
+ * That line carries `override` when a base class (Nest's
+ * `AbstractHttpAdapter`) declares the verb, and omits it when there is none
+ * (`BunRouter`) or the base lacks it (`proppatch` and `query` on @bunnery/nest's
+ * adapter: `override` there is TS4113). The block copies the anchor's modifier, so each generated overload
  * agrees with its implementation either way. Any member with exactly that
  * signature is treated as a verb, which is why the list of verbs found is
  * printed: a stray non-verb shows up there, and goes in `EXCLUDED`.

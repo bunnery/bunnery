@@ -178,7 +178,6 @@
   },
   "dependencies": {
     "@bunnery/contract": "workspace:^",
-    "@routejs/router": "^3.0.3",
     "@types/accepts": "^1.3.7",
     "@types/busboy": "^1.5.4",
     "@types/type-is": "^1.6.7",

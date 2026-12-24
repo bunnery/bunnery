@@ -50,8 +50,9 @@ describe("lazy dependencies", () => {
     ]) {
       expect(loaded, name).not.toContain(name);
     }
-    // The control: the import really was measured.
-    expect(loaded).toContain("@routejs");
+    // The control: the import really was measured (the query parser is
+    // loaded up front, since every request with a query string needs it).
+    expect(loaded).toContain("picoquery");
   });
 
   it("the exported mime answers as the mime package does", () => {

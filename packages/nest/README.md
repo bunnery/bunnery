@@ -557,7 +557,7 @@ and
 
 #### Mounting a @bunnery/common router
 
-`use()` mounts a @bunnery/common `BunRouter` (or any `@routejs/router` `Router`) as
+`use()` mounts a @bunnery/common `BunRouter` (or any router listing its routes as `@routejs/router`'s `Router` does) as
 it takes middleware, with or without a path prefix, and with no cast. That is
 how `BunJobsApiModule` mounts the jobs API, and how the
 [jobs UI](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/jobs.md)

@@ -147,7 +147,7 @@ adapter.propfind("/pf/:id", (_req) => {
   type _ = Expect<Equal<typeof _req.params, { id: string }>>;
 });
 
-// `proppatch` and `query` are declared without `override` (`@routejs/router`
+// `proppatch` and `query` are declared like every other verb (`@routejs/router`
 // lacks them) and still get the generated overloads.
 router.proppatch("/pp/:id", (_req) => {
   type _ = Expect<Equal<typeof _req.params, { id: string }>>;

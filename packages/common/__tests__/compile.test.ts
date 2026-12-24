@@ -1,11 +1,12 @@
 /**
  * An app built on @bunnery/common runs as a `bun build --compile` executable,
  * with and without `--aot`, started from a directory with no `node_modules`
- * above it: the package loads nothing by a path computed at run time (routejs's
- * `Route` class, busboy's helpers), which such an executable cannot follow.
+ * above it: the package loads nothing by a path computed at run time (as it
+ * once loaded routejs's `Route` class), which such an executable cannot
+ * follow.
  *
- * The negative control builds the computed `require` @bunnery/common used
- * before (`fixtures/compiled-app/control.ts`) the same way, and it must fail.
+ * The negative control builds a computed `require` of a dependency's module
+ * (`fixtures/compiled-app/control.ts`) the same way, and it must fail.
  * `bun check --aot` reports no file the executable would miss
  * (`TS100099`) for the app, and does for the control.
  * About 15 s in all, most of it the `--aot` build.
@@ -81,20 +82,17 @@ describe("a compiled app", () => {
       expect(JSON.parse(out.trim())).toEqual({
         hello: "hello ada",
         upload: { field: "v", size: 1024 },
-        // The deprecated path loads without throwing: unresolved (`""`) in a
-        // plain executable, a path inside the executable's own file system
-        // with `--aot`, which bundles the package.
-        routeModulePath: aot
-          ? expect.stringMatching(/\$bunfs.*route\.mjs$/)
-          : "",
+        // The deprecated path: the route module, inside the executable's
+        // own file system.
+        routeModulePath: expect.stringMatching(/\$bunfs.*route\.ts$/),
       });
       expect(exitCode).toBe(0);
     }, 120_000);
 
-    test(`${mode}: negative control, a computed require of route.mjs fails`, () => {
+    test(`${mode}: negative control, a computed require of a dependency's module fails`, () => {
       const { exitCode, out } = run(build("control", aot));
       expect(exitCode).not.toBe(0);
-      expect(out).toMatch(/Cannot (find|load) module|Cannot load/);
+      expect(out).toMatch(/Cannot (find|load) (module|package)|Cannot load/);
     }, 120_000);
   }
 });
@@ -125,7 +123,7 @@ describe("bun check --aot", () => {
     expect(missingFileWarnings("app")).toEqual([]);
   }, 60_000);
 
-  test("negative control: the computed path of route.mjs is named", () => {
+  test("negative control: the computed path of a dependency's module is named", () => {
     expect(missingFileWarnings("control")).toEqual([
       expect.stringContaining("TS100099"),
     ]);

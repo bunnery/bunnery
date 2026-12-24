@@ -221,7 +221,6 @@
     "@nestjs/terminus": "12.1.0",
     "@nestjs/testing": "12.4.2",
     "@nestjs/websockets": "catalog:",
-    "@routejs/router": "^3.0.3",
     "@tanstack/query-core": "catalog:",
     "@types/bun": "catalog:",
     "@types/cookie-parser": "^1.4.10",

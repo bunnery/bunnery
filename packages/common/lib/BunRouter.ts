@@ -1,4 +1,3 @@
-import type { matchedRoute, Route } from "@routejs/router";
 import type {
   NoValidator,
   ReturnsChecked,
@@ -33,14 +32,9 @@ import type {
 import type { ThrottleHandler, ThrottleOptions } from "./throttle";
 import type { ParamsDictionary } from "./types/routeParams";
 import type { EmptyShape, MountedHandler } from "./types/routeTyping";
-import type {
-  CaptureKind,
-  PathSyntaxError,
-  RoutePathPlan,
-} from "./utils/expressPath";
+import type { PathSyntaxError, RoutePathPlan } from "./utils/expressPath";
 import { Buffer } from "node:buffer";
-import path, { join } from "node:path";
-import { Router } from "@routejs/router";
+import { join } from "node:path";
 import { BunRequest as BunRequestClass } from "./BunRequest";
 import {
   BunResponse as BunResponseClass,
@@ -87,15 +81,18 @@ import {
   keys,
   lastIndexOf,
   orderBy,
-  pick,
 } from "./utils/native";
 import { copyParams, markWildcards, NO_PARAMS } from "./utils/params";
 import { loadNet } from "./utils/lazyDeps";
 import { FifoCache } from "./utils/routeIndex";
-import { RouteTree } from "./utils/routeTree";
+import type { RouteTreeMatches } from "./utils/routeTree";
+import { literalPath, RouteTree } from "./utils/routeTree";
 import { BunViews } from "./views";
 
-export type { matchedRoute } from "@routejs/router";
+import type { matchedRoute } from "./utils/route";
+import { Route } from "./utils/route";
+
+export type { matchedRoute } from "./utils/route";
 
 export interface RouteMatchMethodOptionType {
   /** The request's host, as routes with a `host` pattern match it. */
@@ -248,59 +245,27 @@ export interface RouteConstructorOption {
 }
 
 /**
- * Where routejs's `route.mjs` is on disk, resolved from this module's
- * directory; an empty string where the package cannot be resolved there (in
- * an executable built with `bun build --compile`, run away from any
- * `node_modules`), and a path inside the executable's own file system with
- * `--aot`, which bundles the package.
+ * Where the module defining {@link RouteClass} is on disk: this package's
+ * `lib/utils/route.ts`, or a path inside the executable's own file system in
+ * one built with `bun build --compile`.
  *
- * @deprecated No longer used internally: {@link RouteClass} is taken from
- * routejs's own `Router`, with no path, so the class loads in a compiled
- * executable too. Kept for code that read it; it will be removed in a major
- * release.
+ * @deprecated Nothing reads it: {@link RouteClass} is exported directly.
+ * Kept for code that read it; it will be removed in a major release.
  */
-export const routeModulePath: string = routeModuleFrom(
-  "@routejs/router",
-  import.meta.dir,
-);
+export const routeModulePath: string = new URL(
+  "./utils/route.ts",
+  import.meta.url,
+).pathname;
 
-/**
- * `src/route.mjs` beside the package `specifier` resolves to from `dir`, or
- * `""` where it does not resolve. The specifier is a parameter, not a literal
- * at the call, so `bun build --compile` (and `bun check --aot`) do not try
- * to follow it into the executable and warn that the file is missing: the
- * path is only ever a string here, never loaded, and an executable resolves
- * it as it did with the literal.
- */
-function routeModuleFrom(specifier: string, dir: string): string {
-  try {
-    return path.join(
-      path.dirname(Bun.resolveSync(specifier, dir)),
-      "./src/route.mjs",
-    );
-  } catch {
-    return "";
-  }
-}
-
-/** The constructor of routejs's `Route`, which its `Router` builds routes with. */
+/** The constructor of {@link RouteClass}. */
 type RouteConstructor = new (options: RouteConstructorOption) => Route;
 
 /**
- * routejs's `Route` class. Its package `exports` do not expose the file it
- * lives in, so it is read off a route a throwaway `Router` creates: no file
- * path is computed, which a `bun build --compile` executable (with or
- * without `--aot`) could not follow, and the class is by construction the
- * one routejs itself uses.
+ * The class of the routes a `BunRouter` lists (`routes()`): `new
+ * RouteClass({ path, callbacks })` builds a route as routejs did, with
+ * `match()`, `setName()` and the same fields.
  */
-function routejsRouteClass(): RouteConstructor {
-  const probe = new Router();
-  probe.get("/", () => undefined);
-  const [route] = probe.routes();
-  return route.constructor as RouteConstructor;
-}
-
-export const RouteClass: RouteConstructor = routejsRouteClass();
+export const RouteClass: RouteConstructor = Route;
 
 /**
  * The path routejs is given for a route whose regex is compiled here
@@ -444,17 +409,19 @@ function applyPlan(
 
 /**
  * `value` split on `/`, each segment decoded: a wildcard's `string[]`,
- * **frozen**. The matched params are cached with the pipeline; each request
- * gets its own writable copy ({@link copyParams}), and the cached array stays
- * frozen so nothing can change it for the next request. Built on a cache miss
- * only, so a hit pays nothing. Typed `string[]`, as Express types it.
+ * **frozen** when `shared`. A cached match's params are shared with later
+ * requests; each request gets its own writable copy ({@link copyParams}), and
+ * the cached array stays frozen so nothing can change it for the next
+ * request. A match made for one request alone (the cache off) is its own and
+ * stays writable. Built on a cache miss only, so a hit pays nothing. Typed
+ * `string[]`, as Express types it.
  */
-function decodeWildcard(value: string): string[] {
+function decodeWildcard(value: string, shared: boolean): string[] {
   const segments = value.split("/");
   for (let i = 0; i < segments.length; i++) {
     segments[i] = decodeParam(segments[i]);
   }
-  return Object.freeze(segments) as string[];
+  return shared ? (Object.freeze(segments) as string[]) : segments;
 }
 
 /**
@@ -505,13 +472,6 @@ function routeCacheEntryBytes(key: string): number {
 }
 
 /**
- * A `@routejs/router` `Route` tagged with BunRouter metadata:
- * - `routerGroupId` — `undefined`/`0` for the router's own routes, a positive
- *   id for routes flattened in by `use(subRouter)`;
- * - `isEndpoint` — `true` for verb/`all` route handlers (specificity-sortable,
- *   they set `request.params`); `false`/absent for `use` middleware.
- */
-/**
  * The `returns()` tables among a route's `callbacks` when a validator among
  * them declares `responses` too, so the validator checks them with its own;
  * `undefined` when the route has no such pair. A status both declare throws
@@ -557,74 +517,8 @@ function returnsTables(
  */
 type AnyRouteFunction = (...args: never[]) => unknown;
 
-type RouteWithGroup = Route & {
-  routerGroupId?: number;
-  isEndpoint?: boolean;
-  /**
-   * What the matcher does with each capture ({@link CaptureKind}, by index):
-   * a plain parameter, a wildcard (split on `/`, each segment decoded, a
-   * `string[]`), or a bridged `{*name}` (the same, absent when empty).
-   * `undefined` when every capture is a plain parameter.
-   */
-  paramKinds?: CaptureKind[];
-  /**
-   * Builds the route's path from params, for `route(name, params)`: routejs's
-   * builder, or path-to-regexp 8's `compile` for an Express-mode path.
-   */
-  compilePathRegexpToPath?: (params?: object) => string;
-  /**
-   * How many distinct params the route publishes: `params.length` counts a
-   * name once per alternative of an Express-mode alternation
-   * (`/:file{.:ext}` is `[file, ext, file]`), which would rank it as three
-   * params under `routeSpecificity`. Set at registration.
-   */
-  paramCount?: number;
-  /**
-   * Prefix regex of the route's mount (its `group`), whose match on a request
-   * path is `req.baseUrl`. `null` for a route outside any mount.
-   */
-  baseUrlRegexp?: RegExp | null;
-  /**
-   * Whether an adapter routes a request whose body could not be decoded to
-   * this route (see {@link BunRouter.routesUndecodableBody}): `true` for a
-   * route carrying the {@link acceptUndecodableBody} marker, else the
-   * `acceptUndecodableBody` option of the innermost router that set one.
-   * `undefined` while none has, which an adapter reads as a refusal.
-   */
-  acceptUndecodableBody?: boolean;
-  /**
-   * How many router mounts (`use(router)`, `group(path, router)`,
-   * `domain(host, router)`) the route was flattened in through: `0` (or
-   * absent) for a route registered on this router itself. Picks the innermost
-   * router when no route handler matches (see
-   * {@link BunRouter.routesUndecodableBody}).
-   */
-  mountDepth?: number;
-  /**
-   * The `responseValidation` of the innermost router (this one or one it was
-   * flattened in from) that set one; carried across a flatten so a mounted
-   * router's setting wins over its parent's.
-   */
-  responseValidation?: ResponseValidationMode;
-  /**
-   * The `responseOutput` of the innermost router (this one or one it was
-   * flattened in from) that set one; carried across a flatten, as
-   * {@link responseValidation} is.
-   */
-  responseOutput?: ResponseOutputMode;
-  /**
-   * The `commonResponses` of every router the route was flattened in
-   * through, outermost first (compiled); carried across a flatten.
-   */
-  commonResponses?: readonly OutboundDef[];
-  /**
-   * The logger of the innermost router (this one or one it was flattened in
-   * from) that set its own, for the route's response-check warnings;
-   * carried across a flatten as {@link responseValidation} is. Absent when
-   * none did: the router the route is finally registered on logs them.
-   */
-  responseLogger?: () => Logger;
-};
+/** A route of this router: every field `BunRouter` records is on `Route`. */
+type RouteWithGroup = Route;
 
 /** The modes `responseValidation` takes. */
 const RESPONSE_VALIDATION_MODES: readonly ResponseValidationMode[] = [
@@ -711,6 +605,157 @@ function matchBaseUrl(route: RouteWithGroup, requestPath: string): string {
 }
 
 /**
+ * The matched pipelines holding a `throttle()` or `skipThrottle()`, which
+ * read the request's pipeline (`recordThrottlePipeline`); a request through
+ * any other pipeline skips the recording.
+ */
+const THROTTLED_PIPELINES = new WeakSet<readonly MatchedLayer[]>();
+
+/** Appends `entry`'s route's callbacks to `layers`, one fully-resolved layer each. */
+function appendLayers(layers: MatchedLayer[], entry: MatchedEntry): void {
+  const failedValue = entry.decodeFailure;
+  if (failedValue !== undefined) {
+    // One layer standing in for the whole route, raising a fresh error per
+    // request (the array may be cached and shared).
+    const raiseDecodeError: RouterHandler = (_req, _res, next) =>
+      next(createParamDecodeError(failedValue));
+    layers.push({
+      routeIndex: entry.routeIndex,
+      callbackIndex: 0,
+      isErrorHandler: false,
+      isRouteHandler: false,
+      routerId: entry.routerId,
+      matched: entry.matched,
+      baseUrl: entry.baseUrl,
+      callback: raiseDecodeError,
+    });
+    return;
+  }
+  const callbacks = entry.route.callbacks as RouterCallback[];
+  for (
+    let callbackIndex = 0;
+    callbackIndex < callbacks.length;
+    callbackIndex++
+  ) {
+    const callback = callbacks[callbackIndex];
+    if (!isFunction(callback)) {
+      continue;
+    }
+    layers.push({
+      routeIndex: entry.routeIndex,
+      callbackIndex,
+      // Express identifies error handlers purely by arity (4 params).
+      isErrorHandler: callback.length === 4,
+      isRouteHandler: entry.isRouteHandler,
+      routerId: entry.routerId,
+      matched: entry.matched,
+      baseUrl: entry.baseUrl,
+      callback,
+    });
+  }
+}
+
+/** The bit every non-standard method shares (see {@link methodBit}). */
+const OTHER_METHOD = 1 << 30;
+
+/**
+ * A method's bit in {@link RouteFacts.methods}: the standard methods have one
+ * each; any other shares {@link OTHER_METHOD}, and is compared as a string.
+ */
+function methodBit(method: string): number {
+  switch (method) {
+    case "GET":
+      return 1;
+    case "HEAD":
+      return 2;
+    case "POST":
+      return 4;
+    case "PUT":
+      return 8;
+    case "DELETE":
+      return 16;
+    case "PATCH":
+      return 32;
+    case "OPTIONS":
+      return 64;
+    default:
+      return OTHER_METHOD;
+  }
+}
+
+/** {@link RouteFacts.methods} of a route without a method: it takes every request. */
+const ANY_METHOD = -1;
+
+/**
+ * The bits of the routes a request with `method` (upper case) may reach: its
+ * own, and for `HEAD`, `GET`'s, since a route without a `HEAD` handler of
+ * its own answers it with its `GET` one.
+ */
+function requestMethodBits(method: string): number {
+  const bit = methodBit(method);
+  return bit === 2 ? 3 : bit;
+}
+
+/** What the router works out about a route when its table is indexed. */
+interface RouteFacts {
+  /**
+   * The route's methods as {@link methodBit} bits, or {@link ANY_METHOD}. A
+   * request reaches it only when its {@link requestMethodBits} share one.
+   */
+  methods: number;
+  /**
+   * The route's layers, when every request it matches gets the same ones:
+   * it captures nothing, has no host pattern and no mount whose matched text
+   * would be its `baseUrl`. `undefined` for any other route, which is
+   * matched per request.
+   */
+  layers: MatchedLayer[] | undefined;
+}
+
+/** {@link RouteFacts} of `route`, the `routeIndex`th of its table. */
+function routeFacts(route: RouteWithGroup, routeIndex: number): RouteFacts {
+  let methods = ANY_METHOD;
+  const declared = route.method as string | string[] | null | undefined;
+  if (declared) {
+    methods = 0;
+    if (isArray(declared)) {
+      for (const each of declared) {
+        methods |= methodBit(each);
+      }
+    } else {
+      methods = methodBit(declared);
+    }
+  }
+  let layers: MatchedLayer[] | undefined;
+  const params = route.params as unknown[] | undefined;
+  if (
+    route.pathRegexp &&
+    !route.hostRegexp &&
+    !route.baseUrlRegexp &&
+    (params === undefined || params.length === 0)
+  ) {
+    layers = [];
+    appendLayers(layers, {
+      routeIndex,
+      route,
+      matched: {
+        host: route.host,
+        method: route.method,
+        path: route.path,
+        callbacks: route.callbacks,
+        params: NO_PARAMS,
+        subdomains: NO_SUBDOMAINS,
+      },
+      decodeFailure: undefined,
+      baseUrl: "",
+      isRouteHandler: route.isEndpoint === true,
+      routerId: route.routerGroupId ?? 0,
+    });
+  }
+  return { methods, layers };
+}
+
+/**
  * Whether a route being flattened in from another router is a route handler.
  *
  * A BunRouter route carries the answer in `isEndpoint`. A route from a plain
@@ -718,9 +763,81 @@ function matchBaseUrl(route: RouteWithGroup, requestPath: string): string {
  * builds them: verb/`all`/`any`/`add` routes have a `path`, while `use`
  * middleware has only a `group` prefix.
  */
-function isEndpointRoute(route: Route): boolean {
-  const tagged = route as RouteWithGroup;
+function isEndpointRoute(route: RouteRecord): boolean {
+  const tagged = route as Partial<RouteWithGroup>;
   return tagged.isEndpoint ?? (route.path !== null && route.path !== undefined);
+}
+
+/**
+ * A route read from another router as it is taken in (`use(router)`,
+ * `group()`, `domain()`): the fields a `BunRouter`'s routes have, which a
+ * plain `@routejs/router` router's routes have too.
+ */
+interface RouteRecord {
+  /** The host pattern, if any. */
+  host?: string | null;
+  /** The method(s), or none for any. */
+  method?: string | string[] | null;
+  /** The exact path; none for middleware. */
+  path?: string | null;
+  /** The prefix (middleware) or the mount it came through. */
+  group?: string | null;
+  /** The route's name. */
+  name?: string | null;
+  /** The route's callbacks. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a route's callbacks are any functions, as `Route.callbacks` types them
+  callbacks: any[];
+}
+
+/** A router another can take in: anything that lists its routes. */
+interface RouteSource {
+  /** The routes, in registration order. */
+  routes: () => readonly RouteRecord[];
+}
+
+/**
+ * Whether `value` is a router to take in rather than a callback: a
+ * `BunRouter`, or any object listing its routes as `@routejs/router`'s
+ * `Router` does.
+ */
+function isRouteSource(value: unknown): value is RouteSource {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as { routes?: unknown }).routes === "function"
+  );
+}
+
+/** Whether `value` is a route (a `BunRouter`'s, or a `@routejs/router` one). */
+function isRouteRecord(value: unknown): value is RouteRecord {
+  return (
+    value instanceof Route ||
+    (typeof value === "object" &&
+      value !== null &&
+      !Array.isArray(value) &&
+      Array.isArray((value as { callbacks?: unknown }).callbacks) &&
+      (value as { pathRegexp?: unknown }).pathRegexp instanceof RegExp)
+  );
+}
+
+/**
+ * What {@link BunRouter.handler}'s function reads a request's host, method
+ * and URL from: Node-style fields, or uWebSockets.js's getters.
+ */
+interface HandlerRequest {
+  /** The request's headers; `host` is read. */
+  headers?: { host?: string | null } | null;
+  /** The request method. */
+  method?: string;
+  /** The request target. */
+  url?: string;
+  /** uWebSockets.js's header getter. */
+  getHeader?: (name: string) => string;
+  /** uWebSockets.js's method getter. */
+  getMethod?: () => string;
+  /** uWebSockets.js's URL getter. */
+  getUrl?: () => string;
 }
 
 /**
@@ -731,7 +848,7 @@ function isEndpointRoute(route: Route): boolean {
  * which check the declaration against the path it is actually mounted at.
  * Without this the wide overload would swallow a mismatch silently.
  */
-export type UnmountedRouter = Router & {
+export type UnmountedRouter = RouteSource & {
   readonly __mount?: { path: ""; shape: EmptyShape };
 };
 
@@ -1074,6 +1191,21 @@ function ignoreLate(): void {}
 function withoutFragment(url: string): string {
   const hashStart = url.indexOf("#");
   return hashStart === -1 ? url : url.slice(0, hashStart);
+}
+
+/** The size of a router's static-path filter: see {@link staticKey}. */
+const STATIC_KEYS = 1 << 16;
+
+/**
+ * A static path's slot in the filter: its length (mod 512) and its last
+ * character (mod 128). Equal paths share it; most unequal ones do not.
+ */
+function staticKey(path: string): number {
+  const length = path.length;
+  return (
+    ((length & 511) << 7) |
+    (length === 0 ? 0 : path.charCodeAt(length - 1) & 127)
+  );
 }
 
 /** One matched route, while {@link BunRouter.getMatchedLayers} builds layers. */
@@ -1467,7 +1599,7 @@ export class BunRouter<
    * parameter cannot tell those two apart.
    */
   THost extends string = "",
-> extends Router {
+> {
   /**
    * Phantom record of the declared mount, so `BunRouter<"/users/:id">` and an
    * unmounted `BunRouter` are structurally different types and `use()` can
@@ -1572,6 +1704,33 @@ export class BunRouter<
    */
   #pendingFlattenSource: RouteWithGroup | undefined = undefined;
 
+  /** The routes, in registration order: what {@link routes} returns. */
+  readonly #routes: Route[] = [];
+
+  /**
+   * The route tree's answer for each path a route names literally
+   * (`/users/all`, and with a trailing `/`), worked out when the table is
+   * built: such a request skips the tree walk. Its routes are still matched
+   * (method, host, params) and its pipeline built per request, as for any
+   * path; this indexes the table, it does not cache requests. `undefined`
+   * until first needed.
+   */
+  #staticMatches: Map<string, RouteTreeMatches> | undefined = undefined;
+  /**
+   * Each route's {@link RouteFacts}, by its index in `routes()`, built with
+   * {@link #staticMatches}.
+   */
+  #routeFacts: RouteFacts[] = [];
+  /**
+   * {@link staticKey} of every path in {@link #staticMatches}, as one byte
+   * each: a path whose key is not set is not in the map.
+   */
+  #staticKeys = new Uint8Array(STATIC_KEYS);
+  /** {@link #routesVersion} when {@link #staticPipelines} was built. */
+  #staticVersion = -1;
+  /** The table's length then, so a route pushed through `routes()` rebuilds it. */
+  #staticLength = -1;
+
   /** Allocates a fresh group id for the next `use(subRouter)` mount. */
   #nextRouterGroupId = 1;
   /**
@@ -1592,7 +1751,7 @@ export class BunRouter<
   /**
    * The route the last verb, `all`, `any` or `add` call registered — what
    * {@link setName} names. `null` after anything else (`use`, `group`,
-   * `domain`, a mount), exactly as `@routejs/router` tracks it, so `setName`
+   * `domain`, a mount), as `@routejs/router` tracked it, so `setName`
    * after middleware throws.
    */
   #lastRoute: Route | null = null;
@@ -1764,7 +1923,6 @@ export class BunRouter<
       throttle?: ThrottleHandler | ThrottleOptions;
     },
   ) {
-    super(pick(localOptions, ["caseSensitive", "host"]));
     this.#views = localOptions?.views;
     // Compiled here so a bad value fails at startup.
     compileTrustProxy(localOptions?.trustProxy);
@@ -2036,9 +2194,8 @@ export class BunRouter<
       }
     }
 
-    // `@routejs/router` applies its `caseSensitive` and `host` config in its
-    // own private `#setRoute`, which BunRouter bypasses — so apply them here,
-    // the same way: the router's settings, unless the route brings its own.
+    // The router's `caseSensitive` and `host` apply unless the route brings
+    // its own.
     const caseSensitive =
       option.caseSensitive ?? this.localOptions?.caseSensitive ?? false;
 
@@ -2064,7 +2221,7 @@ export class BunRouter<
         group: routejsGroup,
         host: option.host ?? this.localOptions?.host,
         caseSensitive,
-      }) as RouteWithGroup;
+      });
     } catch (error) {
       // routejs's own rejection of a routejs-mode path, as path-to-regexp's.
       throw (
@@ -2241,9 +2398,9 @@ export class BunRouter<
 
   private getFormattedSetRouteOption(
     option: Pick<RouteConstructorOption, "host" | "method" | "group"> & {
-      callbacks: RouterCallback[] | Router;
+      callbacks: RouterCallback[] | RouteSource;
     },
-    route: Route,
+    route: RouteRecord,
   ) {
     return {
       host: option?.host || route.host,
@@ -2262,12 +2419,12 @@ export class BunRouter<
   }
 
   private mergeRoute(option: {
-    callbacks: RouterCallback[] | Router;
+    callbacks: RouterCallback[] | RouteSource;
     group?: string | null;
     host?: string | null;
     method?: string | string[] | null;
   }) {
-    if (option.callbacks instanceof Router) {
+    if (isRouteSource(option.callbacks)) {
       option.callbacks.routes().forEach((route) => {
         const opts = this.getFormattedSetRouteOption(option, route);
         // Preserve the source route's verb/`all` endpoint status across the
@@ -2275,17 +2432,17 @@ export class BunRouter<
         // correctly.
         this.#pendingEndpoint = isEndpointRoute(route);
         // …and its undecodable-body setting and mount depth.
-        this.#pendingFlattenSource = route;
+        this.#pendingFlattenSource = route as unknown as RouteWithGroup;
         this.setRoute(opts);
       });
     } else if (Array.isArray(option.callbacks)) {
       for (const route of option.callbacks) {
-        if (route instanceof RouteClass) {
+        if (isRouteRecord(route)) {
           const opts = this.getFormattedSetRouteOption(option, route);
           this.#pendingEndpoint = isEndpointRoute(route);
-          this.#pendingFlattenSource = route;
+          this.#pendingFlattenSource = route as unknown as RouteWithGroup;
           this.setRoute(opts);
-        } else if (Array.isArray(route) || route instanceof Router) {
+        } else if (Array.isArray(route) || isRouteSource(route)) {
           this.mergeRoute({
             ...option,
             callbacks: route,
@@ -2684,15 +2841,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: checkout --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override checkout<TPath extends string>(
+  checkout<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override checkout<TPath extends string, TShape = EmptyShape>(
+  checkout<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2708,7 +2865,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2725,7 +2882,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2743,7 +2900,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2762,7 +2919,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2782,7 +2939,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2803,7 +2960,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2825,7 +2982,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2848,7 +3005,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override checkout<
+  checkout<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2873,24 +3030,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: checkout --- */
-  override checkout(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override checkout(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override checkout(
+  checkout(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  checkout(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  checkout(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override checkout(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override checkout(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override checkout(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override checkout(
+  checkout(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  checkout(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  checkout(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  checkout(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -2908,15 +3057,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: copy --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override copy<TPath extends string>(
+  copy<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override copy<TPath extends string, TShape = EmptyShape>(
+  copy<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2932,7 +3081,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2949,7 +3098,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2967,7 +3116,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -2986,7 +3135,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3006,7 +3155,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3027,7 +3176,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3049,7 +3198,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3072,7 +3221,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override copy<
+  copy<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3097,24 +3246,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: copy --- */
-  override copy(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override copy(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override copy(
+  copy(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  copy(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  copy(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override copy(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override copy(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override copy(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override copy(
+  copy(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  copy(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  copy(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  copy(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -3132,15 +3273,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: delete --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override delete<TPath extends string>(
+  delete<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override delete<TPath extends string, TShape = EmptyShape>(
+  delete<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3156,7 +3297,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3173,7 +3314,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3191,7 +3332,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3210,7 +3351,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3230,7 +3371,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3251,7 +3392,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3273,7 +3414,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3296,7 +3437,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override delete<
+  delete<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3321,24 +3462,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: delete --- */
-  override delete(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override delete(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override delete(
+  delete(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  delete(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  delete(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override delete(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override delete(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override delete(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override delete(
+  delete(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  delete(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  delete(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  delete(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -3356,15 +3489,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: get --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override get<TPath extends string>(
+  get<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override get<TPath extends string, TShape = EmptyShape>(
+  get<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3380,7 +3513,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3397,7 +3530,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3415,7 +3548,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3434,7 +3567,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3454,7 +3587,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3475,7 +3608,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3497,7 +3630,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3520,7 +3653,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override get<
+  get<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3545,27 +3678,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: get --- */
-  override get(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override get(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override get(
+  get(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  get(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  get(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override get(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override get(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override get(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override get(
-    path: string | AnyRouteFunction,
-    ...callbacks: AnyRouteFunction[]
-  ): this {
+  get(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  get(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  get(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  get(path: string | AnyRouteFunction, ...callbacks: AnyRouteFunction[]): this {
     const list = callbacks as RouterCallback[];
     if (isString(path) || isFunction(path)) {
       if (isString(path)) {
@@ -3580,15 +3702,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: head --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override head<TPath extends string>(
+  head<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override head<TPath extends string, TShape = EmptyShape>(
+  head<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3604,7 +3726,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3621,7 +3743,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3639,7 +3761,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3658,7 +3780,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3678,7 +3800,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3699,7 +3821,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3721,7 +3843,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3744,7 +3866,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override head<
+  head<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3769,24 +3891,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: head --- */
-  override head(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override head(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override head(
+  head(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  head(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  head(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override head(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override head(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override head(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override head(
+  head(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  head(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  head(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  head(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -3804,15 +3918,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: lock --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override lock<TPath extends string>(
+  lock<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override lock<TPath extends string, TShape = EmptyShape>(
+  lock<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3828,7 +3942,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3845,7 +3959,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3863,7 +3977,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3882,7 +3996,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3902,7 +4016,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3923,7 +4037,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3945,7 +4059,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3968,7 +4082,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override lock<
+  lock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -3993,24 +4107,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: lock --- */
-  override lock(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override lock(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override lock(
+  lock(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  lock(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  lock(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override lock(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override lock(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override lock(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override lock(
+  lock(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  lock(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  lock(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  lock(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -4028,15 +4134,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: merge --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override merge<TPath extends string>(
+  merge<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override merge<TPath extends string, TShape = EmptyShape>(
+  merge<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4052,7 +4158,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4069,7 +4175,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4087,7 +4193,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4106,7 +4212,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4126,7 +4232,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4147,7 +4253,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4169,7 +4275,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4192,7 +4298,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override merge<
+  merge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4217,24 +4323,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: merge --- */
-  override merge(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override merge(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override merge(
+  merge(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  merge(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  merge(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override merge(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override merge(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override merge(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override merge(
+  merge(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  merge(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  merge(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  merge(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -4252,15 +4350,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: mkactivity --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override mkactivity<TPath extends string>(
+  mkactivity<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override mkactivity<TPath extends string, TShape = EmptyShape>(
+  mkactivity<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4276,7 +4374,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4293,7 +4391,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4311,7 +4409,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4330,7 +4428,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4350,7 +4448,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4371,7 +4469,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4393,7 +4491,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4416,7 +4514,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkactivity<
+  mkactivity<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4441,24 +4539,21 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: mkactivity --- */
-  override mkactivity(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override mkactivity(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override mkactivity(
+  mkactivity(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  mkactivity(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  mkactivity(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override mkactivity(
+  mkactivity(
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override mkactivity(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override mkactivity(
+  mkactivity(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  mkactivity(
     path: string,
     ...callbacks: WithoutReturns<RouterCallback>[]
   ): this;
-  override mkactivity(
+  mkactivity(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -4476,15 +4571,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: mkcol --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override mkcol<TPath extends string>(
+  mkcol<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override mkcol<TPath extends string, TShape = EmptyShape>(
+  mkcol<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4500,7 +4595,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4517,7 +4612,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4535,7 +4630,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4554,7 +4649,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4574,7 +4669,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4595,7 +4690,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4617,7 +4712,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4640,7 +4735,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override mkcol<
+  mkcol<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4665,24 +4760,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: mkcol --- */
-  override mkcol(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override mkcol(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override mkcol(
+  mkcol(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  mkcol(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  mkcol(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override mkcol(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override mkcol(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override mkcol(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override mkcol(
+  mkcol(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  mkcol(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  mkcol(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  mkcol(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -4700,15 +4787,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: move --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override move<TPath extends string>(
+  move<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override move<TPath extends string, TShape = EmptyShape>(
+  move<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4724,7 +4811,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4741,7 +4828,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4759,7 +4846,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4778,7 +4865,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4798,7 +4885,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4819,7 +4906,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4841,7 +4928,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4864,7 +4951,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override move<
+  move<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4889,24 +4976,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: move --- */
-  override move(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override move(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override move(
+  move(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  move(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  move(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override move(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override move(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override move(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override move(
+  move(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  move(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  move(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  move(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -4924,15 +5003,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: notify --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override notify<TPath extends string>(
+  notify<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override notify<TPath extends string, TShape = EmptyShape>(
+  notify<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4948,7 +5027,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4965,7 +5044,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -4983,7 +5062,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5002,7 +5081,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5022,7 +5101,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5043,7 +5122,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5065,7 +5144,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5088,7 +5167,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override notify<
+  notify<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5113,24 +5192,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: notify --- */
-  override notify(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override notify(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override notify(
+  notify(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  notify(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  notify(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override notify(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override notify(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override notify(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override notify(
+  notify(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  notify(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  notify(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  notify(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -5148,15 +5219,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: options --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override options<TPath extends string>(
+  options<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override options<TPath extends string, TShape = EmptyShape>(
+  options<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5172,7 +5243,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5189,7 +5260,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5207,7 +5278,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5226,7 +5297,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5246,7 +5317,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5267,7 +5338,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5289,7 +5360,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5312,7 +5383,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override options<
+  options<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5337,24 +5408,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: options --- */
-  override options(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override options(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override options(
+  options(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  options(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  options(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override options(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override options(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override options(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override options(
+  options(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  options(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  options(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  options(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -5372,15 +5435,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: patch --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override patch<TPath extends string>(
+  patch<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override patch<TPath extends string, TShape = EmptyShape>(
+  patch<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5396,7 +5459,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5413,7 +5476,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5431,7 +5494,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5450,7 +5513,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5470,7 +5533,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5491,7 +5554,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5513,7 +5576,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5536,7 +5599,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override patch<
+  patch<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5561,24 +5624,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: patch --- */
-  override patch(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override patch(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override patch(
+  patch(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  patch(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  patch(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override patch(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override patch(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override patch(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override patch(
+  patch(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  patch(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  patch(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  patch(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -5596,15 +5651,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: post --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override post<TPath extends string>(
+  post<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override post<TPath extends string, TShape = EmptyShape>(
+  post<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5620,7 +5675,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5637,7 +5692,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5655,7 +5710,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5674,7 +5729,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5694,7 +5749,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5715,7 +5770,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5737,7 +5792,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5760,7 +5815,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override post<
+  post<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5785,24 +5840,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: post --- */
-  override post(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override post(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override post(
+  post(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  post(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  post(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override post(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override post(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override post(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override post(
+  post(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  post(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  post(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  post(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -5820,15 +5867,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: propfind --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override propfind<TPath extends string>(
+  propfind<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override propfind<TPath extends string, TShape = EmptyShape>(
+  propfind<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5844,7 +5891,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5861,7 +5908,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5879,7 +5926,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5898,7 +5945,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5918,7 +5965,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5939,7 +5986,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5961,7 +6008,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -5984,7 +6031,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override propfind<
+  propfind<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6009,24 +6056,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: propfind --- */
-  override propfind(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override propfind(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override propfind(
+  propfind(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  propfind(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  propfind(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override propfind(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override propfind(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override propfind(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override propfind(
+  propfind(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  propfind(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  propfind(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  propfind(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -6043,10 +6082,8 @@ export class BunRouter<
   }
 
   /**
-   * Registers a route for the WebDAV `PROPPATCH` method. `@routejs/router` has
-   * no `proppatch`; it is declared here, without `override`, so that the
-   * NestJS adapter's delegated `proppatch` resolves to a real method. Its typed
-   * overloads are still generated.
+   * Registers a route for the WebDAV `PROPPATCH` method, so that the NestJS
+   * adapter's delegated `proppatch` resolves to a real method.
    */
   /* --- BEGIN generated typed overloads: proppatch --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
@@ -6266,15 +6303,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: purge --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override purge<TPath extends string>(
+  purge<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override purge<TPath extends string, TShape = EmptyShape>(
+  purge<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6290,7 +6327,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6307,7 +6344,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6325,7 +6362,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6344,7 +6381,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6364,7 +6401,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6385,7 +6422,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6407,7 +6444,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6430,7 +6467,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override purge<
+  purge<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6455,24 +6492,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: purge --- */
-  override purge(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override purge(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override purge(
+  purge(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  purge(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  purge(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override purge(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override purge(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override purge(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override purge(
+  purge(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  purge(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  purge(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  purge(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -6490,15 +6519,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: put --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override put<TPath extends string>(
+  put<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override put<TPath extends string, TShape = EmptyShape>(
+  put<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6514,7 +6543,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6531,7 +6560,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6549,7 +6578,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6568,7 +6597,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6588,7 +6617,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6609,7 +6638,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6631,7 +6660,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6654,7 +6683,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override put<
+  put<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6679,27 +6708,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: put --- */
-  override put(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override put(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override put(
+  put(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  put(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  put(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override put(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override put(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override put(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override put(
-    path: string | AnyRouteFunction,
-    ...callbacks: AnyRouteFunction[]
-  ): this {
+  put(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  put(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  put(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  put(path: string | AnyRouteFunction, ...callbacks: AnyRouteFunction[]): this {
     const list = callbacks as RouterCallback[];
     if (isString(path) || isFunction(path)) {
       if (isString(path)) {
@@ -6720,8 +6738,7 @@ export class BunRouter<
    * URL's query string. A `QUERY` route answers `QUERY` only, with no `HEAD`
    * or `GET` fallback either way.
    *
-   * `@routejs/router` has no `query`, so it is declared here without
-   * `override` and its typed overloads are still generated. The name matches
+   * The name matches
    * Express 5's `app.query` and Nest's `REQUEST_METHOD_MAP`, so a Nest 11.2+
    * `@QueryMethod()` route reaches it through `instance.query`. `cors()`'s
    * default `methods` do not list `QUERY`: a cross-origin one needs them to.
@@ -6944,15 +6961,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: report --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override report<TPath extends string>(
+  report<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override report<TPath extends string, TShape = EmptyShape>(
+  report<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6968,7 +6985,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -6985,7 +7002,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7003,7 +7020,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7022,7 +7039,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7042,7 +7059,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7063,7 +7080,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7085,7 +7102,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7108,7 +7125,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override report<
+  report<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7133,24 +7150,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: report --- */
-  override report(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override report(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override report(
+  report(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  report(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  report(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override report(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override report(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override report(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override report(
+  report(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  report(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  report(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  report(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -7168,15 +7177,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: search --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override search<TPath extends string>(
+  search<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override search<TPath extends string, TShape = EmptyShape>(
+  search<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7192,7 +7201,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7209,7 +7218,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7227,7 +7236,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7246,7 +7255,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7266,7 +7275,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7287,7 +7296,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7309,7 +7318,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7332,7 +7341,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override search<
+  search<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7357,24 +7366,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: search --- */
-  override search(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override search(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override search(
+  search(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  search(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  search(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override search(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override search(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override search(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override search(
+  search(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  search(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  search(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  search(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -7392,15 +7393,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: subscribe --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override subscribe<TPath extends string>(
+  subscribe<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override subscribe<TPath extends string, TShape = EmptyShape>(
+  subscribe<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7416,7 +7417,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7433,7 +7434,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7451,7 +7452,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7470,7 +7471,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7490,7 +7491,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7511,7 +7512,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7533,7 +7534,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7556,7 +7557,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override subscribe<
+  subscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7581,24 +7582,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: subscribe --- */
-  override subscribe(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override subscribe(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override subscribe(
+  subscribe(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  subscribe(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  subscribe(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override subscribe(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override subscribe(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override subscribe(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override subscribe(
+  subscribe(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  subscribe(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  subscribe(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  subscribe(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -7616,15 +7609,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: trace --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override trace<TPath extends string>(
+  trace<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override trace<TPath extends string, TShape = EmptyShape>(
+  trace<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7640,7 +7633,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7657,7 +7650,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7675,7 +7668,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7694,7 +7687,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7714,7 +7707,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7735,7 +7728,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7757,7 +7750,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7780,7 +7773,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override trace<
+  trace<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7805,24 +7798,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: trace --- */
-  override trace(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override trace(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override trace(
+  trace(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  trace(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  trace(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override trace(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override trace(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override trace(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override trace(
+  trace(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  trace(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  trace(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  trace(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -7840,15 +7825,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: unlock --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override unlock<TPath extends string>(
+  unlock<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override unlock<TPath extends string, TShape = EmptyShape>(
+  unlock<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7864,7 +7849,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7881,7 +7866,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7899,7 +7884,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7918,7 +7903,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7938,7 +7923,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7959,7 +7944,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -7981,7 +7966,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8004,7 +7989,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unlock<
+  unlock<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8029,24 +8014,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: unlock --- */
-  override unlock(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override unlock(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override unlock(
+  unlock(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  unlock(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  unlock(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override unlock(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override unlock(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override unlock(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override unlock(
+  unlock(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  unlock(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  unlock(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  unlock(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -8064,15 +8041,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: unsubscribe --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override unsubscribe<TPath extends string>(
+  unsubscribe<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override unsubscribe<TPath extends string, TShape = EmptyShape>(
+  unsubscribe<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8088,7 +8065,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8105,7 +8082,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8123,7 +8100,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8142,7 +8119,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8162,7 +8139,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8183,7 +8160,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8205,7 +8182,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8228,7 +8205,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override unsubscribe<
+  unsubscribe<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8253,24 +8230,24 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: unsubscribe --- */
-  override unsubscribe(
+  unsubscribe(
     path: string,
     ...callbacks: WithoutReturns<RouterHandler>[]
   ): this;
-  override unsubscribe(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override unsubscribe(
+  unsubscribe(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  unsubscribe(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override unsubscribe(
+  unsubscribe(
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override unsubscribe(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override unsubscribe(
+  unsubscribe(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  unsubscribe(
     path: string,
     ...callbacks: WithoutReturns<RouterCallback>[]
   ): this;
-  override unsubscribe(
+  unsubscribe(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -8288,15 +8265,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: view --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override view<TPath extends string>(
+  view<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override view<TPath extends string, TShape = EmptyShape>(
+  view<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8312,7 +8289,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8329,7 +8306,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8347,7 +8324,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8366,7 +8343,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8386,7 +8363,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8407,7 +8384,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8429,7 +8406,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8452,7 +8429,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override view<
+  view<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8477,24 +8454,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: view --- */
-  override view(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override view(...callbacks: WithoutReturns<RouterHandler>[]): this;
-  override view(
+  view(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  view(...callbacks: WithoutReturns<RouterHandler>[]): this;
+  view(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override view(
-    ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override view(...callbacks: WithoutReturns<RouterCallback>[]): this;
-  override view(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override view(
+  view(...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  view(...callbacks: WithoutReturns<RouterCallback>[]): this;
+  view(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  view(
     path: string | AnyRouteFunction,
     ...callbacks: AnyRouteFunction[]
   ): this {
@@ -8510,17 +8479,17 @@ export class BunRouter<
     return this.addRoute("view", ...list);
   }
 
-  override any(
+  any(
     methods: string | string[] | RouterCallback,
     ...callbacks: RouterCallback[]
   ): this;
-  override any(
+  any(
     methods: string | string[] | RouterCallback,
     path: string | RouterCallback,
     ...callbacks: RouterCallback[]
   ): this;
-  override any(...callbacks: RouterCallback[]): this;
-  override any(
+  any(...callbacks: RouterCallback[]): this;
+  any(
     methods?: string | string[] | RouterCallback,
     path?: string | RouterCallback,
     ...callbacks: RouterCallback[]
@@ -8559,15 +8528,15 @@ export class BunRouter<
 
   /* --- BEGIN generated typed overloads: all --- */
   // Generated by scripts/generate-verb-overloads.ts — do not edit by hand.
-  override all<TPath extends string>(
+  all<TPath extends string>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, EmptyShape, THost>,
   ): this;
-  override all<TPath extends string, TShape = EmptyShape>(
+  all<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     handler: MountedHandler<TMountPath, TMountShape, TPath, TShape, THost>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8583,7 +8552,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8600,7 +8569,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8618,7 +8587,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8637,7 +8606,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8657,7 +8626,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8678,7 +8647,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8700,7 +8669,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8723,7 +8692,7 @@ export class BunRouter<
         : MountedHandler<TMountPath, TMountShape, TPath, TShape, THost> &
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
-  override all<
+  all<
     TPath extends string,
     TShape = NoValidator,
     TReturns = never,
@@ -8748,24 +8717,16 @@ export class BunRouter<
             ReturnsChecked<TShape, TReturns, TTable>,
   ): this;
   /* --- END generated typed overloads: all --- */
-  override all(
-    path: string,
-    ...callbacks: WithoutReturns<RouterHandler>[]
-  ): this;
-  override all(...handlers: WithoutReturns<RouterHandler>[]): this;
-  override all(
+  all(path: string, ...callbacks: WithoutReturns<RouterHandler>[]): this;
+  all(...handlers: WithoutReturns<RouterHandler>[]): this;
+  all(
     path: string,
     ...callbacks: WithoutReturns<RouterErrorMiddlewareHandler>[]
   ): this;
-  override all(
-    ...handlers: WithoutReturns<RouterErrorMiddlewareHandler>[]
-  ): this;
-  override all(...handlers: WithoutReturns<RouterCallback>[]): this;
-  override all(
-    path: string,
-    ...callbacks: WithoutReturns<RouterCallback>[]
-  ): this;
-  override all(
+  all(...handlers: WithoutReturns<RouterErrorMiddlewareHandler>[]): this;
+  all(...handlers: WithoutReturns<RouterCallback>[]): this;
+  all(path: string, ...callbacks: WithoutReturns<RouterCallback>[]): this;
+  all(
     path: string | AnyRouteFunction,
     ...routeCallbacks: AnyRouteFunction[]
   ): this {
@@ -8783,19 +8744,11 @@ export class BunRouter<
     });
   }
 
-  override add(method: string, ...callbacks: RouterHandler[]): this;
-  override add(
-    method: string,
-    path: string,
-    ...callbacks: RouterHandler[]
-  ): this;
-  override add(method: string, ...callbacks: RouterCallback[]): this;
-  override add(
-    method: string,
-    path: string,
-    ...callbacks: RouterCallback[]
-  ): this;
-  override add(
+  add(method: string, ...callbacks: RouterHandler[]): this;
+  add(method: string, path: string, ...callbacks: RouterHandler[]): this;
+  add(method: string, ...callbacks: RouterCallback[]): this;
+  add(method: string, path: string, ...callbacks: RouterCallback[]): this;
+  add(
     method: string,
     path?: string | RouterCallback,
     ...callbacks: RouterCallback[]
@@ -8825,7 +8778,7 @@ export class BunRouter<
    * sub-router declaring a different path is not assignable here, so the two
    * cannot drift apart.
    */
-  override use<TPath extends string, TShape = EmptyShape>(
+  use<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     // `NoInfer` on the path matters: without it `TPath` also infers from the
     // router, and TypeScript reconciles the two candidates by widening to
@@ -8849,7 +8802,7 @@ export class BunRouter<
    * mount-level params replacement is overwritten before a sub-router handler
    * runs. See {@link MergeShape}.
    */
-  override use<TPath extends string, TShape = EmptyShape>(
+  use<TPath extends string, TShape = EmptyShape>(
     path: TPath,
     validator: ValidatorMiddleware<TShape>,
     // Only `query` and `body` reach the sub-router, so only those have to
@@ -8858,20 +8811,14 @@ export class BunRouter<
     router: BunRouter<NoInfer<TPath>, NoInfer<Omit<TShape, "params">>>,
   ): this;
 
-  override use(...handlers: (RouterHandler | UnmountedRouter)[]): this;
-  override use(
-    path: string,
-    ...handlers: (RouterHandler | UnmountedRouter)[]
-  ): this;
-  override use(...handlers: RouterErrorMiddlewareHandler[]): this;
-  override use(path: string, ...handlers: RouterErrorMiddlewareHandler[]): this;
-  override use(...handlers: (RouterCallback | UnmountedRouter)[]): this;
-  override use(
-    path: string,
-    ...handlers: (RouterCallback | UnmountedRouter)[]
-  ): this;
-  override use(
-    pathOrHandler?: string | RouterCallback | Router,
+  use(...handlers: (RouterHandler | UnmountedRouter)[]): this;
+  use(path: string, ...handlers: (RouterHandler | UnmountedRouter)[]): this;
+  use(...handlers: RouterErrorMiddlewareHandler[]): this;
+  use(path: string, ...handlers: RouterErrorMiddlewareHandler[]): this;
+  use(...handlers: (RouterCallback | UnmountedRouter)[]): this;
+  use(path: string, ...handlers: (RouterCallback | UnmountedRouter)[]): this;
+  use(
+    pathOrHandler?: string | RouterCallback | UnmountedRouter,
     ...rest: (RouterCallback | UnmountedRouter)[]
   ): this {
     let path: string | undefined;
@@ -8892,8 +8839,8 @@ export class BunRouter<
         return;
       }
       // Express `use(path, ...)` is a path *prefix* match, not an exact match.
-      // Registering with `group` makes `@routejs/router` compile a prefix
-      // regex; a bare `use(...)` matches every path.
+      // Registering with `group` compiles a prefix regex; a bare `use(...)`
+      // matches every path.
       this.setRoute(
         path ? { group: path, callbacks: pending } : { callbacks: pending },
       );
@@ -8901,7 +8848,7 @@ export class BunRouter<
     };
 
     for (const item of items) {
-      if (item instanceof Router) {
+      if (isRouteSource(item)) {
         // A mounted sub-router (Express 5 `use(router)` / `use(path, router)`).
         flushPending();
         this.mountRouter(item, path);
@@ -8920,7 +8867,7 @@ export class BunRouter<
    * a fresh group id so `next('router')` can later skip the whole mount as a
    * unit and hand off to the next matching router.
    */
-  private mountRouter(router: Router, path?: string) {
+  private mountRouter(router: RouteSource, path?: string) {
     const groupId = this.#nextRouterGroupId++;
     const previous = this.#activeRouterGroupId;
     this.#activeRouterGroupId = groupId;
@@ -9003,27 +8950,24 @@ export class BunRouter<
    * matches, through the untyped overload after it. Inside a `domain()`
    * callback the host carries over, since a group adds no host of its own.
    */
-  override group(path: string, router: Router): this;
-  override group<TPath extends string>(
+  group(path: string, router: UnmountedRouter): this;
+  group<TPath extends string>(
     path: TPath,
     callback: (
       router: BunRouter<`${TMountPath}${TPath}`, TMountShape, THost>,
     ) => void,
   ): this;
-  override group(path: string, callback: (router: BunRouter) => void): this;
+  group(path: string, callback: (router: BunRouter) => void): this;
   // `RouterHandler` ahead of the `RouterCallback` union, as for the verbs: a
   // union of arities gives an inline arrow no signature to be typed against.
   // (Named `handlers`, so the verb-overload generator does not take `group`
   // for a verb.)
-  override group(path: string, ...handlers: RouterHandler[]): this;
-  override group(
+  group(path: string, ...handlers: RouterHandler[]): this;
+  group(path: string, ...callbacks: RouterErrorMiddlewareHandler[]): this;
+  group(path: string, ...callbacks: RouterCallback[]): this;
+  group(
     path: string,
-    ...callbacks: RouterErrorMiddlewareHandler[]
-  ): this;
-  override group(path: string, ...callbacks: RouterCallback[]): this;
-  override group(
-    path: string,
-    ...callbacks: RouterCallback[] | [Router] | [GroupCallback]
+    ...callbacks: RouterCallback[] | [UnmountedRouter] | [GroupCallback]
   ) {
     const source = this.resolveGroupCallbacks(callbacks);
     return this.mergeRoute({ group: path, callbacks: source });
@@ -9047,8 +8991,8 @@ export class BunRouter<
    * keeps the outer host, as the runtime does — the outer host is applied last
    * when the routes are flattened in.
    */
-  override domain(host: string, router: Router): this;
-  override domain<THostPattern extends string>(
+  domain(host: string, router: UnmountedRouter): this;
+  domain<THostPattern extends string>(
     host: THostPattern,
     callback: (
       router: BunRouter<
@@ -9058,16 +9002,13 @@ export class BunRouter<
       >,
     ) => void,
   ): this;
-  override domain(host: string, callback: (router: BunRouter) => void): this;
-  override domain(host: string, ...callbacks: RouterHandler[]): this;
-  override domain(
+  domain(host: string, callback: (router: BunRouter) => void): this;
+  domain(host: string, ...callbacks: RouterHandler[]): this;
+  domain(host: string, ...callbacks: RouterErrorMiddlewareHandler[]): this;
+  domain(host: string, ...callbacks: RouterCallback[]): this;
+  domain(
     host: string,
-    ...callbacks: RouterErrorMiddlewareHandler[]
-  ): this;
-  override domain(host: string, ...callbacks: RouterCallback[]): this;
-  override domain(
-    host: string,
-    ...callbacks: RouterCallback[] | [Router] | [GroupCallback]
+    ...callbacks: RouterCallback[] | [UnmountedRouter] | [GroupCallback]
   ) {
     const source = this.resolveGroupCallbacks(callbacks);
     return this.mergeRoute({ host, callbacks: source });
@@ -9080,10 +9021,10 @@ export class BunRouter<
    * apart.
    */
   private resolveGroupCallbacks(
-    callbacks: RouterCallback[] | [Router] | [GroupCallback],
-  ): RouterCallback[] | Router {
+    callbacks: RouterCallback[] | [UnmountedRouter] | [GroupCallback],
+  ): RouterCallback[] | RouteSource {
     const [first] = callbacks;
-    if (first instanceof Router) {
+    if (isRouteSource(first)) {
       return first;
     }
 
@@ -9109,7 +9050,7 @@ export class BunRouter<
    *   (`use`, `group`, `domain`, a mount) — middleware cannot be named.
    * @throws Error when another route already has the name.
    */
-  override setName(name: string): this {
+  setName(name: string): this {
     const route = this.#lastRoute;
     if (!route) {
       throw new TypeError("setName can not set name for middleware");
@@ -9170,6 +9111,64 @@ export class BunRouter<
     // The documents changed even though the table did not.
     this.#routesVersion++;
     return this;
+  }
+
+  /** The routes, in registration order (a sub-router's flattened in). */
+  routes(): Route[] {
+    return this.#routes;
+  }
+
+  /**
+   * The path of the route named `name`, built from `params`: a missing
+   * optional param leaves its segment out, a missing required one throws a
+   * `TypeError`. The last route with that name wins.
+   *
+   * @throws TypeError when no route has that name.
+   */
+  route(name: string, params: object = []): string | null {
+    let named: Route | null = null;
+    for (const route of this.#routes) {
+      if (route.name === name) {
+        named = route;
+      }
+    }
+    if (named === null) {
+      // The message `@routejs/router` threw, unchanged.
+      throw new TypeError(
+        "Cannot read properties of null (reading 'compilePathRegexpToPath')",
+      );
+    }
+    return named.compilePathRegexpToPath!(params);
+  }
+
+  /**
+   * A `(request, response)` function that runs them through {@link handle},
+   * reading the host, method and URL off the request (`headers.host`,
+   * `method`, `url`, or uWebSockets.js's getters). Its promise is dropped;
+   * the adapters serve through {@link serveRequest} instead.
+   */
+  handler(): (request: HandlerRequest, response: BunResponse) => void {
+    return (request, response) => {
+      let requestHost = request.headers?.host ?? null;
+      let requestMethod = request.method;
+      let requestUrl = request.url;
+      if (!requestHost && typeof request.getHeader === "function") {
+        requestHost = request.getHeader("host");
+      }
+      if (!requestMethod && typeof request.getMethod === "function") {
+        requestMethod = request.getMethod();
+      }
+      if (!requestUrl && typeof request.getUrl === "function") {
+        requestUrl = request.getUrl();
+      }
+      void this.handle({
+        requestHost: requestHost as string,
+        requestMethod: requestMethod as string,
+        requestUrl: requestUrl as string,
+        request: request as unknown as BunRequest,
+        response,
+      });
+    };
   }
 
   getRouteByName(name: string): Route | undefined {
@@ -9353,26 +9352,20 @@ export class BunRouter<
 
   clearRouteCache() {
     this.routeCacheLayers?.clear();
+    this.#staticMatches = undefined;
     this.#routeTree.invalidate();
 
     return this;
   }
 
   /**
-   * Matches one route against a request, replacing `@routejs/router`'s
-   * `Route.match`.
+   * Matches one route against a request, as `Route.match` does.
    *
-   * Semantics are identical — same host/method/path rules, same
-   * `decodeURIComponent`'d params and subdomains, `false` for no match — but
-   * routejs memoizes every `RegExp.exec` in a 250-entry LRU per route, and that
-   * LRU costs far more than the regex it caches: measured at 1793ns per call
-   * once the path set exceeds its capacity, against 70ns to simply run the
-   * regex. Since the number of *distinct paths* in real traffic is unbounded
-   * (any route with an id in it), that LRU thrashes permanently in production
-   * and turns a sub-microsecond match into a multi-microsecond one.
-   *
-   * Executing the precompiled regexes directly removes the memoization, and
-   * with it the cliff: cost becomes flat in path cardinality.
+   * Semantics are the same — same host/method/path rules, same
+   * `decodeURIComponent`'d params and subdomains, `false` for no match — with
+   * no memo: `@routejs/router` memoized every `RegExp.exec` in a 250-entry LRU
+   * per route, which cost far more than the regex it cached (1793ns per call
+   * once the path set exceeded its capacity, against 70ns to run the regex).
    *
    * The checks run cheapest-first (method, then path, then host) rather than in
    * routejs's order; every rejection path returns the same `false`, so the
@@ -9388,10 +9381,17 @@ export class BunRouter<
     route: Route,
     /** Holds the host, read only for a route with a host pattern. */
     hostSource: { readonly requestHost: string },
-    requestMethod: string,
+    /** The request method, upper case. */
+    method: string,
     requestPath: string,
     /** The path regex's captures, when already known (the route tree's). */
     knownPathMatch?: readonly (string | undefined)[],
+    /**
+     * Whether the match is cached and shared by later requests: its params
+     * are then frozen, and each request binds a copy. A match made for one
+     * request alone (the cache off) is bound as it is.
+     */
+    shared = true,
   ): matchedRoute | false {
     const pathRegexp = route.pathRegexp;
     if (pathRegexp === null || pathRegexp === undefined) {
@@ -9403,7 +9403,6 @@ export class BunRouter<
     //    with its GET one (the server then drops the body).
     const routeMethod = route.method;
     if (routeMethod) {
-      const method = requestMethod.toUpperCase();
       if (isArray(routeMethod)) {
         if (
           !routeMethod.includes(method) &&
@@ -9455,10 +9454,21 @@ export class BunRouter<
     }
 
     const paramNames = route.params;
-    if (pathMatch.length > 1 && paramNames && paramNames.length > 0) {
+    const kinds = (route as RouteWithGroup).paramKinds;
+    if (
+      params === undefined &&
+      pathMatch.length === 2 &&
+      paramNames !== undefined &&
+      paramNames.length === 1 &&
+      pathMatch[1] !== undefined &&
+      (kinds === undefined || kinds[0] === CAPTURE_PARAM)
+    ) {
+      // The common case, one plain param: a literal of one key, which the
+      // compiler gives one shape (a write by name per key does not).
+      params = { [paramNames[0]]: decodeParam(pathMatch[1]) };
+    } else if (pathMatch.length > 1 && paramNames && paramNames.length > 0) {
       // A wildcard capture is split on `/` and decoded per segment, as
       // Express 5 publishes it (`string[]`); a route without one skips this.
-      const kinds = (route as RouteWithGroup).paramKinds;
       let wildcards: string[] | undefined;
       for (let i = 1; i < pathMatch.length; i++) {
         const name = paramNames[i - 1];
@@ -9470,11 +9480,11 @@ export class BunRouter<
         if (kind === CAPTURE_PARAM) {
           (params ??= {})[name] = decodeParam(value);
         } else if (kind !== CAPTURE_OPTIONAL_WILDCARD || value !== "") {
-          (params ??= {})[name] = decodeWildcard(value);
+          (params ??= {})[name] = decodeWildcard(value, shared);
           (wildcards ??= []).push(name);
         }
       }
-      if (wildcards !== undefined && params !== undefined) {
+      if (shared && wildcards !== undefined && params !== undefined) {
         markWildcards(params, wildcards);
       }
     }
@@ -9490,7 +9500,12 @@ export class BunRouter<
       // signature. A request gets its own copy of `params` (`copyParams`), so
       // nothing should write here; if something ever does, it throws rather
       // than reaching another request.
-      params: params === undefined ? NO_PARAMS : Object.freeze(params),
+      params:
+        params === undefined
+          ? NO_PARAMS
+          : shared
+            ? Object.freeze(params)
+            : params,
       subdomains:
         subdomains === undefined ? NO_SUBDOMAINS : Object.freeze(subdomains),
     };
@@ -9611,6 +9626,58 @@ export class BunRouter<
    * cached array with zero allocation. The returned array and its layers must
    * be treated as read-only.
    */
+  /**
+   * The routes whose path regex matches `requestPath`, with their captures,
+   * in registration order: from {@link #staticMatches} for a path a route
+   * names literally, else from the route tree.
+   */
+  #matchPath(routes: Route[], requestPath: string): RouteTreeMatches {
+    let table = this.#staticMatches;
+    if (
+      table === undefined ||
+      this.#staticVersion !== this.#routesVersion ||
+      this.#staticLength !== routes.length
+    ) {
+      table = this.#buildStaticMatches(routes);
+    }
+    // Most paths name no static route (a param, a wildcard, a miss): a bit
+    // of the length and last character rules them out without hashing the
+    // path for the map.
+    if (this.#staticKeys[staticKey(requestPath)] === 0) {
+      return this.#routeTree.match(routes, requestPath);
+    }
+    return table.get(requestPath) ?? this.#routeTree.match(routes, requestPath);
+  }
+
+  /** Builds {@link #staticMatches} from the route tree. */
+  #buildStaticMatches(routes: Route[]): Map<string, RouteTreeMatches> {
+    const table = new Map<string, RouteTreeMatches>();
+    const keys = new Uint8Array(STATIC_KEYS);
+    this.#staticMatches = table;
+    this.#staticKeys = keys;
+    this.#staticVersion = this.#routesVersion;
+    this.#staticLength = routes.length;
+    const facts: RouteFacts[] = [];
+    for (let index = 0; index < routes.length; index++) {
+      facts.push(routeFacts(routes[index] as RouteWithGroup, index));
+    }
+    this.#routeFacts = facts;
+    for (const route of routes) {
+      const path = literalPath(route.pathRegexp);
+      if (path === undefined || table.has(path)) {
+        continue;
+      }
+      table.set(path, this.#routeTree.match(routes, path));
+      keys[staticKey(path)] = 1;
+      if (path !== "/") {
+        const slashed = `${path}/`;
+        table.set(slashed, this.#routeTree.match(routes, slashed));
+        keys[staticKey(slashed)] = 1;
+      }
+    }
+    return table;
+  }
+
   getMatchedLayers(options: RouteMatchMethodOptionType): MatchedLayer[] {
     const cache = this.routeCacheLayers;
     // The path, split once for the key and the match alike — or as the
@@ -9643,18 +9710,67 @@ export class BunRouter<
       }
     }
 
+    return this.#matchLayers(
+      options,
+      requestPath,
+      method,
+      cache,
+      cacheKey,
+      entry,
+    );
+  }
+
+  /**
+   * {@link getMatchedLayers} past a cache miss: the match, cached when the
+   * cache is on. Kept apart so the hit path stays small enough for the
+   * compiler to inline into the pipeline's start.
+   */
+  #matchLayers(
+    options: RouteMatchMethodOptionType,
+    requestPath: string,
+    method: string,
+    cache: FifoCache<CachedPipelines> | undefined,
+    cacheKey: string,
+    entry: CachedPipelines | undefined,
+  ): MatchedLayer[] {
     const routes = this.routes();
     // The routes whose path regex matches, with its captures, in
     // registration order: the tree answers for every route's regex without
     // running it for most. Indices stay those of `routes()`.
-    const found = this.#routeTree.match(routes, requestPath);
+    const found = this.#matchPath(routes, requestPath);
+    // Fetch upper-cases only the six standard methods; any other arrives as
+    // sent, and routes compare upper case.
+    const upperMethod = method.toUpperCase();
     const candidates = found.indices;
 
     // 1. Match every candidate (method, host, params), preserving
     //    registration order. A plain loop: this is the whole cost of a miss.
-    const entries: MatchedEntry[] = [];
+    //    Without `routeSpecificity` each match becomes its layers at once;
+    //    with it, the matches are ordered first.
+    const specificity = this.#routeSpecificity;
+    const layers: MatchedLayer[] = [];
+    const entries: MatchedEntry[] | undefined = specificity ? [] : undefined;
+    const facts = this.#routeFacts;
+    const want = requestMethodBits(upperMethod);
     for (let c = 0; c < candidates.length; c++) {
       const routeIndex = candidates[c];
+      const fact = facts[routeIndex];
+      if ((fact.methods & want) === 0) {
+        continue;
+      }
+      // A route whose every match is the same reuses its layers; a method
+      // outside the standard set is still compared as a string below.
+      const prebuilt = fact.layers;
+      if (
+        prebuilt !== undefined &&
+        entries === undefined &&
+        want !== OTHER_METHOD
+      ) {
+        for (let l = 0; l < prebuilt.length; l++) {
+          layers.push(prebuilt[l]);
+        }
+        continue;
+      }
       const route = routes[routeIndex];
       let matched: matchedRoute | false;
       // Set when the route matched but a captured value would not decode.
@@ -9665,9 +9781,10 @@ export class BunRouter<
           // The options, not their host: it is read, perhaps through a
           // getter (RequestPipelineOptions), only for a host-scoped route.
           options,
-          options.requestMethod,
+          upperMethod,
           requestPath,
           found.captures[c],
+          cache !== undefined,
         );
       } catch (error) {
         if (!(error instanceof ParamDecodeFailure)) {
@@ -9691,13 +9808,12 @@ export class BunRouter<
         continue;
       }
 
-      const tagged = route as RouteWithGroup;
-      entries.push({
+      const entry: MatchedEntry = {
         routeIndex,
         route,
         matched,
         decodeFailure,
-        baseUrl: matchBaseUrl(tagged, requestPath),
+        baseUrl: matchBaseUrl(route, requestPath),
         // Verb routes and `all` are route handlers; `use`/`useMethod`
         // middleware is not. The `isEndpoint` tag is the sole source of
         // truth, so method-scoped middleware (`useMethod`) is never treated
@@ -9705,19 +9821,21 @@ export class BunRouter<
         // that failed to decode is neither: it only raises its error, from
         // its registration slot.
         isRouteHandler:
-          tagged.isEndpoint === true && decodeFailure === undefined,
+          route.isEndpoint === true && decodeFailure === undefined,
         // 0 = this router's own routes; > 0 = a mounted sub-router.
-        routerId: tagged.routerGroupId ?? 0,
-      });
+        routerId: route.routerGroupId ?? 0,
+      };
+      if (entries === undefined) {
+        appendLayers(layers, entry);
+      } else {
+        entries.push(entry);
+      }
     }
 
-    // 2. Order the matched route handlers (verb methods + `all`). Middleware
-    //    registered via `use` always keeps its registration order; route
-    //    handlers are reordered only when the `routeSpecificity` option is
-    //    set (default: registration order, like Express).
-    const specificity = this.#routeSpecificity;
-    let orderedEntries = entries;
-    if (specificity) {
+    if (entries !== undefined) {
+      // 2. Order the matched route handlers (verb methods + `all`), as the
+      //    `routeSpecificity` option asks. Middleware registered via `use`
+      //    always keeps its registration order.
       const routeHandlers = entries.filter((entry) => entry.isRouteHandler);
       let ordered: typeof routeHandlers;
       if (typeof specificity === "function") {
@@ -9731,59 +9849,24 @@ export class BunRouter<
         ordered = orderBy(routeHandlers, iteratees, orders);
       }
 
-      // 3. Rebuild: middleware entries keep their slot; route-handler slots
-      //    are filled from the ordered list.
+      // 3. Middleware entries keep their slot; route-handler slots are
+      //    filled from the ordered list, then flattened into layers.
       let handlerCursor = 0;
-      orderedEntries = entries.map((entry) =>
-        entry.isRouteHandler ? ordered[handlerCursor++] : entry,
-      );
+      for (const entry of entries) {
+        appendLayers(
+          layers,
+          entry.isRouteHandler ? ordered[handlerCursor++] : entry,
+        );
+      }
     }
 
-    // 4. Flatten each route's callbacks into fully-resolved layers.
-    const layers: MatchedLayer[] = [];
-    for (const entry of orderedEntries) {
-      const failedValue = entry.decodeFailure;
-      if (failedValue !== undefined) {
-        // One layer standing in for the whole route, raising a fresh error per
-        // request (this array is cached and shared).
-        const raiseDecodeError: RouterHandler = (_req, _res, next) =>
-          next(createParamDecodeError(failedValue));
-        layers.push({
-          routeIndex: entry.routeIndex,
-          callbackIndex: 0,
-          isErrorHandler: false,
-          isRouteHandler: false,
-          routerId: entry.routerId,
-          matched: entry.matched,
-          baseUrl: entry.baseUrl,
-          callback: raiseDecodeError,
-        });
-        continue;
-      }
-
-      const callbacks = (entry.route.callbacks || []) as RouterCallback[];
-      for (
-        let callbackIndex = 0;
-        callbackIndex < callbacks.length;
-        callbackIndex++
-      ) {
-        const callback = callbacks[callbackIndex];
-        if (!isFunction(callback)) {
-          continue;
-        }
-
-        layers.push({
-          routeIndex: entry.routeIndex,
-          callbackIndex,
-          // Express identifies error handlers purely by arity (4 params).
-          isErrorHandler: callback.length === 4,
-          isRouteHandler: entry.isRouteHandler,
-          routerId: entry.routerId,
-          matched: entry.matched,
-          baseUrl: entry.baseUrl,
-          callback,
-        });
-      }
+    // A pipeline with a `throttle()` or `skipThrottle()` in it is recorded
+    // for them per request; the others are not.
+    if (
+      this.#throttled &&
+      layers.some((layer) => isThrottleCallback(layer.callback))
+    ) {
+      THROTTLED_PIPELINES.add(layers);
     }
 
     // 5. Cache, evicting the oldest entry when full. Skipped entirely when the
@@ -9791,10 +9874,12 @@ export class BunRouter<
     if (cache !== undefined) {
       if (entry !== undefined) {
         entry[method] = layers;
-      } else {
+      } else if (cache.admits()) {
+        // The lookup above missed, so the key is new: no entry is built for
+        // one the cache would not store.
         const created: CachedPipelines = Object.create(null);
         created[method] = layers;
-        cache.set(cacheKey, created);
+        cache.add(cacheKey, created);
       }
     }
 
@@ -9827,8 +9912,7 @@ export class BunRouter<
    *   logged, since the status line has already gone out;
    * - an unhandled error is re-thrown for the adapter's final error handler.
    */
-  // eslint-disable-next-line @typescript-eslint/no-misused-promises -- overrides @routejs/router's `handle(): void` with the awaitable pipeline; its callers here await it
-  override async handle(
+  async handle(
     options: PipelineOptions,
   ): Promise<matchedRoute | true | undefined> {
     return this.dispatch(options);
@@ -9890,7 +9974,7 @@ export class BunRouter<
     serve: ServeHooks<unknown> | undefined,
   ): PipelineState {
     const layers = this.getMatchedLayers(options);
-    if (this.#throttled) {
+    if (this.#throttled && THROTTLED_PIPELINES.has(layers)) {
       recordThrottlePipeline(options.request, layers);
     }
     // Where a bare `res.upgradeToWebsocket()` reads router-wide upgrade
@@ -9976,7 +10060,14 @@ export class BunRouter<
         // every request with the same signature, so each request gets its
         // own copy: an in-place write must never reach another request.
         if (layer.routeIndex !== state.paramsBoundToRoute) {
-          request.params = copyParams(layer.matched.params as ParamsDictionary);
+          // A match made for this request alone (the cache off) is bound as
+          // it is, except the shared empty params. A flag rather than
+          // `Object.isFrozen`, which measured slower on every request.
+          const params = layer.matched.params as ParamsDictionary;
+          request.params =
+            this.routeCacheLayers !== undefined || params === NO_PARAMS
+              ? copyParams(params)
+              : params;
           // Express sets `req.route` on entering a route. `req.subdomains` is
           // left alone: it is the request's subdomain list (a `string[]`),
           // while a `domain()` pattern's captures are already in `params`.

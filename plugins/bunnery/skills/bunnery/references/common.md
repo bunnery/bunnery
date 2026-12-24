@@ -26,6 +26,10 @@ routes go straight on the adapter. `req` and `res` are `BunRequest` and
 `req.body`, `res.status().json()`, `res.cookie()`, `res.redirect()`...).
 @bunnery/nest's adapter routes through a `BunRouter` too, so everything here
 applies under Nest. (`lib/BunHttpAdapter.ts`, `lib/BunRouter.ts`)
+`BunRouter` is its own router: `@routejs/router` is not a dependency, so do
+not import it to build a router to mount; mount a `BunRouter`. Its API
+(`routes()`, `route(name, params)`, `setName()`, `RouteClass`) and older path
+forms (`:x?`, `:x(\d+)`, a bare `*`) still work. (`lib/utils/route.ts`)
 
 **Constructor, listen and close.**
 
@@ -342,8 +346,8 @@ the package's source.
   [Serving and viewing the documents](https://bunnery.kingsleyweb.net/common/reference/api-docs.md)).
 
 The runtime dependencies are small parsers that a native API does not replace:
-`@routejs/router`, `busboy`, `file-type`, `mime`, `parse-domain`, `accepts`,
-`type-is` and `picoquery`, plus `@bunnery/contract`, the contract
+`busboy`, `file-type`, `mime`, `parse-domain`, `accepts`, `type-is` and
+`picoquery`, plus `@bunnery/contract`, the contract
 core (see [Contracts](https://bunnery.kingsleyweb.net/common/reference/contracts.md)), which has no dependency of its own.
 
 ### Installation

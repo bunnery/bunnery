@@ -50,7 +50,7 @@ async function isolatedCopy(
   scratch.push(root);
   const pkg = `${root}/pkg`;
   const modules = `${pkg}/node_modules`;
-  await Bun.$`mkdir -p ${modules}/@bunnery ${modules}/@nestjs ${modules}/@routejs`.quiet();
+  await Bun.$`mkdir -p ${modules}/@bunnery ${modules}/@nestjs`.quiet();
   await Bun.$`cp -r ${PACKAGE}/lib ${pkg}/lib`.quiet();
   await Bun.$`cp ${PACKAGE}/package.json ${pkg}/package.json`.quiet();
 
@@ -59,7 +59,6 @@ async function isolatedCopy(
     [`${INSTALLED}/@nestjs/common`, `${modules}/@nestjs/common`],
     [`${INSTALLED}/@nestjs/core`, `${modules}/@nestjs/core`],
     [`${INSTALLED}/@nestjs/websockets`, `${modules}/@nestjs/websockets`],
-    [`${INSTALLED}/@routejs/router`, `${modules}/@routejs/router`],
     [`${INSTALLED}/rxjs`, `${modules}/rxjs`],
     [`${INSTALLED}/reflect-metadata`, `${modules}/reflect-metadata`],
     ...(withJobs

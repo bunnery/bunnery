@@ -1481,7 +1481,7 @@ describe("devTypes(): the token file and signals", () => {
   });
 });
 
-describe("bun-common resolves @routejs/router from its own directory", () => {
+describe("bun-common resolves its dependencies from its own directory", () => {
   /** Imports BunRouter in a child whose working directory is `cwd`. */
   async function importIn(cwd: string) {
     const child = Bun.spawn(

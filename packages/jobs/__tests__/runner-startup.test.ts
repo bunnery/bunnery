@@ -35,7 +35,7 @@ async function bundleChild(entry: string): Promise<string> {
 }
 
 /** Anything here means the HTTP layer came along for the ride. */
-const HTTP_LAYER = ["busboy", "accepts", "@routejs/router", "BunRouter"];
+const HTTP_LAYER = ["busboy", "accepts", "BunRouter"];
 
 /**
  * Generous: the child is ~11KB today and the barrel is ~568KB, so this leaves

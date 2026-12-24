@@ -179,7 +179,7 @@ show(
 /* ------------------------------------------------------------------ */
 step("RouteClass and routeModulePath: the route object underneath");
 
-show("routeModulePath", routeModulePath.split("node_modules/").at(-1));
+show("routeModulePath", routeModulePath.split("/").slice(-3).join("/"));
 const route = new RouteClass({
   path: "/reports/:year(\\d{4})",
   method: ["GET", "HEAD"],

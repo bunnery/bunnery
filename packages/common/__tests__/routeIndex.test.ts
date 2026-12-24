@@ -1,4 +1,4 @@
-import type { Route } from "@routejs/router";
+import type { Route } from "../lib/utils/route";
 import type { RouterErrorMiddlewareHandler } from "../lib/types/general";
 import { describe, expect, it } from "bun:test";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";

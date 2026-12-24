@@ -11,7 +11,7 @@ lerna + nx) with eleven published packages under `packages/`, all in the
 names):
 
 - **`@bunnery/common`** — an Express-like HTTP layer for `Bun.serve`:
-  `BunRequest`, `BunResponse`, `BunRouter` (extends `@routejs/router`),
+  `BunRequest`, `BunResponse`, `BunRouter` (its own router; `@routejs/router`'s API and path forms kept),
   `BunHttpAdapter`, `BunWebSocket`, and a multipart upload system
   (`lib/multipart/`).
 - **`@bunnery/contract`** — @bunnery/common's contract core
@@ -1762,8 +1762,11 @@ keep the dependency surface small.
   `nestingSyntax: "js"`, `arrayRepeat: true`; strip a leading `?` before
   parsing).
 - **Kept deliberately** (parsers where native is insufficient):
-  `@routejs/router`, `busboy`, `file-type`, `parse-domain`, `mime`, `accepts`,
-  `type-is`.
+  `busboy`, `file-type`, `parse-domain`, `mime`, `accepts`, `type-is`.
+  `@routejs/router` was replaced by BunRouter's own routes: its path and host
+  compilers are ported in `lib/utils/routejsPath.ts` (MIT) and its `Route` is
+  `lib/utils/route.ts`, held to 600 recorded cases by
+  `__tests__/routejsPath.test.ts` (`fixtures/routejs-vectors.json`).
 
 Before adding any dependency, check whether a Bun API or `native.ts` already
 covers it; add new helpers to `native.ts` rather than new deps.
@@ -2051,18 +2054,25 @@ matched route.
   one bodiless. A fresh `HEAD` (`If-None-Match: *`) still answers `304`.
 - An unhandled error is re-thrown for the adapter's final error handler
   (`setErrorHandler` / `Bun.serve` `error()` callback).
-- `use(path, ...)` registers middleware with `group: path` so
-  `@routejs/router` compiles a **prefix** regex (Express prefix matching);
-  plain `path:` routes are exact-match.
+- `use(path, ...)` registers middleware with `group: path`, compiled to a
+  **prefix** regex (Express prefix matching); plain `path:` routes are
+  exact-match.
 - Paths are compiled at registration by a port of path-to-regexp 8.4.2
   (`lib/utils/expressPath.ts`, MIT; the version Express 5.3 runs, and a
   devDependency for its differential fuzz only). Routejs-only forms (`:x?`,
-  `:x(re)`) are bridged; a malformed path throws `PathSyntaxError`. Plain
-  paths compile byte-identical to routejs, so the RouteTree and the route
+  `:x(re)`) are bridged to the routejs compiler (`lib/utils/routejsPath.ts`);
+  a malformed path throws `PathSyntaxError`. Plain paths compile
+  byte-identical to routejs, so the RouteTree and the route
   cache treat them as before. Matched params are cached with the
   pipeline and frozen there; each request gets its own writable copy
   (`lib/utils/params.ts`, `__tests__/sharedParams.test.ts`), which a
-  handler may change in place, as on Express.
+  handler may change in place, as on Express. With `routeCacheMax: 0` a
+  match is made for one request, so its params are bound as they are.
+- Matching is indexed when the table changes (`#buildStaticMatches`): the
+  routes a literal path names, precomputed; each route's methods as bits
+  (`routeFacts`, `HEAD` reaching `GET`'s), and the layers of a route that
+  captures nothing and has no host or mount, built once and reused by
+  every request (the array around them is still per request).
 
 ## Typed routes (generated overloads)
 

@@ -1,4 +1,4 @@
-import type { Route } from "@routejs/router";
+import type { Route } from "./route";
 
 /**
  * A radix tree over a route table, answering "which routes match this path,
@@ -158,6 +158,33 @@ function compileSource(regexp: RegExp): CompiledSource | undefined {
 }
 
 /**
+ * The one path `regexp` matches without a trailing `/`, when it is a whole
+ * path made of literal segments only (`/users/all`, `/`): lower case for a
+ * case-insensitive route, as a request path is compared folded. `undefined`
+ * for anything with a capture, a prefix, or a form the tree does not read.
+ */
+export function literalPath(
+  regexp: RegExp | null | undefined,
+): string | undefined {
+  if (regexp === null || regexp === undefined) {
+    return undefined;
+  }
+  const compiled = compileSource(regexp);
+  if (compiled === undefined || compiled.prefix) {
+    return undefined;
+  }
+  let path = "";
+  for (const part of compiled.parts) {
+    if (part.kind !== "literal") {
+      return undefined;
+    }
+    path += `/${compiled.insensitive ? part.text.toLowerCase() : part.text}`;
+  }
+  // Checked against the regex itself, so a misread source never answers.
+  return regexp.test(path) ? path : undefined;
+}
+
+/**
  * The fixed text every match of `regexp` starts with — the literal run after
  * `^` up to the first special token, minus a last character a quantifier
  * makes optional — or `""` when there is none to rely on (a `|` anywhere, a
@@ -297,8 +324,6 @@ function descend(node: TreeNode, text: string): TreeNode {
   return current;
 }
 
-const LINE_TERMINATOR = /[\n\r\u2028\u2029]/;
-
 /** What {@link RouteTree.match} found: matching route indices, ascending, and each one's captures. */
 export interface RouteTreeMatches {
   /** Indices into the route table, in registration order. */
@@ -432,9 +457,14 @@ function restCapture(
 ): string | undefined | typeof NO_REST {
   switch (kind) {
     case RestKinds.Dot: {
-      const rest = path.slice(at);
       // `.` stops at a line terminator, and `$` then fails.
-      return LINE_TERMINATOR.test(rest) ? NO_REST : rest;
+      for (let i = at; i < path.length; i++) {
+        const code = path.charCodeAt(i);
+        if (code === 10 || code === 13 || code === 0x2028 || code === 0x2029) {
+          return NO_REST;
+        }
+      }
+      return path.slice(at);
     }
     case RestKinds.Plus:
       return at < path.length ? path.slice(at) : NO_REST;

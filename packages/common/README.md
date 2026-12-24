@@ -122,8 +122,8 @@ the package's source.
   [Serving and viewing the documents](#serving-and-viewing-the-documents-docsrouter)).
 
 The runtime dependencies are small parsers that a native API does not replace:
-`@routejs/router`, `busboy`, `file-type`, `mime`, `parse-domain`, `accepts`,
-`type-is` and `picoquery`, plus `@bunnery/contract`, the contract
+`busboy`, `file-type`, `mime`, `parse-domain`, `accepts`, `type-is` and
+`picoquery`, plus `@bunnery/contract`, the contract
 core (see [Contracts](#contracts)), which has no dependency of its own.
 
 ## Installation
@@ -221,13 +221,16 @@ adapter logs one `info` line saying so.
 
 ### BunRouter
 
-`BunRouter` extends `@routejs/router` and gives it Express 5 semantics.
+`BunRouter` is @bunnery/common's own router, with Express 5 semantics. It
+needs no router package: earlier versions extended `@routejs/router`, and its
+API (`routes()`, `route(name, params)`, `setName()`, `handler()`, `RouteClass`)
+and path forms are kept.
 `BunHttpAdapter` *is* a `BunRouter`, and @bunnery/nest's adapter delegates to one,
 so everything here applies to both.
 
-Verb methods cover every `@routejs/router` verb (`get`, `post`, `put`,
-`patch`, `delete`, `head`, `options`, and the WebDAV set), plus two it lacks:
-WebDAV's `proppatch`, and `query` for the HTTP `QUERY` method, a safe request
+Verb methods cover `get`, `post`, `put`, `patch`, `delete`, `head`,
+`options`, the WebDAV set (`proppatch` included), and `query` for the HTTP
+`QUERY` method, a safe request
 that carries a body. `query(path, ...handlers)` is Express 5's `app.query`:
 the body is parsed as for `POST`, `req.query` is still the URL's query string,
 and a `QUERY` route answers `QUERY` only (no `HEAD` or `GET` fallback). Nest
@@ -759,18 +762,36 @@ own regex, walked character by character, so a literal, a whole-segment
 other shapes (an optional or regex-constrained param, a param inside a
 segment) run their regex only when the path reaches their literal prefix. The
 matches come back in registration order, with exactly the captures their
-regexes would give. When the cache is full the oldest entry is evicted in
-constant time. On a 1,000-route table a miss costs a few microseconds, so a
-`routeCacheMax` below the number of distinct live paths costs little, and `0`
-(no cache) is reasonable for very high-cardinality traffic.
+regexes would give. A path that a route names literally (`/health`,
+`/users/all`) skips the tree: its matches are worked out when the routes
+change. Each route's methods are kept as bits, so a request skips the routes
+of other methods at once, and a route that captures nothing reuses the same
+layers for every request. When the cache is full the oldest entry is evicted
+in constant time. On a 1,000-route table a miss costs well under a
+microsecond, so a `routeCacheMax` below the number of distinct live paths
+costs little, and `0` (no cache) is reasonable for very high-cardinality
+traffic.
 `clearRouteCache()` empties the cache.
 
-`RouteClass` (routejs's `Route` class) and `toNativeRequest` are also
-exported, for advanced integration. `routeModulePath`, the path of the file
-`RouteClass` once came from, is deprecated: nothing reads it any more, and it
-is an empty string in an executable built with `bun build --compile` run
-away from any `node_modules`. An app built on @bunnery/common runs as such an
-executable, with or without `--aot`.
+`RouteClass` (the class of the routes `routes()` lists; `new
+RouteClass({ path, callbacks })` compiles a path in the routejs forms, with
+`match()` and `setName()`, as `@routejs/router`'s `Route` did) and
+`toNativeRequest` are also exported, for advanced integration.
+`routeModulePath`, the path of the module `RouteClass` is defined in, is
+deprecated: nothing reads it. An app built on @bunnery/common runs as an
+executable built with `bun build --compile`, with or without `--aot`.
+
+Since 4.4.0, without `@routejs/router` underneath:
+
+- `RouteClass` is @bunnery/common's own class, so `instanceof` against
+  `@routejs/router`'s `Route` is `false`. A plain `@routejs/router` router
+  still mounts with `use()`.
+- `routeModulePath` names the module the new class is defined in.
+- With `routeCacheMax: 0`, `req.params` is the match's own object, the same
+  one as `req.route.params`. With the cache on, each request still gets its
+  own writable copy.
+- A route parameter named `__proto__` is an ordinary own property of
+  `req.params`.
 
 Example:
 [`route-cache.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/route-cache.ts).

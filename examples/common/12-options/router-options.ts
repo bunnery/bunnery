@@ -1329,7 +1329,7 @@ checkEqual(
   false,
 );
 check(
-  "routeModulePath points at @routejs/router's route module",
+  "routeModulePath points at the module RouteClass is defined in",
   await Bun.file(routeModulePath).exists(),
   routeModulePath,
 );
