@@ -17,9 +17,10 @@
  *   only for signature compatibility — they are not applied.
  * - **`rangeParser` returns `-2` only when there is no `=`.** A range it
  *   cannot read is skipped, and when none is left the answer is `-1`.
- * - **`accepts` and `typeIs` are the `accepts` and `type-is` packages'
- *   functions**, retyped to take anything with `headers` — both read nothing
- *   else — so a plain header object or a `BunRequest` needs no cast.
+ * - **`accepts` and `typeIs` answer as the `accepts` (2.0, Express 5's) and
+ *   `type-is` packages do**, built in, and take anything with `headers` —
+ *   both read nothing else — so a plain header object or a `BunRequest`
+ *   needs no cast.
  *   `mime` is the `mime` package's frozen default instance.
  * - The compatibility names — `cookie`, `cookieSignature`, `cookieParser`,
  *   `vary`, `eTag` — are the same functions under the old packages' names.

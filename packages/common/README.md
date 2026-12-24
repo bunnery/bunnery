@@ -122,9 +122,11 @@ the package's source.
   [Serving and viewing the documents](#serving-and-viewing-the-documents-docsrouter)).
 
 The runtime dependencies are small parsers that a native API does not replace:
-`busboy`, `file-type`, `mime`, `parse-domain`, `accepts`, `type-is` and
+`busboy`, `file-type`, `mime`, `tldts` (the public suffix list) and
 `picoquery`, plus `@bunnery/contract`, the contract
 core (see [Contracts](#contracts)), which has no dependency of its own.
+Content negotiation and media type matching are built in (they answer as
+`accepts` 2.0 and `type-is` 2.1 do).
 
 ## Installation
 
@@ -1520,6 +1522,27 @@ lazily, so a request that only routes pays for nothing else.
 | Caching | `fresh`, `stale`, `range(size, { combine })` (`-1` unsatisfiable, `-2` malformed) |
 | Cookies | `cookies`, `signedCookies`, `secret` |
 
+`req.subdomains` differs from Express 5 on purpose. It lists the labels in
+front of the registrable domain, found with the public suffix list (its
+private section included), in the order they are written:
+`api.staging.example.com` gives `["api", "staging"]`, `shop.example.co.uk`
+gives `["shop"]` and `me.github.io` gives `[]`. Express reverses the labels
+and drops a fixed number of them, its `subdomain offset` setting (2 by
+default), so it answers `["staging", "api"]` and `["example", "shop"]`.
+`set("subdomain offset")` changes nothing here and logs a warning saying so.
+An IP address and an invalid name (an empty label, a label over 63 bytes, a
+name over 253) have none. For the reserved top-level domains (`localhost`,
+`local`, `example`, `invalid`, `test`) and for any the list does not name,
+the last two labels are the domain: `x.tenant.localhost` gives `["x"]`. The
+list is loaded on the first read of `req.subdomains`.
+
+Since 4.4.0 the list comes from `tldts`, a newer copy than earlier versions
+carried, so a few answers differ. A name the list holds only as part of a
+longer rule is no longer a suffix: `a.b.amazonaws.com` gives `["a", "b"]`,
+where it gave `["a"]` (the list names `s3.amazonaws.com` and others, not
+`amazonaws.com`). A suffix the list added since then counts: `x.y.uk.app`
+gives `["x"]`, where it gave `["x", "y"]`.
+
 `req.get("set-cookie")` returns an **array**, as Node does, because a cookie's
 `Expires` date contains a comma. Every other repeated header comes back
 comma-joined. `BunRequest` also emits Node's request events (`data`, `end`,
@@ -1704,21 +1727,40 @@ secret })` then `req.parseCookies({ forceUpdateRequest: true })`, and
 
 #### Content negotiation
 
-Negotiation is backed by `accepts` and `type-is`:
+Negotiation is built in and answers as Express 5's does (the `accepts` 2.0
+and `type-is` 2.1 packages), loading no dependency:
 
 - `req.accepts("json", "html")` returns the best match or `false`; with no
-  argument it returns the whole list.
+  argument it returns the whole list. Parameters after `q` in an `Accept`
+  range count (`text/html;q=0.9;level=1` accepts `text/html;level=1`, not a
+  plain `text/html`), and the first of a repeated `q` or parameter wins, as
+  in `accepts` 2.0; `accepts` 1.3 (Express 4's) stopped at `q`.
 - `acceptsEncodings`, `acceptsCharsets` and `acceptsLanguages` work the same
   way, and each has a singular alias.
 - `req.is("json")` returns the matched type, `false` when the body does not
   match, or `null` when there is no body.
 
 The standalone `accepts(requestLike)` and `typeIs(requestLike, types)` take
-any object with `headers`. They answer as the `accepts` and `type-is`
-packages do, and load them only when first called, so an app that never
-negotiates does not load them. They are wrappers, so
-`accepts === require("accepts")` is `false`; `typeIs.is`, `typeIs.hasBody`,
-`typeIs.normalize` and `typeIs.match` are there as well.
+any object with `headers`. They answer as the `accepts` 2.0 and `type-is`
+2.1 packages do, but they are this package's own functions, not the
+packages': `accepts === require("accepts")` is `false`. `typeIs.is`,
+`typeIs.hasBody`, `typeIs.normalize` and `typeIs.match` are there as well.
+An extension (`"json"`, `"csv"`) is looked up with `mime`'s answers, the
+common ones from a built-in table.
+
+Since 4.4.0, these answers differ from earlier versions:
+
+- Negotiation follows `accepts` 2.0, as above. It is checked against
+  `accepts` 2.0.0 with `negotiator` 1.1.0, the version a new Express 5
+  install resolves.
+- Every method looks an extension up with `mime`'s answers. `mp4` and `mpg4`
+  are `video/mp4` in `req.is()` and `typeIs` too, which answered
+  `application/mp4`. `exe`, `dll`, `msi`, `deb`, `dmg` and `iso` are
+  `application/octet-stream`, where `req.accepts()` and `req.is()` answered a
+  specific type for each (`application/x-msdos-program` for `exe`).
+- `req.is()` and `typeIs` answer `false` for a `Content-Type` whose media
+  type is empty (`"; charset=utf-8"`). They threw before, as `type-is`
+  does.
 
 #### Request cookies
 
@@ -2191,7 +2233,7 @@ Example:
 | `send(body)` | Accepts a string (`text/plain;charset=utf-8`; a type set before is kept with its charset made `utf-8`, as Express does: `type("application/xml")` sends `application/xml; charset=utf-8`), a plain object or array (JSON), a `Buffer` / typed array / `ArrayBuffer` (`application/octet-stream`), a `Blob` or `BunFile`, `FormData`, `URLSearchParams`, a `ReadableStream`, a Node `Readable`, an async iterable or `async function*`, or a `Response` / `BunResponse` (passed through: its status, headers and body go out on a response of this request's own, with each header set on `res` added under a name it lacks, every `Set-Cookie` line included; the given `Response` is never changed, so one kept in a constant can answer every request, and what `compression()` or a before-write hook adds reaches only this answer. A body can be sent once: a `Response` with a body is built per request, and sending one whose body was already sent is an error for the error handlers). A number or boolean is sent as a string, where Express 5 sends JSON. |
 | `json(body)` | `application/json;charset=utf-8`, or a type set earlier, kept with its charset made `utf-8` (`application/vnd.api+json; charset=utf-8`), as Express does; the same for `send(object)`. Use `json<Dto>(body)` to check the body's shape. |
 | `jsonp(body)` | Wraps the body in `?callback=` as `text/javascript; charset=utf-8`, with Express's sanitising and `nosniff`. |
-| `type(t)` / `contentType(t)`, `attachment(filename?)`, `location(url)`, `links(map)`, `vary(fields)` | Header helpers with Express semantics. `type()`, `attachment()`, `format()` and `set("Content-Type", t)` (or `header()`) add a type's default charset when it names none, as Express does: `text/*` and `application/json` get `utf-8`, so `type("txt")` is `text/plain; charset=utf-8`, and `set("Content-Type", "html")` expands to `text/html; charset=utf-8`. `setHeader()` writes the value as given, as Node's does. |
+| `type(t)` / `contentType(t)`, `attachment(filename?)`, `location(url)`, `links(map)`, `vary(fields)` | Header helpers with Express semantics. `type()`, `attachment()`, `format()` and `set("Content-Type", t)` (or `header()`) add a type's default charset when it names none, as Express does: `text/*` and `application/json` get `utf-8`, so `type("txt")` is `text/plain; charset=utf-8`, and `set("Content-Type", "html")` expands to `text/html; charset=utf-8`. An extension is looked up with `mime`'s answers; the common ones (`json`, `html`, `txt`, `css`, `js`, `csv`, `xml`, `png`, `jpg`, `svg`, `pdf`, …) come from a small built-in table, so naming them never loads `mime`'s full table. `setHeader()` writes the value as given, as Node's does. |
 | `setEtag(option?)`, `etag` | How **this** response is tagged with an `ETag`, overruling the adapter's `etag` option for it alone: `false` (none), `true`/`"strong"`, `"weak"`, or a function `(body) => string \| undefined` that gets a text body as a string and a binary one as bytes. `setEtag()` alone means `true`; `res.etag` reads it back or sets it. A tag set by hand (`res.set("ETag", …)`) always wins, a matching `If-None-Match` (weak or strong) becomes a 304, and `sendFile` uses its weak size-and-mtime tag whenever this is not `false`. |
 | `getBody()`, `headersSent` | Inspection. |
 | `locals` | Request-scoped values for later layers, as Express's `res.locals`: a null-prototype object, created on first read and fresh per request; assignable. |
@@ -4704,7 +4746,7 @@ repeated names become arrays.
 | `inflate` | `true` | Parse field values as JSON or urlencoded. `false` keeps the raw strings. |
 | `fieldInflator`, `fileInflator` | none | Custom inflation of a field value or a file's bytes. |
 | `isPartAFile` | ignored | Deprecated: busboy 1.x never read it. A part is a file when it has a `filename` or is `application/octet-stream`. |
-| `detectFileType` | `true` | Sniff each file's bytes with `file-type` for `validatedMimeType`. `false` skips it, and `validatedMimeType` is `undefined`. |
+| `detectFileType` | `true` | Sniff each file's bytes for `validatedMimeType`, with `file-type`'s answers. JPEG, GIF, WebP and still PNG files are recognised without loading `file-type`; any other file loads it on first need. `false` skips it, and `validatedMimeType` is `undefined`. |
 
 Every stored file carries `fieldname`, `originalFilename`, `mimetype`,
 `encoding`, `size` and `validatedMimeType` (sniffed from the bytes by

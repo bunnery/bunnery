@@ -49,10 +49,10 @@ import {
 import {
   loadEventEmitter,
   loadFsPromises,
-  loadMime,
   loadSse,
   loadUtil,
 } from "./utils/lazyDeps";
+import { mimeTypeOf } from "./utils/mimeTable";
 import {
   appendVary,
   each,
@@ -774,7 +774,7 @@ const expressContentType = perHeaderValue(expressContentTypeOf);
  */
 function expressContentTypeOf(value: string): string {
   return withDefaultCharset(
-    value.includes("/") ? value : (loadMime().getType(value) ?? value),
+    value.includes("/") ? value : (mimeTypeOf(value) ?? value),
   );
 }
 
@@ -3264,7 +3264,7 @@ export class BunResponse<
       withDefaultCharset(
         type.includes("/")
           ? type
-          : (loadMime().getType(type) ?? "application/octet-stream"),
+          : (mimeTypeOf(type) ?? "application/octet-stream"),
       ),
     );
     return this.#self;

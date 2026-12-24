@@ -1,7 +1,14 @@
 /* eslint-disable perfectionist/sort-exports */
-import type acceptsFn from "accepts";
 import type mimeInstance from "mime";
-import type typeIsFn from "type-is";
+import type { Accepts } from "./utils/accepts";
+import { createAccepts } from "./utils/accepts";
+import {
+  matchMediaType,
+  normalizeType,
+  requestTypesOf,
+  typeIsValue,
+  typesOf,
+} from "./utils/typeIs";
 import {
   appendVary,
   etag,
@@ -12,13 +19,7 @@ import {
   signCookie,
   unsignCookie,
 } from "./utils/native";
-import {
-  hasBody,
-  lazyInstance,
-  loadAccepts,
-  loadMime,
-  loadTypeIs,
-} from "./utils/lazyDeps";
+import { hasBody, lazyInstance, loadMime } from "./utils/lazyDeps";
 
 export {
   getMimeFromStr,
@@ -857,7 +858,7 @@ export const eTag = etag;
 
 /**
  * Anything carrying request headers — the only part of a request `accepts`
- * and `type-is` read. A `BunRequest`, a Node `IncomingMessage` and a plain
+ * and `typeIs` read. A `BunRequest`, a Node `IncomingMessage` and a plain
  * `{ headers: { accept: "text/html" } }` all qualify.
  */
 export interface RequestHeadersLike {
@@ -872,9 +873,7 @@ export interface RequestHeadersLike {
  * `accepts(request)`: negotiation over the request's `Accept`,
  * `Accept-Encoding`, `Accept-Charset` and `Accept-Language` headers.
  */
-export type AcceptsFunction = (
-  request: RequestHeadersLike,
-) => acceptsFn.Accepts;
+export type AcceptsFunction = (request: RequestHeadersLike) => Accepts;
 
 /**
  * `typeIs(request, types)`: the first of `types` the request body's
@@ -885,47 +884,54 @@ export interface TypeIsFunction {
   (request: RequestHeadersLike, types: string[]): string | false | null;
   (request: RequestHeadersLike, ...types: string[]): string | false | null;
   /** Expands a shorthand (`json`, `urlencoded`, `+json`) to a media type; `false` when unknown. */
-  normalize: typeof typeIsFn.normalize;
+  normalize: (type: string) => string | false;
   /** Whether the request declares a body: a `Transfer-Encoding` header, or a numeric `Content-Length`. */
   hasBody: (request: RequestHeadersLike) => boolean;
   /** The first of `types` a media type matches (the type itself for a wildcard or `+suffix`), else `false`. */
-  is: typeof typeIsFn.is;
+  is: {
+    (mediaType: string, types: string[]): string | false;
+    (mediaType: string, ...types: string[]): string | false;
+  };
   /** Whether `actual` matches `expected`, wildcards and `+suffix` included. */
-  match: typeof typeIsFn.match;
+  match: (expected: false | string, actual: string) => boolean;
 }
 
 /**
- * The `accepts` package's function: `accepts(req).types(["json", "html"])`.
- *
- * Its `@types` ask for a Node `IncomingMessage`, but `accepts` and
- * `negotiator` read nothing except `request.headers`, so this is the same
- * function typed to take any {@link RequestHeadersLike}.
+ * Content negotiation, as the `accepts` package (2.0, Express 5's) answers:
+ * `accepts(req).types(["json", "html"])`. Built in, so it loads no
+ * dependency; it reads nothing of the request but `request.headers`, so any
+ * {@link RequestHeadersLike} will do.
  */
-export const accepts: AcceptsFunction = (request) =>
-  (loadAccepts() as unknown as AcceptsFunction)(request);
+export const accepts: AcceptsFunction = (request) => createAccepts(request);
+
+/** The `Content-Type` of a request-like value (type-is's backward-compatible object form). */
+function contentTypeOf(value: unknown): unknown {
+  return value !== null && typeof value === "object"
+    ? (value as RequestHeadersLike).headers["content-type"]
+    : value;
+}
+
 /**
- * The `type-is` package's function, with `is`/`normalize`/`match`/`hasBody`.
- *
- * Typed like {@link accepts}: `type-is` reads only the `content-type`,
- * `transfer-encoding` and `content-length` headers of a request.
+ * Media type matching, as the `type-is` package (2.1) answers, with
+ * `is`/`normalize`/`match`/`hasBody`. Built in, so it loads no dependency;
+ * it reads only the `content-type`, `transfer-encoding` and `content-length`
+ * headers of a request. Where type-is throws for a `Content-Type` whose
+ * media type is empty (`"; charset=utf-8"`), this answers `false`.
  */
 export const typeIs: TypeIsFunction = Object.assign(
   (request: RequestHeadersLike, ...types: (string | string[])[]) =>
-    Reflect.apply(loadTypeIs(), undefined, [request, ...types]) as
-      string | false | null,
+    hasBody(request)
+      ? typeIsValue(request.headers["content-type"], requestTypesOf(types))
+      : null,
   {
-    normalize: ((type) =>
-      loadTypeIs().normalize(type)) as typeof typeIsFn.normalize,
+    normalize: (type: string) => normalizeType(type),
     hasBody: (request: RequestHeadersLike) => hasBody(request),
-    is: ((mediaType, ...types) =>
-      Reflect.apply(loadTypeIs().is, undefined, [
-        mediaType,
-        ...types,
-      ])) as typeof typeIsFn.is,
-    match: ((expected, actual) =>
-      loadTypeIs().match(expected, actual)) as typeof typeIsFn.match,
+    is: (mediaType: string, ...types: (string | string[])[]) =>
+      typeIsValue(contentTypeOf(mediaType), typesOf(types)),
+    match: (expected: false | string, actual: string) =>
+      matchMediaType(expected, actual),
   },
-) as TypeIsFunction;
+);
 /**
  * The `mime` package's default instance (`mime.getType("json")`,
  * `mime.getExtension("text/html")`, …), loaded on first use: every property

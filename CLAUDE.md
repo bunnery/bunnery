@@ -1761,12 +1761,26 @@ keep the dependency surface small.
 - `qs` → `picoquery` for query parsing (`DEFAULT_PARSE_QUERY_OPTS` uses
   `nestingSyntax: "js"`, `arrayRepeat: true`; strip a leading `?` before
   parsing).
+- `accepts` and `type-is` → `lib/utils/accepts.ts` and `lib/utils/typeIs.ts`
+  (4.4.0), which answer as Express 5's `accepts` 2.0 and `type-is` 2.1 do.
+  Those packages stay devDependencies for the differential test alone
+  (`negotiation.differential.test.ts`).
 - **Kept deliberately** (parsers where native is insufficient):
-  `busboy`, `file-type`, `parse-domain`, `mime`, `accepts`, `type-is`.
+  `busboy`, `file-type`, `tldts`, `mime`.
   `@routejs/router` was replaced by BunRouter's own routes: its path and host
   compilers are ported in `lib/utils/routejsPath.ts` (MIT) and its `Route` is
   `lib/utils/route.ts`, held to 600 recorded cases by
   `__tests__/routejsPath.test.ts` (`fixtures/routejs-vectors.json`).
+  - `tldts` is the public suffix list behind `req.subdomains`
+    (`lib/utils/subdomains.ts`), since 4.4.0 in place of `parse-domain`, which
+    stays a devDependency for the differential test alone
+    (`subdomains.differential.test.ts`).
+  - `mime` sits behind `lib/utils/mimeTable.ts`: the common types are
+    answered from a built-in table with `mime`'s answers, and `mime`'s full
+    table loads only on a miss (`mimeTable.test.ts` holds the two equal).
+  - `file-type` sits behind `lib/utils/sniff.ts`: JPEG, GIF, WebP and still
+    PNG uploads are recognised synchronously with `file-type`'s answers, and
+    it loads only for any other file (`sniff.differential.test.ts`).
 
 Before adding any dependency, check whether a Bun API or `native.ts` already
 covers it; add new helpers to `native.ts` rather than new deps.
@@ -1921,14 +1935,15 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   three `api/contract` spellings checked as `browser` entries (no Bun or Node
   types in their graph).
 - **`@types/*` backing a type a shipped declaration imports stays a runtime
-  `dependency`**, not a `devDependency` (`@types/accepts`, `@types/busboy`,
-  `@types/type-is`). Measured: moved to devDependencies, 30 consumer cells
+  `dependency`**, not a `devDependency` (`@types/busboy`; `@types/accepts`
+  and `@types/type-is` were too, until @bunnery/common carried its own
+  negotiation in 4.4.0). Measured: moved to devDependencies, 30 consumer cells
   broke with `TS7016` in `dts/index.d.ts` with `skipLibCheck` off, and with it
   on the root entry went silently `any`. Exceptions: `@types/bun` stays a devDep
   (runtime-env types the consumer already provides; pinning it risks a version
   clash), with the minimum expressed as an *optional* peer range,
   `peerDependencies["@types/bun"] = ">=1.4.2"`, never a pin; and libs that
-  bundle their own types (`file-type`, `mime`, `parse-domain`) need no `@types`.
+  bundle their own types (`file-type`, `mime`, `tldts`) need no `@types`.
 - **Re-export third-party types that appear in the public type surface.**
   `lib/index.ts` has `export type { BusboyConfig, FieldInfo, FileInfo } from
   "busboy"` because `MultiPartOptions`/`MultiPartFileRecord`/

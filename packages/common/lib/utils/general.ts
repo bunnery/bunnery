@@ -2,7 +2,8 @@ import type { Constructor } from "../types/general";
 import { Buffer } from "node:buffer";
 import { extname } from "node:path";
 import type { Readable } from "node:stream";
-import { loadCrypto, loadFsPromises, loadMime, loadStream } from "./lazyDeps";
+import { loadCrypto, loadFsPromises, loadStream } from "./lazyDeps";
+import { mimeExtensionOf, mimeTypeOf } from "./mimeTable";
 
 /**
  * Set on a native `Request` that is answered without a socket — by a
@@ -67,12 +68,14 @@ export const getUniqueFilename = async (filename: string) => {
   return buffer.toString("hex") + ext;
 };
 
+/** Whether `str` is a media type mime knows an extension for (`text/html`). */
 export const isMime = (str: string) => {
-  return !!loadMime().getExtension(str);
+  return !!mimeExtensionOf(str);
 };
 
+/** `str` itself when it is a known media type, else the type of `str` as an extension or file name (`json`), else `null`. */
 export const getMimeFromStr = (str: string) => {
-  return isMime(str) ? str : loadMime().getType(str);
+  return isMime(str) ? str : mimeTypeOf(str);
 };
 
 export function applyMixins<T extends Constructor>(
