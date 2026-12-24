@@ -1235,13 +1235,33 @@ export interface SqlDriverOptions extends ConnectionInput {
   /**
    * Prepended to every table name. Defaults to `bun_jobs_`, which keeps this
    * driver's tables together in a database it shares with an application.
+   * A `.` is refused: to put the tables in a Postgres schema, use `schema`.
    */
   tablePrefix?: string;
   /**
    * Exact table names, for an existing schema that was not named here. Given
-   * as-is, so a name set this way ignores `tablePrefix`.
+   * as-is, so a name set this way ignores `tablePrefix`. A `.` is refused:
+   * to put the tables in a Postgres schema, use `schema`.
    */
   tables?: Partial<Record<SqlTable, string>>;
+  /**
+   * The Postgres schema the tables live in: `"jobs"` keeps them as
+   * `jobs.bun_jobs_jobs` beside the application's own. Unset by default:
+   * the tables are named without a schema, so the connection's
+   * `search_path` decides (usually `public`).
+   *
+   * Every statement names its table in the schema, so a client given as
+   * `sql` needs no `search_path`. The schema is created on connect when it
+   * is missing; a user who may not create one gets an error saying how to,
+   * and one that already exists needs only `USAGE` and `CREATE` on it. The
+   * schema sync reads that schema alone, and the `LISTEN`/`NOTIFY` channels
+   * take it into their names, so two drivers with the same tables in two
+   * schemas never share them. An SQL identifier of at most 63 characters,
+   * not starting with `pg_`, folded to lower case as Postgres folds an
+   * unquoted name; anything else, or a schema on another engine, throws a
+   * `ConfigError`.
+   */
+  schema?: string;
   /** An already-open `Bun.SQL`, when the application has one to share. */
   sql?: SQL;
   /** How often a wait re-checks for work. Defaults to 50ms. */
@@ -1336,6 +1356,90 @@ const COLLATION_CHECK_CONNECT_TIMEOUT = 5;
 let guardKeyOf: (driver: SqlDriver) => string;
 /** Runs a driver's read-only collation check; assigned in its static block. */
 let inspectCollation: (driver: SqlDriver) => Promise<void>;
+
+/** A schema name the `schema` option accepts. */
+const SCHEMA_NAME = /^[a-z_]\w{0,62}$/i;
+
+/**
+ * Refuses a `.` in `tablePrefix` or a `tables` name. A schema-qualified name
+ * half-worked: the tables were created in the schema, but connect and the
+ * schema sync look a table up by its name in the catalog, found none, and so
+ * reported every index missing on every sync, never added a missing column,
+ * and never saw the job attribution's columns. The `schema` option is the
+ * way to place the tables.
+ */
+function refuseQualifiedNames(
+  options: Pick<SqlDriverOptions, "tablePrefix" | "tables">,
+): void {
+  const fix =
+    'a schema-qualified name is not supported, since connect and the schema sync look each table up by its own name. On Postgres, name the schema with the schema option ({ schema: "jobs", tablePrefix: "app_" })';
+  if (options.tablePrefix?.includes(".")) {
+    throw new ConfigError(
+      `The SQL driver's tablePrefix ${JSON.stringify(options.tablePrefix)} contains a ".": ${fix}`,
+      { tablePrefix: options.tablePrefix },
+    );
+  }
+  for (const [table, name] of Object.entries(options.tables ?? {})) {
+    if (typeof name === "string" && name.includes(".")) {
+      throw new ConfigError(
+        `The SQL driver's name for its "${table}" table, ${JSON.stringify(name)}, contains a ".": ${fix}`,
+        { table, name },
+      );
+    }
+  }
+}
+
+/**
+ * The `schema` option, validated and folded to lower case as Postgres folds
+ * an unquoted name (the statements write it quoted). `undefined` passes.
+ * Throws a `ConfigError` for a schema on an engine without them, for a name
+ * that is not an SQL identifier of at most 63 characters, and for one
+ * starting `pg_`.
+ */
+function resolveSchemaOption(
+  schema: string | undefined,
+  adapter: SqlAdapter,
+): string | undefined {
+  if (schema === undefined) {
+    return undefined;
+  }
+  if (adapter !== "postgres") {
+    throw new ConfigError(
+      `The SQL driver's schema option is a Postgres option: ${adapter === "sqlite" ? "SQLite has no schemas" : "MySQL and MariaDB keep the tables in the connection's database, which the URL names"}`,
+      { adapter, schema },
+    );
+  }
+  if (typeof schema !== "string" || !SCHEMA_NAME.test(schema)) {
+    throw new ConfigError(
+      `The SQL driver's schema must be an SQL identifier (letters, digits and _, not starting with a digit, at most 63 characters); got ${JSON.stringify(schema)}`,
+      { schema },
+    );
+  }
+  if (/^pg_/i.test(schema)) {
+    throw new ConfigError(
+      `The SQL driver's schema must not start with pg_, which Postgres keeps for its own schemas; got ${JSON.stringify(schema)}`,
+      { schema },
+    );
+  }
+  return schema.toLowerCase();
+}
+
+/**
+ * The tables as statements name them: `"<schema>".<table>` in a schema, the
+ * same object without one, so a driver without a schema writes exactly what
+ * it always has.
+ */
+function qualifyTables<T extends Record<string, string>>(
+  tables: T,
+  schema: string | undefined,
+): T {
+  if (schema === undefined) {
+    return tables;
+  }
+  return Object.fromEntries(
+    Object.entries(tables).map(([key, name]) => [key, `"${schema}".${name}`]),
+  ) as T;
+}
 
 /** Instance numbers for clients whose target cannot be read. */
 const anonymousClients = new WeakMap<SQL, number>();
@@ -1447,6 +1551,7 @@ export async function collationKeysForRuns(
       adapter,
       tablePrefix: childDriver.tablePrefix,
       tables: childDriver.tables,
+      schema: childDriver.schema,
       notify: false,
       logger,
     });
@@ -1498,6 +1603,15 @@ export class SqlDriver implements JobsDriver {
    * a type error, instead of a table created as `undefined`.
    */
   readonly #tables: Record<SqlTable, string> & Required<SchemaTableNames>;
+  /**
+   * The table names alone, without the schema: what the schema definition,
+   * the catalog and the index names know them by. {@link SqlDriver.#tables}
+   * is what statements write, `"<schema>".<table>` with a schema; without
+   * one the two are the same object.
+   */
+  readonly #tableNames: Record<SqlTable, string> & Required<SchemaTableNames>;
+  /** The Postgres schema the tables are in, folded to lower case; `undefined` without one. */
+  readonly #schema: string | undefined;
 
   /** The connection. */
   readonly #sql: SQL;
@@ -1734,11 +1848,14 @@ export class SqlDriver implements JobsDriver {
       get: () => this.#stampColumnsReady(),
     });
 
-    this.#tables = resolveNames(SQL_TABLES, {
+    refuseQualifiedNames(options);
+    this.#tableNames = resolveNames(SQL_TABLES, {
       prefix: options.tablePrefix,
       overrides: options.tables,
       defaultPrefix: "bun_jobs_",
     });
+    this.#schema = resolveSchemaOption(options.schema, this.adapter);
+    this.#tables = qualifyTables(this.#tableNames, this.#schema);
 
     this.#poll = options.pollInterval ?? POLL_MS;
     this.#ownsConnection = !options.sql;
@@ -1753,7 +1870,7 @@ export class SqlDriver implements JobsDriver {
       adapter: this.adapter,
     });
     this.#eventRetention = new EventRetention(options.eventRetentionMs);
-    this.#arrivals = new Arrivals(this.#sql, this.#notify);
+    this.#arrivals = new Arrivals(this.#sql, this.#notify, this.#schema);
 
     // No `MetricsLimits`: a row per entity per second is what every engine
     // here is for, and §4a's shared row is what keeps it that cheap.
@@ -1888,7 +2005,7 @@ export class SqlDriver implements JobsDriver {
         run: async (text) => await this.#sql.unsafe(text),
       },
       this.dialect,
-      schemaDefinition(this.#tables, this.dialect),
+      schemaDefinition(this.#tableNames, this.dialect, this.#schema),
       resolveSyncOptions(options),
     );
   }
@@ -4755,7 +4872,7 @@ export class SqlDriver implements JobsDriver {
       return "";
     }
 
-    return this.dialect.indexHint(claimIndexName(this.#tables.jobs));
+    return this.dialect.indexHint(claimIndexName(this.#tableNames.jobs));
   }
 
   /**
@@ -7696,6 +7813,7 @@ export class SqlDriver implements JobsDriver {
       },
       this.dialect,
       tables.map((table) => table.name),
+      this.#schema,
     );
   }
 
@@ -7728,7 +7846,11 @@ export class SqlDriver implements JobsDriver {
    * For a runner checking the tables its runs will use, from the parent.
    */
   async #inspectCollation(): Promise<void> {
-    const definition = schemaDefinition(this.#tables, this.dialect);
+    const definition = schemaDefinition(
+      this.#tableNames,
+      this.dialect,
+      this.#schema,
+    );
     const columns = await this.#existingColumns(definition.tables);
     this.#warnCollationDrift(
       collationDrift(this.dialect, definition.tables, columns),
@@ -7760,7 +7882,11 @@ export class SqlDriver implements JobsDriver {
       // build — reported, and `CONCURRENTLY` on Postgres — rather than a plain
       // `CREATE INDEX` here, which would block every write to a live jobs
       // table for the length of the build. See `createSchema`.
-      const definition = schemaDefinition(this.#tables, this.dialect);
+      const definition = schemaDefinition(
+        this.#tableNames,
+        this.dialect,
+        this.#schema,
+      );
       const columns = await this.#existingColumns(definition.tables);
       const existing = new Set(columns.keys());
 
@@ -7769,9 +7895,10 @@ export class SqlDriver implements JobsDriver {
       // table first (`isConcurrentCreate`). Every statement is
       // `IF NOT EXISTS`, so waiting and repeating is exactly the right answer.
       for (const statement of createSchema(
-        this.#tables,
+        this.#tableNames,
         this.dialect,
         existing,
+        this.#schema,
       )) {
         await withLockRetry(async () => {
           for (let attempt = 1; ; attempt++) {

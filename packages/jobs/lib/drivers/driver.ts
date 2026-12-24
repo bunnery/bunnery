@@ -2976,6 +2976,13 @@ export type DriverConfig = {
       /** Prepended to every table name. */
       tablePrefix?: string;
       /**
+       * The Postgres schema the tables live in, as `SqlDriver`'s option of
+       * the same name: created on connect when missing, and named in every
+       * statement. Postgres only. Unset by default (the connection's
+       * `search_path`).
+       */
+      schema?: string;
+      /**
        * Exact table names, for an existing schema. Any subset; the rest are
        * defaulted. The keys are `SqlDriver`'s `SQL_TABLES`, spelled out rather
        * than derived: the SQL driver imports this module, so deriving them

@@ -232,6 +232,13 @@ The silent ones come first, then the loud ones.
     ring and keep the old id on `new Uint8Array(32)` until every value is
     re-sealed, then remove it (the 4.2.0 changelog has the steps). A string or
     plain `Uint8Array` key was never affected.
+15. **A Postgres schema written into `prefix` or `tables`.** Those are table
+    names. To keep the tables in a schema, pass `postgresDriver({ schema })`:
+    every statement then names it, so no `search_path` is needed, and the
+    schema is created when missing. A `pgBus` beside a driver with a `schema`
+    shares its channel only when given the same `schema`
+    (`pgBus({ url, schema })`); without it, the two never hear each other.
+    (`lib/drivers/postgres.ts`, `lib/bus/pg.ts`)
 
 ## Testing
 

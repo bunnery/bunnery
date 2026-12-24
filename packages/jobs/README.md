@@ -8496,7 +8496,7 @@ export const drivers: DriverConfig[] = [
 |---|---|---|
 | `memory` | | In-process only. Jobs live in the instance, so share one instance. Like the other drivers, it hands out copies: a job, repeat series or run record you read is yours to change. |
 | `file` | `root` | A directory the driver owns, created on demand. |
-| `sql` | `url`, `connection`, `adapter`, `tablePrefix`, `tables`, `notify`, `syncSchema` | See below. |
+| `sql` | `url`, `connection`, `adapter`, `tablePrefix`, `tables`, `schema`, `notify`, `syncSchema` | See below. |
 | `redis` | `url`, `connection`, `cluster`, `keyPrefix`, `maxBlockSeconds`, `firstConnectTimeout`, `connectionTimeout`, `maxRetries`, `autoReconnect` | See below. |
 | `mongodb` | `url`, `connection`, `database`, `collectionPrefix`, `collections`, `syncSchema` | See below. |
 | every type | `metrics` | What the driver records for analytics, and how long it keeps per-second buckets. See [The `metrics` option](#the-metrics-option). |
@@ -8512,6 +8512,31 @@ The `sql` fields:
   `runner_metrics`; these ignore the prefix. `metrics` holds the per-minute
   [throughput](#reading-a-queue-search-totals-workers-and-throughput); the
   three after it hold the [analytics](#analytics-per-driver) series.
+- `schema` (Postgres) keeps the tables in that schema: `{ schema: "jobs",
+  tablePrefix: "app_" }` gives `jobs.app_jobs`, `jobs.app_locks`, … beside
+  the application's own tables. Every statement names the table in the
+  schema, so a client passed as `sql` needs no `search_path`, and the
+  [schema sync](#schema-sync) reads and repairs that schema alone. The schema
+  is created on connect when it is missing; a user who may not create one
+  gets an error that says how to, and a schema that already exists needs
+  only `USAGE` and `CREATE` on it. The `LISTEN`/`NOTIFY` channels include the
+  schema, so the same queues in two schemas never wake each other's workers;
+  without `schema` the channels are what they always were. The name is an
+  SQL identifier of at most 63 characters, not starting with `pg_`, folded to
+  lower case as Postgres folds an unquoted name; anything else, or a `schema`
+  on MySQL, MariaDB or SQLite, throws a `ConfigError`. MySQL and MariaDB keep
+  a table in the connection's database, which the URL names; SQLite has no
+  schemas.
+- A `.` in `tablePrefix` or a `tables` name throws a `ConfigError` naming
+  `schema`. Such a name used to half-work on Postgres: the tables were
+  created in the schema, but connect and the schema sync look a table up by
+  its own name, so every sync reported each index missing, a missing column
+  was never added, and the job attribution's columns were never confirmed.
+  To move to `schema`, `{ tablePrefix: "jobs.app_" }` becomes
+  `{ schema: "jobs", tablePrefix: "app_" }`: the tables are the same, and
+  their indexes are named after the table alone (`ix_app_jobs_due` instead
+  of `ix_jobs_app_jobs_due`), so the next sync builds the new ones and drops
+  the old.
 - `notify` (Postgres `LISTEN`/`NOTIFY`) is on by default, with polling
   underneath.
 - **A transaction-pooling connection pooler cannot carry those

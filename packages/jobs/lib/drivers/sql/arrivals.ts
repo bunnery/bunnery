@@ -52,6 +52,8 @@ export class Arrivals {
   readonly #channels = new Map<string, Channel>();
   /** Whether the engine can push at all. */
   readonly #enabled: boolean;
+  /** The Postgres schema the tables are in, which every channel name takes part of; none by default. */
+  readonly #schema: string | undefined;
   /**
    * Each channel's epoch when a claim on its queue began, by channel name —
    * the earliest one not yet taken by a wait, so a claim that starts later
@@ -64,9 +66,16 @@ export class Arrivals {
     sql: SQL,
     /** Whether the dialect supports `LISTEN`; everything is inert when false. */
     enabled: boolean,
+    /**
+     * The driver's `schema`, folded: two drivers on the same queue names in
+     * two schemas listen on two channels. `undefined` keeps every channel's
+     * name what it always was.
+     */
+    schema?: string,
   ) {
     this.#sql = sql;
     this.#enabled = enabled;
+    this.#schema = schema;
   }
 
   /**
@@ -74,10 +83,16 @@ export class Arrivals {
    *
    * Hashed rather than concatenated: a channel name is an identifier, capped at
    * 63 bytes, and a namespace and queue name together can exceed that. The
-   * hash is of both, so two queues cannot share a channel.
+   * hash is of both, so two queues cannot share a channel, and of the
+   * driver's schema when it has one, so the same queue in two schemas does
+   * not either.
    */
   channel(q: QueueRef): string {
-    return `bunjobs_${Bun.hash(`${q.ns}:${q.queue}`).toString(36)}`;
+    const key =
+      this.#schema === undefined
+        ? `${q.ns}:${q.queue}`
+        : `${this.#schema}\u0000${q.ns}:${q.queue}`;
+    return `bunjobs_${Bun.hash(key).toString(36)}`;
   }
 
   /**

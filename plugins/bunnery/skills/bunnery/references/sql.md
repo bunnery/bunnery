@@ -163,6 +163,12 @@ The silent ones come first, then the loud ones.
     callback never ends. Do that work before the transaction or after it.
     Tagged templates (`` sql`…` ``) are not held back: issue statements
     through `unsafe`. (`lib/connection/sqlite-lock.ts`)
+11. **Tables in a Postgres schema named through the table name**
+    (`name: "app.audit"`). The sync then looks for a table called
+    `app.audit` on the `search_path`, finds none, and reports every index
+    missing on every run. Set the definition's `schema: "app"` and keep the
+    names bare; use `qualifiedTable(dialect, schema, table)` in your own
+    statements. (`lib/schema/schema.ts`)
 
 ## Testing
 
@@ -232,7 +238,7 @@ Every name each `exports` entry of @bunnery/sql's `package.json` exports, read f
 
 ### `@bunnery/sql`
 
-Values: `collationDrift`, `collationDriftWarning`, `compareColumn`, `createCollationGuard`, `createSchema`, `databaseFromUrl`, `declaredCollation`, `decodePageCursor`, `defaultConfigError`, `detectAdapter`, `dialectFor`, `encodePageCursor`, `isPublicKeyRetrievalRefusal`, `isTransientLockError`, `keysetAfter`, `loadMongoClient`, `openSqlClient`, `readColumns`, `renderColumn`, `renderIndex`, `renderIndexColumn`, `resolveConnectionUrl`, `resolveSyncOptions`, `sqlClientOptions`, `syncMongoIndexes`, `syncSqlSchema`, `takeBooleanParam`, `toConnectionUrl`, `withLockRetry`
+Values: `collationDrift`, `collationDriftWarning`, `compareColumn`, `createCollationGuard`, `createSchema`, `databaseFromUrl`, `declaredCollation`, `decodePageCursor`, `defaultConfigError`, `detectAdapter`, `dialectFor`, `encodePageCursor`, `isPublicKeyRetrievalRefusal`, `isTransientLockError`, `keysetAfter`, `loadMongoClient`, `openSqlClient`, `qualifiedTable`, `readColumns`, `renderColumn`, `renderIndex`, `renderIndexColumn`, `resolveConnectionUrl`, `resolveSyncOptions`, `sqlClientOptions`, `syncMongoIndexes`, `syncSqlSchema`, `takeBooleanParam`, `toConnectionUrl`, `withLockRetry`
 
 Types: `AlterColumn`, `CollatedIndexColumn`, `CollationDrift`, `CollationGuard`, `ColumnDefinition`, `ColumnDifference`, `ColumnRow`, `ConnectionInput`, `CreateSchemaOptions`, `CursorPart`, `CursorPartType`, `IndexDefinition`, `IndexRow`, `KeysetCursor`, `MongoClientConstructor`, `MongoClientLike`, `MongoIndexCollection`, `MongoIndexDb`, `MongoIndexDefinition`, `MongoIndexSchema`, `MongoIndexSyncOptions`, `RenderNameOptions`, `ResolvedSyncOptions`, `RetiredMongoIndex`, `SchemaChange`, `SchemaDefinition`, `SchemaSyncOptions`, `SqlAdapter`, `SqlClientLimits`, `SqlColumnRow`, `SqlConfigError`, `SqlConnectionOptions`, `SqlDialect`, `SqlErrorOptions`, `SyncBackend`, `TableDefinition`, `UrlDefaults`
 
@@ -262,7 +268,7 @@ Types: `MongoClientConstructor`, `MongoClientLike`, `MongoIndexCollection`, `Mon
 
 ### `@bunnery/sql/schema`
 
-Values: `createSchema`, `renderColumn`, `renderIndex`, `renderIndexColumn`
+Values: `createSchema`, `qualifiedTable`, `renderColumn`, `renderIndex`, `renderIndexColumn`
 
 Types: `CollatedIndexColumn`, `ColumnDefinition`, `CreateSchemaOptions`, `IndexDefinition`, `RenderNameOptions`, `SchemaDefinition`, `TableDefinition`
 

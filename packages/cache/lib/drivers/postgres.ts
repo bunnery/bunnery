@@ -19,7 +19,8 @@
  *   measured exact under 200 concurrent callers.
  * - **Expiry**: lazy on read (an expired row is filtered out), plus the
  *   sweeper deleting `exp <= now` through the partial index, `ctid`-limited.
- * - **The bus**: `LISTEN`/`NOTIFY` on `bun_cache_<hash(prefix)>` (§4.2). A
+ * - **The bus**: `LISTEN`/`NOTIFY` on `bun_cache_<hash(tables)>` (§4.2),
+ *   the schema included in the hash when there is one. A
  *   payload is capped below Postgres's 8,000 bytes: past it, the message
  *   becomes a `clear` of its namespace, which every subscriber can act on
  *   conservatively. Bun's listener reconnects on its own and re-runs
@@ -29,6 +30,9 @@
  *   after a crash, and **not replicated to standbys**, so a failover starts
  *   cold. It applies when the tables are created; existing tables keep what
  *   they were created as.
+ * - **`schema`** names every table `"<schema>".<table>` in every statement,
+ *   so neither the tables nor the sync depend on the connection's
+ *   `search_path`; the schema is created first when it is missing.
  */
 import type { SQL } from "bun";
 import type {
@@ -62,6 +66,9 @@ import { pgTextArray } from "./pg-array";
 import { pgChannel, pgListen, pgNotify, pgUnlistenAll } from "./pg-notify";
 import { chunkEntries, lastWritePerKey } from "./batch";
 import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
+import { dialectFor } from "@bunnery/sql/dialect";
+import { createSchema as createSqlSchema } from "@bunnery/sql/schema";
+import { CACHE_SQL } from "./sql-seam";
 
 /** The most entries one `setMany` statement carries: four parameters each, far inside Postgres's 65,535. */
 const SET_MANY_ROWS = 1_000;
@@ -82,6 +89,23 @@ export interface PostgresDriverOptions extends SqlCacheDriverOptions {
    * Applies only when the tables are created.
    */
   unlogged?: boolean;
+  /**
+   * The Postgres schema the tables live in: `"cache"` keeps them as
+   * `cache.bun_cache_entries` beside the application's own. Unset by
+   * default: the tables are named without a schema, so the connection's
+   * `search_path` decides (usually `public`).
+   *
+   * Every statement names its table in the schema, so a client given as
+   * `sql` needs no `search_path`. The schema is created on connect when it
+   * is missing; a user who may not create one gets an error saying how to,
+   * and one that already exists needs only `USAGE` and `CREATE` on it. The
+   * schema sync reads that schema alone, and the bus channel and the
+   * advisory locks are derived from it, so two stores with the same table
+   * names in different schemas never share them. An SQL identifier of at
+   * most 63 characters, not starting with `pg_`, folded to lower case as
+   * Postgres folds an unquoted name; anything else throws.
+   */
+  schema?: string;
 }
 
 /** The Postgres driver. See the module header. */
@@ -102,9 +126,10 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   /** Whether the tables are created `UNLOGGED`. */
   readonly #unlogged: boolean;
   /**
-   * The bus channel: `bun_cache_` + a hash of the store's table names
-   * (`sqlCacheStoreKey`), so two drivers on the same tables share it and two
-   * on different tables never do. Internal; read by the tests.
+   * The bus channel: `bun_cache_` + a hash of the store's table names, in
+   * their schema (`sqlCacheStoreKey`), so two drivers on the same tables
+   * share it and two on different tables, or in different schemas, never
+   * do. Internal; read by the tests.
    */
   readonly channel: string;
   /** The `maxEntries` sweep's statements (`entry-cap.ts`). */
@@ -115,26 +140,40 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   constructor(
     /** The options: a URL, connection fields or a client. */ options: PostgresDriverOptions,
   ) {
-    super("postgres", options, "postgresDriver", [
-      "entries",
-      "tags",
-      "stamps",
-      "locks",
-    ]);
+    super(
+      "postgres",
+      options,
+      "postgresDriver",
+      ["entries", "tags", "stamps", "locks"],
+      options.schema,
+    );
     this.#unlogged = options.unlogged ?? false;
-    this.channel = pgChannel(this.tables);
-    this.#cap = entryCapStatements(this.tables.entries, "$1", " FOR UPDATE");
+    this.channel = pgChannel(this.tableRefs);
+    this.#cap = entryCapStatements(this.tableRefs.entries, "$1", " FOR UPDATE");
   }
 
-  /** The tables and indexes, `IF NOT EXISTS`, indexes named `ix_…`. */
+  /**
+   * The tables and indexes, `IF NOT EXISTS`, indexes named `ix_…` after the
+   * bare table names (an index lives in its table's schema). With a
+   * `schema`, the schema first, created when it is missing (@bunnery/sql's
+   * statement, which reads the catalog before it asks to create one).
+   */
   protected ddl(): string[] {
-    const t = this.tables;
+    const t = this.tableRefs;
+    const bare = this.tables;
     const kind = this.#unlogged ? "UNLOGGED TABLE" : "TABLE";
     return [
+      ...(this.schema === undefined
+        ? []
+        : createSqlSchema(
+            { tables: [], indexes: [], schema: this.schema },
+            dialectFor("postgres", CACHE_SQL),
+            CACHE_SQL,
+          )),
       `CREATE ${kind} IF NOT EXISTS ${t.entries} (ns TEXT NOT NULL, k TEXT NOT NULL, v BYTEA, n BIGINT, exp BIGINT, ca BIGINT NOT NULL, tg TEXT, PRIMARY KEY (ns, k))`,
-      `CREATE INDEX IF NOT EXISTS ${sqlCacheIndexName(t.entries, "exp")} ON ${t.entries} (exp) WHERE exp IS NOT NULL`,
+      `CREATE INDEX IF NOT EXISTS ${sqlCacheIndexName(bare.entries, "exp")} ON ${t.entries} (exp) WHERE exp IS NOT NULL`,
       `CREATE ${kind} IF NOT EXISTS ${t.tags} (ns TEXT NOT NULL, tag TEXT NOT NULL, k TEXT NOT NULL, PRIMARY KEY (ns, tag, k))`,
-      `CREATE INDEX IF NOT EXISTS ${sqlCacheIndexName(t.tags, "key")} ON ${t.tags} (ns, k)`,
+      `CREATE INDEX IF NOT EXISTS ${sqlCacheIndexName(bare.tags, "key")} ON ${t.tags} (ns, k)`,
       `CREATE ${kind} IF NOT EXISTS ${t.stamps} (ns TEXT NOT NULL, tag TEXT NOT NULL, at BIGINT NOT NULL, exp BIGINT NOT NULL, PRIMARY KEY (ns, tag))`,
       `CREATE ${kind} IF NOT EXISTS ${t.locks} (ns TEXT NOT NULL, k TEXT NOT NULL, owner TEXT NOT NULL, exp BIGINT NOT NULL, PRIMARY KEY (ns, k))`,
     ];
@@ -144,7 +183,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   #capLockKey(): string {
     return BigInt.asIntN(
       64,
-      BigInt(Bun.hash(`${sqlCacheStoreKey(this.tables)}\u0000cap-sweep`)),
+      BigInt(Bun.hash(`${sqlCacheStoreKey(this.tableRefs)}\u0000cap-sweep`)),
     ).toString();
   }
 
@@ -152,7 +191,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   #fenceLockKey(ns: string): string {
     return BigInt.asIntN(
       64,
-      BigInt(Bun.hash(`${sqlCacheStoreKey(this.tables)}\n${ns}`)),
+      BigInt(Bun.hash(`${sqlCacheStoreKey(this.tableRefs)}\n${ns}`)),
     ).toString();
   }
 
@@ -167,7 +206,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     return (this.#throttleCounters ??= postgresThrottleCounters({
       ready: async () => await this.ready(),
       sql: this.sql,
-      entries: this.tables.entries,
+      entries: this.tableRefs.entries,
       fit: (name) => this.fit(name),
     }));
   }
@@ -185,7 +224,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     read: async (ns, key) => {
       await this.ready();
       const rows = await this.sql.unsafe<ReadRow[]>(
-        `SELECT k, v, n, exp, tg, ca FROM ${this.tables.entries} WHERE ns = $1 AND k = $2 AND (exp IS NULL OR exp > $3)`,
+        `SELECT k, v, n, exp, tg, ca FROM ${this.tableRefs.entries} WHERE ns = $1 AND k = $2 AND (exp IS NULL OR exp > $3)`,
         [this.fit(ns), this.fit(key), this.now()],
       );
       return SqlCacheDriverBase.toEntryOrCounter(key, rows[0]);
@@ -195,7 +234,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   async get(ns: string, key: string): Promise<StoredEntry | undefined> {
     await this.ready();
     const rows = await this.sql.unsafe<EntryRow[]>(
-      `SELECT k, v, exp, tg FROM ${this.tables.entries} WHERE ns = $1 AND k = $2 AND v IS NOT NULL AND (exp IS NULL OR exp > $3)`,
+      `SELECT k, v, exp, tg FROM ${this.tableRefs.entries} WHERE ns = $1 AND k = $2 AND v IS NOT NULL AND (exp IS NULL OR exp > $3)`,
       [this.fit(ns), this.fit(key), this.now()],
     );
     const row = rows[0];
@@ -212,7 +251,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     await this.ready();
     const fitted = keys.map((key) => this.fit(key));
     const rows = await this.sql.unsafe<EntryRow[]>(
-      `SELECT k, v, exp, tg FROM ${this.tables.entries} WHERE ns = $1 AND k = ANY($2::text[]) AND v IS NOT NULL AND (exp IS NULL OR exp > $3)`,
+      `SELECT k, v, exp, tg FROM ${this.tableRefs.entries} WHERE ns = $1 AND k = ANY($2::text[]) AND v IS NOT NULL AND (exp IS NULL OR exp > $3)`,
       [this.fit(ns), pgTextArray(fitted), this.now()],
     );
     const byKey = new Map(rows.map((row) => [row.k, row] as const));
@@ -230,7 +269,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
    * the new ones, and answers `stored = 1`, or `0` when fenced.
    */
   #setStatement(): string {
-    const t = this.tables;
+    const t = this.tableRefs;
     return `WITH ok AS (
         SELECT NOT EXISTS (
           SELECT 1 FROM ${t.stamps} WHERE ns = $1 AND tag = ANY($6::text[]) AND exp > $7::bigint AND at >= $8::bigint
@@ -328,7 +367,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
    * element), then `ca` last.
    */
   #setManyStatement(rows: number): string {
-    const t = this.tables;
+    const t = this.tableRefs;
     const values = Array.from({ length: rows }, (_, row) => {
       const at = 4 + row * 4;
       return `($${at}::text, $${at + 1}::bytea, $${at + 2}::bigint, $${at + 3}::text)`;
@@ -399,7 +438,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
       return [];
     }
     await this.ready();
-    const t = this.tables;
+    const t = this.tableRefs;
     const fns = this.fit(ns);
     const fenceTags = writes.map((write) =>
       write.fence === undefined
@@ -489,7 +528,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
       return 0;
     }
     await this.ready();
-    const t = this.tables;
+    const t = this.tableRefs;
     const rows = await this.sql.unsafe<{ n: number }[]>(
       `WITH gone AS (
           DELETE FROM ${t.entries} WHERE ns = $1 AND k = ANY($2::text[]) RETURNING k
@@ -510,7 +549,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
 
   async clear(ns: string): Promise<void> {
     await this.ready();
-    const t = this.tables;
+    const t = this.tableRefs;
     await this.sql.unsafe(
       `WITH e AS (DELETE FROM ${t.entries} WHERE ns = $1 OR ns = $2), x AS (DELETE FROM ${t.tags} WHERE ns = $1) SELECT 1`,
       [this.fit(ns), this.fit(sketchNamespace(ns))],
@@ -530,7 +569,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     ttl: number | null,
   ): Promise<boolean> {
     await this.ready();
-    const e = this.tables.entries;
+    const e = this.tableRefs.entries;
     const twin = this.fit(sketchNamespace(ns));
     const k = this.fit(key);
     return await withLockRetry(
@@ -584,7 +623,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   async pfCount(ns: string, keys: readonly string[]): Promise<number> {
     await this.ready();
     const rows = await this.sql.unsafe<{ v: Uint8Array | null }[]>(
-      `SELECT v FROM ${this.tables.entries} WHERE ns = $1 AND k = ANY($2::text[]) AND (exp IS NULL OR exp > floor(extract(epoch FROM clock_timestamp()) * 1000))`,
+      `SELECT v FROM ${this.tableRefs.entries} WHERE ns = $1 AND k = ANY($2::text[]) AND (exp IS NULL OR exp > floor(extract(epoch FROM clock_timestamp()) * 1000))`,
       [
         this.fit(sketchNamespace(ns)),
         pgTextArray(keys.map((key) => this.fit(key))),
@@ -600,7 +639,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   ): Promise<boolean> {
     await this.ready();
     const result = await this.sql.unsafe<{ count: number }>(
-      `UPDATE ${this.tables.entries} SET exp = $3 WHERE ns = $1 AND k = $2 AND (exp IS NULL OR exp > $4)`,
+      `UPDATE ${this.tableRefs.entries} SET exp = $3 WHERE ns = $1 AND k = $2 AND (exp IS NULL OR exp > $4)`,
       [this.fit(ns), this.fit(key), expiresAt, this.now()],
     );
     return result.count > 0;
@@ -615,7 +654,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
       return 0;
     }
     await this.ready();
-    const t = this.tables;
+    const t = this.tableRefs;
     const fitted = pgTextArray([...this.fitTags(tags).keys()]);
     const at = this.now();
     const rows = await withLockRetry<{ n: number }[]>(
@@ -660,7 +699,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     await this.ready();
     const fitted = this.fitTags(tags);
     const rows = await this.sql.unsafe<{ tag: string; at: string | number }[]>(
-      `SELECT tag, at FROM ${this.tables.stamps} WHERE ns = $1 AND tag = ANY($2::text[]) AND exp > $3`,
+      `SELECT tag, at FROM ${this.tableRefs.stamps} WHERE ns = $1 AND tag = ANY($2::text[]) AND exp > $3`,
       [this.fit(ns), pgTextArray([...fitted.keys()]), this.now()],
     );
     for (const row of rows) {
@@ -683,7 +722,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     }
     await this.ready();
     await this.sql.unsafe(
-      `INSERT INTO ${this.tables.stamps} (ns, tag, at, exp)
+      `INSERT INTO ${this.tableRefs.stamps} (ns, tag, at, exp)
        SELECT $1::text, tag, $3::bigint, $4::bigint FROM unnest($2::text[]) AS tag
        ON CONFLICT (ns, tag) DO UPDATE SET at = excluded.at, exp = excluded.exp`,
       [this.fit(ns), pgTextArray([...this.fitTags(tags).keys()]), at, until],
@@ -698,7 +737,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   ): Promise<number> {
     SqlCacheDriverBase.checkStep(by);
     await this.ready();
-    const e = this.tables.entries;
+    const e = this.tableRefs.entries;
     // A new counter when there is none, when the key holds an entry (a
     // counter and an entry never share a key: the last writer wins), or when
     // the old counter expired; otherwise add. Every SET reads the old row, so
@@ -725,7 +764,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   > {
     await this.ready();
     const rows = await this.sql.unsafe<CounterRow[]>(
-      `SELECT n, exp, ca FROM ${this.tables.entries} WHERE ns = $1 AND k = $2 AND n IS NOT NULL AND v IS NULL AND (exp IS NULL OR exp > $3)`,
+      `SELECT n, exp, ca FROM ${this.tableRefs.entries} WHERE ns = $1 AND k = $2 AND n IS NOT NULL AND v IS NULL AND (exp IS NULL OR exp > $3)`,
       [this.fit(ns), this.fit(key), this.now()],
     );
     const row = rows[0];
@@ -746,7 +785,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   ): Promise<boolean> {
     await this.ready();
     const now = this.now();
-    const l = this.tables.locks;
+    const l = this.tableRefs.locks;
     // Taken when absent, lapsed, or already ours (a re-acquire refreshes it).
     const rows = await this.sql.unsafe<{ owner: string }[]>(
       `INSERT INTO ${l} (ns, k, owner, exp) VALUES ($1, $2, $3, $4)
@@ -761,7 +800,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   async releaseLock(ns: string, key: string, owner: string): Promise<boolean> {
     await this.ready();
     const result = await this.sql.unsafe<{ count: number }>(
-      `DELETE FROM ${this.tables.locks} WHERE ns = $1 AND k = $2 AND owner = $3`,
+      `DELETE FROM ${this.tableRefs.locks} WHERE ns = $1 AND k = $2 AND owner = $3`,
       [this.fit(ns), this.fit(key), this.fit(owner)],
     );
     return result.count > 0;
@@ -769,7 +808,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
 
   async sweep(now: number, limit: number): Promise<number> {
     await this.ready();
-    const t = this.tables;
+    const t = this.tableRefs;
     const rows = await this.sql.unsafe<{ n: number }[]>(
       `WITH gone AS (
           DELETE FROM ${t.entries} WHERE ctid IN (
@@ -808,7 +847,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     if (maxEntries === undefined) {
       return [];
     }
-    const t = this.tables;
+    const t = this.tableRefs;
     return await withLockRetry(
       async () =>
         await this.sql.begin(async (tx) => {
