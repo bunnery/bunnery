@@ -648,6 +648,11 @@ jobsUi({ api, messages: { fr: frMessages } });         // your own French text
 The UIs' screens move onto these messages in steps; until a screen has, it
 shows its English text whatever the language.
 
+The messages, their ICU parser and the formatters are
+@bunnery/i18n's, a dependency of @bunnery/ui: an app that
+writes its own text with `createI18n` shares that code with the UIs rather
+than bundling a second copy.
+
 ## Frame and sections
 
 `shell` decides how much of its own frame a UI draws. Every UI takes it,

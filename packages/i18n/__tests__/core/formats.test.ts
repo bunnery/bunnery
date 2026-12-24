@@ -1,10 +1,10 @@
 /**
- * The kit's formatters: each bound to its locale, sizes in binary units with
+ * The core's formatters: each bound to its locale, sizes in binary units with
  * a missing size not shown as zero, durations, relative times with the
  * tolerance for "now", lists and units.
  */
 import { describe, expect, it } from "bun:test";
-import { createFormats } from "../../../lib/kit/browser/i18n/formats";
+import { createFormats } from "../../lib/core/formats";
 
 describe("createFormats", () => {
   const en = createFormats("en");

@@ -128,7 +128,10 @@ describe("no dependency", () => {
   // The source, not just the manifest: an import of a package the manifest
   // does not declare would still resolve in the workspace and pass the tests.
   it("imports nothing from lib/ but its own modules and the peers its entries name", async () => {
-    const transpiler = new Bun.Transpiler({ loader: "tsx" });
+    const transpilers = {
+      ts: new Bun.Transpiler({ loader: "ts" }),
+      tsx: new Bun.Transpiler({ loader: "tsx" }),
+    };
     const found: string[] = [];
     for await (const file of new Glob("**/*.{ts,tsx}").scan(
       join(ROOT, "lib"),
@@ -138,6 +141,9 @@ describe("no dependency", () => {
         .replace(/^#!.*/, "");
       // Type-only imports are erased by the scan; the declarations' imports
       // are checked by the build's own verify step.
+      const transpiler = file.endsWith(".tsx")
+        ? transpilers.tsx
+        : transpilers.ts;
       for (const { path } of transpiler.scanImports(source)) {
         const allowed =
           path.startsWith(".") ||

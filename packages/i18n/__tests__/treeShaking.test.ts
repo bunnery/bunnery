@@ -31,13 +31,30 @@ const MANIFEST = JSON.parse(
 
 /**
  * The most an app that negotiates a language may weigh, minified: it reads
- * `Accept-Language` and picks among the offered tags (measured: 584 bytes on
- * Bun 1.5.0).
+ * `Accept-Language` and picks among the offered tags (measured: 674 bytes on
+ * Bun 1.5.0), with no message parser.
  */
 const NEGOTIATE_BOUND = 1024;
 
 /** Text only the writing direction has, which negotiating does not need. */
 const UNRELATED = "getTextInfo";
+
+/** Text only the message parser has (its refusal of trailing text). */
+const PARSER = "Unexpected text";
+
+/**
+ * The most an app that makes an instance may weigh, minified and gzipped:
+ * the parser, the formatter, the `Intl` formatters, negotiation and the
+ * checks of messages against their English (measured: 15,565 bytes, 6,023
+ * gzipped, on Bun 1.5.0). Raised only deliberately, with its reason.
+ */
+const CORE_BUDGET = { bytes: 16 * 1024, gzip: 6.5 * 1024 };
+
+/** Text only the pseudo-locales have, which an instance does not need. */
+const PSEUDO_ONLY = "\u27E6";
+
+/** The app that makes an instance. */
+const CORE_APP = `import { createI18n } from "${MANIFEST.name}";\nexport const make = createI18n;\n`;
 
 /** The app that negotiates. */
 const NEGOTIATE_APP = `import { canonicalLocale, parseAcceptLanguage } from "${MANIFEST.name}";\nexport const pick = (header: string) => parseAcceptLanguage(header)[0] ?? canonicalLocale("en");\n`;
@@ -112,6 +129,7 @@ function negotiateProblems(code: string): string[] {
     found.push(`${code.length} bytes, over ${NEGOTIATE_BOUND}`);
   }
   if (code.includes(UNRELATED)) found.push(`contains ${UNRELATED}`);
+  if (code.includes(PARSER)) found.push(`contains ${PARSER}`);
   return found;
 }
 
@@ -126,20 +144,34 @@ describe("a browser bundle", () => {
     expect(code).toContain("getCanonicalLocales");
   });
 
+  it("of an instance stays in its budget, without the pseudo-locales", async () => {
+    const code = await bundle(WORK, CORE_APP);
+    expect(code).toContain(PARSER);
+    expect(code.length).toBeLessThan(CORE_BUDGET.bytes);
+    expect(Bun.gzipSync(code).byteLength).toBeLessThan(CORE_BUDGET.gzip);
+    expect(code).not.toContain(PSEUDO_ONLY);
+  });
+
   it("is the same from a copy of the package as published", async () => {
     const code = await bundle(copyPackage(MANIFEST.sideEffects), NEGOTIATE_APP);
     expect(negotiateProblems(code)).toEqual([]);
   });
 
-  it("negative control: with everything imported, the search fails", async () => {
+  it("negative control: with everything imported, the bound and the searches fail", async () => {
     const code = await bundle(WORK, `export * from "${MANIFEST.name}";\n`);
-    expect(negotiateProblems(code)).toContain(`contains ${UNRELATED}`);
+    expect(negotiateProblems(code)).toEqual([
+      expect.stringMatching(/bytes, over/),
+      `contains ${UNRELATED}`,
+      `contains ${PARSER}`,
+    ]);
   });
 
-  it("negative control: the bound fails on a bundle over it", () => {
-    expect(negotiateProblems("x".repeat(NEGOTIATE_BOUND + 1))).toEqual([
-      `${NEGOTIATE_BOUND + 1} bytes, over ${NEGOTIATE_BOUND}`,
-    ]);
+  it("negative control: the pseudo-locales imported are found", async () => {
+    const code = await bundle(
+      WORK,
+      `${CORE_APP}export { pseudoMessage } from "${MANIFEST.name}/lib/core/pseudo";\n`,
+    );
+    expect(code).toContain(PSEUDO_ONLY);
   });
 
   it("negative control: a side effect is dropped only while the field says there is none", async () => {

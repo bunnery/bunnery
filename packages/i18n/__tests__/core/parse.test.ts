@@ -1,5 +1,5 @@
 /**
- * The kit's ICU parser: every form of the subset, quoting, each refusal
+ * The core's ICU parser: every form of the subset, quoting, each refusal
  * with its place, the shape of a message's arguments and tags, and printing
  * back to a message that parses the same.
  */
@@ -9,7 +9,7 @@ import {
   PART,
   parseMessage,
   printMessage,
-} from "../../../lib/kit/browser/i18n/parse";
+} from "../../lib/core/parse";
 
 /** The kinds of a message's top-level parts, for compact expectations. */
 function kinds(message: string): number[] {

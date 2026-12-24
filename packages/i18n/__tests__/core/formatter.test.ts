@@ -9,7 +9,7 @@ import {
   ISOLATE_END,
   ISOLATE_START,
   translationProblem,
-} from "../../../lib/kit/browser/i18n/translate";
+} from "../../lib/core/formatter";
 
 const JOBS =
   "{count, plural, =0 {No jobs} one {# job} other {# jobs}} in {queue}";

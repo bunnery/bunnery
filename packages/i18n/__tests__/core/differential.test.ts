@@ -1,8 +1,8 @@
 /**
- * The differential test: the kit's message layer against intl-messageformat
+ * The differential test: the core's message layer against intl-messageformat
  * (a devDependency of this package only), on a corpus of messages, values
  * and locales, expecting the same text. Values in a right-to-left locale are
- * compared with the kit's isolation marks removed (intl-messageformat adds
+ * compared with the core's isolation marks removed (intl-messageformat adds
  * none); that they are there, and only there, is checked too. Dates are
  * formatted in several time zones.
  */
@@ -12,8 +12,8 @@ import {
   createTranslator,
   ISOLATE_END,
   ISOLATE_START,
-} from "../../../lib/kit/browser/i18n/translate";
-import { localeDirection } from "../../../lib/kit/browser/i18n/locale";
+} from "../../lib/core/formatter";
+import { localeDirection } from "../../lib/core/locale";
 
 /** The messages: every form of the subset, and the edge cases. */
 const CORPUS: readonly string[] = [
@@ -154,7 +154,7 @@ function reference(
   return Array.isArray(out) ? out.join("") : String(out);
 }
 
-describe("the kit's message layer against intl-messageformat", () => {
+describe("the core's message layer against intl-messageformat", () => {
   for (const zone of ZONES) {
     for (const locale of LOCALES) {
       it(`${locale}, time zone ${zone}: the same text for every message and value`, () => {

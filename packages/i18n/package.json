@@ -98,6 +98,7 @@
   "devDependencies": {
     "@types/bun": "catalog:",
     "bun-types": "catalog:",
+    "intl-messageformat": "13.0.0",
     "typescript": "catalog:",
     "typescript-7": "catalog:"
   }

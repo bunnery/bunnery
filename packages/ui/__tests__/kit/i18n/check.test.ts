@@ -1,12 +1,11 @@
 /**
- * The checks of a host's messages: their shape, ICU, keys, arguments and
- * tags against a UI's table; a mount's shape check; the default offered
- * locales; and the server functions' `resolveI18n`.
+ * A mount's shape check of the language options, the default offered
+ * locales, and the server functions' `resolveI18n` (the check of a host's
+ * messages is @bunnery/i18n's, tested there).
  */
 import { describe, expect, it } from "bun:test";
 import type { MessageTable } from "../../../lib/kit/browser/i18n/check";
 import {
-  messagesProblems,
   offeredLocales,
   resolveMountLocale,
 } from "../../../lib/kit/browser/i18n/check";
@@ -17,60 +16,6 @@ const TABLE: MessageTable = {
   "jobs.runners.killed": { args: ["count", "runner"], tags: [] },
   "jobs.runners.help": { args: [], tags: ["link"] },
 };
-
-describe("messagesProblems", () => {
-  it("passes good messages, partial ones included", () => {
-    expect(
-      messagesProblems(
-        {
-          fr: {
-            "kit.locale.label": "Langue",
-            "jobs.runners.killed":
-              "{count, plural, one {# exécution arrêtée} other {# exécutions arrêtées}} sur {runner}",
-          },
-          "pt-br": { "jobs.runners.help": "Leia <link>como</link>." },
-        },
-        TABLE,
-      ),
-    ).toEqual([]);
-    expect(messagesProblems(undefined, TABLE)).toEqual([]);
-  });
-
-  it("names each problem with its locale and key", () => {
-    expect(
-      messagesProblems(
-        {
-          fr: {
-            "kit.locale.lable": "Langue",
-            "kit.locale.label": "  ",
-            "jobs.runners.killed": "{count} sur {machine}",
-            "jobs.runners.help": "Lire <a>ceci</a>",
-          },
-          "not a tag": {},
-          de: "Sprache",
-          es: { "kit.locale.label": "{oops" },
-        },
-        TABLE,
-      ),
-    ).toEqual([
-      'messages["fr"]["kit.locale.lable"]: there is no message with this key',
-      'messages["fr"]["kit.locale.label"] must be a non-empty string',
-      'messages["fr"]["jobs.runners.killed"]: {machine} is not an argument of this message (it takes {count}, {runner})',
-      'messages["fr"]["jobs.runners.help"]: <a> is not a tag of this message',
-      'messages["not a tag"]: "not a tag" is not a BCP 47 language tag',
-      'messages["de"] must be an object of keys and messages',
-      'messages["es"]["kit.locale.label"]: Expected , or } after {oops at 5 in "{oops"',
-    ]);
-    expect(messagesProblems([], TABLE)).toEqual([
-      "messages must be an object of locales, each an object of keys",
-    ]);
-  });
-
-  it("without a table, checks the shape and ICU only", () => {
-    expect(messagesProblems({ fr: { anything: "Bonjour {x}" } })).toEqual([]);
-    expect(messagesProblems({ fr: { anything: "{x" } })).toHaveLength(1);
-  });
-});
 
 describe("resolveMountLocale", () => {
   it("canonicalises and defaults", () => {

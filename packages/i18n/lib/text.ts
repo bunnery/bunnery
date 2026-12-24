@@ -1,0 +1,139 @@
+/**
+ * `LocaleText`: one locale's formatter, as an app holds it. One object per
+ * locale, of one shape, reused by every request: `t` and `rich` are made
+ * once, so `req.t = text.t` costs nothing. What it formats with can change
+ * underneath it (a source loads, a translation arrives), which swaps its
+ * formatter without making a new `LocaleText`. Nothing runs at load.
+ */
+import type { EnglishEntry } from "./core/define";
+import type { Formats } from "./core/formats";
+import type { Translator } from "./core/formatter";
+import type {
+  MessageArgs,
+  MessageArgsParam,
+  MessageTags,
+  TextDirection,
+} from "./core/types";
+
+/** A rich message's arguments: its values, and a renderer per tag, given the tag's content. */
+export type RichValues<S extends string, Node> = {
+  [
+    K in keyof (MessageArgs<S> & {
+      [T in MessageTags<S>]: unknown;
+    })
+  ]: K extends MessageTags<S>
+    ? (children: readonly (string | Node)[]) => Node
+    : K extends keyof MessageArgs<S>
+      ? MessageArgs<S>[K]
+      : never;
+};
+
+/** A message's text, from its catalogue entry or its key. */
+export interface TextFunction {
+  /**
+   * The message `message` (a catalogue's entry, `CHECKOUT.items`) in this
+   * locale, with its arguments typed from its English. A tag's content is
+   * kept as text; {@link LocaleText.rich} renders tags.
+   */
+  <S extends string>(
+    message: EnglishEntry<string, S>,
+    ...args: MessageArgsParam<S>
+  ): string;
+  /**
+   * The message at `key` (`"checkout.items"`), untyped, for a template. A
+   * key no catalogue has is shown as itself.
+   */
+  (key: string, args?: Readonly<Record<string, unknown>>): string;
+}
+
+/** One locale's text and formatters. */
+export interface LocaleText {
+  /** The locale (a canonical tag). */
+  readonly locale: string;
+  /** Its writing direction. */
+  readonly dir: TextDirection;
+  /** Its formatters: numbers, sizes, percentages, durations, dates, relative times, lists and units, on the platform's `Intl`. */
+  readonly format: Formats;
+  /**
+   * A message's text: `t(CHECKOUT.items, { count: 3 })`, or
+   * `t("checkout.items", { count: 3 })` for a template. Bound: it can be
+   * passed around on its own.
+   */
+  readonly t: TextFunction;
+  /**
+   * A message with tags as a list of text and nodes: each tag rendered by
+   * the function of its name in `args`, given the tag's content
+   * (`rich(CHECKOUT.terms, { link: (children) => <a href="/terms">{children}</a> })`).
+   * In a right-to-left locale each value is wrapped in Unicode isolation
+   * marks. Bound, like {@link LocaleText.t}.
+   */
+  readonly rich: <S extends string, Node>(
+    message: EnglishEntry<string, S>,
+    args: RichValues<S, Node>,
+  ) => (string | Node)[];
+}
+
+/** The isolation marks a value of a right-to-left sentence is wrapped in, in text. */
+const ISOLATE = (value: string): string => `\u2068${value}\u2069`;
+
+/** A {@link LocaleText} and the hold to swap its formatter. */
+export interface LocaleTextHandle {
+  /** The text. */
+  readonly text: LocaleText;
+  /** Formats with `formatter` from now on. */
+  readonly swap: (formatter: Translator) => void;
+}
+
+/**
+ * A {@link LocaleText} over `formatter`, reading a key's English from
+ * `english` when it is given as a string.
+ */
+export function createLocaleText(
+  formatter: Translator,
+  english: ReadonlyMap<string, string>,
+): LocaleTextHandle {
+  let current = formatter;
+  const t = ((
+    message: EnglishEntry | string,
+    args?: Readonly<Record<string, unknown>>,
+  ): string => {
+    if (typeof message === "string") {
+      const source = english.get(message);
+      if (source === undefined) return message;
+      return current.text(message, source, args);
+    }
+    return current.text(message.key, message.message, args);
+  }) as TextFunction;
+  const rich = <Node>(
+    message: EnglishEntry,
+    args: Readonly<Record<string, unknown>>,
+  ): (string | Node)[] =>
+    current.rich<string | Node>(message.key, message.message, args, {
+      tag: (name, children) => {
+        const render = args[name];
+        return typeof render === "function"
+          ? (render as (children: readonly (string | Node)[]) => Node)(children)
+          : children.join("");
+      },
+      isolate: ISOLATE,
+    }) as (string | Node)[];
+  const text: LocaleText = {
+    get locale() {
+      return current.locale;
+    },
+    get dir() {
+      return current.dir;
+    },
+    get format() {
+      return current.formats;
+    },
+    t,
+    rich: rich as LocaleText["rich"],
+  };
+  return {
+    text,
+    swap: (next) => {
+      current = next;
+    },
+  };
+}
