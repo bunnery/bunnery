@@ -1,0 +1,160 @@
+@bunnery/ui localisation inventory — 2026-12-23, Bun 1.5.0, TypeScript 6.0.3
+git 90de9434
+
+## 1. User-visible strings in app/** (test files are not in app/)
+
+area      files  jsxText  attrs  prose  thrown | items  unique  words(unique)
+jobs        198      439    693    858      26 |  2016    1643    10004
+security    173      664    589    659      18 |  1930    1428     5662
+docs         45       98    106    101      18 |   323     287     1047
+idle          6        0      0      4       5 |     9       9       87
+kit          75       29     25     62      14 |   130     119      477
+total       497     1230   1413   1684      81 |  4408    3341    16980
+
+(items: occurrences; unique: distinct texts per area, and across all areas on the total line; words: in the distinct texts — what a translator would translate once. A template literal counts once, with {x} for each interpolation. jsxText: adjacent text split by an expression counts as separate nodes, so a sentence with a {value} inside is two items.)
+
+Template literals with interpolations (sentence assembled from parts): 537
+JSX text nodes on a line holding two or more (a sentence split around a value): 160
+
+## 2. Formats and grammar in app/**
+
+area      Intl.*                                         toLocale*  plural()  ===1?  join(', ')  label-maps  .toISOString()  'ago'  'en' literal  word(s)  format*()
+jobs      DateTimeFormat:3 NumberFormat:4 RelativeTimeFormat:3 RelativeTimeFormatUnit:2 supportedValuesOf:2         2        44     14          24          20               6      4            1        1          8
+security  -                                                     42         0     12          43          12               4      0           26       11          0
+docs      NumberFormat:1                                         0         0      5           9           1               0      0            0        0          5
+idle      -                                                      0         0      0           0           0               0      0            0        0          0
+kit       DateTimeFormat:1 NumberFormat:3                        6         0      9           1           0               1      0            1        0          8
+
+(Intl.*: every mention, constructors and types alike; ===1?: a ternary on a count of one, the hand-made English plural; label-maps: `const X_LABELS`/`_TITLES`/`_HINTS`/… tables of enum labels; 'ago': string literals containing the word; 'en' literal: a locale fixed to English, e.g. toLocaleString("en"); word(s): the "service(s)" pseudo-plural; format*(): exported format helpers, each its own way of writing a number, size, duration or time.)
+
+## 3. Text from the server, read in app/**
+
+area      .detail  error.message-like
+jobs           40                  17
+security       26                  12
+docs            6                   3
+idle            0                   0
+kit             2                   8
+
+@bunnery/jobs API: 53 problem codes (API_ERROR_STATUS); 93 places in lib/api that build a detail or an ApiError; a 5xx detail is the generic title, a 4xx detail is often the library error's own English message.
+@bunnery/security control API: 25 problem codes (SECURITY_API_ERROR_CODES); 146 `new ApiProblem(` sites with 111 distinct literal details (the rest are built from a variable).
+better-auth (the sign-in UI's server): 49 base error codes in @better-auth/core (plugins add their own), each with an English message.
+
+## 4. Right-to-left: physical against logical CSS
+
+27 stylesheets, 6204 lines (comments stripped)
+
+physical (mirrors wrongly in RTL):
+  margin-left/right                  18
+  padding-left/right                 18
+  border-left/right*                 13
+  border-*-left/right-radius          4
+  left: / right:                      4
+  text-align: left/right              7
+  float/clear: left/right             2
+  translateX(…)                       1
+  background-position left/right      0
+  4-value margin/padding              0
+  total                              67
+logical (already direction-aware):
+  *-inline*                          14
+  *-block*                            3
+  text-align: start/end               0
+  border-start-*-radius               0
+  total                              17
+
+per stylesheet (physical / logical):
+  app/docs/screens/docs/http/http.css                     4 /    0
+  app/docs/screens/docs/schema/schema.css                 3 /    0
+  app/docs/screens/docs/ws/ws.css                         2 /    1
+  app/docs/styles/viewer.css                              0 /    0
+  app/jobs/analytics/analytics.css                        0 /    0
+  app/jobs/screens/events/events.css                      0 /    0
+  app/jobs/screens/job/job.css                            5 /    0
+  app/jobs/screens/logs/logs.css                          1 /    0
+  app/jobs/screens/overview/sections.css                  0 /    0
+  app/jobs/screens/providers/providers.css                1 /    0
+  app/jobs/screens/queues/panels/jobDefaults/jobDefaults.css    1 /    0
+  app/jobs/screens/queues/queues.css                      0 /    0
+  app/jobs/screens/runners/actions/actions.css            0 /    0
+  app/jobs/screens/runners/runners.css                    2 /    0
+  app/jobs/screens/workers/actions/workerActions.css      1 /    0
+  app/jobs/screens/workers/workers.css                    1 /    0
+  app/kit/charts/charts.css                               1 /    0
+  app/kit/components/components.css                      15 /    0
+  app/kit/idle/idle.css                                   3 /    0
+  app/kit/styles/base.css                                16 /   15
+  app/kit/styles/tokens.css                               0 /    0
+  app/security/analytics/analytics.css                    5 /    0
+  app/security/screens/lists/lists.css                    0 /    1
+  app/security/screens/policies/policies.css              2 /    0
+  app/security/screens/services/services.css              2 /    0
+  app/security/screens/sessions/sessions.css              1 /    0
+  app/security/security.css                               1 /    0
+
+Inline styles and icons in app/**/*.{ts,tsx}:
+area      style left/right  arrow/chevron glyphs or names
+jobs                     2                            31
+security                 0                            17
+docs                     0                            14
+idle                     0                             0
+kit                      0                            12
+
+shell: lib/kit/shell.ts writes <html lang="en"> with no dir (1 occurrence).
+
+## 5. Samples (first three per kind and area, to judge the heuristic)
+
+jobs/jsxText  jobs/layout/ThemeToggle.tsx:34  "Theme:"
+jobs/jsxText  jobs/layout/Layout.tsx:175  "Skip to content"
+jobs/jsxText  jobs/screens/Overview.tsx:144  "Over the range"
+jobs/attr  jobs/routes.tsx:41  "Nothing to show"
+jobs/attr  jobs/routes.tsx:42  "This API offers you no screens. Ask for access, or check the mount's sections."
+jobs/attr  jobs/layout/ThemeToggle.tsx:26  "Theme: {x}. Switch to {x}."
+jobs/prose  jobs/mountApp.tsx:41  "Jobs"
+jobs/prose  jobs/format.ts:62  "Waiting"
+jobs/prose  jobs/format.ts:63  "Delayed"
+jobs/thrown  jobs/config.ts:27  "The UI configuration is not an object."
+jobs/thrown  jobs/config.ts:31  "Unsupported UI configuration version {x} (expected 1)."
+jobs/thrown  jobs/config.ts:37  "The UI configuration's \"{x}\" is not a string."
+security/jsxText  security/analytics/Panel.tsx:59  "Not recorded by this deployment."
+security/jsxText  security/analytics/RangeSegments.tsx:72  "Other…"
+security/jsxText  security/analytics/panels/RuleHits.tsx:90  "No rule hit in this range."
+security/attr  security/analytics/Panel.tsx:63  "{x} could not be read"
+security/attr  security/analytics/Panel.tsx:71  "Loading {x}"
+security/attr  security/analytics/AnalyticsScreen.tsx:66  "Analytics: {x}"
+security/prose  security/boot.tsx:67  "The security UI could not start: {x}"
+security/prose  security/boot.tsx:83  "The step-up page could not load: {x}"
+security/prose  security/mountApp.tsx:68  "Security"
+security/thrown  security/stepUp.ts:255  "Not confirmed"
+security/thrown  security/stepUp.ts:257  "Your confirmation didn't go through, so nothing was changed. Try again."
+security/thrown  security/stepUp.ts:258  "This action needs you to confirm it's you, and it wasn't confirmed, so nothing was changed"
+docs/jsxText  docs/screens/docs/http/TryItPanel.tsx:207  "No headers visible to the page."
+docs/jsxText  docs/screens/docs/http/TryItPanel.tsx:240  "No body."
+docs/jsxText  docs/screens/docs/http/TryItPanel.tsx:370  "Fill in the required fields to see the snippet."
+docs/attr  docs/screens/docs/viewer.tsx:33  "No HTTP documentation"
+docs/attr  docs/screens/docs/viewer.tsx:34  "This document is not an OpenAPI document."
+docs/attr  docs/screens/docs/viewer.tsx:50  "No WebSocket documentation"
+docs/prose  docs/mountApp.tsx:34  "API docs"
+docs/prose  docs/boot.tsx:42  "The API docs viewer could not start: {x}"
+docs/prose  docs/screens/docs/http/model.ts:413  "Other"
+docs/thrown  docs/context.ts:16  "useDocsUiConfig must be used inside <DocsUiProviders>"
+docs/thrown  docs/context.ts:25  "useDocsClient must be used inside <DocsClientContext>"
+docs/thrown  docs/config.ts:27  "The UI configuration is not an object."
+idle/prose  idle/IdleMount.tsx:64  "This page"
+idle/prose  idle/IdleMount.tsx:72  "You signed out. Sign in again to carry on."
+idle/prose  idle/IdleMount.tsx:76  "You were signed out because there was no activity. Sign in again to carry on."
+idle/thrown  idle/session.ts:67  "{x} needs apiBase: the control plane API's base URL"
+idle/thrown  idle/mount.tsx:37  "mountIdleTimeout needs the host app's root element as its stage"
+idle/thrown  idle/mount.tsx:43  "mountIdleTimeout: container must be an element"
+kit/jsxText  kit/components/JsonEditor.tsx:102  "Line"
+kit/jsxText  kit/components/JsonEditor.tsx:102  ", column"
+kit/jsxText  kit/components/JsonEditor.tsx:106  "Valid JSON"
+kit/attr  kit/components/FrameBar.tsx:30  "Sections"
+kit/attr  kit/components/AppNav.tsx:41  "Menu"
+kit/attr  kit/components/AppNav.tsx:125  "Collapse navigation"
+kit/prose  kit/range.ts:125  "Give both a start and an end."
+kit/prose  kit/range.ts:127  "The end must be after the start."
+kit/prose  kit/range.ts:131  "That range is shorter than {x}."
+kit/thrown  kit/mount.tsx:138  "{x} needs an options object"
+kit/thrown  kit/mount.tsx:142  "{x} needs {x}, a non-empty string"
+kit/thrown  kit/mount.tsx:270  "mounting the {x} UI: fetch must be a function"

@@ -352,6 +352,14 @@ blindly.
     [`bun-ui/evidence/auth-ui/`](bun-ui/evidence/auth-ui/README.md), on
     better-auth 1.7.27 and Bun 1.5.0: what a sign-in UI must handle, and
     better-auth storing wrong-typed custom fields (better-auth/better-auth#13604).
+  - Sub-plan: [`bun-ui/i18n.md`](bun-ui/i18n.md) — localisation of every
+    @bunnery/ui screen (written 2026-12-24, plan only; its open questions
+    await answers): a message layer of the kit's own on `Intl` (ICU, typed
+    keys and arguments, 1.6 KiB gzipped against 14.7 to 18.9 for react-intl
+    and i18next), kit options on every UI, mount and embed, lazy locale
+    chunks, right to left, problems by code; core for 4.4.0 before the
+    sign-in UI's UA-4, the migration of 3,341 strings for 4.5.0; evidence in
+    [`bun-ui/evidence/i18n/`](bun-ui/evidence/i18n/README.md).
   - Evidence: [`bun-ui/evidence/`](bun-ui/evidence/README.md) — on Bun
     1.4.4-canary.1+11c367163, bytes and behaviour only: both bundles built
     and the rc.0 tarballs broken down (one @bunnery/ui ≈ 6.8 MB unpacked, 71%

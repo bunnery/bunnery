@@ -1,0 +1,112 @@
+localisation probes — 2026-12-24, Bun 1.5.0 (9749a871a), linux x64
+load average at start 49.4 60.0 51.3 on 16 cores (the machine is shared: wall times below are one run each, not a benchmark)
+versions: @lingui/core@6.13.0, @lingui/message-utils@6.13.0, @lingui/react@6.13.0, @types/react@19.3.4, i18next@27.2.16, intl-messageformat@13.0.0, messageformat@4.1.0, react@19.3.0, react-dom@19.3.0, react-i18next@18.0.4, react-intl@13.0.0, typesafe-i18n@5.27.1, typescript@6.0.3
+
+## 1. Bundle bytes, minified, target browser (React external: the library's own cost)
+
+probe                                    bytes        gzip
+own layer (core)                          3.5 KiB    1.5 KiB   (3543 / 1519 B)
+own layer + React binding                 3.8 KiB    1.6 KiB   (3867 / 1680 B)
+intl-messageformat                       33.8 KiB    9.8 KiB   (34644 / 10072 B)
+react-intl                               51.4 KiB   14.7 KiB   (52633 / 15082 B)
+i18next                                  53.1 KiB   16.7 KiB   (54406 / 17081 B)
+i18next + react-i18next                  58.5 KiB   18.9 KiB   (59874 / 19348 B)
+@lingui/core (compiled catalogue)         6.5 KiB    2.6 KiB   (6638 / 2705 B)
+@lingui/core + @lingui/react              7.9 KiB    3.2 KiB   (8120 / 3322 B)
+messageformat 4 (MF2)                    22.8 KiB    7.6 KiB   (23339 / 7737 B)
+typesafe-i18n (i18nString)                2.3 KiB    1.1 KiB   (2307 / 1172 B)
+
+## 2. Locales on demand: own/lazy.ts, splitting on
+
+entry-point  lazy.js                        4258 B  en "Hello {name}": yes  fr "Bonjour": no  ar "مرحبا": no
+chunk        chunk-djd0ajqw.js               344 B  en "Hello {name}": no  fr "Bonjour": yes  ar "مرحبا": no
+chunk        chunk-fy2gz7ke.js               369 B  en "Hello {name}": no  fr "Bonjour": no  ar "مرحبا": yes
+
+## 3. Typing (tsc --noEmit; a @ts-expect-error line that is not an error fails the check)
+
+own layer (own/types.check.ts): exit 0
+i18next CustomTypeOptions: exit 0
+react-intl FormatjsIntl.Message: exit 0
+@lingui/core, no macro: exit 0
+negative control (own layer, the misspelled-argument line unmarked): exit 2 — caught
+  own/types.check.ts(24,22): error TS2353: Object literal may only specify known properties, and 'nmae' does not exist in type '{ name: string | number; }'.
+react-intl: a missing and a misspelled value compile: yes; @lingui/core without its macro: an unknown id and wrong values compile: yes
+
+## 4. Type-check cost of a catalogue the UIs' size (3,341 messages, one call each; wall time of one run, informational)
+
+keys only (no argument types)              tsc 6: exit 0 1.3 s   bun --check (TypeScript 7.1.2): exit 0 0.0 s
+generated argument types                   tsc 6: exit 0 76.6 s   bun --check (TypeScript 7.1.2): exit 0 1.3 s
+own layer, types parsed from the strings   tsc 6: exit 0 5.3 s   bun --check (TypeScript 7.1.2): exit 0 0.7 s
+
+## 5. The own layer in en, fr and ar (own/run.ts)
+
+-- en (dir ltr)
+Hello Ada
+No jobs in mail
+1 job in mail
+2 jobs in mail
+3 jobs in mail
+11 jobs in mail
+100 jobs in mail
+12,345 jobs in mail
+Retrying
+Dead
+Waiting
+Ran on Dec 24, 2026
+1st attempt
+2nd attempt
+3rd attempt
+4th attempt
+11th attempt
+21st attempt
+Skip to content
+argument parity with en: ok
+-- fr (dir ltr)
+Bonjour Ada
+Aucune tâche dans mail
+1 tâche dans mail
+2 tâches dans mail
+3 tâches dans mail
+11 tâches dans mail
+100 tâches dans mail
+12 345 tâches dans mail
+Nouvel essai
+Abandonnée
+En attente
+Exécutée le 24 déc. 2026
+1re tentative
+2e tentative
+3e tentative
+4e tentative
+11e tentative
+21e tentative
+Aller au contenu
+argument parity with en: ok
+-- ar (dir rtl)
+مرحبا Ada
+لا وظائف في mail
+وظيفة واحدة في mail
+وظيفتان في mail
+3 وظائف في mail
+11 وظيفة في mail
+100 وظيفة في mail
+12,345 وظيفة في mail
+إعادة المحاولة
+متوقفة
+في الانتظار
+نُفذت في 24 ديسمبر 2026
+المحاولة 1
+المحاولة 2
+المحاولة 3
+المحاولة 4
+المحاولة 11
+المحاولة 21
+انتقل إلى المحتوى
+argument parity with en: ok
+-- override: Passer au contenu | Bonjour Ada
+-- negative control, parity on a translation without {queue}: caught
+-- negative control, plural without other: count: an other branch is required
+
+## 6. Differential: the own layer against intl-messageformat, same strings and arguments
+
+57 identical, 0 different
