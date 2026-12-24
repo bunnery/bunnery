@@ -1,0 +1,12 @@
+ed25519 signature bytes: 64  verifies: true  tampered verifies: false
+public JWK members: crv,kty,x  private JWK members: crv,d,kty,x
+re-imported public key verifies: true
+createPublicKey(private JWK): accepted (derives the public half: a DPoP verifier must refuse a jwk with d itself)
+thumbprint of the generated key (43 chars): 43
+RFC 7638 §3.1 RSA thumbprint: NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs MATCHES the RFC
+RFC 9449 §6.1 jkt: 0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I MATCHES the RFC
+negative control, JSON.stringify of the input as given: Hhh7Otu0kzbYYbaW4FsMunn9CKzHpDN_vh8kd1R183s (differs, as it must)
+RFC 9421 B.1.4 PEM -> JWK x: JrQLj5P_89iXES9-vFgrIy29clF9CC_oPPsw3c5D0bs MATCHES the RFC's JWK
+RFC 9421 B.1.4 private JWK imports, signs, PEM public verifies: true
+RFC 9421 B.1.4 key thumbprint (a possible public key id): poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U
+rough, 5000 iterations: sign ~15.4 µs, verify ~61.0 µs, createPublicKey(jwk) ~0.7 µs
