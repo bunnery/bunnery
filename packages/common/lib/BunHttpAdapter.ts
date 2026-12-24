@@ -51,6 +51,8 @@ import {
   RequestPipelineOptions,
 } from "./BunRouter";
 import { cors } from "./cors";
+import { ConfigError } from "./errors";
+import { markVerifyingServer, REBIND_LISTENER } from "./mtls/listener";
 // Each from its own module, not the package root: the root re-exports
 // every optional area, and the adapter must not load them all.
 import {
@@ -2285,6 +2287,83 @@ export class BunHttpAdapter<
   }
 
   /**
+   * Binds `Bun.serve` at `port` and `hostname` with the adapter's server
+   * options and handlers, and records whether its TLS verifies client
+   * certificates (for `clientCertificate()` of `@bunnery/common/mtls`).
+   */
+  #bind(
+    port: string | number,
+    hostname: string,
+  ): BunServer<WebSocketClientData<customWebsocketDataType>> {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const that = this;
+    const serverInstance = Bun.serve<
+      WebSocketClientData<customWebsocketDataType>,
+      routesType
+    >({
+      ...(this.serverOptions || {}),
+      port,
+      hostname,
+      ...serverMode(this.serverOptions),
+      // Not `async`: that would wrap the synchronous path's Response in a
+      // promise again.
+      fetch(nativeRequest: Request, server) {
+        const handled = that.#handle(nativeRequest, server);
+        // With before-write hooks, an error is answered here, where its
+        // request is known, so the hooks see the answer (phase "error").
+        return that.#beforeWriteHooks !== undefined &&
+          handled instanceof Promise
+          ? handled.catch((error: unknown) =>
+              that.#answerError(error, nativeRequest),
+            )
+          : handled;
+      },
+      websocket: this.buildServerWebSocketHandler(),
+      error(err) {
+        return that.#answerError(err, undefined);
+      },
+    });
+    markVerifyingServer(serverInstance, this.serverOptions?.tls);
+    return serverInstance;
+  }
+
+  /**
+   * `rotateListener()`'s seam: binds a second listener on the running
+   * one's address with `tls`, which `reusePort` lets share the port, then
+   * drains the old one and then closes it, as `close()` does (at most
+   * `closeDrainTimeout`), so a new certificate, client CA or CRL takes effect
+   * without refusing new connections.
+   *
+   * @internal
+   */
+  async [REBIND_LISTENER](tls: unknown): Promise<void> {
+    const old = this._serverInstance;
+    if (old === undefined || !this.isServerListening) {
+      throw new ConfigError(
+        "rotateListener(): the adapter is not listening; call listen() first",
+      );
+    }
+    if (this.serverOptions?.reusePort !== true) {
+      throw new ConfigError(
+        "rotateListener(): the adapter must listen with server: { reusePort: true } so a second listener can share its port (Linux only; elsewhere, restart the process to rotate)",
+      );
+    }
+    const previous = this.serverOptions.tls;
+    this.serverOptions.tls = tls as typeof previous;
+    let next: BunServer<WebSocketClientData<customWebsocketDataType>>;
+    try {
+      next = this.#bind(Number(this._listeningPort), this._listeningHost);
+    } catch (error) {
+      this.serverOptions.tls = previous;
+      throw error;
+    }
+    this._serverInstance = next;
+    // As close() does: drain what is in flight, then cut what is left, so a
+    // client the new TLS refuses does not keep an open stream or socket.
+    await this.#stopServer(old);
+  }
+
+  /**
    * Starts `Bun.serve` on `port` (`0` for an OS-assigned port) and `hostname`
    * (default `127.0.0.1`; any hostname `Bun.serve` accepts, `"localhost"`
    * included), then emits `listening` and calls `callback` with the server.
@@ -2374,36 +2453,9 @@ export class BunHttpAdapter<
       this.isServerListening = false;
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
-    const that = this;
     let serverInstance: BunServer<WebSocketClientData<customWebsocketDataType>>;
     try {
-      serverInstance = Bun.serve<
-        WebSocketClientData<customWebsocketDataType>,
-        routesType
-      >({
-        ...(this.serverOptions || {}),
-        port,
-        hostname,
-        ...serverMode(this.serverOptions),
-        // Not `async`: that would wrap the synchronous path's Response in a
-        // promise again.
-        fetch(nativeRequest: Request, server) {
-          const handled = that.#handle(nativeRequest, server);
-          // With before-write hooks, an error is answered here, where its
-          // request is known, so the hooks see the answer (phase "error").
-          return that.#beforeWriteHooks !== undefined &&
-            handled instanceof Promise
-            ? handled.catch((error: unknown) =>
-                that.#answerError(error, nativeRequest),
-              )
-            : handled;
-        },
-        websocket: this.buildServerWebSocketHandler(),
-        error(err) {
-          return that.#answerError(err, undefined);
-        },
-      });
+      serverInstance = this.#bind(port, hostname);
     } catch (error) {
       // A busy port (`EADDRINUSE`), a hostname that does not resolve, a port
       // needing privileges: surfaced, as `node:http` does, rather than bound

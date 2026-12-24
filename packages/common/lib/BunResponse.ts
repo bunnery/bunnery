@@ -1,5 +1,6 @@
 import type { BunFile, SocketAddress } from "bun";
 import type { Stats } from "node:fs";
+import type { X509Certificate } from "node:crypto";
 import type { Readable } from "node:stream";
 import type { BunRequest, SetCookieHeaderName } from "./BunRequest";
 import type {
@@ -946,6 +947,13 @@ export class SocketFreeExchange {
    * request has no peer, as before.
    */
   readonly peer: SocketAddress | undefined;
+
+  /**
+   * The client certificate the caller vouched for (`clientCertificate` in
+   * the `fetch()` init), which `clientCertificate(req)` reports; `undefined`
+   * for none.
+   */
+  clientCertificate: X509Certificate | Uint8Array | undefined = undefined;
 
   /**
    * @param request The native request, as {@link request}.

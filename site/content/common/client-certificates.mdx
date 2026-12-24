@@ -1,0 +1,160 @@
+---
+title: Know which client is calling with mTLS in Bun
+navTitle: Client certificates
+description: Accept a partner's request only with its certificate. Read the certificate a proxy checked, or verify it on Bun.serve yourself, with @bunnery/common/mtls.
+---
+
+Some callers are not people with passwords but other systems: a partner's server, a payment provider, another of your own services. **mTLS** (mutual TLS) is how such a caller proves who it is: during the encrypted connection's setup, it shows a **client certificate**, a file signed by an authority you trust, and proves it holds the matching private key. In this guide you accept a request only from one partner's certificate.
+
+Think of a building's visitor badges. Reception checks each visitor's ID and hands out a badge; the doors inside only look at the badge. A proxy in front of your app is reception, and the certificate it forwards is the badge.
+
+You need this when a partner or a regulator asks for mTLS, or when only known systems may call a route. A browser login does not need it.
+
+## Where the certificate is checked
+
+```mermaid
+flowchart LR
+  C[Partner's server] -- "TLS with its certificate" --> P[Proxy]
+  P -- "x-client-cert-sha256: CC60…" --> A[Your app]
+```
+
+Most apps sit behind a proxy or a load balancer that does the TLS work. It checks the certificate and forwards it, or its **thumbprint**, a short fingerprint that names one certificate, in a header. Your app believes that header only from the proxy.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir mtls-demo
+cd mtls-demo
+bun init -y
+bun add @bunnery/common
+```
+
+## 2. Accept one partner, behind a proxy
+
+Create a file called `forwarded.ts`:
+
+```ts title="forwarded.ts" from="examples/docs/common/client-certificates/forwarded.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import {
+  clientCertificate,
+  forwardedClientCertificate,
+  requireClientCertificate,
+} from "@bunnery/common/mtls";
+
+// The SHA-256 thumbprint of the one partner certificate this route accepts.
+const PARTNER = "CC60__qPq8xqEm_2DIxw7bpyjcgphI3r7K3_DlM8pds";
+
+const app = new BunHttpAdapter();
+
+// Believe the certificate header only from the proxy on this computer.
+app.use(
+  forwardedClientCertificate({
+    from: { header: "x-client-cert-sha256", thumbprint: true },
+    proxies: "loopback",
+  }),
+);
+
+app.post(
+  "/orders",
+  requireClientCertificate({ thumbprints: [PARTNER] }),
+  (req, res) => {
+    res.send(`Order accepted from ${clientCertificate(req)?.thumbprint}`);
+  },
+);
+
+// The proxy checked the partner's certificate and forwards its thumbprint.
+const partner = await app.fetch("/orders", {
+  method: "POST",
+  remoteAddress: "127.0.0.1",
+  headers: { "x-client-cert-sha256": PARTNER },
+});
+console.log(partner.status, await partner.text());
+
+// Someone who skips the proxy and writes the header themselves.
+const forged = await app.fetch("/orders", {
+  method: "POST",
+  remoteAddress: "198.51.100.9",
+  headers: { "x-client-cert-sha256": PARTNER },
+});
+console.log(forged.status, ((await forged.json()) as { code: string }).code);
+```
+
+`forwardedClientCertificate()` reads the header, but only from the addresses in `proxies`; from anyone else it removes the header before your routes run. `requireClientCertificate()` lets the request through only with a certificate whose thumbprint is in the list, and answers `401` otherwise.
+
+```sh title="Terminal"
+bun forwarded.ts
+```
+
+```text title="You should see"
+200 Order accepted from CC60__qPq8xqEm_2DIxw7bpyjcgphI3r7K3_DlM8pds
+401 client-certificate-required
+```
+
+The second request wrote the same header, but it came from `198.51.100.9`, not from the proxy, so the app saw no certificate at all.
+
+`from` names the proxy's format. Here it is a thumbprint header of your own; there are presets for the usual proxies (`"envoy"`, `"nginx"`, `"aws-alb"`, `"gcp"`, `"cloudflare"`, `"traefik"` and RFC 9440's `"rfc9440"`), which forward the whole certificate.
+
+## 3. Check certificates on Bun.serve itself
+
+Without a proxy, `Bun.serve` can check the certificate at the connection's setup. Create `direct.ts`. It makes a throwaway authority and certificates with `testCa()`, which needs the `openssl` command:
+
+```ts title="direct.ts" from="examples/docs/common/client-certificates/direct.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { clientCertificate, mtls } from "@bunnery/common/mtls";
+import { testCa } from "@bunnery/common/mtls/testing";
+
+// A throwaway CA, a server certificate and one client certificate.
+const ca = testCa();
+const server = ca.server();
+const client = ca.client("billing-api");
+
+const app = new BunHttpAdapter(0, {
+  server: {
+    tls: mtls({ cert: server.cert, key: server.key, clientCa: ca.cert }),
+  },
+});
+app.get("/whoami", (req, res) => {
+  res.send(`Verified by the ${clientCertificate(req)?.source}`);
+});
+await app.listen(0, "127.0.0.1");
+const url = `https://localhost:${app.listeningPort}/whoami`;
+
+// With the client certificate: the handshake passes.
+const ok = await fetch(url, {
+  tls: { ca: ca.cert, cert: client.cert, key: client.key },
+});
+console.log(ok.status, await ok.text());
+
+// Without one: Bun refuses at the handshake, before any route runs.
+try {
+  await fetch(url, { tls: { ca: ca.cert } });
+} catch {
+  console.log("refused without a certificate");
+}
+
+await app.close();
+ca.cleanup();
+```
+
+```sh title="Terminal"
+bun direct.ts
+```
+
+```text title="You should see"
+200 Verified by the listener
+refused without a certificate
+```
+
+`mtls()` returns `Bun.serve`'s TLS options with the client check turned on. A client without a certificate from your authority never reaches a route. But `Bun.serve` does not tell your code **which** certificate it was, so here `clientCertificate(req)` has no thumbprint: the authority itself is the identity. To tell clients apart without a proxy, `serveMtls()` puts a small `node:https` front before your app.
+
+## If it does not work
+
+**Every request reads no certificate behind the proxy.** The proxy's address is not in `proxies`. In Docker the proxy arrives from the bridge network's gateway address, not `127.0.0.1`: give the network a fixed subnet and list that address.
+
+**`400` with `client-certificate-malformed`.** The proxy you trust sent a value that is not in the format `from` names: check the preset, or the header name in the proxy's configuration.
+
+**`fetch` fails with "unable to verify the first certificate".** The server certificate was served without its intermediate. Serve the full chain: the leaf, then its intermediates.
+
+## Next
+
+For every option, the presets and their headers, certificate-bound tokens and rotation, read [Client certificates: mTLS options](/common/reference/mtls/).

@@ -3295,6 +3295,40 @@
           "packages/auth/lib/fields/rules.ts:107"
         ]
       }
+    },
+    "@bunnery/common/mtls": {
+      "pkg": "common",
+      "file": "lib/mtls/index.ts",
+      "recordedAt": "2026-12-24T00:33:18.686Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 83.3,
+        "fullSpeed": 20,
+        "total": 24
+      },
+      "packages": null,
+      "warnings": [],
+      "notes": 8,
+      "causes": {
+        "computed-name": {
+          "places": 1,
+          "accesses": 1
+        },
+        "exposed-variable": {
+          "places": 5,
+          "accesses": 3
+        },
+        "missing-field": {
+          "places": 1,
+          "accesses": 1
+        },
+        "property-read": {
+          "places": 1,
+          "accesses": 1
+        }
+      },
+      "diagnostics": {}
     }
   }
 }

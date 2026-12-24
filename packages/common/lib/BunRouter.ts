@@ -4,6 +4,7 @@ import type {
   WithoutReturns,
 } from "./types/returnTyping";
 import type { SocketAddress, WebSocketHandler } from "bun";
+import type { X509Certificate } from "node:crypto";
 import type { BunRequest } from "./BunRequest";
 import type { BunResponse } from "./BunResponse";
 import type { ValidatorMiddleware } from "./BunValidate";
@@ -888,6 +889,18 @@ export interface FetchInit extends RequestInit {
    * `init`'s wins. Anything but an IPv4 or IPv6 address throws a `TypeError`.
    */
   remoteAddress?: string;
+  /**
+   * The client certificate this in-process caller verified, as an
+   * `X509Certificate` (from `node:crypto`) or its DER bytes:
+   * `clientCertificate(req)` from `@bunnery/common/mtls` reports it, with
+   * `source: "front"`. `serveMtls()` passes the certificate its `node:https`
+   * handshake verified. Anything that calls `fetch()` in the process can set
+   * it, so it is a claim of the caller, as `remoteAddress` is; a request
+   * from a socket never carries it. Read from `init` even when the input is
+   * a `Request`, and from the init form; `init`'s wins. Anything but an
+   * `X509Certificate` or a `Uint8Array` throws a `TypeError`.
+   */
+  clientCertificate?: X509Certificate | Uint8Array;
 }
 
 /** Origin used when {@link BunRouter.fetch} is given a bare path. */
@@ -1136,9 +1149,29 @@ export function openSocketFree(
   origin: string = FETCH_DEFAULT_ORIGIN,
 ): SocketFreeExchange {
   const peer = fetchPeer(input, init);
+  const certificate =
+    init?.clientCertificate ??
+    (typeof input === "object" && !isRequestLike(input) && "url" in input
+      ? input.clientCertificate
+      : undefined);
+  if (
+    certificate !== undefined &&
+    !(
+      certificate instanceof Uint8Array ||
+      (typeof certificate === "object" &&
+        certificate !== null &&
+        (certificate as { raw?: unknown }).raw instanceof Uint8Array)
+    )
+  ) {
+    throw new TypeError(
+      "fetch(): clientCertificate must be an X509Certificate or its DER bytes (a Uint8Array)",
+    );
+  }
   const request = toNativeRequest(input, init, origin);
   if (isRequestLike(input)) {
-    return new SocketFreeExchange(request, undefined, true, peer);
+    const exchange = new SocketFreeExchange(request, undefined, true, peer);
+    if (certificate !== undefined) exchange.clientCertificate = certificate;
+    return exchange;
   }
   // The signal the request was built with, read from its `RequestInit`
   // rather than from the request, whose signal Bun creates on first read:
@@ -1149,7 +1182,9 @@ export function openSocketFree(
       : typeof input === "object" && "url" in input
         ? (input as RequestInit).signal
         : undefined;
-  return new SocketFreeExchange(request, caller, false, peer);
+  const exchange = new SocketFreeExchange(request, caller, false, peer);
+  if (certificate !== undefined) exchange.clientCertificate = certificate;
+  return exchange;
 }
 
 /**

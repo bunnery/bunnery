@@ -167,6 +167,12 @@ export interface RequestEntry {
  */
 export const REQUEST_ENTRIES: readonly RequestEntry[] = [
   {
+    pkg: "common",
+    subpath: "mtls",
+    file: "lib/mtls/index.ts",
+    why: "forwardedClientCertificate and requireClientCertificate: middleware on every request behind an mTLS proxy",
+  },
+  {
     pkg: "encryption",
     subpath: "client",
     file: "lib/client.ts",

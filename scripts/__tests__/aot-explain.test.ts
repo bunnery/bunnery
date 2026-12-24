@@ -258,7 +258,7 @@ describe("entries", () => {
     ).toEqual(["@bunnery/encryption/server", "@bunnery/nest/encryption"]);
     expect(
       selectEntries(all, ["ui/docs", "@bunnery/common"]).map((e) => e.label),
-    ).toEqual(["@bunnery/common", "@bunnery/ui/docs"]);
+    ).toEqual(["@bunnery/common", "@bunnery/ui/docs", "@bunnery/common/mtls"]);
     expect(() => selectEntries(all, ["nope"])).toThrow(/no entry named nope/);
   });
 
