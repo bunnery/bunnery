@@ -184,7 +184,10 @@ export function recaptcha(options: RecaptchaOptions): CaptchaProvider {
     postsSiteKey: false,
     retries: false,
     score: (answer) =>
-      typeof answer.score === "number" && answer.score >= 0 && answer.score <= 1
+      v3 &&
+      typeof answer.score === "number" &&
+      answer.score >= 0 &&
+      answer.score <= 1
         ? answer.score
         : undefined,
     ...(minScore === undefined ? {} : { minScore }),

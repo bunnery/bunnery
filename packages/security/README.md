@@ -980,8 +980,33 @@ host is accepted from a test key alone:
 | hCaptcha | site key `10000000-ffff-ffff-ffff-000000000001`, secret `0x0000000000000000000000000000000000000000`, token `10000000-aaaa-bbbb-cccc-000000000001` | `dummy-key-pass` |
 | reCAPTCHA v2 | site key `6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI`, secret `6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe` (any token passes) | `testkey.google.com`, and no score: it never satisfies a v3 check |
 
-A test that should not reach the internet points `fetch` (or `verifyUrl`)
-at a fake that answers as the provider does.
+**Testing CAPTCHAs without the network** (`@bunnery/security/testing`):
+`TURNSTILE_TEST_KEYS` (`pass`, `fail`, `invisiblePass`, `interactive`,
+`spentSecret`, `token`, `hostname`), `HCAPTCHA_TEST_KEYS` (`pass`,
+`enterpriseSafe`, `enterpriseBot`, `token`, `hostname`) and
+`RECAPTCHA_V2_TEST_KEYS` hold the published keys. `fakeCaptchaVerifier({
+tokens, fallback, hostname, action, score })` starts a `Bun.serve` on port 0
+that speaks Turnstile's, hCaptcha's and reCAPTCHA's verify protocols (their
+answers and error codes), scripted per token: `"pass"`, `"fail"`,
+`"duplicate"`, `"expired"`, `"bad-secret"`, `"internal-error"`, `"500"`,
+`"hang"`, or `{ score, hostname, action, cdata, testKey }`. Point a
+provider's `verifyUrl` at `fake.url("turnstile")`; `fake.calls` records what
+was posted, `fake.script(token, script)` changes one, and `fake.close()`
+releases any hanging call:
+
+```ts
+import { turnstile } from "@bunnery/security/challenge";
+import { fakeCaptchaVerifier, TURNSTILE_TEST_KEYS } from "@bunnery/security/testing";
+
+const fake = await fakeCaptchaVerifier({ hostname: "localhost", tokens: { good: "pass", reused: "duplicate", slow: "hang" } });
+const provider = turnstile({ ...TURNSTILE_TEST_KEYS.pass, testMode: true, verifyUrl: fake.url("turnstile") });
+```
+
+`runCaptchaProviderConformance(name, { protocol, make, id })` registers the
+`bun:test` suite every hosted provider passes against that fake (a good
+token, bad, reused and expired ones, a wrong secret, a 500, a hang, a
+replay, another host, an over-long token, the score and the action): run it
+on a provider of your own that speaks one of those protocols.
 
 **Bot signals** (off unless the policy has a `botSignals` section) add to
 a request's `risk`: `noUserAgent`, `libraryUserAgent` (curl, python-requests,
