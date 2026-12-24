@@ -1,0 +1,16 @@
+{
+  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry. It has no dependency, so it needs no workspaceDependencies.",
+  "entries": [
+    {
+      "spelling": "@bunnery/i18n",
+      "values": ["canonicalLocale", "localeDirection", "parseAcceptLanguage"],
+      "browser": true,
+      "snippet": "export const _tags: string[] = m.parseAcceptLanguage(\"fr-CH, fr;q=0.9\");\nexport const _dir: \"ltr\" | \"rtl\" = m.localeDirection(\"ar\");\nexport const _tag: string | undefined = m.canonicalLocale(\"pt-br\");\nexport type _tagsNotAny = Expect<IsAny<typeof _tags>>;"
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/core/locale",
+      "values": ["canonicalLocale", "lookupLocale", "localeChain"],
+      "browser": true
+    }
+  ]
+}

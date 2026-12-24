@@ -163,7 +163,7 @@ describe("every package's dts/ cites no plan (#1047)", () => {
   }, 300_000);
 
   it("scans every package, and each emitted declarations", () => {
-    expect(names.length).toBeGreaterThanOrEqual(11);
+    expect(names.length).toBeGreaterThanOrEqual(12);
     for (const known of KNOWN_CITING) {
       expect(names).toContain(known);
     }

@@ -157,6 +157,7 @@ const PACKAGES = new Set([
   "sql",
   "auth",
   "encryption",
+  "i18n",
 ]);
 
 /**

@@ -252,6 +252,24 @@
         "typescript",
       ],
     },
+    "packages/i18n": {
+      "name": "@bunnery/i18n",
+      "version": "4.3.0",
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "bun-types": "catalog:",
+        "typescript": "catalog:",
+        "typescript-7": "catalog:",
+      },
+      "peerDependencies": {
+        "@types/bun": ">=1.4.2",
+        "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0",
+      },
+      "optionalPeers": [
+        "@types/bun",
+        "typescript",
+      ],
+    },
     "packages/jobs": {
       "name": "@bunnery/jobs",
       "version": "4.3.0",
@@ -545,6 +563,8 @@
     "@bunnery/contract": ["@bunnery/contract@workspace:packages/contract"],
 
     "@bunnery/encryption": ["@bunnery/encryption@workspace:packages/encryption"],
+
+    "@bunnery/i18n": ["@bunnery/i18n@workspace:packages/i18n"],
 
     "@bunnery/jobs": ["@bunnery/jobs@workspace:packages/jobs"],
 

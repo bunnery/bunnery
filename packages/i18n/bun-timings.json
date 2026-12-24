@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "files": {
+    "__tests__/messages.test.ts": 259,
+    "__tests__/treeShaking.test.ts": 30,
+    "__tests__/browserSafety.test.ts": 14,
+    "__tests__/packaging.test.ts": 11
+  }
+}
