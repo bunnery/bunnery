@@ -322,6 +322,7 @@ export function defaultEntries(root = ROOT): ExplainEntry[] {
     "contract",
     "encryption",
     "i18n",
+    "signatures",
     "client",
     "nest",
     "jobs",

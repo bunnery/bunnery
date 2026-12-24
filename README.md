@@ -46,12 +46,13 @@ prefer Bun and native APIs over third-party dependencies.
 | [@bunnery/auth](packages/auth/README.md) | `@bunnery/auth` | [better-auth](https://www.better-auth.com) on bunnery, with the app's own `betterAuth()` instance as a peer: `mountAuth` hands each request to it on @bunnery/common with the body as received and the client's address @bunnery/common resolved, `withAuth` does the same on a plain `Bun.serve`, the session typed from the instance goes on the request, `requireSession` answers `401`/`403` as problem+json, and warnings name the settings that hide errors or trust a forgeable address; `./sql` is better-auth's database on @bunnery/sql, `./password` its hashing on `Bun.password`, `./authorize` decides the jobs API, the UIs and the security control plane by role and organisation, `./client` is a typed, browser-safe client for the app's better-auth routes on @bunnery/client, and `./security` gives @bunnery/security's control plane its operator, its step-up (by the session's age and, with the `sessionFactors()` plugin, the factors that made it) and the step-up page's routes. @bunnery/nest's `./auth` brings it to Nest. |
 | [@bunnery/encryption](packages/encryption/README.md) | `@bunnery/encryption` | **Preview.** Public-key encryption between a frontend and its API, with no dependency: the browser encrypts a value with a public key on WebCrypto, and only the server holding the private key reads it (HPKE, RFC 9180, with ML-KEM-768 beside X25519 where the browser has it). `./server` decrypts with a key ring made for rotation, and `encrypted()` is a schema that decrypts and then validates; `encryptedFetch` and `./http`'s `encryptedRoute` do the same for whole requests and their replies, and `./client`'s `encryptRoutes` for chosen routes of a @bunnery/client; a WebSocket channel declared `encrypted: true` encrypts its messages, both ways; `bunnery-encryption keygen` makes a pair. |
 | [@bunnery/i18n](packages/i18n/README.md) | `@bunnery/i18n` | **Being built for 4.4.0.** Messages in many languages, for a Bun server and a browser alike, with no dependency: `Accept-Language` negotiation, canonical language tags and the writing direction, safe in a browser. |
+| [@bunnery/signatures](packages/signatures/README.md) | `@bunnery/signatures` | **Being built for 4.4.0.** Signed HTTP requests, with no dependency: the RFC 9421 signature base, the `Signature-Input` field, RFC 9530 `Content-Digest` and RFC 7638 JWK thumbprints, safe in a browser. |
 | [@bunnery/ui](packages/ui/README.md) | `@bunnery/ui` | Every browser UI of the repo in one package, one subpath each: `@bunnery/ui/jobs` is the React management UI for @bunnery/jobs' management API, served by a `jobsUi()` router that mounts beside `createJobsApi` (@bunnery/jobs is an optional peer only that subpath needs); `@bunnery/ui/security` is the management UI of @bunnery/security's control plane, served by a `securityUi()` router beside `createSecurityApi` (@bunnery/security an optional peer only it needs); `@bunnery/ui/docs` is a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document, served by a `docsUi()` handler under a strict self-only CSP. |
 
 @bunnery/nest, @bunnery/jobs, @bunnery/cache, @bunnery/security, @bunnery/sql, @bunnery/auth and @bunnery/ui
 depend on @bunnery/common, which depends on @bunnery/contract; @bunnery/jobs, @bunnery/cache and
 @bunnery/security also depend on @bunnery/sql; @bunnery/client depends on @bunnery/contract
-alone, and @bunnery/encryption and @bunnery/i18n on nothing.
+alone, and @bunnery/encryption, @bunnery/i18n and @bunnery/signatures on nothing.
 
 ## Examples
 
@@ -215,7 +216,8 @@ bunnery/
 │   ├── sql/               # the shared SQL layer: lib/, __tests__/
 │   ├── auth/              # better-auth on bunnery: lib/, __tests__/
 │   ├── encryption/        # public-key encryption, no dependency: lib/, __tests__/
-│   └── i18n/              # messages in many languages, no dependency: lib/, __tests__/
+│   ├── i18n/              # messages in many languages, no dependency: lib/, __tests__/
+│   └── signatures/        # signed requests and proof of possession, no dependency: lib/, __tests__/
 ├── examples/              # one runnable project per package: common/, nest/, jobs/, ui/, …
 ├── site/                  # the documentation site (its own package)
 ├── benchmarks/            # router benchmarks (its own package)

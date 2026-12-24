@@ -1,6 +1,6 @@
 ---
 name: bunnery
-description: Builds and changes Bun applications with the bunnery packages (@bunnery/common, nest, jobs, cache, security, auth, client, contract, encryption, i18n, sql, ui) - Express 5 style HTTP servers on Bun.serve, NestJS on Bun, schema-validated typed routes, background jobs and schedules, caching, request defence, better-auth sessions, public-key encryption of what a browser sends, messages in many languages, typed HTTP clients and admin UIs. Use when a project depends on any @bunnery/* package, when asked to build an HTTP API, Nest app, job queue, cache, rate limit or login protection on Bun with bunnery, or when debugging behaviour of these packages (validation types lost, jobs not retrying, cache silently bypassed, nothing rate-limited in tests, decorators failing under Bun).
+description: Builds and changes Bun applications with the bunnery packages (@bunnery/common, nest, jobs, cache, security, auth, client, contract, encryption, i18n, signatures, sql, ui) - Express 5 style HTTP servers on Bun.serve, NestJS on Bun, schema-validated typed routes, background jobs and schedules, caching, request defence, better-auth sessions, public-key encryption of what a browser sends, messages in many languages, signed HTTP requests, typed HTTP clients and admin UIs. Use when a project depends on any @bunnery/* package, when asked to build an HTTP API, Nest app, job queue, cache, rate limit or login protection on Bun with bunnery, or when debugging behaviour of these packages (validation types lost, jobs not retrying, cache silently bypassed, nothing rate-limited in tests, decorators failing under Bun).
 license: MIT
 compatibility: Bun 1.4.2 or later; the @bunnery/* 4.x packages (npm). Nest support needs NestJS 11.1.20+ or any 12.x.
 ---
@@ -22,6 +22,7 @@ there is no build step. Every package needs **Bun 1.4.2 or later**.
 | `@bunnery/contract` | Dependency-free Standard Schema contracts and guards, shared by servers and browsers. |
 | `@bunnery/encryption` | Public-key encryption of values from a frontend to its API: `createEncryptor` in the browser, `createDecryptor` and the `encrypted()` schema on the server; `encryptedFetch` and `encryptedRoute` for whole requests and their replies, `encryptRoutes` for a @bunnery/client; the two halves of a `@bunnery/common` channel declared `encrypted: true`. No dependency. |
 | `@bunnery/i18n` | Messages in many languages, for a server and a browser: `Accept-Language` negotiation, canonical tags and writing direction. Being built in 4.4.0. No dependency. |
+| `@bunnery/signatures` | Signed HTTP requests: the RFC 9421 signature base and `Signature-Input`, RFC 9530 `Content-Digest`, RFC 7638 JWK thumbprints, browser-safe. Being built in 4.4.0. No dependency. |
 | `@bunnery/sql` | The shared SQL layer: dialects, schema definitions and a safe schema sync, keyset cursors, connections. |
 | `@bunnery/ui` | Prebuilt admin UIs mounted as routers: `jobsUi`, `securityUi`, `docsUi`. |
 
@@ -44,6 +45,7 @@ links to the guides.
 | Schemas shared by server and browser, message guards, channel contracts | [references/contract.md](references/contract.md) |
 | Encrypting a field, a request or a WebSocket channel in the browser so only the API can read it, key rotation | [references/encryption.md](references/encryption.md) |
 | Choosing a reader's language from `Accept-Language`, text in several languages | [references/i18n.md](references/i18n.md) |
+| Signing a request (RFC 9421), `Content-Digest`, a JWK thumbprint, debugging a signature that does not verify | [references/signatures.md](references/signatures.md) |
 | Your own tables, migrations through schema sync, keyset paging | [references/sql.md](references/sql.md) |
 | Admin UIs for jobs or security, an API docs page | [references/ui.md](references/ui.md) |
 

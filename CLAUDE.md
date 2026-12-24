@@ -6,7 +6,7 @@ Project knowledge for Claude Code and contributors. Auto-loaded each session.
 
 bunnery (`github.com/bunnery/bunnery`; the checkout is the `bunnery` folder
 and its worktrees `../bunnery-<purpose>`) is a Bun-first monorepo (Bun workspaces +
-lerna + nx) with twelve published packages under `packages/`, all in the
+lerna + nx) with thirteen published packages under `packages/`, all in the
 `@bunnery` scope since 4.0.0 ("The bunnery rename" below maps their 3.x
 names):
 
@@ -164,6 +164,23 @@ names):
   kit unchanged. Its guards: `__tests__/entries.ts` is the table of public
   entries that `packaging.test.ts` and `browserSafety.test.ts` read, and a
   new `exports` key needs a row there.
+- **`@bunnery/signatures`** — signed HTTP requests and proof of possession
+  ([plan](docs/plans/mtls/partner-verification.md)), being built for 4.4.0
+  PR by PR (P1 to P3): RFC 9421 message signatures (`signatureBase`,
+  `parseSignatureInput`, `serializeSignatureInput`, over a strict RFC 8941
+  Structured Fields subset in `lib/structured.ts`), RFC 9530
+  `contentDigest`, RFC 7638 `jwkThumbprint`, then signing on WebCrypto,
+  verifying on `node:crypto` in `./server`, DPoP proofs, JWT client
+  assertions, the replay stores, and `./client` middleware for
+  @bunnery/client. The root is browser-safe and has no dependency. Shaped
+  like @bunnery/encryption, and like @bunnery/i18n its guards read one table
+  of entries (`__tests__/entries.ts`). Its tests hold it to RFC 9421's own
+  vectors (B.2.1, B.2.3, B.2.5, B.2.6: bases equal, the deterministic
+  signatures reproduced, the RSA-PSS ones verified), RFC 9530's and RFC
+  7638's, each with a control that must fail; `input.test.ts` fuzzes the
+  `Signature-Input` reader with a printed seed
+  (`SIGNATURES_FUZZ_SEED=<n>` reproduces one). @bunnery/security's
+  `./partners` (partner verification) is built on it.
 
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against
@@ -238,7 +255,7 @@ bun run test               # type-check the tests, then run them in parallel —
 **Lint and format, since PR E of [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
 §7.** The gate is `bun run lint` (`bun lint`; in a `lint` script it is the
 linter) and `bun run format:check` (`bun fmt --check`), two steps (Q6), in each
-of the 26 directories with a `lint` script (the twelve packages, the nine
+of the 27 directories with a `lint` script (the thirteen packages, the nine
 `examples/*` (`examples/docs` among them), `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
 `tools/vscode-bun-lint/`), `bun run lint:scripts` and
 `bun run format:check:scripts` from the root for `scripts/`, and
@@ -255,10 +272,10 @@ extension (`tools/vscode-bun-lint/`, its README says how to install it), which
 `.vscode/` recommends and makes the formatter; the ESLint extension is off.
 Two rules for `bun lint --fix`, which no directory may break:
 
-- **The copied files are one file.** The twelve `scripts/build-declarations.ts`
-  and the twelve `tsconfig.build.json` change together or not at all
+- **The copied files are one file.** The thirteen `scripts/build-declarations.ts`
+  and the thirteen `tsconfig.build.json` change together or not at all
   (`packages/common/__tests__/buildDeclarations.test.ts`): never let a
-  per-package `--fix` edit one copy alone; make the same change to all twelve, or
+  per-package `--fix` edit one copy alone; make the same change to all thirteen, or
   revert it.
 - **`@typescript-eslint/no-duplicate-type-constituents` is never autofixed.**
   Its fix deletes deliberate compile-time guards: unions of members that are
@@ -1837,7 +1854,7 @@ A published package ships built `.d.ts` + `.d.ts.map` in `dts/` next to its
 `.ts` sources in `lib/`. Bun runs `lib/` (`main` and every `exports` `default`
 point there; no JS is emitted); the type checker reads `dts/` (`types` and
 every `exports` `types` condition). The maps point back into `lib/`, so
-go-to-definition lands on real source. All twelve packages do this (for
+go-to-definition lands on real source. All thirteen packages do this (for
 @bunnery/ui, `dts/` sits beside `dist/`, its prebuilt browser bundles). The recipe is
 four files — `tsconfig.build.json` and `scripts/build-declarations.ts` copied
 unchanged (keep the copies identical), a `consumer-check.json`, and
@@ -1865,11 +1882,11 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   for the whole package: `false`, or the exact modules with an effect at
   load (@bunnery/ui `["**/*.css", "./app/*/main.tsx", "./app/docs/embed.ts"]`; @bunnery/common its four
   `lib/contract/` modules that install the logger resolution; @bunnery/jobs and
-  @bunnery/cache their process and thread entries; @bunnery/security its `./lib/testing/crossprocess-worker.ts` (the store conformance kit's second process, which runs at load); @bunnery/sql `false`; @bunnery/auth `false`; @bunnery/i18n `false`; @bunnery/nest `false`, its decorators
+  @bunnery/cache their process and thread entries; @bunnery/security its `./lib/testing/crossprocess-worker.ts` (the store conformance kit's second process, which runs at load); @bunnery/sql `false`; @bunnery/auth `false`; @bunnery/i18n `false`; @bunnery/signatures `false`; @bunnery/nest `false`, its decorators
   applied by call staying on classes in their own module). A module that only
   re-exports drops its bare imports with it, so the importer of an effect
   module is listed too. The check is each package's
-  `__tests__/treeShaking.test.ts`, in all twelve: `Bun.build` a one-export app
+  `__tests__/treeShaking.test.ts`, in all thirteen: `Bun.build` a one-export app
   (@bunnery/jobs, @bunnery/cache, @bunnery/nest, @bunnery/security, @bunnery/sql and @bunnery/auth target Bun), assert its bytes stay under a
   measured bound, and that each listed effect survives, with negative controls
   on a copy of the package with the field removed or narrowed. Bun at run time
