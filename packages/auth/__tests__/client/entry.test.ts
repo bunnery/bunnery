@@ -50,6 +50,8 @@ const CLIENT = ["@bunnery/client"];
 const SECURITY = ["@bunnery/common", "better-auth", "node:module"];
 /** `./ui` describes an instance it is handed: nothing of better-auth at run time. */
 const UI = ["@bunnery/common"];
+/** `./fields` builds better-auth's field validators and a plugin with its hook. */
+const FIELDS = ["@better-auth/core", "@bunnery/common", "better-auth"];
 /** `./authorize*` import @bunnery/jobs and @bunnery/security as types only: nothing of them at run time. */
 const AUTHORIZE = ["@bunnery/common"];
 
@@ -77,6 +79,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./lib/client": CLIENT,
   "./ui": UI,
   "./lib/ui": UI,
+  "./fields": FIELDS,
+  "./lib/fields": FIELDS,
 };
 
 /** The browser entries. */

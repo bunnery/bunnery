@@ -137,6 +137,16 @@
       "types": "./dts/ui/index.d.ts",
       "default": "./lib/ui/index.ts"
     },
+    "./fields": {
+      "@bunnery/source": "./lib/fields/index.ts",
+      "types": "./dts/fields/index.d.ts",
+      "default": "./lib/fields/index.ts"
+    },
+    "./lib/fields": {
+      "@bunnery/source": "./lib/fields/index.ts",
+      "types": "./dts/fields/index.d.ts",
+      "default": "./lib/fields/index.ts"
+    },
     "./lib/*.ts": {
       "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",

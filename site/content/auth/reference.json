@@ -60,7 +60,10 @@
     "navTitle": "Sign-in pages",
     "description": "@bunnery/auth's describeAuth: what a better-auth instance serves, as JSON with no secret, so sign-in pages show only what works.",
     "intro": "What sign-in pages read about your better-auth instance, and the warnings about settings a page cannot make safe on its own.",
-    "from": ["packages/auth/README.md#describing-the-instance-for-a-ui"]
+    "from": [
+      "packages/auth/README.md#describing-the-instance-for-a-ui",
+      "packages/auth/README.md#custom-sign-up-fields"
+    ]
   },
   {
     "url": "/auth/reference/security/",

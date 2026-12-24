@@ -41,6 +41,7 @@ fitting between better-auth and bunnery:
 - [Authorizing the jobs and security APIs and UIs](#authorizing-the-jobs-and-security-apis-and-uis)
 - [A typed client](#a-typed-client)
 - [Describing the instance for a UI](#describing-the-instance-for-a-ui)
+- [Custom sign-up fields](#custom-sign-up-fields)
 - [Warnings](#warnings)
 - [Errors](#errors)
 - [Telemetry](#telemetry)
@@ -90,6 +91,7 @@ its `consumer-check.json`).
 | `@bunnery/auth/sql` | `bunSqlAdapter`, better-auth's database adapter on @bunnery/sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 | `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on @bunnery/client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
 | `@bunnery/auth/ui` | `describeAuth`, `describeAuthHandler`: what the instance serves, described for sign-in pages; the types `AuthUiDescription`, `AuthUiField` |
+| `@bunnery/auth/fields` | `authFields`: the app's own user fields declared once, as better-auth's `additionalFields` with validators, a plugin naming every wrong field, and the description the sign-in pages read; the types `AuthFieldDeclaration`, `AuthFields` |
 | `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
 
 Each is also under `./lib/` (`@bunnery/auth/lib/serve`).
@@ -535,7 +537,8 @@ app.get("/auth/config.json", describeAuthHandler(auth, { authBase: "https://id.e
   format. A field without a validator has no rule the server enforces, since
   better-auth stores whatever value a client sends (better-auth/better-auth#13604),
   so the description marks it `enforced: false` and a page checks only its
-  type. `describeAuth` warns about each such field.
+  type. `describeAuth` warns about each such field. Fields declared with
+  [`authFields()`](#custom-sign-up-fields) are described as declared.
 - **`describeAuthHandler(auth, options)`** answers `GET` and `HEAD` with the
   same JSON and `Cache-Control: no-store`, and passes other methods on. A
   failure to describe the instance is logged and answered `500`.
@@ -545,6 +548,73 @@ app.get("/auth/config.json", describeAuthHandler(auth, { authBase: "https://id.e
   reveals who has an account, errors landing on better-auth's own page, no
   way to reset a password, and a field with no placeholder or no validator.
   It never changes the configuration.
+
+## Custom sign-up fields
+
+`./fields` declares the app's own user fields once, for better-auth and the
+sign-in pages alike: how each is shown and the rules both the form and the
+server enforce. better-auth 1.7 stores a field's value whatever its declared
+type (a string for a number, a value outside a list:
+better-auth/better-auth#13604), so every field `authFields()` makes carries a
+validator that refuses what its rules refuse, on every adapter.
+
+```ts
+import { authFields } from "@bunnery/auth/fields";
+
+const profile = authFields({
+  company: { type: "text", label: "Company", placeholder: "Example Org", maxLength: 80 },
+  plan: {
+    type: "select",
+    required: true,
+    defaultValue: "free",
+    options: [{ value: "free", label: "Free" }, { value: "team", label: "Team" }],
+  },
+  seats: { type: "integer", placeholder: "5", min: 1, max: 500 },
+  handle: { type: "text", placeholder: "ada-l", pattern: /^[a-z0-9-]+$/, unique: true },
+});
+
+export const auth = betterAuth({
+  user: { additionalFields: profile.additionalFields },
+  plugins: [profile.plugin()],
+});
+```
+
+| Key | What it does |
+|---|---|
+| `type` | `text`, `textarea`, `email`, `url`, `tel` (stored as strings), `integer`, `number`, `boolean` (a checkbox), `select` (one of `options`), `multiselect` (several, stored as a string array), `date` (`YYYY-MM-DD`, stored as a date) |
+| `label`, `placeholder`, `help` | what the form shows; the label defaults to one made from the name (`companyName` is "Company name"), the placeholder to the type's own example where it has one (`you@example.com`) |
+| `required` | sign-up needs a value; for a `boolean`, that it is checked |
+| `defaultValue` | the value a new user starts with when none is sent; it must pass the field's rules |
+| `options` | `[{ value, label }]`, for `select` and `multiselect` |
+| `minLength`, `maxLength`, `pattern`, `patternMessage` | the text types: lengths in characters (code points), a regular expression tested with the `u` flag |
+| `min`, `max`, `step` | `integer` and `number`; `min` and `max` also bound a `date` (`YYYY-MM-DD`) |
+| `schema` | any synchronous Standard Schema (zod, valibot, arktype, …), run on the server after the rules above, for a rule they cannot say; the form cannot run it, so its refusal shows after sending |
+| `unique` | no other user may have the same value (text and number types); the plugin checks it, and better-auth's schema marks the column unique |
+| `signUp`, `profile` | whether the sign-up form shows it (default `true`); whether the profile page lets the person change it (`"edit"`, the default), only shows it (`"show"`), or leaves it out (`false`, and better-auth does not return it) |
+| `autocomplete`, `inputMode` | the input's own attributes |
+| `messages` | replacements for each rule's message (`required`, `type`, `minLength`, `maxLength`, `pattern`, `min`, `max`, `step`, `unique`), used by the form and the server alike |
+
+- **`additionalFields`** goes to `betterAuth({ user: { additionalFields } })`.
+  Each entry has better-auth's storage type, so the session's user is typed
+  from the declarations (`plan` is `"free" | "team"`), and a validator that
+  trims text, stores a date as a `Date` and refuses with the rule's message.
+- **`plugin()`** checks every declared field of `/sign-up/email` and
+  `/update-user` at once (better-auth's own validators stop at the first and
+  do not name it) and answers `400` with
+  `{ code: "VALIDATION_ERROR", message, fields: [{ name, message }] }`, so a
+  form marks each wrong field. It also refuses a profile save that changes a
+  field the profile only shows, and checks `unique` fields against the other
+  users. Without the plugin the validators still refuse a wrong value.
+- **`description`** is the fields as the sign-in pages show and check them;
+  `describeAuth` finds it on the instance by itself, marked `enforced: true`.
+- A declaration that cannot work throws @bunnery/common's `ConfigError` at
+  start-up, naming the field: an unknown key or type, a name better-auth
+  already uses (`email`, `name`, `username`, …), a rule on a type it does not
+  fit, `min` above `max`, a pattern that does not compile, a default that
+  breaks the rules, a required field sign-up can never give.
+- The rules run in a fixed order, and the sign-in pages run the same rules in
+  the same order, so the message the form shows is the one the server would
+  answer.
 
 ## @bunnery/security and @bunnery/cache
 

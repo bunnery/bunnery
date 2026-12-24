@@ -1,6 +1,6 @@
 {
-  "recordedAt": "2026-12-18T05:46:58.251Z",
-  "bunRevision": "1.5.0-canary.1+a3eb13914",
+  "recordedAt": "2026-12-24T00:17:44.480Z",
+  "bunRevision": "1.5.0+9749a871a",
   "entries": {
     "@bunnery/common": {
       "pkg": "common",
@@ -3200,6 +3200,99 @@
         ],
         "TS100096": [
           "packages/common/lib/views.ts:184"
+        ]
+      }
+    },
+    "@bunnery/auth/fields": {
+      "pkg": "auth",
+      "file": "lib/fields/index.ts",
+      "recordedAt": "2026-12-24T00:17:44.480Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 42.7,
+        "fullSpeed": 80,
+        "total": 187
+      },
+      "packages": {
+        "percent": 28.9,
+        "fullSpeed": 1307,
+        "total": 4513
+      },
+      "warnings": [
+        {
+          "where": "packages/auth/lib/fields/declare.ts:628",
+          "cause": "exposed-object",
+          "runs": "in-loop",
+          "accesses": 4
+        },
+        {
+          "where": "packages/auth/lib/fields/plugin.ts:118",
+          "cause": "exposed-object",
+          "runs": "in-loop",
+          "accesses": 7
+        },
+        {
+          "where": "packages/auth/lib/fields/plugin.ts:109",
+          "cause": "exposed-object",
+          "runs": "in-loop",
+          "accesses": 3
+        }
+      ],
+      "notes": 47,
+      "causes": {
+        "(unranked)": {
+          "places": 2,
+          "accesses": 2
+        },
+        "builtin-property": {
+          "places": 7,
+          "accesses": 7
+        },
+        "builtin-result": {
+          "places": 2,
+          "accesses": 1
+        },
+        "call-result": {
+          "places": 4,
+          "accesses": 5
+        },
+        "checked-element": {
+          "places": 4,
+          "accesses": 4
+        },
+        "computed-name": {
+          "places": 1,
+          "accesses": 1
+        },
+        "exposed-object": {
+          "places": 5,
+          "accesses": 96
+        },
+        "many-functions": {
+          "places": 3,
+          "accesses": 0
+        },
+        "other-function": {
+          "places": 1,
+          "accesses": 0
+        },
+        "other-value": {
+          "places": 1,
+          "accesses": 1
+        },
+        "outside-caller": {
+          "places": 6,
+          "accesses": 14
+        },
+        "property-read": {
+          "places": 14,
+          "accesses": 13
+        }
+      },
+      "diagnostics": {
+        "TS100058": [
+          "packages/auth/lib/fields/rules.ts:107"
         ]
       }
     }

@@ -121,6 +121,7 @@ describe("package.json exports", () => {
       "client",
       "security",
       "ui",
+      "fields",
     ]) {
       for (const key of [`./${area}`, `./lib/${area}`]) {
         expect(manifest.exports[key]).toEqual({
@@ -266,7 +267,7 @@ describe("this package's dependencies", () => {
     }
   });
 
-  it("checks the root, ./serve, ./password, ./authorize/ui, ./security and ./ui in a consumer with no optional peer", () => {
+  it("checks the root, ./serve, ./password, ./authorize/ui, ./security, ./ui and ./fields in a consumer with no optional peer", () => {
     for (const entry of checkConfig.entries ?? []) {
       if (
         entry.spelling === "@bunnery/auth" ||
@@ -280,6 +281,8 @@ describe("this package's dependencies", () => {
         entry.spelling.startsWith("@bunnery/auth/lib/security") ||
         entry.spelling.startsWith("@bunnery/auth/ui") ||
         entry.spelling.startsWith("@bunnery/auth/lib/ui") ||
+        entry.spelling.startsWith("@bunnery/auth/fields") ||
+        entry.spelling.startsWith("@bunnery/auth/lib/fields") ||
         entry.spelling === "@bunnery/auth/lib"
       ) {
         expect(entry.peers ?? []).toEqual([]);

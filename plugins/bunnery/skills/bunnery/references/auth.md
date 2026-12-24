@@ -94,6 +94,14 @@ a proxy use the adapter instead. In your `fetch`, call
   It warns once each about sign-up that reveals accounts, a missing
   `onAPIError.errorURL`, no `sendResetPassword`, and fields with no
   placeholder or no validator. (`lib/ui/describe.ts`)
+- `@bunnery/auth/fields`: `authFields({ name: { type, label, placeholder,
+  ...rules } })` returns `additionalFields` (each with a validator compiled
+  once at start-up that enforces the rules), `plugin()` (checks every
+  declared field of `/sign-up/email` and `/update-user`, answers
+  `400 VALIDATION_ERROR` with `fields: [{ name, message }]`, checks
+  `unique`) and `description` (which `describeAuth` finds on the instance).
+  A declaration that cannot work throws `ConfigError` naming the field.
+  (`lib/fields/declare.ts`, `lib/fields/rules.ts`)
 - `@bunnery/nest/auth`: `AuthModule.forRoot({ auth })`. Add `AuthGuard` as an
   `APP_GUARD` yourself, because `@CurrentUser()` without it is a 500.
 
@@ -206,7 +214,13 @@ The silent ones come first, then the loud ones.
 15. **`user.additionalFields` without a validator** are stored whatever their
     value (a string for a `number`, a value outside a literal list).
     `describeAuth` warns `unvalidated-field` and describes them as
-    `enforced: false`. (`lib/ui/describe.ts`)
+    `enforced: false`. Declare them with `authFields()` from
+    `@bunnery/auth/fields` instead: its validators refuse a wrong value on
+    every adapter. (`lib/ui/describe.ts`)
+16. **`authFields()` without its `plugin()`** still refuses a wrong value,
+    but only the first, unnamed, and never checks `unique`. Put
+    `profile.plugin()` in `plugins` so the `400` names every wrong field.
+    (`lib/fields/plugin.ts`)
 
 ## Testing
 
@@ -292,6 +306,7 @@ its `consumer-check.json`).
 | `@bunnery/auth/sql` | `bunSqlAdapter`, better-auth's database adapter on @bunnery/sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 | `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on @bunnery/client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
 | `@bunnery/auth/ui` | `describeAuth`, `describeAuthHandler`: what the instance serves, described for sign-in pages; the types `AuthUiDescription`, `AuthUiField` |
+| `@bunnery/auth/fields` | `authFields`: the app's own user fields declared once, as better-auth's `additionalFields` with validators, a plugin naming every wrong field, and the description the sign-in pages read; the types `AuthFieldDeclaration`, `AuthFields` |
 | `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
 
 Each is also under `./lib/` (`@bunnery/auth/lib/serve`).
@@ -385,6 +400,12 @@ Types: `UiAuthorizeDecision`, `UiAuthorizeRequestContext`, `UiAuthorizer`
 Values: `createAuthClient`
 
 Types: `AuthClientOptions`, `AuthRoutes`
+
+### `@bunnery/auth/fields`
+
+Values: `authFields`
+
+Types: `AuthFieldDeclaration`, `AuthFields`
 
 ### `@bunnery/auth/password`
 
