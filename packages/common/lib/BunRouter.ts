@@ -9710,6 +9710,29 @@ export class BunRouter<
       }
     }
 
+    return this.#matchLayers(
+      options,
+      requestPath,
+      method,
+      cache,
+      cacheKey,
+      entry,
+    );
+  }
+
+  /**
+   * {@link getMatchedLayers} past a cache miss: the match, cached when the
+   * cache is on. Kept apart so the hit path stays small enough for the
+   * compiler to inline into the pipeline's start.
+   */
+  #matchLayers(
+    options: RouteMatchMethodOptionType,
+    requestPath: string,
+    method: string,
+    cache: FifoCache<CachedPipelines> | undefined,
+    cacheKey: string,
+    entry: CachedPipelines | undefined,
+  ): MatchedLayer[] {
     const routes = this.routes();
     // The routes whose path regex matches, with its captures, in
     // registration order: the tree answers for every route's regex without
@@ -10037,12 +10060,14 @@ export class BunRouter<
         // every request with the same signature, so each request gets its
         // own copy: an in-place write must never reach another request.
         if (layer.routeIndex !== state.paramsBoundToRoute) {
-          // A match made for this request alone (the cache off) is not
-          // frozen, and is bound as it is.
+          // A match made for this request alone (the cache off) is bound as
+          // it is, except the shared empty params. A flag rather than
+          // `Object.isFrozen`, which measured slower on every request.
           const params = layer.matched.params as ParamsDictionary;
-          request.params = Object.isFrozen(params)
-            ? copyParams(params)
-            : params;
+          request.params =
+            this.routeCacheLayers !== undefined || params === NO_PARAMS
+              ? copyParams(params)
+              : params;
           // Express sets `req.route` on entering a route. `req.subdomains` is
           // left alone: it is the request's subdomain list (a `string[]`),
           // while a `domain()` pattern's captures are already in `params`.
