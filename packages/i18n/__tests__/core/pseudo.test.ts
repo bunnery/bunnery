@@ -4,17 +4,14 @@
  * the result parses to the same shape.
  */
 import { describe, expect, it } from "bun:test";
-import {
-  messageShape,
-  parseMessage,
-} from "../../../lib/kit/browser/i18n/parse";
+import { messageShape, parseMessage } from "../../lib/core/parse";
 import {
   PSEUDO_CLOSE,
   PSEUDO_OPEN,
   pseudoCatalogue,
   pseudoMessage,
-} from "../../../lib/kit/browser/i18n/pseudo";
-import { createTranslator } from "../../../lib/kit/browser/i18n/translate";
+} from "../../lib/core/pseudo";
+import { createTranslator } from "../../lib/core/formatter";
 
 const MESSAGES = [
   "Skip to content",

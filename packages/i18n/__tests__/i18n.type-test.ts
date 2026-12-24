@@ -1,0 +1,64 @@
+/**
+ * Compile-time guarantees of the root entry, checked by `bun run check`
+ * (`bun test` never reads a `*.type-test.ts`). Each `@ts-expect-error` is a
+ * negative control: it fails the check if the line beneath it compiles.
+ */
+import type { LocaleText } from "../lib/index";
+import { createI18n, defineMessages } from "../lib/index";
+
+const CHECKOUT = defineMessages("checkout", {
+  total: "Total: {amount, number}",
+  items: "{count, plural, one {# item} other {# items}}",
+  state: "{state, select, open {Open} closed {Closed} other {Unknown}}",
+  at: "Placed {when, date, medium}",
+  terms: "Read the <link>terms</link>, {name}.",
+  hello: "Hello",
+});
+
+/** Whether two types are the same. */
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
+    ? true
+    : false;
+
+// The entry carries its full key and English as literal types.
+export const _key: Equal<typeof CHECKOUT.items.key, "checkout.items"> = true;
+
+const i18n = createI18n({
+  catalogues: [CHECKOUT],
+  messages: {
+    fr: { "checkout.total": "Total : {amount, number}" },
+    // @ts-expect-error a key no catalogue has
+    de: { "checkout.totl": "Summe" },
+  },
+});
+
+const fr: LocaleText = i18n.forLocale("fr");
+
+export const a: string = fr.t(CHECKOUT.items, { count: 3 });
+export const b: string = fr.t(CHECKOUT.hello);
+export const c: string = fr.t(CHECKOUT.state, { state: "open" });
+export const d: string = fr.t(CHECKOUT.at, { when: new Date() });
+export const e: string = fr.t("checkout.items", { count: 3 });
+// A select with `other` takes any string.
+export const f: string = fr.t(CHECKOUT.state, { state: "archived" });
+
+// @ts-expect-error a count is a number
+fr.t(CHECKOUT.items, { count: "3" });
+// @ts-expect-error a misspelled argument
+fr.t(CHECKOUT.total, { amont: 1 });
+// @ts-expect-error a missing argument
+fr.t(CHECKOUT.total);
+// @ts-expect-error a message with no argument takes none
+fr.t(CHECKOUT.hello, { x: 1 });
+
+export const g: (string | { a: readonly (string | { a: unknown })[] })[] =
+  fr.rich(CHECKOUT.terms, {
+    name: "Ada",
+    link: (children) => ({ a: children }),
+  });
+// @ts-expect-error a rich call needs a renderer for each tag
+fr.rich(CHECKOUT.terms, { name: "Ada" });
+
+// @ts-expect-error a key the catalogue keeps for itself has no entry
+void CHECKOUT.messages.key;

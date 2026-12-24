@@ -12,7 +12,7 @@ import {
   MAX_ACCEPT_LANGUAGE_TAGS,
   parseAcceptLanguage,
   truncations,
-} from "../../../lib/kit/browser/i18n/locale";
+} from "../../lib/core/locale";
 
 describe("canonicalLocale", () => {
   it("canonicalises a tag and refuses what is not one", () => {

@@ -1,15 +1,71 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry. It has no dependency, so it needs no workspaceDependencies.",
+  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry. The lib/core spellings are what @bunnery/ui imports. It has no dependency, so it needs no workspaceDependencies.",
   "entries": [
     {
       "spelling": "@bunnery/i18n",
-      "values": ["canonicalLocale", "localeDirection", "parseAcceptLanguage"],
+      "values": [
+        "canonicalLocale",
+        "checkMessages",
+        "createI18n",
+        "defineMessages",
+        "localeDirection",
+        "parseAcceptLanguage"
+      ],
+      "types": [
+        "EnglishEntry",
+        "I18n",
+        "I18nOptions",
+        "LocaleText",
+        "MessageCatalogue",
+        "MessagesSource"
+      ],
       "browser": true,
-      "snippet": "export const _tags: string[] = m.parseAcceptLanguage(\"fr-CH, fr;q=0.9\");\nexport const _dir: \"ltr\" | \"rtl\" = m.localeDirection(\"ar\");\nexport const _tag: string | undefined = m.canonicalLocale(\"pt-br\");\nexport type _tagsNotAny = Expect<IsAny<typeof _tags>>;"
+      "snippet": "const C = m.defineMessages(\"checkout\", { items: \"{count, plural, one {# item} other {# items}}\" });\nconst i18n = m.createI18n({ catalogues: [C], messages: { fr: { \"checkout.items\": \"{count, plural, one {# article} other {# articles}}\" } } });\nexport const _text: string = i18n.forLocale(i18n.negotiate(\"fr\")).t(C.items, { count: 2 });\n// @ts-expect-error a count is a number\ni18n.forLocale(\"fr\").t(C.items, { count: \"2\" });\nexport const _key: Equal<typeof C.items.key, \"checkout.items\"> = true;\nexport const _problems: string[] = m.checkMessages([C], {});\nexport const _tags: string[] = m.parseAcceptLanguage(\"fr-CH, fr;q=0.9\");\nexport const _dir: \"ltr\" | \"rtl\" = m.localeDirection(\"ar\");\nexport type _textNotAny = Expect<IsAny<t.LocaleText[\"t\"]>>;"
     },
     {
       "spelling": "@bunnery/i18n/lib/core/locale",
       "values": ["canonicalLocale", "lookupLocale", "localeChain"],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/core/parse",
+      "values": ["parseMessage", "messageShape", "printMessage", "PART"],
+      "types": ["MessagePart", "MessageShape"],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/core/formatter",
+      "values": ["createTranslator", "translationProblem"],
+      "types": ["Translator", "TranslatorOptions"],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/core/formats",
+      "values": ["createFormats"],
+      "types": ["Formats", "DateStyle"],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/core/check",
+      "values": ["messagesProblems"],
+      "types": ["MessageTable", "MessageEntry"],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/core/define",
+      "values": ["defineMessages"],
+      "types": ["MessageCatalogue", "EnglishEntry"],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/core/types",
+      "types": ["TextDirection"],
+      "browser": true,
+      "snippet": "export const _args: t.MessageArgs<\"{count, plural, one {# item} other {# items}}\"> = { count: 2 };\n// @ts-expect-error a count is a number\nexport const _bad: t.MessageArgs<\"{count, number}\"> = { count: \"2\" };"
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/core/pseudo",
+      "values": ["pseudoMessage", "pseudoCatalogue", "PSEUDO_LOCALES"],
       "browser": true
     }
   ]

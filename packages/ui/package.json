@@ -288,7 +288,8 @@
   },
   "dependencies": {
     "@bunnery/common": "workspace:^",
-    "@bunnery/contract": "workspace:^"
+    "@bunnery/contract": "workspace:^",
+    "@bunnery/i18n": "workspace:^"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:",
@@ -309,7 +310,6 @@
     "better-auth": "1.7.27",
     "bun-types": "catalog:",
     "happy-dom": "catalog:",
-    "intl-messageformat": "13.0.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "reflect-metadata": "catalog:",

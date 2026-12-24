@@ -24,13 +24,17 @@ import { ENTRIES } from "./entries";
 
 const ROOT = resolve(import.meta.dir, "..");
 
-const transpiler = new Bun.Transpiler({ loader: "tsx" });
+const transpilers = {
+  ts: new Bun.Transpiler({ loader: "ts" }),
+  tsx: new Bun.Transpiler({ loader: "tsx" }),
+};
 
 /** A module's run-time imports, resolved: own files by path, packages by name. */
 function importsOf(file: string): { files: string[]; specifiers: string[] } {
   const text = readFileSync(file, "utf8").replace(/^#!.*/, "");
   const files: string[] = [];
   const specifiers: string[] = [];
+  const transpiler = file.endsWith(".tsx") ? transpilers.tsx : transpilers.ts;
   for (const { path } of transpiler.scanImports(text)) {
     if (!path.startsWith(".") && !path.startsWith("/")) {
       specifiers.push(path);

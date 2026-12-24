@@ -19,10 +19,10 @@ import { describe, expect, it } from "bun:test";
 const ROOT = resolve(import.meta.dir, "..");
 
 /** The jobs UI's server entries: @bunnery/common, and its own domain package. */
-const JOBS = ["@bunnery/common", "@bunnery/jobs"] as const;
+const JOBS = ["@bunnery/common", "@bunnery/i18n", "@bunnery/jobs"] as const;
 
 /** The docs viewer's server entries: @bunnery/common alone (no peer). */
-const DOCS = ["@bunnery/common"] as const;
+const DOCS = ["@bunnery/common", "@bunnery/i18n"] as const;
 
 /**
  * The security UI's server entries: @bunnery/common, @bunnery/contract (the
@@ -32,6 +32,7 @@ const DOCS = ["@bunnery/common"] as const;
 const SECURITY = [
   "@bunnery/common",
   "@bunnery/contract",
+  "@bunnery/i18n",
   "@bunnery/security",
 ] as const;
 
@@ -39,10 +40,20 @@ const SECURITY = [
  * The security UI's browser entries: @bunnery/contract alone, for the
  * `ConfigError` `securityStepUpUrl` throws (@bunnery/common re-exports the class).
  */
-const SECURITY_BROWSER = ["@bunnery/contract"] as const;
+const SECURITY_BROWSER = ["@bunnery/contract", "@bunnery/i18n"] as const;
 
-/** The sign-in pages' server entries: @bunnery/common, and @bunnery/auth (an optional peer). */
-const AUTH = ["@bunnery/auth", "@bunnery/common"] as const;
+/**
+ * What every UI's browser side loads for its language: @bunnery/i18n, the
+ * message layer, dependency-free and browser-safe (the kit's
+ * `lib/kit/browser/i18n` and `app/kit/i18n` re-export it).
+ */
+const I18N = ["@bunnery/i18n"] as const;
+
+/**
+ * The sign-in pages' server entries: @bunnery/common, @bunnery/auth (an
+ * optional peer), and @bunnery/i18n, the kit's message layer.
+ */
+const AUTH = ["@bunnery/auth", "@bunnery/common", "@bunnery/i18n"] as const;
 
 /** The `@bunnery/*` packages each entry may load at run time. */
 const ALLOWED: Record<string, readonly string[]> = {
@@ -50,13 +61,13 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./lib": [],
   "./jobs": JOBS,
   "./lib/jobs": JOBS,
-  "./jobs/browser": [],
-  "./lib/jobs/browser": [],
+  "./jobs/browser": I18N,
+  "./lib/jobs/browser": I18N,
   "./docs": DOCS,
   "./lib/docs": DOCS,
   "./docs/hosted": DOCS,
-  "./docs/browser": [],
-  "./lib/docs/browser": [],
+  "./docs/browser": I18N,
+  "./lib/docs/browser": I18N,
   "./security": SECURITY,
   "./lib/security": SECURITY,
   // @bunnery/contract's `ConfigError`, which `securityStepUpUrl` throws (#966):
@@ -78,13 +89,23 @@ const ALLOWED: Record<string, readonly string[]> = {
   // The mount modules (embedding.md §3), walked from their source: what
   // each app imports, every one browser-safe (@bunnery/jobs' and @bunnery/security's
   // contract entries, @bunnery/client, the package's own `./docs/embed`).
-  "./jobs/mount": ["@bunnery/client", "@bunnery/jobs", "@bunnery/ui"],
-  "./security/mount": ["@bunnery/client", "@bunnery/security", "@bunnery/ui"],
-  "./docs/mount": [],
-  // The idle timeout over a host's page (#1219): the kit alone, no package.
-  "./idle/mount": [],
-  // Its host-React embed: the kit's source, no package (React is the host's).
-  "./idle/embed": [],
+  "./jobs/mount": [
+    "@bunnery/client",
+    "@bunnery/i18n",
+    "@bunnery/jobs",
+    "@bunnery/ui",
+  ],
+  "./security/mount": [
+    "@bunnery/client",
+    "@bunnery/i18n",
+    "@bunnery/security",
+    "@bunnery/ui",
+  ],
+  "./docs/mount": I18N,
+  // The idle timeout over a host's page (#1219): the kit and its message layer.
+  "./idle/mount": I18N,
+  // Its host-React embed: the kit's source and its message layer (React is the host's).
+  "./idle/embed": I18N,
 };
 
 /**

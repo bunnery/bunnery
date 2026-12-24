@@ -1,7 +1,7 @@
 /**
  * One measurement of the message layer's cost in a render: the text of a
  * page of the jobs UI's busiest table (the jobs list, its rows' state,
- * attempts, queue and age), formatted by the kit's translator and by
+ * attempts, queue and age), formatted by the core's translator and by
  * intl-messageformat with each message's formatter cached, in the same
  * process, alternating, after a warm-up.
  *
@@ -9,14 +9,14 @@
  * heavy-run wrapper, e.g.
  *
  *   HEAVY_TICKET=<session>-i18n-bench /tmp/claude-1000/bunnery-heavy-run.sh \
- *     nice -n 10 timeout 600 bun scripts/i18n-bench.ts > <log> 2>&1
+ *     nice -n 10 timeout 600 bun scripts/bench.ts > <log> 2>&1
  *
  * `--rows N` (default 50, a page), `--rounds N` (default 2000 pages),
  * `--locale <tag>` (default `en`; `ar` adds the isolation marks).
  */
 import process from "node:process";
 import { IntlMessageFormat } from "intl-messageformat";
-import { createTranslator } from "../lib/kit/browser/i18n/translate";
+import { createTranslator } from "../lib/core/formatter";
 
 /** A command-line number, or its default. */
 function option(name: string, fallback: number): number {
@@ -58,7 +58,7 @@ const formats = Object.fromEntries(
   ]),
 ) as Record<keyof typeof MESSAGES, IntlMessageFormat>;
 
-/** One page's text by the kit's translator. */
+/** One page's text by the core's translator. */
 function pageOurs(): number {
   let length = 0;
   for (const row of rows) {
@@ -109,9 +109,9 @@ if (import.meta.main) {
         locale: LOCALE,
         rows: ROWS,
         rounds: ROUNDS,
-        nsPerMessage: { kit: median(ours), intlMessageFormat: median(theirs) },
+        nsPerMessage: { core: median(ours), intlMessageFormat: median(theirs) },
         perPageMs: {
-          kit: (median(ours) * ROWS * 4) / 1e6,
+          core: (median(ours) * ROWS * 4) / 1e6,
           intlMessageFormat: (median(theirs) * ROWS * 4) / 1e6,
         },
       },

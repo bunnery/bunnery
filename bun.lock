@@ -258,6 +258,7 @@
       "devDependencies": {
         "@types/bun": "catalog:",
         "bun-types": "catalog:",
+        "intl-messageformat": "13.0.0",
         "typescript": "catalog:",
         "typescript-7": "catalog:",
       },
@@ -430,6 +431,7 @@
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/contract": "workspace:^",
+        "@bunnery/i18n": "workspace:^",
       },
       "devDependencies": {
         "@bunnery/auth": "workspace:^",
@@ -450,7 +452,6 @@
         "better-auth": "1.7.27",
         "bun-types": "catalog:",
         "happy-dom": "catalog:",
-        "intl-messageformat": "13.0.0",
         "react": "catalog:",
         "react-dom": "catalog:",
         "reflect-metadata": "catalog:",
