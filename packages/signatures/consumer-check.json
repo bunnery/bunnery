@@ -1,5 +1,5 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/signatures writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/signatures` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry. It has no dependency, so it needs no workspaceDependencies.",
+  "$comment": "Import spellings a consumer of @bunnery/signatures writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/signatures` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry; `./server` needs Bun's or Node's types. It has no dependency, so it needs no workspaceDependencies.",
   "entries": [
     {
       "spelling": "@bunnery/signatures",
@@ -8,11 +8,45 @@
         "parseSignatureInput",
         "serializeSignatureInput",
         "contentDigest",
-        "jwkThumbprint"
+        "jwkThumbprint",
+        "signRequest",
+        "createDpopProof",
+        "createClientAssertion"
       ],
-      "types": ["SignatureInput", "SignatureParams", "SignedMessage"],
+      "types": [
+        "SignatureInput",
+        "SignatureParams",
+        "SignedMessage",
+        "SignRequestOptions",
+        "DpopProofOptions",
+        "ClientAssertionOptions",
+        "ReplayStore"
+      ],
       "browser": true,
-      "snippet": "export const _base: string = m.signatureBase(new Request(\"https://api.example.com/\"), { components: [\"@method\"], params: { created: 1 } });\nexport const _input: m.SignatureInput | undefined = m.parseSignatureInput(\"sig1=();created=1\")?.get(\"sig1\");\nexport const _digest: Promise<string> = m.contentDigest(\"{}\", \"sha-512\");\nexport type _inputNotAny = Expect<IsAny<typeof _input>>;"
+      "snippet": "export const _base: string = m.signatureBase(new Request(\"https://api.example.com/\"), { components: [\"@method\"], params: { created: 1 } });\nexport const _input: m.SignatureInput | undefined = m.parseSignatureInput(\"sig1=();created=1\")?.get(\"sig1\");\nexport const _digest: Promise<string> = m.contentDigest(\"{}\", \"sha-512\");\nexport type _inputNotAny = Expect<IsAny<typeof _input>>;\nexport const _signed: Promise<Request> = m.signRequest(new Request(\"https://api.example.com/\"), { alg: \"hmac-sha256\", key: new Uint8Array(32), keyId: \"k1\" });\nexport const _store: m.ReplayStore = { claim: () => true };"
+    },
+    {
+      "spelling": "@bunnery/signatures/server",
+      "values": [
+        "verifyRequestSignature",
+        "verifyContentDigest",
+        "verifyDpopProof",
+        "verifyClientAssertion",
+        "memoryReplayStore",
+        "replayStore"
+      ],
+      "types": [
+        "SignatureProblem",
+        "SignatureVerification",
+        "VerifyRequestSignatureOptions",
+        "VerifyDpopProofOptions",
+        "DpopVerification",
+        "VerifyClientAssertionOptions",
+        "AssertionVerification",
+        "MemoryReplayStoreOptions",
+        "CounterCache"
+      ],
+      "snippet": "const _result: m.SignatureVerification = m.verifyRequestSignature({ method: \"GET\", url: \"https://api.example.com/\", headers: new Headers() }, { alg: \"ed25519\", keys: () => undefined });\nexport const _code: m.SignatureProblem | undefined = _result.code;\nexport const _ok: boolean = m.verifyContentDigest(null, new Uint8Array(0));\nexport type _resultNotAny = Expect<IsAny<typeof _result>>;"
     },
     {
       "spelling": "@bunnery/signatures/lib/base",

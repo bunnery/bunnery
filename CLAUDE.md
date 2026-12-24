@@ -1383,7 +1383,8 @@ places by cause, the `TS1000xx` build diagnostics by code, and, per entry,
   list with a reason per entry: the public subpaths that run on every request
   or message an app serves through them, which `lib/index.ts` does not reach
   (so the root's check never sees them). Today: @bunnery/encryption's
-  `./client`, `./server` and `./http`; @bunnery/auth's `./serve`;
+  `./client`, `./server` and `./http`; @bunnery/signatures' `./server`;
+  @bunnery/auth's `./serve`;
   @bunnery/cache's `./http` and `./throttle`; @bunnery/security's `./serve`
   and `./http`; @bunnery/nest's `./auth`, `./cache`, `./encryption` and
   `./security`. Setup-only subpaths (stores, schema, codegen, test kits,

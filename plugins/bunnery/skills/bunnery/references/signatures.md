@@ -20,7 +20,8 @@ package. The package ships its sources, so after `bun add` they are in
 repository).
 
 **It is being built.** It is new in 4.4.0 and lands in parts; the exports
-below are what exists. Check the README before using a name it does not list.
+below are what exists (the `@bunnery/client` middleware comes next). Check
+the README before using a name it does not list.
 
 **The signature base.** `signatureBase(message, { components, params })`
 builds RFC 9421's base: a `"<component>": <value>` line per covered
@@ -43,6 +44,35 @@ the `Content-Digest` value over the bytes as sent; `jwkThumbprint(jwk)` is
 the RFC 7638 thumbprint (OKP, EC, RSA). Both run on WebCrypto and are async.
 (`lib/digest.ts`, `lib/thumbprint.ts`)
 
+**Signing.** `signRequest(request, { alg, key, keyId, tag?, components?, label?, lifetime?, nonce?, now? })`
+answers a copy with `Signature-Input`, `Signature` and, for a body,
+`Content-Digest`; it covers `@method`, `@target-uri` and, with a body,
+`content-digest` and `content-type`. `createDpopProof({ key, method, url,
+accessToken?, now? })` and `createClientAssertion({ key, clientId,
+audience, keyId?, lifetime?, now? })` make compact JWS on WebCrypto,
+`EdDSA` or `ES256`. All three are in the browser-safe root. (`lib/sign.ts`,
+`lib/dpop.ts`, `lib/assertion.ts`, `lib/jose.ts`)
+
+**Verifying.** `./server` is synchronous `node:crypto`.
+`verifyRequestSignature(message, { alg, keys, tag?, components?, now?, maxLifetime?, skew? })`
+answers `{ ok: true, keyId, nonce, nonceTtlMs }` or `{ ok: false, code,
+detail, base? }`, `code` one of `signature-missing`, `-malformed`,
+`-components`, `-algorithm`, `-window`, `-unknown-key`, `-invalid`,
+`-digest` (in that order of checks); the caller claims the nonce and
+answers `signature-replay`. `verifyDpopProof(proof, { method, url,
+accessToken?, jkt?, … })` answers `{ ok, jkt, jti, iat }` or `{ ok: false,
+code: "dpop-proof-invalid" | "dpop-key-mismatch", reason }`.
+`verifyClientAssertion(assertion, { clientId, audience, keys, … })` answers
+`{ ok, keyId, jti, exp }` or `{ ok: false, reason }`. None throws for what a
+client sent. (`lib/server/verify.ts`, `lib/server/dpop.ts`,
+`lib/server/assertion.ts`)
+
+**Replay stores.** `ReplayStore` is `{ claim(id, ttlMs) }`, true once per
+id. `memoryReplayStore({ max })` throws when full of live ids rather than
+evicting; `replayStore(cache)` uses a `@bunnery/cache` counter (namespace
+`signatures-replay`) and rejects when the cache is down.
+(`lib/server/replay.ts`)
+
 ## Pitfalls
 
 - **Sign the public URL.** `@target-uri` and `@authority` come from the URL
@@ -61,6 +91,20 @@ the RFC 7638 thumbprint (OKP, EC, RSA). Both run on WebCrypto and are async.
 - **A thumbprint is not a hash of the JWK's JSON.** Only the required
   members, sorted, without whitespace; use `jwkThumbprint()`.
   (`lib/thumbprint.ts`)
+- **Claim the nonce or jti yourself.** The verifiers do not remember
+  anything: without a replay store a captured request is accepted again
+  until it expires. Key the ids by kind and client (`sig:<client>:<nonce>`),
+  and answer 503 when the store throws, never a pass.
+  (`lib/server/replay.ts`)
+- **Show `result.base` in development only.** On `signature-invalid` it is
+  the server's signature base, which names the URL and fields it saw.
+  (`lib/server/verify.ts`)
+- **ES256 signatures are raw `r||s`.** `node:crypto` reads DER by default,
+  where a valid JWS signature fails; the verifiers pass
+  `dsaEncoding: "ieee-p1363"`. (`lib/server/jose.ts`)
+- **A DPoP `jwk` with `d` is refused.** `createPublicKey` would take a
+  private JWK and derive its public half, so the check is explicit.
+  (`lib/server/jose.ts`)
 - **Not supported:** components with parameters (`;sf`, `;key`, `;req`,
   `@query-param`) and `@status`. `parseSignatureInput()` answers `undefined`
   for a field with one. (`lib/input.ts`)
@@ -72,13 +116,17 @@ the RFC 7638 thumbprint (OKP, EC, RSA). Both run on WebCrypto and are async.
 ### About
 
 > **Being built.** This package is new in 4.4.0, and its parts land one by
-> one. This README describes what has landed: the pieces a signed request is
-> built from. Signing, verifying, DPoP proofs and client assertions follow.
+> one. This README describes what has landed. A middleware for
+> `@bunnery/client` that signs each request follows.
 
-Signed HTTP requests, for a Bun server and a browser alike: the signature
-base of RFC 9421 (HTTP Message Signatures), its `Signature-Input` field,
-`Content-Digest` (RFC 9530) and JWK thumbprints (RFC 7638). No dependency,
-and nothing runs when it is imported.
+Signed HTTP requests and proof of possession, for a Bun server and a
+browser alike. A client signs a request (RFC 9421, HTTP Message
+Signatures), proves it holds the key a token is bound to (DPoP, RFC 9449),
+or authenticates to a token endpoint with a key instead of a secret
+(`private_key_jwt`, RFC 7523); a server checks each, synchronously. With
+them: `Content-Digest` (RFC 9530), JWK thumbprints (RFC 7638) and the
+stores that make each nonce count once. No dependency, and nothing runs
+when it is imported.
 
 ## What each entry exports
 
@@ -86,9 +134,15 @@ Every name each `exports` entry of @bunnery/signatures's `package.json` exports,
 
 ### `@bunnery/signatures`
 
-Values: `contentDigest`, `jwkThumbprint`, `parseSignatureInput`, `serializeSignatureInput`, `signatureBase`
+Values: `contentDigest`, `createClientAssertion`, `createDpopProof`, `jwkThumbprint`, `parseSignatureInput`, `serializeSignatureInput`, `signRequest`, `signatureBase`
 
-Types: `SignatureInput`, `SignatureParams`, `SignedMessage`
+Types: `ClientAssertionOptions`, `DpopProofOptions`, `ReplayStore`, `SignRequestOptions`, `SignatureInput`, `SignatureParams`, `SignedMessage`
+
+### `@bunnery/signatures/server`
+
+Values: `memoryReplayStore`, `replayStore`, `verifyClientAssertion`, `verifyContentDigest`, `verifyDpopProof`, `verifyRequestSignature`
+
+Types: `AssertionVerification`, `CounterCache`, `DpopVerification`, `MemoryReplayStoreOptions`, `SignatureProblem`, `SignatureVerification`, `VerifyClientAssertionOptions`, `VerifyDpopProofOptions`, `VerifyRequestSignatureOptions`
 
 ## Documentation pages
 

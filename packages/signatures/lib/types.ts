@@ -71,3 +71,74 @@ export interface ThumbprintJwk {
   /** The modulus, for `RSA`. */
   readonly n?: string;
 }
+
+/** How `signRequest()` signs. */
+export interface SignRequestOptions {
+  /** The algorithm: `"ed25519"` (recommended: the server holds only the public key) or `"hmac-sha256"` (a secret both sides hold). */
+  readonly alg: "hmac-sha256" | "ed25519";
+  /**
+   * The signing key: for `"ed25519"`, a private Ed25519 `CryptoKey`; for
+   * `"hmac-sha256"`, the shared secret's bytes (at least 32) or an HMAC
+   * SHA-256 `CryptoKey`. A non-extractable `CryptoKey` works.
+   */
+  readonly key: CryptoKey | Uint8Array;
+  /** The key's id, as the server registered it; sent as the `keyid` parameter. */
+  readonly keyId: string;
+  /** What the signature is for (`"partner"`), sent as the `tag` parameter; a server that names one picks this signature by it. Default: none. */
+  readonly tag?: string;
+  /**
+   * Components to cover besides the defaults: `@method`, `@target-uri`
+   * and, when the request has a body, `content-digest` and `content-type`.
+   * Field names in lower case (`"authorization"`). Default: none.
+   */
+  readonly components?: readonly string[];
+  /** The label in `Signature-Input` and `Signature`; it carries no meaning. Default: `"sig1"`. */
+  readonly label?: string;
+  /** Seconds from `created` to `expires`, 1 to 300. Default: 60. */
+  readonly lifetime?: number;
+  /** The `nonce` parameter. Default: 128 random bits, base64url. */
+  readonly nonce?: string;
+  /** The time to sign at, in milliseconds since the epoch. Default: `Date.now()`. */
+  readonly now?: number;
+}
+
+/** How `createDpopProof()` makes a DPoP proof. */
+export interface DpopProofOptions {
+  /** The DPoP key pair: Ed25519 (`EdDSA`) or ECDSA P-256 (`ES256`). The private half may be non-extractable; the public half must export. */
+  readonly key: CryptoKeyPair;
+  /** The request's method, `htm` (`"POST"`). */
+  readonly method: string;
+  /** The URL the request goes to, `htu`; its query and fragment are left out. */
+  readonly url: string;
+  /** The access token the request carries, hashed into `ath`. Default: none, as at the token endpoint. */
+  readonly accessToken?: string;
+  /** The time to sign at, in milliseconds since the epoch. Default: `Date.now()`. */
+  readonly now?: number;
+}
+
+/** How `createClientAssertion()` makes a `private_key_jwt` client assertion. */
+export interface ClientAssertionOptions {
+  /** The client's private key: Ed25519 (`EdDSA`) or ECDSA P-256 (`ES256`) `CryptoKey`. */
+  readonly key: CryptoKey;
+  /** The OAuth `client_id`: the assertion's `iss` and `sub`. */
+  readonly clientId: string;
+  /** Who it is for, `aud`: the token endpoint's URL. */
+  readonly audience: string;
+  /** The registered key's id, sent as `kid`. Default: none, and the server tries each of the client's keys. */
+  readonly keyId?: string;
+  /** Seconds until it expires, 1 to 300. Default: 60. */
+  readonly lifetime?: number;
+  /** The time to sign at, in milliseconds since the epoch. Default: `Date.now()`. */
+  readonly now?: number;
+}
+
+/** Remembers the nonces and `jti`s already used, so each is accepted once. */
+export interface ReplayStore {
+  /**
+   * Keeps `id` for `ttlMs` milliseconds. Answers `true` when it was not
+   * there, and `false` when it was. It must be one atomic step: of two calls
+   * with the same id at the same moment, in any process, one gets `true`.
+   * A store that cannot answer throws, and the caller refuses the request.
+   */
+  readonly claim: (id: string, ttlMs: number) => boolean | Promise<boolean>;
+}

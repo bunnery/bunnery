@@ -185,6 +185,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
     why: "createDecryptor: opens every encrypted message and seals its reply",
   },
   {
+    pkg: "signatures",
+    subpath: "server",
+    file: "lib/server/index.ts",
+    why: "verifyRequestSignature, verifyDpopProof, verifyClientAssertion: check every signed request, proof and assertion a server receives",
+  },
+  {
     pkg: "encryption",
     subpath: "http",
     file: "lib/http/index.ts",

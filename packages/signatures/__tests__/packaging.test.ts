@@ -142,9 +142,9 @@ describe("no dependency", () => {
         const allowed =
           path.startsWith(".") ||
           PEERS.some((peer) => path === peer || path.startsWith(`${peer}/`)) ||
-          // The command line runs on Bun alone.
-          (file.startsWith("cli/") &&
-            (path.startsWith("node:") || path === "bun"));
+          // The server entry runs on Bun's node:crypto; the browser-safety
+          // test keeps those modules out of the browser entry's graph.
+          (file.startsWith("server/") && path.startsWith("node:"));
         if (!allowed) found.push(`${file}: ${path}`);
       }
     }

@@ -31,10 +31,20 @@
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
+    "./server": {
+      "@bunnery/source": "./lib/server/index.ts",
+      "types": "./dts/server/index.d.ts",
+      "default": "./lib/server/index.ts"
+    },
     "./lib": {
       "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
+    },
+    "./lib/server": {
+      "@bunnery/source": "./lib/server/index.ts",
+      "types": "./dts/server/index.d.ts",
+      "default": "./lib/server/index.ts"
     },
     "./lib/*.ts": {
       "@bunnery/source": "./lib/*.ts",
@@ -96,6 +106,7 @@
     }
   },
   "devDependencies": {
+    "@bunnery/cache": "workspace:^",
     "@types/bun": "catalog:",
     "bun-types": "catalog:",
     "typescript": "catalog:",

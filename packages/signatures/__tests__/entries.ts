@@ -20,4 +20,5 @@ export interface Entry {
 /** Every public entry. A new `exports` key needs a row here. */
 export const ENTRIES: readonly Entry[] = [
   { key: ".", file: "lib/index.ts", browser: true, peers: [] },
+  { key: "./server", file: "lib/server/index.ts", browser: false, peers: [] },
 ];
