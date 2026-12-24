@@ -35,7 +35,6 @@ import {
 import { ANALYTICS_RANGE } from "./range";
 import { RangeSegments } from "./RangeSegments";
 import { useRange } from "./useRange";
-import "./analytics.css";
 
 /** Props of {@link AnalyticsScreen}. */
 export interface AnalyticsScreenProps {

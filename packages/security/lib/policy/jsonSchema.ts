@@ -572,11 +572,36 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
                 "the requests it covers: a request-rule condition (checked by the validator)",
             },
             profile: str("the route profile it covers"),
-            provider: str("the provider's name in captchaProviders()"),
+            provider: {
+              description:
+                "the provider's name in captchaProviders(), or alternatives in order",
+              anyOf: [
+                str("a provider's name"),
+                {
+                  ...list(str("a provider's name"), "alternatives, in order"),
+                  minItems: 1,
+                  maxItems: 5,
+                },
+              ],
+            },
             action: str("the action the token must have been made for", {
               pattern: "^[\\w/]{1,100}$",
             }),
             minScore: num("the lowest score that passes, 0 to 1", 0, 1),
+            onUnavailable: {
+              description:
+                "what happens when the provider cannot answer; default closed",
+              anyOf: [
+                oneOf(["closed", "open"], "refuse with 503, or let through"),
+                closed("ask for another provider's token instead", {
+                  fallback: str("the fallback provider's name"),
+                }),
+              ],
+            },
+            escalate: closed("a second provider for a middling score", {
+              below: num("the score under which a pass is escalated", 0, 1),
+              to: str("the provider asked for instead"),
+            }),
             require: oneOf(["always"], "when a token is asked for"),
             remember: {
               ...DURATION,

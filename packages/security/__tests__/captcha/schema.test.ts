@@ -232,3 +232,60 @@ describe("captchaProviders()", () => {
     expect(registered.secret).toBeUndefined();
   });
 });
+
+describe("validateCaptcha: alternatives, outages and escalation", () => {
+  const issues = (rule: Record<string, unknown>) =>
+    validateCaptcha({
+      rules: [{ id: "r", profile: "p", provider: "a", ...rule }],
+    }).map((issue) => `${issue.path.join(".")}: ${issue.message}`);
+
+  it("checks a list of providers", () => {
+    expect(issues({ provider: ["a", "b"] })).toEqual([]);
+    expect(issues({ provider: [] })).toEqual([
+      "captcha.rules.0.provider: must list 1 to 5 providers; got 0",
+    ]);
+    expect(issues({ provider: ["a", "b", "c", "d", "e", "f"] })).toEqual([
+      "captcha.rules.0.provider: must list 1 to 5 providers; got 6",
+    ]);
+    expect(issues({ provider: ["a", "a"] })).toEqual([
+      'captcha.rules.0.provider.1: lists "a" twice',
+    ]);
+    expect(issues({ provider: ["a", 3] })[0]).toStartWith(
+      "captcha.rules.0.provider.1: must name a provider of captchaProviders()",
+    );
+  });
+
+  it("checks onUnavailable", () => {
+    expect(issues({ onUnavailable: "open" })).toEqual([]);
+    expect(issues({ onUnavailable: { fallback: "pow" } })).toEqual([]);
+    expect(issues({ onUnavailable: "sometimes" })).toEqual([
+      'captcha.rules.0.onUnavailable: must be "closed", "open" or { fallback: "<provider>" }; got "sometimes"',
+    ]);
+    expect(
+      issues({ onUnavailable: { fallback: "pow", extra: 1 } }),
+    ).toHaveLength(1);
+    expect(issues({ onUnavailable: {} })[0]).toStartWith(
+      "captcha.rules.0.onUnavailable.fallback: must name a provider",
+    );
+  });
+
+  it("checks escalate", () => {
+    expect(
+      issues({ minScore: 0.3, escalate: { below: 0.7, to: "b" } }),
+    ).toEqual([]);
+    expect(issues({ escalate: "b" })).toEqual([
+      'captcha.rules.0.escalate: must be { below, to }; got "b"',
+    ]);
+    expect(issues({ escalate: { below: 0, to: "b" } })).toEqual([
+      "captcha.rules.0.escalate.below: must be a number above 0, at most 1; got number 0",
+    ]);
+    expect(
+      issues({ minScore: 0.5, escalate: { below: 0.5, to: "b" } }),
+    ).toEqual([
+      "captcha.rules.0.escalate.below: must be above minScore (0.5), or no score would be escalated; got 0.5",
+    ]);
+    expect(issues({ escalate: { below: 0.5 } })[0]).toStartWith(
+      "captcha.rules.0.escalate.to: must name a provider",
+    );
+  });
+});

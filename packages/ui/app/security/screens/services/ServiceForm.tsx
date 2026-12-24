@@ -33,7 +33,6 @@ import { withStepUp } from "../../stepUp";
 import { isConflict } from "../lists/policy";
 import { servicesKeys, useAllGroups, useCanOn } from "./queries";
 import { ServicesNav } from "./ServicesNav";
-import "./services.css";
 
 /** The form's fields. */
 interface Draft {

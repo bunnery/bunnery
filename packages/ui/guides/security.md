@@ -703,6 +703,21 @@ drawer behind a menu button in the UI's header, drawn over your whole page
 with a backdrop while open. The default `shell: "none"` draws no nav. See
 [Frame and sections](../README.md#frame-and-sections).
 
+### With your own React
+
+`<SecurityConsole>` from `@bunnery/ui/security/embed` is the same UI as a
+component your own React 19 app renders, with your React: the mount's
+options as props, and `location` (your router's current path) beside
+`onNavigate` when your router owns history. Pass your app's TanStack Query
+client as `queryClient` to keep its queries in your caches, apart from
+yours. It renders a
+`<div data-bun-ui="security">` where you place it, styled by the same
+`mount.css`, its idle timeout inside it as for the mount, and imports no
+stylesheet. Its source needs `react`, `react-dom`,
+`@tanstack/react-query`, `@bunnery/client` and `@bunnery/security`
+installed. See [With your own
+React](../README.md#with-your-own-react-jobsembed-and-securityembed).
+
 ## Styling it when mounted
 
 A page that mounts the UI in its own layout links its mount stylesheet

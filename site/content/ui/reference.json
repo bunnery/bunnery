@@ -75,7 +75,7 @@
     "url": "/ui/reference/mounting/",
     "title": "Show a @bunnery/ui dashboard inside your own page",
     "navTitle": "Mounting in a page",
-    "description": "How to show a @bunnery/ui dashboard in your own page's layout with mountJobsUi and its siblings, with or without a bundler, and its scoped stylesheet.",
+    "description": "How to show a @bunnery/ui dashboard in your own page's layout with mountJobsUi and its siblings, or in your own React app, and its scoped stylesheet.",
     "intro": "A dashboard inside a page of your own app, with its scoped stylesheet. Read [Add a jobs dashboard to your Bun app](/ui/quick-start/) first.",
     "from": [
       "packages/ui/README.md#the-mount-stylesheet",

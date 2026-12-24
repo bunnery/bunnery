@@ -1069,6 +1069,37 @@ const security = createSecurity({
   there is one and signals the outcome, never refusing (Google's advice
   for v3: watch the scores before enforcing); the policy's own dry run
   does the same, and `mode: "off"` skips the rule.
+- **Several providers.** `provider: ["turnstile", "pow"]` lists
+  alternatives (up to 5): a refusal names them in order, leaving out one
+  that is down, and the client solves the first it can. A token names its
+  provider by the field it arrives in, or by the `x-captcha-provider`
+  header beside `x-captcha-response`; otherwise it goes to the first listed
+  provider that is up. `action` and `minScore` are checked by each listed
+  provider whose answers carry them.
+- **A middling score.** `escalate: { below: 0.7, to: "turnstile" }` on a
+  rule whose first provider scores (reCAPTCHA v3) answers a pass under
+  `below` with `captcha_required` naming `to` alone, Google's advice for v3:
+  with `minScore: 0.3`, under 0.3 is refused, 0.3 to 0.7 gets a checkbox,
+  above 0.7 goes through. It signals `captcha.escalated`.
+- **When the provider cannot answer** (a timeout, a network error, a 5xx),
+  `onUnavailable` decides: `"closed"` (the default) answers `503
+  captcha_unavailable`; `"open"` lets the request through unverified
+  (`checkCaptcha()`'s outcome `unverified`) and signals
+  `captcha.unavailable`; `{ fallback: "pow" }` answers `captcha_required`
+  naming the fallback, whose token is accepted only while the rule's
+  providers are down or within the breaker's cooldown of their last
+  outage, so a bot cannot always skip the CAPTCHA for the proof of work.
+  An answer that says our own request was wrong (a bad secret) is never
+  let through: it is answered `503` and logged once a minute.
+- **The breaker.** After 5 unavailable answers from a provider in a row,
+  each within 30 seconds of the last, it is down for 30 seconds:
+  `onUnavailable` answers at once, with no call, and then one trial call
+  decides. Opening raises the `captcha.unavailable` warning (`onWarning`,
+  `status().warnings`), and `security.status().captcha.providers` gives
+  each provider's `state` (`up`, `down`, `trial`), `failures`,
+  `downUntil` and `lastUnavailableAt`. `captchaProviders()`'s `breaker:
+  { failures, window, cooldown }` changes it, `breaker: false` turns it
+  off. It is in memory, per process.
 - **The token** is read from the first of: the header
   (`x-captcha-response`, what better-auth's client sends), the provider's
   own form field (`cf-turnstile-response`, `g-recaptcha-response`,
@@ -1109,8 +1140,8 @@ const security = createSecurity({
   `remember` and neither is refused. Leave it off for sign-in, where every
   attempt should be checked.
 - **Signals and analytics.** Every verified token signals
-  `captcha.passed`, `captcha.failed` or `captcha.unavailable` (a missing
-  token signals nothing), which counted rules and the ladder's weights
+  `captcha.passed`, `captcha.failed`, `captcha.unavailable` or
+  `captcha.escalated` (a missing token signals nothing), which counted rules and the ladder's weights
   can name; `onSignal` is told the provider in `detail.captcha`, and the
   analytics recorder counts them as `captcha { provider, outcome }`.
 - **Where it runs.** `withSecurity` and @bunnery/common's route stage run
@@ -2022,6 +2053,13 @@ each entry's hash is SHA-256 of the previous hash and the entry's
 canonical JSON (who, from which address, the request's id, the permissions
 checked, whether a step-up was proven, the target, and the state before
 and after or the policy's diff).
+
+The request's id is `req.id`: with @bunnery/common's `requestId()` mounted
+in front of the control plane, the id it echoes in `x-request-id` (a
+trusted proxy's, or a fresh one), so an entry can be matched with the
+request's log lines; without it, one made for the request. Since 4.4.0 a
+client's own `x-request-id` is never recorded as it was sent: it is believed
+only through `requestId()`'s rules.
 
 - **Intent first.** Before a change, an `intent` entry is appended. If it
   cannot be written (after three tries), the change is refused with `503

@@ -17,7 +17,6 @@ import { useNavigate } from "../../routing";
 import { addBody, emptyAddForm, validateAddForm } from "./addJobForm";
 import { explainJobError } from "./jobErrors";
 import { JobDataField, JobNameField, JobOptionsFields } from "./JobFormFields";
-import "./job.css";
 
 /** Props of {@link AddJobDialog}. This interface is the contract between the two screens: keep it. */
 export interface AddJobDialogProps {

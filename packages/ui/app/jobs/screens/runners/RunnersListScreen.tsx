@@ -19,7 +19,6 @@ import { Link } from "../../router";
 import { intParam, useUrlParams } from "../queues/urlState";
 import { useListRefetchInterval, useRunnerListLive } from "./live";
 import { filterRunners, orderRunners, RUNNER_STATUS } from "./runnerFormat";
-import "./runners.css";
 
 /**
  * Runners per page.

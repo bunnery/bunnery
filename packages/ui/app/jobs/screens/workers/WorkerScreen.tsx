@@ -20,7 +20,6 @@ import { WorkerJobsCard } from "./WorkerJobsCard";
 import { WorkerSummonCard } from "./WorkerSummonCard";
 import { WorkerTable } from "./WorkerTable";
 import { WorkerTargetCard } from "./WorkerTargetCard";
-import "./workers.css";
 
 /**
  * Instances per page in the Instances card.

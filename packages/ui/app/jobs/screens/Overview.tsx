@@ -54,7 +54,6 @@ import { AddedByStateGroup, RunnersSection, WorkersSection } from "./lazy";
 import { useAnalyticsGate } from "./overview/gate";
 import { useOverviewLive } from "./queues/live";
 import { demandFigureHint, formatDemandFigure } from "./queues/panels/demand";
-import "./overview/sections.css";
 
 /** Most per-queue analytics requests in flight at once, however many rows are visible. */
 const SPARKLINE_CONCURRENCY = 4;

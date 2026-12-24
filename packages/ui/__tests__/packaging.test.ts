@@ -119,10 +119,14 @@ describe("package.json exports", () => {
       // `./idle/embed` (#1219) is source too, for the host's bundler and
       // React, but typed by its declarations facade `lib/idle/embed.ts`, so
       // the consumer check proves its React peer is scoped to it.
-      if (key === "./idle/embed") {
-        expect(source).toBe("./app/idle/embed.ts");
-        expect(types).toBe("./dts/idle/embed.d.ts");
-        expect(existsSync(join(ROOT, "lib", "idle", "embed.ts"))).toBe(true);
+      // So are `./jobs/embed` and `./security/embed` (#1225), each typed by
+      // its facade `lib/<ui>/embed.ts`.
+      const embed = /^\.\/(idle|jobs|security)\/embed$/.exec(key);
+      if (embed !== null) {
+        const ui = embed[1]!;
+        expect(source).toBe(`./app/${ui}/embed.ts`);
+        expect(types).toBe(`./dts/${ui}/embed.d.ts`);
+        expect(existsSync(join(ROOT, "lib", ui, "embed.ts"))).toBe(true);
         continue;
       }
       expect(types).toBe(
@@ -293,9 +297,11 @@ describe("this package's peers and the browser bundle", () => {
     expect(optional).toEqual(
       new Set([
         "@bunnery/auth",
+        "@bunnery/client",
         "@bunnery/encryption",
         "@bunnery/jobs",
         "@bunnery/security",
+        "@tanstack/react-query",
         "@types/bun",
         "better-auth",
         "react",
@@ -305,19 +311,31 @@ describe("this package's peers and the browser bundle", () => {
     for (const entry of checkConfig.entries ?? []) {
       const jobsServer =
         /^@bunnery\/ui\/(?:lib\/)?jobs(?:\/|$)/.test(entry.spelling) &&
-        !/\/(?:browser|mount)(?:\/|$)/.test(entry.spelling);
+        !/\/(?:browser|mount|embed)(?:\/|$)/.test(entry.spelling);
       const securityServer =
         /^@bunnery\/ui\/(?:lib\/)?security(?:\/|$)/.test(entry.spelling) &&
-        !/\/(?:browser|mount)(?:\/|$)/.test(entry.spelling);
+        !/\/(?:browser|mount|embed)(?:\/|$)/.test(entry.spelling);
       const authServer =
         /^@bunnery\/ui\/(?:lib\/)?auth(?:\/|$)/.test(entry.spelling) &&
         !/\/(?:browser|mount|embed)(?:\/|$)/.test(entry.spelling);
       // The host-React embed entries alone need React (the user's rule of
-      // 2026-12-23: every UI ships a prebuilt mount and a host-React embed).
-      const hostReact = /^@bunnery\/ui\/[a-z]+\/embed$/.test(entry.spelling);
+      // 2026-12-23: every UI ships a prebuilt mount and a host-React embed);
+      // the jobs and security apps' source also imports TanStack Query,
+      // @bunnery/client and the UI's domain contract (#1225).
+      const hostReact = /^@bunnery\/ui\/([a-z]+)\/embed$/.exec(
+        entry.spelling,
+      )?.[1];
+      const appPeers = (domain: string) =>
+        [
+          "@bunnery/client",
+          domain,
+          "@tanstack/react-query",
+          "react",
+          "react-dom",
+        ].sort();
       expect({
         spelling: entry.spelling,
-        peers: entry.peers ?? [],
+        peers: [...(entry.peers ?? [])].sort(),
       }).toEqual({
         spelling: entry.spelling,
         peers: jobsServer
@@ -326,9 +344,13 @@ describe("this package's peers and the browser bundle", () => {
             ? ["@bunnery/security"]
             : authServer
               ? ["@bunnery/auth", "better-auth"]
-              : hostReact
-                ? ["react", "react-dom"]
-                : [],
+              : hostReact === "jobs"
+                ? appPeers("@bunnery/jobs")
+                : hostReact === "security"
+                  ? appPeers("@bunnery/security")
+                  : hostReact !== undefined
+                    ? ["react", "react-dom"]
+                    : [],
       });
     }
   });

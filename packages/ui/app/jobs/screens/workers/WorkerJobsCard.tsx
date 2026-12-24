@@ -31,7 +31,6 @@ import {
   WORKER_JOB_PARAMS,
   writeFinishedRange,
 } from "./workerJobs";
-import "../queues/queues.css";
 
 /** The card's title: honest about what attribution records — the last attempt only. */
 const TITLE = "Jobs whose last attempt this key ran";

@@ -106,6 +106,21 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./idle/mount": I18N,
   // Its host-React embed: the kit's source and its message layer (React is the host's).
   "./idle/embed": I18N,
+  // The jobs and security UIs' host-React embeds (#1225): the same app
+  // source as their mounts, so the same browser-safe packages (React and
+  // TanStack Query are the host's, and not `@bunnery/*`).
+  "./jobs/embed": [
+    "@bunnery/client",
+    "@bunnery/i18n",
+    "@bunnery/jobs",
+    "@bunnery/ui",
+  ],
+  "./security/embed": [
+    "@bunnery/client",
+    "@bunnery/i18n",
+    "@bunnery/security",
+    "@bunnery/ui",
+  ],
 };
 
 /**

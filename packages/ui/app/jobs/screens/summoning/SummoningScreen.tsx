@@ -20,8 +20,6 @@ import { SummonBudget } from "../queues/panels/SummonBudget";
 import { summonInert, summonOutcome } from "../queues/panels/summonText";
 import { summonTabPath } from "./paths";
 import { SummonGroupsSection } from "./SummonGroupsSection";
-// The group styles live with the Summon tab's; this chunk may load first.
-import "../queues/queues.css";
 
 /**
  * How often the list is re-read: attempts and budgets move with the clock

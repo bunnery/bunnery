@@ -245,6 +245,14 @@ const EVERYTHING = {
         remember: "10m",
         mode: "dryRun",
         locked: false,
+        onUnavailable: { fallback: "pow" },
+        escalate: { below: 0.7, to: "turnstile" },
+      },
+      {
+        id: "signup-captcha",
+        profile: "signup",
+        provider: ["turnstile", "pow"],
+        onUnavailable: "open",
       },
     ],
     token: {

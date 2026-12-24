@@ -27,6 +27,8 @@ import type {
 import type { RequestFacts } from "../engine/facts";
 import type { CompiledPolicy } from "../policy/compile";
 import { compileRuleCondition, RuleInput } from "../rules/compile";
+import { ProviderBreaker } from "./breaker";
+import type { CaptchaProviderStatus } from "./breaker";
 import type { CaptchaProviders } from "./providers";
 import type { CaptchaPolicy, CaptchaRulePolicy } from "./types";
 
@@ -42,6 +44,14 @@ export const CAPTCHA_PASSED_EVENT = "captcha.passed";
 export const CAPTCHA_FAILED_EVENT = "captcha.failed";
 /** The event a provider that could not answer signals. */
 export const CAPTCHA_UNAVAILABLE_EVENT = "captcha.unavailable";
+/** The event a pass escalated to a second provider signals. */
+export const CAPTCHA_ESCALATED_EVENT = "captcha.escalated";
+
+/** The header a client names its token's provider in, among a rule's alternatives. */
+export const CAPTCHA_PROVIDER_HEADER = "x-captcha-provider";
+
+/** How often a provider that refuses our own request is logged. */
+const MISCONFIGURED_LOG_INTERVAL = 60_000;
 
 /**
  * What the gate made of a request:
@@ -51,10 +61,21 @@ export const CAPTCHA_UNAVAILABLE_EVENT = "captcha.unavailable";
  * - `remembered`: it carries a remembered pass for the rule;
  * - `required`: it carries no token;
  * - `failed`: its token was refused;
- * - `unavailable`: the provider could not answer, or refused our own request.
+ * - `unavailable`: the provider could not answer, or refused our own request;
+ * - `unverified`: the provider could not answer and the rule's
+ *   `onUnavailable: "open"` let the request through, its token unjudged;
+ * - `escalated`: the token passed with a middling score, and the rule's
+ *   `escalate` asks for its second provider's token.
  */
 export type CaptchaOutcome =
-  "none" | "passed" | "remembered" | "required" | "failed" | "unavailable";
+  | "none"
+  | "passed"
+  | "remembered"
+  | "required"
+  | "failed"
+  | "unavailable"
+  | "unverified"
+  | "escalated";
 
 /** The problem codes a refusal answers with. */
 export type CaptchaProblemCode =
@@ -97,7 +118,7 @@ export interface CaptchaCheck {
   readonly outcome: CaptchaOutcome;
   /** The rule that covered it. */
   readonly rule: string | undefined;
-  /** The rule's provider, by its name in `captchaProviders()`. */
+  /** The provider that judged the token (or the rule's first), by its name in `captchaProviders()`. */
   readonly provider: string | undefined;
   /** Whether the rule is in dry run (the request goes on whatever the outcome). */
   readonly dryRun: boolean;
@@ -119,26 +140,44 @@ export interface CaptchaTokenReader {
   readonly field: (name: string) => unknown;
 }
 
+/** One provider a rule accepts a token from, compiled. */
+interface Choice {
+  /** Its name in `captchaProviders()`. */
+  readonly name: string;
+  /** The provider. */
+  readonly provider: CaptchaProvider;
+  /** What it is asked to check: the rule's action and score, where its answers carry them. */
+  readonly expect: CaptchaExpectation;
+  /** The rule's action, when its answers name one (for the refusal's entry). */
+  readonly action: string | undefined;
+  /** The provider's form field, read once at setup (the providers differ in shape). */
+  readonly field: string;
+  /** Its breaker. */
+  readonly breaker: ProviderBreaker;
+}
+
 /** A rule, compiled. */
 interface CompiledRule {
   /** Its id. */
   readonly id: string;
-  /** Its provider's name. */
-  readonly name: string;
-  /** Its provider. */
-  readonly provider: CaptchaProvider;
+  /** Its providers, in order: the first is its own, the rest alternatives. */
+  readonly choices: readonly Choice[];
   /** Its condition, or none (a profile alone). */
   readonly test: ((input: RuleInput) => boolean) | undefined;
   /** Its profile, or none. */
   readonly profile: string | undefined;
-  /** Its action, or none. */
-  readonly action: string | undefined;
-  /** What the provider is asked to check. */
-  readonly expect: CaptchaExpectation;
   /** How long a pass is remembered, in ms; `0` for not at all. */
   readonly rememberMs: number;
   /** Whether it is in dry run. */
   readonly dryRun: boolean;
+  /** What an outage does: refuse, let through, or ask for {@link fallback}. */
+  readonly onUnavailable: "closed" | "open" | "fallback";
+  /** The fallback provider, for `onUnavailable: { fallback }`. */
+  readonly fallback: Choice | undefined;
+  /** The provider a middling score is escalated to. */
+  readonly escalateTo: Choice | undefined;
+  /** The score under which a pass is escalated. */
+  readonly escalateBelow: number;
 }
 
 /** A policy's `captcha` section, compiled. */
@@ -185,6 +224,8 @@ export interface CaptchaGateOptions {
     event: string,
     provider: string,
   ) => void;
+  /** Raises the `captcha.unavailable` warning, when a provider's breaker opens. */
+  readonly warn: (provider: string, message: string) => void;
   /** Where a provider error is logged. */
   readonly logger: Logger;
   /** The clock, epoch ms. */
@@ -221,25 +262,54 @@ function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
   );
 }
 
+/** A token, and the provider it names (by its field or the provider header), if any. */
+interface ReadToken {
+  /** The token. */
+  readonly token: string;
+  /** The provider it names. */
+  readonly choice: Choice | undefined;
+}
+
 /** The gate an engine with `captcha` holds. */
 export class CaptchaGate {
   /** Each policy's section, compiled once. */
   readonly #compiled = new WeakMap<CompiledPolicy, CompiledCaptcha>();
   /** The remembered pass's key. */
   readonly #secret: string | undefined;
+  /** Each provider's breaker, by name, kept across policies. */
+  readonly #breakers = new Map<string, ProviderBreaker>();
+  /** When each provider's misconfiguration was last logged. */
+  readonly #misconfiguredAt = new Map<string, number>();
 
   constructor(
     /** The engine's options for the gate. */
     readonly options: CaptchaGateOptions,
   ) {
     this.#secret = options.providers.secret ?? options.flowSecret;
+    for (const name of options.providers.providers.keys()) {
+      this.#breakers.set(
+        name,
+        new ProviderBreaker(name, options.providers.breaker),
+      );
+    }
+  }
+
+  /** Each provider's breaker state, for `security.status().captcha`. */
+  status(): { readonly providers: readonly CaptchaProviderStatus[] } {
+    const now = this.options.now();
+    return {
+      providers: [...this.#breakers.values()].map((breaker) =>
+        breaker.status(now),
+      ),
+    };
   }
 
   /**
    * Compiles `policy`'s section against the providers. Throws a
-   * `ConfigError` listing every rule that names an unknown provider, asks a
-   * provider for a score or an action its answers lack, or remembers a pass
-   * with no key to sign it. `what` names the caller (`createSecurity()`).
+   * `ConfigError` listing every rule that names an unknown provider, asks its
+   * first provider for a score or an action its answers lack, escalates or
+   * falls back wrongly, or remembers a pass with no key to sign it. `what`
+   * names the caller (`createSecurity()`).
    */
   compile(policy: CompiledPolicy, what: string): void {
     if (this.#compiled.has(policy)) return;
@@ -252,25 +322,79 @@ export class CaptchaGate {
     const problems: string[] = [];
     const rules: CompiledRule[] = [];
     const policyDryRun = policy.source.mode === "dryRun";
+    const registered = [...providers.keys()].join(", ");
     (section.rules ?? []).forEach((rule: CaptchaRulePolicy, i) => {
       if (rule.mode === "off") return;
       const at = `captcha.rules[${i}] (${rule.id})`;
-      const provider = providers.get(rule.provider);
-      if (provider === undefined) {
+      const choice = (
+        name: string,
+        minScore: number | undefined,
+      ): Choice | undefined => {
+        const provider = providers.get(name);
+        if (provider === undefined) {
+          problems.push(
+            `${at}: provider ${JSON.stringify(name)} is not registered (captchaProviders() has ${registered})`,
+          );
+          return undefined;
+        }
+        const action = provider.answers.action ? rule.action : undefined;
+        const score = provider.answers.score ? minScore : undefined;
+        return Object.freeze({
+          name,
+          provider,
+          action,
+          field: provider.field,
+          expect: Object.freeze({
+            ...(action === undefined ? {} : { action }),
+            ...(score === undefined ? {} : { minScore: score }),
+            ...(testMode === undefined ? {} : { testMode }),
+          }),
+          breaker:
+            this.#breakers.get(name) ??
+            new ProviderBreaker(name, this.options.providers.breaker),
+        });
+      };
+      const names =
+        typeof rule.provider === "string" ? [rule.provider] : rule.provider;
+      const choices = names
+        .map((name) => choice(name, rule.minScore))
+        .filter((c): c is Choice => c !== undefined);
+      const first = choices[0];
+      if (first === undefined || choices.length !== names.length) return;
+      if (rule.minScore !== undefined && !first.provider.answers.score) {
         problems.push(
-          `${at}: provider ${JSON.stringify(rule.provider)} is not registered (captchaProviders() has ${[...providers.keys()].join(", ")})`,
+          `${at}: minScore needs a provider whose answers carry a score; ${first.name} answers none`,
         );
-        return;
       }
-      if (rule.minScore !== undefined && !provider.answers.score) {
+      if (rule.action !== undefined && !first.provider.answers.action) {
         problems.push(
-          `${at}: minScore needs a provider whose answers carry a score; ${rule.provider} answers none`,
+          `${at}: action needs a provider whose answers name one; ${first.name} answers none`,
         );
       }
-      if (rule.action !== undefined && !provider.answers.action) {
-        problems.push(
-          `${at}: action needs a provider whose answers name one; ${rule.provider} answers none`,
-        );
+      let escalateTo: Choice | undefined;
+      if (rule.escalate !== undefined) {
+        if (!first.provider.answers.score) {
+          problems.push(
+            `${at}: escalate needs a first provider whose answers carry a score; ${first.name} answers none`,
+          );
+        } else if (rule.escalate.to === first.name) {
+          problems.push(
+            `${at}: escalate.to names the rule's own provider, ${first.name}; name a second, interactive one`,
+          );
+        } else {
+          escalateTo = choice(rule.escalate.to, undefined);
+        }
+      }
+      let fallback: Choice | undefined;
+      const onUnavailable = rule.onUnavailable ?? "closed";
+      if (typeof onUnavailable === "object") {
+        if (onUnavailable.fallback === first.name) {
+          problems.push(
+            `${at}: onUnavailable.fallback names the rule's own provider, ${first.name}; name another`,
+          );
+        } else {
+          fallback = choice(onUnavailable.fallback, undefined);
+        }
       }
       const rememberMs =
         rule.remember === undefined
@@ -284,22 +408,20 @@ export class CaptchaGate {
       rules.push(
         Object.freeze({
           id: rule.id,
-          name: rule.provider,
-          provider,
+          choices: Object.freeze(choices),
           test:
             rule.when === undefined
               ? undefined
               : compileRuleCondition(rule.when).test,
           profile: rule.profile,
-          action: rule.action,
-          expect: Object.freeze({
-            ...(rule.action === undefined ? {} : { action: rule.action }),
-            ...(rule.minScore === undefined ? {} : { minScore: rule.minScore }),
-            ...(testMode === undefined ? {} : { testMode }),
-          }),
           rememberMs,
           dryRun:
             rule.mode === "dryRun" || (rule.mode === undefined && policyDryRun),
+          onUnavailable:
+            typeof onUnavailable === "object" ? "fallback" : onUnavailable,
+          fallback,
+          escalateTo,
+          escalateBelow: rule.escalate?.below ?? 0,
         }),
       );
     });
@@ -354,7 +476,7 @@ export class CaptchaGate {
     return undefined;
   }
 
-  /** The rule of `policy` that covers `facts` (its id, provider and mode), for `explain()`. */
+  /** The rule of `policy` that covers `facts` (its id, first provider and mode), for `explain()`. */
   covering(
     policy: CompiledPolicy,
     facts: RequestFacts,
@@ -368,7 +490,11 @@ export class CaptchaGate {
     const rule = this.#ruleFor(this.#of(policy), facts);
     return rule === undefined
       ? undefined
-      : { id: rule.id, provider: rule.name, dryRun: rule.dryRun };
+      : {
+          id: rule.id,
+          provider: rule.choices.map((c) => c.name).join(" or "),
+          dryRun: rule.dryRun,
+        };
   }
 
   /**
@@ -387,56 +513,113 @@ export class CaptchaGate {
     if (compiled.rules.length === 0) return NO_CAPTCHA;
     const rule = this.#ruleFor(compiled, facts);
     if (rule === undefined) return NO_CAPTCHA;
+    const first = rule.choices[0];
     if (rule.rememberMs > 0 && this.#remembered(rule, facts)) {
-      return this.#result(
-        rule,
-        "remembered",
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-      );
+      return this.#result(rule, first, "remembered");
     }
-    const token = this.#token(compiled, rule, tokens);
-    if (token === undefined) {
-      return this.#refusal(
-        compiled,
-        rule,
-        facts,
-        request,
-        "required",
-        "missing",
-        undefined,
-      );
+    const now = this.options.now();
+    const read = this.#token(compiled, rule, tokens);
+    if (read === undefined) {
+      const up = this.#up(rule, now);
+      if (up.length === 0) {
+        this.options.signal(facts, CAPTCHA_UNAVAILABLE_EVENT, first.name);
+        return this.#unavailable(compiled, rule, first, facts, request, false);
+      }
+      return this.#refusal(compiled, rule, facts, request, {
+        outcome: "required",
+        reason: "missing",
+        choice: first,
+        offer: up,
+      });
     }
-    return this.#verify(compiled, rule, facts, request, token);
+    let choice = read.choice;
+    if (choice !== undefined && choice === rule.fallback) {
+      if (!rule.choices.some((c) => c.breaker.troubled(now))) {
+        // A fallback is accepted only while the rule's own providers fail.
+        return this.#refusal(compiled, rule, facts, request, {
+          outcome: "required",
+          reason: "rejected",
+          choice: first,
+          offer: this.#up(rule, now),
+        });
+      }
+    } else if (choice === undefined) {
+      choice = this.#up(rule, now)[0];
+      if (choice === undefined) {
+        this.options.signal(facts, CAPTCHA_UNAVAILABLE_EVENT, first.name);
+        return this.#unavailable(compiled, rule, first, facts, request, false);
+      }
+    }
+    if (!choice.breaker.allow(now)) {
+      this.options.signal(facts, CAPTCHA_UNAVAILABLE_EVENT, choice.name);
+      return this.#unavailable(compiled, rule, choice, facts, request, false);
+    }
+    return this.#verify(compiled, rule, choice, facts, request, read.token);
   }
 
-  /** The request's token: the header's, the provider's field, the JSON field, the first present. */
+  /** The rule's providers whose breakers are not open, in order. */
+  #up(rule: CompiledRule, now: number): Choice[] {
+    return rule.choices.filter((c) => !c.breaker.down(now));
+  }
+
+  /**
+   * The request's token, the first present: the header's (its provider
+   * named by the provider header), each accepted provider's own field, the
+   * JSON field.
+   */
   #token(
     compiled: CompiledCaptcha,
     rule: CompiledRule,
     tokens: CaptchaTokenReader,
-  ): string | undefined {
+  ): ReadToken | undefined {
     if (compiled.header !== undefined) {
       const value = tokens.header(compiled.header);
-      if (typeof value === "string" && value !== "") return value;
+      if (typeof value === "string" && value !== "") {
+        const named = tokens.header(CAPTCHA_PROVIDER_HEADER);
+        return {
+          token: value,
+          choice:
+            typeof named === "string" ? this.#accepted(rule, named) : undefined,
+        };
+      }
     }
     if (compiled.field) {
-      const value = tokens.field(rule.provider.field);
-      if (typeof value === "string" && value !== "") return value;
+      for (const choice of rule.choices) {
+        const value = tokens.field(choice.field);
+        if (typeof value === "string" && value !== "") {
+          return { token: value, choice };
+        }
+      }
+      for (const choice of [rule.escalateTo, rule.fallback]) {
+        if (choice === undefined) continue;
+        const value = tokens.field(choice.field);
+        if (typeof value === "string" && value !== "") {
+          return { token: value, choice };
+        }
+      }
     }
     if (compiled.jsonField !== undefined) {
       const value = tokens.field(compiled.jsonField);
-      if (typeof value === "string" && value !== "") return value;
+      if (typeof value === "string" && value !== "") {
+        return { token: value, choice: undefined };
+      }
     }
     return undefined;
   }
 
-  /** Verifies `token` for `rule`. */
+  /** The accepted provider named `name`, if the rule accepts it. */
+  #accepted(rule: CompiledRule, name: string): Choice | undefined {
+    for (const choice of rule.choices) if (choice.name === name) return choice;
+    if (rule.escalateTo?.name === name) return rule.escalateTo;
+    if (rule.fallback?.name === name) return rule.fallback;
+    return undefined;
+  }
+
+  /** Verifies `token` with `choice`. */
   async #verify(
     compiled: CompiledCaptcha,
     rule: CompiledRule,
+    choice: Choice,
     facts: RequestFacts,
     request: Request,
     token: string,
@@ -445,9 +628,9 @@ export class CaptchaGate {
     let score: number | undefined;
     let unavailable: boolean;
     try {
-      const assessment = await rule.provider.assess(
+      const assessment = await choice.provider.assess(
         token,
-        rule.expect,
+        choice.expect,
         contextOf(request, facts),
       );
       score = assessment.score;
@@ -455,111 +638,202 @@ export class CaptchaGate {
       reason = assessment.ok ? undefined : (assessment.reason ?? "rejected");
     } catch (error) {
       this.options.logger.error(
-        `@bunnery/security: the CAPTCHA provider ${rule.name} threw; the token was not verified`,
+        `@bunnery/security: the CAPTCHA provider ${choice.name} threw; the token was not verified`,
         { error },
       );
       reason = "unavailable";
       unavailable = true;
     }
-    if (reason === undefined) {
-      this.options.signal(facts, CAPTCHA_PASSED_EVENT, rule.name);
-      return this.#result(
+    const now = this.options.now();
+    if (unavailable) {
+      if (choice.breaker.failed(now)) {
+        const settings = this.options.providers.breaker;
+        this.options.warn(
+          choice.name,
+          `@bunnery/security: the CAPTCHA provider ${choice.name} could not answer ${settings?.failures ?? 0} times in a row; it is treated as down for ${Math.round((settings?.cooldownMs ?? 0) / 1000)}s, and the rules' onUnavailable answers for it`,
+        );
+      }
+      this.options.signal(facts, CAPTCHA_UNAVAILABLE_EVENT, choice.name);
+      const misconfigured = reason === "misconfigured";
+      if (misconfigured) this.#misconfigured(choice, now);
+      return this.#unavailable(
+        compiled,
         rule,
-        "passed",
-        undefined,
+        choice,
+        facts,
+        request,
+        misconfigured,
         score,
-        undefined,
-        rule.rememberMs > 0
-          ? this.#rememberCookie(rule, facts, request)
-          : undefined,
       );
     }
-    this.options.signal(
-      facts,
-      unavailable ? CAPTCHA_UNAVAILABLE_EVENT : CAPTCHA_FAILED_EVENT,
-      rule.name,
-    );
-    return this.#refusal(
-      compiled,
+    choice.breaker.answered();
+    if (reason !== undefined) {
+      this.options.signal(facts, CAPTCHA_FAILED_EVENT, choice.name);
+      return this.#refusal(compiled, rule, facts, request, {
+        outcome: "failed",
+        reason,
+        choice,
+        score,
+        offer: this.#up(rule, now),
+      });
+    }
+    if (
+      rule.escalateTo !== undefined &&
+      choice !== rule.escalateTo &&
+      choice.provider.answers.score &&
+      score !== undefined &&
+      score < rule.escalateBelow
+    ) {
+      this.options.signal(facts, CAPTCHA_ESCALATED_EVENT, choice.name);
+      return this.#refusal(compiled, rule, facts, request, {
+        outcome: "escalated",
+        reason: "score",
+        choice,
+        score,
+        offer: [rule.escalateTo],
+      });
+    }
+    this.options.signal(facts, CAPTCHA_PASSED_EVENT, choice.name);
+    return this.#result(
       rule,
-      facts,
-      request,
-      unavailable ? "unavailable" : "failed",
-      reason,
+      choice,
+      "passed",
+      undefined,
       score,
+      undefined,
+      rule.rememberMs > 0
+        ? this.#rememberCookie(rule, facts, request)
+        : undefined,
     );
   }
 
-  /** The refusal for `outcome`, or the outcome alone in dry run. */
+  /** Logs a provider that refused our own request, at most once a minute each. */
+  #misconfigured(choice: Choice, now: number): void {
+    const last = this.#misconfiguredAt.get(choice.name);
+    if (last !== undefined && now - last < MISCONFIGURED_LOG_INTERVAL) return;
+    this.#misconfiguredAt.set(choice.name, now);
+    this.options.logger.error(
+      `@bunnery/security: the CAPTCHA provider ${choice.name} refused our own request (a wrong secret or key?); its tokens cannot be verified, and requests that need one are refused`,
+    );
+  }
+
+  /**
+   * What the rule's `onUnavailable` makes of an outage of `choice`: a
+   * `503`, the request let through unverified, or a request for the
+   * fallback's token. A misconfiguration is always refused.
+   */
+  #unavailable(
+    compiled: CompiledCaptcha,
+    rule: CompiledRule,
+    choice: Choice,
+    facts: RequestFacts,
+    request: Request,
+    misconfigured: boolean,
+    score?: number,
+  ): CaptchaCheck | Promise<CaptchaCheck> {
+    if (!misconfigured && rule.onUnavailable === "open") {
+      return this.#result(rule, choice, "unverified", "unavailable", score);
+    }
+    if (
+      !misconfigured &&
+      rule.fallback !== undefined &&
+      choice !== rule.fallback
+    ) {
+      return this.#refusal(compiled, rule, facts, request, {
+        outcome: "unavailable",
+        reason: "unavailable",
+        choice,
+        score,
+        offer: [rule.fallback],
+        code: "captcha_required",
+      });
+    }
+    return this.#refusal(compiled, rule, facts, request, {
+      outcome: "unavailable",
+      reason: misconfigured ? "misconfigured" : "unavailable",
+      choice,
+      score,
+      offer: rule.choices,
+    });
+  }
+
+  /** The refusal for an outcome, or the outcome alone in dry run. */
   #refusal(
     compiled: CompiledCaptcha,
     rule: CompiledRule,
     facts: RequestFacts,
     request: Request,
-    outcome: "required" | "failed" | "unavailable",
-    reason: CaptchaFailure,
-    score: number | undefined,
+    refusal: {
+      readonly outcome: "required" | "failed" | "unavailable" | "escalated";
+      readonly reason: CaptchaFailure;
+      readonly choice: Choice;
+      readonly score?: number | undefined;
+      readonly offer: readonly Choice[];
+      readonly code?: CaptchaProblemCode;
+    },
   ): CaptchaCheck | Promise<CaptchaCheck> {
+    const { outcome, reason, choice, score } = refusal;
     if (rule.dryRun) {
-      return this.#result(rule, outcome, reason, score, undefined, undefined);
+      return this.#result(rule, choice, outcome, reason, score);
     }
     const code: CaptchaProblemCode =
-      outcome === "required"
-        ? "captcha_required"
-        : outcome === "failed"
-          ? "captcha_failed"
-          : "captcha_unavailable";
-    const status = outcome === "unavailable" ? 503 : 403;
-    const build = (data: unknown): CaptchaCheck =>
-      this.#result(
-        rule,
-        outcome,
-        reason,
-        score,
-        {
-          type: "about:blank",
-          title: status === 503 ? "Service Unavailable" : "Forbidden",
-          status,
-          code,
-          captcha: {
-            providers: [
-              {
-                provider: rule.name,
-                field: rule.provider.field,
-                ...(rule.action === undefined ? {} : { action: rule.action }),
-                data,
-              },
-            ],
-            ...(compiled.header === undefined
-              ? {}
-              : { header: compiled.header }),
-          },
+      refusal.code ??
+      (outcome === "failed"
+        ? "captcha_failed"
+        : outcome === "unavailable"
+          ? "captcha_unavailable"
+          : "captcha_required");
+    const status = code === "captcha_unavailable" ? 503 : 403;
+    const offer = refusal.offer.length > 0 ? refusal.offer : rule.choices;
+    const build = (data: readonly unknown[]): CaptchaCheck =>
+      this.#result(rule, choice, outcome, reason, score, {
+        type: "about:blank",
+        title: status === 503 ? "Service Unavailable" : "Forbidden",
+        status,
+        code,
+        captcha: {
+          providers: offer.map((c, i) => ({
+            provider: c.name,
+            field: c.field,
+            ...(c.action === undefined ? {} : { action: c.action }),
+            data: data[i] ?? null,
+          })),
+          ...(compiled.header === undefined ? {} : { header: compiled.header }),
         },
-        undefined,
-      );
+      });
+    const context = contextOf(request, facts);
+    const issued: unknown[] = offer.map((c) => this.#issue(c, context));
+    if (issued.some((data) => isThenable(data))) {
+      return Promise.all(issued).then(build);
+    }
+    return build(issued);
+  }
+
+  /** What a refusal tells the client of `choice`: its descriptor's data, or `null` when it could not be issued. */
+  #issue(choice: Choice, context: ChallengeContext): unknown {
     let descriptor: ChallengeDescriptor | Promise<ChallengeDescriptor>;
     try {
-      descriptor = rule.provider.issue(contextOf(request, facts));
+      descriptor = choice.provider.issue(context);
     } catch (error) {
-      this.#issueFailed(rule, error);
-      return build(null);
+      this.#issueFailed(choice, error);
+      return null;
     }
     if (isThenable(descriptor)) {
       return Promise.resolve(descriptor).then(
-        (issued) => build(issued.data ?? null),
+        (d) => d.data ?? null,
         (error: unknown) => {
-          this.#issueFailed(rule, error);
-          return build(null);
+          this.#issueFailed(choice, error);
+          return null;
         },
       );
     }
-    return build(descriptor.data ?? null);
+    return descriptor.data ?? null;
   }
 
   /** Logs a provider whose `issue()` failed. */
-  #issueFailed(rule: CompiledRule, error: unknown): void {
+  #issueFailed(choice: Choice, error: unknown): void {
     this.options.logger.error(
-      `@bunnery/security: the CAPTCHA provider ${rule.name} could not issue a challenge; the refusal names it without one`,
+      `@bunnery/security: the CAPTCHA provider ${choice.name} could not issue a challenge; the refusal names it without one`,
       { error },
     );
   }
@@ -567,16 +841,17 @@ export class CaptchaGate {
   /** One {@link CaptchaCheck}. */
   #result(
     rule: CompiledRule,
+    choice: Choice,
     outcome: CaptchaOutcome,
-    reason: CaptchaFailure | undefined,
-    score: number | undefined,
-    problem: CaptchaProblem | undefined,
-    cookie: string | undefined,
+    reason?: CaptchaFailure,
+    score?: number,
+    problem?: CaptchaProblem,
+    cookie?: string,
   ): CaptchaCheck {
     return {
       outcome,
       rule: rule.id,
-      provider: rule.name,
+      provider: choice.name,
       dryRun: rule.dryRun,
       reason,
       score,

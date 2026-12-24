@@ -16,6 +16,7 @@ import type {
 import type { UnauthorizedRedirect } from "./unauthorized";
 import type { RouterHistory } from "./routing";
 import type { LocaleLoaders } from "./i18n/context";
+import type { UiI18nConfig } from "../../lib/kit/browser/i18n/types.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -57,26 +58,27 @@ export interface MountHistory extends RouterHistory {
 /**
  * The history of a mounted UI. Without `onNavigate` it is the page's own
  * (`pushState`, `popstate`). With it, the UI keeps the URL it shows itself,
- * starting from the page's, hands every navigation to `onNavigate` (but one
+ * starting from `initialUrl` (an embed's `location`), else the page's, hands every navigation to `onNavigate` (but one
  * to where it already is) and follows only {@link MountHistory.show}, so the
  * host's router owns history.
  */
 export function createMountHistory(
   onNavigate?: MountOptions["onNavigate"],
+  initialUrl?: string,
 ): MountHistory {
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of [...listeners]) listener();
-  };
-  let current = {
-    pathname: window.location.pathname,
-    search: window.location.search,
   };
   /** A full path's path and query. */
   const parse = (url: string) => {
     const parsed = new URL(url, window.location.href);
     return { pathname: parsed.pathname, search: parsed.search };
   };
+  let current =
+    initialUrl === undefined
+      ? { pathname: window.location.pathname, search: window.location.search }
+      : parse(initialUrl);
   if (onNavigate === undefined) {
     return {
       read: () => ({
@@ -128,6 +130,22 @@ export function createMountHistory(
     },
     dispose: () => listeners.clear(),
   };
+}
+
+/**
+ * Whether the history already shows `location`: a location without a
+ * query is compared by its path alone, so a query the UI put in the URL (a
+ * filter) stays when a host's router reports only the path.
+ */
+export function showsLocation(
+  read: { pathname: string; search: string },
+  location: string,
+): boolean {
+  const parsed = new URL(location, window.location.href);
+  return (
+    parsed.pathname === read.pathname &&
+    (!location.includes("?") || parsed.search === read.search)
+  );
 }
 
 /**
@@ -342,6 +360,105 @@ export interface MountRenderContext {
 }
 
 /**
+ * Prepares a UI's root element as a mount does, for the mount and the
+ * host-React embed alike: the reader's `rem`, the theme and the layout.
+ * Returns what applies a theme to it again (a mount's `setTheme`, an
+ * embed's `theme` prop).
+ */
+export function prepareMountRoot(
+  root: HTMLElement,
+  options: Pick<MountOptions, "theme" | "themeSource" | "layout">,
+): (theme: MountTheme) => void {
+  const rem = readerFontSize(root);
+  if (rem !== undefined) {
+    root.style.setProperty(MOUNT_REM_PROPERTY, `${rem}px`);
+  }
+  const apply = (theme: MountTheme) =>
+    applyTheme(resolveMountTheme(theme, options.themeSource), root);
+  apply(options.theme ?? "inherit");
+  applyLayout(resolveMountLayout(options.layout), root);
+  return apply;
+}
+
+/**
+ * What a UI's app is built from, for the mount and the host-React embed
+ * alike, except the root: the history (a host's `onNavigate`, first showing
+ * `initialUrl`), the `fetch` with the host's transport, `onUnauthorized`
+ * and the shell. Checks the transport options first.
+ *
+ * @throws A `TypeError` naming the UI, for a bad `fetch` or `encryptor`.
+ */
+export function mountContext(
+  setup: Pick<
+    MountSetup,
+    "ui" | "basePath" | "options" | "unauthorizedStatuses"
+  >,
+  initialUrl?: string,
+): Omit<MountRenderContext, "root"> {
+  const { ui, basePath, options } = setup;
+  checkTransport(ui, options);
+  const history = createMountHistory(options.onNavigate, initialUrl);
+  const unauthorized =
+    options.onUnauthorized === undefined
+      ? undefined
+      : createUnauthorizedCallback(
+          setup.unauthorizedStatuses ?? DEFAULT_UNAUTHORIZED_STATUSES,
+          basePath,
+          options.onUnauthorized,
+        );
+  return {
+    history,
+    fetch: mountFetch(options),
+    encryptor: options.encryptor,
+    unauthorized,
+    shell: options.shell ?? DEFAULT_MOUNT_SHELL,
+  };
+}
+
+/**
+ * A UI's language settings, for the mount and the host-React embed alike:
+ * the host's `locale`, `fallbackLocale`, `locales` and `messages`, checked
+ * against the UI's built-in translations, and its `localeSource`.
+ *
+ * @throws A `TypeError` starting with `label`, for an option of the wrong shape.
+ */
+export function mountLanguage(
+  label: string,
+  options: MountOptions,
+  locales: LocaleLoaders | undefined,
+): UiI18nConfig {
+  const language = mountI18nConfig(options, locales, label);
+  if (
+    options.localeSource !== undefined &&
+    typeof options.localeSource !== "function"
+  ) {
+    throw new TypeError(`${label}: localeSource must be a function`);
+  }
+  return language;
+}
+
+/**
+ * Throws unless `locale` is `"auto"` or a BCP 47 tag: what a mount's
+ * `setLocale` and an embed's `locale` prop take after the first render.
+ *
+ * @throws A `TypeError` naming `label` and the value.
+ */
+export function checkLocaleChange(label: string, locale: string): void {
+  if (locale !== "auto" && canonicalLocale(locale) === undefined) {
+    throw new TypeError(
+      `${label}: ${JSON.stringify(locale)} is neither "auto" nor a BCP 47 language tag`,
+    );
+  }
+}
+
+/** Closes the open `<dialog>`s inside `root`, before React unmounts them. */
+export function closeDialogs(root: Element): void {
+  for (const dialog of root.querySelectorAll("dialog")) {
+    if (dialog.open) dialog.close();
+  }
+}
+
+/**
  * Mounts a UI (see the module's description): creates its root inside
  * `element`, applies the reader's `rem`, the theme and the layout to it,
  * renders the app, and returns the host's handle.
@@ -354,50 +471,21 @@ export function mountUi(setup: MountSetup): MountedUi {
     throw new TypeError(`mounting the ${ui} UI needs an element to mount into`);
   }
   checkTransport(ui, options);
-  const language = mountI18nConfig(
+  const language = mountLanguage(
+    `mounting the ${ui} UI`,
     options,
     setup.locales,
-    `mounting the ${ui} UI`,
   );
-  if (
-    options.localeSource !== undefined &&
-    typeof options.localeSource !== "function"
-  ) {
-    throw new TypeError(
-      `mounting the ${ui} UI: localeSource must be a function`,
-    );
-  }
   const localeController = createLocaleController();
   const root = element.ownerDocument.createElement("div");
   root.setAttribute(MOUNT_ROOT_ATTRIBUTE, ui);
   element.append(root);
-  const rem = readerFontSize(root);
-  if (rem !== undefined) {
-    root.style.setProperty(MOUNT_REM_PROPERTY, `${rem}px`);
-  }
   let theme: MountTheme = options.theme ?? "inherit";
-  const applyMountTheme = () =>
-    applyTheme(resolveMountTheme(theme, options.themeSource), root);
-  applyMountTheme();
-  applyLayout(resolveMountLayout(options.layout), root);
+  const applyMountTheme = prepareMountRoot(root, options);
 
-  const history = createMountHistory(options.onNavigate);
-  const unauthorized =
-    options.onUnauthorized === undefined
-      ? undefined
-      : createUnauthorizedCallback(
-          setup.unauthorizedStatuses ?? DEFAULT_UNAUTHORIZED_STATUSES,
-          basePath,
-          options.onUnauthorized,
-        );
-  const { node, dispose } = setup.render({
-    root,
-    history,
-    fetch: mountFetch(options),
-    encryptor: options.encryptor,
-    unauthorized,
-    shell: options.shell ?? DEFAULT_MOUNT_SHELL,
-  });
+  const context = mountContext(setup);
+  const { history } = context;
+  const { node, dispose } = setup.render({ root, ...context });
   const reactRoot: Root = createRoot(root);
   reactRoot.render(
     <StrictMode>
@@ -421,22 +509,16 @@ export function mountUi(setup: MountSetup): MountedUi {
     },
     setTheme: (next) => {
       theme = next;
-      if (mounted) applyMountTheme();
+      if (mounted) applyMountTheme(theme);
     },
     setLocale: (next) => {
-      if (next !== "auto" && canonicalLocale(next) === undefined) {
-        throw new TypeError(
-          `setLocale: ${JSON.stringify(next)} is neither "auto" nor a BCP 47 language tag`,
-        );
-      }
+      checkLocaleChange("setLocale", next);
       if (mounted) localeController.set(next);
     },
     unmount: () => {
       if (!mounted) return;
       mounted = false;
-      for (const dialog of root.querySelectorAll("dialog")) {
-        if (dialog.open) dialog.close();
-      }
+      closeDialogs(root);
       reactRoot.unmount();
       dispose?.();
       history.dispose();

@@ -7,7 +7,6 @@ import type { BunRequest } from "@bunnery/common";
 import type { AuditRequestContext } from "./audit/context";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
 import type { ControlPlane } from "./plane";
-import { randomUUID } from "node:crypto";
 import { auditContext, breakGlassOperators } from "./audit/context";
 import { BREAK_GLASS_HEADER } from "./contract/constants";
 import { ApiProblem } from "./problems";
@@ -164,7 +163,10 @@ export function auditContextOf(
     },
     address: req.ip ?? null,
     sessionId: operator.sessionId ?? null,
-    requestId: req.request.headers.get("x-request-id") ?? randomUUID(),
+    // `requestId()`'s id when the app uses it (an incoming one only from a
+    // trusted proxy, and checked); otherwise one made for this request.
+    // Never the raw header: a client could write anything into the log.
+    requestId: req.id,
     permissions: [],
     stepUp: false,
     incomplete: false,

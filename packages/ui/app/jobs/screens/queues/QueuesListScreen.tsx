@@ -13,7 +13,6 @@ import { useCan, useMeta } from "../../meta/hooks";
 import { QueueTable } from "../Overview";
 import { useQueueListLive, useRefreshInterval } from "./live";
 import { clampLimit, intParam, useUrlParams } from "./urlState";
-import "./queues.css";
 
 /** `/queues`: every queue, searchable (case-insensitive) and paged; search and page live in the URL. */
 export function QueuesListScreen() {

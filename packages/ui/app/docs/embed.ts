@@ -7,12 +7,22 @@
  * This is browser code (React, TSX, CSS side-effect imports): it is for a host
  * that bundles it (Bun.build does), never for a Node consumer, and it ships as
  * source — there are no declarations, the types ARE the source. It is covered
- * in-repo (the jobs app imports it by this name); the package's
+ * in-repo (the jobs and security apps import its types and subpaths by this
+ * name, and `__tests__/treeShaking.test.ts` bundles it); the package's
  * consumer check covers the server-side `lib/` surface.
  *
  * The two models come out as namespaces: both name a `filterGroups`, and the
  * WebSocket one a `refName` that is not the schema's.
+ *
+ * The screens' stylesheets are imported here, not by the screens: a host
+ * importing a screen from this entry gets them, while the jobs and security
+ * UIs, which render the same screens from their modules, bring none to the
+ * page that embeds them (`@bunnery/ui/jobs/embed`, `/security/embed`). So
+ * this module is in `package.json`'s `sideEffects`.
  */
+import "./screens/docs/schema/schema.css";
+import "./screens/docs/http/http.css";
+import "./screens/docs/ws/ws.css";
 
 // The shared JSON Schema renderer.
 export * from "./screens/docs/schema";

@@ -8,7 +8,9 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { WsReference } from "@bunnery/ui/docs/embed";
+// The screen's module, not `@bunnery/ui/docs/embed`, which imports the
+// screens' stylesheets: the jobs embed brings none to its host's page.
+import { WsReference } from "../../../../docs/screens/docs/ws/index";
 import { docsKeys, getAsyncApiDocument } from "../../../api/docs";
 import { Card } from "../../../../kit/components/Card";
 import { EmptyState } from "../../../../kit/components/EmptyState";
