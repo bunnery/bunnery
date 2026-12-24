@@ -118,7 +118,7 @@ describe("the shell", () => {
         fallbackLocale: "en",
         locales: ["en"],
         messages: {},
-        messagesPath: null,
+        messagesPath: "/admin/api/i18n",
       },
       unauthorized: null,
       shell: "full",

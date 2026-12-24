@@ -12,6 +12,7 @@ import type { UiAssets } from "./assets";
  */
 import type { UiTheme } from "./browser/shared";
 import type { UiI18nConfig } from "./browser/i18n/types";
+import { localeChain } from "./browser/i18n/locale";
 import { Buffer } from "node:buffer";
 
 /** A fresh CSP nonce: 128 random bits, base64. */
@@ -102,8 +103,14 @@ export interface ShellConfig {
   assetsPath: string;
   /** Initial colour scheme: sets the `color-scheme` meta, so the first paint matches it. */
   theme: UiTheme;
-  /** The language the page starts in: `<html lang dir>`. Without it the page is English, left to right. */
-  i18n?: Pick<UiI18nConfig, "locale" | "dir">;
+  /**
+   * The language the page starts in: `<html lang dir>`, and a
+   * `<link rel="modulepreload">` (with its integrity) for each built-in
+   * translation its chain uses, so the language loads beside the entry.
+   * Without it the page is English, left to right.
+   */
+  i18n?: Pick<UiI18nConfig, "locale" | "dir"> &
+    Partial<Pick<UiI18nConfig, "fallbackLocale">>;
 }
 
 /**
@@ -135,9 +142,24 @@ export function createUiShellRenderer(
   const scheme = colorScheme(config.theme);
   const lang = escapeHtml(config.i18n?.locale ?? "en");
   const dir = config.i18n?.dir === "rtl" ? "rtl" : "ltr";
+  const chunks = assets.locales ?? {};
+  const preloads = (
+    config.i18n === undefined
+      ? []
+      : localeChain(
+          config.i18n.locale,
+          config.i18n.fallbackLocale ?? config.i18n.locale,
+        )
+  ).flatMap((tag) => (Object.hasOwn(chunks, tag) ? [chunks[tag]!] : []));
 
   return (nonce) => {
     const n = escapeHtml(nonce);
+    const preload = preloads
+      .map(
+        (name) =>
+          `\n    <link rel="modulepreload" href="${href(name)}" integrity="${integrity(name)}" nonce="${n}">`,
+      )
+      .join("");
     return `<!doctype html>
 <html lang="${lang}" dir="${dir}">
   <head>
@@ -149,7 +171,7 @@ export function createUiShellRenderer(
     <link rel="icon" href="data:,">
     ${stylesheets}
     <script type="application/json" id="${id}" nonce="${n}">${json}</script>
-    <script type="module" src="${href(js)}" integrity="${integrity(js)}" nonce="${n}"></script>
+    <script type="module" src="${href(js)}" integrity="${integrity(js)}" nonce="${n}"></script>${preload}
   </head>
   <body>
     <div id="root"></div>

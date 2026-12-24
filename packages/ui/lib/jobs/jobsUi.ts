@@ -33,6 +33,10 @@ import {
 import type { ResolvedApiTarget } from "../kit/apiTarget";
 import { isWithinPath, resolveApiTarget } from "../kit/apiTarget";
 import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
+import {
+  JOBS_UI_BUILT_IN_LOCALES,
+  JOBS_UI_MESSAGE_TABLE,
+} from "./browser/messages.gen";
 import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
@@ -236,7 +240,12 @@ export function createJobsUi(
     sections: resolveSections(options.sections),
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
-    i18n: resolveI18n(options, fail),
+    i18n: resolveI18n(options, fail, {
+      table: JOBS_UI_MESSAGE_TABLE,
+      builtIn: JOBS_UI_BUILT_IN_LOCALES,
+      dev: options.dev === true,
+      basePath,
+    }),
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
   });
@@ -272,7 +281,12 @@ export function createJobsUi(
     logger,
     problem: sendProblem,
     loadAssets,
-    createRenderer: (assets) => createShellRenderer(config, assets),
+    createRenderer: (assets, i18n) =>
+      createShellRenderer(
+        i18n === undefined ? config : { ...config, i18n },
+        assets,
+      ),
+    i18n: config.i18n,
     // The Host header first: it is the origin the browser loaded the page
     // from. `connectSources` drops it unless it is a plain `host[:port]`.
     connectSrc: (req) =>

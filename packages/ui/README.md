@@ -522,11 +522,35 @@ jobsUi({ api, messages: { fr: frMessages } });         // your own French text
   way round.
 - **Checked when the UI is created.** A `locale`, `fallbackLocale` or
   `locales` entry that is not a language tag, a `locale` that is not one of
-  `locales`, or a message that is empty or not valid ICU throws the UI's
-  `ConfigError`, naming the locale and the key. A mount checks the shape at
-  once (a `TypeError`); a translation whose arguments or tags are not the
-  English message's is then skipped, with one console warning, the first
-  time it would show.
+  `locales`, a key the UI does not have, a message that is empty or not
+  valid ICU, or one that uses an argument or a tag its English message does
+  not have throws the UI's `ConfigError`, naming the locale and the key. A
+  mount checks the shape at once (a `TypeError`); a translation whose
+  arguments or tags are not the English message's is then skipped, with one
+  console warning, the first time it would show.
+- **Typed keys.** Each UI's browser entry exports its keys and text type,
+  `JobsUiMessageKey` and `JobsUiText` from `@bunnery/ui/jobs/browser`
+  (`SecurityUiMessageKey`/`SecurityUiText` and `DocsUiMessageKey`/`DocsUiText`
+  likewise), and the server functions' `messages` take only those keys, so
+  a mistyped key does not compile. `checkMessages(messages)` from the same
+  entry returns every problem the server would refuse, one sentence each,
+  for a test of your own: `expect(checkMessages(messages)).toEqual([])`.
+- **A UI's own page** is answered in the language chosen for the request:
+  with `locale: "auto"` and more than one language offered, it negotiates
+  `Accept-Language` and sends `Vary: Accept-Language`, so a cache keeps
+  each language apart. The page carries your messages for that language,
+  preloads the built-in translation it needs (with its integrity), and
+  fetches another language's messages from `<basePath>/i18n/<locale>.json`
+  when the reader switches, behind the UI's `middleware` and `authorize`.
+- **The language picker** sits in the jobs and security UIs' own header,
+  beside the theme toggle, when more than one language is offered and `locale` is `"auto"`.
+  It lists each language under its own name, and the reader's choice is
+  remembered in the browser and wins over `Accept-Language` on their next
+  visit. A mount has none: your page owns the language there.
+- **Test languages.** `en-XA` (accented, bracketed and a third longer, to
+  find text that does not translate or does not fit) and `ar-XB` (English
+  shown right to left, to check the layout mirrors) are built into every
+  UI. They are offered when `locales` names them, or with `dev: true`.
 - **A mount switches at run time**: `ui.setLocale("ar")`, or
   `ui.setLocale("auto")` to read `localeSource()` again. The language
   loads first, the old text stays meanwhile, and the switch is one render

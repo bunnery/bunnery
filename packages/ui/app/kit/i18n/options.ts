@@ -19,6 +19,7 @@ import {
   localeDirection,
   lookupLocale,
 } from "../../../lib/kit/browser/i18n/locale.ts";
+import { PSEUDO_LOCALES } from "../../../lib/kit/browser/i18n/pseudo.ts";
 
 /**
  * The provider's config for a mount's (or an embed's) language `options`,
@@ -34,7 +35,13 @@ export function mountI18nConfig(
   const resolved = resolveMountLocale(options, fn);
   const locales = offeredLocales(
     resolved.locales,
-    ["en", ...Object.keys(builtIn ?? {})],
+    // The pseudo-locales are offered only when `locales` names them.
+    [
+      "en",
+      ...Object.keys(builtIn ?? {}).filter(
+        (tag) => !PSEUDO_LOCALES.includes(tag),
+      ),
+    ],
     resolved.messages,
     resolved.locale,
   );

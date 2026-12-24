@@ -11,6 +11,7 @@ import { DEFAULT_EXTENSION_PREFIXES } from "../../lib/docs/browser/config.ts";
 import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { configLayout, mountUi, requireString } from "../kit/mount";
+import { LOCALE_LOADERS } from "./locales.gen";
 import { normalizeBasePath } from "../kit/routing";
 import { App } from "./App";
 import { createQueryClient } from "./queryClient";
@@ -56,6 +57,7 @@ export function mountDocsApp(
   requireString(options, "documentUrl", "mountDocsUi");
   return mountUi({
     ui: "docs",
+    locales: LOCALE_LOADERS,
     element,
     basePath,
     options,

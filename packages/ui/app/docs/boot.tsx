@@ -2,6 +2,7 @@ import type { Root } from "react-dom/client";
 import type { DocsUiConfig } from "../../lib/docs/browser/config.ts";
 import { StrictMode } from "react";
 import { I18nProvider } from "../kit/i18n/provider";
+import { LOCALE_LOADERS } from "./locales.gen";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { readDocsUiConfig } from "./config";
@@ -53,6 +54,7 @@ export function boot(options: BootOptions = {}): BootResult {
     <StrictMode>
       <I18nProvider
         config={config.i18n}
+        builtIn={LOCALE_LOADERS}
         storageKey={LOCALE_STORAGE_KEY}
       >
         <App

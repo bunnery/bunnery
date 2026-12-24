@@ -51,3 +51,6 @@ export type { UiSection } from "../../kit/browser/sections";
 export { sectionsFor } from "../../kit/browser/sections";
 export type { DocsSection } from "./sections";
 export { DOCS_SECTIONS } from "./sections";
+export type { DocsUiMessageKey, DocsUiText } from "./messages.gen";
+export { checkMessages } from "./messages.gen";
+export type { UiLocaleOptions, UiMessages } from "../../kit/browser/i18n/types";

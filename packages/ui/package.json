@@ -222,6 +222,10 @@
     "check": "bun check && bun check -p app && bun check -p __tests__/jobs/app/pkg",
     "gen:client": "bun-client generate --module scripts/jobs/routes-openapi.ts --out app/jobs/api/routes.gen.ts && bun-client generate --module scripts/security/routes-openapi.ts --out app/security/api/routes.gen.ts",
     "check:client": "bun-client generate --module scripts/jobs/routes-openapi.ts --out app/jobs/api/routes.gen.ts --check && bun-client generate --module scripts/security/routes-openapi.ts --out app/security/api/routes.gen.ts --check",
+    "gen:messages": "bun scripts/i18n.ts gen",
+    "check:messages": "bun scripts/i18n.ts check",
+    "i18n:extract": "bun scripts/i18n.ts extract",
+    "i18n:check": "bun scripts/i18n.ts lint",
     "lint": "bun lint",
     "format": "bun fmt",
     "format:check": "bun fmt --check"
