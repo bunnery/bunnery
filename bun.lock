@@ -400,6 +400,24 @@
         "typescript",
       ],
     },
+    "packages/signatures": {
+      "name": "@bunnery/signatures",
+      "version": "4.3.0",
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "bun-types": "catalog:",
+        "typescript": "catalog:",
+        "typescript-7": "catalog:",
+      },
+      "peerDependencies": {
+        "@types/bun": ">=1.4.2",
+        "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0",
+      },
+      "optionalPeers": [
+        "@types/bun",
+        "typescript",
+      ],
+    },
     "packages/sql": {
       "name": "@bunnery/sql",
       "version": "4.3.0",
@@ -571,6 +589,8 @@
     "@bunnery/nest": ["@bunnery/nest@workspace:packages/nest"],
 
     "@bunnery/security": ["@bunnery/security@workspace:packages/security"],
+
+    "@bunnery/signatures": ["@bunnery/signatures@workspace:packages/signatures"],
 
     "@bunnery/sql": ["@bunnery/sql@workspace:packages/sql"],
 

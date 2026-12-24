@@ -351,6 +351,7 @@ const PUBLISHED = [
   "auth",
   "encryption",
   "i18n",
+  "signatures",
 ];
 
 describe("build-declarations copies", () => {

@@ -28,7 +28,8 @@
       "packages/sql",
       "packages/auth",
       "packages/encryption",
-      "packages/i18n"
+      "packages/i18n",
+      "packages/signatures"
     ],
     "catalog": {
       "@asyncapi/specs": "^6.11.1",

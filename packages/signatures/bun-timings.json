@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "files": {
+    "__tests__/messages.test.ts": 262,
+    "__tests__/input.test.ts": 148,
+    "__tests__/treeShaking.test.ts": 36,
+    "__tests__/browserSafety.test.ts": 32,
+    "__tests__/bytes.test.ts": 30,
+    "__tests__/vectors.test.ts": 25,
+    "__tests__/thumbprint.test.ts": 20,
+    "__tests__/digest.test.ts": 16,
+    "__tests__/packaging.test.ts": 12,
+    "__tests__/base.test.ts": 10
+  }
+}
