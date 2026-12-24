@@ -455,6 +455,47 @@ class CacheImpl<
       : undefined;
   }
 
+  /** {@link cacheLockOf}'s answer for `cache`; `undefined` when it was not made by `createCache` or its driver cannot lock. */
+  static lockOf(cache: unknown): CacheLock | undefined {
+    if (typeof cache !== "object" || cache === null || !(#state in cache)) {
+      return undefined;
+    }
+    const view = cache;
+    const driver = view.#state.driver;
+    if (
+      !driver.capabilities.lock ||
+      driver.acquireLock === undefined ||
+      driver.releaseLock === undefined
+    ) {
+      return undefined;
+    }
+    return new ViewLock(
+      async (key, owner, ttlMs) =>
+        await view.#op<boolean | undefined>(
+          "acquireLock",
+          async () =>
+            await driver.acquireLock!(
+              view.#storedNs,
+              view.#storedKey(key),
+              owner,
+              ttlMs,
+            ),
+          undefined,
+        ),
+      async (key, owner) =>
+        await view.#op<boolean | undefined>(
+          "releaseLock",
+          async () =>
+            await driver.releaseLock!(
+              view.#storedNs,
+              view.#storedKey(key),
+              owner,
+            ),
+          undefined,
+        ),
+    );
+  }
+
   /* ---------------------------------------------------------------- */
   /* small pieces                                                      */
   /* ---------------------------------------------------------------- */
@@ -3623,6 +3664,60 @@ export function cacheWithCodec<
   codec: "structured" | "json" | "raw" | Codec,
 ): Cache<Schema, Tag> | undefined {
   return CacheImpl.withCodec(cache, resolveCodec(codec));
+}
+
+/**
+ * A cross-process lock on the keys of one cache's namespace, through its
+ * driver's `acquireLock` and `releaseLock`: the key stored as the cache
+ * stores it (hashed under `encrypt.hashNames`), each call under the cache's
+ * timeout and circuit breaker. Internal: what `idempotency()` (`./http`)
+ * claims a key with.
+ */
+export interface CacheLock {
+  /**
+   * Takes the lock on `key` for `owner`, lapsing after `ttlMs`. `true` when
+   * taken, `false` when another owner holds it, `undefined` when the driver
+   * failed (reported as the cache reports any driver failure; a `strict`
+   * cache throws instead). A re-acquire by the owner refreshes its lifetime:
+   * that is how a holder renews it.
+   */
+  acquire: (
+    key: string,
+    owner: string,
+    ttlMs: number,
+  ) => Promise<boolean | undefined>;
+  /** Releases the lock on `key` if `owner` holds it; answers as {@link acquire} does. */
+  release: (key: string, owner: string) => Promise<boolean | undefined>;
+}
+
+/** {@link CacheLock} over a cache view's two operations: one fixed shape. */
+class ViewLock implements CacheLock {
+  /** See {@link CacheLock.acquire}. */
+  readonly acquire: CacheLock["acquire"];
+  /** See {@link CacheLock.release}. */
+  readonly release: CacheLock["release"];
+
+  constructor(acquire: CacheLock["acquire"], release: CacheLock["release"]) {
+    this.acquire = acquire;
+    this.release = release;
+  }
+}
+
+/**
+ * The lock on `cache`'s keys ({@link CacheLock}), for a module of this
+ * package that claims a key across processes: `undefined` when the cache's
+ * driver cannot lock (`capabilities.lock` is `false`, as Cloudflare KV's and
+ * a `redundant()` cache's off its primary are), or when `createCache` did
+ * not make it.
+ *
+ * Not exported from the package root, like {@link cacheDriverOf}: the public
+ * `Cache` has no lock of its own.
+ */
+export function cacheLockOf<
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
+  Tag extends string = string,
+>(cache: Cache<Schema, Tag>): CacheLock | undefined {
+  return CacheImpl.lockOf(cache);
 }
 
 /**

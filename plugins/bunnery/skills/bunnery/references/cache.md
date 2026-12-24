@@ -239,6 +239,12 @@ The silent ones come first, then the loud ones.
     shares its channel only when given the same `schema`
     (`pgBus({ url, schema })`); without it, the two never hear each other.
     (`lib/drivers/postgres.ts`, `lib/bus/pg.ts`)
+16. **A custom driver's lock that its owner cannot renew.** The conformance
+    kit's `lock.renew` case requires that `acquireLock` by the owner while
+    it holds the lock succeeds and restarts its lifetime, and that another
+    owner is refused until it ends. A lock that refuses its own holder fails
+    the kit, and anything that renews a claim while it works (a long job's
+    lock) loses it at the first TTL. (`lib/testing/conformance.ts`)
 
 ## Testing
 

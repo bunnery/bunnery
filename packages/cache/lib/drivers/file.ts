@@ -754,12 +754,14 @@ class FileDriver implements CacheDriver {
     path: string,
     now: number,
   ): Promise<
-    { judgment: "held" | "free" } | { judgment: "stale"; held: LockFile }
+    | { judgment: "free" }
+    | { judgment: "held"; owner: string | undefined }
+    | { judgment: "stale"; held: LockFile }
   > {
     const held = await this.#readJson<LockFile>(path);
     if (held !== undefined) {
       return held.expiresAt > now
-        ? { judgment: "held" }
+        ? { judgment: "held", owner: held.owner }
         : { judgment: "stale", held };
     }
     for (let probe = 0; probe < 3; probe++) {
@@ -771,7 +773,7 @@ class FileDriver implements CacheDriver {
       }
       await Bun.sleep(2 + Math.random() * 5);
     }
-    return { judgment: "held" };
+    return { judgment: "held", owner: undefined };
   }
 
   async acquireLock(
@@ -788,7 +790,14 @@ class FileDriver implements CacheDriver {
     }
     const judgment = await this.#judgeLock(path, now);
     if (judgment.judgment === "held") {
-      return false;
+      if (judgment.owner !== owner) {
+        return false;
+      }
+      // Ours and live: a re-acquire refreshes its lifetime, as every driver's
+      // does. Nobody else takes a live lock, so the file is replaced in place;
+      // a holder renews long before its lock lapses.
+      await this.#writeAtomic(path, JSON.stringify(lock));
+      return true;
     }
     if (judgment.judgment === "stale") {
       if ((await this.#stealStale(path, judgment.held)) !== "free") {
