@@ -19,8 +19,14 @@ export interface CaptchaRulePolicy {
   readonly when?: RuleCondition;
   /** The route profile it covers (`"login"`, `"signup"`, a name of the app's own). */
   readonly profile?: string;
-  /** The provider, by the name it has in `captchaProviders({ … })`. */
-  readonly provider: string;
+  /**
+   * The provider, by the name it has in `captchaProviders({ … })`, or
+   * alternatives in order (`["turnstile", "pow"]`, 1 to 5): a refusal
+   * lists them, and the client solves the first it can. A token names its
+   * provider by the field it arrives in or the `x-captcha-provider` header;
+   * otherwise it goes to the first listed provider that is up.
+   */
+  readonly provider: string | readonly string[];
   /**
    * The action the token must have been made for, checked against the
    * provider's answer. Only for a provider whose answers name one
@@ -33,6 +39,28 @@ export interface CaptchaRulePolicy {
    * Enterprise); an answer with no score then fails.
    */
   readonly minScore?: number;
+  /**
+   * What happens when the provider cannot answer (a timeout, a network
+   * error, a 5xx, or its breaker is open): `"closed"` refuses with `503
+   * captcha_unavailable`; `"open"` lets the request through unverified and
+   * signals it; `{ fallback }` asks for a token of another registered
+   * provider instead (a proof of work needs no third party), accepted while
+   * this one is down. An answer that says our own configuration is wrong
+   * (a bad secret) is always `"closed"`. Default `"closed"`.
+   */
+  readonly onUnavailable?: "closed" | "open" | { readonly fallback: string };
+  /**
+   * A second, interactive provider for a middling score: a pass whose score
+   * is under `below` (and at least {@link minScore}) is answered with
+   * `captcha_required` for `to`. Only for a first provider whose answers
+   * carry a score.
+   */
+  readonly escalate?: {
+    /** The score under which a pass is escalated: above `minScore`, at most 1. */
+    readonly below: number;
+    /** The provider asked for instead, by its name in `captchaProviders({ … })`. */
+    readonly to: string;
+  };
   /** When a token is asked for: `"always"`, every request the rule covers. Default `"always"`. */
   readonly require?: "always";
   /**

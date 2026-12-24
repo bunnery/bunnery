@@ -72,7 +72,7 @@ export const ANALYTICS_METRICS = Object.freeze({
   refusedHourly: "refused.hourly",
   /** Challenge answers: `{ outcome }` (`passed`, `failed`). */
   challenges: "challenges",
-  /** CAPTCHA tokens checked inline: `{ provider, outcome }` (`passed`, `failed`, `unavailable`). */
+  /** CAPTCHA tokens checked inline: `{ provider, outcome }` (`passed`, `failed`, `unavailable`, `escalated`). */
   captcha: "captcha",
   /** Sign-in outcomes: `{ route, outcome }` (`success`, `failure`). */
   login: "login",
@@ -646,7 +646,8 @@ export function createAnalyticsRecorder(
       input.captcha !== undefined &&
       (event === "captcha.passed" ||
         event === "captcha.failed" ||
-        event === "captcha.unavailable")
+        event === "captcha.unavailable" ||
+        event === "captcha.escalated")
     ) {
       add(
         minuteFor(at),

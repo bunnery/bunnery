@@ -118,6 +118,7 @@ import { botSignalsOf, readSignals } from "./signals";
 import type { ChallengeFlow } from "../challenge/flow";
 import type { IntelLookup } from "../intel/types";
 import { checkIntel } from "./intelNeeds";
+import type { CaptchaProviderStatus } from "../captcha/breaker";
 import { CaptchaGate, hasCaptchaRules, NO_CAPTCHA } from "../captcha/gate";
 import type { CaptchaCheck, CaptchaTokenReader } from "../captcha/gate";
 import type { CaptchaProviders } from "../captcha/providers";
@@ -492,6 +493,12 @@ export interface SecurityStatus {
   readonly warnings: readonly SecurityWarning[];
   /** The IP intelligence's feeds (`intel`'s `status()`, when it has one), for the heartbeat. */
   readonly intel?: { readonly feeds: readonly IntelFeedStatus[] };
+  /**
+   * The CAPTCHA providers' breakers (`createSecurity`'s `captcha`, when
+   * given): each provider's state, its unavailable answers in a row, and
+   * until when a down one is not called.
+   */
+  readonly captcha?: { readonly providers: readonly CaptchaProviderStatus[] };
   /**
    * The keying secret's rotation: how many secrets `secret` holds, and how
    * many lookups since the engine started matched only under a previous
@@ -1396,6 +1403,19 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
                 : FLOW_SECRETS.get(options.challenge),
             signal: (facts, event, provider) =>
               this.#captchaSignal(facts, event, provider),
+            warn: (_provider, message) => {
+              const at = this.#now();
+              this.#warn(
+                Object.freeze({
+                  kind: "captcha.unavailable",
+                  message,
+                  service: this.#policy.service,
+                  minutes: 1,
+                  share: 1,
+                  since: at,
+                }),
+              );
+            },
             logger: this.#logger,
             now: this.#now,
           });
@@ -3381,6 +3401,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       warnings: Object.freeze(this.#warningsInForce(now)),
       ...this.#intelStatus(),
       keying: this.#keyingStatus(),
+      ...(this.#captcha === undefined
+        ? {}
+        : { captcha: Object.freeze(this.#captcha.status()) }),
     });
   }
 

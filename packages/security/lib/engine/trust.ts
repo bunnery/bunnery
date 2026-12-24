@@ -74,7 +74,8 @@ export type SecurityWarningKind =
   | "policy.unavailable"
   | "login.failure-rate"
   | "feed.refresh-failed"
-  | "keying.previous-secret";
+  | "keying.previous-secret"
+  | "captcha.unavailable";
 
 /**
  * A warning: the trust configuration looks wrong, or

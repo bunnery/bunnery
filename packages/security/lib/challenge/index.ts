@@ -32,6 +32,7 @@ export {
 export {
   captchaProviders,
   type CaptchaProviders,
+  type CaptchaBreakerOptions,
   type CaptchaProvidersOptions,
 } from "../captcha/providers";
 export {
