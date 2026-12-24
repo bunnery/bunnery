@@ -10,6 +10,9 @@ export { applyTheme, nextTheme } from "../kit/theme";
 /** Where the chosen theme is remembered. */
 export const THEME_STORAGE_KEY = "bun-security-ui:theme";
 
+/** Where a served page remembers the language its reader chose, as the theme is. */
+export const LOCALE_STORAGE_KEY = "bun-security-ui:locale";
+
 /** Remembers `theme`. */
 export function storeTheme(theme: UiTheme): void {
   storeKitTheme(THEME_STORAGE_KEY, theme);

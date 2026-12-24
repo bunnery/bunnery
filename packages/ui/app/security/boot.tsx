@@ -7,6 +7,7 @@ import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
 import type { SecurityClientOptions } from "./api/client";
 import type { LiveOptions } from "./live/context";
 import { StrictMode } from "react";
+import { I18nProvider } from "../kit/i18n/provider";
 import { createRoot } from "react-dom/client";
 import { applyLayout } from "../kit/layout";
 import { createSecurityClient } from "./api/client";
@@ -16,7 +17,7 @@ import { LiveOptionsContext } from "./live/context";
 import { AppProviders } from "./providers";
 import { createQueryClient } from "./queryClient";
 import { breakGlassStore } from "./session/breakGlass";
-import { applyTheme, initialTheme } from "./theme";
+import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
 
 /** Options of {@link boot} (tests inject these). */
 export interface BootOptions {
@@ -95,15 +96,20 @@ export function boot(options: BootOptions = {}): BootResult {
   const root = createRoot(container);
   root.render(
     <StrictMode>
-      <LiveOptionsContext value={options.live ?? null}>
-        <AppProviders
-          config={config}
-          client={client}
-          queryClient={queryClient}
-        >
-          <App />
-        </AppProviders>
-      </LiveOptionsContext>
+      <I18nProvider
+        config={config.i18n}
+        storageKey={LOCALE_STORAGE_KEY}
+      >
+        <LiveOptionsContext value={options.live ?? null}>
+          <AppProviders
+            config={config}
+            client={client}
+            queryClient={queryClient}
+          >
+            <App />
+          </AppProviders>
+        </LiveOptionsContext>
+      </I18nProvider>
     </StrictMode>,
   );
   return { config, root };

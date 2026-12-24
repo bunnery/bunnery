@@ -6,6 +6,7 @@
  */
 import type { UiShell } from "../../kit/browser/mount";
 import type { UiLayout, UiTheme } from "../../kit/browser/shared";
+import type { UiI18nConfig } from "../../kit/browser/i18n/types";
 import type { UiIdleText } from "../../kit/browser/idleText";
 import type { UiUnauthorized } from "../../kit/browser/unauthorized";
 
@@ -48,6 +49,13 @@ export interface SecurityUiConfig {
   theme: UiTheme;
   /** Where the content sits on a wide screen (the `layout` option, checked). */
   layout: UiLayout;
+  /**
+   * The language options (`locale`, `fallbackLocale`, `locales`,
+   * `messages`), checked: the locale the page starts in, its direction, and
+   * the host's messages. Optional, so a config written by hand before the
+   * options keeps working: without it the UI is in English.
+   */
+  i18n?: UiI18nConfig;
   /** How much of its own frame the UI draws (the `shell` option, checked; `"full"` when unset). */
   shell: UiShell;
   /** The idle timeout's wording (the `idleText` option, checked): only the keys given; `{}` keeps every default. */

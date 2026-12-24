@@ -9,6 +9,7 @@ import type { SecurityApi } from "@bunnery/security/control";
 import type { UiShell } from "../kit/browser/mount";
 import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
+import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { UiAuthorizeContext } from "../kit/serve";
 import type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 
@@ -42,7 +43,7 @@ export interface SecurityUiStepUpOptions {
 }
 
 /** The options every form of `securityUi()` takes. */
-export interface SecurityUiBaseOptions {
+export interface SecurityUiBaseOptions extends UiLocaleOptions {
   /** Absolute path the UI is mounted at; not under the API's. Default `"/security"`. */
   basePath?: string;
   /** Page title and brand text. Default `"Security"`. */

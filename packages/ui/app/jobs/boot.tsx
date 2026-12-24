@@ -3,6 +3,7 @@ import type { JobsUiConfig } from "../../lib/jobs/browser/config.ts";
 import type { ApiClientOptions } from "./api/client";
 import type { LiveOptions } from "./live";
 import { StrictMode } from "react";
+import { I18nProvider } from "../kit/i18n/provider";
 import { createRoot } from "react-dom/client";
 import { createApiClient } from "./api/client";
 import { App } from "./App";
@@ -11,7 +12,7 @@ import { LiveOptionsContext } from "./live";
 import { AppProviders } from "./providers";
 import { createQueryClient } from "./queryClient";
 import { applyLayout } from "../kit/layout";
-import { applyTheme, initialTheme } from "./theme";
+import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
 
 /** Options of {@link boot}. */
 export interface BootOptions {
@@ -60,15 +61,20 @@ export function boot(options: BootOptions = {}): BootResult {
   const root = createRoot(container);
   root.render(
     <StrictMode>
-      <LiveOptionsContext value={options.live ?? null}>
-        <AppProviders
-          config={config}
-          client={client}
-          queryClient={queryClient}
-        >
-          <App />
-        </AppProviders>
-      </LiveOptionsContext>
+      <I18nProvider
+        config={config.i18n}
+        storageKey={LOCALE_STORAGE_KEY}
+      >
+        <LiveOptionsContext value={options.live ?? null}>
+          <AppProviders
+            config={config}
+            client={client}
+            queryClient={queryClient}
+          >
+            <App />
+          </AppProviders>
+        </LiveOptionsContext>
+      </I18nProvider>
     </StrictMode>,
   );
   return { config, root };

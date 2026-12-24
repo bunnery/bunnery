@@ -10,6 +10,9 @@ export { applyTheme, isTheme, nextTheme, THEMES } from "../kit/theme";
 /** `localStorage` key the chosen theme is remembered under. */
 export const THEME_STORAGE_KEY = "bun-api-docs-ui:theme";
 
+/** Where a served page remembers the language its reader chose, as the theme is. */
+export const LOCALE_STORAGE_KEY = "bun-api-docs-ui:locale";
+
 /** The remembered theme, or `null`. Storage can be absent or throw (private mode, blocked site data). */
 export function readStoredTheme(): DocsUiTheme | null {
   return readKitStoredTheme(THEME_STORAGE_KEY);

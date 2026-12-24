@@ -143,6 +143,12 @@ The silent ones come first, then the loud ones.
    `Cannot find module`. Each UI's domain package is an optional peer.
 9. **Theme colours as names or `rgb()`**, and `maxWidth` as `"1200px"`, throw
    `ConfigError`. Use hex colours and a number.
+10. **Setting `lang` or `dir` on the host's `<html>` for a mounted UI.** The
+    mount sets both on its own `<div data-bun-ui>` from `locale`; pass
+    `locale`, `localeSource` or call `setLocale()`. A `locale` outside
+    `locales`, a tag that is not BCP 47, or a message that is not ICU throws
+    `ConfigError` (a `TypeError` for a mount); a mounted translation naming
+    an argument the English message lacks is skipped with one warning.
 
 ## Testing
 
@@ -275,7 +281,7 @@ Every name each `exports` entry of @bunnery/ui's `package.json` exports, read fr
 
 Values: `ASSET_CACHE_CONTROL`, `DEFAULT_RETURN_PARAM`, `DEFAULT_UI_LAYOUT`, `DEFAULT_UNAUTHORIZED_STATUSES`, `MIN_UI_MAX_WIDTH`, `isUiLayout`
 
-Types: `UiAlign`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`, `UnauthorizedOptions`
+Types: `UiAlign`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`, `UnauthorizedOptions`
 
 ### `@bunnery/ui/docs`
 

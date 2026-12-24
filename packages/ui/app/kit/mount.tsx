@@ -15,6 +15,7 @@ import type {
 } from "../../lib/kit/browser/mount.ts";
 import type { UnauthorizedRedirect } from "./unauthorized";
 import type { RouterHistory } from "./routing";
+import type { LocaleLoaders } from "./i18n/context";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -25,11 +26,15 @@ import {
 import type { UiLayout } from "../../lib/kit/browser/shared.ts";
 import { DEFAULT_UI_LAYOUT } from "../../lib/kit/browser/shared.ts";
 import { DEFAULT_UNAUTHORIZED_STATUSES } from "../../lib/kit/browser/unauthorized.ts";
+import { canonicalLocale } from "../../lib/kit/browser/i18n/locale.ts";
 import {
   MOUNT_REM_PROPERTY,
   MOUNT_ROOT_ATTRIBUTE,
 } from "../../lib/kit/scopeCss.ts";
 import { UiRootContext } from "./frame";
+import { createLocaleController } from "./i18n/context";
+import { mountI18nConfig } from "./i18n/options";
+import { I18nProvider } from "./i18n/provider";
 import { applyLayout } from "./layout";
 import { normalizeBasePath } from "./routing";
 import { applyTheme } from "./theme";
@@ -307,6 +312,8 @@ export interface MountSetup {
   basePath: string;
   /** The kit's options, as the host passed them. */
   options: MountOptions;
+  /** The UI's built-in translations, a chunk per locale. Default: none (English only). */
+  locales?: LocaleLoaders;
   /** The statuses `onUnauthorized` is called for (the UI's `unauthorized.statuses`). Default `[401]`. */
   unauthorizedStatuses?: readonly number[];
   /** Builds the app once the root, history, `fetch` and `unauthorized` exist; `dispose` runs after React unmounts. */
@@ -347,6 +354,20 @@ export function mountUi(setup: MountSetup): MountedUi {
     throw new TypeError(`mounting the ${ui} UI needs an element to mount into`);
   }
   checkTransport(ui, options);
+  const language = mountI18nConfig(
+    options,
+    setup.locales,
+    `mounting the ${ui} UI`,
+  );
+  if (
+    options.localeSource !== undefined &&
+    typeof options.localeSource !== "function"
+  ) {
+    throw new TypeError(
+      `mounting the ${ui} UI: localeSource must be a function`,
+    );
+  }
+  const localeController = createLocaleController();
   const root = element.ownerDocument.createElement("div");
   root.setAttribute(MOUNT_ROOT_ATTRIBUTE, ui);
   element.append(root);
@@ -380,7 +401,16 @@ export function mountUi(setup: MountSetup): MountedUi {
   const reactRoot: Root = createRoot(root);
   reactRoot.render(
     <StrictMode>
-      <UiRootContext value={root}>{node}</UiRootContext>
+      <UiRootContext value={root}>
+        <I18nProvider
+          config={language}
+          builtIn={setup.locales}
+          localeSource={options.localeSource}
+          controller={localeController}
+        >
+          {node}
+        </I18nProvider>
+      </UiRootContext>
     </StrictMode>,
   );
 
@@ -392,6 +422,14 @@ export function mountUi(setup: MountSetup): MountedUi {
     setTheme: (next) => {
       theme = next;
       if (mounted) applyMountTheme();
+    },
+    setLocale: (next) => {
+      if (next !== "auto" && canonicalLocale(next) === undefined) {
+        throw new TypeError(
+          `setLocale: ${JSON.stringify(next)} is neither "auto" nor a BCP 47 language tag`,
+        );
+      }
+      if (mounted) localeController.set(next);
     },
     unmount: () => {
       if (!mounted) return;

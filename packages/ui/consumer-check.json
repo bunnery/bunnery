@@ -36,10 +36,12 @@
         "UiAlign",
         "UiLayout",
         "UiLayoutOptions",
-        "UiLayoutScope"
+        "UiLayoutScope",
+        "UiLocaleOptions",
+        "UiMessages"
       ],
       "browser": true,
-      "snippet": "const _cache: Equal<typeof m.ASSET_CACHE_CONTROL, \"public, max-age=31536000, immutable\"> = true;\nconst _theme: t.UiTheme = \"dark\";\nconst _layout: t.UiLayoutOptions = { align: \"right\", scope: \"page\", maxWidth: 1200 };\nconst _width: number = m.DEFAULT_UI_LAYOUT.maxWidth;"
+      "snippet": "const _cache: Equal<typeof m.ASSET_CACHE_CONTROL, \"public, max-age=31536000, immutable\"> = true;\nconst _theme: t.UiTheme = \"dark\";\nconst _layout: t.UiLayoutOptions = { align: \"right\", scope: \"page\", maxWidth: 1200 };\nconst _locale: t.UiLocaleOptions = { locale: \"auto\", fallbackLocale: \"en\", messages: { fr: { \"kit.locale.label\": \"Langue\" } } };\nconst _width: number = m.DEFAULT_UI_LAYOUT.maxWidth;"
     },
     {
       "spelling": "@bunnery/ui/lib/index",

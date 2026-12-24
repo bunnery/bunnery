@@ -27,7 +27,7 @@ describe("the shell", () => {
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
 
     expect(html.startsWith("<!doctype html>")).toBe(true);
-    expect(html).toContain('<html lang="en">');
+    expect(html).toContain('<html lang="en" dir="ltr">');
     expect(html).toContain('<meta charset="utf-8">');
     expect(html).toContain(
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -110,6 +110,15 @@ describe("the shell", () => {
         scope: "page",
         maxWidth: 1400,
         density: "compact",
+      },
+      i18n: {
+        option: "auto",
+        locale: "en",
+        dir: "ltr",
+        fallbackLocale: "en",
+        locales: ["en"],
+        messages: {},
+        messagesPath: null,
       },
       unauthorized: null,
       shell: "full",

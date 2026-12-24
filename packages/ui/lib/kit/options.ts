@@ -18,6 +18,13 @@ import type { UiShell } from "./browser/mount";
 import type { ConfigFail } from "./browser/mountPath";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "./browser/mount";
 import { DEFAULT_UI_LAYOUT, MIN_UI_MAX_WIDTH } from "./browser/shared";
+import type { MessageTable } from "./browser/i18n/check";
+import type { UiI18nConfig } from "./browser/i18n/types";
+import { messagesProblems, offeredLocales } from "./browser/i18n/check";
+import { canonicalLocale, localeDirection } from "./browser/i18n/locale";
+
+/** The locale a missing message falls back to when `fallbackLocale` is unset. */
+export const DEFAULT_FALLBACK_LOCALE = "en";
 
 // The mount-path rule and the error factory type live in the browser kit
 // (#966), so a browser entry (`securityStepUpUrl`) can apply the rule
@@ -216,6 +223,117 @@ export function resolveCommonOptions(
     throw fail("dev must be a boolean", { dev: options.dev });
   }
   return { title, middleware: middleware as RouterHandler[] };
+}
+
+/** The language options as a caller may pass them (unchecked): `UiLocaleOptions`'s fields. */
+export interface UiLocaleOptionsInput {
+  /** `"auto"` or a BCP 47 tag. */
+  locale?: unknown;
+  /** A BCP 47 tag. */
+  fallbackLocale?: unknown;
+  /** An array of BCP 47 tags. */
+  locales?: unknown;
+  /** The host's messages, by locale and key. */
+  messages?: unknown;
+}
+
+/** What {@link resolveI18n} checks a UI's messages against. */
+export interface I18nCatalogue {
+  /** The locales the UI has built in (English, and any shipped translation). Default: `["en"]`. */
+  builtIn?: readonly string[];
+  /** The UI's keys and what each English message uses; without one, keys and arguments are not checked. */
+  table?: MessageTable;
+}
+
+/**
+ * Validates the language options every UI takes (`locale`,
+ * `fallbackLocale`, `locales`, `messages`; `UiLocaleOptions`) into the
+ * config's `i18n`: each tag canonical; `locale` `"auto"` or one of
+ * `locales`; every message a non-empty string in ICU that parses and, with
+ * a `table`, under one of the UI's keys and using only the arguments and
+ * tags its English message has. The page starts in the option's locale, or
+ * `fallbackLocale` for `"auto"` until a request's `Accept-Language` is read.
+ */
+export function resolveI18n(
+  options: UiLocaleOptionsInput,
+  fail: ConfigFail,
+  catalogue: I18nCatalogue = {},
+): UiI18nConfig {
+  const tag = (value: unknown, message: string): string => {
+    const canonical = canonicalLocale(value);
+    if (canonical === undefined) throw fail(message, { value });
+    return canonical;
+  };
+  const option =
+    options.locale === undefined || options.locale === "auto"
+      ? "auto"
+      : tag(
+          options.locale,
+          `locale must be "auto" or a BCP 47 language tag ("fr", "pt-BR")`,
+        );
+  const fallbackLocale =
+    options.fallbackLocale === undefined
+      ? DEFAULT_FALLBACK_LOCALE
+      : tag(
+          options.fallbackLocale,
+          `fallbackLocale must be a BCP 47 language tag ("en")`,
+        );
+  let given: string[] | undefined;
+  if (options.locales !== undefined) {
+    if (!Array.isArray(options.locales) || options.locales.length === 0) {
+      throw fail("locales must be a non-empty array of BCP 47 language tags", {
+        value: options.locales,
+      });
+    }
+    given = [
+      ...new Set(
+        (options.locales as unknown[]).map((each) =>
+          tag(
+            each,
+            `locales: ${JSON.stringify(each)} is not a BCP 47 language tag`,
+          ),
+        ),
+      ),
+    ];
+  }
+  const problems = messagesProblems(options.messages, catalogue.table);
+  if (problems.length > 0) {
+    throw fail(
+      problems.length === 1
+        ? problems[0]!
+        : `${problems[0]!} (and ${problems.length - 1} more problem${problems.length === 2 ? "" : "s"})`,
+      { problems },
+    );
+  }
+  const messages: Record<string, Record<string, string>> = {};
+  for (const [locale, entries] of Object.entries(
+    (options.messages ?? {}) as Record<string, Record<string, string>>,
+  )) {
+    const canonical = canonicalLocale(locale)!;
+    messages[canonical] = { ...messages[canonical], ...entries };
+  }
+  const locales = offeredLocales(
+    given,
+    catalogue.builtIn ?? [DEFAULT_FALLBACK_LOCALE],
+    messages,
+    option,
+  );
+  if (option !== "auto" && !locales.includes(option)) {
+    throw fail(
+      `locale ${option} is not one of locales (${locales.join(", ")})`,
+      { locale: option, locales },
+    );
+  }
+  const locale = option === "auto" ? fallbackLocale : option;
+  return {
+    option,
+    locale,
+    dir: localeDirection(locale),
+    fallbackLocale,
+    locales,
+    messages,
+    messagesPath: null,
+  };
 }
 
 /** A frozen copy of a UI's config, nested objects included (one level, as the configs are). */

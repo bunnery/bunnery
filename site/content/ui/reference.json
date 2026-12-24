@@ -58,6 +58,7 @@
     "from": [
       "packages/ui/README.md#colour-themes",
       "packages/ui/README.md#layout",
+      "packages/ui/README.md#language-and-direction",
       "packages/ui/README.md#frame-and-sections",
       "packages/ui/README.md#forms"
     ]

@@ -5,6 +5,7 @@
  * frozen constants and pure functions, no domain package, nothing done at
  * load. Each UI's `/<ui>/browser` entry re-exports it.
  */
+import type { UiLocaleOptions } from "./i18n/types";
 import type {
   UiAlign,
   UiDensity,
@@ -167,9 +168,13 @@ interface MountEncryptedSocket {
 
 /**
  * The options every UI's mount function takes besides its own config
- * (its frame, layout, theme and sections). Every field is optional.
+ * (its frame, layout, theme, language and sections). Every field is
+ * optional. The language options (`locale`, `fallbackLocale`, `locales`,
+ * `messages`) are the served UI's; their shape is checked at mount (a
+ * `TypeError`), and a message whose arguments or tags do not match the
+ * English is skipped with one console warning when it is first shown.
  */
-export interface MountOptions {
+export interface MountOptions extends UiLocaleOptions {
   /** How much of its own frame the UI draws. Default: {@link DEFAULT_MOUNT_SHELL}, `"none"`. */
   shell?: UiShell;
   /** The colour scheme, applied to the mount element, never to `<html>`. Default: `"inherit"`. */
@@ -180,6 +185,14 @@ export interface MountOptions {
    * "follow `prefers-color-scheme`". Default: none.
    */
   themeSource?: () => HostColorScheme | undefined;
+  /**
+   * The host's language, read when `locale` is `"auto"` (at mount and on
+   * `setLocale("auto")`): a BCP 47 tag, matched against the offered
+   * locales as the shell matches `Accept-Language`. Without it, or when it
+   * matches none, the browser's languages decide, then `fallbackLocale`.
+   * Default: none.
+   */
+  localeSource?: () => string | undefined;
   /** Where the content sits, applied to the mount element. Default: {@link DEFAULT_MOUNT_LAYOUT}. */
   layout?: MountLayoutOptions;
   /** Headers added to every API request, called per request so a token can rotate. Default: none. */
@@ -248,6 +261,15 @@ export interface MountedUi {
   navigate: (path: string) => void;
   /** Applies a scheme to the mount element (`"inherit"` reads `themeSource` again). */
   setTheme: (theme: MountTheme) => void;
+  /**
+   * Shows the UI in another language (a BCP 47 tag, matched against the
+   * offered locales), or `"auto"` to choose again from `localeSource`, the
+   * browser's languages and `fallbackLocale`. The language loads first and
+   * the text changes in one render, `lang` and `dir` with it.
+   *
+   * @throws A `TypeError` for a value that is neither `"auto"` nor a tag.
+   */
+  setLocale: (locale: "auto" | (string & {})) => void;
   /** Tears the UI down: no element, listener, timer or stream outlives it. A second call does nothing. */
   unmount: () => void;
 }

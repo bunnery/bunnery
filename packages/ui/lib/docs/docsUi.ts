@@ -28,6 +28,7 @@ import {
   resolveCsrfHeader,
   resolveShell,
   resolveLayout,
+  resolveI18n,
 } from "../kit/options";
 import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
 import { resolveThemeInput, themedAssets } from "../kit/theme";
@@ -194,6 +195,7 @@ export function createDocsUi(
     extensions: resolveExtensions(options.extensions),
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
+    i18n: resolveI18n(options, fail),
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
   });

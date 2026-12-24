@@ -1,12 +1,13 @@
 import type { Root } from "react-dom/client";
 import type { DocsUiConfig } from "../../lib/docs/browser/config.ts";
 import { StrictMode } from "react";
+import { I18nProvider } from "../kit/i18n/provider";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { readDocsUiConfig } from "./config";
 import { createQueryClient } from "./queryClient";
 import { applyLayout } from "../kit/layout";
-import { applyTheme, initialTheme } from "./theme";
+import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
 
 /** Options of {@link boot}. */
 export interface BootOptions {
@@ -50,10 +51,15 @@ export function boot(options: BootOptions = {}): BootResult {
   const root = createRoot(container);
   root.render(
     <StrictMode>
-      <App
-        config={config}
-        queryClient={queryClient}
-      />
+      <I18nProvider
+        config={config.i18n}
+        storageKey={LOCALE_STORAGE_KEY}
+      >
+        <App
+          config={config}
+          queryClient={queryClient}
+        />
+      </I18nProvider>
     </StrictMode>,
   );
   return { config, root };

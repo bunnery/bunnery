@@ -89,25 +89,39 @@ interface BundleBudget {
  *   any screen and cannot be a lazy chunk; the Sessions screen is one. The
  *   kit Dialog's leaving transition added 0.7 KiB to the jobs entry too
  *   (339.5 to 340.2 KiB), within its limits.
+ *
+ * **Every UI, raised 2026-12-24 (the localisation core, Bun 1.5.0+9749a871a)**
+ * - Measured against develop d7b8e15d: jobs 344.1 to 358.2 KiB (111.2 to
+ *   116.6 KiB gzipped), security 358.9 to 372.7 KiB (115.3 to 120.6 KiB
+ *   gzipped), docs 347.7 to 361.3 KiB (108.3 to 113.7 KiB gzipped). Why
+ *   they grew: the kit's language provider wraps every UI before its first
+ *   screen, so it cannot be a lazy chunk: the ICU message parser and
+ *   translator (plural, select, number and date arguments, tags, the bidi
+ *   isolation of values in right-to-left languages), the `Intl`
+ *   formatters, locale negotiation and the provider itself, 13.0 KiB
+ *   minified (5.3 KiB gzipped) measured alone. No message is translated
+ *   yet; later changes move each UI's own formatters onto the kit's. The
+ *   limits are set a little above the new figures (jobs 365 / 120 KiB,
+ *   security 380 / 123 KiB, docs 370 / 117 KiB).
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
-    entryBytes: 348 * 1024,
-    entryGzipBytes: 112 * 1024,
+    entryBytes: 365 * 1024,
+    entryGzipBytes: 120 * 1024,
     chunkBytes: 101 * 1024,
     chunkGzipBytes: 33 * 1024,
     lazy: true,
   },
   security: {
-    entryBytes: 370 * 1024,
-    entryGzipBytes: 119 * 1024,
+    entryBytes: 380 * 1024,
+    entryGzipBytes: 123 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
     lazy: true,
   },
   docs: {
-    entryBytes: 365 * 1024,
-    entryGzipBytes: 114 * 1024,
+    entryBytes: 370 * 1024,
+    entryGzipBytes: 117 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,

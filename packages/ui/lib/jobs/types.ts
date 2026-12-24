@@ -8,6 +8,7 @@ import type { JobsApi, JobsApiAuthorizeResult } from "@bunnery/jobs";
 import type { UiShell } from "../kit/browser/mount";
 import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
+import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
 
 /** What {@link JobsUiOptions.authorize} is told about the request being decided. */
@@ -47,7 +48,7 @@ export type JobsUiAuthorize = (
 export type JobsUiUnauthorizedOptions = UnauthorizedOptions;
 
 /** Options shared by both ways of pointing the UI at its API. */
-export interface JobsUiBaseOptions {
+export interface JobsUiBaseOptions extends UiLocaleOptions {
   /**
    * Header every mutation must carry, as the API's `csrf.header`, or `false`
    * for none (`config.csrfHeader` is then `null`). Unset: what `api` reports
