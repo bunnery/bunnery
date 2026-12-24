@@ -348,13 +348,17 @@ The silent ones come first, then the loud ones.
     key was never affected.
 
 15. **CAPTCHA test keys refused in tests.** Turnstile's and hCaptcha's
-    published test keys answer a fixed host (`example.com`,
-    `dummy-key-pass`), never the request's, so the default hostname check
-    refuses them. Add that host to `hostnames` in tests only, and leave
-    Turnstile's `action` unset with its test keys (the test answer has none).
+    published test keys are refused (`reason: "test-key"`, one error log)
+    unless the provider has `testMode: true`; under `NODE_ENV=production` a
+    test secret without it throws at construction. Leave Turnstile's
+    `action` unset with its test keys (the test answer has none).
 16. **`hcaptcha({ action })` throws a `ConfigError`.** hCaptcha's verify
     answer names no action, so the option would refuse every token; it is a
     type error too. Only `turnstile()` checks an action.
+17. **A token is single use per provider instance.** The replay cache
+    refuses a token judged before (`reason: "replayed"`), so a test that
+    verifies twice needs two tokens; share the engine's `store` for single
+    use across processes.
 
 ## Testing
 
@@ -704,9 +708,9 @@ Types: `BanBatch`, `BanBatchRefusal`, `BanBatchVerdict`, `BundleArtefact`, `Bund
 
 ### `@bunnery/security/challenge`
 
-Values: `ChallengeAnswerError`, `DEFAULT_CHALLENGE_PATH`, `DEFAULT_CLEARANCE_COOKIE`, `DEFAULT_CLEARANCE_HEADER`, `answerChallenge`, `challengeCsp`, `challengePage`, `challenges`, `clearanceNetwork`, `clearanceRefusal`, `hcaptcha`, `isChallengeProblem`, `mintClearance`, `powAnswer`, `powChallenge`, `solvePow`, `solvePowChallenge`, `turnstile`
+Values: `ChallengeAnswerError`, `DEFAULT_CHALLENGE_PATH`, `DEFAULT_CLEARANCE_COOKIE`, `DEFAULT_CLEARANCE_HEADER`, `altcha`, `answerChallenge`, `challengeCsp`, `challengePage`, `challenges`, `clearanceNetwork`, `clearanceRefusal`, `hcaptcha`, `isChallengeProblem`, `mintClearance`, `powAnswer`, `powChallenge`, `solvePow`, `solvePowChallenge`, `turnstile`
 
-Types: `AnswerChallengeOptions`, `CaptchaOptions`, `ChallengeAnswer`, `ChallengeClearance`, `ChallengeContext`, `ChallengeDescriptor`, `ChallengeFlow`, `ChallengePageOptions`, `ChallengeProblem`, `ChallengeProblemChallenge`, `ChallengeProvider`, `ChallengeVerdict`, `ChallengesOptions`, `ClearanceSubject`, `PowChallengeData`, `PowChallengeOptions`, `SolvePowOptions`, `VerifyFetch`
+Types: `AnswerChallengeOptions`, `CaptchaAnswers`, `CaptchaAssessment`, `CaptchaExpectation`, `CaptchaFailure`, `CaptchaOptions`, `CaptchaProvider`, `ChallengeAnswer`, `ChallengeClearance`, `ChallengeContext`, `ChallengeDescriptor`, `ChallengeFlow`, `ChallengePageOptions`, `ChallengeProblem`, `ChallengeProblemChallenge`, `ChallengeProvider`, `ChallengeVerdict`, `ChallengesOptions`, `ClearanceSubject`, `PowChallengeData`, `PowChallengeOptions`, `SolvePowOptions`, `VerifyFetch`
 
 ### `@bunnery/security/challenge/browser`
 

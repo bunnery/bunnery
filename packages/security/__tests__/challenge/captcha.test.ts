@@ -267,68 +267,6 @@ describe("hcaptcha refuses an action", () => {
   });
 });
 
-describe("the providers' published test keys", () => {
-  // Each answers a fixed hostname, never the app's: the default hostname
-  // check (the request's host) refuses them until it is listed. The
-  // answers are the providers' own, recorded against their real endpoints.
-  const TURNSTILE_TEST_ANSWER = {
-    challenge_ts: "2026-12-23T11:34:40.937Z",
-    "error-codes": [],
-    hostname: "example.com",
-    metadata: { result_with_testing_key: true },
-    success: true,
-  };
-  const HCAPTCHA_TEST_ANSWER = {
-    success: true,
-    credit: false,
-    hostname: "dummy-key-pass",
-    challenge_ts: "2026-12-23T11:36:42.410Z",
-  };
-
-  it("Turnstile's: refused on the default hostnames, passed with example.com listed", async () => {
-    const options = {
-      siteKey: "1x00000000000000000000AA",
-      secret: "1x0000000000000000000000000000000AA",
-      fetch: fakeVerifier(TURNSTILE_TEST_ANSWER).fetch,
-    };
-    expect(
-      await turnstile(options).verify("XXXX.DUMMY.TOKEN.XXXX", CONTEXT),
-    ).toEqual({ ok: false, reason: "solved on another host: example.com" });
-    const listed = turnstile({
-      ...options,
-      hostnames: ["app.test", "example.com"],
-    });
-    expect(await listed.verify("XXXX.DUMMY.TOKEN.XXXX", CONTEXT)).toEqual({
-      ok: true,
-    });
-    // The test answer names no action, so a widget with one is refused.
-    const withAction = turnstile({
-      ...options,
-      hostnames: ["example.com"],
-      action: "login",
-    });
-    expect(await withAction.verify("XXXX.DUMMY.TOKEN.XXXX", CONTEXT)).toEqual({
-      ok: false,
-      reason: "for another action: undefined",
-    });
-  });
-
-  it("hCaptcha's: refused on the default hostnames, passed with dummy-key-pass listed", async () => {
-    const options = {
-      siteKey: "10000000-ffff-ffff-ffff-000000000001",
-      secret: "0x0000000000000000000000000000000000000000",
-      fetch: fakeVerifier(HCAPTCHA_TEST_ANSWER).fetch,
-    };
-    const token = "10000000-aaaa-bbbb-cccc-000000000001";
-    expect(await hcaptcha(options).verify(token, CONTEXT)).toEqual({
-      ok: false,
-      reason: "solved on another host: dummy-key-pass",
-    });
-    const listed = hcaptcha({ ...options, hostnames: ["dummy-key-pass"] });
-    expect(await listed.verify(token, CONTEXT)).toEqual({ ok: true });
-  });
-});
-
 describe("a hosted CAPTCHA against a local fake siteverify, through the real fetch", () => {
   let server: ReturnType<typeof Bun.serve>;
   const seen: Record<string, string>[] = [];

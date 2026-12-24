@@ -199,12 +199,12 @@ Bun.serve({
 
 ### Try it with the test keys
 
-Both services publish test keys that pass every check without showing a puzzle. Their answers name a fixed host instead of yours, so list that host in `hostnames`, in your tests only:
+Both services publish test keys that pass every check without showing a puzzle. Pass `testMode: true` in your tests, and @bunnery/security accepts them:
 
-- **Turnstile**: site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA`. Add `hostnames: ["example.com"]`, and leave out `action`, because the test answer has none.
-- **hCaptcha**: site key `10000000-ffff-ffff-ffff-000000000001` and secret `0x0000000000000000000000000000000000000000`. Add `hostnames: ["dummy-key-pass"]`.
+- **Turnstile**: site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA`. Leave out `action`, because the test answer has none.
+- **hCaptcha**: site key `10000000-ffff-ffff-ffff-000000000001` and secret `0x0000000000000000000000000000000000000000`.
 
-Never deploy a test secret: it lets every visitor through.
+Without `testMode`, an answer from a test key is refused and logged, because a test secret lets every visitor through. Under `NODE_ENV=production`, a test secret without `testMode` stops your app at start-up.
 
 ## Before you go live
 
