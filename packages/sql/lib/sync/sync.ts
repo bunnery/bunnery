@@ -14,6 +14,7 @@ import type {
 import { declaredCollation } from "../dialect/dialect";
 import {
   identifierQuoter,
+  qualifiedTable,
   renderColumn,
   renderIndex,
   renderIndexColumn,
@@ -130,7 +131,10 @@ function collatedPhrases(definition: string): string[] {
  * Only ever drops an index whose name starts `ix_`, the convention a driver
  * names its own indexes by, so an index added by hand is never touched. A
  * table that does not exist yet is left to `createSchema`, which runs first.
- * `options` is resolved ({@link resolveSyncOptions}).
+ * `options` is resolved ({@link resolveSyncOptions}). With a
+ * `definition.schema`, the catalog of that Postgres schema alone is read, and
+ * every statement names its table `"<schema>".<table>`; the changes still
+ * report the table by its name alone.
  */
 export async function syncSqlSchema(
   backend: SyncBackend,
@@ -147,11 +151,16 @@ export async function syncSqlSchema(
   // Names in statements: quoted under `quoteIdentifiers`. The catalog is
   // asked about, and matched by, the names as given.
   const quote = identifierQuoter(dialect, options.quoteIdentifiers);
+  const { schema } = definition;
+  /** A table as a statement names it: in its schema, when there is one. */
+  const tableRef = (table: string): string =>
+    qualifiedTable(dialect, schema, table, quote);
 
   const columnsByTable = await readColumns(
     backend,
     dialect,
     definition.tables.map((table) => table.name),
+    schema,
   );
 
   for (const table of definition.tables) {
@@ -174,7 +183,7 @@ export async function syncSqlSchema(
           table: table.name,
           target: column.name,
           statement: dialect.addColumn(
-            quote(table.name),
+            tableRef(table.name),
             renderColumn(column, { quote }),
           ),
           reason: "the driver defines it and the table does not have it",
@@ -194,7 +203,7 @@ export async function syncSqlSchema(
       }
 
       const statement = dialect.alterColumnType(
-        quote(table.name),
+        tableRef(table.name),
         quote(column.name),
         column.type,
         column.suffix,
@@ -237,8 +246,8 @@ export async function syncSqlSchema(
   for (const table of tablesToIndex) {
     const wanted = definition.indexes.filter((index) => index.table === table);
     const existing = await backend.all<IndexRow>(
-      dialect.describeIndexes(table),
-      [table],
+      dialect.describeIndexes(table, schema),
+      schema === undefined ? [table] : [table, schema],
     );
     const byName = new Map(existing.map((row) => [String(row.name), row]));
 
@@ -250,7 +259,7 @@ export async function syncSqlSchema(
           kind: "create-index",
           table,
           target: index.name,
-          statement: renderIndex(index, dialect, true, { quote }),
+          statement: renderIndex(index, dialect, true, { quote, schema }),
           reason: "the driver defines it and the table does not have it",
           blocking: indexBuildBlocks(dialect),
           applied: false,
@@ -297,7 +306,7 @@ export async function syncSqlSchema(
           kind: "drop-index",
           table,
           target: index.name,
-          statement: dialect.dropIndex(index.name, quote(table)),
+          statement: dialect.dropIndex(index.name, tableRef(table), schema),
           reason: uniqueDrift
             ? "is not unique where the driver defines it unique"
             : predicateDrift
@@ -314,7 +323,7 @@ export async function syncSqlSchema(
           kind: "create-index",
           table,
           target: index.name,
-          statement: renderIndex(index, dialect, true, { quote }),
+          statement: renderIndex(index, dialect, true, { quote, schema }),
           reason: uniqueDrift
             ? "rebuilt unique, as the driver defines it"
             : predicateDrift
@@ -342,7 +351,7 @@ export async function syncSqlSchema(
           kind: "drop-index",
           table,
           target: name,
-          statement: dialect.dropIndex(name, quote(table)),
+          statement: dialect.dropIndex(name, tableRef(table), schema),
           reason:
             "the driver no longer defines it, and it costs a write per row",
           blocking: false,
@@ -382,7 +391,7 @@ export async function syncSqlSchema(
       const statement =
         group.length > 1
           ? dialect.alterColumnTypes(
-              quote(change.table),
+              tableRef(change.table),
               group.map((other) => alterations.get(other)!),
             )
           : change.statement;
@@ -414,11 +423,16 @@ export async function syncSqlSchema(
  * What connecting reads — to see which tables to create, and whether an
  * existing one's identifiers have drifted (see {@link collationDrift}) — and
  * what a sync compares against, so the two can never disagree about a table.
+ *
+ * `schema` is the Postgres schema the tables are in
+ * ({@link SchemaDefinition.schema}), as the catalog stores it; without one,
+ * the tables are looked for in the connection's `search_path`.
  */
 export async function readColumns(
   backend: Pick<SyncBackend, "all">,
   dialect: SqlDialect,
   tables: readonly string[],
+  schema?: string,
 ): Promise<Map<string, SqlColumnRow[]>> {
   const columns = new Map<string, SqlColumnRow[]>();
 
@@ -428,8 +442,8 @@ export async function readColumns(
 
   const byFolded = new Map(tables.map((name) => [name.toLowerCase(), name]));
   const rows = await backend.all<SqlColumnRow>(
-    dialect.describeColumns(tables),
-    [...tables],
+    dialect.describeColumns(tables, schema),
+    schema === undefined ? [...tables] : [...tables, schema],
   );
 
   for (const row of rows) {

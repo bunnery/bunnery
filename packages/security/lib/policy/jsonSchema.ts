@@ -560,6 +560,48 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
         mode: MODE,
       },
     ),
+    captcha: closed(
+      "CAPTCHA rules (see the @bunnery/security README's CAPTCHA rules section)",
+      {
+        rules: list(
+          closed("a CAPTCHA rule", {
+            id: RULE_ID,
+            when: {
+              type: "object",
+              description:
+                "the requests it covers: a request-rule condition (checked by the validator)",
+            },
+            profile: str("the route profile it covers"),
+            provider: str("the provider's name in captchaProviders()"),
+            action: str("the action the token must have been made for", {
+              pattern: "^[\\w/]{1,100}$",
+            }),
+            minScore: num("the lowest score that passes, 0 to 1", 0, 1),
+            require: oneOf(["always"], "when a token is asked for"),
+            remember: {
+              ...DURATION,
+              description: "how long a pass is remembered for the client",
+            },
+            mode: oneOf(["enforce", "dryRun", "off"], "its mode"),
+            locked: bool(
+              "lower scopes cannot override or disable it; default false",
+            ),
+          }),
+          "the rules, keyed by `id`; the first that covers a request applies",
+        ),
+        token: closed("where the token is read", {
+          header: {
+            description: "the header, or false for none",
+            anyOf: [str("a header name"), { const: false }],
+          },
+          field: bool("read the provider's own form field; default true"),
+          jsonField: {
+            description: "a JSON body's field, or false for none",
+            anyOf: [str("a field name"), { const: false }],
+          },
+        }),
+      },
+    ),
     botSignals: closed(
       "bot signals (see the @bunnery/security README's Challenges section)",
       {

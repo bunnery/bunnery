@@ -64,6 +64,7 @@ const KEYED: Readonly<
   limits: idOf,
   countedRules: idOf,
   "requestRules.rules": idOf,
+  "captcha.rules": idOf,
   "identifiers.patterns": (item) =>
     typeof item.id === "string"
       ? item.id

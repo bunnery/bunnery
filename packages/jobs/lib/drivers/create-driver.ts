@@ -48,6 +48,7 @@ export function createDriver(
         connection: config.connection,
         adapter: config.adapter,
         tablePrefix: config.tablePrefix,
+        schema: config.schema,
         tables: config.tables,
         notify: config.notify,
         syncSchema: config.syncSchema,

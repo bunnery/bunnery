@@ -40,3 +40,6 @@ export { sectionsFor } from "../../kit/browser/sections";
 export type { SecuritySection, SecuritySectionPermission } from "./sections";
 export { SECURITY_SECTIONS } from "./sections";
 export { securityStepUpUrl } from "../stepUpUrl";
+export type { SecurityUiMessageKey, SecurityUiText } from "./messages.gen";
+export { checkMessages } from "./messages.gen";
+export type { UiLocaleOptions, UiMessages } from "../../kit/browser/i18n/types";

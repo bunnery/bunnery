@@ -89,6 +89,19 @@ export type {
   StoreHealth,
 } from "./engine/shared";
 export type { EvaluationStage } from "./engine/stages";
+export type {
+  CaptchaCheck,
+  CaptchaOutcome,
+  CaptchaProblem,
+  CaptchaProblemCode,
+  CaptchaProblemProvider,
+  CaptchaTokenReader,
+} from "./captcha/gate";
+export type {
+  CaptchaPolicy,
+  CaptchaRulePolicy,
+  CaptchaTokenPolicy,
+} from "./captcha/types";
 export {
   BOT_SIGNALS,
   type BotSignalName,

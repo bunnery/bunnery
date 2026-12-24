@@ -3,8 +3,8 @@
  * on its own, for a cache whose shared tier is not Postgres (S3 or a file
  * share as L2, Postgres to keep the L1s coherent). It is the Postgres
  * driver's own bus code (`lib/drivers/pg-notify.ts`), so by default it uses
- * the same channel as a `postgresDriver` on the same `prefix`/`tables`, and
- * the two interoperate.
+ * the same channel as a `postgresDriver` on the same `prefix`/`tables` and
+ * `schema`, and the two interoperate.
  */
 import type { SQL } from "bun";
 import type { BusMessage, CacheBus } from "../core/types";
@@ -19,7 +19,11 @@ import {
   pgUnlistenAll,
 } from "../drivers/pg-notify";
 import type { SqlCacheTable } from "../drivers/sql-tables";
-import { resolveSqlCacheTables } from "../drivers/sql-tables";
+import {
+  qualifySqlCacheTables,
+  resolveSqlCacheSchema,
+  resolveSqlCacheTables,
+} from "../drivers/sql-tables";
 
 /** `pgBus()`'s options: a URL, connection fields or an open client, and the channel. */
 export interface PgBusOptions extends ConnectionInput {
@@ -30,15 +34,24 @@ export interface PgBusOptions extends ConnectionInput {
   sql?: SQL;
   /**
    * The channel, used as is: an SQL identifier of at most 63 characters.
-   * Defaults to the channel a `postgresDriver` with the same `prefix` and
-   * `tables` uses (`bun_cache_` + a hash of the table names), so a bus and a
-   * driver on one store share it.
+   * Defaults to the channel a `postgresDriver` with the same `prefix`,
+   * `tables` and `schema` uses (`bun_cache_` + a hash of the table names),
+   * so a bus and a driver on one store share it.
    */
   channel?: string;
   /** The driver's table prefix the default channel is derived from. Defaults to `bun_cache_`, the driver's. */
   prefix?: string;
   /** The driver's exact table names the default channel is derived from, as `postgresDriver` takes them. */
   tables?: Partial<Record<Exclude<SqlCacheTable, "bus">, string>>;
+  /**
+   * The driver's Postgres schema the default channel is derived from, as
+   * `postgresDriver` takes it: set it to the driver's `schema` so the two
+   * share a channel. Unset (the default) matches a driver without one. The
+   * same rules as the driver's: an SQL identifier of at most 63 characters,
+   * not starting with `pg_`, folded to lower case. The bus reads no table,
+   * so the schema need not exist; with `channel` given it changes nothing.
+   */
+  schema?: string;
   /** The most connections the pool of a client the bus builds holds. Bun's default (10) when absent. */
   max?: number;
 }
@@ -75,15 +88,19 @@ class PgBus implements CacheBus {
         `pgBus: channel must be an SQL identifier of at most 63 characters; got ${JSON.stringify(options.channel)}`,
       );
     }
+    const schema = resolveSqlCacheSchema("pgBus", options.schema);
     this.channel =
       options.channel ??
       pgChannel(
-        resolveSqlCacheTables("pgBus", prefix, options.tables, [
-          "entries",
-          "tags",
-          "stamps",
-          "locks",
-        ]),
+        qualifySqlCacheTables(
+          resolveSqlCacheTables("pgBus", prefix, options.tables, [
+            "entries",
+            "tags",
+            "stamps",
+            "locks",
+          ]),
+          schema,
+        ),
       );
     this.#ownsClient = options.sql === undefined;
     this.#sql =

@@ -30,6 +30,11 @@ export {
   mintClearance,
 } from "./clearance";
 export {
+  captchaProviders,
+  type CaptchaProviders,
+  type CaptchaProvidersOptions,
+} from "../captcha/providers";
+export {
   type ChallengeAnswer,
   type ChallengeFlow,
   challenges,

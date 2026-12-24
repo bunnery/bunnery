@@ -103,6 +103,25 @@ export interface SetupDomOptions {
   url: string;
   /** Run once the DOM is registered, before the file's tests (a {@link preloadDynamicImports} loader). Defaults to nothing. */
   preload?: () => Promise<void>;
+  /**
+   * The browser's language (`navigator.language` and `languages`), which a
+   * mount, an embed and a page without a server's choice read. Defaults to
+   * `"en"`, so a test reads English unless it asks for another.
+   */
+  locale?: string;
+}
+
+/** Sets the browser's languages to `locale` alone. */
+function setBrowserLocale(locale: string): void {
+  for (const [name, value] of [
+    ["language", locale],
+    ["languages", Object.freeze([locale])],
+  ] as const) {
+    Object.defineProperty(window.navigator, name, {
+      configurable: true,
+      get: () => value,
+    });
+  }
 }
 
 /**
@@ -127,10 +146,11 @@ const DOM_TEST_MS = 30_000;
  * `dom.ts` binds it; each DOM test file calls that once at the top level.
  */
 export function setupDom(options: SetupDomOptions): void {
-  const { url, preload } = options;
+  const { url, preload, locale = "en" } = options;
   setDefaultTimeout(DOM_TEST_MS);
   beforeAll(async () => {
     registerDom(url);
+    setBrowserLocale(locale);
     await preload?.();
   });
   beforeEach(() => assertQueryEnvironment());

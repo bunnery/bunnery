@@ -17,6 +17,7 @@ import type { LiveOptions } from "./live";
 import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { configLayout, mountUi, requireString } from "../kit/mount";
+import { LOCALE_LOADERS } from "./locales.gen";
 import { normalizeBasePath } from "../kit/routing";
 import { createApiClient } from "./api/client";
 import { App } from "./App";
@@ -136,6 +137,7 @@ export function mountJobsApp(
   const basePath = checkJobsOptions(options, "mountJobsUi");
   return mountUi({
     ui: "jobs",
+    locales: LOCALE_LOADERS,
     element,
     basePath,
     options,

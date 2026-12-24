@@ -42,6 +42,14 @@
     ]
   },
   {
+    "url": "/ui/reference/auth/",
+    "title": "@bunnery/ui sign-in pages for better-auth",
+    "navTitle": "Sign-in pages",
+    "description": "Every option of authUi(), the sign-in pages for your own better-auth instance, authUiLinks() for their addresses, and their browser contract.",
+    "intro": "Every option of the sign-in pages, and the addresses they answer at. For what they read from your instance, see [@bunnery/auth's sign-in pages reference](/auth/reference/sign-in-pages/).",
+    "from": ["packages/ui/README.md#sign-in-pages-auth"]
+  },
+  {
     "url": "/ui/reference/sign-in/",
     "title": "@bunnery/ui authorize and sign-in redirects",
     "navTitle": "Sign-in redirects",

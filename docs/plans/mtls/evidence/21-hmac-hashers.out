@@ -1,0 +1,21 @@
+createHmac sha256 bytes: 32
+timingSafeEqual(equal): true
+timingSafeEqual(one bit off): false
+timingSafeEqual(32 vs 31 bytes): threw ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH - Input buffers must have the same byte length
+CryptoHasher sha256 == createHash sha256: true
+CryptoHasher HMAC mode (new CryptoHasher('sha256', key)): present, equals createHmac
+CryptoHasher sha512 == createHash sha512: true
+Bun.SHA256.hash present: function  Bun.SHA512.hash present: function
+WebCrypto HMAC == createHmac: true  subtle.verify: true
+rough per call (20,000 iterations each):
+  createHmac sha256, signature base: ~0.63 µs
+  CryptoHasher HMAC sha256, signature base: ~0.55 µs
+  timingSafeEqual 32 bytes: ~0.04 µs
+  createHash sha256, 1 KiB: ~1.15 µs
+  CryptoHasher sha256, 1 KiB: ~1.20 µs
+  Bun.SHA256.hash, 1 KiB: ~0.84 µs
+  createHash sha256, 64 KiB: ~47.12 µs
+  CryptoHasher sha256, 64 KiB: ~48.46 µs
+  createHash sha512, 64 KiB: ~112.96 µs
+  CryptoHasher sha512, 64 KiB: ~114.19 µs
+  WebCrypto HMAC sign (awaited), signature base: ~10.40 µs

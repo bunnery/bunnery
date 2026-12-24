@@ -29,6 +29,8 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
 | `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
 | `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
+| `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](#sign-in-pages-auth)) | `@bunnery/auth` and `better-auth` |
+| `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo` | nothing |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
 
 Each UI's domain package is an **optional** peer that only its own subpath
@@ -43,6 +45,7 @@ UI never loads another's code or bundle.
 - [The docs viewer: `/docs`](#the-docs-viewer-docs)
 - [Serving the viewer from `docsRouter`: `/docs/hosted`](#serving-the-viewer-from-docsrouter-docshosted)
 - [Embedding the docs screens: `/docs/embed`](#embedding-the-docs-screens-docsembed)
+- [Sign-in pages: `/auth`](#sign-in-pages-auth)
 - [The browser entries](#the-browser-entries)
 - [Authorization and sign-in redirects](#authorization-and-sign-in-redirects)
 - [Colour themes](#colour-themes)
@@ -64,12 +67,13 @@ UI never loads another's code or bundle.
 bun add @bunnery/ui                              # for /docs
 bun add @bunnery/ui @bunnery/jobs       # for /jobs
 bun add @bunnery/ui @bunnery/security   # for /security
+bun add @bunnery/ui @bunnery/auth       # for /auth, beside your better-auth
 ```
 
 Requires Bun >= 1.4.2. `@bunnery/common` and `@bunnery/contract`
 (the browser-safe core @bunnery/common is built on) are dependencies and are
-installed with it; `@bunnery/jobs`, `@bunnery/security` and
-`@types/bun` (>= 1.4.2) are optional peers, and so is
+installed with it; `@bunnery/jobs`, `@bunnery/security`, `@bunnery/auth`
+and `better-auth` (>= 1.7.8), and `@types/bun` (>= 1.4.2) are optional peers, and so is
 `@bunnery/encryption`, for a mounted UI's
 [`encryptor`](#mounting-a-ui-in-your-page) alone (the UI never imports it).
 Bun runs the shipped TypeScript source in `lib/`; your type
@@ -305,6 +309,81 @@ itself, with `/docs/embed/unauthorized`'s `createUnauthorizedRedirect` and
 `watchAuthFailures`. [Embedding the screens](guides/docs.md#embedding-the-screens-docsembed)
 lists what each entry imports.
 
+## Sign-in pages: `/auth`
+
+Sign-in pages for your app's own better-auth instance: sign in, sign up,
+forgot and reset password, served beside `mountAuth` from
+[@bunnery/auth](../auth/README.md). The pages read what the instance serves
+when they are made (`describeAuth`, with no secret), so they show only the
+sign-in methods and fields that work, and check each field with the
+server's own rules before they send it.
+
+```ts
+import { BunRouter } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { authUi } from "@bunnery/ui/auth";
+import { auth } from "./auth"; // your betterAuth({...})
+
+const app = new BunRouter();
+const ui = authUi({ auth, basePath: "/auth", afterSignIn: "/app" });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth); // better-auth at /api/auth
+```
+
+`authUi(options)` returns `{ router, basePath, links, unauthorized,
+description }` and throws @bunnery/common's `ConfigError` for an unusable
+option:
+
+- `links` is `authUiLinks()` for these pages (below);
+- `unauthorized` is `{ redirectTo, returnParam }`, the sign-in page and its
+  return parameter, to hand to another UI's `unauthorized` option
+  ([Authorization and sign-in redirects](#authorization-and-sign-in-redirects));
+- `description` is a promise of what `describeAuth()` read from the
+  instance, read once.
+
+| Option | Default | Notes |
+|---|---|---|
+| `auth` | — (required) | Your `betterAuth({...})` instance. Its options are read, never changed. |
+| `basePath` | `"/auth"` | Absolute, not `"/"`, no trailing slash. It may not equal or sit under better-auth's own base path (`/api/auth` unless you set `basePath` or a `baseURL` path); better-auth's may sit under the pages', and the router leaves its paths to `mountAuth`. |
+| `authBase` | better-auth's base path | Where the pages call better-auth: a path on this origin, or an `http(s)://` URL of another origin, which then joins `connect-src`. |
+| `afterSignIn` | `"/"` | Where a signed-in visitor goes when the address they came from is missing or refused. A path on this origin. |
+| `afterSignOut` | `null` | Where signing out goes; `null` shows the sign-in page. A path on this origin. |
+| `returnParam` | `"returnTo"` | The query parameter carrying the address to go back to. |
+| `returnOrigins` | `[]` | Other origins a return address may point at, like `https://admin.example.com`. Any other is refused and lands on `afterSignIn`. |
+| `pages` | all shown | `{ signUp?: false, forgotPassword?: false }` hides a page even when the instance serves it. |
+| `fields` | none | How your own sign-up and profile fields read, by name: `{ label?, placeholder?, help?, order?, hidden? }`. Their rules are the server's own ([Custom sign-up fields](../auth/README.md#custom-sign-up-fields)). A name the instance does not have is warned about. |
+| `frame` | `"card"` | The pages' frame: a centred card. |
+| `brand` | none | `{ name, logo?, logoDark?, homeUrl? }`. A logo is a path on this origin or a `data:image/svg+xml` URL, since the pages' CSP allows images from nowhere else. `name` joins the page title. |
+| `title` | `"Sign in"` | Page title. |
+| `theme` | `"system"` | As for every UI ([Colour themes](#colour-themes)). |
+| `layout` | centred, 1400px | As for every UI ([Layout](#layout)). |
+| `shell` | `"full"` | As for every UI ([Frame and sections](#frame-and-sections)). |
+| `middleware` | none | Runs before every route. |
+| `dev` | unset | As for `docsUi()`: unset or `false` serves the prebuilt `dist/auth/`. |
+| `logger` | console | Any `LoggerLike`. |
+
+The pages take no `authorize`: they are for people who are not signed in
+yet. Every write they make goes to better-auth, so the router answers only
+`GET` and `HEAD`. Beside the shell and the bundle it serves the pages'
+configuration at `<basePath>/config.json` (`Cache-Control: no-store`).
+
+**`authUiLinks({ basePath?, origin?, returnParam? })`** (also exported by
+`/auth`) builds the pages' addresses before the UI is made, for better-auth's
+own options and your e-mails: `signIn(returnTo?)`, `invitation(id)`, `error`,
+`confirm` and `account`. With `origin` (like `https://app.example.com`) they
+are absolute.
+
+```ts
+const links = authUiLinks({ origin: "https://app.example.com" });
+const auth = betterAuth({
+  onAPIError: { errorURL: links.error },
+  // …
+});
+```
+
+`@bunnery/auth` and `better-auth` are optional peers that `/auth` alone
+needs. Its browser half, `@bunnery/ui/auth/browser`, needs neither.
+
 ## The browser entries
 
 These import no server code and no peer, so a browser bundle (or a host
@@ -324,6 +403,14 @@ reading the injected config) may import them:
   `securityStepUpUrl(basePath)`, the step-up page's address, for a host's
   browser code that links to it (the same function `/security` exports; it
   throws @bunnery/contract's `ConfigError`, the class @bunnery/common re-exports).
+- **`@bunnery/ui/auth/browser`**: `AuthUiConfig` (the configuration the
+  sign-in pages read, with the instance's description), `isAuthUiDescription(value)`
+  (a version and shape check of a description), `checkField(field, value)`
+  (one of your fields checked with the server's rules, in the server's
+  order: the message, or `null`) and `safeReturnTo(value, { origin, basePath,
+  returnOrigins?, fallback })` (a return address kept only when it is a path
+  on this origin or an allowed origin, and not a sign-in page; anything else
+  is `fallback`).
 - **Every `/<ui>/browser` entry** also carries the kit's frame and mount
   contract: `UiSection` and `sectionsFor` ([Frame and
   sections](#frame-and-sections)); `UiShell`, `UI_SHELLS`,
@@ -524,11 +611,35 @@ jobsUi({ api, messages: { fr: frMessages } });         // your own French text
   way round.
 - **Checked when the UI is created.** A `locale`, `fallbackLocale` or
   `locales` entry that is not a language tag, a `locale` that is not one of
-  `locales`, or a message that is empty or not valid ICU throws the UI's
-  `ConfigError`, naming the locale and the key. A mount checks the shape at
-  once (a `TypeError`); a translation whose arguments or tags are not the
-  English message's is then skipped, with one console warning, the first
-  time it would show.
+  `locales`, a key the UI does not have, a message that is empty or not
+  valid ICU, or one that uses an argument or a tag its English message does
+  not have throws the UI's `ConfigError`, naming the locale and the key. A
+  mount checks the shape at once (a `TypeError`); a translation whose
+  arguments or tags are not the English message's is then skipped, with one
+  console warning, the first time it would show.
+- **Typed keys.** Each UI's browser entry exports its keys and text type,
+  `JobsUiMessageKey` and `JobsUiText` from `@bunnery/ui/jobs/browser`
+  (`SecurityUiMessageKey`/`SecurityUiText` and `DocsUiMessageKey`/`DocsUiText`
+  likewise), and the server functions' `messages` take only those keys, so
+  a mistyped key does not compile. `checkMessages(messages)` from the same
+  entry returns every problem the server would refuse, one sentence each,
+  for a test of your own: `expect(checkMessages(messages)).toEqual([])`.
+- **A UI's own page** is answered in the language chosen for the request:
+  with `locale: "auto"` and more than one language offered, it negotiates
+  `Accept-Language` and sends `Vary: Accept-Language`, so a cache keeps
+  each language apart. The page carries your messages for that language,
+  preloads the built-in translation it needs (with its integrity), and
+  fetches another language's messages from `<basePath>/i18n/<locale>.json`
+  when the reader switches, behind the UI's `middleware` and `authorize`.
+- **The language picker** sits in the jobs and security UIs' own header,
+  beside the theme toggle, when more than one language is offered and `locale` is `"auto"`.
+  It lists each language under its own name, and the reader's choice is
+  remembered in the browser and wins over `Accept-Language` on their next
+  visit. A mount has none: your page owns the language there.
+- **Test languages.** `en-XA` (accented, bracketed and a third longer, to
+  find text that does not translate or does not fit) and `ar-XB` (English
+  shown right to left, to check the layout mirrors) are built into every
+  UI. They are offered when `locales` names them, or with `dev: true`.
 - **A mount switches at run time**: `ui.setLocale("ar")`, or
   `ui.setLocale("auto")` to read `localeSource()` again. The language
   loads first, the old text stays meanwhile, and the switch is one render
@@ -1021,11 +1132,13 @@ methods fall through to the host):
   hashed names; `jobsUiMountTags()`, `securityUiMountTags()` and
   `docsUiMountTags()` give those, with SRI.
 - `/document.json`: the docs viewer's document, when `document` is a thunk.
+- `/config.json`: the sign-in pages' configuration, with `Cache-Control: no-store`.
 
 This holds for each UI (`jobsUi()` at `/jobs`, `securityUi()` at
-`/security`, `docsUi()` at `/docs` by default). The jobs and security UIs'
-routers leave their API's paths to it when the API is mounted under the
-UI's `basePath`.
+`/security`, `docsUi()` at `/docs`, `authUi()` at `/auth` by default). The
+jobs and security UIs' routers leave their API's paths to it when the API is
+mounted under the UI's `basePath`, and the sign-in pages' router leaves
+better-auth's.
 
 None of these routes is part of your API, so none appears in the document
 @bunnery/common's `generateOpenApi()` makes of the app the UI is mounted in: each
@@ -1052,6 +1165,10 @@ bundler keeps the stylesheets `/docs/embed` imports. `/jobs/embed` and
   `@bunnery/ui/jobs` (or `@bunnery/security` importing
   `/security`): install the optional peer, `bun add @bunnery/jobs`
   (or `@bunnery/security`). No other entry needs it.
+- **`authUi()` throws a `ConfigError` about `basePath`**: the pages' base
+  path is better-auth's or under it, where `mountAuth` answers every request.
+  Mount them beside it (`/auth` with better-auth at `/api/auth`), or
+  better-auth under them (`basePath: "/auth/api"` in its options).
 - **`jobsUi()` throws a `ConfigError` about `basePath`**: the UI's
   `basePath` equals or sits under the API's. Mount the UI elsewhere; the API
   under the UI works.

@@ -36,6 +36,10 @@ const loadScreenChunks = preloadDynamicImports(
  * {@link DOM_URL}, with the lazy screens loaded first). Call once at the top
  * level of every DOM test file.
  */
-export function setupDom(): void {
-  setupHarnessDom({ url: DOM_URL, preload: loadScreenChunks });
+export function setupDom(options: { locale?: string } = {}): void {
+  setupHarnessDom({
+    ...options,
+    url: DOM_URL,
+    preload: loadScreenChunks,
+  });
 }

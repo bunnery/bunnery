@@ -34,6 +34,10 @@ import {
 } from "../kit/options";
 import { connectSources } from "../kit/connect";
 import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
+import {
+  SECURITY_UI_BUILT_IN_LOCALES,
+  SECURITY_UI_MESSAGE_TABLE,
+} from "./browser/messages.gen";
 import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
@@ -193,7 +197,12 @@ export function createSecurityUi(
     live: { path: `${target.apiBase}/live` },
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
-    i18n: resolveI18n(options, fail),
+    i18n: resolveI18n(options, fail, {
+      table: SECURITY_UI_MESSAGE_TABLE,
+      builtIn: SECURITY_UI_BUILT_IN_LOCALES,
+      dev: options.dev === true,
+      basePath,
+    }),
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
     stepUp,
@@ -226,7 +235,12 @@ export function createSecurityUi(
     logger,
     problem: sendProblem,
     loadAssets,
-    createRenderer: (assets) => createShellRenderer(config, assets),
+    createRenderer: (assets, i18n) =>
+      createShellRenderer(
+        i18n === undefined ? config : { ...config, i18n },
+        assets,
+      ),
+    i18n: config.i18n,
     connectSrc: (req) =>
       connectSources({
         host: req.get("host") ?? req.host,

@@ -619,13 +619,19 @@ export function hasFinishedIndex(dialect: SqlDialect): boolean {
 export function schemaDefinition(
   tables: SchemaTableNames,
   dialect: SqlDialect,
-): { tables: TableDefinition[]; indexes: IndexDefinition[] } {
+  /** The Postgres schema the tables are in (the driver's `schema` option, folded); none by default. */
+  schema?: string,
+): {
+  tables: TableDefinition[];
+  indexes: IndexDefinition[];
+  schema?: string;
+} {
   // Before any name is read: a missing one must fail here, not become a table.
   assertTableNames(tables);
 
   const definition = buildDefinition(tables, dialect);
   assertDefinition(definition);
-  return definition;
+  return schema === undefined ? definition : { ...definition, schema };
 }
 
 /** {@link schemaDefinition}, once its names are known to be usable. */
@@ -1017,9 +1023,18 @@ export function createSchema(
   tables: SchemaTableNames,
   dialect: SqlDialect,
   existing: ReadonlySet<string> = new Set(),
+  /**
+   * The Postgres schema the tables are in: the first statement then creates
+   * it when it is missing, and every table is named in it. None by default.
+   */
+  schema?: string,
 ): string[] {
-  return createSharedSchema(schemaDefinition(tables, dialect), dialect, {
-    ...JOBS_SQL,
-    existing,
-  });
+  return createSharedSchema(
+    schemaDefinition(tables, dialect, schema),
+    dialect,
+    {
+      ...JOBS_SQL,
+      existing,
+    },
+  );
 }

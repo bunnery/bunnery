@@ -207,6 +207,12 @@ Each service publishes test keys that pass every check without showing a puzzle.
 
 Without `testMode`, an answer from a test key is refused and logged, because a test secret lets every visitor through. Under `NODE_ENV=production`, a test secret without `testMode` stops your app at start-up.
 
+## Check the token on the request itself
+
+A challenge stops a visitor with its own page. For a form you already show, such as a sign-up or a contact form, you can instead put the widget in the form and send its token with the request. Give `createSecurity` the providers with `captcha: captchaProviders({ turnstile: turnstile({ siteKey, secret }) })`, and add a rule to the policy that names the route and the provider: `captcha: { rules: [{ id: "signup", when: { path: { equals: "/signup" } }, provider: "turnstile" }] }`.
+
+@bunnery/security then checks the token before your handler runs. It reads the token from the `x-captcha-response` header, the widget's own form field or a JSON body's `captchaToken`. A request without a token gets `403` with `code: "captcha_required"`, and the answer says which widget to show. A bad token gets `captcha_failed`, and an outage of the service gets `503` with `captcha_unavailable`. Start a new rule with `mode: "dryRun"` to see what it would refuse before it refuses anything. The [sign-in and challenges reference](/security/reference/sign-in/) lists every option.
+
 ## Before you go live
 
 1. **Move both secrets into environment variables**, such as `process.env.CLEARANCE_SECRET`. Make each one with `openssl rand -base64 48`.

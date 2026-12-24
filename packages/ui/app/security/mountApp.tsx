@@ -20,6 +20,7 @@ import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { resolveIdleText } from "../../lib/security/idleText";
 import { configLayout, mountUi, requireString } from "../kit/mount";
+import { LOCALE_LOADERS } from "./locales.gen";
 import { normalizeBasePath } from "../kit/routing";
 import { createSecurityClient } from "./api/client";
 import { App } from "./App";
@@ -168,6 +169,7 @@ export function mountSecurityApp(
   const basePath = checkSecurityOptions(options, "mountSecurityUi");
   return mountUi({
     ui: "security",
+    locales: LOCALE_LOADERS,
     element,
     basePath,
     options,

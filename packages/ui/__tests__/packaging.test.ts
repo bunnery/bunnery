@@ -296,12 +296,14 @@ describe("this package's peers and the browser bundle", () => {
     expect(manifest.peerDependencies["@bunnery/jobs"]).toBeDefined();
     expect(optional).toEqual(
       new Set([
+        "@bunnery/auth",
         "@bunnery/client",
         "@bunnery/encryption",
         "@bunnery/jobs",
         "@bunnery/security",
         "@tanstack/react-query",
         "@types/bun",
+        "better-auth",
         "react",
         "react-dom",
       ]),
@@ -312,6 +314,9 @@ describe("this package's peers and the browser bundle", () => {
         !/\/(?:browser|mount|embed)(?:\/|$)/.test(entry.spelling);
       const securityServer =
         /^@bunnery\/ui\/(?:lib\/)?security(?:\/|$)/.test(entry.spelling) &&
+        !/\/(?:browser|mount|embed)(?:\/|$)/.test(entry.spelling);
+      const authServer =
+        /^@bunnery\/ui\/(?:lib\/)?auth(?:\/|$)/.test(entry.spelling) &&
         !/\/(?:browser|mount|embed)(?:\/|$)/.test(entry.spelling);
       // The host-React embed entries alone need React (the user's rule of
       // 2026-12-23: every UI ships a prebuilt mount and a host-React embed);
@@ -337,13 +342,15 @@ describe("this package's peers and the browser bundle", () => {
           ? ["@bunnery/jobs"]
           : securityServer
             ? ["@bunnery/security"]
-            : hostReact === "jobs"
-              ? appPeers("@bunnery/jobs")
-              : hostReact === "security"
-                ? appPeers("@bunnery/security")
-                : hostReact !== undefined
-                  ? ["react", "react-dom"]
-                  : [],
+            : authServer
+              ? ["@bunnery/auth", "better-auth"]
+              : hostReact === "jobs"
+                ? appPeers("@bunnery/jobs")
+                : hostReact === "security"
+                  ? appPeers("@bunnery/security")
+                  : hostReact !== undefined
+                    ? ["react", "react-dom"]
+                    : [],
       });
     }
   });

@@ -148,6 +148,16 @@
       "types": "./app/kit/unauthorized.ts",
       "default": "./app/kit/unauthorized.ts"
     },
+    "./auth": {
+      "@bunnery/source": "./lib/auth/index.ts",
+      "types": "./dts/auth/index.d.ts",
+      "default": "./lib/auth/index.ts"
+    },
+    "./auth/browser": {
+      "@bunnery/source": "./lib/auth/browser/index.ts",
+      "types": "./dts/auth/browser/index.d.ts",
+      "default": "./lib/auth/browser/index.ts"
+    },
     "./lib": {
       "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
@@ -182,6 +192,16 @@
       "@bunnery/source": "./lib/docs/browser/index.ts",
       "types": "./dts/docs/browser/index.d.ts",
       "default": "./lib/docs/browser/index.ts"
+    },
+    "./lib/auth": {
+      "@bunnery/source": "./lib/auth/index.ts",
+      "types": "./dts/auth/index.d.ts",
+      "default": "./lib/auth/index.ts"
+    },
+    "./lib/auth/browser": {
+      "@bunnery/source": "./lib/auth/browser/index.ts",
+      "types": "./dts/auth/browser/index.d.ts",
+      "default": "./lib/auth/browser/index.ts"
     },
     "./lib/*.ts": {
       "@bunnery/source": "./lib/*.ts",
@@ -235,21 +255,30 @@
     "check": "bun check && bun check -p app && bun check -p __tests__/jobs/app/pkg",
     "gen:client": "bun-client generate --module scripts/jobs/routes-openapi.ts --out app/jobs/api/routes.gen.ts && bun-client generate --module scripts/security/routes-openapi.ts --out app/security/api/routes.gen.ts",
     "check:client": "bun-client generate --module scripts/jobs/routes-openapi.ts --out app/jobs/api/routes.gen.ts --check && bun-client generate --module scripts/security/routes-openapi.ts --out app/security/api/routes.gen.ts --check",
+    "gen:messages": "bun scripts/i18n.ts gen",
+    "check:messages": "bun scripts/i18n.ts check",
+    "i18n:extract": "bun scripts/i18n.ts extract",
+    "i18n:check": "bun scripts/i18n.ts lint",
     "lint": "bun lint",
     "format": "bun fmt",
     "format:check": "bun fmt --check"
   },
   "peerDependencies": {
+    "@bunnery/auth": "workspace:^",
     "@bunnery/client": "workspace:^",
     "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
     "@tanstack/react-query": "^5.90.0",
     "@types/bun": ">=1.4.2",
+    "better-auth": ">=1.7.8 <2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "peerDependenciesMeta": {
+    "@bunnery/auth": {
+      "optional": true
+    },
     "@bunnery/client": {
       "optional": true
     },
@@ -268,6 +297,9 @@
     "@types/bun": {
       "optional": true
     },
+    "better-auth": {
+      "optional": true
+    },
     "react": {
       "optional": true
     },
@@ -281,6 +313,7 @@
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:",
+    "@bunnery/auth": "workspace:^",
     "@bunnery/client": "workspace:^",
     "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
@@ -294,6 +327,7 @@
     "@types/bun": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "better-auth": "1.7.27",
     "bun-types": "catalog:",
     "happy-dom": "catalog:",
     "intl-messageformat": "13.0.0",

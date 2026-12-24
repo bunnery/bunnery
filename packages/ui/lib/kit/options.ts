@@ -22,9 +22,13 @@ import type { MessageTable } from "./browser/i18n/check";
 import type { UiI18nConfig } from "./browser/i18n/types";
 import { messagesProblems, offeredLocales } from "./browser/i18n/check";
 import { canonicalLocale, localeDirection } from "./browser/i18n/locale";
+import { PSEUDO_LOCALES } from "./browser/i18n/pseudo";
 
 /** The locale a missing message falls back to when `fallbackLocale` is unset. */
 export const DEFAULT_FALLBACK_LOCALE = "en";
+
+/** The path under a UI's `basePath` its page fetches a host's languages from: `<basePath>/i18n/<locale>.json`. */
+export const MESSAGES_SUBPATH = "/i18n";
 
 // The mount-path rule and the error factory type live in the browser kit
 // (#966), so a browser entry (`securityStepUpUrl`) can apply the rule
@@ -237,12 +241,16 @@ export interface UiLocaleOptionsInput {
   messages?: unknown;
 }
 
-/** What {@link resolveI18n} checks a UI's messages against. */
+/** What {@link resolveI18n} checks a UI's messages against, and where its page fetches them. */
 export interface I18nCatalogue {
-  /** The locales the UI has built in (English, and any shipped translation). Default: `["en"]`. */
+  /** The languages the UI has built in besides English (its generated list). Default: none. */
   builtIn?: readonly string[];
   /** The UI's keys and what each English message uses; without one, keys and arguments are not checked. */
   table?: MessageTable;
+  /** Offer the pseudo-locales (`en-XA`, `ar-XB`) too: the UI's `dev: true`. Default: `false`; `locales` can still name them. */
+  dev?: boolean;
+  /** The UI's mount path: its page fetches a host's other languages from `<basePath>/i18n/<locale>.json`. Without it the page has only the messages its config carries. */
+  basePath?: string;
 }
 
 /**
@@ -314,7 +322,11 @@ export function resolveI18n(
   }
   const locales = offeredLocales(
     given,
-    catalogue.builtIn ?? [DEFAULT_FALLBACK_LOCALE],
+    [
+      DEFAULT_FALLBACK_LOCALE,
+      ...(catalogue.builtIn ?? []),
+      ...(catalogue.dev === true ? PSEUDO_LOCALES : []),
+    ],
     messages,
     option,
   );
@@ -332,7 +344,10 @@ export function resolveI18n(
     fallbackLocale,
     locales,
     messages,
-    messagesPath: null,
+    messagesPath:
+      catalogue.basePath === undefined
+        ? null
+        : `${catalogue.basePath}${MESSAGES_SUBPATH}`,
   };
 }
 

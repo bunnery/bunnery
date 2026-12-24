@@ -1,0 +1,26 @@
+B.2.5 signature base:
+  | "date": Tue, 20 Apr 2021 02:07:55 GMT
+  | "@authority": example.com
+  | "content-type": application/json
+  | "@signature-params": ("date" "@authority" "content-type");created=1618884473;keyid="test-shared-secret"
+B.2.5 HMAC computed == published: true
+control: HMAC over SHA-256(base) instead of the base == published: false
+B.2.5 params: [["created",1618884473],["keyid","test-shared-secret"]]
+B.2.6 signature base:
+  | "date": Tue, 20 Apr 2021 02:07:55 GMT
+  | "@method": POST
+  | "@path": /foo
+  | "@authority": example.com
+  | "content-type": application/json
+  | "content-length": 18
+  | "@signature-params": ("date" "@method" "@path" "@authority" "content-type" "content-length");created=1618884473;keyid="test-key-ed25519"
+B.2.6 published signature verifies: true
+B.2.6 signature computed here == published: true
+B.2.6 WebCrypto verifies: true
+control: @path changed -> verifies: false
+control: label inside @signature-params -> verifies: false
+control: parameters re-ordered -> verifies: false
+control: a covered field that is absent -> missing field x-missing
+control: a component listed twice -> duplicate component @method
+"@target-uri" from Bun's Request.url: https://example.com/foo?param=Value&Pet=dog
+"@target-uri" of a request whose url Bun built from http://127.0.0.1:3000 (a proxy in front): http://127.0.0.1:3000/foo?param=Value&Pet=dog

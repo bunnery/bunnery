@@ -122,6 +122,7 @@ describe("the policy screens against bun-security", () => {
         "deception.canaries",
         "deception.honeypots",
         "identifiers.patterns",
+        "captcha.rules",
         "internal",
         "messages.limits",
         "serviceIdentity.services",

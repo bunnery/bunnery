@@ -1141,3 +1141,64 @@ kbd {
   gap: var(--space-2);
   margin-left: auto;
 }
+
+/* ---- Language picker (app/kit/i18n/LocalePicker.tsx) ----
+   A quiet peer of the theme toggle: no frame until it is hovered or
+   focused, the globe the one cue, each language under its own name. */
+.locale-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--text);
+}
+
+.locale-picker-icon {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.locale-picker-select {
+  appearance: none;
+  min-height: 28px;
+  max-width: 20ch;
+  padding-block: var(--space-1);
+  padding-inline: calc(var(--space-2) + 18px) var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.locale-picker-select:hover {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.locale-picker-select:focus-visible {
+  border-color: var(--focus);
+}
+
+.locale-picker:hover .locale-picker-icon,
+.locale-picker:focus-within .locale-picker-icon {
+  color: var(--text);
+}
+
+@media (pointer: coarse) {
+  .locale-picker-select {
+    min-height: 40px;
+  }
+}

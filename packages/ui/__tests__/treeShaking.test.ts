@@ -555,3 +555,141 @@ describe("securityStepUpUrl in a browser bundle", () => {
     expect(String((error as AggregateError).errors)).toContain("node:");
   });
 });
+
+/**
+ * The languages: English is in the code, and every other language is a
+ * chunk of its own, loaded only by a page shown in it. So an app importing
+ * one kit component with the language provider carries no language at all,
+ * and a page's built-in languages stay out of its entry, each in its own
+ * chunk. Found by marker strings only a language's messages carry: the
+ * pseudo-locale's bracket in the UIs, a French word in the fixture page.
+ */
+describe("the languages in a browser bundle", () => {
+  /** The outputs of building `entry` with splitting, as the UIs are built: each file's name and text. */
+  async function split(entry: string): Promise<Map<string, string>> {
+    const result = await Bun.build({
+      entrypoints: [entry],
+      target: "browser",
+      format: "esm",
+      minify: true,
+      splitting: true,
+      throw: false,
+      naming: { chunk: "[name]-[hash].[ext]" },
+      define: { "process.env.NODE_ENV": '"production"' },
+    });
+    if (!result.success) throw new AggregateError(result.logs, "bundle failed");
+    const files = new Map<string, string>();
+    for (const output of result.outputs) {
+      if (output.path.endsWith(".js")) {
+        files.set(
+          (output.kind === "entry-point" ? "entry:" : "") +
+            output.path.split("/").pop()!,
+          await output.text(),
+        );
+      }
+    }
+    return files;
+  }
+
+  /** Where `marker` appears outside the chunk named `locale.<tag>-…`. */
+  function strayMarker(
+    files: Map<string, string>,
+    marker: string,
+    tag: string,
+  ): string[] {
+    const found: string[] = [];
+    let inChunk = false;
+    for (const [name, text] of files) {
+      if (!text.includes(marker)) continue;
+      if (name.startsWith(`locale.${tag}-`)) inChunk = true;
+      else found.push(`${marker} in ${name}`);
+    }
+    if (!inChunk) found.push(`${marker} not in the ${tag} chunk`);
+    return found;
+  }
+
+  const FIXTURE = join(
+    ROOT,
+    "__tests__",
+    "kit",
+    "server",
+    "fixtures",
+    "locales-app",
+  );
+
+  it("an app importing one kit component with the provider carries no language", async () => {
+    const entry = join(WORK, `app-${apps++}.tsx`);
+    writeFileSync(
+      entry,
+      `import { I18nProvider } from "${ROOT}/app/kit/i18n/provider";\nimport { LocalePicker } from "${ROOT}/app/kit/i18n/LocalePicker";\nexport const Picker = () => <I18nProvider><LocalePicker /></I18nProvider>;\n`,
+    );
+    const files = await split(entry);
+    expect(
+      [...files.keys()].filter((name) => name.includes("locale.")),
+    ).toEqual([]);
+    for (const text of files.values()) expect(text).not.toContain("⟦");
+  });
+
+  it("a UI's build keeps each built-in language out of its entry, in its own chunk", async () => {
+    const files = await split(join(ROOT, "app", "jobs", "main.tsx"));
+    expect(strayMarker(files, "⟦", "en-XA")).toEqual([]);
+  });
+
+  it("a page's French is in its French chunk alone", async () => {
+    const files = await split(join(FIXTURE, "entry.ts"));
+    expect(strayMarker(files, "fixture-french-marker", "fr")).toEqual([]);
+  });
+
+  it("negative control: the French imported statically lands in the entry, and the check fails", async () => {
+    const files = await split(join(FIXTURE, "entry-static.ts"));
+    expect(strayMarker(files, "fixture-french-marker", "fr")).not.toEqual([]);
+  });
+});
+
+/**
+ * A host page's return-address check from `/auth/browser`: one export,
+ * without the field rules beside it in the entry. Measured 981 bytes
+ * (2026-12-24, Bun 1.5.0+9749a871a); the field rules alone weigh about
+ * 2.5 kB and name `"multiselect"`. Their modules do nothing at load, so Bun
+ * drops them with or without the field; the negative control plants a
+ * statement in the field rules' module, which only `sideEffects` drops.
+ */
+describe("the sign-in pages' return-address check in a browser bundle", () => {
+  const APP_AUTH = `import { safeReturnTo } from "${MANIFEST.name}/auth/browser";\nexport const next = safeReturnTo("/billing", { origin: "https://app.example.com", basePath: "/auth", fallback: "/" });\n`;
+  const AUTH_BOUND = 1200;
+  const PLANT = "planted-in-the-field-rules";
+  /** What is wrong with it; empty when nothing is. */
+  const authProblems = (js: string): string[] => [
+    ...(js.length > AUTH_BOUND
+      ? [`${js.length} bytes, over ${AUTH_BOUND}`]
+      : []),
+    ...(js.includes('"multiselect"') ? ['contains "multiselect"'] : []),
+    ...(js.includes(PLANT) ? [`contains ${PLANT}`] : []),
+  ];
+  /** A copy of the package with a statement planted in the field rules' module. */
+  const planted = (sideEffects: unknown): string => {
+    const { app, copy } = copyPackage(sideEffects);
+    const file = join(copy, "lib", "auth", "browser", "checkField.ts");
+    writeFileSync(
+      file,
+      `${readFileSync(file, "utf8")}\n(globalThis as Record<string, unknown>).planted = "${PLANT}";\n`,
+    );
+    return app;
+  };
+
+  it("weighs the path rule, not the field rules", async () => {
+    const { js } = await bundle(WORK, APP_AUTH);
+    expect(authProblems(js)).toEqual([]);
+    expect(js).toContain("sign-in");
+  });
+
+  it("drops a statement planted in the field rules, with the package's sideEffects", async () => {
+    const { js } = await bundle(planted(MANIFEST.sideEffects), APP_AUTH);
+    expect(authProblems(js)).toEqual([]);
+  });
+
+  it("negative control: without sideEffects the planted statement stays", async () => {
+    const { js } = await bundle(planted(undefined), APP_AUTH);
+    expect(authProblems(js)).toEqual([`contains ${PLANT}`]);
+  });
+});

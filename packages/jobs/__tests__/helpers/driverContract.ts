@@ -6159,9 +6159,12 @@ export function driverContract(
       /**
        * The engines whose `countJobs().active` follows the `active` listing's
        * `LOCK_NOT_NULL` and so leaves a lockless row out (#147). `countDemand`
-       * counts it on every engine.
+       * counts it on every engine. Matched by the engine the contract's name
+       * starts with, so a variant (`"postgres (schema)"`) counts as its engine.
        */
-      const LISTING_HIDES_LOCKLESS = ["postgres", "sqlite"];
+      const LISTING_HIDES_LOCKLESS = ["postgres", "sqlite"].some(
+        (engine) => name === engine || name.startsWith(`${engine} `),
+      );
 
       /** Every figure zero, as an empty queue answers. */
       const EMPTY = {
@@ -6509,7 +6512,7 @@ export function driverContract(
         // lockless row out, Postgres and SQLite (#147's `LOCK_NOT_NULL`), and
         // there it is short by exactly that row.
         expect((await driver.countJobs(q)).active).toBe(
-          LISTING_HIDES_LOCKLESS.includes(name) ? 4 : 5,
+          LISTING_HIDES_LOCKLESS ? 4 : 5,
         );
 
         // A limit above the count, so the sweep is not what stops it.

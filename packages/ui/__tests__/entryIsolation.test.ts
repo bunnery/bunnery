@@ -41,6 +41,9 @@ const SECURITY = [
  */
 const SECURITY_BROWSER = ["@bunnery/contract"] as const;
 
+/** The sign-in pages' server entries: @bunnery/common, and @bunnery/auth (an optional peer). */
+const AUTH = ["@bunnery/auth", "@bunnery/common"] as const;
+
 /** The `@bunnery/*` packages each entry may load at run time. */
 const ALLOWED: Record<string, readonly string[]> = {
   ".": [],
@@ -60,6 +63,10 @@ const ALLOWED: Record<string, readonly string[]> = {
   // the dependency-free core, browser-safe; @bunnery/common stays out.
   "./security/browser": SECURITY_BROWSER,
   "./lib/security/browser": SECURITY_BROWSER,
+  "./auth": AUTH,
+  "./lib/auth": AUTH,
+  "./auth/browser": [],
+  "./lib/auth/browser": [],
   "./docs/embed": [],
   "./docs/embed/routing": [],
   "./docs/embed/router": [],

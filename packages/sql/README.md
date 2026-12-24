@@ -153,6 +153,17 @@ for (const statement of createSchema(definition, dialect)) {
   case (`emailVerified`, which Postgres folds to `emailverified` unquoted).
   Index names stay as given. Pass the same option to the sync. Off by
   default, so existing definitions render byte for byte as before.
+- **`schema`** (Postgres) puts every table in that schema: the first
+  statement creates the schema when it is missing (reading `pg_namespace`
+  first, so a user without the database's `CREATE` privilege can still use
+  one that exists, and refusing a missing one with how to create it), and
+  every table and index is written `"<schema>".<table>`. The name is an SQL
+  identifier of at most 63 characters, not starting with `pg_`, and is
+  written quoted, so it is used exactly as given; MySQL, MariaDB and SQLite
+  refuse it with a `ConfigError` (a table there lives in the connection's
+  database). Without it, nothing is qualified and the connection's
+  `search_path` decides, as before. `qualifiedTable(dialect, schema, table)`
+  names a table the same way in a driver's own statements.
 - **No foreign keys.** A definition has none: MySQL parses an inline
   `REFERENCES` in a column suffix and ignores it, and no driver here needs
   one (#889).
@@ -188,6 +199,12 @@ reader and writer, so it is reported `blocking: true` and applied only with
 | `alterColumns` | `false` | retype or recollate columns (blocking) |
 | `dryRun` | `false` | report every change, apply none |
 | `quoteIdentifiers` | `false` | quote table and column names in the statements, as `createSchema`'s option (the catalog is still read by the names as given) |
+
+A definition with a `schema` is read from and repaired in that schema alone:
+the catalog queries (`describeColumns`, `describeIndexes`, `readColumns`) take
+it as their last parameter, and every statement names the table in it, so a
+table of the same name elsewhere on the `search_path` is neither read nor
+touched. Without one they read the schemas on the `search_path`, as before.
 
 Every change comes back as a `SchemaChange` (`kind`, `table`, `target`,
 `statement`, `reason`, `blocking`, `applied`, and `collation` for an

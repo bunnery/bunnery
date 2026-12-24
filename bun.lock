@@ -252,6 +252,24 @@
         "typescript",
       ],
     },
+    "packages/i18n": {
+      "name": "@bunnery/i18n",
+      "version": "4.3.0",
+      "devDependencies": {
+        "@types/bun": "catalog:",
+        "bun-types": "catalog:",
+        "typescript": "catalog:",
+        "typescript-7": "catalog:",
+      },
+      "peerDependencies": {
+        "@types/bun": ">=1.4.2",
+        "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0",
+      },
+      "optionalPeers": [
+        "@types/bun",
+        "typescript",
+      ],
+    },
     "packages/jobs": {
       "name": "@bunnery/jobs",
       "version": "4.3.0",
@@ -414,6 +432,7 @@
         "@bunnery/contract": "workspace:^",
       },
       "devDependencies": {
+        "@bunnery/auth": "workspace:^",
         "@bunnery/client": "workspace:^",
         "@bunnery/encryption": "workspace:^",
         "@bunnery/jobs": "workspace:^",
@@ -428,6 +447,7 @@
         "@types/bun": "catalog:",
         "@types/react": "catalog:",
         "@types/react-dom": "catalog:",
+        "better-auth": "1.7.27",
         "bun-types": "catalog:",
         "happy-dom": "catalog:",
         "intl-messageformat": "13.0.0",
@@ -439,22 +459,26 @@
         "typescript-7": "catalog:",
       },
       "peerDependencies": {
+        "@bunnery/auth": "workspace:^",
         "@bunnery/client": "workspace:^",
         "@bunnery/encryption": "workspace:^",
         "@bunnery/jobs": "workspace:^",
         "@bunnery/security": "workspace:^",
         "@tanstack/react-query": "^5.90.0",
         "@types/bun": ">=1.4.2",
+        "better-auth": ">=1.7.8 <2",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
       },
       "optionalPeers": [
+        "@bunnery/auth",
         "@bunnery/client",
         "@bunnery/encryption",
         "@bunnery/jobs",
         "@bunnery/security",
         "@tanstack/react-query",
         "@types/bun",
+        "better-auth",
         "react",
         "react-dom",
       ],
@@ -543,6 +567,8 @@
     "@bunnery/contract": ["@bunnery/contract@workspace:packages/contract"],
 
     "@bunnery/encryption": ["@bunnery/encryption@workspace:packages/encryption"],
+
+    "@bunnery/i18n": ["@bunnery/i18n@workspace:packages/i18n"],
 
     "@bunnery/jobs": ["@bunnery/jobs@workspace:packages/jobs"],
 

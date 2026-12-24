@@ -81,6 +81,7 @@ plan you are about to work on.
 | [`create-bunnery/`](create-bunnery/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §13 |
 | [`bun-security/captcha.md`](bun-security/captcha.md) (a sub-plan of the @bunnery/security plan) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the sub-plan, §13 |
 | [`i18n/`](i18n/README.md) | researched 2026-12-24, not started; open questions await the maintainer | the maintainer's answers to its §17; built for 4.4.0 by the maintainer's decision, after #1240 | the plan, §13 |
+| [`mtls/partner-verification.md`](mtls/partner-verification.md) (a sub-plan of the mTLS plan) | researched 2026-12-24, not started; open questions await the maintainer | the maintainer's answers to its open questions | the sub-plan, §20 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and
@@ -361,6 +362,10 @@ blindly.
     chunks, right to left, problems by code; core for 4.4.0 before the
     sign-in UI's UA-4, the migration of 3,341 strings for 4.5.0; evidence in
     [`bun-ui/evidence/i18n/`](bun-ui/evidence/i18n/README.md).
+  - Sub-plan: [`bun-ui/options.md`](bun-ui/options.md) — one set of options
+    for every UI: `brand`, `sections`, wording through `messages`, the look
+    on mounts and embeds, `queryClient` on every embed, one `unauthorized`,
+    `csrfHeader` and `authorize` shape (plan only).
   - Evidence: [`bun-ui/evidence/`](bun-ui/evidence/README.md) — on Bun
     1.4.4-canary.1+11c367163, bytes and behaviour only: both bundles built
     and the rc.0 tarballs broken down (one @bunnery/ui ≈ 6.8 MB unpacked, 71%
@@ -521,6 +526,16 @@ blindly.
     `setSecureContext()`, and a `node:https` front over `router.fetch()`.
     Their throwaway certificates are made outside the repository (the
     plan's §13).
+  - [`partner-verification.md`](mtls/partner-verification.md) — verifying a
+    calling partner or client: per client, a callback returns four settings
+    (client authentication by secret, `private_key_jwt` or `tls_client_auth`;
+    RFC 9421 request signing with RFC 9530 digests; token binding to the
+    certificate or a DPoP key; an IP allowlist), checked in a fixed order with
+    distinct problem codes, over a replay store, a trusted-proxy list, overlap
+    rotation and a production floor. Proposes a zero-dependency signatures
+    package and a @bunnery/security `./partners` subpath. Researched
+    2026-12-24, not started; open questions await the maintainer. Evidence:
+    probes 20 to 26 in [`mtls/evidence/`](mtls/evidence/README.md#partner-verification-probes-2026-12-24).
 - **[`idempotency/`](idempotency/README.md)** — `Idempotency-Key` handling
   (the IETF draft) as an `idempotency()` middleware in @bunnery/cache's
   `./http`, a Nest interceptor and `@Idempotent()`, @bunnery/client sending

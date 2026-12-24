@@ -12,6 +12,7 @@ import type { UiAssets } from "./assets";
  */
 import type { UiTheme } from "./browser/shared";
 import type { UiI18nConfig } from "./browser/i18n/types";
+import { localeChain } from "./browser/i18n/locale";
 import { Buffer } from "node:buffer";
 
 /** A fresh CSP nonce: 128 random bits, base64. */
@@ -63,6 +64,19 @@ export interface CspOptions {
    * written into the header. Defaults to none.
    */
   connectSrc?: readonly string[];
+  /**
+   * `script-src` sources after `'self'` and the nonce: a CAPTCHA provider's
+   * script host, for a UI that shows its widget. A source that is not a
+   * single CSP token is dropped, as for `connectSrc`. Defaults to none.
+   */
+  scriptSrc?: readonly string[];
+  /**
+   * `frame-src` sources after `'self'`: a CAPTCHA provider's widget frame.
+   * Without any, no `frame-src` is written and frames fall back to
+   * `default-src 'self'`. A source that is not a single CSP token is
+   * dropped. Defaults to none.
+   */
+  frameSrc?: readonly string[];
 }
 
 /** One CSP source expression: no whitespace, `;` or `,` that could end it early. */
@@ -72,19 +86,26 @@ const CSP_TOKEN = /^[^\s;,]+$/;
  * The shell's Content-Security-Policy. Scripts only from this origin and
  * carrying the nonce; styles only from files (no inline `<style>`, no `style`
  * attributes in markup — setting `element.style` from script is still fine);
- * connections to `'self'` plus `connectSrc`.
+ * connections to `'self'` plus `connectSrc`; `scriptSrc` and `frameSrc` add
+ * a widget's hosts (a CAPTCHA provider's) where a UI shows one.
  */
 export function cspHeader(options: CspOptions): string {
-  const connect = [
+  const tokens = (sources: readonly string[] | undefined): string[] =>
+    (sources ?? []).filter((source) => CSP_TOKEN.test(source));
+  const connect = ["'self'", ...tokens(options.connectSrc)];
+  const script = [
     "'self'",
-    ...(options.connectSrc ?? []).filter((source) => CSP_TOKEN.test(source)),
+    `'nonce-${options.nonce}'`,
+    ...tokens(options.scriptSrc),
   ];
+  const frame = tokens(options.frameSrc);
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${options.nonce}'`,
+    `script-src ${script.join(" ")}`,
     "style-src 'self'",
     "img-src 'self' data:",
     `connect-src ${connect.join(" ")}`,
+    ...(frame.length === 0 ? [] : [`frame-src 'self' ${frame.join(" ")}`]),
     "base-uri 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",
@@ -102,8 +123,14 @@ export interface ShellConfig {
   assetsPath: string;
   /** Initial colour scheme: sets the `color-scheme` meta, so the first paint matches it. */
   theme: UiTheme;
-  /** The language the page starts in: `<html lang dir>`. Without it the page is English, left to right. */
-  i18n?: Pick<UiI18nConfig, "locale" | "dir">;
+  /**
+   * The language the page starts in: `<html lang dir>`, and a
+   * `<link rel="modulepreload">` (with its integrity) for each built-in
+   * translation its chain uses, so the language loads beside the entry.
+   * Without it the page is English, left to right.
+   */
+  i18n?: Pick<UiI18nConfig, "locale" | "dir"> &
+    Partial<Pick<UiI18nConfig, "fallbackLocale">>;
 }
 
 /**
@@ -135,9 +162,24 @@ export function createUiShellRenderer(
   const scheme = colorScheme(config.theme);
   const lang = escapeHtml(config.i18n?.locale ?? "en");
   const dir = config.i18n?.dir === "rtl" ? "rtl" : "ltr";
+  const chunks = assets.locales ?? {};
+  const preloads = (
+    config.i18n === undefined
+      ? []
+      : localeChain(
+          config.i18n.locale,
+          config.i18n.fallbackLocale ?? config.i18n.locale,
+        )
+  ).flatMap((tag) => (Object.hasOwn(chunks, tag) ? [chunks[tag]!] : []));
 
   return (nonce) => {
     const n = escapeHtml(nonce);
+    const preload = preloads
+      .map(
+        (name) =>
+          `\n    <link rel="modulepreload" href="${href(name)}" integrity="${integrity(name)}" nonce="${n}">`,
+      )
+      .join("");
     return `<!doctype html>
 <html lang="${lang}" dir="${dir}">
   <head>
@@ -149,7 +191,7 @@ export function createUiShellRenderer(
     <link rel="icon" href="data:,">
     ${stylesheets}
     <script type="application/json" id="${id}" nonce="${n}">${json}</script>
-    <script type="module" src="${href(js)}" integrity="${integrity(js)}" nonce="${n}"></script>
+    <script type="module" src="${href(js)}" integrity="${integrity(js)}" nonce="${n}"></script>${preload}
   </head>
   <body>
     <div id="root"></div>

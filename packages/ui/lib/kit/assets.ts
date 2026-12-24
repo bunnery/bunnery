@@ -23,6 +23,7 @@ import type { Logger } from "@bunnery/common";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { scopeStylesheet } from "./scopeCss";
+import { canonicalLocale } from "./browser/i18n/locale";
 
 /** The package root (`packages/ui`, or `node_modules/@bunnery/ui`). */
 export const PACKAGE_DIR = resolve(import.meta.dir, "..", "..");
@@ -154,6 +155,14 @@ export interface UiManifest {
   /** Every file under `dist/assets/`, by file name. */
   files: Record<string, UiManifestFile>;
   /**
+   * The page's built-in languages: the file name of each one's messages
+   * chunk, by tag (`"fr"`: `"locale.fr-<hash>.js"`), which the shell
+   * preloads, with its integrity, for the language a request is answered
+   * in. Absent for a bundle with none. English is in the entry, never a
+   * chunk.
+   */
+  locales?: Record<string, string>;
+  /**
    * The mount stylesheets, the ones a host links beside
    * the mounted UI; absent from a bundle built without
    * {@link BuildAssetsOptions.mount}.
@@ -192,6 +201,8 @@ export interface UiAssets {
   files: ReadonlyMap<string, UiAsset>;
   /** The mount stylesheets, when the bundle was built with them ({@link BuildAssetsOptions.mount}). */
   mount?: UiManifest["mount"];
+  /** The page's language chunks, by tag ({@link UiManifest.locales}). */
+  locales?: UiManifest["locales"];
   /** Where the bundle came from: a `dist/` directory or an in-memory build. */
   source: "dist" | "memory";
 }
@@ -310,6 +321,7 @@ export async function buildAssets(
   let assets: UiAssets = {
     entry: { js: page.js, css: stylesheets },
     files: page.files,
+    ...(Object.keys(page.locales).length > 0 ? { locales: page.locales } : {}),
     source: "memory",
   };
   if (options.mount === undefined) return assets;
@@ -339,6 +351,13 @@ export async function buildAssets(
   };
 }
 
+/**
+ * A language's chunk, as the build names it: `app/<ui>/locales/locale.<tag>.ts`
+ * (the generated module of one built-in language) becomes
+ * `locale.<tag>-<hash>.js`.
+ */
+const LOCALE_CHUNK = /^locale\.([A-Za-z0-9-]+)-[a-z0-9]+\.js$/;
+
 /** How {@link bundle} bundles one entry, beyond {@link BuildAssetsOptions}. */
 interface BundleOptions {
   /**
@@ -356,7 +375,12 @@ async function bundle(
   entry: string,
   options: BuildAssetsOptions,
   { modulePreload = true }: BundleOptions = {},
-): Promise<{ files: Map<string, UiAsset>; js: string; css: string[] }> {
+): Promise<{
+  files: Map<string, UiAsset>;
+  js: string;
+  css: string[];
+  locales: Record<string, string>;
+}> {
   const sourcemap = options.sourcemap ?? "linked";
   const result = await Bun.build({
     entrypoints: [entry],
@@ -393,6 +417,7 @@ async function bundle(
   const files = new Map<string, UiAsset>();
   let js: string | undefined;
   const css: string[] = [];
+  const locales: Record<string, string> = {};
   for (const output of result.outputs) {
     const name = basename(output.path);
     const body = new Uint8Array(await output.arrayBuffer());
@@ -401,12 +426,15 @@ async function bundle(
       js = name;
     } else if (name.endsWith(".css")) {
       css.push(name);
+    } else if (output.kind === "chunk") {
+      const tag = LOCALE_CHUNK.exec(name)?.[1];
+      if (tag !== undefined) locales[tag] = name;
     }
   }
   if (js === undefined) {
     throw new Error(`@bunnery/ui: building ${entry} produced no entry module`);
   }
-  return { files, js, css };
+  return { files, js, css, locales };
 }
 
 /** A file's hashed name, `<stem>-<hash>.css`, after its content. */
@@ -510,6 +538,7 @@ export function manifestOf(assets: UiAssets): UiManifest {
     version: 1,
     entry: { js: assets.entry.js, css: [...assets.entry.css] },
     files,
+    ...(assets.locales === undefined ? {} : { locales: { ...assets.locales } }),
     ...(assets.mount === undefined
       ? {}
       : {
@@ -667,9 +696,28 @@ export function loadDistAssets(
         : {}),
     };
   }
+  let locales: Record<string, string> | undefined;
+  if (record.locales !== undefined) {
+    const given: unknown = record.locales;
+    if (
+      typeof given !== "object" ||
+      given === null ||
+      Array.isArray(given) ||
+      !Object.entries(given).every(
+        ([tag, name]) =>
+          canonicalLocale(tag) === tag &&
+          typeof name === "string" &&
+          files.has(name),
+      )
+    ) {
+      throw corrupt("a bad locales entry");
+    }
+    locales = { ...(given as Record<string, string>) };
+  }
   return {
     entry: { js, css: cssList },
     files,
+    ...(locales === undefined ? {} : { locales }),
     ...(mount === undefined ? {} : { mount }),
     source: "dist",
   };
