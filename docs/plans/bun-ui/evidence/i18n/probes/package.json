@@ -1,0 +1,21 @@
+{
+  "name": "i18n-plan-probes",
+  "private": true,
+  "type": "module",
+  "trustedDependencies": [],
+  "dependencies": {
+    "@lingui/core": "6.13.0",
+    "@lingui/message-utils": "6.13.0",
+    "@lingui/react": "6.13.0",
+    "@types/react": "19.3.4",
+    "i18next": "27.2.16",
+    "intl-messageformat": "13.0.0",
+    "messageformat": "4.1.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-i18next": "18.0.4",
+    "react-intl": "13.0.0",
+    "typesafe-i18n": "5.27.1",
+    "typescript": "6.0.3"
+  }
+}

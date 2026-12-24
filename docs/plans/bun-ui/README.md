@@ -47,6 +47,7 @@ standing rule).
 
 - [Embedding a UI in a host app](embedding.md) (2026-11-18, approved; built in PRs EM-1 to EM-4): `mountJobsUi`, `mountSecurityUi`, `mountDocsUi` into a host's element, the sections a host's side menu shows, a kit-level `shell` option.
 - [Sign-in pages: `@bunnery/ui/auth`](auth.md) (2026-12-24, plan only; to build in 4.4.0, its open questions awaiting answers): the pages an app's users sign in through, on @bunnery/auth over better-auth (password flows, two-factor, passwordless and social, account and organisation), the app's own sign-up fields declared once and enforced on both sides, served by `authUi()`, mounted prebuilt or embedded in a host's React. Evidence in [`evidence/auth-ui/`](evidence/auth-ui/README.md).
+- [Localisation](i18n.md) (2026-12-24, plan only; its open questions awaiting answers): every UI's text in the reader's language, on a small message layer of the kit's own over the platform's `Intl` (ICU messages typed from their English, no runtime dependency), the kit options `locale`, `fallbackLocale`, `locales` and `messages` on every server function, mount and embed, translations loaded on demand under the strict CSP, right-to-left layouts, API problems localised by code, English and two pseudo-locales first. Its core proposed for 4.4.0 so the sign-in UI is built on it, the rest for 4.5.0. Evidence in [`evidence/i18n/`](evidence/i18n/README.md).
 
 ### Contents
 

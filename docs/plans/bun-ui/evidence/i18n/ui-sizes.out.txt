@@ -1,0 +1,6 @@
+UI entry modules, 2026-12-24, Bun 1.5.0
+
+ui         entry       gzip   | budget      gzip     | headroom (gzip)
+jobs       344.1 KiB 109.7 KiB  |  348.0 KiB 112.0 KiB |   2.3 KiB   (48 other chunks, 454.2 KiB)
+security   358.9 KiB 113.8 KiB  |  370.0 KiB 119.0 KiB |   5.2 KiB   (89 other chunks, 404.2 KiB)
+docs       347.7 KiB 107.0 KiB  |  365.0 KiB 114.0 KiB |   7.0 KiB   (0 other chunks, 0.0 KiB)
