@@ -142,6 +142,82 @@ function exceedsArrayIndexLimit(
   return false;
 }
 
+/** A percent-encoded digit, `%30` to `%39`, which the query-string parser decodes. */
+const ENCODED_DIGIT = /%3(\d)/g;
+
+/** Whether a key part, decoded as the query-string parser decodes it, is an index above `limit`. */
+function isIndexAbove(part: string, limit: number): boolean {
+  const decoded = part.includes("%") ? part.replace(ENCODED_DIGIT, "$1") : part;
+  return /^\d+$/.test(decoded) && Number(decoded) > limit;
+}
+
+/**
+ * Whether the default inflator, the query-string parser, would build an
+ * array with an index above `limit` from `name`, beyond the bracketed digits
+ * {@link exceedsArrayIndexLimit} reads: an index written with percent-encoded
+ * digits (`a[%39%39]`), one after a closing bracket (`a[b]99`) or one closed
+ * by a bracket after a dot (`a.99]`). The name is read as the parser reads a
+ * key: up to the first `=`, one pair per `&`, and a part ending at `]`, or
+ * ending the key after a `[` or `]`, is an array index; a part ending at `[`
+ * or `.`, or after a `.`, is an object key.
+ */
+function inflatorExceedsArrayIndexLimit(name: string, limit: number): boolean {
+  let separator = -1;
+  let hasKey = false;
+  let afterDot = false;
+  let inKey = true;
+  for (let i = 0; i <= name.length; i++) {
+    const c = i < name.length ? name.charCodeAt(i) : 38;
+    if (c === 38) {
+      // The end of a pair: its last part, then a fresh key.
+      if (
+        inKey &&
+        hasKey &&
+        !afterDot &&
+        separator !== i - 1 &&
+        isIndexAbove(name.slice(separator + 1, i), limit)
+      ) {
+        return true;
+      }
+      separator = i;
+      hasKey = false;
+      afterDot = false;
+      inKey = true;
+    } else if (!inKey) {
+      continue;
+    } else if (c === 61) {
+      if (
+        hasKey &&
+        !afterDot &&
+        separator !== i - 1 &&
+        isIndexAbove(name.slice(separator + 1, i), limit)
+      ) {
+        return true;
+      }
+      inKey = false;
+    } else if (c === 91 || c === 93 || c === 46) {
+      if (separator !== i - 1) {
+        if (
+          c === 93 &&
+          hasKey &&
+          isIndexAbove(name.slice(separator + 1, i), limit)
+        ) {
+          return true;
+        }
+        hasKey = true;
+        if (c === 91) {
+          afterDot = false;
+        }
+      }
+      if (c !== 91) {
+        afterDot = c === 46;
+      }
+      separator = i;
+    }
+  }
+  return false;
+}
+
 /**
  * Checks one field name against the field-name limits, as multer does for a
  * text field right after `fieldNameSize` and before placing it: nesting
@@ -170,7 +246,12 @@ export function checkFieldName(
       return new UploadError("LIMIT_FIELD_NESTING", { field: name });
     }
   }
-  if (exceedsArrayIndexLimit(name, fieldArrayIndexLimit, !defaultInflator)) {
+  if (
+    exceedsArrayIndexLimit(name, fieldArrayIndexLimit, !defaultInflator) ||
+    (defaultInflator &&
+      fieldArrayIndexLimit !== Infinity &&
+      inflatorExceedsArrayIndexLimit(name, fieldArrayIndexLimit))
+  ) {
     return new UploadError("LIMIT_FIELD_ARRAY_INDEX", { field: name });
   }
   return undefined;
