@@ -45,6 +45,7 @@ UI never loads another's code or bundle.
 - [Authorization and sign-in redirects](#authorization-and-sign-in-redirects)
 - [Colour themes](#colour-themes)
 - [Layout](#layout)
+- [Language and direction](#language-and-direction)
 - [Frame and sections](#frame-and-sections)
 - [Forms](#forms)
 - [The mount stylesheet](#the-mount-stylesheet)
@@ -486,6 +487,54 @@ mounted UI's stylesheet stays inside its element
 stylesheet that styles one of those names on the whole page reaches into the
 UI too.
 
+## Language and direction
+
+Every UI takes the same four language options: the jobs UI, the security
+UI, the docs viewer, and each mount.
+
+```ts
+jobsUi({ api });                                     // "auto": the reader's language, else English
+jobsUi({ api, locale: "fr" });                       // always French
+jobsUi({ api, fallbackLocale: "en", locales: ["en", "fr", "ar"] });
+jobsUi({ api, messages: { fr: frMessages } });         // your own French text
+```
+
+- **`locale`**: `"auto"` (the default) or a BCP 47 tag (`"fr"`, `"pt-BR"`).
+  With `"auto"` the page reads the request's `Accept-Language`; a mount
+  reads `localeSource()`, then the browser's languages. Either way the tag
+  is matched against `locales` as RFC 4647's lookup does: an exact tag,
+  then the tag with its last part removed (`fr-CA` finds `fr`).
+- **`fallbackLocale`**: the language a missing message falls back to,
+  before English. Default `"en"`.
+- **`locales`**: the languages offered. Default: the built-in ones, each
+  key of `messages`, and a fixed `locale`.
+- **`messages`**: your own text, by locale and key, in ICU MessageFormat
+  (`{count, plural, one {# job} other {# jobs}}`): a whole language, or one
+  sentence changed. A key looks in your messages for its locale, then the
+  built-in ones, then the same for each less specific tag (`pt-BR`, then
+  `pt`), then `fallbackLocale`, then English, so a partial translation still
+  shows a whole page.
+- **`lang` and `dir`** follow the language: on `<html>` for a UI's own
+  page, on the `<div data-bun-ui>` of a mount, never on your page's
+  `<html>`. Arabic, Hebrew, Persian, Urdu and the other right-to-left
+  languages get `dir="rtl"`, and a value placed inside one of their
+  sentences (a queue's name, a number) is isolated, so it reads the right
+  way round.
+- **Checked when the UI is created.** A `locale`, `fallbackLocale` or
+  `locales` entry that is not a language tag, a `locale` that is not one of
+  `locales`, or a message that is empty or not valid ICU throws the UI's
+  `ConfigError`, naming the locale and the key. A mount checks the shape at
+  once (a `TypeError`); a translation whose arguments or tags are not the
+  English message's is then skipped, with one console warning, the first
+  time it would show.
+- **A mount switches at run time**: `ui.setLocale("ar")`, or
+  `ui.setLocale("auto")` to read `localeSource()` again. The language
+  loads first, the old text stays meanwhile, and the switch is one render
+  with a short fade (none when the reader asks for reduced motion).
+
+The UIs' screens move onto these messages in steps; until a screen has, it
+shows its English text whatever the language.
+
 ## Frame and sections
 
 `shell` decides how much of its own frame a UI draws. Every UI takes it,
@@ -634,6 +683,9 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   theme: "inherit",             // (default) your page's; or "system", "light", "dark"
   themeSource: () => (darkMode() ? "dark" : "light"),
   layout: { align: "left" },    // default left, no width cap: your area decides
+  locale: "auto",               // (default) your page's language, then the browser's; or a tag
+  localeSource: () => document.documentElement.lang,
+  messages: { fr: frMessages }, // as jobsUi()'s
   sections: { summoning: false }, // mountJobsUi only: leave a section out (default: all shown)
   headers: () => ({ authorization: `Bearer ${token()}` }), // per request
   credentials: "include",       // default "same-origin"
@@ -645,6 +697,7 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
 });
 ui.navigate("/queues/emails");  // when your router moves
 ui.setTheme("dark");
+ui.setLocale("fr");             // or "auto": read localeSource() again
 ui.unmount();                   // nothing is left behind
 ```
 

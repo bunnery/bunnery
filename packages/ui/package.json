@@ -275,6 +275,7 @@
     "@types/react-dom": "catalog:",
     "bun-types": "catalog:",
     "happy-dom": "catalog:",
+    "intl-messageformat": "13.0.0",
     "react": "catalog:",
     "react-dom": "catalog:",
     "reflect-metadata": "catalog:",

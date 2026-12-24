@@ -28,6 +28,7 @@ import {
   resolveCsrfHeader,
   resolveShell,
   resolveLayout,
+  resolveI18n,
 } from "../kit/options";
 import type { ResolvedApiTarget } from "../kit/apiTarget";
 import { isWithinPath, resolveApiTarget } from "../kit/apiTarget";
@@ -235,6 +236,7 @@ export function createJobsUi(
     sections: resolveSections(options.sections),
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
+    i18n: resolveI18n(options, fail),
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
   });

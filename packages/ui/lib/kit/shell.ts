@@ -11,6 +11,7 @@ import type { UiAssets } from "./assets";
  * containing `</script>` cannot end the element early.
  */
 import type { UiTheme } from "./browser/shared";
+import type { UiI18nConfig } from "./browser/i18n/types";
 import { Buffer } from "node:buffer";
 
 /** A fresh CSP nonce: 128 random bits, base64. */
@@ -101,6 +102,8 @@ export interface ShellConfig {
   assetsPath: string;
   /** Initial colour scheme: sets the `color-scheme` meta, so the first paint matches it. */
   theme: UiTheme;
+  /** The language the page starts in: `<html lang dir>`. Without it the page is English, left to right. */
+  i18n?: Pick<UiI18nConfig, "locale" | "dir">;
 }
 
 /**
@@ -130,11 +133,13 @@ export function createUiShellRenderer(
   const json = jsonForScript(config);
   const js = assets.entry.js;
   const scheme = colorScheme(config.theme);
+  const lang = escapeHtml(config.i18n?.locale ?? "en");
+  const dir = config.i18n?.dir === "rtl" ? "rtl" : "ltr";
 
   return (nonce) => {
     const n = escapeHtml(nonce);
     return `<!doctype html>
-<html lang="en">
+<html lang="${lang}" dir="${dir}">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

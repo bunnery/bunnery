@@ -12,6 +12,8 @@
     "./lib/**/*",
     "./scripts/**/*",
     "./__tests__/*.ts",
+    "./__tests__/i18n/**/*",
+    "./__tests__/kit/i18n/**/*",
     "./__tests__/*/server/**/*",
     "./__tests__/*/e2e/**/*"
   ]

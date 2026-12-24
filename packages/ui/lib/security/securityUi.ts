@@ -30,6 +30,7 @@ import {
   resolveCommonOptions,
   resolveShell,
   resolveLayout,
+  resolveI18n,
 } from "../kit/options";
 import { connectSources } from "../kit/connect";
 import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
@@ -192,6 +193,7 @@ export function createSecurityUi(
     live: { path: `${target.apiBase}/live` },
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
+    i18n: resolveI18n(options, fail),
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
     stepUp,

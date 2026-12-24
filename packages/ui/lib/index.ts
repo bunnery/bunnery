@@ -10,8 +10,8 @@
  *   `/docs/embed*` the viewer's screens, as source, for a host app to bundle.
  *
  * This root entry holds only what every UI shares and a browser may import:
- * the theme and layout types, the `unauthorized` option's types and defaults, and the
- * assets' `Cache-Control`. It never imports a UI or a domain package, so
+ * the theme and layout types, the language options' types, the
+ * `unauthorized` option's types and defaults, and the assets' `Cache-Control`. It never imports a UI or a domain package, so
  * importing it needs no peer.
  */
 export {
@@ -32,6 +32,7 @@ export type {
   UiThemeInput,
   UiThemeOptions,
 } from "./kit/browser/shared";
+export type { UiLocaleOptions, UiMessages } from "./kit/browser/i18n/types";
 export {
   DEFAULT_RETURN_PARAM,
   DEFAULT_UNAUTHORIZED_STATUSES,
