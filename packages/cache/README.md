@@ -1595,8 +1595,9 @@ optional fenced batch `setManyFenced` (each entry's fence and outcome, and the
 fence under a concurrent invalidation; skipped, naming the method, on a
 `tags: "index"` driver without it),
 delete counts, namespace-scoped `clear`, tag invalidation in both modes with
-the fence's race, 200 concurrent increments, a 50-way contended lock, and bus
-delivery. Each case is gated on the driver's `capabilities`: an advertised
+the fence's race, 200 concurrent increments, a 50-way contended lock, the
+lock's renewal (an owner's re-acquire restarts its lifetime, and another owner
+is refused until it ends), and bus delivery. Each case is gated on the driver's `capabilities`: an advertised
 capability that fails its case fails the suite; one not advertised is
 reported as skipped, with its name.
 
@@ -1732,7 +1733,9 @@ durable single-machine cache that survives restarts, and the first
 - **Locks** are `O_EXCL` lock files (created with full content via a hard
   link), stale after their TTL, and broken only when *positively read* as
   stale — a lock that merely fails to read in the churn of a herd is probed,
-  never moved.
+  never moved. Since 4.4.0 the holder's re-acquire renews its lock (the file
+  is rewritten with the new expiry), as every other driver's does; before, it
+  was refused until the lock lapsed.
 - **Expiry and caps**: lazy on read, plus the sweeper — expired entries from
   their 14-byte file header, then `maxEntries`/`maxBytes` oldest-first by
   modification time (age order, not LRU).

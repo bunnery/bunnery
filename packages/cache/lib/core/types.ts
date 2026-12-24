@@ -285,7 +285,12 @@ export interface CacheDriver {
    * standard error of 0.81%), and close to exact for small sets.
    */
   pfCount?: (ns: string, keys: readonly string[]) => Promise<number>;
-  /** Takes a lock on `key` for `owner`, expiring in `ttlMs`; `false` when someone else holds it. */
+  /**
+   * Takes a lock on `key` for `owner`, expiring in `ttlMs`; `false` when
+   * someone else holds it. A re-acquire by the owner while it holds the lock
+   * succeeds and restarts its lifetime at `ttlMs`: that is how a holder
+   * renews a lock it needs for longer (the conformance kit checks it).
+   */
   acquireLock?: (
     ns: string,
     key: string,

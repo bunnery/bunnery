@@ -1067,6 +1067,41 @@ export async function runCacheDriverConformance(
     );
 
     kase(
+      "lock.renew",
+      "an owner's re-acquire refreshes the lock's TTL; another owner is refused until it ends",
+      driver.capabilities.lock,
+      async () => {
+        const namespace = ns();
+        const ttl = 1_200;
+        expect(await driver.acquireLock!(namespace, "k", "holder", ttl)).toBe(
+          true,
+        );
+        await wait(700);
+        // The holder takes it again before it lapses: a renewal.
+        expect(await driver.acquireLock!(namespace, "k", "holder", ttl)).toBe(
+          true,
+        );
+        await wait(800);
+        // Past the first TTL, inside the renewed one: still held.
+        expect(await driver.acquireLock!(namespace, "k", "other", ttl)).toBe(
+          false,
+        );
+        await wait(700);
+        // Past the renewed TTL: lapsed, so another owner takes it.
+        expect(await driver.acquireLock!(namespace, "k", "other", ttl)).toBe(
+          true,
+        );
+        // And the first holder is refused while the new one holds it.
+        expect(await driver.acquireLock!(namespace, "k", "holder", ttl)).toBe(
+          false,
+        );
+        expect(await driver.releaseLock!(namespace, "k", "holder")).toBe(false);
+        expect(await driver.releaseLock!(namespace, "k", "other")).toBe(true);
+      },
+      WAITING_CASE_TIMEOUT_MS,
+    );
+
+    kase(
       "bus",
       "a published message reaches a subscriber; an unsubscribed one does not",
       driver.capabilities.bus !== "none" &&
