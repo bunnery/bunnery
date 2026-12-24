@@ -108,6 +108,8 @@ import {
   values,
 } from "./utils/native";
 import { markWebRequest, serializeParsedBody } from "./webRequest";
+import type { Logger, LoggerLike } from "./logging";
+import { createLogger, isLogger, resolveLogger } from "./logging";
 
 /**
  * bun-common-specific query-parse options layered on top of picoquery's native
@@ -1826,6 +1828,102 @@ class BunRequestState {
   socket: BunRequestSocket | undefined = undefined;
   /** Backs BunRequest's `#client`; see its documentation there. */
   client: ResolvedClient | undefined = undefined;
+  /** Backs BunRequest's `id`; see its documentation there. */
+  id: string | undefined = undefined;
+  /** Backs BunRequest's `log`; see its documentation there. */
+  log: Logger | undefined = undefined;
+  /**
+   * `true` while {@link log} is the logger `log`'s first read made, bound to
+   * the `id` of that moment: a later `id` replaces it.
+   */
+  logMade: boolean = false;
+  /**
+   * The header `requestId()` echoes {@link id} in, so the adapter's own error
+   * answers carry it too; `undefined` without that middleware.
+   */
+  idHeader: string | undefined = undefined;
+}
+
+/**
+ * The logger `req.log` starts from when no router runs the request (one
+ * built by hand): a default console logger, made once.
+ */
+let defaultRequestLogger: Logger | undefined;
+
+/**
+ * The logger of the router running `res`'s request: the pipeline puts the
+ * outermost router on `res.webSocketUpgradeDefaults`, and a router carries
+ * its `logger`. `undefined` when no router ran it.
+ */
+function routerLoggerOfResponse(
+  res: BunResponse | undefined,
+): Logger | undefined {
+  const source: object | undefined = res?.webSocketUpgradeDefaults;
+  if (source === undefined || !("logger" in source)) {
+    return undefined;
+  }
+  const logger: unknown = source.logger;
+  return isLogger(logger) ? logger : undefined;
+}
+
+/** The class's private reads the module functions below need, set by its static block. */
+interface RequestAccess {
+  /** See {@link trustsPeer}. */
+  trustsPeer: (req: BunRequest) => boolean;
+  /** The response linked to `req`, `undefined` before one is. */
+  responseOf: (req: BunRequest) => BunResponse | undefined;
+  /** See {@link echoRequestId}. */
+  echo: (req: BunRequest, header: string) => void;
+  /** See {@link echoedRequestIdHeader}. */
+  echoed: (req: BunRequest) => string | undefined;
+}
+
+/** Set by `BunRequest`'s static block, before any instance exists. */
+let requestAccess: RequestAccess | undefined;
+
+/**
+ * Whether the request's `trustProxy` setting trusts its socket peer, as the
+ * `X-Forwarded-*` readers decide it: `false` with `trustProxy` off, and for a
+ * request with no peer that the setting does not trust. Internal: what
+ * `requestId()` asks before believing an incoming id.
+ *
+ * @internal
+ */
+export function trustsPeer(req: BunRequest): boolean {
+  return requestAccess!.trustsPeer(req);
+}
+
+/**
+ * Records that `requestId()` echoes `req.id` in `header`, so that an error
+ * answer the adapter builds afresh carries it too. Internal.
+ *
+ * @internal
+ */
+export function echoRequestId(req: BunRequest, header: string): void {
+  requestAccess!.echo(req, header);
+}
+
+/**
+ * The header `requestId()` echoes `req.id` in, `undefined` when it did not
+ * run for `req`. Internal: read by the adapter's own error answers.
+ *
+ * @internal
+ */
+export function echoedRequestIdHeader(req: BunRequest): string | undefined {
+  return requestAccess!.echoed(req);
+}
+
+/**
+ * The router's logger for `req`, without the request id bound: what
+ * `requestId({ log: false })` gives `req.log`. Internal.
+ *
+ * @internal
+ */
+export function routerLoggerOf(req: BunRequest): Logger {
+  return (
+    routerLoggerOfResponse(requestAccess!.responseOf(req)) ??
+    (defaultRequestLogger ??= createLogger())
+  );
 }
 
 /**
@@ -6437,6 +6535,69 @@ export class BunRequest<
 
   get secure() {
     return this.protocol.toLowerCase() === "https";
+  }
+
+  /**
+   * This request's id: the name of one attempt, in logs and on the response.
+   * `requestId()` sets it, to an incoming `x-request-id` it believes or a
+   * fresh one, and echoes it on the response. Without that middleware it is
+   * made on first read, a `Bun.randomUUIDv7()` (time-ordered, so ids sort in
+   * logs), and never taken from a header. Made once: later reads return the
+   * same id. Assignable; a new id also rebinds a {@link log} made from the
+   * old one.
+   */
+  get id(): string {
+    const state = (this.#state ??= new BunRequestState());
+    return (state.id ??= Bun.randomUUIDv7());
+  }
+
+  set id(value: string) {
+    const state = (this.#state ??= new BunRequestState());
+    state.id = value;
+    if (state.logMade) {
+      state.log = undefined;
+      state.logMade = false;
+    }
+  }
+
+  /**
+   * A logger for this request: the running router's `logger` (the adapter's)
+   * as `child({ requestId: req.id })`, made on first read, so every event
+   * logged through it carries the request's {@link id}. Outside a router, a
+   * default console logger's child. Assignable to any `LoggerLike` (a child
+   * of the app's own logger, say); `requestId({ log: false })` sets it to the
+   * router's logger with nothing bound.
+   */
+  get log(): Logger {
+    const state = (this.#state ??= new BunRequestState());
+    if (state.log === undefined) {
+      state.log = (
+        routerLoggerOfResponse(this.bunResponse) ??
+        (defaultRequestLogger ??= createLogger())
+      ).child({ requestId: this.id });
+      state.logMade = true;
+    }
+    return state.log;
+  }
+
+  set log(value: LoggerLike) {
+    const state = (this.#state ??= new BunRequestState());
+    state.log = resolveLogger(value);
+    state.logMade = false;
+  }
+
+  static {
+    requestAccess = {
+      trustsPeer: (req) => {
+        const trust = req.#trustFn();
+        return trust !== undefined && trust(req.#peerAddress(), 0);
+      },
+      responseOf: (req) => req.bunResponse,
+      echo: (req, header) => {
+        (req.#state ??= new BunRequestState()).idHeader = header;
+      },
+      echoed: (req) => req.#state?.idHeader,
+    };
   }
 
   public setResponse(res: BunResponse) {

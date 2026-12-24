@@ -102,6 +102,7 @@ the package's source.
     - [WebRTC signalling](#webrtc-signalling-signallingcontract-and-signallingrelay)
       - [Pinning a peer's name to its session](#pinning-a-peers-name-to-its-session-identify)
   - [Structured logging](#structured-logging)
+    - [Request ids](#request-ids-requestid)
   - [Native utilities](#native-utilities)
   - [Signed envelope](#signed-envelope-bunnerycommonenvelope)
 - [Examples](#examples)
@@ -1521,6 +1522,7 @@ lazily, so a request that only routes pays for nothing else.
 | Body | `body`, `buffer` (the exact bytes received), `rawBody` (set by a parser registered with `rawBody: true`), `files` / `file` (uploads), `hasBody` (a `Content-Length`, `Transfer-Encoding` or body stream — type-is's test, plus in-process bodies), `isBodyParsed`, `isPayloadTooLarge`, `bodyDecodingError` |
 | Caching | `fresh`, `stale`, `range(size, { combine })` (`-1` unsatisfiable, `-2` malformed) |
 | Cookies | `cookies`, `signedCookies`, `secret` |
+| Identity | `id` (the request's id: a `Bun.randomUUIDv7()` made on first read, or the one [`requestId()`](#request-ids-requestid) set), `log` (a logger with `{ requestId }` bound, made on first read) |
 
 `req.subdomains` differs from Express 5 on purpose. It lists the labels in
 front of the registrable domain, found with the public suffix list (its
@@ -5563,6 +5565,48 @@ Examples:
 [`adapters.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/10-logging/adapters.ts),
 tour
 [`logging-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/logging-options.ts).
+
+#### Request ids: `requestId()`
+
+A request id names one HTTP request, one attempt, so the log lines of one
+request can be found together and a client can quote the id of a failed
+call. `requestId()` puts one on every request, as `req.id`; echoes it on the
+response, in `x-request-id`; and binds it into `req.log`, so every record
+logged through that logger carries `requestId`. Register it first, so every
+later middleware and the error answers see it:
+
+```ts
+import { BunHttpAdapter, requestId } from "@bunnery/common";
+
+const app = new BunHttpAdapter(0, { trustProxy: "loopback" });
+app.use(requestId());
+app.get("/orders/:id", (req, res) => {
+  req.log.info("order viewed", { order: req.params.id }); // { requestId: "0193…" }
+  res.json({ id: req.params.id });
+});
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `header` | `"x-request-id"` | The header an incoming id is read from, and the one the id is echoed in on every answer (the adapter's own 404 and error answers included). |
+| `trust` | `"proxy"` | When an incoming id is believed. `"proxy"`: only from a socket peer the adapter's [`trustProxy`](#client-address-behind-proxies-trustproxy) trusts, so with `trustProxy` off, never. `true`: from anyone. `false`: never. |
+| `generate` | `Bun.randomUUIDv7()` | `(req) => string`, the id made when none is believed. The default is time-ordered, so ids sort in logs. |
+| `log` | `true` | `true`: `req.log` binds `{ requestId }`. `false`: `req.log` is the router's logger with nothing bound, for an app whose own logger adds the id. |
+
+A believed id must also be 1 to 128 characters of `A-Z a-z 0-9 . _ : -`.
+Anything else (a line break, 4 KB of text) is replaced by a fresh id, so a
+client cannot write into the logs through it. A bad option throws a
+`ConfigError` when the middleware is built.
+
+Without `requestId()`, `req.id` and `req.log` still work: the id is made on
+first read and never taken from a header, and the logger is the router's
+with that id bound. Neither costs anything on a request that does not read
+it. Both are assignable: `req.id = …` also rebinds a `req.log` made from the
+old id, and `req.log = …` takes any `LoggerLike`.
+
+A request id is not an idempotency key. A client that retries one operation
+sends a new request id with each attempt, and the same idempotency key with
+all of them.
 
 ### Native utilities
 

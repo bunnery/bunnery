@@ -382,6 +382,13 @@ The silent ones come first, then the loud ones.
     covers the app's own failures only: the engine's `captcha_required`
     and `captcha_failed` (and its refusals) reach the client unchanged, so
     the page can draw the widget.
+22. **Audit entries whose request id matches no log line.** The audit records
+    `req.id`. Without @bunnery/common's `requestId()` in front of the control
+    plane, that is an id made for the request and never sent back, and since
+    4.4.0 a client's own `x-request-id` is no longer recorded as sent. Mount
+    `requestId()` first (with `trustProxy` for the proxy that sets the
+    header) so the entry, the response and the request's log lines share
+    one id. (`lib/control/caller.ts`)
 
 ## Testing
 

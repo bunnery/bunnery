@@ -55,6 +55,7 @@ import { cors } from "./cors";
 // every optional area, and the adapter must not load them all.
 import {
   BunRequest,
+  echoedRequestIdHeader,
   mergeBunRequestOptions,
   validateParseBodyOption,
 } from "./BunRequest";
@@ -1340,9 +1341,14 @@ export class BunHttpAdapter<
   ): Response | undefined | Promise<Response | undefined> {
     if (!routeUsed) {
       if (!this._notFoundHandlers.length) {
+        // `requestId()`'s header, when it ran, is the one kept.
+        const idHeader = echoedRequestIdHeader(req);
         return new Response(undefined, {
           status: 404,
           statusText: "Not Found",
+          ...(idHeader === undefined
+            ? {}
+            : { headers: { [idHeader]: req.id } }),
         });
       }
       return this.#runNotFoundHandlers(req, res).then(() =>
@@ -1542,6 +1548,11 @@ export class BunHttpAdapter<
         etag: this.etagEnabled,
         views: this.views,
       });
+      // `requestId()`'s header, which the fresh response would otherwise lose.
+      const idHeader = echoedRequestIdHeader(req);
+      if (idHeader !== undefined) {
+        response.setHeader(idHeader, req.id);
+      }
       for (const handler of this._errorHandlers) {
         const nextInvoked = Promise.withResolvers<undefined>();
         let nextCalled = false;
@@ -1615,7 +1626,7 @@ export class BunHttpAdapter<
     // A request timeout carries no request: the one it was raised for.
     const target =
       req ?? (isObject(error) ? timedOutRequests.get(error) : undefined);
-    return finalErrorResponse(error, {
+    const answer = finalErrorResponse(error, {
       method: target?.method,
       path: target?.path,
       log:
@@ -1632,6 +1643,12 @@ export class BunHttpAdapter<
               }
             },
     });
+    // `requestId()`'s header, as a router error handler's answer keeps it.
+    const idHeader = req === undefined ? undefined : echoedRequestIdHeader(req);
+    if (idHeader !== undefined) {
+      answer.headers.set(idHeader, req!.id);
+    }
+    return answer;
   }
 
   /**
