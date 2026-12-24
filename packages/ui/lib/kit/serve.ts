@@ -280,6 +280,10 @@ export interface UiRouterOptions {
   i18n?: UiI18nConfig;
   /** The shell's `connect-src` sources after `'self'`, for this request. */
   connectSrc: (req: BunRequest) => readonly string[];
+  /** The shell's `script-src` sources after `'self'` and the nonce, for this request. Defaults to none. */
+  scriptSrc?: (req: BunRequest) => readonly string[];
+  /** The shell's `frame-src` sources after `'self'`, for this request. Defaults to none. */
+  frameSrc?: (req: BunRequest) => readonly string[];
   /**
    * Handlers run first on every route, ahead of `middleware` (the jobs UI
    * steps aside there for a request under its API's path). Defaults to none.
@@ -372,7 +376,15 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
       res.setHeader("Vary", "Accept-Language");
     }
     const connectSrc = options.connectSrc(req);
-    res.setHeader("Content-Security-Policy", cspHeader({ nonce, connectSrc }));
+    res.setHeader(
+      "Content-Security-Policy",
+      cspHeader({
+        nonce,
+        connectSrc,
+        scriptSrc: options.scriptSrc?.(req),
+        frameSrc: options.frameSrc?.(req),
+      }),
+    );
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
     if (req.method === "HEAD") {

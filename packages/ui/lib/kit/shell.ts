@@ -64,6 +64,19 @@ export interface CspOptions {
    * written into the header. Defaults to none.
    */
   connectSrc?: readonly string[];
+  /**
+   * `script-src` sources after `'self'` and the nonce: a CAPTCHA provider's
+   * script host, for a UI that shows its widget. A source that is not a
+   * single CSP token is dropped, as for `connectSrc`. Defaults to none.
+   */
+  scriptSrc?: readonly string[];
+  /**
+   * `frame-src` sources after `'self'`: a CAPTCHA provider's widget frame.
+   * Without any, no `frame-src` is written and frames fall back to
+   * `default-src 'self'`. A source that is not a single CSP token is
+   * dropped. Defaults to none.
+   */
+  frameSrc?: readonly string[];
 }
 
 /** One CSP source expression: no whitespace, `;` or `,` that could end it early. */
@@ -73,19 +86,26 @@ const CSP_TOKEN = /^[^\s;,]+$/;
  * The shell's Content-Security-Policy. Scripts only from this origin and
  * carrying the nonce; styles only from files (no inline `<style>`, no `style`
  * attributes in markup — setting `element.style` from script is still fine);
- * connections to `'self'` plus `connectSrc`.
+ * connections to `'self'` plus `connectSrc`; `scriptSrc` and `frameSrc` add
+ * a widget's hosts (a CAPTCHA provider's) where a UI shows one.
  */
 export function cspHeader(options: CspOptions): string {
-  const connect = [
+  const tokens = (sources: readonly string[] | undefined): string[] =>
+    (sources ?? []).filter((source) => CSP_TOKEN.test(source));
+  const connect = ["'self'", ...tokens(options.connectSrc)];
+  const script = [
     "'self'",
-    ...(options.connectSrc ?? []).filter((source) => CSP_TOKEN.test(source)),
+    `'nonce-${options.nonce}'`,
+    ...tokens(options.scriptSrc),
   ];
+  const frame = tokens(options.frameSrc);
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${options.nonce}'`,
+    `script-src ${script.join(" ")}`,
     "style-src 'self'",
     "img-src 'self' data:",
     `connect-src ${connect.join(" ")}`,
+    ...(frame.length === 0 ? [] : [`frame-src 'self' ${frame.join(" ")}`]),
     "base-uri 'none'",
     "frame-ancestors 'none'",
     "form-action 'self'",

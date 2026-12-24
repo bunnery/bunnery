@@ -1,0 +1,534 @@
+/**
+ * `authUi()`: a {@link BunRouter} serving the sign-in pages for an app's own
+ * better-auth instance — the HTML shell for every page under `basePath`
+ * (with the instance's description inlined, so the first paint needs no
+ * request), the hashed bundle under `<basePath>/assets/`, and the same
+ * configuration at `<basePath>/config.json` for a page elsewhere.
+ *
+ * Its routes are registered relative to the mount, so it is mounted with
+ * `app.use(ui.basePath, ui.router)`. No route changes state: every write the
+ * pages make goes to better-auth.
+ */
+import type { RouterHandler } from "@bunnery/common";
+import type { AuthUiDescription } from "@bunnery/auth/ui";
+import type { ConfigFail } from "../kit/options";
+import type { UiAssets } from "../kit/assets";
+import type { AuthUiConfig } from "./browser/config";
+import type { AuthUi, AuthUiOptions } from "./types";
+import { describeAuth } from "@bunnery/auth/ui";
+import { ConfigError, resolveLogger } from "@bunnery/common";
+import { Buffer } from "node:buffer";
+import { isWithinPath } from "../kit/apiTarget";
+import {
+  freezeConfig,
+  normalizeMountPath,
+  requireOptionsObject,
+  resolveCommonOptions,
+  resolveLayout,
+  resolveShell,
+} from "../kit/options";
+import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
+import { resolveThemeInput, themedAssets } from "../kit/theme";
+import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
+import { AUTH_UI_HIDEABLE_PAGES } from "./browser/config";
+import { authUiLinks, DEFAULT_AUTH_BASE_PATH } from "./browser/links";
+import { createShellRenderer } from "./shell";
+
+/** The default page title. */
+export const DEFAULT_TITLE = "Sign in";
+
+/** The path under `basePath` the configuration is served at. */
+export const CONFIG_SUBPATH = "/config.json";
+
+/** better-auth's own default base path. */
+const BETTER_AUTH_BASE_PATH = "/api/auth";
+
+/** Every option error is @bunnery/common's `ConfigError`, a dependency, not a peer. */
+const fail: ConfigFail = (message, context) =>
+  new ConfigError(`authUi(): ${message}`, context);
+
+/** Its problems' `type`: `urn:bun-auth-ui:error:<code>`. */
+const sendProblem = problemSender("urn:bun-auth-ui:error:");
+
+/** A query parameter name. */
+const PARAM = /^[\w.~-]+$/;
+
+/** A character no address of ours may hold: a control character, a space or a backslash. */
+const UNSAFE = /[\s\\\p{Cc}]/u;
+
+/** Each AuthUi's internals, for the tests. */
+const configs = new WeakMap<object, () => Promise<Readonly<AuthUiConfig>>>();
+
+/** Where the bundle comes from; tests point these at a fixture. */
+export interface AuthUiInternals {
+  /** The dist directory read when present. Defaults to the package's `dist/auth/`. */
+  distDir?: string;
+  /** The entry built in memory without a dist. Defaults to `app/auth/main.tsx`. */
+  entry?: string;
+}
+
+/** better-auth's base path for `auth`, as `mountAuth` mounts it. */
+function betterAuthBasePath(auth: { options?: unknown }): string {
+  const options = (auth.options ?? {}) as {
+    baseURL?: unknown;
+    basePath?: unknown;
+  };
+  const trim = (path: string): string => path.replace(/\/+$/, "");
+  if (typeof options.baseURL === "string") {
+    try {
+      const path = trim(new URL(options.baseURL).pathname);
+      if (path !== "") return path;
+    } catch {
+      // better-auth refuses it itself.
+    }
+  }
+  const { basePath } = options;
+  if (typeof basePath === "string" && basePath !== "" && basePath !== "/") {
+    return trim(basePath.startsWith("/") ? basePath : `/${basePath}`);
+  }
+  return BETTER_AUTH_BASE_PATH;
+}
+
+/** A path on this origin: one leading `/`, no `//`, no space, control character or backslash. */
+function localPath(value: unknown, what: string): string {
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    UNSAFE.test(value)
+  ) {
+    throw fail(
+      `${what} must be a path on this origin starting with one "/", with no spaces or backslashes`,
+      { [what]: value },
+    );
+  }
+  return value;
+}
+
+/** An absolute `http(s)` URL with no credentials. */
+function webUrl(value: string, what: string): URL {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw fail(`${what} must be a path or an http(s) URL`, { [what]: value });
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw fail(`${what} must use http: or https:`, { [what]: value });
+  }
+  if (url.username !== "" || url.password !== "") {
+    throw fail(`${what} may not carry a user name or password`, {
+      [what]: value,
+    });
+  }
+  return url;
+}
+
+/** Checks `returnOrigins`: `http(s)` origins with no path. */
+function resolveReturnOrigins(value: unknown): readonly string[] {
+  if (value === undefined) return Object.freeze([]);
+  if (!Array.isArray(value)) {
+    throw fail("returnOrigins must be an array of http(s) origins", {
+      returnOrigins: value,
+    });
+  }
+  return Object.freeze(
+    value.map((origin: unknown) => {
+      const url =
+        typeof origin === "string" ? webUrl(origin, "returnOrigins") : null;
+      if (
+        url === null ||
+        url.origin !== (origin as string).replace(/\/+$/, "")
+      ) {
+        throw fail(
+          "returnOrigins must hold origins with no path, like https://admin.example.com",
+          { origin },
+        );
+      }
+      return url.origin;
+    }),
+  );
+}
+
+/** Checks `pages`. */
+function resolvePages(value: unknown): AuthUiConfig["pages"] {
+  const pages = { signUp: true, forgotPassword: true };
+  if (value === undefined) return pages;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw fail("pages must be an object of page names and false", {
+      pages: value,
+    });
+  }
+  for (const [name, shown] of Object.entries(value)) {
+    if (!(AUTH_UI_HIDEABLE_PAGES as readonly string[]).includes(name)) {
+      throw fail(
+        `pages.${name} is not a page that can be hidden: use ${AUTH_UI_HIDEABLE_PAGES.join(", ")}`,
+        { page: name },
+      );
+    }
+    if (typeof shown !== "boolean") {
+      throw fail(`pages.${name} must be a boolean`, { [name]: shown });
+    }
+    pages[name as keyof typeof pages] = shown;
+  }
+  return pages;
+}
+
+/** A non-empty string or `null`. */
+function optionalText(value: unknown, what: string): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || value.trim() === "") {
+    throw fail(`${what} must be a non-empty string`, { [what]: value });
+  }
+  return value;
+}
+
+/** Checks `fields`: presentation by field name. */
+function resolveFields(value: unknown): AuthUiConfig["fields"] {
+  if (value === undefined) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw fail("fields must be an object of field names", { fields: value });
+  }
+  const keys = new Set(["label", "placeholder", "help", "order", "hidden"]);
+  const fields: Record<string, AuthUiConfig["fields"][string]> = {};
+  for (const [name, given] of Object.entries(value)) {
+    if (typeof given !== "object" || given === null || Array.isArray(given)) {
+      throw fail(`fields.${name} must be an object`, { [name]: given });
+    }
+    for (const key of Object.keys(given)) {
+      if (!keys.has(key)) {
+        throw fail(
+          `fields.${name}.${key} is not an option: use label, placeholder, help, order or hidden. A field's rules are the server's own`,
+          { key },
+        );
+      }
+    }
+    const entry = given as Record<string, unknown>;
+    if (
+      entry.order !== undefined &&
+      (typeof entry.order !== "number" || !Number.isFinite(entry.order))
+    ) {
+      throw fail(`fields.${name}.order must be a finite number`, {
+        order: entry.order,
+      });
+    }
+    if (entry.hidden !== undefined && typeof entry.hidden !== "boolean") {
+      throw fail(`fields.${name}.hidden must be a boolean`, {
+        hidden: entry.hidden,
+      });
+    }
+    fields[name] = Object.freeze({
+      label: optionalText(entry.label, `fields.${name}.label`),
+      placeholder: optionalText(
+        entry.placeholder,
+        `fields.${name}.placeholder`,
+      ),
+      help: optionalText(entry.help, `fields.${name}.help`),
+      order: (entry.order as number | undefined) ?? null,
+      hidden: (entry.hidden as boolean | undefined) ?? false,
+    });
+  }
+  return fields;
+}
+
+/** A logo: a path on this origin, or a `data:image/svg+xml` URL. */
+function resolveLogo(value: unknown, what: string): string | null {
+  if (value === undefined) return null;
+  if (typeof value === "string" && /^data:image\/svg\+xml[;,]/i.test(value)) {
+    return value;
+  }
+  if (
+    typeof value === "string" &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !UNSAFE.test(value)
+  ) {
+    return value;
+  }
+  throw fail(
+    `${what} must be a path on this origin or a data:image/svg+xml URL (the pages' CSP allows images from nowhere else)`,
+    { [what]: value },
+  );
+}
+
+/** Checks `brand`. */
+function resolveBrand(value: unknown): AuthUiConfig["brand"] {
+  if (value === undefined) return null;
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw fail("brand must be { name, logo?, logoDark?, homeUrl? }", {
+      brand: value,
+    });
+  }
+  const brand = value as Record<string, unknown>;
+  for (const key of Object.keys(brand)) {
+    if (!["name", "logo", "logoDark", "homeUrl"].includes(key)) {
+      throw fail(
+        `brand.${key} is not an option: use name, logo, logoDark or homeUrl`,
+        { key },
+      );
+    }
+  }
+  const name = optionalText(brand.name, "brand.name");
+  if (name === null) {
+    throw fail("brand.name must be a non-empty string", { name: brand.name });
+  }
+  let homeUrl: string | null = null;
+  if (brand.homeUrl !== undefined) {
+    homeUrl =
+      typeof brand.homeUrl === "string" && !brand.homeUrl.startsWith("/")
+        ? webUrl(brand.homeUrl, "brand.homeUrl").href
+        : localPath(brand.homeUrl, "brand.homeUrl");
+  }
+  return Object.freeze({
+    name,
+    logo: resolveLogo(brand.logo, "brand.logo"),
+    logoDark: resolveLogo(brand.logoDark, "brand.logoDark"),
+    homeUrl,
+  });
+}
+
+/**
+ * Creates the sign-in pages with an explicit bundle source. {@link authUi}
+ * is this with the package's own `dist/auth/` and `app/auth/main.tsx`; tests
+ * point it at a fixture.
+ */
+export function createAuthUi(
+  options: AuthUiOptions,
+  internals: AuthUiInternals = {},
+): AuthUi {
+  requireOptionsObject(options, "authUi()", fail);
+  const { auth } = options;
+  if (
+    typeof auth !== "object" ||
+    auth === null ||
+    typeof (auth as { handler?: unknown }).handler !== "function" ||
+    typeof (auth as { options?: unknown }).options !== "object"
+  ) {
+    throw fail("auth must be the app's betterAuth({...}) instance", {});
+  }
+  const basePath = normalizeMountPath(
+    options.basePath ?? DEFAULT_AUTH_BASE_PATH,
+    "authUi(): basePath",
+    "sign-in pages",
+    (message, context) => new ConfigError(message, context),
+  );
+
+  // better-auth's own base path, on this origin unless authBase names another.
+  let authOrigin: string | null = null;
+  let authBase: string | undefined;
+  if (options.authBase !== undefined) {
+    if (typeof options.authBase !== "string" || options.authBase === "") {
+      throw fail("authBase must be a path or an http(s) URL", {
+        authBase: options.authBase,
+      });
+    }
+    if (options.authBase.startsWith("/")) {
+      authBase = localPath(options.authBase, "authBase").replace(/\/+$/, "");
+    } else {
+      const url = webUrl(options.authBase, "authBase");
+      authOrigin = url.origin;
+      authBase = options.authBase.replace(/\/+$/, "");
+    }
+  }
+  const apiPath =
+    authOrigin === null
+      ? (authBase ?? betterAuthBasePath(auth as { options?: unknown }))
+      : undefined;
+  if (apiPath !== undefined && isWithinPath(basePath, apiPath)) {
+    throw fail(
+      `basePath ${basePath} is better-auth's base path ${apiPath} or under it, where mountAuth answers every request. Mount the pages beside it, e.g. at /auth with better-auth at /api/auth`,
+      { basePath, authBase: apiPath },
+    );
+  }
+
+  const { title, middleware } = resolveCommonOptions(
+    { ...options, authorize: undefined },
+    DEFAULT_TITLE,
+    fail,
+  );
+  if ((options as { authorize?: unknown }).authorize !== undefined) {
+    throw fail(
+      "authorize is not an option: these pages are for people not signed in yet. Put a host's own check in middleware",
+      {},
+    );
+  }
+  const returnParam = options.returnParam ?? "returnTo";
+  if (typeof returnParam !== "string" || !PARAM.test(returnParam)) {
+    throw fail('returnParam must be letters, digits, "_", ".", "~" and "-"', {
+      returnParam,
+    });
+  }
+  const afterSignIn = localPath(options.afterSignIn ?? "/", "afterSignIn");
+  const afterSignOut =
+    options.afterSignOut === undefined
+      ? null
+      : localPath(options.afterSignOut, "afterSignOut");
+  if (options.frame !== undefined && options.frame !== "card") {
+    throw fail('frame must be "card"', { frame: options.frame });
+  }
+  const theme = resolveThemeInput(options.theme, fail);
+  const brand = resolveBrand(options.brand);
+  const settings = {
+    title: brand === null ? title : `${title} · ${brand.name}`,
+    basePath,
+    assetsPath: `${basePath}${ASSETS_SUBPATH}`,
+    afterSignIn,
+    afterSignOut,
+    returnParam,
+    returnOrigins: resolveReturnOrigins(options.returnOrigins),
+    pages: resolvePages(options.pages),
+    fields: resolveFields(options.fields),
+    frame: "card" as const,
+    brand,
+    theme: theme.mode,
+    layout: resolveLayout(options.layout, fail),
+    shell: resolveShell(options.shell, fail),
+  };
+
+  const logger = resolveLogger(options.logger).child({
+    component: "auth-ui",
+  });
+  const loadBundle = themedAssets(
+    theme,
+    resolveAssetSource({
+      dev: options.dev,
+      distDir: internals.distDir ?? DEFAULT_DIST_DIR,
+      entry: internals.entry ?? DEFAULT_ENTRY,
+      logger,
+    }),
+    (message) => {
+      logger.warn(message);
+    },
+  );
+
+  // Read once, at the first request (or the first await of `description`).
+  let described: Promise<AuthUiDescription> | undefined;
+  const description = (): Promise<AuthUiDescription> =>
+    (described ??= describeAuth(auth as Parameters<typeof describeAuth>[0], {
+      ...(authBase === undefined ? {} : { authBase }),
+      logger: options.logger,
+    }));
+  let resolved: Promise<Readonly<AuthUiConfig>> | undefined;
+  const config = (): Promise<Readonly<AuthUiConfig>> =>
+    (resolved ??= description()
+      .then((read) => {
+        for (const name of Object.keys(settings.fields)) {
+          const known =
+            read.signUp.fields.some((field) => field.name === name) ||
+            read.account.profileFields.some((field) => field.name === name);
+          if (!known) {
+            logger.warn(
+              `authUi(): fields.${name} names no field of the instance; check the name against user.additionalFields`,
+              { field: name },
+            );
+          }
+        }
+        return freezeConfig<AuthUiConfig>({
+          version: 1,
+          ...settings,
+          description: read as unknown as AuthUiConfig["description"],
+        });
+      })
+      .catch((error: unknown) => {
+        // A failed read is tried again on the next request.
+        resolved = undefined;
+        described = undefined;
+        throw error;
+      }));
+  // The description goes into the shell, so the bundle waits for it.
+  let current: Readonly<AuthUiConfig> | undefined;
+  const loadAssets = async (): Promise<UiAssets> => {
+    const [assets, ready] = await Promise.all([loadBundle(), config()]);
+    current = ready;
+    return assets;
+  };
+
+  // Serialised once: the configuration never changes after it is read.
+  let configJson: string | undefined;
+  /** Serves the configuration, for a page that mounts the UI elsewhere. */
+  const serveConfig: RouterHandler = async (req, res) => {
+    let json: string;
+    try {
+      json = configJson ?? (configJson = JSON.stringify(await config()));
+    } catch (error) {
+      logger.error("auth ui could not describe the better-auth instance", {
+        error,
+      });
+      sendProblem(
+        req,
+        res,
+        500,
+        "INTERNAL",
+        "Internal server error",
+        "Internal server error",
+      );
+      return;
+    }
+    res.status(200);
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (req.method === "HEAD") {
+      res.setHeader("Content-Length", String(Buffer.byteLength(json)));
+      void res.end();
+      return;
+    }
+    res.send(json);
+  };
+
+  // better-auth's base may sit under the pages' (`/auth` and `/auth/api`).
+  const leaveAuthAlone: RouterHandler = (req, _res, next) =>
+    apiPath !== undefined && isWithinPath(req.path, apiPath)
+      ? next("route")
+      : next();
+
+  const router = createUiRouter({
+    label: "auth ui",
+    logger,
+    problem: sendProblem,
+    loadAssets,
+    createRenderer: (assets) => createShellRenderer(current!, assets),
+    connectSrc: () => (authOrigin === null ? [] : [authOrigin]),
+    before: [leaveAuthAlone],
+    middleware,
+    unauthorized: null,
+    routes: [{ path: CONFIG_SUBPATH, handler: serveConfig }],
+  });
+
+  const links = authUiLinks({ basePath, returnParam });
+  const ui: AuthUi = Object.freeze({
+    router,
+    basePath,
+    links,
+    unauthorized: Object.freeze({
+      redirectTo: links.signIn(),
+      returnParam,
+    }),
+    get description() {
+      return description();
+    },
+  });
+  configs.set(ui, config);
+  return ui;
+}
+
+/**
+ * The sign-in pages for an app's own better-auth instance: validates the
+ * options (a `ConfigError` for anything unusable) and builds the router.
+ *
+ * ```ts
+ * const ui = authUi({ auth, basePath: "/auth" });
+ * app.use(ui.basePath, ui.router);
+ * mountAuth(app, auth);
+ * ```
+ */
+export function authUi(options: AuthUiOptions): AuthUi {
+  return createAuthUi(options);
+}
+
+/** The configuration a UI made by {@link authUi} inlines, for the tests. */
+export function authUiConfigOf(
+  ui: AuthUi,
+): Promise<Readonly<AuthUiConfig>> | undefined {
+  return configs.get(ui)?.();
+}

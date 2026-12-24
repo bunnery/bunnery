@@ -584,3 +584,51 @@ describe("the languages in a browser bundle", () => {
     expect(strayMarker(files, "fixture-french-marker", "fr")).not.toEqual([]);
   });
 });
+
+/**
+ * A host page's return-address check from `/auth/browser`: one export,
+ * without the field rules beside it in the entry. Measured 981 bytes
+ * (2026-12-24, Bun 1.5.0+9749a871a); the field rules alone weigh about
+ * 2.5 kB and name `"multiselect"`. Their modules do nothing at load, so Bun
+ * drops them with or without the field; the negative control plants a
+ * statement in the field rules' module, which only `sideEffects` drops.
+ */
+describe("the sign-in pages' return-address check in a browser bundle", () => {
+  const APP_AUTH = `import { safeReturnTo } from "${MANIFEST.name}/auth/browser";\nexport const next = safeReturnTo("/billing", { origin: "https://app.example.com", basePath: "/auth", fallback: "/" });\n`;
+  const AUTH_BOUND = 1200;
+  const PLANT = "planted-in-the-field-rules";
+  /** What is wrong with it; empty when nothing is. */
+  const authProblems = (js: string): string[] => [
+    ...(js.length > AUTH_BOUND
+      ? [`${js.length} bytes, over ${AUTH_BOUND}`]
+      : []),
+    ...(js.includes('"multiselect"') ? ['contains "multiselect"'] : []),
+    ...(js.includes(PLANT) ? [`contains ${PLANT}`] : []),
+  ];
+  /** A copy of the package with a statement planted in the field rules' module. */
+  const planted = (sideEffects: unknown): string => {
+    const { app, copy } = copyPackage(sideEffects);
+    const file = join(copy, "lib", "auth", "browser", "checkField.ts");
+    writeFileSync(
+      file,
+      `${readFileSync(file, "utf8")}\n(globalThis as Record<string, unknown>).planted = "${PLANT}";\n`,
+    );
+    return app;
+  };
+
+  it("weighs the path rule, not the field rules", async () => {
+    const { js } = await bundle(WORK, APP_AUTH);
+    expect(authProblems(js)).toEqual([]);
+    expect(js).toContain("sign-in");
+  });
+
+  it("drops a statement planted in the field rules, with the package's sideEffects", async () => {
+    const { js } = await bundle(planted(MANIFEST.sideEffects), APP_AUTH);
+    expect(authProblems(js)).toEqual([]);
+  });
+
+  it("negative control: without sideEffects the planted statement stays", async () => {
+    const { js } = await bundle(planted(undefined), APP_AUTH);
+    expect(authProblems(js)).toEqual([`contains ${PLANT}`]);
+  });
+});

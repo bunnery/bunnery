@@ -29,6 +29,7 @@ you mount with `app.use(ui.basePath, ui.router)` on a `BunHttpAdapter`, a
 | `jobsUi({ api, basePath })` from `@bunnery/ui/jobs` | the UI for @bunnery/jobs' `createJobsApi`, which is an optional peer (`lib/jobs/jobsUi.ts`) |
 | `securityUi({ api, basePath })` from `@bunnery/ui/security` | the UI for @bunnery/security's `createSecurityApi` |
 | `docsUi({ document, basePath })` from `@bunnery/ui/docs` | a viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document; `document` may be a thunk such as `() => generateOpenApi(app, {...}).document` |
+| `authUi({ auth, basePath })` from `@bunnery/ui/auth` | sign-in pages for the app's own `betterAuth()` instance, beside `mountAuth`; `@bunnery/auth` and `better-auth` are optional peers this entry alone needs. It returns `{ router, basePath, links, unauthorized, description }`, not `config` (`lib/auth/authUi.ts`) |
 | `mountJobsUi(element, options)` and its siblings from `@bunnery/ui/<ui>/mount` | the same UI rendered into your own page, with no iframe; import its `mount.css` too |
 
 **The UI holds no data.** It calls the API, and **the API does its own
@@ -141,7 +142,21 @@ The silent ones come first, then the loud ones.
    a plain `<div>` rather than `<main>`.
 8. **`@bunnery/ui/jobs` without `@bunnery/jobs` installed** fails with
    `Cannot find module`. Each UI's domain package is an optional peer.
-9. **Theme colours as names or `rgb()`**, and `maxWidth` as `"1200px"`, throw
+9. **The sign-in pages at or under better-auth's base path.** `authUi()`
+   throws a `ConfigError` for `basePath: "/api/auth"` with better-auth at its
+   default `/api/auth`, since `mountAuth` answers every request there. Mount
+   the pages beside it (`/auth`); better-auth under the pages
+   (`basePath: "/auth/api"` in its options) works, the router leaves its
+   paths alone. (`lib/auth/authUi.ts`)
+10. **A sign-in page's return address taken as is.** Pass it through
+    `safeReturnTo()` from `@bunnery/ui/auth/browser`, which keeps only a path
+    on this origin or an origin you list, never a sign-in page.
+    (`lib/auth/browser/returnTo.ts`)
+11. **Field rules given to `authUi()`'s `fields`.** It takes only `label`,
+    `placeholder`, `help`, `order` and `hidden`; the rules come from the
+    server (`authFields()` in `@bunnery/auth/fields`) and `checkField()`
+    applies them in the browser. (`lib/auth/browser/checkField.ts`)
+12. **Theme colours as names or `rgb()`**, and `maxWidth` as `"1200px"`, throw
    `ConfigError`. Use hex colours and a number.
 10. **Setting `lang` or `dir` on the host's `<html>` for a mounted UI.** The
     mount sets both on its own `<div data-bun-ui>` from `locale`; pass
@@ -198,6 +213,8 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | nothing |
 | `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
 | `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
+| `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#sign-in-pages-auth)) | `@bunnery/auth` and `better-auth` |
+| `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo` | nothing |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
 
 Each UI's domain package is an **optional** peer that only its own subpath
@@ -210,12 +227,13 @@ UI never loads another's code or bundle.
 bun add @bunnery/ui                              # for /docs
 bun add @bunnery/ui @bunnery/jobs       # for /jobs
 bun add @bunnery/ui @bunnery/security   # for /security
+bun add @bunnery/ui @bunnery/auth       # for /auth, beside your better-auth
 ```
 
 Requires Bun >= 1.4.2. `@bunnery/common` and `@bunnery/contract`
 (the browser-safe core @bunnery/common is built on) are dependencies and are
-installed with it; `@bunnery/jobs`, `@bunnery/security` and
-`@types/bun` (>= 1.4.2) are optional peers, and so is
+installed with it; `@bunnery/jobs`, `@bunnery/security`, `@bunnery/auth`
+and `better-auth` (>= 1.7.8), and `@types/bun` (>= 1.4.2) are optional peers, and so is
 `@bunnery/encryption`, for a mounted UI's
 [`encryptor`](https://bunnery.kingsleyweb.net/ui/reference/mounting.md) alone (the UI never imports it).
 Bun runs the shipped TypeScript source in `lib/`; your type
@@ -241,6 +259,14 @@ reading the injected config) may import them:
   `securityStepUpUrl(basePath)`, the step-up page's address, for a host's
   browser code that links to it (the same function `/security` exports; it
   throws @bunnery/contract's `ConfigError`, the class @bunnery/common re-exports).
+- **`@bunnery/ui/auth/browser`**: `AuthUiConfig` (the configuration the
+  sign-in pages read, with the instance's description), `isAuthUiDescription(value)`
+  (a version and shape check of a description), `checkField(field, value)`
+  (one of your fields checked with the server's rules, in the server's
+  order: the message, or `null`) and `safeReturnTo(value, { origin, basePath,
+  returnOrigins?, fallback })` (a return address kept only when it is a path
+  on this origin or an allowed origin, and not a sign-in page; anything else
+  is `fallback`).
 - **Every `/<ui>/browser` entry** also carries the kit's frame and mount
   contract: `UiSection` and `sectionsFor` ([Frame and
   sections](https://bunnery.kingsleyweb.net/ui/reference/look.md)); `UiShell`, `UI_SHELLS`,
@@ -289,6 +315,18 @@ Every name each `exports` entry of @bunnery/ui's `package.json` exports, read fr
 Values: `ASSET_CACHE_CONTROL`, `DEFAULT_RETURN_PARAM`, `DEFAULT_UI_LAYOUT`, `DEFAULT_UNAUTHORIZED_STATUSES`, `MIN_UI_MAX_WIDTH`, `isUiLayout`
 
 Types: `UiAlign`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`, `UnauthorizedOptions`
+
+### `@bunnery/ui/auth`
+
+Values: `authUi`, `authUiLinks`
+
+Types: `AuthUi`, `AuthUiOptions`
+
+### `@bunnery/ui/auth/browser`
+
+Values: `checkField`, `isAuthUiDescription`, `safeReturnTo`
+
+Types: `AuthUiConfig`
 
 ### `@bunnery/ui/docs`
 

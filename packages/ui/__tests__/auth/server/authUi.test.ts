@@ -1,0 +1,312 @@
+/**
+ * `authUi()`: its options and each refusal's message, the base-path rule
+ * beside better-auth's, the shell with the description inlined, its headers
+ * (CSP with an absolute `authBase`, `Referrer-Policy`, `no-store`),
+ * `config.json`, the history fallback, better-auth's routes under the
+ * pages' base left alone, `links` and `unauthorized`.
+ */
+import { createTestLogger, noopLogger } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { describe, expect, it } from "bun:test";
+import { authUi } from "../../../lib/auth";
+import { authUiConfigOf } from "../../../lib/auth/authUi";
+import {
+  cspNonce,
+  fixtureAuthUi,
+  hosted,
+  makeAuth,
+  parseCsp,
+  shellConfig,
+} from "./helpers";
+
+describe("authUi() options", () => {
+  const refusals: Array<[Record<string, unknown>, string]> = [
+    [
+      { auth: {} },
+      "authUi(): auth must be the app's betterAuth({...}) instance",
+    ],
+    [
+      { basePath: "auth" },
+      'authUi(): basePath must be an absolute path starting with "/"',
+    ],
+    [
+      { basePath: "/api/auth" },
+      "authUi(): basePath /api/auth is better-auth's base path /api/auth or under it, where mountAuth answers every request. Mount the pages beside it, e.g. at /auth with better-auth at /api/auth",
+    ],
+    [
+      { basePath: "/api/auth/pages" },
+      "authUi(): basePath /api/auth/pages is better-auth's base path /api/auth or under it",
+    ],
+    [
+      { authBase: "ftp://id.example.com" },
+      "authUi(): authBase must use http: or https:",
+    ],
+    [
+      { authBase: "https://user:pw@id.example.com/api/auth" },
+      "authUi(): authBase may not carry a user name or password",
+    ],
+    [
+      { afterSignIn: "https://evil.example" },
+      'authUi(): afterSignIn must be a path on this origin starting with one "/", with no spaces or backslashes',
+    ],
+    [
+      { afterSignIn: "//evil.example" },
+      "authUi(): afterSignIn must be a path on this origin",
+    ],
+    [
+      { afterSignOut: "/\\evil" },
+      "authUi(): afterSignOut must be a path on this origin",
+    ],
+    [
+      { returnParam: "return to" },
+      'authUi(): returnParam must be letters, digits, "_", ".", "~" and "-"',
+    ],
+    [
+      { returnOrigins: ["https://admin.example.com/app"] },
+      "authUi(): returnOrigins must hold origins with no path, like https://admin.example.com",
+    ],
+    [
+      { returnOrigins: "https://admin.example.com" },
+      "authUi(): returnOrigins must be an array of http(s) origins",
+    ],
+    [
+      { pages: { organizations: false } },
+      "authUi(): pages.organizations is not a page that can be hidden: use signUp, forgotPassword",
+    ],
+    [{ pages: { signUp: "no" } }, "authUi(): pages.signUp must be a boolean"],
+    [
+      { fields: { company: { minLength: 3 } } },
+      "authUi(): fields.company.minLength is not an option: use label, placeholder, help, order or hidden. A field's rules are the server's own",
+    ],
+    [
+      { fields: { company: { order: "first" } } },
+      "authUi(): fields.company.order must be a finite number",
+    ],
+    [
+      { fields: { company: { label: "" } } },
+      "authUi(): fields.company.label must be a non-empty string",
+    ],
+    [{ frame: "split" }, 'authUi(): frame must be "card"'],
+    [
+      { brand: { logo: "/logo.svg" } },
+      "authUi(): brand.name must be a non-empty string",
+    ],
+    [
+      { brand: { name: "Example", logo: "https://cdn.example.com/logo.svg" } },
+      "authUi(): brand.logo must be a path on this origin or a data:image/svg+xml URL",
+    ],
+    [
+      { brand: { name: "Example", tagline: "Hi" } },
+      "authUi(): brand.tagline is not an option: use name, logo, logoDark or homeUrl",
+    ],
+    [
+      { brand: { name: "Example", homeUrl: "javascript:alert(1)" } },
+      "authUi(): brand.homeUrl must use http: or https:",
+    ],
+    [
+      { authorize: () => true },
+      "authUi(): authorize is not an option: these pages are for people not signed in yet. Put a host's own check in middleware",
+    ],
+    [{ title: "" }, "authUi(): title must be a non-empty string"],
+  ];
+  for (const [options, message] of refusals) {
+    it(`refuses ${JSON.stringify(options).slice(0, 70)}`, () => {
+      expect(() => fixtureAuthUi(options as never)).toThrow(message);
+    });
+  }
+
+  it("refuses a base path under an instance's own basePath or baseURL path", () => {
+    expect(() =>
+      fixtureAuthUi({
+        auth: makeAuth({ basePath: "/identity" }),
+        basePath: "/identity",
+      }),
+    ).toThrow("is better-auth's base path /identity");
+    expect(() =>
+      fixtureAuthUi({
+        auth: makeAuth({ baseURL: "http://localhost/sso" }),
+        basePath: "/sso/pages",
+      }),
+    ).toThrow("is better-auth's base path /sso");
+  });
+
+  it("allows better-auth under the pages (/auth and /auth/api), and an auth server on another origin", () => {
+    expect(
+      fixtureAuthUi({ auth: makeAuth({ basePath: "/auth/api" }) }).basePath,
+    ).toBe("/auth");
+    expect(
+      fixtureAuthUi({
+        basePath: "/api/auth",
+        authBase: "https://id.example.com/api/auth",
+      }).basePath,
+    ).toBe("/api/auth");
+  });
+
+  it("links and unauthorized point at the pages; authUi() is createAuthUi over the package's bundle", () => {
+    const ui = fixtureAuthUi({ basePath: "/account/", returnParam: "next" });
+    expect(ui.basePath).toBe("/account");
+    expect(ui.links.signIn("/billing?x=1")).toBe(
+      "/account/sign-in?next=%2Fbilling%3Fx%3D1",
+    );
+    expect(ui.links.error).toBe("/account/error");
+    expect(ui.unauthorized).toEqual({
+      redirectTo: "/account/sign-in",
+      returnParam: "next",
+    });
+    expect(Object.isFrozen(ui)).toBe(true);
+    expect(typeof authUi).toBe("function");
+  });
+});
+
+describe("authUi() serving", () => {
+  it("serves the shell for every page with the description inlined, under the strict headers", async () => {
+    const ui = fixtureAuthUi({
+      brand: { name: "Example", logo: "/logo.svg" },
+      fields: { company: { placeholder: "Example Org" } },
+      returnOrigins: ["https://admin.example.com"],
+    });
+    for (const path of ["/", "/sign-in", "/sign-up", "/reset-password"]) {
+      const response = await hosted(ui).fetch(
+        `/auth${path === "/" ? "" : path}`,
+      );
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+      const csp = parseCsp(response.headers.get("content-security-policy"));
+      expect(csp.get("frame-ancestors")).toEqual(["'none'"]);
+      expect(csp.get("connect-src")).toEqual(["'self'"]);
+      expect(csp.has("frame-src")).toBe(false);
+      const html = await response.text();
+      const config = shellConfig(html);
+      expect(config).toMatchObject({
+        version: 1,
+        title: "Sign in · Example",
+        basePath: "/auth",
+        assetsPath: "/auth/assets",
+        afterSignIn: "/",
+        afterSignOut: null,
+        returnParam: "returnTo",
+        returnOrigins: ["https://admin.example.com"],
+        pages: { signUp: true, forgotPassword: true },
+        frame: "card",
+        brand: {
+          name: "Example",
+          logo: "/logo.svg",
+          logoDark: null,
+          homeUrl: null,
+        },
+        description: {
+          version: 1,
+          authBase: "/api/auth",
+          signUp: { enabled: true, verifyEmail: true },
+          password: { minLength: 8, maxLength: 128, reset: true },
+        },
+      });
+      expect(html).toContain("<title>Sign in · Example</title>");
+      expect(
+        cspNonce(response.headers.get("content-security-policy")),
+      ).toBeTruthy();
+    }
+  });
+
+  it("serves the same configuration at config.json, no-store, HEAD with a length", async () => {
+    const ui = fixtureAuthUi();
+    const response = await hosted(ui).fetch("/auth/config.json");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toStartWith(
+      "application/json",
+    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = (await response.json()) as Record<string, unknown>;
+    expect(body).toEqual(
+      JSON.parse(JSON.stringify(await authUiConfigOf(ui))) as Record<
+        string,
+        unknown
+      >,
+    );
+    const head = await hosted(ui).fetch("/auth/config.json", {
+      method: "HEAD",
+    });
+    expect(head.status).toBe(200);
+    expect(Number(head.headers.get("content-length"))).toBe(
+      JSON.stringify(body).length,
+    );
+    expect(await head.text()).toBe("");
+  });
+
+  it("adds an absolute authBase's origin to connect-src, and carries it in the description", async () => {
+    const ui = fixtureAuthUi({ authBase: "https://id.example.com/api/auth/" });
+    const response = await hosted(ui).fetch("/auth/sign-in");
+    const csp = parseCsp(response.headers.get("content-security-policy"));
+    expect(csp.get("connect-src")).toEqual([
+      "'self'",
+      "https://id.example.com",
+    ]);
+    expect(shellConfig(await response.text())).toMatchObject({
+      description: { authBase: "https://id.example.com/api/auth" },
+    });
+  });
+
+  it("leaves better-auth's routes under the pages' base to mountAuth", async () => {
+    const auth = makeAuth({ basePath: "/auth/api" });
+    const ui = fixtureAuthUi({ auth });
+    const app = hosted(ui);
+    mountAuth(app, auth, { warn: false });
+    const session = await app.fetch("/auth/api/get-session");
+    expect(session.status).toBe(200);
+    expect(await session.json()).toBeNull();
+    const page = await app.fetch("/auth/sign-in");
+    expect(page.headers.get("content-type")).toStartWith("text/html");
+  });
+
+  it("answers no write: a POST to a page is not the pages'", async () => {
+    const ui = fixtureAuthUi();
+    const response = await hosted(ui).fetch("/auth/sign-in", {
+      method: "POST",
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it("warns about a fields entry that names no field of the instance", async () => {
+    const { logger, events } = createTestLogger();
+    const ui = fixtureAuthUi({
+      logger,
+      fields: { compnay: { label: "Company" } },
+    });
+    await authUiConfigOf(ui);
+    expect(
+      events.some((event) =>
+        event.message.startsWith(
+          "authUi(): fields.compnay names no field of the instance",
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it("answers 500 and logs when the instance cannot be described, and tries again", async () => {
+    const auth = makeAuth();
+    let fail = true;
+    const real = auth.$context;
+    Object.defineProperty(auth, "$context", {
+      get: () => (fail ? Promise.reject(new Error("boom")) : real),
+    });
+    const { logger, events } = createTestLogger();
+    const ui = fixtureAuthUi({ auth, logger });
+    const failed = await hosted(ui).fetch("/auth/config.json");
+    expect(failed.status).toBe(500);
+    expect(
+      events.some(
+        (event) =>
+          event.message ===
+          "auth ui could not describe the better-auth instance",
+      ),
+    ).toBe(true);
+    fail = false;
+    expect((await hosted(ui).fetch("/auth/config.json")).status).toBe(200);
+  });
+
+  it("authUi() itself builds the package's own bundle source", () => {
+    const ui = authUi({ auth: makeAuth(), logger: noopLogger, dev: true });
+    expect(ui.basePath).toBe("/auth");
+  });
+});

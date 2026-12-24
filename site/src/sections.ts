@@ -449,6 +449,7 @@ export const sections: Section[] = [
           "reference/jobs",
           "reference/security",
           "reference/docs",
+          "reference/auth",
           "reference/sign-in",
           "reference/look",
           "reference/mounting",
