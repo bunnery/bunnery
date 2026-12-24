@@ -164,7 +164,7 @@ A few answers differ from Express in small ways:
 
 - **Route paths follow Express 5's rules on every NestJS version.** `:id?` and `:id(\d+)` stop the app at start-up; write `{/:id}`, and check the number with a pipe.
 - **A string answer is `text/plain`**, where Express says `text/html`.
-- **`req.query` nests**: `?a[b]=1` gives `{ a: { b: "1" } }`.
+- **`req.query` nests**: `?a[b]=1` gives `{ a: { b: "1" } }`, as Express's extended query parser does. Indices 0 to 19 build an array, and a larger one stays an object key: `?a[25]=x` gives `{ a: { "25": "x" } }`.
 
 [Configure the NestJS HTTP adapter for Bun](/nest/adapter/) lists the adapter's other settings.
 

@@ -41,6 +41,17 @@ import { UploadError } from "./multipart/errors";
 import { busboyLimits } from "./multipart/busboyLimits";
 import { checkFieldName, resolveFieldNameLimits } from "./multipart/fieldNames";
 import {
+  defaultNestedParseApplies,
+  flatFastPathApplies,
+  parseDefaultNestedQuery,
+  parseDefaultQueryString,
+  parseFlatQuery,
+  parseNestedQuery,
+  QUERY_ARRAY_LIMIT,
+  URLENCODED_ARRAY_LIMIT,
+} from "./utils/queryString";
+import type { ArrayIndexLimit } from "./utils/queryString";
+import {
   compileTrustProxy,
   isTrustProxyOff,
   resolveClientAddress,
@@ -1121,11 +1132,46 @@ function decodeNestingBrackets(input: string): string {
  *   delimiters.
  *
  * The custom `decode`/`decodeURIComponent` options are stripped before the
- * actual parse is handed to picoquery.
+ * actual parse is handed to picoquery. With neither of them, a flat string
+ * (see `parseFlatQuery`), and a nested one with no encoded bracket under the
+ * usual options (see `parseDefaultNestedQuery`), is parsed without the
+ * pre-decoding or picoquery. Array indices at or above `limit` are kept as
+ * object keys (see `parseNestedQuery`).
  */
-function parseSearchString(raw: string, opts?: QueryParserOpts) {
+function parseSearchString(
+  raw: string,
+  opts: QueryParserOpts,
+  limit: ArrayIndexLimit,
+) {
   const { decodeURIComponent: shouldDecode, decode, ...picoOpts } = opts ?? {};
   const stripped = stripQueryPrefix(raw);
+  // A flat string (no nesting, no encoded bracket) needs no pre-decoding,
+  // and nor does a nested one with no encoded bracket.
+  if (typeof decode !== "function" && !shouldDecode) {
+    if (flatFastPathApplies(picoOpts)) {
+      if (defaultNestedParseApplies(picoOpts)) {
+        const parsed = parseDefaultQueryString(stripped, limit);
+        if (parsed !== undefined) {
+          return parsed;
+        }
+      } else {
+        const flat = parseFlatQuery(stripped);
+        if (flat !== undefined) {
+          return flat;
+        }
+      }
+    } else if (defaultNestedParseApplies(picoOpts)) {
+      const nested = parseDefaultNestedQuery(
+        stripped,
+        picoOpts.arrayRepeatSyntax === "bracket",
+        limit,
+        true,
+      );
+      if (nested !== undefined) {
+        return nested;
+      }
+    }
+  }
   let input = decodeNestingBrackets(stripped);
 
   if (typeof decode === "function") {
@@ -1142,7 +1188,27 @@ function parseSearchString(raw: string, opts?: QueryParserOpts) {
     }
   }
 
-  return parseQueryString(input, picoOpts);
+  return parseNestedQuery(input, picoOpts, limit);
+}
+
+/**
+ * Parses a query string with the default options: the flat fast path, else
+ * the nested parse, else (for an encoded bracket) the nested parse after the
+ * bracket decoding, all under the query's array index limit. What
+ * {@link parseSearchString} does for the defaults, with no option merge or
+ * split.
+ */
+function parseDefaultQuery(search: string) {
+  const stripped = stripQueryPrefix(search);
+  return (
+    parseDefaultQueryString(stripped, QUERY_ARRAY_LIMIT) ??
+    // An encoded bracket: parsed after the bracket decoding.
+    parseNestedQuery(
+      decodeNestingBrackets(stripped),
+      DEFAULT_PICOQUERY_OPTS,
+      QUERY_ARRAY_LIMIT,
+    )
+  );
 }
 
 /**
@@ -4601,6 +4667,7 @@ export class BunRequest<
       const parsedData = parseSearchString(
         data,
         withDefaultQueryOpts(this.getParserOpts("urlencoded")),
+        URLENCODED_ARRAY_LIMIT,
       );
 
       if (isObject(parsedData) || isArray(parsedData)) {
@@ -5333,11 +5400,12 @@ export class BunRequest<
     // no merge, no split, one parse (what parseSearchString does for them).
     this.query = (
       given === undefined
-        ? parseQueryString(
-            decodeNestingBrackets(stripQueryPrefix(search)),
-            DEFAULT_PICOQUERY_OPTS,
+        ? parseDefaultQuery(search)
+        : parseSearchString(
+            search,
+            withDefaultQueryOpts(given),
+            QUERY_ARRAY_LIMIT,
           )
-        : parseSearchString(search, withDefaultQueryOpts(given))
     ) as TQuery;
     return this.query;
   }

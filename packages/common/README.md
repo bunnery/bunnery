@@ -1600,6 +1600,21 @@ app.get("/search", (req, res) => res.json(req.query));
 
 `req.parseQuery(opts)` and `req.setQueryParserOptions(opts)` re-parse at run time.
 
+**Array indices.** An index from 0 to 19 builds an array (`a[0]=x&a[1]=y` is
+`{ a: ["x", "y"] }`). An index of 20 or more, and a numeric key that is not a
+plain index (`01`, `1e3`, `-1`, ` 1`), is kept as an object key, as Express's
+extended query parser does (qs's `arrayLimit` of 20): `a[25]=x` is
+`{ a: { "25": "x" } }`, and once an array holds such a key it becomes an object
+with the same entries, so `a[0]=x&a[25]=y` is `{ a: { "0": "x", "25": "y" } }`.
+Repeated keys and `a[]` append to an array of any length, one entry per pair.
+A urlencoded body allows more, as Express's `urlencoded()` does: indices
+below 100, or below the number of pairs when the body has more. Multipart
+field names are refused above `limits.fieldArrayIndexLimit` instead (see
+[field-name limits](#multipart-uploads)). Two answers differ from
+qs's: an array under the limit keeps its gaps (`a[1]=x` is an array of length 2
+with nothing at 0, where qs gives `["x"]`), and 21 or more repeated values stay an array (qs 6.14.1 and
+later make them an object).
+
 #### Body parsing
 
 With the object form of `parseBody`, the body is capped and parsed while the
@@ -4867,7 +4882,7 @@ or parsed.
 
 The checks are multer's: one nesting level per `[`, and an array index
 counted only in a name `append-field` reads as a path. **@bunnery/common checks
-more than multer in three places, all under its default inflator**, because
+more than multer in four places, all under its default inflator**, because
 that inflator (the query-string parser) builds more from a name than
 multer's `append-field` does, and a limit that skipped what it builds would
 not protect anything:
@@ -4877,6 +4892,7 @@ not protect anything:
 | A `.` in a field name | not a level (`a.b` stays a key) | one level, like `[` | the inflator nests on `.`: `a.b` is `{ a: { b } }`, and 5000 dots nest 5000 levels |
 | An index outside a path (`a[5]suffix`, `a[[5]]`) | not checked (`append-field` keeps it a literal key) | checked | the inflator builds an array there: `x[4294967294]suffix` is a 4294967295-long array |
 | A file's field name | never checked (multer never nests file names) | checked like a field's | the default file inflator nests files (`docs[passport]` puts the file at `docs.passport`) |
+| An index the inflator reads another way (`a[%39%39]`, `a[b]99`, `a.99]`, `a[99`) | not an index (`append-field` keeps it a literal key) | checked | the inflator decodes `%39` to `9`, and reads a part ending at `]`, or ending the name after a `[` or `]`, as an index |
 
 With `inflate: false` or a custom `fieldInflator`, a field gets multer's
 checks exactly, and a file's name is checked only when the default file

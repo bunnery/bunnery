@@ -307,6 +307,12 @@ The silent ones come first, then the loud ones.
     Since 4.4.0 the list is `tldts`' newer copy, so a few answers changed
     (`a.b.amazonaws.com` is `["a", "b"]`, `x.y.uk.app` is `["x"]`).
     (`lib/utils/subdomains.ts`)
+19. **An indexed list arrives as an object.** In `req.query`, array indices
+    0 to 19 build an array; `?ids[0]=a&ids[25]=b` gives `ids` as
+    `{ "0": "a", "25": "b" }` (Express's limit). A urlencoded body allows
+    indices below 100, or below its number of pairs. Send long lists as
+    repeated keys (`ids=a&ids=b`) or `ids[]=`, which build arrays of any
+    length, and validate the shape. (`lib/utils/queryString.ts`)
 
 ## Testing
 
