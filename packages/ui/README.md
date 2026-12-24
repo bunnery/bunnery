@@ -17,9 +17,11 @@ the host installs neither and has no build step.
 | `@bunnery/ui/jobs` | `jobsUi()`: the management UI for the `@bunnery/jobs` management API. [Guide](guides/jobs.md) | `@bunnery/jobs` |
 | `@bunnery/ui/jobs/browser` | the jobs UI's browser-safe config contract (`JobsUiConfig`, `JOBS_UI_CONFIG_ELEMENT_ID`, …) | nothing |
 | `@bunnery/ui/jobs/mount`, `/jobs/mount.css` | `mountJobsUi()`: the jobs UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
+| `@bunnery/ui/jobs/embed` | `<JobsConsole>`: the same jobs UI as a React component your own React 19 app renders, with your React; links the same `/jobs/mount.css` ([With your own React](#with-your-own-react-jobsembed-and-securityembed)) | `react`, `react-dom` 19, `@tanstack/react-query` 5, `@bunnery/client`, `@bunnery/jobs` (optional peers, this entry only) |
 | `@bunnery/ui/security` | `securityUi()`: the management UI for `@bunnery/security`'s control plane, and `securityStepUpUrl(basePath)`, its step-up page's address before the UI is made. [Guide](guides/security.md) | `@bunnery/security` |
 | `@bunnery/ui/security/browser` | the security UI's browser-safe config contract (`SecurityUiConfig`, `SECURITY_UI_CONFIG_ELEMENT_ID`, …), and `securityStepUpUrl(basePath)` for a host's browser code | nothing |
 | `@bunnery/ui/security/mount`, `/security/mount.css` | `mountSecurityUi()`: the security UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
+| `@bunnery/ui/security/embed` | `<SecurityConsole>`: the same security UI as a React component your own React 19 app renders, with your React; links the same `/security/mount.css` ([With your own React](#with-your-own-react-jobsembed-and-securityembed)) | `react`, `react-dom` 19, `@tanstack/react-query` 5, `@bunnery/client`, `@bunnery/security` (optional peers, this entry only) |
 | `@bunnery/ui/idle/mount`, `/idle/mount.css` | `mountIdleTimeout()`: `@bunnery/security`'s idle timeout over your own app (the warning popup, the lock screen, the signed-out screen), prebuilt with React bundled in ([The idle timeout over your own app](#the-idle-timeout-over-your-own-app-idlemount)) | `@bunnery/security`'s control plane on your server |
 | `@bunnery/ui/idle/embed` | `<IdleTimeout>` and `useIdleTimeout()`: the same idle timeout as a React component your own React 19 app renders, with your React; links the same `/idle/mount.css` ([With your own React](#with-your-own-react-idleembed)) | `react` and `react-dom` 19 (optional peers, this entry only) |
 | `@bunnery/ui/docs` | `docsUi()`: a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document. [Guide](guides/docs.md) | nothing |
@@ -294,8 +296,8 @@ bun add react@^19.2.0 @tanstack/react-query@^5.90.0
 bun add -d @types/react@^19.2.0   # for TypeScript
 ```
 
-The screens import their `.css` files, so your bundler must handle CSS
-(`Bun.build` does). Because they are source, your `tsconfig.json` checks
+The entry imports the screens' `.css` files, so your bundler must handle
+CSS (`Bun.build` does). Because they are source, your `tsconfig.json` checks
 them and needs `"allowImportingTsExtensions": true` and a
 `declare module "*.css";` in a `.d.ts` it includes. An embedding app passes
 `unauthorized: null` in the `DocsUiConfig` it provides and handles sign-in
@@ -805,6 +807,91 @@ const tags = await jobsUiMountTags(ui, { nonce });
 Your page's CSP must allow the module and its chunks (`script-src` your
 origin), the stylesheet (`style-src`) and the API (`connect-src`).
 
+### With your own React: `/jobs/embed` and `/security/embed`
+
+A React 19 app can render the jobs and security UIs as components, with its
+own React instead of the copy the mounts bundle, inside its own providers,
+error boundaries, `Suspense` and routes. Your bundler builds them from
+source. Each takes its mount's options as props, plus `location`:
+
+```tsx
+import { JobsConsole } from "@bunnery/ui/jobs/embed";
+import { SecurityConsole } from "@bunnery/ui/security/embed";
+import "@bunnery/ui/jobs/mount.css";
+import "@bunnery/ui/security/mount.css";
+
+function JobsPage() {
+  const location = useLocation(); // your router's
+  const navigate = useNavigate();
+  return (
+    <JobsConsole
+      apiBase="/admin/jobs-api"
+      basePath="/admin/jobs"
+      theme={darkMode ? "dark" : "light"}
+      headers={() => ({ authorization: `Bearer ${token()}` })}
+      onNavigate={(path, { replace }) => navigate(path, { replace })}
+      location={location.pathname}
+    />
+  );
+}
+
+<SecurityConsole apiBase="/admin/security-api" basePath="/admin/security" shell="tabs" />;
+```
+
+```bash
+bun add react@^19.2.0 react-dom@^19.2.0 @tanstack/react-query@^5.90.0 @bunnery/client
+bun add @bunnery/jobs        # for <JobsConsole>; @bunnery/security for <SecurityConsole>
+```
+
+- **It renders a `<div data-bun-ui="jobs">`** (or `"security"`) where you
+  place the component, which the same `mount.css` styles, as for the
+  mount. Neither entry imports a stylesheet, so none of the UI's rules
+  reaches your page unscoped.
+- **History**: without `onNavigate` it pushes your page's history and
+  follows back and forward, as the mount does. With `onNavigate`, it hands
+  you every navigation and shows the screen at once, and `location` (your
+  router's current path, read on every render) is how your own navigation
+  reaches it, in place of the mount's `navigate()`. A `location` without a
+  query keeps the query the UI put in the URL (a filter). Outside
+  `basePath` it renders its root and nothing in it.
+- **It keeps its own router and query cache** (TanStack Query's, from your
+  installed copy), unless you hand it yours.
+- **`queryClient`**: your app's own TanStack Query client (the one in your
+  `QueryClientProvider`). The UI's queries and mutations then live in its
+  caches, so your devtools and persister see them, under keys of their own:
+  a key the UI shares with yours (`["meta"]`) is two entries, never one.
+  They keep the UI's own retries and stale times. What the UI does to all
+  of its queries (the reset when another person signs in, the cache
+  emptied when it unmounts) touches its own alone; your client is never
+  cleared or closed. Read when it mounts.
+
+  ```tsx
+  const queryClient = useQueryClient();
+  <JobsConsole apiBase="/admin/jobs-api" basePath="/admin/jobs" queryClient={queryClient} />;
+  ```
+- `apiBase`, `basePath`, the transport (`fetch`, `headers`, `credentials`,
+  `encryptor`, `csrfHeader`), `shell`, `layout`, `queryClient` and the rest
+  of the configuration are read when it mounts (give it a new `key` to change
+  them). `theme`, `themeSource`, `location` and the callbacks
+  (`localeSource` among them) are read on every render.
+- **Language**: it takes the mount's language options (`locale`,
+  `fallbackLocale`, `locales`, `messages`, `localeSource`) and renders
+  inside the kit's language provider, `lang` and `dir` on its root. A new
+  `locale` prop switches the language as a mount's `setLocale()` does
+  (`"auto"` chooses again); `fallbackLocale`, `locales` and `messages` are
+  read when it mounts.
+- **Place it in a plain element**, not in a `<main>` of yours: the UI
+  renders its own `<main>` landmark and its screen's `<h1>`.
+- **Unmounting it** closes every timer, listener, socket and request it
+  opened.
+- A missing `apiBase` or `basePath`, a bad `fetch`, `encryptor` or
+  `queryClient`, or (for
+  `<SecurityConsole>`) a bad `idleText` throws a `TypeError` when it first
+  renders, naming the component.
+- `react`, `react-dom`, `@tanstack/react-query`, `@bunnery/client` and the
+  UI's own package (`@bunnery/jobs`, `@bunnery/security`) are optional
+  peers of these entries alone: the app's source imports them.
+
 ## The idle timeout over your own app: `/idle/mount`
 
 `@bunnery/security`'s idle timeout (`createSecurityApi`'s session policy:
@@ -952,10 +1039,12 @@ serves it with no build step and no build at runtime.
 ## Tree-shaking
 
 The package is ESM with named exports and one subpath per UI and layer.
-`sideEffects` lists only the stylesheets and each UI's browser entry
-(`["**/*.css", "./app/*/main.tsx"]`), so a bundle importing one export from
-a browser entry keeps only what it uses, and a bundler keeps the
-stylesheets the `/docs/embed` screens import.
+`sideEffects` lists only the stylesheets, each UI's browser entry and the
+`/docs/embed` entry that imports its screens' stylesheets
+(`["**/*.css", "./app/*/main.tsx", "./app/docs/embed.ts"]`), so a bundle
+importing one export from a browser entry keeps only what it uses, and a
+bundler keeps the stylesheets `/docs/embed` imports. `/jobs/embed` and
+`/security/embed` import none: imported for nothing, they add nothing.
 
 ## Troubleshooting
 

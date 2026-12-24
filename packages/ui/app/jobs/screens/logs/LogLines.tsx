@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { cx } from "../../../kit/components/classNames";
-import "./logs.css";
 
 /**
  * The scrolling monospace line list both log views draw with: a job's logs

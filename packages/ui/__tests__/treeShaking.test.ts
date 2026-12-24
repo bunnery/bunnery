@@ -6,9 +6,14 @@
  * (2026-11-08, every top-level statement of `lib/` and `app/`) found two
  * kinds of effect at load, both listed:
  *
- * - **stylesheets** (`"**\/*.css"`): the screens import their CSS for its
- *   effect (`import "./http.css"`). A bundler that honours `sideEffects` for
- *   bare imports (webpack does) would drop them under `false`.
+ * - **stylesheets** (`"**\/*.css"`): the entries import the CSS for its
+ *   effect (`import "./screens/docs/http/http.css"`). A bundler that honours
+ *   `sideEffects` for bare imports (webpack does) would drop them under
+ *   `false`.
+ * - **the `./docs/embed` barrel** (`"./app/docs/embed.ts"`): it imports the
+ *   docs screens' stylesheets (since #1225 the screens do not, so the jobs
+ *   and security embeds bring none), and a module that only re-exports is
+ *   skipped, its bare imports with it, unless it is listed.
  * - **the browser entry points** (`"./app/*\/main.tsx"`): each calls
  *   `boot()` at the top level. They are bundled as entry points, which a
  *   bundler always keeps; listed so the field is true for any importer.
@@ -57,7 +62,7 @@ const MANIFEST = JSON.parse(
 ) as { name: string; files: string[]; sideEffects?: unknown };
 
 /** What `package.json` must list. */
-const EFFECTFUL = ["**/*.css", "./app/*/main.tsx"];
+const EFFECTFUL = ["**/*.css", "./app/*/main.tsx", "./app/docs/embed.ts"];
 
 /** The most the one-export app's JavaScript may weigh (measured: 645 bytes; 2,135 without `sideEffects`). */
 const BOUND = 1024;
@@ -386,6 +391,62 @@ describe("the idle embed in a browser bundle", () => {
       expect.stringMatching(/bytes, over 256/),
       "contains React",
     ]);
+  });
+});
+
+/**
+ * The jobs and security UIs' host-React embeds (`./jobs/embed`,
+ * `./security/embed`, #1225): imported for nothing they run nothing
+ * (measured: 0 bytes, 2026-12-24, Bun 1.5.0); the component brings its own
+ * app, not the other UI's, and no stylesheet at all, the docs screens'
+ * included, since a host links the scoped `mount.css` and the unscoped
+ * rules must never reach its page. The negative controls: without
+ * `sideEffects`, importing one for nothing keeps its app; and the
+ * `./docs/embed` barrel, which does import the screens' stylesheets, shows
+ * the stylesheet check can see one.
+ */
+const EMBED_ROWS = [
+  ["jobs", "JobsConsole", "Summoning", "bun-security-ui:break-glass"],
+  ["security", "SecurityConsole", "bun-security-ui:break-glass", "Summoning"],
+] as const;
+
+describe("a UI's host-React embed in a browser bundle", () => {
+  for (const [ui, component, own, other] of EMBED_ROWS) {
+    it(`${ui}: importing it for nothing runs nothing`, async () => {
+      const { js, css } = await bundle(
+        WORK,
+        `import "${MANIFEST.name}/${ui}/embed";\n`,
+      );
+      expect(js).toBe("");
+      expect(css).toBe("");
+    });
+
+    it(`${ui}: its component brings its own app and no stylesheet`, async () => {
+      const { js, css } = await bundle(
+        WORK,
+        `import { ${component} } from "${MANIFEST.name}/${ui}/embed";\nexport const Console = ${component};\n`,
+      );
+      expect(js).toContain(own);
+      expect(js).not.toContain(other);
+      expect(css).toBe("");
+    });
+  }
+
+  it("negative control: without sideEffects, importing one for nothing keeps its app", async () => {
+    const copy = copySources(undefined);
+    const { js } = await bundle(
+      WORK,
+      `import "${join(copy, "app", "jobs", "embed.ts")}";\n`,
+    );
+    expect(js.length).toBeGreaterThan(10_000);
+  });
+
+  it("negative control: the docs barrel's screen brings the stylesheets it imports", async () => {
+    const { css } = await bundle(
+      WORK,
+      `import { HttpReference } from "${MANIFEST.name}/docs/embed";\nexport const Screen = HttpReference;\n`,
+    );
+    expect(css).toContain(CSS.http);
   });
 });
 

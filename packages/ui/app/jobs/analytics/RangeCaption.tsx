@@ -1,6 +1,5 @@
 import type { AnalyticsRangeDto } from "../api/types";
 import { describeResolution } from "../api/analytics";
-import "./analytics.css";
 
 /**
  * What one section is actually showing, taken from the response's own

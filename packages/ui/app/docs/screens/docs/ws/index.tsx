@@ -34,7 +34,6 @@ import {
   SecurityPanel,
   ServerPanel,
 } from "./panels";
-import "./ws.css";
 
 /** Props of {@link WsSidebar}. */
 interface WsSidebarProps {

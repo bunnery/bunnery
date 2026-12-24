@@ -33,7 +33,6 @@ import { SummonPanel } from "./panels/SummonPanel";
 import { ThroughputPanel } from "./panels/ThroughputPanel";
 import { WorkersPanel } from "./panels/WorkersPanel";
 import { QueueActions } from "./QueueActions";
-import "./queues.css";
 
 /** A panel below the jobs table. */
 export type PanelId =

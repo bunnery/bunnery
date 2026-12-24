@@ -65,7 +65,6 @@ import {
   useSaveDraft,
 } from "./policy";
 import { PublishDialog } from "./PublishDialog";
-import "./lists.css";
 
 /** Props of {@link ListsScreen}. */
 export interface ListsScreenProps {

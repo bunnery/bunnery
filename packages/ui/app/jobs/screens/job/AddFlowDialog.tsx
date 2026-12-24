@@ -42,7 +42,6 @@ import {
 import { emptyAddForm } from "./addJobForm";
 import { friendlyJobError } from "./jobErrors";
 import { JobDataField, JobNameField, JobOptionsFields } from "./JobFormFields";
-import "./job.css";
 
 /** Props of {@link AddFlowDialog}: the same contract as `AddJobDialogProps`. */
 export interface AddFlowDialogProps {

@@ -9,7 +9,6 @@ import type { ChartSeries } from "./chart";
 import { useId, useState } from "react";
 import { Button } from "../components/Button";
 import { Table } from "../components/Table";
-import "./charts.css";
 
 /** Props of {@link ChartFrame}. */
 export interface ChartFrameProps {

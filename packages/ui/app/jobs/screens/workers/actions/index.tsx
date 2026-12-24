@@ -30,7 +30,6 @@ import {
 } from "./gating";
 import { StopWorkerDialog } from "./StopWorkerDialog";
 import { WorkerConfigDialog } from "./WorkerConfigDialog";
-import "./workerActions.css";
 
 /** Props of {@link WorkerActions}. */
 export interface WorkerActionsProps {

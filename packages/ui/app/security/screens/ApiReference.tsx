@@ -6,7 +6,10 @@
 import type { SpecDocument } from "@bunnery/ui/docs/embed";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { DocsUiConfigContext, HttpReference } from "@bunnery/ui/docs/embed";
+import { DocsUiConfigContext } from "@bunnery/ui/docs/embed/context";
+// The screen's module, not `@bunnery/ui/docs/embed`, which imports the
+// screens' stylesheets: the security embed brings none to its host's page.
+import { HttpReference } from "../../docs/screens/docs/http/index";
 import { Spinner } from "../../kit/components/Spinner";
 import { errorFromResponse } from "../api/errors";
 import { queryKeys } from "../api/keys";

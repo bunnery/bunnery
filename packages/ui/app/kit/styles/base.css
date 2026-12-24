@@ -57,10 +57,13 @@ code {
   color: var(--text-muted);
 }
 
+/* Hidden until focused. Moved up alone, it showed above a mounted or
+   embedded UI's root, over the host's page: clipped, it shows nowhere. */
 .skip-link {
   position: absolute;
   left: var(--space-2);
   top: -40px;
+  clip-path: inset(50%);
   padding: var(--space-2) var(--space-3);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -70,6 +73,7 @@ code {
 
 .skip-link:focus {
   top: var(--space-2);
+  clip-path: none;
 }
 
 /* ---- Frame ---- */

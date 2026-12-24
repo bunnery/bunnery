@@ -15,11 +15,11 @@ import type {
 } from "@bunnery/ui/docs/embed";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import {
-  ApiError as DocsApiError,
-  DocsUiConfigContext,
-  HttpReference,
-} from "@bunnery/ui/docs/embed";
+import { DocsUiConfigContext } from "@bunnery/ui/docs/embed/context";
+import { ApiError as DocsApiError } from "@bunnery/ui/docs/embed/errors";
+// The screen's module, not `@bunnery/ui/docs/embed`, which imports the
+// screens' stylesheets: the jobs embed brings none to its host's page.
+import { HttpReference } from "../../../../docs/screens/docs/http/index";
 import { docsKeys, getOpenApiDocument } from "../../../api/docs";
 import { EmptyState } from "../../../../kit/components/EmptyState";
 import { ErrorView } from "../../../components/ErrorView";

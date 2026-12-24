@@ -20,7 +20,6 @@ import { ApplyDefaultsDialog } from "./ApplyDefaultsDialog";
 import { describeValue, KEY_TEXT } from "./draft";
 import { JobDefaultsDialog } from "./JobDefaultsDialog";
 import { CODE_SOURCE_HINT } from "./text";
-import "./jobDefaults.css";
 
 /** Props of {@link JobDefaultsPanel}. */
 export interface JobDefaultsPanelProps {

@@ -1,9 +1,13 @@
 /**
- * The security UI's mount (embedding.md §2): its config made from a host's
- * {@link SecurityMountOptions}, its app rendered through the kit's
- * `mountUi`. `mount.tsx` is the entry; tests call {@link mountSecurityApp}
- * for its internals.
+ * The security UI's mount (embedding.md §2) and host-React embed
+ * (`./embed.tsx`, bunnery/bunnery#1225): its config made from a host's
+ * {@link SecurityMountOptions}, and one app tree ({@link securityAppRender})
+ * that the kit's `mountUi` renders for the mount and its `EmbeddedUi` for
+ * the embed, so the two cannot drift. `mount.tsx` is the mount's entry;
+ * tests call {@link mountSecurityApp} for its internals.
  */
+import type { QueryClient } from "@tanstack/react-query";
+import type { MountSetup } from "../kit/mount";
 import type {
   SecurityIdleText,
   SecurityUiConfig,
@@ -30,6 +34,8 @@ export interface SecurityMountInternals {
   live?: LiveOptions;
   /** Retry failed reads. Default `true`; tests pass `false`. */
   retry?: boolean;
+  /** Hand the UI the host's client itself rather than a view of it: the negative control of the tests that show the view keeps to its own. */
+  unfilteredHost?: boolean;
   /** Where the break-glass session is kept. Default `sessionStorage`. */
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 }
@@ -43,26 +49,40 @@ function sessionStore(): Storage | null {
   }
 }
 
-/** The mount's `idleText`, checked as `securityUi()` checks it, with a `TypeError`. */
-function idleTextOf(options: SecurityMountOptions): SecurityIdleText {
+/** The mount's `idleText`, checked as `securityUi()` checks it, with a `TypeError` naming `fn`. */
+function idleTextOf(
+  options: SecurityMountOptions,
+  fn = "mountSecurityUi",
+): SecurityIdleText {
   return resolveIdleText(
     options.idleText,
-    (message) => new TypeError(`mountSecurityUi: ${message}`),
+    (message) => new TypeError(`${fn}: ${message}`),
   );
 }
 
-/** The app's config for a mount. */
+/**
+ * Checks a host's options before anything is mounted, as `fn` (the mount
+ * function's or the embed component's name) in its `TypeError`s; returns
+ * the normalized `basePath`.
+ */
+export function checkSecurityOptions(
+  options: SecurityMountOptions,
+  fn: string,
+): string {
+  const basePath = normalizeBasePath(requireString(options, "basePath", fn));
+  requireString(options, "apiBase", fn);
+  idleTextOf(options, fn);
+  return basePath;
+}
+
+/** The app's config for a mount (or an embed, `fn` naming it in errors). */
 export function mountConfig(
   options: SecurityMountOptions,
   shell: SecurityUiConfig["shell"],
+  fn = "mountSecurityUi",
 ): SecurityUiConfig {
-  const basePath = normalizeBasePath(
-    requireString(options, "basePath", "mountSecurityUi"),
-  );
-  const apiBase = requireString(options, "apiBase", "mountSecurityUi").replace(
-    /\/+$/,
-    "",
-  );
+  const basePath = normalizeBasePath(requireString(options, "basePath", fn));
+  const apiBase = requireString(options, "apiBase", fn).replace(/\/+$/, "");
   return {
     version: 1,
     title: options.title ?? "Security",
@@ -84,7 +104,58 @@ export function mountConfig(
     unauthorized: options.unauthorized ?? null,
     // The step-up page is served by `securityUi()`'s router, not mounted.
     stepUp: null,
-    idleText: idleTextOf(options),
+    idleText: idleTextOf(options, fn),
+  };
+}
+
+/**
+ * The security app's tree for a host's options: what the mount and the
+ * embed both render, from the kit's context (the `fetch`, the history, the
+ * shell, `onUnauthorized`); `dispose` empties its query cache. With the
+ * embed's `host` client, the UI's queries live in the host's caches, and
+ * `dispose` removes the UI's own and leaves the host's.
+ */
+export function securityAppRender(
+  options: SecurityMountOptions,
+  internals: SecurityMountInternals = {},
+  fn = "mountSecurityUi",
+  host?: QueryClient,
+): MountSetup["render"] {
+  return ({ fetch, history, unauthorized, shell }) => {
+    const config = mountConfig(options, shell, fn);
+    const client = createSecurityClient(
+      config,
+      breakGlassStore(
+        internals.storage === undefined ? sessionStore() : internals.storage,
+      ),
+      { fetch },
+    );
+    const queryClient =
+      host !== undefined && internals.unfilteredHost === true
+        ? host
+        : createQueryClient({ retry: internals.retry, host });
+    return {
+      node: (
+        <LiveOptionsContext value={internals.live ?? null}>
+          <AppProviders
+            config={config}
+            client={client}
+            queryClient={queryClient}
+            history={history}
+            unauthorized={unauthorized}
+            embedded
+          >
+            <InsideBasePath>
+              <App />
+            </InsideBasePath>
+          </AppProviders>
+        </LiveOptionsContext>
+      ),
+      dispose: () => {
+        void queryClient.cancelQueries();
+        queryClient.clear();
+      },
+    };
   };
 }
 
@@ -94,50 +165,13 @@ export function mountSecurityApp(
   options: SecurityMountOptions,
   internals: SecurityMountInternals = {},
 ): MountedUi {
-  const basePath = normalizeBasePath(
-    requireString(options, "basePath", "mountSecurityUi"),
-  );
-  requireString(options, "apiBase", "mountSecurityUi");
-  // Checked before anything is mounted (`mountConfig` reads it again).
-  idleTextOf(options);
+  const basePath = checkSecurityOptions(options, "mountSecurityUi");
   return mountUi({
     ui: "security",
     element,
     basePath,
     options,
     unauthorizedStatuses: options.unauthorized?.statuses,
-    render: ({ fetch, history, unauthorized, shell }) => {
-      const config = mountConfig(options, shell);
-      const client = createSecurityClient(
-        config,
-        breakGlassStore(
-          internals.storage === undefined ? sessionStore() : internals.storage,
-        ),
-        { fetch },
-      );
-      const queryClient = createQueryClient({ retry: internals.retry });
-      return {
-        node: (
-          <LiveOptionsContext value={internals.live ?? null}>
-            <AppProviders
-              config={config}
-              client={client}
-              queryClient={queryClient}
-              history={history}
-              unauthorized={unauthorized}
-              embedded
-            >
-              <InsideBasePath>
-                <App />
-              </InsideBasePath>
-            </AppProviders>
-          </LiveOptionsContext>
-        ),
-        dispose: () => {
-          void queryClient.cancelQueries();
-          queryClient.clear();
-        },
-      };
-    },
+    render: securityAppRender(options, internals),
   });
 }

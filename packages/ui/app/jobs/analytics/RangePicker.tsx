@@ -6,7 +6,6 @@ import type { RangePickerProps as KitRangePickerProps } from "../../kit/componen
 import type { RangePreset } from "./range";
 import { RangePicker as KitRangePicker } from "../../kit/components/RangePicker";
 import { RANGE_MODEL } from "./range";
-import "./analytics.css";
 
 /** Props of {@link RangePicker}: the kit's, without the model. */
 export type RangePickerProps = Omit<KitRangePickerProps<RangePreset>, "model">;

@@ -34,7 +34,6 @@ import { JobActions } from "./JobActions";
 import { JobFlow } from "./JobFlow";
 import { JobLogs } from "./JobLogs";
 import { useJobLive, useJobRefetchInterval } from "./polling";
-import "./job.css";
 
 /** Whether an error means the job (or its queue) does not exist. */
 function isNotFound(error: unknown): boolean {

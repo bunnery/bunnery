@@ -27,7 +27,6 @@ import { SCOPE_PARAM } from "../../scope/scope";
 import { agentSummary, modeSummary, trafficByService } from "./figures";
 import { servicesKeys } from "./queries";
 import { ServicesNav } from "./ServicesNav";
-import "./services.css";
 
 /** The most rows whose per-service figures are read. */
 const FIGURE_ROWS = 50;

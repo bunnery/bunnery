@@ -62,7 +62,14 @@ export function SecurityIdle({ children, embedded }: SecurityIdleProps) {
       onSignedOut: () => {
         unauthorizedRef.current.report(401);
       },
-      onIdentityChange: () => queryClient.clear(),
+      // Drops what the previous person read, keeping the queries the screens
+      // observe: `clear()` would orphan them, and each orphan's garbage
+      // collection timer would outlive the UI (the mounts' and embeds'
+      // leak tests).
+      onIdentityChange: () => {
+        queryClient.getMutationCache().clear();
+        void queryClient.resetQueries();
+      },
     });
     const tracker: IdleTracker = {
       ...inner,

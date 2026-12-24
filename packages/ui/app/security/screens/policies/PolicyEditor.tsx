@@ -64,7 +64,6 @@ import { propertiesOf } from "./schema";
 import { usePolicySchema } from "./useSchema";
 import { pick, POLICY_TABS, tabOf } from "./sections";
 import { countedSummary, limitSummary } from "./summaries";
-import "./policies.css";
 
 /** Props of {@link PolicyEditor}. */
 export interface PolicyEditorProps {

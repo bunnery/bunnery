@@ -29,7 +29,8 @@ you mount with `app.use(ui.basePath, ui.router)` on a `BunHttpAdapter`, a
 | `jobsUi({ api, basePath })` from `@bunnery/ui/jobs` | the UI for @bunnery/jobs' `createJobsApi`, which is an optional peer (`lib/jobs/jobsUi.ts`) |
 | `securityUi({ api, basePath })` from `@bunnery/ui/security` | the UI for @bunnery/security's `createSecurityApi` |
 | `docsUi({ document, basePath })` from `@bunnery/ui/docs` | a viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document; `document` may be a thunk such as `() => generateOpenApi(app, {...}).document` |
-| `mountJobsUi(element, options)` and its siblings from `@bunnery/ui/<ui>/mount` | the same UI rendered into your own page, with no iframe; import its `mount.css` too |
+| `mountJobsUi(element, options)` and its siblings from `@bunnery/ui/<ui>/mount` | the same UI rendered into your own page, with no iframe, React bundled in; import its `mount.css` too |
+| `<JobsConsole>` from `@bunnery/ui/jobs/embed`, `<SecurityConsole>` from `@bunnery/ui/security/embed` | the same UI as a component of your own React 19 app, built from source by your bundler with your React; the mount's options as props, plus `location`; import the same `mount.css` (`app/kit/embed.tsx`) |
 
 **The UI holds no data.** It calls the API, and **the API does its own
 authorization**. The UI's `authorize(req)` guards only the page and the bundle,
@@ -141,9 +142,26 @@ The silent ones come first, then the loud ones.
    a plain `<div>` rather than `<main>`.
 8. **`@bunnery/ui/jobs` without `@bunnery/jobs` installed** fails with
    `Cannot find module`. Each UI's domain package is an optional peer.
-9. **Theme colours as names or `rgb()`**, and `maxWidth` as `"1200px"`, throw
+9. **An embed whose router never hears back.** With `onNavigate` on
+   `<JobsConsole>` or `<SecurityConsole>`, pass `location` too (your
+   router's current path): it is how back, forward and your own menu reach
+   the console, in place of the mount's `navigate()`. Without `onNavigate`,
+   `location` is ignored and the console moves the page's history itself.
+   The options other than `theme`, `location` and the callbacks are read at
+   mount: change them with a new `key`.
+10. **An embed with peers missing.** `/jobs/embed` and `/security/embed` are
+    source: install `react`, `react-dom`, `@tanstack/react-query`,
+    `@bunnery/client` and the UI's package (`@bunnery/jobs` or
+    `@bunnery/security`), and link `mount.css`; the entries import no
+    stylesheet.
+11. **Expecting an embed to find your `QueryClientProvider`.** It never
+    reads the host's provider: without the `queryClient` prop it keeps a
+    query cache of its own. Pass `queryClient={useQueryClient()}` to keep
+    its queries in your caches (under keys apart from yours; your client is
+    never cleared). It is read at mount.
+12. **Theme colours as names or `rgb()`**, and `maxWidth` as `"1200px"`, throw
    `ConfigError`. Use hex colours and a number.
-10. **Setting `lang` or `dir` on the host's `<html>` for a mounted UI.** The
+13. **Setting `lang` or `dir` on the host's `<html>` for a mounted UI.** The
     mount sets both on its own `<div data-bun-ui>` from `locale`; pass
     `locale`, `localeSource` or call `setLocale()`. A `locale` outside
     `locales`, a tag that is not BCP 47, or a message that is not ICU throws
@@ -181,9 +199,11 @@ the host installs neither and has no build step.
 | `@bunnery/ui/jobs` | `jobsUi()`: the management UI for the `@bunnery/jobs` management API. [Guide](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/jobs.md) | `@bunnery/jobs` |
 | `@bunnery/ui/jobs/browser` | the jobs UI's browser-safe config contract (`JobsUiConfig`, `JOBS_UI_CONFIG_ELEMENT_ID`, …) | nothing |
 | `@bunnery/ui/jobs/mount`, `/jobs/mount.css` | `mountJobsUi()`: the jobs UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | nothing |
+| `@bunnery/ui/jobs/embed` | `<JobsConsole>`: the same jobs UI as a React component your own React 19 app renders, with your React; links the same `/jobs/mount.css` ([With your own React](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | `react`, `react-dom` 19, `@tanstack/react-query` 5, `@bunnery/client`, `@bunnery/jobs` (optional peers, this entry only) |
 | `@bunnery/ui/security` | `securityUi()`: the management UI for `@bunnery/security`'s control plane, and `securityStepUpUrl(basePath)`, its step-up page's address before the UI is made. [Guide](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/security.md) | `@bunnery/security` |
 | `@bunnery/ui/security/browser` | the security UI's browser-safe config contract (`SecurityUiConfig`, `SECURITY_UI_CONFIG_ELEMENT_ID`, …), and `securityStepUpUrl(basePath)` for a host's browser code | nothing |
 | `@bunnery/ui/security/mount`, `/security/mount.css` | `mountSecurityUi()`: the security UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | nothing |
+| `@bunnery/ui/security/embed` | `<SecurityConsole>`: the same security UI as a React component your own React 19 app renders, with your React; links the same `/security/mount.css` ([With your own React](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | `react`, `react-dom` 19, `@tanstack/react-query` 5, `@bunnery/client`, `@bunnery/security` (optional peers, this entry only) |
 | `@bunnery/ui/idle/mount`, `/idle/mount.css` | `mountIdleTimeout()`: `@bunnery/security`'s idle timeout over your own app (the warning popup, the lock screen, the signed-out screen), prebuilt with React bundled in ([The idle timeout over your own app](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#the-idle-timeout-over-your-own-app-idlemount)) | `@bunnery/security`'s control plane on your server |
 | `@bunnery/ui/idle/embed` | `<IdleTimeout>` and `useIdleTimeout()`: the same idle timeout as a React component your own React 19 app renders, with your React; links the same `/idle/mount.css` ([With your own React](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#with-your-own-react-idleembed)) | `react` and `react-dom` 19 (optional peers, this entry only) |
 | `@bunnery/ui/docs` | `docsUi()`: a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document. [Guide](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/docs.md) | nothing |
@@ -252,10 +272,12 @@ reading the injected config) may import them:
 ### Tree-shaking
 
 The package is ESM with named exports and one subpath per UI and layer.
-`sideEffects` lists only the stylesheets and each UI's browser entry
-(`["**/*.css", "./app/*/main.tsx"]`), so a bundle importing one export from
-a browser entry keeps only what it uses, and a bundler keeps the
-stylesheets the `/docs/embed` screens import.
+`sideEffects` lists only the stylesheets, each UI's browser entry and the
+`/docs/embed` entry that imports its screens' stylesheets
+(`["**/*.css", "./app/*/main.tsx", "./app/docs/embed.ts"]`), so a bundle
+importing one export from a browser entry keeps only what it uses, and a
+bundler keeps the stylesheets `/docs/embed` imports. `/jobs/embed` and
+`/security/embed` import none: imported for nothing, they add nothing.
 
 ### Guides and examples
 
@@ -383,6 +405,12 @@ Values: `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `JO
 
 Types: `HostColorScheme`, `JobsSection`, `JobsSectionId`, `JobsSectionPermission`, `JobsSectionsMeta`, `JobsUiConfig`, `JobsUiSections`, `MountElement`, `MountLayout`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `MountedUi`, `UiAlign`, `UiDensity`, `UiLayout`, `UiLayoutScope`, `UiSection`, `UiShell`, `UiTheme`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
+### `@bunnery/ui/jobs/embed`
+
+Values: `JobsConsole`
+
+Types: `HostColorScheme`, `JobsConsoleProps`, `JobsMountOptions`, `JobsUiConfig`, `JobsUiSections`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `UiShell`, `UiUnauthorized`
+
 ### `@bunnery/ui/jobs/mount`
 
 Values: `mountJobsUi`
@@ -404,6 +432,12 @@ Types: `SecurityIdleText`, `SecurityUi`, `SecurityUiApiOptions`, `SecurityUiAuth
 Values: `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `SECURITY_SECTIONS`, `SECURITY_UI_CONFIG_ELEMENT_ID`, `UI_SHELLS`, `isUiShell`, `resolveMountLayout`, `resolveMountTheme`, `sectionsFor`, `securityStepUpUrl`
 
 Types: `HostColorScheme`, `MountElement`, `MountLayout`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `MountedUi`, `SecurityIdleText`, `SecuritySection`, `SecuritySectionPermission`, `SecurityUiConfig`, `UiAlign`, `UiDensity`, `UiLayout`, `UiLayoutScope`, `UiSection`, `UiShell`, `UiTheme`, `UiUnauthorized`, `UiUnauthorizedStatus`
+
+### `@bunnery/ui/security/embed`
+
+Values: `SecurityConsole`
+
+Types: `HostColorScheme`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `SecurityConsoleProps`, `SecurityIdleText`, `SecurityMountOptions`, `SecurityUiConfig`, `UiShell`, `UiUnauthorized`
 
 ### `@bunnery/ui/security/mount`
 
@@ -434,7 +468,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [Install @bunnery/ui and pick its entries](https://bunnery.kingsleyweb.net/ui/reference/install.md): How to install @bunnery/ui and the peer each dashboard needs, every entry it publishes, what reaches a browser bundle, and the full guides.
 - [@bunnery/ui jobs dashboard options](https://bunnery.kingsleyweb.net/ui/reference/jobs.md): Every option of jobsUi(), the jobs dashboard for @bunnery/jobs' management API, and how to mount it beside the API or on NestJS.
 - [@bunnery/ui themes, layout, frame and forms](https://bunnery.kingsleyweb.net/ui/reference/look.md): Every colour token of @bunnery/ui's themes, the layout and density options, the frame each dashboard draws, its sections as data, and its forms.
-- [Show a @bunnery/ui dashboard inside your own page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md): How to show a @bunnery/ui dashboard in your own page's layout with mountJobsUi and its siblings, with or without a bundler, and its scoped stylesheet.
+- [Show a @bunnery/ui dashboard inside your own page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md): How to show a @bunnery/ui dashboard in your own page's layout with mountJobsUi and its siblings, or in your own React app, and its scoped stylesheet.
 - [@bunnery/ui security dashboard options and screens](https://bunnery.kingsleyweb.net/ui/reference/security.md): Every option of securityUi(), the dashboard for @bunnery/security's control plane, and the screens it shows each operator.
 - [What a @bunnery/ui dashboard serves, and troubleshooting](https://bunnery.kingsleyweb.net/ui/reference/serving.md): The files and headers each @bunnery/ui dashboard serves, its caching and security policy, and the problems people meet most often.
 - [@bunnery/ui authorize and sign-in redirects](https://bunnery.kingsleyweb.net/ui/reference/sign-in.md): How a @bunnery/ui dashboard's authorize guards its page, and the unauthorized option that sends a signed-out visitor to your sign-in page.

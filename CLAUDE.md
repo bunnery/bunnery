@@ -1538,9 +1538,13 @@ pattern to copy is `./idle/embed`:
 
 Mount and embed share one core, so they can't drift. Today: **docs**
 (`./docs/mount` and `./docs/embed`, the older source-typed shape) and
-**idle** (`./idle/mount` and `./idle/embed`, #1219) comply. **jobs** and
-**security** have the mount only; their embeds are #1225. A new UI ships
-both from the start.
+**idle** (`./idle/mount` and `./idle/embed`, #1219), **jobs** and
+**security** (`./jobs/embed` and `./security/embed`, #1225:
+`<JobsConsole>` and `<SecurityConsole>`, which render inline in the
+host's layout rather than through a portal, take `location` beside
+`onNavigate`, and an optional `queryClient`, the host's, seen through
+`app/kit/hostQueryClient.ts` so the UI's keys and resets stay apart from
+the host's) comply. A new UI ships both from the start.
 
 **Two build outputs, both gitignored, both built on `prepack`:** `dist/<ui>/`
 is a UI's browser bundle (`bun scripts/build.ts`), `dts/` the declarations of
@@ -1674,8 +1678,11 @@ peer (@bunnery/common's `ConfigError`). Its other entries:
   dependency, so the two name each other without a publish-order cycle.
 - **`/docs/embed`, `/docs/embed/*`** — the viewer's screens as **TSX source**
   (`types` and `default` both point into `app/docs/` or `app/kit/`), for a
-  host app that bundles them. The jobs app's docs section imports them **by
-  this name** (`@bunnery/ui/docs/embed`), a package self-reference:
+  host app that bundles them. The jobs app's docs section takes its types
+  and the `/context` and `/errors` subpaths **by this name**
+  (`@bunnery/ui/docs/embed`), a package self-reference, and the screens
+  from their own modules, never from the barrel, which imports the screens'
+  stylesheets (`__tests__/embedStyles.test.ts`). The self-reference is
   measured to resolve under `Bun.build`, `bun test` and `bun check`, with or
   without the workspace symlink. The consumer check leaves them out (a
   bundler-only surface); `entryIsolation.test.ts` walks them.
@@ -1817,7 +1824,7 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   imports; subpath exports per area; no server-only module reachable from a
   browser entry. Every published `package.json` declares `sideEffects`, true
   for the whole package: `false`, or the exact modules with an effect at
-  load (@bunnery/ui `["**/*.css", "./app/*/main.tsx"]`; @bunnery/common its four
+  load (@bunnery/ui `["**/*.css", "./app/*/main.tsx", "./app/docs/embed.ts"]`; @bunnery/common its four
   `lib/contract/` modules that install the logger resolution; @bunnery/jobs and
   @bunnery/cache their process and thread entries; @bunnery/security its `./lib/testing/crossprocess-worker.ts` (the store conformance kit's second process, which runs at load); @bunnery/sql `false`; @bunnery/auth `false`; @bunnery/nest `false`, its decorators
   applied by call staying on classes in their own module). A module that only

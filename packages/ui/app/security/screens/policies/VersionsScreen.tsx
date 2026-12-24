@@ -30,7 +30,6 @@ import { Link } from "../../router";
 import { scopeLabel, SCOPE_PARAM } from "../../scope/scope";
 import { listsKeys } from "../lists/policy";
 import { PublishDialog } from "../lists/PublishDialog";
-import "./policies.css";
 
 /** Props of {@link VersionsScreen}. */
 export interface VersionsScreenProps {
