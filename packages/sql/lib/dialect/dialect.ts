@@ -362,6 +362,21 @@ const base = {
  * refuses an argument).
  */
 function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
+  /**
+   * Refuses a table schema on an engine without them: on MySQL and MariaDB a
+   * table lives in the connection's database, and SQLite has none.
+   */
+  const refuseSchema = (
+    engine: "mysql" | "sqlite",
+    schema: string | undefined,
+  ): void => {
+    if (schema !== undefined) {
+      throw fail(
+        `A table schema is a Postgres option: ${engine === "mysql" ? "MySQL and MariaDB keep a table in the connection's database" : "SQLite has no schemas"}, so the schema ${JSON.stringify(schema)} cannot be used`,
+        { adapter: engine, schema },
+      );
+    }
+  };
   /** Postgres: `$n` placeholders, `JSON`/`JSONB`, `SKIP LOCKED`, `LISTEN`. */
   const postgres: SqlDialect = {
     ...base,
@@ -384,17 +399,19 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     concurrentIndex: "CONCURRENTLY ",
     // No collation: every identifier is declared in the default one, and
     // ordering by code point is `codePointCollation`'s job, not the column's.
-    describeColumns: (tables) =>
+    // With a schema, that schema alone (one more parameter); without, the
+    // schemas of the connection's `search_path`.
+    describeColumns: (tables, schema) =>
       `SELECT table_name AS tbl, column_name AS name, data_type AS type,
             NULL AS collation
        FROM information_schema.columns
       WHERE table_name IN (${tables.map((_, i) => `$${i + 1}`).join(", ")})
-        AND table_schema = ANY (current_schemas(false))`,
-    describeIndexes: () =>
+        AND ${schema === undefined ? "table_schema = ANY (current_schemas(false))" : `table_schema = $${tables.length + 1}`}`,
+    describeIndexes: (_table, schema) =>
       `SELECT indexname AS name, indexdef AS definition, NULL AS columns,
             indexdef LIKE 'CREATE UNIQUE INDEX %' AS uniq
        FROM pg_indexes
-      WHERE tablename = $1 AND schemaname = ANY (current_schemas(false))`,
+      WHERE tablename = $1 AND ${schema === undefined ? "schemaname = ANY (current_schemas(false))" : "schemaname = $2"}`,
     addColumn: (table, column) =>
       `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column}`,
     alterColumnType: (table, column, type) =>
@@ -405,7 +422,8 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     isDuplicateIndex: (error) => hasErrorCode(error, ["42P07"]),
     isConcurrentCreate: (error) =>
       hasErrorCode(error, ["23505", 23505, "42710", 42710]),
-    dropIndex: (name) => `DROP INDEX CONCURRENTLY IF EXISTS ${name}`,
+    dropIndex: (name, _table, schema) =>
+      `DROP INDEX CONCURRENTLY IF EXISTS ${schema === undefined ? "" : `${doubleQuote(schema)}.`}${name}`,
     quote: doubleQuote,
     normalizeType: normalizeSqlType,
     idType: "TEXT",
@@ -573,21 +591,25 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     // `IF NOT EXISTS` on `ADD COLUMN` (MariaDB has, but shares this dialect),
     // so the sync checks before it writes rather than relying on the statement.
     concurrentIndex: "",
-    describeColumns: (tables) =>
-      `SELECT TABLE_NAME AS tbl, COLUMN_NAME AS name, DATA_TYPE AS type,
+    describeColumns: (tables, schema) => {
+      refuseSchema("mysql", schema);
+      return `SELECT TABLE_NAME AS tbl, COLUMN_NAME AS name, DATA_TYPE AS type,
             COLLATION_NAME AS collation
        FROM information_schema.COLUMNS
       WHERE TABLE_SCHEMA = DATABASE()
-        AND TABLE_NAME IN (${tables.map(() => "?").join(", ")})`,
+        AND TABLE_NAME IN (${tables.map(() => "?").join(", ")})`;
+    },
     // No partial indexes, so there is no definition worth reading back: an index
     // either exists under its name or it does not.
-    describeIndexes: () =>
-      `SELECT INDEX_NAME AS name, '' AS definition,
+    describeIndexes: (_table, schema) => {
+      refuseSchema("mysql", schema);
+      return `SELECT INDEX_NAME AS name, '' AS definition,
             GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX SEPARATOR ',') AS columns,
             MIN(NON_UNIQUE) = 0 AS uniq
        FROM information_schema.STATISTICS
       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?
-      GROUP BY INDEX_NAME`,
+      GROUP BY INDEX_NAME`;
+    },
     addColumn: (table, column) => `ALTER TABLE ${table} ADD COLUMN ${column}`,
     alterColumnType: (table, column, type, suffix) =>
       `ALTER TABLE ${table} ${mysqlAlterClause({ column, type, suffix })}`,
@@ -599,7 +621,10 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     isDuplicateIndex: (error) =>
       hasErrorCode(error, [1061, "1061", "ER_DUP_KEYNAME"]),
     isConcurrentCreate: () => false,
-    dropIndex: (name, table) => `DROP INDEX ${name} ON ${table}`,
+    dropIndex: (name, table, schema) => {
+      refuseSchema("mysql", schema);
+      return `DROP INDEX ${name} ON ${table}`;
+    },
     quote: backtickQuote,
     normalizeType: normalizeSqlType,
     // Binary and `NO PAD`: see `idType` on the interface. `utf8mb4_0900_bin` is
@@ -791,16 +816,20 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     concurrentIndex: "",
     // `pragma_table_info` joined to the table list, since the pragma itself
     // describes one table per call.
-    describeColumns: (tables) =>
-      `SELECT m.name AS tbl, p.name AS name, p.type AS type, NULL AS collation
+    describeColumns: (tables, schema) => {
+      refuseSchema("sqlite", schema);
+      return `SELECT m.name AS tbl, p.name AS name, p.type AS type, NULL AS collation
        FROM sqlite_master AS m, pragma_table_info(m.name) AS p
       WHERE m.type = 'table'
-        AND m.name IN (${tables.map(() => "?").join(", ")})`,
-    describeIndexes: () =>
-      `SELECT name, COALESCE(sql, '') AS definition, NULL AS columns,
+        AND m.name IN (${tables.map(() => "?").join(", ")})`;
+    },
+    describeIndexes: (_table, schema) => {
+      refuseSchema("sqlite", schema);
+      return `SELECT name, COALESCE(sql, '') AS definition, NULL AS columns,
             COALESCE(sql, '') LIKE 'CREATE UNIQUE INDEX %' AS uniq
        FROM sqlite_master
-      WHERE type = 'index' AND tbl_name = ?`,
+      WHERE type = 'index' AND tbl_name = ?`;
+    },
     addColumn: (table, column) => `ALTER TABLE ${table} ADD COLUMN ${column}`,
     // SQLite can rename and add, but not retype: changing a column means
     // rebuilding the table and copying every row, which is not something to do
@@ -811,7 +840,10 @@ function makeDialects(fail: SqlConfigError): Record<SqlAdapter, SqlDialect> {
     isDuplicateIndex: (error) =>
       /index .* already exists/i.test(String((error as Error | null)?.message)),
     isConcurrentCreate: () => false,
-    dropIndex: (name) => `DROP INDEX IF EXISTS ${name}`,
+    dropIndex: (name, _table, schema) => {
+      refuseSchema("sqlite", schema);
+      return `DROP INDEX IF EXISTS ${name}`;
+    },
     quote: doubleQuote,
     normalizeType: normalizeSqlType,
     idType: "TEXT",

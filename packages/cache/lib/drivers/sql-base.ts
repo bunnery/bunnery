@@ -41,7 +41,12 @@ import {
 } from "./sql-connection";
 import { sqlCacheSchema, syncCacheSchema } from "./sql-schema";
 import type { SqlCacheTable } from "./sql-tables";
-import { resolveSqlCacheTables, SQL_CACHE_TABLES } from "./sql-tables";
+import {
+  qualifySqlCacheTables,
+  resolveSqlCacheSchema,
+  resolveSqlCacheTables,
+  SQL_CACHE_TABLES,
+} from "./sql-tables";
 
 /** The default table prefix. */
 export const DEFAULT_SQL_PREFIX = "bun_cache_";
@@ -186,8 +191,21 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
 
   /** The client every statement runs on. */
   protected readonly sql: SQL;
-  /** The resolved table names. */
+  /** The resolved table names, as the catalog and the index names know them. */
   protected readonly tables: Record<SqlCacheTable, string>;
+  /**
+   * The Postgres schema the tables are in, folded to lower case; `undefined`
+   * without one (the tables are found through the connection's
+   * `search_path`).
+   */
+  protected readonly schema: string | undefined;
+  /**
+   * Each table as a statement names it: `"<schema>".<table>` with a schema,
+   * the bare name without one. What every statement interpolates, and what
+   * the names derived from the store (the bus channel, the advisory-lock
+   * keys) are built from.
+   */
+  protected readonly tableRefs: Record<SqlCacheTable, string>;
   /** The table prefix, as resolved. */
   protected readonly prefix: string;
   /** The clock. */
@@ -217,6 +235,7 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
     /** The driver's options. */ options: SqlCacheDriverOptions,
     /** The factory's name, for error messages. */ what: string,
     /** The tables this dialect has (Postgres: no `bus`). */ allowedTables: readonly SqlCacheTable[] = SQL_CACHE_TABLES,
+    /** The Postgres schema the tables are in, as the option gave it; validated here. Postgres only. */ schema?: string,
   ) {
     this.name = adapter;
     const prefix = options.prefix ?? DEFAULT_SQL_PREFIX;
@@ -242,6 +261,8 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
       options.tables,
       allowedTables,
     );
+    this.schema = resolveSqlCacheSchema(what, schema);
+    this.tableRefs = qualifySqlCacheTables(this.tables, this.schema);
     this.#syncOnConnect = options.syncSchema ?? false;
     this.now = options.now ?? Date.now;
     this.#ownsClient = options.sql === undefined;
@@ -371,7 +392,12 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
           ),
       },
       this.name,
-      sqlCacheSchema(this.name, this.tables, this.name !== "postgres"),
+      sqlCacheSchema(
+        this.name,
+        this.tables,
+        this.name !== "postgres",
+        this.schema,
+      ),
       options,
     );
   }

@@ -280,6 +280,10 @@ The silent ones come first, then the loud ones.
     `websocket: { encryption: { decryptor } }` to `createJobsApi`, and attach
     the socket before `encryptedRoute()`. A plain client is then refused with
     `400` unless `allowPlain: true`. (`lib/api/ws/`)
+15. **A Postgres schema in `tablePrefix` or `tables`** (`"jobs.app_"`) throws
+    `ConfigError`. Pass `schema: "jobs"` with `tablePrefix: "app_"` instead:
+    the same tables, and the next schema sync renames their indexes.
+    `schema` is Postgres only. (`lib/drivers/sql/sql-driver.ts`)
 
 ## Testing
 

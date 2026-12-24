@@ -109,6 +109,8 @@ export function sqlCacheSchema(
   tables: Record<SqlCacheTable, string>,
   /** Whether the engine has the bus table: MySQL, MariaDB and `bun:sqlite` do; Postgres and D1 do not. */
   withBus: boolean,
+  /** The Postgres schema the tables are in (the Postgres driver's `schema` option, folded); none by default. */
+  schema?: string,
 ): SchemaDefinition {
   const type = columnTypes(engine);
   const notNull = "NOT NULL";
@@ -207,6 +209,7 @@ export function sqlCacheSchema(
       ? [entries, tags, stamps, locks, bus]
       : [entries, tags, stamps, locks],
     indexes,
+    ...(schema === undefined ? {} : { schema }),
   };
 }
 

@@ -33,6 +33,58 @@ export const MAX_SQL_IDENTIFIER_LENGTH = 63;
 const IDENTIFIER = /^[a-z_]\w*$/i;
 
 /**
+ * Validates the Postgres driver's `schema` option and folds it to lower
+ * case, as Postgres folds an unquoted name: the statements write it quoted
+ * (`"cache".bun_cache_entries`), so a reserved word works, and folded, so
+ * `"Cache"` and `cache` are one schema, as they are in hand-written SQL.
+ * `undefined` passes. Throws a `TypeError` (naming `what`) for a name that
+ * is not an SQL identifier of at most 63 characters, or one starting `pg_`,
+ * which Postgres keeps for its own schemas.
+ */
+export function resolveSqlCacheSchema(
+  what: string,
+  schema: string | undefined,
+): string | undefined {
+  if (schema === undefined) {
+    return undefined;
+  }
+  if (
+    typeof schema !== "string" ||
+    !IDENTIFIER.test(schema) ||
+    schema.length > MAX_SQL_IDENTIFIER_LENGTH
+  ) {
+    throw new TypeError(
+      `${what}: schema must be an SQL identifier (letters, digits and _, not starting with a digit, at most ${MAX_SQL_IDENTIFIER_LENGTH} characters); got ${JSON.stringify(schema)}`,
+    );
+  }
+  if (/^pg_/i.test(schema)) {
+    throw new TypeError(
+      `${what}: schema must not start with pg_, which Postgres keeps for its own schemas; got ${JSON.stringify(schema)}`,
+    );
+  }
+  return schema.toLowerCase();
+}
+
+/**
+ * The tables as statements name them: `"<schema>".<table>` in a schema, the
+ * bare names without one (so a driver without a schema writes exactly what
+ * it always has).
+ */
+export function qualifySqlCacheTables(
+  tables: Record<SqlCacheTable, string>,
+  schema: string | undefined,
+): Record<SqlCacheTable, string> {
+  if (schema === undefined) {
+    return tables;
+  }
+  const refs = {} as Record<SqlCacheTable, string>;
+  for (const table of SQL_CACHE_TABLES) {
+    refs[table] = `"${schema}".${tables[table]}`;
+  }
+  return refs;
+}
+
+/**
  * Resolves the table names: `tables[name]` when given, else
  * `<prefix><name>`. Throws a `TypeError` (naming `what`) for an unknown table
  * key, a key `allowed` does not include (Postgres has no `bus` table), a name
@@ -102,8 +154,11 @@ export function sqlCacheIndexName(table: string, suffix: string): string {
 /**
  * What identifies one store across processes, for the names derived from it
  * (Postgres's `LISTEN` channel and advisory-lock keys): its entries, tags,
- * stamps and locks tables. Two drivers on the same tables agree on it; two
- * on different tables never collide on it.
+ * stamps and locks tables, as statements name them (`qualifySqlCacheTables`),
+ * so a schema takes part. Two drivers on the same tables agree on it; two on
+ * different tables, or on the same names in different schemas, never
+ * collide on it. Without a schema it is what it has always been, so a
+ * driver of an earlier version shares the channel.
  */
 export function sqlCacheStoreKey(
   tables: Record<SqlCacheTable, string>,

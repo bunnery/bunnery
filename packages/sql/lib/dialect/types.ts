@@ -85,8 +85,13 @@ export interface SqlDialect {
    * `collation` is the column's collation where the engine reports one and the
    * driver declares one: MySQL and MariaDB. Elsewhere it is `NULL`, and a sync
    * compares only types.
+   *
+   * `schema` names the Postgres schema the tables are in, as the catalog
+   * stores it, and is one more bind parameter after the table names. Without
+   * it, the tables are looked for in the schemas of the connection's
+   * `search_path`. Postgres only: the other engines refuse one.
    */
-  describeColumns: (tables: readonly string[]) => string;
+  describeColumns: (tables: readonly string[], schema?: string) => string;
   /**
    * A query listing a table's indexes as `name`, `definition`, `columns` and
    * `uniq`.
@@ -98,8 +103,13 @@ export interface SqlDialect {
    * `NULL` elsewhere, so an index whose columns changed is still noticed there.
    * `uniq` is whether it is a unique index (a boolean, or `1`/`0` as the
    * engine returns one), which a sync never drops (#889).
+   *
+   * Takes the table's name as its bind parameter, and `schema`, when given,
+   * as a second one: the Postgres schema the table is in, as the catalog
+   * stores it. Without it, the table is looked for in the schemas of the
+   * connection's `search_path`. Postgres only: the other engines refuse one.
    */
-  describeIndexes: (table: string) => string;
+  describeIndexes: (table: string, schema?: string) => string;
   /** Adds one column to an existing table. */
   addColumn: (table: string, column: string) => string;
   /**
@@ -156,8 +166,12 @@ export interface SqlDialect {
    * this is always `false`.
    */
   isConcurrentCreate: (error: unknown) => boolean;
-  /** Drops an index. MySQL needs the table; the others do not. */
-  dropIndex: (name: string, table: string) => string;
+  /**
+   * Drops an index. MySQL needs the table; the others do not. `schema` is
+   * the Postgres schema the index is in (its table's), written quoted before
+   * the index's name; the other engines refuse one.
+   */
+  dropIndex: (name: string, table: string, schema?: string) => string;
   /**
    * An identifier quoted for this engine's DDL: `"name"` on Postgres and
    * SQLite, `` `name` `` on MySQL and MariaDB, a quote inside doubled. For a

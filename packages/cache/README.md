@@ -1253,7 +1253,7 @@ process that receives one drops its copies. The next read goes to L2.
 |---|---|
 | `"auto"` (the default with an `l1`) | the driver's own: pub/sub on Redis (`redisBus`'s channel for the driver's prefix); `LISTEN`/`NOTIFY` on Postgres; a change stream (replica set) or a tailable cursor on a capped collection (standalone) on MongoDB; a polled table on SQLite, MySQL and MariaDB, a polled log on the file driver (every 250 ms by default, `busPollInterval`); in-process on the memory driver. A driver with none: no bus |
 | `redisBus(url \| { url, client, prefix, channel })` | Redis pub/sub on the channel `<prefix>:bus` (`bun-cache:bus` by default), on its own connection |
-| `pgBus(url \| { url, connection, sql, channel, prefix, tables })` | Postgres `LISTEN`/`NOTIFY`, the Postgres driver's code; by default on the channel a `postgresDriver` with the same `prefix`/`tables` uses, so the two interoperate |
+| `pgBus(url \| { url, connection, sql, channel, prefix, tables, schema })` | Postgres `LISTEN`/`NOTIFY`, the Postgres driver's code; by default on the channel a `postgresDriver` with the same `prefix`, `tables` and `schema` uses, so the two interoperate. Beside a driver with a `schema`, give the bus the same `schema` |
 | a `CacheBus` of your own | `{ name, publish, subscribe, close }` |
 | `false` | none: an L1 copy can be stale for up to `l1.ttl` |
 
@@ -1879,6 +1879,26 @@ stamps and locks table names, so two drivers on the same tables share them
 and two on different tables never do. The table keys are the `SqlCacheTable`
 type.
 
+**A Postgres schema.** `postgresDriver({ url, schema: "cache" })` keeps the
+tables in that schema (`cache.bun_cache_entries`, …) instead of wherever the
+connection's `search_path` puts them. Every statement names the table in the
+schema, so a client passed as `sql` needs no `search_path`, and the schema
+sync and the indexes look in that schema alone. The schema is created on
+connect when it is missing; a user who may not create one gets an error that
+says how to (`CREATE SCHEMA`, then `GRANT USAGE, CREATE ON SCHEMA` to the
+user), and a schema that already exists needs only `USAGE` and `CREATE` on
+it. The name is an SQL identifier of at most 63 characters, not starting with
+`pg_`, and is folded to lower case as Postgres folds an unquoted name
+(`"Cache"` is the schema `cache`); anything else throws a `TypeError`. The
+`LISTEN` channel and the advisory-lock keys include the schema, so drivers
+on the same table names in two schemas share neither; without `schema` they
+are what they always were, so a driver without one still shares them with
+an earlier version. A `pgBus` beside such a driver takes the same `schema`
+(`pgBus({ url, schema: "cache" })`) to share its channel. A name in `prefix` or `tables` is a table name, never
+`schema.table`. MySQL and MariaDB need no such option: a table lives in the
+connection's database, which the URL names, so a second database is a
+second URL. SQLite has no schemas.
+
 **Schema.** The tables are created automatically on first use, with
 `CREATE TABLE IF NOT EXISTS` (and `IF NOT EXISTS` indexes on Postgres; the
 indexes are inline in `CREATE TABLE` on MySQL and MariaDB), once per driver;
@@ -1937,7 +1957,7 @@ sync's report: `await driver.syncSchema({ dryRun: true })` reads one.
   once take turns (an advisory lock on Postgres, a lock row on MySQL and
   MariaDB), so the excess is evicted exactly once.
 - **The bus**: Postgres uses `LISTEN`/`NOTIFY` on a channel named after the
-  prefix; a message too big for a notification (8,000 bytes) is sent as a
+  tables (and the schema, when there is one); a message too big for a notification (8,000 bytes) is sent as a
   `clear` of its namespace, and a reconnect of the listening connection is
   reported as a gap. MySQL and MariaDB poll `<p>bus` every `busPollInterval`
   (250 ms); a hole in its sequence that outlives about a second — rows
