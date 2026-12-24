@@ -361,6 +361,10 @@ blindly.
     chunks, right to left, problems by code; core for 4.4.0 before the
     sign-in UI's UA-4, the migration of 3,341 strings for 4.5.0; evidence in
     [`bun-ui/evidence/i18n/`](bun-ui/evidence/i18n/README.md).
+  - Sub-plan: [`bun-ui/options.md`](bun-ui/options.md) — one set of options
+    for every UI: `brand`, `sections`, wording through `messages`, the look
+    on mounts and embeds, `queryClient` on every embed, one `unauthorized`,
+    `csrfHeader` and `authorize` shape (plan only).
   - Evidence: [`bun-ui/evidence/`](bun-ui/evidence/README.md) — on Bun
     1.4.4-canary.1+11c367163, bytes and behaviour only: both bundles built
     and the rc.0 tarballs broken down (one @bunnery/ui ≈ 6.8 MB unpacked, 71%
