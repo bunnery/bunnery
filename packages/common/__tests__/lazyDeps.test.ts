@@ -35,14 +35,17 @@ describe("lazy dependencies", () => {
       new URL("../lib/index.ts", import.meta.url).pathname,
     );
     // Each is loaded on the first request that needs it: busboy for a
-    // multipart body, file-type for a sniffed upload, parse-domain for
+    // multipart body, file-type for a sniffed upload, tldts for
     // `req.subdomains`, mime for a type looked up by a name outside the
-    // built-in table. accepts and type-is (and their mime-types and
+    // built-in table. parse-domain, which tldts replaced, is a
+    // devDependency for the differential test alone. accepts and type-is (and their mime-types and
     // mime-db) are no longer dependencies: negotiation is built in, and
     // they are here so a stray import of the devDependencies is caught.
     for (const name of [
       "busboy",
       "file-type",
+      "tldts",
+      "tldts-core",
       "parse-domain",
       "mime",
       "accepts",
@@ -56,6 +59,35 @@ describe("lazy dependencies", () => {
     // The control: the import really was measured (the query parser is
     // loaded up front, since every request with a query string needs it).
     expect(loaded).toContain("picoquery");
+  });
+
+  it("req.subdomains loads tldts on its first read, and only then", async () => {
+    const proc = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `const { BunRouter } = await import(${JSON.stringify(new URL("../lib/BunRouter.ts", import.meta.url).pathname)});
+const loaded = () => Object.keys(require.cache).some((path) => path.includes("/node_modules/tldts"));
+const router = new BunRouter();
+let before = true;
+let subdomains = [];
+router.get("/", (req, res) => { before = loaded(); subdomains = req.subdomains; res.end(); });
+await router.fetch("http://api.staging.example.com/");
+console.log(JSON.stringify({ before, after: loaded(), subdomains }));`,
+      ],
+      { stdout: "pipe", stderr: "inherit" },
+    );
+    const result = JSON.parse(await new Response(proc.stdout).text()) as {
+      before: boolean;
+      after: boolean;
+      subdomains: string[];
+    };
+    await proc.exited;
+    expect(result).toEqual({
+      before: false,
+      after: true,
+      subdomains: ["api", "staging"],
+    });
   });
 
   it("the exported mime answers as the mime package does", () => {

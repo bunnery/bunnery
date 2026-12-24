@@ -3,7 +3,8 @@
  * import. Each one costs memory the moment it is imported whether or not a
  * request ever reaches it: measured on Bun 1.5.0, after a full GC, `mime`
  * about 10 MB of resident memory, `file-type` about 14 MB and 10,000 heap
- * objects, `busboy` about 6 MB, `parse-domain` about 5 MB. Most servers
+ * objects, `busboy` about 6 MB, `tldts` about 10 MB on the JIT and 1 MB
+ * compiled. Most servers
  * answer requests that never sniff an upload, read a subdomain or name a
  * type outside the built-in mime table (`./mimeTable`). Content negotiation
  * and type matching are built in (`./accepts`, `./typeIs`) and load nothing.
@@ -17,7 +18,7 @@
 import type busboyModule from "busboy";
 import type * as fileTypeModule from "file-type";
 import type mimeModule from "mime";
-import type * as parseDomainModule from "parse-domain";
+import type * as tldtsModule from "tldts";
 import type * as serveStaticModule from "../serveStatic";
 import type * as sseResponseModule from "../sse/response";
 import type * as sseWriterModule from "../sse/writer";
@@ -26,8 +27,8 @@ import type * as sseWriterModule from "../sse/writer";
 let mimeInstance: typeof mimeModule | undefined;
 /** `busboy`, once loaded. */
 let busboyFunction: typeof busboyModule | undefined;
-/** `parse-domain`, once loaded. */
-let parseDomainExports: typeof parseDomainModule | undefined;
+/** `tldts`, once loaded. */
+let tldtsExports: typeof tldtsModule | undefined;
 /** `file-type`, once loaded. */
 let fileTypeExports: typeof fileTypeModule | undefined;
 
@@ -42,10 +43,9 @@ export function loadBusboy(): typeof busboyModule {
   return (busboyFunction ??= require("busboy") as typeof busboyModule);
 }
 
-/** The `parse-domain` package's exports. */
-export function loadParseDomain(): typeof parseDomainModule {
-  return (parseDomainExports ??=
-    require("parse-domain") as typeof parseDomainModule);
+/** The `tldts` package's exports: the public suffix list (`req.subdomains`). */
+export function loadTldts(): typeof tldtsModule {
+  return (tldtsExports ??= require("tldts") as typeof tldtsModule);
 }
 
 /** The `file-type` package's exports. */

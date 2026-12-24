@@ -63,8 +63,8 @@ import {
   loadBusboy,
   loadEventEmitter,
   loadFileType,
-  loadParseDomain,
 } from "./utils/lazyDeps";
+import { subdomainsOf } from "./utils/subdomains";
 import { typeIsValue } from "./utils/typeIs";
 import {
   cloneDeep,
@@ -79,7 +79,6 @@ import {
   first,
   flattenDeep,
   fresh,
-  get,
   isArray,
   isBoolean,
   isContentCodingAllowed,
@@ -2285,7 +2284,7 @@ export class BunRequest<
   }
 
   /**
-   * Lazily-computed subdomains. `parseDomain` (a public-suffix-list lookup) is
+   * Lazily-computed subdomains. The public-suffix-list lookup (`tldts`) is
    * comparatively expensive, so it runs only on first access of `subdomains`.
    */
   get #subdomains(): string[] | undefined {
@@ -3946,9 +3945,12 @@ export class BunRequest<
   }
 
   /**
-   * Host subdomains. Lazily computed via `parseDomain` on first read (the
-   * public-suffix lookup is skipped entirely when never accessed); the router
-   * may override this with the matched route's subdomains.
+   * Host subdomains, in the order written (`["api", "staging"]` for
+   * `api.staging.example.com`), found with the public suffix list on first
+   * read (the lookup is skipped entirely when never accessed); the router
+   * may override this with the matched route's subdomains. Unlike Express,
+   * which reverses the labels and drops a fixed `subdomain offset` of 2,
+   * `a.example.co.uk` gives `["a"]`.
    */
   get subdomains(): string[] {
     if (this.#subdomains === undefined) {
@@ -3962,23 +3964,7 @@ export class BunRequest<
   }
 
   private extractSubdomains(): string[] {
-    const { parseDomain, ParseResultType, Validation } = loadParseDomain();
-    const parsed = parseDomain(this.hostname, {
-      validation: Validation.Lax,
-    });
-
-    if (parsed.type === ParseResultType.Listed) {
-      return parsed.subDomains;
-    }
-
-    if (
-      parsed.type === ParseResultType.NotListed ||
-      parsed.type === ParseResultType.Reserved
-    ) {
-      return (get(parsed, "labels", []) as string[]).slice(0, -2);
-    }
-
-    return [];
+    return subdomainsOf(this.hostname);
   }
 
   get isFormDataParsed() {

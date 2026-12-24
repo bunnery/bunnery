@@ -122,7 +122,7 @@ the package's source.
   [Serving and viewing the documents](#serving-and-viewing-the-documents-docsrouter)).
 
 The runtime dependencies are small parsers that a native API does not replace:
-`busboy`, `file-type`, `mime`, `parse-domain` and
+`busboy`, `file-type`, `mime`, `tldts` (the public suffix list) and
 `picoquery`, plus `@bunnery/contract`, the contract
 core (see [Contracts](#contracts)), which has no dependency of its own.
 Content negotiation and media type matching are built in (they answer as
@@ -1521,6 +1521,27 @@ lazily, so a request that only routes pays for nothing else.
 | Body | `body`, `buffer` (the exact bytes received), `rawBody` (set by a parser registered with `rawBody: true`), `files` / `file` (uploads), `hasBody` (a `Content-Length`, `Transfer-Encoding` or body stream — type-is's test, plus in-process bodies), `isBodyParsed`, `isPayloadTooLarge`, `bodyDecodingError` |
 | Caching | `fresh`, `stale`, `range(size, { combine })` (`-1` unsatisfiable, `-2` malformed) |
 | Cookies | `cookies`, `signedCookies`, `secret` |
+
+`req.subdomains` differs from Express 5 on purpose. It lists the labels in
+front of the registrable domain, found with the public suffix list (its
+private section included), in the order they are written:
+`api.staging.example.com` gives `["api", "staging"]`, `shop.example.co.uk`
+gives `["shop"]` and `me.github.io` gives `[]`. Express reverses the labels
+and drops a fixed number of them, its `subdomain offset` setting (2 by
+default), so it answers `["staging", "api"]` and `["example", "shop"]`.
+`set("subdomain offset")` changes nothing here and logs a warning saying so.
+An IP address and an invalid name (an empty label, a label over 63 bytes, a
+name over 253) have none. For the reserved top-level domains (`localhost`,
+`local`, `example`, `invalid`, `test`) and for any the list does not name,
+the last two labels are the domain: `x.tenant.localhost` gives `["x"]`. The
+list is loaded on the first read of `req.subdomains`.
+
+Since 4.4.0 the list comes from `tldts`, a newer copy than earlier versions
+carried, so a few answers differ. A name the list holds only as part of a
+longer rule is no longer a suffix: `a.b.amazonaws.com` gives `["a", "b"]`,
+where it gave `["a"]` (the list names `s3.amazonaws.com` and others, not
+`amazonaws.com`). A suffix the list added since then counts: `x.y.uk.app`
+gives `["x"]`, where it gave `["x", "y"]`.
 
 `req.get("set-cookie")` returns an **array**, as Node does, because a cookie's
 `Expires` date contains a comma. Every other repeated header comes back

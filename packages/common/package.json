@@ -182,8 +182,8 @@
     "busboy": "^1.6.0",
     "file-type": "^22.0.1",
     "mime": "^4.0.6",
-    "parse-domain": "^8.3.1",
-    "picoquery": "^2.5.0"
+    "picoquery": "^2.5.0",
+    "tldts": "^7.6.10"
   },
   "devDependencies": {
     "@asyncapi/specs": "catalog:",
@@ -201,6 +201,7 @@
     "class-validator": "0.15.1",
     "class-validator-jsonschema": "5.2.0",
     "negotiator": "1.1.0",
+    "parse-domain": "8.3.1",
     "path-to-regexp": "8.4.2",
     "superstruct": "^2",
     "supertest": "catalog:",

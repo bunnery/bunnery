@@ -299,6 +299,14 @@ The silent ones come first, then the loud ones.
     too; `exe`, `dll`, `msi`, `deb`, `dmg` and `iso` are
     `application/octet-stream`), and an empty media type (`"; charset=utf-8"`)
     answers `false` instead of throwing. (`lib/utils/accepts.ts`)
+18. **Porting `req.subdomains` code from Express.** Ours lists the labels in
+    front of the registrable domain, by the public suffix list, in written
+    order: `api.staging.example.com` is `["api", "staging"]` and
+    `shop.example.co.uk` is `["shop"]`, where Express gives `["staging",
+    "api"]` and `["example", "shop"]`. `set("subdomain offset")` only warns.
+    Since 4.4.0 the list is `tldts`' newer copy, so a few answers changed
+    (`a.b.amazonaws.com` is `["a", "b"]`, `x.y.uk.app` is `["x"]`).
+    (`lib/utils/subdomains.ts`)
 
 ## Testing
 
@@ -352,7 +360,7 @@ the package's source.
   [Serving and viewing the documents](https://bunnery.kingsleyweb.net/common/reference/api-docs.md)).
 
 The runtime dependencies are small parsers that a native API does not replace:
-`busboy`, `file-type`, `mime`, `parse-domain` and
+`busboy`, `file-type`, `mime`, `tldts` (the public suffix list) and
 `picoquery`, plus `@bunnery/contract`, the contract
 core (see [Contracts](https://bunnery.kingsleyweb.net/common/reference/contracts.md)), which has no dependency of its own.
 Content negotiation and media type matching are built in (they answer as
