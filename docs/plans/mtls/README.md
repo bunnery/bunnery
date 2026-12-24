@@ -1,8 +1,15 @@
 # mTLS: client certificates in, client certificates out
 
-**Status: plan only, researched 2026-12-23. Nothing is built; the open
-questions are the maintainer's.** Its probes and their outputs are in
-[`evidence/`](evidence/README.md).
+**Status: researched 2026-12-23; every proposal accepted by the user on
+2026-12-24 (§10); built, and landing as one pull request per part.** Its
+probes and their outputs are in [`evidence/`](evidence/README.md).
+
+**Sub-plans:**
+
+- [`partner-verification.md`](partner-verification.md): verifying partners
+  and clients as a built-in middleware (four settings per client, a fixed
+  order of checks, overlap rotation, a trusted-proxy list, a production
+  floor). Plan only; its open questions are the user's.
 
 **Marks**, as the repository's plans use them:
 
@@ -902,6 +909,41 @@ port 0.
 ---
 
 ## 10. Open questions for the maintainer
+
+**Decided 2026-12-24: every proposal below was accepted by the user.**
+Where a question listed options without a proposal, the first-listed
+option was taken. Two items need a separate yes and were not done: Q6's
+speed comparison and Q9's comment on Bun's repository.
+
+| Q | Decision |
+|---|---|
+| 1 | A `./mtls` subpath of @bunnery/common (and `./mtls/testing` for the test CA). |
+| 2 | `clientCertificate(req)`, no change to `BunRequest`; Nest's `@ClientCertificate()` in @bunnery/nest's `./mtls`. |
+| 3 | `forwardedClientCertificate({ proxies })` has its own list, matched against the socket peer only. |
+| 4 | 400, `client-certificate-malformed`. |
+| 5 | `FetchInit.clientCertificate` (an `X509Certificate` or DER bytes). |
+| 6 | `serveMtls()` ships. **The speed comparison against `Bun.serve` was not run: it waits for the user's yes.** |
+| 7 | `serveMtls()` exposes `reload(tls)` over `setSecureContext()`. |
+| 8 | Refuse an older Bun (first option). Measured while building: `node:https`'s `getPeerCertificate()` returns no subject and no `raw` on 1.4.2, 1.4.3 and 1.4.4, and does on 1.4.6-canary.1 and 1.5.0 (1.4.5 measured too: still missing). So `serveMtls()` throws a `ConfigError` at start below 1.5.0, the first stable release with it; everything else in `./mtls` works on 1.4.2. |
+| 9 | **Not done: commenting on oven-sh/bun#14097 waits for the user's yes.** |
+| 10 | The verifier is `certificate` (first option), in the `x5t#S256:<43>` format (proposed); a certificate alone identifies a service by default (first option). |
+| 11 | `certificateBound()` in @bunnery/common (first option). |
+| 12 | Ship `rotateListener()` and `certificateExpiry()` (first option). |
+| 13 | `openssl` shell-out (proposed), named `bunnery-tls` (first option), never touching the system trust store (proposed). |
+| 14 | The proposed names: `mtls`, `checkMtlsTls`, `clientCertificate`, `forwardedClientCertificate`, `requireClientCertificate`, `ClientCertificate`, `normalizeThumbprint`, `thumbprintOf`, `withRoots`, `serveMtls`, `certificateBound`; the three problem codes; the presets `rfc9440`, `envoy`, `aws-alb`, `gcp`, `nginx`, `cloudflare`, `traefik`. |
+| 15 | RFC 9421 message signing is a follow-up, not built here. |
+
+**Names added while building, beyond the list above, provisional until
+the user confirms them:** `requireClientCertificate`'s `match` option;
+`forwardedClientCertificate`'s `header`, `verifiedHeader`, `verify` and
+`cacheSize` options and its `{ header, thumbprint: true }` and
+`{ header, parse }` forms; `certificateExpiry`'s fields (`subject`,
+`thumbprint`, `validTo`, `daysLeft`); `rotateListener`; `testCa` and its
+methods (`server`, `client`, `intermediate`, `revoke`, `cleanup`); the
+`bunnery-tls` subcommands (`ca`, `server`, `client`, `crl`); and the names
+the outbound, @bunnery/security and @bunnery/nest parts add (listed in the
+build report). The questions as they were asked follow.
+
 
 1. **Where does it live?** A `./mtls` subpath of @bunnery/common (proposed),
    or a new `@bunnery/tls` package holding the server pieces, the outbound

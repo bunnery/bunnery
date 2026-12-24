@@ -1,0 +1,13 @@
+better-auth 1.7.27
+client assertion header: {"alg":"EdDSA","typ":"JWT","kid":"k1"}
+client assertion claims: aud,exp,iat,iss,jti,sub  iss=sub=client_id: true  aud=token endpoint: true  lifetime s: 120  jti length: 36
+EdDSA signature verifies on node:crypto: true
+ES256 proof: better-auth verifies (query on the request URL ignored): jkt matches=true htu=https://api.example.test/partner/orders
+  the same proof again: refused (invalid_dpop_proof: DPoP proof jti has already been used)
+  a fresh proof for POST sent as GET: refused (invalid_dpop_proof: DPoP proof htm does not match the request method)
+  a fresh proof with another access token: refused (invalid_dpop_proof: DPoP proof ath does not match the access token)
+EdDSA proof: better-auth verifies (query on the request URL ignored): jkt matches=true htu=https://api.example.test/partner/orders
+  the same proof again: refused (invalid_dpop_proof: DPoP proof jti has already been used)
+  a fresh proof for POST sent as GET: refused (invalid_dpop_proof: DPoP proof htm does not match the request method)
+  a fresh proof with another access token: refused (invalid_dpop_proof: DPoP proof ath does not match the access token)
+node:crypto imports an OKP public jwk: ed25519

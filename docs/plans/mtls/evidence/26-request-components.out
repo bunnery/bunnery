@@ -1,0 +1,5 @@
+Host names the public host: {"url":"http://api.example.test/orders?b=2&a=1","host":"api.example.test","pathname":"/orders","search":"?b=2&a=1","xa":null,"xb":null}
+Host with a port and capitals: {"url":"http://api.example.test:8443/orders","host":"API.Example.TEST:8443","pathname":"/orders","search":"","xa":null,"xb":null}
+a field twice, and padded: {"url":"http://x/","host":"x","pathname":"/","search":"","xa":"one, two","xb":"padded"}
+percent-encoding, trailing slash: {"url":"http://x/a%2Fb/c%7e/?q=%41","host":"x","pathname":"/a%2Fb/c%7e/","search":"?q=%41","xa":null,"xb":null}
+dot segments: {"url":"http://x/a/c","host":"x","pathname":"/a/c","search":"","xa":null,"xb":null}

@@ -1,0 +1,12 @@
+RFC 9421 B.2 test-request Content-Digest: MATCHES
+RFC 9530 B.1 (with the LF): MATCHES
+  control, the same JSON without the LF: sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=: (differs, as it must)
+RFC 9530 B.4, the hex bytes as printed: DIFFERS: sha-256=:MklYnI/SsUF/5X7enJ2TU+DFjodRObdKLFaPPLe/Kcw=:
+  the printed bytes, brotli-decoded: does not decode (unexpected end of file)
+  node:zlib brotli of the JSON + LF: 0b09807b2268656c6c6f223a2022776f726c64227d0a03 -> its sha-256 MATCHES the published digest
+Bun.CryptoHasher sha512 base64 equals: true
+two digests: sha-256=:X48E9qOokqqrvdts8nOJRJN3OWDUoyWxBf7kbu9DBPE=:, sha-512=:WZDPaVn/7XgHaAy8pmojAkGWoRx2UFChF41A2svX+TaPm+AbwAgBWnrIiYllu7BNNyealdVLvRwEmTHWXvJwew==:
+empty body sha-256: sha-256=:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=:
+fetch with no Content-Digest -> server saw: {"cd":null,"te":null,"cl":"18","len":18}
+fetch with Content-Digest   -> server saw: {"cd":"sha-512=:WZDPaVn/7XgHaAy8pmojAkGWoRx2UFChF41A2svX+TaPm+AbwAgBWnrIiYllu7BNNyealdVLvRwEmTHWXvJwew==:","te":null,"cl":"18","len":18}
+fetch streamed body          -> server saw: {"cd":"sha-512=:WZDPaVn/7XgHaAy8pmojAkGWoRx2UFChF41A2svX+TaPm+AbwAgBWnrIiYllu7BNNyealdVLvRwEmTHWXvJwew==:","te":"chunked","cl":null,"len":18}

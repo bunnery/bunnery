@@ -1,0 +1,13 @@
+RFC 9449 Figure 5 (token request): typ=dpop+jwt alg=ES256 htm=POST htu=https://server.example.com/token iat=1562262616
+  WebCrypto verifies: true  node:crypto (ieee-p1363) verifies: true  node:crypto default DER encoding: false  tampered: false
+RFC 9449 Figure 13 (resource): typ=dpop+jwt alg=ES256 htm=GET htu=https://resource.example.org/protectedresource iat=1562262618
+  WebCrypto verifies: true  node:crypto (ieee-p1363) verifies: true  node:crypto default DER encoding: false  tampered: false
+RFC 9449 Figure 13 ath: fUHyO2r2Z3DZ53EsNrWBb0xWXoaNy59IiKCAqksmQEo MATCHES the proof's ath claim
+  htu of https://Server.Example.COM:443/token?x=1#f -> https://server.example.com/token
+  htu of https://server.example.com/token/ -> https://server.example.com/token/
+  htu of http://server.example.com:80/a/./b/../token -> http://server.example.com/a/token
+WebCrypto Ed25519: generateKey ok, signature 64 bytes, verify: true  exported jwk: OKP Ed25519
+  node:crypto verifies the WebCrypto Ed25519 signature: true
+WebCrypto ES256: signature 64 bytes (raw r||s), verify: true
+non-extractable P-256 pair: public jwk exports: EC - private half refused
+rough, 3000 iterations: ES256 verify WebCrypto (awaited) ~75.4 µs, node:crypto ~61.9 µs; EdDSA verify node:crypto ~63.7 µs; P-256 createPublicKey(jwk) ~2.3 µs
