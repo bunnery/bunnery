@@ -853,7 +853,7 @@ import { challenges, powChallenge } from "@bunnery/security/challenge";
 const security = createSecurity({
   policy,
   challenge: challenges({
-    provider: powChallenge({ secret: process.env.POW_SECRET! }), // or turnstile(), hcaptcha()
+    provider: powChallenge({ secret: process.env.POW_SECRET! }), // or turnstile(), hcaptcha(), recaptcha()
     secret: process.env.CLEARANCE_SECRET!, // signs clearances: 32+ characters, the same on every instance
   }),
 });
@@ -930,14 +930,28 @@ own provider implements `ChallengeProvider`: `issue(context)` and
 `connect`, `style`) add sources to the challenge page's CSP; `script` takes
 host sources only, such as `https://*.example.com`, and drops anything else.
 
+**reCAPTCHA.** `recaptcha({ version: 2, siteKey, secret })` is Google's
+checkbox (`size: "compact"`, or `"invisible"` for the badge that runs on
+load); `recaptcha({ version: 3, siteKey, secret, action, minScore })` has no
+puzzle and answers a score from `0` (a bot) to `1` (a person), passing at
+`minScore` (default `0.5`, Google's starting threshold) and checking the
+answer's `action` when set (letters, digits, `/` and `_`). A v3 check
+refuses an answer without a score, so a v2 token never satisfies it; v2
+refuses `action` and `minScore` with a `ConfigError`, since its answers
+carry neither. On the challenge page v3 executes on load (at `action`, else
+`"challenge"`). `host: "www.recaptcha.net"` loads the script and verifies
+there instead of `www.google.com`, where Google's domain is blocked. The
+page's CSP allows `https://www.google.com/recaptcha/` and
+`https://www.gstatic.com/recaptcha/` for its scripts.
+
 **What every hosted provider checks.** Each token is judged once: a
 replay cache remembers a hash of it for the token's lifetime (300 s on
-Turnstile, 120 s on hCaptcha; `maxReplay`, default 100,000), and with a
+Turnstile, 120 s on hCaptcha and reCAPTCHA; `maxReplay`, default 100,000), and with a
 shared `store` (`createSecurity`'s, `storeTimeoutMs` 100) a token is single
 use across processes too; a verification the provider could not judge is
 forgotten, so the client can send the token again. The answer is read up to
 64 KiB, and an over-long token is refused unsent (Turnstile 2048
-characters, hCaptcha 4096). `remoteip` goes to the provider unless
+characters, hCaptcha and reCAPTCHA 4096). `remoteip` goes to the provider unless
 `sendClientIp: false`. Turnstile retries once, with the same
 `idempotency_key`, when it could not judge the token (a network error, a
 5xx, `internal-error`), inside the same `timeoutMs`. Each provider also has
@@ -964,6 +978,7 @@ host is accepted from a test key alone:
 |---|---|---|
 | Turnstile | site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (always passes), token `XXXX.DUMMY.TOKEN.XXXX` | `example.com`, and no action (leave `action` unset) |
 | hCaptcha | site key `10000000-ffff-ffff-ffff-000000000001`, secret `0x0000000000000000000000000000000000000000`, token `10000000-aaaa-bbbb-cccc-000000000001` | `dummy-key-pass` |
+| reCAPTCHA v2 | site key `6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI`, secret `6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe` (any token passes) | `testkey.google.com`, and no score: it never satisfies a v3 check |
 
 A test that should not reach the internet points `fetch` (or `verifyUrl`)
 at a fake that answers as the provider does.

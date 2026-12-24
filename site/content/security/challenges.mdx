@@ -161,7 +161,7 @@ A single-page app that calls your API with `fetch` gets the `403` instead of the
 
 ## Use a CAPTCHA instead
 
-A CAPTCHA is a puzzle made for people, such as "tick this box". @bunnery/security works with two services that provide one: Cloudflare Turnstile and hCaptcha. Each gives you two keys in its dashboard: a site key, which the page shows, and a secret, which only your server knows. Swap the provider, and read the keys from environment variables:
+A CAPTCHA is a puzzle made for people, such as "tick this box". @bunnery/security works with three services that provide one: Cloudflare Turnstile, hCaptcha and Google reCAPTCHA. Each gives you two keys in its dashboard: a site key, which the page shows, and a secret, which only your server knows. Swap the provider, and read the keys from environment variables:
 
 ```ts title="server.ts" from="examples/docs/security/challenges/turnstile.ts"
 import { createSecurity } from "@bunnery/security";
@@ -195,14 +195,15 @@ Bun.serve({
 });
 ```
 
-`hcaptcha({ siteKey, secret })` works the same way. @bunnery/security checks each answer with the service over the internet, so a network failure fails the answer. Turnstile can also check the widget's action, with `action: "signup"`. hCaptcha cannot, because its answer does not say which action the token was for, so `hcaptcha()` refuses an `action` option.
+`hcaptcha({ siteKey, secret })` works the same way. @bunnery/security checks each answer with the service over the internet, so a network failure fails the answer. `recaptcha({ version: 2, siteKey, secret })` shows Google's checkbox, and `recaptcha({ version: 3, siteKey, secret })` shows nothing: Google scores the visitor from 0 (a bot) to 1 (a person), and a score under `minScore` (0.5 unless you set it) fails. Turnstile and reCAPTCHA v3 can also check the widget's action, with `action: "signup"`. hCaptcha cannot, because its answer does not say which action the token was for, so `hcaptcha()` refuses an `action` option.
 
 ### Try it with the test keys
 
-Both services publish test keys that pass every check without showing a puzzle. Pass `testMode: true` in your tests, and @bunnery/security accepts them:
+Each service publishes test keys that pass every check without showing a puzzle. Pass `testMode: true` in your tests, and @bunnery/security accepts them:
 
 - **Turnstile**: site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA`. Leave out `action`, because the test answer has none.
 - **hCaptcha**: site key `10000000-ffff-ffff-ffff-000000000001` and secret `0x0000000000000000000000000000000000000000`.
+- **reCAPTCHA v2**: site key `6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI` and secret `6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe`. There is no test key for v3: its answers need a score, and the test key gives none.
 
 Without `testMode`, an answer from a test key is refused and logged, because a test secret lets every visitor through. Under `NODE_ENV=production`, a test secret without `testMode` stops your app at start-up.
 

@@ -4,8 +4,9 @@
  * - {@link challenges}: the flow `createSecurity`'s `challenge` option takes
  *   — the challenge page or problem, the answer endpoint, the clearance;
  * - providers: {@link powChallenge} (proof of work, ALTCHA's v1 wire
- *   format, no third party; also named {@link altcha}), {@link turnstile}
- *   and {@link hcaptcha} (hosted, verified over `fetch`), or one's own
+ *   format, no third party; also named {@link altcha}), {@link turnstile},
+ *   {@link hcaptcha} and {@link recaptcha} (hosted, verified over `fetch`),
+ *   or one's own
  *   {@link ChallengeProvider}; each is a {@link CaptchaProvider}, whose
  *   `assess` judges a token against a check's expectations;
  * - {@link challengePage}, {@link challengeCsp}: the page under its strict
@@ -50,6 +51,13 @@ export {
   type SolvePowOptions,
 } from "./browser/index";
 export { challengeCsp, challengePage, type ChallengePageOptions } from "./page";
+export {
+  recaptcha,
+  type RecaptchaHost,
+  type RecaptchaOptions,
+  type RecaptchaV2Options,
+  type RecaptchaV3Options,
+} from "./recaptcha";
 export {
   altcha,
   type PowChallengeData,

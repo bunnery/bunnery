@@ -150,8 +150,8 @@ export interface CaptchaKind {
   readonly retries: boolean;
   /** Its answer's score, normalised to `0` (a bot) … `1` (a person); `undefined` when it has none. */
   readonly score: (answer: SiteVerify) => number | undefined;
-  /** Whether every answer must carry a score (reCAPTCHA v3): a scoreless one fails. */
-  readonly requiresScore: boolean;
+  /** The lowest score that passes when a check names none (reCAPTCHA v3's `minScore`); an answer without a score then fails. */
+  readonly minScore?: number;
 }
 
 /** Error codes meaning our request is wrong, never the token: never failed open. */
@@ -430,16 +430,14 @@ export function siteverifyCaptcha(
       return result("cdata", "for other customer data", answer, codes, testKey);
     }
     const score = kind.score(answer);
-    if (kind.requiresScore && score === undefined) {
-      return result("score", "no score in the answer", answer, codes, testKey);
-    }
-    if (expect.minScore !== undefined) {
-      if (score === undefined || score < expect.minScore) {
+    const minScore = expect.minScore ?? kind.minScore;
+    if (minScore !== undefined) {
+      if (score === undefined || score < minScore) {
         return result(
           "score",
           score === undefined
             ? "no score in the answer"
-            : `score ${score} under ${expect.minScore}`,
+            : `score ${score} under ${minScore}`,
           answer,
           codes,
           testKey,
@@ -566,7 +564,6 @@ export function turnstile(options: CaptchaOptions): CaptchaProvider {
       postsSiteKey: false,
       retries: true,
       score: () => undefined,
-      requiresScore: false,
     },
     options,
   );
@@ -624,7 +621,6 @@ export function hcaptcha(
         answer.score <= 1
           ? 1 - answer.score
           : undefined,
-      requiresScore: false,
     },
     options,
   );
