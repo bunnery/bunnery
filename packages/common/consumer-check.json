@@ -513,6 +513,57 @@
       "snippet": "const sig = m.signallingContract({ path: \"/rtc/:room\" });\nconst _replies: Equal<typeof sig.spec.replies, { readonly join: \"peers\" }> = true;\nexport type _specNotAny = Expect<IsAny<t.SignallingSpec>>;"
     },
     {
+      "$comment": "Client certificates (mTLS): the boundary, its three sources, the checks and the outbound helper. Server code.",
+      "spelling": "@bunnery/common/mtls",
+      "values": [
+        "clientCertificate",
+        "forwardedClientCertificate",
+        "requireClientCertificate",
+        "certificateBound",
+        "normalizeThumbprint",
+        "thumbprintOf",
+        "withRoots",
+        "certificateExpiry",
+        "checkMtlsTls",
+        "mtls",
+        "serveMtls",
+        "rotateListener"
+      ],
+      "types": [
+        "ClientCertificate",
+        "ClientCertificateSource",
+        "ForwardedCertificateHeader",
+        "ForwardedCertificatePreset",
+        "ForwardedClientCertificateOptions",
+        "RequireClientCertificateOptions",
+        "ThumbprintList",
+        "ClientCertificateProblemCode",
+        "CertificateConfirmation",
+        "CertificateExpiry",
+        "MtlsOptions",
+        "MtlsTls",
+        "PemInput",
+        "FetchTarget",
+        "MtlsFront",
+        "ServeMtlsOptions",
+        "RotatableAdapter"
+      ],
+      "snippet": "const tls = m.mtls({ cert: \"\", key: \"\", clientCa: \"\" });\nconst _request: Equal<typeof tls.requestCert, true> = true;\nconst _source: Equal<t.ClientCertificate[\"source\"], \"listener\" | \"front\" | \"proxy\"> = true;\nconst _thumb: Equal<t.ClientCertificate[\"thumbprint\"], string | undefined> = true;\nexport type _optionsNotAny = Expect<IsAny<t.ForwardedClientCertificateOptions[\"from\"]>>;\nexport type _codeNotAny = Expect<IsAny<t.ClientCertificateProblemCode>>;\nexport type _frontNotAny = Expect<IsAny<t.MtlsFront[\"reload\"]>>;"
+    },
+    {
+      "$comment": "A throwaway CA for tests with real handshakes, made with openssl.",
+      "spelling": "@bunnery/common/mtls/testing",
+      "values": ["testCa"],
+      "types": [
+        "TestCa",
+        "TestCaOptions",
+        "LeafOptions",
+        "CertificateOptions",
+        "IssuedCertificate"
+      ],
+      "snippet": "export type _caNotAny = Expect<IsAny<t.TestCa[\"client\"]>>;\nexport type _issuedNotAny = Expect<IsAny<t.IssuedCertificate[\"thumbprint\"]>>;"
+    },
+    {
       "$comment": "Typed-client PR-W4: live invalidation, the server half with its contract. The contract alone is a browser entry (the next spelling).",
       "spelling": "@bunnery/common/live",
       "values": [

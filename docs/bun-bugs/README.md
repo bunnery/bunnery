@@ -33,12 +33,15 @@ it and the test that guards it.
 | [A JavaScript array passed to `sql.unsafe()` reaches Postgres as bare comma-separated text](./sql-unsafe-array-parameter-bare-csv.md) | 1.4.2 (not 1.5.0-canary.1) | 1.4.4 | [#39878](https://github.com/oven-sh/bun/issues/39878) (closed, duplicate of [#29551](https://github.com/oven-sh/bun/issues/29551)) | @bunnery/cache's `pgTextArray` (`lib/drivers/pg-array.ts`) |
 | [`new SQL({ adapter: "sqlite", url })` ignores the URL and opens `:memory:`](./sqlite-adapter-ignores-url.md) | 1.4.2 (not 1.5.0-canary.1) | 1.4.4 | [#38427](https://github.com/oven-sh/bun/pull/38427) (closed) | @bunnery/sql's `sqlClientOptions` (`lib/connection/connection.ts`) |
 | [`Bun.SQL` on SQLite reports `count: 0` for an `INSERT … SELECT` that wrote rows](./sqlite-insert-select-count-zero.md) | 1.4.2 (not 1.5.0-canary.1) | 1.4.4 | [#30811](https://github.com/oven-sh/bun/issues/30811) (closed) | @bunnery/security's `rollup` (`lib/store/sql.ts`), @bunnery/jobs' `#insertLogLine` (`lib/drivers/sql/sql-driver.ts`) |
+| [`server.reload({ tls })` keeps the old TLS settings, silently](./serve-reload-keeps-tls.md) | 1.4.2, 1.5.0 | not yet | [#43815](https://github.com/oven-sh/bun/issues/43815) (our case commented) | @bunnery/common's `rotateListener()` (`lib/mtls/rotate.ts`) |
+| [A per-`serverName` `requestCert` is skipped when the client sends no SNI](./per-sni-request-cert-skipped.md) | 1.5.0 | not yet | [#37196](https://github.com/oven-sh/bun/issues/37196) | @bunnery/common's `mtls()` and `checkMtlsTls()` refuse per-name mTLS (`lib/mtls/tls.ts`) |
+| [`node:https` does not report a verified client certificate](./node-https-peer-certificate-empty.md) | 1.4.2 to 1.4.5 | 1.5.0 | [#37251](https://github.com/oven-sh/bun/issues/37251), [#16834](https://github.com/oven-sh/bun/issues/16834) (both closed) | @bunnery/common's `serveMtls()` refuses an older Bun (`lib/mtls/front.ts`) |
 | [`Bun.SQL` on SQLite runs other queries inside an open `sql.begin()` transaction (by design)](./sqlite-begin-shares-transaction.md) | 1.4.3, 1.4.5, 1.5.0 | will not change: intended | [#51452](https://github.com/oven-sh/bun/issues/51452) (closed, documented behaviour) | @bunnery/sql's SQLite lock (`lib/connection/sqlite-lock.ts`) |
 
-**On stable 1.5.0+9749a871a** (2026-12-19), the ten reproductions marked
+**On stable 1.5.0+9749a871a** (2026-12-19), the eleven reproductions marked
 in the "Fixed in" column exit 0, and each exits 1 on the release before the
 one named (1.4.3 for the 1.4.4 fixes, 1.4.5 for the 1.5.0 ones; the
-async-iterable one was already 0 on 1.4.3). The other fifteen still exit
+async-iterable one was already 0 on 1.4.3). The other seventeen still exit
 1, one of them by design (SQLite's `sql.begin()`). Development needs Bun 1.5.0, so the workarounds in tests and examples
 are gone. The ones in shipped code stay until the packages' `engines.bun`
 (1.4.2) reaches the release that fixed them, and @bunnery/security's duplicate

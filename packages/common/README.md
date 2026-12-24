@@ -101,6 +101,15 @@ the package's source.
     - [Live invalidation](#live-invalidation-bunnerycommonlive)
     - [WebRTC signalling](#webrtc-signalling-signallingcontract-and-signallingrelay)
       - [Pinning a peer's name to its session](#pinning-a-peers-name-to-its-session-identify)
+  - [Client certificates (mTLS)](#client-certificates-mtls)
+    - [Behind a proxy](#behind-a-proxy-forwardedclientcertificate)
+    - [Directly on `Bun.serve`](#directly-on-bunserve-mtls)
+    - [Directly, with identity](#directly-with-identity-servemtls)
+    - [Authorising by certificate](#authorising-by-certificate-requireclientcertificate)
+    - [Thumbprints](#thumbprints)
+    - [Outbound](#outbound-presenting-a-certificate-trusting-a-private-ca)
+    - [Rotation and expiry](#rotation-and-expiry)
+    - [Test certificates](#test-certificates-testca)
   - [Structured logging](#structured-logging)
     - [Request ids](#request-ids-requestid)
   - [Native utilities](#native-utilities)
@@ -150,6 +159,8 @@ subpath is also reachable under `lib/` (`@bunnery/common/lib/sse` is
 | `@bunnery/common/envelope` | The signed envelope: `signEnvelope()`, `verifyEnvelope()`, the nonce cache and `envelopeCodec()`; see [Signed envelope](#signed-envelope-bunnerycommonenvelope) | yes |
 | `@bunnery/common/live` | Live cache-tag invalidation; see [Live invalidation](#live-invalidation-bunnerycommonlive) | no (`lib/live/contract` is) |
 | `@bunnery/common/webrtc` | The WebRTC signalling relay; see [WebRTC signalling](#webrtc-signalling-signallingcontract-and-signallingrelay) | no (`lib/webrtc/signalling` is) |
+| `@bunnery/common/mtls` | Client certificates: `clientCertificate()`, `forwardedClientCertificate()`, `requireClientCertificate()`, `mtls()`, `serveMtls()`, `withRoots()` and the thumbprint helpers; see [Client certificates (mTLS)](#client-certificates-mtls) | no |
+| `@bunnery/common/mtls/testing` | `testCa()`, a throwaway CA for tests (needs `openssl`) | no |
 | `@bunnery/common/lib/docs` | The OpenAPI and AsyncAPI generators, `toJsonSchema()`, `docsRouter()`, `devTypes()` and `typesHash()`; see [Generating the documents](#generating-the-documents-generateopenapi-and-generateasyncapi) | no |
 | `@bunnery/common/lib/docs/types` | The document types alone (`OpenApiDocument`, `OpenApi31Document`, `AsyncApiDocument`, `JsonSchemaLike`), type-only | yes |
 | `@bunnery/common/lib/multipart`, `…/lib/multipart/storage` | The upload handlers and their types; `DiskStorage` and `MemoryStorage` (also on the root); see [Multipart uploads](#multipart-uploads) | no |
@@ -5503,6 +5514,274 @@ app.ws(
 - `identify` runs once per `join`, synchronously, on what the upgrade
   recorded (`ws.data.user`, `ws.data.custom`, `ws.data.headers`). The same
   session in two tabs joins once per room: the second gets `"taken"`.
+
+### Client certificates (mTLS)
+
+`@bunnery/common/mtls` reads client certificates in and presents them out.
+Every way a certificate can reach the app ends in one place:
+`clientCertificate(req)` returns a certificate the app may believe, or
+`undefined`. It never returns an unverified value.
+
+```ts
+import { clientCertificate } from "@bunnery/common/mtls";
+
+router.get("/whoami", (req, res) => {
+  const cert = clientCertificate(req);
+  res.json(cert === undefined ? null : { source: cert.source, thumbprint: cert.thumbprint, uris: cert.uris });
+});
+```
+
+A `ClientCertificate` has the same members whatever its source:
+
+| Member | What it is |
+|---|---|
+| `source` | Who verified it: `"proxy"` (a trusted proxy's header), `"listener"` (the `Bun.serve` handshake) or `"front"` (`serveMtls()`) |
+| `thumbprint` | The SHA-256 of the certificate's DER as 43 base64url characters, the value RFC 8705 puts in `cnf["x5t#S256"]`; `undefined` from a `Bun.serve` listener, which cannot say which certificate it was |
+| `certificate` | The parsed leaf (`X509Certificate` from `node:crypto`), when the certificate itself is known |
+| `uris`, `dnsNames` | The subject alternative names (SPIFFE IDs are URIs); empty when unknown |
+| `subject` | The subject, as `X509Certificate.subject` prints it |
+
+There are three sources, from the most common shape in production to the
+least:
+
+| Mode | How | Who the client is |
+|---|---|---|
+| Behind a proxy or gateway that terminates mTLS | `forwardedClientCertificate()` | the certificate or thumbprint the proxy forwards |
+| Directly on `Bun.serve` | `mtls()` as the adapter's `server.tls` | only "some certificate from the trusted CA" |
+| Directly, with identity | `serveMtls()`, a `node:https` front | the certificate |
+
+#### Behind a proxy: `forwardedClientCertificate()`
+
+The proxy does the handshake and forwards the client's certificate (or its
+thumbprint) in a header. The middleware believes that header only from the
+proxies you list, matched against the **socket peer**, never an
+`X-Forwarded-For` entry:
+
+```ts
+import { forwardedClientCertificate } from "@bunnery/common/mtls";
+
+adapter.use(forwardedClientCertificate({
+  from: "envoy",               // the proxy's format: a preset below, or a header of your own
+  proxies: ["10.0.0.0/8"],     // addresses, CIDR ranges, or loopback / linklocal / uniquelocal
+}));
+```
+
+- From a trusted proxy, the header is read once per distinct value (the
+  parsed certificate is kept, up to `cacheSize`, default 1,024), and no
+  header means no certificate.
+- From any other peer, every header the format reads is **removed from the
+  request** before later middleware or the handler runs, so nothing
+  downstream can read a forged value.
+- An IPv4-mapped peer (`::ffff:10.0.0.4`) is matched as IPv4.
+- A value from a trusted proxy that is not in its format answers `400`
+  `application/problem+json` with `code: "client-certificate-malformed"`. A
+  proxy sending garbage is a misconfiguration, and silence would hide it.
+- `proxies` is a list of its own, not the adapter's `trustProxy`: trusting a
+  proxy for the client's address and trusting it to vouch for a certificate
+  are two decisions.
+- A request that arrived through `serveMtls()` keeps the certificate the
+  front verified: the forwarded headers are removed, never read.
+
+| `from` | Header read | Format |
+|---|---|---|
+| `"rfc9440"` | `Client-Cert` | RFC 9440: base64 DER between colons |
+| `"cloudflare"` | `Client-Cert` | RFC 9440, as Cloudflare's transform rule sets it |
+| `"envoy"` | `X-Forwarded-Client-Cert` | The last element (the nearest proxy's): its `Cert` (URL-encoded PEM), checked against its `Hash` when both are present, or its `Hash` alone |
+| `"aws-alb"` | `X-Amzn-Mtls-Clientcert-Leaf` | URL-encoded PEM, from the load balancer's verify mode |
+| `"gcp"` | `Client-Cert`, and `X-Client-Cert-Chain-Verified`, which must read `true` | RFC 9440; name both headers in the load balancer's custom headers |
+| `"nginx"` | `X-Ssl-Client-Cert`, and `X-Ssl-Client-Verify`, which must read `SUCCESS` | `$ssl_client_escaped_cert` and `$ssl_client_verify`; nginx's SHA-1 fingerprint is never used |
+| `"traefik"` | `X-Forwarded-Tls-Client-Cert` | base64 DER, comma-separated chain (`passTLSClientCert` with `pem: true`) |
+| `{ header, thumbprint: true }` | the header you name | a SHA-256 thumbprint in hex, colon-hex, base64 or base64url |
+| `{ header, parse }` | the header you name | your function: return an `X509Certificate`, DER bytes, a thumbprint, or `undefined` for none; a throw answers `400` |
+
+`header` and `verifiedHeader` rename a preset's headers (the `gcp` and
+`nginx` names are whatever the proxy's configuration says). `verify: { ca }`
+also checks the certificate here, against your CAs: its chain, its dates and
+`clientAuth`. The `aws-alb` preset needs it to read the load balancer's
+passthrough header (`X-Amzn-Mtls-Clientcert`), which carries the chain
+unverified.
+
+**Deployment checklist:**
+
+- The proxy must **overwrite**, not append to, the certificate header and
+  `X-Forwarded-For`.
+- Nothing may reach the app except through the proxy, or the peer check is
+  all that stands between a client and a forged header.
+- In Docker, the proxy appears to the container as the bridge network's
+  gateway address, not loopback: give the network a fixed subnet and list
+  that address.
+- When some clients have no certificate, the proxy's verification must be
+  "optional" (nginx `ssl_verify_client optional`), or they fail at the
+  handshake before any route can decide.
+- A response that depends on the certificate must not be shared by a cache:
+  send `Cache-Control: private` or `Vary` on the certificate header.
+
+#### Directly on `Bun.serve`: `mtls()`
+
+`mtls()` returns `Bun.serve` `tls` options that require a client certificate
+and verify it at the handshake:
+
+```ts
+import { BunHttpAdapter } from "@bunnery/common";
+import { mtls } from "@bunnery/common/mtls";
+
+const adapter = new BunHttpAdapter(0, {
+  server: {
+    tls: mtls({
+      cert: Bun.file("server-fullchain.pem"),  // the leaf and its intermediates
+      key: Bun.file("server.key"),
+      clientCa: Bun.file("clients-ca.pem"),    // required: what client certificates must chain to
+      crl: Bun.file("clients.crl"),            // optional
+    }),
+  },
+});
+```
+
+A client with no certificate, one from another CA, one without `clientAuth`
+or one the CRL revokes is refused before any handler runs. Requests on such
+a listener read `clientCertificate(req)` as `{ source: "listener",
+thumbprint: undefined }`: **`Bun.serve` verifies the certificate but does not
+tell the handler which one it was.** That is enough when the CA itself is
+the identity (one private CA per calling system); when it is not, use a
+proxy or `serveMtls()`.
+
+`mtls()` throws a `ConfigError` for what would verify nothing:
+
+- no `clientCa`, which would check clients against the public roots;
+- `rejectUnauthorized: false`, which admits a client with no certificate and
+  tells the handler nothing;
+- an array of per-`serverName` entries, since Bun skips a per-name
+  `requestCert` when the client sends no SNI.
+
+It logs a warning, once, when the server certificate has no intermediate
+beside it (curl and server-to-server clients then fail with "unable to verify
+the first certificate"), and when the server certificate or a client CA
+expires within 30 days. `checkMtlsTls(tls)` is the same check, for a `tls`
+object built by hand.
+
+#### Directly, with identity: `serveMtls()`
+
+`serveMtls()` puts a `node:https` front before a router or adapter. It
+verifies the client certificate and hands each request to the target's
+socket-free `fetch()` with the peer's address and the certificate:
+
+```ts
+import { serveMtls } from "@bunnery/common/mtls";
+
+const front = await serveMtls(adapter, {
+  port: 8443,
+  tls: { cert, key, clientCa, crl },   // checked as mtls() checks them
+  mode: "require",                     // or "request": ask, and let each route decide
+});
+front.reload({ cert, key, clientCa: nextCa });   // in place, for new connections
+await front.close();
+```
+
+Its requests read `{ source: "front", thumbprint, certificate, … }`. With
+`mode: "request"` a client without a valid certificate reaches the routes
+and reads `undefined`. Its limits: no WebSockets (an upgrade is answered
+`501`), no HTTP/2, and each body crosses from `node:http` to a `Request` and
+back, streamed. It needs Bun 1.5.0 or later, whose `node:https`
+reports the peer certificate's contents; on an older Bun it throws a
+`ConfigError` at start.
+
+A socket-free `fetch()` takes the same certificate in its init,
+`router.fetch("/x", { clientCertificate: x509 })`, which is how a test puts
+a certificate on a request without a handshake. Anything in the process that
+calls `fetch()` can set it, as with `remoteAddress`.
+
+#### Authorising by certificate: `requireClientCertificate()`
+
+```ts
+import { requireClientCertificate } from "@bunnery/common/mtls";
+
+router.post("/partner/orders",
+  requireClientCertificate({
+    thumbprints: ["CC60__qPq8xqEm_2DIxw7bpyjcgphI3r7K3_DlM8pds", nextThumbprint],   // two during a rotation
+    uris: ["spiffe://example.test/ns/prod/sa/billing-api"],
+  }),
+  handler);
+```
+
+Any one of `thumbprints`, `uris` or `match` is enough; with none of them, any
+believed certificate passes. `thumbprints` may also be a function returning
+the current list (synchronously or as a promise), for a registry the app
+keeps: deleting a thumbprint revokes it on the next request.
+
+| Answer | When |
+|---|---|
+| `401`, `code: "client-certificate-required"` | no believed certificate |
+| `401`, `code: "client-certificate-unknown"` | a certificate that matches nothing; also a listener-verified request against `thumbprints` or `uris`, since it has neither |
+
+The body is `application/problem+json`
+(`type: "urn:bun-common:error:<code>"`) with `Cache-Control: no-store`.
+
+**Certificate-bound tokens (RFC 8705):** `certificateBound(claims.cnf,
+clientCertificate(req))` is `true` only when the token's `cnf["x5t#S256"]`
+is the certificate's thumbprint. On `false`, answer `401`: it is what stops
+a stolen bearer token from being used without the private key.
+
+#### Thumbprints
+
+`normalizeThumbprint(value)` reads every form a proxy forwards (64 hex
+digits, colon-separated hex as `X509Certificate.fingerprint256` prints it,
+base64, base64url, an `x5t#S256:` or `sha256:` prefix) as the one form, 43
+base64url characters, and throws a `TypeError` for anything else, a SHA-1
+fingerprint included. `thumbprintOf(certificate)` computes it from an
+`X509Certificate`, DER bytes or PEM text.
+
+#### Outbound: presenting a certificate, trusting a private CA
+
+`fetch(url, { tls: { cert, key, ca } })` presents a client certificate. A
+bare `ca` **replaces** the public roots, so public sites then fail to
+verify; `withRoots(pem)` returns the public roots plus your CA instead:
+
+```ts
+import { withRoots } from "@bunnery/common/mtls";
+
+const ca = withRoots(await Bun.file("partner-ca.pem").text());   // once, at setup
+await fetch("https://partner.example/api", { tls: { ca, cert, key } });
+```
+
+Bun keeps connections apart by their TLS options, so one process can
+present several certificates safely.
+
+#### Rotation and expiry
+
+`Bun.serve` reads its certificate, client CA and CRL once, at listen, and
+`server.reload()` keeps them. `rotateListener(adapter, tls)` binds a second
+listener on the same port with the new TLS, then drains the old one and closes
+it, as `close()` does (at most `closeDrainTimeout`):
+
+```ts
+const adapter = new BunHttpAdapter(0, { server: { reusePort: true, tls: mtls(current) } });
+await rotateListener(adapter, mtls(next));
+```
+
+It needs `reusePort: true`, which lets two listeners share a port on Linux;
+elsewhere it throws and the old listener keeps serving, so restart the
+process to rotate. `serveMtls()`'s `reload()` rotates in place on any
+platform. `certificateExpiry(pem)` lists each certificate with its
+`validTo` and `daysLeft`, soonest first, for a health check.
+
+#### Test certificates: `testCa()`
+
+`@bunnery/common/mtls/testing` makes a throwaway CA per test file, with the
+`openssl` command, in a fresh directory under the OS temporary directory:
+
+```ts
+import { testCa } from "@bunnery/common/mtls/testing";
+
+const ca = testCa();
+const server = ca.server();                                     // localhost, 127.0.0.1
+const client = ca.client("billing-api", { uris: ["spiffe://example.test/billing-api"] });
+const crl = ca.revoke(client);
+ca.cleanup();
+```
+
+Two `testCa()` calls make two CAs that do not trust each other, which is how
+a test makes a foreign client. Never commit what it writes. It needs
+`openssl` on `PATH`, and never touches the system trust store.
 
 ### Structured logging
 

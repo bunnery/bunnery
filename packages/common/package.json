@@ -88,6 +88,26 @@
       "types": "./dts/webrtc/index.d.ts",
       "default": "./lib/webrtc/index.ts"
     },
+    "./mtls": {
+      "@bunnery/source": "./lib/mtls/index.ts",
+      "types": "./dts/mtls/index.d.ts",
+      "default": "./lib/mtls/index.ts"
+    },
+    "./lib/mtls": {
+      "@bunnery/source": "./lib/mtls/index.ts",
+      "types": "./dts/mtls/index.d.ts",
+      "default": "./lib/mtls/index.ts"
+    },
+    "./mtls/testing": {
+      "@bunnery/source": "./lib/mtls/testing.ts",
+      "types": "./dts/mtls/testing.d.ts",
+      "default": "./lib/mtls/testing.ts"
+    },
+    "./lib/mtls/testing": {
+      "@bunnery/source": "./lib/mtls/testing.ts",
+      "types": "./dts/mtls/testing.d.ts",
+      "default": "./lib/mtls/testing.ts"
+    },
     "./lib/docs": {
       "@bunnery/source": "./lib/docs/index.ts",
       "types": "./dts/docs/index.d.ts",

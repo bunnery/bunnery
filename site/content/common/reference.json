@@ -120,6 +120,14 @@
     "from": ["packages/common/README.md#websockets"]
   },
   {
+    "url": "/common/reference/mtls/",
+    "title": "Client certificates: mTLS options",
+    "navTitle": "Client certificates",
+    "description": "@bunnery/common/mtls: clientCertificate, the proxy presets, mtls() for Bun.serve, serveMtls, requiring a certificate, thumbprints, rotation and test CAs.",
+    "intro": "How @bunnery/common reads a client certificate from a proxy or the connection, and how a route requires one. For a guided example, read [Know which client is calling with mTLS in Bun](/common/client-certificates/).",
+    "from": ["packages/common/README.md#client-certificates-mtls"]
+  },
+  {
     "url": "/common/reference/utilities/",
     "title": "Logging, native utilities and signed envelopes",
     "navTitle": "Logging and utilities",

@@ -127,6 +127,21 @@ describe("package.json exports", () => {
     expect(manifest.exports["./lib/envelope"]).toEqual(conditions);
   });
 
+  it("publishes client certificates at ./mtls and its test kit at ./mtls/testing", () => {
+    for (const [key, file] of [
+      ["./mtls", "mtls/index"],
+      ["./lib/mtls", "mtls/index"],
+      ["./mtls/testing", "mtls/testing"],
+      ["./lib/mtls/testing", "mtls/testing"],
+    ] as const) {
+      expect(manifest.exports[key]).toEqual({
+        "@bunnery/source": `./lib/${file}.ts`,
+        types: `./dts/${file}.d.ts`,
+        default: `./lib/${file}.ts`,
+      });
+    }
+  });
+
   it("publishes WebRTC signalling at ./webrtc (typed-client webrtc.md §3)", () => {
     const conditions = {
       "@bunnery/source": "./lib/webrtc/index.ts",
@@ -173,6 +188,20 @@ describe("the declaration build", () => {
     expect(files).toContain("index.ts");
     for (const file of files) {
       expect(built.has(join(ROOT, "lib/sse", file))).toBe(true);
+    }
+  });
+
+  it("covers every module of lib/mtls", () => {
+    const configPath = join(ROOT, "tsconfig.build.json");
+    const read = ts.readConfigFile(configPath, (path) => ts.sys.readFile(path));
+    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, ROOT);
+    const built = new Set(parsed.fileNames.map((f) => resolve(f)));
+    const files = readdirSync(join(ROOT, "lib/mtls")).filter((f) =>
+      f.endsWith(".ts"),
+    );
+    expect(files).toContain("index.ts");
+    for (const file of files) {
+      expect(built.has(join(ROOT, "lib/mtls", file))).toBe(true);
     }
   });
 

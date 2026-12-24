@@ -226,6 +226,12 @@ Every count runs on a fake clock, so the figures are exact.
 | [`openapi.ts`](./16-throttle/openapi.ts) | the generated `429` and `x-bun-throttle` on throttled operations, none on a skipped route, a route's own `429` winning |
 | [`refunds.ts`](./16-throttle/refunds.ts) | what counts: `skipSuccessfulRequests` (a sign-in counting failures only), `skipFailedRequests` (an export counting what worked, its refusals given back), `requestWasSuccessful` (a `404` as a success), `limit(req)` per plan (`"dynamic"` in the policy, the quota in `RateLimit-Policy`), and refunds under GCRA |
 
+### 17 — Client certificates (mTLS)
+
+| File | Covers |
+|---|---|
+| [`partners.ts`](./17-mtls/partners.ts) | client certificates over real sockets, with a throwaway CA from `testCa()` (skips visibly without `openssl`): a `node:https` gateway forwarding Envoy's `X-Forwarded-Client-Cert` to the app, `forwardedClientCertificate({ from: "envoy", proxies: "loopback" })` and `requireClientCertificate()` letting one partner in (`401 client-certificate-unknown` for another client, a foreign CA refused at the gateway), a forged header from outside the gateway removed, `mtls()` on the adapter's own listener (`source: "listener"`, no thumbprint, no certificate refused at the handshake), and `serveMtls()` handing the certificate itself to the app. See the package README's [Client certificates (mTLS)](../../packages/common/README.md#client-certificates-mtls) |
+
 ## Checking the examples
 
 ```bash
