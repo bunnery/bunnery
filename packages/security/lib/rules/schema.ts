@@ -737,3 +737,20 @@ export function validateRequestRules(value: unknown): readonly RuleIssue[] {
   }
   return issues.list;
 }
+
+/**
+ * Validates one request-rule condition at `path` (`["captcha", "rules", 0,
+ * "when"]`), for another section that reuses the conditions; `[]` when it
+ * is sound.
+ */
+export function validateRuleCondition(
+  path: readonly (string | number)[],
+  value: unknown,
+): readonly RuleIssue[] {
+  const issues = new Issues();
+  checkCondition(issues, path, value, 1);
+  if (issues.matches > MAX_MATCHES) {
+    issues.add(path, `holds ${issues.matches} tests; at most ${MAX_MATCHES}`);
+  }
+  return issues.list;
+}

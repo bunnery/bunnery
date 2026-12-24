@@ -799,6 +799,37 @@ first-listed option was taken. What that settles, question by question:
 | 20 | API key and a token callback only |
 | 21 | later, in a UI plan (C10 is not built here) |
 
+**Names the plan did not list, approved by the user on 2026-12-24** (asked
+and relayed by the coordinator session), as C1–C3 built them: the provider
+options `storeTimeoutMs` (how long the shared replay store may take, 100 ms
+by default) and `maxReplay` (how many seen tokens are kept locally), the
+types `CaptchaFailure` and `CaptchaAnswers`, and the conformance kit
+`runCaptchaProviderConformance()` in `@bunnery/security/testing`. A later
+PR that needs a public name the plan does not list asks first.
+
+**C4's names, behaviours and problem shape, approved by the user on
+2026-12-24** (asked and relayed by the coordinator session):
+
+- names: `captchaProviders` options `cookie` (default
+  `bun-security-captcha`) and `header` (default `x-security-captcha`, a
+  remembered pass from an API client); the types `CaptchaProviders` and
+  `CaptchaProvidersOptions`; a rule field `locked`; `security.checkCaptcha()`
+  with `CaptchaCheck`, `CaptchaOutcome`, `CaptchaProblem`,
+  `CaptchaProblemProvider`, `CaptchaProblemCode` and `CaptchaTokenReader`;
+  `onSignal`'s `detail.captcha` and `ANALYTICS_METRICS.captcha`
+  (`{ provider, outcome }`); `withSecurity(…, { captcha: { body: true } })`;
+- behaviours: the first rule that covers a request applies (one token, one
+  provider), and a rule needs `when` or `profile`, so a policy with a rule
+  naming neither is refused;
+- the problem's provider entries are `{ provider, field, action?, data }`,
+  the site key or the proof of work's challenge inside `data`, as the
+  interstitial problem's are (§5.9 had the site key at the top level).
+
+**C4's policy types, approved by the user on 2026-12-24** (asked and
+relayed by the coordinator session): `CaptchaPolicy`, `CaptchaRulePolicy`
+and `CaptchaTokenPolicy` are exported from `@bunnery/security`'s root, as
+`RequestRulesPolicy` is, so an app can type a policy it writes in code.
+
 The questions as they were asked:
 
 Names are proposals; alternatives in brackets.

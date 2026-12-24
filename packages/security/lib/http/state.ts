@@ -47,6 +47,11 @@ export interface RequestState {
   uniform: UniformMark | undefined;
   /** When the request arrived, `performance.now()`. */
   readonly startedAt: number;
+  /**
+   * Whether the engine answered the request itself (a refusal, or a CAPTCHA
+   * problem): a `uniformAuthResponse()` route sends that answer unchanged.
+   */
+  answered: boolean;
   /** Whether `complete()` has been called for it. */
   completed: boolean;
   /** Set for the boot self-test's own request. */
@@ -76,6 +81,7 @@ export function createState(
     profile: undefined,
     uniform: undefined,
     startedAt: performance.now(),
+    answered: false,
     completed: false,
     selfTest: undefined,
   };

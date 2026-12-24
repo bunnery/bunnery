@@ -11,6 +11,7 @@
  * belong to a format this package does not know, so they are not reported
  * as typos.
  */
+import { validateCaptcha } from "../captcha/schema";
 import { toDurationMs } from "@bunnery/common";
 import type { Duration, StandardSchemaV1 } from "@bunnery/common";
 import {
@@ -1484,6 +1485,7 @@ const POLICY_KEYS = [
   "state",
   "messages",
   "botSignals",
+  "captcha",
   "presets",
   "profiles",
   "identifiers",
@@ -1762,6 +1764,9 @@ export function validatePolicy(
     issues.add(issue.path, issue.message);
   }
   for (const issue of validateBotSignals(input.botSignals)) {
+    issues.add(issue.path, issue.message);
+  }
+  for (const issue of validateCaptcha(input.captcha)) {
     issues.add(issue.path, issue.message);
   }
   for (const issue of validateCrawlers(input.crawlers)) {

@@ -64,11 +64,12 @@
     "url": "/security/reference/sign-in/",
     "title": "Login protection and challenge options",
     "navTitle": "Sign-in and challenges",
-    "description": "Every option of @bunnery/security's sign-in, code and reset defences, device cookies, identifier checks, and challenges: proof of work, Turnstile and hCaptcha.",
+    "description": "Every option of @bunnery/security's sign-in, code and reset defences, device cookies, identifier checks, challenges and CAPTCHA rules.",
     "intro": "The defences on routes where people sign in, and the challenges that ask a visitor to prove they are a person. For guided examples, read [Protect a login page from password guessing](/security/sign-in/) and [Add a CAPTCHA or proof of work to Bun](/security/challenges/).",
     "from": [
       "packages/security/README.md#sensitive-endpoints",
-      "packages/security/README.md#challenges"
+      "packages/security/README.md#challenges",
+      "packages/security/README.md#captcha-rules"
     ]
   },
   {

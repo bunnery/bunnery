@@ -105,7 +105,7 @@ import { Limiter } from "./limits";
 import type { LimitCount, LimitSet } from "./limits";
 import { evaluateLists } from "./lists";
 import type { ListOutcome, PreviousSecrets } from "./lists";
-import { all, then } from "./maybe";
+import { all, isThenable, then } from "./maybe";
 import type { MaybePromise } from "./maybe";
 import { Scores } from "./scores";
 import { ScoreSync } from "./scoreSync";
@@ -118,6 +118,10 @@ import { botSignalsOf, readSignals } from "./signals";
 import type { ChallengeFlow } from "../challenge/flow";
 import type { IntelLookup } from "../intel/types";
 import { checkIntel } from "./intelNeeds";
+import { CaptchaGate, hasCaptchaRules, NO_CAPTCHA } from "../captcha/gate";
+import type { CaptchaCheck, CaptchaTokenReader } from "../captcha/gate";
+import type { CaptchaProviders } from "../captcha/providers";
+import { FLOW_SECRETS } from "../challenge/flow";
 import { apiKeysOf } from "../apikeys/policy";
 import type { CompiledAnomaly } from "../apikeys/policy";
 import { ApiKeyWatch } from "../apikeys/watch";
@@ -205,7 +209,14 @@ export interface CreateSecurityOptions<TRequest = Request> {
     event: string,
     facts: RequestFacts,
     subject: SubjectKeys,
-    detail?: { readonly pattern?: string; readonly crawler?: string },
+    detail?: {
+      /** The identifier pattern a `pattern.hit` matched. */
+      readonly pattern?: string;
+      /** The verified crawler a `crawler.not-found` was answered to. */
+      readonly crawler?: string;
+      /** The CAPTCHA provider (its name in `captchaProviders()`) of a `captcha.*` signal. */
+      readonly captcha?: string;
+    },
   ) => void;
   /**
    * Called with each warning as it is raised: every
@@ -261,6 +272,13 @@ export interface CreateSecurityOptions<TRequest = Request> {
    * `block`.
    */
   readonly challenge?: ChallengeFlow;
+  /**
+   * The CAPTCHA providers the policy's `captcha` rules name, from
+   * `captchaProviders()` in `@bunnery/security/challenge`. A policy with
+   * CAPTCHA rules and no providers, or a rule naming a provider not
+   * registered, is refused.
+   */
+  readonly captcha?: CaptchaProviders;
   /**
    * The keying secret: user ids, API key ids, attempted usernames and
    * destinations are kept as their HMAC under it, and the device cookie is
@@ -530,6 +548,22 @@ export interface Security<TRequest = Request> {
   readonly revokeApiKey: (id: string, options?: RevokeApiKeyOptions) => Ban;
   /** The challenge flow, when the engine was given one (`createSecurity`'s `challenge`). */
   readonly challenge: ChallengeFlow | undefined;
+  /** The CAPTCHA providers, when the engine was given them (`createSecurity`'s `captcha`). */
+  readonly captcha: CaptchaProviders | undefined;
+  /**
+   * Checks an admitted request against the policy's CAPTCHA rules: the
+   * first rule that covers it asks for a token, read through `tokens`
+   * (the policy's header, the provider's form field, the JSON field) and
+   * verified by the rule's provider. Synchronous, and the same constant
+   * `outcome: "none"` answer, when no rule covers the request. `./serve`
+   * and `./http` call it themselves; a refusal's `problem` is what they
+   * answer. Never rejects.
+   */
+  checkCaptcha: (
+    facts: RequestFacts,
+    request: Request,
+    tokens: CaptchaTokenReader,
+  ) => CaptchaCheck | Promise<CaptchaCheck>;
   /** Whether {@link close} was called. */
   readonly closed: boolean;
   /**
@@ -1186,6 +1220,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   #ready: Promise<void> = Promise.resolve();
   /** The follower of a policy kept in a store, when the policy is one. */
   readonly #follower: PolicyFollower | undefined;
+  /** The CAPTCHA gate, when the engine has providers. */
+  readonly #captcha: CaptchaGate | undefined;
   /** The last write after `close()`. */
   #final: Promise<void> | undefined;
   /** Whether the `store.unavailable` warning was raised for the current failure. */
@@ -1349,6 +1385,21 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       createLogger({ name: "bun-security" }),
     );
     this.#now = options.now ?? Date.now;
+    this.#captcha =
+      options.captcha === undefined
+        ? undefined
+        : new CaptchaGate({
+            providers: options.captcha,
+            flowSecret:
+              options.challenge === undefined
+                ? undefined
+                : FLOW_SECRETS.get(options.challenge),
+            signal: (facts, event, provider) =>
+              this.#captchaSignal(facts, event, provider),
+            logger: this.#logger,
+            now: this.#now,
+          });
+    this.#checkCaptcha(this.#policy, "createSecurity()");
     this.#trust = new TrustMonitor((warning) => this.#warn(warning));
     this.#evictions = new EvictionMonitor(
       (warning) => this.#warn(warning),
@@ -2011,6 +2062,52 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     return this.#options.challenge;
   }
 
+  get captcha(): CaptchaProviders | undefined {
+    return this.#options.captcha;
+  }
+
+  /** Refuses a policy whose CAPTCHA rules the providers cannot serve, compiling them once. */
+  #checkCaptcha(policy: CompiledPolicy, what: string): void {
+    if (this.#captcha !== undefined) {
+      this.#captcha.compile(policy, what);
+    } else if (hasCaptchaRules(policy)) {
+      throw new ConfigError(
+        `${what}: the policy has CAPTCHA rules, which need providers: pass createSecurity's captcha (captchaProviders() from @bunnery/security/challenge)`,
+      );
+    }
+  }
+
+  /** Signals a CAPTCHA outcome; a failure is logged, never thrown. */
+  #captchaSignal(facts: RequestFacts, event: string, provider: string): void {
+    try {
+      const hits = this.signal(facts, event, undefined, undefined, provider);
+      if (isThenable(hits)) {
+        Promise.resolve(hits).catch((error: unknown) => {
+          this.#logger.error(
+            "@bunnery/security: signal() failed after a CAPTCHA check",
+            { error },
+          );
+        });
+      }
+    } catch (error) {
+      this.#logger.error(
+        "@bunnery/security: signal() failed after a CAPTCHA check",
+        { error },
+      );
+    }
+  }
+
+  checkCaptcha(
+    facts: RequestFacts,
+    request: Request,
+    tokens: CaptchaTokenReader,
+  ): CaptchaCheck | Promise<CaptchaCheck> {
+    this.#assertOpen();
+    const gate = this.#captcha;
+    if (gate === undefined || this.#internals.mode === "off") return NO_CAPTCHA;
+    return gate.check(this.#policy, facts, request, tokens);
+  }
+
   get policy(): CompiledPolicy {
     return this.#policy;
   }
@@ -2255,6 +2352,22 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         undefined,
       ),
       ({ decision, resolved }) => {
+        const covering =
+          this.#captcha === undefined ||
+          this.#internals.mode === "off" ||
+          refuses(decision.action)
+            ? undefined
+            : this.#captcha.covering(this.#policy, facts);
+        if (covering !== undefined) {
+          steps.push({
+            layer: "L10",
+            check: "captcha",
+            rule: `captcha:${covering.id}`,
+            outcome: covering.dryRun
+              ? `the CAPTCHA rule asks for a ${covering.provider} token, in dry run: verified and recorded, never refused`
+              : `the CAPTCHA rule asks for a ${covering.provider} token: refused without a good one`,
+          });
+        }
         const client: ClientResolution = {
           ...(resolved.address
             ? { address: resolved.address.text, key: resolved.subject.ip }
@@ -2359,6 +2472,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     data?: SignalData,
     /** Internal: the identifier pattern `check()` matched, for `onSignal`. */
     pattern?: string,
+    /** Internal: the CAPTCHA provider of a `captcha.*` signal, for `onSignal`. */
+    captcha?: string,
   ): readonly RuleHit[] | Promise<readonly RuleHit[]> {
     this.#assertOpen();
     this.#refuseInternal(facts);
@@ -2385,7 +2500,11 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           event,
           facts,
           resolved.subject,
-          pattern === undefined ? undefined : { pattern },
+          pattern !== undefined
+            ? { pattern }
+            : captcha !== undefined
+              ? { captcha }
+              : undefined,
         );
       } catch (error) {
         this.#hookError("onSignal", error);
@@ -2820,6 +2939,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     this.#assertOpen();
     const compiled = compilePolicy(policy);
     checkIntel(compiled, this.#options.intel, "load()");
+    this.#checkCaptcha(compiled, "load()");
     requestRulesOf(compiled);
     const internals = policyInternals(compiled);
     const prefix = prefixOf(compiled);

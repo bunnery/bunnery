@@ -1727,6 +1727,148 @@
       },
       "additionalProperties": false
     },
+    "captcha": {
+      "type": "object",
+      "description": "CAPTCHA rules (see the @bunnery/security README's CAPTCHA rules section)",
+      "properties": {
+        "rules": {
+          "type": "array",
+          "description": "the rules, keyed by `id`; the first that covers a request applies",
+          "items": {
+            "type": "object",
+            "description": "a CAPTCHA rule",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64",
+                "pattern": "^[A-Za-z0-9][\\w.-]{0,63}$"
+              },
+              "when": {
+                "type": "object",
+                "description": "the requests it covers: a request-rule condition (checked by the validator)"
+              },
+              "profile": {
+                "type": "string",
+                "description": "the route profile it covers"
+              },
+              "provider": {
+                "type": "string",
+                "description": "the provider's name in captchaProviders()"
+              },
+              "action": {
+                "type": "string",
+                "description": "the action the token must have been made for",
+                "pattern": "^[\\w/]{1,100}$"
+              },
+              "minScore": {
+                "type": "number",
+                "description": "the lowest score that passes, 0 to 1",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "require": {
+                "enum": ["always"],
+                "description": "when a token is asked for"
+              },
+              "remember": {
+                "description": "how long a pass is remembered for the client",
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "ms": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "seconds": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "minutes": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "hours": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "days": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "weeks": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "mode": {
+                "enum": ["enforce", "dryRun", "off"],
+                "description": "its mode"
+              },
+              "locked": {
+                "type": "boolean",
+                "description": "lower scopes cannot override or disable it; default false"
+              }
+            },
+            "patternProperties": {
+              "^\\$": {}
+            },
+            "additionalProperties": false
+          }
+        },
+        "token": {
+          "type": "object",
+          "description": "where the token is read",
+          "properties": {
+            "header": {
+              "description": "the header, or false for none",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "a header name"
+                },
+                {
+                  "const": false
+                }
+              ]
+            },
+            "field": {
+              "type": "boolean",
+              "description": "read the provider's own form field; default true"
+            },
+            "jsonField": {
+              "description": "a JSON body's field, or false for none",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "a field name"
+                },
+                {
+                  "const": false
+                }
+              ]
+            }
+          },
+          "patternProperties": {
+            "^\\$": {}
+          },
+          "additionalProperties": false
+        }
+      },
+      "patternProperties": {
+        "^\\$": {}
+      },
+      "additionalProperties": false
+    },
     "botSignals": {
       "type": "object",
       "description": "bot signals (see the @bunnery/security README's Challenges section)",

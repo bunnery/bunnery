@@ -31,6 +31,9 @@ import {
   isChallengeAnswer,
 } from "../serve/challenge";
 import { dropResponse, refusalResponse } from "../serve/respond";
+import { captchaResponse } from "../captcha/gate";
+import type { CaptchaCheck } from "../captcha/gate";
+import { tokenReader } from "../serve/captcha";
 import { csrf, csrfDecision } from "./csrf";
 import type { CsrfGuard, CsrfOptions } from "./csrf";
 import { profileOf } from "./profile";
@@ -282,16 +285,34 @@ export function createRouteStage(
     decision: Decision,
     request: Request,
     facts?: RequestFacts,
-  ): unknown =>
-    then(
+  ): unknown => {
+    const state = stateOf(request);
+    if (state !== undefined) state.answered = true;
+    return then(
       refusalFor(options, logger, decision, request, {
         flow: security.challenge,
         facts,
       }),
       (answer) => res.send(answer),
     );
+  };
 
-  /** The admitted request's CSRF check, then the route. */
+  /** Acts on the CAPTCHA gate's check: the refusal, or the route (with a remembered pass's cookie). */
+  const afterCaptcha = (
+    res: BunResponse,
+    next: NextFunction,
+    state: RequestState,
+    check: CaptchaCheck,
+  ): unknown => {
+    if (check.problem !== undefined) {
+      state.answered = true;
+      return res.send(captchaResponse(check.problem));
+    }
+    if (check.cookie !== undefined) res.append("set-cookie", check.cookie);
+    return next();
+  };
+
+  /** The admitted request's CSRF check, then the CAPTCHA gate, then the route. */
   const pass = (
     req: BunRequest,
     res: BunResponse,
@@ -302,7 +323,20 @@ export function createRouteStage(
     if (refusal !== undefined) {
       return refuse(res, csrfDecision(refusal), req.request);
     }
-    return next();
+    const facts = state.routeFacts;
+    if (security.captcha === undefined || facts === undefined) return next();
+    // The body the router parsed; a deferred body is not read for a token.
+    const check = security.checkCaptcha(
+      facts,
+      req.request,
+      tokenReader(
+        req.request.headers,
+        req.hasDeferredBody ? undefined : req.body,
+      ),
+    );
+    return isThenable(check)
+      ? Promise.resolve(check).then((c) => afterCaptcha(res, next, state, c))
+      : afterCaptcha(res, next, state, check);
   };
 
   /** Acts on the route stage's decision. */

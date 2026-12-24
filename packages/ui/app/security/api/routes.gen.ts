@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 751ac628d4b20fb1
+ * typesHash: 9a92f7abaf169491
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "751ac628d4b20fb1";
+export const typesHash = "9a92f7abaf169491";
 
 export interface Schema1 {
   id: string;
@@ -697,6 +697,53 @@ export interface SecurityPolicy {
     }[];
     /** enforce applies it; dryRun records what it would have done; off skips it */
     mode?: "enforce" | "dryRun" | "off";
+    [key: string]: unknown;
+  };
+  /** CAPTCHA rules (see the @bunnery/security README's CAPTCHA rules section) */
+  captcha?: {
+    /** the rules, keyed by `id`; the first that covers a request applies */
+    rules?: {
+      /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
+      id?: string;
+      /** the requests it covers: a request-rule condition (checked by the validator) */
+      when?: Record<string, unknown>;
+      /** the route profile it covers */
+      profile?: string;
+      /** the provider's name in captchaProviders() */
+      provider?: string;
+      /** the action the token must have been made for */
+      action?: string;
+      /** the lowest score that passes, 0 to 1 */
+      minScore?: number;
+      /** when a token is asked for */
+      require?: "always";
+      /** how long a pass is remembered for the client */
+      remember?:
+        | string
+        | {
+            ms?: number;
+            seconds?: number;
+            minutes?: number;
+            hours?: number;
+            days?: number;
+            weeks?: number;
+          };
+      /** its mode */
+      mode?: "enforce" | "dryRun" | "off";
+      /** lower scopes cannot override or disable it; default false */
+      locked?: boolean;
+      [key: string]: unknown;
+    }[];
+    /** where the token is read */
+    token?: {
+      /** the header, or false for none */
+      header?: string | false;
+      /** read the provider's own form field; default true */
+      field?: boolean;
+      /** a JSON body's field, or false for none */
+      jsonField?: string | false;
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   };
   /** bot signals (see the @bunnery/security README's Challenges section) */

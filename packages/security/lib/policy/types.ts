@@ -16,6 +16,7 @@ import type { RequestRulesPolicy } from "../rules/types";
 import type { BotSignalsPolicy } from "../engine/signals";
 import type { ApiKeysPolicy } from "../apikeys/policy";
 import type { CrawlersPolicy } from "../crawlers/policy";
+import type { CaptchaPolicy } from "../captcha/types";
 
 /**
  * How a rule, a list entry or a whole policy runs:
@@ -960,6 +961,12 @@ export interface SecurityPolicy {
   readonly messages?: MessagePolicy;
   /** Bot and automation signals: off unless set. */
   readonly botSignals?: BotSignalsPolicy;
+  /**
+   * CAPTCHA rules: which requests must carry a CAPTCHA token, verified
+   * before the handler runs, with the providers `createSecurity`'s
+   * `captcha` registers. Off unless set.
+   */
+  readonly captcha?: CaptchaPolicy;
   /**
    * The verified-crawler allowance: on by default for
    * Google, Bing, Apple and DuckDuckGo; `{ mode: "off" }` turns it off.
