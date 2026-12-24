@@ -4,10 +4,11 @@
 type names and behaviours of P1–P3); being built for 4.4.0, each PR its own,
 merged when gated.** PR-P1 (the `@bunnery/signatures` scaffold, the Structured
 Fields subset, the signature base, `Content-Digest`, JWK thumbprints and the
-RFC vectors) is built. A sub-plan of the [mTLS plan](README.md): it builds on
-that plan's `./mtls` subpath of @bunnery/common, and it is where that plan's
-follow-up, RFC 9421 message signing, gets planned (its §10 Q15). Its probes
-are [`evidence/20-*.ts` to
+RFC vectors) and PR-P2 (signing, verifying, DPoP, client assertions, the
+replay stores) are built. A sub-plan of the [mTLS plan](README.md): it builds
+on that plan's `./mtls` subpath of @bunnery/common, and it is where that
+plan's follow-up, RFC 9421 message signing, gets planned (its §10 Q15). Its
+probes are [`evidence/20-*.ts` to
 `evidence/26-*.ts`](evidence/README.md#partner-verification-probes-2026-12-24),
 beside the parent's.
 

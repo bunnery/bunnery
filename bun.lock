@@ -404,6 +404,7 @@
       "name": "@bunnery/signatures",
       "version": "4.3.0",
       "devDependencies": {
+        "@bunnery/cache": "workspace:^",
         "@types/bun": "catalog:",
         "bun-types": "catalog:",
         "typescript": "catalog:",
