@@ -343,7 +343,9 @@ export async function installSecurity<
     if (uniform !== undefined) {
       const answer = uniformAnswer(uniform, response, state.startedAt);
       waitMs = answer.waitMs;
-      if (answer.response !== undefined) {
+      // The engine's own answer (a refusal, a CAPTCHA problem) is kept, held
+      // to the same time: a client must see captcha_required to draw the widget.
+      if (answer.response !== undefined && !state.answered) {
         response = answer.response;
         replaced = answer.response;
       }

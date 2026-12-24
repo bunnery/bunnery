@@ -13,6 +13,12 @@ import type { BunRequest } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type { SecurityPolicy } from "../../lib/index";
 import {
+  captchaProviders,
+  powChallenge,
+  solvePowChallenge,
+} from "../../lib/challenge/index";
+import type { PowChallengeData } from "../../lib/challenge/index";
+import {
   installSecurity,
   securityProfile,
   uniformAuthResponse,
@@ -199,5 +205,98 @@ describe("a sign-in route under installSecurity", () => {
     }
     expect(statuses.slice(0, 10).every((status) => status === 401)).toBe(true);
     expect(statuses[10]).toBe(429);
+  });
+});
+
+describe("a uniform sign-in keeps the engine's own answers", () => {
+  /** A uniform sign-in that asks for a CAPTCHA, one address listed. */
+  async function captchaApp() {
+    const security = createSecurity<BunRequest>({
+      policy: {
+        lists: [{ ip: "198.51.100.66", action: "block" }],
+        captcha: {
+          rules: [{ id: "sign-in", profile: "login", provider: "pow" }],
+        },
+      },
+      secret: SECRET,
+      logger: () => {},
+      captcha: captchaProviders({ pow: powChallenge({ secret: SECRET }) }),
+    });
+    const adapter = new BunHttpAdapter(0, { logger: () => {} });
+    await installSecurity(adapter, security, { logger: () => {} });
+    adapter.post(
+      "/login",
+      securityProfile("login"),
+      uniformAuthResponse({ minResponseMs: 1 }),
+      (req, res) => {
+        const { password } = req.body as { password: string };
+        return password === "correct horse"
+          ? res.json({ ok: true })
+          : res.status(401).json({ error: "wrong password" });
+      },
+    );
+    return { adapter, security };
+  }
+
+  /** A sign-in from `client`, its status and problem. */
+  async function post(
+    adapter: BunHttpAdapter,
+    client: string,
+    password: string,
+    captchaToken?: string,
+  ) {
+    const response = await adapter.fetch("/login", {
+      method: "POST",
+      remoteAddress: client,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "ada", password, captchaToken }),
+    });
+    const body = (await response.json()) as {
+      code?: string;
+      captcha?: { providers: { data: PowChallengeData }[] };
+    };
+    return { status: response.status, body };
+  }
+
+  /** A solved proof of work for a sign-in from `client`. */
+  async function solved(adapter: BunHttpAdapter, client: string) {
+    const asked = await post(adapter, client, "correct horse");
+    const data = asked.body.captcha?.providers[0]?.data;
+    if (data === undefined) throw new Error("no proof of work offered");
+    return solvePowChallenge(data);
+  }
+
+  it("answers captcha_required, not the uniform failure; with a token the app's own failure is made uniform", async () => {
+    const { adapter, security } = await captchaApp();
+    const client = "203.0.113.31";
+    const asked = await post(adapter, client, "correct horse");
+    expect(asked.status).toBe(403);
+    expect(asked.body.code).toBe("captcha_required");
+    const wrong = await post(
+      adapter,
+      client,
+      "nope",
+      await solved(adapter, client),
+    );
+    expect(wrong).toMatchObject({
+      status: 401,
+      body: { code: "login_failed" },
+    });
+    const right = await post(
+      adapter,
+      client,
+      "correct horse",
+      await solved(adapter, client),
+    );
+    expect(right.status).toBe(200);
+    security.close();
+  });
+
+  it("keeps a list's 403, refused before the route, as the engine answered it", async () => {
+    const { adapter, security } = await captchaApp();
+    const refused = await post(adapter, "198.51.100.66", "correct horse");
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).not.toBe("login_failed");
+    security.close();
   });
 });

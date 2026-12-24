@@ -513,6 +513,20 @@ function compileRule(
   });
 }
 
+/**
+ * Compiles one validated request-rule condition, for another section that
+ * reuses the conditions: the test and whether it needs the route.
+ */
+export function compileRuleCondition(
+  condition: RuleCondition,
+  maxRegexInput: number = DEFAULT_MAX_REGEX_INPUT,
+): { readonly test: (input: RuleInput) => boolean; readonly route: boolean } {
+  return {
+    test: conditionTest(condition, maxRegexInput),
+    route: needsRoute(condition),
+  };
+}
+
 /** Compiles a validated `requestRules` section. */
 export function compileRequestRules(
   source: RequestRulesPolicy | undefined,

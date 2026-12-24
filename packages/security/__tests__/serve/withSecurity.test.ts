@@ -364,6 +364,9 @@ function fixedEngine(decision: Decision): Security<Request> {
     policy: real.policy,
     closed: false,
     challenge: undefined,
+    captcha: undefined,
+    checkCaptcha: (facts, request, tokens) =>
+      real.checkCaptcha(facts, request, tokens),
     crawlerConflicts: () => [],
     revokeApiKey: () => real.revokeApiKey("x"),
     watchBans: () => () => {},

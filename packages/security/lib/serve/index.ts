@@ -29,6 +29,9 @@ import {
   isChallengeAnswer,
 } from "./challenge";
 import { dropResponse, refusalResponse } from "./respond";
+import { captchaResponse } from "../captcha/gate";
+import type { CaptchaCheck } from "../captcha/gate";
+import { bodyFields, tokenReader, withCookie } from "./captcha";
 
 /** The part of a `Bun.serve` server `withSecurity` uses. */
 export interface RequestIpServer {
@@ -85,6 +88,17 @@ export interface WithSecurityOptions {
    */
   readonly routeNotFound?:
     boolean | ((request: Request, response: Response) => boolean);
+  /**
+   * The inline CAPTCHA gate (the policy's `captcha` rules). A plain
+   * `Bun.serve` has no parsed body, so only the policy's header is read,
+   * unless `body: true`: a clone of a form or JSON body of at most 16 KiB is
+   * read for the provider's field and the JSON field too (the request's own
+   * body is left for the handler).
+   */
+  readonly captcha?: {
+    /** Read a form or JSON body's clone for the token. Default `false`. */
+    readonly body?: boolean;
+  };
 }
 
 /** The longest a `delay` decision holds a request, in milliseconds. */
@@ -294,6 +308,53 @@ export function withSecurity<
     return withDevice(result);
   };
 
+  /** Acts on a CAPTCHA check: the handler, or the refusal (giving the in-flight slot back). */
+  const afterCaptcha = (
+    check: CaptchaCheck,
+    facts: RequestFacts,
+    decision: Decision,
+    request: Request,
+    server: TServer,
+  ): Response | TResult | Promise<Response | TResult> => {
+    if (check.problem !== undefined) {
+      completeQuietly(security, facts, decision, check.problem.status, logger);
+      return captchaResponse(check.problem);
+    }
+    if (check.cookie === undefined)
+      return serve(facts, decision, request, server);
+    const cookie = check.cookie;
+    const result = serve(facts, decision, request, server);
+    return isThenable(result)
+      ? Promise.resolve(result).then((answer) => withCookie(answer, cookie))
+      : withCookie(result, cookie);
+  };
+
+  /** The CAPTCHA gate, then the handler, for an admitted request. */
+  const gated = (
+    facts: RequestFacts,
+    decision: Decision,
+    request: Request,
+    server: TServer,
+  ): Response | TResult | Promise<Response | TResult> => {
+    if (security.captcha === undefined)
+      return serve(facts, decision, request, server);
+    const run = (fields: unknown) => {
+      const check = security.checkCaptcha(
+        facts,
+        request,
+        tokenReader(request.headers, fields),
+      );
+      return isThenable(check)
+        ? Promise.resolve(check).then((c) =>
+            afterCaptcha(c, facts, decision, request, server),
+          )
+        : afterCaptcha(check, facts, decision, request, server);
+    };
+    return options.captcha?.body === true
+      ? bodyFields(request).then(run)
+      : run(undefined);
+  };
+
   /** Acts on a decision. */
   const act = (
     facts: RequestFacts,
@@ -334,10 +395,10 @@ export function withSecurity<
       decision.delayMs > 0
     ) {
       return Bun.sleep(Math.min(decision.delayMs, MAX_DELAY_MS)).then(() =>
-        serve(facts, decision, request, server),
+        gated(facts, decision, request, server),
       );
     }
-    return serve(facts, decision, request, server);
+    return gated(facts, decision, request, server);
   };
 
   /** Evaluates `facts` as a tracked request: the facts with their decision. */

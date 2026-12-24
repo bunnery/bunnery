@@ -86,7 +86,7 @@ export const POLICY_TABS: readonly PolicyTab[] = [
     id: "signin",
     label: "Sign-in",
     kind: "schema",
-    keys: ["profiles", "identifiers"],
+    keys: ["profiles", "identifiers", "captcha"],
   },
   { id: "apikeys", label: "API keys", kind: "schema", keys: ["apiKeys"] },
   { id: "json", label: "Whole policy (JSON)", kind: "json", keys: [] },

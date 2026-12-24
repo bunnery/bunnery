@@ -97,8 +97,8 @@ export interface AnalyticsHookOptions {
 
 /**
  * `createSecurity({ onSignal })`'s analytics: each signal counted by
- * the recorder (challenge answers, sign-in outcomes, identifier-pattern
- * hits), from the keys the engine resolved.
+ * the recorder (challenge answers, CAPTCHA checks, sign-in outcomes,
+ * identifier-pattern hits), from the keys the engine resolved.
  */
 export function analyticsSignalHook(options: {
   /** The recorder. */
@@ -115,6 +115,7 @@ export function analyticsSignalHook(options: {
       },
       ...(detail?.pattern === undefined ? {} : { pattern: detail.pattern }),
       ...(detail?.crawler === undefined ? {} : { crawler: detail.crawler }),
+      ...(detail?.captcha === undefined ? {} : { captcha: detail.captcha }),
     });
   };
 }

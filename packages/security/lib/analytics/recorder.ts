@@ -72,6 +72,8 @@ export const ANALYTICS_METRICS = Object.freeze({
   refusedHourly: "refused.hourly",
   /** Challenge answers: `{ outcome }` (`passed`, `failed`). */
   challenges: "challenges",
+  /** CAPTCHA tokens checked inline: `{ provider, outcome }` (`passed`, `failed`, `unavailable`). */
+  captcha: "captcha",
   /** Sign-in outcomes: `{ route, outcome }` (`success`, `failure`). */
   login: "login",
   /** Sign-ins that succeeded after a recent failure from the same address or username: `{ route }`. */
@@ -265,6 +267,8 @@ export interface SignalRecord {
   readonly pattern?: string;
   /** The verified crawler a `crawler.not-found` was answered to. */
   readonly crawler?: string;
+  /** The CAPTCHA provider of a `captcha.*` signal (its name in `captchaProviders()`). */
+  readonly captcha?: string;
   /** When, epoch ms. Default the recorder's clock. */
   readonly at?: number;
 }
@@ -634,6 +638,21 @@ export function createAnalyticsRecorder(
         at,
         ANALYTICS_METRICS.challenges,
         { outcome: event === "challenge.passed" ? "passed" : "failed" },
+        1,
+      );
+      return;
+    }
+    if (
+      input.captcha !== undefined &&
+      (event === "captcha.passed" ||
+        event === "captcha.failed" ||
+        event === "captcha.unavailable")
+    ) {
+      add(
+        minuteFor(at),
+        at,
+        ANALYTICS_METRICS.captcha,
+        { provider: input.captcha, outcome: event.slice(8) },
         1,
       );
       return;

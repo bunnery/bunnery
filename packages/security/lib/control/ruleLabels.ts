@@ -187,6 +187,11 @@ export function ruleLabels(
     ["botSignals", "botSignals", "bot signals and challenges are not replayed"],
     ["crawlers", "crawlers", "crawler verification is not replayed"],
     [
+      "captcha",
+      "captcha",
+      "CAPTCHA tokens are verified once and no event keeps them",
+    ],
+    [
       "deception",
       "deception",
       "canaries read credentials no event keeps; honeypot paths are kept only redacted",

@@ -33,6 +33,13 @@ import type {
   ChallengeProvider,
 } from "./types";
 
+/**
+ * Each flow's clearance secret, for the CAPTCHA rules' remembered passes
+ * (`captchaProviders()` without a secret of its own). Not exported from
+ * the package.
+ */
+export const FLOW_SECRETS: WeakMap<ChallengeFlow, string> = new WeakMap();
+
 /** The answer endpoint's default path. */
 export const DEFAULT_CHALLENGE_PATH = "/__bun-security/challenge";
 
@@ -242,7 +249,7 @@ export function challenges(options: ChallengesOptions): ChallengeFlow {
     };
   };
 
-  return {
+  const flow: ChallengeFlow = {
     provider,
     path,
     cleared(facts) {
@@ -355,4 +362,6 @@ export function challenges(options: ChallengesOptions): ChallengeFlow {
       return { response, passed: true };
     },
   };
+  FLOW_SECRETS.set(flow, secret);
+  return flow;
 }

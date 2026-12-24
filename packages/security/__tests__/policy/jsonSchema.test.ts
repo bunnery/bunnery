@@ -232,6 +232,27 @@ const EVERYTHING = {
     ],
     mode: "enforce",
   },
+  captcha: {
+    rules: [
+      {
+        id: "login-captcha",
+        when: { path: { equals: "/login" } },
+        profile: "login",
+        provider: "recaptcha",
+        action: "login",
+        minScore: 0.5,
+        require: "always",
+        remember: "10m",
+        mode: "dryRun",
+        locked: false,
+      },
+    ],
+    token: {
+      header: "x-captcha-response",
+      field: true,
+      jsonField: "captchaToken",
+    },
+  },
   botSignals: {
     mode: "dryRun",
     weights: { noUserAgent: 2 },

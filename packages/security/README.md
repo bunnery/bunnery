@@ -1022,6 +1022,107 @@ run in the early stage.
 botSignals: { challengeAt: 2, browserPaths: ["/app/**"], weights: { headlessUserAgent: 2 } },
 ```
 
+## CAPTCHA rules
+
+A challenge interrupts a request with a page and lets the client back in
+once it is solved. A CAPTCHA rule works the other way round: the request
+that needs protecting (a sign-in, a sign-up, a contact form) carries the
+token itself, and the token is verified before the handler runs. The
+providers hold the secrets, so they are code (`createSecurity`'s
+`captcha`); the rules that name them are policy data, which the control
+plane can edit.
+
+```ts
+import { createSecurity } from "@bunnery/security";
+import { altcha, captchaProviders, recaptcha, turnstile } from "@bunnery/security/challenge";
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        { id: "login", when: { all: [{ method: { equals: "POST" } }, { path: { equals: "/login" } }] }, provider: "recaptcha", action: "login", minScore: 0.5 },
+        { id: "signup", profile: "signup", provider: "turnstile" },
+        { id: "contact", when: { path: { equals: "/contact" } }, provider: "pow", remember: "10m" },
+      ],
+    },
+  },
+  captcha: captchaProviders(
+    {
+      recaptcha: recaptcha({ version: 3, siteKey: process.env.RECAPTCHA_SITE_KEY!, secret: process.env.RECAPTCHA_SECRET! }),
+      turnstile: turnstile({ siteKey: process.env.TURNSTILE_SITE_KEY!, secret: process.env.TURNSTILE_SECRET! }),
+      pow: altcha({ secret: process.env.POW_SECRET! }),
+    },
+    { secret: process.env.CAPTCHA_SECRET! }, // signs remembered passes
+  ),
+});
+```
+
+- **A rule** covers the requests its `when` condition matches (the
+  conditions of [Request rules](#request-rules)), the route profile
+  `profile` names, or both; a rule with neither is refused. The first rule
+  that covers a request applies: one token, one provider. `provider` names
+  one of `captchaProviders()`; `action` and `minScore` are checked against
+  the answer, and only on a provider whose answers have them (reCAPTCHA
+  v3 for both, Turnstile for `action`, hCaptcha Enterprise for a score).
+  The engine refuses a policy that breaks any of this when it starts or
+  on `load()`, naming the rule. `mode: "dryRun"` verifies a token when
+  there is one and signals the outcome, never refusing (Google's advice
+  for v3: watch the scores before enforcing); the policy's own dry run
+  does the same, and `mode: "off"` skips the rule.
+- **The token** is read from the first of: the header
+  (`x-captcha-response`, what better-auth's client sends), the provider's
+  own form field (`cf-turnstile-response`, `g-recaptcha-response`,
+  `h-captcha-response`, `altcha`) and a JSON body's `captchaToken`. The
+  policy's `token: { header, field, jsonField }` changes them (`false`
+  turns one off). On @bunnery/common the fields come from the body the
+  router already parsed (a deferred body is not read: send the header).
+  On a plain `Bun.serve` only the header is read, unless
+  `withSecurity(security, fetch, { captcha: { body: true } })`: then a
+  clone of a form or JSON body of at most 16 KiB is read too, and the
+  request's own body is left for the handler. The token stays in the
+  body.
+- **A refusal** is `application/problem+json` with `cache-control:
+  no-store`: `403` and `code: "captcha_required"` without a token, `403`
+  and `captcha_failed` for a refused one (bad, expired, reused, another
+  host or action, a low score), `503` and `captcha_unavailable` (with
+  `retry-after`) when the provider did not answer or refused our own
+  request (a wrong secret). Its `captcha` member says what to solve and
+  where to send it; the reason stays in the log and the events:
+
+  ```json
+  { "type": "about:blank", "title": "Forbidden", "status": 403, "code": "captcha_required",
+    "captcha": { "providers": [{ "provider": "turnstile", "field": "cf-turnstile-response",
+      "data": { "siteKey": "0x4AAA…", "field": "cf-turnstile-response" } }],
+      "header": "x-captcha-response" } }
+  ```
+
+  For the proof of work, `data` is its challenge, which an API client
+  solves with `solvePowChallenge(data)` and sends in the `altcha` field or
+  the header.
+- **A remembered pass.** With `remember` (`"10m"`; a second to 30 days), a
+  pass sets a signed cookie, `bun-security-captcha` (`__Host-` before it
+  over HTTPS; `captchaProviders()`'s `cookie`), bound to the rule, the
+  client's network and its `User-Agent`; an API client sends the value in
+  `x-security-captcha` (`header`). A request carrying a valid one is not
+  asked again by that rule. It is signed with `captchaProviders()`'s
+  `secret`, or the challenge flow's when there is none, and a policy with
+  `remember` and neither is refused. Leave it off for sign-in, where every
+  attempt should be checked.
+- **Signals and analytics.** Every verified token signals
+  `captcha.passed`, `captcha.failed` or `captcha.unavailable` (a missing
+  token signals nothing), which counted rules and the ladder's weights
+  can name; `onSignal` is told the provider in `detail.captcha`, and the
+  analytics recorder counts them as `captcha { provider, outcome }`.
+- **Where it runs.** `withSecurity` and @bunnery/common's route stage run
+  the gate on a request the engine admitted, after the CSRF check and
+  before the handler; a refused request never reaches it.
+  `security.checkCaptcha(facts, request, tokens)` is the same check for
+  another integration: `tokens` is `{ header(name), field(name) }`, and a
+  refusal's `problem` is what to answer. `explain()` names the rule that
+  would ask for a token (`captcha:<id>`). `captchaProviders()`'s
+  `testMode` accepts every provider's test keys at once (see
+  [Testing CAPTCHAs without the network](#challenges)).
+
 ## IP intelligence
 
 Country, ASN and classes such as `tor` and `hosting` for the policy's
@@ -1321,6 +1422,9 @@ The login defences (`profiles.login`, on by default on routes marked
 failures (`400`, `401`, `403`, `404`, `409`, `422`) one `401` problem
 ("Login failed") and holds every answer to at least 300 ms, so neither the
 status, the body nor the time tells a missing account from a wrong password.
+The engine's own answers (a refusal, a CAPTCHA rule's `captcha_required` or
+`captcha_failed`) are sent unchanged, held to the same time, so a sign-in
+page still learns it must draw the widget.
 
 **Identifier checks**, where data is created (`security.check()`), not only on
 routes:
@@ -2170,7 +2274,8 @@ analytics page charts:
   carries the request sample.
 - **More to chart**: give `createSecurity` the recorder's
   `onSignal: analyticsSignalHook({ recorder })` beside `onDecision`, and
-  the recorder counts challenge answers (`challenges`), sign-ins
+  the recorder counts challenge answers (`challenges`), CAPTCHA checks
+  (`captcha { provider, outcome }`), sign-ins
   (`login`, `login.success-after-failures`, `top.usernames-per-ip`) and
   identifier-pattern hits (`patterns`, `top.pattern`), and each verified
   crawler's traffic (`crawlers { crawler, outcome }`: every `request`,
