@@ -183,6 +183,18 @@
       "types": ["AuthUiDescription"]
     },
     {
+      "$comment": "The app's own user fields declared once: better-auth's additionalFields with validators, a plugin, and the description. Server-side, Bun only, no optional peer.",
+      "spelling": "@bunnery/auth/fields",
+      "values": ["authFields"],
+      "types": ["AuthFieldDeclaration", "AuthFields"],
+      "snippet": "import { betterAuth } from \"better-auth\";\nconst profile = m.authFields({ company: { type: \"text\", label: \"Company\", placeholder: \"Example Org\", maxLength: 80 }, plan: { type: \"select\", required: true, defaultValue: \"free\", options: [{ value: \"free\", label: \"Free\" }, { value: \"team\", label: \"Team\" }] } });\nconst auth = betterAuth({ emailAndPassword: { enabled: true }, user: { additionalFields: profile.additionalFields }, plugins: [profile.plugin()] });\ntype User = typeof auth.$Infer.Session.user;\nexport const plan: User[\"plan\"] = \"team\";\nexport const company: User[\"company\"] = \"Example Org\";\nconst declaration: t.AuthFieldDeclaration = { type: \"integer\", min: 1 };\nconst fields: t.AuthFields = m.authFields({ seats: declaration });\nexport type _declarationNotAny = Expect<IsAny<t.AuthFieldDeclaration>>;\nexport type _fieldsNotAny = Expect<IsAny<t.AuthFields>>;\nexport const _u = [fields.description.length];"
+    },
+    {
+      "spelling": "@bunnery/auth/lib/fields",
+      "values": ["authFields"],
+      "types": ["AuthFields"]
+    },
+    {
       "$comment": "better-auth beside bun-security and bun-cache. Neither is imported at load (each is required when the function needing it is called) and the types are bun-auth's own, so it is checked in a consumer with no optional peer.",
       "spelling": "@bunnery/auth/security",
       "values": [

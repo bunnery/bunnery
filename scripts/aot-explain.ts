@@ -191,6 +191,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
     why: "withAuth: puts the session on every request of a plain Bun.serve",
   },
   {
+    pkg: "auth",
+    subpath: "fields",
+    file: "lib/fields/index.ts",
+    why: "authFields: its validators and plugin check every sign-up and profile save",
+  },
+  {
     pkg: "cache",
     subpath: "http",
     file: "lib/http/index.ts",
