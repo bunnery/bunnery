@@ -920,10 +920,29 @@ and an answer is single use across processes too (the local cache decides
 alone while the store fails). It slows a bot farm per request; it does not
 stop a determined one. `turnstile({ siteKey, secret })` and
 `hcaptcha({ siteKey, secret })` verify the widget's token at the provider
-over `fetch` (an injectable `fetch`, a `timeoutMs`), checking `success`, the
-`hostname` (the request's, or `hostnames`) and `action` when set; a network
-failure fails the answer. Your own provider implements `ChallengeProvider`:
-`issue(context)` and `verify(answer, context)`.
+over `fetch` (an injectable `fetch`, a `timeoutMs`), checking `success` and
+the `hostname` (the request's, or `hostnames`); a network failure fails the
+answer. `turnstile({ action })` also checks the token's action. `hcaptcha()`
+takes no `action`, because hCaptcha's verify answer names none: passing one
+is a type error, and a `ConfigError` for a caller without the types. Your
+own provider implements `ChallengeProvider`: `issue(context)` and
+`verify(answer, context)`. Its descriptor's `origins` (`script`, `frame`,
+`connect`, `style`) add sources to the challenge page's CSP; `script` takes
+host sources only, such as `https://*.example.com`, and drops anything else.
+
+**The providers' test keys need their host in `hostnames`.** A test key's
+verify answer names a fixed host, never your app's, so the default hostname
+check refuses every token until you list it:
+
+| Provider | Test keys | Answers the host | In your tests |
+|---|---|---|---|
+| Turnstile | site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (always passes), token `XXXX.DUMMY.TOKEN.XXXX` | `example.com` | `hostnames: ["example.com"]`, and no `action` (the test answer names none) |
+| hCaptcha | site key `10000000-ffff-ffff-ffff-000000000001`, secret `0x0000000000000000000000000000000000000000`, token `10000000-aaaa-bbbb-cccc-000000000001` | `dummy-key-pass` | `hostnames: ["dummy-key-pass"]` |
+
+List those hosts in your tests' `hostnames` only, and keep the test secrets
+out of production: they pass every token. A test that should not
+reach the internet points `fetch` (or `verifyUrl`) at a fake that answers as
+the provider does.
 
 **Bot signals** (off unless the policy has a `botSignals` section) add to
 a request's `risk`: `noUserAgent`, `libraryUserAgent` (curl, python-requests,

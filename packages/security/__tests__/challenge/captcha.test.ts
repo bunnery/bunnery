@@ -122,34 +122,6 @@ describe.each([
     expect((await none.verify("token", CONTEXT)).ok).toBe(false);
   });
 
-  it("checks the action when one is set", async () => {
-    const provider = make({
-      siteKey: "site",
-      secret: "s",
-      action: "login",
-      fetch: fakeVerifier({
-        success: true,
-        hostname: "app.test",
-        action: "signup",
-      }).fetch,
-    });
-    expect(await provider.verify("token", CONTEXT)).toEqual({
-      ok: false,
-      reason: "for another action: signup",
-    });
-    const right = make({
-      siteKey: "site",
-      secret: "s",
-      action: "login",
-      fetch: fakeVerifier({
-        success: true,
-        hostname: "app.test",
-        action: "login",
-      }).fetch,
-    });
-    expect((await right.verify("token", CONTEXT)).ok).toBe(true);
-  });
-
   it("fails closed on a network error, a non-200 answer, a timeout and an empty token", async () => {
     const down = make({
       siteKey: "site",
@@ -194,6 +166,166 @@ describe.each([
     expect(() => make({ siteKey: "k", secret: "" })).toThrow(
       /secret is required/,
     );
+  });
+});
+
+describe("turnstile's action", () => {
+  it("checks the action when one is set", async () => {
+    const provider = turnstile({
+      siteKey: "site",
+      secret: "s",
+      action: "login",
+      fetch: fakeVerifier({
+        success: true,
+        hostname: "app.test",
+        action: "signup",
+      }).fetch,
+    });
+    expect(await provider.verify("token", CONTEXT)).toEqual({
+      ok: false,
+      reason: "for another action: signup",
+    });
+    const right = turnstile({
+      siteKey: "site",
+      secret: "s",
+      action: "login",
+      fetch: fakeVerifier({
+        success: true,
+        hostname: "app.test",
+        action: "login",
+      }).fetch,
+    });
+    expect((await right.verify("token", CONTEXT)).ok).toBe(true);
+  });
+
+  it("issues the action on the widget and in its data", async () => {
+    const descriptor = await turnstile({
+      siteKey: "site",
+      secret: "s",
+      action: 'log"in',
+    }).issue(CONTEXT);
+    expect(descriptor.html).toContain('data-action="log&quot;in"');
+    expect(descriptor.data).toEqual({
+      siteKey: "site",
+      field: "cf-turnstile-response",
+      action: 'log"in',
+    });
+  });
+});
+
+describe("hcaptcha refuses an action", () => {
+  // hCaptcha's siteverify answer names no action (only `success`,
+  // `hostname`, `challenge_ts`, `credit`, `error-codes`, and Enterprise's
+  // score), so an action check would refuse every good token.
+  const GOOD = { success: true, hostname: "app.test", credit: false };
+
+  it("throws a ConfigError naming the fix, before any verification", () => {
+    const fake = fakeVerifier(GOOD);
+    const options = {
+      siteKey: "site",
+      secret: "s",
+      action: "login",
+      fetch: fake.fetch,
+    };
+    // A caller without the types (JavaScript, a cast) reaches the runtime check.
+    const untyped = hcaptcha as unknown as (o: typeof options) => unknown;
+    expect(() => untyped(options)).toThrow(ConfigError);
+    expect(() => untyped(options)).toThrow(
+      "hcaptcha(): action is not supported, because hCaptcha's verify answer names no action and every token would be refused; remove the action option",
+    );
+    expect(fake.posted).toHaveLength(0);
+  });
+
+  it("refuses an empty action too, and takes an explicit undefined", async () => {
+    const untyped = hcaptcha as unknown as (o: object) => unknown;
+    expect(() => untyped({ siteKey: "site", secret: "s", action: "" })).toThrow(
+      ConfigError,
+    );
+    const provider = hcaptcha({
+      siteKey: "site",
+      secret: "s",
+      action: undefined,
+      fetch: fakeVerifier(GOOD).fetch,
+    });
+    expect(await provider.verify("token", CONTEXT)).toEqual({ ok: true });
+  });
+
+  it("passes hCaptcha's real answer shape without an action", async () => {
+    const fake = fakeVerifier(GOOD);
+    const provider = hcaptcha({
+      siteKey: "site",
+      secret: "s",
+      fetch: fake.fetch,
+    });
+    expect(await provider.verify("token", CONTEXT)).toEqual({ ok: true });
+    const descriptor = await provider.issue(CONTEXT);
+    expect(descriptor.html).not.toContain("data-action");
+    expect(descriptor.data).toEqual({
+      siteKey: "site",
+      field: "h-captcha-response",
+    });
+  });
+});
+
+describe("the providers' published test keys", () => {
+  // Each answers a fixed hostname, never the app's: the default hostname
+  // check (the request's host) refuses them until it is listed. The
+  // answers are the providers' own, recorded against their real endpoints.
+  const TURNSTILE_TEST_ANSWER = {
+    challenge_ts: "2026-12-23T11:34:40.937Z",
+    "error-codes": [],
+    hostname: "example.com",
+    metadata: { result_with_testing_key: true },
+    success: true,
+  };
+  const HCAPTCHA_TEST_ANSWER = {
+    success: true,
+    credit: false,
+    hostname: "dummy-key-pass",
+    challenge_ts: "2026-12-23T11:36:42.410Z",
+  };
+
+  it("Turnstile's: refused on the default hostnames, passed with example.com listed", async () => {
+    const options = {
+      siteKey: "1x00000000000000000000AA",
+      secret: "1x0000000000000000000000000000000AA",
+      fetch: fakeVerifier(TURNSTILE_TEST_ANSWER).fetch,
+    };
+    expect(
+      await turnstile(options).verify("XXXX.DUMMY.TOKEN.XXXX", CONTEXT),
+    ).toEqual({ ok: false, reason: "solved on another host: example.com" });
+    const listed = turnstile({
+      ...options,
+      hostnames: ["app.test", "example.com"],
+    });
+    expect(await listed.verify("XXXX.DUMMY.TOKEN.XXXX", CONTEXT)).toEqual({
+      ok: true,
+    });
+    // The test answer names no action, so a widget with one is refused.
+    const withAction = turnstile({
+      ...options,
+      hostnames: ["example.com"],
+      action: "login",
+    });
+    expect(await withAction.verify("XXXX.DUMMY.TOKEN.XXXX", CONTEXT)).toEqual({
+      ok: false,
+      reason: "for another action: undefined",
+    });
+  });
+
+  it("hCaptcha's: refused on the default hostnames, passed with dummy-key-pass listed", async () => {
+    const options = {
+      siteKey: "10000000-ffff-ffff-ffff-000000000001",
+      secret: "0x0000000000000000000000000000000000000000",
+      fetch: fakeVerifier(HCAPTCHA_TEST_ANSWER).fetch,
+    };
+    const token = "10000000-aaaa-bbbb-cccc-000000000001";
+    expect(await hcaptcha(options).verify(token, CONTEXT)).toEqual({
+      ok: false,
+      reason: "solved on another host: dummy-key-pass",
+    });
+    const listed = hcaptcha({ ...options, hostnames: ["dummy-key-pass"] });
+    expect(await listed.verify(token, CONTEXT)).toEqual({ ok: true });
   });
 });
 

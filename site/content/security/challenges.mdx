@@ -195,7 +195,16 @@ Bun.serve({
 });
 ```
 
-`hcaptcha({ siteKey, secret })` works the same way. @bunnery/security checks each answer with the service over the internet, so a network failure fails the answer.
+`hcaptcha({ siteKey, secret })` works the same way. @bunnery/security checks each answer with the service over the internet, so a network failure fails the answer. Turnstile can also check the widget's action, with `action: "signup"`. hCaptcha cannot, because its answer does not say which action the token was for, so `hcaptcha()` refuses an `action` option.
+
+### Try it with the test keys
+
+Both services publish test keys that pass every check without showing a puzzle. Their answers name a fixed host instead of yours, so list that host in `hostnames`, in your tests only:
+
+- **Turnstile**: site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA`. Add `hostnames: ["example.com"]`, and leave out `action`, because the test answer has none.
+- **hCaptcha**: site key `10000000-ffff-ffff-ffff-000000000001` and secret `0x0000000000000000000000000000000000000000`. Add `hostnames: ["dummy-key-pass"]`.
+
+Never deploy a test secret: it lets every visitor through.
 
 ## Before you go live
 

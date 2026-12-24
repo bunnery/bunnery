@@ -70,12 +70,86 @@ describe("challengeCsp", () => {
       CONTEXT,
     );
     const policy = directives(challengeCsp(descriptor, "n"));
+    // hCaptcha's script loads more script from its other hosts.
+    expect(descriptor.origins?.script).toEqual([
+      "https://hcaptcha.com",
+      "https://*.hcaptcha.com",
+    ]);
     expect(policy["script-src"]).toEqual([
       "'nonce-n'",
       "https://js.hcaptcha.com",
+      "https://hcaptcha.com",
+      "https://*.hcaptcha.com",
     ]);
     expect(policy["frame-src"]).toContain("https://*.hcaptcha.com");
     expect(policy["style-src"]).toContain("https://hcaptcha.com");
+  });
+
+  it("leaves Turnstile's script-src as it was: its script origin is its api.js's", async () => {
+    const descriptor = await turnstile({ siteKey: "k", secret: "s" }).issue(
+      CONTEXT,
+    );
+    expect(descriptor.origins?.script).toEqual([
+      "https://challenges.cloudflare.com",
+    ]);
+    expect(challengeCsp(descriptor, "n")).toContain(
+      "script-src 'nonce-n' https://challenges.cloudflare.com; ",
+    );
+  });
+
+  it("adds a descriptor's script origins to script-src, once each", () => {
+    const csp = challengeCsp(
+      {
+        provider: "x",
+        field: "f",
+        html: "",
+        scripts: ["https://a.test/api.js", "https://a.test/more.js"],
+        origins: {
+          script: [
+            "https://a.test",
+            "https://*.b.test",
+            "https://c.test:8443/lib/",
+            "http://d.test:*",
+            "https://*.b.test",
+          ],
+        },
+      },
+      "n",
+    );
+    expect(directives(csp)["script-src"]).toEqual([
+      "'nonce-n'",
+      "https://a.test",
+      "https://*.b.test",
+      "https://c.test:8443/lib/",
+      "http://d.test:*",
+    ]);
+  });
+
+  it("takes only host sources from a descriptor's script origins", () => {
+    const hostile = [
+      "'unsafe-inline'",
+      "'unsafe-eval'",
+      "*",
+      "https:",
+      "data:",
+      "javascript:alert(1)",
+      "https://a.test 'unsafe-inline'",
+      "https://a.test; script-src *",
+      "https://a.test,https://b.test",
+      "https://a.test'",
+      'https://a.test"',
+      "https://a.test\n",
+      "//a.test",
+      "a.test",
+      "",
+    ];
+    const csp = challengeCsp(
+      { provider: "x", field: "f", html: "", origins: { script: hostile } },
+      "n",
+    );
+    expect(directives(csp)["script-src"]).toEqual(["'nonce-n'"]);
+    expect(csp.split("; ")).toHaveLength(9);
+    expect(csp).not.toContain("unsafe");
   });
 
   it("takes no source from a script URL that is not absolute http(s)", () => {

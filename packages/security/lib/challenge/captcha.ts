@@ -30,7 +30,12 @@ export interface CaptchaOptions {
    * was made to.
    */
   readonly hostnames?: readonly string[];
-  /** The action the widget was rendered with; a token for another is refused. Default: not checked. */
+  /**
+   * The action the widget was rendered with; a token for another is
+   * refused. Default: not checked. Turnstile only: hCaptcha's verify answer
+   * names no action, so `hcaptcha()` refuses this option with a
+   * `ConfigError` (and its type does not take it).
+   */
   readonly action?: string;
   /** The `fetch` to verify with. Default the global `fetch`. */
   readonly fetch?: VerifyFetch;
@@ -64,8 +69,13 @@ interface CaptchaKind {
   readonly script: string;
   /** The origins its widget needs. */
   readonly origins: {
+    /** `script-src`: where its script loads more script from. */
+    readonly script: readonly string[];
+    /** `frame-src`: its widget's iframe. */
     readonly frame: readonly string[];
+    /** `connect-src`: what its script calls. */
     readonly connect: readonly string[];
+    /** `style-src`: its widget's stylesheets. */
     readonly style: readonly string[];
   };
   /** Its widget's markup. */
@@ -180,6 +190,7 @@ export function turnstile(options: CaptchaOptions): ChallengeProvider {
       verifyUrl: "https://challenges.cloudflare.com/turnstile/v0/siteverify",
       script: "https://challenges.cloudflare.com/turnstile/v0/api.js",
       origins: {
+        script: ["https://challenges.cloudflare.com"],
         frame: ["https://challenges.cloudflare.com"],
         connect: ["https://challenges.cloudflare.com"],
         style: [],
@@ -191,8 +202,24 @@ export function turnstile(options: CaptchaOptions): ChallengeProvider {
   );
 }
 
-/** hCaptcha. */
-export function hcaptcha(options: CaptchaOptions): ChallengeProvider {
+/**
+ * hCaptcha. Its tokens are single use and valid for 120 s. It takes no
+ * `action`: hCaptcha's verify answer names none, so the option is refused
+ * with a `ConfigError`.
+ */
+export function hcaptcha(
+  options: Omit<CaptchaOptions, "action"> & {
+    /** Not taken: hCaptcha's verify answer names no action to check. */
+    readonly action?: undefined;
+  },
+): ChallengeProvider {
+  // A caller without the types (JavaScript, a cast) still gets the refusal:
+  // with `action` set, the shared check would refuse every good token.
+  if ((options as CaptchaOptions).action !== undefined) {
+    throw new ConfigError(
+      "hcaptcha(): action is not supported, because hCaptcha's verify answer names no action and every token would be refused; remove the action option",
+    );
+  }
   return captcha(
     {
       id: "hcaptcha",
@@ -200,6 +227,7 @@ export function hcaptcha(options: CaptchaOptions): ChallengeProvider {
       verifyUrl: "https://api.hcaptcha.com/siteverify",
       script: "https://js.hcaptcha.com/1/api.js",
       origins: {
+        script: ["https://hcaptcha.com", "https://*.hcaptcha.com"],
         frame: ["https://hcaptcha.com", "https://*.hcaptcha.com"],
         connect: ["https://hcaptcha.com", "https://*.hcaptcha.com"],
         style: ["https://hcaptcha.com", "https://*.hcaptcha.com"],
