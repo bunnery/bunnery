@@ -24,7 +24,12 @@ export type WarningKind =
   | "body-bytes"
   | "rate-limit"
   | "impersonation-chain"
-  | "sealed-sign-in";
+  | "sealed-sign-in"
+  | "account-enumeration"
+  | "error-page"
+  | "reset-without-sender"
+  | "field-without-placeholder"
+  | "unvalidated-field";
 
 /** {@link BunAuthOptions}, resolved. */
 export interface ResolvedAuthOptions {

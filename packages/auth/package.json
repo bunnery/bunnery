@@ -127,6 +127,16 @@
       "types": "./dts/client/index.d.ts",
       "default": "./lib/client/index.ts"
     },
+    "./ui": {
+      "@bunnery/source": "./lib/ui/index.ts",
+      "types": "./dts/ui/index.d.ts",
+      "default": "./lib/ui/index.ts"
+    },
+    "./lib/ui": {
+      "@bunnery/source": "./lib/ui/index.ts",
+      "types": "./dts/ui/index.d.ts",
+      "default": "./lib/ui/index.ts"
+    },
     "./lib/*.ts": {
       "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
@@ -228,6 +238,7 @@
     "better-auth": "1.7.27",
     "bun-types": "catalog:",
     "typescript": "catalog:",
-    "typescript-7": "catalog:"
+    "typescript-7": "catalog:",
+    "zod": "catalog:"
   }
 }

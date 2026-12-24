@@ -171,6 +171,18 @@
       "types": ["AuthRoutes"]
     },
     {
+      "$comment": "What a better-auth instance serves, described for sign-in pages. Server-side, Bun only, no optional peer.",
+      "spelling": "@bunnery/auth/ui",
+      "values": ["describeAuth", "describeAuthHandler"],
+      "types": ["AuthUiDescription", "AuthUiField"],
+      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true, requireEmailVerification: true }, user: { additionalFields: { company: { type: \"string\", required: false } } } });\nconst described: Promise<t.AuthUiDescription> = m.describeAuth(auth, { authBase: \"/api/auth\", warn: false });\nexport async function fieldNames(): Promise<string[]> {\n  const description = await described;\n  const first: t.AuthUiField | undefined = description.signUp.fields[0];\n  const minimum: number = description.password.minLength;\n  return [first?.name ?? \"\", String(minimum), description.signIn.social.map((p) => p.name).join(\",\")];\n}\nconst handler: import(\"@bunnery/common\").RouterHandler = m.describeAuthHandler(auth);\nexport type _descriptionNotAny = Expect<IsAny<t.AuthUiDescription>>;\nexport type _fieldNotAny = Expect<IsAny<t.AuthUiField>>;\nexport const _u = [handler];"
+    },
+    {
+      "spelling": "@bunnery/auth/lib/ui",
+      "values": ["describeAuth"],
+      "types": ["AuthUiDescription"]
+    },
+    {
       "$comment": "better-auth beside bun-security and bun-cache. Neither is imported at load (each is required when the function needing it is called) and the types are bun-auth's own, so it is checked in a consumer with no optional peer.",
       "spelling": "@bunnery/auth/security",
       "values": [
