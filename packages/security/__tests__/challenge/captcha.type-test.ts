@@ -4,8 +4,18 @@
  * negative control: if the line it guards ever compiles, the check fails
  * with TS2578.
  */
-import type { CaptchaOptions } from "../../lib/challenge/index";
-import { hcaptcha, turnstile } from "../../lib/challenge/index";
+import type {
+  CaptchaAssessment,
+  CaptchaFailure,
+  CaptchaOptions,
+  CaptchaProvider,
+} from "../../lib/challenge/index";
+import {
+  altcha,
+  hcaptcha,
+  powChallenge,
+  turnstile,
+} from "../../lib/challenge/index";
 import type { ChallengeProvider } from "../../lib/challenge/types";
 
 /** `true` when `A` and `B` are the same type. */
@@ -55,3 +65,23 @@ assertType<
     Omit<CaptchaOptions, "action">
   >
 >();
+
+// Every provider is a CaptchaProvider, still usable as a ChallengeProvider.
+
+export const providers: readonly CaptchaProvider[] = [
+  turnstile({ siteKey: "k", secret: "s" }),
+  hcaptcha({ siteKey: "k", secret: "s" }),
+  powChallenge({ secret: "p".repeat(32) }),
+  altcha({ secret: "p".repeat(32) }),
+];
+assertType<Equal<CaptchaAssessment["score"], number | undefined>>();
+assertType<Equal<CaptchaAssessment["reason"], CaptchaFailure | undefined>>();
+// @ts-expect-error a reason is one of the listed failures
+export const badReason: CaptchaFailure = "nope";
+const context = { client: "", risk: 0, hostname: "a" };
+export const noExpect = providers[0]!.assess(
+  "t",
+  // @ts-expect-error minScore is a number
+  { minScore: "high" },
+  context,
+);

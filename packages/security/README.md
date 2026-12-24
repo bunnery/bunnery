@@ -930,19 +930,43 @@ own provider implements `ChallengeProvider`: `issue(context)` and
 `connect`, `style`) add sources to the challenge page's CSP; `script` takes
 host sources only, such as `https://*.example.com`, and drops anything else.
 
-**The providers' test keys need their host in `hostnames`.** A test key's
-verify answer names a fixed host, never your app's, so the default hostname
-check refuses every token until you list it:
+**What every hosted provider checks.** Each token is judged once: a
+replay cache remembers a hash of it for the token's lifetime (300 s on
+Turnstile, 120 s on hCaptcha; `maxReplay`, default 100,000), and with a
+shared `store` (`createSecurity`'s, `storeTimeoutMs` 100) a token is single
+use across processes too; a verification the provider could not judge is
+forgotten, so the client can send the token again. The answer is read up to
+64 KiB, and an over-long token is refused unsent (Turnstile 2048
+characters, hCaptcha 4096). `remoteip` goes to the provider unless
+`sendClientIp: false`. Turnstile retries once, with the same
+`idempotency_key`, when it could not judge the token (a network error, a
+5xx, `internal-error`), inside the same `timeoutMs`. Each provider also has
+`assess(token, expect, context)`, which returns one object for every
+outcome (`ok`, `provider`, `score`, `action`, `hostname`, `codes`, `reason`,
+`detail`, `unavailable`, `testKey`) and takes a check's own `action`,
+`minScore`, `cdata` (Turnstile's customer data), `hostnames` and
+`testMode`. `reason` sorts the provider's answer into `rejected` (the token
+is bad), `unavailable` (the provider is down) and `misconfigured` (a wrong
+secret or site key, a 4xx), beside `missing`, `oversized`, `host`,
+`action`, `cdata`, `score`, `replayed` and `test-key`. hCaptcha
+Enterprise's risk score is inverted onto the common scale (`1` a person,
+`0` a bot); a `minScore` refuses an answer without a score. `altcha()` is
+`powChallenge()` under the name of the format it speaks.
 
-| Provider | Test keys | Answers the host | In your tests |
-|---|---|---|---|
-| Turnstile | site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (always passes), token `XXXX.DUMMY.TOKEN.XXXX` | `example.com` | `hostnames: ["example.com"]`, and no `action` (the test answer names none) |
-| hCaptcha | site key `10000000-ffff-ffff-ffff-000000000001`, secret `0x0000000000000000000000000000000000000000`, token `10000000-aaaa-bbbb-cccc-000000000001` | `dummy-key-pass` | `hostnames: ["dummy-key-pass"]` |
+**The providers' test keys need `testMode: true`.** A test key's answer
+names a fixed host, never your app's, and passes every token, so outside
+test mode @bunnery/security refuses it (`reason: "test-key"`) and logs an
+error once, and a test secret under `NODE_ENV=production` throws a
+`ConfigError` unless `testMode` is set. In test mode the provider's test
+host is accepted from a test key alone:
 
-List those hosts in your tests' `hostnames` only, and keep the test secrets
-out of production: they pass every token. A test that should not
-reach the internet points `fetch` (or `verifyUrl`) at a fake that answers as
-the provider does.
+| Provider | Test keys | Their answers name |
+|---|---|---|
+| Turnstile | site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA` (always passes), token `XXXX.DUMMY.TOKEN.XXXX` | `example.com`, and no action (leave `action` unset) |
+| hCaptcha | site key `10000000-ffff-ffff-ffff-000000000001`, secret `0x0000000000000000000000000000000000000000`, token `10000000-aaaa-bbbb-cccc-000000000001` | `dummy-key-pass` |
+
+A test that should not reach the internet points `fetch` (or `verifyUrl`)
+at a fake that answers as the provider does.
 
 **Bot signals** (off unless the policy has a `botSignals` section) add to
 a request's `risk`: `noUserAgent`, `libraryUserAgent` (curl, python-requests,

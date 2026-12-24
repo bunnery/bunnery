@@ -82,3 +82,110 @@ export interface ChallengeProvider {
     context: ChallengeContext,
   ) => ChallengeVerdict | Promise<ChallengeVerdict>;
 }
+
+/**
+ * Why a CAPTCHA token failed, in the library's words, for logs, events and
+ * analytics (never sent to the client):
+ *
+ * - `missing`: no token, or an empty one;
+ * - `oversized`: longer than the provider takes (refused unsent);
+ * - `rejected`: the provider said no (an invalid, expired or reused token);
+ * - `host`: solved on a host not in `hostnames`;
+ * - `action`: rendered for another action, or the answer names none;
+ * - `cdata`: Turnstile's customer data did not match;
+ * - `score`: below `minScore`, or no score in the answer;
+ * - `replayed`: seen before by this process or the shared store;
+ * - `test-key`: answered by the provider's published test key, outside test mode;
+ * - `unavailable`: the provider did not answer (a timeout, a network error, a 5xx);
+ * - `misconfigured`: the provider refused our request (a wrong secret or site key, a 4xx).
+ */
+export type CaptchaFailure =
+  | "missing"
+  | "oversized"
+  | "rejected"
+  | "host"
+  | "action"
+  | "cdata"
+  | "score"
+  | "replayed"
+  | "test-key"
+  | "unavailable"
+  | "misconfigured";
+
+/**
+ * What one check expects of a token, beside the provider's own options
+ * (each field here wins over the provider's).
+ */
+export interface CaptchaExpectation {
+  /** The action the widget was rendered with; a token for another, or one naming none, fails. Default: the provider's `action`, else not checked. */
+  readonly action?: string;
+  /**
+   * The lowest score that passes, from `0` (a bot) to `1` (a person): only
+   * for a provider whose answer carries one ({@link CaptchaAnswers.score}).
+   * An answer without a score fails. Default: not checked.
+   */
+  readonly minScore?: number;
+  /** Turnstile's customer data (`data-cdata`) the token must carry. Default: not checked. */
+  readonly cdata?: string;
+  /** The hostnames a token may be solved on. Default: the provider's `hostnames`, else the request's host. */
+  readonly hostnames?: readonly string[];
+  /** Accepts the provider's published test keys (and their fixed host). Default: the provider's `testMode`, else `false`. */
+  readonly testMode?: boolean;
+}
+
+/**
+ * What a provider learned from one token. Every field is always present
+ * (`undefined` where the answer had nothing), so every outcome has one shape.
+ */
+export interface CaptchaAssessment {
+  /** Whether the token passed every check: success, host, action, customer data, score and single use. */
+  readonly ok: boolean;
+  /** The provider's id (`turnstile`, `hcaptcha`, `pow`, …). */
+  readonly provider: string;
+  /** The answer's score, normalised from `0` (a bot) to `1` (a person); hCaptcha's risk score is inverted. `undefined` when it had none. */
+  readonly score: number | undefined;
+  /** The action the answer names, when it names one. */
+  readonly action: string | undefined;
+  /** The hostname the answer names, when it names one. */
+  readonly hostname: string | undefined;
+  /** The provider's own error codes, for logs. */
+  readonly codes: readonly string[];
+  /** Why it failed; `undefined` when it passed. */
+  readonly reason: CaptchaFailure | undefined;
+  /** The failure in a sentence, for logs; `undefined` when it passed. */
+  readonly detail: string | undefined;
+  /** Whether the provider could not give a verdict (`unavailable` or `misconfigured`), so the token itself was not judged. */
+  readonly unavailable: boolean;
+  /** Whether the answer came from the provider's published test key. */
+  readonly testKey: boolean;
+}
+
+/** What a provider's answers can carry, for checking a rule's expectations once, at setup. */
+export interface CaptchaAnswers {
+  /** Whether an answer can carry a score (reCAPTCHA v3, hCaptcha Enterprise). */
+  readonly score: boolean;
+  /** Whether an answer names the widget's action (Turnstile, reCAPTCHA). */
+  readonly action: boolean;
+  /** Whether an answer carries customer data (Turnstile's `cdata`). */
+  readonly cdata: boolean;
+  /** The longest token the provider takes, in characters. */
+  readonly maxTokenLength: number;
+  /** How long a token stays valid, in ms: how long the replay cache remembers it. */
+  readonly tokenLifetimeMs: number;
+}
+
+/**
+ * A CAPTCHA provider: a {@link ChallengeProvider} that also judges a token
+ * against a check's expectations, for a token that arrives on the request
+ * it protects as well as at the challenge endpoint.
+ */
+export interface CaptchaProvider extends ChallengeProvider {
+  /** What its answers can carry. */
+  readonly answers: CaptchaAnswers;
+  /** Judges `token` against `expect`; never throws, and fails closed. */
+  assess: (
+    token: string,
+    expect: CaptchaExpectation,
+    context: ChallengeContext,
+  ) => Promise<CaptchaAssessment>;
+}

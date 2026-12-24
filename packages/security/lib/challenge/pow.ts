@@ -33,9 +33,11 @@ import type { PowChallengeData } from "./browser/index";
 import { clearanceNetwork } from "./clearance";
 import type { SharedStateStore } from "../engine/shared";
 import type {
+  CaptchaAssessment,
+  CaptchaFailure,
+  CaptchaProvider,
   ChallengeContext,
   ChallengeDescriptor,
-  ChallengeProvider,
   ChallengeVerdict,
 } from "./types";
 
@@ -75,6 +77,9 @@ export interface PowChallengeOptions {
   /** The clock, epoch ms. Default `Date.now`. */
   readonly now?: () => number;
 }
+
+/** No error codes: the proof of work has none. */
+const NO_CODES: readonly string[] = [];
 
 /** A hex SHA-256. */
 function sha256Hex(text: string): string {
@@ -117,8 +122,11 @@ const SOLVER = `(async () => {
   status.textContent = "Could not complete the check.";
 })();`;
 
-/** A proof-of-work challenge provider (ALTCHA-compatible). Throws a `ConfigError` for a short secret. */
-export function powChallenge(options: PowChallengeOptions): ChallengeProvider {
+/**
+ * A proof-of-work challenge provider (ALTCHA-compatible), verified locally
+ * with no third party. Throws a `ConfigError` for a short secret.
+ */
+export function powChallenge(options: PowChallengeOptions): CaptchaProvider {
   const secret = options.secret;
   if (typeof secret !== "string" || secret.length < 32) {
     throw new ConfigError(
@@ -203,9 +211,43 @@ export function powChallenge(options: PowChallengeOptions): ChallengeProvider {
     };
   };
 
-  return {
+  /** One assessment, every field set. */
+  const assessed = (
+    reason: CaptchaFailure | undefined,
+    detail: string | undefined,
+  ): CaptchaAssessment => ({
+    ok: reason === undefined,
+    provider: "pow",
+    score: undefined,
+    action: undefined,
+    hostname: undefined,
+    codes: NO_CODES,
+    reason,
+    detail,
+    unavailable: false,
+    testKey: false,
+  });
+
+  const provider: CaptchaProvider = {
     id: "pow",
     field: "altcha",
+    answers: {
+      score: false,
+      action: false,
+      cdata: false,
+      maxTokenLength: 4096,
+      tokenLifetimeMs: expiresIn * 1000,
+    },
+    async assess(token, _expect, context) {
+      if (token.length === 0) return assessed("missing", "missing answer");
+      if (token.length > 4096) return assessed("oversized", "oversized answer");
+      const verdict = await provider.verify(token, context);
+      if (verdict.ok) return assessed(undefined, undefined);
+      return assessed(
+        verdict.reason === "replayed" ? "replayed" : "rejected",
+        verdict.reason,
+      );
+    },
     issue(context): ChallengeDescriptor {
       const data = create(context);
       return {
@@ -267,7 +309,16 @@ export function powChallenge(options: PowChallengeOptions): ChallengeProvider {
       return { ok: true };
     },
   };
+  return provider;
 }
+
+/**
+ * The built-in proof of work under the name of the format it speaks:
+ * ALTCHA's v1 challenges, which ALTCHA's own widget solves. The same
+ * function as {@link powChallenge}.
+ */
+export const altcha: (options: PowChallengeOptions) => CaptchaProvider =
+  powChallenge;
 
 /**
  * Solves a proof-of-work challenge by trying every number, synchronously:
