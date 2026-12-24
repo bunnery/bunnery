@@ -119,14 +119,14 @@ describe("inheritance", () => {
     await openEditor("scope=service:checkout&tab=identity", routes);
     const nav = page().getByRole("navigation", { name: "Policy layers" });
     const current = nav.querySelector('[aria-current="page"]');
-    expect(current?.textContent).toBe("Identity and trust (L2)");
+    expect(current?.textContent).toBe("Identity and trust");
     expect(
       within(nav)
-        .getByRole("link", { name: "Rate limits (L9)" })
+        .getByRole("link", { name: "Rate limits" })
         .getAttribute("href"),
     ).toBe("/security/policies?scope=service%3Acheckout&tab=limits");
     expect(
-      page().getByRole("region", { name: "Identity and trust (L2)" }),
+      page().getByRole("region", { name: "Identity and trust" }),
     ).toBeTruthy();
     expect(
       page().queryByRole("tablist", { name: "Policy layers" }),
@@ -137,7 +137,7 @@ describe("inheritance", () => {
     const bar = page().getByTestId("policy-bar");
     expect(bar.classList.contains("action-bar")).toBe(true);
     expect(
-      page().getByRole("region", { name: "Identity and trust (L2)" })
+      page().getByRole("region", { name: "Identity and trust" })
         .lastElementChild,
     ).toBe(bar);
   });
@@ -243,7 +243,7 @@ describe("inheritance", () => {
       page().getByTestId<HTMLInputElement>("control-trustCheck.minRequests")
         .disabled,
     ).toBe(true);
-    fireEvent.click(page().getByRole("link", { name: "Rate limits (L9)" }));
+    fireEvent.click(page().getByRole("link", { name: "Rate limits" }));
     await page().findByTestId("tab-limits", {}, LOADED);
     expect(page().queryByTestId("item-off-per-route"), "Turn off").toBeNull();
     expect(page().queryByTestId("policy-save"), "Save draft").toBeNull();

@@ -11,8 +11,9 @@ import { Glob } from "bun";
 
 const ROOT = new URL("../", import.meta.url).pathname;
 
-/** A section sign, a requirement number such as "(R21)", a PR name such as "PR-AN", or a Markdown file's name such as "layers.md". */
-const PLAN_REFERENCE = /§|\(R\d+\b|\bR\d+\)|\bPR-[A-Z0-9]+\b|\b[\w-]+\.md\b/;
+/** A section sign, a requirement number such as "(R21)", a PR name such as "PR-AN", a Markdown file's name such as "layers.md", or a bare layer number such as "(L9)" or "(L3.2)". */
+const PLAN_REFERENCE =
+  /§|\(R\d+\b|\bR\d+\)|\bPR-[A-Z0-9]+\b|\b[\w-]+\.md\b|\(L\d+(?:\.\d+)*\)/;
 
 const ts = new Bun.Transpiler({ loader: "ts" });
 const tsx = new Bun.Transpiler({ loader: "tsx" });
@@ -43,8 +44,10 @@ describe("user-facing strings (#1010)", () => {
       'export const hint = "several hosts with agents (topologies.md).";',
       'export const field = () => <input title="a rate limit (layers.md L9)" />;',
       'export const ok = "see the bun-security README\'s Rate limits section";',
+      'export const section = { label: "Rate limits (L9)" };',
+      'export const nested = { label: "Crawlers (L3.2)" };',
     ].join("\n");
-    expect(planReferences(source, true)).toHaveLength(2);
+    expect(planReferences(source, true)).toHaveLength(4);
     expect(couldCite(source)).toBe(true);
   });
 
