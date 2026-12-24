@@ -40,7 +40,6 @@ import { POLL_INTERVAL_MS } from "../../queryClient";
 import { Link } from "../../router";
 import { useRunnerPagesRouted, useWorkerPagesRouted } from "../workers/routed";
 import { useAnalyticsGate } from "./gate";
-import "./sections.css";
 
 /**
  * The Overview's Runners and Workers sections.

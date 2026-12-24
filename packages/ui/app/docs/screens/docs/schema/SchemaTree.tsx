@@ -19,7 +19,6 @@ import {
   schemaFacts,
   typeLabel,
 } from "./resolve";
-import "./schema.css";
 
 /** Props of {@link SchemaTree}. */
 export interface SchemaTreeProps {

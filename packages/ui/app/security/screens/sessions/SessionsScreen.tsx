@@ -45,7 +45,6 @@ import {
   policyOf,
   UNLOCK_CHOICES,
 } from "./sessionForm";
-import "./sessions.css";
 
 /** The screen's query key. */
 const SESSION_POLICY_KEY = ["sessionPolicy"] as const;

@@ -1,7 +1,6 @@
 import { isRangeNotRetained } from "../api/analytics";
 import { isApiError } from "../api/errors";
 import { ErrorView } from "../components/ErrorView";
-import "./analytics.css";
 
 /**
  * A failed analytics read, with the one failure that is not a failure told

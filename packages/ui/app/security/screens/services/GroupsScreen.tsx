@@ -39,7 +39,6 @@ import {
   useCanOn,
 } from "./queries";
 import { ServicesNav } from "./ServicesNav";
-import "./services.css";
 
 /** The group dialog's subject: a new group, or one to edit. */
 type Editing =

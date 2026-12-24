@@ -456,6 +456,16 @@ describe("a mounted security UI's idle timeout", () => {
       '[data-bun-ui="security"]',
     )!;
     await within(root).findByTestId("analytics", {}, LOADED);
+    // Across its sections: each navigation reports activity, which this
+    // fake API answers with a 404 (no session here), a change of identity
+    // that drops the cache; that once orphaned queries whose timers
+    // outlived the unmount.
+    for (const path of ["/bans", "/events", "/audit", "/"]) {
+      await act(async () => {
+        ui.navigate(path);
+        await nativeSleep(20);
+      });
+    }
     // The tracker listens on the document for the setting's kinds.
     expect(
       ledger.opened("listener", (handle) =>

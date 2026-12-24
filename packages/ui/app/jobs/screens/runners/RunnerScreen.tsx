@@ -36,7 +36,6 @@ import {
 } from "./runnerFormat";
 import { RunnerHistory } from "./RunnerHistory";
 import { RunRecordDetails } from "./RunRecord";
-import "./runners.css";
 
 /** The counters, in the order the tiles show them, with their tile colour. */
 const STAT_TILES: readonly {

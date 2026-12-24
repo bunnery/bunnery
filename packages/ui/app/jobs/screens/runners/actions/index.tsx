@@ -20,7 +20,6 @@ import { runnerActionGates } from "./gating";
 import { KillDialog, ResetStatsDialog, ResumeDialog } from "./RunnerDialogs";
 import { ScheduleEditorDialog } from "./ScheduleEditorDialog";
 import { TriggerDialog } from "./TriggerDialog";
-import "./actions.css";
 
 /** Props of {@link RunnerActions}. */
 export interface RunnerActionsProps {

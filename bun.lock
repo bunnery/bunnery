@@ -460,9 +460,11 @@
       },
       "peerDependencies": {
         "@bunnery/auth": "workspace:^",
+        "@bunnery/client": "workspace:^",
         "@bunnery/encryption": "workspace:^",
         "@bunnery/jobs": "workspace:^",
         "@bunnery/security": "workspace:^",
+        "@tanstack/react-query": "^5.90.0",
         "@types/bun": ">=1.4.2",
         "better-auth": ">=1.7.8 <2",
         "react": "^19.0.0",
@@ -470,9 +472,11 @@
       },
       "optionalPeers": [
         "@bunnery/auth",
+        "@bunnery/client",
         "@bunnery/encryption",
         "@bunnery/jobs",
         "@bunnery/security",
+        "@tanstack/react-query",
         "@types/bun",
         "better-auth",
         "react",

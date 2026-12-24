@@ -33,7 +33,6 @@ import {
 } from "./model";
 import { OperationView } from "./OperationView";
 import { Sidebar } from "./Sidebar";
-import "./http.css";
 
 /** The app path of an operation, keeping a search; `base` is the docs section's path within the host app ("" for a standalone viewer). */
 function operationHref(operationId: string, query: string, base = ""): string {

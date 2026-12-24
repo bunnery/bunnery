@@ -24,7 +24,6 @@ import { POLL_INTERVAL_MS } from "../../queryClient";
 import { useCanMutate } from "../queues/gating";
 import { providerReadiness } from "./providerText";
 import { TestConnection } from "./TestConnection";
-import "./providers.css";
 
 /** How often the list is re-read: a provider's readiness changes as its config validates. */
 const REFRESH_MS = POLL_INTERVAL_MS * 2;

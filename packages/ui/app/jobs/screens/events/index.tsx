@@ -51,7 +51,6 @@ import {
   scopesFor,
   typesFor,
 } from "./eventLog";
-import "./events.css";
 
 /** How the scope select names each scope. */
 const SCOPE_LABELS: Readonly<Record<ChannelScope, string>> = {

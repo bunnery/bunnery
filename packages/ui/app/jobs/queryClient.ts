@@ -1,4 +1,6 @@
+import type { DefaultOptions } from "@tanstack/react-query";
 import { QueryClient } from "@tanstack/react-query";
+import { hostQueryClient } from "../kit/hostQueryClient";
 import { isApiError } from "./api/errors";
 import { queryKeys } from "./api/queryKeys";
 
@@ -30,22 +32,29 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 export interface CreateQueryClientOptions {
   /** Retry failed reads (see {@link shouldRetry}). Defaults to `true`; tests pass `false`. */
   retry?: boolean;
+  /**
+   * The host's client, for an embedded UI given one: the UI's queries and
+   * mutations then live in its caches, and whatever the UI does to all of
+   * them touches its own alone. Default: a client of its own.
+   */
+  host?: QueryClient;
 }
 
 /** The app's TanStack Query client. */
 export function createQueryClient(
   options: CreateQueryClientOptions = {},
 ): QueryClient {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: options.retry === false ? false : shouldRetry,
-        staleTime: 2_000,
-        refetchOnWindowFocus: true,
-      },
-      mutations: { retry: false },
+  const defaultOptions: DefaultOptions = {
+    queries: {
+      retry: options.retry === false ? false : shouldRetry,
+      staleTime: 2_000,
+      refetchOnWindowFocus: true,
     },
-  });
+    mutations: { retry: false },
+  };
+  return options.host === undefined
+    ? new QueryClient({ defaultOptions })
+    : hostQueryClient(options.host, defaultOptions, "jobs");
 }
 
 /**

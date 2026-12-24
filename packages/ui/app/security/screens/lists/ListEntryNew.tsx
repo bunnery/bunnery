@@ -46,7 +46,6 @@ import {
   INPUT_KINDS,
   MAX_REASON,
 } from "./validate";
-import "./lists.css";
 
 /** Props of {@link ListEntryNew}. */
 export interface ListEntryNewProps {

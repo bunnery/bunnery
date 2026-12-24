@@ -313,11 +313,16 @@ describe("the budget rows", () => {
  * host's page (`@bunnery/ui/idle/mount`), one module of 236.6 KiB (74.8 KiB
  * gzipped), nearly all of it React and ReactDOM: the guard, the popup and
  * the lock screen show at once, so nothing is lazy.
+ *
+ * Raised 2026-12-24 (Bun 1.5.0): **jobs** gzip 84 → 85 KiB. With the sign-in
+ * pages' server, the moved localisation core and the embeds' shared app
+ * source on develop together, the jobs mount module measured 259.1 KiB
+ * (84.1 KiB gzipped), 0.1 KiB over; nothing in it is new code of its own.
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
     entryBytes: 260 * 1024,
-    entryGzipBytes: 84 * 1024,
+    entryGzipBytes: 85 * 1024,
     chunkBytes: 108 * 1024,
     chunkGzipBytes: 37 * 1024,
     lazy: true,

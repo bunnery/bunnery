@@ -35,7 +35,6 @@ import {
 import { useWorkerListLive, useWorkerRefetchInterval } from "./live";
 import { useWorkerPagesRouted } from "./routed";
 import { WorkerTable } from "./WorkerTable";
-import "./workers.css";
 
 /**
  * Workers per page in a server's section.
