@@ -4,6 +4,7 @@ import type { ApiClientOptions } from "./api/client";
 import type { LiveOptions } from "./live";
 import { StrictMode } from "react";
 import { I18nProvider } from "../kit/i18n/provider";
+import { LOCALE_LOADERS } from "./locales.gen";
 import { createRoot } from "react-dom/client";
 import { createApiClient } from "./api/client";
 import { App } from "./App";
@@ -63,6 +64,7 @@ export function boot(options: BootOptions = {}): BootResult {
     <StrictMode>
       <I18nProvider
         config={config.i18n}
+        builtIn={LOCALE_LOADERS}
         storageKey={LOCALE_STORAGE_KEY}
       >
         <LiveOptionsContext value={options.live ?? null}>

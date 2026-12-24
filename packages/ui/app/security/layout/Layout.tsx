@@ -22,6 +22,7 @@ import { Link } from "../router";
 import { ScopePicker } from "../scope/ScopePicker";
 import { BreakGlassBadge } from "./BreakGlassBadge";
 import { OperatorBadge } from "./OperatorBadge";
+import { LocalePicker } from "../../kit/i18n/LocalePicker";
 import { ThemeToggle } from "./ThemeToggle";
 
 /** Props of {@link Layout}. */
@@ -137,6 +138,7 @@ function FullShell({ nav, query, children }: LayoutProps) {
   const tools = (
     <>
       <ScopePicker />
+      <LocalePicker />
       <ThemeToggle />
     </>
   );
@@ -160,6 +162,7 @@ function FullShell({ nav, query, children }: LayoutProps) {
           <OperatorBadge />
           <BreakGlassBadge />
           <LiveStatus />
+          {!drawer.phone && <LocalePicker />}
           {!drawer.phone && <ThemeToggle />}
         </div>
       </header>

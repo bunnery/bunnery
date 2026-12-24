@@ -127,7 +127,7 @@ describe("the config", () => {
         fallbackLocale: "en",
         locales: ["en"],
         messages: {},
-        messagesPath: null,
+        messagesPath: "/security/i18n",
       },
       unauthorized: null,
       shell: "full",

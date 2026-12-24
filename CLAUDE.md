@@ -1584,6 +1584,27 @@ files); and
 `bun run-all.ts` in every `examples/ui/<ui>` and in `examples/nest`
 (and `examples/common/13-api-docs` for a `/docs` change).
 
+**Messages (localisation).** A UI's text comes from `defineMessages()`
+catalogues beside its screens (`app/kit/i18n/`). `bun run gen:messages` in
+@bunnery/ui writes, from the catalogues each UI's page and mount reach,
+`lib/<ui>/browser/messages.gen.ts` (the key union, text type, argument
+table and `checkMessages`), `app/<ui>/locales.gen.ts` (a loader per
+built-in language, each its own chunk) and `app/<ui>/locales/locale.<tag>.ts`
+(the pseudo-locales `en-XA`/`ar-XB`, and each translation merged);
+`bun run check:messages` fails while they are stale.
+`bun run i18n:extract` writes the translators' English
+(`app/<ui>/locales/en.json`, `app/kit/locales/en.json`, with each
+message's JSDoc in `en.notes.json`), and `bun run i18n:check` fails while
+it is stale or a translation (`<locale>.json` beside it) is not whole, does
+not parse, or differs from the English in arguments, tags or plural
+categories. `__tests__/i18n/catalogues.test.ts` runs all of them in
+`bun run test`. Two ratchets cover the move onto messages:
+`__tests__/i18n/hardcoded.test.ts` (text written into the code, with
+`KNOWN_HARDCODED`) and `__tests__/i18n/logicalCss.test.ts` (physical CSS
+sides, with `KNOWN_PHYSICAL`). Both lists only shrink: a file not on them
+fails on its first finding, and a listed file that is clean fails until its
+line is deleted.
+
 ### The jobs UI (`/jobs`)
 
 **Mounting.** Beside the API, each at its own `basePath`; the UI's must not

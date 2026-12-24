@@ -10,6 +10,7 @@ import { useMeta } from "../meta/hooks";
 import { Link } from "../router";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { LiveStatus } from "./LiveStatus";
+import { LocalePicker } from "../../kit/i18n/LocalePicker";
 import { ThemeToggle } from "./ThemeToggle";
 
 /** Props of {@link Layout}. */
@@ -69,6 +70,7 @@ export function Header({ drawer }: { drawer: NavDrawer }) {
       {!drawer.phone && <Chips />}
       <div className="app-header-end">
         <LiveStatus />
+        {!drawer.phone && <LocalePicker />}
         {!drawer.phone && <ThemeToggle />}
       </div>
     </header>
@@ -106,6 +108,7 @@ export function Sidebar({
         drawer.phone ? (
           <>
             <Chips />
+            <LocalePicker />
             <ThemeToggle />
           </>
         ) : undefined

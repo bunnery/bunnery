@@ -9,6 +9,7 @@ import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
 import type { DocsUiConfig } from "./browser/config";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
 import type { UiLocaleOptions } from "../kit/browser/i18n/types";
+import type { DocsUiMessageKey } from "./browser/messages.gen";
 
 /**
  * Where to send the browser when an authorization check fails, instead of
@@ -56,7 +57,7 @@ export type DocsUiDocumentThunk = () =>
   Record<string, unknown> | Promise<Record<string, unknown>>;
 
 /** Options for {@link docsUi}. */
-export interface DocsUiOptions extends UiLocaleOptions {
+export interface DocsUiOptions extends UiLocaleOptions<DocsUiMessageKey> {
   /**
    * The document to show: where the viewer fetches it — a same-origin
    * absolute path (`"/jobs-api/openapi.json"`) or an `http(s)://` URL — or a

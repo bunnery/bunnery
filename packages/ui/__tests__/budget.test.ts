@@ -128,6 +128,23 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   },
 };
 
+/**
+ * Each language chunk of a UI (`locale.<tag>-<hash>.js`: one built-in
+ * language's messages, the kit's and the UI's merged), a row of its own:
+ * loaded only by a page shown in that language, beside the entry. Set
+ * 2026-12-24 (Bun 1.5.0+9749a871a) when the chunks first shipped, holding
+ * the kit's few messages and the pseudo-locales (under 0.2 KiB each). The
+ * screens' text moves onto messages one UI at a time, and each of those
+ * changes raises this row by its measured cost, as the entries' rows are
+ * raised.
+ */
+const LOCALE_CHUNK_BUDGET = {
+  /** A chunk, minified. */
+  chunkBytes: 4 * 1024,
+  /** A chunk, gzipped. */
+  chunkGzipBytes: 2 * 1024,
+} as const;
+
 /** Formats bytes as KiB with one decimal, for failure messages. */
 function kib(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KiB`;
@@ -162,6 +179,29 @@ for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
           ? "within budget"
           : measured,
       ).toBe("within budget");
+    });
+
+    it(`keeps each language chunk within ${kib(LOCALE_CHUNK_BUDGET.chunkBytes)} (${kib(LOCALE_CHUNK_BUDGET.chunkGzipBytes)} gzipped), and English in the entry`, () => {
+      const names = Object.values(assets.locales ?? {});
+      // The pseudo-locales are built for every UI, so there is always one.
+      expect(names.length).toBeGreaterThan(0);
+      const over = names
+        .map((name) => assets.files.get(name)!)
+        .map((file) => ({
+          name: file.name,
+          size: file.size,
+          gzip: Bun.gzipSync(file.body).byteLength,
+        }))
+        .filter(
+          (file) =>
+            file.size > LOCALE_CHUNK_BUDGET.chunkBytes ||
+            file.gzip > LOCALE_CHUNK_BUDGET.chunkGzipBytes,
+        )
+        .map(
+          (file) => `${file.name}: ${kib(file.size)}, gzip ${kib(file.gzip)}`,
+        );
+      expect(over).toEqual([]);
+      expect(Object.keys(assets.locales ?? {})).not.toContain("en");
     });
 
     it(`keeps every other chunk within ${kib(budget.chunkBytes)} (${kib(budget.chunkGzipBytes)} gzipped)`, () => {

@@ -1,3 +1,5 @@
+import { I18nProvider } from "../../../app/kit/i18n/provider";
+import { LOCALE_STORAGE_KEY } from "../../../app/jobs/theme";
 import type { FetchLike } from "../../../app/jobs/api/client";
 import type { LiveOptions } from "../../../app/jobs/live";
 import type { JobsUiConfig } from "../../../lib/jobs/browser/config.ts";
@@ -84,6 +86,8 @@ export interface RenderAppOptions {
    * to `false`, so a failure shows at once.
    */
   retry?: boolean;
+  /** Renders inside the language provider, as `boot()` does, over `config.i18n`. Default off. */
+  languages?: boolean;
 }
 
 /** Live updates off: the default for {@link renderApp}. */
@@ -97,7 +101,7 @@ export function renderApp(options: RenderAppOptions = {}) {
     fetch: options.fetch ?? mock.fetch,
   });
   const queryClient = createQueryClient({ retry: options.retry ?? false });
-  const result = render(
+  const app = (
     <LiveOptionsContext value={options.live ?? LIVE_OFF}>
       <AppProviders
         config={config}
@@ -106,7 +110,19 @@ export function renderApp(options: RenderAppOptions = {}) {
       >
         <App />
       </AppProviders>
-    </LiveOptionsContext>,
+    </LiveOptionsContext>
+  );
+  const result = render(
+    options.languages === true ? (
+      <I18nProvider
+        config={config.i18n}
+        storageKey={LOCALE_STORAGE_KEY}
+      >
+        {app}
+      </I18nProvider>
+    ) : (
+      app
+    ),
   );
   return { ...result, calls: mock.calls, config, client, queryClient };
 }

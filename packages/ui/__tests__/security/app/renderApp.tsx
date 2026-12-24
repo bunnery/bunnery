@@ -3,6 +3,8 @@
  * client over a fake API, the live stream off unless asked — at a path
  * under the mount.
  */
+import { I18nProvider } from "../../../app/kit/i18n/provider";
+import { LOCALE_STORAGE_KEY } from "../../../app/security/theme";
 import type { SecurityUiConfig } from "../../../lib/security/browser/config.ts";
 import type { MockApi, MockHandler, MockReply } from "./mockApi";
 import { createSecurityClient } from "../../../app/security/api/client";
@@ -33,6 +35,8 @@ export interface RenderAppOptions {
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
   /** The clock the break-glass store reads. */
   now?: () => number;
+  /** Renders inside the language provider, as `boot()` does, over `config.i18n`. Default off. */
+  languages?: boolean;
 }
 
 /** Renders the app; the fake API and the client. */
@@ -51,7 +55,7 @@ export function renderApp(options: RenderAppOptions = {}) {
   );
   const queryClient = createQueryClient({ retry: false });
   visit(`${config.basePath}${options.path ?? "/"}`);
-  const view = render(
+  const app = (
     <LiveOptionsContext value={{ disabled: options.live !== true }}>
       <AppProviders
         config={config}
@@ -60,7 +64,19 @@ export function renderApp(options: RenderAppOptions = {}) {
       >
         <App />
       </AppProviders>
-    </LiveOptionsContext>,
+    </LiveOptionsContext>
+  );
+  const view = render(
+    options.languages === true ? (
+      <I18nProvider
+        config={config.i18n}
+        storageKey={LOCALE_STORAGE_KEY}
+      >
+        {app}
+      </I18nProvider>
+    ) : (
+      app
+    ),
   );
   return { view, api, client, queryClient, config };
 }

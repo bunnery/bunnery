@@ -31,6 +31,10 @@ import {
   resolveI18n,
 } from "../kit/options";
 import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
+import {
+  DOCS_UI_BUILT_IN_LOCALES,
+  DOCS_UI_MESSAGE_TABLE,
+} from "./browser/messages.gen";
 import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
@@ -195,7 +199,12 @@ export function createDocsUi(
     extensions: resolveExtensions(options.extensions),
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
-    i18n: resolveI18n(options, fail),
+    i18n: resolveI18n(options, fail, {
+      table: DOCS_UI_MESSAGE_TABLE,
+      builtIn: DOCS_UI_BUILT_IN_LOCALES,
+      dev: options.dev === true,
+      basePath,
+    }),
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
   });
@@ -278,7 +287,12 @@ export function createDocsUi(
     logger,
     problem: sendProblem,
     loadAssets,
-    createRenderer: (assets) => createShellRenderer(config, assets),
+    createRenderer: (assets, i18n) =>
+      createShellRenderer(
+        i18n === undefined ? config : { ...config, i18n },
+        assets,
+      ),
+    i18n: config.i18n,
     connectSrc: () => connectSrc,
     middleware,
     authorize: options.authorize,

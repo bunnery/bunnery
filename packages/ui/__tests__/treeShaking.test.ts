@@ -494,3 +494,93 @@ describe("securityStepUpUrl in a browser bundle", () => {
     expect(String((error as AggregateError).errors)).toContain("node:");
   });
 });
+
+/**
+ * The languages: English is in the code, and every other language is a
+ * chunk of its own, loaded only by a page shown in it. So an app importing
+ * one kit component with the language provider carries no language at all,
+ * and a page's built-in languages stay out of its entry, each in its own
+ * chunk. Found by marker strings only a language's messages carry: the
+ * pseudo-locale's bracket in the UIs, a French word in the fixture page.
+ */
+describe("the languages in a browser bundle", () => {
+  /** The outputs of building `entry` with splitting, as the UIs are built: each file's name and text. */
+  async function split(entry: string): Promise<Map<string, string>> {
+    const result = await Bun.build({
+      entrypoints: [entry],
+      target: "browser",
+      format: "esm",
+      minify: true,
+      splitting: true,
+      throw: false,
+      naming: { chunk: "[name]-[hash].[ext]" },
+      define: { "process.env.NODE_ENV": '"production"' },
+    });
+    if (!result.success) throw new AggregateError(result.logs, "bundle failed");
+    const files = new Map<string, string>();
+    for (const output of result.outputs) {
+      if (output.path.endsWith(".js")) {
+        files.set(
+          (output.kind === "entry-point" ? "entry:" : "") +
+            output.path.split("/").pop()!,
+          await output.text(),
+        );
+      }
+    }
+    return files;
+  }
+
+  /** Where `marker` appears outside the chunk named `locale.<tag>-…`. */
+  function strayMarker(
+    files: Map<string, string>,
+    marker: string,
+    tag: string,
+  ): string[] {
+    const found: string[] = [];
+    let inChunk = false;
+    for (const [name, text] of files) {
+      if (!text.includes(marker)) continue;
+      if (name.startsWith(`locale.${tag}-`)) inChunk = true;
+      else found.push(`${marker} in ${name}`);
+    }
+    if (!inChunk) found.push(`${marker} not in the ${tag} chunk`);
+    return found;
+  }
+
+  const FIXTURE = join(
+    ROOT,
+    "__tests__",
+    "kit",
+    "server",
+    "fixtures",
+    "locales-app",
+  );
+
+  it("an app importing one kit component with the provider carries no language", async () => {
+    const entry = join(WORK, `app-${apps++}.tsx`);
+    writeFileSync(
+      entry,
+      `import { I18nProvider } from "${ROOT}/app/kit/i18n/provider";\nimport { LocalePicker } from "${ROOT}/app/kit/i18n/LocalePicker";\nexport const Picker = () => <I18nProvider><LocalePicker /></I18nProvider>;\n`,
+    );
+    const files = await split(entry);
+    expect(
+      [...files.keys()].filter((name) => name.includes("locale.")),
+    ).toEqual([]);
+    for (const text of files.values()) expect(text).not.toContain("⟦");
+  });
+
+  it("a UI's build keeps each built-in language out of its entry, in its own chunk", async () => {
+    const files = await split(join(ROOT, "app", "jobs", "main.tsx"));
+    expect(strayMarker(files, "⟦", "en-XA")).toEqual([]);
+  });
+
+  it("a page's French is in its French chunk alone", async () => {
+    const files = await split(join(FIXTURE, "entry.ts"));
+    expect(strayMarker(files, "fixture-french-marker", "fr")).toEqual([]);
+  });
+
+  it("negative control: the French imported statically lands in the entry, and the check fails", async () => {
+    const files = await split(join(FIXTURE, "entry-static.ts"));
+    expect(strayMarker(files, "fixture-french-marker", "fr")).not.toEqual([]);
+  });
+});

@@ -25,6 +25,9 @@ export { DOM_URL };
  * Installs the DOM for the calling test file (the harness's `setupDom`, at
  * {@link DOM_URL}). Call once at the top level of every DOM test file.
  */
-export function setupDom(): void {
-  setupHarnessDom({ url: DOM_URL });
+export function setupDom(options: { locale?: string } = {}): void {
+  setupHarnessDom({
+    ...options,
+    url: DOM_URL,
+  });
 }
