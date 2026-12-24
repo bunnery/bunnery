@@ -1767,6 +1767,9 @@ keep the dependency surface small.
   compilers are ported in `lib/utils/routejsPath.ts` (MIT) and its `Route` is
   `lib/utils/route.ts`, held to 600 recorded cases by
   `__tests__/routejsPath.test.ts` (`fixtures/routejs-vectors.json`).
+  - `mime` sits behind `lib/utils/mimeTable.ts`: the common types are
+    answered from a built-in table with `mime`'s answers, and `mime`'s full
+    table loads only on a miss (`mimeTable.test.ts` holds the two equal).
 
 Before adding any dependency, check whether a Bun API or `native.ts` already
 covers it; add new helpers to `native.ts` rather than new deps.
