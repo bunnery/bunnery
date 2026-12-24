@@ -1,0 +1,5 @@
+everything (translator, negotiation, formats, checks): 11314 B minified, 4576 B gzipped
+the translator alone: 9112 B minified, 3717 B gzipped
+negotiation alone: 877 B minified, 504 B gzipped
+intl-messageformat: 34243 B minified, 9999 B gzipped
+bun 9749a871ac9f4fec0bc51eea60116890314e5e37

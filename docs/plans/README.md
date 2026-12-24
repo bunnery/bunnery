@@ -80,6 +80,7 @@ plan you are about to work on.
 | [`idempotency/`](idempotency/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §10 |
 | [`create-bunnery/`](create-bunnery/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §13 |
 | [`bun-security/captcha.md`](bun-security/captcha.md) (a sub-plan of the @bunnery/security plan) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the sub-plan, §13 |
+| [`i18n/`](i18n/README.md) | researched 2026-12-24, not started; open questions await the maintainer | the maintainer's answers to its §17; built for 4.4.0 by the maintainer's decision, after #1240 | the plan, §13 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and
@@ -487,6 +488,15 @@ blindly.
     `node:crypto`, timed and against the RFC's value; the round trip through
     `@bunnery/client`, `@bunnery/common`, an upload, a Nest guard and headless
     Chrome.
+- **[`i18n/`](i18n/README.md)** — `@bunnery/i18n`: @bunnery/ui's
+  localisation core moved into a package any app can use, with
+  `Accept-Language` middleware, translated error answers, a Nest entry, async
+  message sources, machine translation on demand with a TTL cache and an
+  optional store, translator adapters, a React binding and a command line.
+  - Evidence: [`i18n/evidence/`](i18n/evidence/README.md) — on Bun
+    1.5.0 at `9749a871a`: the core's bundle sizes against intl-messageformat,
+    `bun check --aot --explain` on a server-shaped driver, and a
+    `@bunnery/cache` cache checked against the proposed store shape.
 - **[`memory-benchmark/`](memory-benchmark/README.md)** — a memory benchmark
   for every compared framework (an exact number of requests per body kind,
   readings before and after a forced GC, a leak verdict calibrated against a

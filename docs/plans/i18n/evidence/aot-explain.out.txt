@@ -1,0 +1,205 @@
+These lines make your compiled program slower, worst first. It works the same either way.
+
+282 |     const type = word();
+                       ^
+note: The compiler can't tell what 'word' returns
+   at packages/ui/lib/kit/browser/i18n/parse.ts:282:18
+
+351 |     return part(PART[type], name, "", branches);
+                      ^
+slow: This read does a slow lookup on every call of argument()
+   at packages/ui/lib/kit/browser/i18n/parse.ts:351:17
+
+also: Slows down packages/ui/lib/kit/browser/i18n/parse.ts:301:19
+ fix: Only worth it if you read each value more than once. Copy what you need into an object of your own, like { id: Number(value.id) } or an instance of your class. For a list, push a copy of each item into a new array
+docs: https://bun.com/docs/compiler/explain#call-result
+
+
+281 |           const text = valueText(each, args[each.text]);
+                                             ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/translate.ts:281:40
+
+slow: This read does a slow lookup on every iteration of a loop
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+288 |           out += valueText(each, args[each.text]);
+                                       ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/translate.ts:288:34
+
+slow: This read does a slow lookup on every iteration of a loop
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+294 |           out += renderText(branchOf(each, args[each.text]), args, undefined);
+                                                 ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/translate.ts:294:44
+
+slow: This read does a slow lookup on every iteration of a loop
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+298 |             branchOf(each, args[each.text]),
+                                 ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/translate.ts:298:28
+
+slow: This read does a slow lookup on every iteration of a loop
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+300 |             Number(args[each.text]),
+                         ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/translate.ts:300:20
+
+slow: This read does a slow lookup on every iteration of a loop
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+151 |     const next = message[i + 1];
+                       ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:151:18
+
+slow: This read does a slow lookup on every call of quoted()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+164 |       let text = message[i]!;
+                       ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:164:18
+
+slow: This read does a slow lookup on every call of quoted()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+259 |     if (message[i] !== ">") fail(`The tag <${name} is not closed by >`);
+              ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:259:9
+
+slow: This read does a slow lookup on every call of tag()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+275 |     if (message[i] === "}") {
+              ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:275:9
+
+slow: This read does a slow lookup on every call of argument()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+279 |     if (message[i] !== ",") fail(`Expected , or } after {${name}`);
+              ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:279:9
+
+slow: This read does a slow lookup on every call of argument()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+286 |       if (message[i] === ",") {
+                ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:286:11
+
+slow: This read does a slow lookup on every call of argument()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+299 |       if (message[i] !== "}") fail(`Expected } after {${name}, ${type}`);
+                ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:299:11
+
+slow: This read does a slow lookup on every call of argument()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+310 |     if (message[i] !== ",") fail(`Expected , after {${name}, ${type}`);
+              ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:310:9
+
+slow: This read does a slow lookup on every call of argument()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+349 |     if (message[i] !== "}") fail(`{${name}, ${type}} is not closed`);
+              ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/parse.ts:349:9
+
+slow: This read does a slow lookup on every call of argument()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+176 |       found = new Intl.NumberFormat(locale, NUMBER_OPTIONS[style]);
+                                                  ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/translate.ts:176:45
+
+slow: This read does a slow lookup on every call of numberFormat()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+190 |             : DATE_OPTIONS[style]
+                    ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/translate.ts:190:15
+
+slow: This read does a slow lookup on every call of dateFormat()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+191 |           : TIME_OPTIONS[style === "" ? "medium" : style],
+                  ^
+note: The name of this property is only known at run time
+   at packages/ui/lib/kit/browser/i18n/translate.ts:191:13
+
+slow: This read does a slow lookup on every call of dateFormat()
+ fix: Only worth it if this code runs a lot. Use a Map, or an array if the keys are small integers
+docs: https://bun.com/docs/compiler/explain#computed-name
+
+
+173 |     if (style === "") return (plainNumber ??= new Intl.NumberFormat(locale));
+                                                             ^
+note: In rare cases, Intl.NumberFormat() can return anything
+   at packages/ui/lib/kit/browser/i18n/translate.ts:173:56
+
+278 |           if (count !== undefined) out += numberFormat("").format(count);
+                                                               ^
+slow: This read does a slow lookup on every iteration of a loop
+   at packages/ui/lib/kit/browser/i18n/translate.ts:278:58
+
+ fix: Optional, and only worth it if this loop runs a lot. Write it out with a loop, an index or plain assignments
+docs: https://bun.com/docs/compiler/explain#checked-result
+
+
+75% of property accesses in your code run at full speed (60 of 80), not counting those that need no fix.
+Not shown: 15 places that need no fix. --explain=json lists everything.
+No warnings. Each note says when a fix is worth it.
+✓ No type errors in 5 files, 1,205 lines, 1.0k lines/s, 17 files compiled without types
