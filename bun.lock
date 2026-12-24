@@ -40,6 +40,7 @@
         "bun-types": "catalog:",
         "typescript": "catalog:",
         "typescript-7": "catalog:",
+        "zod": "catalog:",
       },
       "peerDependencies": {
         "@better-auth/core": ">=1.7.8 <2",

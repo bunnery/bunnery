@@ -48,6 +48,8 @@ const CLIENT = ["@bunnery/client"];
  * are called (`lib/security/load.ts`, through `node:module`), never at load.
  */
 const SECURITY = ["@bunnery/common", "better-auth", "node:module"];
+/** `./ui` describes an instance it is handed: nothing of better-auth at run time. */
+const UI = ["@bunnery/common"];
 /** `./authorize*` import @bunnery/jobs and @bunnery/security as types only: nothing of them at run time. */
 const AUTHORIZE = ["@bunnery/common"];
 
@@ -73,6 +75,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./lib/security": SECURITY,
   "./client": CLIENT,
   "./lib/client": CLIENT,
+  "./ui": UI,
+  "./lib/ui": UI,
 };
 
 /** The browser entries. */

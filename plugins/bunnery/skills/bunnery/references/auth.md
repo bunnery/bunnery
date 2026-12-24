@@ -87,6 +87,13 @@ a proxy use the adapter instead. In your `fetch`, call
 - `@bunnery/auth/client`: `createAuthClient<Routes>({ baseUrl, manifest })`, a
   typed client over a route map that `bun-client generate` makes from the
   app's own instance.
+- `@bunnery/auth/ui`: `describeAuth(auth)` resolves the JSON sign-in pages read
+  (the ways in, the sign-up and profile fields, the password rules, which
+  account pages work), picked field by field so no secret reaches it, and
+  cached per instance. `describeAuthHandler(auth)` serves it from one route.
+  It warns once each about sign-up that reveals accounts, a missing
+  `onAPIError.errorURL`, no `sendResetPassword`, and fields with no
+  placeholder or no validator. (`lib/ui/describe.ts`)
 - `@bunnery/nest/auth`: `AuthModule.forRoot({ auth })`. Add `AuthGuard` as an
   `APP_GUARD` yourself, because `@CurrentUser()` without it is a 500.
 
@@ -193,6 +200,14 @@ The silent ones come first, then the loud ones.
     instead, and `mountAuth` without `before`. (`lib/security/signIn.ts`,
     `lib/mount.ts`)
 
+14. **Sign-up without `requireEmailVerification`** answers `422` for an
+    address already in use, so anyone can learn who has an account.
+    `describeAuth` warns `account-enumeration`; require verification.
+15. **`user.additionalFields` without a validator** are stored whatever their
+    value (a string for a `number`, a value outside a literal list).
+    `describeAuth` warns `unvalidated-field` and describes them as
+    `enforced: false`. (`lib/ui/describe.ts`)
+
 ## Testing
 
 - **Database:** build the instance from a factory, with better-auth's
@@ -276,6 +291,7 @@ its `consumer-check.json`).
 | `@bunnery/auth/authorize/ui` | `authorizeUi` for @bunnery/ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
 | `@bunnery/auth/sql` | `bunSqlAdapter`, better-auth's database adapter on @bunnery/sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 | `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on @bunnery/client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
+| `@bunnery/auth/ui` | `describeAuth`, `describeAuthHandler`: what the instance serves, described for sign-in pages; the types `AuthUiDescription`, `AuthUiField` |
 | `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
 
 Each is also under `./lib/` (`@bunnery/auth/lib/serve`).
@@ -393,6 +409,12 @@ Types: `AuthInstance`, `BunAuthOptions`, `ServeServer`
 Values: `bunSqlAdapter`
 
 Types: `AuthSchemaChange`, `BunSqlAdapter`, `BunSqlAdapterOptions`
+
+### `@bunnery/auth/ui`
+
+Values: `describeAuth`, `describeAuthHandler`
+
+Types: `AuthUiDescription`, `AuthUiField`
 
 ## Documentation pages
 

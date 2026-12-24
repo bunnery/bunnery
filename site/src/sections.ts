@@ -300,6 +300,7 @@ export const sections: Section[] = [
           "reference/database",
           "reference/authorize",
           "reference/client",
+          "reference/sign-in-pages",
           "reference/security",
           "reference/warnings",
         ],

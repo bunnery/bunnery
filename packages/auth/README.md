@@ -40,6 +40,7 @@ fitting between better-auth and bunnery:
 - [@bunnery/security and @bunnery/cache](#bunnerysecurity-and-bunnerycache)
 - [Authorizing the jobs and security APIs and UIs](#authorizing-the-jobs-and-security-apis-and-uis)
 - [A typed client](#a-typed-client)
+- [Describing the instance for a UI](#describing-the-instance-for-a-ui)
 - [Warnings](#warnings)
 - [Errors](#errors)
 - [Telemetry](#telemetry)
@@ -88,6 +89,7 @@ its `consumer-check.json`).
 | `@bunnery/auth/authorize/ui` | `authorizeUi` for @bunnery/ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
 | `@bunnery/auth/sql` | `bunSqlAdapter`, better-auth's database adapter on @bunnery/sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 | `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on @bunnery/client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
+| `@bunnery/auth/ui` | `describeAuth`, `describeAuthHandler`: what the instance serves, described for sign-in pages; the types `AuthUiDescription`, `AuthUiField` |
 | `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
 
 Each is also under `./lib/` (`@bunnery/auth/lib/serve`).
@@ -487,6 +489,63 @@ run at load, and nothing in its import graph but @bunnery/client (no `node:*`,
 browser and look for server code, and bound its bundle: `createAuthClient`
 adds about 400 bytes to @bunnery/client's `createClient`.
 
+## Describing the instance for a UI
+
+`./ui` tells sign-in pages what the app's instance serves, so they show only
+what works: `describeAuth(auth)` resolves an `AuthUiDescription`, plain JSON
+with no secret and no function. @bunnery/ui's sign-in pages
+(`@bunnery/ui/auth`) read it; any other page may too.
+
+```ts
+import { describeAuth, describeAuthHandler } from "@bunnery/auth/ui";
+
+const description = await describeAuth(auth);
+description.signIn.social;      // [{ id: "github", name: "GitHub", kind: "social" }]
+description.signUp.fields;      // the app's own fields the sign-up form shows
+description.password.minLength; // 8 unless the app set minPasswordLength
+
+// For pages on another origin: serve it from one route.
+app.get("/auth/config.json", describeAuthHandler(auth, { authBase: "https://id.example.com/api/auth" }));
+```
+
+| Part | What it says | Read from |
+|---|---|---|
+| `authBase` | better-auth's base URL as the browser calls it | the instance's base path, or the `authBase` option (a path, or an absolute URL for pages on another origin) |
+| `signIn` | e-mail and password, username, phone, magic link, e-mailed code, passkey; the social and generic OAuth providers (`id`, `name`, `kind`); the last-used method's cookie | `emailAndPassword.enabled`, the plugin ids, the resolved social providers |
+| `signUp` | whether sign-up is served, whether it needs e-mail verification, and its fields | `disableSignUp`, `requireEmailVerification`, `user.additionalFields` |
+| `password` | the length rules and whether a reset can be requested | `minPasswordLength` (8), `maxPasswordLength` (128), `sendResetPassword` |
+| `emailVerification` | whether verification e-mails are sent | `emailVerification.sendVerificationEmail` |
+| `twoFactor` | the plugin, its e-mailed or texted code, backup codes, the issuer | the `two-factor` plugin's options |
+| `account` | the profile fields, changing the e-mail, deleting the account, linking a provider, passkeys, and how old a session may be before a sensitive change asks to confirm it's you | `user.changeEmail`, `user.deleteUser`, `account.accountLinking`, `session.freshAge` (one day) |
+| `organization` | the plugin, and whether users may create one | `allowUserToCreateOrganization` |
+| `captcha` | better-auth's captcha plugin: its provider, its site key when its options hold one, its endpoints | the `captcha` plugin's options, never its `secretKey` |
+
+- **No secret reaches it**: every value is picked from a known option, one at
+  a time, never copied as an object (the captcha plugin keeps its `secretKey`
+  beside its `provider`). The tests plant a marker in every secret and every
+  callback and find it nowhere in the JSON.
+- **Computed once per instance** (and `authBase`), then cached, so a call per
+  request costs a lookup. The description is frozen.
+- **Fields declared the plain way** (`user.additionalFields`) are described
+  from the instance: the type (a literal list becomes a choice), `required`,
+  a JSON default, `input: false` (never shown) and `returned: false` (not on
+  the profile). Their rules come from the field's validator when the library
+  describes itself as JSON Schema (Standard JSON Schema, as zod 4 does):
+  lengths, pattern, range, a list of values, an e-mail or web-address
+  format. A field without a validator has no rule the server enforces, since
+  better-auth stores whatever value a client sends (better-auth/better-auth#13604),
+  so the description marks it `enforced: false` and a page checks only its
+  type. `describeAuth` warns about each such field.
+- **`describeAuthHandler(auth, options)`** answers `GET` and `HEAD` with the
+  same JSON and `Cache-Control: no-store`, and passes other methods on. A
+  failure to describe the instance is logged and answered `500`.
+- Options: `authBase`, `warn` and `logger`, as the mounts take them.
+- It warns once each, through @bunnery/auth's logger, about what a sign-in
+  page cannot make safe on its own (see [Warnings](#warnings)): sign-up that
+  reveals who has an account, errors landing on better-auth's own page, no
+  way to reset a password, and a field with no placeholder or no validator.
+  It never changes the configuration.
+
 ## @bunnery/security and @bunnery/cache
 
 `@bunnery/auth/security` puts better-auth beside
@@ -851,7 +910,7 @@ export const auth = betterAuth({
 
 ## Warnings
 
-Each is logged at most once per mount, with a `warning` field naming it:
+Each is logged at most once per mount (for `describeAuth`, once per instance), with a `warning` field naming it:
 
 | `warning` | When |
 |---|---|
@@ -860,6 +919,11 @@ Each is logged at most once per mount, with a `warning` field naming it:
 | `body-bytes` | The adapter reads bodies without keeping their bytes (`retainBuffer: false` without `deferBody`): at mount for `mountAuth` on an adapter, else at the first request whose body arrives rebuilt from its parsed value. |
 | `impersonation-chain` | The admin plugin lets an admin impersonate another admin (`allowImpersonatingAdmins: true`, a role granting `impersonate-admins`, or `adminUserIds` set), so a chained impersonation names only the last admin as `authOperator`'s `realActor`. At mount. |
 | `sealed-sign-in` | `authSignInProfiles`' `identify()` read a sign-in whose body was still encrypted (an `encryptedRoute()` in `before`, after @bunnery/security's route stage), so the limits keyed on the username did not count it. At the first such request. |
+| `account-enumeration` | `describeAuth`: sign-up is on and e-mail verification is not required, so signing up with an address in use answers that it is taken. |
+| `error-page` | `describeAuth`: `onAPIError.errorURL` is not set, so a failed social sign-in or an expired link lands on better-auth's own page. |
+| `reset-without-sender` | `describeAuth`: e-mail and password is on without `sendResetPassword`, so no password can be reset. |
+| `field-without-placeholder` | `describeAuth`: a sign-up or profile field has no example to show (once per field). |
+| `unvalidated-field` | `describeAuth`: a field of `user.additionalFields` has no validator, so better-auth stores any value for it (once per field). |
 | `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and a limit of @bunnery/security (a declared limit, a preset, a route profile's, the login defences), or a @bunnery/common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |
 
 For the last, @bunnery/auth loads @bunnery/security lazily, only when better-auth's

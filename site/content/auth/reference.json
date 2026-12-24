@@ -55,6 +55,14 @@
     "from": ["packages/auth/README.md#a-typed-client"]
   },
   {
+    "url": "/auth/reference/sign-in-pages/",
+    "title": "Describe a better-auth instance for sign-in pages",
+    "navTitle": "Sign-in pages",
+    "description": "@bunnery/auth's describeAuth: what a better-auth instance serves, as JSON with no secret, so sign-in pages show only what works.",
+    "intro": "What sign-in pages read about your better-auth instance, and the warnings about settings a page cannot make safe on its own.",
+    "from": ["packages/auth/README.md#describing-the-instance-for-a-ui"]
+  },
+  {
     "url": "/auth/reference/security/",
     "title": "@bunnery/auth with @bunnery/security and @bunnery/cache",
     "navTitle": "@bunnery/security and @bunnery/cache",
