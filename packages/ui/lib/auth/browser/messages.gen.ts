@@ -362,11 +362,7 @@ export type AuthUiMessageKey =
   | "kit.password.show"
   | "kit.password.showLabel"
   | "kit.provider.continueWith"
-  | "kit.provider.lastUsed"
-  | "kit.screenError.description"
-  | "kit.screenError.reload"
-  | "kit.screenError.title"
-  | "kit.screenError.unknown";
+  | "kit.provider.lastUsed";
 
 /** The auth UI's text, one message per key, in ICU MessageFormat. */
 export type AuthUiText = { readonly [K in AuthUiMessageKey]: string };
@@ -729,10 +725,6 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.password.showLabel": { args: [], tags: [] },
   "kit.provider.continueWith": { args: ["provider"], tags: [] },
   "kit.provider.lastUsed": { args: [], tags: [] },
-  "kit.screenError.description": { args: [], tags: [] },
-  "kit.screenError.reload": { args: [], tags: [] },
-  "kit.screenError.title": { args: [], tags: [] },
-  "kit.screenError.unknown": { args: [], tags: [] },
 });
 
 /** The languages the auth UI has built in besides English (the pseudo-locales aside). */

@@ -484,9 +484,4 @@ export default {
   "kit.password.showLabel": "⟦Šĥöŵ ƥáššŵöŕď ······⟧",
   "kit.provider.continueWith": "⟦Ċöñţîñûé ŵîţĥ {provider} ······⟧",
   "kit.provider.lastUsed": "⟦Ļášţ ûšéď ····⟧",
-  "kit.screenError.description":
-    "⟦Šöɱéţĥîñĝ ŵéñţ ŵŕöñĝ ŵĥîļé ďŕáŵîñĝ îţ. Ţĥé ŕéšţ öƒ ţĥé áƥƥ šţîļļ ŵöŕķš: ŕéļöáď ţĥé šċŕééñ, öŕ ƥîċķ áñöţĥéŕ öñé. ·············································⟧",
-  "kit.screenError.reload": "⟦Ŕéļöáď ţĥîš šċŕééñ ········⟧",
-  "kit.screenError.title": "⟦Ţĥîš šċŕééñ ƒáîļéď ţö šĥöŵ ···········⟧",
-  "kit.screenError.unknown": "⟦Ûñķñöŵñ éŕŕöŕ ······⟧",
 } as Readonly<Record<string, string>>;
