@@ -2925,25 +2925,26 @@ export interface WorkerConfigDto {
  * The combinations that occur, since a function cannot be sent to a thread,
  * a process or a container: `"in-process"` with `"function"` or `"file"`;
  * `"worker-thread"`, `"child-process"` and `"container"` with `"file"` only;
- * `"custom"` with `"function"` or `"file"`. A UI need not render any other
- * pair.
+ * `"endpoint"` with `"remote"` only; `"custom"` with `"function"` or
+ * `"file"`. A UI need not render any other pair.
  */
 export interface WorkerTargetInfoDto {
   /**
    * Where the attempts run: `"in-process"`, `"worker-thread"`,
-   * `"child-process"`, `"container"`, or `"custom"` (a target the
-   * application supplied).
+   * `"child-process"`, `"container"`, `"endpoint"` (a remote executor), or
+   * `"custom"` (a target the application supplied).
    * One of `WORKER_TARGET_KINDS`; a kind this client does not know should be
    * shown as the raw string, since a later server may add one.
    */
   kind: WorkerTargetKind;
   /**
-   * Whether the attempts run a function or a processor file. The pairs that
-   * occur: `"in-process"` + `"function"` | `"file"`; `"worker-thread"` +
-   * `"file"`; `"child-process"` + `"file"`; `"container"` + `"file"`;
-   * `"custom"` + `"function"` | `"file"`.
+   * Whether the attempts run a function, a processor file, or a remote
+   * executor's handlers. The pairs that occur: `"in-process"` +
+   * `"function"` | `"file"`; `"worker-thread"` + `"file"`;
+   * `"child-process"` + `"file"`; `"container"` + `"file"`; `"endpoint"` +
+   * `"remote"`; `"custom"` + `"function"` | `"file"`.
    */
-  processor: "function" | "file";
+  processor: "function" | "file" | "remote";
   /** For `"custom"`: the target's own name, e.g. `"grpc-pool"`. Absent for every other kind. */
   name?: string;
   /**
@@ -2962,6 +2963,32 @@ export interface WorkerTargetInfoDto {
    * the server enables `serialize.exposeProcessorFiles`.
    */
   file?: string;
+  /**
+   * For `"endpoint"`: where the remote executor is, the origin alone, e.g.
+   * `https://media.example.run.app`. Omitted unless the server enables
+   * `serialize.exposeEndpoints`.
+   */
+  endpoint?: string;
+  /**
+   * For `"endpoint"`: what the remote executor said about itself, and how it
+   * has been answering. Absent until the worker has had one verified answer.
+   */
+  remote?: {
+    /** The binding in use: `"http"`. Show a binding you do not know as the raw string: a later server may add one. */
+    binding: string;
+    /** The executor's declared name, when it gave one. */
+    name?: string;
+    /** The protocol version the two sides agreed on. */
+    protocol: number;
+    /** The runtime the executor reported, when it gave one. */
+    runtime?: string;
+    /** The job names the executor runs; `["*"]` for any. */
+    names?: string[];
+    /** When the last verified answer arrived, epoch ms. */
+    lastSeenAt: number;
+    /** Transport failures in a row; `0` while the executor is answering. */
+    failures: number;
+  };
 }
 
 /**

@@ -213,6 +213,13 @@ export interface JobsApiSerializers {
    */
   exposeProcessorFiles?: boolean;
   /**
+   * Include a remote worker's executor address, `target.endpoint` on a worker
+   * record: its origin alone, never a path, a query or credentials. Defaults
+   * to `false`: an address is infrastructure. Off, the rest of `target`
+   * (the kind, and what the executor said about itself) is still served.
+   */
+  exposeEndpoints?: boolean;
+  /**
    * Include a summoned worker's platform handle, `summon.handle` on a worker
    * record (a task ARN, a machine id). Defaults to `false`, and deliberately
    * not tied to `exposeHosts` (which defaults to `true`): an ECS task ARN
@@ -820,6 +827,7 @@ export type ResolvedJobsApiSerializers = JobsApiSerializers &
         | "exposeStacks"
         | "exposeRunnerFiles"
         | "exposeProcessorFiles"
+        | "exposeEndpoints"
         | "exposeSummonHandles"
         | "exposeHosts"
       >
@@ -1621,6 +1629,7 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
       exposeStacks: serialize.exposeStacks ?? false,
       exposeRunnerFiles: serialize.exposeRunnerFiles ?? false,
       exposeProcessorFiles: serialize.exposeProcessorFiles ?? false,
+      exposeEndpoints: serialize.exposeEndpoints ?? false,
       exposeSummonHandles: serialize.exposeSummonHandles ?? false,
       exposeHosts: serialize.exposeHosts ?? true,
     },

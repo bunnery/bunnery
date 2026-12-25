@@ -223,6 +223,7 @@ export const WORKER_TARGET_KINDS = [
   "worker-thread",
   "child-process",
   "container",
+  "endpoint",
   "custom",
 ] as const;
 
@@ -236,26 +237,27 @@ export type WorkerTargetKind = (typeof WORKER_TARGET_KINDS)[number];
  * The combinations that occur, since a function cannot be sent to a thread,
  * a process or a container: `"in-process"` with `"function"` or `"file"`;
  * `"worker-thread"`, `"child-process"` and `"container"` with `"file"` only;
- * `"custom"` with `"function"` or `"file"`.
+ * `"endpoint"` with `"remote"` only; `"custom"` with `"function"` or `"file"`.
  */
 export interface WorkerTargetInfo {
   /**
    * Where the attempts run: `"in-process"`, `"worker-thread"`,
-   * `"child-process"`, `"container"`, or `"custom"` for a
-   * `WorkerTargetFactory`. One of {@link WORKER_TARGET_KINDS}. A reader
-   * meeting a kind it does not know shows the raw string: a later version may
-   * add one.
+   * `"child-process"`, `"container"`, `"endpoint"` (a remote executor), or
+   * `"custom"` for a `WorkerTargetFactory`. One of
+   * {@link WORKER_TARGET_KINDS}. A reader meeting a kind it does not know
+   * shows the raw string: a later version may add one.
    */
   kind: WorkerTargetKind;
   /**
-   * Whether the attempts run a function or a processor file. The pairs that
-   * occur: `"in-process"` + `"function"` | `"file"`; `"worker-thread"` +
-   * `"file"`; `"child-process"` + `"file"`; `"container"` + `"file"`;
-   * `"custom"` + `"function"` | `"file"`. A function is never sent to a
-   * thread, a process or a container, so those kinds with `"function"` do not
-   * occur.
+   * Whether the attempts run a function, a processor file, or the handlers
+   * of a remote executor. The pairs that occur: `"in-process"` +
+   * `"function"` | `"file"`; `"worker-thread"` + `"file"`;
+   * `"child-process"` + `"file"`; `"container"` + `"file"`; `"endpoint"` +
+   * `"remote"`; `"custom"` + `"function"` | `"file"`. A function is never
+   * sent to a thread, a process or a container, so those kinds with
+   * `"function"` do not occur.
    */
-  processor: "function" | "file";
+  processor: "function" | "file" | "remote";
   /** For `"custom"`: the executor's own `name`. Absent for every other kind. */
   name?: string;
   /**
@@ -275,6 +277,34 @@ export interface WorkerTargetInfo {
    * is deployment detail.
    */
   file?: string;
+  /**
+   * For `"endpoint"`: where the remote executor is, with nothing past the
+   * authority, e.g. `https://media.example.run.app`. Never a path, a query
+   * or credentials. The management API omits it unless
+   * `serialize.exposeEndpoints` is on, since an address is infrastructure.
+   */
+  endpoint?: string;
+  /**
+   * For `"endpoint"`: what the remote executor said about itself in its
+   * handshake, and how it has been answering. Absent until the worker has
+   * had one verified answer from it.
+   */
+  remote?: {
+    /** The binding in use: `"http"` (one signed HTTP request per invoke). A later version may add others. */
+    binding: string;
+    /** The executor's declared name, e.g. `"orders-cf"`, when it gave one. */
+    name?: string;
+    /** The protocol version the two sides agreed on. */
+    protocol: number;
+    /** The runtime the executor reported, e.g. `"bun"` or `"workerd"`, when it gave one. */
+    runtime?: string;
+    /** The job names the executor said it can run; `["*"]` for any name. */
+    names?: string[];
+    /** When the last verified answer arrived, epoch ms: a handshake or an invoke's result. */
+    lastSeenAt: number;
+    /** Transport failures in a row; `0` while the executor is answering. */
+    failures: number;
+  };
 }
 
 /**

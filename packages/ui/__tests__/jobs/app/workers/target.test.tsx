@@ -26,7 +26,12 @@ function target(
 ): WorkerTargetInfoDto {
   return {
     kind,
-    processor: kind === "in-process" || kind === "custom" ? "function" : "file",
+    processor:
+      kind === "endpoint"
+        ? "remote"
+        : kind === "in-process" || kind === "custom"
+          ? "function"
+          : "file",
     ...rest,
   };
 }
@@ -79,6 +84,7 @@ describe("the target badge in a worker table", () => {
       "worker-thread": "Worker thread",
       "child-process": "Child process",
       container: "Container",
+      endpoint: "Remote executor",
       custom: "Custom",
     };
     const list = await openList(
@@ -242,6 +248,28 @@ describe("the worker page's Target card", () => {
     expect(
       within(custom).getByTestId("worker-target-processor").textContent,
     ).toBe("Function");
+  });
+
+  it("names a remote executor's target, and that it runs the executor's handlers", async () => {
+    const remote = await openWorkerPage([
+      workerFixture({
+        id: "api.emails.a1",
+        target: target("endpoint", {
+          remote: {
+            binding: "http",
+            protocol: 1,
+            lastSeenAt: 1_700_000_000_000,
+            failures: 0,
+          },
+        }),
+      }),
+    ]);
+    expect(within(remote).getByTestId("worker-target-kind").textContent).toBe(
+      "Remote executor",
+    );
+    expect(
+      within(remote).getByTestId("worker-target-processor").textContent,
+    ).toBe("Remote handlers");
   });
 
   it("shows an unknown kind as its raw string", async () => {

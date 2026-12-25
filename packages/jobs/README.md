@@ -88,6 +88,7 @@ Besides this README, every export carries JSDoc, and the
   - [Hardening a child process](#hardening-a-child-process)
   - [A container per attempt: `{ kind: "container" }`](#a-container-per-attempt--kind-container-)
   - [One file, many job names: `defineProcessors`](#one-file-many-job-names-defineprocessors)
+  - [A remote executor per attempt: `RemoteWorker`](#a-remote-executor-per-attempt-remoteworker)
   - [A custom target](#a-custom-target)
   - [What a processor on a worker thread or in a child process can do](#what-a-processor-on-a-worker-thread-or-in-a-child-process-can-do)
 - [Summoning a worker](#summoning-a-worker)
@@ -2544,13 +2545,18 @@ reader that warns "no worker is sweeping this queue" must look for a live
 
 **`target` says where the worker's attempts run**, from the very target it
 dispatches to: `kind` is `"in-process"`, `"worker-thread"`, `"child-process"`,
-`"container"` or `"custom"` (one of `WORKER_TARGET_KINDS`), and `processor` is
-`"function"` or `"file"`. The pairs that occur are `in-process` with either,
-`worker-thread`, `child-process` and `container` with `"file"` only, and
-`custom` with either. A container target adds `container: { image, runtime? }`
-(never its environment), a custom target its `name`, and a file processor its
-resolved `file` — which the
-management API serves only with `serialize.exposeProcessorFiles`. Optional like
+`"container"`, `"endpoint"` or `"custom"` (one of `WORKER_TARGET_KINDS`), and
+`processor` is `"function"`, `"file"` or `"remote"`. The pairs that occur are
+`in-process` with either of the first two, `worker-thread`, `child-process`
+and `container` with `"file"` only, `endpoint` with `"remote"`, and `custom`
+with `"function"` or `"file"`. A container target adds
+`container: { image, runtime? }` (never its environment), a custom target its
+`name`, and a file processor its resolved `file` — which the management API
+serves only with `serialize.exposeProcessorFiles`. An endpoint target adds
+its executor's origin as `endpoint` (served only with
+`serialize.exposeEndpoints`) and, once the executor has answered,
+`remote: { binding, name?, protocol, runtime?, names?, lastSeenAt, failures }`:
+what it said about itself and how it has been answering. Optional like
 the rest, and **absent is not `"in-process"`**: a record from before the field
 means the worker is too old to say. In its own process the worker says the same
 as `worker.target`, from the constructor on: the very object the record
@@ -3248,6 +3254,9 @@ decides only where the **processor call** runs:
   no network, none of the worker's environment, a read-only filesystem, no
   capabilities and a non-root user — the target for code you do not trust.
   See [A container per attempt](#a-container-per-attempt--kind-container-).
+- `{ kind: "endpoint", url, secret }` sends each attempt to a remote
+  executor's handlers over signed HTTP, and takes no processor. See
+  [A remote executor per attempt](#a-remote-executor-per-attempt-remoteworker).
 - a `WorkerTargetFactory` is anything else — see
   [A custom target](#a-custom-target).
 
@@ -3653,11 +3662,95 @@ export default defineProcessors([resize, sendEmail]);
 jobs.worker("jobs", new URL("./processors/all.ts", import.meta.url), { target: "child-process" });
 ```
 
-A job whose name nothing defines fails with `UnrecoverableJobError` — no retry
-will find a handler that was not deployed. `jobs.start()` takes a function, so
+A job whose name nothing defines fails with `HandlerNotFoundError`, an
+`UnrecoverableJobError` naming the job (`jobName`) — no retry will find a
+handler that was not deployed. `jobs.start()` takes a function, so
 the way to run a registry off-thread is a `defineProcessors` file given to
 `jobs.worker(...)` on the registry queue (`"jobs"`, unless `registryQueue`
 names another).
+
+### A remote executor per attempt: `RemoteWorker`
+
+A `RemoteWorker` (`jobs.remoteWorker()`, or a `BunQueueWorker` with
+`target: { kind: "endpoint", … }`) sends each attempt to a
+[remote executor](#remote-executors-createremoteexecutor): a serverless
+function, a container service or any process that answers HTTP, with no
+access to the queue's store. The worker keeps the claim, renews the lease for
+the whole call and records how the attempt ended; the executor's handler for
+the job's name runs it. It takes no processor, since the executor's handlers
+run the jobs.
+
+```ts
+// The worker, beside the store:
+const worker = jobs.remoteWorker("media", {
+  url: "https://media.example.com/jobs",
+  secret: process.env.MEDIA_EXECUTOR_SECRET!, // the executor's; a list rotates
+});
+await worker.run();
+```
+
+```ts
+// The executor, anywhere that serves HTTP:
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+
+Bun.serve({
+  port: 8080,
+  fetch: createRemoteExecutor({
+    secret: process.env.MEDIA_EXECUTOR_SECRET!,
+    handlers: { resize: async (job) => await resize(job.data) },
+  }),
+});
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `url` | required | The executor's address. `https:`, or `http:` to a loopback address only. No credentials in it. |
+| `secret` | required | The key both sides sign with, at least 32 bytes; a list signs with the first and accepts any, for a rotation. |
+| `timeout` | the executor's `maxDurationMs` | How long one attempt may take on the executor, its transport tries included. The worker renews the lease meanwhile, so `lockDuration` does not bound it; the job's own `timeout` still does. |
+| `maxInFlight` | the worker's `concurrency` | Most attempts in flight to the executor at once: lower it when the executor's concurrency is the scarce resource. |
+| `names` | the executor's handshake | The job names the executor runs; a job of another name fails with `HandlerNotFoundError` without a request. |
+| `introspectTtl` | `60000` | How long the executor's handshake is trusted before it is asked again. |
+| `headers` | none | Extra request headers, such as a platform's own authorisation. The protocol's `bun-jobs-*`, `content-type` and `content-length` cannot be set. |
+| `transportRetry` | `{ attempts: 3, maxDelay: 5000 }` | Tries of one attempt's request when the answer is lost (a connection error, a timeout, a 5xx), each with the same idempotency key, with a backoff capped at `maxDelay`. |
+
+How each answer is handled:
+
+- **The handler's outcome is the attempt's.** A result completes the job, with
+  the handler's `job.log` lines and progress written through the worker. A
+  thrown error fails the attempt and retries per the job's `attempts`; an
+  `UnrecoverableJobError` ends it. A name the executor has no handler for
+  fails with `HandlerNotFoundError`, unretried.
+- **A lost answer is sent again, and costs no attempt.** Each try carries the
+  same idempotency key and fence, so an executor that kept the first outcome
+  answers from it rather than running the job twice. Once `transportRetry`'s
+  tries are used up, the attempt fails with `RemoteEndpointError` (`status`,
+  `problem`), and retries per the job's `attempts`. A handler must still be
+  idempotent: an executor that lost its record runs the job again.
+- **A misconfigured executor fails no job.** A 401 or 403, a 404, a 405, a
+  redirect, a protocol the two sides do not share, or an answer whose
+  signature does not verify opens the worker's circuit breaker at once, as do
+  five transport failures in a row. While it is open, attempts wait inside
+  their claims (their leases renewed) and none is failed. It tries the
+  executor's handshake after 1 s, then after twice as long each time, up to
+  30 s. The outage is logged once at `error`, and its end at `info` once an
+  attempt is answered again.
+- **A busy executor is waited for.** A 429, a 503 with `BUSY` or
+  `DRAINING`, or a job it rejected are tried again, honouring `retry-after`,
+  without counting toward the breaker.
+- **What cannot fit is refused up front.** A job whose `timeout` is longer
+  than the executor lets one invoke run, and a request larger than it
+  accepts (`RemoteMessageTooLargeError`), fail at once, unretried.
+
+When the attempt is aborted (its timeout, a lost lock, `worker.close()`), the
+worker sends the executor a signed `cancel` if it supports one, and the
+attempt ends with the abort's reason.
+
+The worker's record says where its attempts run: `kind: "endpoint"`,
+`processor: "remote"`, the executor's origin as `endpoint`, and, once it has
+answered, `remote` with what it said about itself (its `name`, `protocol`,
+`runtime` and `names`), when it last answered (`lastSeenAt`) and how many
+transport failures in a row it has had (`failures`). The management API
+serves `endpoint` only with `serialize.exposeEndpoints`.
 
 ### A custom target
 
@@ -4837,8 +4930,8 @@ operations (`POST`), and the platform probes `GET …/healthz` and
 an authenticated one, runs each job with the handler registered for its
 name, and answers a redelivered attempt from its store instead of running it
 again. It imports no Bun, Node or driver module, so it runs on Bun, Node,
-Deno and in a V8 isolate. This package ships only this end: there is no
-built-in gateway that calls a remote executor yet.
+Deno and in a V8 isolate. A [`RemoteWorker`](#a-remote-executor-per-attempt-remoteworker)
+is the end that calls it.
 
 ```ts
 import { createRemoteExecutor } from "@bunnery/jobs/remote";
@@ -7531,7 +7624,8 @@ mirror re-encodes anything — or leave the pages off and use the JSON.
   `driverConfig` and handler functions are never serialised; stacks
   (`exposeStacks`), runner file paths (`exposeRunnerFiles`), worker processor
   file paths (`exposeProcessorFiles`) and worker host/pid (`exposeHosts`, on
-  worker records and on a job's `processedBy` alike) are switches. Run-log lines are scrubbed earlier,
+  worker records and on a job's `processedBy` alike) and a remote worker's
+executor address (`exposeEndpoints`) are switches. Run-log lines are scrubbed earlier,
   as they are captured (see [Secrets are redacted](#secrets-are-redacted)).
 - **Keep `docs.ui` off in production** unless the prefix is private.
 
@@ -9045,6 +9139,7 @@ so a caller can add to them but never overwrite them.
 | `LockLostError` | `LOCK_LOST` | A lock expired or was taken mid-work. |
 | `JobTimeoutError` | `JOB_TIMEOUT` | A run or attempt outlived its timeout (`ms`). |
 | `UnrecoverableJobError` | `UNRECOVERABLE_JOB` | Thrown by your processor: the job goes to `dead` now. A worker raises one too when a job's stored data fails its [data schema](#validating-job-data-and-results) before the handler. |
+| `HandlerNotFoundError` | `UNRECOVERABLE_JOB` | An `UnrecoverableJobError` subclass: nothing runs a job of this name (`jobName`), in a [`defineProcessors`](#one-file-many-job-names-defineprocessors) file or on a [remote executor](#a-remote-executor-per-attempt-remoteworker). |
 | `JobDataValidationError` | `JOB_DATA_VALIDATION` | A job's data failed its [schema](#validating-job-data-and-results) at enqueue or update (nothing was written), or a result failed it under `resultValidation: "error"` (the attempt fails). `target` is `"data"` or `"result"`; `issues` and `context` (`name`, `queue`, `issues`, and `jobId`, `index` or `definition` where they apply) never carry the value. |
 | `ChildFailedError` | `CHILD_FAILED` | A flow child failed for good and buried its parent (`child` as `queue:id`). |
 | `ChildExitError` | `CHILD_EXIT` | A child process exited without reporting a result (`exitCode`, `signalCode`). |
@@ -9061,6 +9156,7 @@ so a caller can add to them but never overwrite them.
 | `SerializationError` | `SERIALIZATION` | A value (job data, a result) is not JSON-serialisable. |
 | `WorkerStateConflictError` | `WORKER_STATE_CONFLICT` | `WorkerController.pause()` or `resume()` addressed a worker that is `stopped` or `stopping` (`action`, and `workers`: each refused worker's `id` and `state`). Nothing was written. The management API answers 409 `WORKER_STATE_CONFLICT`. |
 | `RemoteMessageTooLargeError` | `TOO_LARGE` | A [remote executor](#remote-executors-createremoteexecutor) message is larger than its receiver accepts (`bytes`, `max`). Not retryable. |
+| `RemoteEndpointError` | `REMOTE_ENDPOINT` | A [remote worker](#a-remote-executor-per-attempt-remoteworker) could not get an answer from its executor within its transport tries (`status`, `null` when none arrived, and `problem`, the executor's code). Retryable per the job's `attempts`. |
 | `ProviderError` | `PROVIDER_<KIND>` | Thrown by a [compute provider](#when-the-summoner-fails-provider-errors) when its platform did not answer normally; `kind` is `transient`, `throttled`, `quota`, `auth`, `misconfigured` or `conflict`. From `@bunnery/jobs/provider`. |
 | `ApiError` | an `ApiErrorCode` | Thrown inside the [management API](#management-api) and answered as the problem it names (`status`, `code`); see its [error codes](#errors). |
 | `ProtocolError` | `PROTOCOL` | A message between processes did not have the shape its protocol promises, such as a malformed job-channel reply. It means the two sides disagree (a rolling upgrade, a bug), not that the operation failed. |

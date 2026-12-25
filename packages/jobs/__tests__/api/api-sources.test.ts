@@ -422,6 +422,7 @@ describe("serializers", () => {
     exposeStacks: false,
     exposeRunnerFiles: false,
     exposeProcessorFiles: false,
+    exposeEndpoints: false,
     exposeSummonHandles: false,
     exposeHosts: true,
   };

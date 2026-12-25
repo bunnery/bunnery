@@ -1331,8 +1331,9 @@ export function isWorkerStale(
 
 /**
  * Shapes a worker; host and pid only with `exposeHosts`, a processor file's
- * path only with `exposeProcessorFiles` and a summon's platform `handle` only
- * with `exposeSummonHandles` (both off when not given), and `stale` computed
+ * path only with `exposeProcessorFiles`, a remote executor's address only
+ * with `exposeEndpoints` and a summon's platform `handle` only with
+ * `exposeSummonHandles` (those three off when not given), and `stale` computed
  * here because the record carries the heartbeat rather than the verdict.
  */
 export function toWorkerDto(
@@ -1341,7 +1342,7 @@ export function toWorkerDto(
     Partial<
       Pick<
         ResolvedJobsApiSerializers,
-        "exposeProcessorFiles" | "exposeSummonHandles"
+        "exposeProcessorFiles" | "exposeEndpoints" | "exposeSummonHandles"
       >
     >,
   now: number = Date.now(),
@@ -1418,6 +1419,28 @@ export function toWorkerDto(
       ...(options.exposeProcessorFiles && worker.target.file !== undefined
         ? { file: worker.target.file }
         : {}),
+      ...(options.exposeEndpoints && worker.target.endpoint !== undefined
+        ? { endpoint: worker.target.endpoint }
+        : {}),
+      ...(worker.target.remote === undefined
+        ? {}
+        : {
+            remote: {
+              binding: worker.target.remote.binding,
+              ...(worker.target.remote.name === undefined
+                ? {}
+                : { name: worker.target.remote.name }),
+              protocol: worker.target.remote.protocol,
+              ...(worker.target.remote.runtime === undefined
+                ? {}
+                : { runtime: worker.target.remote.runtime }),
+              ...(worker.target.remote.names === undefined
+                ? {}
+                : { names: [...worker.target.remote.names] }),
+              lastSeenAt: worker.target.remote.lastSeenAt,
+              failures: worker.target.remote.failures,
+            },
+          }),
     };
   }
   // And for `summon`: absent is "not summoned, or too old to say", never a

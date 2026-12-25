@@ -1384,7 +1384,7 @@ describe("defineProcessors", () => {
       // after crossing a process boundary.
       const dead = await queue.getJob(unknown.id);
       expect(dead?.attemptsMade).toBe(1);
-      expect(dead?.failedReason?.name).toBe("UnrecoverableJobError");
+      expect(dead?.failedReason?.name).toBe("HandlerNotFoundError");
       expect(dead?.failedReason?.message).toBe(
         'No processor is defined for "whisper" in this processor file',
       );

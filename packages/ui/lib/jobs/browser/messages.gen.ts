@@ -2113,6 +2113,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.hintChildProcess"
   | "jobs.workerTarget.hintContainer"
   | "jobs.workerTarget.hintCustom"
+  | "jobs.workerTarget.hintEndpoint"
   | "jobs.workerTarget.hintInProcess"
   | "jobs.workerTarget.hintWorkerThread"
   | "jobs.workerTarget.instanceCount"
@@ -2120,6 +2121,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.kindChildProcess"
   | "jobs.workerTarget.kindContainer"
   | "jobs.workerTarget.kindCustom"
+  | "jobs.workerTarget.kindEndpoint"
   | "jobs.workerTarget.kindInProcess"
   | "jobs.workerTarget.kindWorkerThread"
   | "jobs.workerTarget.more"
@@ -2130,6 +2132,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.processor"
   | "jobs.workerTarget.processorFile"
   | "jobs.workerTarget.processorFunction"
+  | "jobs.workerTarget.processorRemote"
   | "jobs.workerTarget.runsIn"
   | "jobs.workerTarget.table"
   | "jobs.workerTarget.unknownKind"
@@ -4469,6 +4472,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.hintChildProcess": { args: [], tags: [] },
   "jobs.workerTarget.hintContainer": { args: [], tags: [] },
   "jobs.workerTarget.hintCustom": { args: [], tags: [] },
+  "jobs.workerTarget.hintEndpoint": { args: [], tags: [] },
   "jobs.workerTarget.hintInProcess": { args: [], tags: [] },
   "jobs.workerTarget.hintWorkerThread": { args: [], tags: [] },
   "jobs.workerTarget.instanceCount": { args: ["count"], tags: [] },
@@ -4476,6 +4480,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.kindChildProcess": { args: [], tags: [] },
   "jobs.workerTarget.kindContainer": { args: [], tags: [] },
   "jobs.workerTarget.kindCustom": { args: [], tags: [] },
+  "jobs.workerTarget.kindEndpoint": { args: [], tags: [] },
   "jobs.workerTarget.kindInProcess": { args: [], tags: [] },
   "jobs.workerTarget.kindWorkerThread": { args: [], tags: [] },
   "jobs.workerTarget.more": { args: ["count"], tags: [] },
@@ -4486,6 +4491,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.processor": { args: [], tags: [] },
   "jobs.workerTarget.processorFile": { args: [], tags: [] },
   "jobs.workerTarget.processorFunction": { args: [], tags: [] },
+  "jobs.workerTarget.processorRemote": { args: [], tags: [] },
   "jobs.workerTarget.runsIn": { args: [], tags: [] },
   "jobs.workerTarget.table": { args: ["key"], tags: [] },
   "jobs.workerTarget.unknownKind": { args: ["kind"], tags: [] },
