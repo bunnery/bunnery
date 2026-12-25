@@ -54,6 +54,28 @@
       "browser": true
     },
     {
+      "spelling": "@bunnery/i18n/deepl",
+      "values": ["deeplTranslator"],
+      "browser": true,
+      "snippet": "import { createI18n } from \"@bunnery/i18n\";\nconst deepl = m.deeplTranslator({ apiKey: \"test-key-not-a-secret:fx\", formality: \"prefer_less\" });\nexport const _one: Promise<string> = deepl.translate({ lang: \"fr\", message: \"a.b\", enValue: \"Hi\", signal: new AbortController().signal });\nexport const _i18n = createI18n({ catalogues: [], translate: deepl });\n// @ts-expect-error formality takes DeepL's values\nm.deeplTranslator({ apiKey: \"k\", formality: \"polite\" });"
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/deepl",
+      "values": ["deeplTranslator"],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/i18n/llm",
+      "values": ["llmTranslator"],
+      "browser": true,
+      "snippet": "import { createI18n } from \"@bunnery/i18n\";\nconst llm = m.llmTranslator({ name: \"my-model\", complete: async (prompt: string, { signal }: { signal: AbortSignal }) => { signal.throwIfAborted(); return prompt; } });\nexport const _i18n = createI18n({ catalogues: [], translate: llm });\n// @ts-expect-error complete resolves with text\nm.llmTranslator({ complete: async () => 1 });"
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/llm",
+      "values": ["llmTranslator"],
+      "browser": true
+    },
+    {
       "spelling": "@bunnery/i18n/pseudo",
       "values": ["PSEUDO_LOCALES", "pseudoMessages"],
       "browser": true,

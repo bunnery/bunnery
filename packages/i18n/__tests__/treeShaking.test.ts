@@ -75,6 +75,9 @@ const INSTANCE_ONLY = "a subscribe() listener threw";
 /** The most an app that makes pseudo-locales may weigh, minified: the parser and the printer. */
 const PSEUDO_BUDGET = 8 * 1024;
 
+/** Text only the translator adapters have, which an instance does not need. */
+const ADAPTERS_ONLY = ["DeepL-Auth-Key", "user interface message below"];
+
 /** The app that makes an instance. */
 const CORE_APP = `import { createI18n } from "${MANIFEST.name}";\nexport const make = createI18n;\n`;
 
@@ -175,6 +178,27 @@ describe("a browser bundle", () => {
     expect(code).not.toContain(TESTING_ONLY);
     expect(code).not.toContain(HTTP_ONLY);
     expect(code).not.toContain(PROVIDER_ONLY);
+    for (const marker of ADAPTERS_ONLY) expect(code).not.toContain(marker);
+  });
+
+  it("of one translator adapter carries that adapter alone", async () => {
+    const code = await bundle(
+      WORK,
+      `import { deeplTranslator } from "${MANIFEST.name}/deepl";
+export const make = deeplTranslator;
+`,
+    );
+    expect(code).toContain(ADAPTERS_ONLY[0]);
+    expect(code).not.toContain(ADAPTERS_ONLY[1]);
+    expect(code).not.toContain(INSTANCE_ONLY);
+  });
+
+  it("negative control: both adapters imported are found", async () => {
+    const code = await bundle(
+      WORK,
+      `${CORE_APP}export { deeplTranslator } from "${MANIFEST.name}/deepl";\nexport { llmTranslator } from "${MANIFEST.name}/llm";\n`,
+    );
+    for (const marker of ADAPTERS_ONLY) expect(code).toContain(marker);
   });
 
   it("of a component reading its text carries the hooks, not the provider", async () => {
