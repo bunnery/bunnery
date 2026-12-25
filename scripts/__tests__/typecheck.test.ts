@@ -1,12 +1,13 @@
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
   mkdtempSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { afterAll, describe, expect, it } from "bun:test";
 import { classify, PROJECTS, rebase } from "../typecheck";
@@ -61,6 +62,54 @@ describe("the project list", () => {
     const { code, out } = cli("--list");
     expect(code).toBe(0);
     expect(out.trim().split("\n")).toEqual([...PROJECTS]);
+  });
+});
+
+/** The files under `examples/` with `extension`, from the root, outside `node_modules`. */
+function exampleFiles(extension: string): string[] {
+  return [...new Bun.Glob(`examples/**/*${extension}`).scanSync(ROOT)]
+    .filter((file) => !file.split("/").includes("node_modules"))
+    .sort();
+}
+
+/** The files, from the root, that `projects`' `include` globs name. */
+function included(projects: readonly string[]): Set<string> {
+  const files = new Set<string>();
+  for (const project of projects) {
+    const text = readFileSync(join(ROOT, project), "utf8").replaceAll(
+      /^\s*\/\/.*$/gm,
+      "",
+    );
+    const { include = [] } = JSON.parse(text) as { include?: string[] };
+    const base = dirname(join(ROOT, project));
+    for (const pattern of include) {
+      for (const file of new Bun.Glob(pattern).scanSync(base)) {
+        files.add(relative(ROOT, resolve(base, file)));
+      }
+    }
+  }
+  return files;
+}
+
+describe("the examples' .tsx files", () => {
+  it("are each in a listed project, so the host-page code is type-checked", () => {
+    const covered = included(PROJECTS.filter((p) => p.startsWith("examples/")));
+    const files = exampleFiles(".tsx");
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.filter((file) => !covered.has(file))).toEqual([]);
+  });
+
+  it("negative control: without the browser project, the embed helpers are left out", () => {
+    const covered = included(
+      PROJECTS.filter(
+        (p) =>
+          p.startsWith("examples/") &&
+          p !== "examples/ui/browser/tsconfig.json",
+      ),
+    );
+    expect(exampleFiles(".tsx").filter((file) => !covered.has(file))).toContain(
+      "examples/ui/auth/03-embed/helpers/whole.tsx",
+    );
   });
 });
 

@@ -1,0 +1,13 @@
+{
+  // The examples' host-page code (`*.tsx`: an embed's helpers, bundled into
+  // a host's own React app), checked as a browser sees it: the DOM lib and
+  // no Bun or Node types, with `jsx` from the base config. `../tsconfig.json`
+  // checks the `*.ts` files; `scripts/typecheck.ts` lists this project.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["../**/*.tsx"],
+  "exclude": ["../**/node_modules"]
+}
