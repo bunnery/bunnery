@@ -59,7 +59,7 @@ router answers with the shell.
 | `shell` | `"full"` | `"tabs"` names the document's section (`DOCS_SECTIONS`: HTTP API or WebSocket API) in the kit's compact bar; `"full"` and `"none"` draw no frame, the viewer having no header. See [Frame and sections](../README.md#frame-and-sections). |
 | `extensions` | `["x-bun-common", "x-bun-jobs"]` | Specification-extension prefixes the viewers read, first hit winning: a `<prefix>-<name>` extension is read from the first prefix carrying it; anything under another prefix is ignored. |
 | `csrfHeader` | none | Header the try-it panel adds on every mutation, or `false`. |
-| `authorize` | none | Guards the shell, the bundle and a thunk's document (not the documented API itself). |
+| `authorize` | none | Guards the shell, the bundle and a thunk's document (not the documented API itself): `(req, { asset, path }) => boolean \| { allow, status?, reason? }`, every UI's `UiAuthorize`. |
 | `unauthorized` | off | `{ redirectTo, returnParam?, statuses? }`: sends the browser to a sign-in page (or any page) when the caller is not authorized, instead of showing the failure. See [Sending the browser to sign in](#sending-the-browser-to-sign-in). |
 | `middleware` | none | Runs before every route. |
 | `dev` | auto | `true` always builds the bundle in memory; `false` requires the prebuilt `dist/docs/` (a `ConfigError` names the fix without it). |

@@ -1,13 +1,13 @@
-import type {
-  BunRequest,
-  BunRouter,
-  LoggerLike,
-  RouterHandler,
-} from "@bunnery/common";
-import type { JobsApi, JobsApiAuthorizeResult } from "@bunnery/jobs";
+import type { BunRouter, LoggerLike, RouterHandler } from "@bunnery/common";
+import type { JobsApi } from "@bunnery/jobs";
 import type { UiShell } from "../kit/browser/mount";
-import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
+import type {
+  UiAuthorizeResult,
+  UiLayoutOptions,
+  UiThemeInput,
+} from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
+import type { UiAuthorize } from "../kit/serve";
 import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { JobsUiMessageKey } from "./browser/messages.gen";
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
@@ -21,24 +21,23 @@ export interface JobsUiAuthorizeContext {
 }
 
 /**
- * What `authorize` answers — the same shape as the API's: `true`/`false`, or
- * `{ allow: true }` / `{ allow: false, status?: 401 | 403, reason? }`.
- * A denial is a 401 only when `status` is exactly `401`; any other `status`
- * (a `429`, a `500`, a string) is a 403, as the API does — fail closed. Rate
- * limiting belongs in `middleware`, which can answer 429 itself. Anything
- * that is not one of these shapes denies with 403.
+ * What `authorize` answers: the kit's {@link UiAuthorizeResult}, every UI's
+ * (`true`/`false`, or `{ allow: true }` / `{ allow: false, status?: 401 | 403,
+ * reason? }`), of which the API's own answer is a case. A denial is a 401
+ * only when `status` is exactly `401`; any other `status` (a `429`, a `500`,
+ * a string) is a 403, as the API does: fail closed. Rate limiting belongs in
+ * `middleware`, which can answer 429 itself. Anything that is not one of
+ * these shapes denies with 403.
  */
-export type JobsUiAuthorizeResult = JobsApiAuthorizeResult;
+export type JobsUiAuthorizeResult = UiAuthorizeResult;
 
 /**
- * Decides whether a request may load the UI. May be async; a throw (or a
- * rejection) is a 500. A denial is 401 for `status: 401` and 403 for every
- * other status — see {@link JobsUiAuthorizeResult}.
+ * Decides whether a request may load the UI: the kit's {@link UiAuthorize},
+ * every UI's. May be async; a throw (or a rejection) is a 500. A denial is
+ * 401 for `status: 401` and 403 for every other status; see
+ * {@link JobsUiAuthorizeResult}.
  */
-export type JobsUiAuthorize = (
-  req: BunRequest,
-  context: JobsUiAuthorizeContext,
-) => JobsUiAuthorizeResult | Promise<JobsUiAuthorizeResult>;
+export type JobsUiAuthorize = UiAuthorize<JobsUiAuthorizeContext>;
 
 /**
  * Where to send the browser when an authorization check fails, instead of

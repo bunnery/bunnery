@@ -1,17 +1,12 @@
 /** `securityUi()`'s options and result. */
-import type {
-  BunRequest,
-  BunRouter,
-  LoggerLike,
-  RouterHandler,
-} from "@bunnery/common";
+import type { BunRouter, LoggerLike, RouterHandler } from "@bunnery/common";
 import type { SecurityApi } from "@bunnery/security/control";
 import type { UiShell } from "../kit/browser/mount";
 import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
 import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { SecurityUiMessageKey } from "./browser/messages.gen";
-import type { UiAuthorizeContext } from "../kit/serve";
+import type { UiAuthorize, UiAuthorizeContext } from "../kit/serve";
 import type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 
 /** What `authorize` is told about the request. */
@@ -19,13 +14,13 @@ export type SecurityUiAuthorizeContext = UiAuthorizeContext;
 
 /**
  * Guards the shell and the bundle (not the data, which the API's own
- * authentication guards): `true`, `false`, or `{ allowed, status }`, as
- * the kit decides it.
+ * authentication guards): the kit's {@link UiAuthorize}, every UI's. It
+ * answers a `UiAuthorizeResult`: `true`/`false`, or `{ allow: true }`
+ * / `{ allow: false, status?: 401 | 403, reason? }`. May be async; a throw
+ * (or a rejection) is a 500, and at run time any other answer denies with
+ * 403.
  */
-export type SecurityUiAuthorize = (
-  req: BunRequest,
-  context: SecurityUiAuthorizeContext,
-) => unknown;
+export type SecurityUiAuthorize = UiAuthorize<SecurityUiAuthorizeContext>;
 
 /**
  * The step-up page (`<basePath>/step-up`): a page of this UI, without its

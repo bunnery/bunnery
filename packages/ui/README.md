@@ -433,6 +433,28 @@ A UI's `authorize` protects only its page and bundle; the API's own
 `application/problem+json` 401 or 403 (code `UNAUTHORIZED` or
 `FORBIDDEN`).
 
+Every UI's `authorize` has one type, `UiAuthorize` (exported by `/jobs`,
+`/security` and `/docs`; `JobsUiAuthorize`, `SecurityUiAuthorize` and
+`DocsUiAuthorize` are it, each with its context): `(req, { asset, path })`
+answering a `UiAuthorizeResult` (also in the root entry), sync or async:
+
+```ts
+import type { UiAuthorize } from "@bunnery/ui/jobs";
+
+// sessionOf is your app's own session lookup.
+const authorize: UiAuthorize = async (req) =>
+  (await sessionOf(req))
+    ? true
+    : { allow: false, status: 401, reason: "Sign in first" };
+```
+
+`true` allows, `false` is a 403, and `{ allow: false, status: 401 }` is a
+401. Any other status, a throw (a 500) or an answer of another shape fails
+closed. One function written for one UI fits every other, and an answer of
+@bunnery/jobs' API `authorize` is one of them. The security UI's `authorize`
+was typed `unknown` before 4.4.0: an app that returned anything else there
+now gets a compile error, with no change at run time.
+
 With `unauthorized: { redirectTo: "/login" }`, a page navigation that
 `authorize` denies answers `303 See Other` to
 `/login?returnTo=<path and query>` instead, and the app sends the browser

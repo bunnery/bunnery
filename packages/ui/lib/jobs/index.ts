@@ -51,6 +51,8 @@ export type {
   JobsUiOptions,
   JobsUiUrlOptions,
 } from "./types";
+export type { UiAuthorize } from "../kit/serve";
+export type { UiAuthorizeResult } from "../kit/browser/shared";
 export { jobsUiMountTags } from "./jobsUi";
 export type {
   UiMountTag,

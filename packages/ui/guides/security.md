@@ -50,7 +50,7 @@ is read from the API.
 | `basePath` | `"/security"` | Where the UI is mounted. |
 | `title` | `"Security"` | The page title. |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries (the API's default). `false` is a `ConfigError`: the security API checks one on every change. |
-| `authorize` | none | Guards the shell and the assets, as every @bunnery/ui UI's. The API checks every call itself whatever this says. |
+| `authorize` | none | Guards the shell and the assets, as every @bunnery/ui UI's: `(req, { asset, path }) => boolean \| { allow, status?, reason? }` (`SecurityUiAuthorize`, the kit's `UiAuthorize`), sync or async. The API checks every call itself whatever this says. |
 | `unauthorized` | none | Where the browser goes for a `401` (the kit's option, as the jobs UI's). |
 | `theme`, `layout` | `"system"`, centred 1400px, compact | The kit's: the theme, where the content sits on a wide screen, and how tightly tables are set (`density`). |
 | `shell` | `"full"` | The kit's: `"full"` the header and side nav (a rail from 768 to 1279px, a drawer behind a menu button below 768px); `"tabs"` a compact bar of the sections, the scope picker, the operator badge, the break-glass badge and the live badge; `"none"` the screen under a thin bar of the scope picker, the operator badge and the break-glass badge. The sections are `SECURITY_SECTIONS` (`/security/browser`). See [Frame and sections](../README.md#frame-and-sections). |
