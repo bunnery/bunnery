@@ -120,6 +120,18 @@ run **below** Nest: no guards, interceptors, global prefix or Swagger.
   - It is a guard. Put it **above** `@UseGuards(AuthGuard)`: the decorator
     nearest to the method runs first, so a stranger's request is not decrypted.
   - `@InjectDecryptor()` is for single encrypted values.
+- **`@bunnery/nest/mtls`** (`lib/mtls/index.ts`):
+  - `@ClientCertificate()` is `clientCertificate(req)` of `@bunnery/common/mtls`
+    as a parameter; one import names the decorator and its type.
+  - `new ClientCertificateGuard({ thumbprints | uris | match })` in
+    `@UseGuards(...)` writes @bunnery/common's 401 problem+json itself
+    (`client-certificate-required`, `client-certificate-unknown`), so no
+    exception filter sees it. `@UseGuards(ClientCertificateGuard)` accepts any
+    believed certificate.
+  - The sources are @bunnery/common's: `app.use(forwardedClientCertificate({ from, proxies }))`
+    before `init()`, or `mtls()` as the adapter's `server.tls`.
+    `rotateListener(adapter, tls)` works on this adapter with
+    `server: { reusePort: true }`.
 - **Throttling, in the root** (`lib/throttler/module.ts`, `lib/throttler/guard.ts`):
   - Use `BunThrottlerModule.forRoot({ throttlers: [{ limit: 10, ttl: "1m" }] })`
     plus `BunThrottlerGuard` as `APP_GUARD`. `ttl` is never a bare number.
@@ -277,6 +289,14 @@ The silent ones come first, then the loud ones.
     1.4.2 and 1.4.3 cannot pause, so there a client whose waiting messages pass
     `maxSendBufferSize` bytes is closed. Run Bun 1.4.4 or later, or raise it.
 
+22. **A thumbprint rule behind `mtls()` on the adapter.** `Bun.serve` verifies
+    the certificate but does not say which one, so `@ClientCertificate()` has
+    `source: "listener"` and no thumbprint, and a `ClientCertificateGuard` with
+    `thumbprints` or `uris` refuses every request. Use the guard with no
+    options there, or a proxy that forwards the certificate. A header-carried
+    certificate is believed only from `forwardedClientCertificate()`'s
+    `proxies`, never the adapter's `trustProxy`.
+
 ## Testing
 
 - **Setup:** build the app with `NestFactory.create(AppModule, adapter, { logger: false })`,
@@ -286,6 +306,10 @@ The silent ones come first, then the loud ones.
   after `init()`.
 - **Client address:** pass `remoteAddress` for `req.ip` and anything keyed on
   the client.
+- **Client certificates:** pass `clientCertificate` (an `X509Certificate`) to
+  `adapter.fetch()` for `source: "front"`, or `remoteAddress` plus the proxy's
+  header for `forwardedClientCertificate()`. `testCa()` from
+  `@bunnery/common/mtls/testing` makes certificates for real handshakes.
 - **WebSockets:** they need `await app.listen(0)` and `await app.getUrl()`.
 - **Working directory:** run `bun test` from the folder whose tsconfig has the
   decorator options.
@@ -550,6 +574,12 @@ Types: `BunJobsHealthOptions`
 Values: `BunJobsTestingModule`, `drainJobs`, `runJob`
 
 Types: `BunJobsTestingModuleOptions`, `DrainJobsOptions`, `RunJobOptions`, `RunJobOutcome`
+
+### `@bunnery/nest/mtls`
+
+Values: `ClientCertificate`, `ClientCertificateGuard`
+
+Types: `ClientCertificateGuardOptions`
 
 ### `@bunnery/nest/security`
 

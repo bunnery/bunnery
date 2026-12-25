@@ -437,6 +437,18 @@
       "types": ["EncryptionModuleOptions"]
     },
     {
+      "$comment": "Client certificates on Nest: the parameter decorator and the guard over @bunnery/common/mtls. No optional peer.",
+      "spelling": "@bunnery/nest/mtls",
+      "values": ["ClientCertificate", "ClientCertificateGuard"],
+      "types": ["ClientCertificate", "ClientCertificateGuardOptions"],
+      "snippet": "export const _param: ParameterDecorator = m.ClientCertificate();\nconst _source: Equal<t.ClientCertificate[\"source\"], \"listener\" | \"front\" | \"proxy\"> = true;\nconst _thumb: Equal<t.ClientCertificate[\"thumbprint\"], string | undefined> = true;\nexport type _optionsNotAny = Expect<IsAny<t.ClientCertificateGuardOptions[\"uris\"]>>;\nexport const _guards = [new m.ClientCertificateGuard(), new m.ClientCertificateGuard({ thumbprints: [\"CC60__qPq8xqEm_2DIxw7bpyjcgphI3r7K3_DlM8pds\"], uris: [\"spiffe://example.test/billing-api\"], match: (certificate) => certificate.subject !== undefined })];\nconst _activate: Equal<ReturnType<m.ClientCertificateGuard[\"canActivate\"]>, boolean | Promise<boolean>> = true;\n// @ts-expect-error uris is a list of strings\nnew m.ClientCertificateGuard({ uris: 1 });"
+    },
+    {
+      "spelling": "@bunnery/nest/lib/mtls",
+      "values": ["ClientCertificate", "ClientCertificateGuard"],
+      "types": ["ClientCertificateGuardOptions"]
+    },
+    {
       "spelling": "@bunnery/nest/lib/encryption/encryption.constants",
       "values": ["DECRYPTOR", "ENCRYPTED_METADATA"]
     },

@@ -163,6 +163,10 @@ Underneath, routing is
   - [Single values: `@InjectDecryptor`](#single-values-injectdecryptor)
   - [In an OpenAPI document and a typed client](#in-an-openapi-document-and-a-typed-client)
   - [What is refused at start-up](#what-is-refused-at-start-up)
+- [Client certificates: `@bunnery/nest/mtls`](#client-certificates-bunnerynestmtls)
+  - [Behind a proxy: `forwardedClientCertificate()`](#behind-a-proxy-forwardedclientcertificate)
+  - [Directly on the adapter's listener: `mtls()`](#directly-on-the-adapters-listener-mtls)
+  - [Testing with client certificates](#testing-with-client-certificates)
 - [Exported API](#exported-api)
 - [Examples](#examples)
   - [@bunnery/nest examples](#bunnerynest-examples)
@@ -5316,6 +5320,147 @@ names the class and the method:
   served by `BunHttpAdapter`, and encrypted gateways that are not served by a
   `BunWebSocketAdapter` of that app.
 
+## Client certificates: `@bunnery/nest/mtls`
+
+`@bunnery/nest/mtls` puts [@bunnery/common's client
+certificates](../common/README.md#client-certificates-mtls) on a Nest
+application: `@ClientCertificate()`, a handler parameter, and
+`ClientCertificateGuard`, which refuses a request without the right
+certificate. The certificate comes from one of @bunnery/common's sources, set
+up on the adapter: a trusted proxy's header, or the adapter's own listener. It
+needs no optional peer.
+
+```ts
+import { ClientCertificate, ClientCertificateGuard } from "@bunnery/nest/mtls";
+
+@Controller("partner")
+export class PartnerController {
+  @Post("orders")
+  @UseGuards(new ClientCertificateGuard({ uris: ["spiffe://example.test/billing-api"] }))
+  create(@ClientCertificate() certificate: ClientCertificate) {
+    return { from: certificate.uris[0] };
+  }
+}
+```
+
+- **`@ClientCertificate()`** is what `clientCertificate(req)` reports: a
+  `ClientCertificate` (`source`, `thumbprint`, `certificate`, `uris`,
+  `dnsNames`, `subject`), or `undefined` for a request without a believed one.
+  It is never an unverified value. The type of the same name comes with the
+  decorator, from the same import. On a context other than HTTP it is
+  `undefined`.
+- **`ClientCertificateGuard`** takes `requireClientCertificate()`'s options and
+  matches the same way: `thumbprints` (two during a rotation, or a function
+  that returns the current list, synchronously or as a promise), `uris` (URI
+  subject alternative names such as SPIFFE IDs, matched exactly), or a `match`
+  function of your own. Any one matching is enough. Give it as an instance,
+  `@UseGuards(new ClientCertificateGuard({ thumbprints }))`, or as the class,
+  `@UseGuards(ClientCertificateGuard)`, which lets any believed certificate
+  through. A thumbprint that does not read as one is a `ConfigError` when the
+  guard is built.
+- **A refused request gets @bunnery/common's answer**, the same body
+  `requireClientCertificate()` writes: `401` `application/problem+json`, with
+  `Cache-Control: no-store` and the `code` the client acts on.
+
+  | `code` | When |
+  |---|---|
+  | `client-certificate-required` | No believed certificate |
+  | `client-certificate-unknown` | A certificate that matches none of the options |
+
+  The guard writes this answer itself, rather than throwing an
+  `HttpException`, so a route behind the guard and one behind the middleware
+  answer one contract. That means **no exception filter sees the refusal**, a
+  global one included, since a filter would answer it in another shape. To
+  count refusals, use `setOnResponseHook()`. A `match` or a `thumbprints`
+  function that throws is an ordinary error, which the exception filters
+  answer (`500` without one).
+- On a context other than HTTP (a gateway message, a microservice) the guard
+  throws a `ConfigError` rather than letting the message through unchecked.
+
+### Behind a proxy: `forwardedClientCertificate()`
+
+Where a proxy or gateway terminates mTLS and forwards the certificate, register
+@bunnery/common's middleware on the application before it starts. It is
+ordinary @bunnery/common middleware, and `app.use()` runs it ahead of every
+route:
+
+```ts
+import { forwardedClientCertificate } from "@bunnery/common/mtls";
+
+const app = await NestFactory.create(AppModule, new BunHttpAdapter());
+app.use(
+  forwardedClientCertificate({
+    from: "envoy",                          // or "rfc9440", "aws-alb", "gcp", "nginx", "cloudflare", "traefik", or { header, thumbprint: true }
+    proxies: ["10.0.0.0/8"],               // the socket peers allowed to set it
+  }),
+);
+await app.listen(3000);
+```
+
+The header is believed only from a socket peer in `proxies`, and removed from
+every other request before Nest sees it; the presets and their options are in
+[@bunnery/common's README](../common/README.md#behind-a-proxy-forwardedclientcertificate).
+A malformed header from a trusted proxy is a `400`
+(`client-certificate-malformed`), answered by the middleware.
+
+### Directly on the adapter's listener: `mtls()`
+
+`mtls()` from `@bunnery/common/mtls` gives the adapter `Bun.serve` TLS options
+that require a client certificate and verify it at the handshake:
+
+```ts
+import { mtls } from "@bunnery/common/mtls";
+
+const adapter = new BunHttpAdapter(0, {
+  server: {
+    tls: mtls({
+      cert: Bun.file("server-fullchain.pem"),
+      key: Bun.file("server.key"),
+      clientCa: Bun.file("clients-ca.pem"),
+    }),
+  },
+});
+const app = await NestFactory.create(AppModule, adapter);
+await app.listen(8443, "0.0.0.0");
+```
+
+A client without a certificate from that CA is refused before Nest sees
+anything. A request that got through reads as `{ source: "listener",
+thumbprint: undefined }`: `Bun.serve` verifies the certificate but does not
+say which one it was. So a `ClientCertificateGuard` with `thumbprints` or
+`uris` refuses such a request (`client-certificate-unknown`), and
+`@UseGuards(ClientCertificateGuard)` with no options lets it through. Use this
+mode when the CA itself is the identity.
+
+**Rotating the listener's TLS.** `rotateListener(adapter, tls)` from
+`@bunnery/common/mtls` works on this adapter as on @bunnery/common's: give
+the adapter `server: { reusePort: true }`, and the call binds a second
+listener with the new certificate, client CA or CRL on the same port, makes it
+the adapter's server, then stops the old one as `close()` does (its in-flight
+requests finish, for at most `closeDrainTimeout`, then it is closed). On
+macOS and Windows Bun ignores `reusePort`, the second bind fails and the old
+listener keeps serving: restart the process there. A unix socket cannot be
+rotated this way either.
+
+### Testing with client certificates
+
+A socket-free `adapter.fetch()` takes the certificate an in-process caller
+vouches for (`clientCertificate`, an `X509Certificate` or its DER), which
+`@ClientCertificate()` reports with `source: "front"`, and the peer address
+(`remoteAddress`) that `forwardedClientCertificate()` matches against
+`proxies`:
+
+```ts
+await adapter.fetch("/partner/orders", {
+  method: "POST",
+  remoteAddress: "10.0.0.4",
+  headers: { "x-client-cert-sha256": thumbprint },
+});
+```
+
+For real handshakes, `testCa()` from `@bunnery/common/mtls/testing` makes a
+throwaway CA and its server and client certificates.
+
 ## Exported API
 
 Everything below is exported from the package root; see
@@ -5329,7 +5474,9 @@ Everything below is exported from the package root; see
 [the cache module](#the-cache-module), exported **only** from
 `@bunnery/nest/cache` (equivalently `@bunnery/nest/lib/cache`), and
 [`EncryptionModule`](#encrypted-requests-encryptionmodule), **only** from
-`@bunnery/nest/encryption` (equivalently `@bunnery/nest/lib/encryption`).
+`@bunnery/nest/encryption` (equivalently `@bunnery/nest/lib/encryption`), and
+[the client-certificate decorator and guard](#client-certificates-bunnerynestmtls),
+**only** from `@bunnery/nest/mtls` (equivalently `@bunnery/nest/lib/mtls`).
 Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 
 | Group | Exports |
@@ -5349,6 +5496,7 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 | [Request defence](#request-defence-securitymodule) (subpath only) | `SecurityModule`, `SecurityGuard`, `SecurityService`, `SecurityProfile`, `SkipSecurity`, `InjectSecurity`, `SecurityRefusalException`, `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `SECURITY_PROFILE_METADATA`, `SKIP_SECURITY_METADATA`, `SECURITY_SELF_TEST_PATH`; types `SecurityModuleOptions`, `SecurityModuleAsyncOptions`, `SecurityModuleSettings`, `SecuritySource`, `SecurityProfileMetadata` |
 | [Authentication](#authentication-authmodule) (subpath only) | `AuthModule`, `AuthGuard`, `Session`, `CurrentUser`, `AllowAnonymous`, `RequireRoles`, `InjectAuth`, `AUTH`; types `AuthModuleOptions`, `AuthModuleAsyncOptions` |
 | [Encrypted requests](#encrypted-requests-encryptionmodule) (subpath only) | `EncryptionModule`, `Encrypted`, `InjectDecryptor`, `DECRYPTOR`; types `EncryptionModuleOptions`, `EncryptionModuleAsyncOptions`, `EncryptionModuleSettings`, `EncryptedOptions`, `DecryptorSource` |
+| [Client certificates](#client-certificates-bunnerynestmtls) (subpath only) | `ClientCertificate` (the parameter decorator, and its type), `ClientCertificateGuard`; type `ClientCertificateGuardOptions` |
 | [Throttling](#throttling) | `BunThrottlerModule`, `BunThrottlerGuard`, `BunThrottlerService`, `BUN_THROTTLER_OPTIONS`, `Throttle`, `SkipThrottle`, `ThrottlerException`, `throttlerMessage`, `seconds`, `minutes`, `hours`, `days`, `weeks`; types `BunThrottlerModuleOptions`, `BunThrottlerModuleConfig`, `BunThrottlerModuleAsyncOptions`, `BunThrottlerOptions`, `BunThrottlerOptionsFactory`, `BunThrottlerLimitDetail`, `BunThrottlerGetTracker`, `BunThrottlerGenerateKey`, `ThrottleDecoratorOptions`, `Resolvable` |
 | [Validation](#validation) | `StandardSchemaPipe`, `SchemaDto`, `StandardValidationPipe`, `ValidationExceptionFilter`, `StandardValidationModule`, `StandardValidationException`, `Validate`, `Validated`, `ValidBody`, `ValidQuery`, `ValidParams`, `ValidHeaders`, `ValidCookies`, `ValidSignedCookies`, `reply`, `ResponseValidationInterceptor`; types `StandardValidationPipeOptions`, `ValidateSchemas` |
 | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket) | `ValidateMessage`, `Emits`; types `TypedSocket`, `EmitsEventMap`, `EmitsSchemas` |

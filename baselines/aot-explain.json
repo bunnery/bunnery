@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-24T00:17:44.480Z",
+  "recordedAt": "2026-12-24T14:58:53.324Z",
   "bunRevision": "1.5.0+9749a871a",
   "entries": {
     "@bunnery/common": {
@@ -3329,6 +3329,101 @@
         }
       },
       "diagnostics": {}
+    },
+    "@bunnery/nest/mtls": {
+      "pkg": "nest",
+      "file": "lib/mtls/index.ts",
+      "recordedAt": "2026-12-24T14:58:53.324Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 56.3,
+        "fullSpeed": 53,
+        "total": 94
+      },
+      "packages": {
+        "percent": 30.5,
+        "fullSpeed": 1467,
+        "total": 4803
+      },
+      "warnings": [
+        {
+          "where": "packages/common/lib/mtls/thumbprint.ts:82",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/mtls/thumbprint.ts:82",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 0
+        }
+      ],
+      "notes": 55,
+      "causes": {
+        "(unranked)": {
+          "places": 3,
+          "accesses": 1
+        },
+        "builtin-property": {
+          "places": 5,
+          "accesses": 5
+        },
+        "builtin-result": {
+          "places": 3,
+          "accesses": 2
+        },
+        "call-result": {
+          "places": 8,
+          "accesses": 14
+        },
+        "caught-exception": {
+          "places": 1,
+          "accesses": 1
+        },
+        "checked-element": {
+          "places": 1,
+          "accesses": 1
+        },
+        "computed-name": {
+          "places": 2,
+          "accesses": 2
+        },
+        "exposed-variable": {
+          "places": 14,
+          "accesses": 8
+        },
+        "many-functions": {
+          "places": 2,
+          "accesses": 0
+        },
+        "many-shapes": {
+          "places": 2,
+          "accesses": 2
+        },
+        "missing-field": {
+          "places": 1,
+          "accesses": 1
+        },
+        "other-value": {
+          "places": 1,
+          "accesses": 1
+        },
+        "outside-caller": {
+          "places": 3,
+          "accesses": 8
+        },
+        "property-read": {
+          "places": 11,
+          "accesses": 22
+        }
+      },
+      "diagnostics": {
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
     }
   }
 }
