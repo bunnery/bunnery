@@ -5302,8 +5302,11 @@ is yours, or [`BunCacheModule`](#the-cache-module)'s, to close.
 - **Request-scoped providers** are made before the guards run. So read the body
   of the injected `REQUEST` in a method: in the constructor it is still
   encrypted.
-- **A redirect's address, the status and the headers stay readable**, as does a
-  file's name in `Content-Disposition`.
+- **A redirect's address, the status and the headers stay readable**, except
+  the content type and a file's name in `Content-Disposition`, which are
+  encrypted with the reply: the page reads them from the opened one
+  (`response.headers.get("Content-Disposition")`), as
+  [Downloading files](../encryption/README.md#downloading-files) says.
 - **`If-None-Match`, `Range` and a few other request headers are removed**, as
   [`encryptedRoute()`](../encryption/README.md#encryptedroutedecryptor-options)
   does.
