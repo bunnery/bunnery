@@ -43,6 +43,59 @@ export interface EncryptorOptions {
   requirePostQuantum?: boolean;
 }
 
+/** A handler of a socket's event: a method's type, so a `WebSocket`'s own handlers fit it. */
+type SocketHandler<E> = {
+  /** The handler. */
+  // eslint-disable-next-line @typescript-eslint/method-signature-style -- a method's parameter is bivariant, which lets a WebSocket's MessageEvent handler fit
+  handle(event: E): unknown;
+}["handle"];
+
+/** The part of a `WebSocket` an encrypted connection runs over. */
+interface ChannelRawSocket {
+  /** Set to `"arraybuffer"` by the connection. */
+  binaryType?: string;
+  /** Bytes sent but not yet out. */
+  readonly bufferedAmount?: number;
+  /** `0` connecting, `1` open, `2` closing, `3` closed. */
+  readonly readyState: number;
+  /** Sends a frame. */
+  readonly send: (data: Uint8Array<ArrayBuffer>) => void;
+  /** Closes the connection. */
+  readonly close: (code?: number, reason?: string) => void;
+  /** Called once open. */
+  onopen: SocketHandler<unknown> | null;
+  /** Called with each frame. */
+  onmessage: SocketHandler<{ data: string | ArrayBuffer }> | null;
+  /** Called once closed. */
+  onclose: SocketHandler<{ code: number; reason: string }> | null;
+}
+
+/** What a caller may change about one encrypted connection. */
+interface ChannelOpenOptions {
+  /**
+   * The path, and after a `?` the query, sealed into the first message
+   * instead of the URL's own: the address the server was told, for a client
+   * that reaches it by another route. Must start with `/`.
+   */
+  readonly address?: string;
+  /**
+   * Makes the `WebSocket` underneath, for every connection this opens (the
+   * one made again after the server dropped a key included), given the URL
+   * and a copy of the subprotocols. Default: `new WebSocket(url, protocols)`.
+   */
+  readonly socket?: (url: string, protocols: string[]) => ChannelRawSocket;
+}
+
+/** What `"~channel"` loads: opens one encrypted connection. */
+type ChannelOpener = ((
+  url: string,
+  protocols: readonly string[],
+  options?: ChannelOpenOptions,
+) => ChannelSocket) & {
+  /** Present when the opener takes its third argument. */
+  readonly "~options"?: true;
+};
+
 /** Encrypts with a server's public key; see {@link createEncryptor}. */
 export interface Encryptor {
   /**
@@ -57,13 +110,12 @@ export interface Encryptor {
    */
   encrypt: <T>(value: T, options: PurposeOptions) => Promise<Encrypted<T>>;
   /**
-   * For `channel()` of `@bunnery/client`, given this encryptor as its
-   * `encryptor` option: loads what opens an encrypted connection. Nothing for
-   * an app to call.
+   * For `channel()` of `@bunnery/client` and `connectJobsLive()` of
+   * `@bunnery/jobs/api/contract`, given this encryptor as their `encryptor`
+   * option: loads what opens an encrypted connection. Nothing for an app to
+   * call.
    */
-  readonly "~channel": () => Promise<
-    (url: string, protocols: readonly string[]) => ChannelSocket
-  >;
+  readonly "~channel": () => Promise<ChannelOpener>;
   /**
    * For a UI given this encryptor as its `encryptor` option, such as
    * `mountJobsUi()` of `@bunnery/ui`: loads `encryptedFetch()` and returns it

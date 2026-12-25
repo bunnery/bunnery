@@ -66,10 +66,11 @@ const FETCH_BUDGET = 13.75 * 1024;
 
 /**
  * The most the part an encrypted channel loads may weigh (measured: 4,067
- * bytes). A bundler that cannot split a program puts it in every app that
- * encrypts.
+ * bytes; 4,263 once the opener took its options, the sealed address and the
+ * socket factory that `connectJobsLive()` passes). A bundler that cannot
+ * split a program puts it in every app that encrypts.
  */
-const CHANNEL_BUDGET = 4 * 1024;
+const CHANNEL_BUDGET = 4.5 * 1024;
 
 /** Text only an encrypted channel has. */
 const CHANNEL_ONLY = ["/1 channel", "ANSWER_TIMEOUT"];
