@@ -27,6 +27,9 @@ export const ENTRIES: readonly Entry[] = [
     browser: false,
     peers: ["@bunnery/common"],
   },
+  // The translator adapters: browser-safe code over fetch, no peer.
+  { key: "./deepl", file: "lib/deepl/index.ts", browser: true, peers: [] },
+  { key: "./llm", file: "lib/llm/index.ts", browser: true, peers: [] },
   // The React binding: browser-safe, React an optional peer.
   {
     key: "./react",

@@ -36,6 +36,16 @@
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
+    "./deepl": {
+      "@bunnery/source": "./lib/deepl/index.ts",
+      "types": "./dts/deepl/index.d.ts",
+      "default": "./lib/deepl/index.ts"
+    },
+    "./lib/deepl": {
+      "@bunnery/source": "./lib/deepl/index.ts",
+      "types": "./dts/deepl/index.d.ts",
+      "default": "./lib/deepl/index.ts"
+    },
     "./http": {
       "@bunnery/source": "./lib/http/index.ts",
       "types": "./dts/http/index.d.ts",
@@ -45,6 +55,16 @@
       "@bunnery/source": "./lib/http/index.ts",
       "types": "./dts/http/index.d.ts",
       "default": "./lib/http/index.ts"
+    },
+    "./llm": {
+      "@bunnery/source": "./lib/llm/index.ts",
+      "types": "./dts/llm/index.d.ts",
+      "default": "./lib/llm/index.ts"
+    },
+    "./lib/llm": {
+      "@bunnery/source": "./lib/llm/index.ts",
+      "types": "./dts/llm/index.d.ts",
+      "default": "./lib/llm/index.ts"
     },
     "./react": {
       "@bunnery/source": "./lib/react/index.ts",

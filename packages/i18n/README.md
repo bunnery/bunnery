@@ -212,6 +212,106 @@ const i18n = createI18n({
   process's peak memory was 1.3 to 1.5 times that of the translations alone;
   reading the file whole first, 2.3 times.
 
+### DeepL
+
+```ts
+import { deeplTranslator } from "@bunnery/i18n/deepl";
+
+const i18n = createI18n({
+  catalogues: [CHECKOUT],
+  translate: deeplTranslator({ apiKey: Bun.env.DEEPL_API_KEY! }),
+});
+```
+
+`deeplTranslator({ apiKey, endpoint?, formality?, glossaryId? })` calls
+DeepL's text translation API with `fetch`, and needs no dependency.
+
+- **The ICU stays out of DeepL's way.** Each message is sent as XML: the
+  text is translated, and every argument, plural, select and tag becomes an
+  element DeepL keeps in place, put back as ICU when the answer arrives. A
+  plural is sent with every category the language uses for a count, each
+  one it lacks written from `other`, so a language with more plural forms
+  than English (Polish, Russian, Arabic) comes back whole; review those,
+  since DeepL sees the same English in each.
+- **Batches.** Messages of one language and one note go in one request, up
+  to 50 messages and 100 KiB of text; the note is sent as DeepL's
+  `context`, which shapes the translation and is not translated.
+- **`endpoint`** defaults to `https://api-free.deepl.com` for a key ending
+  in `:fx` (the free plan) and `https://api.deepl.com` for any other.
+  **`formality`** is `"more"`, `"less"`, `"prefer_more"`, `"prefer_less"` or
+  `"default"`; **`glossaryId`** applies one of your DeepL glossaries.
+- **Languages.** The target is the language alone (`fr-CA` asks for
+  French), except for the variants DeepL tells apart: `en-GB` and other
+  English (`EN-US`), `pt-BR` and other Portuguese (`PT-PT`), and Chinese in
+  traditional (`zh-Hant`, `zh-TW`, `zh-HK`, `zh-MO`) or simplified script.
+- **Failures.** A `429` or a `5xx` is tried again, after the `Retry-After`
+  DeepL sends when it sends one; any other status (`403` a wrong key, `456`
+  the quota used up) fails the batch, with DeepL's status and message and
+  never the key. An answer whose markup does not match what was sent is
+  refused.
+- **Keep the key on a server.** The adapter runs wherever `fetch` does, but
+  in a page it would hand the key to every visitor: let the browser get
+  translations from the server's `i18nRoutes` instead.
+
+### A language model
+
+```ts
+import { llmTranslator } from "@bunnery/i18n/llm";
+
+const translate = llmTranslator({
+  name: "my-model",
+  complete: (prompt, { signal }) => myModel.complete(prompt, { signal }),
+});
+```
+
+`llmTranslator({ complete, name? })` translates with any model through the
+completion function the app passes, so the package depends on no provider
+or SDK. `complete(prompt, { signal })` resolves with the text of the
+model's answer; pass `signal` on so a timed-out request stops. Messages of
+one language go in one prompt, which asks the model to keep every
+placeholder, tag and plural selector, to give a plural each category the
+language uses, and to answer with a JSON array of strings in order. The
+array is read out of a code fence or any text around it; an answer without
+one, or with the wrong number of strings, fails the batch. `name` (default
+`"llm"`) is what `i18n.provenance()` records.
+
+### Another service
+
+Any service that takes text and a language works as a `translate`
+function, and the checks above hold its answers to the English. Google
+Cloud Translation, for one, translates HTML and leaves alone what is
+marked `translate="no"`, so the placeholders can be kept that way:
+
+```ts
+const translate = async ({ lang, enValue, signal }: TranslateRequest) => {
+  const kept: string[] = [];
+  const html = enValue.replace(/\{[^{}]*\}/g, (placeholder) => {
+    kept.push(placeholder);
+    return `<span translate="no">${kept.length - 1}</span>`;
+  });
+  const response = await fetch(
+    `https://translation.googleapis.com/language/translate/v2?key=${Bun.env.GOOGLE_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ q: html, source: "en", target: lang, format: "html" }),
+      signal,
+    },
+  );
+  const body = (await response.json()) as {
+    data: { translations: { translatedText: string }[] };
+  };
+  return body.data.translations[0]!.translatedText.replace(
+    /<span translate="no">(\d+)<\/span>/g,
+    (_, at: string) => kept[Number(at)]!,
+  );
+};
+```
+
+This sketch keeps simple placeholders only; a message with a plural or a
+tag needs the same care DeepL's adapter takes, or the checks refuse its
+translation and the English shows.
+
 ## Limits
 
 Calls to `translate` go through `limits`; every field is optional.
@@ -526,6 +626,8 @@ function LanguagePicker() {
 | `@bunnery/i18n` | a browser, Bun | `createI18n`, `defineMessages`, `checkMessages`, `canonicalLocale`, `parseAcceptLanguage`, `localeDirection`; the types `I18n`, `I18nOptions`, `LocaleText`, `MessageCatalogue`, `EnglishEntry`, `EnglishStream`, `MessagesSource`, `SourceHelpers`, `MachineTranslator`, `TranslateRequest`, `I18nStore` |
 | `@bunnery/i18n/http` | Bun, with `@bunnery/common` | `i18nMiddleware`, `i18nRoutes`, `translateProblems`; the type `I18nRequest` |
 | `@bunnery/i18n/react` | a browser, with React 19 | `I18nProvider`, `useText`, `useFormat`, `useLocale` |
+| `@bunnery/i18n/deepl` | a browser, Bun (keep the key on a server) | `deeplTranslator` |
+| `@bunnery/i18n/llm` | a browser, Bun | `llmTranslator` |
 | `@bunnery/i18n/pseudo` | a browser, Bun | `pseudoMessages`, `PSEUDO_LOCALES` |
 | `@bunnery/i18n/testing` | Bun | `fakeTranslator`, `memoryStore`, `runTranslatorConformance` |
 | the `bunnery-i18n` command | Bun | `extract`, `check`, `types`, `pseudo`, `translate` |
@@ -539,4 +641,6 @@ app that only negotiates a language bundles to under 1 KB, without the
 message parser, and one that makes an instance to under 32 KB (12 KB
 gzipped), with no test helper, no server middleware and no React provider. A
 component that only reads its text with `useText` carries the hooks, not the
-provider.
+provider. Each translator adapter bundles without the other or an instance:
+DeepL's under 10 KB minified (4.3 KB gzipped), the language model's under
+3 KB.
