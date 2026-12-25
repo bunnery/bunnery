@@ -1,0 +1,169 @@
+/*
+ * The sign-in pages' frame (app/auth/frame/): the brand above a card on the
+ * page's background, the card's links under it. Left-aligned inside the
+ * card (a form reads down a left edge), logical properties throughout so a
+ * right-to-left language lays out mirrored. A hairline border and no shadow:
+ * the boldness is spent on the code entry (the kit's CodeInput).
+ *
+ * The stable names a host may set (under [data-bun-ui="auth"] for a mount,
+ * or in its own stylesheet): --auth-card-width, and the kit's tokens.
+ */
+:root {
+  --auth-card-width: 440px;
+}
+
+.auth-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-block: var(--space-6);
+  padding-inline: var(--space-4);
+}
+
+.auth-brand {
+  display: flex;
+  justify-content: center;
+  margin-block-end: var(--space-5);
+}
+
+.auth-brand-link {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.auth-brand-name {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.auth-brand-logo {
+  display: block;
+  max-width: min(220px, 60vw);
+  max-height: 48px;
+}
+
+/* A dark-scheme logo shows in the dark scheme only: the system's, unless the page forces one. */
+.auth-brand-logo[data-scheme="dark"] {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .auth-brand-logo[data-scheme="light"] {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .auth-brand-logo[data-scheme="dark"] {
+    display: block;
+  }
+}
+
+:root[data-theme="dark"] .auth-brand-logo[data-scheme="light"] {
+  display: none;
+}
+
+:root[data-theme="dark"] .auth-brand-logo[data-scheme="dark"] {
+  display: block;
+}
+
+.auth-main {
+  width: 100%;
+  max-width: var(--auth-card-width);
+}
+
+.auth-swap {
+  position: relative;
+}
+
+.auth-card {
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.auth-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.auth-title:focus {
+  outline: none;
+}
+
+.auth-intro {
+  margin: 0 0 var(--space-5);
+  color: var(--text-muted);
+}
+
+.auth-card > :last-child {
+  margin-block-end: 0;
+}
+
+/* Fields sized for a thumb, and text at 16px so a phone does not zoom in on focus. */
+.auth-card .field {
+  margin-block-end: var(--space-4);
+}
+
+.auth-card .input {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.auth-card .field-hint,
+.auth-card .field-error {
+  font-size: var(--text-sm);
+}
+
+.auth-submit {
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.auth-below {
+  margin-block-start: var(--space-5);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.auth-below p {
+  margin: var(--space-2) 0;
+}
+
+/* A form-level problem: in a live region, fading in as it arrives. */
+.auth-alert {
+  margin-block-end: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  animation: kit-enter 150ms ease-in backwards;
+}
+
+.auth-alert[data-tone="info"] {
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
+/* A phone: the card is the page, edge to edge, with no border. */
+@media (max-width: 767.98px) {
+  .auth-page {
+    padding-block: var(--space-5);
+  }
+
+  .auth-card {
+    padding: var(--space-5) var(--space-4);
+    border: 0;
+    border-radius: 0;
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}

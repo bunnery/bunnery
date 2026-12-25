@@ -412,8 +412,13 @@
     },
     {
       "spelling": "@bunnery/ui/auth/browser",
-      "values": ["isAuthUiDescription", "checkField", "safeReturnTo"],
-      "types": ["AuthUiConfig"],
+      "values": [
+        "isAuthUiDescription",
+        "checkField",
+        "safeReturnTo",
+        "checkMessages"
+      ],
+      "types": ["AuthUiConfig", "AuthUiMessageKey", "AuthUiText"],
       "browser": true,
       "snippet": "type Field = t.AuthUiConfig[\"description\"][\"signUp\"][\"fields\"][number];\nexport function check(field: Field, value: string): string | null {\n  return m.checkField(field, value);\n}\nexport const next: string = m.safeReturnTo(\"/billing\", { origin: \"https://app.example.com\", basePath: \"/auth\", fallback: \"/\" });\nexport function read(value: unknown): t.AuthUiConfig[\"description\"] | null {\n  return m.isAuthUiDescription(value) ? value : null;\n}\nexport type _configNotAny = Expect<IsAny<t.AuthUiConfig>>;\nexport type _fieldNotAny = Expect<IsAny<Field>>;"
     },

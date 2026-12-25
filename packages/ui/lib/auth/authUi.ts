@@ -24,6 +24,7 @@ import {
   normalizeMountPath,
   requireOptionsObject,
   resolveCommonOptions,
+  resolveI18n,
   resolveLayout,
   resolveShell,
 } from "../kit/options";
@@ -33,6 +34,10 @@ import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { AUTH_UI_HIDEABLE_PAGES } from "./browser/config";
 import { authUiLinks, DEFAULT_AUTH_BASE_PATH } from "./browser/links";
 import { createShellRenderer } from "./shell";
+import {
+  AUTH_UI_BUILT_IN_LOCALES,
+  AUTH_UI_MESSAGE_TABLE,
+} from "./browser/messages.gen";
 
 /** The default page title. */
 export const DEFAULT_TITLE = "Sign in";
@@ -159,7 +164,7 @@ function resolvePages(value: unknown): AuthUiConfig["pages"] {
       pages: value,
     });
   }
-  for (const [name, shown] of Object.entries(value)) {
+  for (const [name, shown] of Object.entries(value) as [string, unknown][]) {
     if (!(AUTH_UI_HIDEABLE_PAGES as readonly string[]).includes(name)) {
       throw fail(
         `pages.${name} is not a page that can be hidden: use ${AUTH_UI_HIDEABLE_PAGES.join(", ")}`,
@@ -191,7 +196,7 @@ function resolveFields(value: unknown): AuthUiConfig["fields"] {
   }
   const keys = new Set(["label", "placeholder", "help", "order", "hidden"]);
   const fields: Record<string, AuthUiConfig["fields"][string]> = {};
-  for (const [name, given] of Object.entries(value)) {
+  for (const [name, given] of Object.entries(value) as [string, unknown][]) {
     if (typeof given !== "object" || given === null || Array.isArray(given)) {
       throw fail(`fields.${name} must be an object`, { [name]: given });
     }
@@ -224,8 +229,8 @@ function resolveFields(value: unknown): AuthUiConfig["fields"] {
         `fields.${name}.placeholder`,
       ),
       help: optionalText(entry.help, `fields.${name}.help`),
-      order: (entry.order as number | undefined) ?? null,
-      hidden: (entry.hidden as boolean | undefined) ?? false,
+      order: entry.order ?? null,
+      hidden: entry.hidden ?? false,
     });
   }
   return fields;
@@ -331,9 +336,7 @@ export function createAuthUi(
     }
   }
   const apiPath =
-    authOrigin === null
-      ? (authBase ?? betterAuthBasePath(auth as { options?: unknown }))
-      : undefined;
+    authOrigin === null ? (authBase ?? betterAuthBasePath(auth)) : undefined;
   if (apiPath !== undefined && isWithinPath(basePath, apiPath)) {
     throw fail(
       `basePath ${basePath} is better-auth's base path ${apiPath} or under it, where mountAuth answers every request. Mount the pages beside it, e.g. at /auth with better-auth at /api/auth`,
@@ -383,6 +386,12 @@ export function createAuthUi(
     brand,
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
+    i18n: resolveI18n(options, fail, {
+      table: AUTH_UI_MESSAGE_TABLE,
+      builtIn: AUTH_UI_BUILT_IN_LOCALES,
+      dev: options.dev === true,
+      basePath,
+    }),
     shell: resolveShell(options.shell, fail),
   };
 
@@ -405,7 +414,7 @@ export function createAuthUi(
   // Read once, at the first request (or the first await of `description`).
   let described: Promise<AuthUiDescription> | undefined;
   const description = (): Promise<AuthUiDescription> =>
-    (described ??= describeAuth(auth as Parameters<typeof describeAuth>[0], {
+    (described ??= describeAuth(auth, {
       ...(authBase === undefined ? {} : { authBase }),
       logger: options.logger,
     }));
@@ -427,7 +436,7 @@ export function createAuthUi(
         return freezeConfig<AuthUiConfig>({
           version: 1,
           ...settings,
-          description: read as unknown as AuthUiConfig["description"],
+          description: read,
         });
       })
       .catch((error: unknown) => {
@@ -488,7 +497,12 @@ export function createAuthUi(
     logger,
     problem: sendProblem,
     loadAssets,
-    createRenderer: (assets) => createShellRenderer(current!, assets),
+    createRenderer: (assets, i18n) =>
+      createShellRenderer(
+        i18n === undefined ? current! : { ...current!, i18n },
+        assets,
+      ),
+    i18n: settings.i18n,
     connectSrc: () => (authOrigin === null ? [] : [authOrigin]),
     before: [leaveAuthAlone],
     middleware,

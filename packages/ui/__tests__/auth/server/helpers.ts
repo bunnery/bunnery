@@ -65,3 +65,35 @@ export function hosted(ui: AuthUi): BunRouter {
   app.use(ui.basePath, ui.router);
   return app;
 }
+
+/** A shell as the layout checks read it: its config and its stylesheets. */
+export interface ParsedAuthShell {
+  /** The inlined config. */
+  config: Record<string, unknown>;
+  /** Every stylesheet `<link>`. */
+  styles: { href: string; integrity: string }[];
+}
+
+/** Fetches `path` from `target` and parses the shell it answers. */
+export async function fetchAuthShell(
+  target: { fetch: (input: string, init?: RequestInit) => Promise<Response> },
+  path: string,
+): Promise<{ response: Response; shell: ParsedAuthShell; html: string }> {
+  const response = await target.fetch(path);
+  const html = await response.text();
+  const attribute = (tag: string, name: string) =>
+    new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
+  return {
+    response,
+    html,
+    shell: {
+      config: shellConfig(html),
+      styles: [...html.matchAll(/<link rel="stylesheet"[^>]*>/g)].map(
+        ([tag]) => ({
+          href: attribute(tag, "href"),
+          integrity: attribute(tag, "integrity"),
+        }),
+      ),
+    },
+  };
+}

@@ -253,8 +253,8 @@
     "test:serial": "bun test --check",
     "test:timings": "rm -f bun-timings.json && bun test --check --parallel --timings=bun-timings.json --update-timings",
     "check": "bun check && bun check -p app && bun check -p __tests__/jobs/app/pkg",
-    "gen:client": "bun-client generate --module scripts/jobs/routes-openapi.ts --out app/jobs/api/routes.gen.ts && bun-client generate --module scripts/security/routes-openapi.ts --out app/security/api/routes.gen.ts",
-    "check:client": "bun-client generate --module scripts/jobs/routes-openapi.ts --out app/jobs/api/routes.gen.ts --check && bun-client generate --module scripts/security/routes-openapi.ts --out app/security/api/routes.gen.ts --check",
+    "gen:client": "bun-client generate --module scripts/jobs/routes-openapi.ts --out app/jobs/api/routes.gen.ts && bun-client generate --module scripts/security/routes-openapi.ts --out app/security/api/routes.gen.ts && bun-client generate --module scripts/auth/routes-openapi.ts --out app/auth/api/routes.gen.ts",
+    "check:client": "bun-client generate --module scripts/jobs/routes-openapi.ts --out app/jobs/api/routes.gen.ts --check && bun-client generate --module scripts/security/routes-openapi.ts --out app/security/api/routes.gen.ts --check && bun-client generate --module scripts/auth/routes-openapi.ts --out app/auth/api/routes.gen.ts --check",
     "gen:messages": "bun scripts/i18n.ts gen",
     "check:messages": "bun scripts/i18n.ts check",
     "i18n:extract": "bun scripts/i18n.ts extract",
@@ -313,6 +313,7 @@
     "@bunnery/i18n": "workspace:^"
   },
   "devDependencies": {
+    "@better-auth/passkey": "1.7.27",
     "@happy-dom/global-registrator": "catalog:",
     "@bunnery/auth": "workspace:^",
     "@bunnery/client": "workspace:^",

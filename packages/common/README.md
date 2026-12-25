@@ -4103,8 +4103,9 @@ app.use(
   assets, SRI over the local bytes, and a self-only CSP. @bunnery/ui is an
   optional peer: naming the viewer without it installed is a `ConfigError` at
   construction, naming the package. Its options are `theme` (`"system"`,
-  `"light"` or `"dark"`, or `{ mode?, light?, dark? }` with your own colours
-  by token, which needs @bunnery/ui 3.2.0 or later; see @bunnery/ui's
+  `"light"` or `"dark"`, or `{ mode?, light?, dark?, font?, radius? }` with
+  your own colours by token, which needs @bunnery/ui 3.2.0 or later (`font`
+  and `radius` 4.4.0 or later); see @bunnery/ui's
   [Colour themes](https://github.com/bunnery/bunnery/tree/develop/packages/ui#colour-themes)),
   `layout` (`{ align?, scope?, maxWidth?, density? }`: where the content sits
   on a wide screen, centred by default, and how tightly tables are set,

@@ -157,6 +157,7 @@ describe("DOM isolation between test files", () => {
     expect(
       [...REGISTER_DOM].map((file) => relative(ROOT, file)).sort(),
     ).toEqual([
+      "auth/app/register-dom.ts",
       "docs/app/register-dom.ts",
       "harness/dom.ts",
       "jobs/app/register-dom.ts",

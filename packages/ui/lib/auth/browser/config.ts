@@ -7,6 +7,7 @@
  * runtime imports beyond constants: both sides import it, and the app side
  * is bundled for the browser.
  */
+import type { UiI18nConfig } from "../../kit/browser/i18n/types";
 import type { UiShell } from "../../kit/browser/mount";
 import type { UiLayout, UiTheme } from "../../kit/browser/shared";
 import type { AuthDescription } from "./description";
@@ -79,6 +80,11 @@ export interface AuthUiConfig {
   readonly layout: UiLayout;
   /** How much of its own frame the UI draws (the `shell` option, checked). */
   readonly shell: UiShell;
+  /**
+   * The language options (`locale`, `fallbackLocale`, `locales`,
+   * `messages`), checked; absent from a config written before they existed.
+   */
+  readonly i18n?: UiI18nConfig;
 }
 
 /**

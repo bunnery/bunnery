@@ -1,0 +1,10 @@
+{
+  "auth.frame.crashBody": "The sentence under that heading, saying what to do next.",
+  "auth.frame.crashTitle": "The heading shown when a page failed while it was drawn.",
+  "auth.frame.goToSignIn": "The link from the not-found page to the sign-in page.",
+  "auth.frame.home": "The brand link's name, for a logo with no text.",
+  "auth.frame.loading": "Read by a screen reader while a page loads; never shown.",
+  "auth.frame.notFoundBody": "The sentence under that heading, saying what to do next.",
+  "auth.frame.notFoundTitle": "The heading of the page shown for an address that is not one of the sign-in pages.",
+  "auth.frame.tryAgain": "The button that draws the failed page again."
+}

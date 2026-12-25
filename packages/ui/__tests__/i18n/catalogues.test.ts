@@ -44,11 +44,13 @@ describe("the catalogues", () => {
 
   it("make each pseudo-locale message take the English's arguments and tags", async () => {
     for (const { ui } of UIS) {
+      // Read once per UI: walking its import graph is most of this test's time.
+      const messages = uiMessages(ui);
       for (const locale of ["en-XA", "ar-XB"]) {
         const module = (await import(
           join(PACKAGE_DIR, "app", ui, "locales", `locale.${locale}.ts`)
         )) as { default: Readonly<Record<string, string>> };
-        for (const [key, message] of uiMessages(ui)) {
+        for (const [key, message] of messages) {
           const pseudo = module.default[key];
           expect(pseudo, `${ui} ${locale} ${key}`).toBeString();
           const want = messageShape(parseMessage(message.english));

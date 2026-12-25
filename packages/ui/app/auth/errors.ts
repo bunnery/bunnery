@@ -1,0 +1,161 @@
+/**
+ * Reading a failed answer: better-auth's `{ code, message }` (with `fields`
+ * from @bunnery/auth's field rules), a request defence's problem, a limit's
+ * wait, or no answer at all, into one {@link AuthProblem} the pages word
+ * through {@link errorText}. An unknown code is shown as "Something went
+ * wrong" and logged to the console with its code, never its body.
+ */
+import type { Text } from "../kit/i18n/context";
+import { isAbort } from "./useCall";
+import { errorText } from "./text/errors";
+
+/** One wrong field, as the field rules report it. */
+export interface FieldProblem {
+  /** The field's name. */
+  readonly name: string;
+  /** The app's own message for it. */
+  readonly message: string;
+}
+
+/** A failed call, read. */
+export interface AuthProblem {
+  /** The text key the pages show. */
+  readonly key: ErrorKey;
+  /** better-auth's code (or the problem's), as it came; `null` without one. */
+  readonly code: string | null;
+  /** The HTTP status; `0` when no answer arrived. */
+  readonly status: number;
+  /** Seconds to wait before trying again, when the answer said; otherwise `null`. */
+  readonly retryAfter: number | null;
+  /** The wrong fields, when the answer named them. */
+  readonly fields: readonly FieldProblem[];
+  /** The server's message for a validation failure (the app's own words), else `null`. */
+  readonly message: string | null;
+}
+
+/** A key of {@link errorText}. */
+export type ErrorKey = keyof (typeof errorText)["messages"];
+
+/** better-auth codes worded alike, under one key. */
+const ALIASES: Readonly<Record<string, ErrorKey>> = {
+  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "USER_ALREADY_EXISTS",
+  INVALID_REDIRECT_URL: "INVALID_CALLBACK_URL",
+  INVALID_ERROR_CALLBACK_URL: "INVALID_CALLBACK_URL",
+  INVALID_NEW_USER_CALLBACK_URL: "INVALID_CALLBACK_URL",
+  INVALID_ORIGIN: "originRefused",
+  MISSING_OR_NULL_ORIGIN: "originRefused",
+  CROSS_SITE_NAVIGATION_LOGIN_BLOCKED: "originRefused",
+  ACCOUNT_TEMPORARILY_LOCKED: "locked",
+  ACCOUNT_LOCKED: "locked",
+  TOO_MANY_ATTEMPTS: "tooMany",
+  TOO_MANY_REQUESTS: "tooMany",
+  CAPTCHA_REQUIRED: "captcha",
+  CAPTCHA_FAILED: "captcha",
+  captcha_required: "captcha",
+  captcha_failed: "captcha",
+};
+
+/** Whether `value` is a plain object. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The seconds a `Retry-After` or `x-retry-after` header asks for, or `null`. */
+export function retryAfterOf(headers: Headers | undefined): number | null {
+  const raw =
+    headers?.get("x-retry-after") ?? headers?.get("retry-after") ?? null;
+  if (raw === null) return null;
+  const seconds = Number(raw.trim());
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
+  const date = Date.parse(raw);
+  if (Number.isNaN(date)) return null;
+  return Math.max(0, Math.ceil((date - Date.now()) / 1000));
+}
+
+/** Codes already logged, so a repeated failure does not flood the console. */
+const logged = new Set<string>();
+
+/** The key for `code` at `status`. */
+function keyOf(code: string | null, status: number): ErrorKey {
+  if (code !== null) {
+    if (Object.hasOwn(errorText.messages, code)) return code as ErrorKey;
+    const alias = ALIASES[code];
+    if (alias !== undefined) return alias;
+  }
+  if (status === 429) return "tooMany";
+  if (status === 403 && code === null) return "blocked";
+  if (status === 502 || status === 503 || status === 504) return "unavailable";
+  if (code !== null && !logged.has(code)) {
+    logged.add(code);
+    console.warn(`@bunnery/ui/auth: no text for the error code ${code}`, {
+      status,
+    });
+  }
+  return "unknown";
+}
+
+/**
+ * Reads a failed result (`{ ok: false, status, error, headers }`) into an
+ * {@link AuthProblem}.
+ */
+export function problemOf(result: {
+  readonly status: number;
+  readonly error: unknown;
+  readonly headers?: Headers;
+}): AuthProblem {
+  const body = isRecord(result.error) ? result.error : {};
+  const code =
+    typeof body.code === "string"
+      ? body.code
+      : typeof body.error === "string"
+        ? body.error
+        : null;
+  const fields: FieldProblem[] = [];
+  if (Array.isArray(body.fields)) {
+    for (const field of body.fields) {
+      if (
+        isRecord(field) &&
+        typeof field.name === "string" &&
+        typeof field.message === "string"
+      ) {
+        fields.push({ name: field.name, message: field.message });
+      }
+    }
+  }
+  const message =
+    code === "VALIDATION_ERROR" && typeof body.message === "string"
+      ? body.message
+      : null;
+  let key = keyOf(code === "VALIDATION_ERROR" ? null : code, result.status);
+  if (code === "VALIDATION_ERROR") key = "unknown";
+  const retryAfter = retryAfterOf(result.headers);
+  if (key === "tooMany" && retryAfter !== null && retryAfter > 0) {
+    key = "tooManyIn";
+  }
+  return { key, code, status: result.status, retryAfter, fields, message };
+}
+
+/** A thrown failure (no answer arrived) as an {@link AuthProblem}; `null` for an abort, which no page reports. */
+export function problemFromThrown(error: unknown): AuthProblem | null {
+  if (isAbort(error)) return null;
+  return {
+    key: "network",
+    code: null,
+    status: 0,
+    retryAfter: null,
+    fields: [],
+    message: null,
+  };
+}
+
+/** The sentence a page shows for `problem`. */
+export function problemSentence(
+  t: Text<(typeof errorText)["messages"]>,
+  problem: AuthProblem,
+): string {
+  if (problem.message !== null) return problem.message;
+  if (problem.key === "tooManyIn") {
+    return t("tooManyIn", { seconds: problem.retryAfter ?? 0 });
+  }
+  return t(problem.key);
+}

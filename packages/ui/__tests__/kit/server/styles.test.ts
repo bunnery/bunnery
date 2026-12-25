@@ -7,7 +7,7 @@
  *   no token file declares, so their `inherit` fallback always won and
  *   "muted" text was not muted.
  * - **Every page title is a kit title**: an `<h1>` carries `screen-title`
- *   (or the bootstrap and error screens' own). A bare `<h1>` falls back to
+ *   (or the bootstrap and error screens' own, or the sign-in card's). A bare `<h1>` falls back to
  *   the browser's 2em with 0.67em margins, which put about 140px of space
  *   above every security screen.
  *
@@ -34,7 +34,13 @@ const SET_BY_SCRIPT = new Set([
 ]);
 
 /** The `<h1>` classes a page title may carry. */
-const TITLE_CLASSES = ["screen-title", "bootstrap-title", "error-view-title"];
+const TITLE_CLASSES = [
+  "screen-title",
+  "bootstrap-title",
+  "error-view-title",
+  // The sign-in pages' card title (auth.css), sized for the card.
+  "auth-title",
+];
 
 /** Every file under `app/` matching `pattern`, with its text. */
 async function read(
