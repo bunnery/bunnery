@@ -34,7 +34,7 @@ export interface SentMail {
 
 /** A running host. */
 export interface AuthHost {
-  /** `http://127.0.0.1:<port>`. */
+  /** `http://127.0.0.1:<port>`, or `http://localhost:<port>` with `hostname: "localhost"`. */
   origin: string;
   /** The pages, as `authUi()` made them. */
   ui: AuthUi;
@@ -60,6 +60,12 @@ export interface AuthHostOptions {
   plugins?: (send: (mail: SentMail) => void) => BetterAuthOptions["plugins"];
   /** More of `authUi()`'s options. */
   ui?: Omit<Partial<AuthUiOptions>, "auth">;
+  /**
+   * The host name the origin is written with: `127.0.0.1` by default, or
+   * `localhost`, which a passkey needs (WebAuthn refuses an IP address as
+   * the relying party). The server listens on 127.0.0.1 either way.
+   */
+  hostname?: "127.0.0.1" | "localhost";
 }
 
 /** The host's better-auth: e-mail and password with verification and reset, the sink as its mailer. */
@@ -105,7 +111,7 @@ export async function startAuthHost(
   });
   // better-auth reads its base URL once, so the port is chosen first.
   const port = await getPort();
-  const origin = `http://127.0.0.1:${port}`;
+  const origin = `http://${options.hostname ?? "127.0.0.1"}:${port}`;
   const mail: SentMail[] = [];
   const waiting = new Set<(mail: SentMail) => void>();
   const auth = makeAuth(

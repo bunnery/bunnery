@@ -5,6 +5,7 @@
  * address in use refused, the new one written to), a change better-auth
  * keeps for a recent sign-in (a link to sign in again and come back),
  * passkeys (the empty list, one added through the browser's prompt, one
+ * renamed (a blank name refused, Escape, a refusal in words), one
  * removed) and linked accounts (linking leaves for the provider, unlinking
  * is sent).
  */
@@ -278,6 +279,94 @@ describe("passkeys", () => {
       ).toBeTruthy(),
     );
     expect(api.bodies("POST /passkey/verify-registration")).toHaveLength(0);
+  });
+
+  it("renames one: a blank name refused beside the field, Escape puts the row back, the trimmed name saved", async () => {
+    installPasskeys(async () => null);
+    let passkeys = [
+      { id: "pk-1", name: "Laptop", createdAt: new Date().toISOString() },
+    ];
+    const api = await start({
+      "GET /passkey/list-user-passkeys": () => ({ body: passkeys }),
+      "POST /passkey/update-passkey": (body) => {
+        const { id, name } = body as { id: string; name: string };
+        passkeys = passkeys.map((each) =>
+          each.id === id ? { ...each, name } : each,
+        );
+        return { body: { passkey: passkeys[0] } };
+      },
+    });
+    await waitFor(() => expect(page().getByText("Laptop")).toBeTruthy());
+
+    // Escape closes the form unchanged, and the focus goes back to "Rename".
+    await press("Rename Laptop");
+    expect(field("Passkey name").value).toBe("Laptop");
+    expect(document.activeElement).toBe(field("Passkey name"));
+    await act(async () => {
+      fireEvent.keyDown(field("Passkey name"), { key: "Escape" });
+    });
+    expect(page().queryByLabelText(/^Passkey name/)).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        page().getByRole("button", { name: "Rename Laptop" }),
+      ),
+    );
+
+    // A blank name is refused beside the field and nothing is sent.
+    await press("Rename Laptop");
+    await type("Passkey name", "   ");
+    await press("Save name");
+    expect(page().getByText("Enter a name for the passkey.")).toBeTruthy();
+    expect(field("Passkey name").getAttribute("aria-invalid")).toBe("true");
+    expect(api.bodies("POST /passkey/update-passkey")).toHaveLength(0);
+
+    await type("Passkey name", "  Work laptop  ");
+    await press("Save name");
+    await waitFor(() =>
+      expect(
+        page().getByText("The passkey is now called Work laptop."),
+      ).toBeTruthy(),
+    );
+    expect(api.bodies("POST /passkey/update-passkey")).toEqual([
+      { id: "pk-1", name: "Work laptop" },
+    ]);
+    await waitFor(() =>
+      expect(
+        page().getByRole("button", { name: "Rename Work laptop" }),
+      ).toBeTruthy(),
+    );
+  });
+
+  it("keeps the rename form open and says why when better-auth refuses the name", async () => {
+    installPasskeys(async () => null);
+    const api = await start({
+      "GET /passkey/list-user-passkeys": () => ({
+        body: [{ id: "pk-1", name: "", createdAt: new Date().toISOString() }],
+      }),
+      "POST /passkey/update-passkey": () => ({
+        status: 401,
+        body: { code: "PASSKEY_NOT_FOUND", message: "Passkey not found" },
+      }),
+    });
+    // A passkey with no name is shown by the word "Passkey", and the field starts empty.
+    await waitFor(() =>
+      expect(
+        page().getByRole("button", { name: "Rename Passkey" }),
+      ).toBeTruthy(),
+    );
+    await press("Rename Passkey");
+    expect(field("Passkey name").value).toBe("");
+    await type("Passkey name", "Phone");
+    await press("Save name");
+    await waitFor(() =>
+      expect(
+        page().getByText(
+          "That passkey isn't one this account has. Sign in another way, then add it.",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(field("Passkey name").value).toBe("Phone");
+    expect(api.bodies("POST /passkey/update-passkey")).toHaveLength(1);
   });
 
   it("has no section where the browser has no passkeys", async () => {

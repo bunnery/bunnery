@@ -103,7 +103,14 @@ export function AccountFrame({ title, intro, children }: AccountFrameProps) {
     </nav>
   );
 
-  if (session.state.status === "idle" || session.state.status === "running") {
+  // A re-read (after a save, a switch of organisation) keeps the page and
+  // its "saved" line: the skeleton and the retry are for the first read.
+  const known = session.state.data as
+    { user: AccountUser; session: AccountSession } | null | undefined;
+  if (
+    known === undefined &&
+    (session.state.status === "idle" || session.state.status === "running")
+  ) {
     return (
       <Page title={title}>
         <span
@@ -116,7 +123,7 @@ export function AccountFrame({ title, intro, children }: AccountFrameProps) {
       </Page>
     );
   }
-  if (session.state.status === "failed") {
+  if (known === undefined) {
     return (
       <Page
         title={title}
@@ -132,10 +139,7 @@ export function AccountFrame({ title, intro, children }: AccountFrameProps) {
       </Page>
     );
   }
-  const data = session.state.data as {
-    user: AccountUser;
-    session: AccountSession;
-  } | null;
+  const data = known;
   if (data === null) {
     return (
       <Page

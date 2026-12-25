@@ -6,6 +6,7 @@
  */
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import {
+  codeOf,
   problemFromThrown,
   problemOf,
   problemSentence,
@@ -121,6 +122,19 @@ describe("problemOf", () => {
   it("names a refusal with no code, and a service that is down", () => {
     expect(problemOf(failed(403, "Forbidden")).key).toBe("blocked");
     expect(problemOf(failed(503, null)).key).toBe("unavailable");
+  });
+});
+
+describe("codeOf", () => {
+  it("reads the code alone, from code or error, and logs nothing for one it has no text for", () => {
+    expect(codeOf({ code: "A_CODE_WITHOUT_TEXT", message: "x" })).toBe(
+      "A_CODE_WITHOUT_TEXT",
+    );
+    expect(codeOf({ error: "invalid_request" })).toBe("invalid_request");
+    expect(codeOf({ code: 42 })).toBeNull();
+    expect(codeOf("not a body")).toBeNull();
+    expect(codeOf(null)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(0);
   });
 });
 

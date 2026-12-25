@@ -156,6 +156,38 @@ describe("the profile page", () => {
     ]);
   });
 
+  it("keeps the page and its saved line while the session is read again", async () => {
+    let reads = 0;
+    let release: (() => void) | null = null;
+    await start("/auth/account", {
+      "GET /get-session": async () => {
+        reads += 1;
+        // The read after the save hangs until released: the page must stay.
+        if (reads > 1) {
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        }
+        return sessionOf("jane@example.com");
+      },
+      "POST /update-user": () => ({ body: { status: true } }),
+    });
+    await waitFor(() => expect(field("Name").value).toBe("Jane Doe"));
+    await act(async () => {
+      fireEvent.change(field("Name"), { target: { value: "Jane Q. Doe" } });
+    });
+    await press("Save changes");
+    await waitFor(() =>
+      expect(page().getByText("Your profile is saved.")).toBeTruthy(),
+    );
+    await waitFor(() => expect(release).not.toBeNull());
+    // Mid re-read: the form and the line are still there, no skeleton.
+    expect(field("Name")).toBeTruthy();
+    expect(page().getByText("Your profile is saved.")).toBeTruthy();
+    await act(async () => release!());
+    expect(page().getByText("Your profile is saved.")).toBeTruthy();
+  });
+
   it("refuses an empty name before sending anything", async () => {
     const api = await start("/auth/account", {
       "POST /update-user": () => ({ body: { status: true } }),

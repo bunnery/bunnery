@@ -86,6 +86,9 @@ export const errorText = defineMessages("auth.errors", {
   /** The passkey plugin's code when no passkey of the account matches the one the browser offered. */
   PASSKEY_NOT_FOUND:
     "That passkey isn't one this account has. Sign in another way, then add it.",
+  /** The organization plugin's code for answering an invitation from an account whose address is not confirmed. */
+  EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION:
+    "Confirm your e-mail address first, then answer the invitation.",
   /** better-auth's code for a change that needs a recent sign-in. */
   SESSION_NOT_FRESH: "For this change, sign in again first.",
   /** Its code for a password change on an account that signs in without one. */

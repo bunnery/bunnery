@@ -50,6 +50,8 @@ export default {
     "⟦Ţĥé é-ɱáîļ áďďŕéšš ċáñ''ţ ƀé ċĥáñĝéď ĥéŕé. ·················⟧",
   "auth.errors.EMAIL_NOT_VERIFIED":
     "⟦Ċöñƒîŕɱ ýöûŕ é-ɱáîļ áďďŕéšš ƒîŕšţ: öƥéñ ţĥé ļîñķ ŵé šéñţ ýöû, öŕ šéñď á ñéŵ öñé. ································⟧",
+  "auth.errors.EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION":
+    "⟦Ċöñƒîŕɱ ýöûŕ é-ɱáîļ áďďŕéšš ƒîŕšţ, ţĥéñ áñšŵéŕ ţĥé îñṽîţáţîöñ. ·························⟧",
   "auth.errors.FAILED_TO_CREATE_SESSION":
     "⟦Ýöû ċöûļďñ''ţ ƀé šîĝñéď îñ. Ţŕý áĝáîñ. ···············⟧",
   "auth.errors.FAILED_TO_CREATE_USER":
@@ -191,6 +193,10 @@ export default {
     "⟦Šîĝñ îñ ţö áñšŵéŕ ţĥîš îñṽîţáţîöñ. Ýöû''ļļ ċöɱé ƀáċķ ĥéŕé áƒţéŕ. ··························⟧",
   "auth.invitation.signUp": "⟦Ċŕéáţé áñ áċċöûñţ ·······⟧",
   "auth.invitation.title": "⟦Ĵöîñ {organization} ··⟧",
+  "auth.invitation.unverifiedBody":
+    "⟦Îñṽîţáţîöñš áŕé šĥöŵñ öñļý ţö á ċöñƒîŕɱéď áďďŕéšš. Ûšé ţĥé ļîñķ ŵé é-ɱáîļéď ýöû, ţĥéñ öƥéñ ţĥîš îñṽîţáţîöñ áĝáîñ. ··············································⟧",
+  "auth.invitation.unverifiedTitle":
+    "⟦Ċöñƒîŕɱ ýöûŕ é-ɱáîļ áďďŕéšš ƒîŕšţ ··············⟧",
   "auth.magicLink.back": "⟦Šîĝñ îñ áñöţĥéŕ ŵáý ········⟧",
   "auth.magicLink.intro":
     "⟦Ŵé''ļļ é-ɱáîļ ýöû á ļîñķ ţĥáţ šîĝñš ýöû îñ. Îţ ŵöŕķš öñċé, ƒöŕ á ƒéŵ ɱîñûţéš. ·······························⟧",
@@ -222,6 +228,8 @@ export default {
   "auth.organizations.invitation":
     "⟦{organization} îñṽîţéš ýöû áš {role}. ·······⟧",
   "auth.organizations.invitationsHeading": "⟦Îñṽîţáţîöñš ·····⟧",
+  "auth.organizations.invitationsNeedVerifiedEmail":
+    "⟦Ċöñƒîŕɱ ýöûŕ é-ɱáîļ áďďŕéšš ţö šéé ţĥé îñṽîţáţîöñš šéñţ ţö îţ. ·························⟧",
   "auth.organizations.loading": "⟦Ļöáďîñĝ ýöûŕ öŕĝáñîšáţîöñš ···········⟧",
   "auth.organizations.none":
     "⟦Ýöû''ŕé ñöţ îñ áñ öŕĝáñîšáţîöñ ýéţ ··············⟧",
@@ -260,6 +268,7 @@ export default {
   "auth.reset.submit": "⟦Šéţ ñéŵ ƥáššŵöŕď ·······⟧",
   "auth.reset.title": "⟦Šéţ á ñéŵ ƥáššŵöŕď ········⟧",
   "auth.security.addPasskey": "⟦Áďď á ƥáššķéý ······⟧",
+  "auth.security.cancelRename": "⟦Ċáñċéļ ···⟧",
   "auth.security.changeEmail": "⟦Ċĥáñĝé é-ɱáîļ ······⟧",
   "auth.security.changePassword": "⟦Ċĥáñĝé ƥáššŵöŕď ······⟧",
   "auth.security.currentPassword": "⟦Ċûŕŕéñţ ƥáššŵöŕď ·······⟧",
@@ -289,14 +298,23 @@ export default {
   "auth.security.passkeyAddedSaid": "⟦Ýöûŕ ƥáššķéý îš áďďéď. ·········⟧",
   "auth.security.passkeyCancelled":
     "⟦Ţĥé ƥáššķéý ƥŕöɱƥţ ŵáš ċļöšéď ƀéƒöŕé îţ ƒîñîšĥéď. ····················⟧",
+  "auth.security.passkeyName": "⟦Ƥáššķéý ñáɱé ·····⟧",
+  "auth.security.passkeyNamePlaceholder": "⟦Ŵöŕķ ļáƥţöƥ ·····⟧",
+  "auth.security.passkeyNameRequired":
+    "⟦Éñţéŕ á ñáɱé ƒöŕ ţĥé ƥáššķéý. ············⟧",
   "auth.security.passkeyRemoved": "⟦{name} îš ŕéɱöṽéď. ·····⟧",
+  "auth.security.passkeyRenamed":
+    "⟦Ţĥé ƥáššķéý îš ñöŵ ċáļļéď {name}. ···········⟧",
   "auth.security.passkeysHeading": "⟦Ƥáššķéýš ····⟧",
   "auth.security.passkeysLoading": "⟦Ļöáďîñĝ ýöûŕ ƥáššķéýš ·········⟧",
   "auth.security.passwordChanged": "⟦Ýöûŕ ƥáššŵöŕď îš ċĥáñĝéď. ··········⟧",
   "auth.security.passwordHeading": "⟦Ƥáššŵöŕď ····⟧",
   "auth.security.removePasskey": "⟦Ŕéɱöṽé ···⟧",
   "auth.security.removePasskeyNamed": "⟦Ŕéɱöṽé {name} ···⟧",
+  "auth.security.renamePasskey": "⟦Ŕéñáɱé ···⟧",
+  "auth.security.renamePasskeyNamed": "⟦Ŕéñáɱé {name} ···⟧",
   "auth.security.revokeOthers": "⟦Šîĝñ öûţ öƒ áļļ öţĥéŕ ďéṽîċéš ············⟧",
+  "auth.security.savePasskeyName": "⟦Šáṽé ñáɱé ····⟧",
   "auth.security.signInAgain": "⟦Šîĝñ îñ áĝáîñ ······⟧",
   "auth.security.title": "⟦Šéċûŕîţý ····⟧",
   "auth.security.unlink": "⟦Ûñļîñķ {provider} ···⟧",

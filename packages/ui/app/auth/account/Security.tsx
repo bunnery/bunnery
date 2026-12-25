@@ -5,7 +5,7 @@
  * (`/change-email`, when the app lets it change: a link to the new address
  * confirms it), passkeys (`/passkey/list-user-passkeys`, added through the
  * browser's prompt and `verify-registration`, removed with
- * `delete-passkey`), and linked accounts (`/list-accounts`, `/link-social`,
+ * `delete-passkey`, renamed with `update-passkey`), and linked accounts (`/list-accounts`, `/link-social`,
  * which leaves for the provider, and `/unlink-account`). A change better-auth
  * keeps for a recent sign-in offers to sign in again and come back.
  */
@@ -430,8 +430,12 @@ function PasskeySection() {
   const remove = useRequest((signal, id: string) =>
     api.post("/passkey/delete-passkey", { body: { id }, signal }),
   );
+  const rename = useRequest((signal, body: { id: string; name: string }) =>
+    api.post("/passkey/update-passkey", { body, signal }),
+  );
   const busy = options.busy || register.busy || remove.busy;
-  const problem = options.problem ?? register.problem ?? remove.problem;
+  const problem =
+    options.problem ?? register.problem ?? remove.problem ?? rename.problem;
 
   const add = async () => {
     setSaid("");
@@ -495,38 +499,31 @@ function PasskeySection() {
         />
       ) : (
         <ul className="auth-sessions">
-          {passkeys.map((passkey) => {
-            const name = passkey.name || t("unnamedPasskey");
-            return (
-              <li
-                key={passkey.id}
-                className="auth-session"
-              >
-                <div className="auth-session-main">
-                  <p className="auth-session-device">{name}</p>
-                  <p className="auth-session-facts">
-                    {t("passkeyAdded", {
-                      date: format.date(new Date(passkey.createdAt)),
-                    })}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  aria-label={t("removePasskeyNamed", { name })}
-                  onClick={async () => {
-                    setSaid("");
-                    const answer = await remove.send(passkey.id);
-                    if (answer === undefined) return;
-                    setSaid(t("passkeyRemoved", { name }));
-                    void list.run();
-                  }}
-                >
-                  {t("removePasskey")}
-                </Button>
-              </li>
-            );
-          })}
+          {passkeys.map((passkey) => (
+            <PasskeyRow
+              key={passkey.id}
+              passkey={passkey}
+              busy={busy || rename.busy}
+              added={t("passkeyAdded", {
+                date: format.date(new Date(passkey.createdAt)),
+              })}
+              onRemove={async (name) => {
+                setSaid("");
+                const answer = await remove.send(passkey.id);
+                if (answer === undefined) return;
+                setSaid(t("passkeyRemoved", { name }));
+                void list.run();
+              }}
+              onRename={async (name) => {
+                setSaid("");
+                const answer = await rename.send({ id: passkey.id, name });
+                if (answer === undefined) return false;
+                setSaid(t("passkeyRenamed", { name }));
+                void list.run();
+                return true;
+              }}
+            />
+          ))}
         </ul>
       )}
       <Button
@@ -538,6 +535,141 @@ function PasskeySection() {
         {t("addPasskey")}
       </Button>
     </Section>
+  );
+}
+
+/** Props of {@link PasskeyRow}. */
+interface PasskeyRowProps {
+  /** The passkey. */
+  passkey: ListedPasskey;
+  /** Whether a change is on its way, which holds the row's buttons. */
+  busy: boolean;
+  /** When it was added, in words. */
+  added: string;
+  /** Removes it; given the name it is shown by. */
+  onRemove: (name: string) => Promise<void>;
+  /** Renames it; resolves `true` once the new name is saved. */
+  onRename: (name: string) => Promise<boolean>;
+}
+
+/**
+ * One passkey: its name and when it was added, with "Rename" and "Remove".
+ * "Rename" turns the row into a one-field form (better-auth takes any name
+ * that is not blank once trimmed); Escape or "Cancel" puts the row back and
+ * the focus on "Rename".
+ */
+function PasskeyRow({
+  passkey,
+  busy,
+  added,
+  onRemove,
+  onRename,
+}: PasskeyRowProps) {
+  const t = useText(securityText);
+  const name = passkey.name || t("unnamedPasskey");
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  const [wrong, setWrong] = useState<string | undefined>();
+  const renameButton = useRef<HTMLButtonElement>(null);
+
+  const close = () => {
+    setEditing(false);
+    setWrong(undefined);
+    queueMicrotask(() => renameButton.current?.focus());
+  };
+
+  const onSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    const next = value.trim();
+    if (next === "") {
+      setWrong(t("passkeyNameRequired"));
+      return;
+    }
+    setWrong(undefined);
+    if (await onRename(next)) close();
+  };
+
+  if (editing) {
+    return (
+      <li className="auth-session">
+        <form
+          noValidate
+          className="auth-session-edit"
+          aria-label={t("renamePasskeyNamed", { name })}
+          onSubmit={onSubmit}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              close();
+            }
+          }}
+        >
+          <Field
+            label={t("passkeyName")}
+            error={wrong}
+            required
+          >
+            <TextInput
+              name="passkeyName"
+              autoComplete="off"
+              autoFocus
+              placeholder={t("passkeyNamePlaceholder")}
+              value={value}
+              disabled={busy}
+              onChange={setValue}
+            />
+          </Field>
+          <div className="auth-session-edit-actions">
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              disabled={busy}
+              aria-busy={busy || undefined}
+            >
+              {t("savePasskeyName")}
+            </Button>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={close}
+            >
+              {t("cancelRename")}
+            </Button>
+          </div>
+        </form>
+      </li>
+    );
+  }
+  return (
+    <li className="auth-session">
+      <div className="auth-session-main">
+        <p className="auth-session-device">{name}</p>
+        <p className="auth-session-facts">{added}</p>
+      </div>
+      <div className="auth-session-edit-actions">
+        <Button
+          ref={renameButton}
+          size="sm"
+          disabled={busy}
+          aria-label={t("renamePasskeyNamed", { name })}
+          onClick={() => {
+            setValue(passkey.name ?? "");
+            setEditing(true);
+          }}
+        >
+          {t("renamePasskey")}
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy}
+          aria-label={t("removePasskeyNamed", { name })}
+          onClick={() => void onRemove(name)}
+        >
+          {t("removePasskey")}
+        </Button>
+      </div>
+    </li>
   );
 }
 

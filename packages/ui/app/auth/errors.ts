@@ -103,6 +103,20 @@ function keyOf(code: string | null, status: number): ErrorKey {
   return "unknown";
 }
 
+/** The organization plugin's code for invitations kept from an account whose e-mail address is not confirmed. */
+export const UNVERIFIED_FOR_INVITATIONS =
+  "EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION";
+
+/**
+ * The code a failed answer's body carries (better-auth's `code`, or an
+ * `error` string), or `null`. Reads no text, so it logs nothing.
+ */
+export function codeOf(error: unknown): string | null {
+  if (!isRecord(error)) return null;
+  if (typeof error.code === "string") return error.code;
+  return typeof error.error === "string" ? error.error : null;
+}
+
 /**
  * Reads a failed result (`{ ok: false, status, error, headers }`) into an
  * {@link AuthProblem}.
@@ -113,12 +127,7 @@ export function problemOf(result: {
   readonly headers?: Headers;
 }): AuthProblem {
   const body = isRecord(result.error) ? result.error : {};
-  const code =
-    typeof body.code === "string"
-      ? body.code
-      : typeof body.error === "string"
-        ? body.error
-        : null;
+  const code = codeOf(result.error);
   const fields: FieldProblem[] = [];
   if (Array.isArray(body.fields)) {
     for (const field of body.fields) {
