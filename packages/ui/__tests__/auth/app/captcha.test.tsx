@@ -534,5 +534,42 @@ describe("CAPTCHAs on the sign-in pages", () => {
       expect(warms).toBe(1);
       view.unmount();
     });
+
+    /** The slot in a form, over a gate counting its widgets' warms. */
+    async function warmingSlot() {
+      const { render } = await import("./dom");
+      const { CaptchaSlot } =
+        await import("../../../app/auth/captcha/CaptchaSlot");
+      const { createCaptchaGate } =
+        await import("../../../app/auth/captcha/gate");
+      const counted = { warms: 0 };
+      const gate = createCaptchaGate(
+        fixtureConfig(),
+        { ...refusing(), warm: () => (counted.warms += 1) },
+        async () => refusal(),
+        async () => await import("../../../app/auth/captcha/run"),
+      );
+      const view = render(
+        <form>
+          <input aria-label="E-mail" />
+          <CaptchaSlot gate={gate} />
+        </form>,
+      );
+      return { counted, field: view.getByLabelText("E-mail"), view };
+    }
+
+    it("warms on a keyboard focus alone, with no pointer", async () => {
+      const { counted, field, view } = await warmingSlot();
+      fireEvent.focusIn(field);
+      expect(counted.warms, "after a focus with no pointer").toBe(1);
+      view.unmount();
+    });
+
+    it("warms on a pointer press alone, before any focus", async () => {
+      const { counted, field, view } = await warmingSlot();
+      fireEvent.pointerDown(field);
+      expect(counted.warms, "after a pointer press with no focus").toBe(1);
+      view.unmount();
+    });
   });
 });

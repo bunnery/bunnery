@@ -536,7 +536,7 @@ The silent ones come first, then the loud ones.
     `GET /meta` answers `operatorNames: false`, so the UI shows ids. Under a
     host's own `authorize`, `operators:read` must be granted too, or the
     lookup is a `403`. A throwing lookup answers `null` names and logs one
-    warning, never failing the request; names are never written to the
+    warning each time it fails, never failing the request; names are never written to the
     audit chain, which keeps ids. (`lib/control/operatorNames.ts`)
 
 ## Testing
