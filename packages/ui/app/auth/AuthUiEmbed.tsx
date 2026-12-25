@@ -9,6 +9,7 @@ import type { AuthUiProps } from "../../lib/auth/embed.ts";
 import { useState } from "react";
 import { EmbeddedUi } from "../kit/embed";
 import { LOCALE_LOADERS } from "./locales.gen";
+import { widgetsFrom } from "./captcha/fromModule";
 import { authAppRender } from "./mountApp";
 import { checkAuthOptions } from "./mountOptions";
 
@@ -18,7 +19,10 @@ export function AuthUi(props: AuthUiProps) {
   // read at mount are read only then.
   const [setup] = useState(() => {
     const basePath = checkAuthOptions(props, "AuthUi");
-    return { basePath, render: authAppRender(props, basePath) };
+    return {
+      basePath,
+      render: authAppRender(props, basePath, widgetsFrom(props.captcha)),
+    };
   });
   return (
     <EmbeddedUi

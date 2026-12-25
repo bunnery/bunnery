@@ -101,6 +101,31 @@ export interface AuthUiOptions extends UiLocaleOptions<AuthUiMessageKey> {
       }
     >
   >;
+  /**
+   * The CAPTCHA widgets the pages draw, above a form's button, when a
+   * request needs a token: better-auth's `captcha` plugin's on its
+   * endpoints (Turnstile, hCaptcha, reCAPTCHA; the action is the plugin's
+   * `expectedAction`), and a request defence's refusal
+   * (`@bunnery/security`'s CAPTCHA rules), retried once with the token.
+   * The widgets' hosts are added to the page's CSP. No CAPTCHA code loads
+   * until one is needed.
+   */
+  captcha?: {
+    /**
+     * The public site key, for a provider whose better-auth options carry
+     * none (Turnstile, reCAPTCHA). The plugin's own wins when it has one.
+     */
+    siteKey?: string;
+    /** reCAPTCHA's version: `2` (the checkbox) or `3` (no widget, a score). Default `3`. */
+    version?: 2 | 3;
+    /**
+     * The widgets a request defence may ask for (`"turnstile"`,
+     * `"hcaptcha"`, `"recaptcha"`), so the CSP lets their scripts load.
+     * The proof of work needs none. Defaults to none: the plugin's widget
+     * alone.
+     */
+    widgets?: readonly ("turnstile" | "hcaptcha" | "recaptcha")[];
+  };
   /** The page frame: `"card"`, a centred card (the default and, for now, the only one). */
   frame?: "card";
   /**

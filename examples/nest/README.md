@@ -224,6 +224,12 @@ package README's
 | [`generated-client.ts`](./16-encryption/generated-client.ts) | `bun-client generate --check` on the committed `helpers/api.gen.ts`; `encrypted: true` for the routes of a method and of a controller; `encryptRoutes()` encrypting those calls and no other; a declared 404, decrypted and typed |
 | [`gateway.ts`](./16-encryption/gateway.ts) | `@Encrypted()` on a `@WebSocketGateway`, with the generated descriptor and an encryptor: an answer, an error, what `handleConnection` sends and `server.publish()` all hidden from the proxy, beside a plain gateway that it reads; `handleConnection` only for a client whose connection is encrypted; a plain client closed with `1008` |
 
+### 17 — The sign-in pages
+
+| File | Shows |
+|---|---|
+| [`mount.ts`](./17-auth-ui/mount.ts) | `authUi()` from `@bunnery/ui/auth` over the instance `AuthModule` serves (`app.get(AUTH)`), mounted with `adapter.use()` beside better-auth's routes: the page and its `config.json` served to anyone, untouched by the global prefix and `AuthGuard`; `ui.links.signIn()` for the way back from a `401`, and `ui.unauthorized` for the other UIs' `unauthorized` option; a negative control refusing the pages under better-auth's base path. More in @bunnery/ui's [Sign-in pages](../../packages/ui/README.md#sign-in-pages-auth) |
+
 ## Checking the examples
 
 ```bash

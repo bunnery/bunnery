@@ -1,6 +1,7 @@
 /** What every page reads: the configuration and the better-auth client. */
 import type { AuthUiConfig } from "../../lib/auth/browser/config";
 import type { AuthApi } from "./api/client";
+import type { CaptchaGate } from "./captcha/gate";
 import { createContext, use } from "react";
 
 /** The pages' shared values. */
@@ -9,6 +10,8 @@ export interface AuthContextValue {
   readonly config: AuthUiConfig;
   /** The typed better-auth client. */
   readonly api: AuthApi;
+  /** The CAPTCHA gate the client sends through, whose slots the forms draw. Unset in tests that build the client alone. */
+  readonly captcha?: CaptchaGate;
   /**
    * How the pages leave for where the person goes next: once signed in, or
    * once signed out. Unset, a full page load (`location.assign`); a mount

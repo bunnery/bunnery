@@ -28,6 +28,9 @@ import {
   JOBS_API_MUTATIONS,
   MemoryDriver,
 } from "@bunnery/jobs";
+import type { AuthUi } from "@bunnery/ui/auth";
+import type { AuthUiConfig } from "@bunnery/ui/auth/browser";
+import { safeReturnTo } from "@bunnery/ui/auth/browser";
 import { jobsUi } from "@bunnery/ui/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { PlaygroundAuth } from "./auth";
@@ -42,6 +45,7 @@ import {
 } from "./auth";
 import { UnitBoard } from "./compute/units";
 import {
+  AUTH_UI_BASE,
   mountSignIn,
   playgroundUnauthorized,
   SIGN_IN_PATH,
@@ -58,6 +62,7 @@ let server: Server<unknown>;
 let jobs: BunJobs;
 let api: ReturnType<typeof createJobsApi>;
 let playgroundAuth: PlaygroundAuth;
+let signInUi: AuthUi;
 
 beforeAll(async () => {
   playgroundAuth = createPlaygroundAuth({ origin: ORIGIN });
@@ -88,7 +93,7 @@ beforeAll(async () => {
   playgroundAuth.mount(app);
   app.use(api.basePath, api.router);
   app.use(ui.basePath, ui.router);
-  mountSignIn(app, ui.basePath, playgroundAuth);
+  signInUi = mountSignIn(app, ui.basePath, playgroundAuth);
   server = await app.listen(0, "127.0.0.1");
 }, 30_000);
 
@@ -119,19 +124,9 @@ function cookieAfter(response: Response, cookie = ""): string {
   return [...jar.values()].join("; ");
 }
 
-/** The query the sign-in forms carry: `returnTo`. */
-function queryOf(returnTo: string): string {
-  return `returnTo=${encodeURIComponent(returnTo)}`;
-}
-
-/** Submits the sign-in form (with `cookie`, the browser's cookies: none by default). */
-function submit(
-  email: string,
-  password: string,
-  returnTo = "/jobs/queues",
-  cookie = "",
-) {
-  return app.fetch(`${ORIGIN}${SIGN_IN_PATH}/submit?${queryOf(returnTo)}`, {
+/** A JSON call to better-auth, as the sign-in pages make it (with `cookie`, the browser's cookies). */
+function authCall(path: string, body: unknown, cookie = "") {
+  return app.fetch(`${ORIGIN}${AUTH_BASE}${path}`, {
     method: "POST",
     // Not loopback: better-auth records 127.0.0.1 under `bun test` when it
     // finds no address, so only another address shows the header at work.
@@ -139,45 +134,37 @@ function submit(
     headers: {
       origin: ORIGIN,
       ...(cookie === "" ? {} : { cookie }),
-      "content-type": "application/x-www-form-urlencoded",
+      "content-type": "application/json",
     },
-    body: new URLSearchParams({ email, password }).toString(),
+    body: JSON.stringify(body),
   });
 }
 
-/** Submits the code form, with the cookie the password form set. */
-function verify(cookie: string, code: string, returnTo = "/jobs/queues") {
-  return app.fetch(`${ORIGIN}${SIGN_IN_PATH}/totp?${queryOf(returnTo)}`, {
-    method: "POST",
-    remoteAddress: "198.51.100.7",
-    headers: {
-      origin: ORIGIN,
-      cookie,
-      "content-type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({ code }).toString(),
-  });
+/** The sign-in page's first step: the address and password. */
+function submit(email: string, password: string) {
+  return authCall("/sign-in/email", { email, password });
 }
 
-/** The password form, then the code form: the last answer and the browser's cookie after it. */
-async function signIn(
-  email: string,
-  options: { returnTo?: string; code?: string } = {},
-) {
-  const { returnTo = "/jobs/queues" } = options;
-  const first = await submit(email, OPERATOR_PASSWORD, returnTo);
+/** The two-factor page's step: the code, with the cookie the first step set. */
+function verify(cookie: string, code: string) {
+  return authCall("/two-factor/verify-totp", { code }, cookie);
+}
+
+/** The password, then the code, as the pages send them: the last answer and the browser's cookie after it. */
+async function signIn(email: string, options: { code?: string } = {}) {
+  const first = await submit(email, OPERATOR_PASSWORD);
   expect(first.status).toBe(200);
-  expect(await first.text()).toContain('id="verify-code"');
+  expect(await first.json()).toMatchObject({ twoFactorRedirect: true });
   const half = cookieAfter(first);
   const code = options.code ?? totpCode(playgroundAuth.totpUri(email));
-  const second = await verify(half, code, returnTo);
+  const second = await verify(half, code);
   return { response: second, cookie: cookieAfter(second, half) };
 }
 
 /** Signs an operator in (password and code) and answers their cookie. */
 async function signedIn(email: string): Promise<string> {
   const { response, cookie } = await signIn(email);
-  expect(response.status).toBe(303);
+  expect(response.status).toBe(200);
   return cookie;
 }
 
@@ -213,44 +200,61 @@ async function statusOf(
   return response.status;
 }
 
-describe("the sign-in page", () => {
-  it("serves the form, with a placeholder on every input", async () => {
-    const response = await app.fetch(`${ORIGIN}${SIGN_IN_PATH}`);
-    const html = await response.text();
-    expect(response.status).toBe(200);
-    expect(html).toContain('<form method="post"');
-    const inputs = html.match(/<input [^>]*>/g) ?? [];
-    expect(inputs.length).toBe(2);
-    for (const input of inputs) {
-      expect(input).toContain("placeholder=");
-    }
-    // The internal operators are never offered.
-    for (const internal of Object.values(INTERNAL_OPERATORS)) {
-      expect(html).not.toContain(internal);
+describe("the sign-in pages", () => {
+  it("are authUi()'s, with its unauthorized as the other UIs' option", () => {
+    expect(signInUi.basePath).toBe(AUTH_UI_BASE);
+    expect<unknown>(signInUi.unauthorized).toEqual(playgroundUnauthorized);
+    expect(signInUi.links.signIn("/jobs/queues")).toBe(
+      `${SIGN_IN_PATH}?returnTo=%2Fjobs%2Fqueues`,
+    );
+  });
+
+  it("serve the sign-in page and its two-factor step, under the pages' CSP", async () => {
+    for (const path of [SIGN_IN_PATH, `${AUTH_UI_BASE}/two-factor`]) {
+      const response = await app.fetch(`${ORIGIN}${path}`);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toStartWith("text/html");
+      expect(response.headers.get("content-security-policy")).toContain(
+        "script-src 'self' 'nonce-",
+      );
+      // The internal operators are never offered.
+      const html = await response.text();
+      for (const internal of Object.values(INTERNAL_OPERATORS)) {
+        expect(html).not.toContain(internal);
+      }
     }
   });
 
-  it("asks a TOTP-enabled operator for a code, with a placeholder; the password alone is no session", async () => {
+  it("describe the instance: password and TOTP, no sign-up, the operators as the fields' examples", async () => {
+    const response = await app.fetch(`${ORIGIN}${AUTH_UI_BASE}/config.json`);
+    const config = (await response.json()) as AuthUiConfig;
+    expect(config.description.authBase).toBe(AUTH_BASE);
+    expect(config.description.signIn.email).toBe(true);
+    expect(config.description.twoFactor.enabled).toBe(true);
+    expect(config.pages.signUp).toBe(false);
+    expect(config.afterSignIn).toBe("/jobs");
+    expect(config.returnParam).toBe("returnTo");
+    const messages = JSON.stringify(config.i18n?.messages);
+    expect(messages).toContain(OPERATORS[0].email);
+    expect(messages).toContain(OPERATOR_PASSWORD);
+  });
+
+  it("ask a TOTP-enabled operator for a code; the password alone is no session", async () => {
     const response = await submit(OPERATORS[0].email, OPERATOR_PASSWORD);
-    const html = await response.text();
     expect(response.status).toBe(200);
-    const inputs = html.match(/<input [^>]*>/g) ?? [];
-    expect(inputs.length).toBe(1);
-    expect(inputs[0]).toContain('name="code"');
-    expect(inputs[0]).toContain("placeholder=");
+    expect(await response.json()).toMatchObject({ twoFactorRedirect: true });
     // Negative control: better-auth's two-factor cookie is not a session.
     expect(await session(cookieAfter(response))).toBeNull();
     expect(await statusOf("/jobs-api/queues", cookieAfter(response))).toBe(401);
   });
 
-  it("refuses a wrong code with a 401 and no session", async () => {
+  it("refuse a wrong code, and make no session", async () => {
     const right = totpCode(playgroundAuth.totpUri(OPERATORS[1].email));
     const wrong = String((Number(right) + 1) % 1_000_000).padStart(6, "0");
     const { response, cookie } = await signIn(OPERATORS[1].email, {
       code: wrong,
     });
     expect(response.status).toBe(401);
-    expect(await response.text()).toContain("Wrong or expired code.");
     expect(await session(cookie)).toBeNull();
   });
 
@@ -263,18 +267,16 @@ describe("the sign-in page", () => {
     }
   });
 
-  it("refuses a wrong password with a 401 and no session", async () => {
+  it("refuse a wrong password, and make no session", async () => {
     const response = await submit(OPERATORS[0].email, "not the password");
     expect(response.status).toBe(401);
-    expect(await response.text()).toContain("Wrong email or password.");
     expect(await session(cookieAfter(response))).toBeNull();
   });
 
-  it("signs a seeded operator in, with its role and the client's address", async () => {
+  it("sign a seeded operator in, with its role and the client's address", async () => {
     for (const operator of OPERATORS) {
       const { response, cookie } = await signIn(operator.email);
-      expect(response.status).toBe(303);
-      expect(response.headers.get("location")).toBe("/jobs/queues");
+      expect(response.status).toBe(200);
       const found = await session(cookie);
       expect(found?.user.email).toBe(operator.email);
       expect(found?.user.role).toBe(operator.role);
@@ -282,14 +284,30 @@ describe("the sign-in page", () => {
     }
   });
 
-  it("goes back only to a path on this host", async () => {
-    for (const returnTo of ["//evil.test/x", "https://evil.test/", "\\\\x"]) {
-      const { response } = await signIn(OPERATORS[1].email, { returnTo });
-      expect(response.headers.get("location")).toBe("/jobs");
+  it("go back only to a page on this host, never to the pages themselves", async () => {
+    const config = (await (
+      await app.fetch(`${ORIGIN}${AUTH_UI_BASE}/config.json`)
+    ).json()) as AuthUiConfig;
+    const back = (value: string) =>
+      safeReturnTo(value, {
+        origin: ORIGIN,
+        basePath: config.basePath,
+        returnOrigins: config.returnOrigins,
+        fallback: config.afterSignIn,
+      });
+    expect(back("/jobs/queues")).toBe("/jobs/queues");
+    for (const value of [
+      "//evil.test/x",
+      "https://evil.test/",
+      "\\\\x",
+      SIGN_IN_PATH,
+      SIGN_OUT_PATH,
+    ]) {
+      expect(back(value)).toBe("/jobs");
     }
   });
 
-  it("refuses the internal operator with the operators' password", async () => {
+  it("refuse the internal operator with the operators' password", async () => {
     expect((await submit(INTERNAL_OPERATOR, OPERATOR_PASSWORD)).status).toBe(
       401,
     );
@@ -368,9 +386,9 @@ describe("closed by default", () => {
   it("signing out ends the session: its cookie is refused after", async () => {
     const cookie = await signedIn("admin@playground.test");
     expect(await statusOf("/jobs-api/queues", cookie)).toBe(200);
-    const out = await app.fetch(`${ORIGIN}${SIGN_OUT_PATH}?stay=1`, {
-      headers: { cookie, origin: ORIGIN },
-    });
+    // The sign-out page is served; it calls better-auth's /sign-out.
+    expect(await statusOf(SIGN_OUT_PATH, cookie)).toBe(200);
+    const out = await authCall("/sign-out", {}, cookie);
     expect(out.status).toBe(200);
     expect(await statusOf("/jobs-api/queues", cookieAfter(out, cookie))).toBe(
       401,

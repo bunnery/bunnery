@@ -16,7 +16,7 @@
  *
  * See README.md for what is where. The jobs API, the jobs UI, the docs
  * viewers and the security demo are closed until you sign in
- * (`/playground/sign-in`: the seeded operators' password and a TOTP code,
+ * (`/auth/sign-in`, @bunnery/ui's sign-in pages: the seeded operators' password and a TOTP code,
  * their `otpauth://` URIs in the banner): `admin` may do everything, the
  * opt-ins (`Add job`, `Edit`) included, so it must never be exposed beyond
  * your machine. It listens on 127.0.0.1 only.
@@ -204,7 +204,7 @@ const ui = jobsUi({
   // served a stale snapshot and hid every UI change made after it.
   dev: true,
   // Signed out, the page is a 401 for the shell and the API: unauthorized
-  // sends the browser to /playground/sign-in instead (sign-in.ts), with
+  // sends the browser to /auth/sign-in instead (sign-in.ts), with
   // returnTo, from the shell (a 303) and from the app (its first refused read).
   authorize: playgroundAuth.uiAuthorize,
   unauthorized: playgroundUnauthorized,
@@ -252,8 +252,8 @@ const securityDemo = await mountSecurityDemo(app, {
 // `app.ws(chat.path, chat.checks(), chat.handler(…), chat.options(…))` — at
 // `/playground/chat/:room`.
 mountChatChannel(app);
-// better-auth's routes at /api/auth (auth.ts), and the sign-in page for
-// unauthorized: /playground/sign-in, /playground/sign-out (sign-in.ts).
+// better-auth's routes at /api/auth (auth.ts), and @bunnery/ui's sign-in
+// pages for unauthorized: /auth/sign-in, /auth/sign-out (sign-in.ts).
 playgroundAuth.mount(app);
 mountSignIn(app, ui.basePath, playgroundAuth);
 // A throttled route (@bunnery/common's throttle()): five requests per 30 s per
@@ -386,7 +386,7 @@ app.use(
 // serving each thunk's document itself at <basePath>/document.json. `dev`
 // rebuilds from the source on disk, for the same reason the jobs UI's does.
 // Both are authorized as the jobs UI is (auth.ts): signed out, a page answers
-// a 303 to /playground/sign-in, and a refused document read in an open viewer
+// a 303 to /auth/sign-in, and a refused document read in an open viewer
 // sends the browser there too.
 const apiDocs = docsUi({
   document: openApiDocument,
@@ -475,7 +475,7 @@ bunnery playground (${playgroundBackend()} driver)
   API           ${origin}${api.basePath}/meta
   Sign in       ${origin}${SIGN_IN_PATH}  (better-auth at ${origin}${AUTH_BASE}; the jobs UI, its API, the docs viewers and the security demo need a session; password, then a TOTP code)
 ${OPERATORS.map((operator) => `                ${operator.email}  password ${OPERATOR_PASSWORD}  (${operator.role}: ${operator.role === "admin" ? "everything" : "read-only"})\n                  TOTP (scan in an authenticator app; new each start): ${playgroundAuth.totpUri(operator.email)}`).join("\n")}
-  Sign out      ${origin}${SIGN_OUT_PATH}  (unauthorized: the UI then sends you to /playground/sign-in?returnTo=…; ${SIGN_OUT_PATH}?stay=1 to sign out from another tab, then click anything in the UI)
+  Sign out      ${origin}${SIGN_OUT_PATH}  (unauthorized: the UI then sends you to ${SIGN_IN_PATH}?returnTo=…; sign out from another tab, then click anything in the UI)
   API reference ${origin}/playground/docs  (docsRouter: the adapter's live OpenAPI document + a Redoc page; the chat channel's AsyncAPI document at /playground/docs/asyncapi.json, its viewer at /playground/docs/asyncapi)
   Self-hosted  ${origin}/playground/api-docs  (bun-ui/docs: the same OpenAPI document, bundled viewer, no CDN)  ·  events: ${origin}/playground/ws-docs
   docsRouter SH ${origin}/playground/self-hosted-docs  (docsRouter's "self-hosted" viewer: the package's bundle served by bun-common)  ·  events: ${origin}/playground/self-hosted-docs/asyncapi

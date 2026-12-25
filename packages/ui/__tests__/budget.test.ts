@@ -187,10 +187,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // lazy chunk of 10.2 KiB (4.4 KiB gzipped). With the passwordless and
   // social ways in, the entry measured 306.9 KiB (97.5 KiB gzipped), and
   // 312.4 KiB (98.9 KiB gzipped) with the account pages, loaded on demand
-  // but with their English in the entry.
+  // but with their English in the entry. The CAPTCHA's gate and the forms'
+  // slot for its widget took it to 315.6 KiB (100.1 KiB gzipped), raised
+  // deliberately; the widgets and their solving load only when a request
+  // needs a token, each provider a chunk of its own.
   auth: {
-    entryBytes: 315 * 1024,
-    entryGzipBytes: 100 * 1024,
+    entryBytes: 318 * 1024,
+    entryGzipBytes: 101 * 1024,
     chunkBytes: 23 * 1024,
     chunkGzipBytes: 9 * 1024,
     lazy: true,
@@ -493,10 +496,13 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     chunkGzipBytes: 40 * 1024,
     lazy: false,
   },
+  // The sign-in pages' mount: its shared chunk measured 47.9 KiB (17.4 KiB
+  // gzipped), and 50.0 KiB (18.4 KiB gzipped) with the CAPTCHA's gate,
+  // raised deliberately.
   auth: {
     entryBytes: 280 * 1024,
     entryGzipBytes: 89 * 1024,
-    chunkBytes: 50 * 1024,
+    chunkBytes: 52 * 1024,
     chunkGzipBytes: 19 * 1024,
     lazy: true,
   },

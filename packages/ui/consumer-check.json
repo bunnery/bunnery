@@ -556,10 +556,12 @@
     },
     {
       "spelling": "@bunnery/ui/auth/embed",
-      "peers": ["@bunnery/client", "react", "react-dom"],
+      "peers": ["@bunnery/client", "@bunnery/security", "react", "react-dom"],
       "values": ["AuthUi"],
       "types": [
         "AuthUiProps",
+        "AuthCaptchaModule",
+        "AuthCaptchaProps",
         "AuthMountOptions",
         "AuthLeaveDetail",
         "AuthUiConfig",
@@ -569,7 +571,7 @@
         "HostColorScheme",
         "UiShell"
       ],
-      "snippet": "import { createElement, type ReactNode } from \"react\";\nconst node: ReactNode = createElement(m.AuthUi, { configUrl: \"/auth/config.json\", onNavigate: (path: string) => void path, location: \"/auth/sign-in\" });\nexport type _node = Expect<IsAny<typeof node>>;\nconst _location: Equal<t.AuthUiProps[\"location\"], string | undefined> = true;\nconst _props: t.AuthUiProps = { configUrl: \"/auth/config.json\" };",
+      "snippet": "import { createElement, type ReactNode } from \"react\";\nconst node: ReactNode = createElement(m.AuthUi, { configUrl: \"/auth/config.json\", onNavigate: (path: string) => void path, location: \"/auth/sign-in\" });\nexport type _node = Expect<IsAny<typeof node>>;\nconst _location: Equal<t.AuthUiProps[\"location\"], string | undefined> = true;\nconst _props: t.AuthUiProps = { configUrl: \"/auth/config.json\" };\nconst _captcha: t.AuthUiProps = { configUrl: \"/auth/config.json\", captcha: () => import(\"@bunnery/security/challenge/browser\") };",
       "browser": true
     },
     {

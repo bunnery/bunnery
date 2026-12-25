@@ -350,7 +350,14 @@ describe("this package's peers and the browser bundle", () => {
                 : hostReact === "security"
                   ? appPeers("@bunnery/security")
                   : hostReact === "auth"
-                    ? ["@bunnery/client", "react", "react-dom"]
+                    ? // @bunnery/security for a CAPTCHA: the host imports it
+                      // (the `captcha` prop), and the props are typed in it.
+                      [
+                        "@bunnery/client",
+                        "@bunnery/security",
+                        "react",
+                        "react-dom",
+                      ]
                     : hostReact !== undefined
                       ? ["react", "react-dom"]
                       : [],

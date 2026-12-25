@@ -211,6 +211,12 @@ export interface AuthUiDescription {
     readonly provider: string;
     /** The site key the widget needs, when the plugin's options carry one. */
     readonly siteKey: string | null;
+    /**
+     * The action the widget's token must be made for (the plugin's
+     * `expectedAction`, Turnstile and reCAPTCHA v3), or `null` when the
+     * plugin checks none.
+     */
+    readonly action: string | null;
     /** The better-auth paths that need a token. */
     readonly endpoints: readonly string[];
   } | null;

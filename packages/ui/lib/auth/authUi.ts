@@ -17,6 +17,7 @@ import type { AuthUiConfig } from "./browser/config";
 import type { AuthUi, AuthUiOptions } from "./types";
 import { describeAuth } from "@bunnery/auth/ui";
 import { ConfigError, resolveLogger } from "@bunnery/common";
+import { pageCaptcha, resolveCaptchaOptions } from "./captcha";
 import { Buffer } from "node:buffer";
 import { isWithinPath } from "../kit/apiTarget";
 import {
@@ -417,6 +418,7 @@ export function createAuthUi(
     }),
     shell: resolveShell(options.shell, fail),
   };
+  const captchaOptions = resolveCaptchaOptions(options.captcha, fail);
 
   const logger = resolveLogger(options.logger).child({
     component: "auth-ui",
@@ -456,9 +458,17 @@ export function createAuthUi(
             );
           }
         }
+        const captcha = pageCaptcha(
+          read.captcha,
+          captchaOptions,
+          (message, fields) => {
+            logger.warn(message, fields);
+          },
+        );
         return freezeConfig<AuthUiConfig>({
           version: 1,
           ...settings,
+          captcha,
           description: read,
         });
       })
@@ -526,7 +536,12 @@ export function createAuthUi(
         assets,
       ),
     i18n: settings.i18n,
-    connectSrc: () => (authOrigin === null ? [] : [authOrigin]),
+    connectSrc: () => [
+      ...(authOrigin === null ? [] : [authOrigin]),
+      ...(current?.captcha?.hosts.connect ?? []),
+    ],
+    scriptSrc: () => current?.captcha?.hosts.script ?? [],
+    frameSrc: () => current?.captcha?.hosts.frame ?? [],
     before: [leaveAuthAlone],
     middleware,
     unauthorized: null,

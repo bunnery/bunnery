@@ -237,6 +237,7 @@ describe("describeAuth: the ways in", () => {
     expect(description.captcha).toEqual({
       provider: "cloudflare-turnstile",
       siteKey: null,
+      action: null,
       endpoints: [
         "/sign-up/email",
         "/sign-in/email",
@@ -258,8 +259,48 @@ describe("describeAuth: the ways in", () => {
     expect(custom.description.captcha).toEqual({
       provider: "google-recaptcha",
       siteKey: "site-key-public",
+      action: null,
       endpoints: ["/sign-up/email"],
     });
+  });
+
+  test("the captcha plugin's expected action is the widget's action", async () => {
+    const turnstile = await described(
+      make({
+        plugins: [
+          captcha({
+            provider: "cloudflare-turnstile",
+            secretKey: "captcha-secret-not-real",
+            expectedAction: "sign_in",
+          }),
+        ],
+      }),
+    );
+    expect(turnstile.description.captcha?.action).toBe("sign_in");
+    const recaptcha = await described(
+      make({
+        plugins: [
+          captcha({
+            provider: "google-recaptcha",
+            secretKey: "captcha-secret-not-real",
+            expectedAction: "login/v3",
+          }),
+        ],
+      }),
+    );
+    expect(recaptcha.description.captcha?.action).toBe("login/v3");
+    // hCaptcha's options have no expected action.
+    const hcaptcha = await described(
+      make({
+        plugins: [
+          captcha({
+            provider: "hcaptcha",
+            secretKey: "captcha-secret-not-real",
+          }),
+        ],
+      }),
+    );
+    expect(hcaptcha.description.captcha?.action).toBeNull();
   });
 
   test("an organisation plugin with default options lets users create one", async () => {

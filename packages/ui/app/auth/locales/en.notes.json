@@ -10,6 +10,8 @@
   "auth.account.signIn": "The button there.",
   "auth.account.signInFirst": "The sentence of an account page opened while signed out.",
   "auth.account.twoFactor": "The menu's link to the authenticator setup.",
+  "auth.captcha.label": "The accessible name of the area the CAPTCHA widget is drawn in.",
+  "auth.captcha.prompt": "Shown above the widget while the form waits for the person to complete it.",
   "auth.checkEmail.backToSignIn": "The link back to the sign-in page.",
   "auth.checkEmail.general": "Its sentence when the page does not know which e-mail was sent.",
   "auth.checkEmail.magicLink": "Its sentence after a sign-in link was asked for; `email` is the address.",

@@ -7,10 +7,12 @@ import type { AuthUiConfig } from "../../lib/auth/browser/config.ts";
 import type { AuthMountOptions } from "../../lib/auth/mount.ts";
 import type { MountSetup } from "../kit/mount";
 import type { AuthApiOptions } from "./api/client";
+import type { CaptchaWidgets } from "./captcha/gate";
 import { useMemo } from "react";
 import { Button } from "../kit/components/Button";
 import { useText } from "../kit/i18n/context";
 import { createAuthApi } from "./api/client";
+import { createCaptchaGate } from "./captcha/gate";
 import { App } from "./App";
 import { PageLoading } from "./frame/PageLoading";
 import { loadAuthConfig, mountedConfig, mountLeave } from "./mountOptions";
@@ -27,6 +29,8 @@ export interface MountedPagesProps {
   shell: AuthUiConfig["shell"];
   /** The mount's transport. */
   client: AuthApiOptions;
+  /** Where the CAPTCHA widgets come from; unset, none is drawn. */
+  widgets?: CaptchaWidgets;
   /** The router's history. */
   history: Parameters<MountSetup["render"]>[0]["history"];
 }
@@ -37,6 +41,7 @@ export function MountedPages({
   basePath,
   shell,
   client,
+  widgets,
   history,
 }: MountedPagesProps) {
   const t = useText(frameText);
@@ -48,12 +53,14 @@ export function MountedPages({
   const value = useMemo(() => {
     if (ready === null) return null;
     const config = mountedConfig(ready, options, basePath, shell);
+    const captcha = createCaptchaGate(config, widgets, client.fetch);
     return {
       config,
-      api: createAuthApi(config, client),
+      api: createAuthApi(config, { ...client, fetch: captcha.fetch }),
+      captcha,
       leave: mountLeave(options),
     };
-  }, [ready, options, basePath, shell, client]);
+  }, [ready, options, basePath, shell, client, widgets]);
 
   if (served.state.status === "failed") {
     return (

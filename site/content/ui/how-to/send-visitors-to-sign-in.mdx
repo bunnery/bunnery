@@ -127,4 +127,5 @@ In a browser, open `http://localhost:3000/admin/jobs/queues`: you pass through `
 - **Only a page the browser opens is redirected.** The page's own files and the API's calls keep their `401` or `403`, which a program can read. When a call fails that way while the page is open, the page itself goes to the sign-in page, once.
 - **`statuses: [401, 403]`** sends `403` answers to the sign-in page too, for an app where "not allowed" also means "sign in as someone else".
 - **`returnParam`** renames `returnTo`, or turns it off with `false`.
+- **With @bunnery/ui's own sign-in pages**, pass theirs: `authUi()` returns `unauthorized`, its sign-in page and return parameter, so `jobsUi({ api, basePath: "/admin/jobs", unauthorized: signIn.unauthorized })` where `const signIn = authUi({ auth, basePath: "/auth" })`. Those pages check `returnTo` themselves before going back.
 - **A UI mounted in your own page takes the same option.** Pass `unauthorized: { redirectTo: "/login" }` to `mountJobsUi`, `mountSecurityUi` or `mountDocsUi`, with the same defaults; a call that fails with `401` then sends the page to `/login?returnTo=…`.

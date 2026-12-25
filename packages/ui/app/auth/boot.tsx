@@ -13,6 +13,8 @@ import { I18nProvider } from "../kit/i18n/provider";
 import { LOCALE_LOADERS } from "./locales.gen";
 import { applyLayout } from "../kit/layout";
 import { createAuthApi } from "./api/client";
+import { BUILT_IN_WIDGETS } from "./captcha/builtIn";
+import { createCaptchaGate } from "./captcha/gate";
 import { App } from "./App";
 import { readAuthUiConfig } from "./config";
 import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
@@ -49,7 +51,15 @@ export function boot(options: BootOptions = {}): BootResult {
   }
   applyTheme(initialTheme(config.theme), doc.documentElement);
   applyLayout(config.layout, doc.documentElement);
-  const api = createAuthApi(config, options.client);
+  const captcha = createCaptchaGate(
+    config,
+    BUILT_IN_WIDGETS,
+    options.client?.fetch,
+  );
+  const api = createAuthApi(config, {
+    ...options.client,
+    fetch: captcha.fetch,
+  });
   const root = createRoot(container);
   root.render(
     <StrictMode>
@@ -58,7 +68,7 @@ export function boot(options: BootOptions = {}): BootResult {
         builtIn={LOCALE_LOADERS}
         storageKey={LOCALE_STORAGE_KEY}
       >
-        <App value={{ config, api }} />
+        <App value={{ config, api, captcha }} />
       </I18nProvider>
     </StrictMode>,
   );
