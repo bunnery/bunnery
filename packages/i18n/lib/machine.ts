@@ -35,7 +35,10 @@ export interface TranslateRequest {
  * an adapter object with a `name`, a `translate` for one message and,
  * optionally, a `translateMany` that takes a batch and returns the texts in
  * the same order. A failure it throws is retried; an error carrying
- * `retryAfterMs` (a number) waits that long before the next try.
+ * `retryAfterMs` (a number) waits that long before the next try. An error
+ * carrying `retryable: false` (a refusal another try would meet again, such
+ * as a wrong key) is not: it fails at once and opens the circuit for
+ * `cooldownMs`, as a request that has spent its retries does.
  */
 export type MachineTranslator =
   | ((request: TranslateRequest) => Promise<string>)

@@ -114,6 +114,15 @@ function retryAfterOf(error: unknown): number | undefined {
     : undefined;
 }
 
+/** Whether an error says another try would fail the same way: `retryable: false`. */
+function notRetryable(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { retryable?: unknown }).retryable === false
+  );
+}
+
 /** The first backoff, in milliseconds; each retry doubles it, with jitter, up to {@link MAX_BACKOFF}. */
 const FIRST_BACKOFF = 250;
 
@@ -293,7 +302,7 @@ export function createLimiter(
         release();
       }
       failures++;
-      if (tried >= limits.retries) {
+      if (tried >= limits.retries || notRetryable(error)) {
         if (Date.now() >= openUntil) {
           openUntil = Date.now() + limits.cooldownMs;
           warn(

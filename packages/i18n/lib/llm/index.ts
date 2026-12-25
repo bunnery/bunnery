@@ -34,7 +34,9 @@ export function llmTranslator(options: {
   /**
    * Sends the prompt to the model and resolves with the text of its answer.
    * Pass `signal` on to the request, so a timed-out or closed instance stops
-   * waiting for it.
+   * waiting for it. What it throws reaches the instance as it is: an error
+   * carrying `retryable: false` (the model's API refused the key, say) is
+   * not tried again, and one carrying `retryAfterMs` waits that long.
    */
   readonly complete: (
     prompt: string,

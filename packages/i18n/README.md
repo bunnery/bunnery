@@ -250,8 +250,9 @@ DeepL's text translation API with `fetch`, and needs no dependency.
   traditional (`zh-Hant`, `zh-TW`, `zh-HK`, `zh-MO`) or simplified script.
 - **Failures.** A `429` or a `5xx` is tried again, after the `Retry-After`
   DeepL sends when it sends one; any other status (`403` a wrong key, `456`
-  the quota used up) fails the batch, with DeepL's status and message and
-  never the key. An answer whose markup does not match what was sent is
+  the quota used up) fails the batch at once, with DeepL's status and
+  message and never the key, and its error carries `retryable: false`, so
+  no call is made for `cooldownMs`. An answer whose markup does not match what was sent is
   refused.
 - **Keep the key on a server.** The adapter runs wherever `fetch` does, but
   in a page it would hand the key to every visitor: let the browser get
@@ -277,7 +278,20 @@ placeholder, tag and plural selector, to give a plural each category the
 language uses, and to answer with a JSON array of strings in order. The
 array is read out of a code fence or any text around it; an answer without
 one, or with the wrong number of strings, fails the batch. `name` (default
-`"llm"`) is what `i18n.provenance()` records.
+`"llm"`) is what `i18n.provenance()` records. An error `complete` throws
+reaches the limits as it is: give one `retryable: false` when another try
+would meet the same refusal (the model's API answered `401` or `403`), and
+it is not tried again.
+
+```ts
+complete: async (prompt, { signal }) => {
+  const response = await fetch(modelUrl, { method: "POST", body: prompt, signal });
+  if (response.status === 401 || response.status === 403) {
+    throw Object.assign(new Error(`model API answered ${response.status}`), { retryable: false });
+  }
+  return response.text();
+},
+```
 
 ### Another service
 
@@ -326,7 +340,7 @@ Calls to `translate` go through `limits`; every field is optional.
 | `batchSize`, `batchCharacters` | 50, 10,000 | one `translateMany` batch, cut at whichever comes first |
 | `perMinute` | none | requests a minute |
 | `charactersPerDay` | none | characters of English sent a day (UTC); past it the text falls back until tomorrow, with one warning |
-| `retries` | 3 | a failed request is tried again after an exponential backoff with jitter, or after the `retryAfterMs` (a number) its error carries |
+| `retries` | 3 | a failed request is tried again after an exponential backoff with jitter, or after the `retryAfterMs` (a number) its error carries; an error carrying `retryable: false` is not tried again, and opens the circuit at once |
 | `timeoutMs` | 10,000 | one request; past it, it is aborted and counted as a failure |
 | `cooldownMs` | 60,000 | once a request has spent its retries, no call for this long (the text falls back, one warning); also how long a refused translation waits |
 | `collectMs` | 50 | how long keys met at render are collected before they are sent |

@@ -13,6 +13,7 @@ import {
 } from "../../lib/deepl/service";
 import { decodeMessage, encodeMessage } from "../../lib/deepl/xml";
 import { createI18n, defineMessages } from "../../lib/index";
+import { warnings } from "../n2/helpers";
 import { runTranslatorConformance } from "../../lib/testing/index";
 import { startFakeDeepl } from "./fakeDeepl";
 
@@ -238,6 +239,7 @@ describe("deeplTranslator", () => {
       "deeplTranslator: DeepL answered 403: Wrong key",
     );
     expect(error.retryAfterMs).toBeUndefined();
+    expect((error as Error & { retryable?: boolean }).retryable).toBe(false);
     expect(JSON.stringify({ ...error, message: error.message })).not.toContain(
       KEY,
     );
@@ -255,6 +257,41 @@ describe("deeplTranslator", () => {
       .catch((caught: unknown) => caught)) as Error & { retryAfterMs?: number };
     expect(error.message).toBe("deeplTranslator: DeepL answered 429");
     expect(error.retryAfterMs).toBe(2000);
+    expect("retryable" in error).toBe(false);
+  });
+
+  it("makes one request for a 403, a 456 or a 400, and limits.retries more for a 429 or a 5xx", async () => {
+    const C = defineMessages("retry", { pay: "Pay now" });
+    const requestsFor = async (status: number): Promise<number> => {
+      fake.reset();
+      for (let at = 0; at < 3; at++) {
+        fake.plant({
+          status,
+          body: { message: "No" },
+          headers: { "retry-after": "0" },
+        });
+      }
+      try {
+        const i18n = createI18n({
+          catalogues: [C],
+          locales: ["en", "es"],
+          limits: { retries: 2, cooldownMs: 60_000 },
+          translate: deeplTranslator({ apiKey: KEY, endpoint: fake.url }),
+        });
+        await warnings(() => i18n.ready("es"));
+        expect(i18n.forLocale("es").t(C.pay)).toBe("Pay now");
+        i18n.close();
+        return fake.seen.length;
+      } finally {
+        fake.reset();
+      }
+    };
+    expect(await requestsFor(403)).toBe(1);
+    expect(await requestsFor(456)).toBe(1);
+    expect(await requestsFor(400)).toBe(1);
+    // Negative control: what is worth another try is tried retries + 1 times.
+    expect(await requestsFor(429)).toBe(3);
+    expect(await requestsFor(503)).toBe(3);
   });
 
   it("refuses an answer of the wrong length or with its markup lost", async () => {

@@ -28,15 +28,25 @@ const FORMALITIES = [
   "prefer_less",
 ] as const;
 
-/** The statuses worth another try: too many requests, and the service's own failures. */
-const RETRYABLE = new Set([429, 500, 502, 503, 504, 529]);
+/** Whether another try may succeed: too many requests, or the service's own failure (a `5xx`). */
+function retryable(status: number): boolean {
+  return status === 429 || status >= 500;
+}
 
-/** An error the machine retries after `retryAfterMs`, when DeepL said how long to wait. */
-function failure(message: string, retryAfterMs?: number): Error {
+/**
+ * An error the machine retries, after `retryAfterMs` when DeepL said how
+ * long to wait; with `retryable: false`, one it does not.
+ */
+function failure(
+  message: string,
+  mark: { retryAfterMs?: number; retryable?: false } = {},
+): Error {
   const error = new Error(`${FN}: ${message}`);
-  return retryAfterMs === undefined
-    ? error
-    : Object.assign(error, { retryAfterMs });
+  if (mark.retryAfterMs !== undefined) {
+    Object.assign(error, { retryAfterMs: mark.retryAfterMs });
+  }
+  if (mark.retryable === false) Object.assign(error, { retryable: false });
+  return error;
 }
 
 /** What DeepL's error body says, cut short, or `""`. */
@@ -67,7 +77,8 @@ async function detailOf(response: Response): Promise<string> {
  * forms than English comes back whole: review those, since DeepL sees the
  * same English in each. A `429` or a `5xx` is retried, after the
  * `Retry-After` DeepL sends when it sends one; any other refusal (`403` a
- * wrong key, `456` the quota used up) fails the batch.
+ * wrong key, `456` the quota used up) fails the batch at once, with
+ * `retryable: false`, and opens the instance's circuit for `cooldownMs`.
  *
  * @throws A `TypeError` for an empty key, an endpoint that is not a URL,
  *   or a formality DeepL does not take.
@@ -138,9 +149,9 @@ export function deeplTranslator(options: {
     if (!response.ok) {
       throw failure(
         `DeepL answered ${response.status}${await detailOf(response)}`,
-        RETRYABLE.has(response.status)
-          ? retryAfter(response.headers.get("retry-after"))
-          : undefined,
+        retryable(response.status)
+          ? { retryAfterMs: retryAfter(response.headers.get("retry-after")) }
+          : { retryable: false },
       );
     }
     const answer = (await response.json()) as {
