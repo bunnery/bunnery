@@ -408,6 +408,7 @@
       },
       "devDependencies": {
         "@bunnery/cache": "workspace:^",
+        "@bunnery/client": "workspace:^",
         "@types/bun": "catalog:",
         "ajv": "catalog:",
         "bun-types": "catalog:",
@@ -416,11 +417,13 @@
       },
       "peerDependencies": {
         "@bunnery/cache": "workspace:^",
+        "@bunnery/client": "workspace:^",
         "@types/bun": ">=1.4.2",
         "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0",
       },
       "optionalPeers": [
         "@bunnery/cache",
+        "@bunnery/client",
         "@types/bun",
         "typescript",
       ],

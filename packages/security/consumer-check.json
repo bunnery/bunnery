@@ -272,7 +272,7 @@
       "types": ["ChallengeProvider"]
     },
     {
-      "$comment": "Answering a challenge from a browser: the proof of work solved with Web Crypto, and the challenge problem answered over fetch; no runtime import.",
+      "$comment": "Answering a challenge or a CAPTCHA from a browser: the proof of work solved with Web Crypto, the challenge problem answered over fetch, the CAPTCHA widgets and their loaders; nothing runs at import, no node:* or server code.",
       "spelling": "@bunnery/security/challenge/browser",
       "browser": true,
       "values": [
@@ -280,7 +280,17 @@
         "powAnswer",
         "isChallengeProblem",
         "answerChallenge",
-        "ChallengeAnswerError"
+        "ChallengeAnswerError",
+        "isCaptchaProblem",
+        "loadCaptchaScript",
+        "renderCaptcha",
+        "attachCaptcha",
+        "solveCaptchaProblem",
+        "executeRecaptcha",
+        "turnstileLoader",
+        "hcaptchaLoader",
+        "recaptchaLoader",
+        "powLoader"
       ],
       "types": [
         "PowChallengeData",
@@ -288,15 +298,46 @@
         "ChallengeProblem",
         "ChallengeProblemChallenge",
         "ChallengeClearance",
-        "AnswerChallengeOptions"
+        "AnswerChallengeOptions",
+        "CaptchaProblem",
+        "CaptchaProblemProvider",
+        "CaptchaSolution",
+        "CaptchaWidget",
+        "CaptchaLoader",
+        "LoadCaptchaScriptOptions",
+        "RenderCaptchaOptions",
+        "AttachCaptchaOptions",
+        "SolveCaptchaProblemOptions",
+        "ExecuteRecaptchaOptions"
       ],
-      "snippet": "const data: t.PowChallengeData = { algorithm: \"SHA-256\", challenge: \"\", maxnumber: 1, salt: \"\", signature: \"\" };\nexport const _solved: Promise<string | undefined> = m.solvePow(data, { signal: new AbortController().signal });\nexport type _solvedNotAny = Expect<IsAny<typeof _solved>>;\nexport const _answer: string = m.powAnswer(data, 0);\nconst body: unknown = {};\nexport const _clearance: Promise<t.ChallengeClearance> | undefined = m.isChallengeProblem(body) ? m.answerChallenge(body, { baseUrl: \"https://api.example.com\", credentials: \"include\" }) : undefined;\nexport const _error: number | undefined = new m.ChallengeAnswerError(\"x\", 403).status;"
+      "snippet": "const data: t.PowChallengeData = { algorithm: \"SHA-256\", challenge: \"\", maxnumber: 1, salt: \"\", signature: \"\" };\nexport const _solved: Promise<string | undefined> = m.solvePow(data, { signal: new AbortController().signal });\nexport type _solvedNotAny = Expect<IsAny<typeof _solved>>;\nexport const _answer: string = m.powAnswer(data, 0);\nconst body: unknown = {};\nexport const _clearance: Promise<t.ChallengeClearance> | undefined = m.isChallengeProblem(body) ? m.answerChallenge(body, { baseUrl: \"https://api.example.com\", credentials: \"include\" }) : undefined;\nexport const _error: number | undefined = new m.ChallengeAnswerError(\"x\", 403).status;\nconst problem: unknown = {};\nexport const _solution: Promise<t.CaptchaSolution> | undefined = m.isCaptchaProblem(problem) ? m.solveCaptchaProblem(problem, { nonce: \"n\" }) : undefined;\nexport const _header: string = ({} as t.CaptchaSolution).header;\nconst entry: t.CaptchaProblemProvider = { provider: \"turnstile\", field: \"cf-turnstile-response\", data: { siteKey: \"1x00000000000000000000AA\" } };\nexport const _accepts: boolean = m.turnstileLoader.accepts(entry);\nexport const _widget: Equal<ReturnType<typeof m.renderCaptcha>, t.CaptchaWidget> = true;\nexport const _token: Promise<string> = ({} as t.CaptchaWidget).token();\nexport const _loaded: Promise<void> = m.loadCaptchaScript(m.recaptchaLoader, { nonce: \"n\", host: \"www.recaptcha.net\" });\nexport const _v3: Promise<string> = m.executeRecaptcha({ siteKey: \"k\", action: \"login\", nonce: \"n\" });\nexport const _detach: Equal<ReturnType<typeof m.attachCaptcha>, () => void> = true;"
     },
     {
       "spelling": "@bunnery/security/lib/challenge/browser",
       "browser": true,
-      "values": ["solvePow", "answerChallenge"],
-      "types": ["ChallengeProblem"]
+      "values": [
+        "solvePow",
+        "answerChallenge",
+        "renderCaptcha",
+        "solveCaptchaProblem"
+      ],
+      "types": ["ChallengeProblem", "CaptchaProblem", "CaptchaWidget"]
+    },
+    {
+      "$comment": "CAPTCHAs for @bunnery/client: captchaRetry solves a CAPTCHA refusal and sends the request once more, captchaToken puts a token on a request. Browser-safe; its types need @bunnery/client, the optional peer only this entry names.",
+      "spelling": "@bunnery/security/client",
+      "browser": true,
+      "peers": ["@bunnery/client"],
+      "values": ["captchaRetry", "captchaToken"],
+      "types": ["CaptchaRetryOptions"],
+      "snippet": "import type { ClientMiddleware } from \"@bunnery/client\";\nexport const _retry: ClientMiddleware = m.captchaRetry({ solve: async (problem) => ({ header: problem.captcha.header ?? \"x-captcha-response\", token: \"t\", provider: problem.captcha.providers[0]?.provider }) });\nexport const _given: ClientMiddleware = m.captchaToken((ctx) => (ctx.key === \"POST /login\" ? \"t\" : undefined));\nexport type _optionsNotAny = Expect<IsAny<t.CaptchaRetryOptions>>;"
+    },
+    {
+      "spelling": "@bunnery/security/lib/client",
+      "browser": true,
+      "peers": ["@bunnery/client"],
+      "values": ["captchaRetry", "captchaToken"],
+      "types": ["CaptchaRetryOptions"]
     },
     {
       "$comment": "IP intelligence (layers.md L5, PR-S10): the MaxMind DB reader, range feeds and ipIntel, which createSecurity's intel option takes.",
@@ -875,6 +916,7 @@
     "packages/common",
     "packages/cache",
     "packages/signatures",
-    "packages/sql"
+    "packages/sql",
+    "packages/client"
   ]
 }

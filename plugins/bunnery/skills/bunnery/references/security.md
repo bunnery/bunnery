@@ -400,24 +400,40 @@ The silent ones come first, then the loud ones.
     `verifyUrl` at `fake.url("recaptcha-enterprise")` or
     `fake.url("friendly-captcha")`; the fake answers `401` without the
     provider's credential, so pass an `apiKey` (or `token`) anyway.
-26. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
+26. **A reCAPTCHA v3 token lasts two minutes.** Get it when the form is
+    sent (`executeRecaptcha({ siteKey, action })`, or `captchaToken()` on
+    @bunnery/client), never at page load. Every CAPTCHA token is good once:
+    `attachCaptcha` resets its widget after each submission, and a token
+    reused by hand is `captcha_failed`.
+27. **The browser helpers are in `./challenge/browser`, the client
+    middleware in `./client`**; neither is the server's `./challenge`.
+    `captchaRetry({ solve })` retries a `403 captcha_required` or
+    `captcha_failed` once, never a `503 captcha_unavailable` or a call
+    whose body is a stream; `./client` needs `@bunnery/client`.
+28. **Under a strict CSP**, pass the page's nonce (`{ nonce }`) to the
+    widget helpers and list the provider's hosts in `script-src`,
+    `frame-src` and `connect-src`. The proof of work's Worker needs
+    `worker-src blob:`; without it the solve runs on the page's thread
+    (slower, still correct). Without an `element`, `solveCaptchaProblem`
+    solves only the proof of work and reCAPTCHA v3.
+29. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
     covers the app's own failures only: the engine's `captcha_required`
     and `captcha_failed` (and its refusals) reach the client unchanged, so
     the page can draw the widget.
-27. **Audit entries whose request id matches no log line.** The audit records
+30. **Audit entries whose request id matches no log line.** The audit records
     `req.id`. Without @bunnery/common's `requestId()` in front of the control
     plane, that is an id made for the request and never sent back, and since
     4.4.0 a client's own `x-request-id` is no longer recorded as sent. Mount
     `requestId()` first (with `trustProxy` for the proxy that sets the
     header) so the entry, the response and the request's log lines share
     one id. (`lib/control/caller.ts`)
-28. **An agent behind mTLS whose custom `fetch` drops `init.tls`.**
+31. **An agent behind mTLS whose custom `fetch` drops `init.tls`.**
     `connectAgent({ tls })` puts Bun's TLS options on every request's init;
     a custom `fetch` must hand them on (`(url, init) => fetch(url, init)`), or
     the control plane refuses the handshake. A bare `tls.ca` replaces the
     public roots: use `withRoots(pem)` from `@bunnery/common/mtls`.
     (`lib/agent/connect.ts`)
-29. **A service `certificate` that never matches.** It matches the thumbprint
+32. **A service `certificate` that never matches.** It matches the thumbprint
     `clientCertificate(req)` reports, so behind a proxy
     `forwardedClientCertificate()` must be registered before the engine
     (before `installSecurity()`); a `Bun.serve` listener with `mtls()` has no
@@ -429,27 +445,27 @@ The silent ones come first, then the loud ones.
     `POST /agents { certificate }` reads the same sources: a proxy or
     `serveMtls()`, never `mtls()` alone. (`lib/engine/identity.ts`,
     `lib/http/certificate.ts`)
-30. **Partner signatures failing behind a proxy.** Partners sign the public
+33. **Partner signatures failing behind a proxy.** Partners sign the public
     URL; the request's own `req.url` is the internal one (`http:`, the
     internal host). Set `partnerVerification({ publicOrigin })` to the origin
     partners call; it is never read from `Host` or `X-Forwarded-*`. A
     partner that re-orders the query or changes a trailing slash after
     signing fails with `signature-invalid`; `debugSignatureBase: true` (not in
     production) shows the base the server built.
-31. **Partner allowlists reading the proxy's address.** `./partners` ignores
+34. **Partner allowlists reading the proxy's address.** `./partners` ignores
     the app's `trustProxy`: only the peers in its own `proxies` list may set
     `X-Forwarded-For` for it. Without `proxies`, a client's address is the
     socket peer.
-32. **A partner client's change not applying.** Compiled clients are kept by
+35. **A partner client's change not applying.** Compiled clients are kept by
     id and `revision`: a callback that answers a changed client with the same
     revision keeps the old one. Change `revision` on every write.
-33. **Client assertions or token-endpoint DPoP proofs refused for their
+36. **Client assertions or token-endpoint DPoP proofs refused for their
     audience.** `partnerVerification({ tokenEndpoint })` is the URL partners
     call (`https://api.example.com/oauth/token`), never the internal one: an
     assertion's `aud` and a proof's `htu` are compared with it. Store only
     `issueClientSecret()`'s `credential` (the SHA-256); the `secret` is shown
     once.
-34. **A partner's HMAC-signed calls refused as `signature-unknown-key` after
+37. **A partner's HMAC-signed calls refused as `signature-unknown-key` after
     a sealing key change.** `partnerRegistry()` answers a signing secret
     whose sealed value no longer opens (its key left the `sealedFields()`
     ring, or the value was changed) as a credential that is never live, and
@@ -525,7 +541,9 @@ It has three parts:
   - dry run and `explain()`.
 - **Integrations** for a plain `Bun.serve` (`./serve`), @bunnery/common's adapter
   (`./http`, with security headers and CSRF), and NestJS (@bunnery/nest's
-  `./security`).
+  `./security`); in the browser, the challenge and CAPTCHA widgets
+  (`./challenge/browser`) and a @bunnery/client middleware that solves a
+  CAPTCHA refusal and retries (`./client`).
 - **State and control:**
   - state shared across processes (`./stores`);
   - a security store (`./store`): a policy from a file, a SQLite or a
@@ -552,8 +570,8 @@ bun add @bunnery/security
 Bun 1.4.2 or later. Its runtime dependencies are `@bunnery/common`,
 `@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
 `./partners` verifies signatures and DPoP proofs with; it has no dependency
-of its own); `./stores` and `./sealing` need `@bunnery/cache` (an optional
-peer).
+of its own); `./stores` and `./sealing` need `@bunnery/cache`, and `./client`
+needs `@bunnery/client` (optional peers).
 
 Runnable examples of everything below, each asserting what it shows, are in
 [`examples/security`](https://github.com/bunnery/bunnery/tree/develop/examples/security):
@@ -838,9 +856,15 @@ Types: `AnswerChallengeOptions`, `CaptchaAnswers`, `CaptchaAssessment`, `Captcha
 
 ### `@bunnery/security/challenge/browser`
 
-Values: `ChallengeAnswerError`, `answerChallenge`, `isChallengeProblem`, `powAnswer`, `solvePow`
+Values: `ChallengeAnswerError`, `answerChallenge`, `attachCaptcha`, `executeRecaptcha`, `hcaptchaLoader`, `isCaptchaProblem`, `isChallengeProblem`, `loadCaptchaScript`, `powAnswer`, `powLoader`, `recaptchaLoader`, `renderCaptcha`, `solveCaptchaProblem`, `solvePow`, `turnstileLoader`
 
-Types: `AnswerChallengeOptions`, `ChallengeClearance`, `ChallengeProblem`, `ChallengeProblemChallenge`, `PowChallengeData`, `SolvePowOptions`
+Types: `AnswerChallengeOptions`, `AttachCaptchaOptions`, `CaptchaLoader`, `CaptchaProblem`, `CaptchaProblemProvider`, `CaptchaSolution`, `CaptchaWidget`, `ChallengeClearance`, `ChallengeProblem`, `ChallengeProblemChallenge`, `ExecuteRecaptchaOptions`, `LoadCaptchaScriptOptions`, `PowChallengeData`, `RenderCaptchaOptions`, `SolveCaptchaProblemOptions`, `SolvePowOptions`
+
+### `@bunnery/security/client`
+
+Values: `captchaRetry`, `captchaToken`
+
+Types: `CaptchaRetryOptions`
 
 ### `@bunnery/security/control`
 

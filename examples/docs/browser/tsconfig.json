@@ -7,5 +7,8 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": []
   },
-  "include": ["../encryption/how-to/encrypt-the-consoles/admin.ts"]
+  "include": [
+    "../encryption/how-to/encrypt-the-consoles/admin.ts",
+    "../security/challenges/page.ts"
+  ]
 }

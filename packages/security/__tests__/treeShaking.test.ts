@@ -338,3 +338,115 @@ describe("the agent (./agent, PR-CP4)", () => {
     expect(code).toContain(CONTROL_MARKER);
   });
 });
+
+describe("the CAPTCHA widgets (./challenge/browser) and their middleware (./client)", () => {
+  /** Text only each provider's module carries. */
+  const MARKERS = {
+    turnstile: "challenges.cloudflare.com",
+    hcaptcha: "js.hcaptcha.com",
+    recaptcha: "/recaptcha/api.js",
+    pow: "self.onmessage",
+  } as const;
+  /** Text only the script loader carries. */
+  const LOADER_MARKER = "bunSecurityCaptchaLoaded";
+  /** Text only the server's providers carry. */
+  const SERVER_MARKERS = ["oversized answer", "siteverify", "node:"];
+  /**
+   * The most a one-provider page may weigh, minified: its loader, the
+   * script loader and the token slot. Measured 2026-12-24 (Bun 1.5.0):
+   * Turnstile 2.8 KB, hCaptcha 2.6 KB, reCAPTCHA (v2 and v3) 3.9 KB, the
+   * proof of work 2.8 KB.
+   */
+  const ONE_PROVIDER_BOUND = 6_144;
+  /** The most a page with `renderCaptcha` (every provider) may weigh: measured 7.7 KB. */
+  const EVERY_PROVIDER_BOUND = 12_288;
+  /** The most a page with `captchaRetry` may weigh: measured 1.3 KB. */
+  const RETRY_BOUND = 2_048;
+
+  /** A page that uses one export of `entry`. */
+  const app = (name: string, entry = "challenge/browser") =>
+    `import { ${name} } from "${MANIFEST.name}/${entry}";\nexport const used = ${name};\n`;
+
+  it("bundles each provider's loader without the others' code or the server's", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    for (const [name, own] of [
+      ["turnstileLoader", "turnstile"],
+      ["hcaptchaLoader", "hcaptcha"],
+      ["recaptchaLoader", "recaptcha"],
+      ["executeRecaptcha", "recaptcha"],
+      ["powLoader", "pow"],
+    ] as const) {
+      const code = await bundle(dir, app(name), "browser");
+      for (const [provider, marker] of Object.entries(MARKERS)) {
+        expect([name, provider, code.includes(marker)]).toEqual([
+          name,
+          provider,
+          provider === own,
+        ]);
+      }
+      for (const marker of SERVER_MARKERS) expect(code).not.toContain(marker);
+      expect(code.length).toBeLessThanOrEqual(ONE_PROVIDER_BOUND);
+    }
+  });
+
+  it("bundles every provider with renderCaptcha and solveCaptchaProblem, and none with answerChallenge", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    for (const name of [
+      "renderCaptcha",
+      "solveCaptchaProblem",
+      "attachCaptcha",
+    ]) {
+      const code = await bundle(dir, app(name), "browser");
+      for (const marker of Object.values(MARKERS))
+        expect(code).toContain(marker);
+      for (const marker of SERVER_MARKERS) expect(code).not.toContain(marker);
+      expect(code.length).toBeLessThanOrEqual(EVERY_PROVIDER_BOUND);
+    }
+    const answer = await bundle(dir, app("answerChallenge"), "browser");
+    expect(answer).not.toContain(LOADER_MARKER);
+    for (const marker of Object.values(MARKERS))
+      expect(answer).not.toContain(marker);
+  });
+
+  it("bundles captchaRetry and captchaToken without any widget or @bunnery/client's code", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    for (const name of ["captchaRetry", "captchaToken"]) {
+      const code = await bundle(dir, app(name, "client"), "browser");
+      expect(code).not.toContain(LOADER_MARKER);
+      for (const marker of Object.values(MARKERS))
+        expect(code).not.toContain(marker);
+      // @bunnery/client's own code: its types are all this entry imports.
+      expect(code).not.toContain("fetch failed");
+      expect(code.length).toBeLessThanOrEqual(RETRY_BOUND);
+    }
+    expect(
+      await bundle(dir, app("captchaRetry", "client"), "browser"),
+    ).toContain("captcha_required");
+  });
+
+  it("has no effect at load; negative control: one planted in a provider's module stays without the sideEffects field", async () => {
+    for (const [sideEffects, kept] of [
+      [undefined, true],
+      [MANIFEST.sideEffects, false],
+    ] as const) {
+      const dir = copyPackage(sideEffects);
+      const module = join(
+        dir,
+        "node_modules",
+        ...MANIFEST.name.split("/"),
+        "lib/challenge/browser/turnstile.ts",
+      );
+      writeFileSync(
+        module,
+        `${readFileSync(module, "utf8")}\n(globalThis as Record<string, unknown>).plantedCaptchaEffect = 1;\n`,
+      );
+      // A page using another provider: Turnstile's module is not needed.
+      const code = await bundle(dir, app("hcaptchaLoader"), "browser");
+      expect([
+        sideEffects === undefined,
+        code.includes("plantedCaptchaEffect"),
+      ]).toEqual([sideEffects === undefined, kept]);
+      expect(code.includes(MARKERS.turnstile)).toBe(false);
+    }
+  });
+});

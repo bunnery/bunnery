@@ -113,6 +113,16 @@
       "types": "./dts/challenge/browser/index.d.ts",
       "default": "./lib/challenge/browser/index.ts"
     },
+    "./client": {
+      "@bunnery/source": "./lib/client/index.ts",
+      "types": "./dts/client/index.d.ts",
+      "default": "./lib/client/index.ts"
+    },
+    "./lib/client": {
+      "@bunnery/source": "./lib/client/index.ts",
+      "types": "./dts/client/index.d.ts",
+      "default": "./lib/client/index.ts"
+    },
     "./intel": {
       "@bunnery/source": "./lib/intel/index.ts",
       "types": "./dts/intel/index.d.ts",
@@ -246,11 +256,15 @@
   },
   "peerDependencies": {
     "@bunnery/cache": "workspace:^",
+    "@bunnery/client": "workspace:^",
     "@types/bun": ">=1.4.2",
     "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
     "@bunnery/cache": {
+      "optional": true
+    },
+    "@bunnery/client": {
       "optional": true
     },
     "@types/bun": {
@@ -262,6 +276,7 @@
   },
   "devDependencies": {
     "@bunnery/cache": "workspace:^",
+    "@bunnery/client": "workspace:^",
     "@types/bun": "catalog:",
     "ajv": "catalog:",
     "bun-types": "catalog:",

@@ -29,7 +29,9 @@ It has three parts:
   - dry run and `explain()`.
 - **Integrations** for a plain `Bun.serve` (`./serve`), @bunnery/common's adapter
   (`./http`, with security headers and CSRF), and NestJS (@bunnery/nest's
-  `./security`).
+  `./security`); in the browser, the challenge and CAPTCHA widgets
+  (`./challenge/browser`) and a @bunnery/client middleware that solves a
+  CAPTCHA refusal and retries (`./client`).
 - **State and control:**
   - state shared across processes (`./stores`);
   - a security store (`./store`): a policy from a file, a SQLite or a
@@ -56,8 +58,8 @@ bun add @bunnery/security
 Bun 1.4.2 or later. Its runtime dependencies are `@bunnery/common`,
 `@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
 `./partners` verifies signatures and DPoP proofs with; it has no dependency
-of its own); `./stores` and `./sealing` need `@bunnery/cache` (an optional
-peer).
+of its own); `./stores` and `./sealing` need `@bunnery/cache`, and `./client`
+needs `@bunnery/client` (optional peers).
 
 Runnable examples of everything below, each asserting what it shows, are in
 [`examples/security`](https://github.com/bunnery/bunnery/tree/develop/examples/security):
@@ -1261,7 +1263,9 @@ const security = createSecurity({
 
   For the proof of work, `data` is its challenge, which an API client
   solves with `solvePowChallenge(data)` and sends in the `altcha` field or
-  the header.
+  the header. For reCAPTCHA, `data` also names the `version`, the v2
+  widget's `size` and the script's `host`. In the browser,
+  [CAPTCHAs in the browser](#captchas-in-the-browser) draws and solves them.
 - **A remembered pass.** With `remember` (`"10m"`; a second to 30 days), a
   pass sets a signed cookie, `bun-security-captcha` (`__Host-` before it
   over HTTPS; `captchaProviders()`'s `cookie`), bound to the rule, the
@@ -1287,6 +1291,79 @@ const security = createSecurity({
   would ask for a token (`captcha:<id>`). `captchaProviders()`'s
   `testMode` accepts every provider's test keys at once (see
   [Testing CAPTCHAs without the network](#challenges)).
+
+### CAPTCHAs in the browser
+
+`@bunnery/security/challenge/browser` draws the widgets a refusal names and
+gets their tokens: Turnstile, hCaptcha, reCAPTCHA v2 (checkbox and
+invisible) and v3, and the proof of work. It runs in any browser bundle:
+no `node:*`, nothing at import, and each provider is a module of its own,
+so a page that uses one carries no other (about 3 KB minified each, 8 KB
+for all of them).
+
+- **A form.** `attachCaptcha(form, descriptor, { element?, nonce? })`
+  draws the widget in `element` (a new `<div>` at the end of the form by
+  default), holds a submission until the token is there, puts it in the
+  provider's field and sends the form again; after each submission the
+  widget is reset, since a token is good once. It returns a function that
+  takes it off. `descriptor` is an entry of a refusal's
+  `captcha.providers`, or one you write: `{ provider, field, action?,
+  data }`, where `data` is `{ siteKey }` for a hosted provider, as the
+  refusal gives it. A form posted to a plain `Bun.serve` needs
+  `withSecurity(…, { captcha: { body: true } })` for the field to be read.
+- **One widget.** `renderCaptcha(element, descriptor, { nonce? })` returns
+  a `CaptchaWidget`: `token()` resolves the next token (it runs an
+  invisible widget and reCAPTCHA v3 when asked), `reset()` asks for a new
+  one, and `remove()` takes it off the page. `loadCaptchaScript(loader, {
+  nonce?, host? })` loads a provider's script once, ahead of time
+  (`turnstileLoader`, `hcaptchaLoader`, `recaptchaLoader`; `host:
+  "www.recaptcha.net"` where `www.google.com` is unreachable).
+- **reCAPTCHA v3.** `executeRecaptcha({ siteKey, action, nonce?, host? })`
+  loads the script for that key and resolves a token for `action`. A v3
+  token lasts two minutes: get it when the form is sent, not when the page
+  loads.
+- **A refusal.** `solveCaptchaProblem(problem, { element?, nonce? })`
+  solves the first CAPTCHA it can of those a `captcha_required` or
+  `captcha_failed` refusal lists and resolves `{ header, token, provider
+  }`, to send back as `header: token` beside `x-captcha-provider:
+  provider`. Without an `element`, only what draws nothing can be solved
+  (the proof of work and reCAPTCHA v3), tried in the refusal's order. `isCaptchaProblem(body)` tells such a refusal apart.
+- **The proof of work** is solved in a Worker made from a `blob:` URL when
+  asked for, so the page stays responsive; where the page's CSP has no
+  `worker-src blob:`, or no Worker can be made, it is solved on the page's
+  thread instead.
+- **Under a strict CSP**, pass the page's nonce as `nonce`: the provider's
+  script is inserted with it. The provider's own hosts still go in
+  `script-src`, `frame-src` and `connect-src` (`https://challenges.cloudflare.com`,
+  `https://hcaptcha.com` and `https://*.hcaptcha.com`, `https://www.google.com`
+  and `https://www.gstatic.com`).
+
+With @bunnery/client, `@bunnery/security/client` answers a refusal for the
+app: `captchaRetry({ solve })` calls `solve(problem, ctx)` on a `403` with
+`captcha_required` or `captcha_failed` and sends the call once more with
+the token in the header the refusal names and the provider in
+`x-captcha-provider`. `solve` may return `undefined` to give up, and the
+refusal comes back as it was. A call whose body is a stream is not retried
+(it cannot be sent twice), nor is a `503 captcha_unavailable`.
+`captchaToken(getToken)` puts a token on before the call goes (a string
+goes in `x-captcha-response`; `{ header, token, provider? }` names its
+own), for a reCAPTCHA v3 token taken at the moment of sending:
+
+```ts
+import { createClient } from "@bunnery/client";
+import { executeRecaptcha, solveCaptchaProblem } from "@bunnery/security/challenge/browser";
+import { captchaRetry, captchaToken } from "@bunnery/security/client";
+
+const api = createClient<Routes>({
+  baseUrl: "/api",
+  middleware: [
+    captchaRetry({ solve: (problem) => solveCaptchaProblem(problem) }),
+    captchaToken((ctx) =>
+      ctx.key === "POST /login" ? executeRecaptcha({ siteKey, action: "login" }) : undefined,
+    ),
+  ],
+});
+```
 
 ## IP intelligence
 

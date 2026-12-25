@@ -1,7 +1,10 @@
 /**
- * `@bunnery/security/challenge/browser`: answering a challenge from a
- * browser, or any runtime with Web Crypto and `fetch`. Browser-safe: no
- * runtime import at all, so a page bundles only what it calls.
+ * `@bunnery/security/challenge/browser`: answering a challenge or a CAPTCHA
+ * from a browser. Browser-safe and tree-shakable: no `node:*`, no server
+ * code, nothing run at import (no global, script tag or widget until a
+ * function is called), so a page bundles only what it calls.
+ *
+ * Challenges:
  *
  * - {@link solvePow}: solves a proof-of-work challenge (`powChallenge`'s
  *   data) with `crypto.subtle`, answering what its verify accepts;
@@ -10,6 +13,17 @@
  * - {@link answerChallenge}: solves that problem's challenge, posts the
  *   answer to its path, and returns the clearance (the server also sets it
  *   as a cookie).
+ *
+ * CAPTCHAs (a CAPTCHA rule's refusal, or a widget on a form):
+ *
+ * - {@link renderCaptcha}, {@link attachCaptcha} and
+ *   {@link solveCaptchaProblem} draw any built-in provider (Turnstile,
+ *   hCaptcha, reCAPTCHA v2 and v3, the proof of work), so they bundle
+ *   them all; each provider's loader (`turnstileLoader`, …) draws its own
+ *   alone;
+ * - {@link loadCaptchaScript} inserts a provider's script with the page's
+ *   CSP nonce, {@link executeRecaptcha} gets a reCAPTCHA v3 token at an
+ *   action, {@link isCaptchaProblem} recognises the refusal.
  *
  * @example
  * ```ts
@@ -23,33 +37,35 @@
  * }
  * ```
  */
-/**
- * The challenge a proof of work issues (ALTCHA's v1 challenge), as the
- * challenge problem carries it in `challenge.data`.
- */
-export interface PowChallengeData {
-  /** Always `SHA-256`. */
-  readonly algorithm: "SHA-256";
-  /** `hex(SHA-256(salt + number))`. */
-  readonly challenge: string;
-  /** The largest number to try. */
-  readonly maxnumber: number;
-  /** Random hex, then `?expires=…&c=…&`. */
-  readonly salt: string;
-  /** `hex(HMAC-SHA-256(key, challenge))`. */
-  readonly signature: string;
-}
+import { solvePow } from "./pow";
+import type { PowChallengeData } from "./pow";
 
-/** Options for {@link solvePow}. */
-export interface SolvePowOptions {
-  /** Stops the search: the promise rejects with the signal's reason. */
-  readonly signal?: AbortSignal;
-  /**
-   * The most numbers to try, whatever the challenge says: a guard against
-   * a challenge that would keep the page busy. Default `10_000_000`.
-   */
-  readonly maxNumber?: number;
-}
+export { powAnswer, solvePow } from "./pow";
+export type { PowChallengeData, SolvePowOptions } from "./pow";
+
+export { isCaptchaProblem } from "./captchaProblem";
+export type {
+  CaptchaProblem,
+  CaptchaProblemProvider,
+  CaptchaSolution,
+} from "./captchaProblem";
+export { loadCaptchaScript } from "./loader";
+export type {
+  CaptchaLoader,
+  CaptchaWidget,
+  LoadCaptchaScriptOptions,
+  RenderCaptchaOptions,
+} from "./loader";
+export { attachCaptcha, renderCaptcha, solveCaptchaProblem } from "./captcha";
+export type {
+  AttachCaptchaOptions,
+  SolveCaptchaProblemOptions,
+} from "./captcha";
+export { turnstileLoader } from "./turnstile";
+export { hcaptchaLoader } from "./hcaptcha";
+export { executeRecaptcha, recaptchaLoader } from "./recaptcha";
+export type { ExecuteRecaptchaOptions } from "./recaptcha";
+export { powLoader } from "./powWidget";
 
 /** The challenge problem's `challenge` member: what the client must answer. */
 export interface ChallengeProblemChallenge {
@@ -120,103 +136,6 @@ export class ChallengeAnswerError extends Error {
     super(message);
     this.name = "ChallengeAnswerError";
   }
-}
-
-/** How many digests are computed at once. */
-const BATCH = 256;
-
-/** The most numbers {@link solvePow} tries by default. */
-const DEFAULT_MAX_NUMBER = 10_000_000;
-
-/** `bytes` as lowercase hex. */
-function hexOf(bytes: Uint8Array): string {
-  let hex = "";
-  for (const byte of bytes) hex += byte.toString(16).padStart(2, "0");
-  return hex;
-}
-
-/** Standard base64 of `text`'s UTF-8 bytes, as Node's `Buffer` writes it. */
-function base64Of(text: string): string {
-  let binary = "";
-  for (const byte of new TextEncoder().encode(text))
-    binary += String.fromCharCode(byte);
-  return btoa(binary);
-}
-
-/** Whether `data` has a proof of work's fields. */
-function isPowData(data: unknown): data is PowChallengeData {
-  if (typeof data !== "object" || data === null) return false;
-  const pow = data as Record<string, unknown>;
-  return (
-    pow.algorithm === "SHA-256" &&
-    typeof pow.challenge === "string" &&
-    /^[0-9a-f]{64}$/.test(pow.challenge) &&
-    typeof pow.salt === "string" &&
-    typeof pow.signature === "string" &&
-    Number.isSafeInteger(pow.maxnumber) &&
-    (pow.maxnumber as number) >= 0
-  );
-}
-
-/**
- * The answer to `data` once `number` is found: `base64(JSON({ algorithm,
- * challenge, number, salt, signature }))`, ALTCHA's v1 payload. Shared
- * with the synchronous `solvePowChallenge`.
- */
-export function powAnswer(data: PowChallengeData, number: number): string {
-  return base64Of(
-    JSON.stringify({
-      algorithm: data.algorithm,
-      challenge: data.challenge,
-      number,
-      salt: data.salt,
-      signature: data.signature,
-    }),
-  );
-}
-
-/**
- * Solves a proof-of-work challenge with Web Crypto: finds the number whose
- * `SHA-256(salt + number)` is the challenge and returns the answer to post
- * (what `powChallenge`'s verify accepts); `undefined` when no number up to
- * `maxnumber` matches. Throws a `TypeError` for data that is not a proof of
- * work's, and rejects with the signal's reason when aborted.
- */
-export async function solvePow(
-  data: PowChallengeData,
-  options: SolvePowOptions = {},
-): Promise<string | undefined> {
-  if (!isPowData(data)) {
-    throw new TypeError(
-      'solvePow(): not a proof of work\'s challenge: { algorithm: "SHA-256", challenge, maxnumber, salt, signature }',
-    );
-  }
-  const { signal } = options;
-  const last = Math.min(
-    data.maxnumber,
-    options.maxNumber ?? DEFAULT_MAX_NUMBER,
-  );
-  const encoder = new TextEncoder();
-  for (let start = 0; start <= last; start += BATCH) {
-    signal?.throwIfAborted();
-    const end = Math.min(last, start + BATCH - 1);
-    const digests = await Promise.all(
-      Array.from(
-        { length: end - start + 1 },
-        async (_, offset) =>
-          await crypto.subtle.digest(
-            "SHA-256",
-            encoder.encode(data.salt + (start + offset)),
-          ),
-      ),
-    );
-    const found = digests.findIndex(
-      (digest) => hexOf(new Uint8Array(digest)) === data.challenge,
-    );
-    if (found !== -1) return powAnswer(data, start + found);
-  }
-  signal?.throwIfAborted();
-  return undefined;
 }
 
 /** Whether `body` is the challenge problem (`403`, `challenge_required` or `challenge_failed`). */
