@@ -106,12 +106,10 @@ async function run(encrypted: boolean, breakOnFailure: boolean) {
   });
   cleanups.push(() => client.close());
   const received: EventWire[] = [];
-  client.subscribe([jobsLiveChannels.queue("mail")], {
+  await client.subscribe([jobsLiveChannels.queue("mail")], {
     events: ["failed", "dead"],
     onEvent: (event) => received.push(event),
-  });
-  await waitFor(() => client.snapshot().state === "live");
-  await Bun.sleep(50);
+  }).ready;
   const snapshots: string[] = [];
   client.onChange((snapshot) => snapshots.push(JSON.stringify(snapshot)));
 

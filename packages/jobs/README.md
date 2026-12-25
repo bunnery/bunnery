@@ -7957,6 +7957,32 @@ live.close();
   `onGap` hears each gap (refetch over HTTP what it covers), `onRejected` each
   channel the server refused (`rejected()` lists them). `jobsLiveChannels`
   names the channels of the table above, escaping a job id.
+- **`await subscription.ready`** waits until the server holds the
+  subscription, so an event published from then on reaches its handlers:
+  what a test, a script or a start-up step waits on instead of a fixed
+  delay. It rejects with an `Error` when the server refuses a channel (its
+  `cause` is the refusals) or when the client closes or is refused first
+  (its `cause` is the snapshot's `reason`); before the first connection and
+  while reconnecting it waits. After `update()` with other channels it is a
+  new promise. A rejection nobody reads is not reported as unhandled.
+- **`events(channels, { events, signal, maxBuffered })`** is the same as an
+  async iterator, for a `for await` loop. Each item is
+  `{ kind: "event", event }` or, inline where events may be missing,
+  `{ kind: "gap", gap }`. Leaving the loop (`break`, `return`, a throw) or
+  `signal` aborting unsubscribes; `close()`, a refused connection, or every
+  channel the loop holds being refused ends it, without an error, once the
+  items already waiting are read.
+  Items wait in a buffer of `maxBuffered` (1000, events and gaps alike); past
+  it the oldest are replaced by one `slow-consumer` gap, so a slow loop never
+  slows the socket:
+
+  ```ts
+  for await (const item of live.events([jobsLiveChannels.queue("mail")], { events: ["failed"] })) {
+    if (item.kind === "gap") await refetchFailures();
+    else console.log(item.event.payload.id, item.event.payload.error.message);
+  }
+  ```
+
 - **`snapshot()`** is `{ state, reason, detail, lastEventAt, lastClose }`;
   `onChange` hears each new one. `state` is `connecting`, `live`,
   `reconnecting`, `refused` (it gave up) or `closed` (by `close()`, or with

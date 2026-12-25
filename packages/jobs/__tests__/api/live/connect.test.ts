@@ -130,9 +130,7 @@ async function tail(
     onEvent: (event) => seen.push(event),
     onGap: (gap) => gaps.push(gap),
   });
-  await until(client, (s) => s.state === "live", "live");
-  // The subscribe is acked within a round trip.
-  await Bun.sleep(50);
+  await subscription.ready;
   return { seen, gaps, subscription };
 }
 
@@ -150,7 +148,7 @@ describe("connectJobsLive, plain", () => {
     const second = client.subscribe([jobsLiveChannels.queues], {
       onEvent: (event) => all.push(event),
     });
-    await Bun.sleep(50);
+    await second.ready;
     await h.jobs.queue("emails").add("send", { to: "a" });
     await waitFor(() => seen.length === 1 && all.length >= 1);
     expect(seen[0]).toMatchObject({ type: "added", target: "emails" });
@@ -166,6 +164,33 @@ describe("connectJobsLive, plain", () => {
       state: "closed",
       reason: "closed",
     });
+  });
+
+  it("yields events in a for await loop until close() ends it", async () => {
+    const h = await served();
+    const client = live({ url: h.url(h.port) });
+    await until(client, (s) => s.state === "live", "live");
+    const items: string[] = [];
+    const loop = (async () => {
+      for await (const item of client.events(
+        [jobsLiveChannels.queue("emails")],
+        { events: ["added"] },
+      ))
+        items.push(item.kind === "event" ? (item.event.id ?? "") : "gap");
+    })();
+    // A loop has no subscription object: a second hold of the same channel
+    // and filter shares the server's subscription, and is ready with it.
+    const probe = client.subscribe([jobsLiveChannels.queue("emails")], {
+      events: ["added"],
+    });
+    await probe.ready;
+    probe.unsubscribe();
+    await h.jobs.queue("emails").add("send", {}, { jobId: "one" });
+    await h.jobs.queue("emails").add("send", {}, { jobId: "two" });
+    await waitFor(() => items.length === 2);
+    client.close();
+    await loop;
+    expect(items).toEqual(["one", "two"]);
   });
 
   it("offers bun-jobs.v1 only, and goes through http: as ws:", async () => {

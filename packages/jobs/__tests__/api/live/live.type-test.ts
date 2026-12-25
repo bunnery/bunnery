@@ -6,6 +6,8 @@
 import type {
   JobsLive,
   JobsLiveEncryptor,
+  JobsLiveEventsOptions,
+  JobsLiveItem,
   JobsLiveReason,
   JobsLiveSnapshot,
   JobsLiveSocket,
@@ -45,6 +47,10 @@ export const any = live.subscribe(["all"], {
 
 // @ts-expect-error an unknown event type is refused
 live.subscribe(["all"], { events: ["teleported"] });
+
+export const ready: Promise<void> = typed.ready;
+// @ts-expect-error ready resolves to nothing, not the rejections
+export const readyValue: Promise<readonly unknown[]> = typed.ready;
 
 export const state: JobsLiveState = live.snapshot().state;
 export const reason: JobsLiveReason | null = live.snapshot().reason;
@@ -91,3 +97,42 @@ declare const noSend: {
 };
 // @ts-expect-error a socket that cannot send is not one
 export const noSendFits: JobsLiveEncryptor = noSend;
+
+/** `events()` narrows each item by `kind`, and an event by the types asked for. */
+export async function iterate(): Promise<void> {
+  for await (const item of live.events([jobsLiveChannels.queues], {
+    events: ["failed"],
+    maxBuffered: 100,
+    signal: AbortSignal.timeout(1000),
+  })) {
+    if (item.kind === "event") {
+      const message: string = item.event.payload.error.message;
+      void message;
+    } else {
+      const reason:
+        | "slow-consumer"
+        | "resume-expired"
+        | "epoch-changed"
+        | "coalesced"
+        | "queue-discovered" = item.gap.reason;
+      void reason;
+      // @ts-expect-error a gap carries no event
+      void item.event;
+    }
+  }
+  for await (const item of live.events([jobsLiveChannels.queues])) {
+    if (item.kind === "event" && item.event.type === "completed") {
+      // @ts-expect-error a completed event has no error
+      void item.event.payload.error;
+    }
+  }
+}
+
+// @ts-expect-error not an event type
+live.events([jobsLiveChannels.queues], { events: ["finished"] });
+
+// @ts-expect-error maxBuffered is a number
+export const badBuffer: JobsLiveEventsOptions = { maxBuffered: "10" };
+
+/** An item for one type only. */
+export const failedOnly: JobsLiveItem<"failed">["kind"] = "gap";
