@@ -2248,6 +2248,10 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.more"
   | "jobs.workerTarget.name"
   | "jobs.workerTarget.named"
+  | "jobs.workerTarget.network"
+  | "jobs.workerTarget.networkNamedHint"
+  | "jobs.workerTarget.networkNone"
+  | "jobs.workerTarget.networkNoneHint"
   | "jobs.workerTarget.notReported"
   | "jobs.workerTarget.now"
   | "jobs.workerTarget.poolCounts"
@@ -4751,6 +4755,10 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.more": { args: ["count"], tags: [] },
   "jobs.workerTarget.name": { args: [], tags: [] },
   "jobs.workerTarget.named": { args: ["name"], tags: [] },
+  "jobs.workerTarget.network": { args: [], tags: [] },
+  "jobs.workerTarget.networkNamedHint": { args: [], tags: [] },
+  "jobs.workerTarget.networkNone": { args: [], tags: [] },
+  "jobs.workerTarget.networkNoneHint": { args: [], tags: [] },
   "jobs.workerTarget.notReported": { args: [], tags: [] },
   "jobs.workerTarget.now": { args: [], tags: [] },
   "jobs.workerTarget.poolCounts": { args: ["busy", "idle"], tags: [] },

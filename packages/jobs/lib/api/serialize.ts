@@ -1442,6 +1442,9 @@ export function toWorkerDto(
               ...(worker.target.container.runtime === undefined
                 ? {}
                 : { runtime: worker.target.container.runtime }),
+              ...(worker.target.container.network === undefined
+                ? {}
+                : { network: worker.target.container.network }),
               ...(worker.target.container.pool === undefined
                 ? {}
                 : { pool: containerPoolDto(worker.target.container.pool) }),

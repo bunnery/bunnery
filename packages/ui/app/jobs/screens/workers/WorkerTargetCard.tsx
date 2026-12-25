@@ -169,6 +169,23 @@ function TargetFacts({
             </code>
           ),
         },
+        target.container !== undefined && {
+          label: t("network"),
+          value:
+            target.container.network === undefined ? (
+              <span data-testid="worker-target-network">
+                {t("networkNone")}
+              </span>
+            ) : (
+              <code data-testid="worker-target-network">
+                {displayText(target.container.network)}
+              </code>
+            ),
+          hint:
+            target.container.network === undefined
+              ? t("networkNoneHint")
+              : t("networkNamedHint"),
+        },
         pool !== undefined && {
           label: t("containers"),
           value: (

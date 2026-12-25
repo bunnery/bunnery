@@ -191,8 +191,9 @@ export class ContainerEngine {
   }
 
   /**
-   * The start-up probe (I5): the engine answers, the runtime is listed, the
-   * image is present or pulled, and a container with the target's exact
+   * The start-up probe: the engine answers, the runtime is listed, the
+   * image is present or pulled, a named network exists, and a container
+   * with the target's exact
    * flags runs. Throws `IsolationUnavailableError` naming the failed step
    * and carrying the engine's stderr. Resolves with nothing on success.
    */
@@ -227,6 +228,10 @@ export class ContainerEngine {
     }
 
     await this.#checkImage(target, context, signal);
+
+    if (target.network !== undefined) {
+      await this.#checkNetwork(target.network, context, signal);
+    }
 
     // The probe container: the attempt's argument list exactly, with a
     // script that checks the entry resolves and the processor is there.
@@ -296,6 +301,26 @@ export class ContainerEngine {
         `the runtime "${runtime}" is not one the engine lists (${listed.join(", ") || "none read"})`,
         info.stderr,
         { ...context, runtime, listed },
+      );
+    }
+  }
+
+  /** Step 4: the named network exists. The engine creates none: the operator fences it. */
+  async #checkNetwork(
+    network: string,
+    context: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    const inspected = await this.exec(
+      ["network", "inspect", "--format={{.Name}}", network],
+      { signal },
+    );
+    if (inspected.code !== 0) {
+      throw new IsolationUnavailableError(
+        "network",
+        `the network "${network}" is not one the engine knows; create it first (${this.cli} network create --internal ${network})`,
+        inspected.stderr,
+        { ...context, network },
       );
     }
   }

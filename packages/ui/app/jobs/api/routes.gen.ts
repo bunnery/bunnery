@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: e14fe12f68a49ac3
+ * typesHash: 5e3ab8eeb735378b
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "e14fe12f68a49ac3";
+export const typesHash = "5e3ab8eeb735378b";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -1919,6 +1919,8 @@ export interface WorkerTargetInfo {
     image: string;
     /** The OCI runtime the target asked for, e.g. `"runsc"`; absent for the engine's default. */
     runtime?: string;
+    /** The named network the containers join; absent for none (no route anywhere), and from a worker too old to say. */
+    network?: string;
     /** The containers the worker keeps for its attempts, counted when the record was written. Absent from a worker too old to report it. */
     pool?: {
       /** `"never"`: a fresh container per attempt, from spares started ahead. `"worker"`: containers reused across attempts. */

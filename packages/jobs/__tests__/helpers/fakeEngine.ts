@@ -58,6 +58,8 @@ export interface FakeEngineConfig {
   killDelayMs?: number;
   /** What `inspect` prints for a missing label; Docker prints `<no value>`. */
   missingLabelText?: string;
+  /** The networks `network inspect` knows. Defaults to none. */
+  networks?: string[];
 }
 
 /** One recorded CLI call. */

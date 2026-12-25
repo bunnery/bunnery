@@ -164,6 +164,14 @@ only: `/tmp`, processes and the channel carry from one job to the next.
 `spares` and `recycleAfter` each belong to one `reuse` mode, and the other
 mode refuses them with a `ConfigError`. (`lib/queue/container/executor.ts`)
 
+A container has no network unless `network: { name }` names one that
+already exists (`worker.run()` fails with `IsolationUnavailableError`, step
+`"network"`, if it does not). The worker fences nothing: every container on
+the network reaches what it reaches and each other, so name an internal
+network or one behind an egress proxy, never Docker's `"bridge"` (it reaches
+the host's published ports). `"host"`, `container:<id>` and any non-plain
+name are refused. (`lib/queue/container/target.ts`)
+
 An isolated target needs a processor **file** (a `defineProcessor` default
 export passed as a `URL`); a function throws `ConfigError` at construction.
 Child processes, both runner runs and `child-process` workers, get **no

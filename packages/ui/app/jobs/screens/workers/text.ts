@@ -456,6 +456,16 @@ export const WORKER_TARGET_TEXT = defineMessages("jobs.workerTarget", {
   image: "Image",
   /** A fact's label: the container runtime a container target asks for. */
   runtime: "Runtime",
+  /** A fact's label: the network a container target's containers join. */
+  network: "Network",
+  /** The network fact when the containers join none. */
+  networkNone: "None",
+  /** What no network means. */
+  networkNoneHint:
+    "No route anywhere: not the internet, the host or another container.",
+  /** What a named network means. */
+  networkNamedHint:
+    "A network the operator made. Every container on it reaches what it reaches, and each other.",
   /** A fact's label: how a container target uses its containers. */
   containers: "Containers",
   /** A container target that starts a fresh container per attempt. */

@@ -99,11 +99,16 @@ export interface ContainerTarget {
     tmpfs?: string;
   };
   /**
-   * The container's network. `"none"`, the default and the only value this
-   * version takes: no route anywhere, the host and other containers
-   * included. The host's network is refused.
+   * The container's network. `"none"`, the default: no route anywhere, the
+   * host and other containers included. Or `{ name }`, an existing network
+   * the engine knows, which you fence yourself (an internal network, an
+   * egress proxy): every container on it can reach every other, and what it
+   * routes to. Docker's default `"bridge"` network reaches the host's
+   * published ports, so name one of your own. The host's network, another
+   * container's (`container:<id>`) and any name that is not a plain network
+   * name are refused. `worker.run()` checks the network exists.
    */
-  network?: "none";
+  network?: "none" | { name: string };
   /**
    * The job's environment, as literal values. Nothing is ever copied from
    * the worker's environment, and a variable without a value is refused,
@@ -263,6 +268,8 @@ export interface ResolvedContainerTarget {
   closeTimeout: number;
   /** The log budget per attempt, in bytes. */
   maxLogBytes: number;
+  /** The named network the containers join, or `undefined` for none. */
+  network: string | undefined;
   /** Whether a container runs more than one attempt. */
   reuse: "never" | "worker";
   /** The spares to keep, when given; else the pool decides from the concurrency. */
@@ -812,17 +819,7 @@ export function resolveContainerTarget(
     }
   }
 
-  if (target.network !== undefined && target.network !== "none") {
-    const name = isObject(target.network)
-      ? target.network.name
-      : target.network;
-    throw refuse(
-      name === "host"
-        ? "network: the host's network is refused"
-        : `network must be "none", not ${JSON.stringify(target.network)}`,
-      { network: name },
-    );
-  }
+  const network = resolveNetwork(target.network, refuse);
 
   const env: Record<string, string> = {};
   if (target.env !== undefined) {
@@ -1018,7 +1015,57 @@ export function resolveContainerTarget(
     reuse,
     spares,
     recycleAfter,
+    network,
   };
+}
+
+/**
+ * A plain network name: what `docker network create` accepts, and nothing
+ * that reads as a namespace mode (`host`, `container:<id>`, `ns:<path>`).
+ */
+const NETWORK_NAME = /^[a-z0-9][\w.-]{0,254}$/i;
+
+/** Network names that are not a network of the operator's: the host's namespace, or no network spelt as a name. */
+const REFUSED_NETWORKS: ReadonlySet<string> = new Set(["host"]);
+
+/**
+ * The `network` option, resolved: `undefined` for no network, else the
+ * name of an existing network. Refuses the host's, another container's and
+ * anything that is not a plain name.
+ */
+function resolveNetwork(
+  network: unknown,
+  refuse: (message: string, context: Record<string, unknown>) => ConfigError,
+): string | undefined {
+  if (network === undefined || network === "none") {
+    return undefined;
+  }
+  if (!isObject(network)) {
+    throw refuse(
+      network === "host"
+        ? "network: the host's network is refused"
+        : `network must be "none" or { name }, not ${JSON.stringify(network)}`,
+      { network },
+    );
+  }
+  for (const key of Object.keys(network)) {
+    if (key !== "name") {
+      throw refuse(`network does not take ${key}: it takes name`, { key });
+    }
+  }
+  const { name } = network as { name?: unknown };
+  if (typeof name !== "string" || !NETWORK_NAME.test(name)) {
+    throw refuse(
+      typeof name === "string" && /^(?:container|ns|service):/.test(name)
+        ? "network: joining another container's or a namespace's network is refused"
+        : `network.name must be a network's name (letters, digits, "_", "." and "-", starting with a letter or digit), not ${JSON.stringify(name)}`,
+      { network: name },
+    );
+  }
+  if (REFUSED_NETWORKS.has(name)) {
+    throw refuse("network: the host's network is refused", { network: name });
+  }
+  return name === "none" ? undefined : name;
 }
 
 /** Who a container belongs to: what its labels say. */
@@ -1095,7 +1142,8 @@ export function containerRunArgs(
     "--cap-drop=ALL",
     "--ipc=none",
     "--security-opt=no-new-privileges",
-    "--network=none",
+    // No network unless the operator named one of theirs.
+    `--network=${target.network ?? "none"}`,
     `--user=${target.user}`,
     `--memory=${limits.memory}`,
     `--memory-swap=${limits.memory}`,

@@ -2986,6 +2986,8 @@ export interface WorkerTargetInfoDto {
     image: string;
     /** The OCI runtime the target asked for, e.g. `"runsc"`; absent for the engine's default. */
     runtime?: string;
+    /** The named network the containers join; absent for none, and from a worker too old to say. */
+    network?: string;
     /** The containers the worker keeps for its attempts, counted when the record was written; absent from a worker too old to report it. */
     pool?: {
       /** `"never"`: a fresh container per attempt. `"worker"`: containers reused across attempts. */

@@ -2553,7 +2553,7 @@ dispatches to: `kind` is `"in-process"`, `"worker-thread"`, `"child-process"`,
 `in-process` with either of the first two, `worker-thread`, `child-process`
 and `container` with `"file"` only, `endpoint` with `"remote"`, and `custom`
 with `"function"` or `"file"`. A container target adds
-`container: { image, runtime?, pool }` (never its environment; `pool` counts
+`container: { image, runtime?, network?, pool }` (never its environment; `pool` counts
 its containers as they were when the record was written), a custom target its
 `name`, and a file processor its resolved `file` — which the management API
 serves only with `serialize.exposeProcessorFiles`. An endpoint target adds
@@ -3495,10 +3495,17 @@ the job's own code: a malicious dependency, a user-supplied script.
 |---|---|---|
 | read the worker's secrets (`DATABASE_URL`, cloud keys) | in-process and worker-thread: yes; child-process: its allowlist | none: `docker run` copies nothing from the worker's environment |
 | read the host's files | as the worker's user | only the image and read-only mounts, as uid 65534 |
-| reach the database, the host, other containers, a metadata endpoint | yes | no route: `--network=none` |
+| reach the database, the host, other containers, a metadata endpoint | yes | no route: `--network=none`, unless `network` names one you fence |
 | exhaust memory, CPU, pids, disk | takes the worker down with it | OOM-killed alone; capped CPU and pids; read-only root and a sized `/tmp` |
 | persist into the next job | globals, `/tmp`, module cache | a fresh container per attempt (with the default `reuse: "never"`) |
 | control the engine | — | the socket is never mounted, and mounting it is refused |
+
+The package's own tests drive each limit and refusal in that table with a
+job that tries it on a real engine: a CPU burner gets the `--cpus` share, a
+job allocating past `memory` is OOM-killed (exit 137) and the next job still
+runs, a fork bomb is refused below `pids`, a writer to `/tmp` gets `ENOSPC`
+at the `tmpfs` size, and a job looking for the engine finds no socket and no
+`DOCKER_HOST`.
 
 **What it does not promise** — read these first: containers **share the host
 kernel**, so a kernel exploit escapes runc (choose `runtime: "runsc"` for
@@ -3550,7 +3557,7 @@ containers started after it, so mount nothing a socket can appear in.
 | `engine` | `{ cli: "docker" }` | `cli`: `"docker"` or `"podman"`, found on `PATH`. `host`: the endpoint, given to the CLI as `DOCKER_HOST` (`CONTAINER_HOST` for Podman). |
 | `runtime` | the engine's | The OCI runtime, e.g. `"runsc"`; checked against the engine's list at start. |
 | `limits` | `256m`, `1`, `128`, `64m` | `memory` (at least `6m`; swap set equal, so none), `cpus`, `pids` (at least 16), and the `/tmp` `tmpfs` size (above 0), which counts against memory. `0`, which the engine reads as no limit, is refused. |
-| `network` | `"none"` | The only value this version takes. |
+| `network` | `"none"` | `"none"`, or `{ name }`: an existing network the engine knows, which the containers join. See **A named network** below. |
 | `env` | `{}` | Literal values for the job. Nothing is ever copied from the worker's environment. |
 | `mounts` | `[]` | `{ source, target, readOnly? }` bind mounts, read-only unless `readOnly: false`. |
 | `user` | `"65534:65534"` | Numeric `uid:gid`. A name is refused, since it could be root, and so is a uid alone, whose group the image decides. |
@@ -3564,11 +3571,12 @@ containers started after it, so mount nothing a socket can appear in.
 
 **Fail fast, never degrade.** `worker.run()` checks, before claiming
 anything: the engine answers (`docker version`), the `runtime` is listed
-(`docker info`), the image is present or pulled as `pull` allows, and **a
+(`docker info`), the image is present or pulled as `pull` allows, a named `network`
+exists (`docker network inspect`), and **a
 probe container with the attempt's exact flags** runs — resolving the
 container entry and finding the processor without importing it. A failure
 throws `IsolationUnavailableError`, a `ConfigError` whose `context.step` is
-`"engine"`, `"runtime"`, `"image"` or `"probe"` and whose `context.stderr` is
+`"engine"`, `"runtime"`, `"image"`, `"network"` or `"probe"` and whose `context.stderr` is
 the engine's own words. There is no fallback to running the job some other
 way, and a summoned worker that fails it exits non-zero. A `close()` during
 the probe cuts it short.
@@ -3686,6 +3694,20 @@ The worker's record carries the pool's counts (`target.container.pool`:
 `reuse`, `spares`, and how many containers are `idle`, `starting` and `busy`,
 and how many it has `started`), which the jobs UI shows on the worker's
 Target card.
+
+**A named network.** `network: { name: "jobs-egress" }` joins a network that
+already exists; the worker creates none and fences none. Every container on
+it reaches what the network reaches, **and every other container on it**,
+another tenant's attempt included. So make one for the purpose:
+`docker network create --internal jobs-egress` has no route out at all, and
+an egress proxy on it lets through only what you allow. Docker's own
+`"bridge"` network reaches the host's published ports (a database on
+`-p 5432:5432` among them), so name one of yours. Refused: the host's
+network (`"host"`, by any spelling), another container's or a namespace's
+(`container:<id>`, `ns:<path>`), and anything that is not a plain network
+name (letters, digits, `_`, `.` and `-`, starting with a letter or digit, at
+most 255). `{ name: "none" }` means no network. The worker's record names the
+network (`target.container.network`), and leaves it out for none.
 
 **Cost.** A container per attempt pays the engine's start, roughly 280 ms
 with `--network=none` on a Linux host (a default bridge network adds about
@@ -9259,7 +9281,7 @@ so a caller can add to them but never overwrite them.
 |---|---|---|
 | `ConfigError` | `CONFIG` | An option is missing, malformed or contradictory. A feature that needs an optional driver method the driver lacks raises `NotSupportedError`, which is one of these. |
 | `RepeatExhaustedError` | `REPEAT_EXHAUSTED` | A `ConfigError` subclass: a repeatable job was added whose series has no occurrences left (its `limit` reached, or its `endAt` passed). `context.key` is the series' key. See [Scheduling](#scheduling-and-repeatable-jobs). |
-| `IsolationUnavailableError` | `CONFIG` | A `ConfigError` subclass: a [`container` target](#a-container-per-attempt--kind-container-) cannot run on this host, found at `worker.run()` before any job is claimed. `context.step` is `engine`, `runtime`, `image` or `probe`, and `context.stderr` is what the engine said. |
+| `IsolationUnavailableError` | `CONFIG` | A `ConfigError` subclass: a [`container` target](#a-container-per-attempt--kind-container-) cannot run on this host, found at `worker.run()` before any job is claimed. `context.step` is `engine`, `runtime`, `image`, `network` or `probe`, and `context.stderr` is what the engine said. |
 | `NotSupportedError` | `CONFIG` | A `ConfigError` subclass with `context.driver` and `context.method`, meaning a driver does not implement a method. It keeps the `CONFIG` code, so a branch on `CONFIG` catches both. Every built-in optional-method check raises it — `queue.cleanWindows()`, `queue.getThroughput()`, `queue.listWorkers()`, `job.log()` and the rest — with `context.needs` naming the feature that wanted the method. |
 | `DriverError` | `DRIVER_ERROR` | A driver operation failed. `driver` and `operation` are set, and the backend's error is the `cause`. |
 | `LockUnavailableError` | `LOCK_UNAVAILABLE` | A lock is held elsewhere (`context.key`). |

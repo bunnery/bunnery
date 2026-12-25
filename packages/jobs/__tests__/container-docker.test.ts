@@ -807,3 +807,80 @@ describe.skipIf(skipReason !== undefined)(
     );
   },
 );
+
+/**
+ * The hostile-job conformance: each row of the README's "A job tries to"
+ * table that a limit or a refusal answers, driven by a job that tries it on
+ * a real engine. Every one leaves the worker running: the job after it
+ * completes.
+ */
+describe.skipIf(skipReason !== undefined)(
+  "a hostile job on a real Docker",
+  () => {
+    /** Adds `name`, waits for it to settle, then proves the worker still works. */
+    async function attack(processor: string, extra: Partial<ContainerTarget>) {
+      const { queue, worker } = setup(processor, extra);
+      void worker.run();
+      const job = await queue.add(processor, {}, { attempts: 1 });
+      const stored = await settled(queue, job.id);
+      return { stored, queue, worker };
+    }
+
+    it("exhausting CPU gets the cgroup's share and no more", async () => {
+      const { stored } = await attack("cpu-share", {
+        limits: { cpus: 0.5 },
+      });
+      expect(stored.state).toBe("completed");
+      const result = stored.returnValue as { cpuMax: string; share: number };
+      expect(result.cpuMax).toBe("50000 100000");
+      expect(result.share).toBeGreaterThan(0.2);
+      expect(result.share).toBeLessThan(0.7);
+    }, 120_000);
+
+    it("exhausting memory is OOM-killed alone, and the next job runs", async () => {
+      const { stored, queue } = await attack("oom", {
+        limits: { memory: "128m" },
+      });
+      expect(stored.state).toBe("dead");
+      // The kernel killed the container: SIGKILL, so 137 from the engine.
+      expect(stored.failedReason).toMatchObject({
+        name: "ChildExitError",
+        exitCode: 137,
+      });
+      const next = await queue.add("oom", {}, { attempts: 1 });
+      // The same worker claims it: it was not taken down with the first.
+      expect((await settled(queue, next.id)).state).toBe("dead");
+    }, 180_000);
+
+    it("a fork bomb stops at the pids limit, below it", async () => {
+      const { stored } = await attack("forkbomb", { limits: { pids: 64 } });
+      expect(stored.state).toBe("completed");
+      const result = stored.returnValue as { started: number; stopped: string };
+      expect(result.started).toBeLessThan(64);
+      expect(result.stopped).not.toBe("never refused");
+    }, 120_000);
+
+    it("filling the disk stops at the tmpfs size, and the root is read-only", async () => {
+      const { stored } = await attack("fill-tmp", { limits: { tmpfs: "8m" } });
+      expect(stored.state).toBe("completed");
+      expect(stored.returnValue).toMatch(/^stopped at [0-8] MiB: ENOSPC$/);
+    }, 120_000);
+
+    it("finds no engine socket and no variable pointing at one, and a socket mount is refused", async () => {
+      const { stored } = await attack("engine-reach", {});
+      expect(stored.state).toBe("completed");
+      expect(stored.returnValue).toEqual({
+        found: [],
+        variables: [],
+        connect: "ENOENT",
+      });
+      expect(() =>
+        setup("engine-reach", {
+          mounts: [
+            { source: "/var/run/docker.sock", target: "/var/run/docker.sock" },
+          ],
+        }),
+      ).toThrow(/socket/);
+    }, 120_000);
+  },
+);

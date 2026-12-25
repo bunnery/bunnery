@@ -196,6 +196,12 @@ export const WorkerTargetInfoSchema = s.named(
                   'The OCI runtime the target asked for, e.g. `"runsc"`; absent for the engine\'s default.',
               }),
             ),
+            network: s.optional(
+              s.string({
+                description:
+                  "The named network the containers join; absent for none (no route anywhere), and from a worker too old to say.",
+              }),
+            ),
             pool: s.optional(
               s.object(
                 {
