@@ -2,7 +2,11 @@
 import type { BunRouter, LoggerLike, RouterHandler } from "@bunnery/common";
 import type { SecurityApi } from "@bunnery/security/control";
 import type { UiShell } from "../kit/browser/mount";
-import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
+import type {
+  UiBrand,
+  UiLayoutOptions,
+  UiThemeInput,
+} from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
 import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { SecurityUiMessageKey } from "./browser/messages.gen";
@@ -44,6 +48,14 @@ export interface SecurityUiBaseOptions extends UiLocaleOptions<SecurityUiMessage
   basePath?: string;
   /** Page title and brand text. Default `"Security"`. */
   title?: string;
+  /**
+   * The app's brand, `{ name, logo?, logoDark?, homeUrl? }` (every UI's
+   * option): its logo and name before the title in the header, and its name
+   * after the page's `<title>`. `logo` and `logoDark` are paths on this
+   * origin or `data:image/svg+xml` URLs; `homeUrl` a path or an `http(s)`
+   * URL. A bad value is a `ConfigError`. Default: none.
+   */
+  brand?: UiBrand;
   /**
    * The header every mutation carries, as the API's `csrf.header`. Default
    * the API's default, `x-bun-security-csrf`; `/meta` reports the real one

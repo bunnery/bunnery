@@ -47,7 +47,7 @@ interface Brand {
 export interface AuthUiConfig {
   /** Shape version of this object, bumped on a breaking change. Currently `1`. */
   readonly version: 1;
-  /** Page title (`"Sign in"` by default), with the brand's name after it. */
+  /** Page title (`"Sign in"` by default); the page's `<title>` adds the brand's name after it. */
   readonly title: string;
   /** Absolute path the pages are mounted at, no trailing slash (`"/auth"`). Their routes live under it. */
   readonly basePath: string;

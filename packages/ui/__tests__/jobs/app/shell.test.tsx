@@ -296,3 +296,90 @@ describe("parseUiConfig: shell", () => {
     }
   });
 });
+
+describe("the brand option in each shell", () => {
+  /** A brand with every key, as the server hands it on. */
+  const BRAND = {
+    name: "Acme",
+    logo: "/brand/logo.svg",
+    logoDark: "/brand/logo-dark.svg",
+    homeUrl: "https://acme.example/",
+  };
+
+  it('"full": the logo and name before the title, linking home; each logo decorative', async () => {
+    renderApp({ config: { brand: BRAND } });
+    const banner = await page().findByRole("banner", {}, LOADED);
+    const mark = within(banner).getByTestId("brand");
+    expect(mark.tagName).toBe("A");
+    expect(mark.getAttribute("href")).toBe("https://acme.example/");
+    expect(mark.textContent).toBe("Acme");
+    const logos = [...mark.querySelectorAll("img")];
+    expect(
+      logos.map((img) => [
+        img.getAttribute("src"),
+        img.getAttribute("alt"),
+        img.dataset.scheme,
+      ]),
+    ).toEqual([
+      ["/brand/logo.svg", "", "light"],
+      ["/brand/logo-dark.svg", "", "dark"],
+    ]);
+    // Before the UI's own title, which still links to the overview.
+    const title = within(banner).getByRole("link", { name: "Shop jobs" });
+    expect(
+      mark.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("without homeUrl or a dark logo: the name and one logo, no link", async () => {
+    renderApp({
+      config: {
+        brand: { name: "Acme", logo: "/l.svg", logoDark: null, homeUrl: null },
+      },
+    });
+    const mark = await page().findByTestId("brand", {}, LOADED);
+    expect(mark.tagName).toBe("SPAN");
+    const logos = [...mark.querySelectorAll("img")];
+    expect(logos).toHaveLength(1);
+    expect(logos[0].dataset.scheme).toBeUndefined();
+  });
+
+  it('"tabs": the brand first in the compact bar', async () => {
+    renderApp({ config: { shell: "tabs", brand: BRAND } });
+    const bar = await page().findByTestId("app-bar", {}, LOADED);
+    expect(within(bar).getByTestId("brand").textContent).toBe("Acme");
+    expect(bar.firstElementChild).toBe(within(bar).getByTestId("brand"));
+  });
+
+  it('"none": no brand, the host\'s frame carrying its own', async () => {
+    renderApp({ config: { shell: "none", brand: BRAND } });
+    await page().findByTestId("overview", {}, LOADED);
+    expect(page().queryAllByTestId("brand"), "brands").toHaveLength(0);
+  });
+
+  it("negative control: no brand option, no brand in any shell", async () => {
+    for (const shell of ["full", "tabs"] as const) {
+      const { unmount } = renderApp({ config: { shell } });
+      await page().findByTestId("app-ready", {}, LOADED);
+      expect(
+        page().queryAllByTestId("brand"),
+        `brands (${shell})`,
+      ).toHaveLength(0);
+      unmount();
+    }
+  });
+});
+
+describe("parseUiConfig: brand", () => {
+  it("takes a missing brand as none (an older shell), keeps a valid one, refuses a bad one", () => {
+    const { brand: _brand, ...without } = uiConfig();
+    expect(parseUiConfig(without).brand).toBeNull();
+    const brand = { name: "A", logo: null, logoDark: null, homeUrl: "/" };
+    expect(parseUiConfig(uiConfig({ brand })).brand).toEqual(brand);
+    for (const bad of ["Acme", { name: 1 }, { name: "A", logo: 2 }]) {
+      expect(() => parseUiConfig({ ...uiConfig(), brand: bad })).toThrow(
+        UiConfigError,
+      );
+    }
+  });
+});

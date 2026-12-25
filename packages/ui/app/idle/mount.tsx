@@ -37,7 +37,7 @@ export function mountIdleTimeout(
       "mountIdleTimeout needs the host app's root element as its stage",
     );
   }
-  const idleText = checkIdleOptions("mountIdleTimeout", options);
+  const { idleText, brand } = checkIdleOptions("mountIdleTimeout", options);
   const container = options.container ?? stage.ownerDocument.body;
   if (!isElement(container)) {
     throw new TypeError("mountIdleTimeout: container must be an element");
@@ -63,6 +63,7 @@ export function mountIdleTimeout(
         <IdleMount
           session={session}
           idleText={idleText}
+          brand={brand}
           stage={stage}
           {...(options.appName === undefined
             ? {}

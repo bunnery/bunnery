@@ -8,6 +8,7 @@
 import type { UiLocaleOptions } from "./i18n/types";
 import type {
   UiAlign,
+  UiBrand,
   UiDensity,
   UiLayoutOptions,
   UiLayoutScope,
@@ -177,6 +178,13 @@ interface MountEncryptedSocket {
 export interface MountOptions extends UiLocaleOptions {
   /** How much of its own frame the UI draws. Default: {@link DEFAULT_MOUNT_SHELL}, `"none"`. */
   shell?: UiShell;
+  /**
+   * The app's brand, as the server functions take it (`{ name, logo?,
+   * logoDark?, homeUrl? }`), drawn before the title by the `"full"` and
+   * `"tabs"` shells; the default `"none"` draws nothing, your page being the
+   * frame. A bad value throws a `TypeError`. Default: none.
+   */
+  brand?: UiBrand;
   /** The colour scheme, applied to the mount element, never to `<html>`. Default: `"inherit"`. */
   theme?: MountTheme;
   /**

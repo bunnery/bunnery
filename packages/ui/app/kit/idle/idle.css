@@ -179,6 +179,18 @@
   box-shadow: var(--shadow);
 }
 
+/* The app's logo (the `brand` option) above the lock: no rule beside it,
+   as in a header, and a little taller. */
+.idle-brand {
+  align-self: flex-start;
+  padding-inline-end: 0;
+  border-inline-end: 0;
+}
+
+.idle-brand .app-brand-logo {
+  block-size: 32px;
+}
+
 .idle-lock-icon {
   width: 28px;
   height: 28px;

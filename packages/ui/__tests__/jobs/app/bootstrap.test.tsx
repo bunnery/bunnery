@@ -45,7 +45,8 @@ function writeShell(config: unknown): void {
 describe("readUiConfig", () => {
   it("reads the injected config", () => {
     writeShell(uiConfig());
-    expect(readUiConfig()).toEqual(uiConfig());
+    // A shell from before `brand` reads as no brand.
+    expect(readUiConfig()).toEqual({ ...uiConfig(), brand: null });
   });
 
   it("explains a missing element, bad JSON and a wrong shape", () => {

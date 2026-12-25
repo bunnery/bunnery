@@ -107,3 +107,63 @@ describe("parseDocsUiConfig: shell", () => {
     }
   });
 });
+
+describe("the brand option", () => {
+  /** A brand as the server hands it on. */
+  const BRAND = {
+    name: "Acme",
+    logo: "/brand/logo.svg",
+    logoDark: null,
+    homeUrl: "https://acme.example/",
+  };
+
+  it('"full": one header row, the brand then the viewer\'s title', async () => {
+    await renderViewer({ document: OPENAPI, config: { brand: BRAND } });
+    const header = await page().findByTestId("docs-brand", {}, LOADED);
+    expect(header.tagName).toBe("HEADER");
+    const mark = within(header).getByTestId("brand");
+    expect(mark.getAttribute("href")).toBe("https://acme.example/");
+    expect(mark.textContent).toBe("Acme");
+    expect(header.textContent).toBe(`Acme${viewerConfig().title}`);
+  });
+
+  it('"tabs": the brand first in the bar, before the section', async () => {
+    await renderViewer({
+      document: OPENAPI,
+      config: { shell: "tabs", brand: BRAND },
+    });
+    expect(await tabLabels()).toEqual(["HTTP API"]);
+    const bar = page().getByTestId("app-bar");
+    expect(bar.firstElementChild).toBe(within(bar).getByTestId("brand"));
+    expect(page().queryAllByTestId("docs-brand"), "header rows").toHaveLength(
+      0,
+    );
+  });
+
+  it('"none", and no brand at all (control): no header row and no brand', async () => {
+    for (const config of [{ shell: "none" as const, brand: BRAND }, {}]) {
+      const { unmount } = await renderViewer({ document: OPENAPI, config });
+      await waitFor(
+        () => expect(window.location.pathname).toBe("/docs/http"),
+        LOADED,
+      );
+      expect(page().queryAllByTestId("docs-brand"), "header rows").toHaveLength(
+        0,
+      );
+      expect(page().queryAllByTestId("brand"), "brands").toHaveLength(0);
+      unmount();
+    }
+  });
+});
+
+describe("parseDocsUiConfig: brand", () => {
+  it("takes a missing brand as none, keeps a valid one, refuses a bad one", () => {
+    const { brand: _brand, ...without } = viewerConfig();
+    expect(parseDocsUiConfig(without).brand).toBeNull();
+    for (const bad of ["Acme", { logo: "/l.svg" }]) {
+      expect(() =>
+        parseDocsUiConfig({ ...viewerConfig(), brand: bad }),
+      ).toThrow(DocsUiConfigError);
+    }
+  });
+});

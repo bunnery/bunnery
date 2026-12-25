@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { NavDrawer } from "../../kit/hooks/useNavDrawer";
 import type { NavItem } from "./nav";
 import { AppNav, MenuButton, NavLabel } from "../../kit/components/AppNav";
+import { BrandMark } from "../../kit/components/BrandMark";
 import { useNavDrawer } from "../../kit/hooks/useNavDrawer";
 import { Chip } from "../../kit/components/Badge";
 import { FrameBar } from "../../kit/components/FrameBar";
@@ -61,6 +62,7 @@ export function Header({ drawer }: { drawer: NavDrawer }) {
   return (
     <header className="app-header">
       <MenuButton drawer={drawer} />
+      <BrandMark brand={config.brand} />
       <Link
         to="/"
         className="app-brand"
@@ -204,7 +206,7 @@ function Main({ children }: { children: ReactNode }) {
  * the E2E smoke waits on it.
  */
 export function Layout({ nav, children }: LayoutProps) {
-  const { shell } = useUiConfig();
+  const { shell, brand } = useUiConfig();
   if (shell === "full") return <FullShell nav={nav}>{children}</FullShell>;
   return (
     <div
@@ -228,6 +230,7 @@ export function Layout({ nav, children }: LayoutProps) {
               </li>
             ))}
             controls={<LiveStatus />}
+            brand={brand}
           />
         </>
       )}

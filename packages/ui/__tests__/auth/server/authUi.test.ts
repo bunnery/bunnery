@@ -180,7 +180,7 @@ describe("authUi() serving", () => {
       const config = shellConfig(html);
       expect(config).toMatchObject({
         version: 1,
-        title: "Sign in · Example",
+        title: "Sign in",
         basePath: "/auth",
         assetsPath: "/auth/assets",
         afterSignIn: "/",

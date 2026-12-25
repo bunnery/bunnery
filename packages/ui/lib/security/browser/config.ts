@@ -6,6 +6,7 @@
  */
 import type { UiShell } from "../../kit/browser/mount";
 import type { UiLayout, UiTheme } from "../../kit/browser/shared";
+import type { ResolvedUiBrand } from "../../kit/browser/brand";
 import type { UiI18nConfig } from "../../kit/browser/i18n/types";
 import type { UiIdleText } from "../../kit/browser/idleText";
 import type { UiUnauthorized } from "../../kit/browser/unauthorized";
@@ -27,6 +28,11 @@ export interface SecurityUiConfig {
   version: 1;
   /** Page title and brand text. Defaults to `"Security"`. */
   title: string;
+  /**
+   * The app's brand (the `brand` option, checked), or `null` for none.
+   * Optional, so a config written before the option keeps working.
+   */
+  brand?: ResolvedUiBrand | null;
   /** Absolute path the UI is mounted at, no trailing slash (`"/security"`). Client routes live under it. */
   basePath: string;
   /** Path the hashed assets are served from, e.g. `"/security/assets"`. */

@@ -213,6 +213,41 @@ describe("<JobsConsole> in the host's tree", () => {
     }
   });
 
+  it("draws the brand in its own frame, as the mount does", async () => {
+    serveApi();
+    const brand = { name: "Acme", logo: "/brand/logo.svg" };
+    const { container } = render(
+      <HostPage
+        shell="full"
+        brand={brand}
+      />,
+    );
+    const mark = await within(rootIn(container)).findByTestId(
+      "brand",
+      {},
+      LOADED,
+    );
+    expect(mark.textContent).toBe("Acme");
+  });
+
+  it("refuses a bad brand with a TypeError naming the component", () => {
+    const quiet = spyOn(console, "error").mockImplementation(() => {});
+    undo.push(() => quiet.mockRestore());
+    expect(() =>
+      render(
+        <JobsConsoleWith
+          apiBase="/jobs-api"
+          basePath="/jobs"
+          brand={{ name: "Acme", logo: "https://cdn.example/a.svg" }}
+        />,
+      ),
+    ).toThrow(
+      new TypeError(
+        "JobsConsole: brand.logo must be a path on this origin or a data:image/svg+xml URL (the pages' CSP allows images from nowhere else)",
+      ),
+    );
+  });
+
   it("refuses a missing apiBase or basePath with a TypeError naming it", () => {
     const quiet = spyOn(console, "error").mockImplementation(() => {});
     undo.push(() => quiet.mockRestore());

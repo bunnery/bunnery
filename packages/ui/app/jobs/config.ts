@@ -3,6 +3,7 @@ import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_UI_LAYOUT, isUiLayout } from "../../lib/kit/browser/shared.ts";
 import { isUiUnauthorized } from "../../lib/kit/browser/unauthorized";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "../../lib/jobs/browser/config.ts";
+import { isResolvedUiBrandOrNull } from "../../lib/kit/browser/brand.ts";
 
 /** The injected configuration was missing or malformed. */
 export class UiConfigError extends Error {
@@ -79,7 +80,20 @@ export function parseUiConfig(value: unknown): JobsUiConfig {
       `The UI configuration's "unauthorized" must be null or { redirectTo, returnParam, statuses }.`,
     );
   }
-  return { ...value, layout, shell, unauthorized } as unknown as JobsUiConfig;
+  // Missing in a shell from before the option: no brand.
+  const brand = value.brand ?? null;
+  if (!isResolvedUiBrandOrNull(brand)) {
+    throw new UiConfigError(
+      `The UI configuration's "brand" must be null or { name, logo?, logoDark?, homeUrl? }.`,
+    );
+  }
+  return {
+    ...value,
+    layout,
+    shell,
+    unauthorized,
+    brand,
+  } as unknown as JobsUiConfig;
 }
 
 /** Reads the {@link JobsUiConfig} the server inlined as `<script type="application/json" id="bun-jobs-ui-config">`. */

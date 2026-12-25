@@ -692,8 +692,8 @@ securityUi({ api, shell: "tabs" });  // a compact bar of the sections above the 
 jobsUi({ api, shell: "none" });      // the screen alone: the page's own menu is the nav
 ```
 
-- **`"full"`** is the header (brand, chips, live status, theme toggle) and
-  the side nav, which follows the window's width:
+- **`"full"`** is the header (your `brand` when given, the UI's title,
+  chips, live status, theme toggle) and the side nav, which follows the window's width:
   - **1280px and wider**: the nav at its full 200px, an icon beside each
     label.
   - **768 to 1279px**: an icon rail, 56px wide. Each label stays the link's
@@ -708,8 +708,8 @@ jobsUi({ api, shell: "none" });      // the screen alone: the page's own menu is
     the menu button.
 - **`"tabs"`** draws one compact bar: the sections the caller may use, as
   tabs, and the UI's working controls (the security UI's scope picker,
-  break-glass badge and live status; the jobs UI's live status). No brand,
-  chips or theme toggle. The jobs UI's API docs is one tab; its HTTP and
+  break-glass badge and live status; the jobs UI's live status), after your
+  `brand` when given. No title, chips or theme toggle. The jobs UI's API docs is one tab; its HTTP and
   WebSocket pages are reached from it. The docs viewer's bar names the one
   section matching its document.
 - **`"none"`** draws no nav and no header. The security UI keeps a thin bar
@@ -719,6 +719,43 @@ jobsUi({ api, shell: "none" });      // the screen alone: the page's own menu is
 - **The keyboard shortcuts** work in every mode.
 - **Checked when the UI is created**: anything else throws the UI's
   `ConfigError`. The CSP is unchanged.
+
+### Your brand
+
+Every UI takes `brand`, the same shape everywhere: the server functions,
+the mounts, the embeds and the idle timeout.
+
+```ts
+const brand = {
+  name: "Acme",                    // required: after the page title, and the logo's text
+  logo: "/brand/acme.svg",         // a path on this origin, or a data:image/svg+xml URL
+  logoDark: "/brand/acme-dark.svg", // shown instead under a dark scheme
+  homeUrl: "https://acme.example", // where the logo and name link; a path or an http(s) URL
+};
+jobsUi({ api, brand });
+securityUi({ api, brand, shell: "tabs" });
+```
+
+- **With `"full"` or `"tabs"`** the logo and name come first in the header
+  or bar, linking to `homeUrl` when given. On a phone a brand with a logo
+  shows the logo alone, its name still read out by screen readers. The
+  docs viewer, which has no header, draws one row: the brand, then its
+  title.
+- **With `"none"`** nothing is drawn: your page's frame carries its own
+  brand. That is a mount's default.
+- **The served page's `<title>`** becomes `"<title> · <name>"` (`"Jobs · Acme"`);
+  a mount leaves your page's title alone.
+- **The idle timeout's lock screen** shows the logo above its heading, and
+  its `appName` defaults to the brand's name ("Acme is locked").
+- **The logo is decorative** (`alt=""`): the name beside it is its text.
+  `logoDark` replaces `logo` under the dark scheme, the system's or the
+  theme toggle's.
+- **Checked when the UI is created**: a missing or empty `name`, an unknown
+  key, a logo that is not a path on the page's origin or an SVG `data:` URL
+  (the pages' CSP allows images from nowhere else), or a `homeUrl` that is
+  neither a path nor an `http(s)` URL throws the UI's `ConfigError`, or a
+  mount's `TypeError`. The CSP is unchanged. Brand colours go through
+  [`theme`](#colour-themes).
 
 **The sections are data**, from each UI's browser entry, so a page's own
 side menu lists what the UI's nav lists:
@@ -1060,6 +1097,7 @@ const idle = mountIdleTimeout(document.getElementById("app")!, {
   apiBase: "/admin/security-api", // the control plane's basePath: its /session routes
   appName: "Back office",         // "Back office is locked"
   // optional, all of them:
+  brand: { name: "Acme", logo: "/brand/acme.svg" }, // its logo on the lock screen; appName defaults to its name
   who: "Ada Obi (ada@example.com)", // on the lock screen
   csrfHeader: "x-bun-security-csrf", // (default) the control plane's
   idleText: { lockTitle: "{app} is paused" }, // as securityUi()'s idleText

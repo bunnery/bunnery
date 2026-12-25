@@ -16,6 +16,7 @@ import type { Section } from "./nav";
 import { useUiConfig } from "../context";
 import { LiveStatus } from "../live/LiveStatus";
 import { AppNav, MenuButton, NavLabel } from "../../kit/components/AppNav";
+import { BrandMark } from "../../kit/components/BrandMark";
 import { useNavDrawer } from "../../kit/hooks/useNavDrawer";
 import { FrameBar } from "../../kit/components/FrameBar";
 import { Link } from "../router";
@@ -79,6 +80,7 @@ export function Layout({ nav, query, children }: LayoutProps) {
       >
         <SkipLink />
         <FrameBar
+          brand={config.shell === "tabs" ? config.brand : null}
           tabs={
             config.shell === "tabs"
               ? nav.map((section) => (
@@ -151,6 +153,7 @@ function FullShell({ nav, query, children }: LayoutProps) {
       <SkipLink />
       <header className="app-header">
         <MenuButton drawer={drawer} />
+        <BrandMark brand={config.brand} />
         <Link
           to={`/${query}`}
           className="app-brand"

@@ -14,6 +14,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
 import { TextInput } from "../components/inputs";
+import type { ResolvedUiBrand } from "../../../lib/kit/browser/brand.ts";
+import { BrandLogo } from "../components/BrandMark";
 
 /** The API's limit on a password's length. */
 const PASSWORD_MAX = 1_000;
@@ -25,6 +27,8 @@ const CODE_PATTERN = /^\d{6,8}$/;
 export interface IdleLockProps {
   /** The UI's name, in the title: "Security is locked". */
   appName: string;
+  /** The app's brand: its logo above the title. Default: none. */
+  brand?: ResolvedUiBrand | null;
   /** The heading, instead of "<appName> is locked". */
   title?: string;
   /** Who is signed in, under the title; nothing when omitted. */
@@ -80,6 +84,7 @@ function check(
 /** The lock screen. */
 export function IdleLock({
   appName,
+  brand,
   title,
   who,
   unlockWith,
@@ -145,6 +150,7 @@ export function IdleLock({
 
   const body = (
     <div className="idle-card">
+      <BrandLogo brand={brand} />
       <svg
         className="idle-lock-icon"
         viewBox="0 0 24 24"

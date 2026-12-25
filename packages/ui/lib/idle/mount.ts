@@ -13,6 +13,7 @@ import type {
   MountTheme,
 } from "../kit/browser/mount";
 import type { UiIdleText } from "../kit/browser/idleText";
+import type { UiBrand } from "../kit/browser/shared";
 
 /**
  * What a host reports that the page cannot see itself: `navigation`
@@ -46,8 +47,17 @@ export interface IdleMountOptions extends Pick<
    * `TypeError`, as a value that is not a header name does.
    */
   csrfHeader?: string | false;
-  /** The app's name in the screens: `"Back office"` gives "Back office is locked". Default `"This page"`. */
+  /**
+   * The app's name in the screens: `"Back office"` gives "Back office is
+   * locked". Default: `brand`'s name, else `"This page"`.
+   */
   appName?: string;
+  /**
+   * The app's brand, as every UI takes it (`{ name, logo?, logoDark?,
+   * homeUrl? }`): its logo above the lock screen's title, its name the
+   * default `appName`. A bad value throws a `TypeError`. Default: none.
+   */
+  brand?: UiBrand;
   /** Who is signed in, shown on the lock screen (`"Ada Obi (ada@example.com)"`). Default: nobody named. */
   who?: string;
   /** The screens' wording, as `securityUi()`'s `idleText` (the same keys, placeholders and checks). Default: every default wording. */
@@ -102,7 +112,7 @@ export interface IdleTimeout {
  * `@bunnery/ui/idle/mount.css` too. It asks `GET /session` at once, so the
  * server knows this page can show a lock screen.
  *
- * @throws A `TypeError` for a `stage` that is not an element, a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, or a bad `idleText`.
+ * @throws A `TypeError` for a `stage` that is not an element, a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, or a bad `brand` or `idleText`.
  */
 export declare function mountIdleTimeout(
   stage: MountElement,
@@ -116,3 +126,4 @@ export type {
   MountTheme,
 } from "../kit/browser/mount";
 export type { UiIdleText } from "../kit/browser/idleText";
+export type { UiBrand } from "../kit/browser/shared";

@@ -23,6 +23,7 @@ export {
 export type {
   UiAlign,
   UiAuthorizeResult,
+  UiBrand,
   UiDensity,
   UiColorToken,
   UiLayout,

@@ -37,6 +37,7 @@ import {
 } from "./browser/messages.gen";
 import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
+import { resolveBrand } from "../kit/browser/brand";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { DEFAULT_EXTENSION_PREFIXES } from "./browser/config";
 import { createShellRenderer, documentOriginSource } from "./shell";
@@ -192,6 +193,7 @@ export function createDocsUi(
   const config = freezeConfig<DocsUiConfig>({
     version: 1,
     title,
+    brand: resolveBrand(options.brand, fail),
     basePath,
     assetsPath: `${basePath}${ASSETS_SUBPATH}`,
     documentUrl,

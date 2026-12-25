@@ -103,6 +103,7 @@ describe("the config", () => {
     expect(config).toEqual({
       version: 1,
       title: "Security",
+      brand: null,
       basePath: "/security",
       assetsPath: "/security/assets",
       apiBase: "/security/api",

@@ -125,6 +125,87 @@ code {
   text-decoration: none;
 }
 
+/* The app's brand (the `brand` option) before the UI's title: the logo and
+   the name, set apart from the title by a rule, quieter than it. */
+.app-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-inline-end: var(--space-4);
+  border-inline-end: 1px solid var(--border);
+  color: var(--text-muted);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 150ms ease;
+}
+
+a.app-brand-mark:hover {
+  color: var(--text);
+}
+
+.app-brand-logo {
+  display: block;
+  flex-shrink: 0;
+  block-size: 24px;
+  inline-size: auto;
+  max-inline-size: 120px;
+  object-fit: contain;
+}
+
+/* A dark logo replaces the light one under a dark scheme: the system's,
+   unless light is forced, or a forced dark one. */
+.app-brand-logo[data-scheme="dark"] {
+  display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .app-brand-logo[data-scheme="light"] {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .app-brand-logo[data-scheme="dark"] {
+    display: block;
+  }
+}
+
+:root[data-theme="dark"] .app-brand-logo[data-scheme="light"] {
+  display: none;
+}
+
+:root[data-theme="dark"] .app-brand-logo[data-scheme="dark"] {
+  display: block;
+}
+
+.app-brand-name {
+  max-inline-size: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The docs viewer has no header of its own: with a brand and the full
+   shell, one slim row names the app and the viewer. */
+.docs-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--header-height);
+  padding: var(--space-2) var(--gutter);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.docs-brand-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 650;
+  font-size: var(--text-lg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .app-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1288,6 +1369,24 @@ code {
     inset: 0;
     z-index: 19;
     background: rgb(16 24 40 / 40%);
+  }
+}
+
+/* On a phone the header is one row: a brand with a logo shows the logo
+   alone, its name still read out. */
+@media (max-width: 767.98px) {
+  .app-brand-mark:has(.app-brand-logo) .app-brand-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .app-brand-mark {
+    padding-inline-end: var(--space-3);
   }
 }
 

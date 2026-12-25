@@ -2,6 +2,7 @@ import type { BunRouter, LoggerLike, RouterHandler } from "@bunnery/common";
 import type { UiShell } from "../kit/browser/mount";
 import type {
   UiAuthorizeResult,
+  UiBrand,
   UiLayoutOptions,
   UiThemeInput,
 } from "../kit/browser/shared";
@@ -75,6 +76,14 @@ export interface DocsUiOptions extends UiLocaleOptions<DocsUiMessageKey> {
   basePath?: string;
   /** Page title. Defaults to `"API docs"`. */
   title?: string;
+  /**
+   * The app's brand, `{ name, logo?, logoDark?, homeUrl? }` (every UI's
+   * option): its logo and name before the title in the header, and its name
+   * after the page's `<title>`. `logo` and `logoDark` are paths on this
+   * origin or `data:image/svg+xml` URLs; `homeUrl` a path or an `http(s)`
+   * URL. A bad value is a `ConfigError`. Default: none.
+   */
+  brand?: UiBrand;
   /**
    * The specification extensions the viewers read, as their prefixes, first
    * hit winning: a `<prefix>-<name>` extension on an operation, channel or

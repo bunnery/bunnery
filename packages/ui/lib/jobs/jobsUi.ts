@@ -39,6 +39,7 @@ import {
 } from "./browser/messages.gen";
 import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
+import { resolveBrand } from "../kit/browser/brand";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { connectSources, createShellRenderer } from "./shell";
 
@@ -227,6 +228,7 @@ export function createJobsUi(
   const config = freezeConfig<JobsUiConfig>({
     version: 1,
     title,
+    brand: resolveBrand(options.brand, fail),
     basePath,
     assetsPath: `${basePath}${ASSETS_SUBPATH}`,
     apiBase: target.apiBase,

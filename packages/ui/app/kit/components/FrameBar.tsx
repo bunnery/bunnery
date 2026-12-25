@@ -7,6 +7,8 @@
  * the kit imports no UI's router.
  */
 import type { ReactNode } from "react";
+import type { ResolvedUiBrand } from "../../../lib/kit/browser/brand.ts";
+import { BrandMark } from "./BrandMark";
 
 /** Props of {@link FrameBar}. */
 export interface FrameBarProps {
@@ -14,16 +16,19 @@ export interface FrameBarProps {
   tabs?: ReactNode;
   /** The UI's working controls, at the bar's end; none draws no controls area. */
   controls?: ReactNode;
+  /** The app's brand, drawn before the tabs (`"tabs"` only: pass none for `"none"`). Default: none. */
+  brand?: ResolvedUiBrand | null;
 }
 
 /** See the module's description. Renders nothing when given neither tabs nor controls. */
-export function FrameBar({ tabs, controls }: FrameBarProps) {
-  if (!tabs && !controls) return null;
+export function FrameBar({ tabs, controls, brand }: FrameBarProps) {
+  if (!tabs && !controls && !brand) return null;
   return (
     <div
       className="app-bar"
       data-testid="app-bar"
     >
+      <BrandMark brand={brand} />
       {tabs ? (
         <nav
           className="app-tabs"

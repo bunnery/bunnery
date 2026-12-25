@@ -87,6 +87,7 @@ describe("the shell", () => {
     expect(shell.config).toEqual({
       version: 1,
       title: "Ops",
+      brand: null,
       basePath: "/admin/ui",
       assetsPath: "/admin/ui/assets",
       apiBase: "/jobs-api",

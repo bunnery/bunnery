@@ -13,7 +13,7 @@ import {
   createUnauthorizedRedirect,
   watchAuthFailures,
 } from "../kit/unauthorized";
-import { DocsTabs } from "./layout/DocsTabs";
+import { DocsBrand, DocsTabs } from "./layout/DocsTabs";
 import { DocsViewer } from "./screens/docs/viewer";
 import { findSearchBox, shortcutFor } from "./shortcuts";
 
@@ -94,6 +94,7 @@ export function App({
           >
             <Guard>
               {config.shell === "tabs" && <DocsTabs />}
+              {(config.shell ?? "full") === "full" && <DocsBrand />}
               {/* The page's main landmark: the viewer has no header or nav of its own. */}
               <main
                 className="docs-viewer"

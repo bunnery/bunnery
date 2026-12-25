@@ -54,6 +54,7 @@ router answers with the shell.
 | `document` | — (required) | Same-origin path or `http(s)` URL the viewer fetches, or a `() => document` thunk the router serves at `<basePath>/document.json`. |
 | `basePath` | `"/docs"` | Mount path. Not `"/"`, no trailing slash, simple segments only. |
 | `title` | `"API docs"` | Page title. |
+| `brand` | none | Your app's `{ name, logo?, logoDark?, homeUrl? }`: with `shell` `"full"` one header row, the brand then the title; first in the `"tabs"` bar; the page title becomes `"<title> · <name>"`. See [Your brand](../README.md#your-brand). |
 | `theme` | `"system"` | Initial colour scheme: `"system"`, `"light"` or `"dark"`; or `{ mode?, light?, dark? }` to also set colours by token (`{ light: { accent: "#0f766e" } }`). See [Colour themes](../README.md#colour-themes). |
 | `layout` | `{ align: "center", scope: "content", maxWidth: 1400, density: "compact" }` | Where the content sits on a screen wider than `maxWidth`: `align` `"center"`, `"left"` or `"right"`; `scope` `"content"` or `"page"` (the same here, the viewer has no side nav); `maxWidth` in CSS pixels, at least 320; `density` `"compact"` (32px table rows) or `"comfortable"` (40px). See [Layout](../README.md#layout). |
 | `shell` | `"full"` | `"tabs"` names the document's section (`DOCS_SECTIONS`: HTTP API or WebSocket API) in the kit's compact bar; `"full"` and `"none"` draw no frame, the viewer having no header. See [Frame and sections](../README.md#frame-and-sections). |

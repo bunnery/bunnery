@@ -21,7 +21,7 @@ export function IdleTimeout(props: IdleTimeoutProps) {
   const latest = useRef(props);
   latest.current = props;
   const [setup] = useState(() => {
-    const idleText = checkIdleOptions("IdleTimeout", props);
+    const { idleText, brand } = checkIdleOptions("IdleTimeout", props);
     if (props.container !== undefined && !(props.container instanceof Element))
       throw new TypeError("IdleTimeout: container must be an element");
     const session = createIdleSession({
@@ -29,9 +29,9 @@ export function IdleTimeout(props: IdleTimeoutProps) {
       onSignedOut: () => latest.current.onSignedOut?.(),
       onIdentityChange: () => latest.current.onIdentityChange?.(),
     });
-    return { idleText, session };
+    return { idleText, brand, session };
   });
-  const { session, idleText } = setup;
+  const { session, idleText, brand } = setup;
 
   // The screens' root, made once the component is in a document; nothing
   // renders before it (the children wait for the first answer anyway).
@@ -67,6 +67,7 @@ export function IdleTimeout(props: IdleTimeoutProps) {
         <IdleMount
           session={session}
           idleText={idleText}
+          brand={brand}
           portal={root.element}
           {...(props.appName === undefined ? {} : { appName: props.appName })}
           {...(props.who === undefined ? {} : { who: props.who })}

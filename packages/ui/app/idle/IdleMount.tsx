@@ -7,6 +7,7 @@
  */
 import type { ReactNode } from "react";
 import type { UiIdleText } from "../../lib/kit/browser/idleText.ts";
+import type { ResolvedUiBrand } from "../../lib/kit/browser/brand.ts";
 import type { IdleSessionSetup } from "./session";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -15,8 +16,10 @@ import { IdleGuard } from "../kit/idle/IdleGuard";
 
 /** The wording and screens' options both entries take. */
 export interface IdleScreenOptions {
-  /** The app's name in the screens. Default `"This page"`. */
+  /** The app's name in the screens. Default: the brand's name, else `"This page"`. */
   appName?: string;
+  /** The app's brand, checked: its logo on the lock screen, its name the default `appName`. */
+  brand?: ResolvedUiBrand | null;
   /** Who is signed in, on the lock screen. */
   who?: string;
   /** Hide the address bar's query and hash while covered. Default `false`. */
@@ -61,7 +64,9 @@ export function IdleMount({
     () => tracker.getSnapshot().phase,
     () => "checking" as const,
   );
-  const [appName] = useState(options.appName ?? "This page");
+  const [appName] = useState(
+    options.appName ?? options.brand?.name ?? "This page",
+  );
   const timeoutMs = calls.timeoutMs();
   const fill = (template: string) =>
     fillIdleText(template, {
@@ -79,6 +84,7 @@ export function IdleMount({
     <IdleGuard
       tracker={tracker}
       appName={appName}
+      brand={options.brand ?? null}
       who={options.who}
       hideQuery={options.hideQuery ?? false}
       signedOutMessage={signedOutMessage}
