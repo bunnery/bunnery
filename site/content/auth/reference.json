@@ -69,9 +69,12 @@
     "url": "/auth/reference/security/",
     "title": "@bunnery/auth with @bunnery/security and @bunnery/cache",
     "navTitle": "@bunnery/security and @bunnery/cache",
-    "description": "@bunnery/auth's security entry: operators, step-up, the step-up handler, idle sessions, sign-in profiles and better-auth's rate limit storage on @bunnery/cache.",
+    "description": "@bunnery/auth with @bunnery/security: operators, step-up, idle sessions, sign-in profiles, rate limits on @bunnery/cache and a shared DPoP replay store.",
     "intro": "How @bunnery/auth connects sign-in to @bunnery/security's control plane and to @bunnery/cache. For a guided example, read [Sign out idle admins of the security dashboard](/auth/idle-timeout/).",
-    "from": ["packages/auth/README.md#bunnerysecurity-and-bunnerycache"]
+    "from": [
+      "packages/auth/README.md#bunnerysecurity-and-bunnerycache",
+      "packages/auth/README.md#dpop-proofs-one-replay-store"
+    ]
   },
   {
     "url": "/auth/reference/warnings/",

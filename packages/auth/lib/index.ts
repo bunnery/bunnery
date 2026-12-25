@@ -7,6 +7,7 @@
  * better-auth configuration. `./serve` does the mounting for a plain
  * `Bun.serve`.
  */
+export { dpopReplayStore } from "./dpop";
 export { authHandler, mountAuth } from "./mount";
 export { DEFAULT_CLIENT_IP_HEADER } from "./options";
 export { getAuthSession, requireSession, sessionMiddleware } from "./session";

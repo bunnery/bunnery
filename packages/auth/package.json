@@ -242,6 +242,7 @@
     "@bunnery/encryption": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
+    "@bunnery/signatures": "workspace:^",
     "@bunnery/sql": "workspace:^",
     "@bunnery/ui": "workspace:^",
     "@types/bun": "catalog:",

@@ -230,6 +230,12 @@ The silent ones come first, then the loud ones.
     but only the first, unnamed, and never checks `unique`. Put
     `profile.plugin()` in `plugins` so the `400` names every wrong field.
     (`lib/fields/plugin.ts`)
+17. **better-auth's `verifyDpopProof` without a `replayStore`** accepts the
+    same proof twice, and `createInMemoryDpopReplayStore()` only within one
+    process. Pass `replayStore: dpopReplayStore(replayStore(cache))`, the
+    @bunnery/signatures store the app's own checks use. A failing store
+    makes the check reject with the store's error: answer it as a 503, not
+    as a bad proof. (`lib/dpop.ts`)
 
 ## Testing
 
@@ -305,7 +311,7 @@ its `consumer-check.json`).
 
 | Entry | What |
 |---|---|
-| `@bunnery/auth` | `mountAuth`, `authHandler`, `sessionMiddleware`, `requireSession`, `getAuthSession`, `DEFAULT_CLIENT_IP_HEADER`; the types `AuthInstance`, `AuthSession`, `AuthRequest`, `BunAuthOptions`, `RequireSessionOptions` |
+| `@bunnery/auth` | `mountAuth`, `authHandler`, `sessionMiddleware`, `requireSession`, `getAuthSession`, `DEFAULT_CLIENT_IP_HEADER`, `dpopReplayStore`; the types `AuthInstance`, `AuthSession`, `AuthRequest`, `BunAuthOptions`, `RequireSessionOptions` |
 | `@bunnery/auth/serve` | `withAuth` for a plain `Bun.serve`; the type `ServeServer` |
 | `@bunnery/auth/password` | `bunPassword`, better-auth's password hashing on `Bun.password`, and `isBunPasswordHash`; the types `BunPasswordOptions`, `BunPasswordAlgorithm`, `BunPasswordHooks`, `LegacyHashEvent` |
 | `@bunnery/auth/authorize` | `authorizeJobsApi`, `authorizeUi`, `authorizeSecurityApi`, `roleRules`, and their types (`AuthRule`, …): every helper below, so its types name both @bunnery/jobs and @bunnery/security |
@@ -378,7 +384,7 @@ Every name each `exports` entry of @bunnery/auth's `package.json` exports, read 
 
 ### `@bunnery/auth`
 
-Values: `DEFAULT_CLIENT_IP_HEADER`, `authHandler`, `getAuthSession`, `mountAuth`, `requireSession`, `sessionMiddleware`
+Values: `DEFAULT_CLIENT_IP_HEADER`, `authHandler`, `dpopReplayStore`, `getAuthSession`, `mountAuth`, `requireSession`, `sessionMiddleware`
 
 Types: `AuthInstance`, `AuthRequest`, `AuthSession`, `BunAuthOptions`, `RequireSessionOptions`
 
@@ -476,7 +482,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [better-auth SQL adapter and Bun.password](https://bunnery.kingsleyweb.net/auth/reference/database.md): @bunnery/auth's bunSqlAdapter, better-auth's database adapter on @bunnery/sql, and bunPassword, which hashes passwords with Bun.password.
 - [Install @bunnery/auth and its better-auth settings](https://bunnery.kingsleyweb.net/auth/reference/install.md): What @bunnery/auth needs, which entry holds what, its quick start, and the two better-auth settings it recommends and warns about.
 - [Mount better-auth and read the session](https://bunnery.kingsleyweb.net/auth/reference/mounting.md): How @bunnery/auth mounts better-auth on @bunnery/common or a plain Bun.serve, and puts the typed session and user on the request.
-- [@bunnery/auth with @bunnery/security and @bunnery/cache](https://bunnery.kingsleyweb.net/auth/reference/security.md): @bunnery/auth's security entry: operators, step-up, the step-up handler, idle sessions, sign-in profiles and better-auth's rate limit storage on @bunnery/cache.
+- [@bunnery/auth with @bunnery/security and @bunnery/cache](https://bunnery.kingsleyweb.net/auth/reference/security.md): @bunnery/auth with @bunnery/security: operators, step-up, idle sessions, sign-in profiles, rate limits on @bunnery/cache and a shared DPoP replay store.
 - [@bunnery/auth warnings, errors and telemetry](https://bunnery.kingsleyweb.net/auth/reference/warnings.md): The warnings @bunnery/auth logs about better-auth's configuration, what happens to its errors, better-auth's telemetry, and the package's own checks.
 
 <!-- END generated -->
