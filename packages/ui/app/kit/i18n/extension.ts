@@ -13,6 +13,9 @@ import type { MountLanguageSource } from "./options";
 export function loadExtension(source: MountLanguageSource): LoadExtension {
   const app = source.i18n;
   const functions = source.sources;
+  const { machineTranslation } = source;
+  /** The locales whose whole catalogue was asked for (`"ahead"`). */
+  const ahead = new Set<string>();
   return {
     chainOf: (locale) =>
       app === undefined ? undefined : app.internals.chainOf(locale),
@@ -24,13 +27,44 @@ export function loadExtension(source: MountLanguageSource): LoadExtension {
       if (app !== undefined) {
         // Starts its loads, and has it tell this locale's changes.
         app.instance.forLocale(locale);
+        const loaded = app.internals.loaded(locale);
         pending.push(
-          app.internals.loaded(locale),
+          loaded,
           helpers.then((module) => {
             follow = (translator, layers) =>
-              module.followed(translator, layers, app);
+              module.followed(
+                translator,
+                layers,
+                app,
+                machineTranslation !== "off",
+              );
           }),
         );
+        // The whole catalogue, once per locale, after its first load and
+        // without holding the render.
+        const english = source.english;
+        if (
+          machineTranslation === "ahead" &&
+          english !== undefined &&
+          !ahead.has(locale)
+        ) {
+          ahead.add(locale);
+          void Promise.all([helpers, english(), loaded]).then(
+            ([module, catalogue]) => {
+              module.askAhead(
+                app,
+                locale,
+                catalogue.default,
+                host,
+                source.builtIn,
+              );
+            },
+            () => {
+              // The English did not load: the screens still ask as they show.
+              ahead.delete(locale);
+            },
+          );
+        }
       }
       chain.forEach((tag, index) => {
         if (host[index] !== undefined || !Object.hasOwn(functions, tag)) {

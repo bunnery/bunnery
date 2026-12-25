@@ -25,7 +25,7 @@ import {
   normalizeMountPath,
   requireOptionsObject,
   resolveCommonOptions,
-  resolveI18n,
+  resolveUiLanguage,
   resolveLayout,
   resolveShell,
 } from "../kit/options";
@@ -35,6 +35,7 @@ import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { AUTH_UI_HIDEABLE_PAGES } from "./browser/config";
 import { authUiLinks, DEFAULT_AUTH_BASE_PATH } from "./browser/links";
 import { createShellRenderer } from "./shell";
+import AUTH_UI_ENGLISH from "./english.gen.json" with { type: "json" };
 import {
   AUTH_UI_BUILT_IN_LOCALES,
   AUTH_UI_MESSAGE_TABLE,
@@ -394,6 +395,13 @@ export function createAuthUi(
   }
   const theme = resolveThemeInput(options.theme, fail);
   const brand = resolveBrand(options.brand);
+  const language = resolveUiLanguage(options, fail, {
+    english: AUTH_UI_ENGLISH,
+    table: AUTH_UI_MESSAGE_TABLE,
+    builtIn: AUTH_UI_BUILT_IN_LOCALES,
+    dev: options.dev === true,
+    basePath,
+  });
   const settings = {
     // The shell puts the brand's name after it in `<title>`, as for every UI.
     title,
@@ -410,12 +418,7 @@ export function createAuthUi(
     brand,
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
-    i18n: resolveI18n(options, fail, {
-      table: AUTH_UI_MESSAGE_TABLE,
-      builtIn: AUTH_UI_BUILT_IN_LOCALES,
-      dev: options.dev === true,
-      basePath,
-    }),
+    i18n: language.config,
     shell: resolveShell(options.shell, fail),
   };
   const captchaOptions = resolveCaptchaOptions(options.captcha, fail);
@@ -536,6 +539,7 @@ export function createAuthUi(
         assets,
       ),
     i18n: settings.i18n,
+    languageSource: language.source,
     connectSrc: () => [
       ...(authOrigin === null ? [] : [authOrigin]),
       ...(current?.captcha?.hosts.connect ?? []),

@@ -204,7 +204,10 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     localeChunkGzipBytes: 51 * 1024,
   },
   docs: {
-    entryBytes: 381 * 1024,
+    // The entry: 381.2 KiB (120.4 KiB gzipped) with `machineTranslation`,
+    // measured 2026-12-25 on Bun 1.5.0+9749a871a: raised from 381 to 382 KiB,
+    // the maintainer's decision, 2026-12-25.
+    entryBytes: 382 * 1024,
     entryGzipBytes: 121 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
@@ -568,15 +571,21 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // locale shown and its sections' names (`onLocaleChange`,
     // `onSectionLabels`, `sectionLabels()`; the report itself a chunk loaded
     // only when asked for), measured the same day on the same Bun: gzip
-    // raised from 89 to 90 KiB, the maintainer's decision, 2026-12-25.
-    entryBytes: 283 * 1024,
+    // raised from 89 to 90 KiB, the maintainer's decision, 2026-12-25;
+    // 283.8 KiB (89.5 KiB gzipped) with `machineTranslation`, measured the
+    // same day on the same Bun: raised from 283 to 284 KiB, the maintainer's
+    // decision, 2026-12-25.
+    entryBytes: 284 * 1024,
     entryGzipBytes: 90 * 1024,
     chunkBytes: 54 * 1024,
     chunkGzipBytes: 20 * 1024,
     lazy: true,
   },
   idle: {
-    entryBytes: 268 * 1024,
+    // The mount module: 268.2 KiB (86.6 KiB gzipped) with
+    // `machineTranslation`, measured 2026-12-25 on Bun 1.5.0+9749a871a:
+    // raised from 268 to 269 KiB, the maintainer's decision, 2026-12-25.
+    entryBytes: 269 * 1024,
     entryGzipBytes: 87 * 1024,
     chunkBytes: 20 * 1024,
     chunkGzipBytes: 8 * 1024,
@@ -584,16 +593,64 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   },
 };
 
+/**
+ * The row of a mount's English: the UI's whole English messages, a chunk of
+ * their own that a mount loads only with `machineTranslation: "ahead"`, to
+ * ask for every message at once. Measured jobs 152.0 KiB (38.4 KiB
+ * gzipped) and security 154.5 KiB (36.5 KiB gzipped) on Bun
+ * 1.5.0+9749a871a: 156 / 40 KiB, the maintainer's decision, 2026-12-25.
+ * On batch 3's parts jobs measured 158.2 KiB (40.3 KiB gzipped), the same
+ * day on the same Bun: raised to 162 / 42 KiB, the maintainer's decision,
+ * 2026-12-25. On batch 3's final tree, jobs 163.5 / 41.6 KiB, security
+ * 156.9 / 37.0 measured on Bun 1.5.0+9749a871a: raised to 166 / 42 KiB, the
+ * maintainer's decision, 2026-12-25. The other chunk rows do not hold it.
+ */
+const ENGLISH_CHUNK_BUDGET = {
+  /** The chunk, minified. */
+  chunkBytes: 166 * 1024,
+  /** The chunk, gzipped. */
+  chunkGzipBytes: 42 * 1024,
+} as const;
+
+/** Whether `name` is a mount's English chunk (`english.gen-<hash>.js`), held to {@link ENGLISH_CHUNK_BUDGET}. */
+function isEnglishChunk(name: string): boolean {
+  return /^english\.gen-[a-z0-9]+\.js$/.test(name);
+}
+
+/** The English chunks among `chunks` over `row`, named with both sizes. */
+function englishOver(
+  chunks: readonly {
+    name: string;
+    size: number;
+    body: Uint8Array<ArrayBuffer>;
+  }[],
+  row: { chunkBytes: number; chunkGzipBytes: number },
+): string[] {
+  return chunks
+    .filter((file) => isEnglishChunk(file.name))
+    .map((file) => ({
+      name: file.name,
+      size: file.size,
+      gzip: Bun.gzipSync(file.body).byteLength,
+    }))
+    .filter(
+      (file) => file.size > row.chunkBytes || file.gzip > row.chunkGzipBytes,
+    )
+    .map((file) => `${file.name}: ${kib(file.size)}, gzip ${kib(file.gzip)}`);
+}
+
 /** What in a build is over `budget`: its entry, then every other chunk, named with both sizes. */
 function overBudget(
   assets: Awaited<ReturnType<typeof buildAssets>>,
   budget: BundleBudget,
 ): string[] {
   const over: string[] = [];
-  // The language chunks are the page's, held to its language-chunk row.
+  // The language chunks are the page's, held to its language-chunk row;
+  // a mount's English has its own row.
   const localeFiles = new Set(Object.values(assets.locales ?? {}));
   for (const file of assets.files.values()) {
     if (!file.name.endsWith(".js") || localeFiles.has(file.name)) continue;
+    if (isEnglishChunk(file.name)) continue;
     const gzip = Bun.gzipSync(file.body).byteLength;
     const entry = file.name === assets.entry.js;
     const [bytes, gzipBytes] = entry
@@ -619,6 +676,19 @@ for (const [ui, budget] of Object.entries(MOUNT_BUDGETS)) {
       expect(assets.entry.js).toStartWith("mount-");
       if (budget.lazy) expect(chunks.length).toBeGreaterThan(0);
       expect(overBudget(assets, budget)).toEqual([]);
+    });
+
+    it(`keeps its English, a chunk of its own, within ${kib(ENGLISH_CHUNK_BUDGET.chunkBytes)} (${kib(ENGLISH_CHUNK_BUDGET.chunkGzipBytes)} gzipped)`, () => {
+      expect(chunks.filter((file) => isEnglishChunk(file.name))).toHaveLength(
+        1,
+      );
+      expect(englishOver(chunks, ENGLISH_CHUNK_BUDGET)).toEqual([]);
+    });
+
+    it("negative control: an English row 1 KiB wide names the English chunk", () => {
+      expect(
+        englishOver(chunks, { chunkBytes: 1024, chunkGzipBytes: 1024 }),
+      ).toEqual([expect.stringMatching(/^english\.gen-[a-z0-9]+\.js: /)]);
     });
 
     it("negative control: a row 1 KiB wide names the module and its chunks", () => {

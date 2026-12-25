@@ -16,6 +16,14 @@ export {
   useText,
 } from "@bunnery/i18n/lib/react/context";
 
+/**
+ * A UI's whole English by key (its `english.gen.json`), a chunk of its own:
+ * what a mount with `machineTranslation: "ahead"` asks to have translated.
+ */
+export type EnglishLoader = () => Promise<{
+  readonly default: Readonly<Record<string, string>>;
+}>;
+
 /** A UI's built-in translations: a loader per locale, each a chunk of its own. */
 export type LocaleLoaders = Readonly<
   Record<

@@ -70,6 +70,16 @@ export interface UiLocaleOptions<K extends string = string> {
    * and giving either too is refused. Default: none.
    */
   i18n?: I18n;
+  /**
+   * When `i18n`'s translator is asked for the UI's text a language lacks:
+   * `"on-demand"` asks only for the text the reader's screens show, as they
+   * show it (a served page reports it to its server); `"ahead"` asks for
+   * the UI's whole catalogue the first time a language is shown (about
+   * 2,000 messages for the security UI); `"off"` never asks, though what
+   * `i18n`'s sources load is still shown. Giving it needs `i18n` with a
+   * translator. Default: `"on-demand"`.
+   */
+  machineTranslation?: "on-demand" | "ahead" | "off";
 }
 
 /** A writing direction. */
@@ -104,4 +114,12 @@ export interface UiI18nConfig {
    * locale's are in `messages` already (a mount, an embed).
    */
   messagesPath: string | null;
+  /**
+   * Set when the server machine-translates on request
+   * (`machineTranslation: "on-demand"` with an `i18n` that has a
+   * translator): the page posts the keys it shows without a text to
+   * `<messagesPath>/<locale>/wanted`, with `csrfHeader` when it is not
+   * `null`. `null` (or absent) otherwise, as for a mount or an embed.
+   */
+  onDemand?: { readonly csrfHeader: string | null } | null;
 }

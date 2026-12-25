@@ -16,7 +16,11 @@
 import type { ReactNode } from "react";
 import type { MountOptions } from "../../lib/kit/browser/mount.ts";
 import type { MountI18nConfig } from "./i18n/options";
-import type { LocaleController, LocaleLoaders } from "./i18n/context";
+import type {
+  EnglishLoader,
+  LocaleController,
+  LocaleLoaders,
+} from "./i18n/context";
 import type { MountRenderContext, MountRootTheme, MountSetup } from "./mount";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MOUNT_ROOT_ATTRIBUTE } from "../../lib/kit/scopeCss.ts";
@@ -59,6 +63,8 @@ export interface EmbeddedUiProps {
   locales?: LocaleLoaders;
   /** The UI's section names, for the host's `onSectionLabels`. Default: none (a UI without sections). */
   sectionLabels?: SectionLabelsSource;
+  /** The UI's whole English, a chunk of its own, for `machineTranslation: "ahead"`. Default: none. */
+  english?: EnglishLoader;
   /** Builds the app once (the same function the UI's mount renders); `dispose` runs when the component unmounts. */
   render: MountSetup["render"];
 }
@@ -97,6 +103,7 @@ export function EmbeddedUi({
   unauthorizedStatuses,
   locales,
   sectionLabels,
+  english,
   render,
 }: EmbeddedUiProps): ReactNode {
   // The callbacks as of the last render, for a context made once.
@@ -109,7 +116,7 @@ export function EmbeddedUi({
     });
     const navigates = options.onNavigate !== undefined;
     const unauthorized = options.onUnauthorized !== undefined;
-    const language = mountLanguage(name, options, locales);
+    const language = mountLanguage(name, options, locales, english);
     const context = mountContext(
       {
         ui,

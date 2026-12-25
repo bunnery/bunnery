@@ -106,7 +106,7 @@ describe("a served UI with an app's i18n", () => {
     expect(calls).toBe(1);
   });
 
-  it("machine-translates the UI's text a locale lacks, and serves it once it arrives", async () => {
+  it('with machineTranslation "ahead", machine-translates the UI\'s text a locale lacks, and serves it once it arrives', async () => {
     const requests: TranslateRequest[] = [];
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => {
@@ -120,7 +120,7 @@ describe("a served UI with an app's i18n", () => {
         return `${request.lang}: ${request.enValue}`;
       }),
     });
-    const ui = fixture({ i18n });
+    const ui = fixture({ i18n, machineTranslation: "ahead" });
     const before = await ui.router.fetch("/i18n/de.json");
     expect(await before.json()).toEqual({});
     const etag = before.headers.get("etag");
@@ -151,7 +151,7 @@ describe("a served UI with an app's i18n", () => {
     });
   });
 
-  it("asks nothing for a key the UI's own messages give, a language it has built in, or English", async () => {
+  it('with machineTranslation "ahead", asks nothing for a key the UI\'s own messages give, a language it has built in, or English', async () => {
     const requests: TranslateRequest[] = [];
     const i18n = createI18n({
       locales: ["en", "fr", "de"],
@@ -162,6 +162,7 @@ describe("a served UI with an app's i18n", () => {
     });
     const ui = fixture({
       i18n,
+      machineTranslation: "ahead",
       messages: { de: { "kit.locale.label": "Sprache" } },
     });
     expect((await shell(ui, DE)).i18n.messages.de).toEqual({
@@ -174,7 +175,7 @@ describe("a served UI with an app's i18n", () => {
     expect(requests).toEqual([]);
   });
 
-  it("with the UI's own catalogue, asks for every English text its keys lack in a locale, once each, and serves them all", async () => {
+  it('with machineTranslation "ahead" and the UI\'s own catalogue, asks for every English text its keys lack in a locale, once each, and serves them all', async () => {
     const requests: TranslateRequest[] = [];
     const i18n = createI18n({
       locales: ["en", "de"],
@@ -190,7 +191,11 @@ describe("a served UI with an app's i18n", () => {
     // Keys with the same English share one request.
     const texts = new Set(lacking.map((key) => english[key]));
     const ui = fixtureSecurityUi(
-      { i18n, messages: { de: { "kit.locale.label": "Sprache" } } },
+      {
+        i18n,
+        machineTranslation: "ahead",
+        messages: { de: { "kit.locale.label": "Sprache" } },
+      },
       { entry: LOCALES_ENTRY },
     );
     await shell(ui, DE);

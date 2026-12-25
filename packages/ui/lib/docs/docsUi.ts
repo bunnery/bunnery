@@ -198,12 +198,14 @@ export function createDocsUi(
   const theme = resolveThemeInput(options.theme, fail);
   const imageSources = resolveImageSources(options.imageSources, fail);
   const stylesheet = resolveStylesheet(options.stylesheet, fail);
+  const csrfHeader = resolveCsrfHeader(options.csrfHeader, () => null, fail);
   const language = resolveUiLanguage(options, fail, {
     english: DOCS_UI_ENGLISH,
     table: DOCS_UI_MESSAGE_TABLE,
     builtIn: DOCS_UI_BUILT_IN_LOCALES,
     dev: options.dev === true,
     basePath,
+    csrfHeader,
   });
   const config = freezeConfig<DocsUiConfig>({
     version: 1,
@@ -212,7 +214,7 @@ export function createDocsUi(
     basePath,
     assetsPath: `${basePath}${ASSETS_SUBPATH}`,
     documentUrl,
-    csrfHeader: resolveCsrfHeader(options.csrfHeader, () => null, fail),
+    csrfHeader,
     extensions: resolveExtensions(options.extensions),
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
@@ -309,6 +311,7 @@ export function createDocsUi(
     imageSources,
     i18n: config.i18n,
     languageSource: language.source,
+    csrfHeader: config.csrfHeader,
     connectSrc: () => connectSrc,
     middleware,
     authorize: options.authorize,

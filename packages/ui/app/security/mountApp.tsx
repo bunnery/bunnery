@@ -207,6 +207,7 @@ export function mountSecurityApp(
     sectionLabels: SECURITY_SECTION_LABELS,
     ui: "security",
     locales: LOCALE_LOADERS,
+    english: () => import("../../lib/security/english.gen.json"),
     element,
     basePath,
     options,

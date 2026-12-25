@@ -245,12 +245,18 @@ export function createJobsUi(
   const theme = resolveThemeInput(options.theme, fail);
   const imageSources = resolveImageSources(options.imageSources, fail);
   const stylesheet = resolveStylesheet(options.stylesheet, fail);
+  const csrfHeader = resolveCsrfHeader(
+    options.csrfHeader,
+    () => (api && csrfHeaderFromApi(api)) ?? null,
+    fail,
+  );
   const language = resolveUiLanguage(options, fail, {
     english: JOBS_UI_ENGLISH,
     table: JOBS_UI_MESSAGE_TABLE,
     builtIn: JOBS_UI_BUILT_IN_LOCALES,
     dev: options.dev === true,
     basePath,
+    csrfHeader,
   });
   const config = freezeConfig<JobsUiConfig>({
     version: 1,
@@ -259,11 +265,7 @@ export function createJobsUi(
     basePath,
     assetsPath: `${basePath}${ASSETS_SUBPATH}`,
     apiBase: target.apiBase,
-    csrfHeader: resolveCsrfHeader(
-      options.csrfHeader,
-      () => (api && csrfHeaderFromApi(api)) ?? null,
-      fail,
-    ),
+    csrfHeader,
     websocket: api ? websocketFromApi(api) : null,
     docs: api ? docsFromApi(api) : null,
     sections: resolveSections(options.sections),
@@ -316,6 +318,7 @@ export function createJobsUi(
     imageSources,
     i18n: config.i18n,
     languageSource: language.source,
+    csrfHeader: config.csrfHeader,
     // The Host header first: it is the origin the browser loaded the page
     // from. `connectSources` drops it unless it is a plain `host[:port]`.
     connectSrc: (req) =>

@@ -161,6 +161,50 @@ async function bundle(
   return { js, css };
 }
 
+/**
+ * Bundles `code` as {@link bundle} does, with code splitting: every
+ * JavaScript output by its path, and the outputs the entry loads at once
+ * (itself and what its static imports reach, never a dynamic `import()`).
+ */
+async function bundleSplit(
+  dir: string,
+  code: string,
+): Promise<{ outputs: Map<string, string>; eager: Set<string> }> {
+  const file = join(dir, `app-${apps++}.ts`);
+  writeFileSync(file, code);
+  const result = await Bun.build({
+    entrypoints: [file],
+    target: "browser",
+    format: "esm",
+    minify: true,
+    splitting: true,
+    throw: false,
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  if (!result.success) throw new AggregateError(result.logs, "bundle failed");
+  const outputs = new Map<string, string>();
+  let entry = "";
+  for (const output of result.outputs) {
+    if (output.path.endsWith(".css")) continue;
+    const path = output.path.replace(/^\.\//, "");
+    outputs.set(path, await output.text());
+    if (output.kind === "entry-point") entry = path;
+  }
+  // The minified output's static imports: `from"./x.js"` and `import"./x.js"`.
+  const staticImport = /(?:\bfrom|\bimport)\s*"\.\/([^"]+)"/g;
+  const eager = new Set<string>();
+  const queue = [entry];
+  while (queue.length > 0) {
+    const path = queue.pop()!;
+    if (eager.has(path)) continue;
+    eager.add(path);
+    for (const match of (outputs.get(path) ?? "").matchAll(staticImport)) {
+      queue.push(match[1]!);
+    }
+  }
+  return { outputs, eager };
+}
+
 /** What is wrong with the one-export app's JavaScript; empty when nothing is. */
 function problems(js: string): string[] {
   const found: string[] = [];
@@ -367,8 +411,14 @@ describe("a mount module in a browser bundle", () => {
     // kit's translations and theme options grown across batch 2; 339,693
     // with a message for each of better-auth's error codes (counted three
     // times: English and the two pseudo-locales), measured the same day on
-    // the same Bun: raised to 345,000, the maintainer's decision, 2026-12-25.
-    expect(js.length).toBeLessThan(345_000);
+    // the same Bun: raised to 345,000, the maintainer's decision, 2026-12-25;
+    // 356,943 on develop with `machineTranslation` (its "ahead" English, a
+    // lazy chunk that this build, with no splitting, inlines), measured the
+    // same day on the same Bun: raised to 360,000, the maintainer's
+    // decision, 2026-12-25; 368,231 on batch 3's tree with
+    // `machineTranslation`, measured the same day on the same Bun: raised to
+    // 372,000, the maintainer's decision, 2026-12-25.
+    expect(js.length).toBeLessThan(372_000);
     expect(css).toBe("");
     // The control: the whole UI makes every one of those calls.
     const whole = await bundle(
@@ -377,6 +427,38 @@ describe("a mount module in a browser bundle", () => {
     );
     for (const other of others) expect(whole.js).toContain(other);
   });
+
+  // A UI's whole English (for `machineTranslation: "ahead"`) is a dynamic
+  // import: a host that bundles with code splitting gets it as a chunk of its
+  // own, loaded only in that mode, never with the entry or a chunk the entry
+  // imports. The control: a build without splitting inlines it.
+  for (const [ui, fn] of [
+    ["auth", "SignInForm"],
+    ["jobs", "JobsConsole"],
+  ] as const) {
+    it(`${ui}: ${fn} split keeps the UI's English in a chunk of its own; unsplit, inlined`, async () => {
+      const english = JSON.parse(
+        readFileSync(join(ROOT, "lib", ui, "english.gen.json"), "utf8"),
+      ) as Record<string, string>;
+      // A message as only the English chunk writes it: its key, then its English.
+      const key = Object.keys(english).find(
+        (each) => english[each]!.length > 20,
+      )!;
+      const marker = `${JSON.stringify(key)}:${JSON.stringify(english[key])}`;
+      const code = `import { ${fn} } from "${MANIFEST.name}/${ui}/embed";\nexport const Ui = ${fn};\n`;
+      const { outputs, eager } = await bundleSplit(WORK, code);
+      const holding = [...outputs]
+        .filter(([, text]) => text.includes(marker))
+        .map(([path]) => path);
+      expect(holding, "the outputs holding the English").toHaveLength(1);
+      expect(
+        holding.filter((path) => eager.has(path)),
+        "the English among what the entry loads at once",
+      ).toEqual([]);
+      const { js } = await bundle(WORK, code);
+      expect(js.includes(marker), "the build without splitting").toBe(true);
+    });
+  }
 
   it("negative control: without sideEffects, importing one for nothing keeps its app", async () => {
     const copy = copySources(undefined);

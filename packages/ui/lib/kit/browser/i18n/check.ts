@@ -30,7 +30,12 @@ export interface MountLocale {
   /** The app's `i18n` and its internals, when given. */
   i18n:
     { readonly instance: I18n; readonly internals: I18nInternals } | undefined;
+  /** The checked `machineTranslation`: `"on-demand"` unless given. */
+  machineTranslation: "on-demand" | "ahead" | "off";
 }
+
+/** Every `machineTranslation`. */
+const MACHINE_TRANSLATIONS: readonly unknown[] = ["on-demand", "ahead", "off"];
 
 /** A source function of a mount's `messages`. */
 export type MountSourceFunction = Extract<
@@ -51,7 +56,9 @@ function isPageLanguage(value: unknown): boolean {
 /**
  * Checks the shape of a mount's or an embed's language options, at once:
  * `locale` `"auto"` or a tag, `fallbackLocale` a tag, `locales` an array of
- * tags, `messages` an object of locales, each an object of strings. Each
+ * tags, `messages` an object of locales, each an object of strings,
+ * `machineTranslation` one of its three, and only beside an `i18n` that
+ * has a translator. Each
  * message's ICU and arguments are checked when it is first shown, where a
  * bad one is warned about once and not used.
  *
@@ -86,6 +93,20 @@ export function resolveMountLocale(
         );
       }
     }
+  }
+  const machineTranslation = options.machineTranslation ?? "on-demand";
+  if (!MACHINE_TRANSLATIONS.includes(machineTranslation)) {
+    throw new TypeError(
+      `${fn}: machineTranslation must be "on-demand", "ahead" or "off"`,
+    );
+  }
+  if (
+    options.machineTranslation !== undefined &&
+    internals?.translates !== true
+  ) {
+    throw new TypeError(
+      `${fn}: machineTranslation needs i18n with a translator`,
+    );
   }
   const locale =
     options.locale === undefined || options.locale === "auto"
@@ -168,6 +189,7 @@ export function resolveMountLocale(
     messages,
     sources,
     i18n: internals === undefined ? undefined : { instance: app!, internals },
+    machineTranslation,
   };
 }
 

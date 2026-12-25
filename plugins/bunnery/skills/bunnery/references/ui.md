@@ -239,9 +239,11 @@ The silent ones come first, then the loud ones.
     embed): the UI offers its locales, shows what its sources load for the
     UI's keys and machine-translates the rest through its translator. With
     `i18n`, give `locales`, `fallbackLocale` and source functions to
-    `createI18n()`, not to the UI: the UI throws on them. A served page
-    shows a machine translation from its next load; a mount re-renders when
-    it arrives.
+    `createI18n()`, not to the UI: the UI throws on them. When it asks is
+    `machineTranslation`: `"on-demand"` (the default) only for what a
+    screen shows, the served page posting those keys to
+    `<basePath>/i18n/<locale>/wanted` and swapping each translation in;
+    `"ahead"` the whole UI once per language; `"off"` never.
 23. **A Partners section that only says the control plane serves no
     partners.** The security UI's Partners screens need the registry on the
     API, `createSecurityApi({ partners: partnerRegistry({ store }) })`, and
@@ -350,6 +352,22 @@ The silent ones come first, then the loud ones.
     other execution mode; its Target card says which executor it is and
     whether it has answered yet. To run it here, make it a plain runner.
     (`app/jobs/screens/runners/RunnerScreen.tsx`)
+39. **`machineTranslation: "ahead"` to fill a language, then a large
+    translator bill.** `"ahead"` sends the UI's whole English for every
+    language offered (about 62,000 characters for the security UI, 81,000
+    for jobs, per language); the default `"on-demand"` sends only the keys
+    readers' screens show. Either way give `createI18n()` a `cache.store`
+    and `limits.charactersPerDay`. `machineTranslation` without an `i18n`
+    that has a `translate` is a `ConfigError` (a `TypeError` on a mount).
+    (`lib/kit/language.ts`)
+40. **Bundling an embed (`<JobsConsole>`, `<SecurityConsole>`, the
+    sign-in pages of `/auth/embed`) without code splitting.** The UI's whole
+    English, which `machineTranslation: "ahead"` sends to the translator
+    (about 150 KiB for jobs or security, 21 KiB for the sign-in pages), is
+    an `import()`: with splitting (`splitting: true` in `Bun.build`, Vite's
+    and webpack's default) it is a chunk only that mode loads; without it,
+    it is inlined in the host's bundle in every mode.
+    (`app/kit/embed.tsx`)
 
 ## Testing
 
@@ -485,7 +503,8 @@ window, and a mount, which sits in your layout.
 | `sections` | each UI's ids | all on | all on | jobs and security; [Hiding sections](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `csrfHeader` | `string \| false` | the UI's | the UI's | The security UI always sends one. |
 | `unauthorized` | `UnauthorizedOptions` | off | off | [Authorization and sign-in redirects](https://bunnery.kingsleyweb.net/ui/reference/sign-in.md). |
-| `locale`, `fallbackLocale`, `locales`, `messages` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
+| `locale`, `fallbackLocale`, `locales`, `messages`, `i18n` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
+| `machineTranslation` | `"on-demand" \| "ahead" \| "off"` | `"on-demand"` | `"on-demand"` | Needs `i18n` with a translator; [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
 | `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | jobs and security; [Encrypting a served page's requests](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
 | `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |

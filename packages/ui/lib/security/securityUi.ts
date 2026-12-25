@@ -210,6 +210,7 @@ export function createSecurityUi(
     builtIn: internals.catalogue?.builtIn ?? SECURITY_UI_BUILT_IN_LOCALES,
     dev: options.dev === true,
     basePath,
+    csrfHeader: csrfHeader.toLowerCase(),
   });
   const config = freezeConfig<SecurityUiConfig>({
     version: 1,
@@ -274,6 +275,7 @@ export function createSecurityUi(
     imageSources,
     i18n: config.i18n,
     languageSource: language.source,
+    csrfHeader: config.csrfHeader,
     connectSrc: (req) =>
       connectSources({
         host: req.get("host") ?? req.host,

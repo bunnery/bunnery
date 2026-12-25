@@ -66,6 +66,25 @@ The options every UI shares, with their served and mounted defaults side by side
 The page's CSP is the kit's strict nonce policy. The live updates are
 server-sent events, so `connect-src` allows no `ws(s)` origin.
 
+### Language
+
+The language options (`locale`, `fallbackLocale`, `locales`, `messages`,
+`i18n`, `machineTranslation`) are every UI's, in
+[Language and direction](../README.md#language-and-direction). With your
+app's `createI18n()` instance and a translator, the UI's text a language
+lacks is machine-translated; by default only what a reader's screen shows,
+the page posting those keys to `<basePath>/i18n/<locale>/wanted` and showing
+each translation in place of its English as it arrives:
+
+```ts
+securityUi({ api, i18n, machineTranslation: "on-demand" }); // or "ahead", "off"
+```
+
+`"ahead"` asks for the whole UI in each language once, and `"off"` never asks.
+A machine translator is paid by the character: give the instance a
+`cache.store` and a `limits.charactersPerDay`
+([the cost](../README.md#language-and-direction)).
+
 ## Screens
 
 Every list screen is laid out the same way: a header with the screen's
@@ -826,7 +845,9 @@ yours. It renders a
 `mount.css`, its idle timeout inside it as for the mount, and imports no
 stylesheet. Its source needs `react`, `react-dom`,
 `@tanstack/react-query`, `@bunnery/client` and `@bunnery/security`
-installed. See [With your own
+installed. Bundle it with code splitting: the UI's whole English, which
+`machineTranslation: "ahead"` sends to the translator, is an `import()`,
+inlined in every mode by a build without splitting. See [With your own
 React](../README.md#with-your-own-react-jobsembed-and-securityembed).
 
 ## Styling it when mounted

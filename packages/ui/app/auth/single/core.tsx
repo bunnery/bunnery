@@ -352,6 +352,7 @@ export function SinglePage({
         basePath={provider.basePath}
         options={provider.embedOptions}
         locales={LOCALE_LOADERS}
+        english={() => import("../../../lib/auth/english.gen.json")}
         render={render}
       />
     </PageContext>

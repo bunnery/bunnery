@@ -43,9 +43,20 @@ export interface I18nInternals {
    * Asks for the machine translation of `key` (whose English is
    * `englishText`) in the offered locale `locale` resolves to, once, when
    * the locale's own messages lack it: nothing without a translator, for
-   * English, or while a first load of the locale runs.
+   * English, or while a first load of the locale runs. Returns the promise
+   * of that one request, settled once the translation arrived or failed
+   * (the same promise to every caller while it is on its way), or
+   * `undefined` when nothing was asked.
    */
-  readonly ask: (locale: string, key: string, englishText: string) => void;
+  readonly ask: (
+    locale: string,
+    key: string,
+    englishText: string,
+  ) => Promise<void> | undefined;
+  /** Whether the instance has a translator (`translate`). */
+  readonly translates: boolean;
+  /** How long one call to the translator may take, in milliseconds (`limits.timeoutMs`). */
+  readonly translateTimeoutMs: number;
 }
 
 /**
