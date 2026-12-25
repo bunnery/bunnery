@@ -1,5 +1,6 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry; ./testing runs on Bun (a bun:test suite). The lib/core spellings are what @bunnery/ui imports. It has no dependency, so it needs no workspaceDependencies.",
+  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry; ./testing runs on Bun (a bun:test suite), and ./http is checked with @bunnery/common, its optional peer, which no other entry needs. The lib/core spellings are what @bunnery/ui imports. It has no dependency, so it needs no workspaceDependencies.",
+  "workspaceDependencies": ["packages/contract", "packages/common"],
   "entries": [
     {
       "spelling": "@bunnery/i18n",
@@ -26,6 +27,18 @@
       ],
       "browser": true,
       "snippet": "const C = m.defineMessages(\"checkout\", { items: \"{count, plural, one {# item} other {# items}}\" });\nconst i18n = m.createI18n({ catalogues: [C], messages: { fr: { \"checkout.items\": \"{count, plural, one {# article} other {# articles}}\" } } });\nexport const _text: string = i18n.forLocale(i18n.negotiate(\"fr\")).t(C.items, { count: 2 });\n// @ts-expect-error a count is a number\ni18n.forLocale(\"fr\").t(C.items, { count: \"2\" });\nexport const _key: Equal<typeof C.items.key, \"checkout.items\"> = true;\nexport const _problems: string[] = m.checkMessages([C], {});\nexport const _tags: string[] = m.parseAcceptLanguage(\"fr-CH, fr;q=0.9\");\nexport const _dir: \"ltr\" | \"rtl\" = m.localeDirection(\"ar\");\nexport type _textNotAny = Expect<IsAny<t.LocaleText[\"t\"]>>;"
+    },
+    {
+      "spelling": "@bunnery/i18n/http",
+      "values": ["i18nMiddleware", "i18nRoutes", "translateProblems"],
+      "types": ["I18nRequest"],
+      "peers": ["@bunnery/common"]
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/http",
+      "values": ["i18nMiddleware"],
+      "types": ["I18nRequest"],
+      "peers": ["@bunnery/common"]
     },
     {
       "spelling": "@bunnery/i18n/testing",

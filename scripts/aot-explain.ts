@@ -233,6 +233,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
     why: "securityMiddleware, csrf, securityHeaders: middleware on every request",
   },
   {
+    pkg: "i18n",
+    subpath: "http",
+    file: "lib/http/index.ts",
+    why: "i18nMiddleware: chooses every request's language; translateProblems on every error answer",
+  },
+  {
     pkg: "nest",
     subpath: "auth",
     file: "lib/auth/index.ts",

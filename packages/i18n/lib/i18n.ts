@@ -889,6 +889,12 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       ...statics.get(tag),
     }),
     english,
+    loaded: async (locale) => {
+      ensure(locale);
+      await Promise.all(
+        chainOf(locale).map((tag) => sources.get(tag)?.loading),
+      );
+    },
   });
   return i18n;
 }

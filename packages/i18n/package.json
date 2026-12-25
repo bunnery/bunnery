@@ -36,6 +36,16 @@
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
+    "./http": {
+      "@bunnery/source": "./lib/http/index.ts",
+      "types": "./dts/http/index.d.ts",
+      "default": "./lib/http/index.ts"
+    },
+    "./lib/http": {
+      "@bunnery/source": "./lib/http/index.ts",
+      "types": "./dts/http/index.d.ts",
+      "default": "./lib/http/index.ts"
+    },
     "./testing": {
       "@bunnery/source": "./lib/testing/index.ts",
       "types": "./dts/testing/index.d.ts",
@@ -94,10 +104,14 @@
     "format:check": "bun fmt --check"
   },
   "peerDependencies": {
+    "@bunnery/common": "workspace:^",
     "@types/bun": ">=1.4.2",
     "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
+    "@bunnery/common": {
+      "optional": true
+    },
     "@types/bun": {
       "optional": true
     },
@@ -107,6 +121,7 @@
   },
   "devDependencies": {
     "@bunnery/cache": "workspace:^",
+    "@bunnery/common": "workspace:^",
     "@types/bun": "catalog:",
     "bun-types": "catalog:",
     "intl-messageformat": "13.0.0",

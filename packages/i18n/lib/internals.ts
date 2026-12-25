@@ -16,6 +16,8 @@ export interface I18nInternals {
   readonly messagesOf: (tag: string) => Record<string, string>;
   /** Each catalogue key's English. */
   readonly english: ReadonlyMap<string, string>;
+  /** Starts the loads `locale` needs (as a first use does) and resolves when the source functions of its tags have answered or failed. */
+  readonly loaded: (locale: string) => Promise<void>;
 }
 
 /** The registry, by instance. */
