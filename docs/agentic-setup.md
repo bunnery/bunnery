@@ -435,6 +435,19 @@ edited or committed, including edits the user made and asked you to commit.
   check lands with its fix, never leaving develop red. Re-run on the exact
   tree being merged, rebased onto the current develop tip.
 - **Example prose must be true on develop**, not only on the branch.
+- **Every use case of a new or changed feature has a runnable example** (the
+  user, 2026-12-25): each option value, each refusal a user handles, the
+  plain and Nest variants, the mount and embed variants. A part passes the
+  coverage audit before it is accepted: covered means a runnable example, or a
+  site page whose checked code under `examples/docs` calls the API and asserts
+  the behaviour; tests do not count, and an example that only sets an option
+  is partial. Every brief carries this rule.
+- **The sharding stays current without being asked** (the user, 2026-12-25).
+  When tests or examples grow, refresh the timings files the gate's
+  `timings` check names, exclusive, and commit them with the change; a
+  refresh waits for the load to fall to the core count, and one still over
+  it at the end (less its own share) writes nothing and exits 75
+  (`CLAUDE.md`, "The gate and its timings").
 - **A test that starts failing under load is fixed**, not answered by
   lowering the worker count.
 - A job reads `active` once it is claimed, before its handler runs. A test
@@ -770,9 +783,14 @@ short:
   format"). A branch older than the one-time reformat rebases over it with
   `bun scripts/reformat.ts --resolve` (`CLAUDE.md` has the three steps), not by
   hand; `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone.
+- **The whole gate is `bun scripts/gate.ts`** (`--dry-run` for its plan,
+  `--only` for some checks): every check below through the heavy-run
+  wrapper, latency-bound checks side by side with the CPU-bound ones fed
+  behind them, a results table at the end, exit 1 on any failure
+  (`CLAUDE.md`, "The gate and its timings").
 - `bun run test` in each changed package (it type-checks the tests first,
-  `bun test --check`), plus `bun test --randomize` (serial) for @bunnery/ui
-  and `bun run test:seeded` for @bunnery/jobs: 4 serial shards side by side,
+  `bun test --check`), plus `bun run test:seeded` for @bunnery/ui (three
+  seeds) and for @bunnery/jobs: 4 serial shards side by side,
   without the database URLs, in an ordinary slot through the heavy-run
   wrapper with a ticket, about 6 minutes (the user's decision, 2026-10-10). @bunnery/jobs' serial `--randomize` run with all
   five URLs is exclusive and runs once per merge window, not per PR. After a
