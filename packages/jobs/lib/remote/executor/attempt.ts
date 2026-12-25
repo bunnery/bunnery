@@ -88,6 +88,23 @@ export function serializeError(error: unknown, depth = 0): RemoteError {
   return out;
 }
 
+/** Something an attempt did while it ran, for a stream to carry at once. */
+export type AttemptEvent =
+  | {
+      /** A progress value. */
+      kind: "progress";
+      /** The value, any JSON. */
+      value: RunProgress;
+    }
+  | {
+      /** A log line. */
+      kind: "log";
+      /** When it was written, epoch ms. */
+      at: number;
+      /** The line. */
+      line: string;
+    };
+
 /** What one attempt needs from the executor. */
 export interface AttemptInput {
   /** The invoke the job came in. */
@@ -106,6 +123,12 @@ export interface AttemptInput {
     message: string,
     fields: Record<string, unknown>,
   ) => void;
+  /**
+   * Hears each progress value and log line as the handler makes it: what a
+   * streamed invoke sends as frames. Unset on a unary invoke, where both
+   * arrive in the outcome.
+   */
+  onEvent?: (event: AttemptEvent) => void;
 }
 
 /** What running an attempt produced. */
@@ -147,12 +170,14 @@ export function runAttempt(input: AttemptInput): AttemptRun {
       return lines;
     }
     const text = String(line);
-    logs.push({ at: Date.now(), line: text });
+    const at = Date.now();
+    logs.push({ at, line: text });
     if (logs.length > MAX_OUTCOME_LOGS) {
       logs.shift();
     }
     lines = logs.length;
     input.onLog("info", text, fields);
+    input.onEvent?.({ kind: "log", at, line: text });
     return lines;
   };
 
@@ -173,6 +198,7 @@ export function runAttempt(input: AttemptInput): AttemptRun {
     async updateProgress(value) {
       if (!over) {
         progress = value;
+        input.onEvent?.({ kind: "progress", value });
       }
     },
   };

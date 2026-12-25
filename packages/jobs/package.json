@@ -66,6 +66,11 @@
       "types": "./dts/remote/index.d.ts",
       "default": "./lib/remote/index.ts"
     },
+    "./remote/serve": {
+      "@bunnery/source": "./lib/remote/serve/index.ts",
+      "types": "./dts/remote/serve/index.d.ts",
+      "default": "./lib/remote/serve/index.ts"
+    },
     "./summon": {
       "@bunnery/source": "./lib/summon/index.ts",
       "types": "./dts/summon/index.d.ts",
@@ -110,6 +115,11 @@
       "@bunnery/source": "./lib/remote/index.ts",
       "types": "./dts/remote/index.d.ts",
       "default": "./lib/remote/index.ts"
+    },
+    "./lib/remote/serve": {
+      "@bunnery/source": "./lib/remote/serve/index.ts",
+      "types": "./dts/remote/serve/index.d.ts",
+      "default": "./lib/remote/serve/index.ts"
     },
     "./lib/runner": {
       "@bunnery/source": "./lib/runner/index.ts",

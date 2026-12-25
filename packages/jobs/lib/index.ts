@@ -637,6 +637,7 @@ export {
   type WorkerSelector,
   type RemoteEndpointTarget,
   type RemoteHeartbeatOptions,
+  type RemoteTlsOptions,
   RemoteWorker,
   type RemoteWorkerOptions,
   type WorkerTarget,

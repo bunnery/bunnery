@@ -215,6 +215,7 @@ export {
   type ContainerTarget,
   type RemoteEndpointTarget,
   type RemoteHeartbeatOptions,
+  type RemoteTlsOptions,
   defineProcessor,
   defineProcessors,
   type InProcessTarget,

@@ -265,7 +265,7 @@ export const WorkerTargetInfoSchema = s.named(
           {
             binding: s.string({
               description:
-                'The binding in use: `"http"`. Show a binding you do not know as the raw string: a later server may add one.',
+                'The binding in use: `"http"` (each attempt answered once, at its end) or `"http-stream"` (answered with a stream as it runs). Show a binding you do not know as the raw string: a later server may add one.',
             }),
             name: s.optional(
               s.string({

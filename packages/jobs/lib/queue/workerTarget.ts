@@ -123,6 +123,7 @@ export type { ContainerTarget } from "./container/target";
 export type {
   RemoteEndpointTarget,
   RemoteHeartbeatOptions,
+  RemoteTlsOptions,
 } from "./endpoint/target";
 
 /**

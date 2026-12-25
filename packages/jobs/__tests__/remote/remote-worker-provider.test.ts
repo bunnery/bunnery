@@ -582,14 +582,131 @@ describe("httpsExecute", () => {
     void worker.run();
     const job = await jobs.queue("media").add("resize", {});
     await settles(jobs, job.id, "completed");
+    // The handshake, the buffering probe's canary, then the invoke: its
+    // facet streams, so the answer is a stream of frames.
     expect(seen).toEqual([
+      "Bearer platform-token-not-a-real-one",
       "Bearer platform-token-not-a-real-one",
       "Bearer platform-token-not-a-real-one",
     ]);
     expect(worker.target).toMatchObject({
       endpoint: new URL(url).origin,
-      remote: { binding: "http" },
+      remote: { binding: "http-stream" },
     });
+  });
+
+  it("streams like a plain url, and answers once at the end with binding http", async () => {
+    const handle = createRemoteExecutor({
+      handlers: { resize: async () => "ok" },
+      secret: SECRET,
+    });
+    const accepts: (string | null)[] = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      async fetch(request) {
+        if (request.method === "POST") {
+          accepts.push(request.headers.get("accept"));
+        }
+        return await handle(request);
+      },
+    });
+    open.servers.push(server);
+    const url = `http://127.0.0.1:${server.port}/jobs`;
+    const jobs = context();
+    const worker = jobs.remoteWorker(
+      "media",
+      { provider: httpsExecute({ url }), secret: SECRET, binding: "http" },
+      { pollInterval: 5, maxBlock: 10 },
+    );
+    void worker.run();
+    const job = await jobs.queue("media").add("resize", {});
+    await settles(jobs, job.id, "completed");
+    // No probe, and the one invoke does not ask for a stream.
+    expect(accepts).toHaveLength(1);
+    expect(accepts[0]).not.toContain("text/event-stream");
+    expect(worker.target.remote?.binding).toBe("http");
+  });
+
+  it("carries the target's tls through ctx.fetch", async () => {
+    const seen: unknown[] = [];
+    const handle = createRemoteExecutor({
+      handlers: { resize: async () => "ok" },
+      secret: SECRET,
+    });
+    const probe = defineComputeProvider<Record<string, never>>({
+      name: "@acme/bun-jobs-provider-tls",
+      version: "1.0.0",
+      kind: "acme",
+      apiVersion: {
+        core: COMPUTE_PROVIDER_API.core,
+        execute: COMPUTE_PROVIDER_API.execute,
+      },
+      execute: () =>
+        exchangeTransport({
+          binding: "acme-invoke",
+          maxDurationMs: 60_000,
+          maxMessageBytes: 1024 * 1024,
+          locate: async () => ({ url: "https://acme.invalid/jobs" }),
+          send: async (request, ctx) => {
+            // ctx.fetch is the worker's, bound to the target's tls: what it
+            // passes on is what a real fetch would be given.
+            const real = globalThis.fetch;
+            globalThis.fetch = (async (input: unknown, init?: unknown) => {
+              seen.push((init as { tls?: unknown } | undefined)?.tls);
+              return await handle(input as Request);
+            }) as typeof fetch;
+            try {
+              return await ctx.fetch(request);
+            } finally {
+              globalThis.fetch = real;
+            }
+          },
+        }),
+    });
+    const jobs = context();
+    const worker = jobs.remoteWorker(
+      "media",
+      {
+        provider: probe({}),
+        secret: SECRET,
+        tls: {
+          ca: "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----",
+          serverName: "executor.internal",
+        },
+      },
+      { pollInterval: 5, maxBlock: 10 },
+    );
+    void worker.run();
+    const job = await jobs.queue("media").add("resize", {});
+    await settles(jobs, job.id, "completed");
+    expect(seen.length).toBeGreaterThanOrEqual(2);
+    for (const tls of seen) {
+      expect(tls).toEqual({
+        ca: "-----BEGIN CERTIFICATE-----\nplaceholder\n-----END CERTIFICATE-----",
+        serverName: "executor.internal",
+      });
+    }
+  });
+
+  it('refuses binding "http-stream" over a facet that cannot stream, failing nothing', async () => {
+    const platform = acmeProvider({ resize: async () => "ok" });
+    const { logger, events } = createTestLogger();
+    const jobs = context(logger);
+    const worker = jobs.remoteWorker(
+      "media",
+      { provider: platform.provider, secret: SECRET, binding: "http-stream" },
+      { pollInterval: 5, maxBlock: 10, lockDuration: 2_000 },
+    );
+    void worker.run();
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    await waitFor(() => lines(events, "error").length > 0, { timeout: 5_000 });
+    expect(lines(events, "error")[0]).toContain(
+      'its transport (acme-invoke) cannot carry a streamed answer, and the target\'s binding is "http-stream": set binding "http", or use a provider whose facet streams',
+    );
+    // Nothing was invoked, and the job waits in its claim, unfailed.
+    expect(platform.calls.map((call) => call.op)).not.toContain("invoke");
+    expect((await stored(jobs, job.id)).state).toBe("active");
   });
 
   it("refuses a URL or a header it cannot use", () => {

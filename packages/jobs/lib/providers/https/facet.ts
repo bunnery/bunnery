@@ -47,6 +47,9 @@ export function httpsFacet(options: HttpsFacetOptions = {}): ExecuteFacet {
     maxMessageBytes: HTTPS_MAX_MESSAGE_BYTES,
     // TLS, or http: to a loopback address, which the URL rules allow alone.
     confidential: true,
+    // `fetch` hands back the answer's body as it arrives, so a streamed
+    // answer is seen frame by frame.
+    streaming: true,
     ...(url === undefined
       ? {}
       : {

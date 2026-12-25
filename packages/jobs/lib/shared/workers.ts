@@ -354,7 +354,7 @@ export interface WorkerTargetInfo {
    * had one verified answer from it.
    */
   remote?: {
-    /** The binding in use: `"http"` (one signed HTTP request per invoke). A later version may add others. */
+    /** The binding in use: `"http"` (one signed request per invoke, answered at its end) or `"http-stream"` (answered with a stream of frames as the job runs). A later version may add others. */
     binding: string;
     /** The executor's declared name, e.g. `"orders-cf"`, when it gave one. */
     name?: string;
