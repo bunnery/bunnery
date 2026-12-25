@@ -27,6 +27,7 @@ import {
   normalizeExecutionMode,
   normalizeRunRecord,
   normalizeRunRecords,
+  isRunMode,
   isScheduleScope,
   ownerHasScheduleScope,
   readStoredRunnerConfig,
@@ -522,7 +523,9 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
       // runner's, or is left out.
       executionMode:
         normalizeExecutionMode(state.executionMode) ?? local?.executionMode,
-      runMode: (state.runMode as SharedRunnerInfo["runMode"]) ?? local?.runMode,
+      // Read, not cast, for the same reason: a value that is no overlap
+      // policy (a hand-edited or damaged store) is not reported as one.
+      runMode: isRunMode(state.runMode) ? state.runMode : local?.runMode,
       queueRuns:
         state.queueRuns === undefined
           ? local?.options.queueRuns

@@ -268,9 +268,16 @@ export function legacyExecutionModeReplacementHint(value: unknown): string {
     : "";
 }
 
-/** Whether a string names an overlap policy. */
-function isRunMode(value: string): value is "parallel" | "single" {
-  return (RUN_MODES as readonly string[]).includes(value);
+/**
+ * Whether a value names an overlap policy. A stored `runMode` has only ever
+ * been spelled `"single"` or `"parallel"`, so there is no old spelling to
+ * translate: anything else is not a policy.
+ */
+export function isRunMode(value: unknown): value is "parallel" | "single" {
+  return (
+    typeof value === "string" &&
+    (RUN_MODES as readonly string[]).includes(value)
+  );
 }
 
 /** Whether a value names a schedule scope. */

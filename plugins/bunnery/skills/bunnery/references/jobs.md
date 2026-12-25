@@ -284,7 +284,13 @@ The silent ones come first, then the loud ones.
     `ConfigError`. Pass `schema: "jobs"` with `tablePrefix: "app_"` instead:
     the same tables, and the next schema sync renames their indexes.
     `schema` is Postgres only. (`lib/drivers/sql/sql-driver.ts`)
-16. **A remote executor that must refuse callers without a certificate**
+16. **A `defineProcessors` file's worker on the wrong queue.** `define`,
+    `now` and the builders add to the registry queue, `"jobs"` unless
+    `registryQueue` names another, so the worker given the file is
+    `jobs.worker("jobs", file, { target })`; on any other queue it never sees
+    them. A name the file does not define fails at once with
+    `UnrecoverableJobError`, unretried. (`lib/queue/workerTarget.ts`)
+17. **A remote executor that must refuse callers without a certificate**
     needs a listener that verifies one: `Bun.serve({ tls: mtls({ cert, key,
     clientCa }), fetch: executor })`, with `mtls()` from
     `@bunnery/common/mtls`. @bunnery/jobs has no TLS option of its own and

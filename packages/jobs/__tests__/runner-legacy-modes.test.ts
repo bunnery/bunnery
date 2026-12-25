@@ -1094,3 +1094,107 @@ describe("old spellings as new input", () => {
     }
   });
 });
+
+describe("a stored runMode, read rather than cast", () => {
+  // `runMode` has no old spelling: it has only ever been `"single"` or
+  // `"parallel"`. A store holding anything else (hand-edited, or damaged) must
+  // not have it reported as an overlap policy, by the controller or on the
+  // wire, where the schema allows only those two.
+  const UNKNOWN = ["telepathy", "", "Single", "PARALLEL", "spawn"];
+
+  /** A remote runner's state: an owner elsewhere, with this `runMode`. */
+  const remoteFields = (id: string, runMode: string) => ({
+    name: id,
+    paused: "0",
+    executionMode: "in-process",
+    runMode,
+    updatedAt: String(Date.now()),
+  });
+
+  it("reports a stored policy as stored", async () => {
+    const driver = new MemoryDriver();
+    const ns = testNamespace("legacy-runmode-known");
+    const jobs = new BunJobs({ namespace: ns, driver, logger: noopLogger });
+    try {
+      for (const runMode of ["single", "parallel"] as const) {
+        const id = `known-${runMode}-${suffix()}`;
+        await driver.setState(ns, runnerKey(id), remoteFields(id, runMode));
+        const controller = await jobs.runners.controller(id);
+        expect(controller.isLocal).toBe(false);
+        expect((await controller.info()).runMode).toBe(runMode);
+
+        const api = harness({ jobs });
+        const answer = await api.call("GET", `/runners/${id}`);
+        expect(answer.status).toBe(200);
+        expect(answer.body.runMode).toBe(runMode);
+        expect(api.mismatches()).toEqual([]);
+      }
+    } finally {
+      await jobs.close();
+      await driver.close();
+    }
+  });
+
+  it("leaves out a stored value that is no policy when no runner is local", async () => {
+    const driver = new MemoryDriver();
+    const ns = testNamespace("legacy-runmode-unknown");
+    const jobs = new BunJobs({ namespace: ns, driver, logger: noopLogger });
+    try {
+      for (const runMode of UNKNOWN) {
+        const id = `unknown-${suffix()}`;
+        await driver.setState(ns, runnerKey(id), remoteFields(id, runMode));
+        // The fixture provably stored the bad value.
+        expect((await driver.getState(ns, runnerKey(id))).runMode).toBe(
+          runMode,
+        );
+
+        const controller = await jobs.runners.controller(id);
+        const info = await controller.info();
+        expect(info.runMode, `stored ${JSON.stringify(runMode)}`).toBe(
+          undefined,
+        );
+
+        // The management API checks every answer against its schema, so a
+        // cast value would show up here as a mismatch as well.
+        const api = harness({ jobs });
+        const answer = await api.call("GET", `/runners/${id}`);
+        expect(answer.status).toBe(200);
+        expect(answer.body.runMode).toBeUndefined();
+        expect(api.mismatches()).toEqual([]);
+      }
+    } finally {
+      await jobs.close();
+      await driver.close();
+    }
+  });
+
+  it("falls back to the local runner's policy when the stored one is no policy", async () => {
+    const driver = new MemoryDriver();
+    const ns = testNamespace("legacy-runmode-local");
+    const jobs = new BunJobs({ namespace: ns, driver, logger: noopLogger });
+    const id = `local-runmode-${suffix()}`;
+    const runner = jobs.runners.add({
+      id,
+      file: ENV_HANDLER,
+      executionMode: "in-process",
+      runMode: "parallel",
+      waitToExit: false,
+      logger: noopLogger,
+    });
+    try {
+      await runner.start();
+      await driver.setState(ns, runnerKey(id), { runMode: "telepathy" });
+      expect((await driver.getState(ns, runnerKey(id))).runMode).toBe(
+        "telepathy",
+      );
+
+      const controller = await jobs.runners.controller(id);
+      expect(controller.isLocal).toBe(true);
+      expect((await controller.info()).runMode).toBe("parallel");
+    } finally {
+      await runner.stop({ force: true });
+      await jobs.close();
+      await driver.close();
+    }
+  });
+});
