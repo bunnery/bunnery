@@ -41,6 +41,19 @@
       "peers": ["@bunnery/common"]
     },
     {
+      "spelling": "@bunnery/i18n/react",
+      "peers": ["react"],
+      "values": ["I18nProvider", "useFormat", "useLocale", "useText"],
+      "browser": true,
+      "snippet": "import { createElement, type ReactNode } from \"react\";\nimport { createI18n, defineMessages } from \"@bunnery/i18n\";\nconst C = m.useText;\nconst SHOP = defineMessages(\"shop\", { items: \"{count, plural, one {# item} other {# items}}\", hello: \"Hello\" });\nconst i18n = createI18n({ catalogues: [SHOP], locales: [\"en\", \"fr\"] });\nconst node: ReactNode = createElement(m.I18nProvider, { i18n, locale: \"fr\", storageKey: \"lang\" }, \"app\");\nexport type _node = Expect<IsAny<typeof node>>;\nexport function Shop(): string {\n  const t = C(SHOP);\n  const { locale, setLocale } = m.useLocale();\n  setLocale(\"auto\");\n  return `${t(\"items\", { count: 2 })} ${t(\"hello\")} ${locale} ${m.useFormat().number(1)}`;\n}\nexport function Wrong(): string {\n  const t = C(SHOP);\n  // @ts-expect-error count is required\n  return t(\"items\");\n}"
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/react",
+      "peers": ["react"],
+      "values": ["I18nProvider", "useText"],
+      "browser": true
+    },
+    {
       "spelling": "@bunnery/i18n/testing",
       "values": ["fakeTranslator", "memoryStore", "runTranslatorConformance"],
       "snippet": "import type { I18nStore, MachineTranslator } from \"@bunnery/i18n\";\nexport const _store: I18nStore = m.memoryStore();\nexport const _fake: MachineTranslator = m.fakeTranslator((r) => `${r.lang}: ${r.enValue}`);"
@@ -91,5 +104,6 @@
       "values": ["pseudoMessage", "pseudoCatalogue", "PSEUDO_LOCALES"],
       "browser": true
     }
-  ]
+  ],
+  "consumerDependencies": ["react@^19.2.0", "@types/react@^19.2.0"]
 }

@@ -4,6 +4,8 @@
  * shape. Nothing runs at load beyond making the registry.
  */
 
+import type { Translator } from "./core/formatter";
+
 /** An instance's internals. */
 export interface I18nInternals {
   /** The locales offered, canonical, in order (English and the fallback included). */
@@ -18,6 +20,12 @@ export interface I18nInternals {
   readonly english: ReadonlyMap<string, string>;
   /** Starts the loads `locale` needs (as a first use does) and resolves when the source functions of its tags have answered or failed. */
   readonly loaded: (locale: string) => Promise<void>;
+  /**
+   * The formatter of the offered locale `locale` resolves to, as
+   * `forLocale()` would give it (its loads started): stable, it formats with
+   * what the locale has at each call and asks for missing keys' translations.
+   */
+  readonly translatorOf: (locale: string) => Translator;
 }
 
 /** The registry, by instance. */
