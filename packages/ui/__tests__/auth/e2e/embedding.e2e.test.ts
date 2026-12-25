@@ -45,7 +45,7 @@ const PASSWORD = "a-long-enough-password";
 
 /** A fixture page: the host's header, then `body`, with the scoped stylesheet and `script`. */
 function hostPage(body: string, script: string): string {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Host page</title><link rel="stylesheet" href="/fixture/files/mount.css"><style>body{margin:0;font-family:system-ui}.host-header{display:flex;gap:1rem;padding:1rem;background:#0b3d2e;color:#fff}.host-header a{color:#fff}.host-main{padding:1rem}</style></head><body>${body}<script type="module" src="/fixture/files/${script}"></script></body></html>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Host page</title><link rel="stylesheet" href="/fixture/files/mount.css"><style>body{margin:0;font-family:system-ui}.host-header{display:flex;gap:1rem;padding:1rem;background:#0b3d2e;color:#fff}.host-header a{color:#fff}.host-main{padding:0.5rem}</style></head><body>${body}<script type="module" src="/fixture/files/${script}"></script></body></html>`;
 }
 
 /** The mount's page: the pages draw their own `main`, so the host puts them beside its header. */
@@ -54,7 +54,11 @@ const MOUNT_PAGE = hostPage(
   "mountHost.js",
 );
 
-/** The single page's host: its React app draws the header and the `main`. */
+/**
+ * The single page's host: its React app draws the header and the `main`,
+ * padded 0.5rem, not the pages' own frame's 1rem, so a rule that assumes the
+ * frame's padding shows as a sideways scroll on a phone.
+ */
 const EMBED_PAGE = hostPage(`<div id="app"></div>`, "embedHost.js");
 
 /** The structure lines a fixture page may have: the host's banner is a `header` with no `role`. */
@@ -206,6 +210,15 @@ describe.skipIf(chromePath === undefined)(
           `[...document.querySelectorAll("h1, h2")].map((h) => h.tagName + " " + h.textContent)`,
         ),
       ).toEqual(["H1 Host login", "H2 Sign in"]);
+      // The host's background shows through the page's root; the card keeps its own.
+      expect(
+        await page.evaluate<string[]>(
+          `[document.querySelector('[data-bun-ui="auth"]'), document.querySelector(".auth-card")].map((el) => getComputedStyle(el).backgroundColor)`,
+        ),
+      ).toEqual([
+        "rgba(0, 0, 0, 0)",
+        expect.not.stringMatching(/^rgba\(0, 0, 0, 0\)$/),
+      ]);
       await page.press("Create one");
       expect(await page.evaluate<string[]>("window.__host.moves")).toEqual([
         "/register",

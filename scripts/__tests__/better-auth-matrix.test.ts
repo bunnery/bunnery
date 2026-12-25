@@ -20,11 +20,13 @@ import {
   formatSummary,
   hasAuthDependency,
   hasGenClient,
+  hasUiGenClient,
   isAuthPackage,
   judgeConsumer,
   main,
   matrixDir,
   NEST_TESTS,
+  UI_TESTS,
   nestAuthTests,
   parseArgs,
   pinConsumerCheck,
@@ -287,6 +289,34 @@ describe("the manifests and the consumer", () => {
     expect(hasGenClient(without)).toBe(false);
   });
 
+  it("sees bun-ui's gen:client:auth only where the base has it", () => {
+    const withUi = tree("ui-gen", {
+      "packages/ui/package.json": JSON.stringify({
+        scripts: { "gen:client:auth": "bun-client generate" },
+      }),
+    });
+    expect(hasUiGenClient(withUi)).toBe(true);
+    // Negative controls: gen:client alone, and no @bunnery/ui at all.
+    const allMaps = tree("ui-gen-all", {
+      "packages/ui/package.json": JSON.stringify({
+        scripts: { "gen:client": "bun-client generate" },
+      }),
+    });
+    expect(hasUiGenClient(allMaps)).toBe(false);
+    expect(hasUiGenClient(root)).toBe(false);
+  });
+
+  it("the repository's bun-ui has gen:client:auth, and gen:client runs it", () => {
+    expect(hasUiGenClient(REPO_ROOT)).toBe(true);
+    const scripts = (
+      JSON.parse(
+        readFileSync(join(REPO_ROOT, "packages/ui/package.json"), "utf8"),
+      ) as { scripts: Record<string, string> }
+    ).scripts;
+    expect(scripts["gen:client"]).toContain("bun run gen:client:auth");
+    expect(scripts["gen:client:auth"]).toContain("app/auth/api/routes.gen.ts");
+  });
+
   it("pins the consumer-check consumer's better-auth packages to the column", () => {
     const pinned = pinConsumerCheck(
       {
@@ -329,12 +359,13 @@ describe("the manifests and the consumer", () => {
 });
 
 describe("the checks", () => {
-  it("runs bun-auth's suite, its checker, bun-nest's ./auth tests and consumer-check, in order", () => {
+  it("runs bun-auth's suite, its checker, bun-nest's and bun-ui's ./auth tests and consumer-check, in order", () => {
     const dir = tree("copy-nest", {
       [`${NEST_TESTS}/auth.nest.test.ts`]:
         'import { makeAuth } from "./authFixtures";',
       [`${NEST_TESTS}/authGateway.nest.test.ts`]:
         'import type { AuthSession } from "@bunnery/auth";',
+      [`${UI_TESTS}/server/authUi.test.ts`]: "",
     });
     const plans = checkPlans(dir, CHECKS, "bun");
     expect(plans.map((p) => [p.name, p.cwd, p.cmd.join(" ")])).toEqual([
@@ -345,6 +376,7 @@ describe("the checks", () => {
         "packages/nest",
         "bun test --check ./__tests__/auth.nest.test.ts ./__tests__/authGateway.nest.test.ts",
       ],
+      ["ui", "packages/ui", "bun test --check --parallel ./__tests__/auth"],
       [
         "consumer",
         ".",
@@ -362,6 +394,13 @@ describe("the checks", () => {
     const nest = checkPlans(dir, ["nest"], "bun")[0];
     expect(nest.cmd).toEqual([]);
     expect(nest.skip).toContain(NEST_TESTS);
+  });
+
+  it("skips bun-ui's ./auth tests visibly on a base without the sign-in pages", () => {
+    const dir = tree("copy-no-ui", { "x.txt": "" });
+    const ui = checkPlans(dir, ["ui"], "bun")[0];
+    expect(ui.cmd).toEqual([]);
+    expect(ui.skip).toContain(UI_TESTS);
   });
 
   it("picks bun-nest's tests by what they import, not by name or by a comment", () => {

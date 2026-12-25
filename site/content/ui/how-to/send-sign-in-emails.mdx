@@ -1,0 +1,214 @@
+---
+title: Send the e-mails and texts sign-in needs
+navTitle: Send sign-in e-mails
+description: Wire better-auth's e-mail and text callbacks to your mail service so each link lands on the right @bunnery/ui sign-in page.
+---
+
+Signing in sends messages: a link to confirm an address, a link to reset a password, an invitation, a code for two-factor. better-auth makes each one and hands it to a callback of yours, and your app sends it through its own mail or text service. @bunnery/ui's sign-in pages decide where each link lands, so in most callbacks there is one rule: **send the `url` better-auth gives, untouched**.
+
+This builds on [Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/).
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir sign-in-emails
+cd sign-in-emails
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth
+```
+
+## 2. Wire the callbacks
+
+Create `server.ts`. Its `mail()` is a stand-in for your mail service: it writes the last link to a file, so you can follow it.
+
+```ts title="server.ts" from="examples/docs/ui/how-to/send-sign-in-emails/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi, authUiLinks } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { organization } from "better-auth/plugins";
+
+const ORIGIN = "http://localhost:3000";
+
+// The pages' addresses, absolute, for the two links your app builds itself.
+const links = authUiLinks({ basePath: "/auth", origin: ORIGIN });
+
+// A stand-in for your mail service: it keeps the last link in a file.
+async function mail(to: string, subject: string, link: string) {
+  await Bun.write("last-link.txt", link);
+  console.log(`To ${to}: ${subject}`);
+}
+
+const auth = betterAuth({
+  baseURL: ORIGIN,
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+    organization: [],
+    member: [],
+    invitation: [],
+  }),
+  // A failed link lands on the pages' error page, not better-auth's.
+  onAPIError: { throw: true, errorURL: links.error },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+  emailAndPassword: {
+    enabled: true,
+    // Send the url better-auth gives: the pages chose where it lands.
+    sendResetPassword: ({ user, url }) =>
+      mail(user.email, "Reset your password", url),
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    sendVerificationEmail: ({ user, url }) =>
+      mail(user.email, "Confirm your e-mail address", url),
+  },
+  plugins: [
+    organization({
+      // The one link better-auth leaves to you: the pages' invitation page.
+      sendInvitationEmail: ({ id, email, organization }) =>
+        mail(email, `Join ${organization.name}`, links.invitation(id)),
+    }),
+  ],
+});
+
+const app = new BunHttpAdapter();
+const ui = authUi({ auth, basePath: "/auth", afterSignIn: "/auth/account" });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log(`Open ${ORIGIN}/auth/sign-up`);
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/auth/sign-up
+```
+
+## 3. Follow the links
+
+In a second terminal, sign up as the sign-up page does. It asks better-auth to land the confirmation link on its `/auth/verify-email` page, and keeps the session cookie for the invitation below:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -c cookies.txt -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase","callbackURL":"/auth/verify-email"}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see"
+200
+```
+
+The server's terminal shows `To ada@example.com: Confirm your e-mail address`. Open the link it sent, as the person would by clicking it. better-auth checks its token, then sends them on to the page:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" "$(cat last-link.txt)"
+```
+
+```text title="You should see"
+302 http://localhost:3000/auth/verify-email
+```
+
+Ask for a password reset, as the "Forgot password?" page does:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"email":"ada@example.com","redirectTo":"/auth/reset-password"}' http://localhost:3000/api/auth/request-password-reset
+```
+
+```text title="You should see"
+200
+```
+
+That link lands on the reset page with the token it needs, after a `?token=` that this command leaves off:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" "$(cat last-link.txt)" | cut -d'?' -f1
+```
+
+```text title="You should see"
+302 http://localhost:3000/auth/reset-password
+```
+
+A link that was used already, or changed on the way, still lands on its page, with the reason for the page to show. In a browser that reads "This link isn't valid any more. It may have been used already. Ask for a new one.", beside a form that sends a new link:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" "http://localhost:3000/api/auth/verify-email?token=used-already&callbackURL=/auth/verify-email"
+```
+
+```text title="You should see"
+302 http://localhost:3000/auth/verify-email?error=INVALID_TOKEN
+```
+
+In a browser, the first two links open the pages themselves: "Your e-mail address is confirmed.", and "Set a new password".
+
+## 4. Invite someone
+
+An invitation is the one link better-auth leaves to you: it gives the invitation's `id`, and `links.invitation(id)` is its page. Make an organization and invite Grace, as the account's Organizations page does:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -b cookies.txt -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Acme","slug":"acme"}' http://localhost:3000/api/auth/organization/create
+```
+
+```text title="You should see"
+200
+```
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -b cookies.txt -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"email":"grace@example.com","role":"member"}' http://localhost:3000/api/auth/organization/invite-member
+```
+
+```text title="You should see"
+200
+```
+
+The server's terminal shows `To grace@example.com: Join Acme`, and the link leads to the invitation's page (the last part is the invitation's id, left off here):
+
+```sh title="Terminal"
+cut -d/ -f1-5 last-link.txt
+```
+
+```text title="You should see"
+http://localhost:3000/auth/accept-invitation
+```
+
+Opened in a browser where nobody is signed in, the page reads "Sign in to answer this invitation. You'll come back here after.", with a way to sign in or create an account first.
+
+## 5. When a sign-in fails on the way
+
+better-auth sends a person to its own error route when a sign-in it cannot finish comes back, such as one through another site that took too long. `onAPIError.errorURL` hands them to the pages' `/error` page instead, which says what happened ("The sign-in took too long or was started in another tab. Start again.") and leads back to the sign-in page:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" "http://localhost:3000/api/auth/error?error=state_mismatch"
+```
+
+```text title="You should see"
+302 http://localhost:3000/auth/error?error=state_mismatch
+```
+
+## Every message, and where it lands
+
+| Callback                                       | Send                        | Lands on                                                          |
+| ---------------------------------------------- | --------------------------- | ----------------------------------------------------------------- |
+| `emailAndPassword.sendResetPassword`           | `url`                       | `/reset-password`, with the token                                 |
+| `emailVerification.sendVerificationEmail`      | `url`                       | `/verify-email`                                                   |
+| `magicLink({ sendMagicLink })`                 | `url`                       | the page the person was going to, or `/error` once it has expired |
+| `user.changeEmail.sendChangeEmailConfirmation` | `url`                       | `/account/security`                                               |
+| `organization({ sendInvitationEmail })`        | `links.invitation(id)`      | `/accept-invitation/<id>`                                         |
+| `onAPIError.errorURL` (an option)              | `links.error`               | `/error`                                                          |
+| `twoFactor({ otpOptions: { sendOTP } })`       | the code, by e-mail or text | typed into `/two-factor`                                          |
+| `emailOTP({ sendVerificationOTP })`            | the code                    | typed into `/sign-in/code`                                        |
+
+## Good to know
+
+- **The two links your app builds** come from `authUiLinks({ basePath, origin })`, or `ui.links` once `authUi()` has run. Give `origin` so the link is absolute: a mail client cannot follow `/auth/…`.
+- **A text carries the code and little else**, so the phone offers to fill it in: `123456 is your Example code.`
+- **Send in the background** if your mail service is slow: better-auth waits for each callback before it answers, unless you set its `advanced.backgroundTasks`.
+- **Require a confirmed address** with `emailAndPassword.requireEmailVerification: true`. Without it, signing up with an address already in use answers that it is taken, so anyone can learn who has an account; with it, the sign-up page says the same thing either way.

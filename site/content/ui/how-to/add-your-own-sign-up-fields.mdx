@@ -1,0 +1,158 @@
+---
+title: Add your own fields to the sign-up page
+navTitle: Add sign-up fields
+description: Ask for a company, a plan or a team size at sign-up, declared once so the sign-up form and better-auth refuse exactly the same values.
+---
+
+better-auth can store extra fields on each user, but it stores whatever it is sent: a word where you wanted a number, a plan you never offered. `authFields()` from @bunnery/auth declares your fields once, with their rules. better-auth gets them with a check that refuses a wrong value, and @bunnery/ui's sign-up page shows them and checks them with the same rules before sending, so the form never accepts what the server refuses.
+
+This builds on [Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/).
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir sign-up-fields
+cd sign-up-fields
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth
+```
+
+## 2. Declare the fields
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/add-your-own-sign-up-fields/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { authFields } from "@bunnery/auth/fields";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+// Your fields, declared once: for better-auth, and for the sign-up form.
+const profile = authFields({
+  company: { type: "text", placeholder: "Example Org", maxLength: 80 },
+  plan: {
+    type: "select",
+    required: true,
+    defaultValue: "free",
+    options: [
+      { value: "free", label: "Free" },
+      { value: "team", label: "Team" },
+    ],
+  },
+  seats: { type: "integer", placeholder: "5", min: 1, max: 500 },
+});
+
+const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  user: { additionalFields: profile.additionalFields },
+  plugins: [profile.plugin()],
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+
+const app = new BunHttpAdapter();
+const ui = authUi({
+  auth,
+  basePath: "/auth",
+  afterSignIn: "/",
+  // How a field reads on the form. Its rules stay the server's.
+  fields: {
+    seats: { label: "Team size", help: "How many people will sign in" },
+  },
+});
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/auth/sign-up");
+```
+
+- **`additionalFields`** goes to better-auth, which stores the fields and types the session's user from them: `plan` is `"free" | "team"`.
+- **`plugin()`** checks every field of a sign-up or a profile save at once and names each wrong one, so the form can mark them all.
+- **`fields`** in `authUi()` changes only how a field reads: its label, placeholder, help and order. The rules stay where you declared them.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/auth/sign-up
+```
+
+## 3. Try it
+
+In a second terminal, sign up with a plan you don't offer and no seats, as a program sending the form by hand would:
+
+```sh title="Terminal"
+curl -s -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase","seats":0,"plan":"enterprise"}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see"
+{"code":"VALIDATION_ERROR","message":"Choose one of the options.","fields":[{"name":"plan","message":"Choose one of the options."},{"name":"seats","message":"Use 1 or more."}]}
+```
+
+With values the rules accept, the account is made:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase","company":"Example Org","plan":"team","seats":12}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see"
+200
+```
+
+The sign-up page draws its form from the configuration `authUi()` serves, which carries your fields with their rules. Create `form.ts` to read it as the page does:
+
+```ts title="form.ts" from="examples/docs/ui/how-to/add-your-own-sign-up-fields/form.ts"
+import type { AuthUiConfig } from "@bunnery/ui/auth/browser";
+
+// What the sign-up page reads before it draws the form: your fields, with
+// their rules from authFields() and their wording from authUi().
+const response = await fetch("http://localhost:3000/auth/config.json");
+const config = (await response.json()) as AuthUiConfig;
+for (const field of config.description.signUp.fields) {
+  const label = config.fields[field.name]?.label ?? field.label;
+  const rules = [field.required ? "required" : "optional"];
+  if (field.maxLength !== null)
+    rules.push(`at most ${field.maxLength} letters`);
+  if (field.min !== null) rules.push(`from ${field.min} to ${field.max}`);
+  if (field.options !== null) {
+    rules.push(field.options.map((option) => option.value).join(" or "));
+  }
+  console.log(`${label}: ${field.type}, ${rules.join(", ")}`);
+}
+```
+
+```sh title="Terminal"
+bun form.ts
+```
+
+```text title="You should see"
+Company: text, optional, at most 80 letters
+Plan: select, required, free or team
+Team size: integer, optional, from 1 to 500
+```
+
+In a browser, open `http://localhost:3000/auth/sign-up`. The form shows Company, Plan and Team size, and checks them with the same rules when you press "Create account": fill in the rest, type `0` in Team size, and "Use 1 or more." appears under it while nothing is sent.
+
+## Good to know
+
+- **Each type has its rules:** `text`, `textarea`, `email`, `url` and `tel` take `minLength`, `maxLength` and `pattern`; `integer` and `number` take `min`, `max` and `step`; `select` and `multiselect` take `options`; `boolean` is a checkbox, and `required` means it must be ticked; `date` is `YYYY-MM-DD`.
+- **`unique: true`** refuses a value another user already has.
+- **`schema`** adds a rule of your own as any Standard Schema (zod, valibot, arktype). The form cannot run it, so its message shows after sending.
+- **`signUp: false`** keeps a field off the sign-up page, and **`profile`** says whether the account page lets the person change it (`"edit"`), only shows it (`"show"`), or leaves it out (`false`).
+- **`messages`** replaces a rule's message, on the form and the server alike.
+- Every key is in [the sign-in pages reference for @bunnery/auth](/auth/reference/sign-in-pages/).

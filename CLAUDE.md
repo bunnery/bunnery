@@ -926,11 +926,14 @@ consumer to the column, installs, and asserts that
 `@bunnery/*` resolve inside the copy and that one `better-auth` and one
 `@better-auth/core` are installed, at the column. When @bunnery/auth has a
 `gen:client` script (PR-A7) it then regenerates the `./client` tests' route
-map from the column's better-auth, since the committed map is the lock's.
-`--run` runs @bunnery/auth's suite, a bare `bun --check` in @bunnery/auth, @bunnery/nest's
+map from the column's better-auth, since the committed map is the lock's,
+and @bunnery/ui's `gen:client:auth` does the same for the sign-in pages' map
+(`app/auth/api/routes.gen.ts`). `--run` runs @bunnery/auth's suite, a bare
+`bun --check` in @bunnery/auth, @bunnery/nest's
 `./auth` tests (the files in `packages/nest/__tests__` that import
 @bunnery/auth, better-auth or `./authFixtures`, reported as skipped on a base
-without them) and @bunnery/auth's consumer-check (its work in
+without them), @bunnery/ui's `__tests__/auth` (the sign-in pages; their
+Chrome tests skip visibly without Chrome) and @bunnery/auth's consumer-check (its work in
 `<base>/cc-<version>/`), one line per check with counts, full output in
 `<copy>/matrix-logs/`. `--dry-run` prints the plan, `--list` the copies.
 Every `--run` is heavy: @bunnery/auth's consumer-check runs many `tsc` processes
