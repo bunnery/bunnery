@@ -1753,9 +1753,10 @@ export default {
   "security.events.readFailed": "⟦Ţĥé éṽéñţš ċöûļď ñöţ ƀé ŕéáď ············⟧",
   "security.events.table": "⟦Éṽéñţš ···⟧",
   "security.events.title": "⟦Éṽéñţš: {scope} ····⟧",
-  "security.eventsNew.count": "⟦{count, plural, other {# ñéŵ — šĥöŵ}} ·····⟧",
+  "security.eventsNew.count":
+    "⟦{count, plural, one {# ñéŵ — šĥöŵ} other {# ñéŵ — šĥöŵ}} ·····⟧",
   "security.eventsNew.countOrMore":
-    "⟦{count, plural, other {# ñéŵ öŕ ɱöŕé — šĥöŵ}} ········⟧",
+    "⟦{count, plural, one {# ñéŵ öŕ ɱöŕé — šĥöŵ} other {# ñéŵ öŕ ɱöŕé — šĥöŵ}} ········⟧",
   "security.eventsNew.mayHaveArrived":
     "⟦Ñéŵ éṽéñţš ɱáý ĥáṽé áŕŕîṽéď — šĥöŵ ··············⟧",
   "security.eventsTable.columnAction": "⟦Áċţîöñ ···⟧",
@@ -2610,7 +2611,7 @@ export default {
     "⟦'{' \"ɱöďé\": \"éñƒöŕċé\" '}' ·········⟧",
   "security.policyEditor.layers": "⟦Ƥöļîċý ļáýéŕš ······⟧",
   "security.policyEditor.listsSummary":
-    "⟦{own, plural, one {# éñţŕý} other {# éñţŕîéš}} šéţ ĥéŕé{inherited, plural, =0 {} other {, # îñĥéŕîţéď}}. <link>Öƥéñ ţĥé ļîšţš</link> ţö šéáŕċĥ, áďď, îɱƥöŕţ áñď éẋƥöŕţ ţĥéɱ (šáṽéď îñţö ţĥé šáɱé ďŕáƒţ). ················································⟧",
+    "⟦{own, plural, one {# éñţŕý} other {# éñţŕîéš}} šéţ ĥéŕé{inherited, plural, =0 {} one {, # îñĥéŕîţéď} other {, # îñĥéŕîţéď}}. <link>Öƥéñ ţĥé ļîšţš</link> ţö šéáŕċĥ, áďď, îɱƥöŕţ áñď éẋƥöŕţ ţĥéɱ (šáṽéď îñţö ţĥé šáɱé ďŕáƒţ). ················································⟧",
   "security.policyEditor.loadFailed": "⟦Ċöûļď ñöţ ŕéáď ţĥé ƥöļîċý ··········⟧",
   "security.policyEditor.loading": "⟦Ļöáďîñĝ ţĥé ƥöļîċý ········⟧",
   "security.policyEditor.notObject": "⟦ɱûšţ ƀé á ĴŠÖÑ öƀĵéċţ ·········⟧",
@@ -2930,7 +2931,7 @@ export default {
   "security.rules.discardTitle": "⟦Ďîšċáŕď ţĥé ďŕáƒţ? ········⟧",
   "security.rules.discarded": "⟦Ďŕáƒţ ďîšċáŕďéď ······⟧",
   "security.rules.draftOpen":
-    "⟦Á ďŕáƒţ îš öƥéñ: îţš ċĥáñĝéš ŕéáċĥ ñö šéŕṽîċé ûñţîļ îţ îš ƥûƀļîšĥéď{count, plural, =0 {.} other {; îţ ŕéɱöṽéš {removed}.}} ·································⟧",
+    "⟦Á ďŕáƒţ îš öƥéñ: îţš ċĥáñĝéš ŕéáċĥ ñö šéŕṽîċé ûñţîļ îţ îš ƥûƀļîšĥéď{count, plural, =0 {.} one {; îţ ŕéɱöṽéš {removed}.} other {; îţ ŕéɱöṽéš {removed}.}} ·································⟧",
   "security.rules.edit": "⟦Éďîţ ··⟧",
   "security.rules.inherited": "⟦Îñĥéŕîţéď ····⟧",
   "security.rules.inheritedLabel": "⟦Îñĥéŕîţéď ŕûļéš ······⟧",
@@ -2939,7 +2940,7 @@ export default {
   "security.rules.locked": "⟦ļöċķéď ···⟧",
   "security.rules.lockedBelow": "⟦ļöċķéď ƀéļöŵ ·····⟧",
   "security.rules.managed":
-    "⟦{mode, select, enforce {Éñƒöŕċéď} other {Îñ ďŕý ŕûñ}}{excludedCount, plural, =0 {} other {, ļéáṽîñĝ öûţ {excluded}}}{hasWeight, select, yes {, ŵéîĝĥţ {weight, number} á ĥîţ} other {}}. ····················⟧",
+    "⟦{mode, select, enforce {Éñƒöŕċéď} other {Îñ ďŕý ŕûñ}}{excludedCount, plural, =0 {} one {, ļéáṽîñĝ öûţ {excluded}} other {, ļéáṽîñĝ öûţ {excluded}}}{hasWeight, select, yes {, ŵéîĝĥţ {weight, number} á ĥîţ} other {}}. ····················⟧",
   "security.rules.managedOff": "⟦Öƒƒ. ··⟧",
   "security.rules.managedShips":
     "⟦Îţ šĥîƥš ŵîţĥ ƀûñ-šéċûŕîţý {version}: îţš ƥŕöƀéš öƒ <code>.éñṽ</code>, ṼĊŠ ƒöļďéŕš, ŴöŕďƤŕéšš áñď öţĥéŕ áďɱîñ ƥáţĥš, šċáññéŕ áĝéñţš áñď ɱáļƒöŕɱéď ĥéáďéŕš ċĥáñĝé öñļý ŵîţĥ á ŕéļéášé. ································································⟧",
@@ -3282,7 +3283,7 @@ export default {
   "security.stepUp.startAgainButton": "⟦Šţáŕţ áĝáîñ ·····⟧",
   "security.stepUp.title": "⟦Ċöñƒîŕɱ îţ''š ýöû ·······⟧",
   "security.stepUp.tooManyMinutes":
-    "⟦Ţöö ɱáñý ţŕîéš. {minutes, plural, =1 {Ŵáîţ á ɱîñûţé, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # ɱîñûţéš, ţĥéñ ţŕý áĝáîñ.}} ·······························⟧",
+    "⟦Ţöö ɱáñý ţŕîéš. {minutes, plural, =1 {Ŵáîţ á ɱîñûţé, ţĥéñ ţŕý áĝáîñ.} one {Ŵáîţ # ɱîñûţéš, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # ɱîñûţéš, ţĥéñ ţŕý áĝáîñ.}} ·······························⟧",
   "security.stepUp.tooManySeconds":
     "⟦Ţöö ɱáñý ţŕîéš. {seconds, plural, one {Ŵáîţ # šéċöñď, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # šéċöñďš, ţĥéñ ţŕý áĝáîñ.}} ······························⟧",
   "security.stepUp.tryAgain": "⟦Ţŕý áĝáîñ ····⟧",

@@ -53,4 +53,29 @@ describe("translationProblems", () => {
       expect(categoriesOf(locale, false), locale).not.toContain("many");
     }
   });
+
+  it("reads a translation's length at its longest: one branch of each plural", () => {
+    const english =
+      "{count, plural, =0 {None} other {# messages are waiting to be delivered}}";
+    const other = "# رسائل تنتظر التسليم إلى المستلمين في أقرب وقت";
+    const arabic = `{count, plural, =0 {لا شيء} ${["zero", "one", "two", "few", "many", "other"].map((category) => `${category} {${other}}`).join(" ")}}`;
+    // Six branches are past three times the English's length written out.
+    expect(arabic.length).toBeGreaterThan(english.length * 3 + 10);
+    expect(translationProblems("ar", "k", english, arabic)).toEqual([]);
+  });
+
+  it("negative control: one branch past three times the English is named", () => {
+    const english = "{count, plural, one {# item} other {# items}}";
+    const long = "x".repeat(60);
+    expect(
+      translationProblems(
+        "fr",
+        "k",
+        english,
+        `{count, plural, one {# article} other {${long}}}`,
+      ),
+    ).toEqual([
+      "fr k: 60 characters at its longest, past three times the English (7)",
+    ]);
+  });
 });

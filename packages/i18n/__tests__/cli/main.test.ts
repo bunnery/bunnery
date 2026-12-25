@@ -213,6 +213,20 @@ describe("bunnery-i18n", () => {
     });
   });
 
+  it("pseudo writes ar-XB with every Arabic plural category, which passes the checks", async () => {
+    await cli("extract", "src/main.tsx");
+    expect((await cli("pseudo", "--locale", "ar-XB")).status).toBe(0);
+    const items = json("locales/ar-XB.json")["shop.cart.items"] as string;
+    for (const category of ["zero", "one", "two", "few", "many", "other"]) {
+      expect(items).toContain(` ${category} {`);
+    }
+    expect(await cli("check")).toEqual({
+      status: 0,
+      out: ["1 locale(s), 3 messages: no problem"],
+      err: [],
+    });
+  });
+
   it("translate fills what a locale lacks with the config's translator, keeping what it has", async () => {
     await cli("extract", "src/main.tsx");
     put(

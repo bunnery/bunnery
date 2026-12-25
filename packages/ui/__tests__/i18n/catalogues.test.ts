@@ -42,7 +42,7 @@ describe("the catalogues", () => {
     expect(translationsProblems()).toEqual([]);
   });
 
-  it("make each pseudo-locale message take the English's arguments and tags", async () => {
+  it("make each pseudo-locale message take the English's arguments and tags, and pass a translation's checks", async () => {
     for (const { ui } of UIS) {
       // Read once per UI: walking its import graph is most of this test's time.
       const messages = uiMessages(ui);
@@ -59,6 +59,11 @@ describe("the catalogues", () => {
             [...want.args.keys()].toSorted(),
           );
           expect([...got.tags].toSorted()).toEqual([...want.tags].toSorted());
+          // A translation's checks, plural categories included: ar-XB is
+          // read as Arabic, so its plurals need zero, two, few and many.
+          expect(
+            translationProblems(locale, key, message.english, pseudo),
+          ).toEqual([]);
         }
       }
     }
@@ -128,6 +133,19 @@ describe("a translation's checks (negative controls)", () => {
     expect(
       translationProblems("fr", "k", english, "{count, plural, one {x}"),
     ).toHaveLength(1);
+  });
+
+  it("names an ar-XB plural with only the English's categories", () => {
+    expect(
+      translationProblems(
+        "ar-XB",
+        "k",
+        english,
+        "{count, plural, one {# job} other {# jobs}} in <b>{queue}</b>",
+      ),
+    ).toEqual([
+      "ar-XB k: {count} has no zero, two, few, many branch, which ar-XB uses",
+    ]);
   });
 
   it("names a message past three times its English", () => {

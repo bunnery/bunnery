@@ -12,20 +12,23 @@ export default {
   "kit.idle.codeFormat": "‮The code is 6 to 8 digits, such as 123456.‬",
   "kit.idle.codeMissing": "‮Enter the code your authenticator app shows.‬",
   "kit.idle.coveredTitle": "{app}‮ is locked‬",
-  "kit.idle.hours": "{count, plural, one {#‮ hour‬} other {#‮ hours‬}}",
+  "kit.idle.hours":
+    "{count, plural, zero {#‮ hours‬} one {#‮ hour‬} two {#‮ hours‬} few {#‮ hours‬} many {#‮ hours‬} other {#‮ hours‬}}",
   "kit.idle.keptAsLeft":
     "‮The page is kept as you left it. Unlock to carry on.‬",
   "kit.idle.lockTitle": "{app}‮ is locked‬",
   "kit.idle.lockWhenUp":
     "‮This screen will lock when the time is up. Your unsaved changes are kept.‬",
-  "kit.idle.minutes": "{count, plural, one {#‮ minute‬} other {#‮ minutes‬}}",
+  "kit.idle.minutes":
+    "{count, plural, zero {#‮ minutes‬} one {#‮ minute‬} two {#‮ minutes‬} few {#‮ minutes‬} many {#‮ minutes‬} other {#‮ minutes‬}}",
   "kit.idle.opening": "‮Opening ‬{app}",
   "kit.idle.password": "‮Password‬",
   "kit.idle.passwordMissing": "‮Enter your password.‬",
   "kit.idle.passwordPlaceholder": "‮The password you sign in with‬",
   "kit.idle.passwordTooLong": "‮A password is at most ‬{max}‮ characters.‬",
   "kit.idle.retrying": "‮Could not reach the server. Trying again.‬",
-  "kit.idle.seconds": "{count, plural, one {#‮ second‬} other {#‮ seconds‬}}",
+  "kit.idle.seconds":
+    "{count, plural, zero {#‮ seconds‬} one {#‮ second‬} two {#‮ seconds‬} few {#‮ seconds‬} many {#‮ seconds‬} other {#‮ seconds‬}}",
   "kit.idle.sessionEnded": "‮Your session ended. Sign in again to carry on.‬",
   "kit.idle.signInAgain": "‮Sign in again‬",
   "kit.idle.signOutInstead": "‮Sign out instead‬",
@@ -46,7 +49,7 @@ export default {
   "kit.idle.thisPage": "‮This page‬",
   "kit.idle.timeLeft": "{time}‮ left.‬",
   "kit.idle.triesLeft":
-    "{count, plural, one {‮That did not match. 1 try left: one more wrong try signs you out.‬} other {‮That did not match. ‬#‮ tries left.‬}}",
+    "{count, plural, zero {‮That did not match. ‬#‮ tries left.‬} one {‮That did not match. 1 try left: one more wrong try signs you out.‬} two {‮That did not match. ‬#‮ tries left.‬} few {‮That did not match. ‬#‮ tries left.‬} many {‮That did not match. ‬#‮ tries left.‬} other {‮That did not match. ‬#‮ tries left.‬}}",
   "kit.idle.unlock": "‮Unlock‬",
   "kit.idle.unlocking": "‮Unlocking…‬",
   "kit.idle.unreachable":

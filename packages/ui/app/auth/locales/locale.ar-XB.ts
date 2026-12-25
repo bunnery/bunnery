@@ -109,7 +109,7 @@ export default {
     "‮This page isn''t allowed to talk to the sign-in service. Open sign-in from the app''s own address.‬",
   "auth.errors.tooMany": "‮Too many attempts. Try again in a few minutes.‬",
   "auth.errors.tooManyIn":
-    "‮Too many attempts. Try again in ‬{seconds, plural, one {#‮ second‬} other {#‮ seconds‬}}‮.‬",
+    "‮Too many attempts. Try again in ‬{seconds, plural, zero {#‮ seconds‬} one {#‮ second‬} two {#‮ seconds‬} few {#‮ seconds‬} many {#‮ seconds‬} other {#‮ seconds‬}}‮.‬",
   "auth.errors.unavailable":
     "‮Sign-in is unavailable right now. Try again in a few minutes.‬",
   "auth.errors.unknown": "‮Something went wrong. Try again.‬",
@@ -129,17 +129,17 @@ export default {
   "auth.fields.namePlaceholder": "‮Jane Doe‬",
   "auth.fields.nameRequired": "‮Enter your name.‬",
   "auth.fields.newPasswordHint":
-    "‮Use ‬{min, plural, one {#‮ character‬} other {#‮ characters‬}}‮ or more.‬",
+    "‮Use ‬{min, plural, zero {#‮ characters‬} one {#‮ character‬} two {#‮ characters‬} few {#‮ characters‬} many {#‮ characters‬} other {#‮ characters‬}}‮ or more.‬",
   "auth.fields.newPasswordLabel": "‮New password‬",
   "auth.fields.newPasswordPlaceholder":
-    "‮At least ‬{min, plural, one {#‮ character‬} other {#‮ characters‬}}",
+    "‮At least ‬{min, plural, zero {#‮ characters‬} one {#‮ character‬} two {#‮ characters‬} few {#‮ characters‬} many {#‮ characters‬} other {#‮ characters‬}}",
   "auth.fields.passwordLabel": "‮Password‬",
   "auth.fields.passwordPlaceholder": "‮Your password‬",
   "auth.fields.passwordRequired": "‮Enter your password.‬",
   "auth.fields.passwordTooLong":
-    "‮Use at most ‬{max, plural, one {#‮ character‬} other {#‮ characters‬}}‮.‬",
+    "‮Use at most ‬{max, plural, zero {#‮ characters‬} one {#‮ character‬} two {#‮ characters‬} few {#‮ characters‬} many {#‮ characters‬} other {#‮ characters‬}}‮.‬",
   "auth.fields.passwordTooShort":
-    "‮Use at least ‬{min, plural, one {#‮ character‬} other {#‮ characters‬}}‮.‬",
+    "‮Use at least ‬{min, plural, zero {#‮ characters‬} one {#‮ character‬} two {#‮ characters‬} few {#‮ characters‬} many {#‮ characters‬} other {#‮ characters‬}}‮.‬",
   "auth.forgot.backToSignIn": "‮Remembered it? ‬<link>‮Sign in‬</link>",
   "auth.forgot.intro":
     "‮Enter your account''s e-mail address and we''ll send you a link to set a new password.‬",
@@ -151,7 +151,7 @@ export default {
   "auth.form.sendAgain": "‮Send again‬",
   "auth.form.sentAgain": "‮Sent. Check your inbox.‬",
   "auth.form.wait":
-    "‮Wait ‬{seconds, plural, one {#‮ second‬} other {#‮ seconds‬}}",
+    "‮Wait ‬{seconds, plural, zero {#‮ seconds‬} one {#‮ second‬} two {#‮ seconds‬} few {#‮ seconds‬} many {#‮ seconds‬} other {#‮ seconds‬}}",
   "auth.form.working": "‮Working…‬",
   "auth.frame.configFailedBody":
     "‮Their settings didn''t arrive. Check your connection and try again.‬",
@@ -434,7 +434,8 @@ export default {
   "kit.pager.pagePlaceholder": "‮e.g. 3‬",
   "kit.pager.previous": "‮Previous‬",
   "kit.pager.range": "{from}‮–‬{to}",
-  "kit.pager.rows": "{count, plural, one {#‮ row‬} other {#‮ rows‬}}",
+  "kit.pager.rows":
+    "{count, plural, zero {#‮ rows‬} one {#‮ row‬} two {#‮ rows‬} few {#‮ rows‬} many {#‮ rows‬} other {#‮ rows‬}}",
   "kit.pager.rowsPerPage": "‮Rows per page‬",
   "kit.pager.unnumberedHint":
     "‮This backend does not count the rows before a walked page, so the rows are counted rather than numbered.‬",

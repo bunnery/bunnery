@@ -58,7 +58,7 @@ export default {
   "docs.http.page.serverDescribed":
     "‮Server ‬<code>{url}</code>‮ (‬{description}‮)‬",
   "docs.http.sidebar.count":
-    "{count, plural, one {#‮ operation‬} other {#‮ operations‬}}",
+    "{count, plural, zero {#‮ operations‬} one {#‮ operation‬} two {#‮ operations‬} few {#‮ operations‬} many {#‮ operations‬} other {#‮ operations‬}}",
   "docs.http.sidebar.label": "‮Operations‬",
   "docs.http.sidebar.noMatch": "‮No operation matches.‬",
   "docs.http.sidebar.search": "‮Search operations‬",
@@ -209,7 +209,7 @@ export default {
   "docs.ws.items.channel": "‮channel‬",
   "docs.ws.items.channelLine": "‮Channel: ‬<value>{address}</value>",
   "docs.ws.items.channels":
-    "{count, plural, one {‮Channel‬} other {‮Channels‬}}",
+    "{count, plural, zero {‮Channels‬} one {‮Channel‬} two {‮Channels‬} few {‮Channels‬} many {‮Channels‬} other {‮Channels‬}}",
   "docs.ws.items.consoleUnavailable":
     "‮The ‬{console}‮ is not available here.‬",
   "docs.ws.items.contentType": "‮Content type‬",
@@ -226,7 +226,7 @@ export default {
   "docs.ws.items.exampleNumbered": "‮Example ‬{number}",
   "docs.ws.items.examplePayload": "‮event.payload of ‬{name}",
   "docs.ws.items.examples":
-    "{count, plural, one {‮Example‬} other {‮Examples‬}}",
+    "{count, plural, zero {‮Examples‬} one {‮Example‬} two {‮Examples‬} few {‮Examples‬} many {‮Examples‬} other {‮Examples‬}}",
   "docs.ws.items.fillEvery": "‮fill in every parameter‬",
   "docs.ws.items.fullEnvelope": "‮Full envelope‬",
   "docs.ws.items.have": "‮You have this‬",
@@ -249,7 +249,7 @@ export default {
   "docs.ws.items.payloadOf": "‮Payload of ‬{name}",
   "docs.ws.items.permission": "‮permission‬",
   "docs.ws.items.permissions":
-    "{count, plural, one {‮Permission‬} other {‮Permissions‬}}",
+    "{count, plural, zero {‮Permissions‬} one {‮Permission‬} two {‮Permissions‬} few {‮Permissions‬} many {‮Permissions‬} other {‮Permissions‬}}",
   "docs.ws.items.receives": "‮Receives‬",
   "docs.ws.items.reply": "‮Reply‬",
   "docs.ws.items.replyOn":
@@ -260,7 +260,7 @@ export default {
   "docs.ws.items.toClient": "‮server → client‬",
   "docs.ws.items.toServer": "‮client → server‬",
   "docs.ws.items.tryChannel":
-    "{types, plural, =0 {‮Opens the ‬{console}‮ subscribed to this channel.‬} other {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬}}",
+    "{types, plural, =0 {‮Opens the ‬{console}‮ subscribed to this channel.‬} zero {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} one {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} two {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} few {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} many {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} other {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬}}",
   "docs.ws.items.tryEvent":
     "‮Opens the ‬{console}‮ on every ‬{kind}‮, showing only ‬<code>{type}</code>‮ events.‬",
   "docs.ws.items.tryIt": "‮Try it‬",
@@ -353,7 +353,7 @@ export default {
   "docs.ws.panels.replayValueSize": "‮size ‬{size}",
   "docs.ws.panels.requirements": "‮Security requirements‬",
   "docs.ws.panels.satisfy":
-    "{count, plural, one {‮The connection must satisfy:‬} other {‮The connection must satisfy any one of:‬}}",
+    "{count, plural, zero {‮The connection must satisfy any one of:‬} one {‮The connection must satisfy:‬} two {‮The connection must satisfy any one of:‬} few {‮The connection must satisfy any one of:‬} many {‮The connection must satisfy any one of:‬} other {‮The connection must satisfy any one of:‬}}",
   "docs.ws.panels.scheme": "‮Scheme‬",
   "docs.ws.panels.schemes": "‮Security schemes‬",
   "docs.ws.panels.scopes": "‮ (scopes: ‬{scopes}‮)‬",

@@ -259,7 +259,7 @@ export default {
   "docs.ws.items.toClient": "⟦šéŕṽéŕ → ċļîéñţ ······⟧",
   "docs.ws.items.toServer": "⟦ċļîéñţ → šéŕṽéŕ ······⟧",
   "docs.ws.items.tryChannel":
-    "⟦{types, plural, =0 {Öƥéñš ţĥé {console} šûƀšċŕîƀéď ţö ţĥîš ċĥáññéļ.} other {Öƥéñš ţĥé {console} šûƀšċŕîƀéď ţö ţĥîš ċĥáññéļ, šĥöŵîñĝ ţĥé # éṽéñţ ţýƥéš îţ ċáŕŕîéš.}} ··············································⟧",
+    "⟦{types, plural, =0 {Öƥéñš ţĥé {console} šûƀšċŕîƀéď ţö ţĥîš ċĥáññéļ.} one {Öƥéñš ţĥé {console} šûƀšċŕîƀéď ţö ţĥîš ċĥáññéļ, šĥöŵîñĝ ţĥé # éṽéñţ ţýƥéš îţ ċáŕŕîéš.} other {Öƥéñš ţĥé {console} šûƀšċŕîƀéď ţö ţĥîš ċĥáññéļ, šĥöŵîñĝ ţĥé # éṽéñţ ţýƥéš îţ ċáŕŕîéš.}} ··············································⟧",
   "docs.ws.items.tryEvent":
     "⟦Öƥéñš ţĥé {console} öñ éṽéŕý {kind}, šĥöŵîñĝ öñļý <code>{type}</code> éṽéñţš. ··················⟧",
   "docs.ws.items.tryIt": "⟦Ţŕý îţ ···⟧",
@@ -2432,7 +2432,7 @@ export default {
   "jobs.summoning.title": "⟦Šûɱɱöñîñĝ ····⟧",
   "jobs.summoning.unit": "⟦Ûñîţ ··⟧",
   "jobs.testConnection.allPassed":
-    "⟦Ċöññéċţéď: áļļ {count, plural, other {# ċĥéċķš}} ƥáššéď. ············⟧",
+    "⟦Ċöññéċţéď: áļļ {count, plural, one {# ċĥéċķš} other {# ċĥéċķš}} ƥáššéď. ············⟧",
   "jobs.testConnection.button": "⟦Ţéšţ ċöññéċţîöñ ······⟧",
   "jobs.testConnection.buttonLabel": "⟦Ţéšţ ċöññéċţîöñ: {name} ·······⟧",
   "jobs.testConnection.checkFail": "⟦Ƒáîļ ··⟧",
@@ -2442,7 +2442,7 @@ export default {
   "jobs.testConnection.connectedWarnings":
     "⟦Ċöññéċţéď, ŵîţĥ {count, plural, one {# ŵáŕñîñĝ} other {# ŵáŕñîñĝš}}. ··············⟧",
   "jobs.testConnection.connectionFailed":
-    "⟦Ċöññéċţîöñ ƒáîļéď: {failed, number} öƒ {total, plural, other {# ċĥéċķš}} ƒáîļéď. ················⟧",
+    "⟦Ċöññéċţîöñ ƒáîļéď: {failed, number} öƒ {total, plural, one {# ċĥéċķš} other {# ċĥéċķš}} ƒáîļéď. ················⟧",
   "jobs.testConnection.failedWithDetail": "⟦{problem} ({detail}) ··⟧",
   "jobs.testConnection.invalidConfig":
     "⟦Ċöñƒîĝûŕáţîöñ ƥŕöƀļéɱ: îñṽáļîď {paths}. ·············⟧",
@@ -2870,7 +2870,8 @@ export default {
   "jobs.workerTarget.kindEndpoint": "⟦Ŕéɱöţé éẋéċûţöŕ ······⟧",
   "jobs.workerTarget.kindInProcess": "⟦Îñ ƥŕöċéšš ····⟧",
   "jobs.workerTarget.kindWorkerThread": "⟦Ŵöŕķéŕ ţĥŕéáď ······⟧",
-  "jobs.workerTarget.more": "⟦áñď {count, plural, other {# ɱöŕé}} ····⟧",
+  "jobs.workerTarget.more":
+    "⟦áñď {count, plural, one {# ɱöŕé} other {# ɱöŕé}} ····⟧",
   "jobs.workerTarget.name": "⟦Ñáɱé ··⟧",
   "jobs.workerTarget.named":
     '⟦Ñáɱéď "{name}" ƀý ţĥé áƥƥļîċáţîöñ. ············⟧',
