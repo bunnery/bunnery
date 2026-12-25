@@ -221,14 +221,52 @@ export interface RemoteExecutorStoreOptions {
   onEvict?: (count: number) => void;
 }
 
+/**
+ * Somewhere else to run an executor's jobs: the `target` option, in place of
+ * `handlers`. The executor still owns everything else (the signature, the
+ * idempotency store, the slots, the attempt's time and its cancel); a target
+ * moves only the call that runs the job.
+ *
+ * `remoteExecutorTarget()`, from the package root, builds one that runs a
+ * processor file in a fresh container (or a child process, or a `Worker`) per
+ * attempt. That one is Bun-only, which is why it is a value handed in here
+ * rather than an option this entry resolves itself.
+ */
+export interface RemoteExecutorTarget {
+  /**
+   * The job names the target runs, advertised in the handshake. `["*"]` runs
+   * every name; a job whose name is not listed is answered
+   * `handler-not-found` without reaching the target. At least one name, none
+   * of them empty or `bun-jobs:canary`.
+   */
+  readonly names: readonly string[];
+  /**
+   * Runs one job, as a handler does: resolve with the result (any JSON), or
+   * throw. Called unbound, once per attempt; must stop promptly when
+   * `ctx.signal` aborts, since the slot stays taken until it returns.
+   */
+  readonly run: RemoteJobHandler;
+}
+
 /** Options for `createRemoteExecutor()`. */
 export interface RemoteExecutorOptions {
   /**
    * What this executor runs, by job name. A handler under `"*"` runs any name
    * with no handler of its own, and the handshake then advertises `["*"]`.
    * The name `bun-jobs:canary` is reserved for the built-in canary.
+   *
+   * Required unless `target` is given; the two do not mix.
    */
-  handlers: Record<string, RemoteJobHandler>;
+  handlers?: Record<string, RemoteJobHandler>;
+  /**
+   * Runs every job somewhere else instead of in this process's `handlers`:
+   * above all a fresh container per attempt, so a job whose data is hostile
+   * meets a disposable sandbox rather than the executor. Build one with
+   * `remoteExecutorTarget()` from the package root (Bun only), or supply any
+   * {@link RemoteExecutorTarget}. Given with `handlers`, it is a
+   * `ConfigError`: a job name would have two places to run.
+   */
+  target?: RemoteExecutorTarget;
   /**
    * The shared secret every request is verified against and every response
    * signed with. A list accepts any of its keys and signs with the first, for

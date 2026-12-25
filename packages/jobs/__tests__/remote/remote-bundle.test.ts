@@ -315,6 +315,27 @@ describe("bundling for the browser", () => {
         outcomes: [{ job: "j", status: "completed", result: 42 }],
       });
 
+      // And with a target in place of handlers: a value, so nothing new is bundled.
+      const targeted = loaded.createRemoteExecutor({
+        secret,
+        target: { names: ["*"], run: (job) => (job.data as number) + 1 },
+      });
+      const viaTarget = await targeted(
+        new Request("http://executor/", {
+          method: "POST",
+          body: invoke,
+          headers: {
+            "bun-jobs-signature": await loaded.signEnvelope(invoke, {
+              direction: "request",
+              secret,
+            }),
+          },
+        }),
+      );
+      expect(await viaTarget.json()).toMatchObject({
+        outcomes: [{ job: "j", status: "completed", result: 22 }],
+      });
+
       const parsed = (await import(join(dir, "schemas.mjs"))) as {
         parseRemoteMessage: (value: unknown) => { ok: boolean };
       };
@@ -328,6 +349,16 @@ describe("bundling for the browser", () => {
   it("the host's node:crypto MAC fails the same bundle (the control)", async () => {
     const failed = await Bun.build({
       entrypoints: [join(REMOTE, "host/mac.ts")],
+      target: "browser",
+      plugins: [confine([])],
+      throw: false,
+    });
+    expect(failed.success).toBe(false);
+  });
+
+  it("so does the host's remoteExecutorTarget(), which the executor takes as a value and never imports (the control)", async () => {
+    const failed = await Bun.build({
+      entrypoints: [join(REMOTE, "host/target.ts")],
       target: "browser",
       plugins: [confine([])],
       throw: false,

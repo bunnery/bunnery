@@ -3,6 +3,7 @@ import type {
   RemoteExecutor,
   RemoteExecutorOptions,
   RemoteExecutorStore,
+  RemoteExecutorTarget,
   RemoteJob,
   RemoteJobHandler,
 } from "@bunnery/jobs/remote";
@@ -51,6 +52,19 @@ export type _Secret = Expect<
   Equal<RemoteExecutorOptions["secret"], string | readonly string[]>
 >;
 
+/** A target in place of handlers: names and a handler-shaped `run`. */
+const anyTarget: RemoteExecutorTarget = {
+  names: ["*"],
+  run: async (job, ctx) => ({ id: job.id, attempt: ctx.attempt }),
+};
+export const targeted: RemoteExecutor = createRemoteExecutor({
+  secret,
+  target: anyTarget,
+});
+export type _Target = Expect<
+  Equal<RemoteExecutorOptions["target"], RemoteExecutorTarget | undefined>
+>;
+
 export function negative(job: RemoteJob, store: RemoteExecutorStore): void {
   // @ts-expect-error a remote job has no driver: no retry()
   void job.retry;
@@ -60,8 +74,12 @@ export function negative(job: RemoteJob, store: RemoteExecutorStore): void {
   void job.updateProgress("half");
   // @ts-expect-error a record is one of the four kinds
   void store.set("k", { kind: "other" }, 1, 0);
-  // @ts-expect-error handlers are required
+  // @ts-expect-error handlers (or a target) are required
   createRemoteExecutor({ secret });
+  // @ts-expect-error handlers and a target do not mix
+  createRemoteExecutor({ secret, handlers: {}, target: anyTarget });
+  // @ts-expect-error a target's run is a handler
+  createRemoteExecutor({ secret, target: { names: ["a"], run: 1 } });
   // @ts-expect-error a handler is a function
   createRemoteExecutor({ secret, handlers: { a: 1 } });
 }

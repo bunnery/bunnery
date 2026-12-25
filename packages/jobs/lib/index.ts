@@ -732,6 +732,11 @@ export {
   writeWorkerStop,
 } from "./queue/index";
 export { WorkerStateConflictError } from "./queue/WorkerController";
+export {
+  remoteExecutorTarget,
+  type RemoteExecutorFileTarget,
+  type RemoteExecutorTargetOptions,
+} from "./remote/host/target";
 export type {
   IsolatedJob,
   IsolatedJobProcessor,
