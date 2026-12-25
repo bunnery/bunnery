@@ -153,9 +153,12 @@ interface BundleBudget {
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
     // The entry with the worker-runtime screens' text and every screen on
-    // messages: 374.2 KiB (121.9 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
-    entryBytes: 376 * 1024,
-    entryGzipBytes: 123 * 1024,
+    // messages: 374.2 KiB (121.9 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a;
+    // 377.1 KiB (123.0 KiB gzipped) with the side menu, the sign-in errors and
+    // the live status line on messages, measured the same day on the same Bun:
+    // raised to 378 / 124 KiB, the maintainer's decision, 2026-12-25.
+    entryBytes: 378 * 1024,
+    entryGzipBytes: 124 * 1024,
     chunkBytes: 101 * 1024,
     chunkGzipBytes: 33 * 1024,
     lazy: true,

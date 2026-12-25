@@ -13,15 +13,21 @@ import {
 /** Stable ids of the nav entries: the sections' (`JOBS_SECTIONS`), and the API docs' two children. */
 export type NavId = JobsSectionId | "docs-http" | "docs-ws";
 
-/** One sidebar entry. */
-export interface NavItem {
+/** One sidebar entry as {@link buildNav} decides it: where it goes, not yet named. */
+export interface NavEntry {
   /** Stable id. */
   id: NavId;
-  /** Visible label. */
-  label: string;
   /** App path it links to. */
   to: string;
   /** Entries nested under this one (API docs → HTTP API, WebSocket API); absent for a leaf. */
+  children?: NavEntry[];
+}
+
+/** One sidebar entry, named in the locale shown (`useNav`). */
+export interface NavItem extends NavEntry {
+  /** Visible label. */
+  label: string;
+  /** Entries nested under this one; absent for a leaf. */
   children?: NavItem[];
 }
 
@@ -58,23 +64,15 @@ export interface NavInputs {
  *   Nested under it: HTTP API always, WebSocket API when the API documents a
  *   socket (`meta.docs.asyncapi`).
  */
-export function buildNav({ meta, sections, can }: NavInputs): NavItem[] {
+export function buildNav({ meta, sections, can }: NavInputs): NavEntry[] {
   // The rule is the browser contract's, so a host's menu is this nav.
-  return jobsSectionsFor(meta, can, sections).map((section): NavItem => {
-    if (section.id !== "docs") {
-      return { id: section.id, label: section.label, to: section.path };
-    }
-    const children: NavItem[] = [
-      { id: "docs-http", label: "HTTP API", to: "/docs/http" },
-    ];
+  return jobsSectionsFor(meta, can, sections).map((section): NavEntry => {
+    if (section.id !== "docs") return { id: section.id, to: section.path };
+    const children: NavEntry[] = [{ id: "docs-http", to: "/docs/http" }];
     if (meta.docs?.asyncapi !== undefined) {
-      children.push({
-        id: "docs-ws",
-        label: "WebSocket API",
-        to: "/docs/ws",
-      });
+      children.push({ id: "docs-ws", to: "/docs/ws" });
     }
-    return { id: "docs", label: section.label, to: section.path, children };
+    return { id: "docs", to: section.path, children };
   });
 }
 

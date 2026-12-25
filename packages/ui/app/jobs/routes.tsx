@@ -33,7 +33,7 @@ import { NothingToShowScreen } from "./screens/NotFound";
  */
 export function buildRoutes(
   nav: readonly NavItem[],
-  off: readonly JobsSection[] = [],
+  off: readonly (Pick<JobsSection, "path"> & { readonly label: string })[] = [],
 ): RouteDef[] {
   const routes: RouteDef[] = [];
   const first = nav[0];
