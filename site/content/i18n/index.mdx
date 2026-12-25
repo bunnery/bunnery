@@ -1,0 +1,48 @@
+---
+title: "@bunnery/i18n: answer in your readers' languages from Bun"
+heading: "@bunnery/i18n"
+navTitle: "@bunnery/i18n"
+description: What @bunnery/i18n does for a Bun server and a browser, when an app needs it and when it does not, what it does not do, and where to start.
+---
+
+@bunnery/i18n shows your app's text in each reader's language. You write every message once, in English, and add the translations you have. Each request is answered in the language its browser asks for, and a message with no translation yet shows its English, so a half-finished language still gives a whole page.
+
+<Note>
+
+**This package is new in version 4.4.0.** Its functions may still change in a minor release.
+
+</Note>
+
+The same messages work on a Bun server, in a NestJS app, in a React page and in a plain browser script. The package has no dependency.
+
+## When you need it
+
+- **Your readers speak more than one language**, and your server's answers, e-mails or error messages should be in theirs.
+- **A page and its server share their text**, and you want one set of messages, checked once, for both.
+- **Some languages are only partly translated**, and you would rather show machine translations, checked against the English, than English alone.
+
+## When you do not
+
+- **Your app is in one language only.** Write the text where it is used.
+- **You translate long content**, such as articles or help pages. @bunnery/i18n is for the short messages of an interface. Keep long content in your content system, one copy per language.
+
+## What it does not do
+
+- **It does not translate for you unless you ask.** Machine translation is off until you give it a translator, such as [DeepL](/i18n/reference/machine-translation/), and every machine translation is checked before it is shown.
+- **It does not detect a language from the text.** It reads the language the browser asks for, or the one the reader chose.
+- **It does not lay out a page.** It gives each language's direction (`rtl` for Arabic and Hebrew), and the page sets it.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  E[English, in code] --> I[createI18n]
+  T[Translations: files, a service] --> I
+  M[Machine translation, optional] --> I
+  I --> S[Your server: req.t]
+  I --> P[Your page: useText]
+```
+
+## Next
+
+[Answer in each visitor's language from Bun](/i18n/quick-start/) takes about five minutes, from an empty folder to a server that answers in French or English. Then [Write messages and translations with createI18n](/i18n/reference/messages/) gives every option.

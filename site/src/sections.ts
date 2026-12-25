@@ -557,6 +557,35 @@ export const sections: Section[] = [
     ],
   },
   {
+    slug: "i18n",
+    package: "@bunnery/i18n",
+    job: "Answer in each reader's language",
+    about:
+      "Guides to @bunnery/i18n, which shows a Bun server's and a page's text in each reader's language, with checked translations and optional machine translation.",
+    area: "requests",
+    gives: [
+      "Messages written once, in English, typed from it",
+      "Each request in the language its browser asks for",
+      "Missing translations filled by DeepL or a model, checked",
+    ],
+    menu: [
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "Reference",
+        pages: [
+          "reference/install",
+          "reference/messages",
+          "reference/loading",
+          "reference/machine-translation",
+          "reference/servers",
+          "reference/react",
+          "reference/tools",
+        ],
+      },
+    ],
+  },
+  {
     slug: "encryption",
     package: "@bunnery/encryption",
     job: "Encrypt what the browser sends",

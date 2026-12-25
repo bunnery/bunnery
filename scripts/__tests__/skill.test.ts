@@ -502,3 +502,42 @@ describe("the plugin's manifests", () => {
     ).toContain("holds no .claude-plugin/plugin.json");
   });
 });
+
+/**
+ * The HTML tags `markdown` writes outside code: fences, inline code spans
+ * (which may run over a line break), comments and autolinks left out. The
+ * site renders a skill file's Markdown, so a tag quoted in prose (a
+ * parser's message) becomes an element and the page loses the text.
+ */
+function rawTags(markdown: string): string[] {
+  const prose = markdown
+    .replaceAll(/^(```|~~~)[\s\S]+?^\1/gm, "")
+    .replaceAll(/(`+)(?!`)[\s\S]+?(?<!`)\1(?!`)/g, "")
+    .replaceAll(/<!--[\s\S]*?-->/g, "")
+    .replaceAll(/<[a-z][\w+.-]*:[^<>\s]*>/gi, "");
+  return [...prose.matchAll(/<\/?[a-z][\w-]*(?:[\s/][^<>]*)?>/gi)].map(
+    (match) => match[0],
+  );
+}
+
+describe("the skill's prose", () => {
+  it("quotes every tag in code, so the site renders it as text", () => {
+    const found = skillFiles.flatMap((file) =>
+      rawTags(read(file)).map((tag) => `${file}: ${tag}`),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("finds a tag quoted in prose, and not one in code (negative control)", () => {
+    expect(
+      rawTags(
+        'fails to parse ("The tag\n  <id> has no </id>"). See <https://example.com>.',
+      ),
+    ).toEqual(["<id>", "</id>"]);
+    expect(
+      rawTags(
+        "fails to parse\n  (`The tag <id> has no </id>`), or `a\n<b>` over a line.\n\n```html\n<div></div>\n```\n<!-- BEGIN x -->",
+      ),
+    ).toEqual([]);
+  });
+});

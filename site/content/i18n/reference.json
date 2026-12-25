@@ -1,0 +1,83 @@
+[
+  {
+    "url": "/i18n/reference/install/",
+    "title": "Install @bunnery/i18n for a Bun server and a browser",
+    "navTitle": "Install",
+    "description": "What @bunnery/i18n needs, how to install it, every entry it exports, and how it keeps a browser bundle small.",
+    "intro": "What it needs, what each entry exports, and what a browser bundle carries. For a guided first run, start with [Answer in each visitor's language from Bun](/i18n/quick-start/).",
+    "from": [
+      "packages/i18n/README.md#contents",
+      "packages/i18n/README.md#requirements",
+      "packages/i18n/README.md#installation",
+      "packages/i18n/README.md#what-it-exports",
+      "packages/i18n/README.md#browser-safety-and-tree-shaking"
+    ]
+  },
+  {
+    "url": "/i18n/reference/messages/",
+    "title": "Write messages and translations with createI18n",
+    "navTitle": "Messages",
+    "description": "Every option of defineMessages and createI18n, how a key is looked up when a language lacks it, checking translations, and reading Accept-Language.",
+    "intro": "Catalogues, translations, the order a key is looked up in, and the checks. For a guided example, read [Answer in each visitor's language from Bun](/i18n/quick-start/).",
+    "from": [
+      "packages/i18n/README.md#messages",
+      "packages/i18n/README.md#checking-translations",
+      "packages/i18n/README.md#choosing-a-language"
+    ]
+  },
+  {
+    "url": "/i18n/reference/loading/",
+    "title": "Load translations from a file or a service",
+    "navTitle": "Loading and caching",
+    "description": "Translations loaded from a file, an HTTP service or a database, how long each copy is kept, and waiting for a language before sending an e-mail.",
+    "intro": "Sources that load a language when it is first needed, the cache in front of them, and how to wait for a language when text is sent once.",
+    "from": [
+      "packages/i18n/README.md#loading-messages",
+      "packages/i18n/README.md#caching",
+      "packages/i18n/README.md#waiting-for-a-language"
+    ]
+  },
+  {
+    "url": "/i18n/reference/machine-translation/",
+    "title": "Fill missing translations with DeepL or an LLM",
+    "navTitle": "Machine translation",
+    "description": "Fill a message a language lacks with a checked machine translation: DeepL, a language model, any other service, and limits on what it spends.",
+    "intro": "A translator for the messages no person has translated yet, the adapters for DeepL and a language model, and the limits every call goes through.",
+    "from": [
+      "packages/i18n/README.md#machine-translation",
+      "packages/i18n/README.md#limits"
+    ]
+  },
+  {
+    "url": "/i18n/reference/servers/",
+    "title": "Choose each request's language on a Bun server",
+    "navTitle": "On a server",
+    "description": "i18nMiddleware picks a request's language from its cookie and Accept-Language, i18nRoutes serves a page its translations; and translated errors.",
+    "intro": "The middleware, the routes a page loads its translations from, and error answers in the reader's language. For a guided example, read [Answer in each visitor's language from Bun](/i18n/quick-start/).",
+    "from": [
+      "packages/i18n/README.md#on-a-server",
+      "packages/i18n/README.md#languages-for-a-page",
+      "packages/i18n/README.md#translated-error-answers"
+    ]
+  },
+  {
+    "url": "/i18n/reference/react/",
+    "title": "Show translated text in React with I18nProvider",
+    "navTitle": "React",
+    "description": "I18nProvider, useText, useFormat and useLocale: a React 19 tree's text in the reader's language, a language picker, and text that arrives later.",
+    "intro": "The provider and the hooks of `@bunnery/i18n/react`.",
+    "from": ["packages/i18n/README.md#in-react"]
+  },
+  {
+    "url": "/i18n/reference/tools/",
+    "title": "Test, check and extract translations with bunnery-i18n",
+    "navTitle": "Tools and testing",
+    "description": "The bunnery-i18n command (extract, check, types, pseudo, translate), the pseudo-locales that show untranslated and right-to-left text, and the test helpers.",
+    "intro": "The command line, the pseudo-locales and the helpers for an app's own tests.",
+    "from": [
+      "packages/i18n/README.md#the-command-line",
+      "packages/i18n/README.md#pseudo-locales",
+      "packages/i18n/README.md#testing"
+    ]
+  }
+]

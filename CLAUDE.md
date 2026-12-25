@@ -147,8 +147,8 @@ names):
     before encrypted channels reads it first, and stops there instead of sending
     plain text.
 - **`@bunnery/i18n`** — messages in many languages for a Bun app and a
-  browser ([plan](docs/plans/i18n/README.md)), being built for 4.4.0 PR by
-  PR (N0 to N10): the localisation core that #1236 and #1240 built in
+  browser ([plan](docs/plans/i18n/README.md)), new in 4.4.0 (built PR by
+  PR, N0 to N9): the localisation core that #1236 and #1240 built in
   @bunnery/ui's kit (the ICU subset parser, the formatter, negotiation,
   direction, the `Intl` formatters, the checks, the type-level argument
   parser, the pseudo-locales), moved out so any app can use it, with
@@ -264,7 +264,7 @@ bun run test               # type-check the tests, then run them in parallel —
 **Lint and format, since PR E of [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
 §7.** The gate is `bun run lint` (`bun lint`; in a `lint` script it is the
 linter) and `bun run format:check` (`bun fmt --check`), two steps (Q6), in each
-of the 27 directories with a `lint` script (the thirteen packages, the nine
+of the 28 directories with a `lint` script (the thirteen packages, the ten
 `examples/*` (`examples/docs` among them), `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
 `tools/vscode-bun-lint/`), `bun run lint:scripts` and
 `bun run format:check:scripts` from the root for `scripts/`, and
