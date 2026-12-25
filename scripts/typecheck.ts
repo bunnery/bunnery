@@ -74,6 +74,8 @@ export const PROJECTS = [
   "examples/common/tsconfig.json",
   "examples/nest/tsconfig.json",
   "examples/ui/tsconfig.json",
+  // The examples' host-page code (`*.tsx`), with the DOM lib and no Bun types.
+  "examples/ui/browser/tsconfig.json",
   "examples/cache/tsconfig.json",
   "examples/security/tsconfig.json",
   "examples/auth/tsconfig.json",
