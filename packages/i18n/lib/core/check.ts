@@ -92,13 +92,15 @@ function categoriesOf(locale: string, ordinal: boolean): readonly string[] {
  * a whole number below 200 needs a branch. One sentence per missing set; none when it has them.
  */
 export function pluralProblems(
-  english: string,
+  english: string | readonly MessagePart[],
   translation: readonly MessagePart[],
   locale: string,
 ): string[] {
   let ours: Map<string, MessagePart[]>;
   try {
-    ours = plurals(parseMessage(english));
+    ours = plurals(
+      typeof english === "string" ? parseMessage(english) : english,
+    );
   } catch {
     return [];
   }

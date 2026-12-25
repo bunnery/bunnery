@@ -618,5 +618,5 @@
       "snippet": "export type _responses = Expect<IsAny<t.ResponsesOfReturn<{ id: string }>[200]>>;\nexport type _without = Expect<IsAny<t.WithoutReturns<() => void>>>;\nexport type _checked = Expect<IsAny<t.ReturnsChecked<{}, never, never>>>;"
     }
   ],
-  "workspaceDependencies": ["packages/contract", "packages/ui"]
+  "workspaceDependencies": ["packages/contract", "packages/i18n", "packages/ui"]
 }

@@ -259,6 +259,7 @@
       "name": "@bunnery/i18n",
       "version": "4.3.0",
       "devDependencies": {
+        "@bunnery/cache": "workspace:^",
         "@types/bun": "catalog:",
         "bun-types": "catalog:",
         "intl-messageformat": "13.0.0",

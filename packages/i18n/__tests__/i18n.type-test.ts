@@ -62,3 +62,33 @@ fr.rich(CHECKOUT.terms, { name: "Ada" });
 
 // @ts-expect-error a key the catalogue keeps for itself has no entry
 void CHECKOUT.messages.key;
+
+// Sources: a function answering an object, JSON, a Response or notModified.
+export const withSources = createI18n({
+  catalogues: [CHECKOUT],
+  messages: {
+    fr: async (lang, { english, translate, signal, etag }) => {
+      void signal;
+      void etag;
+      return translate(english(), lang);
+    },
+    de: async () => ({ "checkout.total": "Summe: {amount, number}" }),
+    es: async () => '{"checkout.hello": "Hola"}',
+    it: async (_lang, { etag }) =>
+      fetch("https://example.com/it.json", {
+        headers: etag === undefined ? {} : { "if-none-match": etag },
+      }),
+    pt: async () => ({ notModified: true }) as const,
+    // @ts-expect-error a source's key no catalogue has
+    nl: async () => ({ "checkout.totl": "x" }),
+  },
+  translate: async ({ lang, message, enValue, note, signal }) => {
+    void [message, note, signal];
+    return `${lang}: ${enValue}`;
+  },
+  cache: { ttl: 60_000, machineTtl: 86_400_000, timeoutMs: 5_000 },
+  limits: { concurrency: 2, charactersPerDay: 100_000 },
+});
+
+// @ts-expect-error a translator answers a string
+createI18n({ translate: async () => 1 });

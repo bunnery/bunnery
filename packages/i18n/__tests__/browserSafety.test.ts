@@ -75,7 +75,11 @@ function isolationProblems(
   row: { browser: boolean; peers: readonly string[] },
 ): string[] {
   return outside.flatMap((specifier) => {
-    if (specifier.startsWith("node:") || specifier === "bun") {
+    if (
+      specifier.startsWith("node:") ||
+      specifier === "bun" ||
+      specifier.startsWith("bun:")
+    ) {
       return row.browser ? [`a browser entry imports ${specifier}`] : [];
     }
     const allowed = row.peers.some(

@@ -318,6 +318,9 @@ describe("the budget rows", () => {
  * pages' server, the moved localisation core and the embeds' shared app
  * source on develop together, the jobs mount module measured 259.1 KiB
  * (84.1 KiB gzipped), 0.1 KiB over; nothing in it is new code of its own.
+ * The message checks, now @bunnery/i18n's, then also checked that a host's
+ * translation has the plural categories its language uses (+0.4 KiB, 86
+ * bytes gzipped), inside the same row.
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {

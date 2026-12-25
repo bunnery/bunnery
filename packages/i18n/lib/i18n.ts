@@ -1,31 +1,84 @@
 /**
  * `createI18n()`: the one object an app makes for its languages. It holds
- * the catalogues (the English and its keys), the locales offered, and each
- * locale's messages; it negotiates a request's locale, and gives one
- * {@link LocaleText} per locale, made once and reused by every request.
- * Browser-safe: nothing runs at load.
+ * the catalogues (the English and its keys), the locales offered and each
+ * locale's messages (an object, JSON text, or a function that loads them);
+ * it negotiates a request's locale, and gives one {@link LocaleText} per
+ * locale, made once and reused by every request. With a `translate`, a key
+ * a locale lacks shows its fallback at once and is machine-translated
+ * behind it, under limits, checked, and cached. Browser-safe: nothing runs
+ * at load.
  */
 import type { MessageLayer, Translator } from "./core/formatter";
+import type { EnglishEntry } from "./core/define";
 import type { AnyCatalogue, CatalogueKeys, ReadCatalogues } from "./catalogues";
-import type { LocaleText, LocaleTextHandle } from "./text";
+import type { I18nLimits } from "./limits";
+import type {
+  I18nStore,
+  Machine,
+  MachineProvenance,
+  MachineTranslator,
+} from "./machine";
+import type { EnglishStream } from "./stream";
+import type { LocaleText, LocaleTextHandle, UseHook } from "./text";
 import { isRecord, messagesProblems } from "./core/check";
-import { createTranslator } from "./core/formatter";
+import { createTranslator, parsed } from "./core/formatter";
 import {
   canonicalLocale,
   localeChain,
   lookupLocale,
   parseAcceptLanguage,
+  truncations,
 } from "./core/locale";
 import { parseJsonMessages, readCatalogues } from "./catalogues";
 import { registerInternals } from "./internals";
+import { createLimiter, resolveLimits } from "./limits";
+import { arrivalProblem, createMachine } from "./machine";
 import { createLocaleText } from "./text";
+
+/** A locale's messages by full key. */
+type Messages<K extends string> = { readonly [P in K]?: string };
+
+/**
+ * What a source function gets: the English, a way to machine-translate it,
+ * a signal, and the ETag of its last load.
+ */
+export interface SourceHelpers<K extends string = string> {
+  /** The English of every catalogue, one entry at a time. */
+  readonly english: () => AsyncIterable<EnglishEntry>;
+  /**
+   * Translates a stream of English (`english()`, or NDJSON bytes such as
+   * `Bun.file("en.ndjson").stream()`) into `lang` with the instance's
+   * `translate`, in batches and under its `limits`; what the cache already
+   * has is not asked for again. Keys `messages` already gives in code are
+   * skipped. Resolves with the translations that passed the checks.
+   */
+  readonly translate: (
+    english: EnglishStream,
+    lang: string,
+  ) => Promise<Messages<K>>;
+  /** Aborted when the instance closes or the load passes `cache.timeoutMs`. */
+  readonly signal: AbortSignal;
+  /** The ETag the last load answered, for a conditional request (`If-None-Match`). */
+  readonly etag?: string;
+}
 
 /**
  * What `messages[locale]` holds: the locale's messages by full key, as an
- * object or as its JSON text.
+ * object or as its JSON text; or a function that loads them, called the
+ * first time the locale is needed and again when its copy is stale. The
+ * function may answer an object, JSON text, a `fetch` `Response` (its ETag
+ * kept, a `304` keeping the copy), or `{ notModified: true }` to keep the
+ * copy it has.
  */
 export type MessagesSource<K extends string = string> =
-  { readonly [P in K]?: string } | string;
+  | Messages<K>
+  | string
+  | ((
+      lang: string,
+      helpers: SourceHelpers<K>,
+    ) => Promise<
+      Messages<K> | string | Response | { readonly notModified: true }
+    >);
 
 /** The options of {@link createI18n}. Every field is optional. */
 export interface I18nOptions<
@@ -51,12 +104,35 @@ export interface I18nOptions<
    */
   fallbackLocale?: string;
   /**
-   * Each locale's messages by full key, in ICU MessageFormat: an object, or
-   * its JSON text. One string (`{ en: { "checkout.total": "Sum: {amount}" } }`)
-   * or a whole language. Each is checked against its English when the
-   * instance is made. Default: none.
+   * Each locale's messages by full key, in ICU MessageFormat: an object, its
+   * JSON text, or a function that loads them (see {@link MessagesSource}).
+   * An object or JSON is checked against its English when the instance is
+   * made; what a function loads is checked when it arrives, and a message
+   * that fails is left out, with one warning. Default: none.
    */
   messages?: { readonly [locale: string]: MessagesSource<CatalogueKeys<C>> };
+  /**
+   * Machine translation for the keys a locale lacks: a function from one
+   * message (`{ lang, message, enValue, note, signal }`) to its translation,
+   * or an adapter. Each translation is checked against its English before it
+   * is used or cached. Default: none, so a missing key shows its fallback.
+   */
+  translate?: MachineTranslator;
+  /** Caching of loaded messages and machine translations. Every field is optional. */
+  cache?: {
+    /** How long a source function's messages stay fresh, in milliseconds; a stale copy is served while one reload runs. Default: 600,000 (10 minutes). */
+    ttl?: number;
+    /** How long a machine translation is kept, in milliseconds. Default: 2,592,000,000 (30 days). */
+    machineTtl?: number;
+    /** Reloads every source function's locale this often, in milliseconds. Default: none. */
+    refreshInterval?: number;
+    /** How long one load of a source function may take, and how long `ready()` waits by default, in milliseconds. Default: 10,000. */
+    timeoutMs?: number;
+    /** Where loaded messages and machine translations persist and are shared between instances: anything with `get(key)` and `set(key, value, { ttl })`, such as a `@bunnery/cache` cache. Default: memory only. */
+    store?: I18nStore;
+  };
+  /** Limits on the calls made to `translate`. Every field is optional. */
+  limits?: I18nLimits;
 }
 
 /** How {@link I18n.negotiate} chooses. */
@@ -79,10 +155,28 @@ export interface I18n {
   /**
    * The text of `locale` (an offered one, or the closest offered; the
    * fallback locale for one that is not offered): one object per locale,
-   * made on first use and reused, never one per request.
+   * made on first use and reused, never one per request. Its text changes
+   * underneath it as messages load and translations arrive.
    */
   forLocale: (locale: string) => LocaleText;
-  /** Stops the instance: whatever it would load or translate later is not. */
+  /**
+   * Resolves when `locale`'s messages have loaded and every key of
+   * `options.catalogues` (default: all of them) has a translation or has
+   * failed to get one: for text sent once, such as an e-mail. It never
+   * rejects on a translator's failure (the text falls back), only when
+   * `options.timeoutMs` (default: `cache.timeoutMs`) passes.
+   */
+  ready: (
+    locale: string,
+    options?: { catalogues?: readonly AnyCatalogue[]; timeoutMs?: number },
+  ) => Promise<void>;
+  /** Reloads the source functions of `locale` (and its less specific tags and fallback), or of every locale, now. */
+  refresh: (locale?: string) => Promise<void>;
+  /** Calls `listener` with a locale each time its text changes (messages loaded, translations arrived); returns the function that stops it. */
+  subscribe: (listener: (locale: string) => void) => () => void;
+  /** Where `key`'s text in `locale` came from, when it is a machine translation: its translator and when; `undefined` otherwise. */
+  provenance: (locale: string, key: string) => MachineProvenance | undefined;
+  /** Stops the instance: its timers, the loads and translations in flight; what has loaded stays usable. */
   close: () => void;
 }
 
@@ -92,16 +186,84 @@ const MAX_REMEMBERED = 256;
 /** Who the errors and warnings are from. */
 const FN = "createI18n";
 
-/** A locale's messages as checked: a layer. */
-type Layer = Readonly<Record<string, string>>;
+/** A source function, as the instance calls it. */
+type SourceFunction = (
+  lang: string,
+  helpers: SourceHelpers,
+) => Promise<unknown>;
+
+/** One locale's source function and what it loaded. */
+interface SourceState {
+  /** The function. */
+  readonly fn: SourceFunction;
+  /** The messages it last loaded, checked; `undefined` before the first good load. */
+  layer: Record<string, string> | undefined;
+  /** The ETag of that load. */
+  etag: string | undefined;
+  /** When it loaded, in milliseconds since the epoch. */
+  loadedAt: number;
+  /** When a load last failed, or 0. */
+  failedAt: number;
+  /** The load in flight. */
+  loading: Promise<void> | undefined;
+}
+
+/** Reads `globalThis.console.warn`, at the call: a page may replace its console. */
+function consoleWarn(message: string, details: Record<string, unknown>): void {
+  (
+    globalThis as {
+      console?: { warn: (message: string, details: unknown) => void };
+    }
+  ).console?.warn(message, details);
+}
+
+/** A non-negative number option, or its default. @throws A `TypeError` naming it. */
+function numberOption(
+  value: unknown,
+  name: string,
+  fallback: number,
+  minimum: number,
+): number {
+  if (value === undefined) return fallback;
+  if (
+    typeof value !== "number" ||
+    !(value >= minimum) ||
+    !Number.isFinite(value)
+  ) {
+    throw new TypeError(
+      `${FN}: ${name} must be a number of at least ${minimum}`,
+    );
+  }
+  return value;
+}
+
+/** `promise`, or a rejection as soon as `signal` aborts. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason as Error);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(signal.reason as Error);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error as Error);
+      },
+    );
+  });
+}
 
 /**
  * Makes an app's languages (see {@link I18nOptions}).
  *
  * @throws A `TypeError` naming the option for one that is malformed, and
- * naming the locale and the key for a message that is not usable: a key no
- * catalogue has, ICU that does not parse, an argument or a tag its English
- * does not have, a plural without a category its locale uses.
+ * naming the locale and the key for a message given in code that is not
+ * usable: a key no catalogue has, ICU that does not parse, an argument or a
+ * tag its English does not have, a plural without a category its locale
+ * uses.
  */
 export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   options: I18nOptions<C> = {},
@@ -114,6 +276,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       ? undefined
       : readCatalogues(options.catalogues, FN);
   const english = read?.english ?? new Map<string, string>();
+  const warn = consoleWarn;
 
   const fallbackLocale =
     options.fallbackLocale === undefined
@@ -123,18 +286,40 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
     throw new TypeError(`${FN}: fallbackLocale must be a BCP 47 language tag`);
   }
 
-  // Each locale's messages, checked.
-  const layers = new Map<string, Layer>();
+  // Each locale's messages given in code, checked, and its source function.
+  const statics = new Map<string, Readonly<Record<string, string>>>();
+  const sources = new Map<string, SourceState>();
   if (options.messages !== undefined) {
     if (!isRecord(options.messages)) {
       throw new TypeError(
-        `${FN}: messages must be an object of locales, each an object of keys or its JSON text`,
+        `${FN}: messages must be an object of locales, each an object of keys, its JSON text or a function`,
       );
     }
-    const parsed = parseJsonMessages(options.messages);
+    const given: Record<string, unknown> = {};
+    for (const [tag, value] of Object.entries(options.messages)) {
+      if (typeof value !== "function") {
+        given[tag] = value;
+        continue;
+      }
+      const canonical = canonicalLocale(tag);
+      if (canonical === undefined) {
+        throw new TypeError(
+          `${FN}: messages["${tag}"]: "${tag}" is not a BCP 47 language tag`,
+        );
+      }
+      sources.set(canonical, {
+        fn: value as SourceFunction,
+        layer: undefined,
+        etag: undefined,
+        loadedAt: 0,
+        failedAt: 0,
+        loading: undefined,
+      });
+    }
+    const parsedMessages = parseJsonMessages(given);
     const problems = [
-      ...parsed.problems,
-      ...messagesProblems(parsed.messages, read?.table, {
+      ...parsedMessages.problems,
+      ...messagesProblems(parsedMessages.messages, read?.table, {
         english: read?.englishRecord,
       }),
     ];
@@ -142,16 +327,18 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       throw new TypeError(`${FN}: ${problems.join("; ")}`);
     }
     for (const [tag, entries] of Object.entries(
-      parsed.messages as Record<string, Layer>,
+      parsedMessages.messages as Record<string, Record<string, string>>,
     )) {
       const canonical = canonicalLocale(tag)!;
-      layers.set(canonical, { ...layers.get(canonical), ...entries });
+      statics.set(canonical, { ...statics.get(canonical), ...entries });
     }
   }
 
   let offered: string[];
   if (options.locales === undefined) {
-    offered = [...new Set(["en", fallbackLocale, ...layers.keys()])];
+    offered = [
+      ...new Set(["en", fallbackLocale, ...statics.keys(), ...sources.keys()]),
+    ];
   } else {
     if (!Array.isArray(options.locales) || options.locales.length === 0) {
       throw new TypeError(
@@ -171,21 +358,96 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   }
   const offeredSet: ReadonlySet<string> = new Set(offered);
 
-  const warn = (message: string, details: Record<string, unknown>): void => {
-    // Read here, not at load: a page may replace its console later.
-    (
-      globalThis as {
-        console?: { warn: (message: string, details: unknown) => void };
-      }
-    ).console?.warn(message, details);
-  };
+  // Caching.
+  const cacheOptions = options.cache ?? {};
+  if (!isRecord(cacheOptions)) {
+    throw new TypeError(`${FN}: cache must be an object`);
+  }
+  const ttl = numberOption(cacheOptions.ttl, "cache.ttl", 600_000, 0);
+  const machineTtl = numberOption(
+    cacheOptions.machineTtl,
+    "cache.machineTtl",
+    2_592_000_000,
+    0,
+  );
+  const timeoutMs = numberOption(
+    cacheOptions.timeoutMs,
+    "cache.timeoutMs",
+    10_000,
+    1,
+  );
+  const refreshInterval =
+    cacheOptions.refreshInterval === undefined
+      ? undefined
+      : numberOption(
+          cacheOptions.refreshInterval,
+          "cache.refreshInterval",
+          0,
+          1,
+        );
+  const store = cacheOptions.store as I18nStore | undefined;
+  const storeGiven: unknown = store;
+  if (
+    storeGiven !== undefined &&
+    (!isRecord(storeGiven) ||
+      typeof storeGiven.get !== "function" ||
+      typeof storeGiven.set !== "function")
+  ) {
+    throw new TypeError(
+      `${FN}: cache.store must have get(key) and set(key, value, { ttl }) functions`,
+    );
+  }
+  const limits = resolveLimits(options.limits, FN);
 
-  /** The layers a locale's messages are looked up in, most specific first. */
+  const closing = new AbortController();
+  const listeners = new Set<(locale: string) => void>();
+  const texts = new Map<string, LocaleTextHandle>();
+  const remembered = new Map<string, string>();
+  const told = new Set<string>();
+
+  // Machine translation.
+  const translator = options.translate as MachineTranslator | undefined;
+  const translatorGiven: unknown = translator;
+  if (
+    translatorGiven !== undefined &&
+    typeof translatorGiven !== "function" &&
+    !(
+      isRecord(translatorGiven) &&
+      typeof translatorGiven.translate === "function"
+    )
+  ) {
+    throw new TypeError(
+      `${FN}: translate must be a function, or an object with a translate function`,
+    );
+  }
+  const machine: Machine | undefined =
+    translator === undefined
+      ? undefined
+      : createMachine({
+          translator,
+          limiter: createLimiter(limits, warn, FN),
+          store,
+          machineTtl,
+          signal: closing.signal,
+          warn,
+          arrived: (locale) => changed(locale),
+          fn: FN,
+        });
+
+  /** The tags a locale's messages are looked up along, most specific first. */
+  const chainOf = (locale: string): string[] => [
+    ...new Set([...localeChain(locale, fallbackLocale), "en"]),
+  ];
+
+  /** The layers of `locale`'s formatter. */
   const layersOf = (locale: string): MessageLayer[] => {
     const out: MessageLayer[] = [];
-    for (const tag of new Set([...localeChain(locale, fallbackLocale), "en"])) {
-      const layer = layers.get(tag);
-      if (layer !== undefined) out.push(layer);
+    for (const tag of chainOf(locale)) {
+      const fixed = statics.get(tag);
+      if (fixed !== undefined) out.push(fixed);
+      const loaded = sources.get(tag)?.layer;
+      if (loaded !== undefined) out.push(loaded);
+      if (machine !== undefined) out.push(machine.layer(tag));
     }
     return out;
   };
@@ -193,8 +455,296 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   const formatterOf = (locale: string): Translator =>
     createTranslator({ locale, layers: layersOf(locale), warn });
 
-  const texts = new Map<string, LocaleTextHandle>();
-  const remembered = new Map<string, LocaleText>();
+  const notify = (locale: string): void => {
+    for (const listener of [...listeners]) {
+      try {
+        listener(locale);
+      } catch (error) {
+        warn(`${FN}: a subscribe() listener threw`, { locale, error });
+      }
+    }
+  };
+
+  /** The text of every locale whose chain holds `tag` formats with what `tag` has now. */
+  function changed(tag: string): void {
+    for (const [locale, handle] of texts) {
+      if (!chainOf(locale).includes(tag)) continue;
+      handle.swap(formatterOf(locale));
+      notify(locale);
+    }
+  }
+
+  /** Whether `key` has a translation in `locale` itself or a less specific tag of it. */
+  const hasOwn = (locale: string, key: string): boolean => {
+    for (const tag of truncations(locale)) {
+      if (statics.get(tag)?.[key] !== undefined) return true;
+      if (sources.get(tag)?.layer?.[key] !== undefined) return true;
+    }
+    return false;
+  };
+
+  /** Whether a source of `locale` or a less specific tag is loading for the first time. */
+  const firstLoading = (locale: string): boolean => {
+    for (const tag of truncations(locale)) {
+      const state = sources.get(tag);
+      if (state?.layer === undefined && state?.loading !== undefined)
+        return true;
+    }
+    return false;
+  };
+
+  /** The hook that asks for a machine translation of a key `locale` lacks; none without a translator, or for English. */
+  const useHookOf = (locale: string): UseHook | undefined => {
+    if (machine === undefined || locale.split("-")[0] === "en")
+      return undefined;
+    const asked = new Set<string>();
+    return (key, englishText) => {
+      if (asked.has(key) || closing.signal.aborted) return;
+      // What a first load brings is not asked for: ask once it has settled.
+      if (firstLoading(locale)) return;
+      asked.add(key);
+      if (hasOwn(locale, key)) return;
+      void machine.request(locale, key, englishText).then(() => {
+        if (machine.layer(locale)[key] === undefined) asked.delete(key);
+      });
+    };
+  };
+
+  /** Drops what a loaded locale's messages cannot use, telling each problem once. */
+  const checked = (
+    tag: string,
+    messages: Record<string, unknown>,
+  ): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(messages)) {
+      let problem: string | undefined;
+      const englishText = english.get(key);
+      if (read !== undefined && englishText === undefined) {
+        problem = "there is no message with this key";
+      } else if (englishText !== undefined) {
+        problem = arrivalProblem(tag, englishText, value);
+      } else if (typeof value !== "string" || value === "") {
+        problem = "it is not a non-empty string";
+      } else {
+        try {
+          parsed(value);
+        } catch (error) {
+          problem = (error as Error).message;
+        }
+      }
+      if (problem === undefined) {
+        out[key] = value as string;
+        continue;
+      }
+      const id = `${tag}\u0000${key}`;
+      if (told.has(id)) continue;
+      told.add(id);
+      warn(`${FN}: the loaded ${tag} message ${key} is not used: ${problem}`, {
+        locale: tag,
+        key,
+      });
+    }
+    return out;
+  };
+
+  /** Each catalogue entry, one at a time. */
+  async function* englishEntries(): AsyncGenerator<EnglishEntry> {
+    for (const [key, message] of english) yield { key, message };
+  }
+
+  /** The translations `translate()` resolved with: already checked. */
+  const translatedLayers = new WeakSet<object>();
+
+  const helpersFor = (
+    tag: string,
+    state: SourceState,
+    signal: AbortSignal,
+  ): SourceHelpers => ({
+    english: englishEntries,
+    translate: async (stream, lang) => {
+      if (machine === undefined) {
+        throw new TypeError(
+          `${FN}: translate() in a source needs the translate option`,
+        );
+      }
+      const target = canonicalLocale(lang);
+      if (target === undefined) {
+        throw new TypeError(`${FN}: "${lang}" is not a BCP 47 language tag`);
+      }
+      const result = await machine.bulk(
+        stream,
+        target,
+        (key) => {
+          for (const each of truncations(target)) {
+            if (statics.get(each)?.[key] !== undefined) return true;
+          }
+          return false;
+        },
+        signal,
+      );
+      translatedLayers.add(result);
+      return result;
+    },
+    signal,
+    ...(state.etag === undefined ? {} : { etag: state.etag }),
+  });
+
+  /** Keeps a good load of `tag`, in memory and in the store. */
+  const accept = (
+    tag: string,
+    state: SourceState,
+    layer: Record<string, string>,
+    etag: string | undefined,
+    at: number,
+    persist: boolean,
+  ): void => {
+    state.layer = layer;
+    state.etag = etag;
+    state.loadedAt = at;
+    state.failedAt = 0;
+    if (persist && store !== undefined) {
+      void store
+        .set(
+          `i18n:src:${tag}`,
+          { messages: layer, etag: etag ?? null, at },
+          { ttl },
+        )
+        .catch((error: unknown) =>
+          warn(`${FN}: the store refused the messages of ${tag}`, {
+            locale: tag,
+            error,
+          }),
+        );
+    }
+    changed(tag);
+  };
+
+  /** What the store keeps for `tag`, when it is a usable copy. */
+  const fromStore = async (
+    tag: string,
+  ): Promise<
+    | {
+        messages: Record<string, unknown>;
+        etag: string | undefined;
+        at: number;
+      }
+    | undefined
+  > => {
+    if (store === undefined) return undefined;
+    let value: unknown;
+    try {
+      value = await store.get(`i18n:src:${tag}`);
+    } catch {
+      return undefined;
+    }
+    if (
+      !isRecord(value) ||
+      !isRecord(value.messages) ||
+      typeof value.at !== "number"
+    ) {
+      return undefined;
+    }
+    return {
+      messages: value.messages,
+      etag: typeof value.etag === "string" ? value.etag : undefined,
+      at: value.at,
+    };
+  };
+
+  /** Loads `tag`'s source function, one load at a time. */
+  const load = (tag: string): Promise<void> => {
+    const state = sources.get(tag)!;
+    if (state.loading !== undefined) return state.loading;
+    if (closing.signal.aborted) return Promise.resolve();
+    const signal = AbortSignal.any([
+      closing.signal,
+      AbortSignal.timeout(timeoutMs),
+    ]);
+    const run = async (): Promise<void> => {
+      if (state.layer === undefined) {
+        const kept = await fromStore(tag);
+        if (kept !== undefined) {
+          accept(
+            tag,
+            state,
+            checked(tag, kept.messages),
+            kept.etag,
+            kept.at,
+            false,
+          );
+          if (Date.now() - kept.at < ttl) return;
+        }
+      }
+      const result = await untilAborted(
+        state.fn(tag, helpersFor(tag, state, signal)),
+        signal,
+      );
+      let messages: unknown;
+      let etag: string | undefined;
+      let notModified = false;
+      if (result instanceof Response) {
+        if (result.status === 304) {
+          notModified = true;
+        } else if (!result.ok) {
+          throw new Error(`the source answered ${result.status}`);
+        } else {
+          etag = result.headers.get("etag") ?? undefined;
+          messages = JSON.parse(
+            await untilAborted(result.text(), signal),
+          ) as unknown;
+        }
+      } else if (typeof result === "string") {
+        messages = JSON.parse(result) as unknown;
+      } else if (isRecord(result) && result.notModified === true) {
+        notModified = true;
+      } else {
+        messages = result;
+      }
+      if (notModified) {
+        if (state.layer === undefined) {
+          throw new Error("the source answered not modified with nothing kept");
+        }
+        accept(tag, state, state.layer, state.etag, Date.now(), true);
+        return;
+      }
+      if (!isRecord(messages)) {
+        throw new Error("the source did not answer an object of messages");
+      }
+      const layer = translatedLayers.has(messages)
+        ? (messages as Record<string, string>)
+        : checked(tag, messages);
+      accept(tag, state, layer, etag, Date.now(), true);
+    };
+    state.loading = run()
+      .catch((error: unknown) => {
+        state.failedAt = Date.now();
+        if (closing.signal.aborted) return;
+        warn(
+          `${FN}: the messages of ${tag} did not load; ${state.layer === undefined ? "the text falls back" : "the last copy is kept"}`,
+          { locale: tag, error },
+        );
+      })
+      .finally(() => {
+        state.loading = undefined;
+      });
+    return state.loading;
+  };
+
+  /** Starts the loads `locale` needs: a first load, a stale copy's reload, or a failed load's retry after `limits.cooldownMs`. */
+  const ensure = (locale: string): void => {
+    if (sources.size === 0 || closing.signal.aborted) return;
+    const now = Date.now();
+    for (const tag of chainOf(locale)) {
+      const state = sources.get(tag);
+      if (state === undefined || state.loading !== undefined) continue;
+      if (state.failedAt !== 0 && now - state.failedAt < limits.cooldownMs) {
+        continue;
+      }
+      if (state.layer === undefined || now - state.loadedAt >= ttl) {
+        void load(tag);
+      }
+    }
+  };
 
   /** The offered locale `locale` resolves to. */
   const resolve = (locale: string): string => {
@@ -204,17 +754,27 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       : (lookupLocale([tag], offeredSet) ?? fallbackLocale);
   };
 
-  const forLocale = (locale: string): LocaleText => {
-    const known = remembered.get(locale);
-    if (known !== undefined) return known;
-    const resolved = resolve(locale);
+  const handleOf = (resolved: string): LocaleTextHandle => {
     let handle = texts.get(resolved);
     if (handle === undefined) {
-      handle = createLocaleText(formatterOf(resolved), english);
+      handle = createLocaleText(
+        formatterOf(resolved),
+        english,
+        useHookOf(resolved),
+      );
       texts.set(resolved, handle);
     }
-    if (remembered.size < MAX_REMEMBERED) remembered.set(locale, handle.text);
-    return handle.text;
+    return handle;
+  };
+
+  const forLocale = (locale: string): LocaleText => {
+    let resolved = remembered.get(locale);
+    if (resolved === undefined) {
+      resolved = resolve(locale);
+      if (remembered.size < MAX_REMEMBERED) remembered.set(locale, resolved);
+    }
+    ensure(resolved);
+    return handleOf(resolved).text;
   };
 
   const negotiate = (
@@ -232,19 +792,102 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
     );
   };
 
+  /** The English of the catalogues `ready()` was given, read once each. */
+  const readyCatalogues = new WeakMap<object, ReadonlyMap<string, string>>();
+
+  const ready: I18n["ready"] = (locale, readyOptions = {}) => {
+    const resolved = resolve(locale);
+    const limit = numberOption(
+      readyOptions.timeoutMs,
+      "ready: timeoutMs",
+      timeoutMs,
+      0,
+    );
+    let keys: ReadonlyMap<string, string> = english;
+    if (readyOptions.catalogues !== undefined) {
+      const given = readyOptions.catalogues;
+      keys =
+        readyCatalogues.get(given) ?? readCatalogues(given, "ready").english;
+      readyCatalogues.set(given, keys);
+    }
+    handleOf(resolved);
+    const work = async (): Promise<void> => {
+      ensure(resolved);
+      const loads = chainOf(resolved)
+        .map((tag) => sources.get(tag)?.loading)
+        .filter((each) => each !== undefined);
+      await Promise.all(loads);
+      if (machine === undefined || resolved.split("-")[0] === "en") return;
+      const asked: Promise<void>[] = [];
+      for (const [key, englishText] of keys) {
+        if (!hasOwn(resolved, key)) {
+          asked.push(machine.request(resolved, key, englishText));
+        }
+      }
+      await Promise.all(asked);
+    };
+    return new Promise<void>((done, fail) => {
+      const timer = setTimeout(
+        () =>
+          fail(
+            new Error(`${FN}: ${resolved} was not ready within ${limit} ms`),
+          ),
+        limit,
+      );
+      work().then(
+        () => {
+          clearTimeout(timer);
+          done();
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          fail(error as Error);
+        },
+      );
+    });
+  };
+
+  const refresh: I18n["refresh"] = async (locale) => {
+    const tags =
+      locale === undefined
+        ? [...sources.keys()]
+        : chainOf(resolve(locale)).filter((tag) => sources.has(tag));
+    await Promise.all(tags.map((tag) => load(tag)));
+  };
+
+  let interval: ReturnType<typeof setInterval> | undefined;
+  if (refreshInterval !== undefined && sources.size > 0) {
+    interval = setInterval(() => void refresh(), refreshInterval);
+    (interval as { unref?: () => void }).unref?.();
+  }
+
   const i18n: I18n = {
     negotiate,
     forLocale,
-    // Static messages hold no timer and load nothing, so there is nothing to stop.
-    close: () => {},
+    ready,
+    refresh,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    provenance: (locale, key) => machine?.provenance(resolve(locale), key),
+    close: () => {
+      if (interval !== undefined) clearInterval(interval);
+      closing.abort(new Error(`${FN}: the instance closed`));
+    },
   };
   registerInternals(i18n, {
     locales: Object.freeze([...offered]),
     fallbackLocale,
-    chainOf: (locale) => [
-      ...new Set([...localeChain(locale, fallbackLocale), "en"]),
-    ],
-    messagesOf: (tag) => ({ ...layers.get(tag) }),
+    chainOf,
+    // A human translation wins over a machine one, and code over a source.
+    messagesOf: (tag) => ({
+      ...machine?.layer(tag),
+      ...sources.get(tag)?.layer,
+      ...statics.get(tag),
+    }),
     english,
   });
   return i18n;

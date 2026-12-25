@@ -36,6 +36,16 @@
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
+    "./testing": {
+      "@bunnery/source": "./lib/testing/index.ts",
+      "types": "./dts/testing/index.d.ts",
+      "default": "./lib/testing/index.ts"
+    },
+    "./lib/testing": {
+      "@bunnery/source": "./lib/testing/index.ts",
+      "types": "./dts/testing/index.d.ts",
+      "default": "./lib/testing/index.ts"
+    },
     "./lib/*.ts": {
       "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
@@ -96,6 +106,7 @@
     }
   },
   "devDependencies": {
+    "@bunnery/cache": "workspace:^",
     "@types/bun": "catalog:",
     "bun-types": "catalog:",
     "intl-messageformat": "13.0.0",
