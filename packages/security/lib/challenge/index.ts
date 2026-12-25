@@ -5,8 +5,8 @@
  *   — the challenge page or problem, the answer endpoint, the clearance;
  * - providers: {@link powChallenge} (proof of work, ALTCHA's v1 wire
  *   format, no third party; also named {@link altcha}), {@link turnstile},
- *   {@link hcaptcha} and {@link recaptcha} (hosted, verified over `fetch`),
- *   or one's own
+ *   {@link hcaptcha}, {@link recaptcha}, {@link recaptchaEnterprise} and
+ *   {@link friendlyCaptcha} (hosted, verified over `fetch`), or one's own
  *   {@link ChallengeProvider}; each is a {@link CaptchaProvider}, whose
  *   `assess` judges a token against a check's expectations;
  * - {@link challengePage}, {@link challengeCsp}: the page under its strict
@@ -64,6 +64,14 @@ export {
   type RecaptchaV2Options,
   type RecaptchaV3Options,
 } from "./recaptcha";
+export {
+  recaptchaEnterprise,
+  type RecaptchaEnterpriseOptions,
+} from "./recaptchaEnterprise";
+export {
+  friendlyCaptcha,
+  type FriendlyCaptchaOptions,
+} from "./friendlyCaptcha";
 export {
   altcha,
   type PowChallengeData,

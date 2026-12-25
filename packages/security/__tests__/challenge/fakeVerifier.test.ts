@@ -110,6 +110,81 @@ describe("fakeCaptchaVerifier", () => {
   });
 });
 
+describe("fakeCaptchaVerifier's JSON protocols", () => {
+  /** The fake's raw answer to a JSON post. */
+  const post = async (
+    protocol: "recaptcha-enterprise" | "friendly-captcha",
+    body: unknown,
+    headers: Record<string, string>,
+  ) => {
+    const response = await fetch(fake.url(protocol), {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+    return {
+      status: response.status,
+      body: (await response.json()) as Record<string, unknown>,
+    };
+  };
+  const enterprise = (
+    token: string,
+    headers: Record<string, string> = { "x-goog-api-key": "k" },
+  ) =>
+    post("recaptcha-enterprise", { event: { token, siteKey: "s" } }, headers);
+  const friendly = (
+    token: string,
+    headers: Record<string, string> = { "x-api-key": "k" },
+  ) => post("friendly-captcha", { response: token, sitekey: "s" }, headers);
+
+  it("answers reCAPTCHA Enterprise's assessment: a score, an invalid reason, the API's errors", async () => {
+    const good = await enterprise("good");
+    expect(good.status).toBe(200);
+    expect(good.body).toMatchObject({
+      tokenProperties: { valid: true, hostname: "app.test" },
+      riskAnalysis: { reasons: [] },
+      event: { token: "good", siteKey: "s" },
+    });
+    expect((await enterprise("risky")).body).toMatchObject({
+      riskAnalysis: { score: 0.2, reasons: ["AUTOMATION"] },
+    });
+    expect((await enterprise("reused")).body).toMatchObject({
+      tokenProperties: { valid: false, invalidReason: "DUPE" },
+    });
+    expect((await enterprise("old")).body).toMatchObject({
+      tokenProperties: { valid: false, invalidReason: "EXPIRED" },
+    });
+    // A bearer token or a `key` in the query authenticates as well.
+    expect(
+      (await enterprise("good", { authorization: "Bearer t" })).status,
+    ).toBe(200);
+    expect((await enterprise("good", {})).status).toBe(401);
+  });
+
+  it("answers Friendly Captcha's siteverify: the origin, its error codes, 401 without the key", async () => {
+    const good = await friendly("good");
+    expect(good.body).toMatchObject({
+      success: true,
+      data: { challenge: { origin: "https://app.test" } },
+    });
+    expect((await friendly("reused")).body).toMatchObject({
+      success: false,
+      error: { error_code: "response_duplicate" },
+    });
+    expect((await friendly("old")).body).toMatchObject({
+      error: { error_code: "response_timeout" },
+    });
+    expect((await friendly("nobody")).body).toMatchObject({
+      error: { error_code: "response_invalid" },
+    });
+    const keyless = await friendly("good", {});
+    expect(keyless.status).toBe(401);
+    expect(keyless.body).toMatchObject({
+      error: { error_code: "auth_required" },
+    });
+  });
+});
+
 describe("the published test keys", () => {
   it("pass Turnstile in test mode, marked as a test key", async () => {
     const provider = turnstile({

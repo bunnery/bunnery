@@ -908,7 +908,7 @@ import { challenges, powChallenge } from "@bunnery/security/challenge";
 const security = createSecurity({
   policy,
   challenge: challenges({
-    provider: powChallenge({ secret: process.env.POW_SECRET! }), // or turnstile(), hcaptcha(), recaptcha()
+    provider: powChallenge({ secret: process.env.POW_SECRET! }), // or turnstile(), hcaptcha(), recaptcha(), recaptchaEnterprise(), friendlyCaptcha()
     secret: process.env.CLEARANCE_SECRET!, // signs clearances: 32+ characters, the same on every instance
   }),
 });
@@ -999,15 +999,66 @@ there instead of `www.google.com`, where Google's domain is blocked. The
 page's CSP allows `https://www.google.com/recaptcha/` and
 `https://www.gstatic.com/recaptcha/` for its scripts.
 
+**reCAPTCHA Enterprise.** `recaptchaEnterprise({ siteKey, project, apiKey })`
+verifies over Google's assessments API
+(`recaptchaenterprise.googleapis.com/v1/projects/{project}/assessments`),
+with no Google SDK. Authenticate with `apiKey` (sent in the
+`x-goog-api-key` header, never in the URL) or with `token: () =>
+Promise<string>`, an access-token source of your own (on Google Cloud, your
+platform's token for the service account), sent as `Authorization: Bearer`
+and called for each verification inside `timeoutMs`, so cache it yourself;
+exactly one of the two. A key's legacy secret is refused: it works only
+with `recaptcha()`. The posted event carries the token, the site key, the
+`expectedAction`, the client's address (`userIpAddress`, unless
+`sendClientIp: false`) and the request's `User-Agent`. Its answers carry a
+score and an action, so `minScore` (default `0.5` for a score key) and
+`action` work as on v3; the assessment's `riskAnalysis.reasons`
+(`AUTOMATION`, `LOW_CONFIDENCE_SCORE`, …) are in the `codes`, for logs. An
+invalid token (`invalidReason` `MALFORMED`, `EXPIRED`, `DUPE`,
+`SITE_MISMATCH`, …) is `rejected`, the reason in the `codes`; a `4xx` from
+the API (a wrong key, a missing permission, an unknown project) is
+`misconfigured` and never failed open; a `5xx` or `429` (over quota) is
+`unavailable`. On the challenge page a score key executes on load, at
+`action` (else `"challenge"`); `size: "normal"`, `"compact"` or
+`"invisible"` renders a checkbox or invisible key's widget instead, whose
+score is checked only when `minScore` is set. The script is
+`https://www.google.com/recaptcha/enterprise.js`, under the same CSP as
+reCAPTCHA's. Google publishes no fixed test keys for Enterprise: a testing
+key is made with `gcloud recaptcha keys create --testing-score=…` (its
+score is fixed), or test against `fakeCaptchaVerifier()`.
+
+**Friendly Captcha.** `friendlyCaptcha({ siteKey, apiKey })` verifies
+Friendly Captcha v2 tokens (field `frc-captcha-response`) over its
+`siteverify`, the API key in the `X-API-Key` header and the sitekey posted
+with each token; `endpoint: "eu"` serves the puzzles and verifies on
+`eu.frcapi.com` instead of `global.frcapi.com`, processed in the EU (on the
+plans that include it). No client address is sent. The host check reads
+the answer's `data.challenge.origin`, and an answer without one fails it.
+Its answers carry no score and no action, so `action` is refused with a
+`ConfigError`. `auth_required`, `auth_invalid`, `sitekey_invalid`,
+`response_missing` and `bad_request` are `misconfigured`, never failed
+open; `response_invalid`, `response_timeout` and `response_duplicate` are
+`rejected`; a `5xx`, `429`, a timeout or a network error is `unavailable`
+(Friendly Captcha advises accepting requests while its API is down, which
+a rule's `onUnavailable: "open"` does). A token over 16 KB is refused
+unsent. The challenge page loads the SDK
+(`@friendlycaptcha/sdk` 1.1.5 from `cdn.jsdelivr.net`), starts the widget at
+once and submits when it completes; its CSP allows `https://*.frcapi.com`
+for frames and connections. Friendly Captcha publishes no test keys: test
+against `fakeCaptchaVerifier()`.
+
 **What every hosted provider checks.** Each token is judged once: a
 replay cache remembers a hash of it for the token's lifetime (300 s on
-Turnstile, 120 s on hCaptcha and reCAPTCHA; `maxReplay`, default 100,000), and with a
+Turnstile, 120 s on hCaptcha, reCAPTCHA and reCAPTCHA Enterprise, 30
+minutes on Friendly Captcha, which states none; `maxReplay`, default
+100,000), and with a
 shared `store` (`createSecurity`'s, `storeTimeoutMs` 100) a token is single
 use across processes too; a verification the provider could not judge is
 forgotten, so the client can send the token again. The answer is read up to
 64 KiB, and an over-long token is refused unsent (Turnstile 2048
-characters, hCaptcha and reCAPTCHA 4096). `remoteip` goes to the provider unless
-`sendClientIp: false`. Turnstile retries once, with the same
+characters, hCaptcha and reCAPTCHA 4096, reCAPTCHA Enterprise 8192,
+Friendly Captcha 16 KB). `remoteip` (Enterprise's `userIpAddress`) goes to
+the provider unless `sendClientIp: false`. Turnstile retries once, with the same
 `idempotency_key`, when it could not judge the token (a network error, a
 5xx, `internal-error`), inside the same `timeoutMs`. Each provider also has
 `assess(token, expect, context)`, which returns one object for every
@@ -1041,8 +1092,11 @@ host is accepted from a test key alone:
 `enterpriseSafe`, `enterpriseBot`, `token`, `hostname`) and
 `RECAPTCHA_V2_TEST_KEYS` hold the published keys. `fakeCaptchaVerifier({
 tokens, fallback, hostname, action, score })` starts a `Bun.serve` on port 0
-that speaks Turnstile's, hCaptcha's and reCAPTCHA's verify protocols (their
-answers and error codes), scripted per token: `"pass"`, `"fail"`,
+that speaks Turnstile's, hCaptcha's and reCAPTCHA's verify protocols,
+reCAPTCHA Enterprise's assessments (`fake.url("recaptcha-enterprise")`)
+and Friendly Captcha's `siteverify` (`fake.url("friendly-captcha")`), with
+their answers and error codes (the two JSON protocols answer `401` to a
+call without their credential), scripted per token: `"pass"`, `"fail"`,
 `"duplicate"`, `"expired"`, `"bad-secret"`, `"internal-error"`, `"500"`,
 `"hang"`, or `{ score, hostname, action, cdata, testKey }`. Point a
 provider's `verifyUrl` at `fake.url("turnstile")`; `fake.calls` records what
@@ -1118,7 +1172,8 @@ const security = createSecurity({
   that covers a request applies: one token, one provider. `provider` names
   one of `captchaProviders()`; `action` and `minScore` are checked against
   the answer, and only on a provider whose answers have them (reCAPTCHA
-  v3 for both, Turnstile for `action`, hCaptcha Enterprise for a score).
+  v3 and reCAPTCHA Enterprise for both, Turnstile for `action`, hCaptcha
+  Enterprise for a score; Friendly Captcha for neither).
   The engine refuses a policy that breaks any of this when it starts or
   on `load()`, naming the rule. `mode: "dryRun"` verifies a token when
   there is one and signals the outcome, never refusing (Google's advice
@@ -1180,7 +1235,7 @@ const security = createSecurity({
 - **The token** is read from the first of: the header
   (`x-captcha-response`, what better-auth's client sends), the provider's
   own form field (`cf-turnstile-response`, `g-recaptcha-response`,
-  `h-captcha-response`, `altcha`) and a JSON body's `captchaToken`. The
+  `h-captcha-response`, `frc-captcha-response`, `altcha`) and a JSON body's `captchaToken`. The
   policy's `token: { header, field, jsonField }` changes them (`false`
   turns one off). On @bunnery/common the fields come from the body the
   router already parsed (a deferred body is not read: send the header).

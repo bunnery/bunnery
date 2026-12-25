@@ -12,6 +12,8 @@ export interface ChallengeContext {
   readonly risk: number;
   /** The host the request was made to, without the port, for the hosted CAPTCHAs' hostname check. */
   readonly hostname: string;
+  /** The request's `User-Agent` (`""` when it sent none), which reCAPTCHA Enterprise's assessment takes. Absent where the caller does not know it. */
+  readonly userAgent?: string;
 }
 
 /**

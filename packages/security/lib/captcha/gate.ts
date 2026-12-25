@@ -265,7 +265,12 @@ function contextOf(request: Request, facts: RequestFacts): ChallengeContext {
   } catch {
     // A request without an absolute URL names no host.
   }
-  return { client: facts.client, risk: 0, hostname };
+  return {
+    client: facts.client,
+    risk: 0,
+    hostname,
+    userAgent: facts.headers["user-agent"] ?? "",
+  };
 }
 
 /** Whether `value` is a promise-like. */

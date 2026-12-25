@@ -885,6 +885,17 @@ and relayed by the coordinator session):
    action filter today, so none was added. The policy editor edits the
    `captcha` section on the sign-in tab's generated form until C10.
 
+**C7's names and behaviours, approved by the user on 2026-12-24** (asked
+and relayed by the coordinator session): `recaptchaEnterprise({ project,
+apiKey | token, size? })`, where an unset `size` is a score key and
+`secret` is refused with a pointer to `recaptcha()`; `friendlyCaptcha({
+apiKey, endpoint?: "global" | "eu" })`; the types
+`RecaptchaEnterpriseOptions` and `FriendlyCaptchaOptions` from
+`./challenge`; `ChallengeContext.userAgent?` (sent to Enterprise);
+`VerifyFetch<Body = URLSearchParams>`; `FakeCaptchaProtocol` widened with
+both; and the Enterprise API key sent in the `x-goog-api-key` header, not
+`?key=` in the URL.
+
 The questions as they were asked:
 
 Names are proposals; alternatives in brackets.

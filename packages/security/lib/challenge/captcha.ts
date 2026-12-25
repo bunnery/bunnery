@@ -25,15 +25,22 @@ import type {
   CaptchaExpectation,
   CaptchaFailure,
   CaptchaProvider,
+  ChallengeContext,
   ChallengeVerdict,
 } from "./types";
 
-/** The `fetch` the adapters call: the global one, or a test's. */
-export type VerifyFetch = (
+/**
+ * The `fetch` the adapters call: the global one, or a test's. `Body` is
+ * what the provider posts: a form (`URLSearchParams`, the `siteverify`
+ * providers) or a JSON string (`recaptchaEnterprise`, `friendlyCaptcha`).
+ */
+export type VerifyFetch<
+  Body extends URLSearchParams | string = URLSearchParams,
+> = (
   input: string,
   init: {
     method: string;
-    body: URLSearchParams;
+    body: Body;
     signal: AbortSignal;
     headers?: Record<string, string>;
   },
@@ -117,6 +124,8 @@ export interface CaptchaKind {
   readonly id: string;
   /** Its name in messages. */
   readonly name: string;
+  /** The function that builds it, in configuration errors (`friendlyCaptcha`). Default its {@link id}. */
+  readonly caller?: string;
   /** The form field its widget fills. */
   readonly field: string;
   /** Its verify endpoint. */
@@ -152,7 +161,69 @@ export interface CaptchaKind {
   readonly score: (answer: SiteVerify) => number | undefined;
   /** The lowest score that passes when a check names none (reCAPTCHA v3's `minScore`); an answer without a score then fails. */
   readonly minScore?: number;
+  /** The most UTF-8 bytes a token may take, beside {@link CaptchaAnswers.maxTokenLength} (Friendly Captcha's 16 KB). */
+  readonly maxTokenBytes?: number;
+  /** How the verify call is made and read, when it is not `siteverify`'s form post. */
+  readonly protocol?: CaptchaProtocol;
 }
+
+/** A verify call, ready to post. */
+export interface VerifyRequest {
+  /** Where it goes. */
+  readonly url: string;
+  /** The JSON body. */
+  readonly body: string;
+  /** Its headers (the content type, the credential). */
+  readonly headers: Record<string, string>;
+}
+
+/** What one call to the verify endpoint came to. */
+export type VerifyOutcome =
+  | { readonly kind: "answer"; readonly answer: SiteVerify }
+  | {
+      readonly kind: "unavailable" | "misconfigured";
+      readonly detail: string;
+      readonly codes: readonly string[];
+    };
+
+/**
+ * A provider whose verify call is a JSON post of its own (reCAPTCHA
+ * Enterprise's assessments, Friendly Captcha's siteverify): how the call is
+ * built, and how its answers map onto `siteverify`'s fields, so the checks
+ * (success, host, action, score, test keys) are the shared ones.
+ */
+export interface CaptchaProtocol {
+  /**
+   * Builds the call for one token, inside the verification's timeout
+   * (`signal`). A failed call instead (no credential) is an outcome; a
+   * throw is `unavailable`.
+   */
+  readonly request: (
+    token: string,
+    expect: CaptchaExpectation,
+    context: ChallengeContext,
+    signal: AbortSignal,
+  ) => VerifyRequest | VerifyOutcome | Promise<VerifyRequest | VerifyOutcome>;
+  /** Sorts a `2xx` answer. */
+  readonly read: (answer: Record<string, unknown>) => VerifyOutcome;
+  /** Sorts any other status, with its JSON body when it had one. */
+  readonly failure: (
+    status: number,
+    body: Record<string, unknown> | undefined,
+  ) => VerifyOutcome;
+}
+
+/**
+ * The options {@link siteverifyCaptcha} reads: {@link CaptchaOptions}, with
+ * the secret needed only by the `siteverify` form, and a `fetch` posting a
+ * form or a JSON string.
+ */
+export type HostedCaptchaOptions = Omit<CaptchaOptions, "secret" | "fetch"> & {
+  /** The verification secret; required without a {@link CaptchaKind.protocol}. */
+  readonly secret?: string;
+  /** The `fetch` to verify with. */
+  readonly fetch?: VerifyFetch<URLSearchParams> | VerifyFetch<string>;
+};
 
 /** Error codes meaning our request is wrong, never the token: never failed open. */
 const MISCONFIGURED_CODES = new Set([
@@ -212,13 +283,14 @@ export async function readVerifyAnswer(
 }
 
 /** What one call to the verify endpoint came to. */
-type Outcome =
-  | { readonly kind: "answer"; readonly answer: SiteVerify }
-  | {
-      readonly kind: "unavailable" | "misconfigured";
-      readonly detail: string;
-      readonly codes: readonly string[];
-    };
+type Outcome = VerifyOutcome;
+
+/** Whether `value` is a call to post, not an outcome. */
+function isRequest(
+  value: VerifyRequest | VerifyOutcome,
+): value is VerifyRequest {
+  return (value as { kind?: unknown }).kind === undefined;
+}
 
 /** The interstitial's expectations: the provider's own options alone. */
 const NO_EXPECTATION: CaptchaExpectation = {};
@@ -234,13 +306,21 @@ function messageOf(error: unknown): string {
 /** Builds a hosted CAPTCHA provider over a siteverify endpoint. */
 export function siteverifyCaptcha(
   kind: CaptchaKind,
-  options: CaptchaOptions,
+  options: HostedCaptchaOptions,
 ): CaptchaProvider {
-  for (const key of ["siteKey", "secret"] as const) {
-    if (typeof options[key] !== "string" || options[key].length === 0) {
-      throw new ConfigError(`${kind.id}(): ${key} is required`);
+  const caller = kind.caller ?? kind.id;
+  const required =
+    kind.protocol === undefined
+      ? (["siteKey", "secret"] as const)
+      : (["siteKey"] as const);
+  for (const key of required) {
+    const value = options[key];
+    if (typeof value !== "string" || value.length === 0) {
+      throw new ConfigError(`${caller}(): ${key} is required`);
     }
   }
+  const secret = options.secret ?? "";
+  const protocol = kind.protocol;
   const verifyUrl = options.verifyUrl ?? kind.verifyUrl;
   const timeoutMs = options.timeoutMs ?? 5000;
   const storeTimeoutMs = options.storeTimeoutMs ?? 100;
@@ -252,24 +332,25 @@ export function siteverifyCaptcha(
   ] as const) {
     if (!Number.isSafeInteger(value) || value < 1) {
       throw new ConfigError(
-        `${kind.id}(): ${name} must be a positive whole number; got ${String(value)}`,
+        `${caller}(): ${name} must be a positive whole number; got ${String(value)}`,
       );
     }
   }
   const providerTestMode = options.testMode === true;
-  const testSecret = kind.testSecrets.includes(options.secret);
+  const testSecret = kind.testSecrets.includes(secret);
   if (
     testSecret &&
     !providerTestMode &&
     process.env.NODE_ENV === "production"
   ) {
     throw new ConfigError(
-      `${kind.id}(): secret is ${kind.name}'s published test secret, which passes every token; use your real secret in production, or set testMode: true`,
+      `${caller}(): secret is ${kind.name}'s published test secret, which passes every token; use your real secret in production, or set testMode: true`,
     );
   }
   const sendClientIp = options.sendClientIp !== false;
-  const post: VerifyFetch =
-    options.fetch ?? ((input, init) => fetch(input, init));
+  const post: VerifyFetch<URLSearchParams | string> =
+    (options.fetch as VerifyFetch<URLSearchParams | string> | undefined) ??
+    ((input, init) => fetch(input, init));
   const logger: Logger = resolveLogger(
     options.logger,
     createLogger({ name: "bun-security" }),
@@ -312,18 +393,42 @@ export function siteverifyCaptcha(
 
   /** Posts `body` once, sorting what comes back. */
   const call = async (
-    body: URLSearchParams,
+    url: string,
+    body: URLSearchParams | string,
+    headers: Record<string, string> | undefined,
     signal: AbortSignal,
   ): Promise<Outcome> => {
     let response: Response;
     try {
-      response = await post(verifyUrl, { method: "POST", body, signal });
+      response = await post(
+        url,
+        headers === undefined
+          ? { method: "POST", body, signal }
+          : { method: "POST", body, signal, headers },
+      );
     } catch (error) {
       return {
         kind: "unavailable",
         detail: `verification failed: ${messageOf(error)}`,
         codes: NO_CODES,
       };
+    }
+    if (protocol !== undefined) {
+      let answer: Record<string, unknown>;
+      try {
+        answer = await readVerifyAnswer(response);
+      } catch (error) {
+        // An error status without a readable JSON body: its status decides.
+        if (!response.ok) return protocol.failure(response.status, undefined);
+        return {
+          kind: "unavailable",
+          detail: `verification failed: ${messageOf(error)}`,
+          codes: NO_CODES,
+        };
+      }
+      return response.ok
+        ? protocol.read(answer)
+        : protocol.failure(response.status, answer);
     }
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
@@ -390,7 +495,7 @@ export function siteverifyCaptcha(
       if (!warnedTestKey) {
         warnedTestKey = true;
         logger.error(
-          `@bunnery/security: ${kind.id}() refused a token answered by ${kind.name}'s published test key, outside test mode. Set testMode: true in tests; in production, use your real secret.`,
+          `@bunnery/security: ${caller}() refused a token answered by ${kind.name}'s published test key, outside test mode. Set testMode: true in tests; in production, use your real secret.`,
         );
       }
       return result(
@@ -470,7 +575,11 @@ export function siteverifyCaptcha(
       if (token.length === 0) {
         return result("missing", "missing token", undefined, NO_CODES, false);
       }
-      if (token.length > kind.answers.maxTokenLength) {
+      if (
+        token.length > kind.answers.maxTokenLength ||
+        (kind.maxTokenBytes !== undefined &&
+          Buffer.byteLength(token, "utf8") > kind.maxTokenBytes)
+      ) {
         return result(
           "oversized",
           "oversized token",
@@ -484,21 +593,39 @@ export function siteverifyCaptcha(
         return result("replayed", "replayed token", undefined, NO_CODES, false);
       }
       try {
-        const body = new URLSearchParams({
-          secret: options.secret,
-          response: token,
-        });
-        if (sendClientIp && context.client) {
-          body.set("remoteip", context.client);
-        }
-        if (kind.postsSiteKey) body.set("sitekey", options.siteKey);
-        if (kind.retries) body.set("idempotency_key", randomUUID());
         const signal = AbortSignal.timeout(timeoutMs);
-        let outcome = await call(body, signal);
-        // One retry, with the same idempotency key (so it is not reuse),
-        // inside the same timeout, only when the provider could not judge.
-        if (kind.retries && outcome.kind === "unavailable" && !signal.aborted) {
-          outcome = await call(body, signal);
+        let outcome: Outcome;
+        if (protocol === undefined) {
+          const body = new URLSearchParams({ secret, response: token });
+          if (sendClientIp && context.client) {
+            body.set("remoteip", context.client);
+          }
+          if (kind.postsSiteKey) body.set("sitekey", options.siteKey);
+          if (kind.retries) body.set("idempotency_key", randomUUID());
+          outcome = await call(verifyUrl, body, undefined, signal);
+          // One retry, with the same idempotency key (so it is not reuse),
+          // inside the same timeout, only when the provider could not judge.
+          if (
+            kind.retries &&
+            outcome.kind === "unavailable" &&
+            !signal.aborted
+          ) {
+            outcome = await call(verifyUrl, body, undefined, signal);
+          }
+        } else {
+          let built: VerifyRequest | Outcome;
+          try {
+            built = await protocol.request(token, expect, context, signal);
+          } catch (error) {
+            built = {
+              kind: "unavailable",
+              detail: `verification failed: ${messageOf(error)}`,
+              codes: NO_CODES,
+            };
+          }
+          outcome = isRequest(built)
+            ? await call(built.url, built.body, built.headers, signal)
+            : built;
         }
         if (outcome.kind !== "answer") {
           claim.release();
