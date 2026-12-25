@@ -372,33 +372,39 @@ The silent ones come first, then the loud ones.
     `withSecurity(…, { captcha: { body: true } })`; send it in
     `x-captcha-response` instead. On @bunnery/common a `deferBody` route's
     body is not read for it either.
-22. **A CAPTCHA provider outage refuses by default** (`503
+21. **A CAPTCHA provider outage refuses by default** (`503
     captcha_unavailable`). `onUnavailable: "open"` lets requests through
     unverified, but never on a wrong secret; `{ fallback: "pow" }` accepts
     the fallback's token only while the main provider is failing, per
     process. The breaker skips calls for 30 s after 5 failures; tests that
     count verify calls set `breaker: false` or a small `failures`.
-23. **`decision.action === "captcha"` is not a refusal.** The engine admits
+22. **`decision.action === "captcha"` is not a refusal.** The engine admits
     it and the CAPTCHA check refuses it without a token, so a custom
     integration must pass the decision: `security.checkCaptcha(facts,
     request, tokens, decision)`. Without the decision only `require:
     "always"` rules apply, and a CAPTCHA ban or a `captcha` list entry is
     let through. With no CAPTCHA providers, `captcha` is a `challenge`.
-24. **`require: { afterFailures }` counts `auth.failure` signals.** Nothing
+23. **`require: { afterFailures }` counts `auth.failure` signals.** Nothing
     is asked until the app calls `security.signal(facts, "auth.failure")`
     on each failed sign-in; the CAPTCHA ban it writes is listed by `bans()`
     and lifted by `unban()`.
-21. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
+24. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
     covers the app's own failures only: the engine's `captcha_required`
     and `captcha_failed` (and its refusals) reach the client unchanged, so
     the page can draw the widget.
-22. **Audit entries whose request id matches no log line.** The audit records
+25. **Audit entries whose request id matches no log line.** The audit records
     `req.id`. Without @bunnery/common's `requestId()` in front of the control
     plane, that is an id made for the request and never sent back, and since
     4.4.0 a client's own `x-request-id` is no longer recorded as sent. Mount
     `requestId()` first (with `trustProxy` for the proxy that sets the
     header) so the entry, the response and the request's log lines share
     one id. (`lib/control/caller.ts`)
+26. **An agent behind mTLS whose custom `fetch` drops `init.tls`.**
+    `connectAgent({ tls })` puts Bun's TLS options on every request's init;
+    a custom `fetch` must hand them on (`(url, init) => fetch(url, init)`), or
+    the control plane refuses the handshake. A bare `tls.ca` replaces the
+    public roots: use `withRoots(pem)` from `@bunnery/common/mtls`.
+    (`lib/agent/connect.ts`)
 
 ## Testing
 

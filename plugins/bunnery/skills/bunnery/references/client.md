@@ -179,6 +179,16 @@ The silent ones come first, then the loud ones.
 11. **A registry's root route is `"/books/"`.** `defineRoutes("/books")`
     joined with `r.post("/")` gives the key `"POST /books/"`, with the trailing
     slash. The compiler refuses `"/books"`, so copy the path from the map.
+12. **A bare `tls.ca` replaces the public roots.** A private CA given alone
+    makes every public server fail to verify. Use
+    `ca: withRoots(pem)` from `@bunnery/common/mtls` to add it to them.
+13. **A custom `fetch` that drops its second argument** sends no client
+    certificate: with `tls`, the client calls it as `fetch(request, { tls })`.
+    Write `fetch: (request, init) => fetch(request, init)`. (`lib/client.ts`)
+14. **A route's or a call's `tls` replaces the client's whole**, never merged:
+    repeat its `ca`. `tls` is Bun only; without a `Bun` global (a browser)
+    `createClient()` throws `ClientError`, and a call with its own `tls`
+    rejects with one.
 
 ## Testing
 
@@ -336,7 +346,7 @@ Every name each `exports` entry of @bunnery/client's `package.json` exports, rea
 
 Values: `ClientError`, `HttpError`, `NetworkError`, `TimeoutError`, `UnexpectedStatusError`, `ValidationError`, `createClient`
 
-Types: `AuthConfig`, `CallConfig`, `Client`, `ClientConfig`, `ClientFlags`, `ClientMiddleware`, `FailureMode`, `Jsonify`, `PartValidation`, `RequestContext`, `Result`, `RetryConfig`, `RouteConfig`, `RouteEntry`, `RouteManifest`, `RouteMap`, `RouteSchemas`, `SchemaSource`, `ValidationConfig`, `ValidationErrorIssue`
+Types: `AuthConfig`, `CallConfig`, `Client`, `ClientConfig`, `ClientFetchInit`, `ClientFlags`, `ClientMiddleware`, `ClientPeerCertificate`, `ClientTlsMaterial`, `ClientTlsOptions`, `FailureMode`, `Jsonify`, `PartValidation`, `RequestContext`, `Result`, `RetryConfig`, `RouteConfig`, `RouteEntry`, `RouteManifest`, `RouteMap`, `RouteSchemas`, `SchemaSource`, `ValidationConfig`, `ValidationErrorIssue`
 
 ### `@bunnery/client/arktype`
 

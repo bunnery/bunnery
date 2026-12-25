@@ -610,7 +610,8 @@ later level wins.
 | Option | Default | Levels | How the levels combine |
 | --- | --- | --- | --- |
 | `baseUrl` | `""` | client | |
-| `fetch` | `globalThis.fetch` | client | Pass `(r) => router.fetch(r)` to run in process. Outside a browser, a relative URL needs a custom fetch (it resolves against `http://localhost`) or an absolute `baseUrl`. |
+| `fetch` | `globalThis.fetch` | client | Pass `(r) => router.fetch(r)` to run in process. Outside a browser, a relative URL needs a custom fetch (it resolves against `http://localhost`) or an absolute `baseUrl`. A call with `tls` passes it a second argument, `{ tls }` ([below](#tls-and-client-certificates-bun)) |
+| `tls` | none | all three | Bun only. The last level that sets it wins, whole: a route's or a call's `tls` replaces the client's, never merged with it ([below](#tls-and-client-certificates-bun)) |
 | `headers` | none | all three | merged by name, last wins; a function is called per request with the request context. In an object, `undefined` sends no header (the level below stays) and a number or boolean is sent as its string: a header the route declares as `z.coerce.number()` (`integer` in the document) is typed `number` at the call |
 | `credentials` | `"same-origin"` | client | |
 | `timeout` | `30_000` ms; `false` for none | all three | last wins; covers retries and their waits |
@@ -678,6 +679,49 @@ What `refresh()` returns decides the next step:
 
 If `refresh()` throws, every waiting call rejects with its error. An
 `Authorization` header that a call sets itself is never replaced.
+
+### TLS and client certificates (Bun)
+
+`tls` is Bun's `fetch` option, passed on as it is: a client certificate to
+present to a server that requires one (mTLS), the certificate authority the
+server's certificate must chain to, and the name to check it against.
+
+```ts
+import { withRoots } from "@bunnery/common/mtls";
+
+const api = createClient<Routes>({
+  baseUrl: "https://partner.example.com",
+  tls: {
+    ca: withRoots(await Bun.file("partner-ca.pem").text()),
+    cert: await Bun.file("client.pem").text(),
+    key: await Bun.file("client-key.pem").text(),
+  },
+  routes: { "POST /payouts": { tls: payoutsIdentity } }, // another certificate for one route
+});
+await api.get("/status", { tls: statusIdentity });     // or for one call
+```
+
+| `tls` key | What it is |
+| --- | --- |
+| `ca` | The authorities the server's certificate must chain to (PEM text or bytes, one or a list). It **replaces** the public roots for these requests: to trust a private authority as well as the public ones, pass `withRoots(pem)` from `@bunnery/common/mtls` |
+| `cert`, `key`, `passphrase` | The client certificate to present (its chain after it), its private key, and the key's passphrase |
+| `serverName` | The name sent as SNI and checked against the server's certificate, for a server reached by an IP address or through a tunnel |
+| `rejectUnauthorized` | `false` accepts a server certificate that does not verify; for a test against a self-signed server, give its authority in `ca` instead |
+| `checkServerIdentity` | `(hostname, cert) => Error \| undefined`, run after the chain verifies. Bun opens a new connection for each request that sets it, with no keep-alive, so prefer `ca` with `serverName` |
+
+- **The levels are not merged**: a route's or a call's `tls` replaces the
+  client's whole, so it names its `ca` again. One client can present several
+  certificates this way; Bun keeps a connection per set of TLS options, so no
+  request goes out on another's connection.
+- **Bun only.** Where there is no `Bun` global (a browser, which sends no
+  client certificate a page chooses), `createClient()` throws a `ClientError`
+  for the client's or a route's `tls`, and a call with its own `tls` rejects
+  with one before anything is sent.
+- **A custom `fetch`** receives the TLS options as a second argument,
+  `{ tls }`, only when the call has them. Hand it on to Bun's `fetch`, or no
+  certificate is sent: `fetch: (request, init) => fetch(request, init)`.
+- A handshake the server refuses (no certificate, or one it does not trust)
+  is a failed `fetch`: the call throws `NetworkError`, after its retries.
 
 ## Validation
 

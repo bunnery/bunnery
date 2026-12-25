@@ -40,6 +40,7 @@ import type {
   CallConfig,
   Client,
   ClientConfig,
+  ClientFetchInit,
   ClientFlags,
   ClientMiddleware,
   FlagConfig,
@@ -152,7 +153,16 @@ interface Resolved {
   headers: (HeadersOption | undefined)[];
   /** The middleware, outermost first. */
   middleware: ClientMiddleware[];
+  /** Bun's `fetch` options for the call (its TLS options), or `undefined` for none. */
+  fetchInit: ClientFetchInit | undefined;
 }
+
+/** The refusal of a `tls` option (the client's, or route `key`'s) where there is no Bun. */
+const tlsOutsideBun = (key?: string): ClientError =>
+  new ClientError(
+    `${key ?? "createClient()"}: tls is a Bun option, and this runtime is not Bun`,
+    { key },
+  );
 
 /**
  * Whether a validation level could turn a check on: an object with any key
@@ -429,6 +439,14 @@ export function createClient(
     Record<string, RouteFacts | undefined>
   >;
   const development = (config.mode ?? defaultMode()) === "development";
+  // `tls` is Bun's fetch option: refused at once where there is no Bun.
+  const bun = typeof (globalThis as { Bun?: unknown }).Bun !== "undefined";
+  if (!bun)
+    for (const [key, level] of [
+      ["", config] as const,
+      ...Object.entries(routes),
+    ])
+      if (level?.tls !== undefined) throw tlsOutsideBun(key || undefined);
 
   /** The checks (`./validation`), imported on the first call that may check something. */
   let checks: Promise<Checks> | undefined;
@@ -445,6 +463,7 @@ export function createClient(
   /** The configuration for one call, every level merged. */
   const resolve = (key: string, call: RuntimeOptions): Resolved => {
     const route = routes[key] ?? {};
+    const tls = call.tls ?? route.tls ?? config.tls;
     return {
       timeout:
         call.timeout ?? route.timeout ?? config.timeout ?? DEFAULT_TIMEOUT,
@@ -464,6 +483,7 @@ export function createClient(
         ...(route.middleware ?? []),
         ...(call.middleware ?? []),
       ],
+      fetchInit: tls === undefined ? undefined : { tls },
     };
   };
 
@@ -550,7 +570,13 @@ export function createClient(
       // A signal aborted before the send: never hand a custom fetch a dead request.
       if (signal.aborted) throw reasonOf(signal);
       try {
-        return await abortable((config.fetch ?? fetch)(ctx.request), signal);
+        const send = config.fetch ?? fetch;
+        return await abortable(
+          resolved.fetchInit === undefined
+            ? send(ctx.request)
+            : send(ctx.request, resolved.fetchInit),
+          signal,
+        );
       } catch (error) {
         // Only a rejected fetch is a network failure; an abort stays one.
         if (signal.aborted) throw reasonOf(signal);
@@ -736,6 +762,7 @@ export function createClient(
       });
     const method = key.slice(0, space).toUpperCase();
     const path = key.slice(space + 1);
+    if (given.tls !== undefined && !bun) throw tlsOutsideBun(key);
     const resolved = resolve(key, given);
     const levels = [config.validate, routes[key]?.validate, given.validate];
     const callChecks =
