@@ -8,10 +8,49 @@ import { categoriesOf } from "../core/check";
 import { messageShape, PART, parseMessage } from "../core/parse";
 
 /**
+ * The length of the longest text a message can read as: literal text,
+ * each argument, `#` and tag as written, and of each plural, ordinal and
+ * select its longest branch alone. A language with more plural categories
+ * writes more branches, which no reader sees at once, so the length rule
+ * reads one.
+ */
+function longestReading(parts: readonly MessagePart[]): number {
+  let length = 0;
+  for (const each of parts) {
+    switch (each.kind) {
+      case PART.text:
+        length += each.text.length;
+        break;
+      case PART.pound:
+        length += 1;
+        break;
+      case PART.tag:
+        length += each.text.length * 2 + 5 + longestReading(each.children!);
+        break;
+      case PART.plural:
+      case PART.selectordinal:
+      case PART.select: {
+        let longest = 0;
+        for (const branch of each.branches!.values()) {
+          longest = Math.max(longest, longestReading(branch));
+        }
+        length += longest;
+        break;
+      }
+      default:
+        // `{name}`, `{n, number}`, `{at, date}`: as wide as its name.
+        length += each.text.length + 2;
+    }
+  }
+  return length;
+}
+
+/**
  * What is wrong with `translation`, the `locale` text of `key`, against its
  * `english`: missing or empty, a parse error, an argument or a tag the
  * English does not have (or one it has that is missing), a plural without a
- * category the language uses, or a length past three times the English.
+ * category the language uses, or a length past three times the English
+ * (each read at its longest: one branch of each plural and select).
  */
 export function translationProblems(
   locale: string,
@@ -72,9 +111,11 @@ export function translationProblems(
     }
   };
   visit(parts);
-  if (translation.length > english.length * 3 + 10) {
+  const length = longestReading(parts);
+  const englishLength = longestReading(parseMessage(english));
+  if (length > englishLength * 3 + 10) {
     problems.push(
-      `${where}: ${translation.length} characters, past three times the English (${english.length})`,
+      `${where}: ${length} characters at its longest, past three times the English (${englishLength})`,
     );
   }
   return problems;

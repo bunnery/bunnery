@@ -58,7 +58,7 @@ export default {
   "docs.http.page.serverDescribed":
     "‮Server ‬<code>{url}</code>‮ (‬{description}‮)‬",
   "docs.http.sidebar.count":
-    "{count, plural, one {#‮ operation‬} other {#‮ operations‬}}",
+    "{count, plural, zero {#‮ operations‬} one {#‮ operation‬} two {#‮ operations‬} few {#‮ operations‬} many {#‮ operations‬} other {#‮ operations‬}}",
   "docs.http.sidebar.label": "‮Operations‬",
   "docs.http.sidebar.noMatch": "‮No operation matches.‬",
   "docs.http.sidebar.search": "‮Search operations‬",
@@ -196,7 +196,7 @@ export default {
   "docs.ws.items.channel": "‮channel‬",
   "docs.ws.items.channelLine": "‮Channel: ‬<value>{address}</value>",
   "docs.ws.items.channels":
-    "{count, plural, one {‮Channel‬} other {‮Channels‬}}",
+    "{count, plural, zero {‮Channels‬} one {‮Channel‬} two {‮Channels‬} few {‮Channels‬} many {‮Channels‬} other {‮Channels‬}}",
   "docs.ws.items.consoleUnavailable":
     "‮The ‬{console}‮ is not available here.‬",
   "docs.ws.items.contentType": "‮Content type‬",
@@ -213,7 +213,7 @@ export default {
   "docs.ws.items.exampleNumbered": "‮Example ‬{number}",
   "docs.ws.items.examplePayload": "‮event.payload of ‬{name}",
   "docs.ws.items.examples":
-    "{count, plural, one {‮Example‬} other {‮Examples‬}}",
+    "{count, plural, zero {‮Examples‬} one {‮Example‬} two {‮Examples‬} few {‮Examples‬} many {‮Examples‬} other {‮Examples‬}}",
   "docs.ws.items.fillEvery": "‮fill in every parameter‬",
   "docs.ws.items.fullEnvelope": "‮Full envelope‬",
   "docs.ws.items.have": "‮You have this‬",
@@ -236,7 +236,7 @@ export default {
   "docs.ws.items.payloadOf": "‮Payload of ‬{name}",
   "docs.ws.items.permission": "‮permission‬",
   "docs.ws.items.permissions":
-    "{count, plural, one {‮Permission‬} other {‮Permissions‬}}",
+    "{count, plural, zero {‮Permissions‬} one {‮Permission‬} two {‮Permissions‬} few {‮Permissions‬} many {‮Permissions‬} other {‮Permissions‬}}",
   "docs.ws.items.receives": "‮Receives‬",
   "docs.ws.items.reply": "‮Reply‬",
   "docs.ws.items.replyOn":
@@ -247,7 +247,7 @@ export default {
   "docs.ws.items.toClient": "‮server → client‬",
   "docs.ws.items.toServer": "‮client → server‬",
   "docs.ws.items.tryChannel":
-    "{types, plural, =0 {‮Opens the ‬{console}‮ subscribed to this channel.‬} other {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬}}",
+    "{types, plural, =0 {‮Opens the ‬{console}‮ subscribed to this channel.‬} zero {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} one {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} two {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} few {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} many {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬} other {‮Opens the ‬{console}‮ subscribed to this channel, showing the ‬#‮ event types it carries.‬}}",
   "docs.ws.items.tryEvent":
     "‮Opens the ‬{console}‮ on every ‬{kind}‮, showing only ‬<code>{type}</code>‮ events.‬",
   "docs.ws.items.tryIt": "‮Try it‬",
@@ -340,7 +340,7 @@ export default {
   "docs.ws.panels.replayValueSize": "‮size ‬{size}",
   "docs.ws.panels.requirements": "‮Security requirements‬",
   "docs.ws.panels.satisfy":
-    "{count, plural, one {‮The connection must satisfy:‬} other {‮The connection must satisfy any one of:‬}}",
+    "{count, plural, zero {‮The connection must satisfy any one of:‬} one {‮The connection must satisfy:‬} two {‮The connection must satisfy any one of:‬} few {‮The connection must satisfy any one of:‬} many {‮The connection must satisfy any one of:‬} other {‮The connection must satisfy any one of:‬}}",
   "docs.ws.panels.scheme": "‮Scheme‬",
   "docs.ws.panels.schemes": "‮Security schemes‬",
   "docs.ws.panels.scopes": "‮ (scopes: ‬{scopes}‮)‬",
@@ -359,7 +359,7 @@ export default {
   "docs.ws.panels.when": "‮When‬",
   "jobs.addFlow.addChild": "‮Add child‬<hidden>‮ to ‬{label}</hidden>",
   "jobs.addFlow.added":
-    "‮Added ‬{count, plural, one {#‮ job‬} other {#‮ jobs‬}}‮. The top job, ‬<link>{name}‮ (‬{id}‮)‬</link>‮, runs once the jobs it waits on have completed.‬",
+    "‮Added ‬{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮. The top job, ‬<link>{name}‮ (‬{id}‮)‬</link>‮, runs once the jobs it waits on have completed.‬",
   "jobs.addFlow.addedIn": "‮in ‬<code>{queue}</code>‮, id ‬<code>{id}</code>",
   "jobs.addFlow.anotherQueue": "‮Another queue‬",
   "jobs.addFlow.anotherQueueHint":
@@ -444,13 +444,13 @@ export default {
   "jobs.analytics.notRetainedTitle": "‮No numbers are kept for this range‬",
   "jobs.analytics.shownIn": "‮Shown in ‬{resolution}‮.‬",
   "jobs.applyDefaults.apply":
-    "‮Apply to ‬{count, plural, one {#‮ pending job‬} other {#‮ pending jobs‬}}",
+    "‮Apply to ‬{count, plural, zero {#‮ pending jobs‬} one {#‮ pending job‬} two {#‮ pending jobs‬} few {#‮ pending jobs‬} many {#‮ pending jobs‬} other {#‮ pending jobs‬}}",
   "jobs.applyDefaults.cancel": "‮Cancel‬",
   "jobs.applyDefaults.cancelled":
-    "‮Stopped after ‬{batches, plural, one {#‮ batch‬} other {#‮ batches‬}}‮. The jobs not reached yet keep their values; apply again to continue.‬",
+    "‮Stopped after ‬{batches, plural, zero {#‮ batches‬} one {#‮ batch‬} two {#‮ batches‬} few {#‮ batches‬} many {#‮ batches‬} other {#‮ batches‬}}‮. The jobs not reached yet keep their values; apply again to continue.‬",
   "jobs.applyDefaults.close": "‮Close‬",
   "jobs.applyDefaults.conflict":
-    "‮The job defaults changed since you confirmed them — someone saved or reset them. Nothing more was ‬{dryRun, select, yes {‮previewed‬} other {‮applied‬}}‮.‬{showRewritten, select, yes { {rewritten, plural, one {#‮ job‬} other {#‮ jobs‬}}‮ had already been rewritten with the values you confirmed.‬} other {}}‮ Re-read them, check them, and apply again.‬",
+    "‮The job defaults changed since you confirmed them — someone saved or reset them. Nothing more was ‬{dryRun, select, yes {‮previewed‬} other {‮applied‬}}‮.‬{showRewritten, select, yes { {rewritten, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮ had already been rewritten with the values you confirmed.‬} other {}}‮ Re-read them, check them, and apply again.‬",
   "jobs.applyDefaults.done":
     "{dryRun, select, yes {‮Previewed‬} other {‮Applied‬}}‮ to every pending job in the chosen states.‬",
   "jobs.applyDefaults.examined": "‮Examined‬",
@@ -458,11 +458,11 @@ export default {
   "jobs.applyDefaults.exhaustedHint":
     "‮part of rewritten: already at the new attempts, so one final attempt each‬",
   "jobs.applyDefaults.exhaustedResult":
-    "{count, plural, one {#‮ job‬} other {#‮ jobs‬}} {dryRun, select, yes {‮would get‬} other {‮got‬}}‮ one final attempt: each has already made at least the new number of attempts, and dies if that attempt fails.‬",
+    "{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}} {dryRun, select, yes {‮would get‬} other {‮got‬}}‮ one final attempt: each has already made at least the new number of attempts, and dies if that attempt fails.‬",
   "jobs.applyDefaults.exhaustedWarning":
     "‮Attempts is being lowered. A job that has already made at least the new number of attempts is not dropped: it gets ONE final attempt, and dies if that fails.‬",
   "jobs.applyDefaults.failed":
-    "‮Stopped: a batch failed after ‬{batches, plural, one {#‮ batch‬} other {#‮ batches‬}}",
+    "‮Stopped: a batch failed after ‬{batches, plural, zero {#‮ batches‬} one {#‮ batch‬} two {#‮ batches‬} few {#‮ batches‬} many {#‮ batches‬} other {#‮ batches‬}}",
   "jobs.applyDefaults.includeUnmarked":
     "‮Include jobs added before this version‬",
   "jobs.applyDefaults.includeUnmarkedHint":
@@ -480,13 +480,13 @@ export default {
   "jobs.applyDefaults.preview": "‮Preview (dry run)‬",
   "jobs.applyDefaults.previewAgain": "‮Preview again‬",
   "jobs.applyDefaults.previewFound":
-    "‮The preview found ‬{count, plural, one {#‮ such job‬} other {#‮ such jobs‬}}‮.‬",
+    "‮The preview found ‬{count, plural, zero {#‮ such jobs‬} one {#‮ such job‬} two {#‮ such jobs‬} few {#‮ such jobs‬} many {#‮ such jobs‬} other {#‮ such jobs‬}}‮.‬",
   "jobs.applyDefaults.previewHeading": "‮Preview: nothing was written‬",
   "jobs.applyDefaults.previewLabel": "‮Preview‬",
   "jobs.applyDefaults.priorityNote":
     "‮Changing priority re-sorts the backlog: until the walk ends, some jobs are re-sorted and others not yet.‬",
   "jobs.applyDefaults.progress":
-    "{dryRun, select, yes {‮Previewing‬} other {‮Applying‬}}‮… examined ‬{examined, number}‮ of about ‬{upperBound, number}‮; ‬{dryRun, select, yes {‮would rewrite‬} other {‮rewritten‬}} {rewritten, number}‮ so far (‬{batches, plural, one {#‮ batch‬} other {#‮ batches‬}}‮).‬",
+    "{dryRun, select, yes {‮Previewing‬} other {‮Applying‬}}‮… examined ‬{examined, number}‮ of about ‬{upperBound, number}‮; ‬{dryRun, select, yes {‮would rewrite‬} other {‮rewritten‬}} {rewritten, number}‮ so far (‬{batches, plural, zero {#‮ batches‬} one {#‮ batch‬} two {#‮ batches‬} few {#‮ batches‬} many {#‮ batches‬} other {#‮ batches‬}}‮).‬",
   "jobs.applyDefaults.reread": "‮Re-read the defaults‬",
   "jobs.applyDefaults.rereading": "‮Re-reading…‬",
   "jobs.applyDefaults.resume": "‮Continue from where it stopped‬",
@@ -503,7 +503,7 @@ export default {
     "‮Apply the job defaults of ‬{queue}‮ to pending jobs?‬",
   "jobs.applyDefaults.unchanged": "‮Unchanged‬",
   "jobs.applyDefaults.upperBound":
-    "{count, plural, one {#‮ pending job‬} other {#‮ pending jobs‬}}‮ is an upper bound: jobs that passed these options explicitly, or were added before this version, are counted in it and left alone. Run a preview for the exact figure. Active, completed and dead jobs are never touched.‬",
+    "{count, plural, zero {#‮ pending jobs‬} one {#‮ pending job‬} two {#‮ pending jobs‬} few {#‮ pending jobs‬} many {#‮ pending jobs‬} other {#‮ pending jobs‬}}‮ is an upper bound: jobs that passed these options explicitly, or were added before this version, are counted in it and left alone. Run a preview for the exact figure. Active, completed and dead jobs are never touched.‬",
   "jobs.applyDefaults.valueWritten": "{label}‮: ‬{value}",
   "jobs.applyDefaults.valuesWritten": "‮Values written‬",
   "jobs.applyDefaults.wouldRewrite": "‮Would be rewritten‬",
@@ -660,7 +660,7 @@ export default {
     "‮The server refused ‬<code>{channel}</code>‮: ‬<strong>{reason}</strong>‮ (‬{detail}‮)‬",
   "jobs.events.resume": "‮Resume‬",
   "jobs.events.rows":
-    "{count, plural, one {#‮ row‬} other {#‮ rows‬}}‮ (the latest ‬{max}‮ are kept)‬",
+    "{count, plural, zero {#‮ rows‬} one {#‮ row‬} two {#‮ rows‬} few {#‮ rows‬} many {#‮ rows‬} other {#‮ rows‬}}‮ (the latest ‬{max}‮ are kept)‬",
   "jobs.events.runner": "‮Runner‬",
   "jobs.events.scopeAll": "‮Everything (all)‬",
   "jobs.events.scopeJob": "‮One job‬",
@@ -693,14 +693,14 @@ export default {
   "jobs.failJob.reasonBlank":
     "‮Spaces alone are not a reason: type some text.‬",
   "jobs.failJob.reasonHint":
-    "‮Recorded as the job''s failure, exactly as typed. At most ‬{max, plural, one {#‮ character‬} other {#‮ characters‬}}‮.‬",
+    "‮Recorded as the job''s failure, exactly as typed. At most ‬{max, plural, zero {#‮ characters‬} one {#‮ character‬} two {#‮ characters‬} few {#‮ characters‬} many {#‮ characters‬} other {#‮ characters‬}}‮.‬",
   "jobs.failJob.reasonPlaceholder":
     "‮e.g. Cancelled by support: duplicate order‬",
   "jobs.failJob.reasonTooLong":
-    "‮At most ‬{max, plural, one {#‮ character‬} other {#‮ characters‬}}‮.‬",
+    "‮At most ‬{max, plural, zero {#‮ characters‬} one {#‮ character‬} two {#‮ characters‬} few {#‮ characters‬} many {#‮ characters‬} other {#‮ characters‬}}‮.‬",
   "jobs.failJob.title": "‮Fail this job?‬",
   "jobs.failJob.typeTail":
-    "‮Type the id''s last ‬{count, plural, one {‮character‬} other {#‮ characters‬}}‮, ‬<code>{text}</code>‮, to confirm‬",
+    "‮Type the id''s last ‬{count, plural, zero {#‮ characters‬} one {‮character‬} two {#‮ characters‬} few {#‮ characters‬} many {#‮ characters‬} other {#‮ characters‬}}‮, ‬<code>{text}</code>‮, to confirm‬",
   "jobs.job.attempts": "‮Attempts‬",
   "jobs.job.attemptsValue": "{made, number}‮ of ‬{max, number}",
   "jobs.job.backTo": "‮Back to ‬{queue}",
@@ -777,7 +777,7 @@ export default {
   "jobs.jobActions.retryTitle": "‮Retry this job?‬",
   "jobs.jobActions.retrying": "‮Retrying…‬",
   "jobs.jobDefaults.applyTo":
-    "‮Apply to ‬{count, plural, one {#‮ pending job‬} other {#‮ pending jobs‬}}‮…‬",
+    "‮Apply to ‬{count, plural, zero {#‮ pending jobs‬} one {#‮ pending job‬} two {#‮ pending jobs‬} few {#‮ pending jobs‬} many {#‮ pending jobs‬} other {#‮ pending jobs‬}}‮…‬",
   "jobs.jobDefaults.attemptsHint":
     "‮How many times a job runs before it is dead, the first run included.‬",
   "jobs.jobDefaults.attemptsLabel": "‮Attempts‬",
@@ -934,7 +934,7 @@ export default {
   "jobs.jobFlow.state": "‮State‬",
   "jobs.jobFlow.title": "‮Flow‬",
   "jobs.jobFlow.truncated":
-    "‮Showing the first ‬{count, plural, one {#‮ child‬} other {#‮ children‬}}‮: this job has more than the API lists at once.‬",
+    "‮Showing the first ‬{count, plural, zero {#‮ children‬} one {#‮ child‬} two {#‮ children‬} few {#‮ children‬} many {#‮ children‬} other {#‮ children‬}}‮: this job has more than the API lists at once.‬",
   "jobs.jobFlow.unreachable": "‮unreachable‬",
   "jobs.jobFlow.unreachableHint":
     "‮The child is gone, or in a queue this API cannot reach‬",
@@ -1003,9 +1003,9 @@ export default {
     "‮Job ‬<code>{id}</code>‮''s log is emptied, and its next line is numbered 1 again. The job itself, its state and its counters are untouched. This cannot be undone.‬",
   "jobs.jobLogs.clearEmpty": "‮No lines to clear.‬",
   "jobs.jobLogs.clearTitle":
-    "‮Clear the ‬{count, plural, one {#‮ log line‬} other {#‮ log lines‬}}‮ of this job?‬",
+    "‮Clear the ‬{count, plural, zero {#‮ log lines‬} one {#‮ log line‬} two {#‮ log lines‬} few {#‮ log lines‬} many {#‮ log lines‬} other {#‮ log lines‬}}‮ of this job?‬",
   "jobs.jobLogs.cleared":
-    "‮Cleared ‬{count, plural, one {#‮ line‬} other {#‮ lines‬}}",
+    "‮Cleared ‬{count, plural, zero {#‮ lines‬} one {#‮ line‬} two {#‮ lines‬} few {#‮ lines‬} many {#‮ lines‬} other {#‮ lines‬}}",
   "jobs.jobLogs.clearing": "‮Clearing…‬",
   "jobs.jobLogs.empty": "‮No log lines yet.‬",
   "jobs.jobLogs.emptyPage": "‮No lines on this page.‬",
@@ -1021,7 +1021,7 @@ export default {
   "jobs.jobLogs.refreshFailed": "‮Could not refresh the logs‬",
   "jobs.jobLogs.title": "‮Logs‬",
   "jobs.jobLogs.total":
-    "{count, plural, one {#‮ line‬} other {#‮ lines‬}}‮ in all‬",
+    "{count, plural, zero {#‮ lines‬} one {#‮ line‬} two {#‮ lines‬} few {#‮ lines‬} many {#‮ lines‬} other {#‮ lines‬}}‮ in all‬",
   "jobs.jobsTable.all": "‮All‬",
   "jobs.jobsTable.apply": "‮Apply‬",
   "jobs.jobsTable.bulkGroup": "‮Bulk actions‬",
@@ -1069,7 +1069,7 @@ export default {
   "jobs.jobsTable.removePending": "‮Removing…‬",
   "jobs.jobsTable.removeSelected": "‮Remove selected…‬",
   "jobs.jobsTable.removeTitle":
-    "‮Remove ‬{count, plural, one {#‮ job‬} other {#‮ jobs‬}}‮?‬",
+    "‮Remove ‬{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮?‬",
   "jobs.jobsTable.removedReport":
     "‮Removed ‬{done, number}‮, skipped ‬{skipped, number}",
   "jobs.jobsTable.resetAttempts": "‮Reset attempts‬",
@@ -1085,9 +1085,9 @@ export default {
   "jobs.jobsTable.selectAll": "‮Select all jobs on this page‬",
   "jobs.jobsTable.selectJob": "‮Select job ‬{id}",
   "jobs.jobsTable.selected":
-    "{count, plural, one {#‮ job‬} other {#‮ jobs‬}}‮ selected‬",
+    "{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮ selected‬",
   "jobs.jobsTable.selectedAtCap":
-    "{count, plural, one {#‮ job‬} other {#‮ jobs‬}}‮ selected (the most one action takes: ‬{max, number}‮)‬",
+    "{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮ selected (the most one action takes: ‬{max, number}‮)‬",
   "jobs.jobsTable.skippedIds": "‮Skipped: ‬{ids}",
   "jobs.jobsTable.states": "‮Job states‬",
   "jobs.jobsTable.tableLabel": "‮Jobs in ‬{queue}",
@@ -1207,7 +1207,7 @@ export default {
   "jobs.overview.queues": "‮Queues‬",
   "jobs.overview.queuesError": "‮Could not load queues‬",
   "jobs.overview.queuesTruncated":
-    "‮Showing the first ‬{count, plural, one {#‮ queue‬} other {#‮ queues‬}}‮. More exist; narrow the filter to find the others.‬",
+    "‮Showing the first ‬{count, plural, zero {#‮ queues‬} one {#‮ queue‬} two {#‮ queues‬} few {#‮ queues‬} many {#‮ queues‬} other {#‮ queues‬}}‮. More exist; narrow the filter to find the others.‬",
   "jobs.overview.rangeEvery": "‮Range for every section‬",
   "jobs.overview.rangeJobs": "‮Jobs range‬",
   "jobs.overview.rangeQueues": "‮Queues range‬",
@@ -1223,7 +1223,7 @@ export default {
   "jobs.overview.totalJobs": "‮Total jobs‬",
   "jobs.overview.totals": "‮Totals‬",
   "jobs.overview.truncatedTotals":
-    "‮These totals cover only the first ‬{count, plural, one {#‮ queue‬} other {#‮ queues‬}}‮: the API summarises at most that many.‬",
+    "‮These totals cover only the first ‬{count, plural, zero {#‮ queues‬} one {#‮ queue‬} two {#‮ queues‬} few {#‮ queues‬} many {#‮ queues‬} other {#‮ queues‬}}‮: the API summarises at most that many.‬",
   "jobs.overview.unavailable": "‮unavailable‬",
   "jobs.overview.workers": "‮Workers‬",
   "jobs.overviewAdded.error": "‮Could not load: ‬{message}",
@@ -1273,7 +1273,7 @@ export default {
   "jobs.overviewSections.runners": "‮Runners‬",
   "jobs.overviewSections.runnersError": "‮Could not load runner analytics‬",
   "jobs.overviewSections.runnersTruncated":
-    "‮Showing the ‬{count, plural, one {#‮ busiest runner‬} other {#‮ busiest runners‬}}‮ of ‬{total}‮, ranked by runs started in this range.‬",
+    "‮Showing the ‬{count, plural, zero {#‮ busiest runners‬} one {#‮ busiest runner‬} two {#‮ busiest runners‬} few {#‮ busiest runners‬} many {#‮ busiest runners‬} other {#‮ busiest runners‬}}‮ of ‬{total}‮, ranked by runs started in this range.‬",
   "jobs.overviewSections.runningNow": "‮Running now‬",
   "jobs.overviewSections.runningNowHint":
     "‮From the locks, right now — not a figure about the range.‬",
@@ -1295,7 +1295,7 @@ export default {
   "jobs.overviewSections.workers": "‮Workers‬",
   "jobs.overviewSections.workersError": "‮Could not load worker analytics‬",
   "jobs.overviewSections.workersTruncated":
-    "‮Showing the ‬{count, plural, one {#‮ busiest worker key‬} other {#‮ busiest worker keys‬}}‮ of ‬{total}‮, ranked by jobs completed in this range.‬",
+    "‮Showing the ‬{count, plural, zero {#‮ busiest worker keys‬} one {#‮ busiest worker key‬} two {#‮ busiest worker keys‬} few {#‮ busiest worker keys‬} many {#‮ busiest worker keys‬} other {#‮ busiest worker keys‬}}‮ of ‬{total}‮, ranked by jobs completed in this range.‬",
   "jobs.providers.apiVersions":
     "‮Provider API ‬{core}‮, summon facet ‬{summon}‮. Ids are stable for this process''s life only.‬",
   "jobs.providers.emptyDescription":
@@ -1343,7 +1343,8 @@ export default {
   "jobs.queue.panelThroughput": "‮Throughput‬",
   "jobs.queue.panelWorkers": "‮Workers‬",
   "jobs.queue.paused": "‮Paused‬",
-  "jobs.queue.total": "{total, plural, one {#‮ job‬} other {#‮ jobs‬}}",
+  "jobs.queue.total":
+    "{total, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}",
   "jobs.queue.updated": "‮Updated ‬<time></time>",
   "jobs.queueActions.clean": "‮Clean…‬",
   "jobs.queueActions.cleanConfirm": "‮Clean‬",
@@ -1353,7 +1354,7 @@ export default {
   "jobs.queueActions.cleanRemoved": "‮Removed: ‬{ids}",
   "jobs.queueActions.cleanTitle": "‮Clean ‬{queue}‮?‬",
   "jobs.queueActions.cleaned":
-    "‮Cleaned ‬{count, plural, one {#‮ job‬} other {#‮ jobs‬}}‮ from ‬{queue}",
+    "‮Cleaned ‬{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮ from ‬{queue}",
   "jobs.queueActions.drain": "‮Drain…‬",
   "jobs.queueActions.drainConfirm": "‮Drain‬",
   "jobs.queueActions.drainDelayed": "‮Also remove delayed jobs‬",
@@ -1362,7 +1363,7 @@ export default {
   "jobs.queueActions.drainPending": "‮Draining…‬",
   "jobs.queueActions.drainTitle": "‮Drain ‬{queue}‮?‬",
   "jobs.queueActions.drained":
-    "‮Drained ‬{count, plural, one {#‮ job‬} other {#‮ jobs‬}}‮ from ‬{queue}",
+    "‮Drained ‬{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮ from ‬{queue}",
   "jobs.queueActions.group": "‮Queue actions‬",
   "jobs.queueActions.inProgress":
     "‮A retry-all is already running on this queue. Only one runs per queue at a time; wait for it to finish, then try again.‬",
@@ -1388,7 +1389,7 @@ export default {
   "jobs.queueActions.resumeError": "‮Could not resume ‬{queue}",
   "jobs.queueActions.resumed": "‮Resumed ‬{queue}",
   "jobs.queueActions.retried":
-    "‮Retried ‬{count, plural, one {#‮ job‬} other {#‮ jobs‬}}‮ in ‬{queue}",
+    "‮Retried ‬{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮ in ‬{queue}",
   "jobs.queueActions.retriedTruncated":
     "{ids}‮ (ids of the first ‬{max}‮ only)‬",
   "jobs.queueActions.retryAll": "‮Retry all…‬",
@@ -1483,7 +1484,7 @@ export default {
     "‮A run''s console output is captured whichever way it runs: console.log, info and debug as stdout, warn and error as stderr, beside its ctx.log() lines. Output written by native code, by a program the run launched with its own output, or, in a worker or in-process run, straight to process.stdout or process.stderr is not captured here.‬",
   "jobs.runLogs.cut": "‮cut at 8 KiB‬",
   "jobs.runLogs.dropped":
-    "{count, plural, one {#‮ earlier line‬} other {#‮ earlier lines‬}}‮ dropped: this run''s log keeps its most recent lines only (1,000 lines and 1 MiB per run by default). The count is the run''s own, whatever this filter shows.‬",
+    "{count, plural, zero {#‮ earlier lines‬} one {#‮ earlier line‬} two {#‮ earlier lines‬} few {#‮ earlier lines‬} many {#‮ earlier lines‬} other {#‮ earlier lines‬}}‮ dropped: this run''s log keeps its most recent lines only (1,000 lines and 1 MiB per run by default). The count is the run''s own, whatever this filter shows.‬",
   "jobs.runLogs.emptyDone":
     "‮This run logged nothing. A 200 with no lines means the log is kept and empty, not that it is missing.‬",
   "jobs.runLogs.emptyLive": "‮Nothing logged yet.‬",
@@ -1514,7 +1515,7 @@ export default {
   "jobs.runLogs.streamLog": "‮logger‬",
   "jobs.runLogs.streamPlaceholder": "‮Choose a stream‬",
   "jobs.runLogs.trimmed":
-    "{count, plural, one {#‮ earlier line‬} other {#‮ earlier lines‬}}‮ left this view, which keeps the last ‬{max, number}‮. Reopen the log to read from the start of what is kept.‬",
+    "{count, plural, zero {#‮ earlier lines‬} one {#‮ earlier line‬} two {#‮ earlier lines‬} few {#‮ earlier lines‬} many {#‮ earlier lines‬} other {#‮ earlier lines‬}}‮ left this view, which keeps the last ‬{max, number}‮. Reopen the log to read from the start of what is kept.‬",
   "jobs.runLogs.truncatedHint":
     "‮Capture cut this line at its 8 KiB limit, so it is shorter than what the run printed.‬",
   "jobs.runRecord.attempt": "‮Attempt‬",
@@ -1637,9 +1638,9 @@ export default {
     "‮A run whose record still says running but whose process has gone (no lock names it, and it started over a day ago) counts as finished, and is removed.‬",
   "jobs.runnerActions.clearTitle": "‮Clear the run history of ‬{runner}‮?‬",
   "jobs.runnerActions.cleared":
-    "‮Cleared ‬{removed, plural, one {#‮ run‬} other {#‮ runs‬}}",
+    "‮Cleared ‬{removed, plural, zero {#‮ runs‬} one {#‮ run‬} two {#‮ runs‬} few {#‮ runs‬} many {#‮ runs‬} other {#‮ runs‬}}",
   "jobs.runnerActions.clearedKept":
-    "‮Cleared ‬{removed, plural, one {#‮ run‬} other {#‮ runs‬}}‮, kept ‬{kept, number}‮ in progress‬",
+    "‮Cleared ‬{removed, plural, zero {#‮ runs‬} one {#‮ run‬} two {#‮ runs‬} few {#‮ runs‬} many {#‮ runs‬} other {#‮ runs‬}}‮, kept ‬{kept, number}‮ in progress‬",
   "jobs.runnerActions.configNotAllowed":
     "‮The runner''s own code does not permit that setting — usually an execution mode outside its `allowedOverrides.executionModes`. Choose one of the modes offered, or widen the list where the runner is defined.‬",
   "jobs.runnerActions.group": "‮Runner actions‬",
@@ -1660,7 +1661,7 @@ export default {
     "‮e.g. Stuck on a remote call since 09:00‬",
   "jobs.runnerActions.killReasonTooLong": "‮At most ‬{max}‮ characters.‬",
   "jobs.runnerActions.killRequested":
-    "‮Kill requested for ‬{count, plural, one {#‮ run‬} other {#‮ runs‬}}‮ on ‬{runner}",
+    "‮Kill requested for ‬{count, plural, zero {#‮ runs‬} one {#‮ run‬} two {#‮ runs‬} few {#‮ runs‬} many {#‮ runs‬} other {#‮ runs‬}}‮ on ‬{runner}",
   "jobs.runnerActions.killRun": "‮Run‬",
   "jobs.runnerActions.killRunOption":
     "{runId}‮ (‬{source}‮, attempt ‬{attempt}‮)‬",
@@ -1673,7 +1674,7 @@ export default {
     "‮Waiting for the runs to settle. This can take the runner''s closeTimeout plus killTimeout.‬",
   "jobs.runnerActions.killWaitingPending": "‮Waiting for the runs to settle…‬",
   "jobs.runnerActions.killed":
-    "‮Killed ‬{count, plural, one {#‮ run‬} other {#‮ runs‬}}‮ on ‬{runner}",
+    "‮Killed ‬{count, plural, zero {#‮ runs‬} one {#‮ run‬} two {#‮ runs‬} few {#‮ runs‬} many {#‮ runs‬} other {#‮ runs‬}}‮ on ‬{runner}",
   "jobs.runnerActions.nonLocalHint":
     "‮Registered in another process: kill and reset stats are only available from the API of the process that runs it, and other changes reach it at its next sync.‬",
   "jobs.runnerActions.notConfigurable":
@@ -1752,7 +1753,7 @@ export default {
   "jobs.runnerConfig.modeWorkerThread":
     "‮worker-thread — a Worker thread per run‬",
   "jobs.runnerConfig.modesLimited":
-    "{count, plural, one {{missing}‮ is‬} other {{missing}‮ are‬}}‮ not offered: this runner''s code permits only ‬{allowed}‮ (its ‬<code>‮allowedOverrides.executionModes‬</code>‮). The API refuses any other with 409 ‬<code>‮CONFIG_NOT_ALLOWED‬</code>‮.‬",
+    "{count, plural, zero {{missing}‮ are‬} one {{missing}‮ is‬} two {{missing}‮ are‬} few {{missing}‮ are‬} many {{missing}‮ are‬} other {{missing}‮ are‬}}‮ not offered: this runner''s code permits only ‬{allowed}‮ (its ‬<code>‮allowedOverrides.executionModes‬</code>‮). The API refuses any other with 409 ‬<code>‮CONFIG_NOT_ALLOWED‬</code>‮.‬",
   "jobs.runnerConfig.overridden": "‮Overridden here‬",
   "jobs.runnerConfig.overriddenCode":
     "‮Overridden here; its code asks for ‬{code}",
@@ -1818,9 +1819,9 @@ export default {
   "jobs.runnerHistory.colStarted": "‮Started‬",
   "jobs.runnerHistory.colStatus": "‮Status‬",
   "jobs.runnerHistory.dropped":
-    "{count, plural, one {#‮ line‬} other {#‮ lines‬}}‮ dropped‬",
+    "{count, plural, zero {#‮ lines‬} one {#‮ line‬} two {#‮ lines‬} few {#‮ lines‬} many {#‮ lines‬} other {#‮ lines‬}}‮ dropped‬",
   "jobs.runnerHistory.droppedHint":
-    "{count, plural, one {#‮ line‬} other {#‮ lines‬}}‮ of this run''s log went to the log''s cap, oldest first.‬",
+    "{count, plural, zero {#‮ lines‬} one {#‮ line‬} two {#‮ lines‬} few {#‮ lines‬} many {#‮ lines‬} other {#‮ lines‬}}‮ of this run''s log went to the log''s cap, oldest first.‬",
   "jobs.runnerHistory.emptyDescription":
     "‮Runs show here, newest first, once this runner has run.‬",
   "jobs.runnerHistory.emptyTitle": "‮No runs yet‬",
@@ -1848,7 +1849,7 @@ export default {
   "jobs.runnerSchedule.cron": "‮Cron expression‬",
   "jobs.runnerSchedule.cronEmpty": "‮Enter a cron expression.‬",
   "jobs.runnerSchedule.cronFields":
-    "{count, plural, one {#‮ field‬} other {#‮ fields‬}}‮: expected 5, 6 with seconds first, or a nickname such as @daily.‬",
+    "{count, plural, zero {#‮ fields‬} one {#‮ field‬} two {#‮ fields‬} few {#‮ fields‬} many {#‮ fields‬} other {#‮ fields‬}}‮: expected 5, 6 with seconds first, or a nickname such as @daily.‬",
   "jobs.runnerSchedule.cronHint":
     "‮5 fields (minute hour day month weekday), 6 with seconds first, or a nickname such as @daily.‬",
   "jobs.runnerSchedule.cronPlaceholder": "‮0 9 * * MON-FRI‬",
@@ -1933,7 +1934,7 @@ export default {
   "jobs.runners.colStatus": "‮Status‬",
   "jobs.runners.colWhere": "‮Where‬",
   "jobs.runners.count":
-    "{local, plural, one {#‮ local runner‬} other {#‮ local runners‬}}‮, ‬{other, plural, one {#‮ runner‬} other {#‮ runners‬}}‮ in other processes‬{filtered, select, yes {‮ (‬{shown}‮ shown)‬} other {}}",
+    "{local, plural, zero {#‮ local runners‬} one {#‮ local runner‬} two {#‮ local runners‬} few {#‮ local runners‬} many {#‮ local runners‬} other {#‮ local runners‬}}‮, ‬{other, plural, zero {#‮ runners‬} one {#‮ runner‬} two {#‮ runners‬} few {#‮ runners‬} many {#‮ runners‬} other {#‮ runners‬}}‮ in other processes‬{filtered, select, yes {‮ (‬{shown}‮ shown)‬} other {}}",
   "jobs.runners.deniedDescription": "‮You may not list runners on this API.‬",
   "jobs.runners.deniedTitle": "‮Nothing to show‬",
   "jobs.runners.emptyDescription":
@@ -1990,7 +1991,7 @@ export default {
   "jobs.summon.coveragePending": "{queue}‮ pending‬",
   "jobs.summon.coverageRegistered": "‮✓ ‬{queue}",
   "jobs.summon.eventSummary":
-    "{outcome}{hasCount, select, yes { {count, plural, one {#‮ worker‬} other {#‮ workers‬}}} other {}}{hasKind, select, yes {‮ (‬{kind}‮)‬} other {}}{hasReason, select, yes {‮, because ‬{reason}} other {}}{hasQueues, select, yes {‮, for ‬{queues}} other {}}{hasMissing, select, yes {‮; missing ‬{missing}} other {}}{hasDetail, select, yes {‮: ‬{detail}} other {}}",
+    "{outcome}{hasCount, select, yes { {count, plural, zero {#‮ workers‬} one {#‮ worker‬} two {#‮ workers‬} few {#‮ workers‬} many {#‮ workers‬} other {#‮ workers‬}}} other {}}{hasKind, select, yes {‮ (‬{kind}‮)‬} other {}}{hasReason, select, yes {‮, because ‬{reason}} other {}}{hasQueues, select, yes {‮, for ‬{queues}} other {}}{hasMissing, select, yes {‮; missing ‬{missing}} other {}}{hasDetail, select, yes {‮: ‬{detail}} other {}}",
   "jobs.summon.inert": "‮This controller is inert: it summons nothing.‬",
   "jobs.summon.inertNewerMarker":
     "‮A newer version of @bunnery/jobs wrote this queue''s summon state: this version leaves it alone, summons nothing for it and cannot read its budget.‬",
@@ -2085,7 +2086,7 @@ export default {
   "jobs.summonGroup.closed": "‮Closed‬",
   "jobs.summonGroup.closedCompact": "{kind}‮: closed‬",
   "jobs.summonGroup.failures":
-    "{count, plural, one {#‮ consecutive failure‬} other {#‮ consecutive failures‬}}‮ across the group‬",
+    "{count, plural, zero {#‮ consecutive failures‬} one {#‮ consecutive failure‬} two {#‮ consecutive failures‬} few {#‮ consecutive failures‬} many {#‮ consecutive failures‬} other {#‮ consecutive failures‬}}‮ across the group‬",
   "jobs.summonGroup.failuresDetail": "{failures}‮: ‬{detail}",
   "jobs.summonGroup.groupBudget": "‮Group budget‬",
   "jobs.summonGroup.groupLinkTitle":
@@ -2197,7 +2198,7 @@ export default {
     "‮One summoned process serves these queues, and this status is the unit''s. Only the queues you may read are listed.‬",
   "jobs.summonPanel.unitLabel": "‮Shared unit‬",
   "jobs.summonPanel.unitQueues":
-    "‮One process for ‬{count, plural, one {#‮ queue‬} other {#‮ queues‬}}‮: ‬<queues></queues>",
+    "‮One process for ‬{count, plural, zero {#‮ queues‬} one {#‮ queue‬} two {#‮ queues‬} few {#‮ queues‬} many {#‮ queues‬} other {#‮ queues‬}}‮: ‬<queues></queues>",
   "jobs.summonPanel.workersHeader": "‮Workers‬",
   "jobs.summonPolicy.atMost": "‮at most ‬{count, number}",
   "jobs.summonPolicy.atMostStarting": "‮at most ‬{count, number}‮ starting‬",
@@ -2235,16 +2236,16 @@ export default {
   "jobs.summonPolicy.hookNotSet": "‮not set‬",
   "jobs.summonPolicy.hookSet": "‮set‬",
   "jobs.summonPolicy.jobsPerWorker":
-    "{count, plural, one {#‮ job‬} other {#‮ jobs‬}}‮ per worker‬",
+    "{count, plural, zero {#‮ jobs‬} one {#‮ job‬} two {#‮ jobs‬} few {#‮ jobs‬} many {#‮ jobs‬} other {#‮ jobs‬}}‮ per worker‬",
   "jobs.summonPolicy.jobsPerWorkerAny": "‮one regardless of depth‬",
   "jobs.summonPolicy.lifetimeHint": "‮The longest a summoned worker may live.‬",
   "jobs.summonPolicy.lifetimeLabel": "‮Longest life‬",
   "jobs.summonPolicy.no": "‮no‬",
   "jobs.summonPolicy.openFor": "‮for ‬{time}",
   "jobs.summonPolicy.opensAfter":
-    "‮opens after ‬{count, plural, one {#‮ failure‬} other {#‮ failures‬}}",
+    "‮opens after ‬{count, plural, zero {#‮ failures‬} one {#‮ failure‬} two {#‮ failures‬} few {#‮ failures‬} many {#‮ failures‬} other {#‮ failures‬}}",
   "jobs.summonPolicy.opensAfterGroup":
-    "‮opens after ‬{count, plural, one {#‮ failure‬} other {#‮ failures‬}}‮ across the group‬",
+    "‮opens after ‬{count, plural, zero {#‮ failures‬} one {#‮ failure‬} two {#‮ failures‬} few {#‮ failures‬} many {#‮ failures‬} other {#‮ failures‬}}‮ across the group‬",
   "jobs.summonPolicy.overrideHint":
     "‮Set for this queue by the unit''s overrides.‬",
   "jobs.summonPolicy.overrideTag": "‮override‬",
@@ -2316,7 +2317,7 @@ export default {
   "jobs.summoning.title": "‮Summoning‬",
   "jobs.summoning.unit": "‮Unit‬",
   "jobs.testConnection.allPassed":
-    "‮Connected: all ‬{count, plural, other {#‮ checks‬}}‮ passed.‬",
+    "‮Connected: all ‬{count, plural, zero {#‮ checks‬} one {#‮ checks‬} two {#‮ checks‬} few {#‮ checks‬} many {#‮ checks‬} other {#‮ checks‬}}‮ passed.‬",
   "jobs.testConnection.button": "‮Test connection‬",
   "jobs.testConnection.buttonLabel": "‮Test connection: ‬{name}",
   "jobs.testConnection.checkFail": "‮Fail‬",
@@ -2324,9 +2325,9 @@ export default {
   "jobs.testConnection.checkWarn": "‮Warn‬",
   "jobs.testConnection.connected": "‮Connected.‬",
   "jobs.testConnection.connectedWarnings":
-    "‮Connected, with ‬{count, plural, one {#‮ warning‬} other {#‮ warnings‬}}‮.‬",
+    "‮Connected, with ‬{count, plural, zero {#‮ warnings‬} one {#‮ warning‬} two {#‮ warnings‬} few {#‮ warnings‬} many {#‮ warnings‬} other {#‮ warnings‬}}‮.‬",
   "jobs.testConnection.connectionFailed":
-    "‮Connection failed: ‬{failed, number}‮ of ‬{total, plural, other {#‮ checks‬}}‮ failed.‬",
+    "‮Connection failed: ‬{failed, number}‮ of ‬{total, plural, zero {#‮ checks‬} one {#‮ checks‬} two {#‮ checks‬} few {#‮ checks‬} many {#‮ checks‬} other {#‮ checks‬}}‮ failed.‬",
   "jobs.testConnection.failedWithDetail": "{problem}‮ (‬{detail}‮)‬",
   "jobs.testConnection.invalidConfig":
     "‮Configuration problem: invalid ‬{paths}‮.‬",
@@ -2395,7 +2396,7 @@ export default {
   "jobs.worker.instances": "‮Instances‬",
   "jobs.worker.instancesTable": "‮Instances of ‬{key}",
   "jobs.worker.liveCount":
-    "{count, plural, one {#‮ live instance‬} other {#‮ live instances‬}}",
+    "{count, plural, zero {#‮ live instances‬} one {#‮ live instance‬} two {#‮ live instances‬} few {#‮ live instances‬} many {#‮ live instances‬} other {#‮ live instances‬}}",
   "jobs.worker.loadError": "‮Could not load this worker‬",
   "jobs.worker.loading": "‮Loading this worker‬",
   "jobs.worker.noInstanceDescription":
@@ -2453,7 +2454,7 @@ export default {
     "‮Asked ‬{id}‮ to stop; it finishes its jobs first; every replica of it stays stopped until started‬",
   "jobs.workerActions.stopConfirm": "‮Stop worker‬",
   "jobs.workerActions.stopDescriptionActive":
-    "‮It finishes the ‬{count, plural, one {‮job it is running‬} other {#‮ jobs it is running‬}}‮ and takes no more. It stays listed, so you can start it again.‬",
+    "‮It finishes the ‬{count, plural, zero {#‮ jobs it is running‬} one {‮job it is running‬} two {#‮ jobs it is running‬} few {#‮ jobs it is running‬} many {#‮ jobs it is running‬} other {#‮ jobs it is running‬}}‮ and takes no more. It stays listed, so you can start it again.‬",
   "jobs.workerActions.stopDescriptionIdle":
     "‮It parks its loop and takes no jobs. It stays listed, so you can start it again.‬",
   "jobs.workerActions.stopTitle": "‮Stop worker ‬{id}‮?‬",
@@ -2630,7 +2631,7 @@ export default {
   "jobs.workerSummon.note":
     "‮How this worker was started, as its summoner recorded it. The mode and deadline are what the summoner requested, not a report of what the worker is doing.‬",
   "jobs.workerSummon.others":
-    "{count, plural, one {#‮ other instance of this key reports‬} other {#‮ other instances of this key report‬}}‮ no summon.‬",
+    "{count, plural, zero {#‮ other instances of this key report‬} one {#‮ other instance of this key reports‬} two {#‮ other instances of this key report‬} few {#‮ other instances of this key report‬} many {#‮ other instances of this key report‬} other {#‮ other instances of this key report‬}}‮ no summon.‬",
   "jobs.workerSummon.requestedBoth":
     "‮The summoner''s requested mode: ‬{mode}‮; requested deadline: ‬{deadline}‮.‬",
   "jobs.workerSummon.requestedDeadline":
@@ -2726,7 +2727,7 @@ export default {
   "jobs.workerTarget.hintWorkerThread":
     "‮Each attempt runs on a fresh worker thread (a Web Worker) inside the worker''s process.‬",
   "jobs.workerTarget.instanceCount":
-    "{count, plural, one {#‮ instance‬} other {#‮ instances‬}}‮:‬",
+    "{count, plural, zero {#‮ instances‬} one {#‮ instance‬} two {#‮ instances‬} few {#‮ instances‬} many {#‮ instances‬} other {#‮ instances‬}}‮:‬",
   "jobs.workerTarget.instances": "‮Instances‬",
   "jobs.workerTarget.kindChildProcess": "‮Child process‬",
   "jobs.workerTarget.kindContainer": "‮Container‬",
@@ -2734,7 +2735,8 @@ export default {
   "jobs.workerTarget.kindEndpoint": "‮Remote executor‬",
   "jobs.workerTarget.kindInProcess": "‮In process‬",
   "jobs.workerTarget.kindWorkerThread": "‮Worker thread‬",
-  "jobs.workerTarget.more": "‮and ‬{count, plural, other {#‮ more‬}}",
+  "jobs.workerTarget.more":
+    "‮and ‬{count, plural, zero {#‮ more‬} one {#‮ more‬} two {#‮ more‬} few {#‮ more‬} many {#‮ more‬} other {#‮ more‬}}",
   "jobs.workerTarget.name": "‮Name‬",
   "jobs.workerTarget.named": '‮Named "‬{name}‮" by the application.‬',
   "jobs.workerTarget.notReported":
@@ -2758,7 +2760,7 @@ export default {
   "jobs.workers.chooseValue": "‮Choose a value‬",
   "jobs.workers.clearFilters": "‮Clear filters‬",
   "jobs.workers.count":
-    "{workers, plural, one {#‮ worker‬} other {#‮ workers‬}}‮ on ‬{servers, plural, one {#‮ server‬} other {#‮ servers‬}}",
+    "{workers, plural, zero {#‮ workers‬} one {#‮ worker‬} two {#‮ workers‬} few {#‮ workers‬} many {#‮ workers‬} other {#‮ workers‬}}‮ on ‬{servers, plural, zero {#‮ servers‬} one {#‮ server‬} two {#‮ servers‬} few {#‮ servers‬} many {#‮ servers‬} other {#‮ servers‬}}",
   "jobs.workers.countOf": "‮(of ‬{total}‮)‬",
   "jobs.workers.deniedDescription": "‮You may not list workers on this API.‬",
   "jobs.workers.deniedTitle": "‮Nothing to show‬",
@@ -2790,7 +2792,7 @@ export default {
   "jobs.workers.title": "‮Workers‬",
   "jobs.workers.unknownHost": "‮unknown host‬",
   "jobs.workers.workerCount":
-    "{count, plural, one {#‮ worker‬} other {#‮ workers‬}}",
+    "{count, plural, zero {#‮ workers‬} one {#‮ worker‬} two {#‮ workers‬} few {#‮ workers‬} many {#‮ workers‬} other {#‮ workers‬}}",
   "jobs.workersPanel.emptyDescription":
     "‮No worker has reported for this queue recently.‬",
   "jobs.workersPanel.emptyTitle": "‮No live workers‬",
@@ -2839,7 +2841,8 @@ export default {
   "kit.pager.pagePlaceholder": "‮e.g. 3‬",
   "kit.pager.previous": "‮Previous‬",
   "kit.pager.range": "{from}‮–‬{to}",
-  "kit.pager.rows": "{count, plural, one {#‮ row‬} other {#‮ rows‬}}",
+  "kit.pager.rows":
+    "{count, plural, zero {#‮ rows‬} one {#‮ row‬} two {#‮ rows‬} few {#‮ rows‬} many {#‮ rows‬} other {#‮ rows‬}}",
   "kit.pager.rowsPerPage": "‮Rows per page‬",
   "kit.pager.unnumberedHint":
     "‮This backend does not count the rows before a walked page, so the rows are counted rather than numbered.‬",
@@ -2847,15 +2850,19 @@ export default {
   "kit.range.apply": "‮Apply‬",
   "kit.range.bothNeeded": "‮Give both a start and an end.‬",
   "kit.range.custom": "‮Custom range…‬",
-  "kit.range.days": "{count, plural, one {#‮ day‬} other {#‮ days‬}}",
+  "kit.range.days":
+    "{count, plural, zero {#‮ days‬} one {#‮ day‬} two {#‮ days‬} few {#‮ days‬} many {#‮ days‬} other {#‮ days‬}}",
   "kit.range.from": "‮From‬",
-  "kit.range.hours": "{count, plural, one {#‮ hour‬} other {#‮ hours‬}}",
+  "kit.range.hours":
+    "{count, plural, zero {#‮ hours‬} one {#‮ hour‬} two {#‮ hours‬} few {#‮ hours‬} many {#‮ hours‬} other {#‮ hours‬}}",
   "kit.range.long":
     "‮That range is longer than ‬{span}‮, which is as far back as this API keeps.‬",
-  "kit.range.minutes": "{count, plural, one {#‮ minute‬} other {#‮ minutes‬}}",
+  "kit.range.minutes":
+    "{count, plural, zero {#‮ minutes‬} one {#‮ minute‬} two {#‮ minutes‬} few {#‮ minutes‬} many {#‮ minutes‬} other {#‮ minutes‬}}",
   "kit.range.order": "‮The end must be after the start.‬",
   "kit.range.range": "‮Range‬",
-  "kit.range.seconds": "{count, plural, one {#‮ second‬} other {#‮ seconds‬}}",
+  "kit.range.seconds":
+    "{count, plural, zero {#‮ seconds‬} one {#‮ second‬} two {#‮ seconds‬} few {#‮ seconds‬} many {#‮ seconds‬} other {#‮ seconds‬}}",
   "kit.range.short": "‮That range is shorter than ‬{span}‮.‬",
   "kit.range.to": "‮To‬",
   "kit.screenError.description":

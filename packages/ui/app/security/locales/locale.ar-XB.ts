@@ -57,7 +57,7 @@ export default {
   "docs.http.page.serverDescribed":
     "‮Server ‬<code>{url}</code>‮ (‬{description}‮)‬",
   "docs.http.sidebar.count":
-    "{count, plural, one {#‮ operation‬} other {#‮ operations‬}}",
+    "{count, plural, zero {#‮ operations‬} one {#‮ operation‬} two {#‮ operations‬} few {#‮ operations‬} many {#‮ operations‬} other {#‮ operations‬}}",
   "docs.http.sidebar.label": "‮Operations‬",
   "docs.http.sidebar.noMatch": "‮No operation matches.‬",
   "docs.http.sidebar.search": "‮Search operations‬",
@@ -207,20 +207,23 @@ export default {
   "kit.idle.codeFormat": "‮The code is 6 to 8 digits, such as 123456.‬",
   "kit.idle.codeMissing": "‮Enter the code your authenticator app shows.‬",
   "kit.idle.coveredTitle": "{app}‮ is locked‬",
-  "kit.idle.hours": "{count, plural, one {#‮ hour‬} other {#‮ hours‬}}",
+  "kit.idle.hours":
+    "{count, plural, zero {#‮ hours‬} one {#‮ hour‬} two {#‮ hours‬} few {#‮ hours‬} many {#‮ hours‬} other {#‮ hours‬}}",
   "kit.idle.keptAsLeft":
     "‮The page is kept as you left it. Unlock to carry on.‬",
   "kit.idle.lockTitle": "{app}‮ is locked‬",
   "kit.idle.lockWhenUp":
     "‮This screen will lock when the time is up. Your unsaved changes are kept.‬",
-  "kit.idle.minutes": "{count, plural, one {#‮ minute‬} other {#‮ minutes‬}}",
+  "kit.idle.minutes":
+    "{count, plural, zero {#‮ minutes‬} one {#‮ minute‬} two {#‮ minutes‬} few {#‮ minutes‬} many {#‮ minutes‬} other {#‮ minutes‬}}",
   "kit.idle.opening": "‮Opening ‬{app}",
   "kit.idle.password": "‮Password‬",
   "kit.idle.passwordMissing": "‮Enter your password.‬",
   "kit.idle.passwordPlaceholder": "‮The password you sign in with‬",
   "kit.idle.passwordTooLong": "‮A password is at most ‬{max}‮ characters.‬",
   "kit.idle.retrying": "‮Could not reach the server. Trying again.‬",
-  "kit.idle.seconds": "{count, plural, one {#‮ second‬} other {#‮ seconds‬}}",
+  "kit.idle.seconds":
+    "{count, plural, zero {#‮ seconds‬} one {#‮ second‬} two {#‮ seconds‬} few {#‮ seconds‬} many {#‮ seconds‬} other {#‮ seconds‬}}",
   "kit.idle.sessionEnded": "‮Your session ended. Sign in again to carry on.‬",
   "kit.idle.signInAgain": "‮Sign in again‬",
   "kit.idle.signOutInstead": "‮Sign out instead‬",
@@ -241,7 +244,7 @@ export default {
   "kit.idle.thisPage": "‮This page‬",
   "kit.idle.timeLeft": "{time}‮ left.‬",
   "kit.idle.triesLeft":
-    "{count, plural, one {‮That did not match. 1 try left: one more wrong try signs you out.‬} other {‮That did not match. ‬#‮ tries left.‬}}",
+    "{count, plural, zero {‮That did not match. ‬#‮ tries left.‬} one {‮That did not match. 1 try left: one more wrong try signs you out.‬} two {‮That did not match. ‬#‮ tries left.‬} few {‮That did not match. ‬#‮ tries left.‬} many {‮That did not match. ‬#‮ tries left.‬} other {‮That did not match. ‬#‮ tries left.‬}}",
   "kit.idle.unlock": "‮Unlock‬",
   "kit.idle.unlocking": "‮Unlocking…‬",
   "kit.idle.unreachable":
@@ -275,7 +278,8 @@ export default {
   "kit.pager.pagePlaceholder": "‮e.g. 3‬",
   "kit.pager.previous": "‮Previous‬",
   "kit.pager.range": "{from}‮–‬{to}",
-  "kit.pager.rows": "{count, plural, one {#‮ row‬} other {#‮ rows‬}}",
+  "kit.pager.rows":
+    "{count, plural, zero {#‮ rows‬} one {#‮ row‬} two {#‮ rows‬} few {#‮ rows‬} many {#‮ rows‬} other {#‮ rows‬}}",
   "kit.pager.rowsPerPage": "‮Rows per page‬",
   "kit.pager.unnumberedHint":
     "‮This backend does not count the rows before a walked page, so the rows are counted rather than numbered.‬",
@@ -283,15 +287,19 @@ export default {
   "kit.range.apply": "‮Apply‬",
   "kit.range.bothNeeded": "‮Give both a start and an end.‬",
   "kit.range.custom": "‮Custom range…‬",
-  "kit.range.days": "{count, plural, one {#‮ day‬} other {#‮ days‬}}",
+  "kit.range.days":
+    "{count, plural, zero {#‮ days‬} one {#‮ day‬} two {#‮ days‬} few {#‮ days‬} many {#‮ days‬} other {#‮ days‬}}",
   "kit.range.from": "‮From‬",
-  "kit.range.hours": "{count, plural, one {#‮ hour‬} other {#‮ hours‬}}",
+  "kit.range.hours":
+    "{count, plural, zero {#‮ hours‬} one {#‮ hour‬} two {#‮ hours‬} few {#‮ hours‬} many {#‮ hours‬} other {#‮ hours‬}}",
   "kit.range.long":
     "‮That range is longer than ‬{span}‮, which is as far back as this API keeps.‬",
-  "kit.range.minutes": "{count, plural, one {#‮ minute‬} other {#‮ minutes‬}}",
+  "kit.range.minutes":
+    "{count, plural, zero {#‮ minutes‬} one {#‮ minute‬} two {#‮ minutes‬} few {#‮ minutes‬} many {#‮ minutes‬} other {#‮ minutes‬}}",
   "kit.range.order": "‮The end must be after the start.‬",
   "kit.range.range": "‮Range‬",
-  "kit.range.seconds": "{count, plural, one {#‮ second‬} other {#‮ seconds‬}}",
+  "kit.range.seconds":
+    "{count, plural, zero {#‮ seconds‬} one {#‮ second‬} two {#‮ seconds‬} few {#‮ seconds‬} many {#‮ seconds‬} other {#‮ seconds‬}}",
   "kit.range.short": "‮That range is shorter than ‬{span}‮.‬",
   "kit.range.to": "‮To‬",
   "kit.screenError.description":
@@ -408,7 +416,7 @@ export default {
   "security.agents.colService": "‮Service‬",
   "security.agents.colState": "‮State‬",
   "security.agents.dropped":
-    "{count, plural, one {#‮ ban report‬} other {#‮ ban reports‬}}‮ dropped‬",
+    "{count, plural, zero {#‮ ban reports‬} one {#‮ ban report‬} two {#‮ ban reports‬} few {#‮ ban reports‬} many {#‮ ban reports‬} other {#‮ ban reports‬}}‮ dropped‬",
   "security.agents.emptyDescription":
     "‮An agent runs beside a service, takes its signed policy bundle and reports what it decided.‬",
   "security.agents.emptyTitle": "‮No agent yet.‬",
@@ -420,9 +428,9 @@ export default {
   "security.agents.readFailed": "‮The agents could not be read‬",
   "security.agents.title": "‮Agents‬",
   "security.agents.warnings":
-    "{count, plural, one {#‮ warning‬} other {#‮ warnings‬}}",
+    "{count, plural, zero {#‮ warnings‬} one {#‮ warning‬} two {#‮ warnings‬} few {#‮ warnings‬} many {#‮ warnings‬} other {#‮ warnings‬}}",
   "security.agents.warningsAndDropped":
-    "{warnings, plural, one {#‮ warning‬} other {#‮ warnings‬}}‮, ‬{dropped, plural, one {#‮ ban report‬} other {#‮ ban reports‬}}‮ dropped‬",
+    "{warnings, plural, zero {#‮ warnings‬} one {#‮ warning‬} two {#‮ warnings‬} few {#‮ warnings‬} many {#‮ warnings‬} other {#‮ warnings‬}}‮, ‬{dropped, plural, zero {#‮ ban reports‬} one {#‮ ban report‬} two {#‮ ban reports‬} few {#‮ ban reports‬} many {#‮ ban reports‬} other {#‮ ban reports‬}}‮ dropped‬",
   "security.alertChannelForm.addresses": "‮Addresses (commas)‬",
   "security.alertChannelForm.addressesExample":
     "‮e.g. ops@example.com, security@example.com‬",
@@ -490,15 +498,15 @@ export default {
     "‮an agent silent for ‬{after}",
   "security.alertConditions.describeAgentWarning": "‮an agent reports ‬{kinds}",
   "security.alertConditions.describeBanStorm":
-    "{source, select, auto {‮≥ ‬{value, plural, one {#‮ auto ban‬} other {#‮ auto bans‬}}‮ in ‬{window}} manual {‮≥ ‬{value, plural, one {#‮ manual ban‬} other {#‮ manual bans‬}}‮ in ‬{window}} other {‮≥ ‬{value, plural, one {#‮ ban‬} other {#‮ bans‬}}‮ in ‬{window}}}",
+    "{source, select, auto {‮≥ ‬{value, plural, zero {#‮ auto bans‬} one {#‮ auto ban‬} two {#‮ auto bans‬} few {#‮ auto bans‬} many {#‮ auto bans‬} other {#‮ auto bans‬}}‮ in ‬{window}} manual {‮≥ ‬{value, plural, zero {#‮ manual bans‬} one {#‮ manual ban‬} two {#‮ manual bans‬} few {#‮ manual bans‬} many {#‮ manual bans‬} other {#‮ manual bans‬}}‮ in ‬{window}} other {‮≥ ‬{value, plural, zero {#‮ bans‬} one {#‮ ban‬} two {#‮ bans‬} few {#‮ bans‬} many {#‮ bans‬} other {#‮ bans‬}}‮ in ‬{window}}}",
   "security.alertConditions.describeBaseline":
-    "{metric}‮ share of ‬{total}‮ ≥ ‬{factor, number}‮× its usual over ‬{window}‮ (‬{days, plural, one {#‮ day‬} other {#‮ days‬}}‮, at least ‬{minimum, number}‮)‬",
+    "{metric}‮ share of ‬{total}‮ ≥ ‬{factor, number}‮× its usual over ‬{window}‮ (‬{days, plural, zero {#‮ days‬} one {#‮ day‬} two {#‮ days‬} few {#‮ days‬} many {#‮ days‬} other {#‮ days‬}}‮, at least ‬{minimum, number}‮)‬",
   "security.alertConditions.describeRate":
     "{metric}‮ ≥ ‬{value, number}‮/min over ‬{window}",
   "security.alertConditions.describeSustained":
-    "{metric}‮ in each of the last ‬{hours, plural, one {#‮ hour‬} other {#‮ hours‬}}",
+    "{metric}‮ in each of the last ‬{hours, plural, zero {#‮ hours‬} one {#‮ hour‬} two {#‮ hours‬} few {#‮ hours‬} many {#‮ hours‬} other {#‮ hours‬}}",
   "security.alertConditions.describeSustainedGrouped":
-    "{metric}‮ in each of the last ‬{hours, plural, one {#‮ hour‬} other {#‮ hours‬}}‮, per ‬{groupBy}",
+    "{metric}‮ in each of the last ‬{hours, plural, zero {#‮ hours‬} one {#‮ hour‬} two {#‮ hours‬} few {#‮ hours‬} many {#‮ hours‬} other {#‮ hours‬}}‮, per ‬{groupBy}",
   "security.alertConditions.describeThreshold":
     "{metric}‮ ≥ ‬{value, number}‮ in ‬{window}",
   "security.alertConditions.describeThresholdGrouped":
@@ -706,9 +714,9 @@ export default {
   "security.analyticsBans.madeColumn": "‮Made‬",
   "security.analyticsBans.sourceCount": "{count, number} {source}",
   "security.analyticsBans.summary":
-    "{made, plural, one {#‮ ban‬} other {#‮ bans‬}}‮ made in the range, ‬{lifted, number}‮ lifted.‬",
+    "{made, plural, zero {#‮ bans‬} one {#‮ ban‬} two {#‮ bans‬} few {#‮ bans‬} many {#‮ bans‬} other {#‮ bans‬}}‮ made in the range, ‬{lifted, number}‮ lifted.‬",
   "security.analyticsBans.summarySources":
-    "{made, plural, one {#‮ ban‬} other {#‮ bans‬}}‮ made in the range (‬{sources}‮), ‬{lifted, number}‮ lifted.‬",
+    "{made, plural, zero {#‮ bans‬} one {#‮ ban‬} two {#‮ bans‬} few {#‮ bans‬} many {#‮ bans‬} other {#‮ bans‬}}‮ made in the range (‬{sources}‮), ‬{lifted, number}‮ lifted.‬",
   "security.analyticsBans.timeColumn": "‮Time‬",
   "security.analyticsBans.title": "‮Ban timeline‬",
   "security.analyticsBans.truncated":
@@ -717,7 +725,7 @@ export default {
   "security.analyticsFeed.listLabel": "‮Latest decisions‬",
   "security.analyticsFeed.loading": "‮Loading activity‬",
   "security.analyticsFeed.more":
-    "{count, plural, one {#‮ more decision‬} other {#‮ more decisions‬}}‮ arrived too fast to list.‬",
+    "{count, plural, zero {#‮ more decisions‬} one {#‮ more decision‬} two {#‮ more decisions‬} few {#‮ more decisions‬} many {#‮ more decisions‬} other {#‮ more decisions‬}}‮ arrived too fast to list.‬",
   "security.analyticsFeed.newCount": "{count, number}‮ new‬",
   "security.analyticsFeed.none": "‮—‬",
   "security.analyticsFeed.title": "‮Activity‬",
@@ -862,11 +870,11 @@ export default {
   "security.analyticsServices.title": "‮Services and routes‬",
   "security.analyticsServices.unknown": "‮(unknown)‬",
   "security.analyticsTraffic.busiest":
-    "‮The busiest ‬{tier, select, minute {‮minute‬} hour {‮hour‬} other {‮day‬}}‮ of ‬{count, number}‮: ‬{time}‮, ‬{requests, plural, one {#‮ request‬} other {#‮ requests‬}}‮.‬",
+    "‮The busiest ‬{tier, select, minute {‮minute‬} hour {‮hour‬} other {‮day‬}}‮ of ‬{count, number}‮: ‬{time}‮, ‬{requests, plural, zero {#‮ requests‬} one {#‮ request‬} two {#‮ requests‬} few {#‮ requests‬} many {#‮ requests‬} other {#‮ requests‬}}‮.‬",
   "security.analyticsTraffic.chartTitle": "‮Requests by action‬",
   "security.analyticsTraffic.loading": "‮Loading traffic over time‬",
   "security.analyticsTraffic.summary":
-    "{all, plural, one {#‮ request‬} other {#‮ requests‬}}‮: ‬{allow, number}‮ allowed, ‬{log, number}‮ logged or tagged, ‬{delay, number}‮ delayed, ‬{challenge, number}‮ challenged, ‬{block, number}‮ blocked; ‬{dryRun, number}‮ would have been blocked by rules in dry run.‬",
+    "{all, plural, zero {#‮ requests‬} one {#‮ request‬} two {#‮ requests‬} few {#‮ requests‬} many {#‮ requests‬} other {#‮ requests‬}}‮: ‬{allow, number}‮ allowed, ‬{log, number}‮ logged or tagged, ‬{delay, number}‮ delayed, ‬{challenge, number}‮ challenged, ‬{block, number}‮ blocked; ‬{dryRun, number}‮ would have been blocked by rules in dry run.‬",
   "security.analyticsTraffic.timeColumn": "‮Time‬",
   "security.analyticsTraffic.title": "‮Traffic over time‬",
   "security.apiReference.failed": "‮Could not load the OpenAPI document‬",
@@ -963,7 +971,7 @@ export default {
   "security.audit.exportFailed": "‮The export failed.‬",
   "security.audit.exportFailedDetail": "‮The export failed: ‬{detail}",
   "security.audit.exported":
-    "‮Exported ‬{count, plural, one {#‮ entry‬} other {#‮ entries‬}}‮. The export is itself an audit entry.‬",
+    "‮Exported ‬{count, plural, zero {#‮ entries‬} one {#‮ entry‬} two {#‮ entries‬} few {#‮ entries‬} many {#‮ entries‬} other {#‮ entries‬}}‮. The export is itself an audit entry.‬",
   "security.audit.exporting": "‮Exporting…‬",
   "security.audit.filters": "‮Filters‬",
   "security.audit.from": "‮From‬",
@@ -1007,9 +1015,9 @@ export default {
   "security.auditVerify.broken": "‮Broken‬",
   "security.auditVerify.chain": "‮The chain‬",
   "security.auditVerify.checked":
-    "{entries, plural, one {#‮ entry‬} other {#‮ entries‬}}‮ checked, ‬{checkpoints, plural, one {#‮ checkpoint‬} other {#‮ checkpoints‬}}‮.‬",
+    "{entries, plural, zero {#‮ entries‬} one {#‮ entry‬} two {#‮ entries‬} few {#‮ entries‬} many {#‮ entries‬} other {#‮ entries‬}}‮ checked, ‬{checkpoints, plural, zero {#‮ checkpoints‬} one {#‮ checkpoint‬} two {#‮ checkpoints‬} few {#‮ checkpoints‬} many {#‮ checkpoints‬} other {#‮ checkpoints‬}}‮.‬",
   "security.auditVerify.checkedRange":
-    "{entries, plural, one {#‮ entry‬} other {#‮ entries‬}}‮ checked (‬{first}‮ to ‬{last}‮), ‬{checkpoints, plural, one {#‮ checkpoint‬} other {#‮ checkpoints‬}}‮.‬",
+    "{entries, plural, zero {#‮ entries‬} one {#‮ entry‬} two {#‮ entries‬} few {#‮ entries‬} many {#‮ entries‬} other {#‮ entries‬}}‮ checked (‬{first}‮ to ‬{last}‮), ‬{checkpoints, plural, zero {#‮ checkpoints‬} one {#‮ checkpoint‬} two {#‮ checkpoints‬} few {#‮ checkpoints‬} many {#‮ checkpoints‬} other {#‮ checkpoints‬}}‮.‬",
   "security.auditVerify.checkpoint":
     "‮Latest checkpoint: entry ‬{n}‮, signed ‬{at}‮ with key ‬{keyId}‮.‬",
   "security.auditVerify.externalChecked":
@@ -1215,12 +1223,12 @@ export default {
     "‮Counting the active bans the filter matches…‬",
   "security.bulkLift.lift": "‮Lift‬",
   "security.bulkLift.liftCount":
-    "‮Lift ‬{count, plural, one {#‮ ban‬} other {#‮ bans‬}}",
+    "‮Lift ‬{count, plural, zero {#‮ bans‬} one {#‮ ban‬} two {#‮ bans‬} few {#‮ bans‬} many {#‮ bans‬} other {#‮ bans‬}}",
   "security.bulkLift.lifted":
-    "‮Lifted ‬{count, plural, one {#‮ ban‬} other {#‮ bans‬}}‮.‬",
+    "‮Lifted ‬{count, plural, zero {#‮ bans‬} one {#‮ ban‬} two {#‮ bans‬} few {#‮ bans‬} many {#‮ bans‬} other {#‮ bans‬}}‮.‬",
   "security.bulkLift.lifting": "‮Lifting…‬",
   "security.bulkLift.matched":
-    "{count, plural, one {#‮ active ban matches‬} other {#‮ active bans match‬}}‮ the filter: every one will be lifted, and the agents told.‬",
+    "{count, plural, zero {#‮ active bans match‬} one {#‮ active ban matches‬} two {#‮ active bans match‬} few {#‮ active bans match‬} many {#‮ active bans match‬} other {#‮ active bans match‬}}‮ the filter: every one will be lifted, and the agents told.‬",
   "security.bulkLift.none": "‮No active ban matches the filter.‬",
   "security.bulkLift.title": "‮Lift the matching bans‬",
   "security.captcha.actionHint":
@@ -1230,7 +1238,7 @@ export default {
     "‮Other providers a client may solve instead, in order, separated by commas.‬",
   "security.captcha.apply": "‮Apply‬",
   "security.captcha.askAfterFailures":
-    "‮After ‬{count, plural, one {#‮ failed sign-in‬} other {#‮ failed sign-ins‬}}‮ in ‬{window}‮, for ‬{duration}",
+    "‮After ‬{count, plural, zero {#‮ failed sign-ins‬} one {#‮ failed sign-in‬} two {#‮ failed sign-ins‬} few {#‮ failed sign-ins‬} many {#‮ failed sign-ins‬} other {#‮ failed sign-ins‬}}‮ in ‬{window}‮, for ‬{duration}",
   "security.captcha.askAlways": "‮Every request‬",
   "security.captcha.askOnChallenge": "‮Instead of a challenge page‬",
   "security.captcha.askOnRisk": "‮When the risk reaches ‬{riskAt}",
@@ -1513,16 +1521,16 @@ export default {
     "‮Comparing the services'' effective policies‬",
   "security.draftEffect.more": "‮and ‬{count, number}‮ more‬",
   "security.draftEffect.notCompared":
-    "{count, plural, one {#‮ more service not compared (200 at most).‬} other {#‮ more services not compared (200 at most).‬}}",
+    "{count, plural, zero {#‮ more services not compared (200 at most).‬} one {#‮ more service not compared (200 at most).‬} two {#‮ more services not compared (200 at most).‬} few {#‮ more services not compared (200 at most).‬} many {#‮ more services not compared (200 at most).‬} other {#‮ more services not compared (200 at most).‬}}",
   "security.draftEffect.retry": "‮Try again‬",
   "security.draftEffect.serviceBroken":
     "{service}‮: the draft does not compile for it‬",
   "security.draftEffect.serviceChanges":
-    "{service}‮: ‬{count, plural, one {#‮ change‬} other {#‮ changes‬}}",
+    "{service}‮: ‬{count, plural, zero {#‮ changes‬} one {#‮ change‬} two {#‮ changes‬} few {#‮ changes‬} many {#‮ changes‬} other {#‮ changes‬}}",
   "security.draftEffect.skipped": "‮Not shown: ‬{services}‮.‬",
   "security.draftEffect.skippedItem": "{service}‮ (‬{reason}‮)‬",
   "security.draftEffect.summary":
-    "{services, plural, one {#‮ service compared‬} other {#‮ services compared‬}}‮: ‬{changed, plural, one {#‮ changes or would break‬} other {#‮ change or would break‬}}‮.‬",
+    "{services, plural, zero {#‮ services compared‬} one {#‮ service compared‬} two {#‮ services compared‬} few {#‮ services compared‬} many {#‮ services compared‬} other {#‮ services compared‬}}‮: ‬{changed, plural, zero {#‮ change or would break‬} one {#‮ changes or would break‬} two {#‮ change or would break‬} few {#‮ change or would break‬} many {#‮ change or would break‬} other {#‮ change or would break‬}}‮.‬",
   "security.draftEffect.unchanged": "‮Unchanged: ‬{services}‮.‬",
   "security.eventDrawer.action": "‮Action‬",
   "security.eventDrawer.actions": "‮Act on this event‬",
@@ -1544,7 +1552,7 @@ export default {
   "security.eventDrawer.latencyMs": "{ms, number}‮ ms‬",
   "security.eventDrawer.length": "‮Length‬",
   "security.eventDrawer.lengthBytes":
-    "{length, plural, one {#‮ byte‬} other {#‮ bytes‬}}",
+    "{length, plural, zero {#‮ bytes‬} one {#‮ byte‬} two {#‮ bytes‬} few {#‮ bytes‬} many {#‮ bytes‬} other {#‮ bytes‬}}",
   "security.eventDrawer.listIp": "‮Allow / deny in lists‬",
   "security.eventDrawer.loading": "‮Loading the event‬",
   "security.eventDrawer.no": "‮No‬",
@@ -1613,9 +1621,10 @@ export default {
   "security.events.readFailed": "‮The events could not be read‬",
   "security.events.table": "‮Events‬",
   "security.events.title": "‮Events: ‬{scope}",
-  "security.eventsNew.count": "{count, plural, other {#‮ new — show‬}}",
+  "security.eventsNew.count":
+    "{count, plural, zero {#‮ new — show‬} one {#‮ new — show‬} two {#‮ new — show‬} few {#‮ new — show‬} many {#‮ new — show‬} other {#‮ new — show‬}}",
   "security.eventsNew.countOrMore":
-    "{count, plural, other {#‮ new or more — show‬}}",
+    "{count, plural, zero {#‮ new or more — show‬} one {#‮ new or more — show‬} two {#‮ new or more — show‬} few {#‮ new or more — show‬} many {#‮ new or more — show‬} other {#‮ new or more — show‬}}",
   "security.eventsNew.mayHaveArrived": "‮New events may have arrived — show‬",
   "security.eventsTable.columnAction": "‮Action‬",
   "security.eventsTable.columnCountryAsn": "‮Country / ASN‬",
@@ -1633,7 +1642,7 @@ export default {
   "security.eventsTable.yes": "‮Yes‬",
   "security.impact.noChange": "‮No decision would change.‬",
   "security.impact.replayed":
-    "‮Replayed ‬{events, number}‮ stored events‬{services, plural, =0 {} one {‮ on ‬#‮ service‬} other {‮ on ‬#‮ services‬}}‮.‬",
+    "‮Replayed ‬{events, number}‮ stored events‬{services, plural, =0 {} zero {‮ on ‬#‮ services‬} one {‮ on ‬#‮ service‬} two {‮ on ‬#‮ services‬} few {‮ on ‬#‮ services‬} many {‮ on ‬#‮ services‬} other {‮ on ‬#‮ services‬}}‮.‬",
   "security.impact.transition": "{count, number}‮: ‬{from}‮ → ‬{to}",
   "security.keyedItems.actions": "‮Actions‬",
   "security.keyedItems.apply": "‮Apply‬",
@@ -1778,7 +1787,7 @@ export default {
   "security.lists.colReason": "‮Reason‬",
   "security.lists.colSubject": "‮Subject‬",
   "security.lists.diff":
-    "‮Against the published version: ‬{added, plural, one {#‮ entry‬} other {#‮ entries‬}}‮ added, ‬{removed, number}‮ removed, ‬{changed, number}‮ changed‬{others, select, changed {‮; other policy settings changed too‬} other {}}‮.‬",
+    "‮Against the published version: ‬{added, plural, zero {#‮ entries‬} one {#‮ entry‬} two {#‮ entries‬} few {#‮ entries‬} many {#‮ entries‬} other {#‮ entries‬}}‮ added, ‬{removed, number}‮ removed, ‬{changed, number}‮ changed‬{others, select, changed {‮; other policy settings changed too‬} other {}}‮.‬",
   "security.lists.discardBody":
     "‮The draft is deleted, and the scope shows published version ‬{number}‮ again; its changes are lost.‬",
   "security.lists.discardChanges": "‮Discard changes‬",
@@ -1822,7 +1831,7 @@ export default {
   "security.lists.noMatch": "‮No entries match‬",
   "security.lists.noMatchDetail": "‮Change the filters or the search.‬",
   "security.lists.notExported":
-    "{count, plural, one {#‮ entry‬} other {#‮ entries‬}}‮ not exported: an account id not yet keyed‬",
+    "{count, plural, zero {#‮ entries‬} one {#‮ entry‬} two {#‮ entries‬} few {#‮ entries‬} many {#‮ entries‬} other {#‮ entries‬}}‮ not exported: an account id not yet keyed‬",
   "security.lists.nothingPublished": "‮Nothing published yet, and no draft.‬",
   "security.lists.origin": "‮Origin‬",
   "security.lists.pages": "‮List pages‬",
@@ -1848,26 +1857,26 @@ export default {
   "security.lists.title": "‮Lists: ‬{scope}",
   "security.lists.undo": "‮Undo‬",
   "security.lists.unsaved":
-    "<strong>‮Unsaved changes:‬</strong> {added, plural, one {#‮ entry‬} other {#‮ entries‬}}‮ to add, ‬{removed, number}‮ to remove.‬",
+    "<strong>‮Unsaved changes:‬</strong> {added, plural, zero {#‮ entries‬} one {#‮ entry‬} two {#‮ entries‬} few {#‮ entries‬} many {#‮ entries‬} other {#‮ entries‬}}‮ to add, ‬{removed, number}‮ to remove.‬",
   "security.lists.unsavedBadge": "‮Unsaved‬",
   "security.lists.yes": "‮Yes‬",
   "security.listsCsv.columnProblem": "{column}‮: ‬{problem}",
   "security.listsCsv.empty": "‮The file is empty‬",
   "security.listsCsv.kindOneOf": "‮one of ‬{kinds}",
   "security.listsCsv.missingAndUnknownColumns":
-    "{missing, plural, one {‮Missing column: ‬{missingNames}} other {‮Missing columns: ‬{missingNames}}}‮; ‬{unknown, plural, one {‮unknown column: ‬{unknownNames}} other {‮unknown columns: ‬{unknownNames}}}",
+    "{missing, plural, zero {‮Missing columns: ‬{missingNames}} one {‮Missing column: ‬{missingNames}} two {‮Missing columns: ‬{missingNames}} few {‮Missing columns: ‬{missingNames}} many {‮Missing columns: ‬{missingNames}} other {‮Missing columns: ‬{missingNames}}}‮; ‬{unknown, plural, zero {‮unknown columns: ‬{unknownNames}} one {‮unknown column: ‬{unknownNames}} two {‮unknown columns: ‬{unknownNames}} few {‮unknown columns: ‬{unknownNames}} many {‮unknown columns: ‬{unknownNames}} other {‮unknown columns: ‬{unknownNames}}}",
   "security.listsCsv.missingColumns":
-    "{count, plural, one {‮Missing column: ‬{names}} other {‮Missing columns: ‬{names}}}",
+    "{count, plural, zero {‮Missing columns: ‬{names}} one {‮Missing column: ‬{names}} two {‮Missing columns: ‬{names}} few {‮Missing columns: ‬{names}} many {‮Missing columns: ‬{names}} other {‮Missing columns: ‬{names}}}",
   "security.listsCsv.noRows": "‮No rows‬",
   "security.listsCsv.repeats": "‮Repeats line ‬{line}",
   "security.listsCsv.tooManyCells":
-    "{cells, plural, one {#‮ cell‬} other {#‮ cells‬}}‮; the header names ‬{names, number}",
+    "{cells, plural, zero {#‮ cells‬} one {#‮ cell‬} two {#‮ cells‬} few {#‮ cells‬} many {#‮ cells‬} other {#‮ cells‬}}‮; the header names ‬{names, number}",
   "security.listsCsv.tooManyRows":
-    "{rows, plural, one {‮The file holds ‬#‮ row‬} other {‮The file holds ‬#‮ rows‬}}‮; one import takes at most ‬{max, number}",
+    "{rows, plural, zero {‮The file holds ‬#‮ rows‬} one {‮The file holds ‬#‮ row‬} two {‮The file holds ‬#‮ rows‬} few {‮The file holds ‬#‮ rows‬} many {‮The file holds ‬#‮ rows‬} other {‮The file holds ‬#‮ rows‬}}‮; one import takes at most ‬{max, number}",
   "security.listsCsv.trueOrFalse": "‮true or false‬",
   "security.listsCsv.unclosedQuote": "‮A quoted cell is never closed‬",
   "security.listsCsv.unknownColumns":
-    "{count, plural, one {‮Unknown column: ‬{names}} other {‮Unknown columns: ‬{names}}}",
+    "{count, plural, zero {‮Unknown columns: ‬{names}} one {‮Unknown column: ‬{names}} two {‮Unknown columns: ‬{names}} few {‮Unknown columns: ‬{names}} many {‮Unknown columns: ‬{names}} other {‮Unknown columns: ‬{names}}}",
   "security.listsImport.add": "‮Add to the draft‬",
   "security.listsImport.addCount": "‮Add ‬{count, number}‮ to the draft‬",
   "security.listsImport.cancel": "‮Cancel‬",
@@ -1883,9 +1892,9 @@ export default {
     "‮kind,value,action,reason\nip,203.0.113.0/24,block,scanner‬",
   "security.listsImport.problem": "‮Line ‬{line}‮: ‬{message}",
   "security.listsImport.ready":
-    "{count, plural, one {#‮ entry is ready to add.‬} other {#‮ entries are ready to add.‬}}",
+    "{count, plural, zero {#‮ entries are ready to add.‬} one {#‮ entry is ready to add.‬} two {#‮ entries are ready to add.‬} few {#‮ entries are ready to add.‬} many {#‮ entries are ready to add.‬} other {#‮ entries are ready to add.‬}}",
   "security.listsImport.refused":
-    "‮The file was refused: ‬{count, plural, one {#‮ problem‬} other {#‮ problems‬}}‮. Nothing was added.‬",
+    "‮The file was refused: ‬{count, plural, zero {#‮ problems‬} one {#‮ problem‬} two {#‮ problems‬} few {#‮ problems‬} many {#‮ problems‬} other {#‮ problems‬}}‮. Nothing was added.‬",
   "security.listsImport.title": "‮Import entries from CSV‬",
   "security.listsParts.accountKind":
     "{kind, select, user {‮User id‬} other {‮API key id‬}}",
@@ -2120,7 +2129,7 @@ export default {
   "security.partners.client.overlap": "‮Keep the current ones live for‬",
   "security.partners.client.overlapChoose": "‮Choose how long‬",
   "security.partners.client.overlapDays":
-    "{days, plural, one {#‮ day‬} other {#‮ days‬}}",
+    "{days, plural, zero {#‮ days‬} one {#‮ day‬} two {#‮ days‬} few {#‮ days‬} many {#‮ days‬} other {#‮ days‬}}",
   "security.partners.client.overlapHint":
     "‮The partner has this long to move to the new credential before the old ones stop working.‬",
   "security.partners.client.partner": "‮Partner‬",
@@ -2214,7 +2223,7 @@ export default {
   "security.partners.form.jwkPrivate":
     "‮This holds a private key (d): give the public key alone.‬",
   "security.partners.form.kept":
-    "{count, plural, one {‮Its ‬#‮ current credential is kept.‬} other {‮Its ‬#‮ current credentials are kept.‬}}",
+    "{count, plural, zero {‮Its ‬#‮ current credentials are kept.‬} one {‮Its ‬#‮ current credential is kept.‬} two {‮Its ‬#‮ current credentials are kept.‬} few {‮Its ‬#‮ current credentials are kept.‬} many {‮Its ‬#‮ current credentials are kept.‬} other {‮Its ‬#‮ current credentials are kept.‬}}",
   "security.partners.form.loading": "‮Loading the client form‬",
   "security.partners.form.method": "‮Method‬",
   "security.partners.form.methodChoose": "‮Choose a method‬",
@@ -2282,7 +2291,7 @@ export default {
   "security.partners.list.unreadableItem":
     "{client}‮: key ‬{keyId}‮, since ‬{since}",
   "security.partners.list.unreadableTitle":
-    "{count, plural, one {#‮ signing secret does not open‬} other {#‮ signing secrets do not open‬}}",
+    "{count, plural, zero {#‮ signing secrets do not open‬} one {#‮ signing secret does not open‬} two {#‮ signing secrets do not open‬} few {#‮ signing secrets do not open‬} many {#‮ signing secrets do not open‬} other {#‮ signing secrets do not open‬}}",
   "security.partners.settings.address": "‮Its address‬",
   "security.partners.settings.approval":
     "‮Saved as an approval: a second operator has to approve it.‬",
@@ -2384,7 +2393,7 @@ export default {
   "security.policyConflicts.noAgents":
     "‮No agent serves this scope: nothing reports conflicts.‬",
   "security.policyConflicts.none":
-    "{count, plural, one {‮No conflict reported by the ‬#‮ agent that checks.‬} other {‮No conflict reported by the ‬#‮ agents that check.‬}}",
+    "{count, plural, zero {‮No conflict reported by the ‬#‮ agents that check.‬} one {‮No conflict reported by the ‬#‮ agent that checks.‬} two {‮No conflict reported by the ‬#‮ agents that check.‬} few {‮No conflict reported by the ‬#‮ agents that check.‬} many {‮No conflict reported by the ‬#‮ agents that check.‬} other {‮No conflict reported by the ‬#‮ agents that check.‬}}",
   "security.policyConflicts.note":
     "‮These are the published policy''s conflicts, as the services'' agents report them: only the agents hold the crawlers'' ranges, so a draft''s new conflicts appear only after it is published.‬",
   "security.policyConflicts.truncated":
@@ -2413,7 +2422,7 @@ export default {
   "security.policyEditor.discarding": "‮Discarding…‬",
   "security.policyEditor.dismiss": "‮Dismiss‬",
   "security.policyEditor.dryRun":
-    "{count, plural, one {#‮ item in dry run.‬} other {#‮ items in dry run.‬}}",
+    "{count, plural, zero {#‮ items in dry run.‬} one {#‮ item in dry run.‬} two {#‮ items in dry run.‬} few {#‮ items in dry run.‬} many {#‮ items in dry run.‬} other {#‮ items in dry run.‬}}",
   "security.policyEditor.editAsJson": "‮Edit as JSON‬",
   "security.policyEditor.effectHeading": "‮What it does to each service‬",
   "security.policyEditor.effectiveValues": "‮The published effective values‬",
@@ -2421,7 +2430,7 @@ export default {
   "security.policyEditor.jsonPlaceholder": "‮'{' \"mode\": \"enforce\" '}'‬",
   "security.policyEditor.layers": "‮Policy layers‬",
   "security.policyEditor.listsSummary":
-    "{own, plural, one {#‮ entry‬} other {#‮ entries‬}}‮ set here‬{inherited, plural, =0 {} other {‮, ‬#‮ inherited‬}}‮. ‬<link>‮Open the lists‬</link>‮ to search, add, import and export them (saved into the same draft).‬",
+    "{own, plural, zero {#‮ entries‬} one {#‮ entry‬} two {#‮ entries‬} few {#‮ entries‬} many {#‮ entries‬} other {#‮ entries‬}}‮ set here‬{inherited, plural, =0 {} zero {‮, ‬#‮ inherited‬} one {‮, ‬#‮ inherited‬} two {‮, ‬#‮ inherited‬} few {‮, ‬#‮ inherited‬} many {‮, ‬#‮ inherited‬} other {‮, ‬#‮ inherited‬}}‮. ‬<link>‮Open the lists‬</link>‮ to search, add, import and export them (saved into the same draft).‬",
   "security.policyEditor.loadFailed": "‮Could not read the policy‬",
   "security.policyEditor.loading": "‮Loading the policy‬",
   "security.policyEditor.notObject": "‮must be a JSON object‬",
@@ -2719,7 +2728,7 @@ export default {
   "security.rules.discardTitle": "‮Discard the draft?‬",
   "security.rules.discarded": "‮Draft discarded‬",
   "security.rules.draftOpen":
-    "‮A draft is open: its changes reach no service until it is published‬{count, plural, =0 {‮.‬} other {‮; it removes ‬{removed}‮.‬}}",
+    "‮A draft is open: its changes reach no service until it is published‬{count, plural, =0 {‮.‬} zero {‮; it removes ‬{removed}‮.‬} one {‮; it removes ‬{removed}‮.‬} two {‮; it removes ‬{removed}‮.‬} few {‮; it removes ‬{removed}‮.‬} many {‮; it removes ‬{removed}‮.‬} other {‮; it removes ‬{removed}‮.‬}}",
   "security.rules.edit": "‮Edit‬",
   "security.rules.inherited": "‮Inherited‬",
   "security.rules.inheritedLabel": "‮Inherited rules‬",
@@ -2728,7 +2737,7 @@ export default {
   "security.rules.locked": "‮locked‬",
   "security.rules.lockedBelow": "‮locked below‬",
   "security.rules.managed":
-    "{mode, select, enforce {‮Enforced‬} other {‮In dry run‬}}{excludedCount, plural, =0 {} other {‮, leaving out ‬{excluded}}}{hasWeight, select, yes {‮, weight ‬{weight, number}‮ a hit‬} other {}}‮.‬",
+    "{mode, select, enforce {‮Enforced‬} other {‮In dry run‬}}{excludedCount, plural, =0 {} zero {‮, leaving out ‬{excluded}} one {‮, leaving out ‬{excluded}} two {‮, leaving out ‬{excluded}} few {‮, leaving out ‬{excluded}} many {‮, leaving out ‬{excluded}} other {‮, leaving out ‬{excluded}}}{hasWeight, select, yes {‮, weight ‬{weight, number}‮ a hit‬} other {}}‮.‬",
   "security.rules.managedOff": "‮Off.‬",
   "security.rules.managedShips":
     "‮It ships with bun-security ‬{version}‮: its probes of ‬<code>‮.env‬</code>‮, VCS folders, WordPress and other admin paths, scanner agents and malformed headers change only with a release.‬",
@@ -3045,9 +3054,9 @@ export default {
   "security.stepUp.startAgainButton": "‮Start again‬",
   "security.stepUp.title": "‮Confirm it''s you‬",
   "security.stepUp.tooManyMinutes":
-    "‮Too many tries. ‬{minutes, plural, =1 {‮Wait a minute, then try again.‬} other {‮Wait ‬#‮ minutes, then try again.‬}}",
+    "‮Too many tries. ‬{minutes, plural, =1 {‮Wait a minute, then try again.‬} zero {‮Wait ‬#‮ minutes, then try again.‬} one {‮Wait ‬#‮ minutes, then try again.‬} two {‮Wait ‬#‮ minutes, then try again.‬} few {‮Wait ‬#‮ minutes, then try again.‬} many {‮Wait ‬#‮ minutes, then try again.‬} other {‮Wait ‬#‮ minutes, then try again.‬}}",
   "security.stepUp.tooManySeconds":
-    "‮Too many tries. ‬{seconds, plural, one {‮Wait ‬#‮ second, then try again.‬} other {‮Wait ‬#‮ seconds, then try again.‬}}",
+    "‮Too many tries. ‬{seconds, plural, zero {‮Wait ‬#‮ seconds, then try again.‬} one {‮Wait ‬#‮ second, then try again.‬} two {‮Wait ‬#‮ seconds, then try again.‬} few {‮Wait ‬#‮ seconds, then try again.‬} many {‮Wait ‬#‮ seconds, then try again.‬} other {‮Wait ‬#‮ seconds, then try again.‬}}",
   "security.stepUp.tryAgain": "‮Try again‬",
   "security.stepUp.unreachable":
     "‮Couldn''t reach the server. Check your connection and try again.‬",

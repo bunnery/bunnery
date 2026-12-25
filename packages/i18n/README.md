@@ -407,7 +407,11 @@ and returns the same keys:
   layout must mirror.
 
 Arguments, plurals, selects and tags are kept, so each pseudo-locale passes
-the same checks as a translation. `PSEUDO_LOCALES` is the two tags. The
+the same checks as a translation. Each plural and ordinal also gains a
+branch for every category the pseudo-locale's rules use that the English
+lacks, a copy of its `other`: `ar-XB` is read as Arabic, so
+`{count, plural, one {# item} other {# items}}` comes back with `zero`,
+`two`, `few` and `many` branches too, and a count of 2 reads "2 items". `PSEUDO_LOCALES` is the two tags. The
 entry is browser-safe.
 
 ## The command line
@@ -439,7 +443,9 @@ parentheses or `as const`, a spread) stops it, naming the file.
   language uses for a count below 200 (the rule `createI18n()` holds
   translations to: French's `many`, which only a million takes, may be left
   out), a message that does not parse, and one past three times
-  the English length. With entries, a stale `en.json` is a problem too. It
+  the English length (each read at its longest: one branch of each plural
+  and select, so a language with more plural categories is not counted
+  for writing them). With entries, a stale `en.json` is a problem too. It
   prints one line per problem and exits 1 when there is any. It also counts,
   per locale, the machine translations no one has changed since
   `translate` wrote them, which is not a problem.

@@ -5,9 +5,15 @@
  * bracket is a layout that does not stretch), and `ar-XB`, the English
  * mirrored in a right-to-left page (mirroring faults show without reading
  * Arabic). Arguments, plurals, selects and tags are kept: only literal text
- * changes. Browser-safe and pure: nothing done at load.
+ * changes, and each plural and ordinal gains a branch, a copy of its
+ * `other`, for every category the pseudo-locale's rules use that the
+ * English lacks (`ar-XB` is read as Arabic, with `zero`, `two`, `few` and
+ * `many`), so the result passes a translation's checks. Browser-safe and
+ * pure: nothing done at load.
  */
-import { parseMessage, printMessage } from "./parse";
+import type { MessagePart } from "./parse";
+import { categoriesOf } from "./check";
+import { PART, parseMessage, printMessage } from "./parse";
 
 /** The accented pseudo-locale. */
 export const PSEUDO_ACCENTED = "en-XA";
@@ -92,6 +98,63 @@ const RTL_OVERRIDE = "\u202E";
 /** Ends {@link RTL_OVERRIDE}. */
 const POP_FORMATTING = "\u202C";
 
+/** The plural categories other than `other`, in CLDR's order: the order added branches are printed in. */
+const CATEGORIES = ["zero", "one", "two", "few", "many"];
+
+/**
+ * `parts` with each plural and ordinal, nested ones included, given a
+ * branch for every category `locale` gives a whole number below 200 that
+ * it lacks: a copy of its `other`, which the formatter would pick for that
+ * count anyway. A part with nothing missing is returned as it is.
+ */
+function withCategories(
+  parts: readonly MessagePart[],
+  locale: string,
+): readonly MessagePart[] {
+  return parts.map((each) => {
+    if (each.children !== null) {
+      return { ...each, children: withCategories(each.children, locale) };
+    }
+    if (each.branches === null) return each;
+    const nested = new Map<string, readonly MessagePart[]>();
+    for (const [selector, branch] of each.branches) {
+      nested.set(selector, withCategories(branch, locale));
+    }
+    if (each.kind === PART.select) return { ...each, branches: nested };
+    const needed = categoriesOf(locale, each.kind === PART.selectordinal);
+    if (needed.every((category) => nested.has(category))) {
+      return { ...each, branches: nested };
+    }
+    const other = nested.get("other")!;
+    const branches = new Map<string, readonly MessagePart[]>();
+    for (const [selector, branch] of nested) {
+      if (selector.startsWith("=")) branches.set(selector, branch);
+    }
+    for (const category of CATEGORIES) {
+      const branch =
+        nested.get(category) ?? (needed.includes(category) ? other : undefined);
+      if (branch !== undefined) branches.set(category, branch);
+    }
+    branches.set("other", other);
+    return { ...each, branches };
+  });
+}
+
+/** The length of every literal text in `parts`, each branch and tag's contents included. */
+function literalLength(parts: readonly MessagePart[]): number {
+  let length = 0;
+  for (const each of parts) {
+    if (each.kind === PART.text) length += each.text.length;
+    if (each.children !== null) length += literalLength(each.children);
+    if (each.branches !== null) {
+      for (const branch of each.branches.values()) {
+        length += literalLength(branch);
+      }
+    }
+  }
+  return length;
+}
+
 /** `text` with each letter accented. */
 function accent(text: string): string {
   let out = "";
@@ -101,7 +164,10 @@ function accent(text: string): string {
 
 /**
  * The pseudo-locale's version of an English ICU message, which parses and
- * takes the same arguments and tags.
+ * takes the same arguments and tags. Each plural and ordinal has a branch
+ * for every category the pseudo-locale uses (those the English lacks are
+ * copies of its `other`), so a check that reads `ar-XB` as Arabic accepts
+ * it.
  *
  * @throws A `SyntaxError` when the English does not parse.
  */
@@ -109,18 +175,18 @@ export function pseudoMessage(
   message: string,
   locale: typeof PSEUDO_ACCENTED | typeof PSEUDO_MIRRORED,
 ): string {
-  const parts = parseMessage(message);
+  const english = parseMessage(message);
+  const parts = withCategories(english, locale);
   if (locale === PSEUDO_MIRRORED) {
     return printMessage(parts, (text) =>
       text.trim() === "" ? text : `${RTL_OVERRIDE}${text}${POP_FORMATTING}`,
     );
   }
-  let letters = 0;
-  const body = printMessage(parts, (text) => {
-    letters += text.length;
-    return accent(text);
-  });
-  const padding = "·".repeat(Math.max(1, Math.ceil(letters * LENGTHEN)));
+  const body = printMessage(parts, accent);
+  // Lengthened by the English's own text: the copied branches add none.
+  const padding = "·".repeat(
+    Math.max(1, Math.ceil(literalLength(english) * LENGTHEN)),
+  );
   return `${PSEUDO_OPEN}${body} ${padding}${PSEUDO_CLOSE}`;
 }
 
