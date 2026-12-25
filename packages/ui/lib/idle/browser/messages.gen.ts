@@ -85,10 +85,10 @@ export const IDLE_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.idle.signOutNow": { args: [], tags: [] },
   "kit.idle.signOutWhenUp": { args: [], tags: [] },
   "kit.idle.signedInAs": { args: ["who"], tags: [] },
-  "kit.idle.signedOut": { args: ["duration"], tags: [] },
+  "kit.idle.signedOut": { args: ["app", "duration"], tags: [] },
   "kit.idle.signedOutByPerson": { args: [], tags: [] },
   "kit.idle.signedOutHeading": { args: [], tags: [] },
-  "kit.idle.signedOutNoActivity": { args: [], tags: [] },
+  "kit.idle.signedOutNoActivity": { args: ["app"], tags: [] },
   "kit.idle.signedOutTabTitle": { args: [], tags: [] },
   "kit.idle.signingOut": { args: [], tags: [] },
   "kit.idle.signingYouOut": { args: [], tags: [] },
@@ -99,7 +99,7 @@ export const IDLE_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.idle.unlock": { args: [], tags: [] },
   "kit.idle.unlocking": { args: [], tags: [] },
   "kit.idle.unreachable": { args: [], tags: [] },
-  "kit.idle.warningTitle": { args: [], tags: [] },
+  "kit.idle.warningTitle": { args: ["app"], tags: [] },
 });
 
 /** The languages the idle UI has built in besides English (the pseudo-locales aside). */

@@ -616,7 +616,7 @@ With an idle timeout set on the Sessions screen (@bunnery/security plan
   scrolling, opening another screen (`navigation`), a new query on the same
   screen (`read`) and a change (`write`), at most every 20 seconds. Polling
   and the live stream never count.
-- **The warning** ("Are you still there?") counts down for the setting's
+- **The warning** ("Security is checking that you are still there") counts down for the setting's
   `warnBefore`; **Stay signed in** keeps the session, **Sign out now** ends
   it.
 - **At the end** the page is covered while the server is asked. A locked
@@ -652,10 +652,10 @@ of four strings; a key left out keeps its default:
 
 | Key | What it is | Default |
 |---|---|---|
-| `warningTitle` | The warning popup's heading | `Are you still there?` |
+| `warningTitle` | The warning popup's heading | `{app} is checking that you are still there` |
 | `lockTitle` | The lock screen's heading | `{app} is locked` |
 | `coveredTitle` | The browser tab's title while the page is covered | `{app} is locked` |
-| `signedOut` | The signed-out screen's sentence, after a sign-out for inactivity | `You were signed out after {duration} without activity. Sign in again to carry on.` |
+| `signedOut` | The signed-out screen's sentence, after a sign-out for inactivity | `{app} signed you out after {duration} without activity. Sign in again to carry on.` |
 
 `{app}` is filled with the UI's `title` in every string. `{duration}` is the
 timeout in words ("15 minutes"), in `signedOut` only: the length the API's
@@ -684,9 +684,12 @@ other than the two above (`{App}` or `{duration}` in a title is refused).
 **`idleText` is deprecated, and goes in 5.0.** Each key is a shorthand for
 the message `kit.idle.<key>` of the UI's `messages` (`kit.idle.warningTitle`,
 `kit.idle.lockTitle`, `kit.idle.coveredTitle`, `kit.idle.signedOut`, with
-the same placeholders), which takes the sentence per language, beside the
-rest of the screens' text (`kit.idle.staySignedIn`, `kit.idle.triesLeft`,
-…). A UI given `idleText` warns once, naming the keys to move to (the
+the same placeholders, `{app}` in each), which takes the sentence per
+language, beside the rest of the screens' text (`kit.idle.staySignedIn`,
+`kit.idle.triesLeft`, …). `signedOut` is two messages there:
+`kit.idle.signedOut`, and `kit.idle.signedOutNoActivity` for before the page
+knows the timeout, which takes `{app}` but no `{duration}` (where
+`idleText` read `{duration}` as "a while"). A UI given `idleText` warns once, naming the keys to move to (the
 server function through its `logger`, a mount in the console), and refuses
 a key set in both:
 

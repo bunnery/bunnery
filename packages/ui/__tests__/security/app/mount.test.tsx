@@ -527,7 +527,7 @@ describe("the published declaration", () => {
     });
     act(() => ui.unmount());
     expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
-      'mountSecurityUi: idleText is deprecated and will be removed in 5.0: give the same sentences in messages, per language, under "kit.idle.signedOut"',
+      'mountSecurityUi: idleText is deprecated and will be removed in 5.0: give the same sentences in messages, per language, under "kit.idle.signedOut" (and "kit.idle.signedOutNoActivity", shown before the timeout is known, without {duration})',
     ]);
   });
 

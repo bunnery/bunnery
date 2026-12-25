@@ -356,7 +356,7 @@ describe("<IdleTimeout>: the language", () => {
     await flush();
     await toWarning();
     expect(page().getByTestId("idle-warning").textContent).toContain(
-      "Are you still there?",
+      "Back office is checking that you are still there",
     );
     expect(root()!.lang).toBe("en");
   });

@@ -82,8 +82,8 @@ export function IdleMount({
     : idleText.signedOut !== undefined
       ? fill(idleText.signedOut)
       : timeoutMs === null
-        ? t("signedOutNoActivity")
-        : t("signedOut", { duration: words.duration(timeoutMs) });
+        ? t("signedOutNoActivity", { app: appName })
+        : t("signedOut", { duration: words.duration(timeoutMs), app: appName });
   return (
     <IdleGuard
       tracker={tracker}

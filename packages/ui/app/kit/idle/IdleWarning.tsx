@@ -1,5 +1,5 @@
 /**
- * The idle popup (plan §9.1): "Are you still there?" with the countdown,
+ * The idle popup (plan §9.1): "{app} is checking that you are still there" with the countdown,
  * "Sign out now" and "Stay signed in".
  *
  * A native modal `<dialog>` kept in the document and opened and closed with
@@ -44,7 +44,7 @@ export interface IdleWarningProps {
   onStay: () => void;
   /** "Sign out now". */
   onSignOut: () => void;
-  /** The heading. Default: the `kit.idle.warningTitle` message, "Are you still there?" in English. */
+  /** The heading. Default: the `kit.idle.warningTitle` message, "This page is checking that you are still there" in English. */
   title?: string;
 }
 
@@ -151,7 +151,7 @@ export function IdleWarning({
           id={titleId}
           className="dialog-title"
         >
-          {title ?? t("warningTitle")}
+          {title ?? t("warningTitle", { app: t("thisPage") })}
         </h2>
         <div className="idle-warning-clock">
           <p

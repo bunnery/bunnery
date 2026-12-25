@@ -21,6 +21,7 @@ import type { MockApi, MockHandler, MockReply } from "./mockApi";
 import type { SecurityUiConfig } from "../../../lib/security/browser/config.ts";
 import { describe, expect, it } from "bun:test";
 import { IdleContext } from "../../../app/kit/idle/context";
+import { I18nProvider } from "../../../app/kit/i18n/provider";
 import { createSecurityClient } from "../../../app/security/api/client";
 import { App } from "../../../app/security/App";
 import { LiveOptionsContext } from "../../../app/security/live/context";
@@ -28,6 +29,7 @@ import { AppProviders } from "../../../app/security/providers";
 import { createQueryClient } from "../../../app/security/queryClient";
 import { RouterProvider } from "../../../app/security/router";
 import { useNavigate } from "../../../app/security/routing";
+import { LOCALE_STORAGE_KEY } from "../../../app/security/theme";
 import { breakGlassStore } from "../../../app/security/session/breakGlass";
 import { IdleActivityReporter } from "../../../app/security/session/SecurityIdle";
 import {
@@ -94,6 +96,7 @@ function renderIdleApp(
   routes: Record<string, MockHandler | MockReply>,
   path = "/",
   overrides: Partial<SecurityUiConfig> = {},
+  languages = false,
 ): {
   api: MockApi;
   queryClient: QueryClient;
@@ -110,7 +113,7 @@ function renderIdleApp(
   const queryClient = createQueryClient({ retry: false });
   const { redirect, reports, errors } = recordingRedirect();
   visit(`${config.basePath}${path}`);
-  render(
+  const app = (
     <LiveOptionsContext value={{ disabled: true }}>
       <AppProviders
         config={config}
@@ -120,7 +123,19 @@ function renderIdleApp(
       >
         <App />
       </AppProviders>
-    </LiveOptionsContext>,
+    </LiveOptionsContext>
+  );
+  render(
+    languages ? (
+      <I18nProvider
+        config={config.i18n}
+        storageKey={LOCALE_STORAGE_KEY}
+      >
+        {app}
+      </I18nProvider>
+    ) : (
+      app
+    ),
   );
   return { api, queryClient, reports, errors };
 }
@@ -288,11 +303,58 @@ describe("the security app's idle timeout", () => {
     expect(out.textContent).not.toContain("without activity");
   });
 
+  for (const [how, messages, sentence] of [
+    [
+      "messages' {app} and {duration}, idleText's sentence moved word for word",
+      { "kit.idle.signedOut": "Away {duration}, so {app} signed you out." },
+      "Away 20 minutes, so Security signed you out.",
+    ],
+    [
+      "negative control: without messages, the English default, the app named",
+      {},
+      "Security signed you out after 20 minutes without activity. Sign in again to carry on.",
+    ],
+  ] as const)
+    it(`${how}: the signed-out sentence`, async () => {
+      let expired = false;
+      const { queryClient } = renderIdleApp(
+        {
+          "GET /session": () => idle(420_000, { timeoutMs: 1_200_000 }),
+          "POST /session/end": { status: 204 },
+          "GET /bans": () =>
+            expired ? problem(401, "session_expired") : { body: { items: [] } },
+        },
+        "/bans",
+        {
+          i18n: {
+            option: "en",
+            locale: "en",
+            dir: "ltr",
+            fallbackLocale: "en",
+            locales: ["en"],
+            messages: { en: messages },
+            messagesPath: "/security/i18n",
+          },
+        },
+        true,
+      );
+      await page().findByTestId("operator-badge", {}, LOADED);
+      expired = true;
+      await act(async () => {
+        void queryClient.invalidateQueries();
+      });
+      const out = await page().findByTestId("idle-signed-out", {}, LOADED);
+      await waitFor(() => expect(out.textContent).toContain(sentence));
+      if (Object.keys(messages).length === 0) {
+        expect(out.textContent).not.toContain("so Security signed you out");
+      }
+    });
+
   for (const [how, idleText, sentence] of [
     [
       "the default sentence",
       undefined,
-      "You were signed out after 20 minutes without activity.",
+      "Security signed you out after 20 minutes without activity.",
     ],
     [
       "idleText's {duration}",
@@ -349,7 +411,7 @@ describe("the security app's idle timeout", () => {
     const out = await page().findByTestId("idle-signed-out", {}, LOADED);
     await waitFor(() =>
       expect(out.textContent).toContain(
-        "You were signed out after 15 minutes without activity.",
+        "Security signed you out after 15 minutes without activity.",
       ),
     );
     expect(count(api, "POST", "/session/end")).toBe(1);

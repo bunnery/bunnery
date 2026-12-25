@@ -4,18 +4,19 @@
  * signed-out and checking screens. Four of them are what the older
  * `idleText` option sets (`signedOut`, `coveredTitle`, `warningTitle`,
  * `lockTitle`), with the same placeholders: `{app}`, the UI's name, and
- * `{duration}`, the timeout in words.
+ * `{duration}`, the timeout in words, so a sentence given there moves here
+ * word for word.
  */
 import { defineMessages } from "../i18n/define";
 
 /** See the module's description. */
 export const IDLE_TEXT = defineMessages("kit.idle", {
-  /** The signed-out screen's sentence after a sign-out for inactivity. `{duration}` is the timeout in words. */
+  /** The signed-out screen's sentence after a sign-out for inactivity. `{app}` is the UI's name ("This page" when it has none), `{duration}` the timeout in words. */
   signedOut:
-    "You were signed out after {duration} without activity. Sign in again to carry on.",
-  /** The same, when the page has not yet seen how long the timeout is. */
+    "{app} signed you out after {duration} without activity. Sign in again to carry on.",
+  /** The same, when the page has not yet seen how long the timeout is. `{app}` is the UI's name ("This page" when it has none). */
   signedOutNoActivity:
-    "You were signed out because there was no activity. Sign in again to carry on.",
+    "{app} signed you out because there was no activity. Sign in again to carry on.",
   /** The signed-out screen's sentence after the person signed out (here or in another tab). */
   signedOutByPerson: "You signed out. Sign in again to carry on.",
   /** The signed-out screen's sentence when the UI gives no reason. */
@@ -24,8 +25,8 @@ export const IDLE_TEXT = defineMessages("kit.idle", {
   coveredTitle: "{app} is locked",
   /** The browser tab's title on the signed-out screen. */
   signedOutTabTitle: "Signed out",
-  /** The warning popup's heading. */
-  warningTitle: "Are you still there?",
+  /** The warning popup's heading. `{app}` is the UI's name ("This page" when it has none). */
+  warningTitle: "{app} is checking that you are still there",
   /** The lock screen's heading. */
   lockTitle: "{app} is locked",
   /** The UI's name when it has none. */

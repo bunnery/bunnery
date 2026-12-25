@@ -80,7 +80,7 @@ export interface IdleGuardProps {
   hideQuery?: boolean;
   /** The tab's title while covered. Default: the `kit.idle.coveredTitle` message, "<appName> is locked" in English. */
   coveredTitle?: string;
-  /** The warning popup's heading. Default: the `kit.idle.warningTitle` message, "Are you still there?" in English. */
+  /** The warning popup's heading. Default: the `kit.idle.warningTitle` message, "<appName> is checking that you are still there" in English. */
   warningTitle?: string;
   /** The lock screen's heading. Default: the `kit.idle.lockTitle` message, "<appName> is locked" in English. */
   lockTitle?: string;
@@ -529,7 +529,7 @@ export function IdleGuard({
         signingOut={snapshot.pending === "end"}
         onStay={tracker.confirm}
         onSignOut={tracker.signOut}
-        title={warningTitle}
+        title={warningTitle ?? t("warningTitle", { app: appName })}
       />
     </>
   );
