@@ -34,6 +34,7 @@ import { parseAddress } from "../ip/address";
 import { certificateBound, clientCertificate } from "./certificate";
 import { CompiledClients } from "./compile";
 import { refuse } from "./problems";
+import { createAuthenticator } from "./token";
 
 /** The most proxies a verification trusts. */
 export const MAX_PROXIES = 20;
@@ -232,12 +233,41 @@ export function partnerVerification(
       "partnerVerification(): debugSignatureBase shows partners what the server signs against, and is refused when NODE_ENV is production",
     );
 
+  const tokenEndpointUrl = options.tokenEndpoint;
+  if (tokenEndpointUrl !== undefined) {
+    let parsed: URL | undefined;
+    try {
+      parsed = new URL(tokenEndpointUrl);
+    } catch {
+      parsed = undefined;
+    }
+    if (
+      parsed === undefined ||
+      (parsed.protocol !== "https:" && parsed.protocol !== "http:") ||
+      parsed.hash !== "" ||
+      parsed.search !== ""
+    )
+      throw new ConfigError(
+        `partnerVerification(): tokenEndpoint must be the token endpoint's URL as partners call it, such as "https://api.example.com/oauth/token", not ${JSON.stringify(tokenEndpointUrl)}`,
+      );
+  }
+
   const style = { uniform };
   const compiled = new CompiledClients();
   const origins = new Map<string, string>();
   /** The compiled clients below the floor already logged. */
   const loggedFloor = new WeakSet<CompiledClient>();
   let storeLoggedAt = -Infinity;
+
+  /** Logs a client below the floor, once per compiled client. */
+  const logBelowFloor = (req: BunRequest, c: CompiledClient): void => {
+    if (loggedFloor.has(c)) return;
+    loggedFloor.add(c);
+    req.log.error(
+      "partner client below the floor refused: it uses neither a client certificate, request signing nor DPoP",
+      { client: c.id },
+    );
+  };
 
   /** The public origin for `req`. */
   const originOf = (req: BunRequest): string => {
@@ -307,13 +337,7 @@ export function partnerVerification(
 
     // 0c. The floor.
     if (enforceFloor && c.belowFloor) {
-      if (!loggedFloor.has(c)) {
-        loggedFloor.add(c);
-        req.log.error(
-          "partner client below the floor refused: it uses neither a client certificate, request signing nor DPoP",
-          { client: c.id },
-        );
-      }
+      logBelowFloor(req, c);
       return refusal("client-below-floor");
     }
 
@@ -459,5 +483,21 @@ export function partnerVerification(
     next();
   };
 
-  return { requests: () => middleware };
+  const authenticator = createAuthenticator({
+    clients,
+    compiled,
+    replay,
+    tokenEndpoint: tokenEndpointUrl,
+    enforceFloor,
+    uniform,
+    addressOf,
+    bodyOf,
+    onBelowFloor: logBelowFloor,
+  });
+
+  return {
+    requests: () => middleware,
+    authenticateClient: authenticator.authenticateClient,
+    tokenEndpoint: authenticator.tokenEndpoint,
+  };
 }

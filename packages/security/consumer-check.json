@@ -557,7 +557,12 @@
     {
       "$comment": "Partner verification: the per-client policy, the ordered checks of each call, and what was verified.",
       "spelling": "@bunnery/security/partners",
-      "values": ["partnerVerification", "partnerOf", "partnerClientSchema"],
+      "values": [
+        "partnerVerification",
+        "partnerOf",
+        "partnerClientSchema",
+        "issueClientSecret"
+      ],
       "types": [
         "PartnerClient",
         "PartnerToken",
@@ -565,9 +570,13 @@
         "PartnerProblem",
         "PartnerVerification",
         "PartnerVerificationOptions",
-        "Ed25519PublicJwk"
+        "Ed25519PublicJwk",
+        "AuthenticatedClient",
+        "ClientAuthentication",
+        "IssuedClientSecret",
+        "TokenRefusal"
       ],
-      "snippet": "import { memoryReplayStore } from \"@bunnery/signatures/server\";\nconst partners = m.partnerVerification({ clients: (id) => (id === \"acme\" ? undefined : undefined), token: (req) => ({ clientId: req.getHeader(\"x-client\") ?? \"\" }), publicOrigin: \"https://api.example.com\", replay: memoryReplayStore(), proxies: [\"10.0.0.0/8\"], floor: \"always\" });\nexport type _partnersNotAny = Expect<IsAny<typeof partners>>;\nexport type _requests = Equal<ReturnType<ReturnType<typeof partners.requests>>, Promise<void>>;\nexport const _client: t.PartnerClient = { id: \"acme\", active: true, revision: 1, clientAuth: { method: \"tls_client_auth\", thumbprints: [{ keyId: \"c1\", thumbprint: \"x\" }] }, requestSigning: { alg: \"ed25519\", keys: [{ keyId: \"k1\", jwk: { kty: \"OKP\", crv: \"Ed25519\", x: \"x\" } }] }, tokenBinding: { mode: \"dpop\", since: 0 }, ipAllowlist: [] };\nexport type _verified = Equal<ReturnType<typeof m.partnerOf>, t.VerifiedPartner | undefined>;\nexport const _code: t.PartnerProblem = \"signature-window\";\nexport const _vendor: string = m.partnerClientSchema[\"~standard\"].vendor;"
+      "snippet": "import { memoryReplayStore } from \"@bunnery/signatures/server\";\nconst partners = m.partnerVerification({ clients: (id) => (id === \"acme\" ? undefined : undefined), token: (req) => ({ clientId: req.getHeader(\"x-client\") ?? \"\" }), publicOrigin: \"https://api.example.com\", tokenEndpoint: \"https://api.example.com/oauth/token\", replay: memoryReplayStore(), proxies: [\"10.0.0.0/8\"], floor: \"always\" });\nexport type _partnersNotAny = Expect<IsAny<typeof partners>>;\nexport const _requests: Equal<ReturnType<ReturnType<typeof partners.requests>>, Promise<void>> = true;\nexport const _token = partners.tokenEndpoint(({ client, confirmation, tokenType }) => ({ access_token: client.id, token_type: tokenType, cnf: confirmation }));\nexport const _auth: Equal<Awaited<ReturnType<typeof partners.authenticateClient>>, t.ClientAuthentication> = true;\nexport const _tokenType: Equal<t.AuthenticatedClient[\"tokenType\"], \"DPoP\" | \"Bearer\"> = true;\nexport const _sha256: string = m.issueClientSecret({ keyId: \"s1\" }).credential.sha256;\nexport const _client: t.PartnerClient = { id: \"acme\", active: true, revision: 1, clientAuth: { method: \"tls_client_auth\", thumbprints: [{ keyId: \"c1\", thumbprint: \"x\" }] }, requestSigning: { alg: \"ed25519\", keys: [{ keyId: \"k1\", jwk: { kty: \"OKP\", crv: \"Ed25519\", x: \"x\" } }] }, tokenBinding: { mode: \"dpop\", since: 0 }, ipAllowlist: [] };\nexport const _verified: Equal<ReturnType<typeof m.partnerOf>, t.VerifiedPartner | undefined> = true;\nexport const _code: t.PartnerProblem = \"signature-window\";\nexport const _refusal: t.TokenRefusal = \"assertion-replay\";\nexport const _vendor: string = m.partnerClientSchema[\"~standard\"].vendor;"
     },
     {
       "spelling": "@bunnery/security/lib/partners",

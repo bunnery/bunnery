@@ -81,7 +81,7 @@ plan you are about to work on.
 | [`create-bunnery/`](create-bunnery/README.md) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the plan, §13 |
 | [`bun-security/captcha.md`](bun-security/captcha.md) (a sub-plan of the @bunnery/security plan) | researched 2026-12-23, not started; open questions await the maintainer | the maintainer's answers to its open questions | the sub-plan, §13 |
 | [`i18n/`](i18n/README.md) | researched 2026-12-24, not started; open questions await the maintainer | the maintainer's answers to its §17; built for 4.4.0 by the maintainer's decision, after #1240 | the plan, §13 |
-| [`mtls/partner-verification.md`](mtls/partner-verification.md) (a sub-plan of the mTLS plan) | approved 2026-12-24 (the 32 proposals, and the type names and behaviours of P1–P3); being built for 4.4.0, PR-P1 to PR-P4 and the site section built | PR-P4 needs the parent's `./mtls` (stubbed until then) | the sub-plan, §14 |
+| [`mtls/partner-verification.md`](mtls/partner-verification.md) (a sub-plan of the mTLS plan) | approved 2026-12-24 (the 32 proposals, and the type names and behaviours of P1–P3); being built for 4.4.0, PR-P1 to PR-P5 and the site section built | PR-P4 needs the parent's `./mtls` (stubbed until then) | the sub-plan, §14 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and

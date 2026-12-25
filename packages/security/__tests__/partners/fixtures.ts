@@ -24,6 +24,9 @@ export const ORIGIN = "https://api.example.test";
 /** Where the app really listens, behind the proxy. */
 export const INTERNAL = "http://10.0.0.7:3000";
 
+/** The token endpoint, as partners call it. */
+export const TOKEN_ENDPOINT = `${ORIGIN}/oauth/token`;
+
 /** A partner's address. */
 export const PARTNER_IP = "203.0.113.9";
 
@@ -125,9 +128,23 @@ export function app(
     publicOrigin: ORIGIN,
     replay: memoryReplayStore(),
     floor: "off",
+    tokenEndpoint: TOKEN_ENDPOINT,
     ...options,
   });
   router.use("/partner", partners.requests());
+  router.post(
+    "/oauth/token",
+    partners.tokenEndpoint(
+      ({ client, keyId, method, confirmation, tokenType }) => ({
+        access_token: `token-for-${client.id}`,
+        token_type: tokenType,
+        expires_in: 600,
+        cnf: confirmation,
+        key_id: keyId,
+        method,
+      }),
+    ),
+  );
   router.all("/partner/{*rest}", (req, res) => {
     const verified = partnerOf(req);
     res.json({

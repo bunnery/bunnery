@@ -26,6 +26,18 @@ export interface CompiledKey {
   readonly notAfter: number;
 }
 
+/** A live client-authentication credential, with its window. */
+export interface CompiledCredential {
+  /** Its key id. */
+  readonly keyId: string;
+  /** The secret's SHA-256 (32 bytes), the assertion key, or the certificate thumbprint. */
+  readonly key: Uint8Array | KeyObject | string;
+  /** Accepted from (ms since the epoch); `-Infinity` when always. */
+  readonly notBefore: number;
+  /** Accepted until, exclusive (ms since the epoch); `Infinity` until removed. */
+  readonly notAfter: number;
+}
+
 /** A client, compiled. Every member is present on every object. */
 export interface CompiledClient {
   /** The client as the callback answered it. */
@@ -38,6 +50,10 @@ export interface CompiledClient {
   readonly active: boolean;
   /** Whether it is below the production floor. */
   readonly belowFloor: boolean;
+  /** How it authenticates at the token endpoint. */
+  readonly authMethod: "client_secret" | "private_key_jwt" | "tls_client_auth";
+  /** Its client-authentication credentials, in the order registered. */
+  readonly credentials: readonly CompiledCredential[];
   /** The allowlist, or `undefined` when any address may call. */
   readonly allowlist: CidrTrie<true> | undefined;
   /** The signing algorithm, or `undefined` when calls are not signed. */
@@ -78,6 +94,33 @@ export function compileClient(
     for (const entry of client.ipAllowlist)
       allowlist.insert(parseCidr(entry) as ParsedCidr, true);
   }
+  const credentials: CompiledCredential[] = [];
+  const auth = client.clientAuth;
+  if (auth.method === "client_secret") {
+    for (const entry of auth.secrets)
+      credentials.push({
+        keyId: entry.keyId,
+        key: Uint8Array.fromHex(entry.sha256.replace(/^sha256:/i, "")),
+        notBefore: entry.notBefore ?? -Infinity,
+        notAfter: entry.notAfter ?? Infinity,
+      });
+  } else if (auth.method === "private_key_jwt") {
+    for (const entry of auth.keys)
+      credentials.push({
+        keyId: entry.keyId,
+        key: createPublicKey({ key: { ...entry.jwk }, format: "jwk" }),
+        notBefore: entry.notBefore ?? -Infinity,
+        notAfter: entry.notAfter ?? Infinity,
+      });
+  } else {
+    for (const entry of auth.thumbprints)
+      credentials.push({
+        keyId: entry.keyId,
+        key: entry.thumbprint,
+        notBefore: entry.notBefore ?? -Infinity,
+        notAfter: entry.notAfter ?? Infinity,
+      });
+  }
   const keys = new Map<string, CompiledKey>();
   const signing = client.requestSigning;
   let alg: CompiledClient["signing"];
@@ -111,6 +154,8 @@ export function compileClient(
     revision: client.revision,
     active: client.active,
     belowFloor: belowFloor(client),
+    authMethod: auth.method,
+    credentials,
     allowlist,
     signing: alg,
     keys,
