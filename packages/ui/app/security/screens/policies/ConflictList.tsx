@@ -6,7 +6,10 @@
  * published: a draft's new conflicts appear only after it is published.
  */
 import type { ConflictReport } from "./crawlers";
+import { useText } from "../../../kit/i18n";
 import { scopeLabel } from "../../scope/scope";
+import { codeTag, strongTag } from "./tags";
+import { POLICY_CONFLICTS_TEXT } from "./text";
 
 /** Props of {@link ConflictList}. */
 export interface ConflictListProps {
@@ -16,8 +19,14 @@ export interface ConflictListProps {
   testId?: string;
 }
 
+/** The services reporting a conflict, by name, comma-separated. */
+function servicesOf(services: readonly string[]): string {
+  return services.map((s) => scopeLabel(`service:${s}`)).join(", ");
+}
+
 /** See the module's description. */
 export function ConflictList({ report, testId }: ConflictListProps) {
+  const t = useText(POLICY_CONFLICTS_TEXT);
   return (
     <div
       className="policy-conflicts"
@@ -25,13 +34,10 @@ export function ConflictList({ report, testId }: ConflictListProps) {
       role={report.conflicts.length > 0 ? "alert" : undefined}
     >
       {report.agents === 0 ? (
-        <p className="muted">
-          No agent serves this scope: nothing reports conflicts.
-        </p>
+        <p className="muted">{t("noAgents")}</p>
       ) : report.conflicts.length === 0 ? (
         <p data-testid="crawler-conflicts-none">
-          No conflict reported by the {report.reporting.toLocaleString("en")}{" "}
-          agent(s) that check.
+          {t("none", { count: report.reporting })}
         </p>
       ) : (
         <ul>
@@ -40,36 +46,33 @@ export function ConflictList({ report, testId }: ConflictListProps) {
               key={`${conflict.crawler}:${conflict.entry ?? ""}:${conflict.ban ?? ""}`}
               data-testid="crawler-conflict"
             >
-              <strong>{conflict.crawler}</strong>:{" "}
-              {conflict.entry === undefined ? (
-                <>
-                  ban <code>{conflict.ban}</code>
-                </>
-              ) : (
-                <>
-                  list entry <code>{conflict.entry}</code>
-                </>
-              )}{" "}
-              covers its range <code>{conflict.range}</code> (
-              {conflict.services
-                .map((s) => scopeLabel(`service:${s}`))
-                .join(", ")}
-              ). A verified {conflict.crawler} crawler is refused there, and the
-              site may drop out of its index.
+              {conflict.entry === undefined
+                ? t.rich("ban", {
+                    crawler: conflict.crawler,
+                    ban: conflict.ban ?? "",
+                    range: conflict.range,
+                    services: servicesOf(conflict.services),
+                    strong: strongTag,
+                    code: codeTag,
+                  })
+                : t.rich("entry", {
+                    crawler: conflict.crawler,
+                    entry: conflict.entry,
+                    range: conflict.range,
+                    services: servicesOf(conflict.services),
+                    strong: strongTag,
+                    code: codeTag,
+                  })}
             </li>
           ))}
         </ul>
       )}
-      {report.truncated ? (
-        <p className="muted">An agent found more than it reports (32 each).</p>
-      ) : null}
+      {report.truncated ? <p className="muted">{t("truncated")}</p> : null}
       <p
         className="muted"
         data-testid="crawler-conflicts-note"
       >
-        These are the published policy&apos;s conflicts, as the services&apos;
-        agents report them: only the agents hold the crawlers&apos; ranges, so a
-        draft&apos;s new conflicts appear only after it is published.
+        {t("note")}
       </p>
     </div>
   );

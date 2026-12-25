@@ -1,6 +1,7 @@
-/** The agents screens' types, keys and wording. */
+/** The agents screens' types, keys and states. */
 import type { BadgeTone } from "../../../kit/components/Badge";
 import type { Routes } from "../../api/routes.gen";
+import type { AGENT_STATUS_TEXT } from "./statusText";
 
 /** An agent as the API returns it. */
 export type AgentDto = Routes["GET /agents"]["responses"][200]["items"][number];
@@ -14,18 +15,21 @@ export const agentKeys = {
   detail: (id: string) => ["agents", "detail", id] as const,
 };
 
-/** An agent's state, for people, and its badge's tone. */
+/** An agent's state: the key of its name in `AGENT_STATUS_TEXT`, and its badge's tone. */
 export const STATUS: Record<
   AgentDto["status"],
-  { readonly label: string; readonly tone: BadgeTone }
+  {
+    readonly label: keyof (typeof AGENT_STATUS_TEXT)["messages"];
+    readonly tone: BadgeTone;
+  }
 > = {
-  "never-seen": { label: "Never seen", tone: "neutral" },
-  ok: { label: "OK", tone: "success" },
-  late: { label: "Late", tone: "warning" },
-  offline: { label: "Offline", tone: "danger" },
-  "signature-failing": { label: "Signature failing", tone: "danger" },
-  revoked: { label: "Revoked", tone: "neutral" },
-  unreadable: { label: "Key unreadable", tone: "danger" },
+  "never-seen": { label: "neverSeen", tone: "neutral" },
+  ok: { label: "ok", tone: "success" },
+  late: { label: "late", tone: "warning" },
+  offline: { label: "offline", tone: "danger" },
+  "signature-failing": { label: "signatureFailing", tone: "danger" },
+  revoked: { label: "revoked", tone: "neutral" },
+  unreadable: { label: "unreadable", tone: "danger" },
 };
 
 /** Whether the API answered that a feature is not configured: a `404` on its route (agents, alerts). */

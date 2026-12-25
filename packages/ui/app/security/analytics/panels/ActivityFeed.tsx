@@ -17,6 +17,7 @@ import { Button } from "../../../kit/components/Button";
 import type { BadgeTone } from "../../../kit/components/Badge";
 import { Badge } from "../../../kit/components/Badge";
 import { formatTime } from "../../../kit/charts/chart";
+import { useFormat, useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { useLiveMessages, useLiveTopic } from "../../live/hooks";
 import { Subject } from "../../components/Subject";
@@ -25,6 +26,7 @@ import { actionGroup } from "../actions";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
 import { actionText } from "../../actionText";
+import { ACTIVITY_FEED_TEXT } from "./activityFeedText";
 
 /** An event as the feed shows it. */
 type FeedEvent = LiveEventMessageDto["event"];
@@ -44,12 +46,13 @@ const FEED_LIMIT = 200;
 
 /** An event's subject as a cell: the address, or an account's key when the reader may see it. */
 function SubjectCell({ event }: { event: FeedEvent }) {
+  const t = useText(ACTIVITY_FEED_TEXT);
   const subjects = event.subjects ?? {};
   const kind = (["ip", "user", "apiKey", "username"] as const).find(
     (name) => subjects[name] !== undefined,
   );
   return kind === undefined ? (
-    <>—</>
+    <>{t("none")}</>
   ) : (
     <Subject
       kind={kind}
@@ -62,6 +65,8 @@ function SubjectCell({ event }: { event: FeedEvent }) {
 
 /** See the module's description. */
 export function ActivityFeed() {
+  const t = useText(ACTIVITY_FEED_TEXT);
+  const f = useFormat();
   const initial = usePanelQuery(
     "feed.initial",
     async (c) =>
@@ -104,7 +109,8 @@ export function ActivityFeed() {
   };
   return (
     <Panel
-      title="Activity"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-feed"
       states={[initial]}
       actions={
@@ -113,7 +119,7 @@ export function ActivityFeed() {
             variant="ghost"
             onClick={() => pause(false)}
           >
-            {held.length} new
+            {t("newCount", { count: held.length })}
           </Button>
         ) : null
       }
@@ -126,7 +132,7 @@ export function ActivityFeed() {
           )
           .slice(0, FEED_LIMIT);
         if (events.length === 0)
-          return <p className="chart-empty">No decision yet.</p>;
+          return <p className="chart-empty">{t("empty")}</p>;
         return (
           <div
             className="feed"
@@ -144,13 +150,11 @@ export function ActivityFeed() {
             }}
           >
             {more > 0 ? (
-              <p className="panel-note">
-                {more} more decisions arrived too fast to list.
-              </p>
+              <p className="panel-note">{t("more", { count: more })}</p>
             ) : null}
             <ol
               className="feed-list"
-              aria-label="Latest decisions"
+              aria-label={t("listLabel")}
             >
               {events.map((event) => (
                 <li
@@ -160,7 +164,7 @@ export function ActivityFeed() {
                 >
                   <div className="feed-item-head">
                     <Link to={`/events/${encodeURIComponent(event.id)}`}>
-                      {formatTime(event.at)}
+                      {formatTime(event.at, f.locale)}
                     </Link>
                     <Badge tone={ACTION_TONE[actionGroup(event.action)]}>
                       {actionText(event.action)}

@@ -7,10 +7,11 @@
  * listed, one with no traffic at 0 (#933).
  */
 import type { StackedBarsPoint } from "../../../kit/charts/StackedBars";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ChartFrame } from "../../../kit/charts/ChartFrame";
 import { formatCount, formatTime } from "../../../kit/charts/chart";
 import { StackedBars } from "../../../kit/charts/StackedBars";
+import { useFormat, useText } from "../../../kit/i18n";
 import type { LiveOverviewDto } from "@bunnery/security/control/contract";
 import { useLiveMessages, useLiveTopic } from "../../live/hooks";
 import { rangeBuckets, readSeries } from "../api";
@@ -18,17 +19,31 @@ import { ACTION_SERIES, actionGroup, REFUSING } from "../actions";
 import { useAnalyticsView } from "../context";
 import { Panel } from "../Panel";
 import { endsNow, TIER_MS } from "../range";
+import { ANALYTICS_SERIES_TEXT } from "../seriesText";
 import { usePanelQuery } from "../usePanelQuery";
+import { TRAFFIC_TEXT } from "./trafficText";
 
-/** The dry run's line. */
+/** The dry run's line (its label a message's key). */
 const DRY = {
   key: "dryrun",
-  label: "Would block (dry run)",
+  label: "dryRun",
   tone: "dryrun",
 } as const;
 
 /** See the module's description. */
 export function Traffic() {
+  const t = useText(TRAFFIC_TEXT);
+  const ts = useText(ANALYTICS_SERIES_TEXT);
+  const f = useFormat();
+  // The series and the dry run's line, named in the locale shown.
+  const [shown, dryLine] = useMemo(
+    () =>
+      [
+        ACTION_SERIES.map((each) => ({ ...each, label: ts(each.label) })),
+        { ...DRY, label: ts(DRY.label) },
+      ] as const,
+    [ts],
+  );
   const { range } = useAnalyticsView();
   const requests = usePanelQuery(
     "traffic.requests",
@@ -65,7 +80,8 @@ export function Traffic() {
   });
   return (
     <Panel
-      title="Traffic over time"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-traffic"
       states={[requests, dry]}
     >
@@ -117,29 +133,46 @@ export function Traffic() {
         );
         return (
           <ChartFrame
-            title="Requests by action"
-            summary={`${formatCount(all)} requests: ${ACTION_SERIES.map((series) => `${formatCount(total(series.key))} ${series.label.toLowerCase()}`).join(", ")}; ${formatCount(total(DRY.key))} would have been blocked by rules in dry run.${busiest === undefined || all === 0 ? "" : ` The busiest ${requests.data!.tier} of ${formatCount(points.length)}: ${formatTime(busiest.at)}, ${formatCount(requestsAt(busiest))} requests.`}`}
-            series={[...ACTION_SERIES, DRY]}
+            title={t("chartTitle")}
+            summary={`${t("summary", {
+              all: Math.round(all),
+              allow: Math.round(total("allow")),
+              log: Math.round(total("log")),
+              delay: Math.round(total("delay")),
+              challenge: Math.round(total("challenge")),
+              block: Math.round(total("block")),
+              dryRun: Math.round(total(DRY.key)),
+            })}${
+              busiest === undefined || all === 0
+                ? ""
+                : ` ${t("busiest", {
+                    tier: requests.data!.tier,
+                    count: points.length,
+                    time: formatTime(busiest.at, f.locale),
+                    requests: Math.round(requestsAt(busiest)),
+                  })}`
+            }`}
+            series={[...shown, dryLine]}
             columns={[
-              "Time",
-              ...ACTION_SERIES.map((series) => series.label),
-              DRY.label,
+              t("timeColumn"),
+              ...shown.map((each) => each.label),
+              dryLine.label,
             ]}
             rows={points.map((point) => [
-              formatTime(point.at),
-              ...ACTION_SERIES.map((series) =>
-                formatCount(point.values[series.key] ?? 0),
+              formatTime(point.at, f.locale),
+              ...ACTION_SERIES.map((each) =>
+                formatCount(point.values[each.key] ?? 0, f.locale),
               ),
-              formatCount(point.values[DRY.key] ?? 0),
+              formatCount(point.values[DRY.key] ?? 0, f.locale),
             ])}
             empty={points.length === 0 || (all === 0 && total(DRY.key) === 0)}
             testId="traffic-chart"
           >
             <StackedBars
-              series={ACTION_SERIES}
+              series={shown}
               points={points}
               bucketMs={TIER_MS[requests.data!.tier]}
-              overlay={DRY}
+              overlay={dryLine}
             />
           </ChartFrame>
         );

@@ -5,19 +5,24 @@
  */
 import { Table } from "../../../kit/components/Table";
 import { formatCount, formatTime } from "../../../kit/charts/chart";
+import { useFormat, useText } from "../../../kit/i18n";
 import { readAgents, readSeries } from "../api";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
+import { AGENT_HEALTH_TEXT } from "./agentHealthText";
 
 /** See the module's description. */
 export function AgentHealth() {
+  const t = useText(AGENT_HEALTH_TEXT);
+  const f = useFormat();
   const agents = usePanelQuery("agents.list", readAgents);
   const drops = usePanelQuery("agents.drops", (c) =>
     readSeries(c, "events.dropped", {}, { groupBy: "service" }),
   );
   return (
     <Panel
-      title="Agent health"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-agents"
       states={[agents, drops]}
     >
@@ -28,37 +33,38 @@ export function AgentHealth() {
           dropped.set(service, (dropped.get(service) ?? 0) + point.value);
         }
         const items = agents.data!.items;
-        if (items.length === 0) return <p className="chart-empty">No agent.</p>;
+        if (items.length === 0)
+          return <p className="chart-empty">{t("empty")}</p>;
         return (
-          <Table label="Agents">
+          <Table label={t("tableLabel")}>
             <thead>
               <tr>
-                <th scope="col">Agent</th>
-                <th scope="col">Service</th>
-                <th scope="col">State</th>
+                <th scope="col">{t("agentColumn")}</th>
+                <th scope="col">{t("serviceColumn")}</th>
+                <th scope="col">{t("stateColumn")}</th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Last seen
+                  {t("lastSeenColumn")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Bundle
+                  {t("bundleColumn")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Events dropped
+                  {t("droppedColumn")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Store
+                  {t("storeColumn")}
                 </th>
               </tr>
             </thead>
@@ -78,17 +84,19 @@ export function AgentHealth() {
                     <td>{agent.status}</td>
                     <td>
                       {agent.lastSeen === null
-                        ? "never"
-                        : formatTime(agent.lastSeen)}
+                        ? t("never")
+                        : formatTime(agent.lastSeen, f.locale)}
                     </td>
-                    <td>{agent.reported?.bundleVersion ?? "—"}</td>
-                    <td>{formatCount(dropped.get(agent.service) ?? 0)}</td>
+                    <td>{agent.reported?.bundleVersion ?? t("none")}</td>
+                    <td>
+                      {formatCount(dropped.get(agent.service) ?? 0, f.locale)}
+                    </td>
                     <td data-testid={`agent-store-${agent.id}`}>
                       {fallback
-                        ? "Down: on its local fallback"
+                        ? t("storeFallback")
                         : store.length > 0
                           ? store.map((warning) => warning.kind).join(", ")
-                          : "OK"}
+                          : t("storeOk")}
                     </td>
                   </tr>
                 );

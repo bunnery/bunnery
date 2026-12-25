@@ -27,6 +27,7 @@ import { LocalePicker } from "../../kit/i18n/LocalePicker";
 import { ThemeToggle } from "./ThemeToggle";
 import { useText } from "../../kit/i18n";
 import { LAYOUT_TEXT } from "./text";
+import { useSectionLabel } from "./sectionLabel";
 
 /** Props of {@link Layout}. */
 export interface LayoutProps {
@@ -74,6 +75,7 @@ function Main({ children }: { children: ReactNode }) {
 /** See the module's description. */
 export function Layout({ nav, query, children }: LayoutProps) {
   const config = useUiConfig();
+  const label = useSectionLabel();
   if (config.shell === "tabs" || config.shell === "none") {
     return (
       <div
@@ -93,7 +95,7 @@ export function Layout({ nav, query, children }: LayoutProps) {
                       activeMatch={section.path === "/" ? "exact" : "prefix"}
                       className="app-tab"
                     >
-                      {section.label}
+                      {label(section)}
                     </Link>
                   </li>
                 ))
@@ -139,6 +141,7 @@ function FullShell({ nav, query, children }: LayoutProps) {
   const config = useUiConfig();
   const drawer = useNavDrawer();
   const t = useText(LAYOUT_TEXT);
+  const label = useSectionLabel();
   // On a phone the scope and the theme move into the drawer; the header
   // keeps the brand, the operator and the live status on one row.
   const tools = (
@@ -187,10 +190,10 @@ function FullShell({ nav, query, children }: LayoutProps) {
                   to={`${section.path}${query}`}
                   activeMatch={section.path === "/" ? "exact" : "prefix"}
                   className="app-nav-link"
-                  title={section.label}
+                  title={label(section)}
                 >
                   <NavLabel icon={SECTION_ICONS[section.id]}>
-                    {section.label}
+                    {label(section)}
                   </NavLabel>
                 </Link>
               </li>

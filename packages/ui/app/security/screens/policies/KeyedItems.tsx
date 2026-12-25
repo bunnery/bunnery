@@ -15,11 +15,33 @@ import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Dialog } from "../../../kit/components/Dialog";
 import { Field } from "../../../kit/components/Field";
+import { useText } from "../../../kit/i18n";
 import { FieldControl } from "./controls";
 import { usePolicyEditor } from "./editorContext";
 import { LockedNote, ScopeLink } from "./fields";
 import { getAt, isObject, keyedPath, lockedAbove, originOf } from "./paths";
 import { controlOf, hintOf, labelOf, propertiesOf } from "./schema";
+import { nodeTag } from "./tags";
+import { KEYED_ITEMS_TEXT, POLICY_FIELDS_TEXT } from "./text";
+
+/** What a keyed list holds: its messages' keys. */
+const NOUN_KEYS = {
+  limit: { edit: "editLimit", new: "newLimit", none: "noneLimit" },
+  countedRule: {
+    edit: "editCountedRule",
+    new: "newCountedRule",
+    none: "noneCountedRule",
+  },
+} as const satisfies Record<
+  string,
+  Record<"edit" | "new" | "none", keyof typeof KEYED_ITEMS_TEXT.messages>
+>;
+
+/** A keyed list's kind of item. */
+export type KeyedNoun = keyof typeof NOUN_KEYS;
+
+/** The mode an item without one has. */
+const DEFAULT_MODE = "enforce";
 
 /** Props of {@link KeyedItems}. */
 export interface KeyedItemsProps {
@@ -29,8 +51,8 @@ export interface KeyedItemsProps {
   item: SchemaNode;
   /** A one-line summary of an item. */
   summary: (item: JsonObject) => string;
-  /** The noun, singular (`limit`). */
-  noun: string;
+  /** What it holds (`limit`, `countedRule`), which names it in its text. */
+  noun: KeyedNoun;
 }
 
 /** One row: an own item, an inherited one, or both (an override). */
@@ -60,8 +82,8 @@ interface ItemDialogProps {
   editing: JsonObject | null;
   /** The item's schema. */
   item: SchemaNode;
-  /** The noun. */
-  noun: string;
+  /** What the list holds. */
+  noun: KeyedNoun;
   /** Whether its id is fixed (an existing item). */
   fixedId: boolean;
   /** Closes it. */
@@ -90,12 +112,14 @@ function OpenItemDialog({
   onSave,
 }: ItemDialogProps & { editing: JsonObject }) {
   const [value, setValue] = useState<JsonObject>(editing);
+  const t = useText(KEYED_ITEMS_TEXT);
+  const tf = useText(POLICY_FIELDS_TEXT);
   const id = typeof value.id === "string" ? value.id : "";
   return (
     <Dialog
       open
       onClose={onClose}
-      title={fixedId ? `Edit ${noun} ${id}` : `New ${noun}`}
+      title={fixedId ? t(NOUN_KEYS[noun].edit, { id }) : t(NOUN_KEYS[noun].new)}
       size="lg"
       footer={
         <>
@@ -103,7 +127,7 @@ function OpenItemDialog({
             variant="ghost"
             onClick={onClose}
           >
-            Cancel
+            {t("cancel")}
           </Button>
           <Button
             variant="primary"
@@ -111,7 +135,7 @@ function OpenItemDialog({
             disabled={id === ""}
             onClick={() => onSave(value)}
           >
-            Apply
+            {t("apply")}
           </Button>
         </>
       }
@@ -131,7 +155,7 @@ function OpenItemDialog({
             >
               <FieldControl
                 control={control}
-                label={control.kind === "boolean" ? "On" : labelOf(key)}
+                label={control.kind === "boolean" ? tf("on") : labelOf(key)}
                 value={value[key]}
                 disabled={key === "id" && fixedId}
                 testId={`item-${key}`}
@@ -155,6 +179,8 @@ function OpenItemDialog({
 /** See the module's description. */
 export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
   const editor = usePolicyEditor();
+  const t = useText(KEYED_ITEMS_TEXT);
+  const tf = useText(POLICY_FIELDS_TEXT);
   const [editing, setEditing] = useState<{
     item: JsonObject;
     fixedId: boolean;
@@ -212,13 +238,13 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
       <table className="table">
         <thead>
           <tr>
-            <th scope="col">Id</th>
-            <th scope="col">What</th>
-            <th scope="col">Mode</th>
-            <th scope="col">Where from</th>
+            <th scope="col">{t("id")}</th>
+            <th scope="col">{t("what")}</th>
+            <th scope="col">{t("mode")}</th>
+            <th scope="col">{t("whereFrom")}</th>
             {editor.canEdit ? (
               <th scope="col">
-                <span className="visually-hidden">Actions</span>
+                <span className="visually-hidden">{t("actions")}</span>
               </th>
             ) : null}
           </tr>
@@ -257,21 +283,25 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
                   )}
                 </td>
                 <td>
-                  {typeof merged.mode === "string" ? merged.mode : "enforce"}
+                  {typeof merged.mode === "string" ? merged.mode : DEFAULT_MODE}
                 </td>
                 <td data-testid={`item-origin-${row.id}`}>
                   {row.lockedBy !== undefined ? (
                     <LockedNote by={row.lockedBy} />
                   ) : row.inherited === undefined ? (
-                    "Set here"
+                    tf("setHere")
                   ) : row.own === undefined ? (
-                    <>
-                      Inherited from <ScopeLink scope={row.inherited.origin} />
-                    </>
+                    tf.rich("inheritedFrom", {
+                      scope: nodeTag(
+                        <ScopeLink scope={row.inherited.origin} />,
+                      ),
+                    })
                   ) : (
-                    <>
-                      Overrides <ScopeLink scope={row.inherited.origin} />
-                    </>
+                    t.rich("overrides", {
+                      scope: nodeTag(
+                        <ScopeLink scope={row.inherited.origin} />,
+                      ),
+                    })
                   )}
                 </td>
                 {editor.canEdit ? (
@@ -286,7 +316,7 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
                             setEditing({ item: { ...shown }, fixedId: true })
                           }
                         >
-                          Override
+                          {tf("override")}
                         </Button>
                         {merged.mode === "off" ? null : (
                           <Button
@@ -295,7 +325,7 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
                             data-testid={`item-off-${row.id}`}
                             onClick={() => save({ id: row.id, mode: "off" })}
                           >
-                            Turn off here
+                            {t("turnOff")}
                           </Button>
                         )}
                       </>
@@ -311,7 +341,7 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
                             })
                           }
                         >
-                          Edit
+                          {t("edit")}
                         </Button>
                         <Button
                           size="sm"
@@ -320,8 +350,8 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
                           onClick={() => remove(row.own!.index)}
                         >
                           {row.inherited === undefined
-                            ? "Remove"
-                            : "Reset to inherited"}
+                            ? t("remove")
+                            : tf("resetToInherited")}
                         </Button>
                       </>
                     )}
@@ -337,7 +367,7 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
           className="muted"
           data-testid={`keyed-${section}-empty`}
         >
-          No {noun} here or above.
+          {t(NOUN_KEYS[noun].none)}
         </p>
       ) : null}
       {editor.canEdit ? (
@@ -346,7 +376,7 @@ export function KeyedItems({ section, item, summary, noun }: KeyedItemsProps) {
           data-testid={`item-new-${section}`}
           onClick={() => setEditing({ item: {}, fixedId: false })}
         >
-          New {noun}
+          {t(NOUN_KEYS[noun].new)}
         </Button>
       ) : null}
       <ItemDialog

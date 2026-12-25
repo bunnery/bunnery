@@ -5,18 +5,33 @@
  * custom span). A preset applies at once; the URL keeps it (`useRange`).
  */
 import type { AnalyticsPreset, AnalyticsRange } from "./range";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "../../kit/components/Button";
 import { RangePicker } from "../../kit/components/RangePicker";
+import { useText } from "../../kit/i18n";
 import { ANALYTICS_RANGE } from "./range";
+import { ANALYTICS_RANGE_TEXT } from "./text";
 
-/** The segments: a preset and its short label. */
-const SEGMENTS: readonly (readonly [AnalyticsPreset, string])[] = [
-  [3_600, "1h"],
-  [86_400, "24h"],
-  [604_800, "7d"],
-  [2_592_000, "30d"],
+/** A message of the range control's. */
+type RangeKey = keyof typeof ANALYTICS_RANGE_TEXT.messages;
+
+/** The segments: a preset and its short label's message. */
+const SEGMENTS: readonly (readonly [AnalyticsPreset, RangeKey])[] = [
+  [3_600, "short1h"],
+  [86_400, "short24h"],
+  [604_800, "short7d"],
+  [2_592_000, "short30d"],
 ];
+
+/** Each preset's label's message. */
+const PRESET_KEYS = {
+  900: "last15Minutes",
+  3_600: "lastHour",
+  21_600: "last6Hours",
+  86_400: "last24Hours",
+  604_800: "last7Days",
+  2_592_000: "last30Days",
+} as const satisfies Record<AnalyticsPreset, RangeKey>;
 
 /** Whether a range is one of the segments. */
 function isSegment(range: AnalyticsRange): boolean {
@@ -37,11 +52,27 @@ export interface RangeSegmentsProps {
 /** See the module's description. */
 export function RangeSegments({ range, onChange }: RangeSegmentsProps) {
   const [other, setOther] = useState(() => !isSegment(range));
+  const t = useText(ANALYTICS_RANGE_TEXT);
+  // The page's range model with its presets named in the locale shown.
+  const model = useMemo(
+    () => ({
+      ...ANALYTICS_RANGE,
+      labels: {
+        900: t(PRESET_KEYS[900]),
+        3_600: t(PRESET_KEYS[3_600]),
+        21_600: t(PRESET_KEYS[21_600]),
+        86_400: t(PRESET_KEYS[86_400]),
+        604_800: t(PRESET_KEYS[604_800]),
+        2_592_000: t(PRESET_KEYS[2_592_000]),
+      },
+    }),
+    [t],
+  );
   return (
     <div
       className="range-segments"
       role="group"
-      aria-label="Analytics range"
+      aria-label={t("label")}
     >
       <div className="range-segments-bar">
         {SEGMENTS.map(([seconds, short]) => {
@@ -53,13 +84,13 @@ export function RangeSegments({ range, onChange }: RangeSegmentsProps) {
               variant={on ? "primary" : "secondary"}
               className="btn-sm"
               aria-pressed={on}
-              title={ANALYTICS_RANGE.labels[seconds]}
+              title={model.labels[seconds]}
               onClick={() => {
                 setOther(false);
                 onChange({ kind: "preset", seconds });
               }}
             >
-              {short}
+              {t(short)}
             </Button>
           );
         })}
@@ -69,15 +100,15 @@ export function RangeSegments({ range, onChange }: RangeSegmentsProps) {
           aria-pressed={other}
           onClick={() => setOther((open) => !open)}
         >
-          Other…
+          {t("other")}
         </Button>
       </div>
       {other ? (
         <RangePicker
-          model={ANALYTICS_RANGE}
+          model={model}
           range={range}
           onChange={onChange}
-          label="Other analytics range"
+          label={t("otherLabel")}
         />
       ) : null}
     </div>

@@ -9,6 +9,7 @@
  */
 import type { SchemaNode } from "./schema";
 import { Card } from "../../../kit/components/Card";
+import { useFormat, useText } from "../../../kit/i18n";
 import { ErrorView } from "../../components/ErrorView";
 import { useCan, useGlobalCanFn } from "../../meta/hooks";
 import { ConflictList } from "./ConflictList";
@@ -22,18 +23,20 @@ import {
 import { usePolicyEditor } from "./editorContext";
 import { InheritedField, SchemaFields } from "./fields";
 import { getAt, isObject } from "./paths";
+import { CRAWLERS_TEXT } from "./text";
 
-/** How each outcome reads in the table's head. */
-const OUTCOME_LABELS: Readonly<
-  Record<(typeof CRAWLER_OUTCOMES)[number], string>
-> = {
-  request: "Requests",
-  "not-found": "404s",
-  limited: "429s (its limit)",
-  probe: "Probe hits lifted",
-  honeypot: "Honeypot hits lifted",
-  spoofed: "Spoofed claimants",
-};
+/** How each outcome reads in the table's head: its message's key. */
+const OUTCOME_LABELS = {
+  request: "outcomeRequest",
+  "not-found": "outcomeNotFound",
+  limited: "outcomeLimited",
+  probe: "outcomeProbe",
+  honeypot: "outcomeHoneypot",
+  spoofed: "outcomeSpoofed",
+} as const satisfies Record<
+  (typeof CRAWLER_OUTCOMES)[number],
+  keyof typeof CRAWLERS_TEXT.messages
+>;
 
 /** Props of {@link CrawlersTab}. */
 export interface CrawlersTabProps {
@@ -58,6 +61,8 @@ function customIds(...policies: unknown[]): string[] {
 /** See the module's description. */
 export function CrawlersTab({ node }: CrawlersTabProps) {
   const editor = usePolicyEditor();
+  const t = useText(CRAWLERS_TEXT);
+  const f = useFormat();
   const canAgents = useGlobalCanFn()("agents:read");
   const canAnalytics = useCan("analytics:read");
   const conflicts = useCrawlerConflicts(editor.scope, canAgents);
@@ -69,15 +74,15 @@ export function CrawlersTab({ node }: CrawlersTabProps) {
       data-testid="tab-crawlers"
     >
       {canAgents ? (
-        <Card title="Conflicts the agents report">
+        <Card title={t("conflictsTitle")}>
           {conflicts.isError ? (
             <ErrorView
               error={conflicts.error}
-              title="The agents could not be read"
+              title={t("agentsFailed")}
               onRetry={() => void conflicts.refetch()}
             />
           ) : conflicts.data === undefined ? (
-            <p className="muted">Reading the agents…</p>
+            <p className="muted">{t("readingAgents")}</p>
           ) : (
             <ConflictList
               report={conflicts.data}
@@ -86,11 +91,11 @@ export function CrawlersTab({ node }: CrawlersTabProps) {
           )}
         </Card>
       ) : null}
-      <Card title="Allowed crawlers">
+      <Card title={t("allowedTitle")}>
         <InheritedField
           path={["crawlers", "allow"]}
-          label="Allowed"
-          hint={`The registry's crawlers${custom.length > 0 ? " and the custom ones" : ""}; verified ones get the allowance. AI crawlers are not in the registry: add one under Custom.`}
+          label={t("allowed")}
+          hint={t(custom.length > 0 ? "allowedHintCustom" : "allowedHint")}
           control={{
             kind: "choices",
             values: [...CRAWLER_REGISTRY, ...custom],
@@ -104,33 +109,31 @@ export function CrawlersTab({ node }: CrawlersTabProps) {
         />
       </Card>
       {canAnalytics ? (
-        <Card title="Verified crawler traffic, last 24 hours">
+        <Card title={t("trafficTitle")}>
           {series.isError ? (
             <ErrorView
               error={series.error}
-              title="The crawler series could not be read"
+              title={t("seriesFailed")}
               onRetry={() => void series.refetch()}
             />
           ) : series.data === undefined ? (
-            <p className="muted">Reading the series…</p>
+            <p className="muted">{t("readingSeries")}</p>
           ) : (
             <>
               <table
                 className="table"
                 data-testid="crawler-series"
               >
-                <caption className="visually-hidden">
-                  Each verified crawler&apos;s requests and outcomes
-                </caption>
+                <caption className="visually-hidden">{t("caption")}</caption>
                 <thead>
                   <tr>
-                    <th scope="col">Crawler</th>
+                    <th scope="col">{t("crawler")}</th>
                     {CRAWLER_OUTCOMES.map((outcome) => (
                       <th
                         key={outcome}
                         scope="col"
                       >
-                        {OUTCOME_LABELS[outcome]}
+                        {t(OUTCOME_LABELS[outcome])}
                       </th>
                     ))}
                   </tr>
@@ -143,9 +146,7 @@ export function CrawlersTab({ node }: CrawlersTabProps) {
                     >
                       <th scope="row">{row.crawler}</th>
                       {CRAWLER_OUTCOMES.map((outcome) => (
-                        <td key={outcome}>
-                          {row.counts[outcome].toLocaleString("en")}
-                        </td>
+                        <td key={outcome}>{f.number(row.counts[outcome])}</td>
                       ))}
                     </tr>
                   ))}
@@ -156,13 +157,11 @@ export function CrawlersTab({ node }: CrawlersTabProps) {
                   className="muted"
                   data-testid="crawler-series-empty"
                 >
-                  No verified crawler traffic recorded.
+                  {t("empty")}
                 </p>
               ) : null}
               <p data-testid="crawler-spoofed">
-                Spoofed claimants in all (a crawler&apos;s name, failing
-                verification; each counted under the crawler it claimed):{" "}
-                {series.data.spoofed.toLocaleString("en")}
+                {t("spoofed", { count: series.data.spoofed })}
               </p>
             </>
           )}

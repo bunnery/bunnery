@@ -600,10 +600,10 @@ describe("a draft's effect on each service", () => {
     });
     const effect = await page().findByTestId("draft-effect", {}, LOADED);
     expect(page().getByTestId("draft-effect-summary").textContent).toBe(
-      "3 service(s) compared: 2 change(s) or would break.",
+      "3 services compared: 2 change or would break.",
     );
     const cards = within(effect).getByTestId("draft-effect-cards");
-    expect(cards.textContent).toContain("Service cards: 3 change(s)");
+    expect(cards.textContent).toContain("Service cards: 3 changes");
     expect(cards.textContent).toContain("limits[id=per-ip].limit: 100 → 50");
     expect(cards.textContent).toContain("and 2 more");
     expect(
@@ -615,7 +615,7 @@ describe("a draft's effect on each service", () => {
     );
     expect(
       page().getByTestId("draft-effect-not-compared").textContent,
-    ).toContain("3 more service(s) not compared");
+    ).toContain("3 more services not compared");
     expect(
       api.calls
         .filter((call) => call.path.endsWith("/draft/effect"))

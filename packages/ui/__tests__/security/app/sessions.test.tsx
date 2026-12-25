@@ -339,7 +339,9 @@ describe("the Sessions screen", () => {
     renderSessions({}, false);
     const notice = await page().findByTestId("sessions-no-hook", {}, LOADED);
     expect(notice.textContent).toContain("the security API a sessions option");
-    expect(notice.textContent).toContain("authSessions(auth)");
+    expect(notice.textContent).toContain(
+      "On @bunnery/auth, authSessions(auth) gives all of them.",
+    );
     expect(
       (page().getByTestId("sessions-timeout") as HTMLInputElement).disabled,
     ).toBe(true);

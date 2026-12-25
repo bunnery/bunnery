@@ -11,12 +11,14 @@
 import type { Control } from "./schema";
 import { useState } from "react";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
+import { useText } from "../../../kit/i18n";
 import {
   Checkbox,
   NumberInput,
   Select,
   TextInput,
 } from "../../../kit/components/inputs";
+import { POLICY_FIELDS_TEXT } from "./text";
 
 /** Props of {@link FieldControl}. */
 export interface FieldControlProps {
@@ -48,13 +50,14 @@ function JsonControl({
   label,
   testId,
 }: Omit<FieldControlProps, "control">) {
+  const t = useText(POLICY_FIELDS_TEXT);
   const [text, setText] = useState(() =>
     value === undefined ? "" : JSON.stringify(value, null, 2),
   );
   return (
     <div data-testid={testId}>
       <JsonEditor
-        placeholder='e.g. [{ "id": "per-ip", "limit": 300, "window": "1m" }]'
+        placeholder={t("jsonExample")}
         value={text}
         aria-label={label}
         rows={6}
@@ -72,16 +75,17 @@ function JsonControl({
 /** See the module's description. */
 export function FieldControl(props: FieldControlProps) {
   const { control, value, onChange, disabled = false, label, testId } = props;
+  const t = useText(POLICY_FIELDS_TEXT);
   switch (control.kind) {
     case "enum": {
       const options = [
-        { value: "", label: "(not set)" },
+        { value: "", label: t("notSet") },
         ...control.values.map((v) => ({ value: String(v), label: String(v) })),
       ];
       return (
         <Select
           className="input--md"
-          placeholder="Choose a value"
+          placeholder={t("chooseValue")}
           aria-label={label}
           data-testid={testId}
           disabled={disabled}
@@ -120,7 +124,10 @@ export function FieldControl(props: FieldControlProps) {
           aria-label={label}
           data-testid={testId}
           disabled={disabled}
-          placeholder={`e.g. ${control.example ?? control.min ?? (control.integer ? 10 : 0.5)}`}
+          placeholder={t("example", {
+            example:
+              control.example ?? control.min ?? (control.integer ? 10 : 0.5),
+          })}
           value={typeof value === "number" ? value : undefined}
           {...(control.min === undefined ? {} : { min: control.min })}
           {...(control.max === undefined ? {} : { max: control.max })}
@@ -136,8 +143,8 @@ export function FieldControl(props: FieldControlProps) {
           disabled={disabled}
           placeholder={
             control.example === undefined
-              ? `e.g. a ${label.toLowerCase()}`
-              : `e.g. ${control.example}`
+              ? t("exampleOf", { label: label.toLowerCase() })
+              : t("example", { example: control.example })
           }
           value={typeof value === "string" ? value : ""}
           onChange={(next) => onChange(next === "" ? undefined : next)}
@@ -150,7 +157,7 @@ export function FieldControl(props: FieldControlProps) {
           aria-label={label}
           data-testid={testId}
           disabled={disabled}
-          placeholder="e.g. 5m, 30s or 1h"
+          placeholder={t("durationExample")}
           value={durationText(value)}
           onChange={(next) => onChange(next.trim() === "" ? undefined : next)}
         />
@@ -163,7 +170,7 @@ export function FieldControl(props: FieldControlProps) {
           data-testid={testId}
           disabled={disabled}
           rows={3}
-          placeholder="e.g. /admin (one per line)"
+          placeholder={t("linesExample")}
           value={Array.isArray(value) ? value.join("\n") : ""}
           onChange={(event) => {
             const lines = event.target.value
@@ -204,7 +211,7 @@ export function FieldControl(props: FieldControlProps) {
       return (
         <div className="policy-or-false">
           <Checkbox
-            label="Off"
+            label={t("off")}
             data-testid={testId === undefined ? undefined : `${testId}-off`}
             disabled={disabled}
             checked={off}

@@ -13,6 +13,8 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Table } from "../../../kit/components/Table";
+import type { Text } from "../../../kit/i18n";
+import { useFormat, useText } from "../../../kit/i18n";
 import { ANALYTICS_KEY } from "../../analytics/usePanelQuery";
 import { readAgents, readSeries } from "../../analytics/api";
 import { dataOf } from "../../api/client";
@@ -27,19 +29,70 @@ import { SCOPE_PARAM } from "../../scope/scope";
 import { agentSummary, modeSummary, trafficByService } from "./figures";
 import { servicesKeys } from "./queries";
 import { ServicesNav } from "./ServicesNav";
+import { SERVICES_TEXT } from "./servicesText";
 
 /** The most rows whose per-service figures are read. */
 const FIGURE_ROWS = 50;
 
+/** The formatters of the locale shown. */
+type Formats = ReturnType<typeof useFormat>;
+
+/** The messages of agents in a state this screen knows. */
+type AgentStateKey = Exclude<
+  Extract<keyof typeof SERVICES_TEXT.messages, `agents${string}`>,
+  "agentsInState"
+>;
+
+/** The message of the agents in each state the API names. */
+const STATE_KEYS: Readonly<Record<string, AgentStateKey | undefined>> = {
+  ok: "agentsOk",
+  late: "agentsLate",
+  offline: "agentsOffline",
+  "signature-failing": "agentsSignatureFailing",
+  "never-seen": "agentsNeverSeen",
+  unreadable: "agentsUnreadable",
+};
+
 /** A share as a percentage. */
-function percent(share: number | null): string {
+function percent(f: Formats, share: number | null): string {
+  const digits = share !== null && share < 0.1 ? 1 : 0;
   return share === null
     ? "—"
-    : `${(share * 100).toFixed(share < 0.1 ? 1 : 0)}%`;
+    : f.number(share, {
+        style: "percent",
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
+}
+
+/**
+ * The bundle versions a service's agents enforce, against the latest
+ * published (`null` when unknown), with the signing keys they report.
+ */
+function bundleText(
+  t: Text<typeof SERVICES_TEXT.messages>,
+  bundles: readonly number[],
+  latest: number | null,
+  keys: readonly string[],
+): string {
+  const versions = bundles
+    .map((version) => t("bundleVersion", { version }))
+    .join(", ");
+  if (keys.length === 0) {
+    return latest === null
+      ? t("bundles", { versions })
+      : t("bundlesOfLatest", { versions, latest });
+  }
+  const keyList = keys.join(", ");
+  return latest === null
+    ? t("bundlesKeys", { versions, keys: keyList })
+    : t("bundlesOfLatestKeys", { versions, latest, keys: keyList });
 }
 
 /** See the module's description. */
 export function ServicesScreen() {
+  const t = useText(SERVICES_TEXT);
+  const f = useFormat();
   const { client } = useSecurityClient();
   const can = useGlobalCanFn();
   const position = useUrlCursor(50);
@@ -125,7 +178,7 @@ export function ServicesScreen() {
       data-testid="services"
     >
       <PageHeader
-        title="Services"
+        title={t("title")}
         {...(canWrite
           ? {
               actions: (
@@ -134,7 +187,7 @@ export function ServicesScreen() {
                   to="/services/new"
                   data-testid="new-service"
                 >
-                  New service
+                  {t("newService")}
                 </Link>
               ),
             }
@@ -144,20 +197,20 @@ export function ServicesScreen() {
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The services could not be read"
+          title={t("readFailed")}
           onRetry={() => void page.refetch()}
         />
       ) : (
         <>
           <div data-testid="services-table">
             <Table
-              label="Services"
+              label={t("title")}
               empty={
                 page.data !== undefined && rows.length === 0 ? (
                   <div data-testid="services-empty">
                     <EmptyState
-                      title="No service yet."
-                      description="A service is an application whose agents report here and take its policy."
+                      title={t("emptyTitle")}
+                      description={t("emptyDescription")}
                       {...(canWrite
                         ? {
                             action: (
@@ -165,7 +218,7 @@ export function ServicesScreen() {
                                 className="btn btn-secondary btn-sm"
                                 to="/services/new"
                               >
-                                New service
+                                {t("newService")}
                               </Link>
                             ),
                           }
@@ -177,31 +230,31 @@ export function ServicesScreen() {
             >
               <thead>
                 <tr>
-                  <th scope="col">Service</th>
+                  <th scope="col">{t("colService")}</th>
                   <th
                     scope="col"
                     data-priority="2"
                   >
-                    Groups
+                    {t("colGroups")}
                   </th>
                   <th
                     scope="col"
                     data-priority="3"
                   >
-                    Environment
+                    {t("colEnvironment")}
                   </th>
                   <th
                     scope="col"
                     data-priority="3"
                   >
-                    Topology
+                    {t("colTopology")}
                   </th>
                   {can("agents:read") ? (
                     <th
                       scope="col"
                       data-priority="3"
                     >
-                      Agents
+                      {t("colAgents")}
                     </th>
                   ) : null}
                   {can("analytics:read") ? (
@@ -210,12 +263,14 @@ export function ServicesScreen() {
                         scope="col"
                         data-priority="2"
                       >
-                        Requests/min
+                        {t("colRate")}
                       </th>
-                      <th scope="col">Blocked</th>
+                      <th scope="col">{t("colBlocked")}</th>
                     </>
                   ) : null}
-                  {can("policy:read") ? <th scope="col">Mode</th> : null}
+                  {can("policy:read") ? (
+                    <th scope="col">{t("colMode")}</th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -245,7 +300,7 @@ export function ServicesScreen() {
                           to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(`service:${service.id}`)}`}
                           data-testid="service-policy-link"
                         >
-                          Policy
+                          {t("policy")}
                         </Link>
                       </th>
                       <td>{service.groups.join(", ") || "—"}</td>
@@ -256,9 +311,14 @@ export function ServicesScreen() {
                           {summary === undefined
                             ? "…"
                             : summary.count === 0
-                              ? "No agent"
+                              ? t("noAgent")
                               : Object.entries(summary.states)
-                                  .map(([state, n]) => `${n} ${state}`)
+                                  .map(([state, count]) => {
+                                    const key = STATE_KEYS[state];
+                                    return key === undefined
+                                      ? t("agentsInState", { count, state })
+                                      : t(key, { count });
+                                  })
                                   .join(", ")}
                           {summary !== undefined &&
                           summary.bundles.length > 0 ? (
@@ -272,13 +332,12 @@ export function ServicesScreen() {
                               }
                             >
                               {" "}
-                              bundle v{summary.bundles.join(", v")}
-                              {latest === undefined || latest === null
-                                ? ""
-                                : ` of v${latest}`}
-                              {summary.keys.length > 0
-                                ? `, key ${summary.keys.join(", ")}`
-                                : ""}
+                              {bundleText(
+                                t,
+                                summary.bundles,
+                                latest ?? null,
+                                summary.keys,
+                              )}
                             </span>
                           ) : null}
                         </td>
@@ -289,13 +348,13 @@ export function ServicesScreen() {
                             {figures === undefined
                               ? traffic.data === undefined
                                 ? "…"
-                                : "0"
-                              : figures.perMinute.toLocaleString("en", {
+                                : f.number(0)
+                              : f.number(figures.perMinute, {
                                   maximumFractionDigits: 1,
                                 })}
                           </td>
                           <td data-testid="service-blocked">
-                            {percent(figures?.blockedShare ?? null)}
+                            {percent(f, figures?.blockedShare ?? null)}
                           </td>
                         </>
                       ) : null}
@@ -305,7 +364,7 @@ export function ServicesScreen() {
                             ? "—"
                             : policy === undefined
                               ? effective[index]?.isError
-                                ? "Does not compile"
+                                ? t("doesNotCompile")
                                 : "…"
                               : modeSummary(policy)}
                         </td>
@@ -319,7 +378,7 @@ export function ServicesScreen() {
           <UrlPager
             position={position}
             page={page.data}
-            label="Services pages"
+            label={t("pagerLabel")}
           />
         </>
       )}

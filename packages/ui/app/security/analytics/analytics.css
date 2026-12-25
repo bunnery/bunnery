@@ -46,17 +46,17 @@
 }
 
 .range-segments-bar > .btn + .btn {
-  margin-left: -1px;
+  margin-inline-start: -1px;
 }
 
 .range-segments-bar > .btn:first-child {
-  border-top-left-radius: var(--radius);
-  border-bottom-left-radius: var(--radius);
+  border-start-start-radius: var(--radius);
+  border-end-start-radius: var(--radius);
 }
 
 .range-segments-bar > .btn:last-child {
-  border-top-right-radius: var(--radius);
-  border-bottom-right-radius: var(--radius);
+  border-start-end-radius: var(--radius);
+  border-end-end-radius: var(--radius);
 }
 
 .range-segments-bar > .btn:focus-visible {

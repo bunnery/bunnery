@@ -11,6 +11,8 @@
  * out on the kit's grid (layout PR 5d): the scope's rules (8 of 12) beside
  * the managed probe set (4), the inherited rules under them.
  */
+import type { ReactNode } from "react";
+import type { Text } from "../../../kit/i18n";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
@@ -21,6 +23,7 @@ import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
 import { useToast } from "../../../kit/components/toast";
+import { useFormat, useText } from "../../../kit/i18n";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
 import { useCan, useMeta } from "../../meta/hooks";
@@ -32,6 +35,7 @@ import { isConflict, useDiscardDraft, useSaveDraft } from "../lists/policy";
 import type { RuleJson } from "./ruleModel";
 import { removeRule } from "./ruleModel";
 import { useRuleHits, useRulesPolicy } from "./rulesPolicy";
+import { RULES_TEXT } from "./text";
 
 /** Props of {@link RulesScreen}. */
 export interface RulesScreenProps {
@@ -39,35 +43,55 @@ export interface RulesScreenProps {
   scope: string;
 }
 
+/** What a hit does when a rule names no action (an API value, shown as it is). */
+const DEFAULT_ACTION = "block";
+
 /** A mode's badge. */
 function Mode({ mode }: { mode: unknown }) {
-  if (mode === "dryRun") return <Badge tone="warning">Dry run</Badge>;
-  if (mode === "off") return <Badge tone="neutral">Off</Badge>;
-  return <Badge tone="success">Enforced</Badge>;
+  const t = useText(RULES_TEXT);
+  if (mode === "dryRun") return <Badge tone="warning">{t("modeDryRun")}</Badge>;
+  if (mode === "off") return <Badge tone="neutral">{t("modeOff")}</Badge>;
+  return <Badge tone="success">{t("modeEnforce")}</Badge>;
 }
 
+/** The formatters of the locale shown. */
+type Formats = ReturnType<typeof useFormat>;
+
 /** A count, or a dash. */
-function count(n: number | undefined): string {
-  return n === undefined || n === 0 ? "—" : n.toLocaleString("en");
+function count(f: Formats, n: number | undefined): string {
+  return n === undefined || n === 0 ? "—" : f.number(n);
+}
+
+/** A message's `<code>`. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
+
+/** A message's link to `to`. */
+function linkTag(to: string) {
+  return (children: ReactNode) => <Link to={to}>{children}</Link>;
 }
 
 /** The managed probe set's settings, for people. */
-function managedText(managed: unknown): string {
-  if (managed === false) return "Off.";
+function managedText(
+  managed: unknown,
+  t: Text<typeof RULES_TEXT.messages>,
+): string {
+  if (managed === false) return t("managedOff");
   const settings =
     typeof managed === "object" && managed !== null
       ? (managed as { mode?: unknown; exclude?: unknown; weight?: unknown })
       : {};
-  const mode = settings.mode === "enforce" ? "Enforced" : "In dry run";
-  const excluded =
-    Array.isArray(settings.exclude) && settings.exclude.length > 0
-      ? `, leaving out ${settings.exclude.join(", ")}`
-      : "";
-  const weight =
-    typeof settings.weight === "number"
-      ? `, weight ${settings.weight} a hit`
-      : "";
-  return `${mode}${excluded}${weight}.`;
+  const exclude = Array.isArray(settings.exclude)
+    ? settings.exclude.map(String)
+    : [];
+  return t("managed", {
+    mode: settings.mode === "enforce" ? "enforce" : "dryRun",
+    excludedCount: exclude.length,
+    excluded: exclude.join(", "),
+    hasWeight: typeof settings.weight === "number" ? "yes" : "no",
+    weight: typeof settings.weight === "number" ? settings.weight : 0,
+  });
 }
 
 /** See the module's description. */
@@ -77,6 +101,8 @@ export function RulesScreen({ scope }: RulesScreenProps) {
   const canPublish = useCan("policy:publish");
   const canTest = useCan("rules:test");
   const canAnalytics = useCan("analytics:read");
+  const t = useText(RULES_TEXT);
+  const f = useFormat();
   const toast = useToast();
   const data = useRulesPolicy(scope, true);
   const hits = useRuleHits(scope, canAnalytics);
@@ -88,14 +114,14 @@ export function RulesScreen({ scope }: RulesScreenProps) {
   const [approval, setApproval] = useState<ApprovalDto | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const scopeQuery = `scope=${encodeURIComponent(scope)}`;
-  if (data.pending) return <Spinner label="Loading the rules" />;
+  if (data.pending) return <Spinner label={t("loading")} />;
   if (data.error !== null && data.error !== undefined) {
     return (
       <div className="screen">
         <ErrorView
           headingLevel={1}
           error={data.error}
-          title="The rules could not be read"
+          title={t("loadFailed")}
           onRetry={() => void data.reload()}
         />
       </div>
@@ -110,16 +136,16 @@ export function RulesScreen({ scope }: RulesScreenProps) {
   const stateOf = (rule: RuleJson): string | null => {
     if (draft === null) return null;
     const published = headById.get(rule.id);
-    if (published === undefined) return "added in the draft";
+    if (published === undefined) return t("addedInDraft");
     return JSON.stringify(published) === JSON.stringify(rule)
       ? null
-      : "changed in the draft";
+      : t("changedInDraft");
   };
   const hitsOf = (id: unknown) => hits.data?.get(`rule:${String(id)}`);
   const onPublished = (outcome: PublishOutcome) => {
     setPublishOpen(false);
     if (outcome.kind === "approval") setApproval(outcome.approval);
-    else toast.success(`Published version ${outcome.number}`);
+    else toast.success(t("published", { number: outcome.number }));
     void data.reload();
   };
   const confirmRemove = async () => {
@@ -130,14 +156,14 @@ export function RulesScreen({ scope }: RulesScreenProps) {
         removeRule(data.base, String(removing.id)),
         draft?.revision ?? null,
       );
-      toast.success(`Rule “${String(removing.id)}” removed in the draft`);
+      toast.success(t("removed", { id: String(removing.id) }));
     } catch (error) {
       setProblem(
         isConflict(error)
-          ? "The draft changed meanwhile: it was read again; remove the rule again if it still should go."
+          ? t("removeConflict")
           : isApiError(error)
             ? (error.detail ?? error.title)
-            : "The rule was not removed.",
+            : t("notRemoved"),
       );
       void data.reload();
     }
@@ -148,7 +174,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
       data-testid="rules"
     >
       <PageHeader
-        title={`Request rules: ${scopeLabel(scope)}`}
+        title={t("title", { scope: scopeLabel(scope) })}
         actions={
           canTest || canDraft ? (
             <>
@@ -158,7 +184,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
                   to={`/rules/test?${scopeQuery}`}
                   data-testid="rules-test-link"
                 >
-                  Test a request
+                  {t("testRequest")}
                 </Link>
               ) : null}
               {canDraft ? (
@@ -167,7 +193,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
                   to={`/rules/new?${scopeQuery}`}
                   data-testid="new-rule"
                 >
-                  New rule
+                  {t("newRule")}
                 </Link>
               ) : null}
             </>
@@ -180,10 +206,10 @@ export function RulesScreen({ scope }: RulesScreenProps) {
           data-testid="rules-draft"
         >
           <p>
-            A draft is open: its changes reach no service until it is published
-            {removedInDraft.length === 0
-              ? "."
-              : `; it removes ${removedInDraft.map((rule) => String(rule.id)).join(", ")}.`}
+            {t("draftOpen", {
+              count: removedInDraft.length,
+              removed: removedInDraft.map((rule) => String(rule.id)).join(", "),
+            })}
           </p>
           {canPublish ? (
             <Button
@@ -192,7 +218,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
               data-testid="rules-publish"
               onClick={() => setPublishOpen(true)}
             >
-              Publish…
+              {t("publish")}
             </Button>
           ) : null}
           {canDraft ? (
@@ -202,7 +228,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
               data-testid="rules-discard"
               onClick={() => setDiscardOpen(true)}
             >
-              Discard the draft
+              {t("discard")}
             </Button>
           ) : null}
         </div>
@@ -212,40 +238,38 @@ export function RulesScreen({ scope }: RulesScreenProps) {
           role="status"
           data-testid="rules-approval"
         >
-          An approval was opened for another operator to decide:{" "}
-          <Link
-            to={`/approvals/${encodeURIComponent(approval.id)}?${scopeQuery}`}
-          >
-            open it
-          </Link>
-          .
+          {t.rich("approvalOpened", {
+            link: linkTag(
+              `/approvals/${encodeURIComponent(approval.id)}?${scopeQuery}`,
+            ),
+          })}
         </p>
       )}
       {problem === null ? null : <p role="alert">{problem}</p>}
       <div className="grid-12">
         <div className="span-8">
-          <Card title="This scope's rules">
+          <Card title={t("own")}>
             {data.own.length === 0 ? (
               <div data-testid="rules-own-empty">
                 <EmptyState
-                  title="No rule of its own."
-                  description="It runs the rules it inherits and the managed probe set."
+                  title={t("ownEmpty")}
+                  description={t("ownEmptyHint")}
                 />
               </div>
             ) : (
               <Table
-                label="This scope's rules"
+                label={t("own")}
                 testId="rules-own"
               >
                 <thead>
                   <tr>
-                    <th scope="col">Rule</th>
-                    <th scope="col">Mode</th>
-                    <th scope="col">A hit</th>
-                    <th scope="col">Hits (24 h)</th>
-                    <th scope="col">Would block (24 h, dry run)</th>
-                    <th scope="col">Draft</th>
-                    {canDraft ? <th scope="col">Change</th> : null}
+                    <th scope="col">{t("columnRule")}</th>
+                    <th scope="col">{t("columnMode")}</th>
+                    <th scope="col">{t("columnAction")}</th>
+                    <th scope="col">{t("columnHits")}</th>
+                    <th scope="col">{t("columnWouldBlock")}</th>
+                    <th scope="col">{t("columnDraft")}</th>
+                    {canDraft ? <th scope="col">{t("columnChange")}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -262,7 +286,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
                           {rule.locked === true ? (
                             <>
                               {" "}
-                              <Badge tone="info">locked below</Badge>
+                              <Badge tone="info">{t("lockedBelow")}</Badge>
                             </>
                           ) : null}
                         </td>
@@ -272,10 +296,10 @@ export function RulesScreen({ scope }: RulesScreenProps) {
                         <td>
                           {typeof rule.action === "string"
                             ? rule.action
-                            : "block"}
+                            : DEFAULT_ACTION}
                         </td>
-                        <td>{count(hitsOf(id)?.hits)}</td>
-                        <td>{count(hitsOf(id)?.wouldBlock)}</td>
+                        <td>{count(f, hitsOf(id)?.hits)}</td>
+                        <td>{count(f, hitsOf(id)?.wouldBlock)}</td>
                         <td>{state ?? "—"}</td>
                         {canDraft ? (
                           <td>
@@ -283,7 +307,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
                               to={`/rules/edit/${encodeURIComponent(id)}?${scopeQuery}`}
                               data-testid={`rule-edit-${id}`}
                             >
-                              Edit
+                              {t("edit")}
                             </Link>{" "}
                             <Button
                               size="sm"
@@ -291,7 +315,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
                               data-testid={`rule-remove-${id}`}
                               onClick={() => setRemoving(rule)}
                             >
-                              Remove
+                              {t("remove")}
                             </Button>
                           </td>
                         ) : null}
@@ -304,30 +328,28 @@ export function RulesScreen({ scope }: RulesScreenProps) {
           </Card>
         </div>
         <div className="span-4">
-          <Card title="The managed probe set">
+          <Card title={t("managedTitle")}>
             <p data-testid="rules-managed">
-              {managedText(data.managed)} It ships with bun-security{" "}
-              {meta.version}: its probes of <code>.env</code>, VCS folders,
-              WordPress and other admin paths, scanner agents and malformed
-              headers change only with a release.
+              {managedText(data.managed, t)}{" "}
+              {t.rich("managedShips", { version: meta.version, code: codeTag })}
             </p>
           </Card>
         </div>
         {data.inherited.length === 0 ? null : (
           <div className="span-12">
-            <Card title="Inherited">
+            <Card title={t("inherited")}>
               <Table
-                label="Inherited rules"
+                label={t("inheritedLabel")}
                 testId="rules-inherited"
               >
                 <thead>
                   <tr>
-                    <th scope="col">Rule</th>
-                    <th scope="col">From</th>
-                    <th scope="col">Mode</th>
-                    <th scope="col">A hit</th>
-                    <th scope="col">Hits (24 h)</th>
-                    <th scope="col">Would block (24 h, dry run)</th>
+                    <th scope="col">{t("columnRule")}</th>
+                    <th scope="col">{t("columnFrom")}</th>
+                    <th scope="col">{t("columnMode")}</th>
+                    <th scope="col">{t("columnAction")}</th>
+                    <th scope="col">{t("columnHits")}</th>
+                    <th scope="col">{t("columnWouldBlock")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -343,7 +365,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
                           {locked ? (
                             <>
                               {" "}
-                              <Badge tone="info">locked</Badge>
+                              <Badge tone="info">{t("locked")}</Badge>
                             </>
                           ) : null}
                         </td>
@@ -354,10 +376,10 @@ export function RulesScreen({ scope }: RulesScreenProps) {
                         <td>
                           {typeof rule.action === "string"
                             ? rule.action
-                            : "block"}
+                            : DEFAULT_ACTION}
                         </td>
-                        <td>{count(hitsOf(id)?.hits)}</td>
-                        <td>{count(hitsOf(id)?.wouldBlock)}</td>
+                        <td>{count(f, hitsOf(id)?.hits)}</td>
+                        <td>{count(f, hitsOf(id)?.wouldBlock)}</td>
                       </tr>
                     );
                   })}
@@ -372,14 +394,12 @@ export function RulesScreen({ scope }: RulesScreenProps) {
         onClose={() => setPublishOpen(false)}
         scope={scope}
         expectedHead={head?.id ?? null}
-        summary="Publishes the draft's rules (and any other change it holds)."
+        summary={t("publishSummary")}
         canEstimate={canTest}
         onPublished={onPublished}
         onConflict={() => {
           setPublishOpen(false);
-          setProblem(
-            "The scope was published meanwhile: the draft was read again; publish again once it is checked.",
-          );
+          setProblem(t("publishConflict"));
           void data.reload();
         }}
       />
@@ -388,10 +408,10 @@ export function RulesScreen({ scope }: RulesScreenProps) {
         onClose={() => setRemoving(null)}
         isApiError={isApiError}
         variant="danger"
-        title={`Remove the rule “${String(removing?.id ?? "")}”?`}
-        description="It is removed in the draft; services keep it until the draft is published."
-        confirmLabel="Remove"
-        pendingLabel="Removing…"
+        title={t("removeTitle", { id: String(removing?.id ?? "") })}
+        description={t("removeDescription")}
+        confirmLabel={t("remove")}
+        pendingLabel={t("removing")}
         onConfirm={confirmRemove}
       />
       <ConfirmDialog
@@ -399,12 +419,12 @@ export function RulesScreen({ scope }: RulesScreenProps) {
         onClose={() => setDiscardOpen(false)}
         isApiError={isApiError}
         variant="danger"
-        title="Discard the draft?"
-        description="The draft is deleted, with every change it holds, not only its rules."
-        confirmLabel="Discard draft"
+        title={t("discardTitle")}
+        description={t("discardDescription")}
+        confirmLabel={t("discardConfirm")}
         onConfirm={async () => {
           if (draft !== null) await discard(draft.revision);
-          toast.success("Draft discarded");
+          toast.success(t("discarded"));
         }}
       />
     </div>

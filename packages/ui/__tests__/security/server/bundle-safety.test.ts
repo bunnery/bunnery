@@ -20,7 +20,10 @@ const SERVER_MARKERS: readonly RegExp[] = [
   /\bConfigError\b/,
   /\bcreateSecurityApi\b/,
   /\bmemoryStore\b/,
-  /@bunnery\/auth/,
+  // A subpath of @bunnery/auth, as its server code names one in its own
+  // messages: the package's bare name is also the sessions screen's advice
+  // to the operator ("On @bunnery/auth, …"), which is not server code.
+  /@bunnery\/auth\//,
   /\bbetter-auth\b/,
   /\bbetterAuth\b/,
   /\bsessionStepUp\b/,
@@ -83,5 +86,6 @@ describe("the security app's bundle", () => {
     expect(
       serverMarkersIn(code).filter((marker) => /auth/i.test(marker)),
     ).not.toEqual([]);
+    expect(serverMarkersIn(code)).toContain("@bunnery\\/auth\\/");
   }, 60_000);
 });

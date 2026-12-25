@@ -5,8 +5,38 @@
  * shell and the landing screen.
  */
 import type { ComponentType, LazyExoticComponent } from "react";
+import type {
+  MessageArgsParam,
+  PlainKeys,
+} from "../../lib/kit/browser/i18n/types";
+import type { MessageCatalogue } from "./i18n";
 import { lazy, Suspense } from "react";
 import { Spinner } from "./components/Spinner";
+import { useText } from "./i18n";
+
+/** The keys of catalogue `M` whose messages have no tags and no arguments: what a label can name. */
+export type LabelKeys<M extends Readonly<Record<string, string>>> = {
+  [K in PlainKeys<M>]: MessageArgsParam<M[K]> extends [] ? K : never;
+}[PlainKeys<M>];
+
+/**
+ * A screen's loading label as a message: read at render, in the locale
+ * shown, so it follows a change of language.
+ */
+export interface OnDemandMessage<M extends Readonly<Record<string, string>>> {
+  /**
+   * The catalogue the label's message is in (`defineMessages`). Only its
+   * namespace and English are read, so a catalogue of any keys fits the
+   * default `M` that `onDemand<TProps>(…)` leaves in place.
+   */
+  readonly text: Pick<MessageCatalogue<M>, "namespace" | "messages">;
+  /** The message's key: one with no arguments and no tags. */
+  readonly key: LabelKeys<M>;
+}
+
+/** A loading label: the text itself, or a message read at render. */
+export type OnDemandLabel<M extends Readonly<Record<string, string>>> =
+  string | OnDemandMessage<M>;
 
 /**
  * Wraps a lazily imported screen in a Suspense boundary with a labelled
@@ -14,10 +44,16 @@ import { Spinner } from "./components/Spinner";
  * the route's `ScreenErrorBoundary`; `React.lazy` would keep that rejection
  * for good, so a failed load swaps in a fresh `lazy()` and "Reload this
  * screen" really fetches the chunk again.
+ *
+ * `label` is the spinner's text, or a message (`{ text, key }`) read at
+ * render in the locale shown.
  */
-export function onDemand<TProps extends object = Record<string, never>>(
+export function onDemand<
+  TProps extends object = Record<string, never>,
+  M extends Readonly<Record<string, string>> = Readonly<Record<string, string>>,
+>(
   load: () => Promise<ComponentType<TProps>>,
-  label: string,
+  label: OnDemandLabel<M>,
 ): ComponentType<TProps> {
   let Screen: LazyExoticComponent<ComponentType<TProps>>;
   const create = () =>
@@ -30,16 +66,31 @@ export function onDemand<TProps extends object = Record<string, never>>(
       }
     });
   Screen = create();
+  // A message's label is read at render, under the provider, so it follows
+  // a change of language; text needs no reading.
+  const fallback =
+    typeof label === "string" ? (
+      <Spinner
+        label={label}
+        showLabel
+      />
+    ) : (
+      <MessageSpinner message={label} />
+    );
+  function MessageSpinner({ message }: { message: OnDemandMessage<M> }) {
+    const t = useText(message.text as MessageCatalogue<M>);
+    // `LabelKeys` holds only keys without arguments, so none are owed.
+    const text = (t as unknown as (key: string) => string)(message.key);
+    return (
+      <Spinner
+        label={text}
+        showLabel
+      />
+    );
+  }
   function OnDemand(props: TProps) {
     return (
-      <Suspense
-        fallback={
-          <Spinner
-            label={label}
-            showLabel
-          />
-        }
-      >
+      <Suspense fallback={fallback}>
         <Screen {...props} />
       </Suspense>
     );

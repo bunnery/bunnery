@@ -290,11 +290,14 @@ export async function readAgents(
   );
 }
 
+/** The key {@link sumBy} gives points without the dim: a sentinel, shown under its own message. */
+export const MISSING_DIM = "(none)";
+
 /** Sums a series' points by one of their dims (`action`), in order of first sight. */
 export function sumBy(series: SeriesDto, dim: string): Map<string, number> {
   const out = new Map<string, number>();
   for (const point of series.points) {
-    const key = point.dims[dim] ?? "(none)";
+    const key = point.dims[dim] ?? MISSING_DIM;
     out.set(key, (out.get(key) ?? 0) + point.value);
   }
   return out;

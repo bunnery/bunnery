@@ -19,6 +19,7 @@ import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
 import { useToast } from "../../../kit/components/toast";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -30,6 +31,9 @@ import { Link } from "../../router";
 import { scopeLabel, SCOPE_PARAM } from "../../scope/scope";
 import { listsKeys } from "../lists/policy";
 import { PublishDialog } from "../lists/PublishDialog";
+import { POLICY_CHANGES_TEXT } from "./changesText";
+import { strongTag } from "./tags";
+import { POLICY_VERSIONS_TEXT } from "./versionsText";
 
 /** Props of {@link VersionsScreen}. */
 export interface VersionsScreenProps {
@@ -48,6 +52,8 @@ function VersionDiff({
   to: string;
 }) {
   const { client } = useSecurityClient();
+  const t = useText(POLICY_VERSIONS_TEXT);
+  const tc = useText(POLICY_CHANGES_TEXT);
   const diff = useQuery({
     queryKey: [...listsKeys.all(scope), "diff", from, to],
     // Two versions never change.
@@ -65,13 +71,13 @@ function VersionDiff({
     return (
       <ProblemBanner
         error={diff.error}
-        title="Could not compare the versions"
+        title={t("compareFailed")}
         isApiError={isApiError}
       />
     );
-  if (diff.data === undefined) return <Spinner label="Comparing" />;
+  if (diff.data === undefined) return <Spinner label={t("comparing")} />;
   return diff.data.changes.length === 0 ? (
-    <p data-testid="versions-diff-none">The two versions are the same.</p>
+    <p data-testid="versions-diff-none">{t("same")}</p>
   ) : (
     <ul
       className="policy-changes"
@@ -84,10 +90,13 @@ function VersionDiff({
         >
           <code>{change.path}</code>:{" "}
           {change.before === undefined
-            ? `added ${JSON.stringify(change.after)}`
+            ? tc("added", { value: JSON.stringify(change.after) })
             : change.after === undefined
-              ? `removed (was ${JSON.stringify(change.before)})`
-              : `${JSON.stringify(change.before)} → ${JSON.stringify(change.after)}`}
+              ? tc("removed", { value: JSON.stringify(change.before) })
+              : tc("changed", {
+                  before: JSON.stringify(change.before),
+                  after: JSON.stringify(change.after),
+                })}
         </li>
       ))}
     </ul>
@@ -99,6 +108,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const t = useText(POLICY_VERSIONS_TEXT);
   const canPublish = useCan("policy:publish");
   const position = useUrlCursor(50);
   const [picked, setPicked] = useState<readonly string[]>([]);
@@ -144,7 +154,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
   const onPublished = (outcome: PublishOutcome) => {
     setRollback(null);
     if (outcome.kind === "approval") setApproval(outcome.approval);
-    else toast.success(`Rolled back: published version ${outcome.number}`);
+    else toast.success(t("rolledBack", { number: outcome.number }));
     void queryClient.invalidateQueries({ queryKey: listsKeys.all(scope) });
   };
   const [first, second] = picked;
@@ -159,10 +169,10 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
             key="policy"
             to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(scope)}`}
           >
-            The policy editor
+            {t("editorLink")}
           </Link>,
         ]}
-        title={`Versions: ${scopeLabel(scope)}`}
+        title={t("title", { scope: scopeLabel(scope) })}
       />
       {conflict ? (
         <div
@@ -170,10 +180,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
           role="alert"
           data-testid="versions-conflict"
         >
-          <p>
-            Someone published this scope since you read it: nothing was rolled
-            back.
-          </p>
+          <p>{t("conflict")}</p>
           <Button
             size="sm"
             onClick={() => {
@@ -183,7 +190,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
               });
             }}
           >
-            Reload
+            {t("reload")}
           </Button>
         </div>
       ) : null}
@@ -194,32 +201,35 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
           data-testid="versions-approval"
         >
           <p>
-            <strong>Approval {approval.id} opened</strong> ({approval.status}):
-            a second operator must approve this rollback before it goes out.
+            {t.rich("approvalOpened", {
+              id: approval.id,
+              status: approval.status,
+              strong: strongTag,
+            })}
           </p>
         </div>
       )}
       {versions.isError ? (
         <ErrorView
           error={versions.error}
-          title="The versions could not be read"
+          title={t("readFailed")}
           onRetry={() => void versions.refetch()}
         />
       ) : (
         <>
           <div data-testid="versions-table">
-            <Table label="Versions">
+            <Table label={t("table")}>
               <thead>
                 <tr>
                   <th scope="col">
-                    <span className="visually-hidden">Compare</span>
+                    <span className="visually-hidden">{t("compare")}</span>
                   </th>
-                  <th scope="col">Version</th>
-                  <th scope="col">Published</th>
-                  <th scope="col">By</th>
-                  <th scope="col">Message</th>
+                  <th scope="col">{t("version")}</th>
+                  <th scope="col">{t("published")}</th>
+                  <th scope="col">{t("by")}</th>
+                  <th scope="col">{t("message")}</th>
                   <th scope="col">
-                    <span className="visually-hidden">Actions</span>
+                    <span className="visually-hidden">{t("actions")}</span>
                   </th>
                 </tr>
               </thead>
@@ -231,7 +241,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
                   >
                     <td>
                       <Checkbox
-                        label={`Compare version ${version.number}`}
+                        label={t("compareVersion", { number: version.number })}
                         data-testid={`version-pick-${version.number}`}
                         checked={picked.includes(version.id)}
                         onChange={(on) => toggle(version.id, on)}
@@ -240,7 +250,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
                     <td>
                       {version.number}
                       {version.id === head?.id ? (
-                        <span className="badge"> published</span>
+                        <span className="badge"> {t("publishedBadge")}</span>
                       ) : null}
                     </td>
                     <td>{new Date(version.createdAt).toISOString()}</td>
@@ -254,7 +264,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
                           data-testid={`version-vs-head-${version.number}`}
                           onClick={() => setPicked([version.id, head.id])}
                         >
-                          Compare with published
+                          {t("compareWithPublished")}
                         </Button>
                       ) : null}
                       {canPublish && head !== null && version.id !== head.id ? (
@@ -268,7 +278,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
                             })
                           }
                         >
-                          Roll back to this
+                          {t("rollBack")}
                         </Button>
                       ) : null}
                     </td>
@@ -278,17 +288,17 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
             </Table>
           </div>
           {versions.data !== undefined && versions.data.items.length === 0 ? (
-            <p data-testid="versions-empty">Nothing published yet.</p>
+            <p data-testid="versions-empty">{t("empty")}</p>
           ) : null}
           <UrlPager
             position={position}
             page={versions.data}
-            label="Versions pages"
+            label={t("pages")}
           />
         </>
       )}
       {first !== undefined && second !== undefined ? (
-        <Card title="Compared">
+        <Card title={t("compared")}>
           <VersionDiff
             scope={scope}
             from={first}
@@ -296,7 +306,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
           />
         </Card>
       ) : picked.length === 1 ? (
-        <p className="muted">Tick one more version to compare.</p>
+        <p className="muted">{t("tickOneMore")}</p>
       ) : null}
       <PublishDialog
         open={rollback !== null}
@@ -306,7 +316,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
         summary={
           rollback === null
             ? ""
-            : `Version ${rollback.number}'s content is published again as a new version.`
+            : t("rollbackSummary", { number: rollback.number })
         }
         canEstimate={false}
         onPublished={onPublished}

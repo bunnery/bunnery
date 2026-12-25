@@ -13,11 +13,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../../kit/components/Button";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { useSecurityClient } from "../../context";
 import { scopeLabel } from "../../scope/scope";
 import { listsKeys } from "../lists/policy";
+import { POLICY_CHANGES_TEXT } from "./changesText";
+import { DRAFT_EFFECT_TEXT } from "./text";
 
 /** Props of {@link DraftEffect}. */
 export interface DraftEffectProps {
@@ -35,6 +38,8 @@ function shown(value: unknown): string {
 /** See the module's description. */
 export function DraftEffect({ scope, revision }: DraftEffectProps) {
   const { client } = useSecurityClient();
+  const t = useText(DRAFT_EFFECT_TEXT);
+  const tc = useText(POLICY_CHANGES_TEXT);
   const effect = useQuery({
     queryKey: [...listsKeys.all(scope), "draft-effect", revision],
     // Each try spends the operator's estimate budget: no retry by itself.
@@ -54,16 +59,13 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
         role="status"
         data-testid="draft-effect-limited"
       >
-        <p>
-          Too many estimates this minute (they share a budget with the impact
-          estimate): try again in a minute.
-        </p>
+        <p>{t("limited")}</p>
         <Button
           size="sm"
           data-testid="draft-effect-retry"
           onClick={() => void effect.refetch()}
         >
-          Try again
+          {t("retry")}
         </Button>
       </div>
     );
@@ -71,12 +73,11 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
     return (
       <ProblemBanner
         error={effect.error}
-        title="Could not compare the services' effective policies"
+        title={t("failed")}
         isApiError={isApiError}
       />
     );
-  if (effect.data === undefined)
-    return <Spinner label="Comparing the services' effective policies" />;
+  if (effect.data === undefined) return <Spinner label={t("loading")} />;
   const { services, skipped, notCompared } = effect.data;
   const changed = services.filter(
     (s) => s.changes.length > 0 || s.error !== undefined,
@@ -87,8 +88,10 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
       data-testid="draft-effect"
     >
       <p data-testid="draft-effect-summary">
-        {services.length.toLocaleString("en")} service(s) compared:{" "}
-        {changed.length.toLocaleString("en")} change(s) or would break.
+        {t("summary", {
+          services: services.length,
+          changed: changed.length,
+        })}
       </p>
       {changed.map((service) => (
         <details
@@ -97,10 +100,14 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
           open={changed.length <= 3}
         >
           <summary>
-            {scopeLabel(`service:${service.service}`)}
             {service.error === undefined
-              ? `: ${service.changes.length + service.more} change(s)`
-              : ": the draft does not compile for it"}
+              ? t("serviceChanges", {
+                  service: scopeLabel(`service:${service.service}`),
+                  count: service.changes.length + service.more,
+                })
+              : t("serviceBroken", {
+                  service: scopeLabel(`service:${service.service}`),
+                })}
           </summary>
           {service.error === undefined ? (
             <ul className="policy-changes">
@@ -111,16 +118,17 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
                 >
                   <code>{change.path}</code>:{" "}
                   {change.before === undefined
-                    ? `added ${shown(change.after)}`
+                    ? tc("added", { value: shown(change.after) })
                     : change.after === undefined
-                      ? `removed (was ${shown(change.before)})`
-                      : `${shown(change.before)} → ${shown(change.after)}`}
+                      ? tc("removed", { value: shown(change.before) })
+                      : tc("changed", {
+                          before: shown(change.before),
+                          after: shown(change.after),
+                        })}
                 </li>
               ))}
               {service.more > 0 ? (
-                <li className="muted">
-                  and {service.more.toLocaleString("en")} more
-                </li>
+                <li className="muted">{t("more", { count: service.more })}</li>
               ) : null}
             </ul>
           ) : (
@@ -135,12 +143,12 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
       ))}
       {services.length > changed.length ? (
         <p className="muted">
-          Unchanged:{" "}
-          {services
-            .filter((s) => !changed.includes(s))
-            .map((s) => s.service)
-            .join(", ")}
-          .
+          {t("unchanged", {
+            services: services
+              .filter((s) => !changed.includes(s))
+              .map((s) => s.service)
+              .join(", "),
+          })}
         </p>
       ) : null}
       {skipped.length > 0 ? (
@@ -148,8 +156,13 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
           className="muted"
           data-testid="draft-effect-skipped"
         >
-          Not shown:{" "}
-          {skipped.map((s) => `${s.service} (${s.reason})`).join(", ")}.
+          {t("skipped", {
+            services: skipped
+              .map((s) =>
+                t("skippedItem", { service: s.service, reason: s.reason }),
+              )
+              .join(", "),
+          })}
         </p>
       ) : null}
       {notCompared > 0 ? (
@@ -157,8 +170,7 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
           className="muted"
           data-testid="draft-effect-not-compared"
         >
-          {notCompared.toLocaleString("en")} more service(s) not compared (200
-          at most).
+          {t("notCompared", { count: notCompared })}
         </p>
       ) : null}
     </div>

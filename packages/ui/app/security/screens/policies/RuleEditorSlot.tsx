@@ -7,13 +7,15 @@
  * them, the managed probe set's settings and a link to test a request.
  */
 import type { SchemaNode } from "./schema";
-import { Link } from "../../router";
+import { useText } from "../../../kit/i18n";
 import { SCOPE_PARAM } from "../../scope/scope";
 import { RequestRulesEditor } from "../rules/RequestRulesEditor";
 import { rulesOf } from "../rules/ruleModel";
 import { inheritedRules } from "../rules/rulesPolicy";
 import { usePolicyEditor } from "./editorContext";
 import { SchemaFields } from "./fields";
+import { linkTag } from "./tags";
+import { POLICY_EDITOR_TEXT } from "./text";
 
 /** Props of {@link RuleEditorSlot}. */
 export interface RuleEditorSlotProps {
@@ -26,6 +28,7 @@ export interface RuleEditorSlotProps {
 /** See the module's description. */
 export function RuleEditorSlot({ node, canTest }: RuleEditorSlotProps) {
   const editor = usePolicyEditor();
+  const t = useText(POLICY_EDITOR_TEXT);
   return (
     <div
       className="policy-tab"
@@ -33,13 +36,12 @@ export function RuleEditorSlot({ node, canTest }: RuleEditorSlotProps) {
     >
       {canTest ? (
         <p>
-          <Link
-            to={`/rules/test?${SCOPE_PARAM}=${encodeURIComponent(editor.scope)}`}
-            data-testid="test-request-link"
-          >
-            Test a request
-          </Link>{" "}
-          against this scope&apos;s draft or its published policy.
+          {t.rich("testRequest", {
+            link: linkTag(
+              `/rules/test?${SCOPE_PARAM}=${encodeURIComponent(editor.scope)}`,
+              "test-request-link",
+            ),
+          })}
         </p>
       ) : null}
       <RequestRulesEditor

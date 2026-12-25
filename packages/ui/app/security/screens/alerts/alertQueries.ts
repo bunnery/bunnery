@@ -56,13 +56,6 @@ export function ruleCondition(rule: AlertRuleDto): AlertConditionDto {
   return rule.condition as unknown as AlertConditionDto;
 }
 
-/** A channel's type, for people. */
-export const CHANNEL_TYPES = {
-  webhook: "Webhook",
-  slack: "Slack-compatible webhook",
-  email: "Email",
-} as const;
-
 /** A severity's badge tone. */
 export const SEVERITY_TONE = {
   info: "info",

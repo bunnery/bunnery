@@ -6,9 +6,11 @@
  * (layout PR 5a): bans made is the active bans' note, and the challenges
  * share one figure, "passed / failed".
  */
+import type { ReactNode } from "react";
 import type { StatItem } from "../../../kit/components/StatStrip";
 import { StatStrip } from "../../../kit/components/StatStrip";
 import { formatCount } from "../../../kit/charts/chart";
+import { useFormat, useText } from "../../../kit/i18n";
 import {
   readBanTimeline,
   readDistinct,
@@ -19,6 +21,7 @@ import {
 import { isPatternRule, isTorRule, REFUSING } from "../actions";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
+import { HEADLINE_TEXT } from "./headlineText";
 
 /** Props of {@link Headline}. */
 export interface HeadlineProps {
@@ -31,8 +34,25 @@ function Figure({ value, testId }: { value: string; testId: string }) {
   return <span data-testid={testId}>{value}</span>;
 }
 
+/** The bans made's figure, in its note. */
+function madeTag(children: ReactNode): ReactNode {
+  return <span data-testid="headline-bans-made">{children}</span>;
+}
+
+/** The challenges passed's figure. */
+function passedTag(children: ReactNode): ReactNode {
+  return <span data-testid="headline-challenges-passed">{children}</span>;
+}
+
+/** The challenges failed's figure. */
+function failedTag(children: ReactNode): ReactNode {
+  return <span data-testid="headline-challenges-failed">{children}</span>;
+}
+
 /** See the module's description. */
 export function Headline({ canBans }: HeadlineProps) {
+  const t = useText(HEADLINE_TEXT);
+  const f = useFormat();
   const requests = usePanelQuery("headline.requests", (c) =>
     readSeries(c, "requests"),
   );
@@ -52,7 +72,8 @@ export function Headline({ canBans }: HeadlineProps) {
   const states = [requests, distinct, rules, challenges];
   return (
     <Panel
-      title="Headline"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-headline"
       states={states}
       framed={false}
@@ -80,36 +101,34 @@ export function Headline({ canBans }: HeadlineProps) {
         const items: StatItem[] = [];
         if (canBans && bans.data !== undefined)
           items.push({
-            label: "Active bans",
+            label: t("activeBans"),
             value: (
               <Figure
-                value={formatCount(bans.data.active)}
+                value={formatCount(bans.data.active, f.locale)}
                 testId="headline-active-bans"
               />
             ),
-            hint: (
-              <>
-                <Figure
-                  value={formatCount(created ?? 0)}
-                  testId="headline-bans-made"
-                />{" "}
-                made in the range
-              </>
-            ),
+            hint: t.rich("bansMade", {
+              count: Math.round(created ?? 0),
+              made: madeTag,
+            }),
           });
-        const refusedAddresses = `${formatCount(distinct.data!.count)}${distinct.data!.other ? "+" : ""}`;
+        const refusedAddresses = t(
+          distinct.data!.other ? "addressesAtLeast" : "addresses",
+          { count: Math.round(distinct.data!.count) },
+        );
         items.push(
           {
-            label: "Refused requests",
+            label: t("refusedRequests"),
             value: (
               <Figure
-                value={formatCount(refused)}
+                value={formatCount(refused, f.locale)}
                 testId="headline-refused"
               />
             ),
           },
           {
-            label: "Refused addresses",
+            label: t("refusedAddresses"),
             value: (
               <Figure
                 value={refusedAddresses}
@@ -118,43 +137,36 @@ export function Headline({ canBans }: HeadlineProps) {
             ),
           },
           {
-            label: "Request-rule refusals",
+            label: t("ruleRefusals"),
             value: (
               <Figure
-                value={formatCount(sum(isPatternRule))}
+                value={formatCount(sum(isPatternRule), f.locale)}
                 testId="headline-rule-refusals"
               />
             ),
           },
           {
-            label: "Tor refusals",
+            label: t("torRefusals"),
             value: (
               <Figure
-                value={formatCount(sum(isTorRule))}
+                value={formatCount(sum(isTorRule), f.locale)}
                 testId="headline-tor-refusals"
               />
             ),
           },
           {
-            label: "Challenges passed / failed",
-            value: (
-              <>
-                <Figure
-                  value={formatCount(outcomes.get("passed") ?? 0)}
-                  testId="headline-challenges-passed"
-                />
-                {" / "}
-                <Figure
-                  value={formatCount(outcomes.get("failed") ?? 0)}
-                  testId="headline-challenges-failed"
-                />
-              </>
-            ),
+            label: t("challenges"),
+            value: t.rich("challengesValue", {
+              passed: Math.round(outcomes.get("passed") ?? 0),
+              failed: Math.round(outcomes.get("failed") ?? 0),
+              passedFigure: passedTag,
+              failedFigure: failedTag,
+            }),
           },
         );
         return (
           <StatStrip
-            label="Headline"
+            label={t("title")}
             items={items}
           />
         );

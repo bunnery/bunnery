@@ -10,9 +10,11 @@
  * and writes them back with its `set`, so the rules save with the rest of
  * the draft.
  */
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
+import { useText } from "../../../kit/i18n";
 import { scopeLabel } from "../../scope/scope";
 import type { RuleForm, RuleJson } from "./ruleModel";
 import type { InheritedRule } from "./rulesPolicy";
@@ -25,6 +27,7 @@ import {
   ruleJson,
   rulesOf,
 } from "./ruleModel";
+import { REQUEST_RULES_TEXT } from "./ruleEditorText";
 
 /** Props of {@link RequestRulesEditor}. */
 export interface RequestRulesEditorProps {
@@ -48,6 +51,26 @@ type Editing = {
   readonly form: RuleForm;
 } | null;
 
+/** A message's `<code>`. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
+
+/** A message's dry-run badge. */
+function dryTag(children: ReactNode) {
+  return <Badge tone="warning">{children}</Badge>;
+}
+
+/** A message's off badge. */
+function offTag(children: ReactNode) {
+  return <Badge tone="neutral">{children}</Badge>;
+}
+
+/** A message's locked badge. */
+function lockedTag(children: ReactNode) {
+  return <Badge tone="info">{children}</Badge>;
+}
+
 /** A rule's condition in a line. */
 function whenText(rule: RuleJson): string {
   const text = JSON.stringify(rule.when ?? {});
@@ -63,6 +86,7 @@ export function RequestRulesEditor({
   inherited = [],
   issuesAt,
 }: RequestRulesEditorProps) {
+  const t = useText(REQUEST_RULES_TEXT);
   const [editing, setEditing] = useState<Editing>(null);
   const [error, setError] = useState<string | null>(null);
   const policy = { requestRules: { rules } };
@@ -91,7 +115,7 @@ export function RequestRulesEditor({
       data-testid="request-rules-editor"
     >
       {rules.length === 0 ? (
-        <p data-testid="request-rules-none">No rule of its own.</p>
+        <p data-testid="request-rules-none">{t("none")}</p>
       ) : (
         <ul className="request-rules-list">
           {rules.map((rule, index) => {
@@ -102,20 +126,21 @@ export function RequestRulesEditor({
                 key={id === "" ? index : id}
                 data-testid="request-rule"
               >
-                <code>{id}</code>{" "}
-                {rule.mode === "dryRun" ? (
-                  <Badge tone="warning">Dry run</Badge>
-                ) : rule.mode === "off" ? (
-                  <Badge tone="neutral">Off</Badge>
-                ) : null}{" "}
-                {typeof rule.action === "string" ? rule.action : "block"} when{" "}
-                <code>{whenText(rule)}</code>
-                {rule.locked === true ? (
-                  <>
-                    {" "}
-                    <Badge tone="info">locked below</Badge>
-                  </>
-                ) : null}
+                {t.rich("ownLine", {
+                  id,
+                  mode:
+                    rule.mode === "dryRun" || rule.mode === "off"
+                      ? rule.mode
+                      : "enforce",
+                  action:
+                    typeof rule.action === "string" ? rule.action : "block",
+                  when: whenText(rule),
+                  locked: rule.locked === true ? "yes" : "no",
+                  code: codeTag,
+                  dry: dryTag,
+                  off: offTag,
+                  badge: lockedTag,
+                })}
                 {disabled || editing !== null ? null : (
                   <>
                     {" "}
@@ -127,7 +152,7 @@ export function RequestRulesEditor({
                         setEditing({ index, form: ruleForm(rule) })
                       }
                     >
-                      Edit
+                      {t("edit")}
                     </Button>
                     <Button
                       size="sm"
@@ -135,7 +160,7 @@ export function RequestRulesEditor({
                       data-testid={`request-rule-remove-${id}`}
                       onClick={() => onChange(rulesOf(removeRule(policy, id)))}
                     >
-                      Remove
+                      {t("remove")}
                     </Button>
                   </>
                 )}
@@ -161,12 +186,12 @@ export function RequestRulesEditor({
             data-testid="request-rule-add"
             onClick={() => setEditing({ index: null, form: newRule() })}
           >
-            Add a rule
+            {t("add")}
           </Button>
         )
       ) : (
         <section
-          aria-label={editing.index === null ? "New rule" : "Edit the rule"}
+          aria-label={editing.index === null ? t("newRule") : t("editRule")}
           data-testid="request-rule-editing"
         >
           <RuleEditor
@@ -189,7 +214,7 @@ export function RequestRulesEditor({
               data-testid="request-rule-apply"
               onClick={apply}
             >
-              Apply
+              {t("apply")}
             </Button>
             <Button
               size="sm"
@@ -200,29 +225,30 @@ export function RequestRulesEditor({
                 setError(null);
               }}
             >
-              Cancel
+              {t("cancel")}
             </Button>
           </div>
         </section>
       )}
       {inherited.length === 0 ? null : (
         <>
-          <h3>Inherited</h3>
+          <h3>{t("inherited")}</h3>
           <ul
             className="request-rules-list"
             data-testid="request-rules-inherited"
           >
             {inherited.map(({ rule, origin, locked }) => (
               <li key={`${origin}-${String(rule.id)}`}>
-                <code>{String(rule.id)}</code> from {scopeLabel(origin)}
-                {locked ? (
-                  <>
-                    {" "}
-                    <Badge tone="info">locked</Badge>
-                  </>
-                ) : null}
-                : {typeof rule.action === "string" ? rule.action : "block"} when{" "}
-                <code>{whenText(rule)}</code>
+                {t.rich("inheritedLine", {
+                  id: String(rule.id),
+                  scope: scopeLabel(origin),
+                  locked: locked ? "yes" : "no",
+                  action:
+                    typeof rule.action === "string" ? rule.action : "block",
+                  when: whenText(rule),
+                  code: codeTag,
+                  badge: lockedTag,
+                })}
               </li>
             ))}
           </ul>

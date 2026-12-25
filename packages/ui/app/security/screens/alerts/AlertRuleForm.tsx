@@ -16,6 +16,7 @@ import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -34,6 +35,11 @@ import {
   emptyCondition,
   fieldsOf,
 } from "./conditionForm";
+import {
+  ALERT_CONDITIONS_TEXT,
+  ALERT_RULE_FORM_TEXT,
+  ALERTS_TEXT,
+} from "./text";
 
 /** The condition's fields typed as free text. */
 type TextField = Exclude<keyof ConditionFields, "type" | "source">;
@@ -51,6 +57,7 @@ export interface AlertRuleFormProps {
 
 /** See the module's description. */
 export function AlertRuleForm({ scope, id }: AlertRuleFormProps) {
+  const t = useText(ALERT_RULE_FORM_TEXT);
   const fresh = id === "new";
   const { client } = useSecurityClient();
   const rule = useQuery({
@@ -62,11 +69,11 @@ export function AlertRuleForm({ scope, id }: AlertRuleFormProps) {
   const back = (
     <p>
       <Link to={`/alerts/rules?scope=${encodeURIComponent(scope)}`}>
-        Alert rules
+        {t("back")}
       </Link>
     </p>
   );
-  if (!fresh && rule.isPending) return <Spinner label="Loading the rule" />;
+  if (!fresh && rule.isPending) return <Spinner label={t("loading")} />;
   if (!fresh && rule.isError) {
     return (
       <div className="screen">
@@ -74,7 +81,7 @@ export function AlertRuleForm({ scope, id }: AlertRuleFormProps) {
         <ErrorView
           headingLevel={2}
           error={rule.error}
-          title="The alert rule could not be read"
+          title={t("loadFailed")}
           onRetry={() => void rule.refetch()}
         />
       </div>
@@ -103,6 +110,9 @@ function RuleEditor({
   scope: string;
   rule: AlertRuleDto | null;
 }) {
+  const t = useText(ALERT_RULE_FORM_TEXT);
+  const ta = useText(ALERTS_TEXT);
+  const tc = useText(ALERT_CONDITIONS_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -139,17 +149,15 @@ function RuleEditor({
     setError(null);
     const ruleId = rule?.id ?? id.trim();
     if (!ALERT_ID.test(ruleId)) {
-      setError(
-        "An id is 1 to 64 letters, digits, _, . and -, starting with a letter or digit.",
-      );
+      setError(t("idInvalid"));
       return;
     }
     if (title.trim() === "") {
-      setError("Give the rule a title.");
+      setError(t("titleRequired"));
       return;
     }
     if (!isScope(ruleScope)) {
-      setError("The scope is global, group:<id> or service:<id>.");
+      setError(t("scopeInvalid"));
       return;
     }
     const condition = conditionOf(fields);
@@ -182,9 +190,9 @@ function RuleEditor({
       setError(
         isApiError(failure)
           ? failure.status === 409
-            ? "The rule changed meanwhile (or the id is taken): reload it."
+            ? t("conflict")
             : (failure.detail ?? failure.title)
-          : "The rule was not saved.",
+          : t("notSaved"),
       );
     } finally {
       setBusy(false);
@@ -205,8 +213,8 @@ function RuleEditor({
   );
   const metricFields = (
     <>
-      {field("Metric", "metric", "e.g. requests")}
-      {field("Dimensions", "dims", "e.g. action=block, rule=ladder")}
+      {field(t("metric"), "metric", t("metricExample"))}
+      {field(t("dims"), "dims", t("dimsExample"))}
     </>
   );
   /** The form's id: the action bar's Save, outside it, submits it. */
@@ -214,20 +222,22 @@ function RuleEditor({
   // The side column, for a rule that exists: what it is now.
   const side =
     rule === null ? null : (
-      <Card title="Status">
+      <Card title={t("statusTitle")}>
         <dl
           className="kv kv-grid"
           data-testid="rule-status"
         >
-          <dt>State</dt>
-          <dd>{rule.enabled ? "On" : "Off"}</dd>
-          <dt>Severity</dt>
-          <dd>{rule.severity}</dd>
-          <dt>Scope</dt>
+          <dt>{t("state")}</dt>
+          <dd>{rule.enabled ? ta("on") : ta("off")}</dd>
+          <dt>{t("severity")}</dt>
+          <dd>{ta("severity", { severity: rule.severity })}</dd>
+          <dt>{t("scope")}</dt>
           <dd>{scopeLabel(rule.scope)}</dd>
-          <dt>Channels</dt>
+          <dt>{t("channels")}</dt>
           <dd>
-            {rule.channels.length === 0 ? "none" : rule.channels.join(", ")}
+            {rule.channels.length === 0
+              ? t("noChannels")
+              : rule.channels.join(", ")}
           </dd>
         </dl>
       </Card>
@@ -235,11 +245,11 @@ function RuleEditor({
   return (
     <>
       <DetailLayout {...(side === null ? {} : { side })}>
-        <Card title={rule === null ? "New alert rule" : rule.title}>
+        <Card title={rule === null ? t("newTitle") : rule.title}>
           <form
             id={formId}
             className="form-grid"
-            aria-label="Alert rule"
+            aria-label={t("formLabel")}
             onSubmit={(event) => {
               event.preventDefault();
               void save();
@@ -247,9 +257,9 @@ function RuleEditor({
           >
             {rule === null ? (
               <label className="field">
-                <span className="field-label">Id</span>
+                <span className="field-label">{ta("idLabel")}</span>
                 <input
-                  placeholder="e.g. ban-storm"
+                  placeholder={t("idExample")}
                   className="input"
                   value={id}
                   required
@@ -259,9 +269,9 @@ function RuleEditor({
               </label>
             ) : null}
             <label className="field">
-              <span className="field-label">Title</span>
+              <span className="field-label">{t("title")}</span>
               <input
-                placeholder="e.g. Ban storm on checkout"
+                placeholder={t("titleExample")}
                 className="input"
                 value={title}
                 disabled={!canWrite}
@@ -270,9 +280,9 @@ function RuleEditor({
               />
             </label>
             <label className="field">
-              <span className="field-label">Scope</span>
+              <span className="field-label">{t("scope")}</span>
               <input
-                placeholder="e.g. global, group:payments or service:checkout"
+                placeholder={t("scopeExample")}
                 className="input"
                 value={ruleScope}
                 disabled={!canWrite}
@@ -281,7 +291,7 @@ function RuleEditor({
               />
             </label>
             <label className="field">
-              <span className="field-label">Severity</span>
+              <span className="field-label">{t("severity")}</span>
               <select
                 data-always-set
                 className="input"
@@ -292,13 +302,19 @@ function RuleEditor({
                   setSeverity(e.target.value as "info" | "warning" | "critical")
                 }
               >
-                <option value="info">Info</option>
-                <option value="warning">Warning</option>
-                <option value="critical">Critical</option>
+                <option value="info">
+                  {ta("severityOption", { severity: "info" })}
+                </option>
+                <option value="warning">
+                  {ta("severityOption", { severity: "warning" })}
+                </option>
+                <option value="critical">
+                  {ta("severityOption", { severity: "critical" })}
+                </option>
               </select>
             </label>
             <label className="field">
-              <span className="field-label">Watches</span>
+              <span className="field-label">{t("watches")}</span>
               <select
                 data-always-set
                 className="input"
@@ -317,7 +333,7 @@ function RuleEditor({
                     key={type}
                     value={type}
                   >
-                    {CONDITION_LABELS[type]}
+                    {tc(CONDITION_LABELS[type])}
                   </option>
                 ))}
               </select>
@@ -325,20 +341,18 @@ function RuleEditor({
             {fields.type === "threshold" || fields.type === "rate" ? (
               <>
                 {metricFields}
-                {field("Window (minutes)", "windowMinutes", "e.g. 5")}
+                {field(t("windowMinutes"), "windowMinutes", t("windowExample"))}
                 {field(
-                  fields.type === "rate" ? "Per minute" : "Total",
+                  fields.type === "rate" ? t("perMinute") : t("total"),
                   "value",
-                  fields.type === "rate" ? "e.g. 120" : "e.g. 500",
+                  fields.type === "rate"
+                    ? t("perMinuteExample")
+                    : t("totalExample"),
                 )}
                 {fields.type === "threshold" ? (
                   <>
-                    {field("Each value of (optional)", "groupBy", "e.g. rule")}
-                    {field(
-                      "Starting with (optional)",
-                      "prefix",
-                      "e.g. canary:",
-                    )}
+                    {field(t("groupBy"), "groupBy", t("groupByExample"))}
+                    {field(t("prefix"), "prefix", t("prefixExample"))}
                   </>
                 ) : null}
               </>
@@ -346,27 +360,35 @@ function RuleEditor({
             {fields.type === "baseline" ? (
               <>
                 {metricFields}
-                {field("Out of metric", "totalMetric", "e.g. requests")}
-                {field("Out of dimensions", "totalDims", "e.g. action=allow")}
-                {field("Window (minutes)", "windowMinutes", "e.g. 5")}
-                {field("Days of history", "baselineDays", "e.g. 7")}
-                {field("Times its usual share", "factor", "e.g. 3")}
-                {field("At least counted", "minimum", "e.g. 100")}
+                {field(
+                  t("totalMetric"),
+                  "totalMetric",
+                  t("totalMetricExample"),
+                )}
+                {field(t("totalDims"), "totalDims", t("totalDimsExample"))}
+                {field(t("windowMinutes"), "windowMinutes", t("windowExample"))}
+                {field(
+                  t("baselineDays"),
+                  "baselineDays",
+                  t("baselineDaysExample"),
+                )}
+                {field(t("factor"), "factor", t("factorExample"))}
+                {field(t("minimum"), "minimum", t("minimumExample"))}
               </>
             ) : null}
             {fields.type === "sustained" ? (
               <>
                 {metricFields}
-                {field("Hours in a row (1–168)", "hours", "e.g. 6")}
-                {field("Each value of (optional)", "groupBy", "e.g. crawler")}
+                {field(t("hours"), "hours", t("hoursExample"))}
+                {field(t("groupBy"), "groupBy", t("sustainedGroupByExample"))}
               </>
             ) : null}
             {fields.type === "banStorm" ? (
               <>
-                {field("Window (minutes)", "windowMinutes", "e.g. 5")}
-                {field("Bans", "value", "e.g. 50")}
+                {field(t("windowMinutes"), "windowMinutes", t("windowExample"))}
+                {field(t("bans"), "value", t("bansExample"))}
                 <label className="field">
-                  <span className="field-label">Source</span>
+                  <span className="field-label">{t("source")}</span>
                   <select
                     className="input"
                     value={fields.source}
@@ -376,39 +398,29 @@ function RuleEditor({
                       set("source", e.target.value as "" | "auto" | "manual")
                     }
                   >
-                    <option value="">Any</option>
-                    <option value="auto">Automatic</option>
-                    <option value="manual">Manual</option>
+                    <option value="">{ta("any")}</option>
+                    <option value="auto">{t("sourceAuto")}</option>
+                    <option value="manual">{t("sourceManual")}</option>
                   </select>
                 </label>
               </>
             ) : null}
             {fields.type === "agentSilent"
-              ? field("Silent for (minutes)", "afterMinutes", "e.g. 10")
+              ? field(t("silentFor"), "afterMinutes", t("silentForExample"))
               : null}
             {fields.type === "agentWarning" ? (
               <>
-                {field(
-                  "Warning kinds (* for any)",
-                  "kinds",
-                  "e.g. store.down, trust.misconfigured",
-                )}
-                {field(
-                  "Heartbeat at most (minutes, optional)",
-                  "maxAgeMinutes",
-                  "e.g. 5",
-                )}
+                {field(t("kinds"), "kinds", t("kindsExample"))}
+                {field(t("maxAge"), "maxAgeMinutes", t("maxAgeExample"))}
               </>
             ) : null}
             <fieldset
               className="form-grid-wide"
               disabled={!canWrite}
             >
-              <legend>Channels</legend>
+              <legend>{t("channels")}</legend>
               {(choices.data?.items ?? []).length === 0 ? (
-                <p className="muted">
-                  No channel to send to (the alert is still raised and logged).
-                </p>
+                <p className="muted">{t("noChannelChoice")}</p>
               ) : (
                 (choices.data?.items ?? []).map((channel) => (
                   <label key={channel.id}>
@@ -424,7 +436,10 @@ function RuleEditor({
                         )
                       }
                     />{" "}
-                    {channel.name} ({channel.type})
+                    {t("channelChoice", {
+                      name: channel.name,
+                      type: channel.type,
+                    })}
                   </label>
                 ))
               )}
@@ -437,7 +452,7 @@ function RuleEditor({
                 data-testid="rule-enabled"
                 onChange={(e) => setEnabled(e.target.checked)}
               />{" "}
-              On
+              {t("enabled")}
             </label>
             {error === null ? null : (
               <p
@@ -458,7 +473,7 @@ function RuleEditor({
                 data-testid="rule-delete"
                 onClick={() => setDeleting(true)}
               >
-                Delete
+                {ta("delete")}
               </Button>
             )}
             <div className="action-bar-actions">
@@ -470,7 +485,7 @@ function RuleEditor({
                 disabled={busy}
                 data-testid="rule-save"
               >
-                {busy ? "Saving…" : rule === null ? "Make the rule" : "Save"}
+                {busy ? t("saving") : rule === null ? t("make") : ta("save")}
               </Button>
             </div>
           </div>
@@ -482,9 +497,9 @@ function RuleEditor({
           onClose={() => setDeleting(false)}
           isApiError={isApiError}
           variant="danger"
-          title={`Delete the rule “${rule.title}”`}
-          confirmLabel="Delete"
-          pendingLabel="Deleting…"
+          title={t("deleteTitle", { title: rule.title })}
+          confirmLabel={ta("delete")}
+          pendingLabel={ta("deleting")}
           onConfirm={async () => {
             await dataOf(
               client.delete("/alerts/rules/:id", {
@@ -496,7 +511,7 @@ function RuleEditor({
             navigate(`/alerts/rules?${scopeQuery}`);
           }}
         >
-          <p>Its open alert, if any, closes; nothing more is raised.</p>
+          <p>{t("deleteBody")}</p>
         </ConfirmDialog>
       ) : null}
     </>

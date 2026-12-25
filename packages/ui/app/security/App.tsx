@@ -9,6 +9,7 @@ import { useCanFn } from "./meta/hooks";
 import { LiveProvider } from "./live/LiveProvider";
 import { Layout } from "./layout/Layout";
 import { navSections, SECTIONS } from "./layout/nav";
+import { useSectionLabel } from "./layout/sectionLabel";
 import { Link, Navigate, Routes } from "./router";
 import { useUiConfig } from "./context";
 import { SectionUnavailable } from "../kit/components/SectionUnavailable";
@@ -54,6 +55,7 @@ function Sections({ scope }: { scope: string | null }) {
   const shown: Readonly<Partial<Record<SecurityUiSectionId, boolean>>> =
     useUiConfig().sections ?? {};
   const nav = navSections(scope, can, shown);
+  const label = useSectionLabel();
   const named = new URLSearchParams(search).get(SCOPE_PARAM);
   const query =
     named === null ? "" : `?${SCOPE_PARAM}=${encodeURIComponent(named)}`;
@@ -63,7 +65,7 @@ function Sections({ scope }: { scope: string | null }) {
       // The host's choice, whoever is signed in: no permission is named.
       return (
         <SectionUnavailable
-          section={section.label}
+          section={label(section)}
           Link={Link}
           to={`/${query}`}
         />
@@ -73,7 +75,7 @@ function Sections({ scope }: { scope: string | null }) {
       element
     ) : (
       <NoAccess
-        section={section.label}
+        section={label(section)}
         scope={scope}
         needs={section.needs ?? ""}
       />

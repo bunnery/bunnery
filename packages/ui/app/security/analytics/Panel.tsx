@@ -8,8 +8,10 @@
 import type { ReactNode } from "react";
 import { Card } from "../../kit/components/Card";
 import { Spinner } from "../../kit/components/Spinner";
+import { useText } from "../../kit/i18n";
 import { isApiError } from "../api/errors";
 import { ErrorView } from "../components/ErrorView";
+import { ANALYTICS_PANEL_TEXT } from "./panelText";
 
 /** A read's state, as `useQuery` reports it. */
 export interface PanelState {
@@ -25,6 +27,8 @@ export interface PanelState {
 export interface PanelProps {
   /** The panel's title. */
   title: string;
+  /** The spinner's label while it loads ("Loading traffic over time"). Default: "Loading" and the title. */
+  loadingLabel?: string;
   /** A test id. */
   testId: string;
   /** Its reads: the panel waits for all of them. */
@@ -42,6 +46,7 @@ export interface PanelProps {
 /** See the module's description. */
 export function Panel({
   title,
+  loadingLabel,
   testId,
   states,
   actions,
@@ -49,6 +54,7 @@ export function Panel({
   className,
   framed = true,
 }: PanelProps) {
+  const t = useText(ANALYTICS_PANEL_TEXT);
   const failed = states.find(
     (state) => state.error !== null && state.error !== undefined,
   );
@@ -56,11 +62,11 @@ export function Panel({
   if (failed !== undefined) {
     body =
       isApiError(failed.error) && failed.error.status === 404 ? (
-        <p className="panel-absent">Not recorded by this deployment.</p>
+        <p className="panel-absent">{t("absent")}</p>
       ) : (
         <ErrorView
           error={failed.error}
-          title={`${title} could not be read`}
+          title={t("loadFailed", { title })}
           headingLevel={3}
           onRetry={() => {
             for (const state of states) void state.refetch();
@@ -68,7 +74,7 @@ export function Panel({
         />
       );
   } else if (states.some((state) => state.isPending)) {
-    body = <Spinner label={`Loading ${title.toLowerCase()}`} />;
+    body = <Spinner label={loadingLabel ?? t("loading", { title })} />;
   } else {
     body = children();
   }

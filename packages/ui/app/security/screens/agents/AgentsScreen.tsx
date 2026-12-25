@@ -6,11 +6,13 @@
  * ban reports dropped). With `agents:write`, **New agent** makes a key for
  * a service, its secret shown once.
  */
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "../../../kit/components/Badge";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Table } from "../../../kit/components/Table";
+import { useFormat, useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
 import { UrlPager } from "../../components/UrlPager";
@@ -20,6 +22,13 @@ import { useSecurityClient } from "../../context";
 import { useCan } from "../../meta/hooks";
 import { Link } from "../../router";
 import { agentKeys, notConfigured, STATUS } from "./agentQueries";
+import { AGENTS_TEXT } from "./agentsText";
+import { AGENT_STATUS_TEXT } from "./statusText";
+
+/** The option's name in the "no agents" notice, as code. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** Props of {@link AgentsScreen}. */
 export interface AgentsScreenProps {
@@ -29,6 +38,9 @@ export interface AgentsScreenProps {
 
 /** See the module's description. */
 export function AgentsScreen({ scope }: AgentsScreenProps) {
+  const t = useText(AGENTS_TEXT);
+  const tStatus = useText(AGENT_STATUS_TEXT);
+  const f = useFormat();
   const { client } = useSecurityClient();
   const position = useUrlCursor(50);
   const canWrite = useCan("agents:write");
@@ -55,7 +67,7 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
       data-testid="agents"
     >
       <PageHeader
-        title="Agents"
+        title={t("title")}
         {...(canWrite
           ? {
               actions: (
@@ -64,7 +76,7 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
                   to={`/agents/new?${scopeQuery}`}
                   data-testid="new-agent"
                 >
-                  New agent
+                  {t("newAgent")}
                 </Link>
               ),
             }
@@ -72,28 +84,25 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
       />
       {page.isError ? (
         notConfigured(page.error) ? (
-          <p data-testid="agents-off">
-            This control plane serves no agents (its <code>agents</code> option
-            is not set).
-          </p>
+          <p data-testid="agents-off">{t.rich("off", { code: codeTag })}</p>
         ) : (
           <ErrorView
             error={page.error}
-            title="The agents could not be read"
+            title={t("readFailed")}
             onRetry={() => void page.refetch()}
           />
         )
       ) : (
         <>
           <Table
-            label="Agents"
+            label={t("title")}
             testId="agents-table"
             empty={
               page.data !== undefined && page.data.items.length === 0 ? (
                 <div data-testid="agents-empty">
                   <EmptyState
-                    title="No agent yet."
-                    description="An agent runs beside a service, takes its signed policy bundle and reports what it decided."
+                    title={t("emptyTitle")}
+                    description={t("emptyDescription")}
                     {...(canWrite
                       ? {
                           action: (
@@ -101,7 +110,7 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
                               className="btn btn-secondary btn-sm"
                               to={`/agents/new?${scopeQuery}`}
                             >
-                              New agent
+                              {t("newAgent")}
                             </Link>
                           ),
                         }
@@ -113,32 +122,32 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
           >
             <thead>
               <tr>
-                <th scope="col">Agent</th>
-                <th scope="col">Service</th>
-                <th scope="col">State</th>
+                <th scope="col">{t("colAgent")}</th>
+                <th scope="col">{t("colService")}</th>
+                <th scope="col">{t("colState")}</th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Last heartbeat
+                  {t("colLastSeen")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Bundle
+                  {t("colBundle")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Bans held
+                  {t("colBans")}
                 </th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Reported
+                  {t("colReported")}
                 </th>
               </tr>
             </thead>
@@ -160,36 +169,39 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
                         {agent.name}
                       </Link>
                       {agent.name === agent.id ? null : (
-                        <span className="muted"> ({agent.id})</span>
+                        <span className="muted">
+                          {" "}
+                          {t("agentId", { id: agent.id })}
+                        </span>
                       )}
                     </td>
                     <td>{agent.service}</td>
                     <td>
-                      <Badge tone={status.tone}>{status.label}</Badge>
+                      <Badge tone={status.tone}>{tStatus(status.label)}</Badge>
                     </td>
                     <td>{when(agent.lastSeen)}</td>
                     <td>
                       {reported?.bundleVersion == null
                         ? "—"
-                        : `v${reported.bundleVersion} (${reported.bundleKeyId ?? "?"})`}
+                        : t("bundle", {
+                            version: reported.bundleVersion,
+                            key: reported.bundleKeyId ?? "?",
+                          })}
                       {reported?.bundleExpired === true ? (
-                        <Badge tone="warning">expired</Badge>
+                        <Badge tone="warning">{t("expired")}</Badge>
                       ) : null}
                     </td>
-                    <td>{reported === null ? "—" : reported.banCount}</td>
+                    <td>
+                      {reported === null ? "—" : f.number(reported.banCount)}
+                    </td>
                     <td data-testid="agent-reported">
                       {warnings === 0 && dropped === 0
                         ? "—"
-                        : [
-                            warnings === 0
-                              ? null
-                              : `${warnings} warning${warnings === 1 ? "" : "s"}`,
-                            dropped === 0
-                              ? null
-                              : `${dropped} ban report${dropped === 1 ? "" : "s"} dropped`,
-                          ]
-                            .filter((part) => part !== null)
-                            .join(", ")}
+                        : dropped === 0
+                          ? t("warnings", { count: warnings })
+                          : warnings === 0
+                            ? t("dropped", { count: dropped })
+                            : t("warningsAndDropped", { warnings, dropped })}
                     </td>
                   </tr>
                 );
@@ -199,7 +211,7 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
           <UrlPager
             position={position}
             page={page.data}
-            label="Agents pages"
+            label={t("pagerLabel")}
           />
         </>
       )}

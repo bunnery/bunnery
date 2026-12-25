@@ -9,6 +9,7 @@
 import type { ReactNode } from "react";
 import type { ConditionNode, MatchNode } from "./conditionModel";
 import { Button } from "../../../kit/components/Button";
+import { useText } from "../../../kit/i18n";
 import {
   ASN_OPS,
   newMatch,
@@ -18,6 +19,7 @@ import {
   TARGETS,
   targetOf,
 } from "./conditionModel";
+import { CONDITIONS_TEXT, MATCHER_TEXT } from "./matcherText";
 
 /** Props of {@link MatcherBuilder}. */
 export interface MatcherBuilderProps {
@@ -29,22 +31,24 @@ export interface MatcherBuilderProps {
   disabled?: boolean;
 }
 
-/** A comparison, for people. */
-const OP_LABELS: Record<string, string> = {
-  equals: "equals",
-  in: "is one of (one per line)",
-  prefix: "starts with",
-  suffix: "ends with",
-  contains: "contains",
-  glob: "matches the glob",
-  regex: "matches the regex",
-  exists: "is present",
-  length: "has a length",
-  gt: ">",
-  gte: "≥",
-  lt: "<",
-  lte: "≤",
-  cidr: "is in the ranges (one per line)",
+/** A comparison's message, for people. */
+const OP_KEYS: Readonly<
+  Record<string, keyof typeof MATCHER_TEXT.messages | undefined>
+> = {
+  equals: "opEquals",
+  in: "opIn",
+  prefix: "opPrefix",
+  suffix: "opSuffix",
+  contains: "opContains",
+  glob: "opGlob",
+  regex: "opRegex",
+  exists: "opExists",
+  length: "opLength",
+  gt: "opGt",
+  gte: "opGte",
+  lt: "opLt",
+  lte: "opLte",
+  cidr: "opCidr",
 };
 
 /** The comparisons a target takes. */
@@ -101,6 +105,7 @@ function NodeEditor({
   onRemove,
   disabled,
 }: NodeEditorProps) {
+  const t = useText(MATCHER_TEXT);
   const remove =
     onRemove === undefined || disabled ? null : (
       <Button
@@ -109,15 +114,15 @@ function NodeEditor({
         data-testid={`node-remove-${path}`}
         onClick={onRemove}
       >
-        Remove
+        {t("remove")}
       </Button>
     );
   if (node.kind === "raw") {
     return (
       <fieldset className="matcher-node">
-        <legend>Written as JSON (the builder cannot show it)</legend>
+        <legend>{t("rawLegend")}</legend>
         <textarea
-          placeholder='{ "path": { "prefix": "/admin" } }'
+          placeholder={t("rawPlaceholder")}
           className="input"
           rows={6}
           value={node.json}
@@ -132,7 +137,7 @@ function NodeEditor({
   if (node.kind === "not") {
     return (
       <fieldset className="matcher-node">
-        <legend>Not</legend>
+        <legend>{t("notLegend")}</legend>
         <NodeEditor
           node={node.child}
           path={`${path}.0`}
@@ -147,7 +152,7 @@ function NodeEditor({
             data-testid={`node-unnegate-${path}`}
             onClick={() => onChange(node.child)}
           >
-            Remove the “not”
+            {t("unnegate")}
           </Button>
         )}
         {remove}
@@ -170,7 +175,7 @@ function NodeEditor({
             className="input"
             value={node.kind}
             disabled={disabled}
-            aria-label="Group"
+            aria-label={t("group")}
             data-testid={`node-group-${path}`}
             onChange={(e) =>
               onChange({
@@ -179,8 +184,8 @@ function NodeEditor({
               })
             }
           >
-            <option value="all">All of</option>
-            <option value="any">Any of</option>
+            <option value="all">{t("allOf")}</option>
+            <option value="any">{t("anyOf")}</option>
           </select>
         </legend>
         {node.children.map((child, index) => (
@@ -210,7 +215,7 @@ function NodeEditor({
                 })
               }
             >
-              Add a test
+              {t("addTest")}
             </Button>
             <Button
               size="sm"
@@ -228,7 +233,7 @@ function NodeEditor({
                 })
               }
             >
-              Add a group
+              {t("addGroup")}
             </Button>
             <Button
               size="sm"
@@ -236,7 +241,7 @@ function NodeEditor({
               data-testid={`node-negate-${path}`}
               onClick={() => onChange({ kind: "not", child: node })}
             >
-              Negate
+              {t("negate")}
             </Button>
           </div>
         )}
@@ -270,6 +275,8 @@ function MatchEditor({
   remove: ReactNode;
   disabled: boolean;
 }) {
+  const t = useText(MATCHER_TEXT);
+  const c = useText(CONDITIONS_TEXT);
   const target = targetOf(node.target);
   const ops = opsOf(node.target);
   const set = (change: Partial<MatchNode>) => onChange({ ...node, ...change });
@@ -286,7 +293,7 @@ function MatchEditor({
         className="input"
         value={node.target}
         disabled={disabled}
-        aria-label="Target"
+        aria-label={t("target")}
         data-testid={`match-target-${path}`}
         onChange={(e) => {
           const next = e.target.value;
@@ -304,8 +311,9 @@ function MatchEditor({
             key={item.id}
             value={item.id}
           >
-            {item.label}
-            {item.routeStage === true ? " (once routed)" : ""}
+            {item.routeStage === true
+              ? t("targetOnceRouted", { target: c(item.label) })
+              : c(item.label)}
           </option>
         ))}
       </select>
@@ -314,8 +322,12 @@ function MatchEditor({
           className="input"
           value={node.name}
           disabled={disabled}
-          placeholder={target.kind === "cookie" ? "cookie name" : "name"}
-          aria-label={`${target.label} name`}
+          placeholder={
+            target.kind === "cookie"
+              ? t("cookieNamePlaceholder")
+              : t("namePlaceholder")
+          }
+          aria-label={t("nameLabel", { target: c(target.label) })}
           data-testid={`match-name-${path}`}
           onChange={(e) => set({ name: e.target.value })}
         />
@@ -325,7 +337,7 @@ function MatchEditor({
         className="input"
         value={node.op}
         disabled={disabled || ops.length === 1}
-        aria-label="Comparison"
+        aria-label={t("comparison")}
         data-testid={`match-op-${path}`}
         onChange={(e) => set({ op: e.target.value as MatchNode["op"] })}
       >
@@ -334,7 +346,7 @@ function MatchEditor({
             key={op}
             value={op}
           >
-            {OP_LABELS[op] ?? op}
+            {OP_KEYS[op] === undefined ? op : t(OP_KEYS[op])}
           </option>
         ))}
       </select>
@@ -344,7 +356,7 @@ function MatchEditor({
           className="input"
           value={node.lengthOp}
           disabled={disabled}
-          aria-label="Length comparison"
+          aria-label={t("lengthComparison")}
           data-testid={`match-length-op-${path}`}
           onChange={(e) =>
             set({ lengthOp: e.target.value as MatchNode["lengthOp"] })
@@ -355,7 +367,7 @@ function MatchEditor({
               key={op}
               value={op}
             >
-              {OP_LABELS[op]}
+              {t(OP_KEYS[op]!)}
             </option>
           ))}
         </select>
@@ -366,31 +378,31 @@ function MatchEditor({
           className="input"
           value={node.value === "false" ? "false" : "true"}
           disabled={disabled}
-          aria-label="Present"
+          aria-label={t("present")}
           data-testid={`match-value-${path}`}
           onChange={(e) => set({ value: e.target.value })}
         >
-          <option value="true">yes</option>
-          <option value="false">no</option>
+          <option value="true">{t("yes")}</option>
+          <option value="false">{t("no")}</option>
         </select>
       ) : list ? (
         <textarea
-          placeholder="e.g. PUT (one per line)"
+          placeholder={t("listPlaceholder")}
           className="input"
           rows={3}
           value={node.value}
           disabled={disabled}
-          aria-label="Values"
+          aria-label={t("values")}
           data-testid={`match-value-${path}`}
           onChange={(e) => set({ value: e.target.value })}
         />
       ) : (
         <input
-          placeholder="e.g. /wp-login.php*"
+          placeholder={t("valuePlaceholder")}
           className="input"
           value={node.value}
           disabled={disabled}
-          aria-label="Value"
+          aria-label={t("value")}
           data-testid={`match-value-${path}`}
           onChange={(e) => set({ value: e.target.value })}
         />
@@ -407,7 +419,7 @@ function MatchEditor({
             data-testid={`match-ignore-case-${path}`}
             onChange={(e) => set({ ignoreCase: e.target.checked })}
           />{" "}
-          ignore case
+          {t("ignoreCase")}
         </label>
       ) : null}
       {disabled ? null : (
@@ -420,7 +432,7 @@ function MatchEditor({
               onChange({ kind: "all", children: [node, newMatch()] })
             }
           >
-            And another test
+            {t("andAnother")}
           </Button>
           <Button
             size="sm"
@@ -428,7 +440,7 @@ function MatchEditor({
             data-testid={`node-negate-${path}`}
             onClick={() => onChange({ kind: "not", child: node })}
           >
-            Negate
+            {t("negate")}
           </Button>
         </span>
       )}
@@ -439,8 +451,8 @@ function MatchEditor({
           data-testid={`match-regex-verdict-${path}`}
         >
           {verdict === undefined
-            ? "The pattern is accepted."
-            : `Refused: ${verdict}`}
+            ? t("patternAccepted")
+            : t("patternRefused", { reason: verdict })}
         </p>
       ) : null}
       {remove}

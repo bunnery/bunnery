@@ -8,10 +8,13 @@
 import type { SchemaNode } from "./schema";
 import { Button } from "../../../kit/components/Button";
 import { NumberInput, Select, TextInput } from "../../../kit/components/inputs";
+import { useText } from "../../../kit/i18n";
 import { usePolicyEditor } from "./editorContext";
 import { InheritedField, SchemaFields, ScopeLink } from "./fields";
 import { fieldState, isObject } from "./paths";
 import { controlOf } from "./schema";
+import { nodeTag } from "./tags";
+import { LADDER_TEXT, POLICY_FIELDS_TEXT } from "./text";
 
 /** One step. */
 interface Step {
@@ -26,6 +29,8 @@ interface Step {
 /** The ladder's steps editor; see the module's description. */
 function Steps() {
   const editor = usePolicyEditor();
+  const t = useText(LADDER_TEXT);
+  const tf = useText(POLICY_FIELDS_TEXT);
   const path = ["ladder", "steps"];
   const state = fieldState(
     editor.working,
@@ -47,16 +52,16 @@ function Steps() {
       className="policy-group"
       data-testid="ladder-steps"
     >
-      <legend>Steps</legend>
+      <legend>{t("steps")}</legend>
       <table className="table">
         <thead>
           <tr>
-            <th scope="col">Score</th>
-            <th scope="col">Action</th>
-            <th scope="col">Ban length</th>
+            <th scope="col">{t("score")}</th>
+            <th scope="col">{t("action")}</th>
+            <th scope="col">{t("banLength")}</th>
             {editable ? (
               <th scope="col">
-                <span className="visually-hidden">Actions</span>
+                <span className="visually-hidden">{t("actions")}</span>
               </th>
             ) : null}
           </tr>
@@ -70,8 +75,8 @@ function Steps() {
             >
               <td>
                 <NumberInput
-                  placeholder="e.g. 10"
-                  aria-label={`Step ${index + 1} score`}
+                  placeholder={t("scoreExample")}
+                  aria-label={t("stepScore", { n: index + 1 })}
                   disabled={!editable}
                   value={step.score}
                   min={0}
@@ -82,11 +87,11 @@ function Steps() {
               <td>
                 <Select
                   alwaysSet
-                  aria-label={`Step ${index + 1} action`}
+                  aria-label={t("stepAction", { n: index + 1 })}
                   disabled={!editable}
                   options={[
-                    { value: "challenge", label: "Challenge" },
-                    { value: "ban", label: "Ban" },
+                    { value: "challenge", label: t("challenge") },
+                    { value: "ban", label: t("ban") },
                   ]}
                   value={step.action ?? "challenge"}
                   onChange={(action) => change(index, { action })}
@@ -94,9 +99,9 @@ function Steps() {
               </td>
               <td>
                 <TextInput
-                  aria-label={`Step ${index + 1} ban length`}
+                  aria-label={t("stepBanLength", { n: index + 1 })}
                   disabled={!editable || step.action !== "ban"}
-                  placeholder="1h"
+                  placeholder={t("banLengthExample")}
                   value={step.duration ?? ""}
                   onChange={(duration) =>
                     change(
@@ -113,7 +118,7 @@ function Steps() {
                     variant="ghost"
                     onClick={() => put(steps.filter((_, i) => i !== index))}
                   >
-                    Remove
+                    {t("remove")}
                   </Button>
                 </td>
               ) : null}
@@ -128,7 +133,9 @@ function Steps() {
         {state.kind === "inherited" ? (
           <>
             <span>
-              Inherited from <ScopeLink scope={state.origin} />
+              {tf.rich("inheritedFrom", {
+                scope: nodeTag(<ScopeLink scope={state.origin} />),
+              })}
             </span>
             {editor.canEdit ? (
               <Button
@@ -137,13 +144,13 @@ function Steps() {
                 data-testid="override-ladder.steps"
                 onClick={() => editor.set(path, state.value)}
               >
-                Override
+                {tf("override")}
               </Button>
             ) : null}
           </>
         ) : state.kind === "own" ? (
           <>
-            <span>Set here</span>
+            <span>{tf("setHere")}</span>
             {editor.canEdit ? (
               <Button
                 size="sm"
@@ -152,13 +159,13 @@ function Steps() {
                 onClick={() => editor.set(path, undefined)}
               >
                 {state.inherited === undefined
-                  ? "Reset to default"
-                  : "Reset to inherited"}
+                  ? tf("resetToDefault")
+                  : tf("resetToInherited")}
               </Button>
             ) : null}
           </>
         ) : (
-          <span className="muted">Default steps</span>
+          <span className="muted">{t("defaultSteps")}</span>
         )}
         {editable ? (
           <Button
@@ -166,7 +173,7 @@ function Steps() {
             data-testid="ladder-step-add"
             onClick={() => put([...steps, { score: 10, action: "challenge" }])}
           >
-            Add a step
+            {t("addStep")}
           </Button>
         ) : null}
       </div>
@@ -183,6 +190,7 @@ export interface LadderTabProps {
 /** See the module's description. */
 export function LadderTab({ node }: LadderTabProps) {
   const editor = usePolicyEditor();
+  const t = useText(LADDER_TEXT);
   const control = controlOf(node);
   const inner =
     control.kind === "orFalse" && control.inner.kind === "object"
@@ -197,10 +205,10 @@ export function LadderTab({ node }: LadderTabProps) {
       className="policy-group"
       data-testid="group-ladder"
     >
-      <legend>Offence ladder</legend>
+      <legend>{t("title")}</legend>
       <InheritedField
         path={["ladder"]}
-        label="Ladder: off"
+        label={t("off")}
         control={control}
       />
       {off ? null : (

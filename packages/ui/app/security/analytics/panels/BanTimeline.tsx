@@ -11,19 +11,24 @@ import {
   formatTime,
 } from "../../../kit/charts/chart";
 import { rangeBounds } from "../../../kit/range";
+import { useFormat, useText } from "../../../kit/i18n";
 import { HeatStrip } from "../../../kit/charts/HeatStrip";
 import { readBanTimeline } from "../api";
 import { useAnalyticsView } from "../context";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
+import { BAN_TIMELINE_TEXT } from "./banTimelineText";
 
 /** See the module's description. */
 export function BanTimeline() {
+  const t = useText(BAN_TIMELINE_TEXT);
+  const f = useFormat();
   const { range } = useAnalyticsView();
   const timeline = usePanelQuery("bans.timeline", readBanTimeline);
   return (
     <Panel
-      title="Ban timeline"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-bans"
       states={[timeline]}
     >
@@ -50,27 +55,34 @@ export function BanTimeline() {
         const totalMade = made.reduce((a, b) => a + b, 0);
         const totalLifted = lifted.reduce((a, b) => a + b, 0);
         const sources = [...bySource]
-          .map(([source, count]) => `${formatCount(count)} ${source}`)
+          .map(([source, count]) =>
+            t("sourceCount", { count: Math.round(count), source }),
+          )
           .join(", ");
+        const summary = t(sources === "" ? "summary" : "summarySources", {
+          made: Math.round(totalMade),
+          sources,
+          lifted: Math.round(totalLifted),
+        });
         return (
           <>
             <p
               className="panel-figure"
               data-testid="bans-active"
             >
-              {formatCount(active)} in force now
+              {t("active", { count: Math.round(active) })}
             </p>
             <ChartFrame
-              title="Bans made"
-              summary={`${formatCount(totalMade)} bans made in the range${sources === "" ? "" : ` (${sources})`}, ${formatCount(totalLifted)} lifted.${truncated ? " The read stopped at its bound: the counts are a floor." : ""}`}
-              columns={["Time", "Made", "Lifted"]}
+              title={t("chartTitle")}
+              summary={truncated ? `${summary} ${t("truncated")}` : summary}
+              columns={[t("timeColumn"), t("madeColumn"), t("liftedColumn")]}
               rows={points.map((point, index) => [
-                formatTime(point.at),
-                formatCount(made[index] ?? 0),
-                formatCount(point.lifted),
+                formatTime(point.at, f.locale),
+                formatCount(made[index] ?? 0, f.locale),
+                formatCount(point.lifted, f.locale),
               ])}
               empty={totalMade === 0 && totalLifted === 0}
-              emptyText="No ban made or lifted in this range."
+              emptyText={t("empty")}
               testId="bans-chart"
             >
               <HeatStrip

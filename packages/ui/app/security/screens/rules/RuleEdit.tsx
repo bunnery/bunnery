@@ -8,6 +8,7 @@
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
+import { useText } from "../../../kit/i18n";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
 import { useCan } from "../../meta/hooks";
@@ -18,6 +19,7 @@ import { isConflict, useSaveDraft } from "../lists/policy";
 import { putRule } from "./ruleModel";
 import { RuleEditorForm } from "./RuleEditor";
 import { useRulesPolicy } from "./rulesPolicy";
+import { RULE_EDIT_TEXT } from "./text";
 
 /** Props of {@link RuleEdit}. */
 export interface RuleEditProps {
@@ -30,16 +32,17 @@ export function RuleEdit({ scope }: RuleEditProps) {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
   const toast = useToast();
+  const t = useText(RULE_EDIT_TEXT);
   const canDraft = useCan("policy:draft");
   const data = useRulesPolicy(scope, false);
   const save = useSaveDraft(scope);
   const scopeQuery = `scope=${encodeURIComponent(scope)}`;
   const back = (
     <p>
-      <Link to={`/rules?${scopeQuery}`}>Request rules</Link>
+      <Link to={`/rules?${scopeQuery}`}>{t("back")}</Link>
     </p>
   );
-  if (data.pending) return <Spinner label="Loading the rule" />;
+  if (data.pending) return <Spinner label={t("loading")} />;
   if (data.error !== null && data.error !== undefined) {
     return (
       <div className="screen">
@@ -47,7 +50,7 @@ export function RuleEdit({ scope }: RuleEditProps) {
         <ErrorView
           headingLevel={1}
           error={data.error}
-          title="The rules could not be read"
+          title={t("loadFailed")}
         />
       </div>
     );
@@ -61,8 +64,8 @@ export function RuleEdit({ scope }: RuleEditProps) {
         {back}
         <p role="alert">
           {inherited === undefined
-            ? `${scopeLabel(scope)} has no rule “${id}”.`
-            : `“${id}” comes from ${scopeLabel(inherited.origin)}: change it there.`}
+            ? t("noSuchRule", { scope: scopeLabel(scope), id })
+            : t("inherited", { id, scope: scopeLabel(inherited.origin) })}
         </p>
       </div>
     );
@@ -79,10 +82,17 @@ export function RuleEdit({ scope }: RuleEditProps) {
             key="rules"
             to={`/rules?${scopeQuery}`}
           >
-            Request rules
+            {t("back")}
           </Link>,
         ]}
-        title={`${previous === null ? "New request rule" : `Rule “${String(previous.id)}”`}: ${scopeLabel(scope)}`}
+        title={
+          previous === null
+            ? t("newTitle", { scope: scopeLabel(scope) })
+            : t("editTitle", {
+                id: String(previous.id),
+                scope: scopeLabel(scope),
+              })
+        }
       />
       <RuleEditorForm
         rule={previous}
@@ -101,17 +111,13 @@ export function RuleEdit({ scope }: RuleEditProps) {
           } catch (error) {
             if (isConflict(error)) {
               await data.reload();
-              throw new Error(
-                "The draft changed meanwhile: it was read again. Save once more to apply your rule over it.",
-              );
+              throw new Error(t("conflict"));
             }
             throw new Error(
-              isApiError(error)
-                ? (error.detail ?? error.title)
-                : "The draft was not saved.",
+              isApiError(error) ? (error.detail ?? error.title) : t("notSaved"),
             );
           }
-          toast.success(`Rule “${String(rule.id)}” saved in the draft`);
+          toast.success(t("saved", { id: String(rule.id) }));
           navigate(`/rules?${scopeQuery}`);
         }}
       />

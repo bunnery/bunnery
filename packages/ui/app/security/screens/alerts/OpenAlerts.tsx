@@ -6,6 +6,7 @@
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { Table } from "../../../kit/components/Table";
 import { useQuery } from "@tanstack/react-query";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
 import { when } from "../../components/urlParams";
@@ -13,9 +14,11 @@ import { useSecurityClient } from "../../context";
 import { Link } from "../../router";
 import { scopeLabel } from "../../scope/scope";
 import { alertKeys } from "./alertQueries";
+import { OPEN_ALERTS_TEXT } from "./text";
 
 /** See the module's description. */
 export function OpenAlerts({ scope }: { scope: string }) {
+  const t = useText(OPEN_ALERTS_TEXT);
   const { client } = useSecurityClient();
   const open = useQuery({
     queryKey: alertKeys.open(),
@@ -26,7 +29,7 @@ export function OpenAlerts({ scope }: { scope: string }) {
     return (
       <ErrorView
         error={open.error}
-        title="The open alerts could not be read"
+        title={t("loadFailed")}
         onRetry={() => void open.refetch()}
       />
     );
@@ -34,27 +37,24 @@ export function OpenAlerts({ scope }: { scope: string }) {
   const items = open.data?.items ?? [];
   return (
     <section
-      aria-label="Open alerts"
+      aria-label={t("label")}
       data-testid="alerts-open"
     >
-      <p className="muted">
-        Open on this instance now. An alert closes by itself when its rule's
-        condition stops holding.
-      </p>
+      <p className="muted">{t("intro")}</p>
       {open.data !== undefined && items.length === 0 ? (
         <div data-testid="alerts-open-none">
           <EmptyState
-            title="No alert is open."
-            description="No rule's condition holds on this instance now."
+            title={t("emptyTitle")}
+            description={t("emptyDescription")}
           />
         </div>
       ) : (
-        <Table label="Open alerts">
+        <Table label={t("label")}>
           <thead>
             <tr>
-              <th scope="col">Rule</th>
-              <th scope="col">Scope</th>
-              <th scope="col">Since</th>
+              <th scope="col">{t("ruleHeader")}</th>
+              <th scope="col">{t("scopeHeader")}</th>
+              <th scope="col">{t("sinceHeader")}</th>
             </tr>
           </thead>
           <tbody>

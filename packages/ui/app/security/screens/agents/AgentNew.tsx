@@ -8,12 +8,14 @@ import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { PageHeader } from "../../../kit/components/PageHeader";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { SecretOnce } from "../../components/SecretOnce";
 import { useSecurityClient } from "../../context";
 import { Link } from "../../router";
 import { withStepUp } from "../../stepUp";
+import { AGENT_NEW_TEXT } from "./agentNewText";
 
 /** Props of {@link AgentNew}. */
 export interface AgentNewProps {
@@ -26,6 +28,7 @@ const AGENT_ID = /^[\w-]{1,64}$/;
 
 /** See the module's description. */
 export function AgentNew({ scope }: AgentNewProps) {
+  const t = useText(AGENT_NEW_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const [service, setService] = useState(
@@ -46,11 +49,11 @@ export function AgentNew({ scope }: AgentNewProps) {
   const submit = async () => {
     setError(null);
     if (service.trim() === "") {
-      setError("Choose the service the agent serves.");
+      setError(t("serviceRequired"));
       return;
     }
     if (id !== "" && !AGENT_ID.test(id)) {
-      setError("An id is 1 to 64 letters, digits, _ and -.");
+      setError(t("idInvalid"));
       return;
     }
     setBusy(true);
@@ -70,9 +73,7 @@ export function AgentNew({ scope }: AgentNewProps) {
       await queryClient.invalidateQueries({ queryKey: ["agents"] });
     } catch (failure) {
       setError(
-        isApiError(failure)
-          ? (failure.detail ?? failure.title)
-          : "The agent was not made.",
+        isApiError(failure) ? (failure.detail ?? failure.title) : t("failed"),
       );
     } finally {
       setBusy(false);
@@ -89,39 +90,39 @@ export function AgentNew({ scope }: AgentNewProps) {
             key="agents"
             to={`/agents?${scopeQuery}`}
           >
-            Agents
+            {t("breadcrumb")}
           </Link>,
         ]}
-        title="New agent"
+        title={t("title")}
       />
       {made !== null ? (
         <>
           <SecretOnce
-            label="The agent's secret"
+            label={t("secretLabel")}
             secret={made.secret}
-            use={`Configure agent "${made.id}" with it (connectAgent's secret)`}
+            use={t("secretUse", { id: made.id })}
             onDone={() => setMade(null)}
           />
           <p>
             <Link to={`/agents/${encodeURIComponent(made.id)}?${scopeQuery}`}>
-              Open agent {made.id}
+              {t("open", { id: made.id })}
             </Link>
           </p>
         </>
       ) : (
         <form
-          aria-label="New agent"
+          aria-label={t("title")}
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <Card title="Its key">
+          <Card title={t("card")}>
             <div className="form-grid">
               <label className="field">
-                <span className="field-label">Service</span>
+                <span className="field-label">{t("service")}</span>
                 <input
-                  placeholder="e.g. checkout"
+                  placeholder={t("servicePlaceholder")}
                   className="input"
                   list="agent-services"
                   value={service}
@@ -141,9 +142,9 @@ export function AgentNew({ scope }: AgentNewProps) {
                 </datalist>
               </label>
               <label className="field">
-                <span className="field-label">Id (optional)</span>
+                <span className="field-label">{t("id")}</span>
                 <input
-                  placeholder="e.g. checkout-eu-1"
+                  placeholder={t("idPlaceholder")}
                   className="input"
                   value={id}
                   data-testid="agent-id"
@@ -151,9 +152,9 @@ export function AgentNew({ scope }: AgentNewProps) {
                 />
               </label>
               <label className="field">
-                <span className="field-label">Name (optional)</span>
+                <span className="field-label">{t("name")}</span>
                 <input
-                  placeholder="e.g. Checkout, eu-west-1"
+                  placeholder={t("namePlaceholder")}
                   className="input"
                   value={name}
                   data-testid="agent-name"
@@ -172,7 +173,7 @@ export function AgentNew({ scope }: AgentNewProps) {
                 disabled={busy}
                 data-testid="agent-create"
               >
-                {busy ? "Making…" : "Make the key"}
+                {busy ? t("making") : t("make")}
               </Button>
             </div>
           </div>
