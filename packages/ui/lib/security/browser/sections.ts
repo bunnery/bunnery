@@ -6,7 +6,9 @@
  * browser-safe entry imports no domain package; `app/security`'s type test
  * holds each to that union). Filter it with `sectionsFor`.
  */
+import type { SecurityUiMessageKey } from "./messages.gen";
 import type { UiSection } from "../../kit/browser/sections";
+import { sectionLabelsOf } from "../../kit/browser/sectionLabels";
 
 /** The security UI's sections, in nav order. */
 export const SECURITY_SECTIONS = Object.freeze([
@@ -98,4 +100,27 @@ export function resolveSecuritySections(
     throw fail("sections: at least one section must be on", { sections });
   }
   return Object.freeze(sections);
+}
+
+/**
+ * Each section's name in a language a host shows, by its id, for a side menu
+ * of its own beside a mounted UI: the message at `security.sections.<id>` in
+ * `messages` (one locale's, as given under the `messages` option's
+ * `[locale]`), formatted as the UI formats it, or the section's English
+ * `label` where `messages` has none or the message does not fit (skipped
+ * with one console warning, as the UI skips it). A mounted UI's
+ * `sectionLabels()` and `onSectionLabels` give the names it shows, its
+ * built-in, loaded and machine-translated text included.
+ *
+ * @param messages One locale's messages for the security UI. Default: none, the English.
+ */
+export function securitySectionLabels(messages?: {
+  readonly [K in SecurityUiMessageKey]?: string;
+}): Readonly<Record<SecurityUiSectionId, string>> {
+  return sectionLabelsOf(
+    "securitySectionLabels",
+    SECURITY_SECTIONS,
+    "security.sections",
+    messages,
+  );
 }

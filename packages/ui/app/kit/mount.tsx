@@ -16,6 +16,10 @@ import type {
 import type { UnauthorizedRedirect } from "./unauthorized";
 import type { RouterHistory } from "./routing";
 import type { LocaleLoaders } from "./i18n/context";
+import type {
+  HostReportCallbacks,
+  SectionLabelsSource,
+} from "./hostReportStore";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -34,6 +38,8 @@ import {
   MOUNT_ROOT_ATTRIBUTE,
 } from "../../lib/kit/scopeCss.ts";
 import { UiRootContext } from "./frame";
+import { HostReportSlot } from "./hostReportSlot";
+import { createSectionLabelsStore } from "./hostReportStore";
 import { createLocaleController } from "./i18n/context";
 import type { MountI18nConfig } from "./i18n/options";
 import { mountI18nConfig } from "./i18n/options";
@@ -250,6 +256,8 @@ export interface MountSetup {
   locales?: LocaleLoaders;
   /** The statuses `onUnauthorized` is called for (the UI's `unauthorized.statuses`). Default `[401]`. */
   unauthorizedStatuses?: readonly number[];
+  /** The UI's section names, for a host's side menu. Default: none (a UI without sections). */
+  sectionLabels?: SectionLabelsSource;
   /** Builds the app once the root, history, `fetch` and `unauthorized` exist; `dispose` runs after React unmounts. */
   render: (context: MountRenderContext) => {
     /** The tree to render. */
@@ -389,7 +397,24 @@ export function mountLanguage(
   ) {
     throw new TypeError(`${label}: localeSource must be a function`);
   }
+  for (const name of ["onLocaleChange", "onSectionLabels"] as const) {
+    const callback = hostCallbacks(options)[name];
+    if (callback !== undefined && typeof callback !== "function") {
+      throw new TypeError(`${label}: ${name} must be a function`);
+    }
+  }
   return language;
+}
+
+/**
+ * The host's language callbacks among a mount's or an embed's options:
+ * `onLocaleChange` is the kit's, `onSectionLabels` each UI's own (typed by
+ * its section ids), read here by its name.
+ */
+export function hostCallbacks(options: MountOptions): HostReportCallbacks {
+  const { onLocaleChange, onSectionLabels } = options as MountOptions &
+    HostReportCallbacks;
+  return { onLocaleChange, onSectionLabels };
 }
 
 /**
@@ -420,7 +445,9 @@ export function closeDialogs(root: Element): void {
  *
  * @throws A `TypeError` when `element` is not an element.
  */
-export function mountUi(setup: MountSetup): MountedUi {
+export function mountUi<S extends string = never>(
+  setup: MountSetup,
+): MountedUi<S> {
   const { ui, element, basePath, options } = setup;
   if (!(element instanceof Element)) {
     throw new TypeError(`mounting the ${ui} UI needs an element to mount into`);
@@ -441,6 +468,8 @@ export function mountUi(setup: MountSetup): MountedUi {
   const context = mountContext(setup);
   const { history } = context;
   const { node, dispose } = setup.render({ root, ...context });
+  const labels = createSectionLabelsStore(setup.sectionLabels);
+  const callbacks = () => hostCallbacks(options);
   const reactRoot: Root = createRoot(root);
   reactRoot.render(
     <StrictMode>
@@ -452,6 +481,11 @@ export function mountUi(setup: MountSetup): MountedUi {
           controller={localeController}
         >
           {node}
+          <HostReportSlot
+            source={setup.sectionLabels}
+            callbacks={callbacks}
+            store={labels}
+          />
         </I18nProvider>
       </UiRootContext>
     </StrictMode>,
@@ -470,6 +504,8 @@ export function mountUi(setup: MountSetup): MountedUi {
       checkLocaleChange("setLocale", next);
       if (mounted) localeController.set(next);
     },
+    // The section ids are the UI's: its source names every one of them.
+    sectionLabels: () => labels.current as Readonly<Record<S, string>>,
     unmount: () => {
       if (!mounted) return;
       mounted = false;

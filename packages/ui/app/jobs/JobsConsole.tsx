@@ -10,6 +10,7 @@ import type { JobsConsoleProps } from "../../lib/jobs/embed.ts";
 import type { JobsMountInternals } from "./mountApp";
 import { useState } from "react";
 import { EmbeddedUi } from "../kit/embed";
+import { JOBS_SECTION_LABELS } from "./layout/sectionLabel";
 import { checkHostQueryClient } from "../kit/hostQueryClient";
 import { checkJobsOptions, jobsAppRender } from "./mountApp";
 
@@ -38,6 +39,7 @@ export function JobsConsoleWith({
       basePath={setup.basePath}
       options={props}
       unauthorizedStatuses={props.unauthorized?.statuses}
+      sectionLabels={JOBS_SECTION_LABELS}
       render={setup.render}
     />
   );

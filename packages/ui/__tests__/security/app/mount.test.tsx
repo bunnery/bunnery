@@ -8,6 +8,7 @@
  */
 import type { MountedUi } from "../../../lib/kit/browser/mount";
 import type { mountSecurityUi as DeclaredSecurity } from "../../../lib/security/mount";
+import { securitySectionLabels } from "../../../lib/security/browser/sections";
 import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
 import {
@@ -596,5 +597,48 @@ describe("the published declaration", () => {
     // @ts-expect-error the declaration takes (element, options) and returns MountedUi
     const wrong: typeof DeclaredSecurity = (element: string) => element;
     expect(typeof wrong).toBe("function");
+  });
+});
+
+describe("the host's side menu", () => {
+  const FR = {
+    "security.sections.bans": "Bannissements",
+    "security.sections.api": "Référence de l'API",
+  };
+
+  it("is told each section's name in the language shown, the same as sectionLabels() and securitySectionLabels()", async () => {
+    serveApi();
+    const element = hostElement();
+    const told: Readonly<Record<string, string>>[] = [];
+    const locales: string[] = [];
+    let ui: ReturnType<typeof mountSecurityApp> | undefined;
+    await act(async () => {
+      ui = mountSecurityApp(
+        element,
+        {
+          apiBase: "/security/api",
+          basePath: "/security",
+          locale: "fr",
+          messages: { fr: FR },
+          onSectionLabels: (labels) => told.push(labels),
+          onLocaleChange: (locale) => locales.push(locale),
+        },
+        { retry: false, live: { disabled: true }, storage: null },
+      );
+    });
+    const root = element.querySelector<HTMLElement>(
+      '[data-bun-ui="security"]',
+    )!;
+    await within(root).findByTestId("analytics", {}, LOADED);
+    await waitFor(() => expect(told).toHaveLength(1));
+    expect(told[0]).toEqual(securitySectionLabels(FR));
+    expect(told[0]).toMatchObject({
+      analytics: "Analytics",
+      bans: "Bannissements",
+      api: "Référence de l'API",
+    });
+    expect(ui!.sectionLabels()).toEqual(told[0]!);
+    expect(locales).toEqual(["fr"]);
+    act(() => ui!.unmount());
   });
 });

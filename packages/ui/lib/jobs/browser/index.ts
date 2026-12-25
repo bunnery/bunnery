@@ -40,7 +40,7 @@ export type {
   JobsSectionPermission,
   JobsSectionsMeta,
 } from "./sections";
-export { JOBS_SECTIONS, jobsSectionsFor } from "./sections";
+export { JOBS_SECTIONS, jobsSectionLabels, jobsSectionsFor } from "./sections";
 export type { JobsUiMessageKey, JobsUiText } from "./messages.gen";
 export { checkMessages } from "./messages.gen";
 export type { UiLocaleOptions, UiMessages } from "../../kit/browser/i18n/types";

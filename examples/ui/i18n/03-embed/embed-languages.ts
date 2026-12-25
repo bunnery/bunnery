@@ -17,6 +17,8 @@
  * - **`lang` and `dir` go on its own `<div data-bun-ui="jobs">`**, never on
  *   the host's `<html>`: `ar-XB` turns the UI right to left and leaves the
  *   host's header as it was.
+ * - **The host's side menu follows**: `onSectionLabels` gives it each
+ *   section's name as the UI shows it, again on every switch.
  */
 import { join } from "node:path";
 import { BunHttpAdapter } from "@bunnery/common";
@@ -143,6 +145,13 @@ function choose(tag: string): string {
   })()`;
 }
 
+/** Page-side: resolves once the host's menu names the queues `text`. */
+function menuSays(text: string): string {
+  return until(
+    `document.querySelector('#host-menu [data-section="queues"]')?.textContent === ${JSON.stringify(text)}`,
+  );
+}
+
 /** The UI's root and the host's `<html>`. */
 const FACTS = `(() => {
   const root = document.querySelector("[data-bun-ui]");
@@ -168,6 +177,10 @@ try {
     await view.evaluate<(string | null)[]>(FACTS),
     ["de", "ltr", "en", null],
   );
+  check(
+    "the host's side menu names the queues as the UI does",
+    await view.evaluate<boolean>(menuSays("Warteschlangen")),
+  );
 
   /* ---------------------------------------------------------------- */
   step("the host's menu switches it through the locale prop");
@@ -176,6 +189,10 @@ try {
   check(
     "French, one string translated",
     await view.evaluate<boolean>(titleIs("Files d'attente")),
+  );
+  check(
+    "the host's side menu in French too",
+    await view.evaluate<boolean>(menuSays("Files d'attente")),
   );
   await view.evaluate(choose("ar-XB"));
   check(
@@ -193,6 +210,10 @@ try {
   );
   await view.evaluate(choose("en"));
   check("and back to English", await view.evaluate<boolean>(titleIs("Queues")));
+  check(
+    "the host's side menu back in English",
+    await view.evaluate<boolean>(menuSays("Queues")),
+  );
   check(
     "no page error",
     !pageConsole.some((line) => line.startsWith("error")),

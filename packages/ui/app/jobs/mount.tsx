@@ -6,12 +6,13 @@
  */
 import type { JobsMountOptions } from "../../lib/jobs/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
+import type { JobsSectionId } from "../../lib/jobs/browser/sections";
 import { mountJobsApp } from "./mountApp";
 
 /** See `lib/jobs/mount.ts`. */
 export function mountJobsUi(
   element: MountElement,
   options: JobsMountOptions,
-): MountedUi {
+): MountedUi<JobsSectionId> {
   return mountJobsApp(element, options);
 }

@@ -10,6 +10,7 @@ import type { SecurityConsoleProps } from "../../lib/security/embed.ts";
 import type { SecurityMountInternals } from "./mountApp";
 import { useState } from "react";
 import { EmbeddedUi } from "../kit/embed";
+import { SECURITY_SECTION_LABELS } from "./layout/sectionLabel";
 import { checkHostQueryClient } from "../kit/hostQueryClient";
 import { checkSecurityOptions, securityAppRender } from "./mountApp";
 
@@ -43,6 +44,7 @@ export function SecurityConsoleWith({
       basePath={setup.basePath}
       options={props}
       unauthorizedStatuses={props.unauthorized?.statuses}
+      sectionLabels={SECURITY_SECTION_LABELS}
       render={setup.render}
     />
   );

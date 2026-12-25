@@ -4,6 +4,7 @@
  * on its own; nothing runs at load. Its types are `lib/security/mount.ts`'s.
  */
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
+import type { SecurityUiSectionId } from "../../lib/security/browser/sections";
 import type { SecurityMountOptions } from "../../lib/security/mount.ts";
 import { mountSecurityApp } from "./mountApp";
 
@@ -11,6 +12,6 @@ import { mountSecurityApp } from "./mountApp";
 export function mountSecurityUi(
   element: MountElement,
   options: SecurityMountOptions,
-): MountedUi {
+): MountedUi<SecurityUiSectionId> {
   return mountSecurityApp(element, options);
 }

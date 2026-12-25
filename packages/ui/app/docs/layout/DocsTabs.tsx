@@ -11,12 +11,14 @@ import { FrameBar } from "../../kit/components/FrameBar";
 import { useDocsUiConfig } from "../context";
 import { Link } from "../router";
 import { useLocation } from "../routing";
+import { useSectionLabel } from "./sectionLabel";
 import { docsSectionAt } from "./sections";
 
 /** See the module's description. */
 export function DocsTabs() {
   const { brand } = useDocsUiConfig();
   const section = docsSectionAt(useLocation().path);
+  const label = useSectionLabel();
   if (section === null) return brand ? <FrameBar brand={brand} /> : null;
   return (
     <FrameBar
@@ -28,7 +30,7 @@ export function DocsTabs() {
             activeMatch="prefix"
             className="app-tab"
           >
-            {section.label}
+            {label(section.id)}
           </Link>
         </li>
       }

@@ -220,6 +220,14 @@ export interface MountOptions extends UiLocaleOptions {
    * Default: none.
    */
   localeSource?: () => string | undefined;
+  /**
+   * Called with the locale shown (a canonical BCP 47 tag) once the UI has
+   * first rendered, and again after each change has rendered: a
+   * `setLocale()`, the reader's choice in the language picker, `"auto"`
+   * choosing again. For a host that follows the UI's language (its own
+   * menu's, its `<html lang>`). Default: none.
+   */
+  onLocaleChange?: (locale: string) => void;
   /** Where the content sits, applied to the mount element. Default: {@link DEFAULT_MOUNT_LAYOUT}. */
   layout?: MountLayoutOptions;
   /** Headers added to every API request, called per request so a token can rotate. Default: none. */
@@ -282,8 +290,12 @@ export interface MountElement {
   append: (...nodes: never[]) => void;
 }
 
-/** What a mount function returns: the handle a host drives the UI with. */
-export interface MountedUi {
+/**
+ * What a mount function returns: the handle a host drives the UI with. `S`
+ * is the UI's section ids (`JobsSectionId`); a UI without sections (the
+ * sign-in pages) has none.
+ */
+export interface MountedUi<S extends string = never> {
   /** Shows the screen at `path` (under the UI's `basePath`, `"/queues"`) without a page load. */
   navigate: (path: string) => void;
   /** Applies a scheme or a theme object to the mount element (`"inherit"` reads `themeSource` again). A bad value throws a `TypeError`. */
@@ -297,6 +309,14 @@ export interface MountedUi {
    * @throws A `TypeError` for a value that is neither `"auto"` nor a tag.
    */
   setLocale: (locale: "auto" | (string & {})) => void;
+  /**
+   * Each section's name as the UI shows it now, by its id, for a host's own
+   * side menu: in the locale shown, from the host's messages, a built-in
+   * translation, a source or a machine translator, else English. English
+   * until the UI first renders; `{}` for a UI without sections. The
+   * `onSectionLabels` option tells the host when they change.
+   */
+  sectionLabels: () => Readonly<Record<S, string>>;
   /** Tears the UI down: no element, listener, timer or stream outlives it. A second call does nothing. */
   unmount: () => void;
 }

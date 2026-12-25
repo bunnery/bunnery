@@ -14,6 +14,7 @@ import type {
 } from "../../../lib/jobs/mount";
 import type { MockHandler, MockReply } from "./mockFetch";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { jobsSectionLabels } from "../../../lib/jobs/browser/sections";
 import { act, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { metaFixture } from "./fixtures";
 import { FakeSocket } from "./live/fakes";
@@ -979,5 +980,65 @@ describe("the published declaration", () => {
     // @ts-expect-error the declaration takes (element, options) and returns MountedUi
     const wrong: typeof DeclaredJobs = (element: string) => element;
     expect(typeof wrong).toBe("function");
+  });
+});
+
+describe("the host's side menu", () => {
+  const FR = {
+    "jobs.sections.queues": "Files d'attente",
+    "jobs.sections.workers": "Travailleurs",
+  };
+
+  it("is told each section's name in the language shown, the same as sectionLabels() and jobsSectionLabels()", async () => {
+    serveApi();
+    const element = hostElement();
+    const told: Readonly<Record<string, string>>[] = [];
+    const locales: string[] = [];
+    let ui: ReturnType<typeof mountJobsApp> | undefined;
+    await act(async () => {
+      ui = mountJobsApp(
+        element,
+        {
+          apiBase: "/jobs-api",
+          basePath: "/jobs",
+          shell: "tabs",
+          locale: "fr",
+          messages: { fr: FR },
+          onSectionLabels: (labels) => told.push(labels),
+          onLocaleChange: (locale) => locales.push(locale),
+        },
+        { live: { disabled: true }, retry: false },
+      );
+    });
+    mounted.push(ui!);
+    const tabs = await within(rootOf(element)).findByTestId(
+      "section-tabs",
+      {},
+      LOADED,
+    );
+    await waitFor(() => expect(told).toHaveLength(1));
+    expect(told[0]).toEqual(jobsSectionLabels(FR));
+    expect(told[0]).toMatchObject({
+      overview: "Overview",
+      queues: "Files d'attente",
+      workers: "Travailleurs",
+    });
+    expect(Object.keys(told[0]!)).toEqual([
+      "overview",
+      "queues",
+      "workers",
+      "summoning",
+      "providers",
+      "runners",
+      "events",
+      "docs",
+    ]);
+    expect(ui!.sectionLabels()).toEqual(told[0]!);
+    expect(locales).toEqual(["fr"]);
+    // The host's menu and the UI's own tabs say the same.
+    const names = within(tabs)
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(names).toContain("Files d'attente");
   });
 });

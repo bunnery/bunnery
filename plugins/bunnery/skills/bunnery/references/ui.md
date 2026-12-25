@@ -225,6 +225,12 @@ The silent ones come first, then the loud ones.
     permissions allow. Restrict with the API's `authorize` or permissions.
     A host menu built with `sectionsFor` must leave the same ids out;
     `jobsSectionsFor(meta, can, sections)` does it for the jobs UI.
+    Its names come from `label`, which is English: name the sections in the
+    reader's language with `jobsSectionLabels(messages[locale])` (and the
+    security and docs ones) or, beside a mounted or embedded UI, with
+    `onSectionLabels(labels)` or `ui.sectionLabels()`, which also carry the
+    UI's built-in, loaded and machine-translated names. A menu built from
+    `label` stays English while the UI beside it switches language.
 22. **Translating a UI by hand when the app already has an `i18n`
     instance.** Pass it as the UI's `i18n` (server function, mount or
     embed): the UI offers its locales, shows what its sources load for the
@@ -546,7 +552,7 @@ Types: `DocsUi`, `DocsUiAuthorize`, `DocsUiAuthorizeContext`, `DocsUiAuthorizeRe
 
 ### `@bunnery/ui/docs/browser`
 
-Values: `DEFAULT_EXTENSION_PREFIXES`, `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `DEFAULT_RETURN_PARAM`, `DEFAULT_UNAUTHORIZED_STATUSES`, `DOCS_SECTIONS`, `DOCS_UI_CONFIG_ELEMENT_ID`, `UI_SHELLS`, `checkMessages`, `isUiShell`, `isUiUnauthorized`, `relativeReturnPath`, `resolveMountLayout`, `resolveMountTheme`, `sectionsFor`, `unauthorizedRedirectUrl`
+Values: `DEFAULT_EXTENSION_PREFIXES`, `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `DEFAULT_RETURN_PARAM`, `DEFAULT_UNAUTHORIZED_STATUSES`, `DOCS_SECTIONS`, `DOCS_UI_CONFIG_ELEMENT_ID`, `UI_SHELLS`, `checkMessages`, `docsSectionLabels`, `isUiShell`, `isUiUnauthorized`, `relativeReturnPath`, `resolveMountLayout`, `resolveMountTheme`, `sectionsFor`, `unauthorizedRedirectUrl`
 
 Types: `DocsSection`, `DocsUiConfig`, `DocsUiMessageKey`, `DocsUiText`, `DocsUiTheme`, `HostColorScheme`, `MountElement`, `MountLayout`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `MountedUi`, `UiAlign`, `UiDensity`, `UiLayout`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiSection`, `UiShell`, `UiTheme`, `UiUnauthorized`, `UiUnauthorizedStatus`, `UnauthorizedOptions`
 
@@ -634,7 +640,7 @@ Types: `JobsUi`, `JobsUiApiOptions`, `JobsUiAuthorize`, `JobsUiAuthorizeContext`
 
 ### `@bunnery/ui/jobs/browser`
 
-Values: `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `JOBS_SECTIONS`, `JOBS_UI_CONFIG_ELEMENT_ID`, `UI_SHELLS`, `checkMessages`, `isUiShell`, `jobsSectionsFor`, `resolveMountLayout`, `resolveMountTheme`, `sectionsFor`
+Values: `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `JOBS_SECTIONS`, `JOBS_UI_CONFIG_ELEMENT_ID`, `UI_SHELLS`, `checkMessages`, `isUiShell`, `jobsSectionLabels`, `jobsSectionsFor`, `resolveMountLayout`, `resolveMountTheme`, `sectionsFor`
 
 Types: `HostColorScheme`, `JobsSection`, `JobsSectionId`, `JobsSectionPermission`, `JobsSectionsMeta`, `JobsUiConfig`, `JobsUiMessageKey`, `JobsUiSections`, `JobsUiText`, `MountElement`, `MountLayout`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `MountedUi`, `UiAlign`, `UiDensity`, `UiLayout`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiSection`, `UiShell`, `UiTheme`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
@@ -662,7 +668,7 @@ Types: `SecurityIdleText`, `SecurityUi`, `SecurityUiApiOptions`, `SecurityUiAuth
 
 ### `@bunnery/ui/security/browser`
 
-Values: `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `SECURITY_SECTIONS`, `SECURITY_UI_CONFIG_ELEMENT_ID`, `UI_SHELLS`, `checkMessages`, `isUiShell`, `resolveMountLayout`, `resolveMountTheme`, `sectionsFor`, `securityStepUpUrl`
+Values: `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `SECURITY_SECTIONS`, `SECURITY_UI_CONFIG_ELEMENT_ID`, `UI_SHELLS`, `checkMessages`, `isUiShell`, `resolveMountLayout`, `resolveMountTheme`, `sectionsFor`, `securitySectionLabels`, `securityStepUpUrl`
 
 Types: `HostColorScheme`, `MountElement`, `MountLayout`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `MountedUi`, `SecurityIdleText`, `SecuritySection`, `SecuritySectionPermission`, `SecurityUiConfig`, `SecurityUiMessageKey`, `SecurityUiSectionId`, `SecurityUiText`, `UiAlign`, `UiDensity`, `UiLayout`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiSection`, `UiShell`, `UiTheme`, `UiUnauthorized`, `UiUnauthorizedStatus`
 

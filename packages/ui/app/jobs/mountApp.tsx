@@ -13,6 +13,7 @@ import type { MountSetup } from "../kit/mount";
 import type { JobsUiConfig } from "../../lib/jobs/browser/config.ts";
 import type { JobsMountOptions } from "../../lib/jobs/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
+import type { JobsSectionId } from "../../lib/jobs/browser/sections";
 import type { LiveOptions } from "./live";
 import {
   resolveMountCsrfHeader,
@@ -22,6 +23,7 @@ import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedChec
 import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { configLayout, mountUi, requireString } from "../kit/mount";
+import { JOBS_SECTION_LABELS } from "./layout/sectionLabel";
 import { LOCALE_LOADERS } from "./locales.gen";
 import { normalizeBasePath } from "../kit/routing";
 import { createApiClient } from "./api/client";
@@ -149,13 +151,14 @@ export function mountJobsApp(
   element: MountElement,
   options: JobsMountOptions,
   internals: JobsMountInternals = {},
-): MountedUi {
+): MountedUi<JobsSectionId> {
   const basePath = checkJobsOptions(options, "mountJobsUi");
   const redirect = resolveMountUnauthorized(
     options.unauthorized,
     "mountJobsUi",
   );
-  return mountUi({
+  return mountUi<JobsSectionId>({
+    sectionLabels: JOBS_SECTION_LABELS,
     ui: "jobs",
     locales: LOCALE_LOADERS,
     element,
