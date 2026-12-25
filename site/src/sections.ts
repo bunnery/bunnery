@@ -451,7 +451,10 @@ export const sections: Section[] = [
         title: "One idea at a time",
         pages: ["docs-viewer", "themes-and-layout"],
       },
-      { title: "How to", pages: ["how-to/send-visitors-to-sign-in"] },
+      {
+        title: "How to",
+        pages: ["how-to/send-visitors-to-sign-in", "how-to/add-sign-in-pages"],
+      },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",
