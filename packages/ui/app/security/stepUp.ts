@@ -21,9 +21,7 @@
 import { ApiError, isApiError } from "./api/errors";
 import { getText } from "../kit/i18n";
 import { STEP_UP_NOTICE_TEXT } from "./components/stepUpNoticeText";
-
-/** The message the host's step-up page posts to the opener. */
-export const STEP_UP_MESSAGE_TYPE = "bun-security:step-up";
+import { publish, STEP_UP_MESSAGE_TYPE, watched } from "./stepUpState";
 
 /** The popup's window name: opening it again reuses (and reloads) it. */
 const POPUP_NAME = "bun-security-step-up";
@@ -87,33 +85,7 @@ export interface StepUpPrompt {
 /** How often a popup is checked for having closed, ms. */
 const CLOSED_POLL_MS = 250;
 
-/** The step-up the notice shows, or `null`. */
-let current: StepUpPrompt | null = null;
-
-/** The notices watching {@link current}. */
-const watchers = new Set<() => void>();
-
-/** Sets the prompt and tells the notices. */
-function publish(prompt: StepUpPrompt | null): void {
-  current = prompt;
-  for (const watcher of [...watchers]) watcher();
-}
-
-/** The current step-up prompt, for `useSyncExternalStore`. */
-export function stepUpPrompt(): StepUpPrompt | null {
-  return current;
-}
-
-/**
- * Watches the step-up prompt; returns the unsubscribe. A watcher is what
- * lets a step-up whose popup ended without `ok` wait for the user.
- */
-export function watchStepUp(watcher: () => void): () => void {
-  watchers.add(watcher);
-  return () => {
-    watchers.delete(watcher);
-  };
-}
+export { STEP_UP_MESSAGE_TYPE, stepUpPrompt, watchStepUp } from "./stepUpState";
 
 /** Opens the step-up page; `null` when the browser blocked it. */
 function openPopup(url: URL, win: StepUpWindow): StepUpPopup | null {
@@ -183,7 +155,7 @@ function confirmStepUp(stepUpUrl: string, win: StepUpWindow): Promise<boolean> {
       resolve(confirmed);
     };
     const show = (phase: StepUpPhase) => {
-      if (phase !== "waiting" && watchers.size === 0) {
+      if (phase !== "waiting" && !watched()) {
         finish(false);
         return;
       }

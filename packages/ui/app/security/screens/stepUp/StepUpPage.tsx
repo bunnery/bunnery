@@ -19,7 +19,7 @@ import { Field } from "../../../kit/components/Field";
 import { Spinner } from "../../../kit/components/Spinner";
 import { TextInput } from "../../../kit/components/inputs";
 import { getText, useText } from "../../../kit/i18n";
-import { STEP_UP_MESSAGE_TYPE } from "../../stepUp";
+import { STEP_UP_MESSAGE_TYPE } from "../../stepUpState";
 import { StepUpFailure } from "./handler";
 import { codeOf, outcomeOf, STEP_UP_TEXT } from "./words";
 

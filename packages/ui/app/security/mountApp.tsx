@@ -34,7 +34,7 @@ import { createSecurityClient } from "./api/client";
 import { App } from "./App";
 import { LiveOptionsContext } from "./live/context";
 import { AppProviders } from "./providers";
-import { createQueryClient } from "./queryClient";
+import { createMountQueryClient } from "./mountQueryClient";
 import { breakGlassStore } from "./session/breakGlass";
 import { resolveSecuritySections } from "../../lib/security/browser/sections.ts";
 
@@ -164,7 +164,7 @@ export function securityAppRender(
     const queryClient =
       host !== undefined && internals.unfilteredHost === true
         ? host
-        : createQueryClient({ retry: internals.retry, host });
+        : createMountQueryClient({ retry: internals.retry, host });
     return {
       node: (
         <LiveOptionsContext value={internals.live ?? null}>
