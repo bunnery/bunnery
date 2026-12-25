@@ -1,6 +1,6 @@
 /**
  * The file driver — a durable cache in one directory, shared by several
- * processes on one host (PR-C2).
+ * processes on one host.
  *
  * ```bash
  * bun 04-drivers/file.ts
@@ -12,6 +12,8 @@
  *   wrote — entries, counters, and the tag stamps.
  * - Tags are *stamps* mode here: invalidation writes a stamp; the read-side
  *   check invalidates, and the sweeper reclaims the dead entries.
+ * - Locks are lock files: the holder's re-acquire renews its lock (a new
+ *   expiry), and another owner is refused until the renewed one ends.
  * - The directory this example creates is deleted at the end.
  */
 import { mkdtemp, readdir, rm } from "node:fs/promises";
@@ -94,6 +96,49 @@ checkEqual(
   undefined,
 );
 await sweeper.close();
+
+/* ------------------------------------------------------------------ */
+step("locks: the holder's re-acquire renews its lock");
+
+// Two drivers on one root, as two processes would be.
+const holder = fileDriver({ root });
+const other = fileDriver({ root });
+checkEqual(
+  "the holder takes the lock for 1 s",
+  await holder.acquireLock!("example", "nightly", "holder", 1_000),
+  true,
+);
+checkEqual(
+  "another owner is refused",
+  await other.acquireLock!("example", "nightly", "other", 1_000),
+  false,
+);
+await Bun.sleep(600);
+checkEqual(
+  "600 ms on, the holder's re-acquire renews it for another second",
+  await holder.acquireLock!("example", "nightly", "holder", 1_000),
+  true,
+);
+await Bun.sleep(600);
+checkEqual(
+  "past the first expiry, the other owner is still refused",
+  await other.acquireLock!("example", "nightly", "other", 1_000),
+  false,
+);
+await Bun.sleep(700);
+checkEqual(
+  "once the renewed lock has lapsed, the other owner takes it",
+  await other.acquireLock!("example", "nightly", "other", 1_000),
+  true,
+);
+checkEqual(
+  "and only its owner releases it",
+  [
+    await holder.releaseLock!("example", "nightly", "holder"),
+    await other.releaseLock!("example", "nightly", "other"),
+  ],
+  [false, true],
+);
 
 show("the root before cleanup", await readdir(root));
 await rm(root, { recursive: true, force: true });
