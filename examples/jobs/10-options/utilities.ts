@@ -1693,6 +1693,8 @@ checkEqual(
     runnerId: "BUN_JOBS_RUNNER_ID",
     runId: "BUN_JOBS_RUN_ID",
     file: "BUN_JOBS_FILE",
+    // Set inside a container target's container that runs attempt after attempt.
+    reuse: "BUN_JOBS_CONTAINER_REUSE",
   },
 );
 checkEqual("PROTOCOL_VERSION", PROTOCOL_VERSION, 1);

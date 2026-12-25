@@ -93,6 +93,9 @@ function setup(
       kind: "container",
       image: "fake/bun:1",
       closeTimeout: 1000,
+      // One container per attempt, started with it, so each test here counts
+      // its attempt's containers; the pool has its own tests.
+      spares: 0,
       ...target,
     },
   });
@@ -178,7 +181,18 @@ describe("a container attempt, end to end", () => {
     expect(record?.target).toEqual({
       kind: "container",
       processor: "file",
-      container: { image: "fake/bun:1", runtime: "runc" },
+      container: {
+        image: "fake/bun:1",
+        runtime: "runc",
+        pool: {
+          reuse: "never",
+          spares: 0,
+          idle: 0,
+          starting: 0,
+          busy: 0,
+          started: 0,
+        },
+      },
       file: fixture("echo"),
     });
     expect(JSON.stringify(record)).not.toContain("s3cret");
@@ -1313,7 +1327,11 @@ describe("stopping an attempt", () => {
         fixture("spin"),
         "fake/bun:1",
         "i1test-watchdog",
-        JSON.stringify({ closeTimeout: 1000, env: { MARKER_DIR: dir } }),
+        JSON.stringify({
+          closeTimeout: 1000,
+          spares: 0,
+          env: { MARKER_DIR: dir },
+        }),
       ],
       {
         env: {
@@ -1557,7 +1575,6 @@ describe("the container entry", () => {
           PATH: process.env.PATH ?? "",
           ...containerMarkers(
             { workerKey: "k", workerId: "w", namespace: "ns", queue: "q" },
-            "r.1",
             processor,
           ),
           ...env,

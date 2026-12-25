@@ -452,6 +452,36 @@ export const WORKER_TARGET_TEXT = defineMessages("jobs.workerTarget", {
   name: "Name",
   /** A fact's label and a column header: the processor file. */
   file: "File",
+  /** A fact's label and a column header: a container target's image. */
+  image: "Image",
+  /** A fact's label: the container runtime a container target asks for. */
+  runtime: "Runtime",
+  /** A fact's label: how a container target uses its containers. */
+  containers: "Containers",
+  /** A container target that starts a fresh container per attempt. */
+  reuseNeverLabel: "A fresh one per attempt",
+  /** What a fresh container per attempt means. */
+  reuseNeverHint:
+    "No container runs a second attempt. Spares are started ahead, so an attempt need not wait for the engine.",
+  /** A container target whose containers run attempt after attempt. */
+  reuseWorkerLabel: "Reused across attempts",
+  /** What reused containers mean. */
+  reuseWorkerHint:
+    "Each container runs attempt after attempt, each on a fresh thread. Meant for trusted code only: files and processes carry from one job to the next.",
+  /** A fact's label: how many spare containers the pool keeps started. */
+  sparesKept: "Spares kept",
+  /** A fact's label: the pool's containers as they are now. */
+  now: "Now",
+  /** The pool's counts; `busy` run an attempt, `idle` wait for one. */
+  poolCounts: "{busy, number} running, {idle, number} waiting",
+  /** The pool's counts while some start; `starting` are still starting. */
+  poolCountsStarting:
+    "{busy, number} running, {idle, number} waiting, {starting, number} starting",
+  /** After the pool's counts; `started` is how many containers it has started. */
+  poolStarted: "({started, number} started so far)",
+  /** After the pool's counts, added over several instances; `started` is how many containers they started, `instances` how many instances report a pool. */
+  poolStartedAcross:
+    "({started, number} started so far, across {instances, number} instances)",
   /** A column header. */
   instances: "Instances",
   /** When the instances report different targets. */

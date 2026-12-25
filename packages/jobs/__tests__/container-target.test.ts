@@ -320,7 +320,7 @@ describe("the refusals, with no escape hatch", () => {
       { limits: { tmpfs: "0k" } },
       /limits.tmpfs must be above 0/,
     ],
-    ["an unknown key", { reuse: "worker" }, /does not take reuse/],
+    ["an unknown key", { warmPool: true }, /does not take warmPool/],
   ])("refuses %s", (_name, target, message) => {
     expect(refusal(target).message).toMatch(message);
   });
@@ -583,7 +583,18 @@ describe("the refusals, with no escape hatch", () => {
       kind: "container",
       processor: "file",
       file: "/app/p.ts",
-      container: { image: "img" },
+      container: {
+        image: "img",
+        // Live counts: a worker not yet running has started nothing.
+        pool: {
+          reuse: "never",
+          spares: 1,
+          idle: 0,
+          starting: 0,
+          busy: 0,
+          started: 0,
+        },
+      },
     });
   });
 
@@ -600,7 +611,7 @@ describe("the refusals, with no escape hatch", () => {
         env: { SECRET: "s3cret" },
       },
     });
-    expect(worker.target.container).toEqual({
+    expect(worker.target.container).toMatchObject({
       image: "img@sha256:abc",
       runtime: "runsc",
     });

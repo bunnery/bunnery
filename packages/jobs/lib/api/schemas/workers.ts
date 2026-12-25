@@ -196,6 +196,45 @@ export const WorkerTargetInfoSchema = s.named(
                   'The OCI runtime the target asked for, e.g. `"runsc"`; absent for the engine\'s default.',
               }),
             ),
+            pool: s.optional(
+              s.object(
+                {
+                  reuse: s.enum(["never", "worker"] as const, {
+                    description:
+                      '`"never"`: a fresh container per attempt, from spares started ahead. `"worker"`: containers reused across attempts.',
+                  }),
+                  spares: s.optional(
+                    s.integer({
+                      minimum: 0,
+                      description:
+                        'For `"never"`: the spares kept started and waiting. Absent for `"worker"`.',
+                    }),
+                  ),
+                  idle: s.integer({
+                    minimum: 0,
+                    description:
+                      "Containers started and waiting for an attempt.",
+                  }),
+                  starting: s.integer({
+                    minimum: 0,
+                    description:
+                      "Containers being started, with no attempt yet.",
+                  }),
+                  busy: s.integer({
+                    minimum: 0,
+                    description: "Containers running an attempt.",
+                  }),
+                  started: s.integer({
+                    minimum: 0,
+                    description: "Containers started since the worker began.",
+                  }),
+                },
+                {
+                  description:
+                    "The containers the worker keeps for its attempts, counted when the record was written. Absent from a worker too old to report it.",
+                },
+              ),
+            ),
           },
           {
             description:

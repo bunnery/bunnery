@@ -2226,6 +2226,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTable.stateStopping"
   | "jobs.workerTable.worker"
   | "jobs.workerTarget.cardTitle"
+  | "jobs.workerTarget.containers"
   | "jobs.workerTarget.differs"
   | "jobs.workerTarget.file"
   | "jobs.workerTarget.fixedNote"
@@ -2235,6 +2236,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.hintEndpoint"
   | "jobs.workerTarget.hintInProcess"
   | "jobs.workerTarget.hintWorkerThread"
+  | "jobs.workerTarget.image"
   | "jobs.workerTarget.instanceCount"
   | "jobs.workerTarget.instances"
   | "jobs.workerTarget.kindChildProcess"
@@ -2247,12 +2249,23 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.name"
   | "jobs.workerTarget.named"
   | "jobs.workerTarget.notReported"
+  | "jobs.workerTarget.now"
+  | "jobs.workerTarget.poolCounts"
+  | "jobs.workerTarget.poolCountsStarting"
+  | "jobs.workerTarget.poolStarted"
+  | "jobs.workerTarget.poolStartedAcross"
   | "jobs.workerTarget.predates"
   | "jobs.workerTarget.processor"
   | "jobs.workerTarget.processorFile"
   | "jobs.workerTarget.processorFunction"
   | "jobs.workerTarget.processorRemote"
+  | "jobs.workerTarget.reuseNeverHint"
+  | "jobs.workerTarget.reuseNeverLabel"
+  | "jobs.workerTarget.reuseWorkerHint"
+  | "jobs.workerTarget.reuseWorkerLabel"
   | "jobs.workerTarget.runsIn"
+  | "jobs.workerTarget.runtime"
+  | "jobs.workerTarget.sparesKept"
   | "jobs.workerTarget.table"
   | "jobs.workerTarget.unknownKind"
   | "jobs.workerTarget.unknownYet"
@@ -4716,6 +4729,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTable.stateStopping": { args: [], tags: [] },
   "jobs.workerTable.worker": { args: [], tags: [] },
   "jobs.workerTarget.cardTitle": { args: [], tags: [] },
+  "jobs.workerTarget.containers": { args: [], tags: [] },
   "jobs.workerTarget.differs": { args: [], tags: [] },
   "jobs.workerTarget.file": { args: [], tags: [] },
   "jobs.workerTarget.fixedNote": { args: [], tags: [] },
@@ -4725,6 +4739,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.hintEndpoint": { args: [], tags: [] },
   "jobs.workerTarget.hintInProcess": { args: [], tags: [] },
   "jobs.workerTarget.hintWorkerThread": { args: [], tags: [] },
+  "jobs.workerTarget.image": { args: [], tags: [] },
   "jobs.workerTarget.instanceCount": { args: ["count"], tags: [] },
   "jobs.workerTarget.instances": { args: [], tags: [] },
   "jobs.workerTarget.kindChildProcess": { args: [], tags: [] },
@@ -4737,12 +4752,29 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.name": { args: [], tags: [] },
   "jobs.workerTarget.named": { args: ["name"], tags: [] },
   "jobs.workerTarget.notReported": { args: [], tags: [] },
+  "jobs.workerTarget.now": { args: [], tags: [] },
+  "jobs.workerTarget.poolCounts": { args: ["busy", "idle"], tags: [] },
+  "jobs.workerTarget.poolCountsStarting": {
+    args: ["busy", "idle", "starting"],
+    tags: [],
+  },
+  "jobs.workerTarget.poolStarted": { args: ["started"], tags: [] },
+  "jobs.workerTarget.poolStartedAcross": {
+    args: ["instances", "started"],
+    tags: [],
+  },
   "jobs.workerTarget.predates": { args: [], tags: [] },
   "jobs.workerTarget.processor": { args: [], tags: [] },
   "jobs.workerTarget.processorFile": { args: [], tags: [] },
   "jobs.workerTarget.processorFunction": { args: [], tags: [] },
   "jobs.workerTarget.processorRemote": { args: [], tags: [] },
+  "jobs.workerTarget.reuseNeverHint": { args: [], tags: [] },
+  "jobs.workerTarget.reuseNeverLabel": { args: [], tags: [] },
+  "jobs.workerTarget.reuseWorkerHint": { args: [], tags: [] },
+  "jobs.workerTarget.reuseWorkerLabel": { args: [], tags: [] },
   "jobs.workerTarget.runsIn": { args: [], tags: [] },
+  "jobs.workerTarget.runtime": { args: [], tags: [] },
+  "jobs.workerTarget.sparesKept": { args: [], tags: [] },
   "jobs.workerTarget.table": { args: ["key"], tags: [] },
   "jobs.workerTarget.unknownKind": { args: ["kind"], tags: [] },
   "jobs.workerTarget.unknownYet": { args: [], tags: [] },

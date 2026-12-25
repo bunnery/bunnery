@@ -41,6 +41,12 @@ export const CHILD_ENV = {
   runId: "BUN_JOBS_RUN_ID",
   /** The handler file to import. */
   file: "BUN_JOBS_FILE",
+  /**
+   * `"worker"` inside a `container` target's container that runs attempt
+   * after attempt (`reuse: "worker"`): its runner starts a fresh thread for
+   * each attempt rather than exiting after the first. Unset otherwise.
+   */
+  reuse: "BUN_JOBS_CONTAINER_REUSE",
 } as const;
 
 /** The part of a run context that can cross a process boundary. */

@@ -37,6 +37,11 @@ import { encodeFrames, writeWhole } from "./container-frames";
  *
  * - A `close` before `start` is honoured as a `child-process` runner
  *   honours it: the processor is never imported.
+ * - **One run, or many.** A container runs one run and exits, unless the
+ *   worker started it to be reused (`BUN_JOBS_CONTAINER_REUSE=worker`):
+ *   then a run that ended cleanly — its result written, no stop asked for —
+ *   is followed by a fresh thread and a new `ready`, and the next `start`.
+ *   A run that ended any other way still ends the container.
  * - **The end of stdin** is how a container learns its worker has gone.
  *   Before `start` it exits at once (143). After it, the run is closed as
  *   killed, which ends a processor that honours its signal, and the process
@@ -72,9 +77,15 @@ if (
 
 /** Relays the child protocol between stdio and the runtime's `Worker`. */
 function serve(linePrefix: string): void {
+  /**
+   * Whether this container runs attempt after attempt (`reuse: "worker"`):
+   * each on a fresh thread, with a new `ready` saying when the next may
+   * start.
+   */
+  const reuse = process.env[CHILD_ENV.reuse] === "worker";
   /** The id of the last message sent, for its frames. */
   let messageId = 0;
-  /** Whether `start` has arrived. */
+  /** Whether `start` has arrived for the current run. */
   let started = false;
   /** The run id `start` named, for a close the watchdog sends. */
   let runId: string | undefined;
@@ -84,7 +95,7 @@ function serve(linePrefix: string): void {
   let terminated = false;
   /** Set once the watchdog has closed the run and armed its hard exit. */
   let closing = false;
-  /** Set once the run's outcome (`done` or `error`) has been written. */
+  /** Set once the current run's outcome (`done` or `error`) has been written. */
   let reported = false;
 
   const send = (outgoing: ChildToParent): void => {
@@ -141,55 +152,124 @@ function serve(linePrefix: string): void {
     process.exit(terminated ? CLOSE_EXIT_CODE : code);
   };
 
-  // The same last two arguments as this process, so a processor reading its
-  // argv sees what it would on the main thread; a `Worker` is otherwise
-  // given none.
-  const runtime = new Worker(
-    new URL("./container-runtime.ts", import.meta.url).href,
-    { argv: process.argv.slice(-2) },
-  );
-  runtime.onmessage = (event: MessageEvent<RuntimeToEntry>) => {
-    const data = event.data;
-    if ("send" in data) {
-      send(data.send);
-    } else if ("exit" in data) {
-      exit(data.exit);
+  /**
+   * The thread the current run's processor runs on; `undefined` while one
+   * thread is being replaced by the next (`reuse` only).
+   */
+  let runtime: Worker | undefined;
+
+  /**
+   * The runtime asked to end, having reported its run or not. One run, one
+   * process, unless this container is reused and the run ended cleanly: its
+   * result written, no stop asked for, and an ordinary exit (0 after a
+   * result, 1 after a failure). Then the thread is replaced by a fresh one
+   * once it has gone, so no global, module or timer of one job's survives
+   * into the next, and the new thread's `ready` tells the worker so.
+   * Anything else ends the container, and the worker starts another.
+   */
+  const ended = (thread: Worker, code: number): void => {
+    const clean =
+      reuse &&
+      started &&
+      reported &&
+      !closing &&
+      !terminated &&
+      (code === 0 || code === 1);
+    if (!clean) {
+      exit(code);
+      return;
     }
+    // From here nothing the old thread sends is relayed: it is no longer
+    // `runtime`, and the next one is started only once it has closed.
+    runtime = undefined;
+    // Ref'd: the only thing on this thread's loop while the old one goes. A
+    // thread that will not stop takes its container with it.
+    const stuck = setTimeout(exit, closeTimeout, code);
+    thread.addEventListener("close", () => {
+      clearTimeout(stuck);
+      if (exiting || terminated) {
+        return;
+      }
+      started = false;
+      runId = undefined;
+      reported = false;
+      runtime = spawnRuntime();
+    });
+    thread.terminate();
   };
-  runtime.onerror = () => {
-    // The runtime could not load or crashed outside the protocol, which
-    // reports every processor failure itself.
-    exit(1);
-  };
-  // The processor's thread ended on its own — a processor that calls
-  // `process.exit(n)` ends only the thread it runs on — so the process ends
-  // with its code, as a `child-process` attempt's would: a result already
-  // written stands, and none written reads as a child that exited before
-  // reporting, whatever the code (0 included). An exit the runtime asked for
-  // has already been handled, and this is then a no-op.
-  runtime.addEventListener("close", (event) => {
-    const code = (event as Event & { code?: unknown }).code;
-    exit(typeof code === "number" ? code : 1);
-  });
+
+  /**
+   * Starts the thread for the next run. Its `ready` is relayed as this
+   * container's, so the worker learns it may send `start`.
+   */
+  function spawnRuntime(): Worker {
+    // The same last two arguments as this process, so a processor reading
+    // its argv sees what it would on the main thread; a `Worker` is
+    // otherwise given none.
+    const thread = new Worker(
+      new URL("./container-runtime.ts", import.meta.url).href,
+      { argv: process.argv.slice(-2) },
+    );
+    thread.onmessage = (event: MessageEvent<RuntimeToEntry>) => {
+      if (thread !== runtime) {
+        // A thread being replaced has nothing more to say.
+        return;
+      }
+      const data = event.data;
+      if ("send" in data) {
+        send(data.send);
+      } else if ("exit" in data) {
+        ended(thread, data.exit);
+      }
+    };
+    thread.onerror = () => {
+      // The runtime could not load or crashed outside the protocol, which
+      // reports every processor failure itself.
+      if (thread === runtime) {
+        exit(1);
+      }
+    };
+    // The processor's thread ended on its own — a processor that calls
+    // `process.exit(n)` ends only the thread it runs on — so the process
+    // ends with its code, as a `child-process` attempt's would: a result
+    // already written stands, and none written reads as a child that exited
+    // before reporting, whatever the code (0 included). An exit the runtime
+    // asked for has already been handled, and this is then a no-op.
+    thread.addEventListener("close", (event) => {
+      if (thread !== runtime) {
+        return;
+      }
+      const code = (event as Event & { code?: unknown }).code;
+      exit(typeof code === "number" ? code : 1);
+    });
+    return thread;
+  }
+
+  runtime = spawnRuntime();
 
   const toRuntime = (message: ParentToChild): void => {
     if (message?.t === "start") {
+      if (started || runtime === undefined) {
+        // One run at a time: the worker waits for `ready` before the next.
+        return;
+      }
       started = true;
       runId = message.runId;
       if (typeof message.ctx?.closeTimeout === "number") {
         closeTimeout = message.ctx.closeTimeout;
       }
     }
-    runtime.postMessage(message);
+    runtime?.postMessage(message);
   };
 
   /**
    * The watchdog: closes the run, and exits 143 at `closeTimeout` whatever
-   * the processor's thread is doing. Before `start` there is nothing to
-   * unwind, and the processor is never imported.
+   * the processor's thread is doing. Before `start` — a spare still
+   * waiting, or a reused container between runs — there is nothing to
+   * unwind, and no processor is imported.
    */
   const closeRun = (reason: "kill" | "stop"): void => {
-    if (!started || runId === undefined) {
+    if (!started || runId === undefined || runtime === undefined) {
       exit(CLOSE_EXIT_CODE);
       return;
     }

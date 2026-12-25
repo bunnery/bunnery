@@ -95,11 +95,60 @@ export interface TargetGroup {
   ids: string[];
 }
 
-/** A stable identity for a target: every field the API sent, in order. */
+/**
+ * A stable identity for a target: every field the API sent that the worker
+ * was built with, in order. A container pool's live counts are left out:
+ * they differ from instance to instance and moment to moment, and two
+ * instances of one build differ in nothing else.
+ */
 function signature(target: WorkerTargetInfoDto | undefined): string {
   return target === undefined
     ? ""
-    : JSON.stringify([target.kind, target.processor, target.name, target.file]);
+    : JSON.stringify([
+        target.kind,
+        target.processor,
+        target.name,
+        target.file,
+        target.container?.image,
+        target.container?.runtime,
+        target.container?.pool?.reuse,
+        target.container?.pool?.spares,
+      ]);
+}
+
+/** A container target's pool counts, as the API sends them. */
+export type ContainerPoolDto = NonNullable<
+  NonNullable<WorkerTargetInfoDto["container"]>["pool"]
+>;
+
+/**
+ * The pool counts of a group's instances added up: what the key keeps, all
+ * instances together. `undefined` when none reports a pool (a worker from
+ * before the field, or not a container target).
+ */
+export function sumPools(
+  instances: readonly WorkerDto[],
+): (ContainerPoolDto & { instances: number }) | undefined {
+  let total: (ContainerPoolDto & { instances: number }) | undefined;
+  for (const worker of instances) {
+    const pool = worker.target?.container?.pool;
+    if (pool === undefined) {
+      continue;
+    }
+    if (total === undefined) {
+      total = { ...pool, instances: 1 };
+      continue;
+    }
+    total.instances++;
+    total.idle += pool.idle;
+    total.starting += pool.starting;
+    total.busy += pool.busy;
+    total.started += pool.started;
+    if (total.spares !== undefined && pool.spares !== undefined) {
+      total.spares += pool.spares;
+    }
+  }
+  return total;
 }
 
 /**

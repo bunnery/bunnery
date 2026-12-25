@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: b8fbe7331ce9e15b
+ * typesHash: e14fe12f68a49ac3
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "b8fbe7331ce9e15b";
+export const typesHash = "e14fe12f68a49ac3";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -1919,6 +1919,21 @@ export interface WorkerTargetInfo {
     image: string;
     /** The OCI runtime the target asked for, e.g. `"runsc"`; absent for the engine's default. */
     runtime?: string;
+    /** The containers the worker keeps for its attempts, counted when the record was written. Absent from a worker too old to report it. */
+    pool?: {
+      /** `"never"`: a fresh container per attempt, from spares started ahead. `"worker"`: containers reused across attempts. */
+      reuse: "never" | "worker";
+      /** For `"never"`: the spares kept started and waiting. Absent for `"worker"`. */
+      spares?: number;
+      /** Containers started and waiting for an attempt. */
+      idle: number;
+      /** Containers being started, with no attempt yet. */
+      starting: number;
+      /** Containers running an attempt. */
+      busy: number;
+      /** Containers started since the worker began. */
+      started: number;
+    };
   };
   /** For a file processor: the absolute path it resolved to. Omitted unless `serialize.exposeProcessorFiles` is on. */
   file?: string;

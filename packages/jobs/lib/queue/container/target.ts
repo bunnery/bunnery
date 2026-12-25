@@ -19,7 +19,9 @@ import { ConfigError } from "../../shared/errors";
 
 /**
  * A worker target that runs each attempt in a fresh container, through the
- * Docker CLI (or Podman's compatible one).
+ * Docker CLI (or Podman's compatible one). By default a few containers are
+ * kept started and waiting (`spares`), so an attempt does not wait for the
+ * engine; each is still used for one attempt only.
  *
  * The worker keeps the claim, the lease and the settle; the container runs
  * only the processor call, and asks the worker over its stdin and stdout for
@@ -150,6 +152,34 @@ export interface ContainerTarget {
     apparmor?: string;
   };
   /**
+   * Whether a container runs more than one attempt. `"never"` (the default):
+   * every attempt gets a container no attempt has used, and it exits with
+   * the attempt. `"worker"`: up to the worker's concurrency containers are
+   * kept, each running attempt after attempt — **for code you trust only**.
+   * Each attempt still runs on a fresh thread, so no global or module state
+   * carries over, but `/tmp`, the process and the container do, and a job
+   * that keeps running past its result can read the next job's work or
+   * forge its outcome. A container is reused only after an attempt that
+   * ended cleanly; a kill, a timeout or a crash retires it.
+   */
+  reuse?: "never" | "worker";
+  /**
+   * With `reuse: "never"`, how many containers are kept started and
+   * waiting, so an attempt need not wait for the engine's start. Each is used once, then another is started. A whole number from
+   * 0 to 64; `0` starts each attempt's container on demand. Defaults to the
+   * smaller of the worker's concurrency and 2. A waiting container holds the
+   * memory of an idle Bun process against the host. Refused with
+   * `reuse: "worker"`. A remote executor's container target keeps none: it
+   * starts each attempt's container when the attempt arrives.
+   */
+  spares?: number;
+  /**
+   * With `reuse: "worker"`, how many attempts one container runs before it
+   * is replaced by a fresh one. A whole number of at least 1. Defaults to
+   * 100. Refused with `reuse: "never"`.
+   */
+  recycleAfter?: number;
+  /**
    * After an attempt is asked to stop (a timeout, a lost lock, a close), how
    * long it has to unwind before its container is killed (`docker kill`,
    * then `docker rm -f`), in milliseconds. Defaults to 5000. The runner
@@ -189,7 +219,12 @@ export const CONTAINER_DEFAULTS = {
   cli: "docker",
   closeTimeout: DEFAULT_CLOSE_TIMEOUT,
   maxLogBytes: 1024 * 1024,
+  reuse: "never",
+  recycleAfter: 100,
 } as const;
+
+/** The most `spares` a container target takes: 64. */
+export const CONTAINER_MAX_SPARES = 64;
 
 /**
  * The largest message the channel takes from a container or writes to one,
@@ -228,6 +263,12 @@ export interface ResolvedContainerTarget {
   closeTimeout: number;
   /** The log budget per attempt, in bytes. */
   maxLogBytes: number;
+  /** Whether a container runs more than one attempt. */
+  reuse: "never" | "worker";
+  /** The spares to keep, when given; else the pool decides from the concurrency. */
+  spares: number | undefined;
+  /** Attempts per reused container before it is replaced. */
+  recycleAfter: number;
 }
 
 /** Every key the target takes, for the "does not take" message. */
@@ -246,6 +287,9 @@ const KEYS = [
   "security",
   "closeTimeout",
   "maxLogBytes",
+  "reuse",
+  "spares",
+  "recycleAfter",
 ] as const;
 
 /**
@@ -902,6 +946,54 @@ export function resolveContainerTarget(
     }
   }
 
+  const reuse = target.reuse ?? CONTAINER_DEFAULTS.reuse;
+  if (reuse !== "never" && reuse !== "worker") {
+    throw refuse(`reuse must be "never" or "worker", not ${String(reuse)}`, {
+      reuse,
+    });
+  }
+  let spares: number | undefined;
+  if (target.spares !== undefined) {
+    if (reuse === "worker") {
+      throw refuse(
+        'spares applies to reuse: "never": with reuse: "worker" the reused containers are the pool',
+        { spares: target.spares },
+      );
+    }
+    if (
+      typeof target.spares !== "number" ||
+      !Number.isInteger(target.spares) ||
+      target.spares < 0 ||
+      target.spares > CONTAINER_MAX_SPARES
+    ) {
+      throw refuse(
+        `spares must be a whole number from 0 to ${CONTAINER_MAX_SPARES}, not ${String(target.spares)}`,
+        { spares: target.spares },
+      );
+    }
+    spares = target.spares;
+  }
+  let recycleAfter: number = CONTAINER_DEFAULTS.recycleAfter;
+  if (target.recycleAfter !== undefined) {
+    if (reuse !== "worker") {
+      throw refuse(
+        'recycleAfter applies to reuse: "worker": a container that is not reused runs one attempt',
+        { recycleAfter: target.recycleAfter },
+      );
+    }
+    if (
+      typeof target.recycleAfter !== "number" ||
+      !Number.isInteger(target.recycleAfter) ||
+      target.recycleAfter < 1
+    ) {
+      throw refuse(
+        `recycleAfter must be a whole number of at least 1, not ${String(target.recycleAfter)}`,
+        { recycleAfter: target.recycleAfter },
+      );
+    }
+    recycleAfter = target.recycleAfter;
+  }
+
   return {
     kind: "container",
     image,
@@ -923,6 +1015,9 @@ export function resolveContainerTarget(
       target.maxLogBytes === undefined
         ? CONTAINER_DEFAULTS.maxLogBytes
         : amount(target.maxLogBytes, "maxLogBytes", 0),
+    reuse,
+    spares,
+    recycleAfter,
   };
 }
 

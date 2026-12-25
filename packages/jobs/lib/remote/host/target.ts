@@ -349,6 +349,9 @@ export function remoteExecutorTarget(
       // Its own containers only: the key is this target's, random per call,
       // so the sweep removes nothing another executor started.
       live: () => Promise.resolve(new Set([id])),
+      // Its executor only probes, and runs go to one per queue: spares
+      // started here would wait, unused, until the target closes.
+      spares: false,
     });
     try {
       await prepared;

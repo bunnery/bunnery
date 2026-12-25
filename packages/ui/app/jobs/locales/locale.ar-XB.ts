@@ -2847,6 +2847,7 @@ export default {
   "jobs.workerTable.stateStopping": "‮Stopping‬",
   "jobs.workerTable.worker": "‮Worker‬",
   "jobs.workerTarget.cardTitle": "‮Target‬",
+  "jobs.workerTarget.containers": "‮Containers‬",
   "jobs.workerTarget.differs":
     "‮Not every instance of this key runs the same way: a redeploy is still rolling out, or the instances were built from different code. Each row is one way, with the instances that report it.‬",
   "jobs.workerTarget.file": "‮File‬",
@@ -2864,6 +2865,7 @@ export default {
     "‮Its attempts run in the worker''s own process, on the thread that claims them.‬",
   "jobs.workerTarget.hintWorkerThread":
     "‮Each attempt runs on a fresh worker thread (a Web Worker) inside the worker''s process.‬",
+  "jobs.workerTarget.image": "‮Image‬",
   "jobs.workerTarget.instanceCount":
     "{count, plural, zero {#‮ instances‬} one {#‮ instance‬} two {#‮ instances‬} few {#‮ instances‬} many {#‮ instances‬} other {#‮ instances‬}}‮:‬",
   "jobs.workerTarget.instances": "‮Instances‬",
@@ -2879,13 +2881,29 @@ export default {
   "jobs.workerTarget.named": '‮Named "‬{name}‮" by the application.‬',
   "jobs.workerTarget.notReported":
     "‮Not reported: this worker predates target reporting.‬",
+  "jobs.workerTarget.now": "‮Now‬",
+  "jobs.workerTarget.poolCounts":
+    "{busy, number}‮ running, ‬{idle, number}‮ waiting‬",
+  "jobs.workerTarget.poolCountsStarting":
+    "{busy, number}‮ running, ‬{idle, number}‮ waiting, ‬{starting, number}‮ starting‬",
+  "jobs.workerTarget.poolStarted": "‮(‬{started, number}‮ started so far)‬",
+  "jobs.workerTarget.poolStartedAcross":
+    "‮(‬{started, number}‮ started so far, across ‬{instances, number}‮ instances)‬",
   "jobs.workerTarget.predates":
     "‮This worker predates target reporting, so it does not say where its attempts run.‬",
   "jobs.workerTarget.processor": "‮Processor‬",
   "jobs.workerTarget.processorFile": "‮File‬",
   "jobs.workerTarget.processorFunction": "‮Function‬",
   "jobs.workerTarget.processorRemote": "‮Remote handlers‬",
+  "jobs.workerTarget.reuseNeverHint":
+    "‮No container runs a second attempt. Spares are started ahead, so an attempt need not wait for the engine.‬",
+  "jobs.workerTarget.reuseNeverLabel": "‮A fresh one per attempt‬",
+  "jobs.workerTarget.reuseWorkerHint":
+    "‮Each container runs attempt after attempt, each on a fresh thread. Meant for trusted code only: files and processes carry from one job to the next.‬",
+  "jobs.workerTarget.reuseWorkerLabel": "‮Reused across attempts‬",
   "jobs.workerTarget.runsIn": "‮Runs in‬",
+  "jobs.workerTarget.runtime": "‮Runtime‬",
+  "jobs.workerTarget.sparesKept": "‮Spares kept‬",
   "jobs.workerTarget.table": "‮Targets of ‬{key}",
   "jobs.workerTarget.unknownKind":
     '‮Its attempts run on a target this version of the UI does not know ("‬{kind}‮").‬',
