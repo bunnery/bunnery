@@ -268,6 +268,44 @@ describe("the config", () => {
     );
   });
 
+  it("messages take each idleText sentence word for word: every placeholder idleText takes for a key, kit.idle.signedOutNoActivity with {app}", () => {
+    // What idleText takes for each key (its documented placeholders).
+    const sentences: Record<string, string> = {
+      "kit.idle.signedOut":
+        "You were away {duration}, so {app} signed you out.",
+      "kit.idle.signedOutNoActivity": "{app} signed you out.",
+      "kit.idle.coveredTitle": "{app} is covered",
+      "kit.idle.warningTitle": "{app}: still there?",
+      "kit.idle.lockTitle": "{app} is paused",
+    };
+    for (const [key, sentence] of Object.entries(sentences)) {
+      expect(
+        fixtureSecurityUi({ messages: { en: { [key]: sentence } } }).config
+          .idleText,
+        key,
+      ).toEqual({});
+    }
+  });
+
+  it("negative control: a placeholder idleText refuses for a key is refused in messages too", () => {
+    expectConfigError(
+      () =>
+        fixtureSecurityUi({
+          messages: { en: { "kit.idle.warningTitle": "{duration} left?" } },
+        }),
+      'messages["en"]["kit.idle.warningTitle"]: {duration} is not an argument of this message (it takes {app})',
+    );
+    expectConfigError(
+      () =>
+        fixtureSecurityUi({
+          messages: {
+            en: { "kit.idle.signedOutNoActivity": "After {duration}." },
+          },
+        }),
+      'messages["en"]["kit.idle.signedOutNoActivity"]: {duration} is not an argument of this message (it takes {app})',
+    );
+  });
+
   it("idleText: deprecated, with one warning naming the messages keys; refused beside the same key in messages", () => {
     const { logger, events } = createTestLogger();
     fixtureSecurityUi({

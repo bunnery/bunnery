@@ -250,7 +250,9 @@ describe("mountIdleTimeout: the warning", () => {
     await toWarning();
     const popup = page().getByTestId("idle-warning") as HTMLDialogElement;
     expect(popup.open).toBe(true);
-    expect(popup.textContent).toContain("Are you still there?");
+    expect(popup.textContent).toContain(
+      "Back office is checking that you are still there",
+    );
     expect(page().getByTestId("idle-countdown").textContent).toMatch(
       /^[01]:\d\d$/,
     );
@@ -337,7 +339,7 @@ describe("mountIdleTimeout: the language", () => {
     // ar-XB is the English shown right to left, each message in a
     // right-to-left override.
     expect(page().getByTestId("idle-warning").textContent).toContain(
-      "\u202EAre you still there?\u202C",
+      "\u2068Back office\u2069\u202E is checking that you are still there\u202C",
     );
     await act(async () => {
       idle.setLocale("auto");
@@ -352,7 +354,7 @@ describe("mountIdleTimeout: the language", () => {
     await flush();
     await toWarning();
     expect(page().getByTestId("idle-warning").textContent).toContain(
-      "Are you still there?",
+      "Back office is checking that you are still there",
     );
     expect(root()!.lang).toBe("en");
   });
@@ -508,8 +510,50 @@ describe("mountIdleTimeout: signed out for inactivity", () => {
     await advance(400, 100);
     expect(app.isConnected).toBe(false);
     expect(page().getByTestId("idle-signed-out").textContent).toContain(
-      "You were signed out after 15 minutes without activity.",
+      "Back office signed you out after 15 minutes without activity.",
     );
+  });
+
+  it("takes idleText's sentences through messages word for word, {app} filled in the warning and the signed-out sentence", async () => {
+    mount(
+      { onExpire: "logout" },
+      {
+        messages: {
+          en: {
+            "kit.idle.warningTitle": "Still working in {app}?",
+            "kit.idle.signedOut": "{app} closed after {duration}.",
+          },
+        },
+      },
+    );
+    await flush();
+    await toWarning();
+    expect(page().getByTestId("idle-warning").textContent).toContain(
+      "Still working in Back office?",
+    );
+    await toZero();
+    await advance(400, 100);
+    expect(page().getByTestId("idle-signed-out").textContent).toContain(
+      "Back office closed after 15 minutes.",
+    );
+  });
+
+  it("negative control: without messages, the English names the app in the warning and the signed-out sentence", async () => {
+    mount({ onExpire: "logout" });
+    await flush();
+    await toWarning();
+    const warning = page().getByTestId("idle-warning").textContent ?? "";
+    expect(warning).toContain(
+      "Back office is checking that you are still there",
+    );
+    expect(warning).not.toContain("Still working in");
+    await toZero();
+    await advance(400, 100);
+    const signedOut = page().getByTestId("idle-signed-out").textContent ?? "";
+    expect(signedOut).toContain(
+      "Back office signed you out after 15 minutes without activity. Sign in again to carry on.",
+    );
+    expect(signedOut).not.toContain("closed after");
   });
 
   it("uses idleText.signedOut, {duration} filled in", async () => {

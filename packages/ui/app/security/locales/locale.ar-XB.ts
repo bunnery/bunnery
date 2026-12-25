@@ -232,11 +232,11 @@ export default {
     "‮You will be signed out when the time is up, because there has been no activity.‬",
   "kit.idle.signedInAs": "‮Signed in as ‬{who}",
   "kit.idle.signedOut":
-    "‮You were signed out after ‬{duration}‮ without activity. Sign in again to carry on.‬",
+    "{app}‮ signed you out after ‬{duration}‮ without activity. Sign in again to carry on.‬",
   "kit.idle.signedOutByPerson": "‮You signed out. Sign in again to carry on.‬",
   "kit.idle.signedOutHeading": "‮You are signed out‬",
   "kit.idle.signedOutNoActivity":
-    "‮You were signed out because there was no activity. Sign in again to carry on.‬",
+    "{app}‮ signed you out because there was no activity. Sign in again to carry on.‬",
   "kit.idle.signedOutTabTitle": "‮Signed out‬",
   "kit.idle.signingOut": "‮Signing out…‬",
   "kit.idle.signingYouOut": "‮Signing you out…‬",
@@ -249,7 +249,7 @@ export default {
   "kit.idle.unlocking": "‮Unlocking…‬",
   "kit.idle.unreachable":
     "‮Could not reach the server. Check your connection and try again.‬",
-  "kit.idle.warningTitle": "‮Are you still there?‬",
+  "kit.idle.warningTitle": "{app}‮ is checking that you are still there‬",
   "kit.jsonEditor.errorAt": "‮Line ‬{line}‮, column ‬{column}‮: ‬{message}",
   "kit.jsonEditor.format": "‮Format‬",
   "kit.jsonEditor.minify": "‮Minify‬",

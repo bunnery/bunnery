@@ -135,8 +135,11 @@ export function SecurityIdle({ children, embedded }: SecurityIdleProps) {
     : text.signedOut !== undefined
       ? fill(text.signedOut)
       : timeoutMs === null
-        ? t("signedOutNoActivity")
-        : t("signedOut", { duration: words.duration(timeoutMs) });
+        ? t("signedOutNoActivity", { app: config.title })
+        : t("signedOut", {
+            duration: words.duration(timeoutMs),
+            app: config.title,
+          });
 
   return (
     <IdleGuard

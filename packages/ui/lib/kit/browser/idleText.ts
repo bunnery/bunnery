@@ -16,14 +16,14 @@ export interface UiIdleText {
   /**
    * The signed-out screen's sentence, after a sign-out for inactivity (one
    * the person chose keeps its own). `{duration}` reads "a while" when the
-   * page has not yet seen the timeout. Default "You were signed out after
+   * page has not yet seen the timeout. Default "{app} signed you out after
    * {duration} without activity. Sign in again to carry on." At most 400
    * characters.
    */
   signedOut?: string;
   /** The browser tab's title while the page is covered. Default "{app} is locked". At most 120 characters. */
   coveredTitle?: string;
-  /** The warning popup's heading. Default "Are you still there?". At most 120 characters. */
+  /** The warning popup's heading. Default "{app} is checking that you are still there". At most 120 characters. */
   warningTitle?: string;
   /** The lock screen's heading. Default "{app} is locked". At most 120 characters. */
   lockTitle?: string;
@@ -124,12 +124,20 @@ function localeSetting(messages: unknown, key: string): string | undefined {
 /**
  * The warning a UI gives once when `idleText` is set (checked first, by
  * {@link resolveIdleText}): it names the `messages` keys that take the
- * same sentences. `undefined` when no key is set.
+ * same sentences, with the same placeholders. `signedOut` is two messages
+ * there: `kit.idle.signedOut`, and `kit.idle.signedOutNoActivity` for
+ * before the page knows the timeout (where `idleText` read `{duration}` as
+ * "a while"). `undefined` when no key is set.
  */
 export function idleTextDeprecation(text: UiIdleText): string | undefined {
   const keys = (Object.keys(MAX_LENGTH) as (keyof UiIdleText)[]).filter(
     (key) => text[key] !== undefined,
   );
   if (keys.length === 0) return undefined;
-  return `idleText is deprecated and will be removed in 5.0: give the same sentences in messages, per language, under ${keys.map((key) => `"kit.idle.${key}"`).join(", ")}`;
+  const names = keys.map((key) =>
+    key === "signedOut"
+      ? `"kit.idle.signedOut" (and "kit.idle.signedOutNoActivity", shown before the timeout is known, without {duration})`
+      : `"kit.idle.${key}"`,
+  );
+  return `idleText is deprecated and will be removed in 5.0: give the same sentences in messages, per language, under ${names.join(", ")}`;
 }

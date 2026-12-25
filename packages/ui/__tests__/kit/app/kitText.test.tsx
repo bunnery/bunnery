@@ -153,7 +153,7 @@ describe("the kit's words", () => {
     expect(text("lock")).toContain("Billing is locked");
     expect(text("lock")).toContain("That did not match. 3 tries left.");
     const shown = warning(root);
-    expect(shown.title).toBe("Are you still there?");
+    expect(shown.title).toBe("This page is checking that you are still there");
     expect(shown.buttons).toContain("Stay signed in");
   });
 
