@@ -307,7 +307,9 @@ them and needs `"allowImportingTsExtensions": true` and a
 `declare module "*.css";` in a `.d.ts` it includes. An embedding app passes
 `unauthorized: null` in the `DocsUiConfig` it provides and handles sign-in
 itself, with `/docs/embed/unauthorized`'s `createUnauthorizedRedirect` and
-`watchAuthFailures`. [Embedding the screens](guides/docs.md#embedding-the-screens-docsembed)
+`watchAuthFailures`. The screens run on your app's own
+`QueryClientProvider`, so they take no `queryClient` of their own: their
+queries are your client's. [Embedding the screens](guides/docs.md#embedding-the-screens-docsembed)
 lists what each entry imports.
 
 ## Sign-in pages: `/auth`
@@ -1270,6 +1272,7 @@ createRoot(document.getElementById("root")!).render(
     appName="Back office"
     who={operator.name}
     encryptor={encryptor}
+    queryClient={queryClient}
     onCoveredChange={(out) => (out ? queryClient.cancelQueries() : queryClient.invalidateQueries())}
     onSignedOut={() => navigate("/sign-in")}
   >
@@ -1291,10 +1294,17 @@ function Router() {
   `<body>` (or `container`), never inside your tree, so `mount.css` styles
   them and none of it reaches your page. The entry imports no stylesheet
   of its own.
+- **`queryClient`**: your app's TanStack Query client. Its queries are
+  reset after signing out and when another person signed in meanwhile (in
+  another tab), so nothing cached for the last person is shown to the next. That is
+  all it does: stopping and refetching while the page is covered stays
+  with `onCoveredChange`, as above. Anything else with a `resetQueries()`
+  method works too; a value without one throws a `TypeError` when it first
+  renders.
 - `apiBase`, the transport (`fetch`, `headers`, `credentials`, `encryptor`,
   `csrfHeader`), `idleText` and `container` are read when it mounts (give it
-  a new `key` to change them). `theme`, `who` and the callbacks are read on
-  every render.
+  a new `key` to change them). `theme`, `who`, `queryClient` and the
+  callbacks are read on every render.
 - `react` and `react-dom` 19 are optional peers of this entry alone. No
   other entry needs them.
 
