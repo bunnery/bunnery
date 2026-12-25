@@ -941,6 +941,20 @@ export type JobsUiMessageKey =
   | "jobs.limits.summaryConcurrency"
   | "jobs.limits.summaryNone"
   | "jobs.limits.summaryRate"
+  | "jobs.live.backend"
+  | "jobs.live.connecting"
+  | "jobs.live.connectingTitle"
+  | "jobs.live.live"
+  | "jobs.live.liveTitle"
+  | "jobs.live.off"
+  | "jobs.live.offTitle"
+  | "jobs.live.polling"
+  | "jobs.live.pollingTitle"
+  | "jobs.live.reconnecting"
+  | "jobs.live.reconnectingTitle"
+  | "jobs.live.refusedTitle"
+  | "jobs.live.warnLocal"
+  | "jobs.live.warnNotPublishing"
   | "jobs.meta.accessDenied"
   | "jobs.meta.loadFailed"
   | "jobs.meta.loading"
@@ -3278,6 +3292,29 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.limits.summaryConcurrency": { args: ["count"], tags: [] },
   "jobs.limits.summaryNone": { args: [], tags: [] },
   "jobs.limits.summaryRate": { args: ["max", "window"], tags: [] },
+  "jobs.live.backend": { args: ["events", "publishing"], tags: [] },
+  "jobs.live.connecting": { args: [], tags: [] },
+  "jobs.live.connectingTitle": { args: ["backend", "seconds"], tags: [] },
+  "jobs.live.live": { args: [], tags: [] },
+  "jobs.live.liveTitle": { args: ["backend"], tags: [] },
+  "jobs.live.off": { args: [], tags: [] },
+  "jobs.live.offTitle": { args: [], tags: [] },
+  "jobs.live.polling": { args: ["seconds"], tags: [] },
+  "jobs.live.pollingTitle": {
+    args: ["backend", "detail", "seconds"],
+    tags: [],
+  },
+  "jobs.live.reconnecting": { args: [], tags: [] },
+  "jobs.live.reconnectingTitle": {
+    args: ["backend", "detail", "seconds"],
+    tags: [],
+  },
+  "jobs.live.refusedTitle": {
+    args: ["backend", "detail", "seconds"],
+    tags: [],
+  },
+  "jobs.live.warnLocal": { args: [], tags: [] },
+  "jobs.live.warnNotPublishing": { args: [], tags: [] },
   "jobs.meta.accessDenied": { args: [], tags: [] },
   "jobs.meta.loadFailed": { args: [], tags: [] },
   "jobs.meta.loading": { args: [], tags: [] },

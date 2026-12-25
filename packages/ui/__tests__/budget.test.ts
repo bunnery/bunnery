@@ -165,8 +165,11 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // Its language chunks: en-XA 285.0 KiB (52.9 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a;
     // 291.7 KiB (54.5 KiB gzipped) with each error code's heading translated
     // (`app/jobs/problems.ts`), measured the same day on the same Bun: raised
-    // from 288 to 293 KiB, the maintainer's decision, 2026-12-25.
-    localeChunkBytes: 293 * 1024,
+    // from 288 to 293 KiB, the maintainer's decision, 2026-12-25; en-XA
+    // 295.2 KiB (55.2 KiB gzipped) with the live status line on messages,
+    // measured the same day on the same Bun: raised to 297 KiB, the
+    // maintainer's decision, 2026-12-25.
+    localeChunkBytes: 297 * 1024,
     localeChunkGzipBytes: 56 * 1024,
   },
   security: {

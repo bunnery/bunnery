@@ -1,7 +1,9 @@
 /**
- * The language guards' scanners: hard-coded text in the apps' TSX (JSX text
- * with a letter, and a string or template literal in an attribute a person
- * sees or hears), and physical sides in their stylesheets (which mirror
+ * The language guards' scanners: hard-coded text in the apps' TS and TSX
+ * (JSX text with a letter, a string or template literal in an attribute a
+ * person sees or hears, and one given to an object property of the same
+ * names, `{ text: "Live", title: "…" }`, which a function builds for a
+ * component to show), and physical sides in their stylesheets (which mirror
  * wrongly from right to left). Read with TypeScript's parser and plain
  * patterns; no code runs.
  */
@@ -20,6 +22,9 @@ export interface TextFinding {
 /** Attributes a person sees or hears: a literal there is text to translate. */
 const VISIBLE_ATTR =
   /^(?:title|placeholder|alt|label|aria-label|aria-description|aria-valuetext|aria-roledescription|aria-placeholder|summary|description|heading|hint|help|message|caption|tooltip|text|empty|confirm|[a-z]+(?:Label|Text|Title|Message|Hint|Description|Placeholder|Heading|Caption|Summary|Tooltip|Help))$/;
+
+/** A message key: one lower-camel-case word (`statusIdle`), as an object property's value. */
+const MESSAGE_KEY = /^[a-z][A-Za-z0-9]*$/;
 
 /** Elements whose content is code or a key, not prose: `<code>`, `<kbd>`, `<pre>`, `<samp>`, `<var>`. */
 const CODE_ELEMENTS = new Set(["code", "kbd", "pre", "samp", "var"]);
@@ -112,6 +117,16 @@ export function hardcodedText(file: string, source: string): TextFinding[] {
     }
   };
   const visit = (node: ts.Node): void => {
+    // A catalogue's own English (its strings are the messages), and data
+    // serialised for the wire (`JSON.stringify({ message: … })`), which no
+    // screen shows as it is.
+    if (
+      ts.isCallExpression(node) &&
+      (node.expression.getText(sf) === "defineMessages" ||
+        node.expression.getText(sf) === "JSON.stringify")
+    ) {
+      return;
+    }
     if (
       (ts.isJsxElement(node) || ts.isJsxFragment(node)) &&
       CODE_ELEMENTS.has(tagOf(node))
@@ -137,6 +152,22 @@ export function hardcodedText(file: string, source: string): TextFinding[] {
         }
       });
       return;
+    }
+    if (
+      ts.isPropertyAssignment(node) &&
+      (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
+      VISIBLE_ATTR.test(node.name.text)
+    ) {
+      // `{ text: "Live", title: "…" }` built in code for a component to show.
+      // A value shaped like a message key (`label: "statusIdle"`) names
+      // the catalogue's entry, which `t()` reads later.
+      literalsIn(node.initializer, (literal) => {
+        const text = literalText(literal)!;
+        if (MESSAGE_KEY.test(text)) return;
+        if (readsAsText(text.replaceAll("{x}", " "))) {
+          push(literal, (node.name as ts.Identifier).text, text);
+        }
+      });
     }
     if (ts.isJsxExpression(node) && node.expression !== undefined) {
       const parent = node.parent;

@@ -7,7 +7,11 @@
  * person sees or hears (`title`, `aria-label`, `placeholder`, `label`, …),
  * fail. Allowed: catalogue modules (`text.ts`, `locales/`, generated
  * files), `<code>`, `<kbd>`, `<pre>`, `<samp>` and `<var>` content, and the
- * reviewed words of `ALLOWED_TEXT` (`scan.ts`).
+ * reviewed words of `ALLOWED_TEXT` (`scan.ts`). An object property of a
+ * visible attribute's name (`{ text: "Live", title: "…" }`, what a function
+ * builds for a component to show) counts too, unless its value is shaped
+ * like a message key (`label: "statusIdle"`), or it sits in a
+ * `defineMessages` or `JSON.stringify` call.
  *
  * While the screens move onto messages, the files not yet moved are listed
  * in {@link KNOWN_HARDCODED}. **The list may only shrink**: a file not on
@@ -23,8 +27,28 @@ import { hardcodedText } from "./scan";
 
 const ROOT = join(import.meta.dir, "..", "..");
 
-/** The files still holding hard-coded text, measured when the guard landed (2,649 strings in 180 files). Only shrinks. */
-const KNOWN_HARDCODED: readonly string[] = [];
+/**
+ * The files still holding hard-coded text. Measured when the guard landed
+ * (2,649 strings in 180 files), emptied as the screens moved onto
+ * messages, and refilled when the guard learnt to read object properties
+ * (`{ title: "…" }`): the files below hold such text (48 strings). Only
+ * shrinks.
+ */
+const KNOWN_HARDCODED: readonly string[] = [
+  "app/auth/fields.ts",
+  "app/docs/api/client.ts",
+  "app/docs/mountApp.tsx",
+  "app/docs/screens/docs/http/model.ts",
+  "app/docs/screens/docs/schema/resolve.ts",
+  "app/docs/screens/docs/ws/model.ts",
+  "app/jobs/api/client.ts",
+  "app/jobs/api/shape.ts",
+  "app/jobs/api/typed.ts",
+  "app/jobs/mountApp.tsx",
+  "app/security/api/client.ts",
+  "app/security/mountApp.tsx",
+  "app/security/screens/policies/sections.ts",
+];
 
 /** Catalogue and generated modules: their strings are the messages. */
 const CATALOGUE = /(?:^|\/)text\.ts$|\/locales\/|\.gen\.ts$/;
@@ -126,6 +150,30 @@ describe("the hard-coded-text guard", () => {
 
     it("finds none once the text comes from a catalogue", () => {
       expect(hardcodedText("planted.tsx", translated)).toEqual([]);
+    });
+
+    it("finds text built into an object a component shows, in a .ts file", () => {
+      const built = `export function badge(warn: boolean) {
+  return {
+    text: "Live",
+    title: warn ? "Events stay in this process" : \`Polling every \${5}s\`,
+    tone: "success",
+    label: "statusIdle",
+    id: "Not shown to anyone",
+  };
+}
+const TEXT = defineMessages("x", { title: "A message's English" });
+const body = JSON.stringify({ code: "failed", message: "no token" });`;
+      expect(
+        hardcodedText("planted.ts", built).map((each) => [
+          each.where,
+          each.text,
+        ]),
+      ).toEqual([
+        ["text", "Live"],
+        ["title", "Events stay in this process"],
+        ["title", "Polling every {x}s"],
+      ]);
     });
   });
 });

@@ -52,22 +52,7 @@ import { LOCALE_UIS, startLocaleHost } from "./host";
  * that no longer shows fails until it is deleted.
  */
 const KNOWN_UNMARKED: Readonly<Record<LocaleUi, readonly string[]>> = {
-  jobs: [
-    // The side menu's labels come from the sections' metadata, not the
-    // catalogues (reported to the bugs agent, 2026-12-25).
-    "Overview",
-    "Queues",
-    "Workers",
-    "Summoning",
-    "Events",
-    "API docs",
-    "HTTP API",
-    "WebSocket API",
-    // The header's live status is built in English by
-    // `app/jobs/layout/liveStatusInfo.ts` (reported to the bugs agent,
-    // 2026-12-25).
-    "Polling 5s · events: local · publishing: no",
-  ],
+  jobs: [],
   security: [],
   docs: [],
 };
