@@ -354,8 +354,9 @@ The silent ones come first, then the loud ones.
     `action` unset with its test keys (the test answer has none).
 16. **`hcaptcha({ action })` throws a `ConfigError`.** hCaptcha's verify
     answer names no action, so the option would refuse every token; it is a
-    type error too. Only `turnstile()` and `recaptcha({ version: 3 })` check
-    an action.
+    type error too. Only `turnstile()`, `recaptcha({ version: 3 })` and
+    `recaptchaEnterprise()` check an action; `friendlyCaptcha({ action })`
+    throws for the same reason.
 17. **A token is single use per provider instance.** The replay cache
     refuses a token judged before (`reason: "replayed"`), so a test that
     verifies twice needs two tokens; share the engine's `store` for single
@@ -388,24 +389,35 @@ The silent ones come first, then the loud ones.
     is asked until the app calls `security.signal(facts, "auth.failure")`
     on each failed sign-in; the CAPTCHA ban it writes is listed by `bans()`
     and lifted by `unban()`.
-24. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
+24. **`recaptchaEnterprise()` takes no `secret`.** It needs `project` and
+    exactly one of `apiKey` and `token` (an access-token source, called on
+    every verification: cache it). A migrated key's legacy secret works only
+    with `recaptcha()`. A score key (no `size`) checks `minScore` 0.5 by
+    default; a checkbox key (`size: "normal"`) only when `minScore` is set.
+25. **No test keys for reCAPTCHA Enterprise or Friendly Captcha.**
+    Enterprise testing keys are made per project with `gcloud recaptcha keys
+    create … --testing-score=…`; Friendly Captcha has none. In tests, point
+    `verifyUrl` at `fake.url("recaptcha-enterprise")` or
+    `fake.url("friendly-captcha")`; the fake answers `401` without the
+    provider's credential, so pass an `apiKey` (or `token`) anyway.
+26. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
     covers the app's own failures only: the engine's `captcha_required`
     and `captcha_failed` (and its refusals) reach the client unchanged, so
     the page can draw the widget.
-25. **Audit entries whose request id matches no log line.** The audit records
+27. **Audit entries whose request id matches no log line.** The audit records
     `req.id`. Without @bunnery/common's `requestId()` in front of the control
     plane, that is an id made for the request and never sent back, and since
     4.4.0 a client's own `x-request-id` is no longer recorded as sent. Mount
     `requestId()` first (with `trustProxy` for the proxy that sets the
     header) so the entry, the response and the request's log lines share
     one id. (`lib/control/caller.ts`)
-26. **An agent behind mTLS whose custom `fetch` drops `init.tls`.**
+28. **An agent behind mTLS whose custom `fetch` drops `init.tls`.**
     `connectAgent({ tls })` puts Bun's TLS options on every request's init;
     a custom `fetch` must hand them on (`(url, init) => fetch(url, init)`), or
     the control plane refuses the handshake. A bare `tls.ca` replaces the
     public roots: use `withRoots(pem)` from `@bunnery/common/mtls`.
     (`lib/agent/connect.ts`)
-27. **A service `certificate` that never matches.** It matches the thumbprint
+29. **A service `certificate` that never matches.** It matches the thumbprint
     `clientCertificate(req)` reports, so behind a proxy
     `forwardedClientCertificate()` must be registered before the engine
     (before `installSecurity()`); a `Bun.serve` listener with `mtls()` has no
@@ -417,27 +429,27 @@ The silent ones come first, then the loud ones.
     `POST /agents { certificate }` reads the same sources: a proxy or
     `serveMtls()`, never `mtls()` alone. (`lib/engine/identity.ts`,
     `lib/http/certificate.ts`)
-28. **Partner signatures failing behind a proxy.** Partners sign the public
+30. **Partner signatures failing behind a proxy.** Partners sign the public
     URL; the request's own `req.url` is the internal one (`http:`, the
     internal host). Set `partnerVerification({ publicOrigin })` to the origin
     partners call; it is never read from `Host` or `X-Forwarded-*`. A
     partner that re-orders the query or changes a trailing slash after
     signing fails with `signature-invalid`; `debugSignatureBase: true` (not in
     production) shows the base the server built.
-29. **Partner allowlists reading the proxy's address.** `./partners` ignores
+31. **Partner allowlists reading the proxy's address.** `./partners` ignores
     the app's `trustProxy`: only the peers in its own `proxies` list may set
     `X-Forwarded-For` for it. Without `proxies`, a client's address is the
     socket peer.
-30. **A partner client's change not applying.** Compiled clients are kept by
+32. **A partner client's change not applying.** Compiled clients are kept by
     id and `revision`: a callback that answers a changed client with the same
     revision keeps the old one. Change `revision` on every write.
-26. **Client assertions or token-endpoint DPoP proofs refused for their
+33. **Client assertions or token-endpoint DPoP proofs refused for their
     audience.** `partnerVerification({ tokenEndpoint })` is the URL partners
     call (`https://api.example.com/oauth/token`), never the internal one: an
     assertion's `aud` and a proof's `htu` are compared with it. Store only
     `issueClientSecret()`'s `credential` (the SHA-256); the `secret` is shown
     once.
-27. **A partner's HMAC-signed calls refused as `signature-unknown-key` after
+34. **A partner's HMAC-signed calls refused as `signature-unknown-key` after
     a sealing key change.** `partnerRegistry()` answers a signing secret
     whose sealed value no longer opens (its key left the `sealedFields()`
     ring, or the value was changed) as a credential that is never live, and
@@ -466,7 +478,8 @@ The silent ones come first, then the loud ones.
   from `@bunnery/common/mtls/testing` (it needs `openssl`).
 - **Cleanup:** call `security.close()` after each test.
 - **CAPTCHAs:** `fakeCaptchaVerifier()` from `@bunnery/security/testing`
-  answers as Turnstile, hCaptcha and reCAPTCHA do, per token (`"pass"`,
+  answers as Turnstile, hCaptcha, reCAPTCHA, reCAPTCHA Enterprise and
+  Friendly Captcha do, per token (`"pass"`,
   `"duplicate"`, `"hang"`, `{ score }`, …); point the provider's `verifyUrl`
   at `fake.url("turnstile")`, and use `testMode: true` with
   `TURNSTILE_TEST_KEYS` and the other published keys.
@@ -819,9 +832,9 @@ Types: `BanBatch`, `BanBatchRefusal`, `BanBatchVerdict`, `BundleArtefact`, `Bund
 
 ### `@bunnery/security/challenge`
 
-Values: `ChallengeAnswerError`, `DEFAULT_CHALLENGE_PATH`, `DEFAULT_CLEARANCE_COOKIE`, `DEFAULT_CLEARANCE_HEADER`, `altcha`, `answerChallenge`, `captchaProviders`, `challengeCsp`, `challengePage`, `challenges`, `clearanceNetwork`, `clearanceRefusal`, `hcaptcha`, `isChallengeProblem`, `mintClearance`, `powAnswer`, `powChallenge`, `recaptcha`, `solvePow`, `solvePowChallenge`, `turnstile`
+Values: `ChallengeAnswerError`, `DEFAULT_CHALLENGE_PATH`, `DEFAULT_CLEARANCE_COOKIE`, `DEFAULT_CLEARANCE_HEADER`, `altcha`, `answerChallenge`, `captchaProviders`, `challengeCsp`, `challengePage`, `challenges`, `clearanceNetwork`, `clearanceRefusal`, `friendlyCaptcha`, `hcaptcha`, `isChallengeProblem`, `mintClearance`, `powAnswer`, `powChallenge`, `recaptcha`, `recaptchaEnterprise`, `solvePow`, `solvePowChallenge`, `turnstile`
 
-Types: `AnswerChallengeOptions`, `CaptchaAnswers`, `CaptchaAssessment`, `CaptchaBreakerOptions`, `CaptchaExpectation`, `CaptchaFailure`, `CaptchaOptions`, `CaptchaProvider`, `CaptchaProviders`, `CaptchaProvidersOptions`, `ChallengeAnswer`, `ChallengeClearance`, `ChallengeContext`, `ChallengeDescriptor`, `ChallengeFlow`, `ChallengePageOptions`, `ChallengeProblem`, `ChallengeProblemChallenge`, `ChallengeProvider`, `ChallengeVerdict`, `ChallengesOptions`, `ClearanceSubject`, `PowChallengeData`, `PowChallengeOptions`, `RecaptchaHost`, `RecaptchaOptions`, `RecaptchaV2Options`, `RecaptchaV3Options`, `SolvePowOptions`, `VerifyFetch`
+Types: `AnswerChallengeOptions`, `CaptchaAnswers`, `CaptchaAssessment`, `CaptchaBreakerOptions`, `CaptchaExpectation`, `CaptchaFailure`, `CaptchaOptions`, `CaptchaProvider`, `CaptchaProviders`, `CaptchaProvidersOptions`, `ChallengeAnswer`, `ChallengeClearance`, `ChallengeContext`, `ChallengeDescriptor`, `ChallengeFlow`, `ChallengePageOptions`, `ChallengeProblem`, `ChallengeProblemChallenge`, `ChallengeProvider`, `ChallengeVerdict`, `ChallengesOptions`, `ClearanceSubject`, `FriendlyCaptchaOptions`, `PowChallengeData`, `PowChallengeOptions`, `RecaptchaEnterpriseOptions`, `RecaptchaHost`, `RecaptchaOptions`, `RecaptchaV2Options`, `RecaptchaV3Options`, `SolvePowOptions`, `VerifyFetch`
 
 ### `@bunnery/security/challenge/browser`
 
@@ -900,7 +913,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [Rate limit an API per API key in Bun](https://bunnery.kingsleyweb.net/security/api-keys.md): Give each API key its own rate limit, with a bigger one for paying plans, and spot a leaked key used from many addresses, with @bunnery/security.
 - [Ban an IP address after failed logins in Bun](https://bunnery.kingsleyweb.net/security/bans.md): Ban a visitor from your Bun server for an hour after three wrong passwords, with a @bunnery/security counted rule. A ban refuses every request until it ends.
 - [Get the real visitor IP behind a proxy in Bun](https://bunnery.kingsleyweb.net/security/behind-a-proxy.md): Behind a proxy or load balancer, every visitor seems to share one address. Tell @bunnery/security which proxy to trust, and it finds each real visitor again.
-- [Add a CAPTCHA or proof of work to Bun](https://bunnery.kingsleyweb.net/security/challenges.md): Ask a suspicious visitor to prove they are a person, with a built-in proof of work, Cloudflare Turnstile or hCaptcha, and a pass that lasts 30 minutes.
+- [Add a CAPTCHA or proof of work to Bun](https://bunnery.kingsleyweb.net/security/challenges.md): Ask a suspicious visitor to prove they are a person, with a proof of work, Turnstile, hCaptcha, reCAPTCHA or Friendly Captcha, and a pass for 30 minutes.
 - [Manage security for many Bun services](https://bunnery.kingsleyweb.net/security/control-plane.md): The @bunnery/security control plane keeps every service's policy in one place, with drafts, signed versions, approvals, an audit log and a dashboard.
 - ["Bun security course 3: block an IP address"](https://bunnery.kingsleyweb.net/security/course/allow-and-deny.md): Step 3 of 9 of the @bunnery/security course. Block a whole range of IP addresses from a Bun app, and let your office past every limit.
 - ["Bun security course 9: approve changes"](https://bunnery.kingsleyweb.net/security/course/approvals.md): Step 9 of 9 of the @bunnery/security course. Ask for a second factor before any rule changes, and make a dangerous change wait for a second person.

@@ -110,8 +110,18 @@ export const RECAPTCHA_V2_TEST_KEYS: CaptchaKeyPair & {
   hostname: "testkey.google.com",
 };
 
-/** The verify protocols the fake speaks. */
-export type FakeCaptchaProtocol = "turnstile" | "hcaptcha" | "recaptcha";
+/**
+ * The verify protocols the fake speaks: the `siteverify` forms of
+ * Turnstile, hCaptcha and reCAPTCHA, reCAPTCHA Enterprise's assessments
+ * JSON (`recaptcha-enterprise`) and Friendly Captcha's JSON
+ * (`friendly-captcha`).
+ */
+export type FakeCaptchaProtocol =
+  | "turnstile"
+  | "hcaptcha"
+  | "recaptcha"
+  | "recaptcha-enterprise"
+  | "friendly-captcha";
 
 /**
  * What the fake answers for one token:
@@ -120,8 +130,11 @@ export type FakeCaptchaProtocol = "turnstile" | "hcaptcha" | "recaptcha";
  * - `"fail"`: an invalid token;
  * - `"duplicate"`: a token already used;
  * - `"expired"`: a token too old;
- * - `"bad-secret"`: the secret is wrong (`invalid-input-secret`, a misconfiguration);
- * - `"internal-error"`: Turnstile's "try again" (`internal-error`);
+ * - `"bad-secret"`: the secret or API key is wrong (`invalid-input-secret`;
+ *   reCAPTCHA Enterprise's `403 PERMISSION_DENIED`, Friendly Captcha's
+ *   `401 auth_invalid`), a misconfiguration;
+ * - `"internal-error"`: Turnstile's "try again" (`internal-error`; a `503`
+ *   for the JSON protocols);
  * - `"500"`: an HTTP 500;
  * - `"hang"`: no answer until the fake closes;
  * - an object: a success with these fields instead of the defaults
@@ -189,6 +202,18 @@ const CODES: Record<
   FakeCaptchaProtocol,
   Record<"fail" | "duplicate" | "expired" | "bad-secret", string>
 > = {
+  "recaptcha-enterprise": {
+    fail: "MALFORMED",
+    duplicate: "DUPE",
+    expired: "EXPIRED",
+    "bad-secret": "PERMISSION_DENIED",
+  },
+  "friendly-captcha": {
+    fail: "response_invalid",
+    duplicate: "response_duplicate",
+    expired: "response_timeout",
+    "bad-secret": "auth_invalid",
+  },
   turnstile: {
     fail: "invalid-input-response",
     duplicate: "timeout-or-duplicate",
@@ -209,11 +234,16 @@ const CODES: Record<
   },
 };
 
-/** Reads a posted form or JSON body as strings. */
+/** Reads a posted form or JSON body as strings (a nested object as its JSON). */
 async function bodyOf(request: Request): Promise<Record<string, string>> {
   const text = await request.text();
   if ((request.headers.get("content-type") ?? "").includes("json")) {
-    const parsed: unknown = JSON.parse(text);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return {};
+    }
     const out: Record<string, string> = {};
     if (typeof parsed === "object" && parsed !== null) {
       for (const [key, value] of Object.entries(parsed)) {
@@ -225,10 +255,132 @@ async function bodyOf(request: Request): Promise<Record<string, string>> {
   return Object.fromEntries(new URLSearchParams(text));
 }
 
+/** The token a call carries: `response`, or reCAPTCHA Enterprise's `event.token`. */
+function tokenOf(
+  protocol: FakeCaptchaProtocol,
+  body: Readonly<Record<string, string>>,
+): string {
+  if (protocol !== "recaptcha-enterprise") return body.response ?? "";
+  try {
+    const event: unknown = JSON.parse(body.event ?? "null");
+    const token = (event as { token?: unknown } | null)?.token;
+    return typeof token === "string" ? token : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Whether a JSON protocol's call names a credential. */
+function authenticated(
+  protocol: FakeCaptchaProtocol,
+  request: Request,
+): boolean {
+  const headers = request.headers;
+  if (protocol === "friendly-captcha") {
+    return (headers.get("x-api-key") ?? "") !== "";
+  }
+  return (
+    (headers.get("x-goog-api-key") ?? "") !== "" ||
+    /^Bearer \S/.test(headers.get("authorization") ?? "") ||
+    new URL(request.url).searchParams.has("key")
+  );
+}
+
+/** reCAPTCHA Enterprise's answers. */
+function enterpriseAnswer(
+  script: Exclude<FakeCaptchaScript, "hang" | "500">,
+  body: Readonly<Record<string, string>>,
+  options: FakeCaptchaVerifierOptions,
+  hostname: string,
+): Response {
+  const error = (code: number, status: string) =>
+    Response.json(
+      { error: { code, message: `fake: ${status}`, status } },
+      { status: code },
+    );
+  if (script === "bad-secret") return error(403, "PERMISSION_DENIED");
+  if (script === "internal-error") return error(503, "UNAVAILABLE");
+  let event: unknown;
+  try {
+    event = JSON.parse(body.event ?? "{}");
+  } catch {
+    event = {};
+  }
+  const name = `projects/000000000000/assessments/${crypto.randomUUID()}`;
+  const createTime = new Date().toISOString();
+  if (typeof script === "string" && script !== "pass") {
+    return Response.json({
+      name,
+      event,
+      tokenProperties: {
+        valid: false,
+        invalidReason: CODES["recaptcha-enterprise"][script],
+        hostname: "",
+        action: "",
+        createTime: "1970-01-01T00:00:00Z",
+      },
+      riskAnalysis: { score: 0, reasons: [] },
+    });
+  }
+  const fields = typeof script === "object" ? script : {};
+  const score = fields.score ?? options.score ?? 0.9;
+  return Response.json({
+    name,
+    event,
+    tokenProperties: {
+      valid: true,
+      invalidReason: "INVALID_REASON_UNSPECIFIED",
+      hostname: fields.hostname ?? hostname,
+      action: fields.action ?? options.action ?? "",
+      createTime,
+    },
+    riskAnalysis: {
+      score,
+      reasons: score < 0.5 ? ["AUTOMATION"] : [],
+    },
+  });
+}
+
+/** Friendly Captcha's answers. */
+function friendlyAnswer(
+  script: Exclude<FakeCaptchaScript, "hang" | "500">,
+  hostname: string,
+): Response {
+  const error = (status: number, code: string) =>
+    Response.json(
+      {
+        success: false,
+        error: { error_code: code, detail: `fake: ${code}` },
+      },
+      { status },
+    );
+  if (script === "bad-secret") return error(401, "auth_invalid");
+  if (script === "internal-error") return error(503, "internal_error");
+  if (typeof script === "string" && script !== "pass") {
+    return error(200, CODES["friendly-captcha"][script]);
+  }
+  const fields = typeof script === "object" ? script : {};
+  return Response.json({
+    success: true,
+    data: {
+      event_id: `ev_${crypto.randomUUID()}`,
+      challenge: {
+        timestamp: new Date().toISOString(),
+        origin: `https://${fields.hostname ?? hostname}`,
+      },
+      risk_intelligence: null,
+    },
+  });
+}
+
 /**
  * Starts a fake verifier on `127.0.0.1`, port 0, speaking Turnstile's,
  * hCaptcha's and reCAPTCHA's `siteverify` protocols at `/turnstile`,
- * `/hcaptcha` and `/recaptcha`. Close it after the tests.
+ * `/hcaptcha` and `/recaptcha`, reCAPTCHA Enterprise's assessments at
+ * `/recaptcha-enterprise` and Friendly Captcha's `siteverify` at
+ * `/friendly-captcha`. The two JSON protocols answer a call without their
+ * credential (`X-API-Key`; an API key or a bearer token) as the real ones
+ * do: `401`. Close it after the tests.
  */
 export function fakeCaptchaVerifier(
   options: FakeCaptchaVerifierOptions = {},
@@ -241,7 +393,11 @@ export function fakeCaptchaVerifier(
   const calls: FakeCaptchaCall[] = [];
   const hanging: (() => void)[] = [];
   const isProtocol = (name: string): name is FakeCaptchaProtocol =>
-    name === "turnstile" || name === "hcaptcha" || name === "recaptcha";
+    name === "turnstile" ||
+    name === "hcaptcha" ||
+    name === "recaptcha" ||
+    name === "recaptcha-enterprise" ||
+    name === "friendly-captcha";
 
   const server = Bun.serve({
     port: 0,
@@ -253,12 +409,41 @@ export function fakeCaptchaVerifier(
       }
       const body = await bodyOf(request);
       calls.push({ provider: name, body });
-      const script = tokens.get(body.response ?? "") ?? fallback;
+      const json =
+        name === "recaptcha-enterprise" || name === "friendly-captcha";
+      if (json && !authenticated(name, request)) {
+        return name === "friendly-captcha"
+          ? Response.json(
+              {
+                success: false,
+                error: {
+                  error_code: "auth_required",
+                  detail: "fake: no X-API-Key",
+                },
+              },
+              { status: 401 },
+            )
+          : Response.json(
+              {
+                error: {
+                  code: 401,
+                  message: "fake: no credential",
+                  status: "UNAUTHENTICATED",
+                },
+              },
+              { status: 401 },
+            );
+      }
+      const script = tokens.get(tokenOf(name, body)) ?? fallback;
       if (script === "hang") {
         await new Promise<void>((resolve) => hanging.push(resolve));
         return new Response("closed", { status: 503 });
       }
       if (script === "500") return new Response("boom", { status: 500 });
+      if (name === "recaptcha-enterprise") {
+        return enterpriseAnswer(script, body, options, hostname);
+      }
+      if (name === "friendly-captcha") return friendlyAnswer(script, hostname);
       const challenge_ts = new Date().toISOString();
       if (script === "internal-error") {
         return Response.json({

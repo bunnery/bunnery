@@ -7,7 +7,9 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { hcaptcha, turnstile } from "../../lib/challenge/captcha";
+import { friendlyCaptcha } from "../../lib/challenge/friendlyCaptcha";
 import { recaptcha } from "../../lib/challenge/recaptcha";
+import { recaptchaEnterprise } from "../../lib/challenge/recaptchaEnterprise";
 import { runCaptchaProviderConformance } from "../../lib/testing/captchaConformance";
 
 runCaptchaProviderConformance("turnstile", {
@@ -34,6 +36,45 @@ runCaptchaProviderConformance("recaptcha v3", {
   protocol: "recaptcha",
   make: ({ verifyUrl, timeoutMs }) =>
     recaptcha({ version: 3, siteKey: "k", secret: "s", verifyUrl, timeoutMs }),
+});
+
+runCaptchaProviderConformance("recaptcha enterprise (API key)", {
+  id: "recaptcha-enterprise",
+  protocol: "recaptcha-enterprise",
+  make: ({ verifyUrl, timeoutMs }) =>
+    recaptchaEnterprise({
+      siteKey: "k",
+      project: "demo-project",
+      apiKey: "demo-key-not-a-real-secret",
+      verifyUrl,
+      timeoutMs,
+    }),
+});
+
+runCaptchaProviderConformance("recaptcha enterprise (token source)", {
+  id: "recaptcha-enterprise",
+  protocol: "recaptcha-enterprise",
+  make: ({ verifyUrl, timeoutMs }) =>
+    recaptchaEnterprise({
+      siteKey: "k",
+      project: "demo-project",
+      token: () => Promise.resolve("demo-access-token"),
+      size: "normal",
+      verifyUrl,
+      timeoutMs,
+    }),
+});
+
+runCaptchaProviderConformance("friendly captcha", {
+  id: "friendly-captcha",
+  protocol: "friendly-captcha",
+  make: ({ verifyUrl, timeoutMs }) =>
+    friendlyCaptcha({
+      siteKey: "k",
+      apiKey: "demo-key-not-a-real-secret",
+      verifyUrl,
+      timeoutMs,
+    }),
 });
 
 describe("the kit's negative control", () => {

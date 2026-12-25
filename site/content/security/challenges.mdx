@@ -1,7 +1,7 @@
 ---
 title: Add a CAPTCHA or proof of work to Bun
 navTitle: Challenges
-description: Ask a suspicious visitor to prove they are a person, with a built-in proof of work, Cloudflare Turnstile or hCaptcha, and a pass that lasts 30 minutes.
+description: Ask a suspicious visitor to prove they are a person, with a proof of work, Turnstile, hCaptcha, reCAPTCHA or Friendly Captcha, and a pass for 30 minutes.
 ---
 
 Refusing a suspicious visitor is harsh when they might be a real person. A challenge asks them to prove it first. A person's browser solves it in a moment and carries on; a program sending thousands of requests has to solve it every time. In this guide you put a challenge on a sign-up page, solve it from a script, and use the pass it gives you.
@@ -161,7 +161,7 @@ A single-page app that calls your API with `fetch` gets the `403` instead of the
 
 ## Use a CAPTCHA instead
 
-A CAPTCHA is a puzzle made for people, such as "tick this box". @bunnery/security works with three services that provide one: Cloudflare Turnstile, hCaptcha and Google reCAPTCHA. Each gives you two keys in its dashboard: a site key, which the page shows, and a secret, which only your server knows. Swap the provider, and read the keys from environment variables:
+A CAPTCHA is a puzzle made for people, such as "tick this box". @bunnery/security works with five services that provide one: Cloudflare Turnstile, hCaptcha, Google reCAPTCHA, reCAPTCHA Enterprise and Friendly Captcha. Each gives you two keys in its dashboard: a site key, which the page shows, and a secret, which only your server knows. Swap the provider, and read the keys from environment variables:
 
 ```ts title="server.ts" from="examples/docs/security/challenges/turnstile.ts"
 import { createSecurity } from "@bunnery/security";
@@ -197,6 +197,10 @@ Bun.serve({
 
 `hcaptcha({ siteKey, secret })` works the same way. @bunnery/security checks each answer with the service over the internet, so a network failure fails the answer. `recaptcha({ version: 2, siteKey, secret })` shows Google's checkbox, and `recaptcha({ version: 3, siteKey, secret })` shows nothing: Google scores the visitor from 0 (a bot) to 1 (a person), and a score under `minScore` (0.5 unless you set it) fails. Turnstile and reCAPTCHA v3 can also check the widget's action, with `action: "signup"`. hCaptcha cannot, because its answer does not say which action the token was for, so `hcaptcha()` refuses an `action` option.
 
+`recaptchaEnterprise({ siteKey, project, apiKey })` checks reCAPTCHA Enterprise tokens with Google Cloud, in the project that owns the key. Instead of a secret it takes an API key, or `token`, a function that returns an access token for the API. Its answers have a score and an action, as v3's do, and say why Google scored the visitor low (`AUTOMATION`, for example) in your logs. For a checkbox key, add `size: "normal"`.
+
+`friendlyCaptcha({ siteKey, apiKey })` checks Friendly Captcha tokens: the visitor's browser solves a small puzzle with no box to tick. Add `endpoint: "eu"` to keep the puzzles and the checks in the EU. Its answers have no score and no action, so it refuses an `action` option.
+
 ### Try it with the test keys
 
 Each service publishes test keys that pass every check without showing a puzzle. Pass `testMode: true` in your tests, and @bunnery/security accepts them:
@@ -204,6 +208,8 @@ Each service publishes test keys that pass every check without showing a puzzle.
 - **Turnstile**: site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA`. Leave out `action`, because the test answer has none.
 - **hCaptcha**: site key `10000000-ffff-ffff-ffff-000000000001` and secret `0x0000000000000000000000000000000000000000`.
 - **reCAPTCHA v2**: site key `6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI` and secret `6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe`. There is no test key for v3: its answers need a score, and the test key gives none.
+- **reCAPTCHA Enterprise** has no shared test key. Make one for your project with `gcloud recaptcha keys create`, adding `--testing-score=0.9`: that key always answers the score you gave it.
+- **Friendly Captcha** has no test keys at all. In your tests, answer its calls with `fakeCaptchaVerifier()` from `@bunnery/security/testing`, which also speaks every other service's protocol.
 
 Without `testMode`, an answer from a test key is refused and logged, because a test secret lets every visitor through. Under `NODE_ENV=production`, a test secret without `testMode` stops your app at start-up.
 

@@ -174,6 +174,7 @@ export function challenges(options: ChallengesOptions): ChallengeFlow {
     client: facts.client,
     risk,
     hostname: new URL(request.url).hostname,
+    userAgent: facts.headers["user-agent"] ?? "",
   });
 
   /** Whether the request arrived over HTTPS (its URL as the server saw it). */
