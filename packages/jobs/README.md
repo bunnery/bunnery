@@ -4880,6 +4880,33 @@ A request whose body something already read is answered 500 `INTERNAL`
 naming the cause, as is one rebuilt from a read request (Bun gives the copy
 an empty body, oven-sh/bun#44307).
 
+**Behind mutual TLS.** The signature proves a caller knows the secret; to
+also refuse any caller without a client certificate from your own CA, serve
+the executor over a listener that verifies one, with `mtls()` from
+`@bunnery/common/mtls`. A caller without such a certificate is refused during
+the TLS handshake, before the executor reads anything:
+
+```ts
+import { mtls } from "@bunnery/common/mtls";
+
+Bun.serve({
+  port: 8443,
+  idleTimeout: 255,
+  tls: mtls({ cert: Bun.file("server-fullchain.pem"), key: Bun.file("server.key"), clientCa: Bun.file("clients-ca.pem") }),
+  fetch: executor,
+});
+```
+
+The caller presents its certificate with `fetch`'s `tls` option (`{ ca,
+cert, key }`; `withRoots()` from the same entry adds a private CA to the
+public roots). Keep the shared secret as well: the certificate says which
+machine is calling, the signature that it may run jobs. A platform that
+ends TLS before your process (a load balancer, a PaaS edge) has to verify
+the certificate there instead, and forward it in a header that
+`forwardedClientCertificate()` reads. This package has no gateway that
+calls an executor yet, so these options belong to your own caller.
+`examples/jobs/09-integrations/remote-executor-mtls.ts` runs it end to end.
+
 **What is remembered, and where.** The default store is in memory, per
 instance, sized for every record written in one `idempotencyTtl` at one
 attempt per slot per second (115,200 records with the defaults). Faster
