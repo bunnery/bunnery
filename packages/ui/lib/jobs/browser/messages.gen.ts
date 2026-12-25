@@ -9,7 +9,11 @@ import type { UiMessages } from "../../kit/browser/i18n/types";
 import { messagesProblems } from "../../kit/browser/i18n/check";
 
 /** Every key of the jobs UI's text: what `messages` takes for each locale. */
-export type JobsUiMessageKey = "kit.locale.label";
+export type JobsUiMessageKey =
+  | "kit.locale.label"
+  | "kit.section.unavailable.action"
+  | "kit.section.unavailable.description"
+  | "kit.section.unavailable.title";
 
 /** The jobs UI's text, one message per key, in ICU MessageFormat. */
 export type JobsUiText = { readonly [K in JobsUiMessageKey]: string };
@@ -17,6 +21,9 @@ export type JobsUiText = { readonly [K in JobsUiMessageKey]: string };
 /** Each key's arguments and tags: a host's message may use these and no others. */
 export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.locale.label": { args: [], tags: [] },
+  "kit.section.unavailable.action": { args: [], tags: [] },
+  "kit.section.unavailable.description": { args: ["section"], tags: [] },
+  "kit.section.unavailable.title": { args: [], tags: [] },
 });
 
 /** The languages the jobs UI has built in besides English (the pseudo-locales aside). */

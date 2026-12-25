@@ -54,6 +54,7 @@ is read from the API.
 | `authorize` | none | Guards the shell and the assets, as every @bunnery/ui UI's: `(req, { asset, path }) => boolean \| { allow, status?, reason? }` (`SecurityUiAuthorize`, the kit's `UiAuthorize`), sync or async. The API checks every call itself whatever this says. |
 | `unauthorized` | none | Where the browser goes for a `401` (the kit's option, as the jobs UI's). |
 | `theme`, `layout` | `"system"`, centred 1400px, compact | The kit's: the theme, where the content sits on a wide screen, and how tightly tables are set (`density`). |
+| `sections` | all on | Sections to show, by id: `analytics`, `services`, `policies`, `rules`, `lists`, `bans`, `events`, `audit`, `approvals`, `agents`, `alerts`, `sessions`, `api` (`SecurityUiSectionId`). `false` leaves a section out of the nav, and its pages say it is not available here; with `analytics` off the start page opens the first section left. An unknown id, a value that is not a boolean, or every section off is a `ConfigError`. Hiding a section is presentation, not access control: the API's permissions still decide what a caller may read and do, and a request made without the UI is answered as before. |
 | `shell` | `"full"` | The kit's: `"full"` the header and side nav (a rail from 768 to 1279px, a drawer behind a menu button below 768px); `"tabs"` a compact bar of the sections, the scope picker, the operator badge, the break-glass badge and the live badge; `"none"` the screen under a thin bar of the scope picker, the operator badge and the break-glass badge. The sections are `SECURITY_SECTIONS` (`/security/browser`). See [Frame and sections](../README.md#frame-and-sections). |
 | `middleware`, `dev`, `logger` | | As every @bunnery/ui UI's. |
 
@@ -352,6 +353,12 @@ The app boots with `GET /meta`, `GET /meta/permissions?scope=global` and
 `GET /operators/me`. A screen asks `GET /meta/permissions?scope=<scope>` for
 the scope on screen, and its elements read that answer. An element the
 operator may not use is absent, not disabled.
+
+A section the host switched off with `sections` is left out of the nav
+whatever this table says, and its routes show "Not available here" rather
+than "No access". Hiding a section is presentation, not access control: the API's
+permissions still decide what a caller may read and do, and a request
+made without the UI is answered as before.
 
 | Element | Needs |
 |---|---|

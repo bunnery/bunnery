@@ -20,7 +20,15 @@ import {
   jobsSectionsFor,
 } from "../../../lib/jobs/browser/sections";
 import { sectionsFor } from "../../../lib/kit/browser/sections";
-import { fireEvent, LOADED, page, render, setupDom, within } from "./dom";
+import {
+  fireEvent,
+  LOADED,
+  page,
+  render,
+  setupDom,
+  visit,
+  within,
+} from "./dom";
 import { metaFixture, permissionsFixture, uiConfig } from "./fixtures";
 import { renderApp } from "./renderApp";
 
@@ -77,6 +85,8 @@ describe("jobsSectionsFor is the nav's rule (#881)", () => {
     { manage: true, docs: false },
     { manage: false, docs: true },
     { manage: true, docs: true, summoning: false },
+    { manage: true, docs: true, queues: false, events: false },
+    { manage: true, docs: true, overview: false, runners: false },
   ];
 
   it("gives the nav's sections, in its order, for every mode, feature, grant and part", () => {
@@ -95,7 +105,7 @@ describe("jobsSectionsFor is the nav's rule (#881)", () => {
         }
       }
     }
-    expect(compared).toBe(3 * 2 * 3 * 2 * 2 * 2 * 4 * 4);
+    expect(compared).toBe(3 * 2 * 3 * 2 * 2 * 2 * 4 * 6);
   });
 
   it("drops what the API does not serve, which sectionsFor alone keeps (the control)", () => {
@@ -128,6 +138,26 @@ describe("jobsSectionsFor is the nav's rule (#881)", () => {
     );
     // Part of manage: on by itself it shows nothing.
     expect(listed({ manage: false, summoning: true })).toEqual(["docs"]);
+  });
+
+  it("leaves out one screen of manage by its id, the rest of manage kept", () => {
+    const can = (action: JobsApiAction) => ALL.actions[action] === true;
+    const listed = (sections?: Partial<JobsUiSections>) =>
+      jobsSectionsFor(base, can, sections).map((section) => section.id);
+    for (const id of [
+      "overview",
+      "queues",
+      "workers",
+      "providers",
+      "runners",
+      "events",
+    ] as const) {
+      expect(listed({ [id]: false }), id).toEqual(
+        listed().filter((shown) => shown !== id),
+      );
+      // Part of manage: on by itself, with manage off, it shows nothing.
+      expect(listed({ manage: false, [id]: true }), id).toEqual(["docs"]);
+    }
   });
 
   it("defaults every part on, and takes MetaDto as it is", () => {
@@ -381,5 +411,50 @@ describe("parseUiConfig: brand", () => {
         UiConfigError,
       );
     }
+  });
+});
+
+describe("a section switched off with sections", () => {
+  it("is left out of the nav, and its pages say it is not available here", async () => {
+    visit("/jobs/queues/default");
+    renderApp({
+      config: { sections: { manage: true, docs: true, queues: false } },
+    });
+    const screen = await page().findByTestId("section-unavailable", {}, LOADED);
+    expect(screen.textContent).toContain("Not available here");
+    expect(screen.textContent).toContain("Queues is turned off on this page.");
+    expect(
+      within(screen).getByRole("link", { name: "Go to the start page" }),
+    ).toBeTruthy();
+    const nav = page().getByRole("navigation", { name: "Sections" });
+    expect(
+      within(nav).queryAllByRole("link", { name: "Queues" }),
+      "Queues links",
+    ).toHaveLength(0);
+    expect(within(nav).getByRole("link", { name: "Workers" })).toBeTruthy();
+  });
+
+  it("with manage off, a manage screen is not available; the API docs stay", async () => {
+    visit("/jobs/runners");
+    renderApp({ config: { sections: { manage: false, docs: true } } });
+    await page().findByTestId("section-unavailable", {}, LOADED);
+  });
+
+  it("with Overview off, the start page opens the first section left", async () => {
+    visit("/jobs/");
+    renderApp({
+      config: { sections: { manage: true, docs: true, overview: false } },
+    });
+    await page().findByTestId("queues-list", {}, LOADED);
+    expect(window.location.pathname).toBe("/jobs/queues");
+  });
+
+  it("negative control: a path no section owns is still not found", async () => {
+    visit("/jobs/nowhere");
+    renderApp({
+      config: { sections: { manage: true, docs: true, queues: false } },
+    });
+    await page().findByTestId("not-found", {}, LOADED);
+    expect(page().queryAllByTestId("section-unavailable")).toHaveLength(0);
   });
 });

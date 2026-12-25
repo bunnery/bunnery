@@ -1,3 +1,6 @@
 {
-  "kit.locale.label": "The language picker's name, read by screen readers and shown on hover."
+  "kit.locale.label": "The language picker's name, read by screen readers and shown on hover.",
+  "kit.section.unavailable.action": "The link back to the UI's start page.",
+  "kit.section.unavailable.description": "Why, and where the reader can go instead.",
+  "kit.section.unavailable.title": "The heading under the section's name."
 }

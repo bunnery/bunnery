@@ -10,8 +10,9 @@ import { readUiConfig } from "../../../app/security/config";
 import { BREAK_GLASS_STORAGE_KEY } from "../../../app/security/session/breakGlass";
 import { SECURITY_UI_CONFIG_ELEMENT_ID } from "../../../lib/security/browser/config.ts";
 import { sectionsFor } from "../../../lib/kit/browser/sections";
+import type { SecurityUiSectionId } from "../../../lib/security/browser/sections";
 import { SECURITY_SECTIONS } from "../../../lib/security/browser/sections";
-import { LOADED, page, setupDom, within } from "./dom";
+import { LOADED, page, setupDom, waitFor, within } from "./dom";
 import { securityConfig } from "./config";
 import { defaultRoutes } from "./mockApi";
 import { renderApp } from "./renderApp";
@@ -272,3 +273,45 @@ describe("the brand option in each shell", () => {
     expect(page().queryAllByTestId("brand"), "brands").toHaveLength(0);
   });
 });
+
+describe("a section switched off with sections", () => {
+  it("is left out of the nav, and its pages say it is not available here, whatever the permissions", async () => {
+    renderApp({
+      path: "/bans/new?scope=global",
+      config: { sections: { ...allSections(), bans: false } },
+    });
+    const screen = await page().findByTestId("section-unavailable", {}, LOADED);
+    expect(screen.textContent).toContain("Bans is turned off on this page.");
+    // No "No access" naming a permission: it is the host's choice.
+    expect(page().queryAllByTestId("no-access"), "no-access").toHaveLength(0);
+    expect(
+      within(screen)
+        .getByRole("link", { name: "Go to the start page" })
+        .getAttribute("href"),
+    ).toContain("scope=global");
+    expect(await linkLabels("nav")).not.toContain("Bans");
+  });
+
+  it("with Analytics off, the start page opens the first section left", async () => {
+    renderApp({ config: { sections: { ...allSections(), analytics: false } } });
+    await waitFor(
+      () => expect(window.location.pathname).toBe("/security/services"),
+      LOADED,
+    );
+    expect(await linkLabels("nav")).not.toContain("Analytics");
+  });
+
+  it("negative control: every section on is the nav as before", async () => {
+    renderApp({ config: { sections: allSections() } });
+    expect(await linkLabels("nav")).toEqual(
+      SECURITY_SECTIONS.map((section) => section.label),
+    );
+  });
+});
+
+/** Every section on, as the server resolves an unset `sections`. */
+function allSections(): Record<SecurityUiSectionId, boolean> {
+  return Object.fromEntries(
+    SECURITY_SECTIONS.map((section) => [section.id, true]),
+  ) as Record<SecurityUiSectionId, boolean>;
+}

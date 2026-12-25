@@ -286,29 +286,52 @@ describe("csrfHeader", () => {
 
 describe("the rest", () => {
   it("sections default to all on; one may be off; manage and docs both off is refused", () => {
-    expect(fixtureUi().config.sections).toEqual({
+    /** Every key on, then `off`'s. */
+    const all = (off: Record<string, boolean> = {}) => ({
       manage: true,
       docs: true,
       summoning: true,
+      overview: true,
+      queues: true,
+      workers: true,
+      providers: true,
+      runners: true,
+      events: true,
+      ...off,
     });
-    expect(fixtureUi({ sections: { manage: false } }).config.sections).toEqual({
-      manage: false,
-      docs: true,
-      summoning: true,
-    });
-    expect(fixtureUi({ sections: { docs: false } }).config.sections).toEqual({
-      manage: true,
-      docs: false,
-      summoning: true,
-    });
+    expect(fixtureUi().config.sections).toEqual(all());
+    expect(fixtureUi({ sections: { manage: false } }).config.sections).toEqual(
+      all({ manage: false }),
+    );
+    expect(fixtureUi({ sections: { docs: false } }).config.sections).toEqual(
+      all({ docs: false }),
+    );
     // #975: the Summoning section alone.
     expect(
       fixtureUi({ sections: { summoning: false } }).config.sections,
-    ).toEqual({ manage: true, docs: true, summoning: false });
+    ).toEqual(all({ summoning: false }));
+    // One screen of manage, by its section id.
+    for (const id of [
+      "overview",
+      "queues",
+      "workers",
+      "providers",
+      "runners",
+      "events",
+    ] as const) {
+      expect(fixtureUi({ sections: { [id]: false } }).config.sections).toEqual(
+        all({ [id]: false }),
+      );
+      expectConfigError(
+        () => fixtureUi({ sections: { [id]: "no" as unknown as boolean } }),
+        new RegExp(`sections\\.${id} must be a boolean`),
+      );
+    }
     // Summoning is part of manage: on by itself it is no section.
     for (const sections of [
       { manage: false, docs: false },
       { manage: false, docs: false, summoning: true },
+      { manage: false, docs: false, queues: true },
     ])
       expectConfigError(
         () => fixtureUi({ sections }),

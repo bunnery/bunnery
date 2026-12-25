@@ -39,7 +39,11 @@ export interface JobsMountOptions
    * throws a `TypeError`.
    */
   csrfHeader?: string | false | null;
-  /** Switch a part of the UI off (`{ summoning: false }`). Default: all on. */
+  /**
+   * Switch a part or a section of the UI off (`{ summoning: false }`,
+   * `{ manage: false }`), as `jobsUi()`'s `sections`: presentation, not
+   * access control. Default: all on.
+   */
   sections?: Partial<JobsUiSections>;
   /** The brand text the `"full"` shell shows. Default: `"Jobs"`. The page's title is the host's. */
   title?: string;

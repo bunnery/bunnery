@@ -143,7 +143,17 @@ describe("the mount root", () => {
     const sectionsOf = (sections?: JobsMountOptions["sections"]) =>
       mountConfig({ apiBase: "/api", basePath: "/jobs", sections }, "none")
         .sections;
-    const all = { manage: true, docs: true, summoning: true };
+    const all = {
+      manage: true,
+      docs: true,
+      summoning: true,
+      overview: true,
+      queues: true,
+      workers: true,
+      providers: true,
+      runners: true,
+      events: true,
+    };
     expect(sectionsOf()).toEqual(all);
     expect(sectionsOf({ manage: undefined, summoning: undefined })).toEqual(
       all,
@@ -371,6 +381,30 @@ describe("unauthorized and csrfHeader in the server function's shape", () => {
       new TypeError("mountJobsUi: csrfHeader must be a header name or false"),
     );
     expect(element.children, "nothing mounted").toHaveLength(0);
+  });
+});
+
+describe("sections", () => {
+  it("puts every section's key in the config, each on unless false", () => {
+    const config = mountConfig(
+      {
+        apiBase: "/jobs-api",
+        basePath: "/jobs",
+        sections: { queues: false, manage: undefined },
+      },
+      "none",
+    );
+    expect(config.sections).toEqual({
+      manage: true,
+      docs: true,
+      summoning: true,
+      overview: true,
+      queues: false,
+      workers: true,
+      providers: true,
+      runners: true,
+      events: true,
+    });
   });
 });
 

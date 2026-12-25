@@ -12,6 +12,7 @@ import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { SecurityUiMessageKey } from "./browser/messages.gen";
 import type { UiAuthorize, UiAuthorizeContext } from "../kit/serve";
 import type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
+import type { SecurityUiSectionId } from "./browser/sections";
 
 /** What `authorize` is told about the request. */
 export type SecurityUiAuthorizeContext = UiAuthorizeContext;
@@ -81,6 +82,17 @@ export interface SecurityUiBaseOptions extends UiLocaleOptions<SecurityUiMessage
    * the UI in its own page passes it to the mount function instead.
    */
   shell?: UiShell;
+  /**
+   * Sections to show, by id (`SECURITY_SECTIONS`' ids: `analytics`,
+   * `services`, `policies`, `rules`, `lists`, `bans`, `events`, `audit`,
+   * `approvals`, `agents`, `alerts`, `sessions`, `api`). Each defaults to
+   * `true`; `false` leaves the section out of the nav, and its pages say it
+   * is not available here. This is presentation, not access control: the
+   * API's permissions still decide what an operator may read and do. An
+   * unknown id, a value that is not a boolean, or every section off is a
+   * `ConfigError`.
+   */
+  sections?: Partial<Record<SecurityUiSectionId, boolean>>;
   /**
    * Serves the step-up page at `<basePath>/step-up` ({@link SecurityUi.stepUpUrl}),
    * over the step-up handler at `endpoint`. Omitted: no step-up page.

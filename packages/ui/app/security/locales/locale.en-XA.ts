@@ -2,4 +2,8 @@
 /** The en-XA pseudo-locale's messages, made from English: a test language, offered only when `locales` names it or with `dev: true`. */
 export default {
   "kit.locale.label": "⟦Ļáñĝûáĝé ····⟧",
+  "kit.section.unavailable.action": "⟦Ĝö ţö ţĥé šţáŕţ ƥáĝé ········⟧",
+  "kit.section.unavailable.description":
+    "⟦{section} îš ţûŕñéď öƒƒ öñ ţĥîš ƥáĝé. Ţĥé ɱéñû ļîšţš ţĥé šéċţîöñš ýöû ċáñ öƥéñ ĥéŕé. ······························⟧",
+  "kit.section.unavailable.title": "⟦Ñöţ áṽáîļáƀļé ĥéŕé ········⟧",
 } as Readonly<Record<string, string>>;

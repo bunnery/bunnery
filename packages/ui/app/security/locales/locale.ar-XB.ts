@@ -2,4 +2,8 @@
 /** The ar-XB pseudo-locale's messages, made from English: a test language, offered only when `locales` names it or with `dev: true`. */
 export default {
   "kit.locale.label": "‮Language‬",
+  "kit.section.unavailable.action": "‮Go to the start page‬",
+  "kit.section.unavailable.description":
+    "{section}‮ is turned off on this page. The menu lists the sections you can open here.‬",
+  "kit.section.unavailable.title": "‮Not available here‬",
 } as Readonly<Record<string, string>>;

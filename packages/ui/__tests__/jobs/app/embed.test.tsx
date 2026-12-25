@@ -248,6 +248,20 @@ describe("<JobsConsole> in the host's tree", () => {
     );
   });
 
+  it("shows a section the host switched off as not available, as the mount does", async () => {
+    serveApi();
+    const { container } = render(
+      <HostPage
+        sections={{ queues: false }}
+        location="/jobs/queues"
+        onNavigate={() => {}}
+      />,
+    );
+    const root = rootIn(container);
+    await within(root).findByText("Not available here", {}, LOADED);
+    expect(within(root).queryAllByTestId("queues-list")).toHaveLength(0);
+  });
+
   it("refuses a missing apiBase or basePath with a TypeError naming it", () => {
     const quiet = spyOn(console, "error").mockImplementation(() => {});
     undo.push(() => quiet.mockRestore());

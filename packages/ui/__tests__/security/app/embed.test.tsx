@@ -228,6 +228,17 @@ describe("<SecurityConsole> in the host's tree", () => {
         <SecurityConsoleWith
           apiBase="/security/api"
           basePath="/security"
+          sections={{ policies: "no" as never }}
+        />,
+      ),
+    ).toThrow(
+      new TypeError("SecurityConsole: sections.policies must be a boolean"),
+    );
+    expect(() =>
+      render(
+        <SecurityConsoleWith
+          apiBase="/security/api"
+          basePath="/security"
           csrfHeader={"bad header" as never}
         />,
       ),

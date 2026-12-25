@@ -37,7 +37,11 @@ export {
 } from "../../kit/browser/mount";
 export type { UiSection } from "../../kit/browser/sections";
 export { sectionsFor } from "../../kit/browser/sections";
-export type { SecuritySection, SecuritySectionPermission } from "./sections";
+export type {
+  SecuritySection,
+  SecuritySectionPermission,
+  SecurityUiSectionId,
+} from "./sections";
 export { SECURITY_SECTIONS } from "./sections";
 export { securityStepUpUrl } from "../stepUpUrl";
 export type { SecurityUiMessageKey, SecurityUiText } from "./messages.gen";

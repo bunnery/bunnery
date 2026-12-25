@@ -687,7 +687,7 @@ await checkRejects(
 );
 
 /* ================================================================== */
-step("title — the page title and brand text");
+step("title — the page title and the header's title");
 
 checkEqual("default", ui({ api }).config.title, "Jobs");
 const hostile = ui({ api, title: `Ops </script><b>"jobs"</b> & co` });
@@ -715,27 +715,41 @@ await checkRejects(
 );
 
 /* ================================================================== */
-step("sections — manage, docs and summoning");
+step("sections — manage, docs, and each section by its id");
 
-checkEqual("default: all of them", ui({ api }).config.sections, {
+/** Every part and section on, then `off`'s. */
+const allSections = (off: Record<string, boolean> = {}) => ({
   manage: true,
   docs: true,
   summoning: true,
+  overview: true,
+  queues: true,
+  workers: true,
+  providers: true,
+  runners: true,
+  events: true,
+  ...off,
 });
+checkEqual("default: all of them", ui({ api }).config.sections, allSections());
 checkEqual(
   "docs only",
   ui({ api, sections: { manage: false } }).config.sections,
-  { manage: false, docs: true, summoning: true },
+  allSections({ manage: false }),
 );
 checkEqual(
   "manage only",
   ui({ api, sections: { docs: false } }).config.sections,
-  { manage: true, docs: false, summoning: true },
+  allSections({ docs: false }),
 );
 checkEqual(
   "everything but the Summoning section",
   ui({ api, sections: { summoning: false } }).config.sections,
-  { manage: true, docs: true, summoning: false },
+  allSections({ summoning: false }),
+);
+checkEqual(
+  "everything but the Events section",
+  ui({ api, sections: { events: false } }).config.sections,
+  allSections({ events: false }),
 );
 await checkRejects(
   "manage and docs both off",

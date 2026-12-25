@@ -155,8 +155,18 @@ function resolveSections(
   if (value !== undefined && (typeof value !== "object" || value === null)) {
     throw new ConfigError("sections must be an object", { value });
   }
-  const sections = { manage: true, docs: true, summoning: true };
-  for (const key of ["manage", "docs", "summoning"] as const) {
+  const sections: Required<JobsUiSections> = {
+    manage: true,
+    docs: true,
+    summoning: true,
+    overview: true,
+    queues: true,
+    workers: true,
+    providers: true,
+    runners: true,
+    events: true,
+  };
+  for (const key of Object.keys(sections) as (keyof JobsUiSections)[]) {
     const flag = value?.[key];
     if (flag !== undefined && typeof flag !== "boolean") {
       throw new ConfigError(`sections.${key} must be a boolean`, {
