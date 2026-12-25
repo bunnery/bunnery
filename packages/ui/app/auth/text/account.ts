@@ -130,6 +130,22 @@ export const securityText = defineMessages("auth.security", {
   passkeyAddedSaid: "Your passkey is added.",
   /** Said once a passkey is removed. */
   passkeyRemoved: "{name} is removed.",
+  /** The button that renames a passkey. */
+  renamePasskey: "Rename",
+  /** That button's accessible name, and the rename form's, naming the passkey. */
+  renamePasskeyNamed: "Rename {name}",
+  /** The label of the rename form's field. */
+  passkeyName: "Passkey name",
+  /** An example name there. */
+  passkeyNamePlaceholder: "Work laptop",
+  /** Said under the field when it is left blank. */
+  passkeyNameRequired: "Enter a name for the passkey.",
+  /** The button that saves the new name. */
+  savePasskeyName: "Save name",
+  /** The button that closes the rename form unchanged. */
+  cancelRename: "Cancel",
+  /** Said once a passkey is renamed. */
+  passkeyRenamed: "The passkey is now called {name}.",
   /** Said when the browser's passkey prompt was closed. */
   passkeyCancelled: "The passkey prompt was closed before it finished.",
   /** Said while the passkeys load. */
@@ -186,6 +202,9 @@ export const organizationsText = defineMessages("auth.organizations", {
   accepted: "You've joined {organization}.",
   /** Said once one is declined. */
   declined: "The invitation to {organization} is declined.",
+  /** Said in place of the invitations when better-auth keeps them from an account whose address is not confirmed. */
+  invitationsNeedVerifiedEmail:
+    "Confirm your e-mail address to see the invitations sent to it.",
   /** Said while the list loads. */
   loading: "Loading your organisations",
   /** The sentence when it could not be loaded. */
@@ -219,6 +238,11 @@ export const invitationText = defineMessages("auth.invitation", {
   /** Its sentence. */
   goneBody:
     "It may have expired, been answered already, or been sent to another address. Ask for a new one.",
+  /** The heading when better-auth keeps the invitation from an account whose address is not confirmed. */
+  unverifiedTitle: "Confirm your e-mail address first",
+  /** Its sentence. */
+  unverifiedBody:
+    "Invitations are shown only to a confirmed address. Use the link we e-mailed you, then open this invitation again.",
   /** The sentence when signed out. */
   signInFirst:
     "Sign in to answer this invitation. You'll come back here after.",

@@ -12,6 +12,7 @@ import { Button } from "../../kit/components/Button";
 import { EmptyState } from "../../kit/components/EmptyState";
 import { useText } from "../../kit/i18n/context";
 import { useAuth } from "../context";
+import { codeOf, UNVERIFIED_FOR_INVITATIONS } from "../errors";
 import { FormAlert } from "../form";
 import { useRequest } from "../request";
 import { accountText, organizationsText } from "../text/account";
@@ -81,15 +82,23 @@ function OrganizationList({ session, onActiveChange }: OrganizationListProps) {
         api.get("/organization/list", { signal }),
         api.get("/organization/list-user-invitations", { signal }),
       ]);
-      if (!organizations.ok || !invitations.ok) {
+      // better-auth lists invitations only to an account whose address is
+      // confirmed: the organisations still show, with a line saying so.
+      const unverified =
+        !invitations.ok &&
+        codeOf(invitations.error) === UNVERIFIED_FOR_INVITATIONS;
+      if (!organizations.ok || (!invitations.ok && !unverified)) {
         throw new Error("the organisation lists could not be read");
       }
       return {
         organizations: (organizations.data ??
           []) as unknown as ListedOrganization[],
-        invitations: (
-          (invitations.data ?? []) as unknown as ListedInvitation[]
-        ).filter((invitation) => invitation.status === "pending"),
+        invitations: unverified
+          ? []
+          : ((invitations.data ?? []) as unknown as ListedInvitation[]).filter(
+              (invitation) => invitation.status === "pending",
+            ),
+        unverified,
       };
     },
     { immediate: [] },
@@ -139,7 +148,7 @@ function OrganizationList({ session, onActiveChange }: OrganizationListProps) {
       </ul>
     );
   }
-  const { organizations, invitations } = lists.state.data;
+  const { organizations, invitations, unverified } = lists.state.data;
 
   return (
     <div className="auth-account-body">
@@ -152,6 +161,9 @@ function OrganizationList({ session, onActiveChange }: OrganizationListProps) {
       >
         {said}
       </p>
+      {unverified && (
+        <p className="auth-intro">{t("invitationsNeedVerifiedEmail")}</p>
+      )}
       {invitations.length > 0 && (
         <section
           className="auth-account-section"

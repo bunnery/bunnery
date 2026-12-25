@@ -8,7 +8,14 @@
  */
 import type { BootResult } from "../../../app/auth/boot";
 import type { FakeApi, FakeHandler } from "./fakeApi";
-import { afterEach, describe, expect, it } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  spyOn,
+} from "bun:test";
 import { act, fireEvent, page, setupDom, visit, waitFor } from "./dom";
 import { fakeApi, sessionOf } from "./fakeApi";
 import { fixtureConfig, fixtureDescription, writeShell } from "./fixtures";
@@ -145,6 +152,50 @@ describe("the organisations page", () => {
     );
   });
 
+  it("still lists the organisations when better-auth keeps the invitations from an unconfirmed address", async () => {
+    await start("/auth/account/organizations", {
+      "GET /get-session": () => janeIn("org-1"),
+      "GET /organization/list": () => ({ body: ORGANIZATIONS }),
+      "GET /organization/list-user-invitations": () => ({
+        status: 403,
+        body: {
+          code: "EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION",
+          message:
+            "Email verification required to view or list invitations for the session email",
+        },
+      }),
+    });
+    await waitFor(() =>
+      expect(
+        page().getByText(
+          "Confirm your e-mail address to see the invitations sent to it.",
+        ),
+      ).toBeTruthy(),
+    );
+    expect(
+      page().getByRole("button", { name: "Switch to Sample Co" }),
+    ).toBeTruthy();
+    expect(
+      page().queryByText("We couldn't load your organisations."),
+    ).toBeNull();
+  });
+
+  it("says a list that fails for another reason in words", async () => {
+    await start("/auth/account/organizations", {
+      "GET /get-session": () => janeIn("org-1"),
+      "GET /organization/list": () => ({ body: ORGANIZATIONS }),
+      "GET /organization/list-user-invitations": () => ({
+        status: 500,
+        body: { message: "Internal" },
+      }),
+    });
+    await waitFor(() =>
+      expect(
+        page().getByText("We couldn't load your organisations."),
+      ).toBeTruthy(),
+    );
+  });
+
   it("is not a page without the plugin", async () => {
     await start("/auth/account/organizations", {}, false);
     await waitFor(() =>
@@ -235,7 +286,29 @@ describe("the invitation page", () => {
     ]);
   });
 
-  it("says one that cannot be read can't be used", async () => {
+  it("asks an account whose address is not confirmed to confirm it first", async () => {
+    await start("/auth/accept-invitation/inv-1", {
+      "GET /organization/get-invitation": () => ({
+        status: 403,
+        body: {
+          code: "EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION",
+          message: "Email verification required",
+        },
+      }),
+    });
+    await waitFor(() =>
+      expect(
+        page().getByRole("heading", {
+          level: 1,
+          name: "Confirm your e-mail address first",
+        }),
+      ).toBeTruthy(),
+    );
+  });
+
+  it("says one that cannot be read can't be used, and logs nothing for it", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
     await start("/auth/accept-invitation/inv-404", {
       "GET /organization/get-invitation": () => ({
         status: 400,
@@ -249,6 +322,9 @@ describe("the invitation page", () => {
           name: "This invitation can't be used",
         }),
       ).toBeTruthy(),
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(
+      "INVITATION_NOT_FOUND",
     );
   });
 });

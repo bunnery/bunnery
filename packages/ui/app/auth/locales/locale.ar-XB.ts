@@ -47,6 +47,8 @@ export default {
     "‮The e-mail address can''t be changed here.‬",
   "auth.errors.EMAIL_NOT_VERIFIED":
     "‮Confirm your e-mail address first: open the link we sent you, or send a new one.‬",
+  "auth.errors.EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION":
+    "‮Confirm your e-mail address first, then answer the invitation.‬",
   "auth.errors.FAILED_TO_CREATE_SESSION":
     "‮You couldn''t be signed in. Try again.‬",
   "auth.errors.FAILED_TO_CREATE_USER":
@@ -177,6 +179,9 @@ export default {
     "‮Sign in to answer this invitation. You''ll come back here after.‬",
   "auth.invitation.signUp": "‮Create an account‬",
   "auth.invitation.title": "‮Join ‬{organization}",
+  "auth.invitation.unverifiedBody":
+    "‮Invitations are shown only to a confirmed address. Use the link we e-mailed you, then open this invitation again.‬",
+  "auth.invitation.unverifiedTitle": "‮Confirm your e-mail address first‬",
   "auth.magicLink.back": "‮Sign in another way‬",
   "auth.magicLink.intro":
     "‮We''ll e-mail you a link that signs you in. It works once, for a few minutes.‬",
@@ -205,6 +210,8 @@ export default {
     "‮The organisations you belong to. The active one is the one this app works in.‬",
   "auth.organizations.invitation": "{organization}‮ invites you as ‬{role}‮.‬",
   "auth.organizations.invitationsHeading": "‮Invitations‬",
+  "auth.organizations.invitationsNeedVerifiedEmail":
+    "‮Confirm your e-mail address to see the invitations sent to it.‬",
   "auth.organizations.loading": "‮Loading your organisations‬",
   "auth.organizations.none": "‮You''re not in an organisation yet‬",
   "auth.organizations.noneBody":
@@ -241,6 +248,7 @@ export default {
   "auth.reset.submit": "‮Set new password‬",
   "auth.reset.title": "‮Set a new password‬",
   "auth.security.addPasskey": "‮Add a passkey‬",
+  "auth.security.cancelRename": "‮Cancel‬",
   "auth.security.changeEmail": "‮Change e-mail‬",
   "auth.security.changePassword": "‮Change password‬",
   "auth.security.currentPassword": "‮Current password‬",
@@ -265,14 +273,21 @@ export default {
   "auth.security.passkeyAddedSaid": "‮Your passkey is added.‬",
   "auth.security.passkeyCancelled":
     "‮The passkey prompt was closed before it finished.‬",
+  "auth.security.passkeyName": "‮Passkey name‬",
+  "auth.security.passkeyNamePlaceholder": "‮Work laptop‬",
+  "auth.security.passkeyNameRequired": "‮Enter a name for the passkey.‬",
   "auth.security.passkeyRemoved": "{name}‮ is removed.‬",
+  "auth.security.passkeyRenamed": "‮The passkey is now called ‬{name}‮.‬",
   "auth.security.passkeysHeading": "‮Passkeys‬",
   "auth.security.passkeysLoading": "‮Loading your passkeys‬",
   "auth.security.passwordChanged": "‮Your password is changed.‬",
   "auth.security.passwordHeading": "‮Password‬",
   "auth.security.removePasskey": "‮Remove‬",
   "auth.security.removePasskeyNamed": "‮Remove ‬{name}",
+  "auth.security.renamePasskey": "‮Rename‬",
+  "auth.security.renamePasskeyNamed": "‮Rename ‬{name}",
   "auth.security.revokeOthers": "‮Sign out of all other devices‬",
+  "auth.security.savePasskeyName": "‮Save name‬",
   "auth.security.signInAgain": "‮Sign in again‬",
   "auth.security.title": "‮Security‬",
   "auth.security.unlink": "‮Unlink ‬{provider}",

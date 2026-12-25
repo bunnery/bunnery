@@ -44,6 +44,7 @@ export type AuthUiMessageKey =
   | "auth.errors.EMAIL_ALREADY_VERIFIED"
   | "auth.errors.EMAIL_CAN_NOT_BE_UPDATED"
   | "auth.errors.EMAIL_NOT_VERIFIED"
+  | "auth.errors.EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION"
   | "auth.errors.FAILED_TO_CREATE_SESSION"
   | "auth.errors.FAILED_TO_CREATE_USER"
   | "auth.errors.FAILED_TO_UNLINK_LAST_ACCOUNT"
@@ -135,6 +136,8 @@ export type AuthUiMessageKey =
   | "auth.invitation.signInFirst"
   | "auth.invitation.signUp"
   | "auth.invitation.title"
+  | "auth.invitation.unverifiedBody"
+  | "auth.invitation.unverifiedTitle"
   | "auth.magicLink.back"
   | "auth.magicLink.intro"
   | "auth.magicLink.submit"
@@ -157,6 +160,7 @@ export type AuthUiMessageKey =
   | "auth.organizations.intro"
   | "auth.organizations.invitation"
   | "auth.organizations.invitationsHeading"
+  | "auth.organizations.invitationsNeedVerifiedEmail"
   | "auth.organizations.loading"
   | "auth.organizations.none"
   | "auth.organizations.noneBody"
@@ -184,6 +188,7 @@ export type AuthUiMessageKey =
   | "auth.reset.submit"
   | "auth.reset.title"
   | "auth.security.addPasskey"
+  | "auth.security.cancelRename"
   | "auth.security.changeEmail"
   | "auth.security.changePassword"
   | "auth.security.currentPassword"
@@ -206,14 +211,21 @@ export type AuthUiMessageKey =
   | "auth.security.passkeyAdded"
   | "auth.security.passkeyAddedSaid"
   | "auth.security.passkeyCancelled"
+  | "auth.security.passkeyName"
+  | "auth.security.passkeyNamePlaceholder"
+  | "auth.security.passkeyNameRequired"
   | "auth.security.passkeyRemoved"
+  | "auth.security.passkeyRenamed"
   | "auth.security.passkeysHeading"
   | "auth.security.passkeysLoading"
   | "auth.security.passwordChanged"
   | "auth.security.passwordHeading"
   | "auth.security.removePasskey"
   | "auth.security.removePasskeyNamed"
+  | "auth.security.renamePasskey"
+  | "auth.security.renamePasskeyNamed"
   | "auth.security.revokeOthers"
+  | "auth.security.savePasskeyName"
   | "auth.security.signInAgain"
   | "auth.security.title"
   | "auth.security.unlink"
@@ -391,6 +403,10 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.errors.EMAIL_ALREADY_VERIFIED": { args: [], tags: [] },
   "auth.errors.EMAIL_CAN_NOT_BE_UPDATED": { args: [], tags: [] },
   "auth.errors.EMAIL_NOT_VERIFIED": { args: [], tags: [] },
+  "auth.errors.EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION": {
+    args: [],
+    tags: [],
+  },
   "auth.errors.FAILED_TO_CREATE_SESSION": { args: [], tags: [] },
   "auth.errors.FAILED_TO_CREATE_USER": { args: [], tags: [] },
   "auth.errors.FAILED_TO_UNLINK_LAST_ACCOUNT": { args: [], tags: [] },
@@ -482,6 +498,8 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.invitation.signInFirst": { args: [], tags: [] },
   "auth.invitation.signUp": { args: [], tags: [] },
   "auth.invitation.title": { args: ["organization"], tags: [] },
+  "auth.invitation.unverifiedBody": { args: [], tags: [] },
+  "auth.invitation.unverifiedTitle": { args: [], tags: [] },
   "auth.magicLink.back": { args: [], tags: [] },
   "auth.magicLink.intro": { args: [], tags: [] },
   "auth.magicLink.submit": { args: [], tags: [] },
@@ -504,6 +522,7 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.organizations.intro": { args: [], tags: [] },
   "auth.organizations.invitation": { args: ["organization", "role"], tags: [] },
   "auth.organizations.invitationsHeading": { args: [], tags: [] },
+  "auth.organizations.invitationsNeedVerifiedEmail": { args: [], tags: [] },
   "auth.organizations.loading": { args: [], tags: [] },
   "auth.organizations.none": { args: [], tags: [] },
   "auth.organizations.noneBody": { args: [], tags: [] },
@@ -531,6 +550,7 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.reset.submit": { args: [], tags: [] },
   "auth.reset.title": { args: [], tags: [] },
   "auth.security.addPasskey": { args: [], tags: [] },
+  "auth.security.cancelRename": { args: [], tags: [] },
   "auth.security.changeEmail": { args: [], tags: [] },
   "auth.security.changePassword": { args: [], tags: [] },
   "auth.security.currentPassword": { args: [], tags: [] },
@@ -553,14 +573,21 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.security.passkeyAdded": { args: ["date"], tags: [] },
   "auth.security.passkeyAddedSaid": { args: [], tags: [] },
   "auth.security.passkeyCancelled": { args: [], tags: [] },
+  "auth.security.passkeyName": { args: [], tags: [] },
+  "auth.security.passkeyNamePlaceholder": { args: [], tags: [] },
+  "auth.security.passkeyNameRequired": { args: [], tags: [] },
   "auth.security.passkeyRemoved": { args: ["name"], tags: [] },
+  "auth.security.passkeyRenamed": { args: ["name"], tags: [] },
   "auth.security.passkeysHeading": { args: [], tags: [] },
   "auth.security.passkeysLoading": { args: [], tags: [] },
   "auth.security.passwordChanged": { args: [], tags: [] },
   "auth.security.passwordHeading": { args: [], tags: [] },
   "auth.security.removePasskey": { args: [], tags: [] },
   "auth.security.removePasskeyNamed": { args: ["name"], tags: [] },
+  "auth.security.renamePasskey": { args: [], tags: [] },
+  "auth.security.renamePasskeyNamed": { args: ["name"], tags: [] },
   "auth.security.revokeOthers": { args: [], tags: [] },
+  "auth.security.savePasskeyName": { args: [], tags: [] },
   "auth.security.signInAgain": { args: [], tags: [] },
   "auth.security.title": { args: [], tags: [] },
   "auth.security.unlink": { args: ["provider"], tags: [] },

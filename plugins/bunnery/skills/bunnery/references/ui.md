@@ -271,6 +271,11 @@ The silent ones come first, then the loud ones.
     serve.** The plugin's `sendInvitationEmail` builds the link itself: point
     it at the pages' `/accept-invitation/<id>` under their base path, or the
     invited person lands on nothing. (`app/auth/account/Invitation.tsx`)
+24. **Trying passkeys on `http://127.0.0.1`.** WebAuthn refuses an IP
+    address as the relying party, so the browser's prompt fails there. Open
+    the pages at `http://localhost:<port>`, with better-auth's `baseURL` and
+    the `passkey()` plugin's `rpID` set to `localhost`.
+    (`app/auth/account/Security.tsx`)
 
 ## Testing
 

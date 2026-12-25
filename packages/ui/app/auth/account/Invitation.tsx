@@ -12,6 +12,7 @@ import { useText } from "../../kit/i18n/context";
 import { useLocation, useParams } from "../../kit/routing";
 import { useAuth } from "../context";
 import { leaveFor } from "../flow";
+import { codeOf, UNVERIFIED_FOR_INVITATIONS } from "../errors";
 import { FormAlert } from "../form";
 import { Page } from "../frame/Page";
 import { NotFound } from "../pages/NotFound";
@@ -109,7 +110,11 @@ function Answer() {
         query: { id },
         signal,
       });
-      if (!result.ok) return null;
+      if (!result.ok) {
+        return codeOf(result.error) === UNVERIFIED_FOR_INVITATIONS
+          ? "unverified"
+          : null;
+      }
       return result.data as unknown as ReadInvitation;
     },
     { immediate: [] },
@@ -135,6 +140,21 @@ function Answer() {
   }
   const read =
     invitation.state.status === "done" ? invitation.state.data : null;
+  if (read === "unverified") {
+    return (
+      <Page
+        title={t("unverifiedTitle")}
+        intro={t("unverifiedBody")}
+      >
+        <Link
+          to="/account/organizations"
+          className="btn btn-primary auth-submit"
+        >
+          {t("continue")}
+        </Link>
+      </Page>
+    );
+  }
   if (read === null) {
     return (
       <Page
