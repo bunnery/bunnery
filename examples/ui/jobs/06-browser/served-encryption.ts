@@ -122,7 +122,7 @@ app.use((req, _res, next) => {
   if (req.path.startsWith(api.basePath) || req.path.startsWith("/other-api"))
     seen.push(
       `${req.method} ${req.path.split("?")[0]} ${
-        req.get(SEALED) !== undefined || req.get("content-type") === MEDIA
+        req.get(SEALED) !== null || req.get("content-type") === MEDIA
           ? "sealed"
           : "plain"
       }`,
@@ -163,11 +163,14 @@ checkEqual(
   config.encryption,
   { publicKeys: keys.publicKey, audience: "shop-admin" },
 );
+seen.length = 0;
 checkEqual(
   "a plain request to the API is refused",
   (await app.fetch(`${api.basePath}/queues`)).status,
   415,
 );
+// So the record below can tell the two apart.
+checkEqual("and recorded as plain", seen, [`GET ${api.basePath}/queues plain`]);
 
 const pageConsole: string[] = [];
 const shutdown = async () => {

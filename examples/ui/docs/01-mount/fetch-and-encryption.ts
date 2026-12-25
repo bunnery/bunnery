@@ -66,7 +66,7 @@ const app = new BunHttpAdapter();
 app.use((req, _res, next) => {
   if (req.path.startsWith("/documents/"))
     seen.push(
-      `${req.method} ${req.path} ${req.get(SEALED) === undefined ? "plain" : "sealed"}`,
+      `${req.method} ${req.path} ${req.get(SEALED) === null ? "plain" : "sealed"}`,
     );
   next();
 });
@@ -220,6 +220,11 @@ try {
       view,
       `document.querySelector('[data-bun-ui="docs"] [role="alert"], [data-bun-ui="docs"] .error-view')`,
     ),
+  );
+  check(
+    "the server saw the read plain",
+    seen.length > 0 && seen.every((line) => line.endsWith(" plain")),
+    seen,
   );
   checkEqual(
     "the route answers a plain read with 415",
