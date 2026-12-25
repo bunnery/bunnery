@@ -251,7 +251,7 @@ try {
   checkEqual(
     "facets: execute, and the API's execute version",
     [entry?.facets, body.api.execute],
-    [["execute"], "0.1"],
+    [["execute"], "0.2"],
   );
   await api.close();
 } finally {

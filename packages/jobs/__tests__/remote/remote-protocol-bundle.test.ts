@@ -93,20 +93,25 @@ function confineTo(entry: string): BunPlugin {
 const confine = confineTo(SSE_ENTRY);
 
 describe("lib/remote/protocol is browser-safe", () => {
-  it("holds exactly the four modules this test knows", async () => {
+  it("holds exactly the five modules this test knows", async () => {
     expect((await readdir(PROTOCOL)).sort()).toEqual([
       "frame.ts",
       "http-stream.ts",
       "sequence.ts",
+      "session.ts",
       "sse.ts",
     ]);
   });
 
   it("bundles for the browser with every resolution allowed, and runs on WebCrypto", async () => {
     const result = await Bun.build({
-      entrypoints: ["frame.ts", "http-stream.ts", "sequence.ts", "sse.ts"].map(
-        (file) => join(PROTOCOL, file),
-      ),
+      entrypoints: [
+        "frame.ts",
+        "http-stream.ts",
+        "sequence.ts",
+        "session.ts",
+        "sse.ts",
+      ].map((file) => join(PROTOCOL, file)),
       target: "browser",
       format: "esm",
       splitting: false,

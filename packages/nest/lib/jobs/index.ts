@@ -90,6 +90,7 @@ export {
   type ScheduleOptions,
 } from "./decorators/schedule";
 export {
+  BunRemoteExecutorHost,
   BunRemoteExecutorModule,
   type BunRemoteExecutorModuleAsyncOptions,
   type BunRemoteExecutorModuleOptions,

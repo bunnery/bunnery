@@ -367,7 +367,7 @@ describe("the registry and GET /providers", () => {
       provider: {
         name: "@bunnery/jobs:https",
         kind: "https",
-        apiVersion: { core: "0.1", execute: "0.1" },
+        apiVersion: { core: "0.1", execute: "0.2" },
       },
       facets: ["execute"],
       readiness: "ready",

@@ -1,13 +1,19 @@
 import type { WorkerDto, WorkerTargetInfoDto } from "../../api/types";
-import type { ContainerPoolDto, TargetGroup } from "./target";
+import type { ContainerPoolDto, RemoteHealth, TargetGroup } from "./target";
+import { Badge } from "../../../kit/components/Badge";
 import { Card } from "../../../kit/components/Card";
 import { KeyValue } from "../../../kit/components/KeyValue";
 import { Table } from "../../../kit/components/Table";
 import type { Text } from "../../../kit/i18n";
 import { useText } from "../../../kit/i18n";
+import { RelativeTime } from "../../components/RelativeTime";
 import { displayText } from "../../format";
 import {
   groupTargets,
+  healthHint,
+  healthLabel,
+  healthReasonText,
+  healthTone,
   processorLabel,
   sumPools,
   targetKindHint,
@@ -212,6 +218,216 @@ function TargetFacts({
   );
 }
 
+/** A health state as a badge, its meaning on hover. */
+function HealthBadge({ health }: { health: RemoteHealth }) {
+  return (
+    <Badge
+      tone={healthTone(health.state)}
+      title={healthHint(health.state)}
+      testId="worker-target-health"
+    >
+      {healthLabel(health.state)}
+    </Badge>
+  );
+}
+
+/** The last canary: when, whether it passed, how long it took, and why it failed. */
+function CanaryText({
+  canary,
+}: {
+  canary: NonNullable<RemoteHealth["canary"]>;
+}) {
+  const t = useText(WORKER_TARGET_TEXT);
+  return (
+    <span data-testid="worker-target-canary">
+      {t(canary.ok ? "canaryPassed" : "canaryFailed", { ms: canary.latencyMs })}{" "}
+      <RelativeTime value={canary.at} />
+      {canary.detail !== undefined && (
+        <>
+          : <span className="muted">{displayText(canary.detail)}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/** The sessions a worker holds to its executor: open, resumed, lost. */
+function sessionsText(
+  sessions: NonNullable<NonNullable<WorkerTargetInfoDto["remote"]>["sessions"]>,
+  t: Text<(typeof WORKER_TARGET_TEXT)["messages"]>,
+): string {
+  return t("sessionsCounts", {
+    open: sessions.open,
+    resumed: sessions.resumed,
+    lost: sessions.lost,
+  });
+}
+
+/**
+ * What one worker says of its remote executor: where it is, the binding,
+ * the health state and its reason, the last canary and the sessions. Rows
+ * the worker did not report are left out.
+ */
+function RemoteFacts({ worker }: { worker: WorkerDto }) {
+  const t = useText(WORKER_TARGET_TEXT);
+  const target = worker.target;
+  const remote = target?.remote;
+  if (target?.kind !== "endpoint") {
+    return null;
+  }
+  if (remote === undefined) {
+    return (
+      <p
+        className="muted"
+        data-testid="worker-target-remote-pending"
+      >
+        {t("remotePending")}
+      </p>
+    );
+  }
+  const health = remote.health;
+  return (
+    <KeyValue
+      items={[
+        target.endpoint !== undefined && {
+          label: t("endpoint"),
+          value: (
+            <code data-testid="worker-target-endpoint">
+              {displayText(target.endpoint)}
+            </code>
+          ),
+        },
+        {
+          label: t("binding"),
+          value: (
+            <code data-testid="worker-target-binding">
+              {displayText(remote.binding)}
+            </code>
+          ),
+        },
+        health !== undefined && {
+          label: t("health"),
+          value: <HealthBadge health={health} />,
+          ...(health.reason === undefined
+            ? {}
+            : {
+                hint: (
+                  <span data-testid="worker-target-health-reason">
+                    {healthReasonText(health.reason)}
+                  </span>
+                ),
+              }),
+        },
+        health?.canary !== undefined && {
+          label: t("lastCanary"),
+          value: <CanaryText canary={health.canary} />,
+        },
+        health?.capacity !== undefined && {
+          label: t("capacity"),
+          value: (
+            <span data-testid="worker-target-capacity">
+              {t(
+                health.capacity.accepting
+                  ? "capacityCounts"
+                  : "capacityCountsFull",
+                {
+                  inFlight: health.capacity.inFlight,
+                  max: health.capacity.max,
+                },
+              )}
+            </span>
+          ),
+        },
+        remote.sessions !== undefined && {
+          label: t("sessions"),
+          value: (
+            <span data-testid="worker-target-sessions">
+              {sessionsText(remote.sessions, t)}
+            </span>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/** Each instance's view of its remote executor, one row an instance. */
+function RemoteInstances({
+  workerKey,
+  instances,
+}: {
+  /** The key, for the table's accessible name. */
+  workerKey: string;
+  /** The key's instances that run on a remote executor, two or more. */
+  instances: readonly WorkerDto[];
+}) {
+  const t = useText(WORKER_TARGET_TEXT);
+  const showSessions = instances.some(
+    (worker) => worker.target?.remote?.sessions !== undefined,
+  );
+  return (
+    <Table label={t("remoteTable", { key: workerKey })}>
+      <thead>
+        <tr>
+          <th scope="col">{t("instance")}</th>
+          <th scope="col">{t("health")}</th>
+          <th scope="col">{t("lastCanary")}</th>
+          {showSessions && <th scope="col">{t("sessions")}</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {instances.map((worker) => {
+          const remote = worker.target?.remote;
+          const health = remote?.health;
+          return (
+            <tr
+              key={worker.id}
+              data-testid="worker-target-remote-instance"
+            >
+              <th scope="row">
+                <code>{worker.id}</code>
+              </th>
+              <td>
+                {health === undefined ? (
+                  <span
+                    className="muted"
+                    title={t("remoteInstancePending")}
+                  >
+                    —
+                  </span>
+                ) : (
+                  <>
+                    <HealthBadge health={health} />
+                    {health.reason !== undefined && (
+                      <div className="muted">
+                        {healthReasonText(health.reason)}
+                      </div>
+                    )}
+                  </>
+                )}
+              </td>
+              <td>
+                {health?.canary === undefined ? (
+                  <span className="muted">{t("canaryNone")}</span>
+                ) : (
+                  <CanaryText canary={health.canary} />
+                )}
+              </td>
+              {showSessions && (
+                <td>
+                  {remote?.sessions === undefined
+                    ? ""
+                    : sessionsText(remote.sessions, t)}
+                </td>
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </Table>
+  );
+}
+
 /** The instances a mixed-targets row covers: a count, and the first few ids. */
 function InstanceIds({
   ids,
@@ -375,10 +591,21 @@ export function WorkerTargetCard({
           <>
             <p className="muted worker-target-note">{t("fixedNote")}</p>
             {groups.length === 1 ? (
-              <TargetFacts
-                target={groups[0].target}
-                instances={instances}
-              />
+              <>
+                <TargetFacts
+                  target={groups[0].target}
+                  instances={instances}
+                />
+                {groups[0].target?.kind === "endpoint" &&
+                  (instances.length === 1 ? (
+                    <RemoteFacts worker={instances[0]} />
+                  ) : (
+                    <RemoteInstances
+                      workerKey={workerKey}
+                      instances={instances}
+                    />
+                  ))}
+              </>
             ) : (
               <MixedTargets
                 workerKey={workerKey}

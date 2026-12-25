@@ -2950,6 +2950,7 @@ export default {
     "⟦Ĵöƀš ţĥîš îñċáŕñáţîöñ ċöɱƥļéţéď šîñċé îţ šţáŕţéď; á ŕéšţáŕţ šţáŕţš îţ áĝáîñ. ·······························⟧",
   "jobs.workerTable.countsNotReported":
     "⟦Ţĥîš ŵöŕķéŕ ďöéš ñöţ ŕéƥöŕţ îţš ċöûñţš (îţ ƥŕéďáţéš ţĥéɱ). ························⟧",
+  "jobs.workerTable.executor": "⟦Éẋéċûţöŕ: ····⟧",
   "jobs.workerTable.failed": "⟦Ƒáîļéď ···⟧",
   "jobs.workerTable.failedHint":
     "⟦Áţţéɱƥţš ţĥîš îñċáŕñáţîöñ ƒáîļéď šîñċé îţ šţáŕţéď; á ŕéšţáŕţ šţáŕţš îţ áĝáîñ. ·······························⟧",
@@ -2988,13 +2989,38 @@ export default {
   "jobs.workerTable.stateStopped": "⟦Šţöƥƥéď ···⟧",
   "jobs.workerTable.stateStopping": "⟦Šţöƥƥîñĝ ····⟧",
   "jobs.workerTable.worker": "⟦Ŵöŕķéŕ ···⟧",
+  "jobs.workerTarget.binding": "⟦Ɓîñďîñĝ ···⟧",
+  "jobs.workerTarget.canaryFailed": "⟦Ƒáîļéď îñ {ms, number} ɱš, ······⟧",
+  "jobs.workerTarget.canaryNone": "⟦Ñöñé ýéţ ····⟧",
+  "jobs.workerTarget.canaryPassed": "⟦Ƥáššéď îñ {ms, number} ɱš, ······⟧",
+  "jobs.workerTarget.capacity": "⟦Ċáƥáċîţý ····⟧",
+  "jobs.workerTarget.capacityCounts":
+    "⟦{inFlight, number} öƒ {max, number} îñ ƒļîĝĥţ ······⟧",
+  "jobs.workerTarget.capacityCountsFull":
+    "⟦{inFlight, number} öƒ {max, number} îñ ƒļîĝĥţ, ţáķîñĝ ñö ñéŵ ŵöŕķ ··············⟧",
   "jobs.workerTarget.cardTitle": "⟦Ţáŕĝéţ ···⟧",
   "jobs.workerTarget.containers": "⟦Ċöñţáîñéŕš ····⟧",
   "jobs.workerTarget.differs":
     "⟦Ñöţ éṽéŕý îñšţáñċé öƒ ţĥîš ķéý ŕûñš ţĥé šáɱé ŵáý: á ŕéďéƥļöý îš šţîļļ ŕöļļîñĝ öûţ, öŕ ţĥé îñšţáñċéš ŵéŕé ƀûîļţ ƒŕöɱ ďîƒƒéŕéñţ ċöďé. Éáċĥ ŕöŵ îš öñé ŵáý, ŵîţĥ ţĥé îñšţáñċéš ţĥáţ ŕéƥöŕţ îţ. ···········································································⟧",
+  "jobs.workerTarget.endpoint": "⟦Éñďƥöîñţ ····⟧",
   "jobs.workerTarget.file": "⟦Ƒîļé ··⟧",
   "jobs.workerTarget.fixedNote":
     "⟦Šéţ îñ ţĥé ŵöŕķéŕ''š ċöďé ŵĥéñ îţ ŵáš ƀûîļţ; ċĥáñĝîñĝ îţ îš á ŕéďéƥļöý, ñöţ á šéţţîñĝ. ··································⟧",
+  "jobs.workerTarget.health": "⟦Ĥéáļţĥ ···⟧",
+  "jobs.workerTarget.healthDegraded": "⟦Ďéĝŕáďéď ····⟧",
+  "jobs.workerTarget.healthDegradedHint":
+    "⟦Ţĥé éẋéċûţöŕ ţáķéš ŵöŕķ, ŵîţĥ á ļîɱîţ ŵöŕţĥ ķñöŵîñĝ: ţĥé ŕéášöñ šáýš ŵĥîċĥ. ······························⟧",
+  "jobs.workerTarget.healthHealthy": "⟦Ĥéáļţĥý ···⟧",
+  "jobs.workerTarget.healthHealthyHint":
+    "⟦Ţĥé éẋéċûţöŕ ƥáššéď îţš ļášţ ċáñáŕý áñď ŕéƥöŕţš áš éáċĥ áţţéɱƥţ ŕûñš. ····························⟧",
+  "jobs.workerTarget.healthUnhealthy": "⟦Ûñĥéáļţĥý ····⟧",
+  "jobs.workerTarget.healthUnhealthyHint":
+    "⟦Ţĥé ŵöŕķéŕ šéñďš ţĥé éẋéċûţöŕ ñö ŵöŕķ ûñţîļ îţ áñšŵéŕš áĝáîñ. ·························⟧",
+  "jobs.workerTarget.healthUnknown": "⟦Ûñķñöŵñ ···⟧",
+  "jobs.workerTarget.healthUnknownHint":
+    "⟦Ţĥé ŵöŕķéŕ ĥáš ñöţ ĥéáŕď éñöûĝĥ ƒŕöɱ ţĥé éẋéċûţöŕ ýéţ ţö ĵûďĝé îţ. ···························⟧",
+  "jobs.workerTarget.healthUnknownState":
+    '⟦Á šţáţé ţĥîš ṽéŕšîöñ öƒ ţĥé ÛÎ ďöéš ñöţ ķñöŵ ("{state}"). ····················⟧',
   "jobs.workerTarget.hintChildProcess":
     "⟦Éáċĥ áţţéɱƥţ ŕûñš îñ á ƒŕéšĥ ċĥîļď ƥŕöċéšš, ŵĥîċĥ ċáñ ƀé ķîļļéď îƒ îţ îĝñöŕéš îţš šîĝñáļ. ····································⟧",
   "jobs.workerTarget.hintContainer":
@@ -3008,6 +3034,7 @@ export default {
   "jobs.workerTarget.hintWorkerThread":
     "⟦Éáċĥ áţţéɱƥţ ŕûñš öñ á ƒŕéšĥ ŵöŕķéŕ ţĥŕéáď (á Ŵéƀ Ŵöŕķéŕ) îñšîďé ţĥé ŵöŕķéŕ''š ƥŕöċéšš. ···································⟧",
   "jobs.workerTarget.image": "⟦Îɱáĝé ··⟧",
+  "jobs.workerTarget.instance": "⟦Îñšţáñċé ····⟧",
   "jobs.workerTarget.instanceCount":
     "⟦{count, plural, one {# îñšţáñċé} other {# îñšţáñċéš}}: ········⟧",
   "jobs.workerTarget.instances": "⟦Îñšţáñċéš ····⟧",
@@ -3017,6 +3044,7 @@ export default {
   "jobs.workerTarget.kindEndpoint": "⟦Ŕéɱöţé éẋéċûţöŕ ······⟧",
   "jobs.workerTarget.kindInProcess": "⟦Îñ ƥŕöċéšš ····⟧",
   "jobs.workerTarget.kindWorkerThread": "⟦Ŵöŕķéŕ ţĥŕéáď ······⟧",
+  "jobs.workerTarget.lastCanary": "⟦Ļášţ ċáñáŕý ·····⟧",
   "jobs.workerTarget.more":
     "⟦áñď {count, plural, one {# ɱöŕé} other {# ɱöŕé}} ····⟧",
   "jobs.workerTarget.name": "⟦Ñáɱé ··⟧",
@@ -3045,6 +3073,26 @@ export default {
   "jobs.workerTarget.processorFile": "⟦Ƒîļé ··⟧",
   "jobs.workerTarget.processorFunction": "⟦Ƒûñċţîöñ ····⟧",
   "jobs.workerTarget.processorRemote": "⟦Ŕéɱöţé ĥáñďļéŕš ······⟧",
+  "jobs.workerTarget.reasonBreakerOpen":
+    "⟦Îţš áţţéɱƥţš ƒáîļéď ţöö öƒţéñ îñ á ŕöŵ, šö ţĥé ŵöŕķéŕ šţöƥƥéď šéñďîñĝ ţĥéɱ ƒöŕ á ŵĥîļé. ···································⟧",
+  "jobs.workerTarget.reasonBuffering":
+    "⟦Šöɱéţĥîñĝ öñ ţĥé ŵáý ĥöļďš îţš šţŕéáɱéď áñšŵéŕš ƀáċķ ûñţîļ ţĥé éñď, šö ƥŕöĝŕéšš áŕŕîṽéš ļáţé. ······································⟧",
+  "jobs.workerTarget.reasonCanaryFailed":
+    "⟦Îţš ļášţ ċáñáŕý ƒáîļéď: îţ ţáķéš ñö ŵöŕķ ûñţîļ öñé ƥáššéš. ························⟧",
+  "jobs.workerTarget.reasonCanarySlow":
+    "⟦Îţš ļášţ ċáñáŕý ƥáššéď, šļöŵļý. ·············⟧",
+  "jobs.workerTarget.reasonNoCapacity":
+    "⟦Îţ šáýš îţ îš ñöţ ŕéáďý ƒöŕ ñéŵ ŵöŕķ. ···············⟧",
+  "jobs.workerTarget.reasonNoInAttemptReporting":
+    "⟦Îţš ƀîñďîñĝ áñšŵéŕš öñċé, áţ ţĥé éñď, šö á ļöšţ áţţéɱƥţ šĥöŵš öñļý áţ îţš ďéáďļîñé. ··································⟧",
+  "jobs.workerTarget.reasonNotFunctionallyProbed":
+    "⟦Îţ áñšŵéŕš, ƀûţ ñö ċáñáŕý ŕûñš, šö ñöţĥîñĝ ĥáš ċĥéċķéď ţĥáţ îţš ĥáñďļéŕš ŵöŕķ. ································⟧",
+  "jobs.workerTarget.remoteInstancePending":
+    "⟦Ţĥé éẋéċûţöŕ ĥáš ñöţ áñšŵéŕéď ţĥîš îñšţáñċé ýéţ. ····················⟧",
+  "jobs.workerTarget.remotePending":
+    "⟦Ţĥé éẋéċûţöŕ ĥáš ñöţ áñšŵéŕéď ţĥîš ŵöŕķéŕ ýéţ: îţš ĥéáļţĥ îš ķñöŵñ öñċé îţ ďöéš. ································⟧",
+  "jobs.workerTarget.remoteTable":
+    "⟦Ŕéɱöţé éẋéċûţöŕ ĥéáļţĥ öƒ {key} ···········⟧",
   "jobs.workerTarget.reuseNeverHint":
     "⟦Ñö ċöñţáîñéŕ ŕûñš á šéċöñď áţţéɱƥţ. Šƥáŕéš áŕé šţáŕţéď áĥéáď, šö áñ áţţéɱƥţ ñééď ñöţ ŵáîţ ƒöŕ ţĥé éñĝîñé. ··········································⟧",
   "jobs.workerTarget.reuseNeverLabel": "⟦Á ƒŕéšĥ öñé ƥéŕ áţţéɱƥţ ··········⟧",
@@ -3053,12 +3101,16 @@ export default {
   "jobs.workerTarget.reuseWorkerLabel": "⟦Ŕéûšéď áċŕöšš áţţéɱƥţš ·········⟧",
   "jobs.workerTarget.runsIn": "⟦Ŕûñš îñ ···⟧",
   "jobs.workerTarget.runtime": "⟦Ŕûñţîɱé ···⟧",
+  "jobs.workerTarget.sessions": "⟦Šéššîöñš ····⟧",
+  "jobs.workerTarget.sessionsCounts":
+    "⟦{open, number} öƥéñ, {resumed, number} ŕéšûɱéď, {lost, number} ļöšţ ·········⟧",
   "jobs.workerTarget.sparesKept": "⟦Šƥáŕéš ķéƥţ ·····⟧",
   "jobs.workerTarget.table": "⟦Ţáŕĝéţš öƒ {key} ·····⟧",
   "jobs.workerTarget.unknownKind":
     '⟦Îţš áţţéɱƥţš ŕûñ öñ á ţáŕĝéţ ţĥîš ṽéŕšîöñ öƒ ţĥé ÛÎ ďöéš ñöţ ķñöŵ ("{kind}"). ·····························⟧',
   "jobs.workerTarget.unknownYet":
     "⟦Ŵĥéŕé ţĥîš ķéý''š áţţéɱƥţš ŕûñ îš ķñöŵñ öñċé áñ îñšţáñċé ŕéƥöŕţš. ··························⟧",
+  "jobs.workers.anyHealth": "⟦Áñý ĥéáļţĥ ····⟧",
   "jobs.workers.anyHost": "⟦Áñý ĥöšţ ····⟧",
   "jobs.workers.anyQueue": "⟦Áñý ʠûéûé ····⟧",
   "jobs.workers.anyService": "⟦Áñý šéŕṽîċé ·····⟧",
@@ -3072,6 +3124,7 @@ export default {
     "⟦Ýöû ɱáý ñöţ ļîšţ ŵöŕķéŕš öñ ţĥîš ÁƤÎ. ···············⟧",
   "jobs.workers.deniedTitle": "⟦Ñöţĥîñĝ ţö šĥöŵ ······⟧",
   "jobs.workers.filter": "⟦Ƒîļţéŕ ŵöŕķéŕš ······⟧",
+  "jobs.workers.health": "⟦Ĥéáļţĥ ···⟧",
   "jobs.workers.host": "⟦Ĥöšţ ··⟧",
   "jobs.workers.hostIgnored":
     "⟦Ţĥîš ÁƤÎ ĥîďéš ŵöŕķéŕ ĥöšţš, šö ţĥé ĥöšţ ƒîļţéŕ îñ ţĥîš ļîñķ (<code>{host}</code>) îš îĝñöŕéď. ······························⟧",
@@ -3080,6 +3133,8 @@ export default {
   "jobs.workers.loading": "⟦Ļöáďîñĝ ŵöŕķéŕš ······⟧",
   "jobs.workers.noMatchDescription":
     "⟦Ñö ļîṽé ŵöŕķéŕ ĥáš éṽéŕý ṽáļûé ċĥöšéñ áƀöṽé. ··················⟧",
+  "jobs.workers.noMatchHealthDescription":
+    "⟦Ñö ļîṽé ŵöŕķéŕ ĥáš éṽéŕý ṽáļûé ċĥöšéñ áƀöṽé. Ĥéáļţĥ áƥƥļîéš ţö ŕéɱöţé ŵöŕķéŕš öñļý: á ŵöŕķéŕ ţĥáţ ŕûñš îţš ĵöƀš îţšéļƒ ĥáš ñöñé. ····················································⟧",
   "jobs.workers.noMatchTitle": "⟦Ñö ŵöŕķéŕš ɱáţċĥ ţĥéšé ƒîļţéŕš ············⟧",
   "jobs.workers.noSearchDescription":
     "⟦Ñö ŵöŕķéŕ îď, ʠûéûé öŕ ĥöšţ ċöñţáîñš “{search}”. ················⟧",

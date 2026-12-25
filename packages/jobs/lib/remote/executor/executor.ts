@@ -37,6 +37,7 @@ import type {
   PingEnvelope,
   RemoteAttemptStatus,
   RemoteCapacity,
+  RemoteCancelledJob,
   RemoteInvokeJob,
   RemoteJobRef,
   RemoteOutcome,
@@ -48,8 +49,12 @@ import type {
 import type { StreamFormat } from "../protocol/http-stream";
 import type { AttemptEvent, SettledOutcome, TimeLimit } from "./attempt";
 import type { Signer } from "./http";
+import type { ExecutorSessionCore, LiveExecutorSession } from "./session";
 import type {
+  ExecutorSession,
+  ExecutorSessionIO,
   RemoteExecutor,
+  RemoteExecutorReadiness,
   RemoteExecutorOptions,
   RemoteExecutorRecord,
   RemoteExecutorStore,
@@ -78,6 +83,7 @@ import {
   REMOTE_CANARY_JOB,
 } from "./canary";
 import { answer, problem, readBounded } from "./http";
+import { acceptExecutorSession } from "./session";
 import { StreamLog, StreamRegistry } from "./stream";
 import {
   createRemoteExecutorStore,
@@ -91,6 +97,7 @@ const DEFAULTS = {
   maxBodyBytes: 1_048_576,
   maxConcurrency: 64,
   idempotencyTtl: 600_000,
+  heartbeatMs: 5_000,
 } as const;
 
 /** The longest timer a runtime keeps without firing at once: 2³¹ − 1 ms. */
@@ -106,11 +113,14 @@ const SDK = "@bunnery/jobs/remote";
 /** The protocol versions this executor speaks. */
 const PROTOCOLS = [WORKER_PROTOCOL_VERSION];
 /**
- * How often a streamed invoke sends a `heartbeat`, in ms: well inside Bun's
- * default 10 s idle timeout (checked about every 4 s), and the idle limits of
- * common proxies, so a quiet job never looks like a dead connection.
+ * The longest a streamed invoke waits between `heartbeat`s, in ms, whatever
+ * `heartbeatMs` says: inside Bun's default 10 s idle timeout (checked about
+ * every 4 s), and the idle limits of common proxies, so a quiet job never
+ * looks like a dead connection.
  */
-const STREAM_HEARTBEAT_MS = 5_000;
+const STREAM_HEARTBEAT_CAP_MS = 8_000;
+/** How long `drain()` waits for running attempts by default, in ms. */
+const DRAIN_GRACE_MS = 30_000;
 
 /** What a streamed invoke hears of one of its jobs while it runs. */
 interface JobWatch {
@@ -414,6 +424,8 @@ export function createRemoteExecutorWith(
   const maxBodyBytes = integer(options, "maxBodyBytes", 1);
   const maxConcurrency = integer(options, "maxConcurrency", 1);
   const idempotencyTtl = integer(options, "idempotencyTtl", 0);
+  const heartbeatMs = integer(options, "heartbeatMs", 1_000, 60_000);
+  const streamHeartbeatMs = Math.min(heartbeatMs, STREAM_HEARTBEAT_CAP_MS);
   if (options.name !== undefined && typeof options.name !== "string") {
     throw new ConfigError("createRemoteExecutor(): name must be a string");
   }
@@ -474,6 +486,12 @@ export function createRemoteExecutorWith(
 
   /** Slots held by attempts whose handler has not yet returned. */
   let inFlight = 0;
+  /** Whether `drain()` has been called: no new attempts from now on. */
+  let draining = false;
+  /** Called each time a slot is released, for `drain()` to wait on. */
+  let onRelease: (() => void) | undefined;
+  /** The sessions being served, for `drain()`. */
+  const sessions = new Set<LiveExecutorSession>();
   /** Attempts in progress here, by idempotency key: a redelivery joins the first. */
   const inProgress = new Map<string, Promise<RemoteOutcome>>();
   /** The controller of every attempt whose handler is running here, by job and attempt. */
@@ -488,7 +506,7 @@ export function createRemoteExecutorWith(
   const capacity = (): RemoteCapacity => ({
     inFlight,
     max: maxConcurrency,
-    accepting: inFlight < maxConcurrency,
+    accepting: !draining && inFlight < maxConcurrency,
   });
 
   /** Takes a slot, or answers `null` when all are taken; the release is idempotent. */
@@ -502,6 +520,7 @@ export function createRemoteExecutorWith(
       if (!released) {
         released = true;
         inFlight--;
+        onRelease?.();
       }
     };
   };
@@ -739,6 +758,9 @@ export function createRemoteExecutorWith(
         heard?.delete(watch!);
       }
     }
+    if (draining) {
+      return rejected(job, "DRAINING", 0);
+    }
     const release = reserve();
     if (release === null) {
       return rejected(job, "BUSY", RETRY_AFTER_MS);
@@ -810,15 +832,31 @@ export function createRemoteExecutorWith(
     );
   };
 
-  /** `/readyz`: accepting, and every author check passes. */
-  const readyz = async (): Promise<Response> => {
+  /** Whether it takes new work now, and why not. */
+  const readiness = async (): Promise<RemoteExecutorReadiness> => {
+    const slots = { inFlight, max: maxConcurrency };
+    if (draining) {
+      return { ready: false, reason: "draining", capacity: slots };
+    }
     if (inFlight >= maxConcurrency) {
-      return await answer(503, { ready: false, reason: "busy" }, null);
+      return { ready: false, reason: "busy", capacity: slots };
     }
     if (!allPass(await runChecks())) {
-      return await answer(503, { ready: false, reason: "checks-failed" }, null);
+      return {
+        ready: false,
+        reason: "checks-failed",
+        capacity: { inFlight, max: maxConcurrency },
+      };
     }
-    return await answer(200, { ready: true }, null);
+    return { ready: true, capacity: slots };
+  };
+
+  /** `/readyz`: accepting, every author check passing, and not draining. */
+  const readyz = async (): Promise<Response> => {
+    const ready = await readiness();
+    return ready.ready
+      ? await answer(200, { ready: true }, null)
+      : await answer(503, { ready: false, reason: ready.reason }, null);
   };
 
   /** What the executor knows of one attempt, for `status`. */
@@ -866,7 +904,7 @@ export function createRemoteExecutorWith(
   /**
    * Answers an invoke with a stream of frames: `accepted` as each job
    * starts, its `progress` and `log` as they happen, a `heartbeat` every
-   * {@link STREAM_HEARTBEAT_MS}, its `result`, `fail` or `rejected`, then
+   * `heartbeatMs` (at most {@link STREAM_HEARTBEAT_CAP_MS}), its `result`, `fail` or `rejected`, then
    * `close` `COMPLETE`. The stream is retained for re-attachment.
    */
   const streamInvoke = (
@@ -889,7 +927,7 @@ export function createRemoteExecutorWith(
         capacity: capacity(),
         at: Date.now(),
       });
-    }, STREAM_HEARTBEAT_MS);
+    }, streamHeartbeatMs);
     const one = async (job: RemoteInvokeJob, index: number): Promise<void> => {
       let pseq = 0;
       let streamed = false;
@@ -1031,6 +1069,27 @@ export function createRemoteExecutorWith(
     });
   };
 
+  /** Aborts the named attempts running here; says which were. */
+  const cancelJobs = (
+    refs: readonly RemoteJobRef[],
+    why?: string,
+  ): RemoteCancelledJob[] =>
+    refs.map((ref) => {
+      const queue = { ns: ref.queue.ns, queue: ref.queue.queue };
+      const controller = controllers.get(
+        attemptId(queue, ref.job, ref.attempt),
+      );
+      const cancelled = controller !== undefined && !controller.signal.aborted;
+      if (cancelled) {
+        const reason = new Error(
+          `Cancelled by the gateway${why ? ` (${why})` : ""}`,
+        );
+        reason.name = "AbortError";
+        controller.abort(reason);
+      }
+      return { queue, job: ref.job, attempt: ref.attempt, cancelled };
+    });
+
   /** Answers an authenticated, parsed request envelope. */
   const dispatch = async (
     envelope:
@@ -1085,22 +1144,7 @@ export function createRemoteExecutorWith(
         );
       }
       case "cancel": {
-        const jobs = envelope.jobs.map((ref) => {
-          const queue = { ns: ref.queue.ns, queue: ref.queue.queue };
-          const controller = controllers.get(
-            attemptId(queue, ref.job, ref.attempt),
-          );
-          const cancelled =
-            controller !== undefined && !controller.signal.aborted;
-          if (cancelled) {
-            const reason = new Error(
-              `Cancelled by the gateway${envelope.reason ? ` (${envelope.reason})` : ""}`,
-            );
-            reason.name = "AbortError";
-            controller.abort(reason);
-          }
-          return { queue, job: ref.job, attempt: ref.attempt, cancelled };
-        });
+        const jobs = cancelJobs(envelope.jobs, envelope.reason);
         return await answer(
           200,
           {
@@ -1134,7 +1178,7 @@ export function createRemoteExecutorWith(
             v: WORKER_PROTOCOL_VERSION,
             op: "health-result",
             id: envelope.id,
-            ok: current.accepting === true && allPass(checks),
+            ok: current.accepting === true && !draining && allPass(checks),
             capacity: current,
             checks,
             at: Date.now(),
@@ -1330,7 +1374,41 @@ export function createRemoteExecutorWith(
     return await post(request);
   };
 
-  return async (request) => {
+  /** The session core: everything a session needs from this executor. */
+  const sessionCore: ExecutorSessionCore = {
+    mac,
+    keys: keysOf(keys),
+    nonces,
+    document: () => ({
+      ...(options.name === undefined ? {} : { name: options.name }),
+      ...(runtime === undefined ? {} : { runtime }),
+      sdk: SDK,
+      names: advertised,
+      maxBatch,
+      maxDurationMs,
+      maxMessageBytes: maxBodyBytes,
+      features,
+    }),
+    capacity,
+    heartbeatMs,
+    draining: () => draining,
+    runJob: (envelope, job, watch) => runJob(envelope, job, watch),
+    reject: (job, code, retryAfterMs) => rejected(job, code, retryAfterMs),
+    cancel: (refs, reason) => cancelJobs(refs, reason),
+    status: (ref) => statusOf(ref),
+    health: async () => {
+      const checks = await runChecks();
+      const current = capacity();
+      return {
+        ok: current.accepting === true && allPass(checks),
+        capacity: current,
+        checks,
+      };
+    },
+    log: (level, message, fields) => log(level, message, fields),
+  };
+
+  const handle = async (request: Request): Promise<Response> => {
     try {
       return await route(request);
     } catch (error) {
@@ -1351,6 +1429,71 @@ export function createRemoteExecutorWith(
       );
     }
   };
+
+  /** Stops taking work, waits for what runs (at most `graceMs`), then closes every session. */
+  const drain = async (drainOptions?: {
+    readonly graceMs?: number;
+  }): Promise<void> => {
+    const graceMs = drainOptions?.graceMs ?? DRAIN_GRACE_MS;
+    if (
+      !Number.isSafeInteger(graceMs) ||
+      graceMs < 0 ||
+      graceMs > MAX_TIMER_MS
+    ) {
+      throw new ConfigError(
+        `drain(): graceMs must be a whole number of ms from 0 to ${MAX_TIMER_MS}`,
+      );
+    }
+    draining = true;
+    const deadline = Date.now() + graceMs;
+    await Promise.all([...sessions].map((session) => session.drain()));
+    if (inFlight > 0) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(done, graceMs);
+        function done(): void {
+          clearTimeout(timer);
+          onRelease = undefined;
+          resolve();
+        }
+        onRelease = () => {
+          if (inFlight === 0) {
+            done();
+          }
+        };
+      });
+    }
+    // What finished in the grace still sends its outcome before the close.
+    const left = deadline - Date.now();
+    if (left > 0) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        Promise.all([...sessions].map((session) => session.idle())),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, left);
+        }),
+      ]);
+      clearTimeout(timer);
+    }
+    await Promise.all(
+      [...sessions].map((session) => session.close({ code: "DRAINING" })),
+    );
+  };
+
+  const executor = handle as RemoteExecutor;
+  Object.defineProperties(executor, {
+    acceptSession: {
+      value: (io: ExecutorSessionIO): ExecutorSession =>
+        acceptExecutorSession(
+          sessionCore,
+          io,
+          (session) => sessions.add(session),
+          (session) => sessions.delete(session),
+        ),
+    },
+    readiness: { value: readiness },
+    drain: { value: drain },
+  });
+  return executor;
 }
 
 /**

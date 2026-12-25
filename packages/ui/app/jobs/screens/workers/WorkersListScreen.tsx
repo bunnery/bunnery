@@ -36,6 +36,7 @@ import {
 } from "./filters";
 import { useWorkerListLive, useWorkerRefetchInterval } from "./live";
 import { useWorkerPagesRouted } from "./routed";
+import { healthLabel, matchesHealth, REMOTE_HEALTH_STATES } from "./target";
 import {
   WORKER_STATE_LABEL_KEYS,
   WORKER_TABLE_TEXT,
@@ -265,7 +266,10 @@ export function WorkersListScreen() {
   const live = everything.data?.items ?? [];
   const filtered = hasWorkerFilters(filters);
   const all = workers.data?.items ?? [];
-  const shown = all.filter((worker) => matchesWorker(worker, deferredFilter));
+  const healthy = all.filter((worker) => matchesHealth(worker, filters.health));
+  const shown = healthy.filter((worker) =>
+    matchesWorker(worker, deferredFilter),
+  );
   const services = groupByService(shown);
   const serverCount = services.reduce(
     (total, group) => total + group.servers.length,
@@ -348,6 +352,16 @@ export function WorkersListScreen() {
                 tTable(WORKER_STATE_LABEL_KEYS[state as WorkerState])
               }
             />
+            <FilterSelect
+              label={t("health")}
+              any={t("anyHealth")}
+              value={filters.health}
+              choices={REMOTE_HEALTH_STATES}
+              onChange={setFilter("health")}
+              labelOf={(state) =>
+                healthLabel(state as (typeof REMOTE_HEALTH_STATES)[number])
+              }
+            />
           </>
         }
         {...(filtered
@@ -391,10 +405,14 @@ export function WorkersListScreen() {
           title={t("noneTitle")}
           description={t("noneDescription")}
         />
-      ) : all.length === 0 ? (
+      ) : all.length === 0 || healthy.length === 0 ? (
         <EmptyState
           title={t("noMatchTitle")}
-          description={t("noMatchDescription")}
+          description={
+            filters.health === ""
+              ? t("noMatchDescription")
+              : t("noMatchHealthDescription")
+          }
           action={
             <Button
               size="sm"

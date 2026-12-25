@@ -187,7 +187,8 @@
         "InjectSummonController",
         "getSummonControllerToken",
         "RemoteHandler",
-        "BunRemoteExecutorModule"
+        "BunRemoteExecutorModule",
+        "BunRemoteExecutorHost"
       ],
       "types": [
         "BunJobsApiModuleOptions",

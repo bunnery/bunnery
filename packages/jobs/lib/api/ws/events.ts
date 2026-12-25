@@ -296,7 +296,10 @@ export const WORKER_EVENT_PAYLOADS = {
       }),
     ),
     reason: s.optional(
-      s.string({ description: "Why, where there is anything to add." }),
+      s.string({
+        description:
+          'Why, where there is anything to add. A remote worker also announces a change in its executor\'s health this way, its own state unchanged (previous equal to state): "remote degraded (buffering)".',
+      }),
     ),
     at: EpochMs("When it changed, epoch ms."),
   }),

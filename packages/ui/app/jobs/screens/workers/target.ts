@@ -175,3 +175,120 @@ export function groupTargets(instances: readonly WorkerDto[]): TargetGroup[] {
   }
   return [...groups.values()];
 }
+
+/** A remote executor's health, as the worker reports it. */
+export type RemoteHealth = NonNullable<
+  NonNullable<WorkerTargetInfoDto["remote"]>["health"]
+>;
+
+/** The health states, in the order the Health filter offers them. */
+export const REMOTE_HEALTH_STATES = [
+  "healthy",
+  "degraded",
+  "unhealthy",
+  "unknown",
+] as const satisfies readonly RemoteHealth["state"][];
+
+/** Each health state's messages in {@link WORKER_TARGET_TEXT}, and its badge tone. */
+const HEALTH_KEYS = {
+  healthy: {
+    label: "healthHealthy",
+    tone: "success",
+    hint: "healthHealthyHint",
+  },
+  degraded: {
+    label: "healthDegraded",
+    tone: "warning",
+    hint: "healthDegradedHint",
+  },
+  unhealthy: {
+    label: "healthUnhealthy",
+    tone: "danger",
+    hint: "healthUnhealthyHint",
+  },
+  unknown: {
+    label: "healthUnknown",
+    tone: "neutral",
+    hint: "healthUnknownHint",
+  },
+} as const satisfies Readonly<
+  Record<
+    RemoteHealth["state"],
+    {
+      label: keyof typeof WORKER_TARGET_TEXT.messages;
+      tone: "success" | "warning" | "danger" | "neutral";
+      hint: keyof typeof WORKER_TARGET_TEXT.messages;
+    }
+  >
+>;
+
+/** Each health reason's message in {@link WORKER_TARGET_TEXT}. */
+const REASON_KEYS = {
+  buffering: "reasonBuffering",
+  "no-in-attempt-reporting": "reasonNoInAttemptReporting",
+  "canary-failed": "reasonCanaryFailed",
+  "canary-slow": "reasonCanarySlow",
+  "no-capacity": "reasonNoCapacity",
+  "breaker-open": "reasonBreakerOpen",
+  "not-functionally-probed": "reasonNotFunctionallyProbed",
+} as const satisfies Readonly<
+  Record<
+    NonNullable<RemoteHealth["reason"]>,
+    keyof typeof WORKER_TARGET_TEXT.messages
+  >
+>;
+
+/** Whether `state` is one this build names. */
+function isHealthState(state: unknown): state is RemoteHealth["state"] {
+  return typeof state === "string" && Object.hasOwn(HEALTH_KEYS, state);
+}
+
+/** A health state in plain words, or the raw string for one this build does not know. */
+export function healthLabel(state: RemoteHealth["state"]): string {
+  return isHealthState(state)
+    ? getText(WORKER_TARGET_TEXT)(HEALTH_KEYS[state].label)
+    : displayText(state);
+}
+
+/** The badge tone of a health state; neutral for one this build does not know. */
+export function healthTone(
+  state: RemoteHealth["state"],
+): "success" | "warning" | "danger" | "neutral" {
+  return isHealthState(state) ? HEALTH_KEYS[state].tone : "neutral";
+}
+
+/** What a health state means, in a sentence. */
+export function healthHint(state: RemoteHealth["state"]): string {
+  const t = getText(WORKER_TARGET_TEXT);
+  return isHealthState(state)
+    ? t(HEALTH_KEYS[state].hint)
+    : t("healthUnknownState", { state: displayText(state) });
+}
+
+/** A health reason in a sentence, or the raw string for one this build does not know. */
+export function healthReasonText(
+  reason: NonNullable<RemoteHealth["reason"]>,
+): string {
+  return typeof reason === "string" && Object.hasOwn(REASON_KEYS, reason)
+    ? getText(WORKER_TARGET_TEXT)(REASON_KEYS[reason])
+    : displayText(reason);
+}
+
+/** A worker's remote health, when it reports one. */
+export function remoteHealthOf(worker: WorkerDto): RemoteHealth | undefined {
+  return worker.target?.remote?.health;
+}
+
+/** Whether `value` is a health state the filter offers. */
+export function isHealthFilter(value: string): value is RemoteHealth["state"] {
+  return (REMOTE_HEALTH_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * Whether a worker passes the Health filter: any worker when it is `""`,
+ * else only a remote worker reporting that state. A worker with no remote
+ * executor has no health, so it never matches a chosen state.
+ */
+export function matchesHealth(worker: WorkerDto, health: string): boolean {
+  return health === "" || remoteHealthOf(worker)?.state === health;
+}

@@ -44,12 +44,16 @@ export {
 } from "./define";
 export { ProviderError, type ProviderErrorKind } from "./errors";
 export {
+  type DuplexSession,
   type ExchangeTransportOptions,
   exchangeTransport,
   type ExecuteCallContext,
   type ExecuteEndpoint,
   type ExecuteFacet,
+  type ExecuteOpenContext,
+  type PlatformProbe,
   type TransportCapabilities,
+  type TransportClose,
 } from "./execute";
 export { COMPUTE_PROVIDER_API } from "./version";
 export {

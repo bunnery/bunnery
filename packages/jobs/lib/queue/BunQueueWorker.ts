@@ -1415,6 +1415,7 @@ export class BunQueueWorker<
       workerKey: this.key,
       logger: this.#logger,
       concurrency: () => this.#concurrency,
+      onRemoteHealth: (health) => this.#announceRemoteHealth(health),
     });
     this.#targetInfo = Object.freeze(describeTarget(target, this.#target));
     this.#metrics = new WorkerMetricsRecorder({
@@ -2030,6 +2031,27 @@ export class BunQueueWorker<
       state,
       ...(previous === undefined ? {} : { previous }),
       ...(reason === undefined ? {} : { reason }),
+      at: Date.now(),
+    });
+  }
+
+  /**
+   * Publishes a remote target's health change as a `state` event: the
+   * worker's own state, unchanged (`previous` equals it), with the health in
+   * `reason`, so a dashboard refreshes the worker's record. Nothing before
+   * the worker's first announcement, which the record already carries.
+   */
+  #announceRemoteHealth(health: { state: string; reason?: string }): void {
+    if (this.#announcedState === undefined) {
+      return;
+    }
+    const state = this.state;
+    this.#publishWorker("state", {
+      worker: this.id,
+      key: this.key,
+      state,
+      previous: state,
+      reason: `remote ${health.state}${health.reason === undefined ? "" : ` (${health.reason})`}`,
       at: Date.now(),
     });
   }

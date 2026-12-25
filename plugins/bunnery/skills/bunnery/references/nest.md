@@ -322,6 +322,14 @@ The silent ones come first, then the loud ones.
     `@Partner()`; a refusal is already answered and the handler never runs,
     so a filter cannot reshape it. Don't also mount `partners.requests()` as
     middleware on those paths: a second run sees the nonce as a replay.
+26. **A Nest remote executor that loses jobs on every deploy.** By default
+    `app.close()` stops the executor with the application, and an attempt
+    running then is lost to it. Set `drainOnShutdown: { graceMs }` on
+    `BunRemoteExecutorModule.forRoot` (with `app.enableShutdownHooks()` for
+    `SIGTERM`): new attempts are answered `DRAINING` and wait for another
+    executor, what runs finishes, then the server stops. For an app's own
+    shutdown or readiness route inject `BunRemoteExecutorHost` (`readiness()`,
+    `drain()`), which throws before bootstrap.
 
 ## Testing
 
@@ -593,7 +601,7 @@ Types: `I18nModuleAsyncOptions`, `I18nModuleOptions`
 
 ### `@bunnery/nest/jobs`
 
-Values: `BUN_JOBS_API`, `BUN_JOBS_API_OPTIONS`, `BaseJobExceptionFilter`, `BunJobsApiModule`, `BunJobsExecutionContext`, `BunJobsLifecycle`, `BunJobsModule`, `BunRemoteExecutorModule`, `Cron`, `CurrentJob`, `DefineJob`, `Every`, `InjectBunJobs`, `InjectJobsApi`, `InjectJobsNotifier`, `InjectQueue`, `InjectRunner`, `InjectSummonController`, `InjectWorker`, `JobAttempt`, `JobContext`, `JobData`, `JobForbiddenError`, `JobId`, `JobLogger`, `JobLoggingInterceptor`, `JobName`, `JobProgress`, `JobSignal`, `JobsHost`, `OnJobsEvent`, `OnQueueEvent`, `OnRunnerEvent`, `OnWorkerEvent`, `Process`, `Processor`, `QueueToken`, `RemoteHandler`, `UnrecoverableOn`, `WorkerRef`, `createProcessorContext`, `getBunJobsToken`, `getJobsNotifierToken`, `getQueueToken`, `getRunnerToken`, `getSummonControllerToken`, `getWorkerToken`, `guardsAuthorize`, `isBunJob`, `isBunJobsContext`, `jobsApiContextOf`, `runSummonedApplication`
+Values: `BUN_JOBS_API`, `BUN_JOBS_API_OPTIONS`, `BaseJobExceptionFilter`, `BunJobsApiModule`, `BunJobsExecutionContext`, `BunJobsLifecycle`, `BunJobsModule`, `BunRemoteExecutorHost`, `BunRemoteExecutorModule`, `Cron`, `CurrentJob`, `DefineJob`, `Every`, `InjectBunJobs`, `InjectJobsApi`, `InjectJobsNotifier`, `InjectQueue`, `InjectRunner`, `InjectSummonController`, `InjectWorker`, `JobAttempt`, `JobContext`, `JobData`, `JobForbiddenError`, `JobId`, `JobLogger`, `JobLoggingInterceptor`, `JobName`, `JobProgress`, `JobSignal`, `JobsHost`, `OnJobsEvent`, `OnQueueEvent`, `OnRunnerEvent`, `OnWorkerEvent`, `Process`, `Processor`, `QueueToken`, `RemoteHandler`, `UnrecoverableOn`, `WorkerRef`, `createProcessorContext`, `getBunJobsToken`, `getJobsNotifierToken`, `getQueueToken`, `getRunnerToken`, `getSummonControllerToken`, `getWorkerToken`, `guardsAuthorize`, `isBunJob`, `isBunJobsContext`, `jobsApiContextOf`, `runSummonedApplication`
 
 Types: `BunJobsApiModuleAsyncOptions`, `BunJobsApiModuleOptions`, `BunJobsBorrowOptions`, `BunJobsBuildOptions`, `BunJobsContextOptions`, `BunJobsContextType`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsModuleOptions`, `BunJobsOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsWorkerOptions`, `BunQueueEvents`, `BunQueueOptions`, `BunQueueWorker`, `BunQueueWorkerEvents`, `BunRemoteExecutorModuleAsyncOptions`, `BunRemoteExecutorModuleOptions`, `BunRunner`, `BunRunnerEvents`, `BunRunnerOptions`, `CronOptions`, `DefineJobOptions`, `DriverEvent`, `EveryOptions`, `GuardsAuthorize`, `GuardsAuthorizeGuard`, `GuardsAuthorizeOptions`, `GuardsAuthorizePolicy`, `Job`, `JobDataOptions`, `JobDefinitionOptions`, `JobPipe`, `JobProgressFn`, `JobsApi`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiConfig`, `JobsEventKind`, `JobsEventOf`, `JobsNotifier`, `JobsNotifierOptions`, `NameLimits`, `OnDenied`, `OnEventOptions`, `OnInvalid`, `OnJobsEventOptions`, `ProcessOptions`, `ProcessorContext`, `ProcessorOptions`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `QueueTokenClass`, `RegisterQueueAsyncOptions`, `RegisterQueueOptions`, `RegisterRunnerOptions`, `RegisterWorkerOptions`, `RemoteHandlerOptions`, `RunSummonedApplicationOptions`, `RunSummonedOptions`, `ScheduleOptions`, `SummonController`, `SummonPolicy`, `SummonedExit`, `TypedListenerDecorator`, `TypedProcessDecorator`
 

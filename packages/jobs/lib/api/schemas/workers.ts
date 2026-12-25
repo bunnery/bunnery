@@ -164,6 +164,106 @@ export const WorkerControlSchema = s.named(
   }),
 );
 
+/** A remote executor's health, as the contract's `RemoteHealthDto`. */
+export const RemoteHealthSchema = s.named(
+  "RemoteHealth",
+  s.object(
+    {
+      state: s.enum(["healthy", "degraded", "unhealthy", "unknown"] as const, {
+        description:
+          '`"healthy"`; `"degraded"` (working, with a caveat: `reason`); `"unhealthy"` (no work is sent: the breaker is open); or `"unknown"` (nothing proved yet). Show a state you do not know as the raw string.',
+      }),
+      reason: s.optional(
+        s.enum(
+          [
+            "buffering",
+            "no-in-attempt-reporting",
+            "canary-failed",
+            "canary-slow",
+            "no-capacity",
+            "breaker-open",
+            "not-functionally-probed",
+          ] as const,
+          {
+            description:
+              'Why, when not `healthy`: `"breaker-open"`, `"canary-failed"`, `"no-capacity"` (it says it is not ready), `"canary-slow"` (more than half the canary\'s timeout), `"buffering"` (something on the way holds streams back), `"not-functionally-probed"` (no canary runs: only its readiness answers) or `"no-in-attempt-reporting"` (answered once, at the end). Show a reason you do not know as the raw string.',
+          },
+        ),
+      ),
+      rttMs: s.optional(
+        s.integer({
+          minimum: 0,
+          description: "The last readiness question's round trip, in ms.",
+        }),
+      ),
+      capacity: s.optional(
+        s.object(
+          {
+            inFlight: s.integer({
+              minimum: 0,
+              description: "Attempts running there.",
+            }),
+            max: s.integer({
+              minimum: 0,
+              description: "The most it runs at once.",
+            }),
+            accepting: s.boolean({ description: "Whether it takes new work." }),
+          },
+          { description: "The capacity the executor last reported." },
+        ),
+      ),
+      canary: s.optional(
+        s.object(
+          {
+            at: s.integer({
+              minimum: 0,
+              description: "When it ended, epoch ms.",
+            }),
+            ok: s.boolean({ description: "Whether it passed." }),
+            latencyMs: s.integer({
+              minimum: 0,
+              description: "How long it took, in ms.",
+            }),
+            detail: s.optional(s.string({ description: "Why it failed." })),
+          },
+          {
+            description:
+              "The last canary: a synthetic job through the executor's whole path.",
+          },
+        ),
+      ),
+      platform: s.optional(
+        s.object(
+          {
+            ok: s.boolean({
+              description: "Whether the platform reports itself up.",
+            }),
+            detail: s.optional(s.string({ description: "What it said." })),
+            latencyMs: s.optional(
+              s.integer({
+                minimum: 0,
+                description: "How long the probe took, in ms.",
+              }),
+            ),
+            at: s.integer({
+              minimum: 0,
+              description: "When it was asked, epoch ms.",
+            }),
+          },
+          {
+            description:
+              "The platform's own answer, when the target asks it (`health.probePlatform`).",
+          },
+        ),
+      ),
+    },
+    {
+      description:
+        "How a remote executor is doing, as a worker sees it, and the evidence for it. Absent on a worker from before health was reported.",
+    },
+  ),
+);
+
 /** Where a worker's attempts run, as the contract's `WorkerTargetInfoDto`. */
 export const WorkerTargetInfoSchema = s.named(
   "WorkerTargetInfo",
@@ -297,6 +397,26 @@ export const WorkerTargetInfoSchema = s.named(
               description:
                 "Transport failures in a row; `0` while the executor is answering.",
             }),
+            health: s.optional(RemoteHealthSchema),
+            sessions: s.optional(
+              s.object(
+                {
+                  open: s.integer({ minimum: 0, description: "Open now." }),
+                  resumed: s.integer({
+                    minimum: 0,
+                    description: "Resumed after a drop.",
+                  }),
+                  lost: s.integer({
+                    minimum: 0,
+                    description: "Lost: dropped with no resumption.",
+                  }),
+                },
+                {
+                  description:
+                    "For an executor reached over sessions (a provider's long-lived connection): how many are open, and how many were resumed or lost since the worker started. Absent otherwise.",
+                },
+              ),
+            ),
           },
           {
             description:

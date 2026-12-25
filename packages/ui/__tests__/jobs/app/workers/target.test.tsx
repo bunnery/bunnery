@@ -475,3 +475,93 @@ describe("the worker page's Target card", () => {
     expect(card.textContent).not.toContain("In process");
   });
 });
+
+describe("the Target card of a remote worker", () => {
+  /** A remote target with `remote` as the worker reports it. */
+  function remote(
+    rest: Partial<NonNullable<WorkerTargetInfoDto["remote"]>> = {},
+  ): WorkerTargetInfoDto {
+    return target("endpoint", {
+      endpoint: "https://executor.example.com",
+      remote: {
+        binding: "memory-session",
+        protocol: 1,
+        lastSeenAt: Date.now(),
+        failures: 0,
+        ...rest,
+      },
+    });
+  }
+
+  it("shows the health and its reason, the last canary, the capacity and the sessions", async () => {
+    const card = await openWorkerPage([
+      workerFixture({
+        target: remote({
+          health: {
+            state: "degraded",
+            reason: "canary-failed",
+            capacity: { inFlight: 1, max: 4, accepting: true },
+            canary: {
+              at: Date.now() - 30_000,
+              ok: false,
+              latencyMs: 312,
+              detail: "its check db (no connection) failed",
+            },
+          },
+          sessions: { open: 2, resumed: 0, lost: 1 },
+        }),
+      }),
+    ]);
+    expect(within(card).getByTestId("worker-target-endpoint").textContent).toBe(
+      "https://executor.example.com",
+    );
+    expect(within(card).getByTestId("worker-target-binding").textContent).toBe(
+      "memory-session",
+    );
+    expect(within(card).getByTestId("worker-target-health").textContent).toBe(
+      "Degraded",
+    );
+    expect(
+      within(card).getByTestId("worker-target-health-reason").textContent,
+    ).toBe("Its last canary failed: it takes no work until one passes.");
+    const canary = within(card).getByTestId("worker-target-canary").textContent;
+    expect(canary).toContain("Failed in 312 ms");
+    expect(canary).toContain("its check db (no connection) failed");
+    expect(within(card).getByTestId("worker-target-capacity").textContent).toBe(
+      "1 of 4 in flight",
+    );
+    expect(within(card).getByTestId("worker-target-sessions").textContent).toBe(
+      "2 open, 0 resumed, 1 lost",
+    );
+  });
+
+  it("says the health is not known until the executor answers", async () => {
+    const card = await openWorkerPage([
+      workerFixture({ target: target("endpoint") }),
+    ]);
+    expect(
+      within(card).getByTestId("worker-target-remote-pending").textContent,
+    ).toContain("has not answered this worker yet");
+    expect(within(card).queryByTestId("worker-target-health")).toBeNull();
+  });
+
+  it("lists each instance's health when the key has several", async () => {
+    const card = await openWorkerPage([
+      workerFixture({
+        id: "api.emails.a",
+        target: remote({ health: { state: "healthy" } }),
+      }),
+      workerFixture({
+        id: "api.emails.b",
+        target: remote({
+          health: { state: "unhealthy", reason: "breaker-open" },
+        }),
+      }),
+    ]);
+    const rows = within(card).getAllByTestId("worker-target-remote-instance");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Healthy"),
+      expect.stringContaining("stopped sending them"),
+    ]);
+  });
+});

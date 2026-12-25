@@ -336,15 +336,125 @@ export interface RemoteExecutorOptions {
   ) => void;
   /** The author's readiness checks. */
   health?: RemoteExecutorHealthOptions;
+  /**
+   * How often the executor tells the gateway what it is running, in ms:
+   * a `heartbeat` on every session and every streamed answer, idle or not.
+   * Default `5_000`, from `1_000` to `60_000`. A gateway that asks for a
+   * longer interval gets the longer one on a session; a streamed HTTP
+   * answer never waits longer than 8 s, inside the 10 s idle timeout of Bun
+   * and of common proxies.
+   */
+  heartbeatMs?: number;
+}
+
+/** How a session's channel ended, executor side. */
+export interface ExecutorSessionClose {
+  /** `true` when either side closed it on purpose; `false` when it dropped. */
+  readonly clean: boolean;
+  /** The protocol's close code, such as `DRAINING`, when one was sent or heard. */
+  readonly code?: string;
+  /** Free text, safe to log. */
+  readonly reason?: string;
 }
 
 /**
- * The executor `createRemoteExecutor()` builds: a fetch handler. Mount it
- * wherever a `Request` becomes a `Response` — `Bun.serve({ fetch })`, a
- * Next.js route, a Cloudflare Worker — at any path.
+ * The channel a host hands {@link RemoteExecutor.acceptSession}: a
+ * WebSocket, a stream pair, any transport that carries whole frames both
+ * ways, in order. The executor MACs, numbers and reads every frame; the
+ * host only moves them.
+ */
+export interface ExecutorSessionIO {
+  /** What the transport carries: its frame encoding and largest frame. */
+  readonly capabilities: {
+    /** `"text"`: UTF-8 frames. The only encoding this version carries. */
+    readonly encoding: "text" | "binary";
+    /** The largest frame it carries, in bytes. Default 16 MiB. */
+    readonly maxFrameBytes?: number;
+  };
+  /** A secret-free label for the executor's logs, e.g. the peer's address. */
+  readonly label: string;
+  /** Sends one frame to the gateway. Rejects when the channel is gone. */
+  readonly send: (frame: Uint8Array) => Promise<void>;
+  /** The gateway's frames, in order, each one whole. Ends when the channel does. */
+  readonly frames: AsyncIterable<Uint8Array>;
+  /** Closes the channel. Called once, when the session ends. */
+  readonly close: (options?: {
+    /** Free text, safe to log: the protocol's close code. */
+    readonly reason?: string;
+  }) => Promise<void>;
+}
+
+/** One session the executor is serving, from {@link RemoteExecutor.acceptSession}. */
+export interface ExecutorSession {
+  /** The label the host gave the channel. */
+  readonly label: string;
+  /** Settles once, when the session ends for any reason. */
+  readonly closed: Promise<ExecutorSessionClose>;
+  /**
+   * Ends the session: sends `close` with `code` (default `DRAINING`) and
+   * closes the channel. Attempts already running carry on; the gateway asks
+   * about them on its next session.
+   */
+  readonly close: (options?: {
+    /** The close code sent. Default `DRAINING`. */
+    readonly code?: string;
+    /** Free text, safe to log. */
+    readonly reason?: string;
+  }) => Promise<void>;
+}
+
+/** What {@link RemoteExecutor.readiness} says. */
+export interface RemoteExecutorReadiness {
+  /** Whether it takes new work now: a free slot, every check passing, not draining. */
+  readonly ready: boolean;
+  /** Why not: `busy`, `checks-failed` or `draining`. */
+  readonly reason?: "busy" | "checks-failed" | "draining";
+  /** Its slots now. */
+  readonly capacity: {
+    /** Attempts running. */
+    readonly inFlight: number;
+    /** The most it runs at once: `maxConcurrency`. */
+    readonly max: number;
+  };
+}
+
+/**
+ * The executor `createRemoteExecutor()` builds. It is a fetch handler:
+ * mount it wherever a `Request` becomes a `Response` (`Bun.serve({ fetch })`,
+ * a Next.js route, a Cloudflare Worker), at any path.
  *
  * `GET` answers the handshake, `POST` the `invoke`, `cancel`, `ping`,
  * `health` and `status` envelopes, and `GET …/healthz` and `GET …/readyz`
  * the platform's own probes.
+ *
+ * It also serves sessions over any two-way channel (`acceptSession`), says
+ * whether it is ready (`readiness`), and shuts down cleanly (`drain`).
  */
-export type RemoteExecutor = (request: Request) => Promise<Response>;
+export interface RemoteExecutor {
+  /** Answers one request. */
+  (request: Request): Promise<Response>;
+  /**
+   * Serves one session over `io` until the channel ends: the gateway's
+   * `hello` first (refused, and the channel closed, unless it is signed with
+   * the secret and fresh), then its invokes, each job's frames as they
+   * happen, and a `heartbeat` every `heartbeatMs`.
+   *
+   * @throws {ConfigError} when `io` lacks `send`, `frames` or `close`, or
+   *   declares an encoding other than `"text"`.
+   */
+  readonly acceptSession: (io: ExecutorSessionIO) => ExecutorSession;
+  /** Whether it takes new work now, and why not: what `/readyz` answers. */
+  readonly readiness: () => Promise<RemoteExecutorReadiness>;
+  /**
+   * Stops taking new work, for a clean shutdown: from now on a new attempt
+   * is `rejected` `DRAINING` (which burns no attempt), `/readyz` answers 503
+   * `draining`, and every session is told `close` with `drain`. Resolves
+   * when the attempts running finish, or after `graceMs`, whichever is
+   * first; then it closes every session. Attempts past the grace carry on
+   * until their own deadline.
+   */
+  readonly drain: (options?: {
+    /** The longest to wait for running attempts, in ms. Default `30_000`. */
+    readonly graceMs?: number;
+  }) => Promise<void>;
+}

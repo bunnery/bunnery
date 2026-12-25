@@ -51,6 +51,10 @@ export const WORKERS_TEXT = defineMessages("jobs.workers", {
   state: "State",
   /** The state filter's "no filter" choice. */
   anyState: "Any state",
+  /** The health filter's label: a remote worker's executor health. */
+  health: "Health",
+  /** The health filter's "no filter" choice. */
+  anyHealth: "Any health",
   /** The button that clears every filter. */
   clearFilters: "Clear filters",
   /** When a link carries a host filter the API cannot apply; `host` is the filter's value, inside the code tag. */
@@ -69,6 +73,9 @@ export const WORKERS_TEXT = defineMessages("jobs.workers", {
   noMatchTitle: "No workers match these filters",
   /** The empty state's description when the filters match no worker. */
   noMatchDescription: "No live worker has every value chosen above.",
+  /** The empty state's description when the filters, a health among them, match no worker. */
+  noMatchHealthDescription:
+    "No live worker has every value chosen above. Health applies to remote workers only: a worker that runs its jobs itself has none.",
   /** The empty state's title when the search box matches no worker. */
   noSearchTitle: "No workers match",
   /** The empty state's description when the search box matches no worker; `search` is what was typed. */
@@ -114,6 +121,8 @@ export const WORKER_TABLE_TEXT = defineMessages("jobs.workerTable", {
     "This worker stopped reporting. Its record lapses unless it reports again.",
   /** Read by screen readers before the target badge's label. */
   runsIn: "Runs in:",
+  /** Read by screen readers before a remote worker's health badge. */
+  executor: "Executor:",
   /** The tooltip of a counter cell's dash, for a worker that reports no counts. */
   countsNotReported:
     "This worker does not report its counts (it predates them).",
@@ -492,6 +501,83 @@ export const WORKER_TARGET_TEXT = defineMessages("jobs.workerTarget", {
   /** After the pool's counts, added over several instances; `started` is how many containers they started, `instances` how many instances report a pool. */
   poolStartedAcross:
     "({started, number} started so far, across {instances, number} instances)",
+  /** While a remote worker's executor has not answered it. */
+  remotePending:
+    "The executor has not answered this worker yet: its health is known once it does.",
+  /** A fact's label: where the remote executor is. */
+  endpoint: "Endpoint",
+  /** A fact's label: how the worker reaches its executor. */
+  binding: "Binding",
+  /** A fact's label and a column header: the executor's health. */
+  health: "Health",
+  /** A fact's label and a column header: the executor's last canary. */
+  lastCanary: "Last canary",
+  /** A fact's label: how much work the executor takes. */
+  capacity: "Capacity",
+  /** A fact's label and a column header: the sessions to the executor. */
+  sessions: "Sessions",
+  /** A canary that passed; `ms` is how long it took. Followed by when it ran. */
+  canaryPassed: "Passed in {ms, number} ms,",
+  /** A canary that failed; `ms` is how long it took. Followed by when it ran. */
+  canaryFailed: "Failed in {ms, number} ms,",
+  /** An instance whose executor has run no canary yet. */
+  canaryNone: "None yet",
+  /** The executor's capacity; `inFlight` attempts run of `max`. */
+  capacityCounts: "{inFlight, number} of {max, number} in flight",
+  /** The executor's capacity when it takes no new work. */
+  capacityCountsFull:
+    "{inFlight, number} of {max, number} in flight, taking no new work",
+  /** The sessions a worker holds to its executor. */
+  sessionsCounts:
+    "{open, number} open, {resumed, number} resumed, {lost, number} lost",
+  /** The per-instance health table's name for screen readers; `key` is the worker key. */
+  remoteTable: "Remote executor health of {key}",
+  /** A column header: the instance. */
+  instance: "Instance",
+  /** The tooltip of an instance whose executor has not answered. */
+  remoteInstancePending: "The executor has not answered this instance yet.",
+  /** A remote executor's health: it passes its canaries. */
+  healthHealthy: "Healthy",
+  /** What healthy means. */
+  healthHealthyHint:
+    "The executor passed its last canary and reports as each attempt runs.",
+  /** A remote executor's health: it works, with a limit. */
+  healthDegraded: "Degraded",
+  /** What degraded means. */
+  healthDegradedHint:
+    "The executor takes work, with a limit worth knowing: the reason says which.",
+  /** A remote executor's health: the worker sends it nothing. */
+  healthUnhealthy: "Unhealthy",
+  /** What unhealthy means. */
+  healthUnhealthyHint:
+    "The worker sends the executor no work until it answers again.",
+  /** A remote executor's health: not judged yet. */
+  healthUnknown: "Unknown",
+  /** What unknown means. */
+  healthUnknownHint:
+    "The worker has not heard enough from the executor yet to judge it.",
+  /** A health state this version does not know; `state` is the raw value. */
+  healthUnknownState:
+    'A state this version of the UI does not know ("{state}").',
+  /** Why a remote executor is not healthy: a proxy buffers its stream. */
+  reasonBuffering:
+    "Something on the way holds its streamed answers back until the end, so progress arrives late.",
+  /** Why a remote executor is not healthy: its binding reports only at the end. */
+  reasonNoInAttemptReporting:
+    "Its binding answers once, at the end, so a lost attempt shows only at its deadline.",
+  /** Why a remote executor is not healthy: its canary failed. */
+  reasonCanaryFailed:
+    "Its last canary failed: it takes no work until one passes.",
+  /** Why a remote executor is not healthy: its canary was slow. */
+  reasonCanarySlow: "Its last canary passed, slowly.",
+  /** Why a remote executor is not healthy: it says it has no room. */
+  reasonNoCapacity: "It says it is not ready for new work.",
+  /** Why a remote executor is not healthy: the worker's breaker is open. */
+  reasonBreakerOpen:
+    "Its attempts failed too often in a row, so the worker stopped sending them for a while.",
+  /** Why a remote executor is not healthy: no canary checks its handlers. */
+  reasonNotFunctionallyProbed:
+    "It answers, but no canary runs, so nothing has checked that its handlers work.",
   /** A column header. */
   instances: "Instances",
   /** When the instances report different targets. */

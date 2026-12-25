@@ -636,6 +636,7 @@ export {
   type WorkerEventsOf,
   type WorkerSelector,
   type RemoteEndpointTarget,
+  type RemoteHealthOptions,
   type RemoteHeartbeatOptions,
   type RemoteTlsOptions,
   RemoteWorker,

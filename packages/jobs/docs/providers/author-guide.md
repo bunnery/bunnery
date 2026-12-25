@@ -957,7 +957,7 @@ adds the platform's own headers, and returns the platform's `Response`. It
 can fail to deliver an answer, but never change one: an answer that does
 not verify is not believed.
 
-- **Declare it**: `apiVersion: { core: "0.1", execute: "0.1" }` (beside
+- **Declare it**: `apiVersion: { core: "0.1", execute: "0.2" }` (beside
   `summon` when you have both), and `execute: (config, setup) =>
   exchangeTransport({ … })`. The
   [reference's example](./reference.md#exchangetransport) is a whole provider.
@@ -983,3 +983,32 @@ worker reaching an executor through it streams its answers as a plain `url`
 target does. Declare `streaming: true` only when `send` hands back the
 executor's response body as it arrives, unbuffered; `ctx.fetch` does, and
 carries the target's `tls`.
+
+### A session facet
+
+A platform with a long-lived two-way channel (a WebSocket, a duplex
+stream) can carry every attempt of a worker over a few of them instead of
+one request each. Declare `shape: "session"`, `duplex: true`,
+`direction: "forward"` (or `"brokered"`), and give `open` instead of
+`send`:
+
+- **`open(ctx)`** dials `ctx.endpoint.url` (with `ctx.tls` when given) and
+  returns a [`DuplexSession`](./reference.md#duplexsession): `send` one
+  frame, `frames` (what arrives, in order, each whole), `closed` (settles
+  once, with `{ clean, code?, reason? }`), `close`, and `bufferedBytes` for
+  back-pressure. Pass the executor's close reason through `closed`: a refused
+  `hello` arrives as `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP`, `REPLAYED`
+  or `UNSUPPORTED_PROTOCOL`, which opens the worker's breaker at once.
+- **Carry frames whole and in order.** The worker signs and numbers every
+  frame, so a channel that changes, drops or reorders one is caught, not
+  believed. It needs no trust beyond delivery.
+- **Map a failed dial by kind**, as for `send`: a throw is a transport
+  failure unless it is a `ProviderError`.
+- On the executor's side, `executor.acceptSession(io)` serves the other end;
+  [the session example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-session.ts)
+  has both halves over `Bun.serve`'s WebSocket.
+
+A facet may also give **`probe(ctx)`**, asking the platform itself whether
+it is up (`{ ok, detail?, latencyMs? }`); a worker calls it only with
+`health.probePlatform: true`, and redacts your declared secrets from its
+`detail`.

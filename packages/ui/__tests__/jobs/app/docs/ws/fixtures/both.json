@@ -3055,7 +3055,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why, where there is anything to add."
+            "description": "Why, where there is anything to add. A remote worker also announces a change in its executor's health this way, its own state unchanged (previous equal to state): \"remote degraded (buffering)\"."
           },
           "at": {
             "type": "integer",

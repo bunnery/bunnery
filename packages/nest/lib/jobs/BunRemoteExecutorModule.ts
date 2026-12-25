@@ -3,9 +3,11 @@ import type {
   RemoteContext,
   RemoteExecutor,
   RemoteExecutorOptions,
+  RemoteExecutorReadiness,
   RemoteJobHandler,
 } from "@bunnery/jobs/remote";
 import type {
+  BeforeApplicationShutdown,
   DynamicModule,
   InjectionToken,
   ModuleMetadata,
@@ -82,6 +84,15 @@ export interface BunRemoteExecutorModuleOptions extends Omit<
    * the route: the signature is its authentication, and `@UseGuards` applies to each handler.
    */
   path: string;
+  /**
+   * Drain the executor when the application shuts down, before the server stops:
+   * `app.close()`, or a signal with `enableShutdownHooks()`. From then on a new attempt is
+   * answered `DRAINING`, so its worker keeps the job and sends it to another executor, and
+   * `/readyz` answers `503`; what runs finishes, for at most `graceMs` (default 30 s), and
+   * every session is closed. `true` drains with the default grace. Default `false`: the
+   * executor stops with the application, and an attempt running then is lost to it.
+   */
+  drainOnShutdown?: boolean | { graceMs?: number };
 }
 
 /** What {@link BunRemoteExecutorModule.forRootAsync} accepts. */
@@ -136,9 +147,37 @@ function unreadRequest(req: BunRequest): Request {
   });
 }
 
-/** Mounts the executor at `onModuleInit`, and builds its handlers at bootstrap. */
+/** The grace `drainOnShutdown` asks for: `undefined` for the executor's default, `null` for none. */
+function shutdownGrace(
+  value: BunRemoteExecutorModuleOptions["drainOnShutdown"],
+): { graceMs?: number } | null {
+  if (value === undefined || value === false) {
+    return null;
+  }
+  if (value === true) {
+    return {};
+  }
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some((key) => key !== "graceMs") ||
+    (value.graceMs !== undefined &&
+      (!Number.isSafeInteger(value.graceMs) || value.graceMs < 0))
+  ) {
+    throw new ConfigError(
+      "BunRemoteExecutorModule: drainOnShutdown must be true, false or { graceMs? }, with graceMs a whole number of ms from 0",
+    );
+  }
+  return value.graceMs === undefined ? {} : { graceMs: value.graceMs };
+}
+
+/**
+ * Mounts the executor at `onModuleInit`, builds its handlers at bootstrap, and drains it at
+ * shutdown when `drainOnShutdown` says so. Inject it for {@link readiness} and {@link drain}.
+ */
 export class BunRemoteExecutorHost
-  implements OnModuleInit, OnApplicationBootstrap
+  implements OnModuleInit, OnApplicationBootstrap, BeforeApplicationShutdown
 {
   /** Where the host reports what it cannot report by failing. */
   readonly #logger = new Logger("BunRemoteExecutorModule");
@@ -156,7 +195,49 @@ export class BunRemoteExecutorHost
     private readonly ecc: ExternalContextCreator,
     /** Resolves a request-scoped handler per job. */
     private readonly moduleRef: ModuleRef,
-  ) {}
+  ) {
+    this.#shutdown = shutdownGrace(options.drainOnShutdown);
+  }
+
+  /** What `drainOnShutdown` asks for, checked when the module is built. */
+  readonly #shutdown: { graceMs?: number } | null;
+
+  /**
+   * Whether the executor takes new work now, as `executor.readiness()` and `/readyz` say:
+   * `{ ready, reason?, capacity }`. Throws a `ConfigError` before the application has
+   * bootstrapped, when the executor does not exist yet.
+   */
+  async readiness(): Promise<RemoteExecutorReadiness> {
+    return await this.#built("readiness").readiness();
+  }
+
+  /**
+   * Stops taking work, waits for what runs (at most `graceMs`, default 30 s), then closes
+   * every session: `executor.drain()`. Call it from your own shutdown path, or set
+   * `drainOnShutdown`. Throws a `ConfigError` before the application has bootstrapped.
+   *
+   * @param options `graceMs`: how long to wait for running attempts, in ms.
+   */
+  async drain(options?: { graceMs?: number }): Promise<void> {
+    await this.#built("drain").drain(options);
+  }
+
+  /** Drains first when `drainOnShutdown` is set: before the server stops listening. */
+  async beforeApplicationShutdown(): Promise<void> {
+    if (this.#shutdown !== null && this.#executor !== undefined) {
+      await this.#executor.drain(this.#shutdown);
+    }
+  }
+
+  /** The executor, or a `ConfigError` naming the call made too early. */
+  #built(call: string): RemoteExecutor {
+    if (this.#executor === undefined) {
+      throw new ConfigError(
+        `BunRemoteExecutorHost.${call}() needs the application to have bootstrapped: the executor is built then`,
+      );
+    }
+    return this.#executor;
+  }
 
   /** Mounts the route ahead of the host's catch-alls, as `BunJobsApiModule` does. */
   onModuleInit(): void {
@@ -266,7 +347,7 @@ export class BunRemoteExecutorHost
       );
     }
     assertNoProblems(problems);
-    const { path: _path, ...options } = this.options;
+    const { path: _path, drainOnShutdown: _drain, ...options } = this.options;
     this.#executor = createRemoteExecutor({ ...options, handlers });
   }
 }
@@ -279,6 +360,8 @@ function moduleOf(
   return {
     module: BunRemoteExecutorModule,
     imports: [DiscoveryModule, ...(imports ?? [])],
+    // So an application's own providers can inject it, for readiness() and drain().
+    exports: [BunRemoteExecutorHost],
     providers: [
       ...(optionsProvider ?? []),
       {

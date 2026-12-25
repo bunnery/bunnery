@@ -368,6 +368,81 @@ export interface WorkerTargetInfo {
     lastSeenAt: number;
     /** Transport failures in a row; `0` while the executor is answering. */
     failures: number;
+    /**
+     * How the executor is doing, and the evidence for it: whether its
+     * canary (a synthetic job through its whole path) passes, whether it
+     * says it is ready, and what the platform says. Present on every record
+     * this version writes; absent on one an older version wrote.
+     */
+    health?: {
+      /**
+       * `healthy`; `degraded` (working, with a caveat: `reason`);
+       * `unhealthy` (the breaker is open: no work is sent); or `unknown`
+       * (nothing proved yet).
+       */
+      state: "healthy" | "degraded" | "unhealthy" | "unknown";
+      /**
+       * Why, when not `healthy`: `breaker-open`; `canary-failed`;
+       * `no-capacity` (it says it is not ready, or has no free slot);
+       * `canary-slow` (more than half of `canaryTimeoutMs`); `buffering`
+       * (something on the way holds streams back); `not-functionally-probed`
+       * (no canary: only its readiness answers); `no-in-attempt-reporting`
+       * (answered once, at the end, so nothing is heard while a job runs).
+       */
+      reason?:
+        | "buffering"
+        | "no-in-attempt-reporting"
+        | "canary-failed"
+        | "canary-slow"
+        | "no-capacity"
+        | "breaker-open"
+        | "not-functionally-probed";
+      /** The last round trip of a readiness question, in ms. */
+      rttMs?: number;
+      /** The capacity the executor last reported. */
+      capacity?: {
+        /** Attempts running there. */
+        inFlight: number;
+        /** The most it runs at once. */
+        max: number;
+        /** Whether it takes new work. */
+        accepting: boolean;
+      };
+      /** The last canary. */
+      canary?: {
+        /** When it ended, epoch ms. */
+        at: number;
+        /** Whether it passed. */
+        ok: boolean;
+        /** How long it took, in ms. */
+        latencyMs: number;
+        /** Why it failed. */
+        detail?: string;
+      };
+      /** The platform's own answer, when the target's `health.probePlatform` is on. */
+      platform?: {
+        /** Whether the platform reports itself up. */
+        ok: boolean;
+        /** What it said. */
+        detail?: string;
+        /** How long the probe took, in ms. */
+        latencyMs?: number;
+        /** When it was asked, epoch ms. */
+        at: number;
+      };
+    };
+    /**
+     * For a provider whose facet carries sessions: how many are open now,
+     * and how many were resumed or lost since the worker started.
+     */
+    sessions?: {
+      /** Open now. */
+      open: number;
+      /** Resumed after a drop. */
+      resumed: number;
+      /** Lost: dropped with no resumption. */
+      lost: number;
+    };
   };
 }
 
