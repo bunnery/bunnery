@@ -53,6 +53,7 @@ import {
   agentEnvelope,
   agentRouteOf,
   artefactSignedBody,
+  MAX_HEARTBEAT_CAPTCHA_PROVIDERS,
   MAX_HEARTBEAT_CONFLICTS,
   MAX_HEARTBEAT_FEEDS,
   MAX_BAN_REPORTS,
@@ -608,7 +609,58 @@ export function isHeartbeat(
     (value.bansDropped === undefined ||
       (Number.isSafeInteger(value.bansDropped) &&
         (value.bansDropped as number) >= 0)) &&
-    (value.crawlers === undefined || isCrawlers(value.crawlers))
+    (value.crawlers === undefined || isCrawlers(value.crawlers)) &&
+    (value.captcha === undefined || isCaptcha(value.captcha))
+  );
+}
+
+/** A CAPTCHA provider's name or kind. */
+const PROVIDER_NAME = /^[a-z0-9][\w.-]{0,63}$/i;
+
+/** Whether `value` is a heartbeat's CAPTCHA providers (bounded, every field checked, nothing else). */
+function isCaptcha(value: unknown): boolean {
+  if (typeof value !== "object" || value === null) return false;
+  const { providers, ...rest } = value as Record<string, unknown>;
+  const time = (v: unknown) =>
+    v === null || (Number.isSafeInteger(v) && (v as number) >= 0);
+  return (
+    Object.keys(rest).length === 0 &&
+    Array.isArray(providers) &&
+    providers.length <= MAX_HEARTBEAT_CAPTCHA_PROVIDERS &&
+    providers.every((item: unknown) => {
+      if (typeof item !== "object" || item === null) return false;
+      const p = item as Record<string, unknown>;
+      return (
+        Object.keys(p).every((key) =>
+          [
+            "provider",
+            "kind",
+            "score",
+            "action",
+            "state",
+            "failures",
+            "downUntil",
+            "lastUnavailableAt",
+            "lastError",
+          ].includes(key),
+        ) &&
+        typeof p.provider === "string" &&
+        PROVIDER_NAME.test(p.provider) &&
+        typeof p.kind === "string" &&
+        PROVIDER_NAME.test(p.kind) &&
+        typeof p.score === "boolean" &&
+        typeof p.action === "boolean" &&
+        (p.state === "up" || p.state === "down" || p.state === "trial") &&
+        Number.isSafeInteger(p.failures) &&
+        (p.failures as number) >= 0 &&
+        time(p.downUntil) &&
+        time(p.lastUnavailableAt) &&
+        (p.lastError === undefined ||
+          (typeof p.lastError === "string" &&
+            p.lastError.length > 0 &&
+            p.lastError.length <= 64))
+      );
+    })
   );
 }
 

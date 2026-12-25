@@ -116,11 +116,16 @@ import type { EvaluationStage } from "./stages";
 import { DEFAULT_MAX_KEYS, EvictionMonitor } from "./state";
 import { botSignalsOf, readSignals } from "./signals";
 import type { ChallengeFlow } from "../challenge/flow";
+import type { CaptchaFailure } from "../challenge/types";
 import type { IntelLookup } from "../intel/types";
 import { checkIntel } from "./intelNeeds";
 import type { CaptchaProviderStatus } from "../captcha/breaker";
 import { CaptchaGate, hasCaptchaRules, NO_CAPTCHA } from "../captcha/gate";
-import type { CaptchaCheck, CaptchaTokenReader } from "../captcha/gate";
+import type {
+  CaptchaCheck,
+  CaptchaSignalDetail,
+  CaptchaTokenReader,
+} from "../captcha/gate";
 import type { CaptchaRequirement } from "../captcha/requirement";
 import type { CaptchaProviders } from "../captcha/providers";
 import { FLOW_SECRETS } from "../challenge/flow";
@@ -218,6 +223,12 @@ export interface CreateSecurityOptions<TRequest = Request> {
       readonly crawler?: string;
       /** The CAPTCHA provider (its name in `captchaProviders()`) of a `captcha.*` signal. */
       readonly captcha?: string;
+      /** Why a `captcha.failed` token failed, or why a `captcha.unavailable` provider could not answer (`score`, `replayed`, `unavailable`, …). */
+      readonly captchaReason?: CaptchaFailure;
+      /** The score a `captcha.*` answer carried, from 0 (a bot) to 1 (a person). */
+      readonly captchaScore?: number;
+      /** The action the CAPTCHA rule names, for a provider whose answers name one. */
+      readonly captchaAction?: string;
     },
   ) => void;
   /**
@@ -1086,6 +1097,11 @@ const CAPTCHA_FALLBACK =
 const CAPTCHA_INLINE =
   "challenge answered inline: a CAPTCHA token is asked for";
 
+/** `onSignal`'s detail for a `captcha.*` signal. */
+type CaptchaSignalHookDetail = NonNullable<
+  Parameters<NonNullable<CreateSecurityOptions["onSignal"]>>[3]
+> & { readonly captcha: string };
+
 /** What a `captcha` hit, and a challenge a CAPTCHA rule answers inline, do for one request. */
 interface CaptchaHits {
   /** Whether the request is a verified crawler's on its allowance, never asked for a token. */
@@ -1516,8 +1532,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
               options.challenge === undefined
                 ? undefined
                 : FLOW_SECRETS.get(options.challenge),
-            signal: (facts, event, provider) =>
-              this.#captchaSignal(facts, event, provider),
+            signal: (facts, event, provider, detail) =>
+              this.#captchaSignal(facts, event, provider, detail),
             warn: (_provider, message) => {
               const at = this.#now();
               this.#warn(
@@ -2252,9 +2268,23 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   }
 
   /** Signals a CAPTCHA outcome; a failure is logged, never thrown. */
-  #captchaSignal(facts: RequestFacts, event: string, provider: string): void {
+  #captchaSignal(
+    facts: RequestFacts,
+    event: string,
+    provider: string,
+    detail: CaptchaSignalDetail,
+  ): void {
     try {
-      const hits = this.signal(facts, event, undefined, undefined, provider);
+      const hits = this.signal(facts, event, undefined, undefined, {
+        captcha: provider,
+        ...(detail.reason === undefined
+          ? {}
+          : { captchaReason: detail.reason }),
+        ...(detail.score === undefined ? {} : { captchaScore: detail.score }),
+        ...(detail.action === undefined
+          ? {}
+          : { captchaAction: detail.action }),
+      });
       if (isThenable(hits)) {
         Promise.resolve(hits).catch((error: unknown) => {
           this.#logger.error(
@@ -2648,8 +2678,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     data?: SignalData,
     /** Internal: the identifier pattern `check()` matched, for `onSignal`. */
     pattern?: string,
-    /** Internal: the CAPTCHA provider of a `captcha.*` signal, for `onSignal`. */
-    captcha?: string,
+    /** Internal: the CAPTCHA provider of a `captcha.*` signal and what its check learned, for `onSignal`. */
+    captcha?: CaptchaSignalHookDetail,
   ): readonly RuleHit[] | Promise<readonly RuleHit[]> {
     this.#assertOpen();
     this.#refuseInternal(facts);
@@ -2676,11 +2706,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           event,
           facts,
           resolved.subject,
-          pattern !== undefined
-            ? { pattern }
-            : captcha !== undefined
-              ? { captcha }
-              : undefined,
+          pattern !== undefined ? { pattern } : captcha,
         );
       } catch (error) {
         this.#hookError("onSignal", error);

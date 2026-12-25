@@ -182,3 +182,23 @@
 .offenders-subject {
   overflow-wrap: anywhere;
 }
+
+/* ---- The CAPTCHA panel: checks and reasons, then one histogram per
+   provider and action, side by side where they fit ---- */
+.captcha-panel,
+.captcha-scores {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.captcha-scores-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.captcha-histograms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
+}

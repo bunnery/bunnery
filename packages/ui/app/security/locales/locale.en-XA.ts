@@ -1328,6 +1328,244 @@ export default {
   "security.bulkLift.none":
     "⟦Ñö áċţîṽé ƀáñ ɱáţċĥéš ţĥé ƒîļţéŕ. ··············⟧",
   "security.bulkLift.title": "⟦Ļîƒţ ţĥé ɱáţċĥîñĝ ƀáñš ·········⟧",
+  "security.captcha.actionHint":
+    "⟦Ţĥé áċţîöñ ţĥé ŵîďĝéţ îš ŕéñďéŕéď ŵîţĥ, ċĥéċķéď áĝáîñšţ ţĥé áñšŵéŕ (ŕéĊÁƤŢĊĤÁ, Ţûŕñšţîļé). ····································⟧",
+  "security.captcha.add": "⟦Áďď á ŕûļé ····⟧",
+  "security.captcha.alternativesHint":
+    "⟦Öţĥéŕ ƥŕöṽîďéŕš á ċļîéñţ ɱáý šöļṽé îñšţéáď, îñ öŕďéŕ, šéƥáŕáţéď ƀý ċöɱɱáš. ······························⟧",
+  "security.captcha.apply": "⟦Áƥƥļý ··⟧",
+  "security.captcha.askAfterFailures":
+    "⟦Áƒţéŕ {count, plural, one {# ƒáîļéď šîĝñ-îñ} other {# ƒáîļéď šîĝñ-îñš}} îñ {window}, ƒöŕ {duration} ···················⟧",
+  "security.captcha.askAlways": "⟦Éṽéŕý ŕéʠûéšţ ······⟧",
+  "security.captcha.askOnChallenge":
+    "⟦Îñšţéáď öƒ á ċĥáļļéñĝé ƥáĝé ···········⟧",
+  "security.captcha.askOnRisk": "⟦Ŵĥéñ ţĥé ŕîšķ ŕéáċĥéš {riskAt} ·········⟧",
+  "security.captcha.byAddress": "⟦Ċļîéñţ áďďŕéšš ······⟧",
+  "security.captcha.byBoth":
+    "⟦Áďďŕéšš áñď ûšéŕñáɱé, éáċĥ öñ îţš öŵñ ···············⟧",
+  "security.captcha.byUsername": "⟦Ûšéŕñáɱé ····⟧",
+  "security.captcha.cancel": "⟦Ċáñċéļ ···⟧",
+  "security.captcha.chooseEscalateTo": "⟦Ċĥööšé á ƥŕöṽîďéŕ ·······⟧",
+  "security.captcha.chooseFallback": "⟦Ċĥööšé á ƥŕöṽîďéŕ ·······⟧",
+  "security.captcha.chooseProvider": "⟦Ċĥööšé á ƥŕöṽîďéŕ ·······⟧",
+  "security.captcha.colActions": "⟦Áċţîöñš ···⟧",
+  "security.captcha.colAsks": "⟦Ášķš ··⟧",
+  "security.captcha.colCovers": "⟦Ċöṽéŕš ···⟧",
+  "security.captcha.colFrom": "⟦Ƒŕöɱ ··⟧",
+  "security.captcha.colMode": "⟦Ṁöďé ··⟧",
+  "security.captcha.colProviders": "⟦Ƥŕöṽîďéŕš ····⟧",
+  "security.captcha.colRule": "⟦Ŕûļé ··⟧",
+  "security.captcha.coversBoth":
+    "⟦Ŕöûţéš ɱáŕķéď {profile}, ɱáţċĥîñĝ {when} ··········⟧",
+  "security.captcha.coversHint":
+    "⟦Á ŕöûţé ƥŕöƒîļé, á ŕéʠûéšţ ċöñďîţîöñ, öŕ ƀöţĥ. ···················⟧",
+  "security.captcha.coversProfile": "⟦Ŕöûţéš ɱáŕķéď {profile} ······⟧",
+  "security.captcha.coversWhen": "⟦Ŕéʠûéšţš ɱáţċĥîñĝ {when} ········⟧",
+  "security.captcha.dialogDescription":
+    "⟦Ċĥáñĝéš ĝö îñţö ţĥé ďŕáƒţ ŵĥéñ ýöû áƥƥļý ţĥéɱ; šáṽé ţĥé ďŕáƒţ ţö ķééƥ ţĥéɱ. ······························⟧",
+  "security.captcha.dialogEdit": "⟦Éďîţ {rule} ··⟧",
+  "security.captcha.dialogNew": "⟦Ñéŵ ĊÁƤŢĊĤÁ ŕûļé ·······⟧",
+  "security.captcha.edit": "⟦Éďîţ ··⟧",
+  "security.captcha.emptyReadOnly":
+    "⟦Ţĥîš šċöƥé''š ƥöļîċý ášķš ƒöŕ ñö ĊÁƤŢĊĤÁ. ················⟧",
+  "security.captcha.emptyText":
+    "⟦Áďď á ŕûļé ţö ášķ ƒöŕ á ţöķéñ öñ á šîĝñ-îñ, á šîĝñ-ûƥ öŕ á ƒöŕɱ, áļŵáýš öŕ áƒţéŕ ƒáîļéď áţţéɱƥţš. ·······································⟧",
+  "security.captcha.emptyTitle": "⟦Ñö ĊÁƤŢĊĤÁ ŕûļé ĥéŕé ········⟧",
+  "security.captcha.errAction":
+    "⟦Ûšé 1 ţö 100 ļéţţéŕš, ďîĝîţš, / áñď _. ················⟧",
+  "security.captcha.errActionUnsupported":
+    "⟦{provider} áñšŵéŕš ñáɱé ñö áċţîöñ. ··········⟧",
+  "security.captcha.errAlternativesMany":
+    "⟦Á ŕûļé ļîšţš áţ ɱöšţ 5 ƥŕöṽîďéŕš. ··············⟧",
+  "security.captcha.errAlternativesTwice":
+    "⟦{provider} îš ļîšţéď ţŵîċé. ·······⟧",
+  "security.captcha.errCovers":
+    "⟦Ñáɱé á ƥŕöƒîļé öŕ ɱáţċĥ á ċöñďîţîöñ: á ŕûļé ŵîţĥ ñéîţĥéŕ ŵöûļď ášķ éṽéŕý ŕéʠûéšţ. ·································⟧",
+  "security.captcha.errDuration":
+    "⟦Éñţéŕ á ďûŕáţîöñ ƒŕöɱ á šéċöñď ţö 30 ďáýš, šûċĥ áš 15ɱ öŕ 1ĥ 30ɱ. ··························⟧",
+  "security.captcha.errEscalateAboveMin":
+    "⟦Éñţéŕ á ñûɱƀéŕ áƀöṽé ţĥé ļöŵéšţ ƥáššîñĝ šċöŕé ({min}). ····················⟧",
+  "security.captcha.errEscalateBelow":
+    "⟦Éñţéŕ á ñûɱƀéŕ áƀöṽé 0, áţ ɱöšţ 1. ··············⟧",
+  "security.captcha.errFailures":
+    "⟦Éñţéŕ á ŵĥöļé ñûɱƀéŕ ƒŕöɱ 1 ţö 1000. ···············⟧",
+  "security.captcha.errHeader":
+    "⟦Ûšé á ļöŵéŕ-ċášé ĥéáďéŕ ñáɱé öƒ ûƥ ţö 64 ċĥáŕáċţéŕš. ·····················⟧",
+  "security.captcha.errId":
+    "⟦Ûšé 1 ţö 64 ļéţţéŕš, ďîĝîţš, _, . áñď -, šţáŕţîñĝ ŵîţĥ á ļéţţéŕ öŕ ďîĝîţ. ······························⟧",
+  "security.captcha.errIdTaken":
+    "⟦Áñöţĥéŕ ŕûļé ĥéŕé ĥáš ţĥîš îď. ············⟧",
+  "security.captcha.errJsonField":
+    "⟦Ûšé 1 ţö 64 ļéţţéŕš, ďîĝîţš, _, . áñď -. ················⟧",
+  "security.captcha.errProfile":
+    "⟦Á ƥŕöƒîļé''š ñáɱé îš 1 ţö 64 ļéţţéŕš, ďîĝîţš, _, . áñď -. ·······················⟧",
+  "security.captcha.errProviderName":
+    "⟦Ñáɱé á ƥŕöṽîďéŕ: 1 ţö 64 ļéţţéŕš, ďîĝîţš, _, . áñď -. ······················⟧",
+  "security.captcha.errProviderUnknown":
+    "⟦Ñö šéŕṽîċé ŕéƥöŕţš {provider}; á šéŕṽîċé ŵîţĥöûţ îţ ŕéƒûšéš ţĥé ƥöļîċý. ·························⟧",
+  "security.captcha.errRiskAt":
+    "⟦Éñţéŕ á ñûɱƀéŕ áƀöṽé 0, áţ ɱöšţ 1000. ···············⟧",
+  "security.captcha.errScore": "⟦Éñţéŕ á ñûɱƀéŕ ƒŕöɱ 0 ţö 1. ···········⟧",
+  "security.captcha.errScoreUnsupported":
+    "⟦{provider} áñšŵéŕš ċáŕŕý ñö šċöŕé. ··········⟧",
+  "security.captcha.errWhen": "⟦{problem} ·⟧",
+  "security.captcha.errorsSummary":
+    "⟦Ƒîẋ ţĥé ƒîéļďš ɱáŕķéď ţö áƥƥļý ţĥé ŕûļé. ················⟧",
+  "security.captcha.fieldAction": "⟦Áċţîöñ ···⟧",
+  "security.captcha.fieldAfterFailures": "⟦Ƒáîļûŕéš ····⟧",
+  "security.captcha.fieldAlternatives": "⟦Áļţéŕñáţîṽéš ·····⟧",
+  "security.captcha.fieldBy": "⟦Ċöûñţéď ƥéŕ ·····⟧",
+  "security.captcha.fieldEscalate":
+    "⟦Ášķ ƒöŕ á šéċöñď ƥŕöṽîďéŕ öñ á ɱîďďļîñĝ šċöŕé ··················⟧",
+  "security.captcha.fieldEscalateBelow": "⟦Éšċáļáţé ƀéļöŵ ······⟧",
+  "security.captcha.fieldEscalateTo": "⟦Éšċáļáţé ţö ·····⟧",
+  "security.captcha.fieldFallback": "⟦Ƒáļļƀáċķ ƥŕöṽîďéŕ ·······⟧",
+  "security.captcha.fieldFor": "⟦Ţĥéñ ášķ ƒöŕ ·····⟧",
+  "security.captcha.fieldId": "⟦Îď ·⟧",
+  "security.captcha.fieldLocked":
+    "⟦Ļöċķéď: ţĥé šċöƥéš ƀéļöŵ ċáññöţ öṽéŕŕîďé öŕ ţûŕñ îţ öƒƒ ······················⟧",
+  "security.captcha.fieldMinScore": "⟦Ļöŵéšţ ƥáššîñĝ šċöŕé ········⟧",
+  "security.captcha.fieldMode": "⟦Ṁöďé ··⟧",
+  "security.captcha.fieldOnUnavailable": "⟦Ţĥéñ ··⟧",
+  "security.captcha.fieldProfile": "⟦Ŕöûţé ƥŕöƒîļé ······⟧",
+  "security.captcha.fieldProvider": "⟦Ƥŕöṽîďéŕ ····⟧",
+  "security.captcha.fieldRemember": "⟦Ŕéɱéɱƀéŕ á ƥášš ƒöŕ ········⟧",
+  "security.captcha.fieldRequire": "⟦Ášķš ··⟧",
+  "security.captcha.fieldRiskAt": "⟦Ŕîšķ áţ ļéášţ ······⟧",
+  "security.captcha.fieldUseWhen": "⟦Ṁáţċĥ á ŕéʠûéšţ ċöñďîţîöñ ··········⟧",
+  "security.captcha.fieldWindow": "⟦Ŵîţĥîñ ···⟧",
+  "security.captcha.fieldsetCovers": "⟦Ŵĥáţ îţ ċöṽéŕš ······⟧",
+  "security.captcha.fieldsetOutage": "⟦Ŵĥéñ ţĥé ƥŕöṽîďéŕ îš ďöŵñ ··········⟧",
+  "security.captcha.fieldsetProvider": "⟦Ƥŕöṽîďéŕ ····⟧",
+  "security.captcha.fieldsetRequire": "⟦Ŵĥéñ îţ ášķš ·····⟧",
+  "security.captcha.inheritedHeading": "⟦Îñĥéŕîţéď ····⟧",
+  "security.captcha.inheritedLabel": "⟦Îñĥéŕîţéď ĊÁƤŢĊĤÁ ŕûļéš ··········⟧",
+  "security.captcha.intro":
+    "⟦Ášķ ƒöŕ á ĊÁƤŢĊĤÁ öñ ţĥé ŕéʠûéšţš á ŕûļé ċöṽéŕš, ċĥéċķéď ƀéƒöŕé ţĥé ĥáñďļéŕ ŕûñš. Ţĥé ƒîŕšţ ŕûļé ţĥáţ ċöṽéŕš á ŕéʠûéšţ áƥƥļîéš. Ƥŕöṽîďéŕš áñď ţĥéîŕ ķéýš šţáý îñ éáċĥ šéŕṽîċé''š ċöďé; á ŕûļé ñáɱéš öñé. ················································································⟧",
+  "security.captcha.issuesLabel":
+    "⟦Ƥŕöƀļéɱš ţĥé ļášţ šáṽé ƒöûñď îñ {rule} ·············⟧",
+  "security.captcha.lockedBadge": "⟦Ļöċķéď ƀéļöŵ ·····⟧",
+  "security.captcha.lockedInherited": "⟦Ļöċķéď ···⟧",
+  "security.captcha.minScoreHint":
+    "⟦Ƒŕöɱ 0 (á ƀöţ) ţö 1 (á ƥéŕšöñ); 0.5 îš ŕéĊÁƤŢĊĤÁ''š ûšûáļ šţáŕţ. Öñļý ƒöŕ á ƥŕöṽîďéŕ ŵîţĥ šċöŕéš. ·······································⟧",
+  "security.captcha.modeDryRun": "⟦Ďŕý ŕûñ ···⟧",
+  "security.captcha.modeEnforce": "⟦Éñƒöŕċéď ····⟧",
+  "security.captcha.modeHint":
+    "⟦Á ďŕý ŕûñ ċĥéċķš á ţöķéñ ŵĥéñ ţĥéŕé îš öñé áñď ŕéċöŕďš ţĥé öûţċöɱé, ñéṽéŕ ŕéƒûšîñĝ. ··································⟧",
+  "security.captcha.modeOff": "⟦Öƒƒ ··⟧",
+  "security.captcha.moveDown": "⟦Ṁöṽé {rule} ďöŵñ ····⟧",
+  "security.captcha.moveUp": "⟦Ṁöṽé {rule} ûƥ ····⟧",
+  "security.captcha.pagerLabel": "⟦ĊÁƤŢĊĤÁ ŕûļé ƥáĝéš ········⟧",
+  "security.captcha.phAction": "⟦é.ĝ. šîĝñûƥ ·····⟧",
+  "security.captcha.phAfterFailures": "⟦é.ĝ. 3 ···⟧",
+  "security.captcha.phAlternatives": "⟦é.ĝ. ƥöŵ, ĥċáƥţċĥá ········⟧",
+  "security.captcha.phDuration": "⟦é.ĝ. 15ɱ ····⟧",
+  "security.captcha.phEscalateBelow": "⟦é.ĝ. 0.7 ····⟧",
+  "security.captcha.phEscalateTo": "⟦é.ĝ. ƥöŵ ····⟧",
+  "security.captcha.phFallback": "⟦é.ĝ. ƥöŵ ····⟧",
+  "security.captcha.phHeader": "⟦é.ĝ. ẋ-ċáƥţċĥá-ŕéšƥöñšé ··········⟧",
+  "security.captcha.phId": "⟦é.ĝ. šîĝñûƥ-ċáƥţċĥá ········⟧",
+  "security.captcha.phJsonField": "⟦é.ĝ. ċáƥţċĥáŢöķéñ ·······⟧",
+  "security.captcha.phMinScore": "⟦é.ĝ. 0.5 ····⟧",
+  "security.captcha.phProfile": "⟦é.ĝ. šîĝñûƥ ·····⟧",
+  "security.captcha.phProvider": "⟦é.ĝ. ţûŕñšţîļé ······⟧",
+  "security.captcha.phRemember": "⟦é.ĝ. 10ɱ ····⟧",
+  "security.captcha.phRiskAt": "⟦é.ĝ. 60 ···⟧",
+  "security.captcha.profileHint":
+    "⟦Ŕöûţéš ţĥé áƥƥ ɱáŕķš ŵîţĥ šéċûŕîţýƤŕöƒîļé(), šûċĥ áš ļöĝîñ öŕ šîĝñûƥ. ····························⟧",
+  "security.captcha.providerCarries":
+    "⟦{score, select, true {{action, select, true {šċöŕé áñď áċţîöñ} other {šċöŕé}}} other {{action, select, true {áċţîöñ} other {ƥášš öŕ ƒáîļ}}}} ················⟧",
+  "security.captcha.providerHint":
+    "⟦Îţš ñáɱé îñ ţĥé šéŕṽîċéš'' ċáƥţċĥáƤŕöṽîďéŕš(). ··················⟧",
+  "security.captcha.providerOption": "⟦{provider} ({kind}) ··⟧",
+  "security.captcha.providersError":
+    "⟦Ţĥé áĝéñţš'' ƥŕöṽîďéŕš ċöûļď ñöţ ƀé ŕéáď ················⟧",
+  "security.captcha.providersHeading":
+    "⟦Ƥŕöṽîďéŕš ţĥé šéŕṽîċéš ŕéƥöŕţ ············⟧",
+  "security.captcha.providersLoading": "⟦Ļöáďîñĝ ţĥé ƥŕöṽîďéŕš ·········⟧",
+  "security.captcha.providersNone":
+    "⟦Ñö áĝéñţ ŕéƥöŕţš á ĊÁƤŢĊĤÁ ƥŕöṽîďéŕ ýéţ. Á ŕûļé šţîļļ šáṽéš; á šéŕṽîċé ŕéƒûšéš ţĥé ƥöļîċý îƒ îţ ñáɱéš á ƥŕöṽîďéŕ ţĥáţ šéŕṽîċé ďöéš ñöţ ĥáṽé. ························································⟧",
+  "security.captcha.rememberHint":
+    "⟦Éɱƥţý ţö ášķ éṽéŕý ţîɱé, ŵĥîċĥ šîĝñ-îñ ŵáñţš. ··················⟧",
+  "security.captcha.remove": "⟦Ŕéɱöṽé ···⟧",
+  "security.captcha.requireAfterFailures": "⟦Áƒţéŕ ƒáîļéď šîĝñ-îñš ·········⟧",
+  "security.captcha.requireAlways": "⟦Éṽéŕý ŕéʠûéšţ îţ ċöṽéŕš ··········⟧",
+  "security.captcha.requireOnChallenge":
+    "⟦Îñšţéáď öƒ á ċĥáļļéñĝé ƥáĝé ···········⟧",
+  "security.captcha.requireOnRisk":
+    "⟦Ŵĥéñ ţĥé ŕéʠûéšţ''š ŕîšķ îš ĥîĝĥ ·············⟧",
+  "security.captcha.riskAtHint":
+    "⟦Ţĥé ŕéʠûéšţ''š ŕîšķ ƒŕöɱ ţĥé ƀöţ šîĝñáļš áñď îţš ĥîţš, áƀöṽé 0, áţ ɱöšţ 1000. ·······························⟧",
+  "security.captcha.rulesLabel": "⟦ĊÁƤŢĊĤÁ ŕûļéš ······⟧",
+  "security.captcha.tokenField":
+    "⟦Ŕéáď ţĥé ƥŕöṽîďéŕ''š öŵñ ƒöŕɱ ƒîéļď (ċƒ-ţûŕñšţîļé-ŕéšƥöñšé, ĝ-ŕéċáƥţċĥá-ŕéšƥöñšé, …) ··································⟧",
+  "security.captcha.tokenHeader": "⟦Ĥéáďéŕ ···⟧",
+  "security.captcha.tokenHeaderHint":
+    "⟦Éɱƥţý ƒöŕ ţĥé ďéƒáûļţ, ẋ-ċáƥţċĥá-ŕéšƥöñšé. ·················⟧",
+  "security.captcha.tokenHeaderOff": "⟦Ŕéáď ñö ĥéáďéŕ ······⟧",
+  "security.captcha.tokenHeading": "⟦Ŵĥéŕé ţĥé ţöķéñ îš ŕéáď ··········⟧",
+  "security.captcha.tokenHint":
+    "⟦Ţĥé ƒîŕšţ ƥŕéšéñţ ŵîñš: ţĥé ĥéáďéŕ, ţĥé ƥŕöṽîďéŕ''š öŵñ ƒöŕɱ ƒîéļď, ţĥéñ á ĴŠÖÑ ƀöďý''š ƒîéļď. ·····································⟧",
+  "security.captcha.tokenJson": "⟦ĴŠÖÑ ƒîéļď ····⟧",
+  "security.captcha.tokenJsonHint":
+    "⟦Éɱƥţý ƒöŕ ţĥé ďéƒáûļţ, ċáƥţċĥáŢöķéñ. ···············⟧",
+  "security.captcha.tokenJsonOff": "⟦Ŕéáď ñö ĴŠÖÑ ƒîéļď ········⟧",
+  "security.captcha.unavailableClosed": "⟦Ŕéƒûšé ţĥé ŕéʠûéšţ (503) ··········⟧",
+  "security.captcha.unavailableFallback":
+    "⟦Ášķ ƒöŕ áñöţĥéŕ ƥŕöṽîďéŕ ··········⟧",
+  "security.captcha.unavailableOpen": "⟦Ļéţ îţ ţĥŕöûĝĥ ûñṽéŕîƒîéď ··········⟧",
+  "security.captchaStatus.bucketLine": "⟦ûƥ ţö {le}: {count} ····⟧",
+  "security.captchaStatus.colAgents": "⟦Áĝéñţš ···⟧",
+  "security.captchaStatus.colBucket": "⟦Šċöŕé ûƥ ţö ·····⟧",
+  "security.captchaStatus.colCount": "⟦Ċöûñţ ··⟧",
+  "security.captchaStatus.colFailures": "⟦Ûñáṽáîļáƀļé îñ á ŕöŵ ········⟧",
+  "security.captchaStatus.colKind": "⟦Ķîñď ··⟧",
+  "security.captchaStatus.colLastError": "⟦Ļášţ éŕŕöŕ ····⟧",
+  "security.captchaStatus.colOutcomes":
+    "⟦Ƥáššéď, ƒáîļéď, ûñáṽáîļáƀļé, éšċáļáţéď ················⟧",
+  "security.captchaStatus.colProvider": "⟦Ƥŕöṽîďéŕ ····⟧",
+  "security.captchaStatus.colReason": "⟦Ƥŕöṽîďéŕ áñď ŕéášöñ ········⟧",
+  "security.captchaStatus.colState": "⟦Šţáţé ··⟧",
+  "security.captchaStatus.downUntil": "⟦ûñţîļ {time} ···⟧",
+  "security.captchaStatus.lastErrorAt": "⟦{error} áţ {time} ··⟧",
+  "security.captchaStatus.mixedStates":
+    "⟦{down} ďöŵñ, {trial} ţŕýîñĝ áĝáîñ, {up} ûƥ ··········⟧",
+  "security.captchaStatus.noError": "⟦Ñöñé ··⟧",
+  "security.captchaStatus.outcomeEscalated": "⟦Éšċáļáţéď ····⟧",
+  "security.captchaStatus.outcomeFailed": "⟦Ƒáîļéď ···⟧",
+  "security.captchaStatus.outcomePassed": "⟦Ƥáššéď ···⟧",
+  "security.captchaStatus.outcomeUnavailable": "⟦Ûñáṽáîļáƀļé ·····⟧",
+  "security.captchaStatus.outcomesLine":
+    "⟦{provider}: {passed} ƥáššéď, {failed} ƒáîļéď, {unavailable} ûñáṽáîļáƀļé, {escalated} éšċáļáţéď ··················⟧",
+  "security.captchaStatus.outcomesNone":
+    "⟦Ñö ĊÁƤŢĊĤÁ ŵáš ċĥéċķéď îñ ţĥîš ŕáñĝé. ···············⟧",
+  "security.captchaStatus.outcomesTitle": "⟦Ċĥéċķš ƀý ƥŕöṽîďéŕ ········⟧",
+  "security.captchaStatus.panelTitle": "⟦ĊÁƤŢĊĤÁ ···⟧",
+  "security.captchaStatus.reasonLine": "⟦{provider}: {reason} ·⟧",
+  "security.captchaStatus.reasonsNone":
+    "⟦Ñö ţöķéñ ƒáîļéď áñď ñö ƥŕöṽîďéŕ ŵáš ûñáṽáîļáƀļé îñ ţĥîš ŕáñĝé. ·························⟧",
+  "security.captchaStatus.reasonsTitle":
+    "⟦Ƒáîļûŕéš áñď öûţáĝéš ƀý ŕéášöñ ············⟧",
+  "security.captchaStatus.scoresHint":
+    "⟦Éáċĥ ƀáŕ ċöûñţš ţĥé áñšŵéŕš ûƥ ţö îţš šċöŕé. Á ķéý öṽéŕ îţš ʠûöţá áñšŵéŕš á ƒļáţ 0.9 ţö éṽéŕýţĥîñĝ. ········································⟧",
+  "security.captchaStatus.scoresNone":
+    "⟦Ñö ƥŕöṽîďéŕ áñšŵéŕéď ŵîţĥ á šċöŕé îñ ţĥîš ŕáñĝé. ····················⟧",
+  "security.captchaStatus.scoresOf": "⟦{provider}, áċţîöñ {action} ····⟧",
+  "security.captchaStatus.scoresOfNoAction": "⟦{provider}, ñö áċţîöñ ·····⟧",
+  "security.captchaStatus.scoresTitle": "⟦Šċöŕéš ƀý áċţîöñ ·······⟧",
+  "security.captchaStatus.serviceError":
+    "⟦Ţĥé ƥŕöṽîďéŕš ċöûļď ñöţ ƀé ŕéáď ·············⟧",
+  "security.captchaStatus.serviceIntro":
+    "⟦Ŵĥáţ ţĥîš šéŕṽîċé''š áĝéñţš ŕéƥöŕţ öƒ éáċĥ ƥŕöṽîďéŕ îţš ċöďé ŕéĝîšţéŕš: îţš ƀŕéáķéŕ, ţĥé ûñáṽáîļáƀļé áñšŵéŕš îñ á ŕöŵ, áñď ţĥé ļášţ éŕŕöŕ. ·······················································⟧",
+  "security.captchaStatus.serviceLoading": "⟦Ļöáďîñĝ ţĥé ƥŕöṽîďéŕš ·········⟧",
+  "security.captchaStatus.serviceNone":
+    "⟦Ţĥîš šéŕṽîċé''š áĝéñţš ŕéƥöŕţ ñö ĊÁƤŢĊĤÁ ƥŕöṽîďéŕ. Ƥŕöṽîďéŕš áŕé ŕéĝîšţéŕéď îñ ţĥé šéŕṽîċé''š ċöďé ŵîţĥ ċáƥţċĥáƤŕöṽîďéŕš(); ţĥéý šĥöŵ ĥéŕé áƒţéŕ ţĥé ñéẋţ ĥéáŕţƀéáţ. ·································································⟧",
+  "security.captchaStatus.serviceTable":
+    "⟦Ţĥîš šéŕṽîċé''š ĊÁƤŢĊĤÁ ƥŕöṽîďéŕš ·············⟧",
+  "security.captchaStatus.serviceTitle": "⟦ĊÁƤŢĊĤÁ ƥŕöṽîďéŕš ·······⟧",
+  "security.captchaStatus.stateDown": "⟦Ďöŵñ ··⟧",
+  "security.captchaStatus.stateTrial": "⟦Ţŕýîñĝ áĝáîñ ·····⟧",
+  "security.captchaStatus.stateUp": "⟦Ûƥ ·⟧",
   "security.changes.after": "⟦Áƒţéŕ ··⟧",
   "security.changes.before": "⟦Ɓéƒöŕé ···⟧",
   "security.changes.label": "⟦Ċĥáñĝéš ···⟧",

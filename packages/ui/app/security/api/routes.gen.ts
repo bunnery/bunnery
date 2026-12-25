@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: c7103a0251bc7bdd
+ * typesHash: 4b0d3b858ec3be5d
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "c7103a0251bc7bdd";
+export const typesHash = "4b0d3b858ec3be5d";
 
 export interface Schema1 {
   id: string;
@@ -1348,6 +1348,26 @@ export interface Routes {
               }[];
               total: number;
             };
+            captcha?: {
+              providers: {
+                /** its name in captchaProviders() */
+                provider: string;
+                /** its own id (recaptcha, turnstile, pow, …) */
+                kind: string;
+                /** whether its answers carry a score */
+                score: boolean;
+                /** whether its answers name the widget's action */
+                action: boolean;
+                /** its breaker in that process: down while not called, trial while one call decides */
+                state: "up" | "down" | "trial";
+                /** unavailable answers in a row */
+                failures: number;
+                downUntil: number | null;
+                lastUnavailableAt: number | null;
+                /** why it last could not answer: the provider's error code */
+                lastError?: string;
+              }[];
+            };
             warnings?: {
               kind: string;
               since: number;
@@ -1593,6 +1613,26 @@ export interface Routes {
                 range: string;
               }[];
               total: number;
+            };
+            captcha?: {
+              providers: {
+                /** its name in captchaProviders() */
+                provider: string;
+                /** its own id (recaptcha, turnstile, pow, …) */
+                kind: string;
+                /** whether its answers carry a score */
+                score: boolean;
+                /** whether its answers name the widget's action */
+                action: boolean;
+                /** its breaker in that process: down while not called, trial while one call decides */
+                state: "up" | "down" | "trial";
+                /** unavailable answers in a row */
+                failures: number;
+                downUntil: number | null;
+                lastUnavailableAt: number | null;
+                /** why it last could not answer: the provider's error code */
+                lastError?: string;
+              }[];
             };
             warnings?: {
               kind: string;
@@ -1919,6 +1959,26 @@ export interface Routes {
             }[];
             total: number;
           };
+          captcha?: {
+            providers: {
+              /** its name in captchaProviders() */
+              provider: string;
+              /** its own id (recaptcha, turnstile, pow, …) */
+              kind: string;
+              /** whether its answers carry a score */
+              score: boolean;
+              /** whether its answers name the widget's action */
+              action: boolean;
+              /** its breaker in that process: down while not called, trial while one call decides */
+              state: "up" | "down" | "trial";
+              /** unavailable answers in a row */
+              failures: number;
+              downUntil: number | null;
+              lastUnavailableAt: number | null;
+              /** why it last could not answer: the provider's error code */
+              lastError?: string;
+            }[];
+          };
           warnings?: {
             kind: string;
             since: number;
@@ -2201,6 +2261,26 @@ export interface Routes {
               range: string;
             }[];
             total: number;
+          };
+          captcha?: {
+            providers: {
+              /** its name in captchaProviders() */
+              provider: string;
+              /** its own id (recaptcha, turnstile, pow, …) */
+              kind: string;
+              /** whether its answers carry a score */
+              score: boolean;
+              /** whether its answers name the widget's action */
+              action: boolean;
+              /** its breaker in that process: down while not called, trial while one call decides */
+              state: "up" | "down" | "trial";
+              /** unavailable answers in a row */
+              failures: number;
+              downUntil: number | null;
+              lastUnavailableAt: number | null;
+              /** why it last could not answer: the provider's error code */
+              lastError?: string;
+            }[];
           };
           warnings?: {
             kind: string;
@@ -2527,6 +2607,26 @@ export interface Routes {
                 range: string;
               }[];
               total: number;
+            };
+            captcha?: {
+              providers: {
+                /** its name in captchaProviders() */
+                provider: string;
+                /** its own id (recaptcha, turnstile, pow, …) */
+                kind: string;
+                /** whether its answers carry a score */
+                score: boolean;
+                /** whether its answers name the widget's action */
+                action: boolean;
+                /** its breaker in that process: down while not called, trial while one call decides */
+                state: "up" | "down" | "trial";
+                /** unavailable answers in a row */
+                failures: number;
+                downUntil: number | null;
+                lastUnavailableAt: number | null;
+                /** why it last could not answer: the provider's error code */
+                lastError?: string;
+              }[];
             };
             warnings?: {
               kind: string;

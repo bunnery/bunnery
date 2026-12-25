@@ -13,8 +13,11 @@ export const SCREENS = [
   "/",
   "/services",
   "/services/new",
+  // A service's page, with the CAPTCHA providers its agents report.
+  "/services/checkout",
   "/groups",
   "/policies?scope=global",
+  "/policies?scope=global&tab=captcha",
   "/policies/versions?scope=global",
   "/rules?scope=global",
   "/rules/new?scope=global",
@@ -94,6 +97,21 @@ export async function seedScreens(host: Host): Promise<ScreenIds> {
               when: { path: { prefix: "/admin" } },
               action: "block",
               mode: "dryRun",
+            },
+          ],
+        },
+        captcha: {
+          rules: [
+            {
+              id: "signup",
+              profile: "signup",
+              provider: "turnstile",
+              require: {
+                afterFailures: 3,
+                window: "15m",
+                by: "address",
+                for: "30m",
+              },
             },
           ],
         },

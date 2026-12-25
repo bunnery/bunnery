@@ -605,6 +605,25 @@ export class AgentRegistry {
               total: beat.crawlers.total,
             },
           }),
+      ...(beat.captcha === undefined
+        ? {}
+        : {
+            captcha: {
+              providers: beat.captcha.providers.map((p) => ({
+                provider: p.provider,
+                kind: p.kind,
+                score: p.score,
+                action: p.action,
+                state: p.state,
+                failures: p.failures,
+                downUntil: p.downUntil,
+                lastUnavailableAt: p.lastUnavailableAt,
+                ...(p.lastError === undefined
+                  ? {}
+                  : { lastError: p.lastError }),
+              })),
+            },
+          }),
       ...(beat.warnings === undefined
         ? {}
         : {

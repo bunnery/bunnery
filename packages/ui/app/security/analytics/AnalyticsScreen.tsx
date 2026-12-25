@@ -22,6 +22,7 @@ import {
   ActivityFeedPanel,
   AgentHealthPanel,
   BanTimelinePanel,
+  CaptchaPanel,
   CredentialStuffingPanel,
   GeographyPanel,
   HeadlinePanel,
@@ -96,6 +97,7 @@ export function AnalyticsScreen({ scope }: AnalyticsScreenProps) {
           {canBans ? boxed(<BanTimelinePanel />, 6) : null}
           {boxed(<CredentialStuffingPanel />, 6)}
           {boxed(<PatternsPanel />, 6)}
+          {boxed(<CaptchaPanel />, 6)}
           {canAgents ? boxed(<AgentHealthPanel />) : null}
           {canAgents ? boxed(<IntelSourcesPanel />, 6) : null}
         </div>

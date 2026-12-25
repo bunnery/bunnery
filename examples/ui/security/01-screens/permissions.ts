@@ -94,6 +94,7 @@ const GATES: Readonly<Record<string, "nav" | "ui" | Probe>> = {
     needs: "services:write",
   },
   "Services: a service's Save and Delete…": "ui",
+  "Services: a service's CAPTCHA providers": "ui",
   "Groups: New group": {
     method: "POST",
     path: "/groups",
@@ -130,6 +131,8 @@ const GATES: Readonly<Record<string, "nav" | "ui" | Probe>> = {
     "ui",
   "Policies: Crawlers' conflicts (in the section and the publish dialog)": "ui",
   "Policies: Crawlers' traffic and spoofed claimants": "ui",
+  "Policies: the CAPTCHA providers the services report (in the section and its rule editor)":
+    "ui",
   "Bans (nav and route), the list, a ban's detail": "nav",
   "Bans: New ban, Lift matching…, the New ban form": {
     method: "POST",

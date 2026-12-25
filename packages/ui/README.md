@@ -189,11 +189,15 @@ The screens, each a section of the nav (`SECURITY_SECTIONS`, shown only
 to an operator with its permission on the scope on screen):
 
 - **Analytics** (`/`): the scope's traffic, refusals, top offenders and
-  intel, live.
+  intel, and its CAPTCHA checks (by provider, by reason, and a histogram
+  of scores per action), live.
 - **Services** (`/services`, `/groups`): services, groups and their
-  effective policy.
-- **Policies** (`/policies`, `/policies/versions`): the policy editor, a
-  draft's impact, publishing and versions.
+  effective policy, and on a service's page the CAPTCHA providers its
+  agents report, with each one's breaker and last error.
+- **Policies** (`/policies`, `/policies/versions`): the policy editor
+  (its CAPTCHA tab edits the CAPTCHA rules in order, offering the
+  providers the services report), a draft's impact, publishing and
+  versions.
 - **Rules** (`/rules`, `/rules/test`): the request rules, and a request
   tested against them.
 - **Lists** (`/lists`): allow and deny entries.

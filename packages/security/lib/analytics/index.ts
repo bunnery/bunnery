@@ -50,6 +50,7 @@ export {
   type AnalyticsRecorderOptions,
   type AnalyticsRecorderStats,
   type AnalyticsSubjectKind,
+  CAPTCHA_SCORE_BUCKETS,
   CRAWLER_OUTCOMES,
   createAnalyticsRecorder,
   type CrawlerOutcome,
@@ -122,6 +123,15 @@ export function analyticsSignalHook(options: {
       ...(detail?.pattern === undefined ? {} : { pattern: detail.pattern }),
       ...(detail?.crawler === undefined ? {} : { crawler: detail.crawler }),
       ...(detail?.captcha === undefined ? {} : { captcha: detail.captcha }),
+      ...(detail?.captchaReason === undefined
+        ? {}
+        : { captchaReason: detail.captchaReason }),
+      ...(detail?.captchaScore === undefined
+        ? {}
+        : { captchaScore: detail.captchaScore }),
+      ...(detail?.captchaAction === undefined
+        ? {}
+        : { captchaAction: detail.captchaAction }),
     });
   };
 }

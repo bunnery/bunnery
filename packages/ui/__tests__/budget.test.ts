@@ -188,13 +188,16 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
  * the kit's few messages and the pseudo-locales (under 0.2 KiB each). The
  * screens' text moves onto messages one UI at a time, and each of those
  * changes raises this row by its measured cost, as the entries' rows are
- * raised.
+ * raised. Raised 2026-12-24 (Bun 1.5.0+9749a871a) for the security UI's
+ * CAPTCHA screens, the first of its screens on messages (about 150): its
+ * `en-XA` chunk measured 20.3 KiB (4.4 KiB gzipped), `ar-XB` 12.5 KiB
+ * (3.3 KiB), so 22 / 5 KiB.
  */
 const LOCALE_CHUNK_BUDGET = {
   /** A chunk, minified. */
-  chunkBytes: 4 * 1024,
+  chunkBytes: 22 * 1024,
   /** A chunk, gzipped. */
-  chunkGzipBytes: 2 * 1024,
+  chunkGzipBytes: 5 * 1024,
 } as const;
 
 /** Formats bytes as KiB with one decimal, for failure messages. */
@@ -428,6 +431,12 @@ describe("the budget rows", () => {
  * entry into that shared chunk; the overview's messages add 2.2 KiB to it.
  * With the second half on messages, 121.8 KiB (41.1 KiB gzipped). The
  * language chunks are not counted here: the page's row holds them.
+ *
+ * Raised 2026-12-24 (Bun 1.5.0+9749a871a): **security**'s chunk 90 / 30 →
+ * 105 / 36 KiB. With the CAPTCHA screens (the policy tab a chunk of its
+ * own, 28.3 KiB) the bundler moved shared code out of the entry, 295.8 →
+ * 282.5 KiB, into its largest chunk, 88.6 → 103.0 KiB (29.3 → 34.4 KiB
+ * gzipped): the two together grew 1.1 KiB.
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {

@@ -80,6 +80,11 @@ export const PolicyEditorScreen = onDemand<ScopeProps>(
   loading("policyEditor"),
 );
 
+/** The policy editor's CAPTCHA tab, a chunk of its own beside the editor's. */
+export const CaptchaTabSection = onDemand(
+  async () => (await import("./policies/captcha/CaptchaTab")).CaptchaTab,
+  "Loading the CAPTCHA rules",
+);
 /** `/policies/versions`, on demand. */
 export const VersionsScreen = onDemand<ScopeProps>(
   async () => (await import("./policies/VersionsScreen")).VersionsScreen,

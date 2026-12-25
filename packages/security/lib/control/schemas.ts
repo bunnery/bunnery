@@ -740,6 +740,49 @@ export const Agent: Schema<AgentDto> = s.object({
           total: s.int({ min: 0 }),
         }),
       ),
+      captcha: s.optional(
+        s.object({
+          providers: s.array(
+            s.object({
+              provider: s.string({
+                description: "its name in captchaProviders()",
+              }),
+              kind: s.string({
+                description: "its own id (recaptcha, turnstile, pow, …)",
+              }),
+              score: s.boolean("whether its answers carry a score"),
+              action: s.boolean("whether its answers name the widget's action"),
+              state: s.enum(
+                ["up", "down", "trial"],
+                "its breaker in that process: down while not called, trial while one call decides",
+              ),
+              failures: s.int({
+                min: 0,
+                description: "unavailable answers in a row",
+              }),
+              downUntil: s.nullable(
+                s.int({
+                  min: 0,
+                  description: "when a down provider is tried again (ms)",
+                }),
+              ),
+              lastUnavailableAt: s.nullable(
+                s.int({
+                  min: 0,
+                  description: "when it last could not answer (ms)",
+                }),
+              ),
+              lastError: s.optional(
+                s.string({
+                  description:
+                    "why it last could not answer: the provider's error code",
+                }),
+              ),
+            }),
+            32,
+          ),
+        }),
+      ),
       warnings: s.optional(
         s.array(
           s.object({

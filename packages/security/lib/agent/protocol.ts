@@ -134,6 +134,36 @@ export interface AgentCrawlerConflict {
   readonly range: string;
 }
 
+/** The most CAPTCHA providers a heartbeat reports. */
+export const MAX_HEARTBEAT_CAPTCHA_PROVIDERS = 32;
+
+/**
+ * One CAPTCHA provider of the engine's `captchaProviders()`, in a
+ * heartbeat: its name, what it is and what its answers carry (so the
+ * policy editor offers it), and its breaker's state in that process. Never
+ * a site key or a secret.
+ */
+export interface AgentCaptchaProvider {
+  /** Its name in `captchaProviders()`. */
+  readonly provider: string;
+  /** Its own id (`recaptcha`, `turnstile`, `pow`, …). */
+  readonly kind: string;
+  /** Whether its answers carry a score. */
+  readonly score: boolean;
+  /** Whether its answers name the widget's action. */
+  readonly action: boolean;
+  /** Its breaker: `up`, `down` (not called until `downUntil`), or `trial` (one call deciding). */
+  readonly state: "up" | "down" | "trial";
+  /** Unavailable answers in a row. */
+  readonly failures: number;
+  /** When a down provider is tried again, epoch ms; `null` when it is up. */
+  readonly downUntil: number | null;
+  /** When it last could not answer, epoch ms; `null` never. */
+  readonly lastUnavailableAt: number | null;
+  /** Why it last could not answer (a provider's error code), at most 64 characters. */
+  readonly lastError?: string;
+}
+
 /** What an agent's heartbeat says (`POST /agent/heartbeat`). */
 export interface AgentHeartbeat {
   /** The route: `heartbeat`. */
@@ -169,6 +199,12 @@ export interface AgentHeartbeat {
     readonly conflicts: readonly AgentCrawlerConflict[];
     readonly total: number;
   };
+  /**
+   * The engine's CAPTCHA providers, at most
+   * {@link MAX_HEARTBEAT_CAPTCHA_PROVIDERS}; absent from an engine with
+   * none or an older agent.
+   */
+  readonly captcha?: { readonly providers: readonly AgentCaptchaProvider[] };
 }
 
 /** The most bans one report batch holds (`POST /agent/ban-reports`). */

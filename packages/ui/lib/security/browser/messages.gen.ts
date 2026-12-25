@@ -1071,6 +1071,182 @@ export type SecurityUiMessageKey =
   | "security.bulkLift.matched"
   | "security.bulkLift.none"
   | "security.bulkLift.title"
+  | "security.captcha.actionHint"
+  | "security.captcha.add"
+  | "security.captcha.alternativesHint"
+  | "security.captcha.apply"
+  | "security.captcha.askAfterFailures"
+  | "security.captcha.askAlways"
+  | "security.captcha.askOnChallenge"
+  | "security.captcha.askOnRisk"
+  | "security.captcha.byAddress"
+  | "security.captcha.byBoth"
+  | "security.captcha.byUsername"
+  | "security.captcha.cancel"
+  | "security.captcha.chooseEscalateTo"
+  | "security.captcha.chooseFallback"
+  | "security.captcha.chooseProvider"
+  | "security.captcha.colActions"
+  | "security.captcha.colAsks"
+  | "security.captcha.colCovers"
+  | "security.captcha.colFrom"
+  | "security.captcha.colMode"
+  | "security.captcha.colProviders"
+  | "security.captcha.colRule"
+  | "security.captcha.coversBoth"
+  | "security.captcha.coversHint"
+  | "security.captcha.coversProfile"
+  | "security.captcha.coversWhen"
+  | "security.captcha.dialogDescription"
+  | "security.captcha.dialogEdit"
+  | "security.captcha.dialogNew"
+  | "security.captcha.edit"
+  | "security.captcha.emptyReadOnly"
+  | "security.captcha.emptyText"
+  | "security.captcha.emptyTitle"
+  | "security.captcha.errAction"
+  | "security.captcha.errActionUnsupported"
+  | "security.captcha.errAlternativesMany"
+  | "security.captcha.errAlternativesTwice"
+  | "security.captcha.errCovers"
+  | "security.captcha.errDuration"
+  | "security.captcha.errEscalateAboveMin"
+  | "security.captcha.errEscalateBelow"
+  | "security.captcha.errFailures"
+  | "security.captcha.errHeader"
+  | "security.captcha.errId"
+  | "security.captcha.errIdTaken"
+  | "security.captcha.errJsonField"
+  | "security.captcha.errProfile"
+  | "security.captcha.errProviderName"
+  | "security.captcha.errProviderUnknown"
+  | "security.captcha.errRiskAt"
+  | "security.captcha.errScore"
+  | "security.captcha.errScoreUnsupported"
+  | "security.captcha.errWhen"
+  | "security.captcha.errorsSummary"
+  | "security.captcha.fieldAction"
+  | "security.captcha.fieldAfterFailures"
+  | "security.captcha.fieldAlternatives"
+  | "security.captcha.fieldBy"
+  | "security.captcha.fieldEscalate"
+  | "security.captcha.fieldEscalateBelow"
+  | "security.captcha.fieldEscalateTo"
+  | "security.captcha.fieldFallback"
+  | "security.captcha.fieldFor"
+  | "security.captcha.fieldId"
+  | "security.captcha.fieldLocked"
+  | "security.captcha.fieldMinScore"
+  | "security.captcha.fieldMode"
+  | "security.captcha.fieldOnUnavailable"
+  | "security.captcha.fieldProfile"
+  | "security.captcha.fieldProvider"
+  | "security.captcha.fieldRemember"
+  | "security.captcha.fieldRequire"
+  | "security.captcha.fieldRiskAt"
+  | "security.captcha.fieldUseWhen"
+  | "security.captcha.fieldWindow"
+  | "security.captcha.fieldsetCovers"
+  | "security.captcha.fieldsetOutage"
+  | "security.captcha.fieldsetProvider"
+  | "security.captcha.fieldsetRequire"
+  | "security.captcha.inheritedHeading"
+  | "security.captcha.inheritedLabel"
+  | "security.captcha.intro"
+  | "security.captcha.issuesLabel"
+  | "security.captcha.lockedBadge"
+  | "security.captcha.lockedInherited"
+  | "security.captcha.minScoreHint"
+  | "security.captcha.modeDryRun"
+  | "security.captcha.modeEnforce"
+  | "security.captcha.modeHint"
+  | "security.captcha.modeOff"
+  | "security.captcha.moveDown"
+  | "security.captcha.moveUp"
+  | "security.captcha.pagerLabel"
+  | "security.captcha.phAction"
+  | "security.captcha.phAfterFailures"
+  | "security.captcha.phAlternatives"
+  | "security.captcha.phDuration"
+  | "security.captcha.phEscalateBelow"
+  | "security.captcha.phEscalateTo"
+  | "security.captcha.phFallback"
+  | "security.captcha.phHeader"
+  | "security.captcha.phId"
+  | "security.captcha.phJsonField"
+  | "security.captcha.phMinScore"
+  | "security.captcha.phProfile"
+  | "security.captcha.phProvider"
+  | "security.captcha.phRemember"
+  | "security.captcha.phRiskAt"
+  | "security.captcha.profileHint"
+  | "security.captcha.providerCarries"
+  | "security.captcha.providerHint"
+  | "security.captcha.providerOption"
+  | "security.captcha.providersError"
+  | "security.captcha.providersHeading"
+  | "security.captcha.providersLoading"
+  | "security.captcha.providersNone"
+  | "security.captcha.rememberHint"
+  | "security.captcha.remove"
+  | "security.captcha.requireAfterFailures"
+  | "security.captcha.requireAlways"
+  | "security.captcha.requireOnChallenge"
+  | "security.captcha.requireOnRisk"
+  | "security.captcha.riskAtHint"
+  | "security.captcha.rulesLabel"
+  | "security.captcha.tokenField"
+  | "security.captcha.tokenHeader"
+  | "security.captcha.tokenHeaderHint"
+  | "security.captcha.tokenHeaderOff"
+  | "security.captcha.tokenHeading"
+  | "security.captcha.tokenHint"
+  | "security.captcha.tokenJson"
+  | "security.captcha.tokenJsonHint"
+  | "security.captcha.tokenJsonOff"
+  | "security.captcha.unavailableClosed"
+  | "security.captcha.unavailableFallback"
+  | "security.captcha.unavailableOpen"
+  | "security.captchaStatus.bucketLine"
+  | "security.captchaStatus.colAgents"
+  | "security.captchaStatus.colBucket"
+  | "security.captchaStatus.colCount"
+  | "security.captchaStatus.colFailures"
+  | "security.captchaStatus.colKind"
+  | "security.captchaStatus.colLastError"
+  | "security.captchaStatus.colOutcomes"
+  | "security.captchaStatus.colProvider"
+  | "security.captchaStatus.colReason"
+  | "security.captchaStatus.colState"
+  | "security.captchaStatus.downUntil"
+  | "security.captchaStatus.lastErrorAt"
+  | "security.captchaStatus.mixedStates"
+  | "security.captchaStatus.noError"
+  | "security.captchaStatus.outcomeEscalated"
+  | "security.captchaStatus.outcomeFailed"
+  | "security.captchaStatus.outcomePassed"
+  | "security.captchaStatus.outcomeUnavailable"
+  | "security.captchaStatus.outcomesLine"
+  | "security.captchaStatus.outcomesNone"
+  | "security.captchaStatus.outcomesTitle"
+  | "security.captchaStatus.panelTitle"
+  | "security.captchaStatus.reasonLine"
+  | "security.captchaStatus.reasonsNone"
+  | "security.captchaStatus.reasonsTitle"
+  | "security.captchaStatus.scoresHint"
+  | "security.captchaStatus.scoresNone"
+  | "security.captchaStatus.scoresOf"
+  | "security.captchaStatus.scoresOfNoAction"
+  | "security.captchaStatus.scoresTitle"
+  | "security.captchaStatus.serviceError"
+  | "security.captchaStatus.serviceIntro"
+  | "security.captchaStatus.serviceLoading"
+  | "security.captchaStatus.serviceNone"
+  | "security.captchaStatus.serviceTable"
+  | "security.captchaStatus.serviceTitle"
+  | "security.captchaStatus.stateDown"
+  | "security.captchaStatus.stateTrial"
+  | "security.captchaStatus.stateUp"
   | "security.changes.after"
   | "security.changes.before"
   | "security.changes.label"
@@ -3584,6 +3760,194 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.bulkLift.matched": { args: ["count"], tags: [] },
   "security.bulkLift.none": { args: [], tags: [] },
   "security.bulkLift.title": { args: [], tags: [] },
+  "security.captcha.actionHint": { args: [], tags: [] },
+  "security.captcha.add": { args: [], tags: [] },
+  "security.captcha.alternativesHint": { args: [], tags: [] },
+  "security.captcha.apply": { args: [], tags: [] },
+  "security.captcha.askAfterFailures": {
+    args: ["count", "duration", "window"],
+    tags: [],
+  },
+  "security.captcha.askAlways": { args: [], tags: [] },
+  "security.captcha.askOnChallenge": { args: [], tags: [] },
+  "security.captcha.askOnRisk": { args: ["riskAt"], tags: [] },
+  "security.captcha.byAddress": { args: [], tags: [] },
+  "security.captcha.byBoth": { args: [], tags: [] },
+  "security.captcha.byUsername": { args: [], tags: [] },
+  "security.captcha.cancel": { args: [], tags: [] },
+  "security.captcha.chooseEscalateTo": { args: [], tags: [] },
+  "security.captcha.chooseFallback": { args: [], tags: [] },
+  "security.captcha.chooseProvider": { args: [], tags: [] },
+  "security.captcha.colActions": { args: [], tags: [] },
+  "security.captcha.colAsks": { args: [], tags: [] },
+  "security.captcha.colCovers": { args: [], tags: [] },
+  "security.captcha.colFrom": { args: [], tags: [] },
+  "security.captcha.colMode": { args: [], tags: [] },
+  "security.captcha.colProviders": { args: [], tags: [] },
+  "security.captcha.colRule": { args: [], tags: [] },
+  "security.captcha.coversBoth": { args: ["profile", "when"], tags: [] },
+  "security.captcha.coversHint": { args: [], tags: [] },
+  "security.captcha.coversProfile": { args: ["profile"], tags: [] },
+  "security.captcha.coversWhen": { args: ["when"], tags: [] },
+  "security.captcha.dialogDescription": { args: [], tags: [] },
+  "security.captcha.dialogEdit": { args: ["rule"], tags: [] },
+  "security.captcha.dialogNew": { args: [], tags: [] },
+  "security.captcha.edit": { args: [], tags: [] },
+  "security.captcha.emptyReadOnly": { args: [], tags: [] },
+  "security.captcha.emptyText": { args: [], tags: [] },
+  "security.captcha.emptyTitle": { args: [], tags: [] },
+  "security.captcha.errAction": { args: [], tags: [] },
+  "security.captcha.errActionUnsupported": { args: ["provider"], tags: [] },
+  "security.captcha.errAlternativesMany": { args: [], tags: [] },
+  "security.captcha.errAlternativesTwice": { args: ["provider"], tags: [] },
+  "security.captcha.errCovers": { args: [], tags: [] },
+  "security.captcha.errDuration": { args: [], tags: [] },
+  "security.captcha.errEscalateAboveMin": { args: ["min"], tags: [] },
+  "security.captcha.errEscalateBelow": { args: [], tags: [] },
+  "security.captcha.errFailures": { args: [], tags: [] },
+  "security.captcha.errHeader": { args: [], tags: [] },
+  "security.captcha.errId": { args: [], tags: [] },
+  "security.captcha.errIdTaken": { args: [], tags: [] },
+  "security.captcha.errJsonField": { args: [], tags: [] },
+  "security.captcha.errProfile": { args: [], tags: [] },
+  "security.captcha.errProviderName": { args: [], tags: [] },
+  "security.captcha.errProviderUnknown": { args: ["provider"], tags: [] },
+  "security.captcha.errRiskAt": { args: [], tags: [] },
+  "security.captcha.errScore": { args: [], tags: [] },
+  "security.captcha.errScoreUnsupported": { args: ["provider"], tags: [] },
+  "security.captcha.errWhen": { args: ["problem"], tags: [] },
+  "security.captcha.errorsSummary": { args: [], tags: [] },
+  "security.captcha.fieldAction": { args: [], tags: [] },
+  "security.captcha.fieldAfterFailures": { args: [], tags: [] },
+  "security.captcha.fieldAlternatives": { args: [], tags: [] },
+  "security.captcha.fieldBy": { args: [], tags: [] },
+  "security.captcha.fieldEscalate": { args: [], tags: [] },
+  "security.captcha.fieldEscalateBelow": { args: [], tags: [] },
+  "security.captcha.fieldEscalateTo": { args: [], tags: [] },
+  "security.captcha.fieldFallback": { args: [], tags: [] },
+  "security.captcha.fieldFor": { args: [], tags: [] },
+  "security.captcha.fieldId": { args: [], tags: [] },
+  "security.captcha.fieldLocked": { args: [], tags: [] },
+  "security.captcha.fieldMinScore": { args: [], tags: [] },
+  "security.captcha.fieldMode": { args: [], tags: [] },
+  "security.captcha.fieldOnUnavailable": { args: [], tags: [] },
+  "security.captcha.fieldProfile": { args: [], tags: [] },
+  "security.captcha.fieldProvider": { args: [], tags: [] },
+  "security.captcha.fieldRemember": { args: [], tags: [] },
+  "security.captcha.fieldRequire": { args: [], tags: [] },
+  "security.captcha.fieldRiskAt": { args: [], tags: [] },
+  "security.captcha.fieldUseWhen": { args: [], tags: [] },
+  "security.captcha.fieldWindow": { args: [], tags: [] },
+  "security.captcha.fieldsetCovers": { args: [], tags: [] },
+  "security.captcha.fieldsetOutage": { args: [], tags: [] },
+  "security.captcha.fieldsetProvider": { args: [], tags: [] },
+  "security.captcha.fieldsetRequire": { args: [], tags: [] },
+  "security.captcha.inheritedHeading": { args: [], tags: [] },
+  "security.captcha.inheritedLabel": { args: [], tags: [] },
+  "security.captcha.intro": { args: [], tags: [] },
+  "security.captcha.issuesLabel": { args: ["rule"], tags: [] },
+  "security.captcha.lockedBadge": { args: [], tags: [] },
+  "security.captcha.lockedInherited": { args: [], tags: [] },
+  "security.captcha.minScoreHint": { args: [], tags: [] },
+  "security.captcha.modeDryRun": { args: [], tags: [] },
+  "security.captcha.modeEnforce": { args: [], tags: [] },
+  "security.captcha.modeHint": { args: [], tags: [] },
+  "security.captcha.modeOff": { args: [], tags: [] },
+  "security.captcha.moveDown": { args: ["rule"], tags: [] },
+  "security.captcha.moveUp": { args: ["rule"], tags: [] },
+  "security.captcha.pagerLabel": { args: [], tags: [] },
+  "security.captcha.phAction": { args: [], tags: [] },
+  "security.captcha.phAfterFailures": { args: [], tags: [] },
+  "security.captcha.phAlternatives": { args: [], tags: [] },
+  "security.captcha.phDuration": { args: [], tags: [] },
+  "security.captcha.phEscalateBelow": { args: [], tags: [] },
+  "security.captcha.phEscalateTo": { args: [], tags: [] },
+  "security.captcha.phFallback": { args: [], tags: [] },
+  "security.captcha.phHeader": { args: [], tags: [] },
+  "security.captcha.phId": { args: [], tags: [] },
+  "security.captcha.phJsonField": { args: [], tags: [] },
+  "security.captcha.phMinScore": { args: [], tags: [] },
+  "security.captcha.phProfile": { args: [], tags: [] },
+  "security.captcha.phProvider": { args: [], tags: [] },
+  "security.captcha.phRemember": { args: [], tags: [] },
+  "security.captcha.phRiskAt": { args: [], tags: [] },
+  "security.captcha.profileHint": { args: [], tags: [] },
+  "security.captcha.providerCarries": { args: ["action", "score"], tags: [] },
+  "security.captcha.providerHint": { args: [], tags: [] },
+  "security.captcha.providerOption": { args: ["kind", "provider"], tags: [] },
+  "security.captcha.providersError": { args: [], tags: [] },
+  "security.captcha.providersHeading": { args: [], tags: [] },
+  "security.captcha.providersLoading": { args: [], tags: [] },
+  "security.captcha.providersNone": { args: [], tags: [] },
+  "security.captcha.rememberHint": { args: [], tags: [] },
+  "security.captcha.remove": { args: [], tags: [] },
+  "security.captcha.requireAfterFailures": { args: [], tags: [] },
+  "security.captcha.requireAlways": { args: [], tags: [] },
+  "security.captcha.requireOnChallenge": { args: [], tags: [] },
+  "security.captcha.requireOnRisk": { args: [], tags: [] },
+  "security.captcha.riskAtHint": { args: [], tags: [] },
+  "security.captcha.rulesLabel": { args: [], tags: [] },
+  "security.captcha.tokenField": { args: [], tags: [] },
+  "security.captcha.tokenHeader": { args: [], tags: [] },
+  "security.captcha.tokenHeaderHint": { args: [], tags: [] },
+  "security.captcha.tokenHeaderOff": { args: [], tags: [] },
+  "security.captcha.tokenHeading": { args: [], tags: [] },
+  "security.captcha.tokenHint": { args: [], tags: [] },
+  "security.captcha.tokenJson": { args: [], tags: [] },
+  "security.captcha.tokenJsonHint": { args: [], tags: [] },
+  "security.captcha.tokenJsonOff": { args: [], tags: [] },
+  "security.captcha.unavailableClosed": { args: [], tags: [] },
+  "security.captcha.unavailableFallback": { args: [], tags: [] },
+  "security.captcha.unavailableOpen": { args: [], tags: [] },
+  "security.captchaStatus.bucketLine": { args: ["count", "le"], tags: [] },
+  "security.captchaStatus.colAgents": { args: [], tags: [] },
+  "security.captchaStatus.colBucket": { args: [], tags: [] },
+  "security.captchaStatus.colCount": { args: [], tags: [] },
+  "security.captchaStatus.colFailures": { args: [], tags: [] },
+  "security.captchaStatus.colKind": { args: [], tags: [] },
+  "security.captchaStatus.colLastError": { args: [], tags: [] },
+  "security.captchaStatus.colOutcomes": { args: [], tags: [] },
+  "security.captchaStatus.colProvider": { args: [], tags: [] },
+  "security.captchaStatus.colReason": { args: [], tags: [] },
+  "security.captchaStatus.colState": { args: [], tags: [] },
+  "security.captchaStatus.downUntil": { args: ["time"], tags: [] },
+  "security.captchaStatus.lastErrorAt": { args: ["error", "time"], tags: [] },
+  "security.captchaStatus.mixedStates": {
+    args: ["down", "trial", "up"],
+    tags: [],
+  },
+  "security.captchaStatus.noError": { args: [], tags: [] },
+  "security.captchaStatus.outcomeEscalated": { args: [], tags: [] },
+  "security.captchaStatus.outcomeFailed": { args: [], tags: [] },
+  "security.captchaStatus.outcomePassed": { args: [], tags: [] },
+  "security.captchaStatus.outcomeUnavailable": { args: [], tags: [] },
+  "security.captchaStatus.outcomesLine": {
+    args: ["escalated", "failed", "passed", "provider", "unavailable"],
+    tags: [],
+  },
+  "security.captchaStatus.outcomesNone": { args: [], tags: [] },
+  "security.captchaStatus.outcomesTitle": { args: [], tags: [] },
+  "security.captchaStatus.panelTitle": { args: [], tags: [] },
+  "security.captchaStatus.reasonLine": {
+    args: ["provider", "reason"],
+    tags: [],
+  },
+  "security.captchaStatus.reasonsNone": { args: [], tags: [] },
+  "security.captchaStatus.reasonsTitle": { args: [], tags: [] },
+  "security.captchaStatus.scoresHint": { args: [], tags: [] },
+  "security.captchaStatus.scoresNone": { args: [], tags: [] },
+  "security.captchaStatus.scoresOf": { args: ["action", "provider"], tags: [] },
+  "security.captchaStatus.scoresOfNoAction": { args: ["provider"], tags: [] },
+  "security.captchaStatus.scoresTitle": { args: [], tags: [] },
+  "security.captchaStatus.serviceError": { args: [], tags: [] },
+  "security.captchaStatus.serviceIntro": { args: [], tags: [] },
+  "security.captchaStatus.serviceLoading": { args: [], tags: [] },
+  "security.captchaStatus.serviceNone": { args: [], tags: [] },
+  "security.captchaStatus.serviceTable": { args: [], tags: [] },
+  "security.captchaStatus.serviceTitle": { args: [], tags: [] },
+  "security.captchaStatus.stateDown": { args: [], tags: [] },
+  "security.captchaStatus.stateTrial": { args: [], tags: [] },
+  "security.captchaStatus.stateUp": { args: [], tags: [] },
   "security.changes.after": { args: [], tags: [] },
   "security.changes.before": { args: [], tags: [] },
   "security.changes.label": { args: [], tags: [] },

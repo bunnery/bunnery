@@ -7,7 +7,7 @@
  * with the control plane's own check (`regexRefusal`, from the contract).
  */
 import { regexRefusal } from "@bunnery/security/control/contract";
-import { getText } from "../../../kit/i18n";
+import { getText } from "../../../kit/i18n/context";
 import { CONDITIONS_TEXT } from "./matcherText";
 
 /** A target and what kind of comparison it takes. */

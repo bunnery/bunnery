@@ -231,17 +231,28 @@ export const NO_CAPTCHA: CaptchaCheck = Object.freeze({
   cookie: undefined,
 });
 
+/** What a `captcha.*` signal carries beside the provider, for the analytics. One shape for every outcome. */
+export interface CaptchaSignalDetail {
+  /** Why the token failed, or why the provider could not answer; `undefined` on a pass. */
+  readonly reason: CaptchaFailure | undefined;
+  /** The answer's score, when it carried one. */
+  readonly score: number | undefined;
+  /** The rule's action, when the provider's answers name one. */
+  readonly action: string | undefined;
+}
+
 /** What the gate needs from the engine. */
 export interface CaptchaGateOptions {
   /** The providers. */
   readonly providers: CaptchaProviders;
   /** The challenge flow's clearance secret, the remembered pass's key when the providers have none. */
   readonly flowSecret: string | undefined;
-  /** Signals an outcome (`captcha.passed`, …) under the request's facts, with the provider's name. */
+  /** Signals an outcome (`captcha.passed`, …) under the request's facts, with the provider's name and what the check learned. */
   readonly signal: (
     facts: RequestFacts,
     event: string,
     provider: string,
+    detail: CaptchaSignalDetail,
   ) => void;
   /** Raises the `captcha.unavailable` warning, when a provider's breaker opens. */
   readonly warn: (provider: string, message: string) => void;
@@ -343,7 +354,10 @@ export class CaptchaGate {
     const now = this.options.now();
     return {
       providers: [...this.#breakers.values()].map((breaker) =>
-        breaker.status(now),
+        breaker.status(
+          now,
+          this.options.providers.providers.get(breaker.name)!,
+        ),
       ),
     };
   }
@@ -748,7 +762,7 @@ export class CaptchaGate {
     if (read === undefined) {
       const up = this.#up(rule, now);
       if (up.length === 0) {
-        this.options.signal(facts, CAPTCHA_UNAVAILABLE_EVENT, first.name);
+        this.#signal(facts, CAPTCHA_UNAVAILABLE_EVENT, first, "unavailable");
         return this.#unavailable(compiled, rule, first, facts, request, false);
       }
       return this.#refusal(compiled, rule, facts, request, {
@@ -772,15 +786,30 @@ export class CaptchaGate {
     } else if (choice === undefined) {
       choice = this.#up(rule, now)[0];
       if (choice === undefined) {
-        this.options.signal(facts, CAPTCHA_UNAVAILABLE_EVENT, first.name);
+        this.#signal(facts, CAPTCHA_UNAVAILABLE_EVENT, first, "unavailable");
         return this.#unavailable(compiled, rule, first, facts, request, false);
       }
     }
     if (!choice.breaker.allow(now)) {
-      this.options.signal(facts, CAPTCHA_UNAVAILABLE_EVENT, choice.name);
+      this.#signal(facts, CAPTCHA_UNAVAILABLE_EVENT, choice, "unavailable");
       return this.#unavailable(compiled, rule, choice, facts, request, false);
     }
     return this.#verify(compiled, rule, choice, facts, request, read.token);
+  }
+
+  /** Signals `event` for `choice`, with what the check learned. */
+  #signal(
+    facts: RequestFacts,
+    event: string,
+    choice: Choice,
+    reason: CaptchaFailure | undefined,
+    score?: number,
+  ): void {
+    this.options.signal(facts, event, choice.name, {
+      reason,
+      score,
+      action: choice.action,
+    });
   }
 
   /** The rule's providers whose breakers are not open, in order. */
@@ -853,6 +882,7 @@ export class CaptchaGate {
     let reason: CaptchaFailure | undefined;
     let score: number | undefined;
     let unavailable: boolean;
+    let code: string | undefined;
     try {
       const assessment = await choice.provider.assess(
         token,
@@ -862,6 +892,7 @@ export class CaptchaGate {
       score = assessment.score;
       unavailable = assessment.unavailable;
       reason = assessment.ok ? undefined : (assessment.reason ?? "rejected");
+      code = assessment.codes[0];
     } catch (error) {
       this.options.logger.error(
         `@bunnery/security: the CAPTCHA provider ${choice.name} threw; the token was not verified`,
@@ -872,14 +903,14 @@ export class CaptchaGate {
     }
     const now = this.options.now();
     if (unavailable) {
-      if (choice.breaker.failed(now)) {
+      if (choice.breaker.failed(now, (code ?? reason)?.slice(0, 64))) {
         const settings = this.options.providers.breaker;
         this.options.warn(
           choice.name,
           `@bunnery/security: the CAPTCHA provider ${choice.name} could not answer ${settings?.failures ?? 0} times in a row; it is treated as down for ${Math.round((settings?.cooldownMs ?? 0) / 1000)}s, and the rules' onUnavailable answers for it`,
         );
       }
-      this.options.signal(facts, CAPTCHA_UNAVAILABLE_EVENT, choice.name);
+      this.#signal(facts, CAPTCHA_UNAVAILABLE_EVENT, choice, reason, score);
       const misconfigured = reason === "misconfigured";
       if (misconfigured) this.#misconfigured(choice, now);
       return this.#unavailable(
@@ -894,7 +925,7 @@ export class CaptchaGate {
     }
     choice.breaker.answered();
     if (reason !== undefined) {
-      this.options.signal(facts, CAPTCHA_FAILED_EVENT, choice.name);
+      this.#signal(facts, CAPTCHA_FAILED_EVENT, choice, reason, score);
       return this.#refusal(compiled, rule, facts, request, {
         outcome: "failed",
         reason,
@@ -910,7 +941,7 @@ export class CaptchaGate {
       score !== undefined &&
       score < rule.escalateBelow
     ) {
-      this.options.signal(facts, CAPTCHA_ESCALATED_EVENT, choice.name);
+      this.#signal(facts, CAPTCHA_ESCALATED_EVENT, choice, "score", score);
       return this.#refusal(compiled, rule, facts, request, {
         outcome: "escalated",
         reason: "score",
@@ -919,7 +950,7 @@ export class CaptchaGate {
         offer: [rule.escalateTo],
       });
     }
-    this.options.signal(facts, CAPTCHA_PASSED_EVENT, choice.name);
+    this.#signal(facts, CAPTCHA_PASSED_EVENT, choice, undefined, score);
     return this.#result(
       rule,
       choice,
