@@ -20,7 +20,7 @@ export class ApiError extends Error implements ApiProblemLike {
   readonly detail: string | undefined;
   /** Validation issues. */
   readonly issues: readonly ProblemIssueLike[];
-  /** Safe context: `stepUpUrl` for a step-up, `dangerous` (what made a change dangerous) for a `428`, `current` for a `409`, `attemptsLeft` for a `422 unlock_failed`. */
+  /** Safe context: `stepUpUrl` for a step-up, `dangerous` (what made a change dangerous) for a `428`, `current` for a `409`, `attemptsLeft` for a `422 unlock_failed`, `clients` for a `409 partner_certificate_source_in_use`. */
   readonly context: Readonly<Record<string, unknown>>;
 
   /**
@@ -105,6 +105,11 @@ export async function errorFromResponse(response: Response): Promise<ApiError> {
       // The tries left before a locked session is signed out (`422 unlock_failed`).
       ...(typeof body.attemptsLeft === "number"
         ? { attemptsLeft: body.attemptsLeft }
+        : {}),
+      // The partner clients a change would strand (`409 partner_certificate_source_in_use`).
+      ...(Array.isArray(body.clients) &&
+      body.clients.every((item) => typeof item === "string")
+        ? { clients: body.clients as string[] }
         : {}),
     },
   });

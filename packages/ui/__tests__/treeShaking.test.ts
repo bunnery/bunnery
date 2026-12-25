@@ -231,13 +231,15 @@ describe("one export of ./docs/embed in a browser bundle", () => {
  * and the shared default layout stay in. The security row's bound went from
  * 1,024 to 1,100 bytes with the Sessions section (PR-IT5, 2026-12-05):
  * 1,036 bytes measured, the section's own label, path and permission.
+ * It went to 1,140 with the Partners section (2026-12-25): 1,108 bytes
+ * measured, again that one section's label, path and permission.
  */
 const SECTION_ROWS = [
   [
     "security",
     `import { SECURITY_SECTIONS, sectionsFor } from "${MANIFEST.name}/security/browser";\nexport const sections = sectionsFor(SECURITY_SECTIONS, () => true);\n`,
     "Analytics",
-    1100,
+    1140,
   ],
   [
     "jobs",

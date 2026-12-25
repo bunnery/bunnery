@@ -137,7 +137,7 @@ permissions each element needs, testing with `router.fetch()` and the
 The management UI of `@bunnery/security`'s control plane
 (`createSecurityApi`): services and groups, each scope's policy with drafts,
 versions and approvals, rules, lists, bans, events, analytics, audit,
-agents and alerts. Like the jobs UI it holds no data and no secrets: every
+agents, partners and alerts. Like the jobs UI it holds no data and no secrets: every
 call goes to the API, which authenticates the operator and checks each
 permission itself; the UI only hides what `/meta/permissions` says the
 operator may not use.
@@ -202,6 +202,10 @@ to an operator with its permission on the scope on screen):
 - **Audit** (`/audit`): the audit log and its verification.
 - **Approvals** (`/approvals`): the approvals a dangerous change opened.
 - **Agents** (`/agents`): the agents on other hosts and their state.
+- **Partners** (`/partners`): the partner clients, their credentials on a
+  timeline (issue, register, rotate with an overlap, revoke), the gateway
+  settings, and a tool that shows a signed call's signature base
+  (`partners:read`; the API needs `createSecurityApi`'s `partners`).
 - **Alerts** (`/alerts`): open alerts, rules, channels and deliveries.
 - **Sessions** (`/sessions`): the idle timeout, which signs out or locks an
   operator who leaves the admin unattended (`sessions:write`; the API needs

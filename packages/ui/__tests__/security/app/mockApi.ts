@@ -90,6 +90,8 @@ export function allPermissions(
     "alerts:write",
     "rules:test",
     "sessions:write",
+    "partners:read",
+    "partners:write",
   ] as const;
   return Object.fromEntries(
     names.map((name) => [name, value]),

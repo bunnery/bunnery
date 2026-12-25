@@ -564,6 +564,8 @@ a.app-brand-mark:hover {
   color: var(--text);
   font: inherit;
   font-size: var(--text-sm);
+  /* A link drawn as a button (New agent, New client) is not underlined. */
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -844,6 +846,11 @@ a.app-brand-mark:hover {
     white-space: normal;
     overflow-wrap: anywhere;
     text-align: start;
+  }
+
+  /* A badge or a button keeps its own width beside its label. */
+  .table-wrap[data-cards] tbody :is(td, th) > :is(.badge, .btn) {
+    justify-self: start;
   }
 
   .table-wrap[data-cards] tbody :is(td, th)::before {

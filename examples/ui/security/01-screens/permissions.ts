@@ -28,6 +28,7 @@ import { join } from "node:path";
 import { BunHttpAdapter } from "@bunnery/common";
 import { createSecurityApi } from "@bunnery/security/control";
 import { SECURITY_API_PERMISSIONS } from "@bunnery/security/control/contract";
+import { partnerRegistry } from "@bunnery/security/partners";
 import { memoryStore } from "@bunnery/security/store";
 import { SECTIONS } from "../../../../packages/ui/app/security/layout/nav";
 import { check, checkEqual, summary } from "../../jobs/shared/check";
@@ -197,6 +198,41 @@ const GATES: Readonly<Record<string, "nav" | "ui" | Probe>> = {
     needs: "agents:write",
   },
   "An agent: Rotate, Revoke": "ui",
+  "Partners (nav and route), the clients, a client, the gateway settings, Check a signature":
+    "nav",
+  "Partners: New client; a client's Edit, Delete, Revoke, Register a key, Register a certificate":
+    {
+      method: "PUT",
+      path: "/partners/clients/acme-orders",
+      body: {
+        client: {
+          active: true,
+          clientAuth: { method: "client_secret" },
+          requestSigning: { alg: "off" },
+          tokenBinding: { mode: "dpop" },
+          ipAllowlist: [],
+        },
+        revision: null,
+        reason: "Onboarding",
+      },
+      needs: "partners:write",
+    },
+  "A partner client: Issue a new secret": {
+    method: "POST",
+    path: "/partners/clients/acme-orders/secrets",
+    body: { use: "client", overlapDays: 1, reason: "Rotation" },
+    needs: "partners:write",
+  },
+  "Partners: the gateway settings' Save": {
+    method: "PUT",
+    path: "/partners/settings",
+    body: {
+      settings: { publicOrigin: "https://api.example.com" },
+      revision: null,
+      reason: "Set up",
+    },
+    needs: "partners:write",
+  },
   "Alerts (nav and route), open alerts, the rules": "nav",
   "Alerts: New rule": {
     method: "PUT",
@@ -383,9 +419,15 @@ step(
   "The API refuses each probed call without its permission, and takes it with it",
 );
 
+/** The store the probes read and write, shared with the partner registry. */
+const store = memoryStore();
+/** The partner clients, so the Partners rows' calls are served. */
+const partners = partnerRegistry({ store });
+
 /** The operator id `lacks:<permission>` lacks that one permission; `full` lacks none. */
 const api = createSecurityApi({
-  store: memoryStore(),
+  store,
+  partners,
   authenticate: (req) => {
     const id = req.request.headers.get("x-op");
     return id === null ? null : { id };
@@ -464,5 +506,6 @@ for (const [element, gate] of Object.entries(GATES)) {
 }
 
 api.close();
+await partners.close();
 await Bun.$`rm -rf ${join(import.meta.dir, ".artefacts")}`.quiet();
 summary();

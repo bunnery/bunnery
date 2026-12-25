@@ -35,6 +35,12 @@ export const SECURITY_SECTIONS = Object.freeze([
     needs: "approvals:read",
   },
   { id: "agents", label: "Agents", path: "/agents", needs: "agents:read" },
+  {
+    id: "partners",
+    label: "Partners",
+    path: "/partners",
+    needs: "partners:read",
+  },
   { id: "alerts", label: "Alerts", path: "/alerts", needs: "alerts:read" },
   {
     id: "sessions",

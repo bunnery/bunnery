@@ -232,6 +232,13 @@ The silent ones come first, then the loud ones.
     `createI18n()`, not to the UI: the UI throws on them. A served page
     shows a machine translation from its next load; a mount re-renders when
     it arrives.
+21. **A Partners section that only says the control plane serves no
+    partners.** The security UI's Partners screens need the registry on the
+    API, `createSecurityApi({ partners: partnerRegistry({ store }) })`, and
+    an operator with `partners:read` (`partners:write` to change a client;
+    issuing a secret and saving the gateway settings also ask for a
+    step-up). Without the option the API answers `404` and the section
+    says so instead of an error.
 
 ## Testing
 

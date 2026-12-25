@@ -42,7 +42,12 @@ import {
   RuleEditScreen,
   RulesScreen,
   RuleTestScreen,
+  PartnerDetailScreen,
+  PartnerFormScreen,
+  PartnerSettingsScreen,
+  PartnersScreen,
   SessionsScreen,
+  SignatureBaseScreen,
 } from "./screens/lazy";
 import { NoAccess } from "./screens/NoAccess";
 import { NotFound } from "./screens/NotFound";
@@ -150,6 +155,14 @@ function Sections({ scope }: { scope: string | null }) {
             ["/agents/new", AgentNewScreen],
             ["/agents/:id", AgentDetailScreen],
             ["/agents", AgentsScreen],
+          ]),
+          ...scoped("partners", [
+            ["/partners/new", PartnerFormScreen],
+            ["/partners/settings", PartnerSettingsScreen],
+            ["/partners/signature-base", SignatureBaseScreen],
+            ["/partners/clients/:id/edit", PartnerFormScreen],
+            ["/partners/clients/:id", PartnerDetailScreen],
+            ["/partners", PartnersScreen],
           ]),
           // One route: the tabs and their forms read the rest of the path.
           ...scoped("alerts", [

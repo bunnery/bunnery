@@ -1,0 +1,217 @@
+/* The Partners screens: the clients, a client's credentials, its form, the
+   gateway settings and the signature base tool. Logical sides only, so the
+   screens mirror right to left. */
+
+.partner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.partner-name {
+  display: block;
+  font-size: var(--text-sm);
+}
+
+/* ---- Sealed secrets that do not open ---- */
+.notice.partner-unreadable {
+  margin-block: 0 var(--space-4);
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.partner-unreadable p {
+  margin: 0 0 var(--space-1);
+}
+
+.partner-unreadable-title {
+  font-weight: 600;
+}
+
+.partner-unreadable ul {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-4);
+}
+
+.partner-unreadable a {
+  color: inherit;
+}
+
+/* ---- The credential timeline: one bar per credential, today a line ---- */
+.partner-timeline {
+  display: block;
+  inline-size: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+/* The bars grow from their start the first time the card shows. */
+.partner-timeline-bar {
+  fill: var(--success-text);
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: bun-ui-security-partner-bar 220ms ease-out both;
+}
+
+[dir="rtl"] .partner-timeline {
+  transform: scaleX(-1);
+}
+
+.partner-timeline-bar[data-state="upcoming"] {
+  fill: var(--info-text);
+}
+
+.partner-timeline-bar[data-state="ended"] {
+  fill: var(--border-strong);
+}
+
+.partner-timeline-bar[data-state="unreadable"] {
+  fill: var(--danger);
+}
+
+.partner-timeline-bar[data-open] {
+  opacity: 0.85;
+}
+
+.partner-timeline-now {
+  stroke: var(--text);
+  stroke-width: 2;
+  stroke-dasharray: 3 2;
+}
+
+@keyframes bun-ui-security-partner-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.partner-timeline-scale {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block: var(--space-1) var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* A detail page's cards: the screen's full width. */
+.partner-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---- Forms ---- */
+.partner-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-inline-size: 880px;
+}
+
+.partner-form textarea.input {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  min-block-size: 4.5rem;
+  resize: vertical;
+}
+
+.partner-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.partner-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.partner-dialog-body textarea.input {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  min-block-size: 6rem;
+  resize: vertical;
+}
+
+/* The certificate read before it is registered. */
+.partner-certificate {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  animation: bun-ui-security-partner-in 180ms ease-out both;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin-block-start: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.partner-certificate dt {
+  color: var(--text-muted);
+}
+
+.partner-certificate dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@keyframes bun-ui-security-partner-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* ---- The signature base ---- */
+.partner-base {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: bun-ui-security-partner-in 180ms ease-out both;
+}
+
+/* ---- Loading: the table's shape ---- */
+.partner-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.partner-skeleton-row {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1fr;
+  gap: var(--space-4);
+}
+
+.partner-skeleton-short {
+  inline-size: min(80px, 60%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .partner-timeline-bar,
+  .partner-certificate,
+  .partner-base {
+    animation: none;
+  }
+}
+
+/* A form's action bar: the reason takes the room its buttons leave. */
+.partner-reason-bar > :first-child {
+  flex: 1 1 18rem;
+  max-inline-size: 40rem;
+}
+
+/* A form card's fields, notes and rows, spaced as the grid spaces its own. */
+.partner-form .card-body > * + * {
+  margin-block-start: var(--space-4);
+}
