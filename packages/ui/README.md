@@ -687,14 +687,16 @@ UI too.
 
 ## Language and direction
 
-Every UI takes the same four language options: the jobs UI, the security
-UI, the docs viewer, and each mount.
+Every UI takes the same language options: the jobs UI, the security UI,
+the docs viewer, and each mount and embed.
 
 ```ts
 jobsUi({ api });                                     // "auto": the reader's language, else English
 jobsUi({ api, locale: "fr" });                       // always French
 jobsUi({ api, fallbackLocale: "en", locales: ["en", "fr", "ar"] });
 jobsUi({ api, messages: { fr: frMessages } });         // your own French text
+jobsUi({ api, messages: { fr: () => fetch(frUrl) } }); // loaded when French is first shown
+jobsUi({ api, i18n });                               // your app's createI18n() instance
 ```
 
 - **`locale`**: `"auto"` (the default) or a BCP 47 tag (`"fr"`, `"pt-BR"`).
@@ -711,7 +713,23 @@ jobsUi({ api, messages: { fr: frMessages } });         // your own French text
   sentence changed. A key looks in your messages for its locale, then the
   built-in ones, then the same for each less specific tag (`pt-BR`, then
   `pt`), then `fallbackLocale`, then English, so a partial translation still
-  shows a whole page.
+  shows a whole page. A locale's messages may also be their JSON text, or
+  an async function that loads them, `(lang, { signal }) => …`, answering
+  an object, JSON text or a `fetch` `Response`: a UI's server calls it
+  before its first page in that locale (again when its copy is ten minutes
+  old), a mount the first time the locale is shown. What it loads is
+  checked when it arrives, and a message that fails is left out with one
+  warning.
+- **`i18n`**: your app's instance from @bunnery/i18n's `createI18n()`, on
+  the server for a UI's own page, in the browser for a mount or an embed.
+  The UI then offers its locales and falls back as it does (`locales` and
+  `fallbackLocale` are refused beside it); shows what its sources load for
+  the UI's keys, under your `messages` and over the built-in translations;
+  and, with its `translate`, machine-translates the UI's text a locale
+  lacks, through its limits and cache, showing it once it arrives (a UI's
+  own page on its next load). The UI's keys join the instance's: its
+  sources' `english()` lists them, and `ready()` waits for them. A source
+  function belongs in `createI18n()` then, not in the UI's `messages`.
 - **`lang` and `dir`** follow the language: on `<html>` for a UI's own
   page, on the `<div data-bun-ui>` of a mount, never on your page's
   `<html>`. Arabic, Hebrew, Persian, Urdu and the other right-to-left
@@ -722,7 +740,9 @@ jobsUi({ api, messages: { fr: frMessages } });         // your own French text
   `locales` entry that is not a language tag, a `locale` that is not one of
   `locales`, a key the UI does not have, a message that is empty or not
   valid ICU, or one that uses an argument or a tag its English message does
-  not have throws the UI's `ConfigError`, naming the locale and the key. A
+  not have throws the UI's `ConfigError`, naming the locale and the key; so
+  do JSON text that does not parse, an `i18n` that `createI18n()` did not
+  make, and `locales`, `fallbackLocale` or a source function beside `i18n`. A
   mount checks the shape at once (a `TypeError`); a translation whose
   arguments or tags are not the English message's is then skipped, with one
   console warning, the first time it would show.
@@ -1198,11 +1218,11 @@ bun add @bunnery/jobs        # for <JobsConsole>; @bunnery/security for <Securit
   them). `theme`, `themeSource`, `location` and the callbacks
   (`localeSource` among them) are read on every render.
 - **Language**: it takes the mount's language options (`locale`,
-  `fallbackLocale`, `locales`, `messages`, `localeSource`) and renders
-  inside the kit's language provider, `lang` and `dir` on its root. A new
-  `locale` prop switches the language as a mount's `setLocale()` does
-  (`"auto"` chooses again); `fallbackLocale`, `locales` and `messages` are
-  read when it mounts.
+  `fallbackLocale`, `locales`, `messages`, `i18n`, `localeSource`) and
+  renders inside the kit's language provider, `lang` and `dir` on its root.
+  A new `locale` prop switches the language as a mount's `setLocale()` does
+  (`"auto"` chooses again); `fallbackLocale`, `locales`, `messages` and
+  `i18n` are read when it mounts.
 - **Place it in a plain element**, not in a `<main>` of yours: the UI
   renders its own `<main>` landmark and its screen's `<h1>`.
 - **Unmounting it** closes every timer, listener, socket and request it

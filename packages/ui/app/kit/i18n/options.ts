@@ -6,6 +6,11 @@
  * it; a served page's config is checked by its server. Nothing runs at load.
  */
 import type { LocaleLoaders } from "./context";
+import type { LoadExtension } from "./provider";
+import type {
+  MountLocale,
+  MountSourceFunction,
+} from "../../../lib/kit/browser/i18n/check.ts";
 import type {
   UiI18nConfig,
   UiLocaleOptions,
@@ -20,6 +25,21 @@ import {
   lookupLocale,
 } from "../../../lib/kit/browser/i18n/locale.ts";
 import { PSEUDO_LOCALES } from "../../../lib/kit/browser/i18n/pseudo.ts";
+import { loadExtension } from "./extension";
+
+/** Where a mount's messages come from besides its options' objects. */
+export interface MountLanguageSource {
+  /** The host's source functions, by canonical locale. */
+  readonly sources: Readonly<Record<string, MountSourceFunction>>;
+  /** The app's `i18n`, when given. */
+  readonly i18n: MountLocale["i18n"];
+}
+
+/** A mount's (or an embed's) checked language options: the config, and what its {@link MountLanguageSource} adds to the loads. */
+export interface MountI18nConfig extends UiI18nConfig {
+  /** The loads of the source functions and the app's `i18n`; `undefined` with neither. */
+  readonly extension: LoadExtension | undefined;
+}
 
 /**
  * The provider's config for a mount's (or an embed's) language `options`,
@@ -31,7 +51,7 @@ export function mountI18nConfig(
   options: UiLocaleOptions,
   builtIn: LocaleLoaders | undefined,
   fn: string,
-): UiI18nConfig {
+): MountI18nConfig {
   const resolved = resolveMountLocale(options, fn);
   const locales = offeredLocales(
     resolved.locales,
@@ -42,7 +62,12 @@ export function mountI18nConfig(
         (tag) => !PSEUDO_LOCALES.includes(tag),
       ),
     ],
-    resolved.messages,
+    {
+      ...resolved.messages,
+      ...Object.fromEntries(
+        Object.keys(resolved.sources).map((tag) => [tag, {}]),
+      ),
+    },
     resolved.locale,
   );
   const browser = (globalThis.navigator?.languages ?? []).flatMap(
@@ -60,5 +85,9 @@ export function mountI18nConfig(
     locales,
     messages: resolved.messages,
     messagesPath: null,
+    extension:
+      resolved.i18n === undefined && Object.keys(resolved.sources).length === 0
+        ? undefined
+        : loadExtension({ sources: resolved.sources, i18n: resolved.i18n }),
   };
 }

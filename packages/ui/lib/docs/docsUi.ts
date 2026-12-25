@@ -15,6 +15,7 @@ import type { UiAssets } from "../kit/assets";
 import { mountTagsOf } from "../kit/mountTags";
 import type { RouterHandler } from "@bunnery/common";
 import type { ConfigFail } from "../kit/options";
+import DOCS_UI_ENGLISH from "./english.gen.json" with { type: "json" };
 import type { DocsUiConfig } from "./browser/config";
 import type { DocsUi, DocsUiOptions } from "./types";
 import { ConfigError, resolveLogger } from "@bunnery/common";
@@ -28,7 +29,7 @@ import {
   resolveCsrfHeader,
   resolveShell,
   resolveLayout,
-  resolveI18n,
+  resolveUiLanguage,
 } from "../kit/options";
 import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
 import {
@@ -197,6 +198,13 @@ export function createDocsUi(
   const theme = resolveThemeInput(options.theme, fail);
   const imageSources = resolveImageSources(options.imageSources, fail);
   const stylesheet = resolveStylesheet(options.stylesheet, fail);
+  const language = resolveUiLanguage(options, fail, {
+    english: DOCS_UI_ENGLISH,
+    table: DOCS_UI_MESSAGE_TABLE,
+    builtIn: DOCS_UI_BUILT_IN_LOCALES,
+    dev: options.dev === true,
+    basePath,
+  });
   const config = freezeConfig<DocsUiConfig>({
     version: 1,
     title,
@@ -208,12 +216,7 @@ export function createDocsUi(
     extensions: resolveExtensions(options.extensions),
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
-    i18n: resolveI18n(options, fail, {
-      table: DOCS_UI_MESSAGE_TABLE,
-      builtIn: DOCS_UI_BUILT_IN_LOCALES,
-      dev: options.dev === true,
-      basePath,
-    }),
+    i18n: language.config,
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
   });
@@ -305,6 +308,7 @@ export function createDocsUi(
       ),
     imageSources,
     i18n: config.i18n,
+    languageSource: language.source,
     connectSrc: () => connectSrc,
     middleware,
     authorize: options.authorize,

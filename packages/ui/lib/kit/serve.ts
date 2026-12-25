@@ -26,6 +26,7 @@ import type { UiI18nConfig } from "./browser/i18n/types";
 import { BunRouter } from "@bunnery/common";
 import { ASSET_CACHE_CONTROL } from "./browser/shared";
 import { createNonce, pageCspHeader } from "./shell";
+import type { UiLanguageSource } from "./options";
 import { createUiLanguage, sendMessagesFile } from "./language";
 import { MESSAGES_SUBPATH } from "./options";
 import { redirectsDenial, sendUnauthorizedRedirect } from "./unauthorized";
@@ -286,6 +287,12 @@ export interface UiRouterOptions {
    * offered language. Without them the shell is one page.
    */
   i18n?: UiI18nConfig;
+  /**
+   * Where the UI's messages also come from (`resolveUiLanguage()`'s
+   * `source`): the app's `i18n`, or the instance made for source functions.
+   * Default: none, so the messages are the config's.
+   */
+  languageSource?: UiLanguageSource;
   /** The shell's `connect-src` sources after `'self'`, for this request. */
   connectSrc: (req: BunRequest) => readonly string[];
   /** The shell's `script-src` sources after `'self'` and the nonce, for this request. Defaults to none. */
@@ -322,12 +329,17 @@ export interface UiRouterOptions {
 export function createUiRouter(options: UiRouterOptions): BunRouter {
   const { label, logger, problem, loadAssets, createRenderer } = options;
   const language =
-    options.i18n === undefined ? undefined : createUiLanguage(options.i18n);
+    options.i18n === undefined
+      ? undefined
+      : createUiLanguage(options.i18n, options.languageSource);
 
   // The shell is rendered from the bundle, so it waits for the first load;
   // with languages, one renderer per language answered, made on first use.
   let renderer: { assets: UiAssets; render: ShellRenderer } | undefined;
-  const renderers = new Map<string, ShellRenderer>();
+  const renderers = new Map<
+    string,
+    { generation: number; render: ShellRenderer }
+  >();
   const ready = async (): Promise<{
     assets: UiAssets;
     render: ShellRenderer;
@@ -351,12 +363,16 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
   ): ShellRenderer => {
     if (language === undefined) return loaded.render;
     const locale = language.localeOf(req);
-    let render = renderers.get(locale);
-    if (render === undefined) {
-      render = createRenderer(loaded.assets, language.configFor(locale));
-      renderers.set(locale, render);
+    const generation = language.generation();
+    let made = renderers.get(locale);
+    if (made?.generation !== generation) {
+      made = {
+        generation,
+        render: createRenderer(loaded.assets, language.configFor(locale)),
+      };
+      renderers.set(locale, made);
     }
-    return render;
+    return made.render;
   };
   /** Loads the bundle, or answers 500 and returns `undefined`. */
   const readyOrFail = async (
@@ -377,6 +393,8 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
     if (!loaded) {
       return;
     }
+    const preparing = language?.prepare(language.localeOf(req));
+    if (preparing !== undefined) await preparing;
     const nonce = createNonce();
     const html = rendererFor(loaded, req)(nonce);
     res.status(200);
@@ -408,8 +426,12 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
   };
 
   /** `<basePath>/i18n/<locale>.json`: the host's messages for one offered language. */
-  const serveMessages: RouterHandler = (req, res) => {
+  const serveMessages: RouterHandler = async (req, res) => {
     const name = (req.params as Record<string, string | undefined>).file ?? "";
+    const locale = name.endsWith(".json") ? name.slice(0, -5) : undefined;
+    const preparing =
+      locale === undefined ? undefined : language!.prepare(locale);
+    if (preparing !== undefined) await preparing;
     if (!sendMessagesFile(language!, req, res, name)) {
       problem(
         req,

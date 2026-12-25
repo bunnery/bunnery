@@ -10,10 +10,32 @@
  */
 import type { ReactNode } from "react";
 import type { EmbedOptions } from "../../../app/kit/embed";
-import { afterEach, describe, expect, it } from "bun:test";
-import { cleanup, render, setupDom, waitFor } from "./dom";
+import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
+import { createI18n } from "@bunnery/i18n";
+import { fakeTranslator } from "@bunnery/i18n/testing";
+import { act, cleanup, render, setupDom, waitFor } from "./dom";
 
 setupDom();
+
+// React warns, through console.error, when a render that suspended on
+// use() is replayed without calling it: messages that load within a few
+// microtasks (a source function, an app's i18n) take that path.
+const reactErrors: string[] = [];
+const passError = console.error.bind(console);
+const errorSpy = spyOn(console, "error").mockImplementation(
+  (...args: unknown[]) => {
+    reactErrors.push(args.map(String).join(" "));
+    passError(...args);
+  },
+);
+afterAll(() => errorSpy.mockRestore());
+afterEach(() => {
+  const misuse = reactErrors.filter((each) =>
+    each.includes("conditional-use-of-use"),
+  );
+  reactErrors.length = 0;
+  expect(misuse, "React's conditional use() warning").toEqual([]);
+});
 
 /** Loaded after the DOM exists. */
 const { EmbeddedUi } = await import("../../../app/kit/embed");
@@ -141,7 +163,7 @@ describe("an embedded UI's language", () => {
       'FixtureConsole: locale must be "auto" or a BCP 47 language tag',
     ],
     [
-      { messages: { fr: "Bonjour" } },
+      { messages: { fr: 42 } },
       'FixtureConsole: messages["fr"] must be an object of strings',
     ],
     [{ localeSource: "fr" }, "FixtureConsole: localeSource must be a function"],
@@ -155,5 +177,51 @@ describe("an embedded UI's language", () => {
     } finally {
       console.error = quiet;
     }
+  });
+});
+
+describe("an embedded UI given an app's i18n or a source function", () => {
+  it("shows the app's messages for its keys, and machine-translates the rest", async () => {
+    const i18n = createI18n({
+      locales: ["en", "fr", "de"],
+      messages: { fr: FR.fr },
+      translate: fakeTranslator(),
+    });
+    let container: HTMLElement | undefined;
+    await act(async () => {
+      container = render(
+        <Host
+          i18n={i18n}
+          locale="fr"
+        />,
+      ).container;
+    });
+    const french = rootOf(container!);
+    await waitFor(() => expect(french.text()).toBe("Bonjour Ada"));
+    cleanup();
+    await act(async () => {
+      container = render(
+        <Host
+          i18n={i18n}
+          locale="de"
+        />,
+      ).container;
+    });
+    const german = rootOf(container!);
+    await waitFor(() => expect(german.text()).toBe("de: Hello Ada"));
+  });
+
+  it("calls a source function for its locale", async () => {
+    let container: HTMLElement | undefined;
+    await act(async () => {
+      container = render(
+        <Host
+          locale="fr"
+          messages={{ fr: async () => JSON.stringify(FR.fr) }}
+        />,
+      ).container;
+    });
+    const { text } = rootOf(container!);
+    await waitFor(() => expect(text()).toBe("Bonjour Ada"));
   });
 });

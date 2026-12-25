@@ -224,6 +224,14 @@ The silent ones come first, then the loud ones.
     permissions allow. Restrict with the API's `authorize` or permissions.
     A host menu built with `sectionsFor` must leave the same ids out;
     `jobsSectionsFor(meta, can, sections)` does it for the jobs UI.
+20. **Translating a UI by hand when the app already has an `i18n`
+    instance.** Pass it as the UI's `i18n` (server function, mount or
+    embed): the UI offers its locales, shows what its sources load for the
+    UI's keys and machine-translates the rest through its translator. With
+    `i18n`, give `locales`, `fallbackLocale` and source functions to
+    `createI18n()`, not to the UI: the UI throws on them. A served page
+    shows a machine translation from its next load; a mount re-renders when
+    it arrives.
 
 ## Testing
 

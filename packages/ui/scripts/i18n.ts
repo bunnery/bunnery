@@ -5,8 +5,10 @@
  *   `defineMessages()` catalogue each UI's app reaches, and writes, per UI,
  *   `lib/<ui>/browser/messages.gen.ts` (its key union, its text type and
  *   each key's arguments and tags, for the server's checks and a host's
- *   types), `app/<ui>/locales.gen.ts` (a loader per built-in locale, each a
- *   chunk of its own) and `app/<ui>/locales/locale.<tag>.ts` (a locale's
+ *   types), `lib/<ui>/english.gen.json` (its English by key, which its
+ *   server hands an app's `i18n` to machine-translate),
+ *   `app/<ui>/locales.gen.ts` (a loader per built-in locale, each a chunk
+ *   of its own) and `app/<ui>/locales/locale.<tag>.ts` (a locale's
  *   messages: the kit's and the UI's translations merged, or the
  *   pseudo-locales made from English).
  * - `bun scripts/i18n.ts check` (`bun run check:messages`): fails while any
@@ -267,6 +269,16 @@ function unformattedFiles(): Map<string, string> {
     files.set(
       join("lib", ui, "browser", "messages.gen.ts"),
       messagesModule(ui, type, messages, real),
+    );
+    // The English by key, for the UI's server alone (an app's `i18n`
+    // machine-translates it): JSON, so no browser bundle carries it.
+    files.set(
+      join("lib", ui, "english.gen.json"),
+      `${JSON.stringify(
+        Object.fromEntries([...messages].map(([key, m]) => [key, m.english])),
+        null,
+        2,
+      )}\n`,
     );
     for (const locale of [PSEUDO_ACCENTED, PSEUDO_MIRRORED] as const) {
       files.set(

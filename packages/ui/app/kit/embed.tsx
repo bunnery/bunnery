@@ -15,7 +15,7 @@
  */
 import type { ReactNode } from "react";
 import type { MountOptions } from "../../lib/kit/browser/mount.ts";
-import type { UiI18nConfig } from "../../lib/kit/browser/i18n/types.ts";
+import type { MountI18nConfig } from "./i18n/options";
 import type { LocaleController, LocaleLoaders } from "./i18n/context";
 import type { MountRenderContext, MountRootTheme, MountSetup } from "./mount";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -63,8 +63,8 @@ interface Built {
   context: Omit<MountRenderContext, "root">;
   /** The tree, once the root exists. */
   render: MountSetup["render"];
-  /** The language settings, checked. */
-  language: UiI18nConfig;
+  /** The language settings, checked, with the host's source functions and `i18n`. */
+  language: MountI18nConfig;
   /** Moves the shown language when the `locale` prop changes. */
   localeController: LocaleController;
   /** The host's `localeSource`, read through the latest props. */

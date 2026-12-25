@@ -16,7 +16,6 @@ import type {
 import type { UnauthorizedRedirect } from "./unauthorized";
 import type { RouterHistory } from "./routing";
 import type { LocaleLoaders } from "./i18n/context";
-import type { UiI18nConfig } from "../../lib/kit/browser/i18n/types.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -36,6 +35,7 @@ import {
 } from "../../lib/kit/scopeCss.ts";
 import { UiRootContext } from "./frame";
 import { createLocaleController } from "./i18n/context";
+import type { MountI18nConfig } from "./i18n/options";
 import { mountI18nConfig } from "./i18n/options";
 import { I18nProvider } from "./i18n/provider";
 import { applyLayout } from "./layout";
@@ -381,7 +381,7 @@ export function mountLanguage(
   label: string,
   options: MountOptions,
   locales: LocaleLoaders | undefined,
-): UiI18nConfig {
+): MountI18nConfig {
   const language = mountI18nConfig(options, locales, label);
   if (
     options.localeSource !== undefined &&

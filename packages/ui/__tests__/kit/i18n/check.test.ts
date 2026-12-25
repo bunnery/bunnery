@@ -24,6 +24,8 @@ describe("resolveMountLocale", () => {
       fallbackLocale: "en",
       locales: undefined,
       messages: {},
+      sources: {},
+      i18n: undefined,
     });
     expect(
       resolveMountLocale(
@@ -40,7 +42,32 @@ describe("resolveMountLocale", () => {
       fallbackLocale: "en",
       locales: ["fr", "de"],
       messages: { "pt-BR": { a: "b" } },
+      sources: {},
+      i18n: undefined,
     });
+  });
+
+  it("ignores a served page's own i18n, as `{ ...ui.config }` passes it", () => {
+    const page = {
+      option: "auto",
+      locale: "fr",
+      fallbackLocale: "en",
+      locales: ["en", "fr"],
+      messages: {},
+      messagesPath: "/admin/jobs/i18n",
+    };
+    expect(
+      resolveMountLocale({ i18n: page } as never, "mountJobsUi").i18n,
+    ).toBeUndefined();
+    // Negative control: anything else that is not an instance is refused.
+    expect(() =>
+      resolveMountLocale(
+        { i18n: { ...page, messagesPath: undefined, option: 1 } } as never,
+        "mountJobsUi",
+      ),
+    ).toThrow(
+      new TypeError("mountJobsUi: i18n must be an instance createI18n() made"),
+    );
   });
 
   it.each([
