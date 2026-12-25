@@ -4,6 +4,7 @@
  */
 import { normalizeIpAddress } from "@bunnery/common/lib/utils/native";
 import { reportServerError, withClientAddress } from "../handover";
+import { createDoubleCaptchaCheck, doubleCaptchaWarning } from "../captcha";
 import { createLimiterCheck } from "../limiter";
 import {
   assertAuthInstance,
@@ -62,6 +63,9 @@ export function withAuth<S extends ServeServer>(
   }
   const throws = throwsErrors(auth);
   const limiter = createLimiterCheck(auth);
+  const doubleCaptcha = resolved.warn
+    ? createDoubleCaptchaCheck(auth)
+    : undefined;
   const base = resolved.basePath;
   const prefix = base === "/" ? "/" : `${base}/`;
   return async (request, server) => {
@@ -84,6 +88,17 @@ export function withAuth<S extends ServeServer>(
     }
     const response = await auth.handler(handed);
     reportServerError(resolved.logger, handed, response, throws);
+    if (doubleCaptcha !== undefined) {
+      const found = await doubleCaptcha(request, response);
+      if (found !== undefined) {
+        warn(
+          "double-captcha",
+          doubleCaptchaWarning(found.path, found.rule),
+          { ...found },
+          found.path,
+        );
+      }
+    }
     return response;
   };
 }

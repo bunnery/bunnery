@@ -18,6 +18,9 @@ export const BUN_SECURITY_OPTIONS: unique symbol = Symbol.for(
 /** Where `@SecurityProfile()` records a route's profile. */
 export const SECURITY_PROFILE_METADATA = "bun-security:profile";
 
+/** Where `@RequireCaptcha()` records the CAPTCHA a route requires. */
+export const REQUIRE_CAPTCHA_METADATA = "bun-security:captcha";
+
 /** Where `@SkipSecurity()` records what a route skips. */
 export const SKIP_SECURITY_METADATA = "bun-security:skip";
 

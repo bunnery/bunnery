@@ -4,12 +4,15 @@
  * decorators are the throttle foundation's (`@Throttle()`,
  * `@SkipThrottle()`).
  */
+import type { CaptchaRequirement } from "@bunnery/security";
 import type { SecurityProfileOptions } from "@bunnery/security/http";
 import type { SecurityProfileMetadata } from "./security.interface";
 import { securityProfile } from "@bunnery/security/http";
+import { captchaRequirement } from "@bunnery/security/lib/captcha/requirement";
 import { Inject, SetMetadata } from "@nestjs/common";
 import {
   BUN_SECURITY,
+  REQUIRE_CAPTCHA_METADATA,
   SECURITY_PROFILE_METADATA,
   SKIP_SECURITY_METADATA,
 } from "./security.constants";
@@ -67,6 +70,37 @@ export function SkipSecurity(
     }
   }
   return SetMetadata(SKIP_SECURITY_METADATA, Object.freeze([...rules]));
+}
+
+/**
+ * Requires a CAPTCHA token on a handler or a controller (the handler's
+ * wins), checked by `SecurityGuard` once the route stage admitted the
+ * request, from the `x-captcha-response` header or the body Nest parsed
+ * (the provider's form field, a JSON `captchaToken`). With no argument,
+ * the first provider `captchaProviders()` registered asks; with a rule's
+ * id, that rule of the policy, whatever its paths and profile (its
+ * `require` still says when it asks; an id the policy lacks asks with the
+ * first provider, logged); with `{ provider, action, minScore }`, that
+ * provider, checked for that action and score. It replaces the policy's
+ * choice of rule on the route. A refusal is a `SecurityCaptchaException`.
+ * Throws a `TypeError` for a malformed argument; a provider that is not
+ * registered, or whose answers lack the action or score asked, is a
+ * `ConfigError` on the first request.
+ *
+ * @example
+ * ```ts
+ * @Post("signup") @RequireCaptcha() signup() {}
+ * @Post("login") @RequireCaptcha({ provider: "recaptcha", action: "login", minScore: 0.5 }) login() {}
+ * @Post("contact") @RequireCaptcha("contact-form") contact() {}
+ * ```
+ */
+export function RequireCaptcha(
+  required?: CaptchaRequirement,
+): ClassDecorator & MethodDecorator {
+  return SetMetadata(
+    REQUIRE_CAPTCHA_METADATA,
+    captchaRequirement(required, "@RequireCaptcha()"),
+  );
 }
 
 /** Injects the engine (`Security`) `SecurityModule` provides. */

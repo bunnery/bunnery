@@ -404,7 +404,9 @@ the latest `decision` and its `facts`, the route's `profile`, `routeMatched`,
 and `counted`, whether @bunnery/security counts the request against a limit (a rate
 limit, a preset's included, a counted rule of `request`, or the login defences
 on a sign-in). A request under its limits leaves no hit on the decision, so
-`counted` is how to tell "limited here" from "only checked".
+`counted` is how to tell "limited here" from "only checked". Its `captcha` is
+what the CAPTCHA check made of the request, once it ran (see
+[CAPTCHA rules](#captcha-rules)).
 
 `securityProfile(name, options)` marks a route: the name, for the app
 (`requestSecurity(req).profile`) and for the presets and counters a profile
@@ -1280,14 +1282,38 @@ const security = createSecurity({
   `captcha.escalated` (a missing token signals nothing), which counted rules and the ladder's weights
   can name; `onSignal` is told the provider in `detail.captcha`, and the
   analytics recorder counts them as `captcha { provider, outcome }`.
+- **A route that requires one in code.** `requireCaptcha()` from `./http`
+  marks a @bunnery/common route, as `securityProfile()` does, and Nest's
+  `@RequireCaptcha()` (in @bunnery/nest's `./security`) a handler or a
+  controller. It replaces the policy's choice of rule on that route:
+
+  ```ts
+  app.post("/contact", requireCaptcha(), contact);              // the first provider registered
+  app.post("/login", requireCaptcha({ provider: "recaptcha", action: "login", minScore: 0.5 }), login);
+  app.post("/signup", requireCaptcha("signup"), signup);         // the policy's rule "signup"
+  ```
+
+  A rule's id asks with that rule whatever its paths and profile; its
+  `require` still says when it asks, and a rule turned off (`mode:
+  "off"`) does not ask. An id the policy does not have asks with the first
+  provider and logs an error once per policy, so changing the policy never
+  opens the route. `{ provider, action, minScore }` asks that provider for
+  that action and score: a malformed argument is a `TypeError` at once,
+  and a provider that is not registered, or whose answers carry no score
+  or action when one is asked, is a `ConfigError` on the first request
+  that reaches the route. On an engine with no `captcha`, such a route
+  fails with a `ConfigError` rather than passing.
 - **Where it runs.** `withSecurity` and @bunnery/common's route stage run
   the gate on a request the engine admitted, after the CSRF check and
   before the handler; a refused request never reaches it.
-  `security.checkCaptcha(facts, request, tokens, decision)` is the same
+  `requestSecurity(req).captcha` tells the handler what it made of the
+  request (`outcome`, `rule`, `provider`).
+  `security.checkCaptcha(facts, request, tokens, decision, required)` is the same
   check for another integration: `tokens` is `{ header(name), field(name) }`,
   `decision` the engine's decision on the request (without it only
-  `require: "always"` rules apply), and a refusal's `problem` is what to
-  answer. `explain()` names the rule that
+  `require: "always"` rules apply), `required` the route's own
+  requirement (a `CaptchaRequirement`, as `requireCaptcha()` takes), and
+  a refusal's `problem` is what to answer. `explain()` names the rule that
   would ask for a token (`captcha:<id>`). `captchaProviders()`'s
   `testMode` accepts every provider's test keys at once (see
   [Testing CAPTCHAs without the network](#challenges)).

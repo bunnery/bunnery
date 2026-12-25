@@ -7,6 +7,8 @@
  */
 import type { BunRequest } from "@bunnery/common";
 import { wasCounted } from "../engine/countedDecisions";
+import type { CaptchaCheck } from "../captcha/gate";
+import type { CaptchaRequirement } from "../captcha/requirement";
 import type { Decision } from "../engine/decision";
 import type { RequestFacts } from "../engine/facts";
 import type { Security } from "../engine/security";
@@ -45,6 +47,10 @@ export interface RequestState {
   profile: SecurityProfileMark | undefined;
   /** The matched route's uniform answers, if it has them. */
   uniform: UniformMark | undefined;
+  /** The CAPTCHA the matched route requires in code (`requireCaptcha()`, `@RequireCaptcha()`), if any. */
+  required: CaptchaRequirement | undefined;
+  /** What the CAPTCHA gate made of the request, once it ran. */
+  captcha: CaptchaCheck | undefined;
   /** When the request arrived, `performance.now()`. */
   readonly startedAt: number;
   /**
@@ -80,6 +86,8 @@ export function createState(
     routeMatched: undefined,
     profile: undefined,
     uniform: undefined,
+    required: undefined,
+    captcha: undefined,
     startedAt: performance.now(),
     answered: false,
     completed: false,
@@ -116,6 +124,12 @@ export interface RequestSecurity {
    * checked (lists, bans, request rules, …).
    */
   readonly counted: boolean;
+  /**
+   * What the CAPTCHA gate made of the request (its `outcome`, `rule` and
+   * `provider`), once it ran: `undefined` before, and for a request it
+   * never reached (refused earlier, or no `captcha` on the engine).
+   */
+  readonly captcha: CaptchaCheck | undefined;
 }
 
 /**
@@ -141,5 +155,6 @@ export function requestSecurity(
     profile: state.profile?.name,
     routeMatched: state.routeMatched,
     counted: wasCounted(state.early) || wasCounted(state.route),
+    captcha: state.captcha,
   });
 }

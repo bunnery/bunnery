@@ -416,24 +416,34 @@ The silent ones come first, then the loud ones.
     `worker-src blob:`; without it the solve runs on the page's thread
     (slower, still correct). Without an `element`, `solveCaptchaProblem`
     solves only the proof of work and reCAPTCHA v3.
-29. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
+29. **`requireCaptcha()` (or Nest's `@RequireCaptcha()`) replaces the
+    policy's choice of rule on its route.** With a rule's id it asks with
+    that rule whatever its paths, but its `require` still decides when:
+    `requireCaptcha("after-failures")` asks only after the failures. A
+    provider name it does not know is a `ConfigError` on the first request,
+    not at registration, so hit each such route once in a test.
+30. **Two CAPTCHA checks on one token.** better-auth's `captcha` plugin and
+    a @bunnery/security CAPTCHA rule on the same sign-in route both verify
+    it, and a token is good once: every sign-in then fails, with a
+    `double-captcha` warning per route from @bunnery/auth. Keep one of them.
+31. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
     covers the app's own failures only: the engine's `captcha_required`
     and `captcha_failed` (and its refusals) reach the client unchanged, so
     the page can draw the widget.
-30. **Audit entries whose request id matches no log line.** The audit records
+32. **Audit entries whose request id matches no log line.** The audit records
     `req.id`. Without @bunnery/common's `requestId()` in front of the control
     plane, that is an id made for the request and never sent back, and since
     4.4.0 a client's own `x-request-id` is no longer recorded as sent. Mount
     `requestId()` first (with `trustProxy` for the proxy that sets the
     header) so the entry, the response and the request's log lines share
     one id. (`lib/control/caller.ts`)
-31. **An agent behind mTLS whose custom `fetch` drops `init.tls`.**
+33. **An agent behind mTLS whose custom `fetch` drops `init.tls`.**
     `connectAgent({ tls })` puts Bun's TLS options on every request's init;
     a custom `fetch` must hand them on (`(url, init) => fetch(url, init)`), or
     the control plane refuses the handshake. A bare `tls.ca` replaces the
     public roots: use `withRoots(pem)` from `@bunnery/common/mtls`.
     (`lib/agent/connect.ts`)
-32. **A service `certificate` that never matches.** It matches the thumbprint
+34. **A service `certificate` that never matches.** It matches the thumbprint
     `clientCertificate(req)` reports, so behind a proxy
     `forwardedClientCertificate()` must be registered before the engine
     (before `installSecurity()`); a `Bun.serve` listener with `mtls()` has no
@@ -445,27 +455,27 @@ The silent ones come first, then the loud ones.
     `POST /agents { certificate }` reads the same sources: a proxy or
     `serveMtls()`, never `mtls()` alone. (`lib/engine/identity.ts`,
     `lib/http/certificate.ts`)
-33. **Partner signatures failing behind a proxy.** Partners sign the public
+35. **Partner signatures failing behind a proxy.** Partners sign the public
     URL; the request's own `req.url` is the internal one (`http:`, the
     internal host). Set `partnerVerification({ publicOrigin })` to the origin
     partners call; it is never read from `Host` or `X-Forwarded-*`. A
     partner that re-orders the query or changes a trailing slash after
     signing fails with `signature-invalid`; `debugSignatureBase: true` (not in
     production) shows the base the server built.
-34. **Partner allowlists reading the proxy's address.** `./partners` ignores
+36. **Partner allowlists reading the proxy's address.** `./partners` ignores
     the app's `trustProxy`: only the peers in its own `proxies` list may set
     `X-Forwarded-For` for it. Without `proxies`, a client's address is the
     socket peer.
-35. **A partner client's change not applying.** Compiled clients are kept by
+37. **A partner client's change not applying.** Compiled clients are kept by
     id and `revision`: a callback that answers a changed client with the same
     revision keeps the old one. Change `revision` on every write.
-36. **Client assertions or token-endpoint DPoP proofs refused for their
+38. **Client assertions or token-endpoint DPoP proofs refused for their
     audience.** `partnerVerification({ tokenEndpoint })` is the URL partners
     call (`https://api.example.com/oauth/token`), never the internal one: an
     assertion's `aud` and a proof's `htu` are compared with it. Store only
     `issueClientSecret()`'s `credential` (the SHA-256); the `secret` is shown
     once.
-37. **A partner's HMAC-signed calls refused as `signature-unknown-key` after
+39. **A partner's HMAC-signed calls refused as `signature-unknown-key` after
     a sealing key change.** `partnerRegistry()` answers a signing secret
     whose sealed value no longer opens (its key left the `sealedFields()`
     ring, or the value was changed) as a credential that is never live, and
@@ -722,7 +732,9 @@ the latest `decision` and its `facts`, the route's `profile`, `routeMatched`,
 and `counted`, whether @bunnery/security counts the request against a limit (a rate
 limit, a preset's included, a counted rule of `request`, or the login defences
 on a sign-in). A request under its limits leaves no hit on the decision, so
-`counted` is how to tell "limited here" from "only checked".
+`counted` is how to tell "limited here" from "only checked". Its `captcha` is
+what the CAPTCHA check made of the request, once it ran (see
+[CAPTCHA rules](https://bunnery.kingsleyweb.net/security/reference/sign-in.md)).
 
 `securityProfile(name, options)` marks a route: the name, for the app
 (`requestSecurity(req).profile`) and for the presets and counters a profile
@@ -828,7 +840,7 @@ Every name each `exports` entry of @bunnery/security's `package.json` exports, r
 
 Values: `ACTION_SEVERITY`, `BOT_SIGNALS`, `CRAWLERS`, `CRAWLER_EXEMPTIONS`, `CRAWLER_IDS`, `DEFAULT_CLIENT_IP_HEADER`, `DEFAULT_CONCURRENCY_PER_IP`, `DEFAULT_CRAWLERS`, `DEFAULT_DEVICE_COOKIE`, `DEFAULT_HONEYPOTS`, `DEFAULT_MAX_KEYS`, `DEFAULT_MAX_LIST_ENTRIES`, `DEFAULT_MAX_REGEX_INPUT`, `DEFAULT_SERVICE_HEADER`, `DEFAULT_TRAP_FIELD`, `DEFAULT_WEIGHTS`, `DETECTOR_PRESETS`, `INTERNAL_RANGES`, `MANAGED_RULE_IDS`, `MAX_FACT_HEADERS`, `MAX_FACT_HEADER_LENGTH`, `PRESETS`, `PRESET_IDS`, `PROFILE_NAMES`, `SECURITY_POLICY_JSON_SCHEMA`, `SECURITY_POLICY_VERSION`, `SecurityPolicyError`, `SecurityRefusal`, `bundleSigningBytes`, `canonicalJson`, `canonicalPath`, `compilePolicy`, `createSecurity`, `inlinePolicyJsonSchema`, `isTrapFilled`, `regexRefusal`, `requestFacts`, `securityPolicySchema`, `trapField`, `verifyBundle`
 
-Types: `AddressMatcher`, `ApiKeyAnomalyAction`, `ApiKeyAnomalyPolicy`, `ApiKeysPolicy`, `AsnMatcher`, `Ban`, `BanInput`, `BanListener`, `BanPolicy`, `BanSubject`, `BanWrite`, `BotSignalName`, `BotSignalsPolicy`, `BundleArtefact`, `BundlePublicKey`, `BundleRefusal`, `BundleSignature`, `BundleVerdict`, `CanaryPolicy`, `CaptchaCheck`, `CaptchaOutcome`, `CaptchaPolicy`, `CaptchaProblem`, `CaptchaProblemCode`, `CaptchaProblemProvider`, `CaptchaProviderStatus`, `CaptchaRulePolicy`, `CaptchaTokenPolicy`, `CaptchaTokenReader`, `CheckKind`, `ClientResolution`, `ClientSource`, `CompilePolicyOptions`, `CompiledPolicy`, `ConcurrencyPolicy`, `CountedRule`, `CountedRuleAction`, `CrawlerConflict`, `CrawlerDefinition`, `CrawlerExemption`, `CrawlerId`, `CrawlerResolver`, `CrawlerVerifyMethod`, `CrawlersPolicy`, `CreateSecurityOptions`, `CustomCrawler`, `DeceptionPolicy`, `Decision`, `DecisionCrawler`, `EvaluateOptions`, `EvaluationStage`, `ExplainOptions`, `ExplainStep`, `Explanation`, `FailureRatePolicy`, `FailureRateState`, `FailureRateTarget`, `HoneypotPolicy`, `IdentifierKind`, `IdentifierPattern`, `IdentifierPolicy`, `InternalListPolicy`, `KeyCompromise`, `KeyPolicy`, `LadderPolicy`, `LadderStep`, `LimitAlgorithm`, `LimitRule`, `ListAction`, `ListEntry`, `LoginProfilePolicy`, `ManagedRuleId`, `ManagedRulesPolicy`, `MessageDecision`, `MessagePolicy`, `NumberMatcher`, `PolicyIssue`, `PolicyIssueCode`, `PolicyJsonSchema`, `PolicyScope`, `Preset`, `PresetSetting`, `ProfilesPolicy`, `RequestFacts`, `RequestFactsInit`, `RequestOutcome`, `RequestRule`, `RequestRuleAction`, `RequestRulesPolicy`, `RevokeApiKeyOptions`, `RuleCondition`, `RuleHit`, `RuleMatch`, `Security`, `SecurityAction`, `SecurityBundle`, `SecurityIdentity`, `SecurityLayer`, `SecurityMode`, `SecurityPolicy`, `SecurityStatus`, `SecurityWarning`, `SecurityWarningKind`, `ServiceExemption`, `ServiceIdentity`, `ServiceIdentityPolicy`, `ShapePolicy`, `ShapeRoute`, `SharedStateIntervals`, `SharedStateStore`, `SharedStoreStatus`, `SignalData`, `SocketLimiter`, `StateMode`, `StatePolicy`, `StateStatus`, `StoreErrorMode`, `StoreHealth`, `StringMatcher`, `SubjectKeyPart`, `SubjectKeys`, `TrapField`, `TrapFieldOptions`, `TrapSubmission`, `TrustCheckPolicy`, `TrustMinute`, `TrustStatus`, `TrustWarningKind`, `UnbanOptions`, `VerifyBundleOptions`
+Types: `AddressMatcher`, `ApiKeyAnomalyAction`, `ApiKeyAnomalyPolicy`, `ApiKeysPolicy`, `AsnMatcher`, `Ban`, `BanInput`, `BanListener`, `BanPolicy`, `BanSubject`, `BanWrite`, `BotSignalName`, `BotSignalsPolicy`, `BundleArtefact`, `BundlePublicKey`, `BundleRefusal`, `BundleSignature`, `BundleVerdict`, `CanaryPolicy`, `CaptchaCheck`, `CaptchaOutcome`, `CaptchaPolicy`, `CaptchaProblem`, `CaptchaProblemCode`, `CaptchaProblemProvider`, `CaptchaProviderStatus`, `CaptchaRequirement`, `CaptchaRulePolicy`, `CaptchaTokenPolicy`, `CaptchaTokenReader`, `CheckKind`, `ClientResolution`, `ClientSource`, `CompilePolicyOptions`, `CompiledPolicy`, `ConcurrencyPolicy`, `CountedRule`, `CountedRuleAction`, `CrawlerConflict`, `CrawlerDefinition`, `CrawlerExemption`, `CrawlerId`, `CrawlerResolver`, `CrawlerVerifyMethod`, `CrawlersPolicy`, `CreateSecurityOptions`, `CustomCrawler`, `DeceptionPolicy`, `Decision`, `DecisionCrawler`, `EvaluateOptions`, `EvaluationStage`, `ExplainOptions`, `ExplainStep`, `Explanation`, `FailureRatePolicy`, `FailureRateState`, `FailureRateTarget`, `HoneypotPolicy`, `IdentifierKind`, `IdentifierPattern`, `IdentifierPolicy`, `InternalListPolicy`, `KeyCompromise`, `KeyPolicy`, `LadderPolicy`, `LadderStep`, `LimitAlgorithm`, `LimitRule`, `ListAction`, `ListEntry`, `LoginProfilePolicy`, `ManagedRuleId`, `ManagedRulesPolicy`, `MessageDecision`, `MessagePolicy`, `NumberMatcher`, `PolicyIssue`, `PolicyIssueCode`, `PolicyJsonSchema`, `PolicyScope`, `Preset`, `PresetSetting`, `ProfilesPolicy`, `RequestFacts`, `RequestFactsInit`, `RequestOutcome`, `RequestRule`, `RequestRuleAction`, `RequestRulesPolicy`, `RevokeApiKeyOptions`, `RuleCondition`, `RuleHit`, `RuleMatch`, `Security`, `SecurityAction`, `SecurityBundle`, `SecurityIdentity`, `SecurityLayer`, `SecurityMode`, `SecurityPolicy`, `SecurityStatus`, `SecurityWarning`, `SecurityWarningKind`, `ServiceExemption`, `ServiceIdentity`, `ServiceIdentityPolicy`, `ShapePolicy`, `ShapeRoute`, `SharedStateIntervals`, `SharedStateStore`, `SharedStoreStatus`, `SignalData`, `SocketLimiter`, `StateMode`, `StatePolicy`, `StateStatus`, `StoreErrorMode`, `StoreHealth`, `StringMatcher`, `SubjectKeyPart`, `SubjectKeys`, `TrapField`, `TrapFieldOptions`, `TrapSubmission`, `TrustCheckPolicy`, `TrustMinute`, `TrustStatus`, `TrustWarningKind`, `UnbanOptions`, `VerifyBundleOptions`
 
 ### `@bunnery/security/agent`
 
@@ -880,7 +892,7 @@ Types: `AgentCreateInput`, `AgentDto`, `AgentSecretDto`, `AgentStatus`, `AlertCh
 
 ### `@bunnery/security/http`
 
-Values: `MAX_DELAY_MS`, `SELF_TEST_PATH`, `csrf`, `installSecurity`, `requestSecurity`, `securityHeaders`, `securityMiddleware`, `securityProfile`, `securityWebSocket`, `uniformAuthResponse`
+Values: `MAX_DELAY_MS`, `SELF_TEST_PATH`, `csrf`, `installSecurity`, `requestSecurity`, `requireCaptcha`, `securityHeaders`, `securityMiddleware`, `securityProfile`, `securityWebSocket`, `uniformAuthResponse`
 
 Types: `CsrfGuard`, `CsrfOptions`, `CsrfRefusal`, `CsrfTokenOptions`, `HstsOptions`, `InstallSecurityOptions`, `RefusalOptions`, `RequestSecurity`, `ScrubMode`, `SecurityHeadersOptions`, `SecurityInstallation`, `SecurityMiddlewareOptions`, `SecurityProfileOptions`, `SecuritySelfTest`, `SecurityWebSocketOptions`, `UniformAuthResponseOptions`
 
