@@ -28,6 +28,8 @@
 export interface L1Entry {
   /** The decoded value. */
   value: unknown;
+  /** The value is the `"raw"` codec's bytes (a `Uint8Array`): each hit answers a copy of them, `clone` or not, as each read from the driver does. */
+  rawBytes?: boolean;
   /** When it stops being fresh, epoch ms; `null` when never. */
   freshUntil: number | null;
   /** The L2 entry's hard expiry, epoch ms; `null` when never. */
@@ -138,7 +140,7 @@ export class L1Store<E extends L1Entry> {
     return this.#bytes;
   }
 
-  /** A fresh copy of `key`, or `undefined`; refreshes its LRU position. A clone of the value when `clone` is set. */
+  /** A fresh copy of `key`, or `undefined`; refreshes its LRU position. A clone of the value when `clone` is set, and a copy of the `"raw"` codec's bytes always. */
   get(ns: string, key: string, now: number): E | undefined {
     if (!this.#armed) {
       return undefined;
@@ -154,9 +156,14 @@ export class L1Store<E extends L1Entry> {
     }
     this.#slots.delete(id);
     this.#slots.set(id, slot);
+    const entry = slot.entry;
+    if (entry.rawBytes === true) {
+      // Bytes are copied natively, cheaper than a structured clone.
+      return { ...entry, value: (entry.value as Uint8Array).slice() };
+    }
     return this.options.clone
-      ? { ...slot.entry, value: structuredClone(slot.entry.value) }
-      : slot.entry;
+      ? { ...entry, value: structuredClone(entry.value) }
+      : entry;
   }
 
   /** Starts an L2 operation whose result may be copied in; answers its token (the generation now). */

@@ -1370,7 +1370,8 @@ export interface CreateCacheOptions {
    *   so a caller that mutates it mutates every later hit's value in this
    *   process (and not the driver's). `clone: true` returns a
    *   `structuredClone` instead. Mutating a cached value is a bug with or
-   *   without L1.
+   *   without L1. The `"raw"` codec's bytes are the exception: each hit
+   *   answers a copy of them, `clone` or not.
    * - **Only fresh copies**: an entry is held until the first of its
    *   freshness, its driver expiry and `ttl` — copied from the driver's entry
    *   on a read, never a fresh TTL, so a stale value is never served
