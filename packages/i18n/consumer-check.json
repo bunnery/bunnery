@@ -1,5 +1,5 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry; ./testing runs on Bun (a bun:test suite), and ./http is checked with @bunnery/common, its optional peer, which no other entry needs. The lib/core spellings are what @bunnery/ui imports. It has no dependency, so it needs no workspaceDependencies.",
+  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry; ./testing runs on Bun (a bun:test suite), and ./http is checked with @bunnery/common, its optional peer, which no other entry needs. The lib/core spellings are what @bunnery/ui imports; ./pseudo is browser-safe. It has no dependency, so it needs no workspaceDependencies.",
   "workspaceDependencies": ["packages/contract", "packages/common"],
   "entries": [
     {
@@ -51,6 +51,17 @@
       "spelling": "@bunnery/i18n/lib/react",
       "peers": ["react"],
       "values": ["I18nProvider", "useText"],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/i18n/pseudo",
+      "values": ["PSEUDO_LOCALES", "pseudoMessages"],
+      "browser": true,
+      "snippet": "export const _accented: Record<string, string> = m.pseudoMessages({ \"shop.title\": \"Shop\" }, \"en-XA\");\nexport const _locales: readonly (\"en-XA\" | \"ar-XB\")[] = m.PSEUDO_LOCALES;\n// @ts-expect-error only the two pseudo-locales\nm.pseudoMessages({}, \"fr\");"
+    },
+    {
+      "spelling": "@bunnery/i18n/lib/pseudo",
+      "values": ["pseudoMessages"],
       "browser": true
     },
     {

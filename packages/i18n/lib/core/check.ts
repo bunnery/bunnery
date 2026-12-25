@@ -65,7 +65,10 @@ const COUNTS_READ = 200;
  * a million or more takes, is not required; Polish's `few` and `many`
  * are. None for a locale `Intl` refuses.
  */
-function categoriesOf(locale: string, ordinal: boolean): readonly string[] {
+export function categoriesOf(
+  locale: string,
+  ordinal: boolean,
+): readonly string[] {
   const key = `${ordinal ? "o" : "c"}${locale}`;
   let found = usedCategories.get(key);
   if (found === undefined) {

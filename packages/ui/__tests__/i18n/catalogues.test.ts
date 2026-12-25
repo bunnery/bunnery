@@ -62,10 +62,10 @@ describe("the catalogues", () => {
     }
   });
 
-  it("give each message one namespace's catalogue, with a description", () => {
+  it("give each message one namespace's catalogue, with a note", () => {
     for (const { ui } of UIS) {
       for (const message of uiMessages(ui).values()) {
-        expect(message.description, `${message.key}'s JSDoc`).not.toBe("");
+        expect(message.note, `${message.key}'s JSDoc`).not.toBe("");
       }
     }
   });
