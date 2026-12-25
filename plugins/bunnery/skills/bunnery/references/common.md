@@ -149,7 +149,11 @@ limits and @bunnery/security key on. Presets spread into the options:
 - Structured logging: `createLogger`. Every `logger` option takes pino,
   winston, consola, Nest's or a console logger. (`lib/logging.ts`)
 - The API documents: `generateOpenApi` and `docsRouter` come from
-  `@bunnery/common/lib/docs`, not the root.
+  `@bunnery/common/lib/docs`, not the root. Its `"self-hosted"` viewer
+  takes `{ name: "self-hosted", theme?, layout?, extensions?, csrfHeader?,
+  locale?, fallbackLocale?, locales?, messages? }`; the language options
+  are @bunnery/ui's, checked by it (4.4.0 or later), and `locale: "auto"`
+  answers each request in its `Accept-Language`.
 - Client certificates (mTLS): `@bunnery/common/mtls`. `clientCertificate(req)`
   is the one place to read a verified certificate, or `undefined`. Behind a
   proxy, `forwardedClientCertificate({ from, proxies })`; on `Bun.serve`,

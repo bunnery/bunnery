@@ -28,6 +28,8 @@ import { JsonView } from "../../../../kit/components/JsonView";
 import { KeyValue } from "../../../../kit/components/KeyValue";
 import { Table } from "../../../../kit/components/Table";
 import { Link } from "../../../router";
+import { useText } from "../../../../kit/i18n/context";
+import { defineMessages } from "../../../../kit/i18n/define";
 import { Prose, SchemaTree } from "../schema";
 import { InlineText } from "./InlineText";
 import {
@@ -47,6 +49,148 @@ import {
 } from "./model";
 import { CloseCodesPanel, LimitsPanel, RefusalsPanel } from "./panels";
 import { PayloadSchema } from "./PayloadSchema";
+
+/** The WebSocket reference's panes: a channel, an operation, a message, their try-it. */
+const ITEMS_TEXT = defineMessages("docs.ws.items", {
+  /** The badge after a permission's name, when the caller's permissions are not known. */
+  permission: "permission",
+  /** The badge after a permission this UI does not know. */
+  unknownAction: "Not an action this UI knows",
+  /** The badge after a permission the caller holds. */
+  have: "You have this",
+  /** The badge after a permission the caller lacks. */
+  lack: "You lack this",
+  /** In place of a list of links with nothing in it. */
+  none: "None.",
+  /** Why the try-it cannot open the host's console; `{console}` is its name. */
+  consoleUnavailable: "The {console} is not available here.",
+  /** The try-it card's heading. */
+  tryIt: "Try it",
+  /** What the channel try-it does; `{console}` is the console's name. */
+  tryChannel:
+    "{types, plural, =0 {Opens the {console} subscribed to this channel.} other {Opens the {console} subscribed to this channel, showing the # event types it carries.}}",
+  /** A channel parameter's example value. */
+  parameterPlaceholder: "e.g. emails",
+  /** The address the try-it will subscribe to; the tag wraps it, or the prompt below while it is incomplete. */
+  channelLine: "Channel: <value>{address}</value>",
+  /** In place of the address while a parameter is empty. */
+  fillEvery: "fill in every parameter",
+  /** The button that opens the console; `{console}` is its name. */
+  openIn: "Open in the {console}",
+  /** Why the console cannot open a filled address; the tag wraps it. */
+  cannotOpen: "The {console} cannot open <code>{address}</code>.",
+  /** The badge after a channel's title. */
+  channel: "channel",
+  /** The label of the connection's path. */
+  path: "Path",
+  /** The label of a channel's address. */
+  address: "Address",
+  /** The hint under the connection's path. */
+  pathHint: "The socket itself: control messages travel here.",
+  /** The hint under a channel's address. */
+  addressHint:
+    "A logical channel: subscribe with this name over the connection.",
+  /** The label of the HTTP method that upgrades the connection. */
+  upgrade: "Upgrade",
+  /** The label of the permissions a channel needs. */
+  permissions: "{count, plural, one {Permission} other {Permissions}}",
+  /** The heading and table name of a channel's parameters. */
+  parameters: "Parameters",
+  /** A column of the parameters table. */
+  name: "Name",
+  /** A column of the parameters table. */
+  description: "Description",
+  /** A column of the parameters table: the values allowed. */
+  value: "Value",
+  /** The accessible name of a parameter's schema; `{placeholder}` is its place in the address, in braces. */
+  parameterSchema: "Schema of {placeholder}",
+  /** In place of a schema for a parameter that takes any text. */
+  anyString: "Any string",
+  /** The heading of the operations on a channel, or carrying a message. */
+  operations: "Operations",
+  /** The heading of the messages on a channel. */
+  messagesHeading: "Messages ({count, number})",
+  /** The badge after an operation's title. */
+  operation: "operation",
+  /** The label of an operation's direction. */
+  direction: "Direction",
+  /** A message the client sends to the server. */
+  toServer: "client → server",
+  /** A message the server sends to the client. */
+  toClient: "server → client",
+  /** The label of the channels a message travels on, or an operation's channel. */
+  channels: "{count, plural, one {Channel} other {Channels}}",
+  /** The label of the permission an operation needs. */
+  operationPermission: "Permission",
+  /** The label of a summary. */
+  summary: "Summary",
+  /** The heading of the messages a send operation sends. */
+  sends: "Sends",
+  /** The heading of the messages a receive operation receives. */
+  receives: "Receives",
+  /** The heading of an operation's reply. */
+  reply: "Reply",
+  /** Where the reply comes; the tag wraps the reply channel's address. */
+  replyOn: "The server answers on <link>{address}</link> with one of:",
+  /** The badge after an event message's title; `{kind}` is the document's own word for it. */
+  eventBadge: "{kind} event",
+  /** The badge after a control message's title. */
+  controlBadge: "control message",
+  /** The label of a message's content type. */
+  contentType: "Content type",
+  /** The heading of an event's own payload. */
+  eventPayload: "Event payload",
+  /** What an event's payload is; `event.payload` is the field's path, kept as it is. */
+  eventPayloadHint:
+    "<code>event.payload</code>: what this {kind} event says. It arrives inside the envelope below.",
+  /** The accessible name of an event's payload schema. */
+  payloadOf: "Payload of {name}",
+  /** The heading of an event's whole frame. */
+  fullEnvelope: "Full envelope",
+  /** The heading of a control message's payload. */
+  payload: "Payload",
+  /** The accessible name of a message's schema. */
+  schemaOf: "Schema of {name}",
+  /** The heading of a message's examples. */
+  examples: "{count, plural, one {Example} other {Examples}}",
+  /** An event the document puts on no channel. */
+  noChannel: "No channel in this document carries it.",
+  /** What the event try-it does; `{console}` is the console's name, the tag wraps the event's type. */
+  tryEvent:
+    "Opens the {console} on every {kind}, showing only <code>{type}</code> events.",
+  /** The event try-it's button. */
+  watch: "Watch {type} events",
+  /** An example's name, when the document gives none. */
+  exampleNumbered: "Example {number}",
+  /** The copy button on an example. */
+  copyJson: "Copy JSON",
+  /** The copy button's accessible name. */
+  copyExample: "Copy example {name} as JSON",
+  /** The accessible name of an example's event payload; `event.payload` is kept as it is. */
+  examplePayload: "event.payload of {name}",
+  /** Above the whole frame of an event example. */
+  wholeFrame: "The whole frame",
+  /** The accessible name of an example's frame. */
+  example: "Example {name}",
+});
+
+/** Wraps a message's `<code>` tag. */
+const code = (node: ReactNode) => <code>{node}</code>;
+
+/** The try-it's address, filled in. */
+const filledAddress = (node: ReactNode) => (
+  <code data-testid="ws-try-address">{node}</code>
+);
+
+/** The try-it's prompt in place of an incomplete address. */
+const muted = (node: ReactNode) => <span className="muted">{node}</span>;
+
+/** A message's tag as code linking `to`. */
+const linkedCode = (to: string) => (node: ReactNode) => (
+  <Link to={to}>
+    <code>{node}</code>
+  </Link>
+);
 
 /**
  * A console the try-it cards deep-link (the jobs UI's Events console). The
@@ -87,13 +231,14 @@ export function PermissionMarker({
   action: string;
   probe?: PermissionProbe;
 }) {
+  const t = useText(ITEMS_TEXT);
   if (probe === undefined) {
     return (
       <span
         className="ws-permission"
         data-testid={`ws-permission-${action}`}
       >
-        <code>{action}</code> <Badge tone="neutral">permission</Badge>
+        <code>{action}</code> <Badge tone="neutral">{t("permission")}</Badge>
       </span>
     );
   }
@@ -106,10 +251,10 @@ export function PermissionMarker({
     >
       <code>{action}</code>{" "}
       {held === undefined ? (
-        <Badge tone="neutral">Not an action this UI knows</Badge>
+        <Badge tone="neutral">{t("unknownAction")}</Badge>
       ) : (
         <Badge tone={held ? "success" : "danger"}>
-          {held ? "You have this" : "You lack this"}
+          {held ? t("have") : t("lack")}
         </Badge>
       )}
     </span>
@@ -120,7 +265,7 @@ export function PermissionMarker({
 function ItemLinks({
   items,
   pathBase = "",
-  empty = "None.",
+  empty,
 }: {
   items: readonly {
     /** The item's slug. */
@@ -130,10 +275,12 @@ function ItemLinks({
   }[];
   /** The docs section's path within the host app. */
   pathBase?: string;
+  /** What an empty list reads. Defaults to the `docs.ws.items.none` message, "None." in English. */
   empty?: string;
 }) {
+  const t = useText(ITEMS_TEXT);
   if (items.length === 0) {
-    return <span className="muted">{empty}</span>;
+    return <span className="muted">{empty ?? t("none")}</span>;
   }
   return (
     <ul className="ws-links">
@@ -150,13 +297,14 @@ function ItemLinks({
 
 /** Why "try it" is not offered, when the console is not available. */
 function ConsoleUnavailable({ console: target }: { console: WsConsole }) {
+  const t = useText(ITEMS_TEXT);
   return (
     <p
       className="muted"
       data-testid="ws-try-unavailable"
     >
       {target.unavailableReason ?? (
-        <>The {target.label} is not available here.</>
+        <>{t("consoleUnavailable", { console: target.label })}</>
       )}
     </p>
   );
@@ -181,10 +329,11 @@ function ChannelTryIt({
   console: target,
   address,
 }: ChannelTryItProps) {
+  const t = useText(ITEMS_TEXT);
   const [values, setValues] = useState<Record<string, string>>({});
   if (!target.available) {
     return (
-      <Card title="Try it">
+      <Card title={t("tryIt")}>
         <ConsoleUnavailable console={target} />
       </Card>
     );
@@ -199,17 +348,13 @@ function ChannelTryIt({
   const link = filled === null ? null : target.channelLink(filled, types);
   const problems = tryProblems(channel, values, address);
   return (
-    <Card title="Try it">
+    <Card title={t("tryIt")}>
       <div
         className="ws-try"
         data-testid="ws-try-channel"
       >
         <p className="muted">
-          Opens the {target.label} subscribed to this channel
-          {types.length > 0
-            ? `, showing the ${types.length} event types it carries`
-            : ""}
-          .
+          {t("tryChannel", { console: target.label, types: types.length })}
         </p>
         {channel.parameters.length > 0 && (
           <div className="ws-try-fields">
@@ -233,7 +378,7 @@ function ChannelTryIt({
                   error={problem}
                 >
                   <TextInput
-                    placeholder="e.g. emails"
+                    placeholder={t("parameterPlaceholder")}
                     value={value}
                     onChange={(next) =>
                       setValues((current) => ({
@@ -250,12 +395,10 @@ function ChannelTryIt({
           </div>
         )}
         <p className="ws-try-channel">
-          Channel:{" "}
-          {filled === null ? (
-            <span className="muted">fill in every parameter</span>
-          ) : (
-            <code data-testid="ws-try-address">{filled}</code>
-          )}
+          {t.rich("channelLine", {
+            address: filled ?? t("fillEvery"),
+            value: filled === null ? muted : filledAddress,
+          })}
         </p>
         {link === null ? (
           <>
@@ -265,7 +408,7 @@ function ChannelTryIt({
               aria-describedby={`ws-try-reason-${channel.key}`}
               data-testid="ws-try-disabled"
             >
-              Open in the {target.label}
+              {t("openIn", { console: target.label })}
             </span>
             <ul
               className="ws-try-reason muted"
@@ -278,8 +421,11 @@ function ChannelTryIt({
                 <li>
                   {target.noChannelReason?.(filled ?? channel.address) ?? (
                     <>
-                      The {target.label} cannot open{" "}
-                      <code>{filled ?? channel.address}</code>.
+                      {t.rich("cannotOpen", {
+                        console: target.label,
+                        address: filled ?? channel.address,
+                        code,
+                      })}
                     </>
                   )}
                 </li>
@@ -292,7 +438,7 @@ function ChannelTryIt({
             className="btn btn-primary"
             data-testid="ws-try-link"
           >
-            Open in the {target.label}
+            {t("openIn", { console: target.label })}
           </Link>
         )}
       </div>
@@ -323,6 +469,7 @@ export function ChannelPane({
   address,
   pathBase,
 }: ChannelPaneProps) {
+  const t = useText(ITEMS_TEXT);
   const operations = operationsOn(doc, channel.key);
   const permissions = channelPermissions(doc, channel.key);
   const messages = channel.messages.map((key) => {
@@ -337,27 +484,25 @@ export function ChannelPane({
       <Card
         title={
           <>
-            {channel.title} <Badge tone="info">channel</Badge>
+            {channel.title} <Badge tone="info">{t("channel")}</Badge>
           </>
         }
       >
         <KeyValue
           items={[
             {
-              label: channel.isConnection ? "Path" : "Address",
+              label: channel.isConnection ? t("path") : t("address"),
               value: (
                 <code data-testid="ws-channel-address">{channel.address}</code>
               ),
-              hint: channel.isConnection
-                ? "The socket itself: control messages travel here."
-                : "A logical channel: subscribe with this name over the connection.",
+              hint: channel.isConnection ? t("pathHint") : t("addressHint"),
             },
             channel.bindingMethod !== undefined && {
-              label: "Upgrade",
+              label: t("upgrade"),
               value: <code>{channel.bindingMethod}</code>,
             },
             permissions.length > 0 && {
-              label: permissions.length === 1 ? "Permission" : "Permissions",
+              label: t("permissions", { count: permissions.length }),
               value: (
                 <span className="ws-permissions">
                   {permissions.map((action) => (
@@ -375,13 +520,13 @@ export function ChannelPane({
         {channel.description && <Prose text={channel.description} />}
       </Card>
       {channel.parameters.length > 0 && (
-        <Card title="Parameters">
-          <Table label="Parameters">
+        <Card title={t("parameters")}>
+          <Table label={t("parameters")}>
             <thead>
               <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Description</th>
-                <th scope="col">Value</th>
+                <th scope="col">{t("name")}</th>
+                <th scope="col">{t("description")}</th>
+                <th scope="col">{t("value")}</th>
               </tr>
             </thead>
             <tbody>
@@ -400,10 +545,12 @@ export function ChannelPane({
                       <SchemaTree
                         schema={parameter.schema}
                         root={root}
-                        label={`Schema of {${parameter.name}}`}
+                        label={t("parameterSchema", {
+                          placeholder: `{${parameter.name}}`,
+                        })}
                       />
                     ) : (
-                      <span className="muted">Any string</span>
+                      <span className="muted">{t("anyString")}</span>
                     )}
                   </td>
                 </tr>
@@ -412,7 +559,7 @@ export function ChannelPane({
           </Table>
         </Card>
       )}
-      <Card title="Operations">
+      <Card title={t("operations")}>
         <ItemLinks
           items={operations.map((operation) => ({
             slug: operation.slug,
@@ -421,7 +568,7 @@ export function ChannelPane({
           pathBase={pathBase}
         />
       </Card>
-      <Card title={`Messages (${messages.length})`}>
+      <Card title={t("messagesHeading", { count: messages.length })}>
         <ItemLinks
           items={messages}
           pathBase={pathBase}
@@ -474,6 +621,7 @@ export function OperationPane({
   doc: WsDoc;
   operation: WsOperation;
 }) {
+  const t = useText(ITEMS_TEXT);
   const channel = doc.channels.find(
     (candidate) => candidate.key === operation.channel,
   );
@@ -488,14 +636,14 @@ export function OperationPane({
       <Card
         title={
           <>
-            {operation.title} <Badge tone="accent">operation</Badge>
+            {operation.title} <Badge tone="accent">{t("operation")}</Badge>
           </>
         }
       >
         <KeyValue
           items={[
             {
-              label: "Direction",
+              label: t("direction"),
               value: operation.action && (
                 <span data-testid="ws-operation-action">
                   <Badge
@@ -503,14 +651,12 @@ export function OperationPane({
                   >
                     {operation.action}
                   </Badge>{" "}
-                  {operation.action === "send"
-                    ? "client → server"
-                    : "server → client"}
+                  {operation.action === "send" ? t("toServer") : t("toClient")}
                 </span>
               ),
             },
             {
-              label: "Channel",
+              label: t("channels", { count: 1 }),
               value: channel && (
                 <Link to={itemPath(channel.slug, "", pathBase)}>
                   <code>{channel.address}</code>
@@ -518,7 +664,7 @@ export function OperationPane({
               ),
             },
             operation.permission !== undefined && {
-              label: "Permission",
+              label: t("operationPermission"),
               value: (
                 <PermissionMarker
                   action={operation.permission}
@@ -527,31 +673,29 @@ export function OperationPane({
               ),
             },
             operation.summary !== undefined && {
-              label: "Summary",
+              label: t("summary"),
               value: <InlineText text={operation.summary} />,
             },
           ]}
         />
       </Card>
-      <Card title={operation.action === "send" ? "Sends" : "Receives"}>
+      <Card title={operation.action === "send" ? t("sends") : t("receives")}>
         <ItemLinks
           items={messageLinks(doc, operation.messages)}
           pathBase={pathBase}
         />
       </Card>
       {operation.reply && (
-        <Card title="Reply">
+        <Card title={t("reply")}>
           <div data-testid="ws-operation-reply">
             <p className="muted">
-              The server answers on{" "}
-              {replyChannel ? (
-                <Link to={itemPath(replyChannel.slug, "", pathBase)}>
-                  <code>{replyChannel.address}</code>
-                </Link>
-              ) : (
-                <code>{operation.reply.channel ?? "?"}</code>
-              )}{" "}
-              with one of:
+              {t.rich("replyOn", {
+                address:
+                  replyChannel?.address ?? operation.reply.channel ?? "?",
+                link: replyChannel
+                  ? linkedCode(itemPath(replyChannel.slug, "", pathBase))
+                  : code,
+              })}
             </p>
             <ItemLinks
               items={messageLinks(doc, operation.reply.messages)}
@@ -582,6 +726,7 @@ export function MessagePane({
   console: target,
   pathBase,
 }: MessagePaneProps) {
+  const t = useText(ITEMS_TEXT);
   const channels = channelsCarrying(doc, message.key);
   const operations = operationsUsing(doc, message.key);
   const eventPayload = message.event
@@ -602,8 +747,8 @@ export function MessagePane({
             {message.title ?? message.name}{" "}
             <Badge tone={message.event ? "success" : "neutral"}>
               {message.event
-                ? `${message.event.kind} event`
-                : "control message"}
+                ? t("eventBadge", { kind: message.event.kind })
+                : t("controlBadge")}
             </Badge>
           </>
         }
@@ -611,19 +756,19 @@ export function MessagePane({
         <KeyValue
           items={[
             {
-              label: "Name",
+              label: t("name"),
               value: <code data-testid="ws-message-name">{message.name}</code>,
             },
             message.summary !== undefined && {
-              label: "Summary",
+              label: t("summary"),
               value: <InlineText text={message.summary} />,
             },
             message.contentType !== undefined && {
-              label: "Content type",
+              label: t("contentType"),
               value: <code>{message.contentType}</code>,
             },
             {
-              label: "Channels",
+              label: t("channels", { count: channels.length }),
               value: (
                 <ItemLinks
                   items={channels.map((channel) => ({
@@ -635,7 +780,7 @@ export function MessagePane({
               ),
             },
             {
-              label: "Operations",
+              label: t("operations"),
               value: (
                 <ItemLinks
                   items={operations.map((operation) => ({
@@ -651,34 +796,33 @@ export function MessagePane({
       </Card>
       {message.event && eventPayload !== undefined && (
         <Card
-          title="Event payload"
+          title={t("eventPayload")}
           className="ws-highlight"
         >
           <p className="muted">
-            <code>event.payload</code>: what this {message.event.kind} event
-            says. It arrives inside the envelope below.
+            {t.rich("eventPayloadHint", { kind: message.event.kind, code })}
           </p>
           <div data-testid="ws-event-payload">
             <PayloadSchema
               schema={eventPayload}
               root={root}
-              label={`Payload of ${message.name}`}
+              label={t("payloadOf", { name: message.name })}
             />
           </div>
         </Card>
       )}
-      <Card title={message.event ? "Full envelope" : "Payload"}>
+      <Card title={message.event ? t("fullEnvelope") : t("payload")}>
         <div data-testid="ws-message-payload">
           <PayloadSchema
             schema={message.payload}
             root={root}
-            label={`Schema of ${message.name}`}
+            label={t("schemaOf", { name: message.name })}
             depth={message.event ? 1 : 2}
           />
         </div>
       </Card>
       {message.examples.length > 0 && (
-        <Card title={message.examples.length === 1 ? "Example" : "Examples"}>
+        <Card title={t("examples", { count: message.examples.length })}>
           {message.examples.map((example, index) => (
             <MessageExample
               // eslint-disable-next-line react/no-array-index-key -- the document's examples, in its order
@@ -691,23 +835,27 @@ export function MessagePane({
         </Card>
       )}
       {message.event && target !== undefined && (
-        <Card title="Try it">
+        <Card title={t("tryIt")}>
           {!target.available ? (
             <ConsoleUnavailable console={target} />
           ) : link === null ? (
-            <p className="muted">No channel in this document carries it.</p>
+            <p className="muted">{t("noChannel")}</p>
           ) : (
             <div className="ws-try">
               <p className="muted">
-                Opens the {target.label} on every {message.event.kind}, showing
-                only <code>{message.event.type}</code> events.
+                {t.rich("tryEvent", {
+                  console: target.label,
+                  kind: message.event.kind,
+                  type: message.event.type,
+                  code,
+                })}
               </p>
               <Link
                 to={link}
                 className="btn btn-primary"
                 data-testid="ws-try-link"
               >
-                Watch {message.event.type} events
+                {t("watch", { type: message.event.type })}
               </Link>
             </div>
           )}
@@ -734,7 +882,8 @@ interface MessageExampleProps {
  * whole frame, exactly as it travels.
  */
 function MessageExample({ example, index, isEvent }: MessageExampleProps) {
-  const name = example.name ?? `Example ${index + 1}`;
+  const t = useText(ITEMS_TEXT);
+  const name = example.name ?? t("exampleNumbered", { number: index + 1 });
   const eventPayload = isEvent
     ? exampleEventPayload(example.payload)
     : undefined;
@@ -747,8 +896,8 @@ function MessageExample({ example, index, isEvent }: MessageExampleProps) {
         <strong data-testid="ws-example-name">{name}</strong>
         <CopyButton
           text={() => JSON.stringify(example.payload, null, 2)}
-          label="Copy JSON"
-          ariaLabel={`Copy example ${name} as JSON`}
+          label={t("copyJson")}
+          ariaLabel={t("copyExample", { name })}
         />
       </div>
       {example.summary && (
@@ -769,16 +918,18 @@ function MessageExample({ example, index, isEvent }: MessageExampleProps) {
           </p>
           <JsonView
             value={eventPayload}
-            label={`event.payload of ${name}`}
+            label={t("examplePayload", { name })}
             expandDepth={4}
           />
         </div>
       )}
       <div data-testid="ws-example-frame">
-        {eventPayload !== undefined && <p className="muted">The whole frame</p>}
+        {eventPayload !== undefined && (
+          <p className="muted">{t("wholeFrame")}</p>
+        )}
         <JsonView
           value={example.payload}
-          label={`Example ${name}`}
+          label={t("example", { name })}
           expandDepth={eventPayload !== undefined ? 1 : 2}
         />
       </div>

@@ -4,7 +4,7 @@
  * reading of it is in `model.ts`, the per-item panes in `items.tsx`, the
  * extension panels in `panels.tsx`.
  */
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { SpecDocument } from "../../../api/docs";
 import type { PermissionProbe } from "../permissions";
 import type { LimitInfo } from "./format";
@@ -18,6 +18,8 @@ import { arrowTarget } from "../../../../kit/components/listKeys";
 import { Link } from "../../../router";
 import { useParams, useQueryParam } from "../../../routing";
 import { SEARCH_SHORTCUT } from "../../../shortcuts";
+import { useText } from "../../../../kit/i18n/context";
+import { defineMessages } from "../../../../kit/i18n/define";
 import { ChannelPane, MessagePane, OperationPane } from "./items";
 import {
   filterGroups,
@@ -34,6 +36,52 @@ import {
   SecurityPanel,
   ServerPanel,
 } from "./panels";
+import { WS_MODEL_TEXT } from "./text";
+
+/** The WebSocket reference page's words: its sidebar and missing item. */
+const WS_TEXT = defineMessages("docs.ws.page", {
+  /** The accessible name of the sidebar. */
+  label: "WebSocket reference",
+  /** The search's label. */
+  search: "Search",
+  /** The search's example text. */
+  searchPlaceholder: "Channel, message, code…",
+  /** In place of the list when the search matches nothing. */
+  noMatch: "Nothing matches “{query}”.",
+  /** The heading when the address names an item the document lacks. */
+  noItemTitle: "No such item",
+  /** The description below that heading; the tags wrap the item's name and the link back. */
+  noItemBody:
+    "This document has nothing called <code>{slug}</code>. <link>Back to the connection</link>.",
+  /** The accessible name of the selected item's pane. */
+  selected: "Selected item",
+});
+
+/** Wraps a message's `<code>` tag. */
+const code = (node: ReactNode) => <code>{node}</code>;
+
+/** A message's `<link>` tag, linking `to`. */
+const linkTo = (to: string) => (node: ReactNode) => <Link to={to}>{node}</Link>;
+
+/** The sidebar's group headings in words, by the model's (English) title. */
+const GROUP_TITLES: Readonly<
+  Record<string, keyof typeof WS_MODEL_TEXT.messages>
+> = {
+  Connection: "groupConnection",
+  Channels: "groupChannels",
+  Operations: "groupOperations",
+  "Control messages": "groupControl",
+  "Event messages": "groupEvents",
+};
+
+/** The connection panels' entries in words, by their slug's kind. */
+const PANEL_LABELS: Readonly<
+  Record<string, keyof typeof WS_MODEL_TEXT.messages>
+> = {
+  limits: "limits",
+  "close-codes": "closeCodes",
+  "upgrade-refusals": "refusals",
+};
 
 /** Props of {@link WsSidebar}. */
 interface WsSidebarProps {
@@ -57,6 +105,8 @@ function WsSidebar({
   onQuery,
   pathBase,
 }: WsSidebarProps) {
+  const t = useText(WS_TEXT);
+  const words = useText(WS_MODEL_TEXT);
   const shown = filterGroups(groups, query);
   const navRef = useRef<HTMLElement>(null);
   const links = () =>
@@ -77,9 +127,9 @@ function WsSidebar({
     <nav
       ref={navRef}
       className="ws-sidebar"
-      aria-label="WebSocket reference"
+      aria-label={t("label")}
     >
-      <Field label="Search">
+      <Field label={t("search")}>
         <TextInput
           type="search"
           value={query}
@@ -91,7 +141,7 @@ function WsSidebar({
               first.focus();
             }
           }}
-          placeholder="Channel, message, code…"
+          placeholder={t("searchPlaceholder")}
           {...SEARCH_SHORTCUT}
           autoComplete="off"
           spellCheck={false}
@@ -102,7 +152,7 @@ function WsSidebar({
           className="muted"
           data-testid="ws-search-empty"
         >
-          Nothing matches “{query}”.
+          {t("noMatch", { query })}
         </p>
       )}
       <div
@@ -115,7 +165,11 @@ function WsSidebar({
             className="ws-group"
             data-testid={`ws-group-${group.title}`}
           >
-            <h2 className="ws-group-title">{group.title}</h2>
+            <h2 className="ws-group-title">
+              {Object.hasOwn(GROUP_TITLES, group.title)
+                ? words(GROUP_TITLES[group.title]!)
+                : group.title}
+            </h2>
             <ul>
               {group.items.map((item) => (
                 <li key={item.slug}>
@@ -126,7 +180,11 @@ function WsSidebar({
                     data-selected={item.slug === selected ? "true" : undefined}
                     data-testid={`ws-nav-${item.slug}`}
                   >
-                    <span className="ws-nav-label">{item.label}</span>
+                    <span className="ws-nav-label">
+                      {Object.hasOwn(PANEL_LABELS, item.slug)
+                        ? words(PANEL_LABELS[item.slug]!)
+                        : item.label}
+                    </span>
                     {item.hint && (
                       <span className="ws-nav-hint">{item.hint}</span>
                     )}
@@ -172,6 +230,7 @@ export function WsReference({
   address,
   pathBase = "",
 }: WsReferenceProps) {
+  const t = useText(WS_TEXT);
   const paneOptions: WsPaneOptions = {
     console: consoleOptions,
     probe,
@@ -194,11 +253,14 @@ export function WsReference({
   if (selection === null) {
     pane = (
       <EmptyState
-        title="No such item"
+        title={t("noItemTitle")}
         description={
           <>
-            This document has nothing called <code>{slug}</code>.{" "}
-            <Link to={`${pathBase}/ws`}>Back to the connection</Link>.
+            {t.rich("noItemBody", {
+              slug,
+              code,
+              link: linkTo(`${pathBase}/ws`),
+            })}
           </>
         }
       />
@@ -273,7 +335,7 @@ export function WsReference({
         />
         <section
           className="ws-main"
-          aria-label="Selected item"
+          aria-label={t("selected")}
           data-testid="ws-main"
           data-selected={selection ? slug : ""}
         >

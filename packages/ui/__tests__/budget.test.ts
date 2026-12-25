@@ -128,6 +128,16 @@ interface BundleBudget {
  *   2.2 KiB with the kit's text and its own screens' (row 22 / 5 KiB, set
  *   for its CAPTCHA screens' text); jobs' en-XA 5.7 / 1.9 KiB, whose row
  *   (140 / 27 KiB) is set for its screens' text.
+ * - Raised again 2026-12-25 (Bun 1.5.0+9749a871a), **docs**, as the docs
+ *   viewer's own text moved onto messages (311 messages: the HTTP and
+ *   WebSocket references, the try-it panel, the schema tree and the words
+ *   the models write). The English was already in the entry; what it adds
+ *   is each message's key, in its catalogue and at its call, about 30
+ *   bytes a message. Measured: the entry 365.9 to 378.4 KiB (115.5 to 119.5
+ *   KiB gzipped), row 381 / 121 KiB; its language chunks en-XA 2.5 to 32.9
+ *   KiB (1.1 to 7.4 KiB gzipped) and ar-XB 1.7 to 21.2 KiB (0.8 to 5.7 KiB
+ *   gzipped), a row of its own at 35 / 8 KiB (a chunk loads only for the
+ *   language picked).
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -149,11 +159,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     localeChunkGzipBytes: 5 * 1024,
   },
   docs: {
-    entryBytes: 370 * 1024,
-    entryGzipBytes: 117 * 1024,
+    entryBytes: 381 * 1024,
+    entryGzipBytes: 121 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,
+    localeChunkBytes: 35 * 1024,
+    localeChunkGzipBytes: 8 * 1024,
   },
 };
 
@@ -385,7 +397,10 @@ describe("the budget rows", () => {
  * the locale controller, which wrap the screens before the first render:
  * 256.4 to 263.9 KiB (82.2 to 84.7 KiB gzipped), past 261 / 83 KiB, set a
  * little above (268 / 87 KiB). Its language chunks (en-XA 5.0 / 1.5 KiB,
- * ar-XB 2.9 / 1.1 KiB) fit its chunk row.
+ * ar-XB 2.9 / 1.1 KiB) fit its chunk row. Raised again 2026-12-25 for
+ * the **docs** viewer's own text on messages (each message's key, in its
+ * catalogue and at its call): its entry 378.1 to 390.5 KiB (119.8 to 123.6
+ * KiB gzipped), row 393 / 125 KiB.
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -403,8 +418,8 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     lazy: true,
   },
   docs: {
-    entryBytes: 379 * 1024,
-    entryGzipBytes: 121 * 1024,
+    entryBytes: 393 * 1024,
+    entryGzipBytes: 125 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,

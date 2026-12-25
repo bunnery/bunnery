@@ -6,7 +6,23 @@ import { TextInput } from "../../../../kit/components/inputs";
 import { arrowTarget } from "../../../../kit/components/listKeys";
 import { SEARCH_SHORTCUT } from "../../../shortcuts";
 import { Link } from "../../../router";
+import { useText } from "../../../../kit/i18n/context";
+import { defineMessages } from "../../../../kit/i18n/define";
 import { MethodBadge } from "./OperationView";
+
+/** The operations list's words. */
+const SIDEBAR_TEXT = defineMessages("docs.http.sidebar", {
+  /** The accessible name of the list of operations. */
+  label: "Operations",
+  /** The accessible name of the search over the operations. */
+  search: "Search operations",
+  /** The search's example text. */
+  searchPlaceholder: "Search path, id, summary",
+  /** How many operations the list shows. */
+  count: "{count, plural, one {# operation} other {# operations}}",
+  /** In place of the list when the search matches nothing. */
+  noMatch: "No operation matches.",
+});
 
 /** Props of {@link Sidebar}. */
 export interface SidebarProps {
@@ -99,6 +115,7 @@ export function Sidebar({
   onQuery,
   hrefOf,
 }: SidebarProps) {
+  const t = useText(SIDEBAR_TEXT);
   const listRef = useRef<HTMLDivElement>(null);
   const count = groups.reduce((sum, group) => sum + group.operations.length, 0);
 
@@ -117,13 +134,13 @@ export function Sidebar({
   return (
     <nav
       className="http-sidebar"
-      aria-label="Operations"
+      aria-label={t("label")}
     >
       <TextInput
         type="search"
         value={query}
-        aria-label="Search operations"
-        placeholder="Search path, id, summary"
+        aria-label={t("search")}
+        placeholder={t("searchPlaceholder")}
         {...SEARCH_SHORTCUT}
         onChange={(value) => onQuery(value)}
         onKeyDown={(event) => {
@@ -140,7 +157,7 @@ export function Sidebar({
         className="http-muted http-sidebar-count"
         aria-live="polite"
       >
-        {count === 1 ? "1 operation" : `${count} operations`}
+        {t("count", { count })}
       </p>
       {/* Arrow keys move between the links; each link stays a tab stop too. */}
       <div
@@ -181,9 +198,7 @@ export function Sidebar({
                 ))}
               </section>
             ))}
-        {groups.length === 0 && (
-          <p className="http-muted">No operation matches.</p>
-        )}
+        {groups.length === 0 && <p className="http-muted">{t("noMatch")}</p>}
       </div>
     </nav>
   );

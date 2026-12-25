@@ -476,7 +476,7 @@ Types: `RedirectLocation`, `UnauthorizedRedirect`, `UnauthorizedRedirectOptions`
 
 ### `@bunnery/ui/docs/hosted`
 
-Values: `ASSET_CACHE_CONTROL`, `DEFAULT_DIST_DIR`, `DEFAULT_ENTRY`, `createNonce`, `createShellRenderer`, `cspHeader`, `resolveAssetSource`, `resolveHostedAssets`, `resolveLayout`, `resolveThemeInput`, `themedAssets`
+Values: `ASSET_CACHE_CONTROL`, `DEFAULT_DIST_DIR`, `DEFAULT_ENTRY`, `createNonce`, `createShellRenderer`, `cspHeader`, `hostedLanguage`, `resolveAssetSource`, `resolveHostedAssets`, `resolveLayout`, `resolveThemeInput`, `themedAssets`
 
 Types: `CspOptions`, `ResolvedUiTheme`, `ShellRenderer`, `UiAsset`, `UiAssets`, `UiLayout`, `UiManifest`, `UiManifestFile`
 

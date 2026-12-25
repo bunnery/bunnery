@@ -4112,8 +4112,18 @@ app.use(
   and `density` @bunnery/ui 3.4.0 or later, which an older one refuses as
   an unknown key; see @bunnery/ui's
   [Layout](https://github.com/bunnery/bunnery/tree/develop/packages/ui#layout)),
-  `extensions` (the extension prefixes it reads) and
-  `csrfHeader` (the header its try-it panel adds on mutations, or `false`).
+  `extensions` (the extension prefixes it reads),
+  `csrfHeader` (the header its try-it panel adds on mutations, or `false`),
+  and the language options every @bunnery/ui UI takes: `locale` (`"auto"`,
+  the default, reads the request's `Accept-Language`, or a fixed tag such as
+  `"fr"`), `fallbackLocale`, `locales` and `messages` (your own text by
+  language and the viewer's `docs.` keys), checked by @bunnery/ui 4.4.0 or
+  later, where an older one is a `ConfigError` naming the upgrade (see
+  @bunnery/ui's
+  [Language and direction](https://github.com/bunnery/bunnery/tree/develop/packages/ui#language-and-direction)).
+  With `locale: "auto"` and more than one language offered, a page is
+  answered with `Vary: Accept-Language`, and the other languages' messages
+  are served at `i18n/<locale>.json` under the page.
   The OpenAPI page is the mount root, the AsyncAPI page `/asyncapi`.
 - **`cdn`** mirrors or air-gaps the assets: `{ baseUrl }` plus per-asset
   `{ version, integrity }` overrides (exact versions only, `sha384-` hashes —

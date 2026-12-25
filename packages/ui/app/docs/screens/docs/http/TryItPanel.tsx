@@ -3,6 +3,7 @@ import type { JsonEditorState } from "../../../../kit/components/jsonParse";
 import type { PermissionProbe } from "../permissions";
 import type { SchemaRoot } from "../schema/resolve";
 import type { DocOperation, DocParameter } from "./model";
+import type { Text } from "../../../../kit/i18n/context";
 import type { FieldValue, InputKind, TryItRequest, TryItValues } from "./tryIt";
 import { useMemo, useState } from "react";
 import { isApiError } from "../../../api/errors";
@@ -18,6 +19,7 @@ import { JsonView } from "../../../../kit/components/JsonView";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { Tabs } from "../../../../kit/components/Tabs";
 import { useDocsClient, useDocsUiConfig } from "../../../context";
+import { useText } from "../../../../kit/i18n/context";
 import {
   bodySchema,
   buildRequest,
@@ -31,6 +33,10 @@ import {
   paramKey,
   tryItGate,
 } from "./tryIt";
+import { TRY_IT_TEXT } from "./text";
+
+/** The try-it panel's text function. */
+type TryItText = Text<typeof TRY_IT_TEXT.messages>;
 
 /** What one send produced. */
 type TryItResult =
@@ -67,23 +73,26 @@ export interface TryItPanelProps {
 function kindHint(
   kind: InputKind,
   parameter: DocParameter,
+  t: TryItText,
 ): string | undefined {
   switch (kind.kind) {
     case "list":
-      return "Comma-separated; each value is sent as a repeated key (name=a&name=b).";
+      return t("hintList");
     case "enum-list":
-      return "Each ticked value is sent as a repeated key.";
+      return t("hintEnumList");
     case "number": {
-      const bounds = [
-        kind.min !== undefined ? `min ${kind.min}` : undefined,
-        kind.max !== undefined ? `max ${kind.max}` : undefined,
-      ].filter(Boolean);
-      return [kind.integer ? "An integer" : "A number", ...bounds].join(", ");
+      const hint = t("hintNumber", { integer: kind.integer ? "yes" : "no" });
+      const min = kind.min === undefined ? undefined : String(kind.min);
+      const max = kind.max === undefined ? undefined : String(kind.max);
+      if (min !== undefined && max !== undefined) {
+        return t("hintRange", { hint, min, max });
+      }
+      if (min !== undefined) return t("hintMin", { hint, min });
+      if (max !== undefined) return t("hintMax", { hint, max });
+      return hint;
     }
     default:
-      return parameter.in === "path"
-        ? "Percent-encoded as one path segment."
-        : undefined;
+      return parameter.in === "path" ? t("hintPath") : undefined;
   }
 }
 
@@ -92,7 +101,11 @@ function kindHint(
  * `examples` entry or `default`, else one of its kind (`e.g. a, b, c` for a
  * list, `e.g. 10` for a number), else one naming it.
  */
-function exampleOf(parameter: DocParameter, kind: InputKind): string {
+function exampleOf(
+  parameter: DocParameter,
+  kind: InputKind,
+  t: TryItText,
+): string {
   const schema =
     typeof parameter.schema === "object" && parameter.schema !== null
       ? (parameter.schema as {
@@ -106,10 +119,10 @@ function exampleOf(parameter: DocParameter, kind: InputKind): string {
     Array.isArray(schema.examples) ? schema.examples[0] : undefined,
     schema.default,
   ].find((value) => typeof value === "string" || typeof value === "number");
-  if (given !== undefined) return `e.g. ${String(given)}`;
-  if (kind.kind === "list") return "e.g. a, b, c";
-  if (kind.kind === "number") return "e.g. 10";
-  return `e.g. a ${parameter.name}`;
+  if (given !== undefined) return t("example", { value: String(given) });
+  if (kind.kind === "list") return t("exampleList");
+  if (kind.kind === "number") return t("exampleNumber");
+  return t("exampleNamed", { name: parameter.name });
 }
 
 /** One parameter's control. */
@@ -131,6 +144,7 @@ function ParameterInput({
   /** Whether the panel is off. */
   disabled: boolean;
 }) {
+  const t = useText(TRY_IT_TEXT);
   const text = typeof value === "string" ? value : "";
   switch (kind.kind) {
     case "boolean":
@@ -139,11 +153,14 @@ function ParameterInput({
         kind.kind === "boolean" ? ["true", "false"] : kind.options;
       return (
         <Select<string>
-          placeholder="Choose a value"
+          placeholder={t("chooseValue")}
           value={text}
           disabled={disabled}
           options={[
-            { value: "", label: parameter.required ? "Choose…" : "(not sent)" },
+            {
+              value: "",
+              label: parameter.required ? t("choose") : t("notSent"),
+            },
             ...options.map((option) => ({ value: option })),
           ]}
           onChange={onChange}
@@ -182,7 +199,7 @@ function ParameterInput({
           value={text}
           disabled={disabled}
           inputMode={kind.kind === "number" ? "decimal" : undefined}
-          placeholder={exampleOf(parameter, kind)}
+          placeholder={exampleOf(parameter, kind, t)}
           onChange={(next) => onChange(next)}
         />
       );
@@ -196,15 +213,16 @@ function HeadersView({
   /** Lower-cased names to values, in order. */
   headers: Record<string, string>;
 }) {
+  const t = useText(TRY_IT_TEXT);
   const entries = Object.entries(headers);
   return (
     <details
       className="http-tryit-headers"
       data-testid="tryit-headers"
     >
-      <summary>{`Headers (${entries.length})`}</summary>
+      <summary>{t("headers", { count: entries.length })}</summary>
       {entries.length === 0 ? (
-        <p className="http-muted">No headers visible to the page.</p>
+        <p className="http-muted">{t("noHeaders")}</p>
       ) : (
         <dl>
           {entries.map(([name, value]) => (
@@ -236,8 +254,9 @@ function BodyView({
   /** The tree's accessible label. */
   label: string;
 }) {
+  const t = useText(TRY_IT_TEXT);
   if (body === undefined) {
-    return <p className="http-muted">No body.</p>;
+    return <p className="http-muted">{t("noBody")}</p>;
   }
   if (typeof body === "string") {
     return (
@@ -268,6 +287,7 @@ function ResultView({
   /** The operation, for its documented statuses. */
   operation: DocOperation;
 }) {
+  const t = useText(TRY_IT_TEXT);
   const response = result.ok ? result.response : undefined;
   const error = result.ok ? result.response.error : result.error;
   const problem = isApiError(error) ? error : undefined;
@@ -278,7 +298,7 @@ function ResultView({
   return (
     <section
       className="http-tryit-result"
-      aria-label="Response"
+      aria-label={t("response")}
       data-testid="tryit-result"
     >
       <div className="http-tryit-status">
@@ -287,8 +307,8 @@ function ResultView({
             {response
               ? String(response.status)
               : problem?.status === 0
-                ? "No response"
-                : "Error"}
+                ? t("noResponse")
+                : t("error")}
           </span>
         </Badge>
         {response?.statusText && (
@@ -299,7 +319,7 @@ function ResultView({
           className="http-tryit-timing"
           data-testid="tryit-timing"
         >
-          {`${Math.round(ms)} ms`}
+          {t("timing", { ms: Math.round(ms) })}
         </span>
       </div>
       {note && (
@@ -319,10 +339,10 @@ function ResultView({
             body={response.body}
             label={
               response.ok
-                ? "Response body"
+                ? t("responseBody")
                 : problem?.kind === "problem"
-                  ? "Problem body"
-                  : "Response body"
+                  ? t("problemBody")
+                  : t("responseBody")
             }
           />
         </>
@@ -341,6 +361,7 @@ function Snippets({
   /** The request, when the form is complete. */ request:
     TryItRequest | undefined;
 }) {
+  const t = useText(TRY_IT_TEXT);
   const api = useDocsClient();
   const config = useDocsUiConfig();
   const [tab, setTab] = useState<SnippetTab>("curl");
@@ -356,7 +377,7 @@ function Snippets({
     : undefined;
   return (
     <Tabs<SnippetTab>
-      label="Snippets"
+      label={t("snippets")}
       value={tab}
       onChange={setTab}
       tabs={[
@@ -366,14 +387,12 @@ function Snippets({
       className="http-snippets"
     >
       {text === undefined ? (
-        <p className="http-muted">
-          Fill in the required fields to see the snippet.
-        </p>
+        <p className="http-muted">{t("snippetIncomplete")}</p>
       ) : (
         <div className="http-snippet">
           <CopyButton
             text={text}
-            ariaLabel={`Copy the ${tab === "curl" ? "curl command" : "fetch() call"}`}
+            ariaLabel={tab === "curl" ? t("copyCurl") : t("copyFetch")}
           />
           <pre data-testid={`snippet-${tab}`}>
             <code>{text}</code>
@@ -399,6 +418,7 @@ export function TryItPanel({
   probe,
   onChanged,
 }: TryItPanelProps) {
+  const t = useText(TRY_IT_TEXT);
   const api = useDocsClient();
   const config = useDocsUiConfig();
   const parameters = formParameters(operation);
@@ -465,8 +485,11 @@ export function TryItPanel({
     if (schema !== undefined && !body.valid) {
       setErrors({
         body: body.error
-          ? `Line ${body.error.line}: ${body.error.message}`
-          : "The body is not valid JSON",
+          ? t("bodyLine", {
+              line: body.error.line,
+              message: body.error.message,
+            })
+          : t("bodyInvalid"),
       });
       return;
     }
@@ -494,7 +517,7 @@ export function TryItPanel({
       aria-labelledby={`tryit-${operation.id}`}
       data-testid="tryit"
     >
-      <h3 id={`tryit-${operation.id}`}>Try it</h3>
+      <h3 id={`tryit-${operation.id}`}>{t("title")}</h3>
       {!gate.enabled && (
         <p
           className="http-tryit-disabled"
@@ -513,7 +536,7 @@ export function TryItPanel({
         }}
       >
         {parameters.length === 0 && schema === undefined && (
-          <p className="http-muted">No parameters.</p>
+          <p className="http-muted">{t("noParameters")}</p>
         )}
         {parameters.map((parameter) => {
           const key = paramKey(parameter);
@@ -528,7 +551,7 @@ export function TryItPanel({
                 </>
               }
               required={parameter.required}
-              hint={kindHint(kind, parameter)}
+              hint={kindHint(kind, parameter, t)}
               error={errors[key]}
             >
               <ParameterInput
@@ -549,25 +572,24 @@ export function TryItPanel({
             data-testid="tryit-csrf"
           >
             {config.csrfHeader === csrfParameter.name
-              ? `The ${csrfParameter.name} header is added by the app's client.`
+              ? t("csrfAdded", { header: csrfParameter.name })
               : config.csrfHeader
-                ? `The API asks for ${csrfParameter.name}, but this UI sends ${config.csrfHeader}: the API will refuse this with 403 CSRF_REJECTED.`
-                : `The API asks for ${csrfParameter.name}, but this UI is configured with no CSRF header: the API will refuse this with 403 CSRF_REJECTED.`}
+                ? t("csrfOther", {
+                    header: csrfParameter.name,
+                    sent: config.csrfHeader,
+                  })
+                : t("csrfNone", { header: csrfParameter.name })}
           </p>
         )}
         {schema !== undefined && (
           <Field
-            label="Body (application/json)"
+            label={t("body")}
             required={!bodyOptional}
-            hint={
-              bodyOptional
-                ? "Optional: leave it empty to send none."
-                : "Prefilled with the schema's required fields."
-            }
+            hint={bodyOptional ? t("bodyOptionalHint") : t("bodyPrefilled")}
             error={errors.body}
           >
             <JsonEditor
-              placeholder='{ "name": "nightly-report", "enabled": true }'
+              placeholder={t("bodyPlaceholder")}
               value={body.text}
               allowEmpty={bodyOptional}
               readOnly={disabled}
@@ -588,14 +610,14 @@ export function TryItPanel({
             }
             disabled={disabled}
           >
-            {pending ? "Sending…" : `Send ${operation.method}`}
+            {pending ? t("sending") : t("send", { method: operation.method })}
           </Button>
           {result && (
             <Button
               variant="ghost"
               onClick={() => setResult(null)}
             >
-              Clear response
+              {t("clear")}
             </Button>
           )}
         </div>
@@ -610,14 +632,15 @@ export function TryItPanel({
       <ConfirmDialog
         open={confirming !== null}
         onClose={() => setConfirming(null)}
-        title={`Send ${operation.method} ${confirming?.path ?? operation.path}?`}
+        title={t("confirmTitle", {
+          method: operation.method,
+          path: confirming?.path ?? operation.path,
+        })}
         description={
-          destructive
-            ? "This changes the real API and cannot be undone."
-            : "This changes the real API, as the app's own buttons would."
+          destructive ? t("confirmDestructive") : t("confirmMutation")
         }
         variant={destructive ? "danger" : "default"}
-        confirmLabel={`Send ${operation.method}`}
+        confirmLabel={t("send", { method: operation.method })}
         confirmText={destructive ? operation.id : undefined}
         onConfirm={async () => {
           if (confirming) {

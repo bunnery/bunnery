@@ -55,8 +55,8 @@
 }
 
 .http-section .http-tag {
-  padding-left: var(--space-2);
-  border-left: 1px solid var(--border);
+  padding-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--border);
 }
 
 .http-overview-tag + .http-overview-tag {
@@ -219,7 +219,7 @@
 }
 
 .http-requires code {
-  margin-right: var(--space-1);
+  margin-inline-end: var(--space-1);
 }
 
 .http-csrf,
@@ -329,7 +329,7 @@
 .http-snippet > button {
   position: absolute;
   top: var(--space-2);
-  right: var(--space-2);
+  inset-inline-end: var(--space-2);
 }
 
 .http-snippet pre {

@@ -766,8 +766,18 @@ jobsUi({ api, messages: { fr: frMessages } });         // your own French text
   language the layout mirrors (the side menu opens from the right, a
   chevron points the other way), while a play or refresh icon does not.
 
-The UIs' own screens move onto these messages in steps; until a screen
-has, it shows its English text whatever the language.
+- **The docs viewer's words are keys under `docs.`**: the HTTP reference
+  (`docs.http.sidebar.count`, `docs.http.operation.parameters`), its try-it
+  panel (`docs.http.tryIt.send`), the schema tree (`docs.schema.required`),
+  the WebSocket reference (`docs.ws.panels.limits`, `docs.ws.items.messages`)
+  and the words its model writes, a limit's units among them
+  (`docs.ws.format.bytes`). The jobs and security UIs draw the same
+  screens for their API reference, so their `messages` take these keys
+  too. @bunnery/common's `docsRouter` passes the four options through to
+  its `"self-hosted"` viewer.
+
+The jobs and security UIs' own screens move onto these messages in steps;
+until a screen has, it shows its English text whatever the language.
 
 The messages, their ICU parser and the formatters are
 @bunnery/i18n's, a dependency of @bunnery/ui: an app that
