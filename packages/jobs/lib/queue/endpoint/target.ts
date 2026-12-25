@@ -252,7 +252,9 @@ export interface RemoteHeartbeatOptions {
    * How long nothing may arrive from the executor, on a session or a
    * streamed answer, before the channel counts as cut, in ms. Defaults to
    * 2.5 × `keepaliveMs`; at least 2 × `keepaliveMs`. A cut stream is asked
-   * for again; a cut session's attempts are asked about with `status`.
+   * for again, and its attempts about with `status`, together, each waiting
+   * at most `keepaliveMs`: a confirmed attempt neither answers for is lost.
+   * A cut session's attempts are asked about with `status`.
    */
   livenessTimeoutMs?: number;
   /**
@@ -923,10 +925,11 @@ type TryFailure =
       cause?: unknown;
       /**
        * What the executor said of the attempt when asked after a lost
-       * answer: `running` (send again, to join it) or `unknown`. Absent when
-       * it could not be asked.
+       * answer: `running` (send again, to join it) or `unknown`; `silent`
+       * when it was asked after a cut stream and did not answer in time.
+       * Absent when it could not be asked.
        */
-      state?: "running" | "unknown";
+      state?: "running" | "unknown" | "silent";
     }
   | {
       /** The endpoint refused in a way no retry fixes: open the breaker and wait. */
@@ -1667,6 +1670,17 @@ export class RemoteTarget implements WorkerTargetExecutor {
             { delivery },
           );
         }
+        if (sent.state === "silent" && accepted) {
+          throw new RemoteAttemptLostError(
+            `The remote executor at ${this.#origin} lost attempt ${record.attemptsMade} of job ${record.id} ("${record.name}"): it had started it, then ${sent.reason}, and it did not answer what became of the attempt within ${this.#target.keepaliveMs}ms`,
+            {
+              endpoint: this.#origin,
+              job: record.id,
+              attempt: record.attemptsMade,
+            },
+            { delivery },
+          );
+        }
         if (sent.state === "running") {
           // Still running there: send it again to join the run. Not a try.
           accepted = true;
@@ -2264,22 +2278,36 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
   }
 
+  /**
+   * Ends deliveries whose answer was lost, after asking the executor what
+   * became of them when it can say. `asked` is a question already sent (a
+   * cut stream's, sent beside the re-attach); with it, no answer in time is
+   * itself the answer, and an attempt the executor had confirmed is lost.
+   */
   async #lost(
     deliveries: Delivery[],
     failure: Extract<TryFailure, { kind: "retry" }>,
     count = true,
+    asked?: Promise<Map<string, RemoteAttemptStatus> | undefined>,
   ): Promise<void> {
     const live = deliveries.filter((entry) => !entry.done);
     if (live.length === 0) {
       return;
     }
     const handshake = live[0].handshake;
-    const states = handshake.status
-      ? await this.#askStatus(live, handshake)
-      : undefined;
+    const states = !handshake.status
+      ? undefined
+      : asked === undefined
+        ? await this.#askStatus(live, handshake)
+        : await asked;
     if (count && states === undefined) {
       this.#failed(failure.reason, failure.status, failure.problem);
     }
+    // After a cut, the executor's silence is an answer: one that cannot say
+    // within its interval what became of the attempt has lost it, rather
+    // than being sent the job again while it answers nothing.
+    const silent =
+      handshake.status && asked !== undefined && states === undefined;
     for (const entry of live) {
       const known = states?.get(entry.attempt.record.id);
       if (known?.state === "done" && known.outcome !== undefined) {
@@ -2290,7 +2318,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
       } else {
         entry.finish(
           known === undefined
-            ? failure
+            ? silent
+              ? { ...failure, state: "silent" }
+              : failure
             : {
                 ...failure,
                 state: known.state === "running" ? "running" : "unknown",
@@ -2365,6 +2395,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
   async #askStatus(
     deliveries: readonly Delivery[],
     handshake: Handshake,
+    timeoutMs = SIDE_TIMEOUT,
   ): Promise<Map<string, RemoteAttemptStatus> | undefined> {
     const envelope: StatusEnvelope = {
       v: WORKER_PROTOCOL_VERSION,
@@ -2379,10 +2410,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     if (this.#transport.sessions()) {
       const answered = await this.#sessions?.status(
         envelope.jobs,
-        AbortSignal.any([
-          this.#closed.signal,
-          AbortSignal.timeout(SIDE_TIMEOUT),
-        ]),
+        AbortSignal.any([this.#closed.signal, AbortSignal.timeout(timeoutMs)]),
       );
       if (answered === undefined) {
         return undefined;
@@ -2396,7 +2424,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
         method: "POST",
         signal: AbortSignal.any([
           this.#closed.signal,
-          AbortSignal.timeout(SIDE_TIMEOUT),
+          AbortSignal.timeout(timeoutMs),
         ]),
         headers: {
           ...this.#target.headers,
@@ -3332,6 +3360,15 @@ export class RemoteTarget implements WorkerTargetExecutor {
         await this.#lost(live, failure, !busy);
         return;
       }
+      // The re-attach and the status question go out together, and each may
+      // wait one keepalive interval: a live executor answers both at once,
+      // and a frozen one (a stopped process whose connections the kernel
+      // still accepts) answers neither, so the attempt is known to be lost
+      // one interval after the cut.
+      const by = Date.now() + this.#target.keepaliveMs;
+      const asked = handshake.status
+        ? this.#askStatus(live, handshake, this.#target.keepaliveMs)
+        : undefined;
       if (handshake.resume && rejoins < this.#target.attempts) {
         rejoins += 1;
         const again = await this.#rejoin(
@@ -3339,6 +3376,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
           window.delivered,
           handshake,
           signal,
+          by,
         );
         if (again !== undefined) {
           response = again.response;
@@ -3346,11 +3384,16 @@ export class RemoteTarget implements WorkerTargetExecutor {
           continue;
         }
       }
-      await this.#lost(live, {
-        kind: "retry",
-        status: null,
-        reason: `its stream was cut: ${end.reason}`,
-      });
+      await this.#lost(
+        live,
+        {
+          kind: "retry",
+          status: null,
+          reason: `its stream was cut: ${end.reason}`,
+        },
+        true,
+        asked ?? Promise.resolve(undefined),
+      );
       return;
     }
   }
@@ -3365,14 +3408,24 @@ export class RemoteTarget implements WorkerTargetExecutor {
     after: number,
     handshake: Handshake,
     signal: AbortSignal,
+    by: number,
   ): Promise<{ response: Response; format: StreamFormat } | undefined> {
     const id = requestId("ra");
     const last = String(after);
+    // Only the wait for the answer's head is bounded: the stream it opens
+    // then runs as long as the attempt does, under the attempt's signal.
+    const answered = new AbortController();
+    const deadline = setTimeout(
+      () => {
+        answered.abort(new Error("No answer to the re-attach in time"));
+      },
+      Math.max(0, by - Date.now()),
+    );
     try {
       const response = await this.#transport.exchange("reattach", {
         method: "GET",
         search: { [REATTACH_QUERY]: sid },
-        signal,
+        signal: AbortSignal.any([signal, answered.signal]),
         headers: {
           ...this.#target.headers,
           accept: STREAM_ACCEPT,
@@ -3397,6 +3450,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
       return { response, format };
     } catch {
       return undefined;
+    } finally {
+      clearTimeout(deadline);
     }
   }
 

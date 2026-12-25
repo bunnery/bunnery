@@ -745,7 +745,9 @@ export class RemoteEndpointError extends JobsError {
 /**
  * A remote executor lost an attempt it had started: it confirmed the attempt
  * was running, and later had no record of it (an executor restarted mid-run,
- * say). The work may have been partly done.
+ * say), or its streamed answer was cut and it then answered neither the
+ * re-attach nor the status question within one keepalive interval (a stopped
+ * or hung process). The work may have been partly done.
  *
  * It is an ordinary, retryable failure that counts as one of the job's
  * attempts, as a crashed child process's attempt does: the job is retried per
