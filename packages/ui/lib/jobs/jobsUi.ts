@@ -42,7 +42,11 @@ import { resolveUnauthorized } from "../kit/unauthorized";
 import { resolveBrand } from "../kit/browser/brand";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { connectSources } from "./shell";
-import { resolveImageSources, resolveStylesheet } from "../kit/served";
+import {
+  resolveEncryption,
+  resolveImageSources,
+  resolveStylesheet,
+} from "../kit/served";
 import { createUiShellRenderer } from "../kit/shell";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "./browser/config";
 
@@ -265,6 +269,7 @@ export function createJobsUi(
     }),
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
+    encryption: resolveEncryption(options.encryption, fail),
   });
 
   const logger = resolveLogger(options.logger).child({ component: "jobs-ui" });

@@ -70,6 +70,12 @@ export interface JobsUiConfig {
    */
   csrfHeader: string | null;
   /**
+   * The public key the served page encrypts its API requests with, and
+   * the audience it names (the `encryption` option); `null` for plain requests. Absent in a mount's
+   * and an embed's, which take the host's `encryptor` instead.
+   */
+  encryption?: { publicKeys: string; audience?: string } | null;
+  /**
    * The API's WebSocket endpoint, when it has one: `path` is the full path
    * (including the API basePath); `port` is set only for a dedicated-port
    * socket. `null` when the API has no socket. `/meta` remains the authority at

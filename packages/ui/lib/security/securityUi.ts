@@ -45,7 +45,11 @@ import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { resolveIdleText } from "./idleText";
 import { normalizeBasePath, securityStepUpUrl } from "./stepUpUrl";
 import { resolveSecuritySections } from "./browser/sections";
-import { resolveImageSources, resolveStylesheet } from "../kit/served";
+import {
+  resolveEncryption,
+  resolveImageSources,
+  resolveStylesheet,
+} from "../kit/served";
 import { createUiShellRenderer } from "../kit/shell";
 import { SECURITY_UI_CONFIG_ELEMENT_ID } from "./browser/config";
 
@@ -219,6 +223,7 @@ export function createSecurityUi(
     shell: resolveShell(options.shell, fail),
     sections: resolveSecuritySections(options.sections, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
+    encryption: resolveEncryption(options.encryption, fail),
     stepUp,
     idleText: resolveIdleText(options.idleText, fail),
   });

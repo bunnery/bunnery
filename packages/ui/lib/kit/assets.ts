@@ -242,6 +242,35 @@ export interface BuildAssetsOptions {
    * a host that re-bundles it requests none of this build's chunk files.
    */
   mountEntry?: string;
+  /**
+   * Packages left out of the bundle, imported at run time as written.
+   * Defaults to {@link missingPeers}: the optional peers a page imports
+   * only when an option asks for one, when they are not installed.
+   */
+  external?: readonly string[];
+}
+
+/**
+ * The optional peers a UI's page imports only when an option asks for one,
+ * behind an `import()`: `@bunnery/encryption` for `encryption`. One that is
+ * not installed is left out of the build, an import the page never makes,
+ * so the page builds without it; the option that needs it refuses to start
+ * without it.
+ */
+export const LAZY_PAGE_PEERS: readonly string[] = ["@bunnery/encryption"];
+
+/** Those of `peers` that do not resolve from this package. */
+export function missingPeers(
+  peers: readonly string[] = LAZY_PAGE_PEERS,
+): string[] {
+  return peers.filter((name) => {
+    try {
+      Bun.resolveSync(name, PACKAGE_DIR);
+      return false;
+    } catch {
+      return true;
+    }
+  });
 }
 
 /** Content types by extension, so both sources agree whatever Bun reports. */
@@ -382,6 +411,7 @@ async function bundle(
   locales: Record<string, string>;
 }> {
   const sourcemap = options.sourcemap ?? "linked";
+  const external = [...(options.external ?? missingPeers())];
   const result = await Bun.build({
     entrypoints: [entry],
     target: "browser",
@@ -396,6 +426,7 @@ async function bundle(
       asset: "[name]-[hash].[ext]",
     },
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    ...(external.length > 0 ? { external } : {}),
     throw: false,
     // Spread rather than written out: `@types/bun` 1.4.2 pins bun-types
     // 1.4.2, whose `BuildConfig` predates `check`. Write `check` directly

@@ -110,6 +110,7 @@ describe("the config", () => {
       assetsPath: "/security/assets",
       apiBase: "/security/api",
       csrfHeader: "x-bun-security-csrf",
+      encryption: null,
       breakGlass: false,
       docs: {
         openapi: "/security/api/openapi.json",

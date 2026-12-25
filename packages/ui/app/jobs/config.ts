@@ -1,6 +1,7 @@
 import type { JobsUiConfig } from "../../lib/jobs/browser/config.ts";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_UI_LAYOUT, isUiLayout } from "../../lib/kit/browser/shared.ts";
+import { isServedEncryptionOrNull } from "../kit/servedEncryptor";
 import { isUiUnauthorized } from "../../lib/kit/browser/unauthorized";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "../../lib/jobs/browser/config.ts";
 import { isResolvedUiBrandOrNull } from "../../lib/kit/browser/brand.ts";
@@ -87,12 +88,20 @@ export function parseUiConfig(value: unknown): JobsUiConfig {
       `The UI configuration's "brand" must be null or { name, logo?, logoDark?, homeUrl? }.`,
     );
   }
+  // Missing in a shell from before the option: plain requests.
+  const encryption = value.encryption ?? null;
+  if (!isServedEncryptionOrNull(encryption)) {
+    throw new UiConfigError(
+      `The UI configuration's "encryption" must be null or { publicKeys, audience? }.`,
+    );
+  }
   return {
     ...value,
     layout,
     shell,
     unauthorized,
     brand,
+    encryption,
   } as unknown as JobsUiConfig;
 }
 

@@ -143,7 +143,10 @@ The silent ones come first, then the loud ones.
    encrypted too, and never opened in plain text: give `createJobsApi`
    `websocket: { encryption: { decryptor } }`, or the screens only poll. Call
    `api.websocket!.attach(app)` before `encryptedRoute()`, which otherwise
-   refuses the socket's upgrade.
+   refuses the socket's upgrade. A served jobs or security page encrypts
+   only with `encryption: { publicKeys }` on `jobsUi()`/`securityUi()`
+   (`@bunnery/encryption` installed); without it, an API behind
+   `encryptedRoute()` answers its every call `415`.
 5. **Trusting `returnTo`.** Validate that it is a local path inside the UI.
 6. **The same or a nested `basePath`** for the UI and its API, or
    `basePath: "/"`, throws `ConfigError`.
@@ -287,7 +290,9 @@ Requires Bun >= 1.4.2. `@bunnery/common` and `@bunnery/contract`
 installed with it; `@bunnery/jobs`, `@bunnery/security`, `@bunnery/auth`
 and `better-auth` (>= 1.7.8), and `@types/bun` (>= 1.4.2) are optional peers, and so is
 `@bunnery/encryption`, for a mounted UI's
-[`encryptor`](https://bunnery.kingsleyweb.net/ui/reference/mounting.md) alone (the UI never imports it).
+[`encryptor`](https://bunnery.kingsleyweb.net/ui/reference/mounting.md) and a served UI's
+[`encryption`](https://bunnery.kingsleyweb.net/ui/reference/serving.md) (a served page loads it
+only with that option).
 Bun runs the shipped TypeScript source in `lib/`; your type
 checker reads the built declarations in `dts/`, which describe `lib/` only,
 so no React or TanStack type reaches your project.
@@ -356,6 +361,7 @@ window, and a mount, which sits in your layout.
 | `unauthorized` | `UnauthorizedOptions` | off | off | [Authorization and sign-in redirects](https://bunnery.kingsleyweb.net/ui/reference/sign-in.md). |
 | `locale`, `fallbackLocale`, `locales`, `messages` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
+| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | jobs and security; [Encrypting a served page's requests](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
 | `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
 | `dev`, `logger` | `boolean`, `LoggerLike` | the prebuilt bundle, the console | (none) | Served only. |
 

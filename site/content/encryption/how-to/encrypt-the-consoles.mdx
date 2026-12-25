@@ -155,12 +155,35 @@ The server refuses it. A console mounted without `encryptor` gets the same answe
 
 The consoles also take `fetch`, to send their calls your own way: to add a trace header, for example. With `encryptor` as well, the console encrypts first, and your `fetch` gets the encrypted request: the same address and headers, with the encrypted bytes as its body.
 
+## The consoles' own pages
+
+The page `jobsUi` or `securityUi` serves at its own address takes the public key instead, as `encryption`, and encrypts its calls the same way:
+
+```ts title="served-page.ts" from="examples/docs/encryption/how-to/encrypt-the-consoles/served-page.ts"
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app" });
+const api = createJobsApi({ jobs, basePath: "/admin/jobs-api" });
+
+// The public half of the keys the API's decryptor holds.
+const PUBLIC_KEY = Bun.env.ENCRYPTION_PUBLIC_KEY!;
+
+export const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs-console",
+  encryption: { publicKeys: PUBLIC_KEY },
+});
+```
+
+The page loads `@bunnery/encryption` at its first call, so install it beside `@bunnery/ui`. A wrong key stops the app at start-up. The security console's step-up page, which `securityUi` serves, encrypts its calls too. For a decryptor that checks an `audience`, give the same name beside the key: `encryption: { publicKeys: PUBLIC_KEY, audience: "shop-admin" }`.
+
 ## What stays in plain text
 
 - **A jobs console mounted without `encryptor`, or an older one.** The encrypted WebSocket refuses it, and it refreshes on a timer.
 - **The WebSocket's own parts**: its pings, its close code and reason, and the address, headers and cookies of its upgrade.
-- **The step-up page** the security console opens in a window to confirm a risky action, and the sign-in page a refused call sends the visitor to. They are pages of their own.
-- **The consoles' own pages.** Only a console you mount in your page takes `encryptor`. The page `jobsUi` serves at its own address does not.
+- **The step-up page** the security console opens in a window to confirm a risky action, unless `securityUi` was given `encryption`, and the sign-in page a refused call sends the visitor to. They are pages of their own.
+- **The consoles' own pages served without `encryption`.**
 - **The address, the headers and cookies, and the status**, as for every encrypted request: see [What can still be seen](/encryption/how-to/encrypt-a-whole-request/#what-can-still-be-seen).
 
 ## Next

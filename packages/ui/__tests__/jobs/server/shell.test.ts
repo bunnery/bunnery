@@ -92,6 +92,7 @@ describe("the shell", () => {
       assetsPath: "/admin/ui/assets",
       apiBase: "/jobs-api",
       csrfHeader: null,
+      encryption: null,
       websocket: null,
       docs: null,
       sections: {

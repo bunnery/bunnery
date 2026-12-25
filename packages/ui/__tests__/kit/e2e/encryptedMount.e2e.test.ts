@@ -19,15 +19,22 @@
  *   name nor the protocol's words readable in it, also once a job is added.
  * - **Negative control, with neither**: the same servers refuse every API
  *   request with `415`, and the console shows no data.
+ * - **The served pages with `encryption`**: each console's own page, served
+ *   with the API's public key, loads its screens (the jobs console the
+ *   queue's name, which only an opened answer holds), and every request
+ *   the API was sent is encrypted. Negative control: the same page served
+ *   without it sends plain requests, which the API refuses with `415`.
+ *   Behind a decryptor that checks an audience, the page served with that
+ *   `audience` loads its data; the same page served without it is refused.
  * - No CSP violation, no console error but the refusals'.
  *
  * Skips visibly without Chrome (`BUN_CHROME_PATH` overrides the search).
  */
-import type { EncryptedHost } from "./encryptedHost";
+import type { EncryptedHost, SeenRequest } from "./encryptedHost";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { chromeProfile } from "../../jobs/e2e/profile";
 import { chromePath } from "../../security/e2e/harness";
-import { MARKER, startEncryptedHost } from "./encryptedHost";
+import { AUDIENCE, MARKER, startEncryptedHost } from "./encryptedHost";
 
 /** Each Chrome case's deadline: a case loads a console and waits for screens. */
 const CHROME_TEST_TIMEOUT = 60_000;
@@ -383,6 +390,145 @@ describe.skipIf(chromePath === undefined)(
         ).toBe(true);
         expect(await cspViolations()).toEqual([]);
         expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    /** Opens a served page at `path`, watching for CSP violations from its start. */
+    async function openServed(path: string): Promise<void> {
+      // Leave the page before for a blank one, and wait until what it had
+      // under way has arrived, so none of it is counted as this page's.
+      await view.navigate("about:blank");
+      for (let quiet = 0, deadline = Date.now() + 5_000; quiet < 3;) {
+        const before = host.seen.length;
+        await Bun.sleep(250);
+        quiet = host.seen.length === before ? quiet + 1 : 0;
+        if (Date.now() > deadline) break;
+      }
+      errors.length = 0;
+      host.seen.length = 0;
+      await view.navigate(`${host.origin}${path}`);
+      await view.evaluate(
+        `document.addEventListener("securitypolicyviolation", (e) => (window.__violations ??= []).push(e.violatedDirective + " " + e.blockedURI))`,
+      );
+    }
+
+    /** What the API under `prefix` was sent since the page opened. */
+    function seenBy(prefix: string): SeenRequest[] {
+      return host.seen.filter((request) => request.url.startsWith(prefix));
+    }
+
+    /** Whether a request the API was sent carries an encrypted message. */
+    function seenEncrypted(request: SeenRequest): boolean {
+      return request.type === MEDIA_TYPE || request.sealedHeader;
+    }
+
+    it(
+      "jobs, served with encryption: its own page opens the API's answers, and every request the API was sent is encrypted",
+      async () => {
+        await openServed("/served/jobs/queues");
+        await waitFor('[data-testid="queues-list"]');
+        expect(await view.evaluate<boolean>(waitText(MARKER, 20_000))).toBe(
+          true,
+        );
+        const requests = seenBy("/jobs-api/");
+        expect(requests.length).toBeGreaterThan(1);
+        for (const request of requests) {
+          const where = `${request.method} ${request.url}`;
+          expect({ where, encrypted: seenEncrypted(request) }).toEqual({
+            where,
+            encrypted: true,
+          });
+        }
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "security, served with encryption: its own page loads its screens, and every request the API was sent is encrypted",
+      async () => {
+        await openServed("/served/security/bans");
+        await waitFor('[data-testid="bans"]');
+        const requests = seenBy("/sec-api/");
+        expect(requests.length).toBeGreaterThan(1);
+        for (const request of requests) {
+          const where = `${request.method} ${request.url}`;
+          expect({ where, encrypted: seenEncrypted(request) }).toEqual({
+            where,
+            encrypted: true,
+          });
+        }
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      `jobs, served with encryption and the audience its decryptor checks (${AUDIENCE}): the answers open`,
+      async () => {
+        await openServed("/served-aud/jobs/queues");
+        await waitFor('[data-testid="queues-list"]');
+        expect(await view.evaluate<boolean>(waitText(MARKER, 20_000))).toBe(
+          true,
+        );
+        const requests = seenBy("/aud-jobs-api/");
+        expect(requests.length).toBeGreaterThan(1);
+        for (const request of requests)
+          expect(seenEncrypted(request)).toBe(true);
+        expect(await cspViolations()).toEqual([]);
+        expect(errors).toEqual([]);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "jobs, negative control served with encryption but no audience: the decryptor checking one refuses it, and no data",
+      async () => {
+        await openServed("/served-noaud/jobs/queues");
+        const deadline = Date.now() + 20_000;
+        while (seenBy("/aud-jobs-api/").length < 2 && Date.now() < deadline)
+          await Bun.sleep(50);
+        await Bun.sleep(500);
+        const requests = seenBy("/aud-jobs-api/");
+        expect(requests.length).toBeGreaterThan(0);
+        // Encrypted, but for no audience: refused, so nothing opens.
+        for (const request of requests)
+          expect(seenEncrypted(request)).toBe(true);
+        expect(
+          await view.evaluate<boolean>(
+            `document.body.textContent.includes(${JSON.stringify(MARKER)})`,
+          ),
+        ).toBe(false);
+      },
+      CHROME_TEST_TIMEOUT,
+    );
+
+    it(
+      "jobs, negative control served without encryption: plain requests, refused, and no data",
+      async () => {
+        await openServed("/ui/jobs/queues");
+        // The page asks the API; give it the time the served cases take.
+        const deadline = Date.now() + 20_000;
+        while (seenBy("/jobs-api/").length < 2 && Date.now() < deadline)
+          await Bun.sleep(50);
+        await Bun.sleep(500);
+        const requests = seenBy("/jobs-api/");
+        expect(requests.length).toBeGreaterThan(0);
+        for (const request of requests) {
+          const where = `${request.method} ${request.url} ${request.type}`;
+          expect({ where, encrypted: seenEncrypted(request) }).toEqual({
+            where,
+            encrypted: false,
+          });
+        }
+        expect(
+          await view.evaluate<boolean>(
+            `document.body.textContent.includes(${JSON.stringify(MARKER)})`,
+          ),
+        ).toBe(false);
       },
       CHROME_TEST_TIMEOUT,
     );

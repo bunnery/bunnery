@@ -73,6 +73,19 @@ export interface SecurityUiBaseOptions extends UiServerOptions<SecurityUiMessage
    */
   stylesheet?: string;
   /**
+   * Encrypts every request the page sends to the API, and opens every
+   * answer, for an API behind `encryptedRoute()` of `@bunnery/encryption`:
+   * `publicKeys` is the public key (`bxp1.…`) of the decryptor it opens
+   * them with, and `audience` the name that decryptor checks, when it was
+   * given one (`createDecryptor({ audience })`): the same string on both
+   * sides, 1 to 256 characters. The page loads `@bunnery/encryption`'s
+   * `createEncryptor()` at its first request, as a chunk of its own, and
+   * its step-up page encrypts too. Needs `@bunnery/encryption`
+   * installed; a wrong key or audience, or a missing package, is a
+   * `ConfigError`. Default: none, plain requests.
+   */
+  encryption?: { publicKeys: string; audience?: string };
+  /**
    * The header every mutation carries, as the API's `csrf.header`. Default
    * the API's default, `x-bun-security-csrf`; `/meta` reports the real one
    * once signed in. The type is every UI's (`string | false`), but the

@@ -20,6 +20,7 @@ import { createQueryClient } from "./queryClient";
 import { breakGlassStore } from "./session/breakGlass";
 import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
 import { brandedTitle } from "../../lib/kit/browser/brand.ts";
+import { servedEncryptor, servedFetch } from "../kit/servedEncryptor";
 
 /** Options of {@link boot} (tests inject these). */
 export interface BootOptions {
@@ -73,6 +74,16 @@ export function boot(options: BootOptions = {}): BootResult {
   applyTheme(initialTheme(config.theme), doc.documentElement);
   applyLayout(config.layout, doc.documentElement);
   doc.title = brandedTitle(config.title, config.brand);
+  // With `encryption`, every request to the API is encrypted, the step-up
+  // page's too.
+  const encryptor = servedEncryptor(config.encryption);
+  const clientOptions: SecurityClientOptions | undefined =
+    encryptor === undefined
+      ? options.client
+      : {
+          ...options.client,
+          fetch: servedFetch(encryptor, options.client?.fetch),
+        };
   const stepUp = config.stepUp;
   if (stepUp !== null && isStepUpPage(stepUp.page, doc)) {
     // The step-up page alone, from its own chunk: no frame, no `/meta`, no
@@ -80,7 +91,7 @@ export function boot(options: BootOptions = {}): BootResult {
     const root = createRoot(container);
     import("./screens/stepUp/render")
       .then(({ renderStepUpPage }) => {
-        renderStepUpPage(root, config, stepUp, doc, options.client?.fetch);
+        renderStepUpPage(root, config, stepUp, doc, clientOptions?.fetch);
       })
       .catch((error: unknown) => {
         container.textContent = `The step-up page could not load: ${error instanceof Error ? error.message : String(error)}`;
@@ -92,7 +103,7 @@ export function boot(options: BootOptions = {}): BootResult {
     breakGlassStore(
       options.storage === undefined ? sessionStore() : options.storage,
     ),
-    options.client,
+    clientOptions,
   );
   const queryClient = createQueryClient({ retry: options.retry });
   const root = createRoot(container);
