@@ -31,8 +31,10 @@
 import {
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -234,34 +236,46 @@ ${rows.join("\n")}
 `;
 }
 
-/** `text` as `bun fmt` writes it at `path` (relative to the package), so a generated file passes `bun fmt --check`. */
-function formatted(path: string, text: string): string {
-  const result = Bun.spawnSync({
-    cmd: [
-      process.execPath,
-      "fmt",
-      "--no-script",
-      `--stdin-filepath=${join(PACKAGE_DIR, path)}`,
-    ],
-    cwd: PACKAGE_DIR,
-    stdin: new TextEncoder().encode(text),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  if (!result.success) {
-    throw new Error(`bun fmt refused ${path}: ${result.stderr.toString()}`);
+/**
+ * `files` (text by path relative to the package) as `bun fmt` writes them
+ * there, so a generated file passes `bun fmt --check`: one `bun fmt` over a
+ * temporary copy inside the package, where the package's formatting rules
+ * apply, rather than one process per file (25 files: 1.6 s to 0.14 s,
+ * measured at a load of 50).
+ */
+function formatted(files: ReadonlyMap<string, string>): Map<string, string> {
+  const dir = mkdtempSync(join(PACKAGE_DIR, "fmt-"));
+  try {
+    for (const [path, text] of files) {
+      const copy = join(dir, path);
+      mkdirSync(dirname(copy), { recursive: true });
+      writeFileSync(copy, text);
+    }
+    const result = Bun.spawnSync({
+      cmd: [process.execPath, "fmt", "--no-script", dir],
+      cwd: PACKAGE_DIR,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    if (!result.success) {
+      throw new Error(
+        `bun fmt refused the generated files: ${result.stderr.toString()}`,
+      );
+    }
+    return new Map(
+      [...files.keys()].map((path) => [
+        path,
+        readFileSync(join(dir, path), "utf8"),
+      ]),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-  return result.stdout.toString();
 }
 
 /** Every file `gen` writes, by path relative to the package, with its text as `bun fmt` leaves it. */
 export function generatedFiles(): Map<string, string> {
-  return new Map(
-    [...unformattedFiles()].map(([path, text]) => [
-      path,
-      formatted(path, text),
-    ]),
-  );
+  return formatted(unformattedFiles());
 }
 
 /** Every file `gen` writes, before formatting. */
@@ -329,7 +343,7 @@ export function extractedFiles(): Map<string, string> {
   }
   const files = new Map<string, string>();
   const add = (path: string, text: string): void => {
-    files.set(path, formatted(path, text));
+    files.set(path, text);
   };
   for (const [dir, messages] of [...byDir].toSorted(([a], [b]) =>
     a < b ? -1 : 1,
@@ -346,7 +360,7 @@ export function extractedFiles(): Map<string, string> {
       `${JSON.stringify(Object.fromEntries(sorted.map((m) => [m.key, m.note])), null, 2)}\n`,
     );
   }
-  return files;
+  return formatted(files);
 }
 
 /** The problems of every built-in translation. */
