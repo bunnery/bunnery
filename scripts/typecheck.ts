@@ -83,6 +83,8 @@ export const PROJECTS = [
   "examples/auth/tsconfig.json",
   "examples/encryption/tsconfig.json",
   "examples/i18n/tsconfig.json",
+  "examples/signatures/tsconfig.json",
+  "examples/sql/tsconfig.json",
   // The files the documentation site's guides show (docs/plans/docs-site/ §6).
   "examples/docs/tsconfig.json",
   "examples/docs/browser/tsconfig.json",

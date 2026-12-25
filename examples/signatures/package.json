@@ -1,0 +1,13 @@
+{
+  "name": "bun-node-examples-signatures",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runnable, commented examples for @bunnery/signatures: signed requests (Ed25519 and HMAC) and every reason a server refuses one, replay stores, DPoP proofs, client assertions, the @bunnery/client middleware, and the signature base, Signature-Input, Content-Digest and JWK thumbprints",
+  "scripts": {
+    "all": "bun run-all.ts",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
+  }
+}
