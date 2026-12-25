@@ -1616,6 +1616,22 @@ const client: PartnerClient = {
 };
 ```
 
+**A route that requires more.** `partners.requests({ components })`
+guards its routes with every check above, and also requires those
+components in every call's signature there, besides the client's own:
+
+```ts
+app.use("/partner/payments", partners.requests({ components: ["idempotency-key"] }));
+```
+
+A call whose signature leaves one out is refused as
+`signature-components`, and so is a client that does not sign. The names
+are checked once, there: a `ConfigError` for one that is not a lower-case
+field name or a derived component (`@query`, `@authority`), or for more
+than 16. Mount one `requests()` per route, not a general one above it as
+well: each run claims the signature's nonce, so a second sees a replay. On
+Nest, `@PartnerRoute({ components })` does this (`@bunnery/nest/security`).
+
 ### The token endpoint
 
 The token endpoint stays yours: `tokenEndpoint(issue)` authenticates the

@@ -111,6 +111,7 @@ const SETTING_KEYS: ReadonlySet<string> = new Set([
   "failClosedOnEngineError",
   "globalGuard",
   "isGlobal",
+  "partners",
 ]);
 
 /** The body types worth scanning for a stack trace: text, JSON, HTML, XML. */

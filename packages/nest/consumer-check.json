@@ -373,14 +373,21 @@
         "BUN_SECURITY_OPTIONS",
         "SECURITY_PROFILE_METADATA",
         "SKIP_SECURITY_METADATA",
-        "SECURITY_SELF_TEST_PATH"
+        "SECURITY_SELF_TEST_PATH",
+        "PartnerGuard",
+        "Partner",
+        "PartnerRoute",
+        "InjectPartners",
+        "BUN_PARTNERS",
+        "PARTNER_ROUTE_METADATA"
       ],
       "types": [
         "SecurityModuleOptions",
         "SecurityModuleAsyncOptions",
         "SecurityModuleSettings",
         "SecuritySource",
-        "SecurityProfileMetadata"
+        "SecurityProfileMetadata",
+        "PartnerRouteMetadata"
       ],
       "snippet": "export type _forRoot = Expect<IsAny<ReturnType<typeof m.SecurityModule.forRoot>>>;\nexport type _guardNotAny = Expect<IsAny<t.SecurityModuleOptions>>;\nexport const _module = m.SecurityModule.forRoot({ policy: { lists: [{ ip: \"203.0.113.0/24\", action: \"block\" }] }, headers: { frameOptions: false }, csrf: { origins: [\"https://app.example\"] }, scrub: \"always\" });\nexport const _profile: ClassDecorator & MethodDecorator = m.SecurityProfile(\"login\", { crossSite: false });\nexport const _skip: ClassDecorator & MethodDecorator = m.SkipSecurity(\"csrf\");\nexport const _status: number = new m.SecurityRefusalException({ action: \"block\", status: 403, hits: [], tags: [], risk: 1, subject: {} }).getStatus();\n// @ts-expect-error scrub is \"production\", \"always\" or false\nm.SecurityModule.forRoot({ policy: {}, scrub: \"never\" });"
     },

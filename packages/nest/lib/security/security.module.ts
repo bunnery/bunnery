@@ -7,6 +7,7 @@ import type {
   OnApplicationShutdown,
   Provider,
 } from "@nestjs/common";
+import type { PartnerVerification } from "@bunnery/security/partners";
 import type {
   SecurityModuleAsyncOptions,
   SecurityModuleOptions,
@@ -16,7 +17,10 @@ import type {
 import { ConfigError } from "@bunnery/common";
 import { Inject, Module } from "@nestjs/common";
 import { APP_GUARD, HttpAdapterHost, ModuleRef, Reflector } from "@nestjs/core";
+import { rawBodyOn } from "../rawBody";
+import { PartnerGuard } from "./partner.guard";
 import {
+  BUN_PARTNERS,
   BUN_SECURITY,
   BUN_SECURITY_OPTIONS,
   SECURITY_ROUTE_STAGE,
@@ -47,6 +51,23 @@ function isSecurityGuard(value: unknown): boolean {
     (value === SecurityGuard ||
       (value as { prototype?: unknown }).prototype instanceof SecurityGuard)
   );
+}
+
+/** `partners` checked: a `partnerVerification()` result, or none. */
+function partnersOf(partners: unknown): PartnerVerification | undefined {
+  if (partners === undefined) return undefined;
+  const made = partners as Partial<PartnerVerification> | null;
+  if (
+    typeof made !== "object" ||
+    made === null ||
+    typeof made.requests !== "function" ||
+    typeof made.authenticateClient !== "function"
+  ) {
+    throw new ConfigError(
+      "SecurityModule: partners must be what partnerVerification() returns",
+    );
+  }
+  return made as PartnerVerification;
 }
 
 /** The module's providers around its options provider. */
@@ -90,6 +111,20 @@ function moduleOf(
           new SecurityGuard(service, reflector),
         inject: [SecurityService, Reflector],
       },
+      {
+        provide: BUN_PARTNERS,
+        useFactory: (settings: SecurityModuleSettings) =>
+          partnersOf(settings.partners),
+        inject: [BUN_SECURITY_OPTIONS],
+      },
+      {
+        provide: PartnerGuard,
+        useFactory: (
+          partners: PartnerVerification | undefined,
+          reflector: Reflector,
+        ) => new PartnerGuard(partners, reflector),
+        inject: [BUN_PARTNERS, Reflector],
+      },
       ...(globalGuard
         ? [{ provide: APP_GUARD, useExisting: SecurityGuard }]
         : []),
@@ -100,6 +135,8 @@ function moduleOf(
       SecurityService,
       SecurityGuard,
       SECURITY_ROUTE_STAGE,
+      BUN_PARTNERS,
+      PartnerGuard,
     ],
   };
 }
@@ -140,6 +177,8 @@ export class SecurityModule
     /** The options, for `selfTest`. */
     @Inject(BUN_SECURITY_OPTIONS)
     private readonly options: SecurityModuleSettings,
+    /** The adapter, for the partner check of `rawBody`. */
+    @Inject(HttpAdapterHost) private readonly host: HttpAdapterHost,
   ) {}
 
   /**
@@ -174,6 +213,16 @@ export class SecurityModule
 
   /** The boot self-test: the marked request, then the guard check. */
   async onApplicationBootstrap(): Promise<void> {
+    // Whatever selfTest says: without the bytes no signed call with a body
+    // can pass, and the first partner would find out.
+    if (
+      this.options.partners !== undefined &&
+      !rawBodyOn(this.host.httpAdapter)
+    ) {
+      throw new ConfigError(
+        "SecurityModule: partners needs the application created with rawBody: true (NestFactory.create(AppModule, new BunHttpAdapter(), { rawBody: true })): a signed partner call's Content-Digest is checked over the body's exact bytes, which Nest keeps only then",
+      );
+    }
     if (this.options.selfTest === false) return;
     await this.service.selfTest();
     if (!this.#guardInstalled()) {

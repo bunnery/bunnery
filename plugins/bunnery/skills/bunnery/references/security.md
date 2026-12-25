@@ -517,6 +517,11 @@ The silent ones come first, then the loud ones.
     mounts `forwardedClientCertificate({ from, proxies })` from
     `@bunnery/common/mtls` before `partners.requests()` and the token
     endpoint.
+44. **A partner route that should require more of the signature.**
+    `partners.requests({ components: ["idempotency-key"] })` requires those
+    components there, besides the client's own, and refuses an unsigned
+    client there. Mount it on that route instead of under a general
+    `requests()`, never both: each run claims the nonce.
 
 ## Testing
 

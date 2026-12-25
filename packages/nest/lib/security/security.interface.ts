@@ -3,6 +3,7 @@
  */
 import type { BunRequest } from "@bunnery/common";
 import type { CreateSecurityOptions, Security } from "@bunnery/security";
+import type { PartnerVerification } from "@bunnery/security/partners";
 import type {
   CsrfGuard,
   CsrfOptions,
@@ -53,6 +54,15 @@ export interface SecurityModuleSettings extends RefusalOptions {
    * installed. Default `true`.
    */
   readonly selfTest?: boolean;
+  /**
+   * Partner verification, made by `partnerVerification()`: what
+   * `PartnerGuard` runs, provided as `BUN_PARTNERS` (`@InjectPartners()`)
+   * for a token endpoint's controller. With it, the application must be
+   * created with `rawBody: true`, since a signed call's `Content-Digest`
+   * is checked over the body's exact bytes: the module refuses to start
+   * otherwise. Default: none.
+   */
+  readonly partners?: PartnerVerification;
 }
 
 /** `SecurityModule.forRoot()`'s options: the engine's source and the settings. */

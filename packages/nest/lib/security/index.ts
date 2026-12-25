@@ -9,11 +9,17 @@
  *
  * @Post("login") @SecurityProfile("login") login() {}
  * @Post("signup") @RequireCaptcha() signup() {}
+ *
+ * // Partner calls, with SecurityModule.forRoot({ policy, partners }):
+ * @Controller("partner") @UseGuards(PartnerGuard)
+ * class Orders { @Get("orders") list(@Partner() partner: VerifiedPartner) {} }
  * ```
  */
 export {
+  BUN_PARTNERS,
   BUN_SECURITY,
   BUN_SECURITY_OPTIONS,
+  PARTNER_ROUTE_METADATA,
   REQUIRE_CAPTCHA_METADATA,
   SECURITY_PROFILE_METADATA,
   SKIP_SECURITY_METADATA,
@@ -24,6 +30,9 @@ export {
   SecurityProfile,
   SkipSecurity,
 } from "./security.decorator";
+export { InjectPartners, Partner, PartnerRoute } from "./partner.decorator";
+export { PartnerGuard } from "./partner.guard";
+export type { PartnerRouteMetadata } from "./partner.interface";
 export { SecurityChallengeException } from "./security.challenge";
 export {
   SecurityCaptchaException,

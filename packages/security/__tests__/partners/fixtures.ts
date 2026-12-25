@@ -18,6 +18,7 @@ import type {
   Ed25519PublicJwk,
   PartnerClient,
   PartnerToken,
+  PartnerVerification,
   PartnerVerificationOptions,
 } from "../../lib/partners/index";
 
@@ -104,6 +105,7 @@ export function app(
   tokens: Tokens,
   options: Partial<PartnerVerificationOptions> = {},
   routerOptions: ConstructorParameters<typeof BunRouter>[0] = {},
+  routeOptions?: Parameters<PartnerVerification["requests"]>[0],
 ): {
   readonly router: BunRouter;
   readonly events: LogEvent[];
@@ -138,7 +140,7 @@ export function app(
     tokenEndpoint: TOKEN_ENDPOINT,
     ...options,
   });
-  router.use("/partner", partners.requests());
+  router.use("/partner", partners.requests(routeOptions));
   router.post(
     "/oauth/token",
     partners.tokenEndpoint(

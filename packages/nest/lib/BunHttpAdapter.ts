@@ -125,6 +125,7 @@ import { MiddlewareModule } from "@nestjs/core/middleware/middleware-module.js";
 import { LegacyRouteConverter } from "@nestjs/core/router/legacy-route-converter.js";
 import { BunNestWebsocketAdapter } from "./BunWebSocketAdapter";
 import { withDefaultCharset } from "./defaultCharset";
+import { RAW_BODY_ON } from "./rawBody";
 
 export type VersionedRoute = (
   req: BunRequest,
@@ -2774,6 +2775,16 @@ export class BunHttpAdapter<
    * The request-parsing options applied to every {@link BunRequest}: what was
    * last assigned, merged over `{ parseBody: true, parseCookies: true }`.
    */
+  /**
+   * Whether a body parser was registered with `rawBody` (the application's
+   * `rawBody: true`). For `SecurityModule`'s partner check.
+   *
+   * @internal
+   */
+  get [RAW_BODY_ON](): boolean {
+    return this.#rawBodyNeedsBuffer;
+  }
+
   get requestOpts(): ResolvedBunRequestOptions {
     return this.#requestOpts;
   }

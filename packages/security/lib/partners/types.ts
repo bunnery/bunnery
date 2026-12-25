@@ -397,8 +397,22 @@ export interface PartnerVerification {
    * request signature, then the replay claims) and refuses the first that
    * fails with problem+json. A call that passes goes on, and
    * {@link partnerOf} reads what was verified.
+   *
+   * With `components`, the routes it is mounted on also require those in
+   * every call's signature, besides the client's own (`@method`,
+   * `@target-uri`, `content-digest` and `content-type` with a body, and the
+   * client's `components`), and refuse a client that does not sign as
+   * `signature-components`. Checked once, here: a `ConfigError` for a name
+   * that is not a lower-case field name or a derived component.
    */
-  readonly requests: () => (
+  readonly requests: (options?: {
+    /**
+     * Components every call's signature must cover there, besides the
+     * client's own (such as `"idempotency-key"` or `"@query"`). Default:
+     * none. At most 16.
+     */
+    readonly components?: readonly string[];
+  }) => (
     req: BunRequest,
     res: BunResponse,
     next: NextFunction,
