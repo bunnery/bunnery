@@ -167,6 +167,10 @@ async function probe() {
   await gh.query(UserNode, { id: "1" }, { validate: { result: 1 } });
   // @ts-expect-error -- a method is "GET" or "POST"
   await gh.query(UserNode, { id: "1" }, { method: "PUT" });
+  // A mutation's idempotency key is a string.
+  await gh.mutate(UserNode, { id: "1" }, { idempotencyKey: "order-7" });
+  // @ts-expect-error -- an idempotency key is a string
+  await gh.mutate(UserNode, { id: "1" }, { idempotencyKey: 7 });
 }
 void probe;
 

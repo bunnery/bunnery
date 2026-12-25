@@ -681,6 +681,8 @@ await api.post("/payments", { body, idempotencyKey: order.id });    // the opera
   refused or reused), nor a `409` `idempotency-response-unreplayable`.
 - The key logic loads on the first keyed call, as a chunk of its own: a
   client that never sends a key never loads it.
+- **A GraphQL mutation** takes `idempotencyKey` too, which makes it
+  retryable ([GraphQL](#graphql-graphql)).
 
 ### Request ids
 
@@ -1967,6 +1969,7 @@ else if (r.ok) r.errors;                                // partial data (or none
 else r.status;                                          // a failed status: r.error is its body
 
 await gh.mutate(Rename, { id: "1", name: "Ada" });     // never retried
+await gh.mutate(Rename, { id: "1", name: "Ada" }, { idempotencyKey: "rename-1-ada" }); // retried: see below
 ```
 
 - **Documents.** Any `TypedDocumentNode` (gql.tada's `graphql()`,
@@ -1996,8 +1999,21 @@ await gh.mutate(Rename, { id: "1", name: "Ada" });     // never retried
   for a client with no `baseUrl` (or one under it; any other throws). A
   query is retried as an idempotent request, under the client's retry
   settings (its `retry: false`, the route's or the call's turns that off); a
-  mutation is never retried. Each call takes `signal`, `timeout`,
-  `headers`, `middleware` and, for a query, `retry` and `method`.
+  mutation is retried only with an idempotency key (next). Each call takes
+  `signal`, `timeout`, `headers`, `middleware`, `retry`,
+  `idempotencyKey` and, for a query, `method`.
+- **Idempotency keys.** A mutation given `idempotencyKey` sends it in
+  `Idempotency-Key` (or the header the manifest names for
+  `"POST /graphql"`) on every attempt, and is retried as a keyed `POST` is
+  ([Idempotency keys](#idempotency-keys)): under the retry settings, on a
+  `409` `idempotency-key-in-flight`, never on a `400` or `422`. Give a
+  mutation a key only when the server honours it (@bunnery/cache's
+  `idempotency()` mounted on the endpoint, or a GraphQL server of its
+  own): a server that ignores the key runs a retried mutation again. The
+  key is checked as a route call's is, and a mutation without one is
+  still never retried. The client's `idempotency: "all-unsafe"` sends a key
+  on every GraphQL `POST` too, but only a call's own `idempotencyKey`
+  makes a mutation retryable.
 - **Results.** A 2xx GraphQL response is `{ ok: true, status, data,
   errors?, extensions?, response }`: `errors` absent means `data` is the
   complete result; present, `data` is partial, `null`, or absent (a legacy

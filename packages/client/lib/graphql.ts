@@ -29,7 +29,7 @@
  *   call is the client's own call (`api.request`), so its base URL,
  *   headers, auth and refresh, middleware and timeout apply. A query is
  *   retried as an idempotent request, under the client's retry settings; a
- *   mutation never is.
+ *   mutation only when the call gives it an `idempotencyKey`.
  * - **Results**: a 2xx GraphQL response is `{ ok: true, data, errors? }`
  *   (partial data with errors is a legitimate GraphQL answer), with
  *   `throwOnGraphQLErrors` turning one with errors into a
@@ -271,9 +271,23 @@ export interface GraphQLCallOptions<
   /**
    * A query's retries, merged over the client's and the route's (the
    * method is always retried, as the query is idempotent); `false` turns
-   * them off. A mutation is never retried. Default: theirs.
+   * them off. A mutation is retried only with an `idempotencyKey`, under
+   * the same settings. Default: theirs.
    */
   retry?: RetryConfig | false;
+  /**
+   * An idempotency key for this call, sent in `Idempotency-Key` (or the
+   * header the client's manifest names for the endpoint) on every attempt.
+   * A mutation given one is retried as a keyed `POST` is: under the
+   * client's, the route's and the call's retry settings, and on a `409`
+   * whose problem `code` is `idempotency-key-in-flight`, never on a `400`
+   * or `422`. Only for a server that honours the key, such as one behind
+   * @bunnery/cache's `idempotency()`: elsewhere a retried mutation may run
+   * twice. Use a stable id of the operation (an order id). One to 255
+   * visible ASCII characters, without `"` or `\`. Default: none, and a
+   * mutation is never retried.
+   */
+  idempotencyKey?: string;
   /** A query's method: `"GET"` sends it in the URL, for a CDN to cache. Ignored by `mutate`. Default: the client's, `"POST"`. */
   method?: "GET" | "POST";
   /** A 2xx response with `errors` throws {@link GraphQLResponseError}. Default: the GraphQL client's. */
@@ -312,7 +326,7 @@ type Operation<G, H> = <
 export interface GraphQLClient<G = false, H = false> {
   /** Runs a query document (a mutation document throws a `ClientError`). */
   query: Operation<G, H>;
-  /** Runs a mutation document, never retried (a query document throws a `ClientError`). */
+  /** Runs a mutation document, retried only with an `idempotencyKey` (a query document throws a `ClientError`). */
   mutate: Operation<G, H>;
 }
 
@@ -629,8 +643,10 @@ export function createGraphQLClient(
         { key },
       );
     const levels = [config.retry, config.routes?.[key]?.retry, call.retry];
+    // A mutation is retried only under a key the server answers a repeat
+    // of from the first run.
     const off =
-      kind === "mutation" ||
+      (kind === "mutation" && call.idempotencyKey === undefined) ||
       levels.filter((level) => level !== undefined).at(-1) === false;
     const body = {
       query: operation.source,
@@ -654,6 +670,7 @@ export function createGraphQLClient(
       headers: call.headers,
       middleware: [...(call.middleware ?? []), accept],
       retry: off ? false : { ...call.retry, methods: [method] },
+      idempotencyKey: call.idempotencyKey,
       validate: call.validate?.result && {
         response: { 200: { custom: onData(call.validate.result) } },
         ...(call.validate.onFailure && {

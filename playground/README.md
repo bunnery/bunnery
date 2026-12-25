@@ -67,7 +67,7 @@ can reach it, so never expose it.
 | `/playground/compute` | the summoned units: every child process the library's `localCompute()` started for the playground, with its provider status, and buttons that inject a fault into one queue's next unit; every queue's summon status (`GET /jobs-api/summon`), the `onSummonFailed` alerts, and a budget reset (see "Summoning" below) |
 | `/playground/docs` | AD (c)'s `docsRouter`: the adapter's OpenAPI document as JSON (`/playground/docs/openapi.json`, re-generated live per request — the same one `/playground/openapi.json` shows with its warnings, and the one `/playground/api-docs` and `/playground/self-hosted-docs` serve; built once in `docs.ts`, its sidebar in sections and subsections: `Jobs API` over the management API's own tags, supplied by `generateOpenApi({ defaultTags })` from `api.openapi()`; `Cache lab` over Cached responses, Stale serving and Invalidation; `Typed client` over Users, Orgs, Failure modes and Server-sent events; `Validation` over Class DTOs and Chat channel; `Security` over the security API's own tags, Agent protocol, Step-up and Security demo — the tags from each route's `.describe({ tags })`, the sections from `generateOpenApi({ tagGroups })`, the document's `x-tagGroups`) plus a Redoc viewer page, and AD (e)'s AsyncAPI document of the chat channel (`/playground/docs/asyncapi.json`, its official-component viewer at `/playground/docs/asyncapi`); behind the playground's allow-everything auth, and hidden from the document itself |
 | `/playground/chat/:room` | a validated WebSocket chat channel (bun-validate V8's `defineChannel`, `chat.ts`, over its shared `chatContract`, a `channelContract()` that the typed-client section's channel scenario opens with @bunnery/client's `channel()`), mounted with one `ws()` call: the upgrade's room name is checked against the channel's `request` schema (a bad one — `/playground/chat/Lobby` — is a 400, never a 101), every text frame is parsed and checked against its `type` (`say` with data, `typing` without; an invalid frame is answered with a value-free `VALIDATION` error frame, an unknown type with `UNKNOWN_MESSAGE`), and `send`/`publish` are typed and checked (typed-client PR-W1: the handler's `ws.data.params`/`ws.data.custom` are typed, `say`'s return is its `said` reply carrying the request's id, and `send`/`publish` resolve to Bun's send status). `POST /playground/chat/:room/announce?text=…` pushes into a room from a route, with no socket (the channel's server-level `publish` on `req.server`), answering `{ status }`. It appears in `/playground/routes` as `GET /playground/chat/:room` with its `websocket` contract's rows; OpenAPI documents HTTP only, so each OpenAPI generation still collects one "skipped" warning for it — but the channel is fully present in the **AsyncAPI** document (`/playground/docs/asyncapi.json`: the `playground-chat` channel — its room parameter's checked schema as `x-bun-common-schema`, its frames as envelope payloads, the `say`→`said` reply, the implicit `error` frame). Poke it: `bunx wscat -c 'ws://localhost:4000/playground/chat/lobby?name=ada'`, then `{"type":"say","id":"m-1","data":{"text":"hi"}}` |
-| `/playground/cache` | the @bunnery/cache lab (`cache.ts`, see "The cache lab" below): routes behind `cacheResponse()` showing `X-Cache`, `Age` and timing, stale-while-revalidate and stale-if-error, invalidation by path and by tag, live `cache.stats()`, and one cache switchable between drivers, compression algorithms and an L1 tier. PR-C1's `getOrSet` demo stays on the same cache: `GET /playground/cache/report` (250 ms to build, cached 10 s with a 30 s stale window; its `cache` field says `miss`/`hit`/`stale`; ten at once build once), `GET /playground/cache/stats`, `POST /playground/cache/invalidate` (the `report` tag, or `?tag=`). And the **at-rest** item, `/playground/cache/at-rest`: one value through an encrypted cache with `hashNames` on, as the store holds it beside what the cache answers (see "At rest" below) |
+| `/playground/cache` | the @bunnery/cache lab (`cache.ts`, see "The cache lab" below): routes behind `cacheResponse()` showing `X-Cache`, `Age` and timing, stale-while-revalidate and stale-if-error, invalidation by path and by tag, live `cache.stats()`, and one cache switchable between drivers, compression algorithms and an L1 tier. PR-C1's `getOrSet` demo stays on the same cache: `GET /playground/cache/report` (250 ms to build, cached 10 s with a 30 s stale window; its `cache` field says `miss`/`hit`/`stale`; ten at once build once), `GET /playground/cache/stats`, `POST /playground/cache/invalidate` (the `report` tag, or `?tag=`). And the **at-rest** item, `/playground/cache/at-rest`: one value through an encrypted cache with `hashNames` on, as the store holds it beside what the cache answers (see "At rest" below). And **idempotency keys**, `/playground/cache/idempotency`: `idempotency()` in front of a slow payment over HTTP and a GraphQL mutation, its replays, 409s and 422s, and @bunnery/client's keyed retries recovering a lost answer (see "Idempotency keys" below) |
 | `/playground/client` | the typed client (`typed-client.ts`, see "The typed client" below): @bunnery/client against a small API at `/playground/client/api`, its generated route map beside the OpenAPI document it came from, live typed calls (a 200, a narrowed 404, `api.op`, `throwOnError`, an undeclared status, a `Retry-After` retry, a timeout, middleware, server-sent events and their resume, a WebSocket channel: `channel()` on the chat channel below, over a real socket), validation both ways, the query layer (keys, `ETag`/304, `invalidates`, `Cache-Tag` tags, live invalidation over `/__live`), and a regenerate button with its diff. `/playground/client/__bun/types` is its `devTypes()` endpoint, for `bun-client watch` (development only, loopback, token) |
 | `/playground/encryption` | the encryption page (`encryption.ts`, see "The encryption page" below): type a message or pick a file, send it in plain text and encrypted with @bunnery/encryption, and see side by side what travelled and what the server read; the same for a message on a WebSocket channel |
 | `/security`, `/security-api`, `/playground/security` | the security demo (`security.ts`, see "The security demo" below): @bunnery/security's control plane at `/security-api` and @bunnery/ui's security UI at `/security`, over three demo services whose engines run behind agents, with an attacker loop keeping every screen moving; `/playground/security` shows the loop's figures and the alert emails the control plane sent |
@@ -672,6 +672,24 @@ What stays visible on the encrypted side is what @bunnery/cache's README says
 stays visible: the clear expiry and write time (`exp`, `ca`), the counter's
 value (`n`), which rows share a tag, and the sizes.
 
+**Idempotency keys** (`cache-idempotency.ts`): @bunnery/cache's
+`idempotency()` in front of a payment that takes 400 ms, a key required,
+the caller's key space read from an `x-playground-account` header (`acct-1`
+without one). Its records live in a cache of its own on a SQLite file,
+`playground/.data/idempotency-<pid>.sqlite`, removed when the playground
+stops; the driver switch does not touch it.
+
+| Route | What you see |
+|---|---|
+| `POST /playground/cache/idempotency/pay` (`{ "amount": 100 }`, `Idempotency-Key`) | `201` and a charge; the same key again replays it (`Idempotent-Replayed: true`, no new charge); the same key with another amount `422 idempotency-key-reused`; a duplicate while the first runs `409 idempotency-key-in-flight` with `Retry-After: 1`; no key `400 idempotency-key-missing` |
+| `POST /playground/cache/idempotency/graphql` | the same middleware in front of a hand-written GraphQL endpoint with one operation, `mutation Pay($amount: Int!)` |
+| `POST /playground/cache/idempotency/scenario/<name>` | a case run end to end on the server, each attempt's status, replay header and problem code: `replay`, `reused`, `concurrent`, `missing`, `accounts` (one key from two accounts, two charges), `lost-http` (@bunnery/client's keyed `POST`, its first answer lost on the way back and recovered by the retry, charged once) and `lost-graphql` (a GraphQL mutation given an `idempotencyKey`, the same) |
+| `GET /playground/cache/idempotency/state` | the charges made, newest first |
+
+The page's form sends a payment with the key, amount and account you type
+(each field checked as the server checks it), and lists the charges made:
+a replay adds none.
+
 There is no Nest route behind `BunCacheInterceptor` here: the playground is
 not a Nest app (`nest-gateway.ts` and `nest-jobs.ts` are separate entries), and
 `examples/nest` covers the interceptor.
@@ -683,11 +701,13 @@ drives every control through `fetch` on every available driver, asserts the
 windows, a `MISS` after each invalidation), the fence, the evictions, the L1
 stats, the compression sizes and the at-rest item (no plaintext in the
 encrypted store and all of it in the plain one, the hand-opening, the
-overhead, the recomputed names, `describeKey` against the rows), stops it
+overhead, the recomputed names, `describeKey` against the rows), the
+idempotency item (each scenario's statuses and charges, the keyed retries
+over HTTP and GraphQL, the SQLite file gone after the exit), stops it
 with SIGINT, and checks that every process of its tree is gone and that
 nothing is left where any opening kept its data. With all seven servers set
-it makes 615 checks in about 80 seconds (237 on memory, file and SQLite
-alone). On a driver whose write lags its response (Azure's several round
+it made 615 checks in about 80 seconds before the idempotency item added
+11 (248 on memory, file and SQLite alone, with it). On a driver whose write lags its response (Azure's several round
 trips) the request right behind a `MISS` can miss too (the write never
 delays the response); the check waits up to 5 s for the `HIT` and reports
 how many such misses it saw.
