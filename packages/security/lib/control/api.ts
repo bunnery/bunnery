@@ -25,6 +25,7 @@ import type { SecurityApiSessions } from "./sessions";
 import { ApiProblem, clientErrorProblem } from "./problems";
 import { addRoute, sendProblem } from "./route";
 import { routes } from "./routes";
+import { OperatorNames } from "./operatorNames";
 import { addAgentEventsRoute, addAgentRoutes } from "./agentRoutes";
 import { sha256Of } from "./artefacts";
 import type { SecurityApiLive } from "./live/transports";
@@ -234,7 +235,8 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
     if (isUpgrade(req)) next("router");
     else next();
   });
-  for (const spec of routes(resolved, hub, alerts))
+  const names = new OperatorNames(resolved, logger);
+  for (const spec of routes(resolved, hub, alerts, names))
     addRoute(router, spec, resolved, plane, guard);
 
   const documents = {

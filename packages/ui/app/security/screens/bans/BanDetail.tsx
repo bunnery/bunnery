@@ -32,6 +32,7 @@ import { scopeLabel } from "../../scope/scope";
 import { BAN_DETAIL_TEXT } from "./banDetailText";
 import { banKeys, when } from "./banQueries";
 import { actionText } from "../../actionText";
+import { operatorTag } from "../../components/operatorTag";
 
 /** Props of {@link BanDetail}. */
 export interface BanDetailProps {
@@ -357,9 +358,9 @@ export function BanDetail({ scope }: BanDetailProps) {
             <dd>
               {ban.createdBy === undefined
                 ? when(ban.createdAt)
-                : t("atBy", {
+                : t.rich("atBy", {
                     at: when(ban.createdAt),
-                    actor: ban.createdBy,
+                    actor: operatorTag(ban.createdBy),
                   })}
             </dd>
             <dt>{t("ends")}</dt>
@@ -372,9 +373,9 @@ export function BanDetail({ scope }: BanDetailProps) {
                 <dd>
                   {ban.liftedBy === undefined
                     ? when(ban.liftedAt)
-                    : t("atBy", {
+                    : t.rich("atBy", {
                         at: when(ban.liftedAt),
-                        actor: ban.liftedBy,
+                        actor: operatorTag(ban.liftedBy),
                       })}
                 </dd>
               </>

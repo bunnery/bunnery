@@ -280,6 +280,15 @@ form scrolls.
   cut with an ellipsis rather than widening the header, and read whole in
   the title. During a break-glass session the break-glass badge stands in
   for it.
+- **Who acted, by name.** Wherever a screen says who did something (the
+  audit list and an entry, an approval's author and decider, a version, a
+  saved draft of the lists, a ban, an agent), it names the operator when
+  the API has `operatorNames` and the operator holds `operators:read` on
+  the scope: every id on screen goes in one `POST /operators/lookup`, and
+  each name is kept for five minutes. The signed-in operator is named by
+  `GET /operators/me`, and `system`, an agent or break-glass by what they
+  are. The id shows while the name loads, when there is none, and on
+  hover.
 - **Agents** (`/agents`, `/agents/new`, `/agents/:id`): every agent's state
   (OK, late, offline, signature failing, revoked, never seen, key
   unreadable), last
@@ -470,6 +479,7 @@ made without the UI is answered as before.
 | Alerts: New channel, a channel's Save, Send a test, Rotate, Delete; a dead letter's Replay | `alerts:write` on global (a webhook's secret: a step-up) |
 | Sessions (nav and route), the idle timeout's setting | `sessions:write` on the scope (the API reads it on `global`) |
 | Sessions: Save changes | `sessions:write` on global (a step-up, or an approval under two-person approvals) |
+| Who acted, by name (audit, approvals, versions, lists, bans, agents) | `operators:read` on the scope, and an API given `operatorNames` (else ids) |
 
 ### Lists
 

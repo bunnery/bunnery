@@ -36,6 +36,7 @@ import { securityPackageVersion } from "./version";
 import { groupScope, serviceScope } from "./scopes";
 import { AGENT_ID_PATTERN } from "../agent/protocol";
 import { sessionsOf } from "./sessions";
+import type { OperatorNames } from "./operatorNames";
 
 /** A route of any shape, for the list. */
 export type AnyRoute = RouteSpec<any, any, any>;
@@ -92,7 +93,8 @@ const SESSION_POLICY_NEEDS_SECOND_OPERATOR =
 export function routes(
   options: ResolvedSecurityApiOptions,
   hub: LiveHub,
-  alerting?: Alerting,
+  alerting: Alerting | undefined,
+  names: OperatorNames,
 ): AnyRoute[] {
   /** A publish or rollback through the step-up and approvals rules. */
   const publishWith = async (
@@ -145,6 +147,7 @@ export function routes(
             name: plane.store.name,
             durable: plane.store.capabilities.durable,
           },
+          operatorNames: names.configured,
         },
       }),
     },
@@ -201,6 +204,34 @@ export function routes(
                 : [],
             address,
           },
+        };
+      },
+    },
+    {
+      method: "post",
+      path: "/operators/lookup",
+      summary:
+        "Operators' display names by id, for showing who did something (the caller's always; others' when the host gives operatorNames)",
+      tag: "roles",
+      reads: true,
+      body: S.OperatorLookupBody,
+      responses: { 200: S.OperatorLookup },
+      problems: [403, 404],
+      handle: async ({ plane, operator, require, body }) => {
+        const input = body as Infer<typeof S.OperatorLookupBody>;
+        if (input.ids.length === 0) {
+          throw new ApiProblem(
+            400,
+            "invalid_request",
+            "ids: name at least one operator id",
+          );
+        }
+        const scope = input.scope ?? "global";
+        await plane.checkScope(scope);
+        await require("operators:read", scope);
+        return {
+          status: 200,
+          body: { operators: await names.lookup(input.ids, operator) },
         };
       },
     },

@@ -26,7 +26,7 @@ import { Spinner } from "../../../kit/components/Spinner";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
-import { actorLabel, personName } from "../../components/actor";
+import { personName } from "../../components/actor";
 import { ChangesTable } from "../../components/ChangesTable";
 import { ErrorView } from "../../components/ErrorView";
 import { ImpactSummary } from "../../components/ImpactSummary";
@@ -50,6 +50,8 @@ import {
 } from "./approvalQueries";
 import { APPROVAL_DETAIL_TEXT } from "./detailText";
 import { APPROVAL_LABELS_TEXT } from "./labelsText";
+import { OperatorName } from "../../components/OperatorName";
+import { operatorTag } from "../../components/operatorTag";
 
 /** Props of {@link ApprovalDetail}. */
 export interface ApprovalDetailProps {
@@ -282,14 +284,16 @@ function ApprovalView({
           >
             <dt>{t("askedBy")}</dt>
             <dd data-testid="approval-author">
-              {author
-                ? t("askedByYou", {
-                    actor: actorLabel(
-                      approval.author,
-                      approval.authorRealActor,
-                    ),
-                  })
-                : actorLabel(approval.author, approval.authorRealActor)}
+              {author ? (
+                t.rich("askedByYou", {
+                  actor: operatorTag(approval.author, approval.authorRealActor),
+                })
+              ) : (
+                <OperatorName
+                  id={approval.author}
+                  realActor={approval.authorRealActor}
+                />
+              )}
             </dd>
             <dt>{t("asked")}</dt>
             <dd>{when(approval.createdAt)}</dd>
@@ -300,15 +304,15 @@ function ApprovalView({
                 <dt>{t("decided")}</dt>
                 <dd data-testid="approval-decided">
                   {approval.reason === null
-                    ? t("decidedBy", {
-                        actor: actorLabel(
+                    ? t.rich("decidedBy", {
+                        actor: operatorTag(
                           approval.decidedBy,
                           approval.decidedByRealActor,
                         ),
                         at: when(approval.decidedAt),
                       })
-                    : t("decidedByReason", {
-                        actor: actorLabel(
+                    : t.rich("decidedByReason", {
+                        actor: operatorTag(
                           approval.decidedBy,
                           approval.decidedByRealActor,
                         ),

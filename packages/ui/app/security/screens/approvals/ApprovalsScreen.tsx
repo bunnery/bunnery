@@ -12,7 +12,6 @@ import { PageHeader } from "../../../kit/components/PageHeader";
 import { Table } from "../../../kit/components/Table";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
-import { actorLabel } from "../../components/actor";
 import { ErrorView } from "../../components/ErrorView";
 import { UrlPager } from "../../components/UrlPager";
 import { useUrlCursor } from "../../components/urlCursor";
@@ -23,6 +22,7 @@ import { scopeLabel } from "../../scope/scope";
 import { ACTIONS, approvalKeys, STATUSES } from "./approvalQueries";
 import { APPROVAL_LABELS_TEXT } from "./labelsText";
 import { APPROVALS_TEXT } from "./text";
+import { OperatorName } from "../../components/OperatorName";
 
 /** Props of {@link ApprovalsScreen}. */
 export interface ApprovalsScreenProps {
@@ -126,7 +126,10 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
                     </td>
                     <td>{scopeLabel(approval.scope)}</td>
                     <td data-testid="approval-author">
-                      {actorLabel(approval.author, approval.authorRealActor)}
+                      <OperatorName
+                        id={approval.author}
+                        realActor={approval.authorRealActor}
+                      />
                     </td>
                     <td>{when(approval.createdAt)}</td>
                     <td>{when(approval.expiresAt)}</td>

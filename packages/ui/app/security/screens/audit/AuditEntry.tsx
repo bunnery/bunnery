@@ -16,7 +16,7 @@ import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import type { ChangeRow } from "../../components/ChangesTable";
 import { ChangesTable } from "../../components/ChangesTable";
-import { actorLabel, realActorOf } from "../../components/actor";
+import { realActorOf } from "../../components/actor";
 import { ErrorView } from "../../components/ErrorView";
 import { when } from "../../components/urlParams";
 import { useSecurityClient } from "../../context";
@@ -25,6 +25,8 @@ import { useParams } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
 import { auditKeys, phaseOf } from "./auditQueries";
 import { AUDIT_ENTRY_TEXT } from "./entryText";
+import { OperatorName } from "../../components/OperatorName";
+import { actorKindOf } from "../../components/operatorNames";
 
 /** Props of {@link AuditEntry}. */
 export interface AuditEntryProps {
@@ -117,7 +119,11 @@ export function AuditEntry({ scope }: AuditEntryProps) {
             <dd>{when(data.at)}</dd>
             <dt>{t("actor")}</dt>
             <dd data-testid="audit-entry-actor">
-              {actorLabel(data.actor, realActorOf(data.entry))}
+              <OperatorName
+                id={data.actor}
+                realActor={realActorOf(data.entry)}
+                lookup={actorKindOf(data.entry) === "operator"}
+              />
             </dd>
             <dt>{t("scope")}</dt>
             <dd>{scopeLabel(data.scope)}</dd>

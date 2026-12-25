@@ -34,6 +34,7 @@ import { PublishDialog } from "../lists/PublishDialog";
 import { POLICY_CHANGES_TEXT } from "./changesText";
 import { strongTag } from "./tags";
 import { POLICY_VERSIONS_TEXT } from "./versionsText";
+import { OperatorName } from "../../components/OperatorName";
 
 /** Props of {@link VersionsScreen}. */
 export interface VersionsScreenProps {
@@ -254,7 +255,13 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
                       ) : null}
                     </td>
                     <td>{new Date(version.createdAt).toISOString()}</td>
-                    <td>{version.createdBy ?? "—"}</td>
+                    <td>
+                      {version.createdBy === null ? (
+                        "—"
+                      ) : (
+                        <OperatorName id={version.createdBy} />
+                      )}
+                    </td>
                     <td>{version.message ?? ""}</td>
                     <td className="row-actions">
                       {head !== null && version.id !== head.id ? (

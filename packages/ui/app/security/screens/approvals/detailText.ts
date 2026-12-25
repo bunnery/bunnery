@@ -45,18 +45,18 @@ export const APPROVAL_DETAIL_TEXT = defineMessages("security.approvalDetail", {
   facts: "Facts",
   /** Who asked. */
   askedBy: "Asked by",
-  /** Who asked, when it is the operator on screen; `actor` is their name. */
-  askedByYou: "{actor} (you: another operator decides)",
+  /** Who asked, when it is the operator on screen; the `actor` tag holds their name. */
+  askedByYou: "<actor></actor> (you: another operator decides)",
   /** When it was asked. */
   asked: "Asked",
   /** When it expires. */
   expires: "Expires",
   /** Who decided and when. */
   decided: "Decided",
-  /** Who decided and when; `actor` is who decided and `at` when. */
-  decidedBy: "by {actor}, {at}",
+  /** Who decided and when; the `actor` tag holds who decided (their name, else their id), and `at` is when. */
+  decidedBy: "by <actor></actor>, {at}",
   /** Who decided, when and why; `reason` is the reason they gave. */
-  decidedByReason: "by {actor}, {at}: “{reason}”",
+  decidedByReason: "by <actor></actor>, {at}: “{reason}”",
   /** The card of why the change needs a second operator. */
   dangerous: "Why it needs an approval",
   /** The card of the change. */

@@ -216,6 +216,10 @@ to an operator with its permission on the scope on screen):
   `createSecurityApi`'s `sessions` hooks).
 - **API reference** (`/api`): the management API's documents.
 
+Every screen that says who did something names the operator when
+`createSecurityApi` has `operatorNames` (and the operator holds
+`operators:read`), and shows the id otherwise.
+
 Step-up, the break-glass sign-in and the idle timeout's warning, lock
 screen and signed-out screen are built in. The signed-out screen says how
 long the timeout was, from the API's `GET /session` (`idle.timeoutMs`). The

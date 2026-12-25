@@ -41,8 +41,8 @@ export const AGENT_DETAIL_TEXT = defineMessages("security.agentDetail", {
   service: "Service",
   /** The label of when the agent's key was made. */
   keyMade: "Key made",
-  /** When the key was made and by whom; `at` is the time, `by` the operator. */
-  madeBy: "{at} by {by}",
+  /** When the key was made and by whom; `at` is the time, and the `by` tag holds the operator who made it (their name, else their id). */
+  madeBy: "{at} by <by></by>",
   /** The label of when the key was last rotated. */
   rotated: "Rotated",
   /** A key never rotated. */

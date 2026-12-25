@@ -60,6 +60,26 @@ export interface Operator {
   };
 }
 
+/**
+ * Operators' display names by id, for the UI to show who did something:
+ * the ids asked (at most 100, each once), answered as a record of id to
+ * name. An id left out has no name.
+ */
+export type OperatorNamesLookup = (
+  ids: readonly string[],
+) =>
+  Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>;
+
+/** {@link SecurityApiOptions.operatorNames} with its cache's settings. */
+export interface OperatorNamesOptions {
+  /** The lookup. */
+  readonly lookup: OperatorNamesLookup;
+  /** How long a name, or the lack of one, is kept: from `1s` to `24h`. Default `"5m"`. */
+  readonly ttl?: Duration;
+  /** How many ids the cache holds, the oldest dropped first: from 1 to 100,000. Default `1000`. */
+  readonly max?: number;
+}
+
 /** What a permission is checked on: a scope. */
 export interface PermissionTarget {
   /** The scope (`global`, `group:<id>`, `service:<id>`). */
@@ -163,6 +183,14 @@ export interface SecurityApiOptions {
    * binding has someone to make it. Required without `authorize`.
    */
   readonly owners?: readonly string[];
+  /**
+   * Operators' display names, so the UI can show who did something by name
+   * (`POST /operators/lookup`): a lookup of ids to names, or `{ lookup,
+   * ttl, max }`. Asked once per lookup for the ids its cache does not
+   * hold. Names are shown, never stored with or hashed into the audit
+   * chain. Unset: only the caller is named, by `authenticate`.
+   */
+  readonly operatorNames?: OperatorNamesLookup | OperatorNamesOptions;
   /** The host's step-up; without it, `approvals: "two-person"` or `allowWithoutStepUp`. */
   readonly stepUp?: StepUpHook;
   /** Run without a step-up hook or approvals: destructive changes need nothing more. Default `false`. */
@@ -339,6 +367,17 @@ export interface ResolvedSecurityApiOptions {
   readonly authorize: SecurityApiOptions["authorize"];
   /** The owners, as a set. */
   readonly owners: ReadonlySet<string>;
+  /** `operatorNames`, checked: the lookup, how long a name is kept (ms) and how many; `undefined` when unset. */
+  readonly operatorNames:
+    | {
+        /** The lookup. */
+        readonly lookup: OperatorNamesLookup;
+        /** How long a name is kept, ms. */
+        readonly ttlMs: number;
+        /** How many ids the cache holds. */
+        readonly max: number;
+      }
+    | undefined;
   /** As given. */
   readonly stepUp: StepUpHook | undefined;
   /** How step-up-guarded actions are guarded. */
@@ -581,6 +620,7 @@ export function resolveOptions(
     authenticate: options.authenticate,
     authorize: options.authorize,
     owners: new Set(owners),
+    operatorNames: resolveOperatorNames(options.operatorNames),
     stepUp: options.stepUp,
     guard,
     approvals,
@@ -619,6 +659,47 @@ export function resolveOptions(
       user: options.bans?.users !== false,
     }),
   };
+}
+
+/** `operatorNames`, checked. */
+function resolveOperatorNames(
+  given: SecurityApiOptions["operatorNames"],
+): ResolvedSecurityApiOptions["operatorNames"] {
+  if (given === undefined) return undefined;
+  const settings: Partial<OperatorNamesOptions> =
+    typeof given === "function"
+      ? { lookup: given }
+      : typeof given === "object" && given !== null
+        ? given
+        : {};
+  const { lookup } = settings;
+  if (typeof lookup !== "function") {
+    throw new ConfigError(
+      "createSecurityApi(): operatorNames must be a function of operator ids, or { lookup, ttl, max }",
+    );
+  }
+  const ttlMs = toDurationMs(
+    settings.ttl ?? "5m",
+    "createSecurityApi(): operatorNames.ttl",
+  );
+  if (ttlMs < 1_000 || ttlMs > 86_400_000) {
+    throw new ConfigError(
+      "createSecurityApi(): operatorNames.ttl must be from 1s to 24h",
+      { ttl: settings.ttl },
+    );
+  }
+  const max = settings.max ?? 1_000;
+  if (!Number.isInteger(max) || max < 1 || max > 100_000) {
+    throw new ConfigError(
+      "createSecurityApi(): operatorNames.max must be an integer from 1 to 100000",
+      { max },
+    );
+  }
+  return Object.freeze({
+    lookup: (ids: readonly string[]) => lookup(ids),
+    ttlMs,
+    max,
+  });
 }
 
 /** The bundle repair pass's interval in ms (1 s to 1 h), or `undefined` when off. */

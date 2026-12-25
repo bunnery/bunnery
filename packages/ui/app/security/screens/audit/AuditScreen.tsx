@@ -17,7 +17,7 @@ import { Toolbar } from "../../../kit/components/Toolbar";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { errorFromResponse, isApiError } from "../../api/errors";
-import { actorLabel, realActorOf } from "../../components/actor";
+import { realActorOf } from "../../components/actor";
 import { download } from "../../components/download";
 import { ErrorView } from "../../components/ErrorView";
 import { UrlPager } from "../../components/UrlPager";
@@ -36,6 +36,8 @@ import { withStepUp } from "../../stepUp";
 import { AuditVerify } from "./AuditVerify";
 import { auditFiltersOf, auditKeys, auditQuery, phaseOf } from "./auditQueries";
 import { AUDIT_TEXT } from "./text";
+import { OperatorName } from "../../components/OperatorName";
+import { actorKindOf } from "../../components/operatorNames";
 
 /** Props of {@link AuditScreen}. */
 export interface AuditScreenProps {
@@ -294,7 +296,11 @@ export function AuditScreen({ scope }: AuditScreenProps) {
                   </td>
                   <td>{when(entry.at)}</td>
                   <td data-testid="audit-actor">
-                    {actorLabel(entry.actor, realActorOf(entry.entry))}
+                    <OperatorName
+                      id={entry.actor}
+                      realActor={realActorOf(entry.entry)}
+                      lookup={actorKindOf(entry.entry) === "operator"}
+                    />
                   </td>
                   <td>{entry.action}</td>
                   <td>{scopeLabel(entry.scope)}</td>

@@ -18,6 +18,9 @@ export const DEFAULT_API_PAGE_LIMIT = 50;
 /** The largest page a list answers. */
 export const MAX_API_PAGE_LIMIT = 200;
 
+/** The most operator ids one `POST /operators/lookup` takes. */
+export const OPERATOR_LOOKUP_MAX_IDS = 100;
+
 /** The deepest a group may nest. */
 export const MAX_GROUP_DEPTH = 4;
 
@@ -54,6 +57,7 @@ export const SECURITY_API_PERMISSIONS = /* @__PURE__ */ Object.freeze([
   "sessions:write",
   "partners:read",
   "partners:write",
+  "operators:read",
 ] as const);
 
 /** A permission's name. */
@@ -87,6 +91,7 @@ export const ROLE_PERMISSIONS: Readonly<
     "approvals:read",
     "bans:read",
     "analytics:read",
+    "operators:read",
   ] as const),
   analyst: /* @__PURE__ */ Object.freeze([
     "identities:read",

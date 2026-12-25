@@ -35,6 +35,7 @@ import { withStepUp } from "../../stepUp";
 import { AGENT_DETAIL_TEXT } from "./agentDetailText";
 import { agentKeys, STATUS } from "./agentQueries";
 import { AGENT_STATUS_TEXT } from "./statusText";
+import { operatorTag } from "../../components/operatorTag";
 
 /** A warning's kind, as code. */
 function codeTag(children: ReactNode) {
@@ -212,7 +213,10 @@ export function AgentDetail({ scope }: AgentDetailProps) {
             <dd>{data.service}</dd>
             <dt>{t("keyMade")}</dt>
             <dd>
-              {t("madeBy", { at: when(data.createdAt), by: data.createdBy })}
+              {t.rich("madeBy", {
+                at: when(data.createdAt),
+                by: operatorTag(data.createdBy),
+              })}
             </dd>
             <dt>{t("rotated")}</dt>
             <dd>

@@ -152,13 +152,16 @@ interface BundleBudget {
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
-    entryBytes: 374 * 1024,
-    entryGzipBytes: 122 * 1024,
+    // The entry with the worker-runtime screens' text and every screen on
+    // messages: 374.2 KiB (121.9 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
+    entryBytes: 376 * 1024,
+    entryGzipBytes: 123 * 1024,
     chunkBytes: 101 * 1024,
     chunkGzipBytes: 33 * 1024,
     lazy: true,
-    localeChunkBytes: 252 * 1024,
-    localeChunkGzipBytes: 47 * 1024,
+    // Its language chunks: en-XA 285.0 KiB (52.9 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
+    localeChunkBytes: 288 * 1024,
+    localeChunkGzipBytes: 56 * 1024,
   },
   security: {
     entryBytes: 384 * 1024,
@@ -166,8 +169,11 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
     lazy: true,
-    localeChunkBytes: 22 * 1024,
-    localeChunkGzipBytes: 5 * 1024,
+    // Its language chunks with every screen's text on messages: en-XA
+    // 264.2 KiB (49.2 KiB gzipped), ar-XB 172.9 KiB (37.7 KiB gzipped),
+    // measured 2026-12-25 on Bun 1.5.0+9749a871a.
+    localeChunkBytes: 266 * 1024,
+    localeChunkGzipBytes: 50 * 1024,
   },
   docs: {
     entryBytes: 381 * 1024,
@@ -197,6 +203,11 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     chunkBytes: 23 * 1024,
     chunkGzipBytes: 9 * 1024,
     lazy: true,
+    // Its own language row, off the shared one (40 / 7.5 KiB): en-XA
+    // 40.3 KiB (7.6 KiB gzipped), measured 2026-12-25 on Bun
+    // 1.5.0+9749a871a.
+    localeChunkBytes: 42 * 1024,
+    localeChunkGzipBytes: 8 * 1024,
   },
 };
 
@@ -478,20 +489,24 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
     entryBytes: 272 * 1024,
     entryGzipBytes: 90 * 1024,
-    chunkBytes: 122 * 1024,
-    chunkGzipBytes: 42 * 1024,
+    // The mount's shared chunk: 124.8 KiB (42.1 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
+    chunkBytes: 126 * 1024,
+    chunkGzipBytes: 43 * 1024,
     lazy: true,
   },
   security: {
     entryBytes: 308 * 1024,
     entryGzipBytes: 102 * 1024,
-    chunkBytes: 105 * 1024,
-    chunkGzipBytes: 36 * 1024,
+    // The mount's own chunk: 113.2 KiB (37.6 KiB gzipped), measured
+    // 2026-12-25 on Bun 1.5.0+9749a871a.
+    chunkBytes: 115 * 1024,
+    chunkGzipBytes: 38 * 1024,
     lazy: true,
   },
   docs: {
-    entryBytes: 393 * 1024,
-    entryGzipBytes: 125 * 1024,
+    // The mount module: 393.8 KiB (125.2 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
+    entryBytes: 395 * 1024,
+    entryGzipBytes: 126 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,
@@ -500,7 +515,8 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // gzipped), and 50.0 KiB (18.4 KiB gzipped) with the CAPTCHA's gate,
   // raised deliberately.
   auth: {
-    entryBytes: 280 * 1024,
+    // The mount module: 281.7 KiB (88.8 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
+    entryBytes: 283 * 1024,
     entryGzipBytes: 89 * 1024,
     chunkBytes: 52 * 1024,
     chunkGzipBytes: 19 * 1024,

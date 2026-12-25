@@ -285,6 +285,12 @@ const GATES: Readonly<Record<string, "nav" | "ui" | Probe>> = {
     },
     needs: "sessions:write",
   },
+  "Who acted, by name (audit, approvals, versions, lists, bans, agents)": {
+    method: "POST",
+    path: "/operators/lookup",
+    body: { ids: ["another-operator"] },
+    needs: "operators:read",
+  },
 };
 
 /* ------------------------------------------------------------------ */

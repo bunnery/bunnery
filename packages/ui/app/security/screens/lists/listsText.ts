@@ -72,18 +72,19 @@ export const LISTS_TEXT = defineMessages("security.lists", {
     "Showing published version {number}. Changes are saved as a draft first.",
   /**
    * The saved draft, before anything was published. `revision` is its
-   * revision, `by` who saved it, and `<diff>` wraps `summary`, what it
+   * revision, the `by` tag holds who saved it (their name, else their id), and `<diff>` wraps `summary`, what it
    * changes.
    */
   savedDraftUnpublished:
-    "<strong>Saved draft</strong> (revision {revision}, by {by}; nothing published yet). <diff>{summary}</diff>",
+    "<strong>Saved draft</strong> (revision {revision}, by <by></by>; nothing published yet). <diff>{summary}</diff>",
   /**
    * The saved draft over a published version. `revision` is its revision,
-   * `by` who saved it, `number` the version's number, and `<diff>` wraps
+   * the `by` tag holds who saved it (their name, else their id), `number`
+   * the version's number, and `<diff>` wraps
    * `summary`, what it changes.
    */
   savedDraft:
-    "<strong>Saved draft</strong> (revision {revision}, by {by}, over version {number}). <diff>{summary}</diff>",
+    "<strong>Saved draft</strong> (revision {revision}, by <by></by>, over version {number}). <diff>{summary}</diff>",
   /** The button publishing the saved draft. */
   publish: "Publish",
   /** The button deleting the saved draft, and the confirm's button. */

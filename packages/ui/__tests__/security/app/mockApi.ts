@@ -92,6 +92,7 @@ export function allPermissions(
     "sessions:write",
     "partners:read",
     "partners:write",
+    "operators:read",
   ] as const;
   return Object.fromEntries(
     names.map((name) => [name, value]),
@@ -115,6 +116,7 @@ export function metaFixture(
     sessions: false,
     partners: false,
     store: { name: "memory", durable: false },
+    operatorNames: false,
     ...overrides,
   };
 }
@@ -204,11 +206,32 @@ export function defaultRoutes(
     address?: string | null;
     /** The person acting on the operator's behalf that `/operators/me` reports. Default `null`. */
     realActor?: Routes["GET /operators/me"]["responses"][200]["realActor"];
+    /** Operators' names: when given, `/meta` says the API names operators and `POST /operators/lookup` answers from it. Default: no lookup. */
+    operatorNames?: Readonly<Record<string, string>>;
   } = {},
 ): Record<string, MockHandler | MockReply> {
   const table = options.permissions;
+  const names = options.operatorNames;
   return {
-    "GET /meta": { body: metaFixture() },
+    "GET /meta": {
+      body: metaFixture({ operatorNames: names !== undefined }),
+    },
+    "POST /operators/lookup": (call) => {
+      const { ids } = call.body as { ids: string[] };
+      return {
+        body: {
+          operators: [...new Set(ids)].map((id) => ({
+            id,
+            name:
+              id === "op"
+                ? "Operator"
+                : names !== undefined && Object.hasOwn(names, id)
+                  ? names[id]
+                  : null,
+          })),
+        },
+      };
+    },
     // No idle timeout: the guard shows the app at once and tracks nothing.
     "GET /session": { body: { operatorId: "op", idle: null } },
     "GET /meta/permissions": (call) => {

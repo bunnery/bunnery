@@ -8,7 +8,8 @@
  *   agents, alerts (an email channel whose messages this demo keeps, shown
  *   at `/playground/security`) and two-person approvals. Closed by default:
  *   its operators are the playground's better-auth users (`auth.ts`),
- *   through @bunnery/auth's `./security`. `authOperator` is its `authenticate`;
+ *   through @bunnery/auth's `./security`. `authOperator` is its `authenticate`,
+ *   `authOperatorNames` its `operatorNames`;
  *   `admin@playground.test` and the seed's two internal operators are its
  *   owners, and `viewer@playground.test` is bound its `viewer` role.
  * - **Step-up**: `sessionStepUp` is its `stepUp`, so a guarded change
@@ -111,6 +112,7 @@ import { securityStepUpUrl, securityUi } from "@bunnery/ui/security";
 import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
 import {
   authOperator,
+  authOperatorNames,
   authSessions,
   sessionStepUp,
   stepUpHandler,
@@ -516,6 +518,9 @@ export async function mountSecurityDemo(
     store,
     // The session's user is the operator; no session is a 401.
     authenticate: authOperator(auth),
+    // Every screen names who acted (the audit, approvals, versions…), from
+    // the same users, in one query per lookup.
+    operatorNames: authOperatorNames(auth),
     owners: [
       options.auth.userId(adminOperator.email),
       options.auth.userId(INTERNAL_OPERATORS["security-seed"]),

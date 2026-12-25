@@ -6,6 +6,7 @@ import type { BunRequest } from "@bunnery/common";
 import { assertAuthInstance } from "../options";
 import { resolveSession } from "../session";
 import type { AuthInstance, AuthSession } from "../types";
+import { namesOfUsers } from "./names";
 
 /**
  * Who is calling, as @bunnery/security's control plane reads it: the shape of its
@@ -131,4 +132,32 @@ export function authOperator<A extends AuthInstance>(
       ...(realActor === undefined ? {} : { realActor }),
     };
   };
+}
+
+/**
+ * `createSecurityApi`'s `operatorNames` from better-auth's users: each id
+ * asked is a user id, named by the same rule as {@link authOperator} (the
+ * `name` option, else the user's name, else their e-mail address), so pass
+ * both the same options. One query of better-auth's adapter per lookup
+ * (`id in ids`); an id with no user, or no name, is left out, and the UI
+ * shows it by id.
+ *
+ * ```ts
+ * createSecurityApi({ store, authenticate: authOperator(auth), operatorNames: authOperatorNames(auth), owners: [adminUserId], … });
+ * ```
+ */
+export function authOperatorNames<A extends AuthInstance>(
+  auth: A,
+  options: AuthOperatorOptions<A> = {},
+): (ids: readonly string[]) => Promise<Record<string, string>> {
+  assertAuthInstance(auth, "authOperatorNames()");
+  if (options.name !== undefined && typeof options.name !== "function") {
+    throw new TypeError(
+      "authOperatorNames(): name must be a function of the session's user",
+    );
+  }
+  const custom = options.name;
+  const nameOf = (user: Named): string | undefined =>
+    custom === undefined ? defaultName(user) : custom(user);
+  return async (ids) => await namesOfUsers(auth.$context, ids, nameOf);
 }
