@@ -46,6 +46,12 @@ export interface SecurityUiConfig {
   apiBase: string;
   /** The header every mutation carries (the API's CSRF header); `/meta` reports it too once signed in. */
   csrfHeader: string;
+  /**
+   * The public key the served page encrypts its API requests with, and
+   * the audience it names (the `encryption` option); `null` for plain requests. Absent in a mount's
+   * and an embed's, which take the host's `encryptor` instead.
+   */
+  encryption?: { publicKeys: string; audience?: string } | null;
   /** Whether the API's break-glass account is configured: the sign-in form is offered only then. */
   breakGlass: boolean;
   /** The API's documents, for the API reference. */

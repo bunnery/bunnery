@@ -76,7 +76,9 @@ Requires Bun >= 1.4.2. `@bunnery/common` and `@bunnery/contract`
 installed with it; `@bunnery/jobs`, `@bunnery/security`, `@bunnery/auth`
 and `better-auth` (>= 1.7.8), and `@types/bun` (>= 1.4.2) are optional peers, and so is
 `@bunnery/encryption`, for a mounted UI's
-[`encryptor`](#mounting-a-ui-in-your-page) alone (the UI never imports it).
+[`encryptor`](#mounting-a-ui-in-your-page) and a served UI's
+[`encryption`](#encrypting-a-served-pages-requests) (a served page loads it
+only with that option).
 Bun runs the shipped TypeScript source in `lib/`; your type
 checker reads the built declarations in `dts/`, which describe `lib/` only,
 so no React or TanStack type reaches your project.
@@ -451,6 +453,7 @@ window, and a mount, which sits in your layout.
 | `unauthorized` | `UnauthorizedOptions` | off | off | [Authorization and sign-in redirects](#authorization-and-sign-in-redirects). |
 | `locale`, `fallbackLocale`, `locales`, `messages` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](#language-and-direction). |
 | `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](#images-and-your-stylesheet-on-a-served-page). |
+| `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | jobs and security; [Encrypting a served page's requests](#encrypting-a-served-pages-requests). |
 | `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
 | `dev`, `logger` | `boolean`, `LoggerLike` | the prebuilt bundle, the console | (none) | Served only. |
 
@@ -1373,6 +1376,43 @@ jobsUi({
   stylesheet that is not a path on this origin, throws the UI's
   `ConfigError`. A mount and an embed take neither: they live in your page,
   under its CSP and its stylesheets.
+
+### Encrypting a served page's requests
+
+For an API behind `encryptedRoute()` of `@bunnery/encryption/http`, a
+served jobs or security UI takes the public key of the API's decryptor, and
+its page then encrypts every request it sends to the API and opens every
+answer, as a mounted UI does with `encryptor`:
+
+```ts
+import { encryptedRoute } from "@bunnery/encryption/http";
+
+app.use(api.basePath, encryptedRoute(decryptor));
+app.use(api.basePath, api.router);
+const ui = jobsUi({ api, basePath: "/admin/jobs", encryption: { publicKeys: PUBLIC_KEY } }); // "bxp1.…"
+```
+
+- **What is encrypted**: every call the page makes to the API, with its
+  method, path and query sealed, and every answer. The jobs UI's live
+  updates too, when its API's socket is encrypted (`websocket.encryption`),
+  as for a mounted UI. The security UI's step-up page, which it serves, encrypts
+  its calls as well.
+- **The page loads `@bunnery/encryption` at its first request**, as a chunk
+  of its own: a page served without `encryption` fetches none of it. So
+  `@bunnery/encryption` must be installed beside `@bunnery/ui`.
+- **Checked when the UI is created**: `publicKeys` is read with
+  `@bunnery/encryption`'s own reader, so a wrong key, or the package
+  missing, throws the UI's `ConfigError` at start-up rather than in the
+  browser.
+- **`audience`**, beside `publicKeys`, for a decryptor that checks one
+  (`createDecryptor({ keys, audience })`): the same name on both sides, 1 to
+  256 characters. The page names it on every request, and a decryptor
+  checking another refuses them.
+  `encryption: { publicKeys: PUBLIC_KEY, audience: "shop-admin" }`.
+- **The key is in the page**, as any public key is: it is the server that
+  serves the page that hands it over.
+- A mount and an embed take `encryptor` instead
+  ([Mounting a UI in your page](#mounting-a-ui-in-your-page)).
 
 ## Tree-shaking
 

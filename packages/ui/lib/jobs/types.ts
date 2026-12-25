@@ -90,6 +90,20 @@ export interface JobsUiBaseOptions extends UiServerOptions<JobsUiMessageKey> {
    */
   stylesheet?: string;
   /**
+   * Encrypts every request the page sends to the API, and opens every
+   * answer, for an API behind `encryptedRoute()` of `@bunnery/encryption`:
+   * `publicKeys` is the public key (`bxp1.…`) of the decryptor it opens
+   * them with, and `audience` the name that decryptor checks, when it was
+   * given one (`createDecryptor({ audience })`): the same string on both
+   * sides, 1 to 256 characters. The live socket is encrypted too, for an
+   * API whose socket takes it (`websocket.encryption`). The page loads
+   * `@bunnery/encryption`'s `createEncryptor()` at its first request, as a
+   * chunk of its own. Needs `@bunnery/encryption`
+   * installed; a wrong key or audience, or a missing package, is a
+   * `ConfigError`. Default: none, plain requests.
+   */
+  encryption?: { publicKeys: string; audience?: string };
+  /**
    * Parts and sections to show: the groups `manage` (every screen but the
    * API docs) and `docs`, and one key per section of `JOBS_SECTIONS`
    * (`overview`, `queues`, `workers`, `summoning`, `providers`, `runners`,

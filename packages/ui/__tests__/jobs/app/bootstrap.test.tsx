@@ -46,7 +46,11 @@ describe("readUiConfig", () => {
   it("reads the injected config", () => {
     writeShell(uiConfig());
     // A shell from before `brand` reads as no brand.
-    expect(readUiConfig()).toEqual({ ...uiConfig(), brand: null });
+    expect(readUiConfig()).toEqual({
+      ...uiConfig(),
+      brand: null,
+      encryption: null,
+    });
   });
 
   it("explains a missing element, bad JSON and a wrong shape", () => {

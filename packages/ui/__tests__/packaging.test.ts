@@ -355,11 +355,14 @@ describe("this package's peers and the browser bundle", () => {
     }
   });
 
-  // @bunnery/encryption is an optional peer for its version alone: a mount's
-  // `encryptor` is typed by the members the UI calls, and the encryptor loads
-  // its own code, so no entry needs the package installed, no declaration
-  // names it, and no source imports it.
-  it("names @bunnery/encryption nowhere but as a peer: no entry, no import", async () => {
+  // @bunnery/encryption is an optional peer: a mount's `encryptor` is typed
+  // by the members the UI calls, and the encryptor loads its own code, so no
+  // entry needs the package installed and no declaration names it. One
+  // module imports it, `app/kit/servedSend.ts`, the chunk a served page with
+  // `encryption` loads at its first request: nothing imports that module
+  // but by `import()`, and the server builds the page with the package
+  // external when it is not installed.
+  it("names @bunnery/encryption nowhere but as a peer, and imports it only in the served page's on-demand chunk", async () => {
     expect(optional.has("@bunnery/encryption")).toBe(true);
     for (const entry of checkConfig.entries ?? []) {
       expect(entry.peers ?? []).not.toContain("@bunnery/encryption");
@@ -374,8 +377,10 @@ describe("this package's peers and the browser bundle", () => {
         )
       )
         importing.push(file);
+      if (/from\s+["']\.{1,2}\/(?:kit\/)?servedSend["']/.test(text))
+        importing.push(`${file} (a static import of servedSend)`);
     }
-    expect(importing).toEqual([]);
+    expect(importing).toEqual(["app/kit/servedSend.ts"]);
   });
 
   it("marks the root and every browser entry browser-safe, and nothing else", () => {

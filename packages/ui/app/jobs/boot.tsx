@@ -15,6 +15,7 @@ import { createQueryClient } from "./queryClient";
 import { applyLayout } from "../kit/layout";
 import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
 import { brandedTitle } from "../../lib/kit/browser/brand.ts";
+import { servedEncryptor, servedFetch } from "../kit/servedEncryptor";
 
 /** Options of {@link boot}. */
 export interface BootOptions {
@@ -58,7 +59,21 @@ export function boot(options: BootOptions = {}): BootResult {
   applyLayout(config.layout, doc.documentElement);
   doc.title = brandedTitle(config.title, config.brand);
 
-  const client = createApiClient(config, options.client);
+  // With `encryption`, the API's requests and the live socket are encrypted.
+  const encryptor = servedEncryptor(config.encryption);
+  const client = createApiClient(
+    config,
+    encryptor === undefined
+      ? options.client
+      : {
+          ...options.client,
+          fetch: servedFetch(encryptor, options.client?.fetch),
+        },
+  );
+  const live: LiveOptions | null =
+    encryptor === undefined
+      ? (options.live ?? null)
+      : { ...options.live, encryptor };
   const queryClient = createQueryClient({ retry: options.retry });
   const root = createRoot(container);
   root.render(
@@ -68,7 +83,7 @@ export function boot(options: BootOptions = {}): BootResult {
         builtIn={LOCALE_LOADERS}
         storageKey={LOCALE_STORAGE_KEY}
       >
-        <LiveOptionsContext value={options.live ?? null}>
+        <LiveOptionsContext value={live}>
           <AppProviders
             config={config}
             client={client}

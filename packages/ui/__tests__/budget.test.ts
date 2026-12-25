@@ -103,6 +103,13 @@ interface BundleBudget {
  *   yet; later changes move each UI's own formatters onto the kit's. The
  *   limits are set a little above the new figures (jobs 365 / 120 KiB,
  *   security 380 / 123 KiB, docs 370 / 117 KiB).
+ * - Raised again 2026-12-24 (Bun 1.5.0+9749a871a), **security** only, for
+ *   the options every UI shares, which the served page checks and draws
+ *   before its first screen (the brand, the sections it turns off, the
+ *   theme's colours, the `unauthorized` and `csrfHeader` checks, the
+ *   encryption option's lazy loader): 380.8 KiB on the combined O4 to O8
+ *   tree (6915c04d), past 380 KiB. The limit is set a little above
+ *   (384 KiB; 123 KiB gzipped unchanged).
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -113,7 +120,7 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     lazy: true,
   },
   security: {
-    entryBytes: 380 * 1024,
+    entryBytes: 384 * 1024,
     entryGzipBytes: 123 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
@@ -332,11 +339,17 @@ describe("the budget rows", () => {
  * 262.4 KiB (83.9 to 85.2 KiB gzipped), security 295.1 to 302.1 KiB (96.5
  * to 99.0 KiB gzipped), past 260 / 85 and 300 / 97 KiB. The limits are set
  * a little above (jobs 268 / 88 KiB, security 308 / 102 KiB).
+ *
+ * Raised again 2026-12-24 (Bun 1.5.0+9749a871a), **jobs** only: the same
+ * options as the served page (the brand, `sections`, the theme's colours,
+ * the reset of the host's query cache on sign-out) add about 4.2 KiB to the
+ * mount entry, which measured just past 268 KiB on the combined O4 to O8
+ * tree (6915c04d). The limits are set a little above (272 / 90 KiB).
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
-    entryBytes: 268 * 1024,
-    entryGzipBytes: 88 * 1024,
+    entryBytes: 272 * 1024,
+    entryGzipBytes: 90 * 1024,
     chunkBytes: 108 * 1024,
     chunkGzipBytes: 37 * 1024,
     lazy: true,

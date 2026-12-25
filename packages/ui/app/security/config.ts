@@ -3,6 +3,7 @@ import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
 import { SECURITY_UI_CONFIG_ELEMENT_ID } from "../../lib/security/browser/config.ts";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_UI_LAYOUT } from "../../lib/kit/browser/shared.ts";
+import { isServedEncryptionOrNull } from "../kit/servedEncryptor";
 import { isResolvedUiBrandOrNull } from "../../lib/kit/browser/brand.ts";
 
 /**
@@ -40,6 +41,20 @@ export function readUiConfig(doc: Document = document): SecurityUiConfig {
       `the page's configuration's "brand" must be null or { name, logo?, logoDark?, homeUrl? }`,
     );
   }
+  // No `encryption` (an older server): plain requests.
+  const encryption: unknown = config.encryption ?? null;
+  if (!isServedEncryptionOrNull(encryption)) {
+    throw new Error(
+      `the page's configuration's "encryption" must be null or { publicKeys, audience? }`,
+    );
+  }
   // No `stepUp` (an older server): no step-up page.
-  return { ...config, shell, layout, brand, stepUp: config.stepUp ?? null };
+  return {
+    ...config,
+    shell,
+    layout,
+    brand,
+    encryption,
+    stepUp: config.stepUp ?? null,
+  };
 }

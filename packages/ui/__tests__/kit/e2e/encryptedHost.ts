@@ -27,6 +27,17 @@
  *
  * The jobs API's live-events socket is encrypted (`websocket.encryption`),
  * and attached before `encryptedRoute()`, which would refuse its upgrade.
+ *
+ * The consoles' own pages are served twice: at `/ui/<ui>/` as they are, and
+ * at `/served/<ui>/` with `encryption: { publicKeys }`, the served page's
+ * own encryption. What reaches each API before `encryptedRoute()` is
+ * recorded on {@link EncryptedHost.seen}, since a served page takes no
+ * script of the host's.
+ *
+ * A second jobs API, at `/aud-jobs-api`, sits behind a decryptor that
+ * checks the audience {@link AUDIENCE}. Its console is served at
+ * `/served-aud/jobs/` with `encryption: { publicKeys, audience }`, and at
+ * `/served-noaud/jobs/` without the audience, which that decryptor refuses.
  */
 import type { RouterHandler } from "@bunnery/common";
 import type { JobsUi } from "../../../lib/jobs/types";
@@ -53,6 +64,9 @@ export const ENCRYPTED_UIS = ["jobs", "security"] as const;
 /** How a page mounts its console. */
 export const ENCRYPTED_MODES = ["encrypted", "both", "plain"] as const;
 
+/** The audience the second jobs API's decryptor checks. */
+export const AUDIENCE = "acme-admin-console";
+
 /** A queue whose name the console shows, and which must cross the wire only encrypted. */
 export const MARKER = "payroll-marker-7f3a";
 
@@ -62,10 +76,24 @@ export interface EncryptedHost {
   readonly origin: string;
   /** The consoles' own servers. */
   readonly uis: { jobs: JobsUi; security: SecurityUi };
+  /** What each API was sent, in order, as it arrived (before `encryptedRoute()` opened it). */
+  readonly seen: SeenRequest[];
   /** The jobs console's context: add a job to make a live event. */
   readonly jobs: BunJobs;
   /** Stops it. */
   readonly close: () => Promise<void>;
+}
+
+/** One request an API was sent, as it arrived. */
+export interface SeenRequest {
+  /** The path, with its query. */
+  url: string;
+  /** The method. */
+  method: string;
+  /** Its content type. */
+  type: string | null;
+  /** Whether it carries its message in the encryption's header. */
+  sealedHeader: boolean;
 }
 
 /** The page's script: the recorder and the mount (see the module's description). */
@@ -179,10 +207,35 @@ export async function startEncryptedHost(): Promise<EncryptedHost> {
     websocket: { encryption: { decryptor } },
   });
   const securityApi = await memorySecurityApi({ basePath: "/sec-api" });
+  const audienceApi = createJobsApi({
+    jobs,
+    basePath: "/aud-jobs-api",
+    mode: "jobs",
+    authorize: () => true,
+    logger: noopLogger,
+    csrf: { header: "x-jobs-csrf" },
+  });
   const app = new BunHttpAdapter(0, { logger: noopLogger });
   // First: its upgrade is answered before encryptedRoute() would refuse it.
   jobsApi.websocket!.attach(app);
+  const seen: SeenRequest[] = [];
+  const record: RouterHandler = (req, _res, next) => {
+    seen.push({
+      url: req.originalUrl,
+      method: req.method,
+      type: req.get("content-type") ?? null,
+      sealedHeader: req.get("x-bunnery-encryption") !== null,
+    });
+    next();
+  };
+  app.use(audienceApi.basePath, record);
+  app.use(
+    audienceApi.basePath,
+    encryptedRoute(createDecryptor({ keys: privateKey, audience: AUDIENCE })),
+  );
+  app.use(audienceApi.basePath, audienceApi.router);
   for (const api of [jobsApi, securityApi]) {
+    app.use(api.basePath, record);
     app.use(api.basePath, encryptedRoute(decryptor));
     app.use(api.basePath, api.router);
   }
@@ -201,7 +254,53 @@ export async function startEncryptedHost(): Promise<EncryptedHost> {
       { entry: SECURITY_ENTRY },
     ),
   };
-  for (const ui of Object.values(uis)) app.use(ui.basePath, ui.router);
+  const encryption = { publicKeys: publicKey };
+  const served = [
+    createJobsUi(
+      {
+        api: jobsApi,
+        basePath: "/served/jobs",
+        dev: true,
+        logger: noopLogger,
+        encryption,
+      },
+      { entry: JOBS_ENTRY },
+    ),
+    createSecurityUi(
+      {
+        api: securityApi,
+        basePath: "/served/security",
+        dev: true,
+        logger: noopLogger,
+        encryption,
+      },
+      { entry: SECURITY_ENTRY },
+    ),
+  ];
+  served.push(
+    createJobsUi(
+      {
+        api: audienceApi,
+        basePath: "/served-aud/jobs",
+        dev: true,
+        logger: noopLogger,
+        encryption: { ...encryption, audience: AUDIENCE },
+      },
+      { entry: JOBS_ENTRY },
+    ),
+    createJobsUi(
+      {
+        api: audienceApi,
+        basePath: "/served-noaud/jobs",
+        dev: true,
+        logger: noopLogger,
+        encryption,
+      },
+      { entry: JOBS_ENTRY },
+    ),
+  );
+  for (const ui of [...Object.values(uis), ...served])
+    app.use(ui.basePath, ui.router);
   const tags = {
     jobs: await jobsUiMountTags(uis.jobs),
     security: await securityUiMountTags(uis.security),
@@ -261,10 +360,12 @@ ${tags[ui].html}
   return {
     origin: `http://127.0.0.1:${server.port}`,
     uis,
+    seen,
     jobs,
     close: async () => {
       await app.close();
       await jobsApi.close();
+      await audienceApi.close();
       await jobs.close();
       securityApi.live.close();
       securityApi.close();
@@ -278,5 +379,6 @@ if (import.meta.main) {
     for (const mode of ENCRYPTED_MODES) {
       console.log(`${host.origin}/host/${ui}/${mode}/`);
     }
+    console.log(`${host.origin}/served/${ui}/`);
   }
 }
