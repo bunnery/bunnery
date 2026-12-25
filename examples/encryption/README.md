@@ -52,6 +52,7 @@ encoded, in base64 for example.
 | [`streams.ts`](./03-requests/streams.ts) | lines of JSON and server-sent events, opened as they arrive; a stream that was cut off fails where it is read |
 | [`migration.ts`](./03-requests/migration.ts) | `required: false` while older pages are open, counting both kinds, and what it gives away meanwhile |
 | [`behind-a-proxy.ts`](./03-requests/behind-a-proxy.ts) | the option `path` behind a proxy that changes the path, and one that changes the query too |
+| [`middleware-order.ts`](./03-requests/middleware-order.ts) | where `encryptedRoute()` goes among the app's middleware: `cors()` before it answers a preflight (after it, a `415`), a rate limit before it refuses in plain text (after it, the request is opened and the `429` encrypted), `compression()` leaving encrypted replies alone, and `cacheResponse()` after it keeping the plain reply on the server (before it, nothing is cached) |
 
 ### 04 — Copies
 
