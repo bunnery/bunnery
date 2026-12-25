@@ -369,6 +369,7 @@ function fixedEngine(decision: Decision): Security<Request> {
       real.checkCaptcha(facts, request, tokens),
     crawlerConflicts: () => [],
     revokeApiKey: () => real.revokeApiKey("x"),
+    reportWarning: () => {},
     watchBans: () => () => {},
     evaluate: async () => {
       await Bun.sleep(1);

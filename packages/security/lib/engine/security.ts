@@ -553,6 +553,22 @@ export interface Security<TRequest = Request> {
    * Throws a `TypeError` for a bad id or duration.
    */
   readonly revokeApiKey: (id: string, options?: RevokeApiKeyOptions) => Ban;
+  /**
+   * Raises a warning that a part of the package outside the engine found:
+   * today `partners.sealed-unreadable`, which `./partners`' registry raises
+   * when given the engine as its `security`. The warning is in
+   * `status().warnings` for 5 minutes after it was last raised, goes to
+   * `onWarning` and the logger, and so reaches the agent's heartbeat like
+   * any other. `since` is when the condition began (epoch ms, default now).
+   * A `since` after the engine's clock counts from now. Throws a
+   * `TypeError` for another kind, an empty message or a `since` that is
+   * not a number; does nothing once the engine is closed.
+   */
+  readonly reportWarning: (
+    kind: "partners.sealed-unreadable",
+    message: string,
+    since?: number,
+  ) => void;
   /** The challenge flow, when the engine was given one (`createSecurity`'s `challenge`). */
   readonly challenge: ChallengeFlow | undefined;
   /** The CAPTCHA providers, when the engine was given them (`createSecurity`'s `captcha`). */
@@ -1916,6 +1932,42 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       ? `svc:${this.#policy.service ?? ""}:`
       : "";
   }
+
+  reportWarning = (
+    kind: "partners.sealed-unreadable",
+    message: string,
+    since?: number,
+  ): void => {
+    if ((kind as string) !== "partners.sealed-unreadable")
+      throw new TypeError(
+        `reportWarning(): kind must be "partners.sealed-unreadable", not ${JSON.stringify(kind)}`,
+      );
+    if (typeof message !== "string" || message === "" || message.length > 1_000)
+      throw new TypeError(
+        "reportWarning(): message must say what is wrong, in 1 to 1000 characters",
+      );
+    if (
+      since !== undefined &&
+      (typeof since !== "number" || !Number.isFinite(since))
+    )
+      throw new TypeError(
+        "reportWarning(): since must be when the condition began, in epoch milliseconds",
+      );
+    if (this.#closed) return;
+    const now = this.#now();
+    // A later `since` (another clock) counts from now.
+    const from = Math.min(since ?? now, now);
+    this.#warn(
+      Object.freeze({
+        kind,
+        message,
+        service: this.#policy.service,
+        minutes: Math.max(1, Math.ceil((now - from) / 60_000)),
+        share: 1,
+        since: from,
+      }),
+    );
+  };
 
   revokeApiKey(id: string, options: RevokeApiKeyOptions = {}): Ban {
     this.#assertOpen();

@@ -59,7 +59,10 @@ export type TrustWarningKind = "trust.internal" | "trust.unread-forwarding";
  * failed ones; `policy.refused`, a version of a policy
  * followed in a security store that did not compile, and
  * `policy.unavailable`, that store failing; and
- * `login.failure-rate`, a `login` route's failures far above its baseline.
+ * `login.failure-rate`, a `login` route's failures far above its baseline;
+ * and `partners.sealed-unreadable`, a partner client's sealed signing secret
+ * that no longer opens, raised through `reportWarning()` by `./partners`'
+ * registry.
  */
 export type SecurityWarningKind =
   | TrustWarningKind
@@ -75,7 +78,8 @@ export type SecurityWarningKind =
   | "login.failure-rate"
   | "feed.refresh-failed"
   | "keying.previous-secret"
-  | "captcha.unavailable";
+  | "captcha.unavailable"
+  | "partners.sealed-unreadable";
 
 /**
  * A warning: the trust configuration looks wrong, or

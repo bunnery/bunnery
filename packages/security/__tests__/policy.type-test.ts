@@ -166,8 +166,19 @@ assertType<
     | "feed.refresh-failed"
     | "keying.previous-secret"
     | "captcha.unavailable"
+    | "partners.sealed-unreadable"
   >
 >();
+
+// The one warning kind raised from outside the engine.
+assertType<
+  Equal<
+    Parameters<typeof engine.reportWarning>,
+    [kind: "partners.sealed-unreadable", message: string, since?: number]
+  >
+>();
+// @ts-expect-error reportWarning takes no engine-owned kind
+engine.reportWarning("store.unavailable", "x");
 
 // PR-S3: bans by hand, the ladder, shape, deception.
 assertType<Equal<ReturnType<typeof engine.ban>, Ban>>();

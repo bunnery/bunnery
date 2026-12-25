@@ -532,7 +532,7 @@ describe("partnerRegistry: sealed secrets", () => {
     expect(logged[0]).toMatchObject({
       level: "error",
       fields: {
-        warning: "partners.sealedUnreadable",
+        warning: "partners.sealed-unreadable",
         client: "acme-orders",
         keyId: "h1",
         sealingKeyId: "seal-a",

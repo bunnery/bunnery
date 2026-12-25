@@ -35,6 +35,8 @@ const DEFAULT_POLL_MS = 250;
 
 /** How often everything kept is dropped whatever the feed said, in milliseconds. */
 const RECONCILE_MS = 60_000;
+/** How often `partners.sealed-unreadable` is raised again while a secret is unreadable. */
+const WARNING_REPEAT_MS = 60_000;
 
 /** The most changes read from the feed at once. */
 const FEED_PAGE = 500;
@@ -272,6 +274,14 @@ export function partnerRegistry(
     options.logger,
     createLogger({ name: "bun-security" }),
   );
+  const security = options.security;
+  if (
+    security !== undefined &&
+    (!isObject(security) || typeof security.reportWarning !== "function")
+  )
+    throw new ConfigError(
+      "partnerRegistry(): security must be the engine createSecurity() returns",
+    );
 
   /** Clients read since the feed last named them, as their read. */
   const cache = new Map<string, Promise<PartnerClient | null>>();
@@ -363,6 +373,31 @@ export function partnerRegistry(
   every(RECONCILE_MS, forgetAll);
   void follow();
 
+  /**
+   * Raises `partners.sealed-unreadable` on the engine while any secret is
+   * unreadable: when one is found, and each minute after.
+   */
+  const raiseWarning = (): void => {
+    if (security === undefined || unreadable.size === 0 || closed) return;
+    let since = Infinity;
+    for (const entry of unreadable.values())
+      if (entry.since < since) since = entry.since;
+    const count = unreadable.size;
+    try {
+      security.reportWarning(
+        "partners.sealed-unreadable",
+        `partner registry: ${count === 1 ? "1 sealed signing secret" : `${count} sealed signing secrets`} of partner clients ${count === 1 ? "does" : "do"} not open; calls signed with ${count === 1 ? "it" : "them"} are refused as signature-unknown-key until issued again (the registry's unreadable() lists them)`,
+        Math.min(since, Date.now()),
+      );
+    } catch (error) {
+      logger.error("partner registry: the engine refused the warning", {
+        error,
+      });
+    }
+  };
+
+  every(WARNING_REPEAT_MS, () => raiseWarning());
+
   /** Logs a secret that did not open, once per client and key id. */
   const noteUnreadable = (
     clientId: string,
@@ -385,13 +420,14 @@ export function partnerRegistry(
     logger.error(
       `partner registry: the sealed signing secret "${keyId}" of partner client "${clientId}" does not open (${reason}); calls signed with it are refused as signature-unknown-key until it is issued again`,
       {
-        warning: "partners.sealedUnreadable",
+        warning: "partners.sealed-unreadable",
         client: clientId,
         keyId,
         reason,
         sealingKeyId: error.keyId,
       },
     );
+    raiseWarning();
   };
 
   /**
