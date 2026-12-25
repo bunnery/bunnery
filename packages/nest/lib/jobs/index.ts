@@ -52,6 +52,8 @@ export {
   type BunJobsRunOptions,
   type RegisterQueueAsyncOptions,
   type RegisterQueueOptions,
+  type RegisterRemoteWorkerAsyncOptions,
+  type RegisterRemoteWorkerOptions,
   type RegisterRunnerOptions,
   type RegisterWorkerOptions,
 } from "./BunJobsModule";

@@ -8,6 +8,8 @@ import type {
   JobsNotifierOptions,
   NameLimits,
   ProcessorContext,
+  RemoteEndpointTarget,
+  RemoteWorkerOptions,
 } from "@bunnery/jobs";
 import type { OnApplicationBootstrap, OnModuleDestroy } from "@nestjs/common";
 import type {
@@ -186,6 +188,23 @@ export class RegisteredWorker {
     readonly processor: string | URL,
     /** The worker's options. */
     readonly options: BunJobsWorkerOptions | undefined,
+  ) {}
+}
+
+/** What `BunJobsModule.registerRemoteWorker` provides, found by the explorer. */
+export class RegisteredRemoteWorker {
+  constructor(
+    /** The queue. */
+    readonly queue: string,
+    /** The context's `name`; `undefined` for the default context. */
+    readonly context: string | undefined,
+    /** The remote executor, as `jobs.remoteWorker()` takes it. */
+    readonly target: Omit<RemoteEndpointTarget, "kind"> & { kind?: "endpoint" },
+    /** The worker's options, without `target`. */
+    readonly options: Omit<
+      RemoteWorkerOptions<any, any>,
+      "namespace" | "driver" | "autorun"
+    >,
   ) {}
 }
 
@@ -722,6 +741,7 @@ export class BunJobsExplorer
     const problems: string[] = [];
     const groups = new Map<string, QueueGroup>();
     const files: RegisteredWorker[] = [];
+    const remotes: RegisteredRemoteWorker[] = [];
     const definitions = new Map<
       string,
       {
@@ -790,6 +810,12 @@ export class BunJobsExplorer
       if (wrapper.instance instanceof RegisteredWorker) {
         if (wrapper.instance.context === this.context) {
           files.push(wrapper.instance);
+        }
+        continue;
+      }
+      if (wrapper.instance instanceof RegisteredRemoteWorker) {
+        if (wrapper.instance.context === this.context) {
+          remotes.push(wrapper.instance);
         }
         continue;
       }
@@ -1082,8 +1108,36 @@ export class BunJobsExplorer
       }
     }
 
+    const remoteQueues = remotes.map((remote) => remote.queue);
+    for (const remote of remotes) {
+      const bare = bareSchemaProblem(
+        remote.options.schema,
+        `registerRemoteWorker on queue "${remote.queue}"`,
+      );
+      if (bare !== undefined) {
+        problems.push(bare);
+      }
+      if (groups.has(remote.queue)) {
+        problems.push(
+          `queue "${remote.queue}": registerRemoteWorker and a @Processor would each claim the other's jobs. A @bunnery/jobs worker claims any job on its queue`,
+        );
+      }
+      if (fileQueues.includes(remote.queue)) {
+        problems.push(
+          `queue "${remote.queue}": registerRemoteWorker and registerWorker would each claim the other's jobs. A @bunnery/jobs worker claims any job on its queue`,
+        );
+      }
+    }
+    for (const queue of new Set(remoteQueues)) {
+      if (remoteQueues.indexOf(queue) !== remoteQueues.lastIndexOf(queue)) {
+        problems.push(
+          `queue "${queue}": two registerRemoteWorker() calls would each claim the other's jobs`,
+        );
+      }
+    }
+
     assertNoProblems(problems);
-    this.#buildWorkers(groups, files, definitions, problems);
+    this.#buildWorkers(groups, files, remotes, definitions, problems);
     this.#wireListeners(listenerEntries, problems);
     assertNoProblems(problems);
     this.#reportGlobals();
@@ -1314,6 +1368,7 @@ export class BunJobsExplorer
   #buildWorkers(
     groups: Map<string, QueueGroup>,
     files: RegisteredWorker[],
+    remotes: RegisteredRemoteWorker[],
     definitions: Map<
       string,
       {
@@ -1380,6 +1435,21 @@ export class BunJobsExplorer
       } catch (error) {
         problems.push(
           `registerWorker on queue "${file.queue}": ${(error as Error).message}`,
+        );
+      }
+    }
+    for (const remote of remotes) {
+      try {
+        const worker = this.jobs.remoteWorker(
+          remote.queue,
+          remote.target,
+          remote.options,
+        );
+        this.#workers.push({ worker, ran: false });
+        this.registry.bindWorker(this.context, remote.queue, worker);
+      } catch (error) {
+        problems.push(
+          `registerRemoteWorker on queue "${remote.queue}": ${(error as Error).message}`,
         );
       }
     }

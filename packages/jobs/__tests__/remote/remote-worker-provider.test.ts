@@ -848,4 +848,22 @@ describe("an endpoint target's provider", () => {
       jobs.remoteWorker("media", { secret: SECRET } as never),
     ).toThrow(/needs a url: the remote executor's address/);
   });
+
+  it("refuses a key shorter than the executor accepts, in a list too", () => {
+    const jobs = context();
+    const url = "https://worker.example.com/jobs";
+    const short = "k".repeat(31);
+    for (const secret of [short, [SECRET, short]]) {
+      expect(() => jobs.remoteWorker("media", { url, secret })).toThrow(
+        'target { kind: "endpoint" }: every key of secret must be at least 32 bytes, as the executor requires',
+      );
+    }
+    // The control: 32 bytes, counted as UTF-8, is enough.
+    expect(() =>
+      jobs.remoteWorker("media", { url, secret: "k".repeat(32) }),
+    ).not.toThrow();
+    expect(() =>
+      jobs.remoteWorker("media", { url, secret: "é".repeat(16) }),
+    ).not.toThrow();
+  });
 });

@@ -369,6 +369,9 @@ The silent ones come first, then the loud ones.
     attempt is lost. Over a session provider (`shape: "session"`), a channel
     silent for `heartbeat.livenessTimeoutMs` is dropped and counted in
     `remote.sessions.lost`.
+    A worker's secret key under 32 bytes is refused when the worker is built,
+    as the executor refuses one. On Nest, `BunJobsModule.registerRemoteWorker`
+    registers the worker.
 
 ## Testing
 

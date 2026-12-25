@@ -124,7 +124,7 @@ export async function runJob<TResult = unknown>(
   const { missing } = await workers.startWorkers([queue]);
   if (missing.length > 0) {
     throw new ConfigError(
-      `runJob: nothing in this application serves queue "${queue}": no @Processor, registerWorker or @DefineJob`,
+      `runJob: nothing in this application serves queue "${queue}": no @Processor, registerWorker, registerRemoteWorker or @DefineJob`,
       { queue },
     );
   }
@@ -227,7 +227,7 @@ export async function drainJobs(
   const { started, missing } = await workers.startWorkers(queues);
   if (missing.length > 0) {
     throw new ConfigError(
-      `drainJobs: nothing in this application serves ${missing.map((queue) => `queue "${queue}"`).join(", ")}: no @Processor, registerWorker or @DefineJob`,
+      `drainJobs: nothing in this application serves ${missing.map((queue) => `queue "${queue}"`).join(", ")}: no @Processor, registerWorker, registerRemoteWorker or @DefineJob`,
       { missing },
     );
   }

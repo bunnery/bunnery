@@ -41,6 +41,7 @@ import type { SerializedError } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { deserializeError } from "@bunnery/common";
 import {
+  MIN_SECRET_KEY_BYTES,
   REMOTE_HEADERS,
   WORKER_PROTOCOL_VERSION,
 } from "../../remote/constants";
@@ -634,8 +635,15 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     );
   }
   // The signing core's own checks, so a bad key is refused here and not on
-  // the first attempt.
-  keysOf(secrets);
+  // the first attempt; then the executor's length, which it refuses below.
+  keysOf(secrets).forEach((key, index) => {
+    if (key.byteLength < MIN_SECRET_KEY_BYTES) {
+      throw new ConfigError(
+        `target { kind: "endpoint" }: every key of secret must be at least ${MIN_SECRET_KEY_BYTES} bytes, as the executor requires`,
+        { target: "endpoint", index },
+      );
+    }
+  });
 
   let names: string[] | undefined;
   if (target.names !== undefined) {

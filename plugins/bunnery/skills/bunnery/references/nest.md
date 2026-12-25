@@ -331,6 +331,15 @@ The silent ones come first, then the loud ones.
     shutdown or readiness route inject `BunRemoteExecutorHost` (`readiness()`,
     `drain()`), which throws before bootstrap.
 
+27. **A remote worker written as a `@Processor` or a `registerWorker` file.**
+    Neither sends jobs to another service. Use
+    `BunJobsModule.registerRemoteWorker({ queue, target: { url, secret }, ...options })`
+    (or `registerRemoteWorkerAsync` with `inject: [ConfigService]` for the
+    secret): the worker options sit beside `target`, not under `options`, and
+    `@InjectWorker(queue)` injects it. A `@Processor`, a file or a second
+    remote worker on the same queue is a `ConfigError` at boot, as is a
+    secret key under 32 bytes.
+
 ## Testing
 
 - **Setup:** build the app with `NestFactory.create(AppModule, adapter, { logger: false })`,
@@ -603,7 +612,7 @@ Types: `I18nModuleAsyncOptions`, `I18nModuleOptions`
 
 Values: `BUN_JOBS_API`, `BUN_JOBS_API_OPTIONS`, `BaseJobExceptionFilter`, `BunJobsApiModule`, `BunJobsExecutionContext`, `BunJobsLifecycle`, `BunJobsModule`, `BunRemoteExecutorHost`, `BunRemoteExecutorModule`, `Cron`, `CurrentJob`, `DefineJob`, `Every`, `InjectBunJobs`, `InjectJobsApi`, `InjectJobsNotifier`, `InjectQueue`, `InjectRunner`, `InjectSummonController`, `InjectWorker`, `JobAttempt`, `JobContext`, `JobData`, `JobForbiddenError`, `JobId`, `JobLogger`, `JobLoggingInterceptor`, `JobName`, `JobProgress`, `JobSignal`, `JobsHost`, `OnJobsEvent`, `OnQueueEvent`, `OnRunnerEvent`, `OnWorkerEvent`, `Process`, `Processor`, `QueueToken`, `RemoteHandler`, `UnrecoverableOn`, `WorkerRef`, `createProcessorContext`, `getBunJobsToken`, `getJobsNotifierToken`, `getQueueToken`, `getRunnerToken`, `getSummonControllerToken`, `getWorkerToken`, `guardsAuthorize`, `isBunJob`, `isBunJobsContext`, `jobsApiContextOf`, `runSummonedApplication`
 
-Types: `BunJobsApiModuleAsyncOptions`, `BunJobsApiModuleOptions`, `BunJobsBorrowOptions`, `BunJobsBuildOptions`, `BunJobsContextOptions`, `BunJobsContextType`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsModuleOptions`, `BunJobsOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsWorkerOptions`, `BunQueueEvents`, `BunQueueOptions`, `BunQueueWorker`, `BunQueueWorkerEvents`, `BunRemoteExecutorModuleAsyncOptions`, `BunRemoteExecutorModuleOptions`, `BunRunner`, `BunRunnerEvents`, `BunRunnerOptions`, `CronOptions`, `DefineJobOptions`, `DriverEvent`, `EveryOptions`, `GuardsAuthorize`, `GuardsAuthorizeGuard`, `GuardsAuthorizeOptions`, `GuardsAuthorizePolicy`, `Job`, `JobDataOptions`, `JobDefinitionOptions`, `JobPipe`, `JobProgressFn`, `JobsApi`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiConfig`, `JobsEventKind`, `JobsEventOf`, `JobsNotifier`, `JobsNotifierOptions`, `NameLimits`, `OnDenied`, `OnEventOptions`, `OnInvalid`, `OnJobsEventOptions`, `ProcessOptions`, `ProcessorContext`, `ProcessorOptions`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `QueueTokenClass`, `RegisterQueueAsyncOptions`, `RegisterQueueOptions`, `RegisterRunnerOptions`, `RegisterWorkerOptions`, `RemoteHandlerOptions`, `RunSummonedApplicationOptions`, `RunSummonedOptions`, `ScheduleOptions`, `SummonController`, `SummonPolicy`, `SummonedExit`, `TypedListenerDecorator`, `TypedProcessDecorator`
+Types: `BunJobsApiModuleAsyncOptions`, `BunJobsApiModuleOptions`, `BunJobsBorrowOptions`, `BunJobsBuildOptions`, `BunJobsContextOptions`, `BunJobsContextType`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsModuleOptions`, `BunJobsOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsWorkerOptions`, `BunQueueEvents`, `BunQueueOptions`, `BunQueueWorker`, `BunQueueWorkerEvents`, `BunRemoteExecutorModuleAsyncOptions`, `BunRemoteExecutorModuleOptions`, `BunRunner`, `BunRunnerEvents`, `BunRunnerOptions`, `CronOptions`, `DefineJobOptions`, `DriverEvent`, `EveryOptions`, `GuardsAuthorize`, `GuardsAuthorizeGuard`, `GuardsAuthorizeOptions`, `GuardsAuthorizePolicy`, `Job`, `JobDataOptions`, `JobDefinitionOptions`, `JobPipe`, `JobProgressFn`, `JobsApi`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiConfig`, `JobsEventKind`, `JobsEventOf`, `JobsNotifier`, `JobsNotifierOptions`, `NameLimits`, `OnDenied`, `OnEventOptions`, `OnInvalid`, `OnJobsEventOptions`, `ProcessOptions`, `ProcessorContext`, `ProcessorOptions`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `QueueTokenClass`, `RegisterQueueAsyncOptions`, `RegisterQueueOptions`, `RegisterRemoteWorkerAsyncOptions`, `RegisterRemoteWorkerOptions`, `RegisterRunnerOptions`, `RegisterWorkerOptions`, `RemoteHandlerOptions`, `RunSummonedApplicationOptions`, `RunSummonedOptions`, `ScheduleOptions`, `SummonController`, `SummonPolicy`, `SummonedExit`, `TypedListenerDecorator`, `TypedProcessDecorator`
 
 ### `@bunnery/nest/jobs/terminus`
 
