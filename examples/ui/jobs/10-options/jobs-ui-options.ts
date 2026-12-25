@@ -1,5 +1,9 @@
 /**
- * Option tour — every `jobsUi()` option, and every rule it enforces, asserted.
+ * Option tour — `jobsUi()`'s own options, and every rule they enforce, asserted.
+ * The options every UI shares (`brand`, `imageSources`, `stylesheet`,
+ * `density`, `csrfHeader: false`, one `UiAuthorize` for three UIs) are in
+ * `shared-options.ts`, the language options in `../11-language/`, and a
+ * served page's `encryption` in `../06-browser/served-encryption.ts`.
  *
  * ```bash
  * bun 10-options/jobs-ui-options.ts

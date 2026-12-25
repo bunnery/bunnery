@@ -233,6 +233,12 @@ package README's
 ## Checking the examples
 
 ```bash
+### 18 — Languages
+
+| File | Shows |
+|---|---|
+| [`i18n-module.ts`](./18-i18n/i18n-module.ts) | `I18nModule.forRoot({ i18n, cookie, problems })` from `@bunnery/nest/i18n`: `@Locale()` and `@Text()` from `Accept-Language` (`fr-CA` finding French) and the cookie winning over it, `Content-Language` and `Vary`; an exception's answer translated by its `code` (title and detail, the `instance` as the argument, the code kept); `@InjectI18n()` in a service waiting with `ready()` for a language its source loads; `forRootAsync()` reading the cookie's name from the app's own provider; `@Locale()` in an app without the module answered `500`. See the package README's [Languages](../../packages/nest/README.md#languages-i18nmodule) |
+
 bun scripts/typecheck.ts        # from the repo root — includes examples/nest
 cd examples/nest
 bun run lint                    # the package's lint rules, minus no-console
