@@ -28,8 +28,10 @@ export interface AlertEmail {
  * when it names an account), the service and agent, the warning's kind,
  * the route's template (`POST /login`; anything else under `route`, such as
  * a raw path with a query, is dropped), an address only on an alert
- * about it, and a sustained condition's hours and crawler id (an
- * id not shaped like one is dropped). Anything else a condition
+ * about it, a sustained condition's hours and crawler id (an
+ * id not shaped like one is dropped), and a partner client's id on an
+ * alert grouped by client (one with a control character is dropped).
+ * Anything else a condition
  * reports is left out here, whatever it is.
  */
 export const ALERT_FACTS = Object.freeze([
@@ -52,7 +54,12 @@ export const ALERT_FACTS = Object.freeze([
   "route",
   "hours",
   "crawler",
+  "client",
 ] as const);
+
+/** A partner client's id as an alert may carry it: printable, at most 200 characters. */
+// eslint-disable-next-line no-control-regex -- the class names the control characters it refuses
+const CLIENT_ID = /^[^\u0000-\u001F\u007F]{1,200}$/;
 
 /** A crawler's id, as the registry and a policy's `custom` name them. */
 const CRAWLER_ID = /^[a-z0-9][\w.-]{0,63}$/i;
@@ -120,6 +127,11 @@ export function renderMessage(
     if (
       name === "crawler" &&
       (typeof value !== "string" || !CRAWLER_ID.test(value))
+    )
+      continue;
+    if (
+      name === "client" &&
+      (typeof value !== "string" || !CLIENT_ID.test(value))
     )
       continue;
     facts[name] = value;

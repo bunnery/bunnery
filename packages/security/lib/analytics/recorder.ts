@@ -89,6 +89,12 @@ export const ANALYTICS_METRICS = Object.freeze({
    * the outcome one of {@link CRAWLER_OUTCOMES}.
    */
   crawlers: "crawlers",
+  /** Partner calls and token requests refused (`./partners`): `{ client, code }`, `client` `(none)` before the client is known. */
+  partnersRefused: "partners.refused",
+  /** Partner calls verified: `{ client }`. */
+  partnersRequests: "partners.requests",
+  /** Partner calls from an address their client had not called from: `{ client, kind: "ip", subject }`. */
+  partnersNewAddress: "partners.new-address",
 } as const);
 
 /**

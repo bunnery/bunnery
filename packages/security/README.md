@@ -1765,6 +1765,59 @@ listener or a trusted proxy's header) vouched for. Until @bunnery/common
 provides one, no call has a certificate, and a client that binds its tokens
 to one is refused with `certificate-missing`.
 
+### Recording partner calls
+
+`record` is called with every refusal, from `requests()` and from the
+token endpoint (`partner.refused`), every verified call
+(`partner.request`), and the first verified call of a client from an
+address it has not called from in 90 days, when it is not the client's
+first address (`partner.newAddress`). Each event is a `PartnerEvent`:
+its `type`, `at`, `endpoint` (`"requests"` or `"token"`), the `client` and
+its `partner` once the client is known (a refusal before that, such as a
+missing token or an unknown client, names none, so an id a caller made up
+is never recorded), a refusal's `code`, `status` and `reason`, the
+`address` and its `addressKey` (an IPv6 address by its network), the
+`method`, the `path` without its query, and the `keyId` of a signed call.
+`record` is synchronous and never awaited; an error it throws is logged and
+the call goes on.
+
+`analyticsPartnerHook()` from `./analytics` is a `record` that feeds the
+analytics, as `analyticsHook()` does for the engine's decisions:
+
+```ts
+import { analyticsPartnerHook } from "@bunnery/security/analytics";
+
+const partners = partnerVerification({
+  // …
+  record: analyticsPartnerHook({ recorder, ring, redactor }),
+  security, // the engine: the addresses are remembered in its shared store
+});
+```
+
+- **Counters**: `partners.refused { client, code }` (the client `(none)`
+  before it is known), `partners.requests { client }` (the "last seen" of a
+  client) and `partners.new-address { client, kind: "ip", subject }`.
+- **Events**, with `ring`: each refusal as a `block` under the rule
+  `partner:<code>`, each new address as a `log` under
+  `partner:new-address`, filed under the address key, with the client,
+  its partner, the code and the reason in the event's `sample.partner`, and
+  the method and the redacted path when a `redactor` is given. The ring's
+  caps apply. A verified call is counted, never kept as an event.
+- **The address memory**: with `security`, in the engine's shared store,
+  under keys that hold neither the client id nor the address, so a fleet
+  learns each address once, keyed as the engine's policy keys addresses
+  (`keys.ipv6Prefix`). Without it, each process remembers its own, at most
+  10,000 clients and addresses, an IPv6 address by its `/64`. A refused
+  call never teaches an address. Nothing here delays a call: the memory is
+  read after the call went on. When the store fails, the process's own
+  memory answers, logged at most every 10 seconds.
+- **Alerts**: `alertRulePreset("partnerFailures", …)` raises one alert per
+  client with 5 refusals in 10 minutes (the `client` named in the alert;
+  refusals before a client was known count under `(none)`), and
+  `alertRulePreset("partnerNewAddress", …)` one per client with a new
+  address in the last 10 minutes. Both stay listed until acknowledged
+  ([Alerts](#alerts)).
+
 ### The store-backed registry
 
 `partnerRegistry({ store })` keeps the clients, and the gateway's settings,
@@ -2859,7 +2912,10 @@ analytics page charts:
   the `probe` and `honeypot` hits its allowance lifted; and each `spoofed`
   claimant, a request with a crawler's name that failed verification,
   under the crawler it claimed, which its `crawler.spoofed` hit names as
-  `claimed`). Exact refusals per
+  `claimed`). `partnerVerification({ record: analyticsPartnerHook({
+  recorder, ring }) })` counts partner calls (`partners.refused`,
+  `partners.requests`, `partners.new-address`) and keeps their refusals as
+  events ([Recording partner calls](#recording-partner-calls)). Exact refusals per
   subject are kept per hour too (`refused.hourly`, for sparklines), and an
   event carries its address's offence score. The reads add
   `groupBy=service` on a series, `GET /analytics/distinct` (distinct
@@ -2899,8 +2955,18 @@ const api = createSecurityApi({
   `agentWarning` (an enforcement point's warning: its store down, its
   trust settings wrong, a feed not refreshing, evictions, a login failure
   rate, distinct counts falling back). `alertRulePreset(name, …)` gives
-  the README's defaults. An alert stays open while its condition holds and
-  is sent once.
+  the README's defaults, the partner presets `partnerFailures` and
+  `partnerNewAddress` among them (see [Recording partner calls](#recording-partner-calls)).
+  An alert stays open while its condition holds and is sent once.
+- **Acknowledging** (`POST /alerts/open/:id/acknowledge`, with an optional
+  `reason`): `GET /alerts/open` lists each alert while it is open and,
+  once it has closed, until somebody acknowledges it, so an alert that came
+  and went between two looks is still seen. Each item has its `id`, its
+  `closedAt` once closed, and `acknowledgedAt` and `acknowledgedBy` once
+  acknowledged. An acknowledged alert that is still open stays listed until
+  it closes; a closed one nobody acknowledges is dropped after 30 days. A
+  closed alert that fires again opens anew, with a new id. Each
+  acknowledgement is audited (`alert.acknowledge`).
 - **Channels** (`POST /alerts/channels`): a JSON webhook signed like the
   audit sink (`x-bun-security-timestamp`, `x-bun-security-signature:
   sha256=<hex HMAC of "<timestamp>.<body>">`, the secret minted by the
@@ -2920,15 +2986,18 @@ const api = createSecurityApi({
   `queue: (deliver) => jobsDeliveryQueue({ queue: bunQueue, now: Date.now })`
   and run a @bunnery/jobs worker whose processor calls `api.alerts.deliver(job.data)`.
 - **What an alert says**: its kind, severity, scope, service, rule, route
-  template (`POST /login`), the counts against their threshold, the window, the time and a link to the
+  template (`POST /login`), a partner client's id on an alert grouped by
+  client, the counts against their threshold, the window, the time and a link to the
   UI. Never a request, a user or an API key; an address only on an alert
   about that address.
 - **Who**: `alerts:read` (an analyst) reads rules, channels (redacted),
-  open alerts, the log and dead letters; `alerts:write` (an admin) changes rules and channels, tests
+  open alerts, the log and dead letters; `alerts:acknowledge` (an operator)
+  acknowledges an alert; `alerts:write` (an admin) changes rules and channels, tests
   a channel and replays.
 - **Across instances**: an alert is sent once by the instances sharing a
-  store (each send is claimed there); the open-alert list, digests,
-  in-process queue and log belong to one instance.
+  store (each send is claimed there); the open-alert list and its
+  acknowledgements, digests, in-process queue and log belong to one
+  instance.
 
 ### Testing a request and a draft's impact
 

@@ -48,6 +48,7 @@ export const SECURITY_API_PERMISSIONS = /* @__PURE__ */ Object.freeze([
   "analytics:read",
   "events:read",
   "alerts:read",
+  "alerts:acknowledge",
   "alerts:write",
   "rules:test",
   "sessions:write",
@@ -96,6 +97,7 @@ export const ROLE_PERMISSIONS: Readonly<
   operator: /* @__PURE__ */ Object.freeze([
     "policy:draft",
     "bans:write",
+    "alerts:acknowledge",
   ] as const),
   admin: /* @__PURE__ */ Object.freeze([
     "services:write",

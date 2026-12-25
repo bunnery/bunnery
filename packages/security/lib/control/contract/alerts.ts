@@ -232,14 +232,31 @@ export interface AlertDeadLetterDto {
   readonly diedAt: number;
 }
 
-/** An alert open now (its key is not answered: it may name a subject). */
+/**
+ * An alert a rule raised, open now or closed and not yet acknowledged (its
+ * key is not answered: it may name a subject).
+ */
 export interface OpenAlertDto {
+  /** Its id on this control-plane instance, for acknowledging it. */
+  readonly id: string;
   /** The rule that raised it. */
   readonly rule: string;
   /** The rule's scope. */
   readonly scope: PolicyScopeId;
   /** Since when, epoch ms. */
   readonly since: number;
+  /** When it closed, epoch ms; absent while open. */
+  readonly closedAt?: number;
+  /** When an operator acknowledged it, epoch ms. */
+  readonly acknowledgedAt?: number;
+  /** Who acknowledged it. */
+  readonly acknowledgedBy?: string;
+}
+
+/** `POST /alerts/open/:id/acknowledge`'s body. */
+export interface AlertAcknowledgeInput {
+  /** Why, for the audit log. */
+  readonly reason?: string;
 }
 
 /** The limits and retention `/alerts/*` works under. */

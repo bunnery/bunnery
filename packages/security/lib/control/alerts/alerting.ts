@@ -6,7 +6,10 @@
  * digests, and deliveries queued with retries and dead letters.
  *
  * An alert a rule raises is open while its condition holds, and is not
- * raised again until it has closed (deduplicated by its key).
+ * raised again until it has closed (deduplicated by its key). It is listed
+ * until it has closed and been acknowledged, so one that came and went
+ * between two looks is still seen; a closed alert nobody acknowledged is
+ * dropped after 30 days.
  */
 import type { PolicyScopeId, SecurityAlertDto } from "../contract/types";
 import type { ControlPlane } from "../plane";
@@ -91,8 +94,10 @@ export interface EvaluationReport {
   }[];
 }
 
-/** An open alert. */
+/** An alert a rule raised: open, or closed and not yet acknowledged. */
 export interface OpenAlert {
+  /** Its id on this instance: 32 hex characters, new each time the alert opens. */
+  readonly id: string;
   /** Its key (internal: a grouped rule's may name a subject; never answered by the API). */
   readonly key: string;
   /** The rule that raised it. */
@@ -101,6 +106,23 @@ export interface OpenAlert {
   readonly scope: PolicyScopeId;
   /** Since when, epoch ms. */
   readonly since: number;
+  /** When its condition stopped holding, epoch ms; absent while it is open. */
+  readonly closedAt?: number;
+  /** When an operator acknowledged it, epoch ms. */
+  readonly acknowledgedAt?: number;
+  /** Who acknowledged it. */
+  readonly acknowledgedBy?: string;
+}
+
+/** The most alerts listed at once, open and closed; past it the oldest closed one goes. */
+export const MAX_LISTED_ALERTS = 10_000;
+
+/** A random 128-bit id, hex. */
+function alertId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
 }
 
 /** The alerting of one control plane; see the module's description. */
@@ -155,9 +177,58 @@ export class Alerting {
     return this.#queue;
   }
 
-  /** The alerts open now. */
+  /** The alerts open now, and those closed but not yet acknowledged, oldest first. */
   open(): OpenAlert[] {
+    this.#prune(this.#plane.now());
     return [...this.#open.values()];
+  }
+
+  /**
+   * Acknowledges the alert `id` for `by`: the alert as acknowledged, or
+   * `undefined` when none is listed under that id. A closed alert is no
+   * longer listed once acknowledged; an open one is until it closes. An
+   * alert acknowledged before keeps who and when it was first.
+   */
+  acknowledge(id: string, by: string): OpenAlert | undefined {
+    const now = this.#plane.now();
+    this.#prune(now);
+    for (const [key, alert] of this.#open) {
+      if (alert.id !== id) continue;
+      const acknowledged: OpenAlert =
+        alert.acknowledgedAt === undefined
+          ? Object.freeze({ ...alert, acknowledgedAt: now, acknowledgedBy: by })
+          : alert;
+      if (acknowledged.closedAt === undefined)
+        this.#open.set(key, acknowledged);
+      else this.#open.delete(key);
+      return acknowledged;
+    }
+    return undefined;
+  }
+
+  /** Closes the alert under `key`: dropped once acknowledged, otherwise kept, closed, until it is. */
+  #close(key: string, alert: OpenAlert, now: number): void {
+    if (alert.acknowledgedAt !== undefined) this.#open.delete(key);
+    else this.#open.set(key, Object.freeze({ ...alert, closedAt: now }));
+  }
+
+  /** Drops closed alerts past their retention, and the oldest closed past the bound. */
+  #prune(now: number): void {
+    let closed = 0;
+    for (const [key, alert] of this.#open) {
+      if (alert.closedAt === undefined) continue;
+      if (alert.closedAt < now - ALERT_RETENTION.maxAgeMs)
+        this.#open.delete(key);
+      else closed += 1;
+    }
+    let over = this.#open.size - MAX_LISTED_ALERTS;
+    if (over <= 0 || closed === 0) return;
+    for (const [key, alert] of this.#open) {
+      if (over <= 0) break;
+      if (alert.closedAt === undefined) continue;
+      this.#open.delete(key);
+      over -= 1;
+    }
   }
 
   /** Evaluates every enabled rule once; one pass at a time. */
@@ -202,13 +273,20 @@ export class Alerting {
           `alert:firing:${storeKeyPart(key)}`,
           this.#presenceMs,
         );
-        if (this.#open.has(key)) continue;
-        this.#open.set(key, {
+        const listed = this.#open.get(key);
+        if (listed !== undefined && listed.closedAt === undefined) continue;
+        // A closed alert firing again opens anew, with its own id.
+        this.#open.delete(key);
+        this.#open.set(
           key,
-          rule: rule.id,
-          scope: rule.scope,
-          since: now,
-        });
+          Object.freeze({
+            id: alertId(),
+            key,
+            rule: rule.id,
+            scope: rule.scope,
+            since: now,
+          }),
+        );
         if (presence.count > 1) continue;
         raised += 1;
         await this.raise(
@@ -225,8 +303,12 @@ export class Alerting {
         );
       }
       for (const [key, open] of this.#open) {
-        if (open.rule === rule.id && !firing.has(key)) {
-          this.#open.delete(key);
+        if (
+          open.rule === rule.id &&
+          open.closedAt === undefined &&
+          !firing.has(key)
+        ) {
+          this.#close(key, open, now);
           closed += 1;
         }
       }
@@ -236,11 +318,12 @@ export class Alerting {
       rules.filter((r) => r.enabled !== false).map((r) => r.id),
     );
     for (const [key, open] of this.#open) {
-      if (!live.has(open.rule)) {
-        this.#open.delete(key);
+      if (open.closedAt === undefined && !live.has(open.rule)) {
+        this.#close(key, open, now);
         closed += 1;
       }
     }
+    this.#prune(now);
     return Object.freeze({ rules: live.size, raised, closed, failed });
   }
 
@@ -415,7 +498,10 @@ export class Alerting {
 
   /** The queue's figures, and the alerts each channel holds for its digest. */
   stats(): DeliveryQueueStats & { readonly open: number } {
-    return { ...this.#queue.stats(), open: this.#open.size };
+    let open = 0;
+    for (const alert of this.#open.values())
+      if (alert.closedAt === undefined) open += 1;
+    return { ...this.#queue.stats(), open };
   }
 
   /** Stops the timers, the routing and the queue. */

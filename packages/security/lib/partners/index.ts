@@ -26,6 +26,7 @@ export type {
   IssuedClientSecret,
   PartnerChange,
   PartnerClient,
+  PartnerEvent,
   PartnerProblem,
   PartnerRegistry,
   PartnerRegistryOptions,

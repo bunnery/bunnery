@@ -9,6 +9,8 @@
  *   capped; {@link createRedactor}: what of a request an event may keep;
  * - {@link analyticsHook}: the three on `createSecurity`'s `onDecision`;
  *   {@link analyticsSignalHook}: the recorder on its `onSignal`;
+ *   {@link analyticsPartnerHook}: the recorder and the ring on
+ *   `partnerVerification`'s `record`;
  * - {@link AgentEventBatch}: what an agent posts to `/agent/events` (its
  *   batcher is the agent's).
  *
@@ -84,6 +86,10 @@ export {
   type OfferResult,
 } from "./ring";
 export { SpaceSaving, type SpaceSavingEntry } from "./spaceSaving";
+export {
+  analyticsPartnerHook,
+  type AnalyticsPartnerHookOptions,
+} from "./partners";
 
 /** What {@link analyticsHook} feeds. */
 export interface AnalyticsHookOptions {

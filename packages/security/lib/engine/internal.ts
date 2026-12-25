@@ -12,6 +12,7 @@
  * counts anything (the user's decision, 2026-11-17).
  */
 import type { RequestFacts } from "./facts";
+import type { SharedStateStore } from "./shared";
 
 /** The key the internal facts sit under, on a facts object. */
 export const INTERNAL_FACTS: unique symbol = Symbol(
@@ -56,4 +57,17 @@ export function withInternal(
   internal: InternalFacts,
 ): WithInternal {
   return { ...facts, [INTERNAL_FACTS]: internal };
+}
+
+/**
+ * The key of an engine's member that answers its shared store, for the
+ * package's own modules outside the engine (`./partners`' address memory).
+ * No public type names it.
+ */
+export const SHARED_STATE: unique symbol = Symbol("bun-security.sharedState");
+
+/** An engine read through {@link SHARED_STATE}. */
+export interface WithSharedState {
+  /** The engine's shared store, or `undefined` when it keeps its state in memory. */
+  readonly [SHARED_STATE]?: () => SharedStateStore | undefined;
 }

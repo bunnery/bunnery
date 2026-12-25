@@ -251,6 +251,65 @@ export interface PartnerVerificationOptions {
    * signs. Needed by `authenticateClient()` and `tokenEndpoint()` alone.
    */
   readonly tokenEndpoint?: string;
+  /**
+   * Called with each call's outcome: every refusal (`partner.refused`, from
+   * `requests()` and from the token endpoint), every verified call
+   * (`partner.request`), and the first call of a client from an address it
+   * has not called from before (`partner.newAddress`, never for the first
+   * address a client calls from). Synchronous and never awaited; an error
+   * it throws is logged and ignored. `analyticsPartnerHook()` from
+   * `./analytics` counts the events and keeps the refusals as security
+   * events. Default: nothing is recorded, and no address is remembered.
+   */
+  readonly record?: (event: PartnerEvent) => void;
+  /**
+   * The engine (`createSecurity()`): with `record`, the addresses each
+   * client called from are remembered in its shared store, so a fleet
+   * learns each address once, and keyed as its policy keys addresses (an
+   * IPv6 address by its `keys.ipv6Prefix` network). Without it, each
+   * process remembers its own, at most 10,000 clients and addresses.
+   */
+  readonly security?: Pick<Security, "policy">;
+}
+
+/** What `partnerVerification({ record })` is called with. */
+export interface PartnerEvent {
+  /**
+   * `partner.refused`: a call or a token request was refused;
+   * `partner.request`: a call was verified (a token request issued nothing
+   * yet, so it is not one); `partner.newAddress`: a verified call came from
+   * an address its client had not called from in 90 days, and it was not
+   * the client's first.
+   */
+  readonly type: "partner.refused" | "partner.request" | "partner.newAddress";
+  /** When, in milliseconds since the epoch. */
+  readonly at: number;
+  /** Where: an API call (`requests()`) or the token endpoint. */
+  readonly endpoint: "requests" | "token";
+  /**
+   * The client's id, once the client is known: absent for a refusal that
+   * came before it was found (no token, an unknown client), so an id a
+   * caller made up is never recorded.
+   */
+  readonly client?: string;
+  /** The client's partner, when its policy names one. */
+  readonly partner?: string;
+  /** A refusal's code: a call's `code`, or the token endpoint's recorded reason. */
+  readonly code?: PartnerProblem | TokenRefusal;
+  /** What a refusal's check found, when it says more than its code. Never a secret or a signature. */
+  readonly reason?: string;
+  /** A refusal's status. */
+  readonly status?: number;
+  /** The client's address, as the allowlist checks it. */
+  readonly address: string;
+  /** The address's key: an IPv4 address itself, an IPv6 one its network (`2001:db8:1:2::/64`). */
+  readonly addressKey: string;
+  /** The request's method. */
+  readonly method: string;
+  /** The request's path as received, without its query. */
+  readonly path: string;
+  /** The key id that signed a verified call, or authenticated a token request. */
+  readonly keyId?: string;
 }
 
 /** Why the token endpoint refused a client. Recorded, never sent. */

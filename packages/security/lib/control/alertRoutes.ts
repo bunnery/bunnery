@@ -4,7 +4,8 @@
  *
  * Who may do what (the user's decisions, 2026-11-17): `alerts:read`
  * (analyst and up) reads rules, channels (redacted), the open alerts, the
- * delivery log and dead letters; `alerts:write` (admin) makes and changes
+ * delivery log and dead letters; `alerts:acknowledge` (operator and up)
+ * acknowledges an alert; `alerts:write` (admin) makes and changes
  * rules and channels, sends a test and replays a dead letter. Minting or
  * rotating a webhook's secret needs a step-up, as an agent key does. A rule is checked
  * on its scope; channels, the log and dead letters on `global`.
@@ -14,13 +15,14 @@
  * answered as scheme and host. Every change is audited intent-first, its
  * entry holding the channel as the API shows it, never its secret or URL.
  */
-import type { Alerting, AlertLogEntry } from "./alerts/alerting";
+import type { Alerting, AlertLogEntry, OpenAlert } from "./alerts/alerting";
 import type { AlertChannelSpec, AlertRuleSpec } from "./alerts/types";
 import type {
   AlertChannelDto,
   AlertChannelReceives,
   AlertDeadLetterDto,
   AlertRuleDto,
+  OpenAlertDto,
 } from "./contract/alerts";
 import type { Operator } from "./options";
 import type { ControlPlane } from "./plane";
@@ -258,6 +260,23 @@ async function canRead(
   return await plane.can(operator, "alerts:read", scope);
 }
 
+/** An alert as `/alerts/open` answers it: never its key. */
+function openAlertDto(alert: OpenAlert): OpenAlertDto {
+  return {
+    id: alert.id,
+    rule: alert.rule,
+    scope: alert.scope,
+    since: alert.since,
+    ...(alert.closedAt === undefined ? {} : { closedAt: alert.closedAt }),
+    ...(alert.acknowledgedAt === undefined
+      ? {}
+      : { acknowledgedAt: alert.acknowledgedAt }),
+    ...(alert.acknowledgedBy === undefined
+      ? {}
+      : { acknowledgedBy: alert.acknowledgedBy }),
+  };
+}
+
 /** The alerts routes. */
 export function alertRoutes(alerting: Alerting): AnyRoute[] {
   return [
@@ -413,21 +432,48 @@ export function alertRoutes(alerting: Alerting): AnyRoute[] {
       method: "get",
       path: "/alerts/open",
       summary:
-        "The alerts open now on this instance, for the rules the operator may read",
+        "The alerts open now on this instance, and those closed but not yet acknowledged, for the rules the operator may read",
       tag: "alerts",
       responses: { 200: A.OpenAlerts },
       handle: async ({ plane, operator }) => {
-        const items = [];
+        const items: OpenAlertDto[] = [];
         for (const open of alerting.open()) {
-          if (await canRead(plane, operator, open.scope)) {
-            items.push({
-              rule: open.rule,
-              scope: open.scope,
-              since: open.since,
-            });
-          }
+          if (await canRead(plane, operator, open.scope))
+            items.push(openAlertDto(open));
         }
         return { status: 200, body: { items } };
+      },
+    },
+    {
+      method: "post",
+      path: "/alerts/open/:id/acknowledge",
+      summary:
+        "Acknowledges an alert: a closed one is no longer listed, an open one is until it closes",
+      tag: "alerts",
+      params: A.OpenAlertIdParams,
+      body: A.AlertAcknowledge,
+      responses: { 200: A.OpenAlert },
+      problems: [404],
+      handle: async ({ plane, require, params, body, operator }) => {
+        const { id } = params as { id: string };
+        const { reason } = body as Infer<typeof A.AlertAcknowledge>;
+        const listed = alerting.open().find((alert) => alert.id === id);
+        if (listed === undefined) throw notFound(`alert "${id}"`);
+        await require("alerts:acknowledge", listed.scope);
+        const acknowledged = await plane.audited(
+          {
+            action: "alert.acknowledge",
+            scope: listed.scope,
+            target: { kind: "alert", id },
+            ...(reason === undefined ? {} : { extra: { reason } }),
+          },
+          async () => {
+            const done = alerting.acknowledge(id, operator.id);
+            if (done === undefined) throw notFound(`alert "${id}"`);
+            return done;
+          },
+        );
+        return { status: 200, body: openAlertDto(acknowledged) };
       },
     },
 

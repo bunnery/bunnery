@@ -33,7 +33,9 @@ import {
 import { parseAddress } from "../ip/address";
 import { certificateBound, clientCertificate } from "./certificate";
 import { CompiledClients } from "./compile";
-import { refuse } from "./problems";
+import { refuse, statusOf } from "./problems";
+import type { Outcome } from "./recording";
+import { createRecording } from "./recording";
 import { createAuthenticator } from "./token";
 
 /** The most proxies a verification trusts. */
@@ -253,6 +255,7 @@ export function partnerVerification(
   }
 
   const style = { uniform };
+  const recording = createRecording(options);
   const compiled = new CompiledClients();
   const origins = new Map<string, string>();
   /** The compiled clients below the floor already logged. */
@@ -311,11 +314,12 @@ export function partnerVerification(
     return body;
   };
 
-  /** Runs every check on `req`; the refusal, or what was verified. */
+  /** Runs every check on `req`; the refusal, or what was verified. `seen` gets the client and the address once known. */
   const check = async (
     req: BunRequest,
     scheme: "Bearer" | "DPoP" | undefined,
     tokenValue: string | undefined,
+    seen: { client: PartnerClient | undefined; address: string | undefined },
   ): Promise<Refusal | VerifiedPartner> => {
     // 0. The app's token check.
     const said: PartnerToken | undefined = await token(req);
@@ -333,6 +337,9 @@ export function partnerVerification(
       return refusal("client-unknown");
     const now = Date.now();
     const c = compiled.get(client, now);
+    seen.client = client;
+    const address = addressOf(req);
+    seen.address = address;
     if (!c.active) return refusal("client-inactive");
 
     // 0c. The floor.
@@ -342,7 +349,6 @@ export function partnerVerification(
     }
 
     // 1. The address.
-    const address = addressOf(req);
     if (c.allowlist !== undefined) {
       const parsed = parseAddress(address);
       if (parsed === null || c.allowlist.match(parsed).length === 0)
@@ -474,12 +480,31 @@ export function partnerVerification(
     next: NextFunction,
   ): Promise<void> => {
     const { scheme, value } = authorizationOf(req.getHeader("authorization"));
-    const outcome = await check(req, scheme, value);
+    const seen: {
+      client: PartnerClient | undefined;
+      address: string | undefined;
+    } = { client: undefined, address: undefined };
+    const outcome = await check(req, scheme, value, seen);
     if ("code" in outcome) {
       refuse(res, outcome.code, style, scheme, outcome.reason, outcome.base);
+      if (recording !== undefined) {
+        const recorded: Outcome = {
+          endpoint: "requests",
+          client: seen.client,
+          address: seen.address ?? addressOf(req),
+        };
+        recording.refused(
+          req,
+          recorded,
+          outcome.code,
+          statusOf(outcome.code),
+          outcome.reason,
+        );
+      }
       return;
     }
     VERIFIED.set(req, outcome);
+    recording?.verified(req, outcome.client, outcome.address, outcome.keyId);
     next();
   };
 
@@ -493,6 +518,7 @@ export function partnerVerification(
     addressOf,
     bodyOf,
     onBelowFloor: logBelowFloor,
+    recording,
   });
 
   return {

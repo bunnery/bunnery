@@ -320,7 +320,9 @@ export async function evaluateCondition(
                 ? { ip: group }
                 : condition.groupBy === "route"
                   ? { route: group }
-                  : {}),
+                  : condition.groupBy === "client"
+                    ? { client: group }
+                    : {}),
           },
         }));
     }

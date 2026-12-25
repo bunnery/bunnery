@@ -176,9 +176,25 @@ export const AlertDeadLetters = page(AlertDeadLetter);
 
 /** An open alert. */
 export const OpenAlert: Schema<OpenAlertDto> = s.object({
+  id: s.string({ min: 32, max: 32, pattern: /^[a-f\d]{32}$/ }),
   rule: s.string(),
   scope: Scope,
   since: s.int({ min: 0 }),
+  closedAt: s.optional(s.int({ min: 0 })),
+  acknowledgedAt: s.optional(s.int({ min: 0 })),
+  acknowledgedBy: s.optional(s.string()),
+});
+
+/** Path parameters with an alert's `id`. */
+export const OpenAlertIdParams = s.object({
+  id: s.string({ min: 32, max: 32, pattern: /^[a-f\d]{32}$/ }),
+});
+
+/** `POST /alerts/open/:id/acknowledge`'s body. */
+export const AlertAcknowledge = s.object({
+  reason: s.optional(
+    s.string({ max: 500, description: "why, for the audit log" }),
+  ),
 });
 
 /** The open alerts. */
