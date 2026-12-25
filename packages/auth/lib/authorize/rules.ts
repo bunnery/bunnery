@@ -204,7 +204,7 @@ export async function resolveSubject(
   req: BunRequest,
   withMemberships: boolean,
 ): Promise<AuthSubject | null> {
-  const found = await auth.api.getSession({ headers: req.request.headers });
+  const found = await auth.api.getSession({ headers: req.headersObj });
   if (!isRecord(found)) {
     return null;
   }

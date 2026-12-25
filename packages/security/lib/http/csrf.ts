@@ -197,7 +197,7 @@ export function csrf(options: CsrfOptions = {}): CsrfGuard {
 
   /** The token `req` echoes, from the header or a parsed body's field. */
   const echoedToken = (req: BunRequest): string | undefined => {
-    const fromHeader = req.request.headers.get(header);
+    const fromHeader = req.headersObj.get(header);
     if (fromHeader) return fromHeader;
     const body: unknown = req.body;
     if (typeof body === "object" && body !== null && !Array.isArray(body)) {
@@ -212,7 +212,7 @@ export function csrf(options: CsrfOptions = {}): CsrfGuard {
     crossSite = false,
   ): CsrfRefusal | undefined => {
     if (!STATE_CHANGING.has(req.method)) return undefined;
-    const headers = req.request.headers;
+    const headers = req.headersObj;
     const hasCookies = headers.has("cookie");
     if (!crossSite && (hasCookies || !onlyWithCookies)) {
       const origin = headers.get("origin")?.toLowerCase();

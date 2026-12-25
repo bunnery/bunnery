@@ -97,6 +97,47 @@ describe("sessionMiddleware", () => {
     expect(lookups.count).toBe(2);
   });
 
+  it("is found after a header write, in a socket-free fetch(request), and looked up once", async () => {
+    const { auth, app, cookie, userId } = await signedIn();
+    const lookups = countLookups(auth);
+    const write =
+      (swap: boolean) =>
+      (req: BunRequest, _res: BunResponse, next: () => void) => {
+        req.setHeader("x-written", "1");
+        // The negative control: a request object replaced under the session.
+        if (swap) req.request = new Request(req.request);
+        next();
+      };
+    const report = (req: BunRequest, res: BunResponse) => {
+      let id: string | null;
+      try {
+        id = getAuthSession<AppAuth>(req)?.user.id ?? null;
+      } catch {
+        id = "not looked up";
+      }
+      res.json({ id });
+    };
+    app.get(
+      "/kept",
+      sessionMiddleware(auth),
+      write(false),
+      sessionMiddleware(auth),
+      report,
+    );
+    app.get("/swapped", sessionMiddleware(auth), write(true), report);
+    const request = new Request(`${ORIGIN}/kept`, { headers: { cookie } });
+    expect(await (await app.fetch(request)).json()).toEqual({ id: userId });
+    expect(lookups.count).toBe(1);
+    expect([...request.headers]).toEqual([["cookie", cookie]]);
+    expect(
+      await (
+        await app.fetch(
+          new Request(`${ORIGIN}/swapped`, { headers: { cookie } }),
+        )
+      ).json(),
+    ).toEqual({ id: "not looked up" });
+  });
+
   it("reads a bearer session as better-auth resolves it (the headers are passed whole)", async () => {
     const { auth, app, cookie } = await signedIn();
     const seen: Headers[] = [];

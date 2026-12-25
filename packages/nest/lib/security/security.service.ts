@@ -677,10 +677,7 @@ export class SecurityService {
     const check = await this.security.checkCaptcha(
       facts,
       req.request,
-      tokenReader(
-        req.request.headers,
-        req.hasDeferredBody ? undefined : req.body,
-      ),
+      tokenReader(req.headersObj, req.hasDeferredBody ? undefined : req.body),
       admittedWith(state.early, state.route),
       required,
     );

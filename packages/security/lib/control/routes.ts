@@ -525,7 +525,7 @@ export function routes(
         await require("bundles:read", serviceScope(id));
         const found = await plane.store.getBundle(
           id,
-          req.request.headers.get("if-none-match") ?? undefined,
+          req.headersObj.get("if-none-match") ?? undefined,
         );
         if (found === undefined)
           throw new ApiProblem(
@@ -1652,8 +1652,7 @@ export function routes(
       problems: [429],
       handle: async ({ req, res, operator, query }) => {
         const q = query as Infer<typeof A.LiveQuery>;
-        const lastEventId =
-          req.request.headers.get("last-event-id") ?? undefined;
+        const lastEventId = req.headersObj.get("last-event-id") ?? undefined;
         const resume = parseResume(q.resume ?? lastEventId);
         // Refused before the stream opens: a 429 problem, not a broken stream.
         if (hub.sessionsOf(operator) >= LIVE_LIMITS.connectionsPerOperator) {

@@ -348,10 +348,7 @@ export function createRouteStage(
       check = security.checkCaptcha(
         facts,
         req.request,
-        tokenReader(
-          req.request.headers,
-          req.hasDeferredBody ? undefined : req.body,
-        ),
+        tokenReader(req.headersObj, req.hasDeferredBody ? undefined : req.body),
         admittedWith(state.early, state.route),
         state.required,
       );
@@ -384,7 +381,7 @@ export function createRouteStage(
       const request = req.request.bodyUsed
         ? new Request(req.request.url, {
             method: req.request.method,
-            headers: req.request.headers,
+            headers: req.headersObj,
             body: req.buffer ?? null,
           })
         : req.request;

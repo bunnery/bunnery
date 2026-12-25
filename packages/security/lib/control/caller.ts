@@ -39,7 +39,7 @@ export async function callerOf(
   req: BunRequest,
   options: ResolvedSecurityApiOptions,
 ): Promise<Operator | null> {
-  const token = req.request.headers.get(BREAK_GLASS_HEADER);
+  const token = req.headersObj.get(BREAK_GLASS_HEADER);
   if (token !== null && options.breakGlass !== undefined) {
     const session = options.breakGlass.session(token);
     if (session === undefined) return null;

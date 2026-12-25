@@ -151,7 +151,7 @@ function isCookie(name: string, base: string | undefined): boolean {
 
 /** A request's headers without its body's, for an in-process call that sends none. */
 function bodilessHeaders(req: BunRequest): Headers {
-  const headers = new Headers(req.request.headers);
+  const headers = new Headers(req.headersObj);
   for (const name of ["content-length", "content-type", "transfer-encoding"])
     headers.delete(name);
   return headers;
