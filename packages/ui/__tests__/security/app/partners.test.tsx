@@ -217,6 +217,62 @@ describe("a partner client's page", () => {
     expect(within(signIn).getAllByTestId("partner-revoke")).toHaveLength(2);
   });
 
+  it("names who changed it as the header does: the signed-in operator by name", async () => {
+    renderApp({
+      path: "/partners/clients/acme-orders",
+      routes: partnerRoutes([
+        // `op` is the signed-in operator `GET /operators/me` names "Operator".
+        partner("acme-orders", {
+          changedBy: "op",
+          changeReason: "the playground's seed",
+        }),
+      ]),
+    });
+    const detail = await page().findByTestId("partner-detail", {}, LOADED);
+    expect(detail.textContent).toContain("Operator: the playground's seed");
+    expect(detail.textContent).not.toContain("op: the playground's seed");
+  });
+
+  it("names an operator it has no name for by their id", async () => {
+    renderApp({
+      path: "/partners/clients/acme-orders",
+      routes: partnerRoutes([
+        partner("acme-orders", { changedBy: "op-2", changeReason: "rotation" }),
+      ]),
+    });
+    const detail = await page().findByTestId("partner-detail", {}, LOADED);
+    expect(detail.textContent).toContain("op-2: rotation");
+  });
+
+  it("draws a credential with no start as certain only from today, not from the window's start", async () => {
+    const now = Date.now();
+    renderApp({
+      path: "/partners/clients/acme-orders",
+      routes: partnerRoutes([
+        partner("acme-orders", {
+          clientAuth: {
+            method: "client_secret",
+            // Registered today: the API records no start for it.
+            secrets: [{ keyId: "fresh" }, { keyId: "dated", notBefore: now }],
+          },
+        }),
+      ]),
+    });
+    const signIn = await page().findByTestId("partner-sign-in", {}, LOADED);
+    const bars = signIn.querySelectorAll(".partner-timeline-bar");
+    expect(bars).toHaveLength(2);
+    // The window runs 30 days either side of today: today is x = 50.
+    for (const bar of bars) {
+      expect(Number(bar.getAttribute("x"))).toBeCloseTo(50, 0);
+    }
+    // The part before today, which nothing shows it was live in, is drawn
+    // apart, faint, and only for the credential with no start.
+    const before = signIn.querySelectorAll(".partner-timeline-before");
+    expect(before).toHaveLength(1);
+    expect(Number(before[0]!.getAttribute("x"))).toBe(0);
+    expect(Number(before[0]!.getAttribute("width"))).toBeCloseTo(50, 0);
+  });
+
   it("issues a secret through a step-up, with the overlap chosen, and shows it once", async () => {
     const { api } = renderApp({
       path: "/partners/clients/acme-orders",

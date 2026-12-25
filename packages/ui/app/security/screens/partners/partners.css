@@ -73,6 +73,23 @@
   opacity: 0.85;
 }
 
+/* Before a credential with no recorded start is known to be live: faint. */
+.partner-timeline-before {
+  fill: var(--success-text);
+  opacity: 0.25;
+  transform-box: fill-box;
+  transform-origin: 0 50%;
+  animation: bun-ui-security-partner-bar 220ms ease-out both;
+}
+
+.partner-timeline-before[data-state="ended"] {
+  fill: var(--border-strong);
+}
+
+.partner-timeline-before[data-state="unreadable"] {
+  fill: var(--danger);
+}
+
 .partner-timeline-now {
   stroke: var(--text);
   stroke-width: 2;
@@ -199,6 +216,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .partner-timeline-bar,
+  .partner-timeline-before,
   .partner-certificate,
   .partner-base {
     animation: none;

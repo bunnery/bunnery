@@ -10,7 +10,7 @@
  * break-glass badge says who is acting, so this one steps aside.
  */
 import { Badge } from "../../kit/components/Badge";
-import { actorLabel, personName } from "../components/actor";
+import { actorLabel, operatorName, personName } from "../components/actor";
 import { useSecurityClient } from "../context";
 import { useMe } from "../meta/me";
 import { useText } from "../../kit/i18n";
@@ -24,7 +24,7 @@ export function OperatorBadge() {
   // Read on each render: ending the session resets the queries, so this
   // renders again with the operator who is signed in then.
   if (api.breakGlass.current() !== null) return null;
-  const operator = me.name ?? me.id;
+  const operator = operatorName(me.id, me);
   const realActor = me.realActor ?? null;
   const label = actorLabel(operator, realActor);
   return (

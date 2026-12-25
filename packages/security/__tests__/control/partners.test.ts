@@ -417,6 +417,48 @@ describe("clients and secrets", () => {
     // The control: the signing secret was never counted.
     expect(read.body.requestSigning.secrets[0].lastUsedAt).toBeUndefined();
   });
+
+  it("the list says each credential's last use too, as the client's own page does", async () => {
+    const t = await setup();
+    const made = await makeClient(t);
+    const key = made.body.issued.find(
+      (e: { use: string }) => e.use === "client",
+    ).keyId;
+    const at = t.clock.now() - 5 * 60_000;
+    await t.store.addCounters!([
+      {
+        service: "api",
+        at,
+        metric: "partners.requests",
+        value: 3,
+        dims: { client: "acme-orders", key },
+      },
+      // Another client's use of the same key id is not this one's.
+      {
+        service: "api",
+        at: at + 60_000,
+        metric: "partners.requests",
+        value: 1,
+        dims: { client: "someone-else", key },
+      },
+    ]);
+    const list = await t.call("GET", "/partners/clients", undefined, "mia");
+    expect(list.status).toBe(200);
+    const [item] = list.body.items;
+    expect(item.id).toBe("acme-orders");
+    expect(item.clientAuth.secrets[0].lastUsedAt).toBe(at - (at % 60_000));
+    // The control: the signing secret was never counted.
+    expect(item.requestSigning.secrets[0].lastUsedAt).toBeUndefined();
+    const one = await t.call(
+      "GET",
+      "/partners/clients/acme-orders",
+      undefined,
+      "mia",
+    );
+    expect(item.clientAuth.secrets[0].lastUsedAt).toBe(
+      one.body.clientAuth.secrets[0].lastUsedAt,
+    );
+  });
 });
 
 describe("signing secrets that do not open", () => {

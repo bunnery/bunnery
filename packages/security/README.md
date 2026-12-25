@@ -3045,11 +3045,11 @@ const api = createSecurityApi({ store, /* … */ partners: registry });
 
 - **Clients.** `GET /partners/clients` (a cursor page) and
   `GET /partners/clients/:id` answer each client with its credentials as
-  key ids and dates only, never a secret, a hash or a sealed value; one
-  client also says when each credential was last used (`lastUsedAt`, from
-  the `partners.requests` counter's `key`, to the minute for the last 6
-  hours, the hour for 14 days and the day for 90) and marks a signing
-  secret that does not open (`unreadable: true`).
+  key ids and dates only, never a secret, a hash or a sealed value, and
+  when each credential was last used (`lastUsedAt`, from the
+  `partners.requests` counter's `key`, to the minute for the last 6 hours,
+  the hour for 14 days and the day for 90); one client also marks a
+  signing secret that does not open (`unreadable: true`).
   `PUT /partners/clients/:id` makes one (`revision: null`, `201`) or
   changes it at the revision read (`200`; a stale one is a `409` with the
   current client), with a `reason`. A secret it needs is made by the server
