@@ -16,7 +16,10 @@ import {
   BunRouter,
   ConfigError,
   createDeferred,
+  noopLogger,
+  validate,
 } from "@bunnery/common";
+import { z } from "zod";
 import type { Cache, CacheDriver } from "../../lib/index";
 import { createCache, memoryDriver } from "../../lib/index";
 import type { IdempotencyOptions } from "../../lib/http/index";
@@ -439,6 +442,73 @@ describe("what is kept", () => {
     await Bun.sleep(20);
     expect((await send()).status).toBe(201);
     expect(runs).toBe(2);
+  });
+
+  describe("a 4xx the adapter's error handling answers", () => {
+    /** An adapter with `POST /pay` behind the middleware and `validate()`; `errorHandler` answers what it refuses. */
+    function validating(errorHandler?: (res: BunResponse) => void): {
+      send: (body: string) => Promise<Response>;
+      runs: () => number;
+    } {
+      const adapter = new BunHttpAdapter(0, { logger: noopLogger });
+      let runs = 0;
+      adapter.post(
+        "/pay",
+        idempotency(makeHttpCache(), { scope: () => "ada" }),
+        validate({ body: z.object({ amount: z.number().positive() }) }),
+        (_req, res) => {
+          runs++;
+          res.status(201).json({ ok: true });
+        },
+      );
+      if (errorHandler !== undefined) {
+        adapter.setErrorHandler((_error, _req, res) => errorHandler(res));
+      }
+      const send = async (body: string): Promise<Response> => {
+        const response = await adapter.fetch("/pay", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "idempotency-key": "k",
+          },
+          body,
+        });
+        await Bun.sleep(20);
+        return response;
+      };
+      return { send, runs: () => runs };
+    }
+
+    test("a validate() 400 on the final error page is kept and replayed", async () => {
+      const t = validating();
+      const bad = JSON.stringify({ amount: -5 });
+      const first = await t.send(bad);
+      const page = await first.text();
+      expect(first.status).toBe(400);
+      const retry = await t.send(bad);
+      expect(retry.status).toBe(400);
+      expect(retry.headers.get("idempotent-replayed")).toBe("true");
+      expect(await retry.text()).toBe(page);
+      expect(t.runs()).toBe(0);
+    });
+
+    test("a setErrorHandler() handler's 400 is kept and replayed", async () => {
+      const t = validating((res) => {
+        res.status(400).json({ problem: "amount" });
+      });
+      const bad = JSON.stringify({ amount: -5 });
+      expect((await t.send(bad)).status).toBe(400);
+      const retry = await t.send(bad);
+      expect(retry.status).toBe(400);
+      expect(retry.headers.get("idempotent-replayed")).toBe("true");
+      expect(await retry.json()).toEqual({ problem: "amount" });
+    });
+
+    test("the same key with another body is still 422 (control)", async () => {
+      const t = validating();
+      expect((await t.send(JSON.stringify({ amount: -5 }))).status).toBe(400);
+      expect((await t.send(JSON.stringify({ amount: 7 }))).status).toBe(422);
+    });
   });
 
   test.each([408, 409, 425, 429, 500, 503])(

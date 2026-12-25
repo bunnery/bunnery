@@ -287,6 +287,61 @@ const ERROR_TRANSFORMS = new WeakMap<
 /** The transforms each `Response` of a request with {@link ERROR_TRANSFORMS} went through. */
 const TRANSFORMED = new WeakMap<Response, readonly BunResponseTransform[]>();
 
+/**
+ * The buffered body each answer of an adapter's error handling was built
+ * from (the final error page, an error handler's answer): what
+ * {@link applyErrorTransforms} gives the `errors: true` transforms as
+ * `context.body`, as a response's own transforms are given theirs.
+ */
+const ERROR_BODIES = new WeakMap<Response, BunResponseTransformBody>();
+
+/**
+ * Records `body` as the buffered body `response`, an answer of an adapter's
+ * error handling, was built from, for {@link applyErrorTransforms}. Answers
+ * `response`.
+ *
+ * @internal For the adapters.
+ */
+export function noteErrorBody(
+  response: Response,
+  body: BunResponseTransformBody | undefined,
+): Response {
+  if (body !== undefined) {
+    ERROR_BODIES.set(response, body);
+  }
+  return response;
+}
+
+/**
+ * The body {@link noteErrorBody} recorded for `response`, for an adapter that
+ * rebuilds an error answer around the same body.
+ *
+ * @internal For the adapters.
+ */
+export function errorBodyOf(
+  response: Response,
+): BunResponseTransformBody | undefined {
+  return ERROR_BODIES.get(response);
+}
+
+/** Records the buffered body of each `Response` it sees; see {@link recordErrorBodies}. */
+const ERROR_BODY_RECORDER: BunResponseTransform = {
+  transform: (response, context) => noteErrorBody(response, context.body),
+};
+
+/**
+ * Makes `res`, a response an adapter's error handling built for `req`,
+ * record the buffered body of the answer it produces, when `req`'s own
+ * response registered `errors: true` transforms; otherwise does nothing.
+ *
+ * @internal For the adapters, on the error path only.
+ */
+export function recordErrorBodies(req: BunRequest, res: BunResponse): void {
+  if (ERROR_TRANSFORMS.has(req)) {
+    res.addResponseTransform(ERROR_BODY_RECORDER);
+  }
+}
+
 /** Cancels a body that will not be sent, so that what produces it stops; one being read is left alone. */
 function cancelBody(response: Response): void {
   response.body?.cancel().catch(ignore);
@@ -353,10 +408,16 @@ export function applyErrorTransforms(
   }
   const ran = TRANSFORMED.get(response) ?? [];
   let current = response;
+  // The body the answer was built from, until a transform replaces it.
+  let body = ERROR_BODIES.get(response);
   try {
     for (const { transform, res } of registered) {
       if (!ran.includes(transform)) {
-        current = transform.transform(current, { res, body: undefined });
+        const next = transform.transform(current, { res, body });
+        if (next !== current) {
+          body = undefined;
+          current = next;
+        }
       }
     }
   } catch (error) {
@@ -3052,8 +3113,10 @@ export class BunResponse<
    * answers this request with: a `setErrorHandler` handler's answer, or the
    * final error page, which are built on a response of their own. For a
    * transform that must never be skipped, as one that encrypts replies. The
-   * answer is a `Response` like any other there, with `context.body`
-   * `undefined`.
+   * answer is a `Response` like any other there, and `context.body` is the
+   * text or bytes it was built from (the page's HTML, the handler's JSON), as
+   * for an answer through `res`: `undefined` for a stream, a `HEAD` page, or
+   * once an earlier transform replaced the answer.
    */
   public addResponseTransform(
     transform: BunResponseTransform,

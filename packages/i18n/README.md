@@ -587,9 +587,10 @@ app.use(translateProblems(i18n, PROBLEMS));
   problem's `instance`.
 - **The language** is `req.locale` after `i18nMiddleware`, else the one the
   `Accept-Language` header asks for. A translated answer carries
-  `Content-Language`, except the adapter's own error answers (from
-  `setErrorHandler` or the final error page), which are translated too but
-  whose headers are sent before their body is read.
+  `Content-Language`, the adapter's own error answers (from
+  `setErrorHandler` or the final error page) included. Only an error answer
+  that a transform registered before it already replaced is translated as
+  it streams, after its headers are sent, and so has none.
 - **Left alone:** an answer with no known code, a success, a stream, a body
   that is not JSON, and one over 64 KB.
 - **The catalogue must be one of the instance's**, so `checkMessages()` and

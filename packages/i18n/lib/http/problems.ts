@@ -180,7 +180,8 @@ export function translateProblems(
           headers: headersOf(response, locale),
         });
       }
-      // Built by the adapter's error handling: read after the headers go.
+      // An error answer an earlier transform replaced, whose text the
+      // adapter no longer holds: read as it streams, after the headers go.
       const length = Number(response.headers.get("content-length") ?? 0);
       if (length > MAX_BODY) return response;
       const original = response;

@@ -168,4 +168,35 @@ describe("addResponseTransform({ errors: true }) in a Nest application", () => {
       expect(text.includes("the secret")).toBe(handled);
     }
   });
+
+  it("gives the transform the body of the adapter's own error page and its error handler's answer", async () => {
+    for (const handled of [false, true]) {
+      const adapter = new BunHttpAdapter();
+      const seen: unknown[] = [];
+      adapter.use((_req: BunRequest, res: BunResponse, next: NextFunction) => {
+        res.addResponseTransform(
+          {
+            transform: (response, context) => {
+              seen.push(context.body);
+              return response;
+            },
+          },
+          { errors: true },
+        );
+        next();
+      });
+      adapter.get("/boom", () => {
+        throw Object.assign(new Error("the secret"), { status: 400 });
+      });
+      if (handled) {
+        adapter.setErrorHandler((_error, _req, res, _next) => {
+          res.status(400).json({ problem: "bad" });
+        });
+      }
+      const response = await adapter.fetch("/boom");
+      expect(response.status).toBe(400);
+      const text = await response.text();
+      expect(seen).toEqual([handled ? '{"problem":"bad"}' : text]);
+    }
+  });
 });

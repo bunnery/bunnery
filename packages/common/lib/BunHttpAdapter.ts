@@ -65,6 +65,8 @@ import {
   applyErrorTransforms,
   BunResponse,
   normalizeEtagOption,
+  noteErrorBody,
+  recordErrorBodies,
   toFetchResponse,
 } from "./BunResponse";
 import { BunWebSocket } from "./BunWebSocket";
@@ -225,11 +227,11 @@ export function finalErrorResponse(
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Content-Type", "text/html; charset=utf-8");
 
-  return new Response(method === "HEAD" ? null : body, {
-    status,
-    statusText: message,
-    headers,
-  });
+  const page = method === "HEAD" ? undefined : body;
+  return noteErrorBody(
+    new Response(page ?? null, { status, statusText: message, headers }),
+    page,
+  );
 }
 
 /**
@@ -1550,6 +1552,7 @@ export class BunHttpAdapter<
         etag: this.etagEnabled,
         views: this.views,
       });
+      recordErrorBodies(req, response);
       // `requestId()`'s header, which the fresh response would otherwise lose.
       const idHeader = echoedRequestIdHeader(req);
       if (idHeader !== undefined) {

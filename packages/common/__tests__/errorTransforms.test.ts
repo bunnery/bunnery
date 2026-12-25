@@ -172,3 +172,100 @@ describe("applyErrorTransforms()", () => {
     expect(order).toEqual(["a", "b", "c"]);
   });
 });
+
+describe("addResponseTransform({ errors: true })'s context.body", () => {
+  /** An adapter whose route throws a 400, with a transform that records the body each run is given. */
+  function seeing(handler?: "json" | "next"): {
+    adapter: BunHttpAdapter;
+    seen: unknown[];
+  } {
+    const adapter = new BunHttpAdapter();
+    adapters.push(adapter);
+    const seen: unknown[] = [];
+    adapter.use((_req, res: BunResponse, next) => {
+      res.addResponseTransform(
+        {
+          transform: (response, context) => {
+            seen.push(
+              typeof context.body === "string"
+                ? context.body
+                : context.body === undefined
+                  ? undefined
+                  : "not text",
+            );
+            return response;
+          },
+        },
+        { errors: true },
+      );
+      next();
+    });
+    adapter.post("/bad", () => {
+      throw Object.assign(new Error("bad"), { status: 400 });
+    });
+    if (handler === "json") {
+      adapter.setErrorHandler((_error, _req, res) => {
+        res.status(400).json({ problem: "bad" });
+      });
+    } else if (handler === "next") {
+      adapter.setErrorHandler((error, _req, _res, next) =>
+        next(error as Error),
+      );
+    }
+    return { adapter, seen };
+  }
+
+  it("is the final error page's text", async () => {
+    const { adapter, seen } = seeing();
+    const response = await adapter.fetch("/bad", { method: "POST" });
+    expect(response.status).toBe(400);
+    const text = await response.text();
+    expect(seen).toEqual([text]);
+  });
+
+  it("is the page's text when every error handler passes the error on", async () => {
+    const { adapter, seen } = seeing("next");
+    const text = await (await adapter.fetch("/bad", { method: "POST" })).text();
+    expect(seen).toEqual([text]);
+  });
+
+  it("is a setErrorHandler() handler's JSON", async () => {
+    const { adapter, seen } = seeing("json");
+    const response = await adapter.fetch("/bad", { method: "POST" });
+    expect(await response.json()).toEqual({ problem: "bad" });
+    expect(seen).toEqual(['{"problem":"bad"}']);
+  });
+
+  it("is undefined for a HEAD request's page, which has no body", async () => {
+    const { adapter, seen } = seeing();
+    adapter.head("/bad", () => {
+      throw Object.assign(new Error("bad"), { status: 400 });
+    });
+    expect((await adapter.fetch("/bad", { method: "HEAD" })).status).toBe(400);
+    expect(seen).toEqual([undefined]);
+  });
+
+  it("is undefined after an earlier transform replaced the answer", async () => {
+    const adapter = new BunHttpAdapter();
+    adapters.push(adapter);
+    const seen: unknown[] = [];
+    adapter.use((_req, res: BunResponse, next) => {
+      res.addResponseTransform(wrapping(), { errors: true });
+      res.addResponseTransform(
+        {
+          transform: (response, context) => {
+            seen.push(context.body);
+            return response;
+          },
+        },
+        { errors: true },
+      );
+      next();
+    });
+    adapter.get("/boom", () => {
+      throw new Error("boom");
+    });
+    await (await adapter.fetch("/boom")).text();
+    expect(seen).toEqual([undefined]);
+  });
+});
