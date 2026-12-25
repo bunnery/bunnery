@@ -150,6 +150,29 @@ export function isUiLayout(value: unknown): value is UiLayout {
 }
 
 /**
+ * The app's brand, the `brand` option every UI takes (its server function,
+ * mount and embed, and the idle timeout). With the shell's header (`shell`
+ * `"full"` or `"tabs"`) the logo and name come before the UI's title, the
+ * logo linking to `homeUrl`; the page's `<title>` ends with the name
+ * (`"Jobs · Acme"`). With `shell: "none"` nothing is drawn: the host's frame
+ * carries its own brand. Brand colours go through `theme`.
+ */
+export interface UiBrand {
+  /** The app's name: after the page title, and the logo's text alternative. Must be a non-empty string. */
+  name: string;
+  /**
+   * The logo: a path on the UI's origin (`"/brand/logo.svg"`) or a
+   * `data:image/svg+xml` URL, which the pages' CSP allows. Default: the
+   * name alone.
+   */
+  logo?: string;
+  /** The logo on a dark background, in the same forms as `logo`. Default: `logo`. */
+  logoDark?: string;
+  /** Where the logo and name link: a path or an absolute `http(s)` URL. Default: no link. */
+  homeUrl?: string;
+}
+
+/**
  * What a UI's `authorize` answers, the same in every UI (and as the
  * @bunnery/jobs API's own): `true` or `false`, or `{ allow: true }` /
  * `{ allow: false, status?: 401 | 403, reason? }`. A denial is a 401 only

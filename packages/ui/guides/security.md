@@ -49,6 +49,7 @@ is read from the API.
 | `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `<basePath>/step-up` (`ui.stepUpUrl`), over a step-up handler on this origin, such as @bunnery/auth's `stepUpHandler()`. `endpoint` is the handler's base path (`"/api/auth-step-up"`), never a URL on another origin, and not under the UI's or the API's `basePath`. See [The step-up page](#the-step-up-page). |
 | `basePath` | `"/security"` | Where the UI is mounted. |
 | `title` | `"Security"` | The page title. |
+| `brand` | none | Your app's `{ name, logo?, logoDark?, homeUrl? }`: first in the header or tab bar, on the idle timeout's lock screen, and after the page title (`"Security · Acme"`). See [Your brand](../README.md#your-brand). |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries (the API's default). `false` is a `ConfigError`: the security API checks one on every change. |
 | `authorize` | none | Guards the shell and the assets, as every @bunnery/ui UI's: `(req, { asset, path }) => boolean \| { allow, status?, reason? }` (`SecurityUiAuthorize`, the kit's `UiAuthorize`), sync or async. The API checks every call itself whatever this says. |
 | `unauthorized` | none | Where the browser goes for a `401` (the kit's option, as the jobs UI's). |

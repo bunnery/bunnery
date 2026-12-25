@@ -48,7 +48,7 @@ export type {
   DocsUiUnauthorizedOptions,
 } from "./types";
 export type { UiAuthorize } from "../kit/serve";
-export type { UiAuthorizeResult } from "../kit/browser/shared";
+export type { UiAuthorizeResult, UiBrand } from "../kit/browser/shared";
 export { docsUiMountTags } from "./docsUi";
 export type {
   UiMountTag,

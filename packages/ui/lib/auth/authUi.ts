@@ -369,7 +369,8 @@ export function createAuthUi(
   const theme = resolveThemeInput(options.theme, fail);
   const brand = resolveBrand(options.brand);
   const settings = {
-    title: brand === null ? title : `${title} · ${brand.name}`,
+    // The shell puts the brand's name after it in `<title>`, as for every UI.
+    title,
     basePath,
     assetsPath: `${basePath}${ASSETS_SUBPATH}`,
     afterSignIn,

@@ -19,6 +19,7 @@ import {
   resolveMountTheme,
 } from "../../lib/kit/browser/mount.ts";
 import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedCheck.ts";
+import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { configLayout, mountUi, requireString } from "../kit/mount";
 import { LOCALE_LOADERS } from "./locales.gen";
@@ -51,6 +52,7 @@ export function checkJobsOptions(
   const basePath = normalizeBasePath(requireString(options, "basePath", fn));
   requireString(options, "apiBase", fn);
   // Checked before anything is mounted (`mountConfig` reads them again).
+  resolveMountBrand(options.brand, fn);
   resolveMountCsrfHeader(options.csrfHeader, fn);
   resolveMountUnauthorized(options.unauthorized, fn);
   return basePath;
@@ -66,6 +68,7 @@ export function mountConfig(
   return {
     version: 1,
     title: options.title ?? "Jobs",
+    brand: resolveMountBrand(options.brand, fn),
     basePath,
     assetsPath: options.assetsPath ?? `${basePath}/assets`,
     apiBase: requireString(options, "apiBase", fn).replace(/\/+$/, ""),

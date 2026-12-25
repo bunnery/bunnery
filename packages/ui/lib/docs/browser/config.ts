@@ -10,6 +10,7 @@
 
 import type { UiShell } from "../../kit/browser/mount";
 import type { UiLayout, UiTheme } from "../../kit/browser/shared";
+import type { ResolvedUiBrand } from "../../kit/browser/brand";
 import type { UiI18nConfig } from "../../kit/browser/i18n/types";
 import type { UiUnauthorized } from "../../kit/browser/unauthorized";
 
@@ -39,6 +40,11 @@ export interface DocsUiConfig {
   version: 1;
   /** Page title. Defaults to `"API docs"`. */
   title: string;
+  /**
+   * The app's brand (the `brand` option, checked), or `null` for none.
+   * Optional, so a config written before the option keeps working.
+   */
+  brand?: ResolvedUiBrand | null;
   /** Absolute path the viewer is mounted at, no trailing slash (e.g. `"/docs"`). Client routes live under it. */
   basePath: string;
   /** Path the hashed assets are served from, e.g. `"/docs/assets"`. */

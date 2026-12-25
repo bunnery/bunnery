@@ -7,6 +7,9 @@
  * No stylesheet and nothing run at load.
  */
 import type { UiIdleText } from "../../lib/kit/browser/idleText.ts";
+import type { UiBrand } from "../../lib/kit/browser/shared.ts";
+import type { ResolvedUiBrand } from "../../lib/kit/browser/brand.ts";
+import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import type { MountOptions, MountTheme } from "../../lib/kit/browser/mount.ts";
 import type { ControlPlaneSessionCalls } from "../kit/idle/sessionCalls";
 import type { IdleTracker } from "../kit/idle/tracker";
@@ -52,21 +55,23 @@ export interface IdleTransportOptions {
   onIdentityChange?: () => void;
   /** The screens' wording. */
   idleText?: UiIdleText;
+  /** The app's brand. */
+  brand?: UiBrand;
 }
 
 /**
  * Checks what both entries take: `apiBase` a non-blank string, `fetch` and
- * `encryptor` usable, `csrfHeader` a header name, `idleText` as
- * `securityUi()` checks it.
+ * `encryptor` usable, `csrfHeader` a header name, `brand` as every mount
+ * checks it, `idleText` as `securityUi()` checks it.
  *
  * @param who The function or component named in the error.
- * @returns `idleText`, checked.
+ * @returns `idleText` and `brand`, checked.
  * @throws A `TypeError` naming `who` and the option.
  */
 export function checkIdleOptions(
   who: string,
   options: IdleTransportOptions,
-): UiIdleText {
+): { idleText: UiIdleText; brand: ResolvedUiBrand | null } {
   if (typeof options?.apiBase !== "string" || options.apiBase.trim() === "") {
     throw new TypeError(
       `${who} needs apiBase: the control plane API's base URL`,
@@ -74,10 +79,12 @@ export function checkIdleOptions(
   }
   checkTransport(IDLE_UI, options);
   requireMountCsrfHeader(options.csrfHeader, who, DEFAULT_SESSION_CSRF_HEADER);
-  return resolveIdleText(
+  const brand = resolveMountBrand(options.brand, who);
+  const idleText = resolveIdleText(
     options.idleText,
     (message) => new TypeError(`${who}: ${message}`),
   );
+  return { idleText, brand };
 }
 
 /** The calls, the tracker and what they tell the host. */

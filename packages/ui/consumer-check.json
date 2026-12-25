@@ -33,6 +33,7 @@
       ],
       "types": [
         "UiAuthorizeResult",
+        "UiBrand",
         "UiTheme",
         "UiUnauthorized",
         "UiUnauthorizedStatus",
@@ -71,6 +72,7 @@
       "types": [
         "UiAuthorize",
         "UiAuthorizeResult",
+        "UiBrand",
         "JobsUi",
         "JobsUiOptions",
         "JobsUiApiOptions",
@@ -235,6 +237,7 @@
       "types": [
         "UiAuthorize",
         "UiAuthorizeResult",
+        "UiBrand",
         "DocsUi",
         "DocsUiOptions",
         "DocsUiAuthorize",
@@ -432,6 +435,7 @@
       "types": [
         "UiAuthorize",
         "UiAuthorizeResult",
+        "UiBrand",
         "SecurityUi",
         "SecurityUiOptions",
         "SecurityUiApiOptions",
@@ -567,6 +571,7 @@
       "values": ["mountIdleTimeout"],
       "types": [
         "IdleMountOptions",
+        "UiBrand",
         "IdleTimeout",
         "IdleHostActivity",
         "IdleRefusal",
@@ -589,6 +594,7 @@
       ],
       "types": [
         "IdleTimeoutProps",
+        "UiBrand",
         "IdleTimeoutHandle",
         "IdleMountOptions",
         "IdleSessionCalls",

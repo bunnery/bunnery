@@ -14,6 +14,7 @@ import { AppProviders } from "./providers";
 import { createQueryClient } from "./queryClient";
 import { applyLayout } from "../kit/layout";
 import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
+import { brandedTitle } from "../../lib/kit/browser/brand.ts";
 
 /** Options of {@link boot}. */
 export interface BootOptions {
@@ -55,7 +56,7 @@ export function boot(options: BootOptions = {}): BootResult {
   }
   applyTheme(initialTheme(config.theme), doc.documentElement);
   applyLayout(config.layout, doc.documentElement);
-  doc.title = config.title;
+  doc.title = brandedTitle(config.title, config.brand);
 
   const client = createApiClient(config, options.client);
   const queryClient = createQueryClient({ retry: options.retry });

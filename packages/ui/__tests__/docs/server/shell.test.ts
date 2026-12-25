@@ -99,6 +99,7 @@ describe("the shell", () => {
     expect(shell.config).toEqual({
       version: 1,
       title: "Shop API",
+      brand: null,
       basePath: "/admin/api",
       assetsPath: "/admin/api/assets",
       documentUrl: "/api/openapi.json",

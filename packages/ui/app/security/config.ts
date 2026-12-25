@@ -3,6 +3,7 @@ import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
 import { SECURITY_UI_CONFIG_ELEMENT_ID } from "../../lib/security/browser/config.ts";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_UI_LAYOUT } from "../../lib/kit/browser/shared.ts";
+import { isResolvedUiBrandOrNull } from "../../lib/kit/browser/brand.ts";
 
 /**
  * The config in `doc`'s config element; throws when it is missing, not this
@@ -32,6 +33,13 @@ export function readUiConfig(doc: Document = document): SecurityUiConfig {
     ...config.layout,
     density: config.layout?.density ?? DEFAULT_UI_LAYOUT.density,
   };
+  // No `brand` (an older server): none.
+  const brand: unknown = config.brand ?? null;
+  if (!isResolvedUiBrandOrNull(brand)) {
+    throw new Error(
+      `the page's configuration's "brand" must be null or { name, logo?, logoDark?, homeUrl? }`,
+    );
+  }
   // No `stepUp` (an older server): no step-up page.
-  return { ...config, shell, layout, stepUp: config.stepUp ?? null };
+  return { ...config, shell, layout, brand, stepUp: config.stepUp ?? null };
 }

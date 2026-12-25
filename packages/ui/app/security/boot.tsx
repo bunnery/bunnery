@@ -19,6 +19,7 @@ import { AppProviders } from "./providers";
 import { createQueryClient } from "./queryClient";
 import { breakGlassStore } from "./session/breakGlass";
 import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
+import { brandedTitle } from "../../lib/kit/browser/brand.ts";
 
 /** Options of {@link boot} (tests inject these). */
 export interface BootOptions {
@@ -71,7 +72,7 @@ export function boot(options: BootOptions = {}): BootResult {
   }
   applyTheme(initialTheme(config.theme), doc.documentElement);
   applyLayout(config.layout, doc.documentElement);
-  doc.title = config.title;
+  doc.title = brandedTitle(config.title, config.brand);
   const stepUp = config.stepUp;
   if (stepUp !== null && isStepUpPage(stepUp.page, doc)) {
     // The step-up page alone, from its own chunk: no frame, no `/meta`, no

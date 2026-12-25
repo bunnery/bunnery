@@ -9,6 +9,7 @@ import type { StepUpFetch } from "./handler";
 import { stepUpClient } from "./handler";
 import { StepUpPage } from "./StepUpPage";
 import { STEP_UP_TITLE } from "./words";
+import { brandedTitle } from "../../../../lib/kit/browser/brand.ts";
 
 /** Renders the page into `root` over the handler at `stepUp.endpoint`. */
 export function renderStepUpPage(
@@ -18,7 +19,7 @@ export function renderStepUpPage(
   doc: Document,
   fetchImpl?: StepUpFetch,
 ): void {
-  doc.title = `${STEP_UP_TITLE} · ${config.title}`;
+  doc.title = brandedTitle(`${STEP_UP_TITLE} · ${config.title}`, config.brand);
   root.render(
     <StrictMode>
       <StepUpPage client={stepUpClient(stepUp.endpoint, fetchImpl)} />

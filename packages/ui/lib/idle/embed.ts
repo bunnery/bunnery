@@ -18,7 +18,7 @@ import type { IdleHostActivity, IdleMountOptions, IdleRefusal } from "./mount";
  * What {@link IdleTimeout} takes: the mount's options
  * ({@link IdleMountOptions}), and the app it covers as its children.
  * `apiBase`, the transport (`fetch`, `headers`, `credentials`,
- * `encryptor`, `csrfHeader`), `idleText` and `container` are read once,
+ * `encryptor`, `csrfHeader`), `brand`, `idleText` and `container` are read once,
  * when it mounts (give it a new `key` to change them); `theme`,
  * `themeSource`, `who`, `hideQuery` and every callback are read on each
  * render.
@@ -48,7 +48,7 @@ export interface IdleTimeoutHandle {
  * which `mount.css` styles. While the page is covered, `children` are kept
  * rendered but out of the document. It asks `GET /session` when it mounts.
  *
- * @throws A `TypeError` when it first renders, for a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, or a bad `idleText`.
+ * @throws A `TypeError` when it first renders, for a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, or a bad `brand` or `idleText`.
  */
 export declare function IdleTimeout(props: IdleTimeoutProps): ReactNode;
 
@@ -86,6 +86,7 @@ export type {
   SessionFetch,
 } from "../kit/browser/idle";
 export type { UiIdleText } from "../kit/browser/idleText";
+export type { UiBrand } from "../kit/browser/shared";
 export type {
   HostColorScheme,
   MountElement,

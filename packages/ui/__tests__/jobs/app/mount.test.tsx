@@ -374,6 +374,46 @@ describe("unauthorized and csrfHeader in the server function's shape", () => {
   });
 });
 
+describe("brand", () => {
+  it("puts the checked brand in the config; none is null", () => {
+    const base = { apiBase: "/jobs-api", basePath: "/jobs" };
+    expect(
+      mountConfig({ ...base, brand: { name: "Acme", homeUrl: "/" } }, "full")
+        .brand,
+    ).toEqual({ name: "Acme", logo: null, logoDark: null, homeUrl: "/" });
+    expect(mountConfig(base, "none").brand).toBeNull();
+  });
+
+  it("draws the brand with shell full, and nothing with the default none", async () => {
+    serveApi({});
+    const brand = { name: "Acme", logo: "/brand/logo.svg" };
+    const framed = hostElement("framed");
+    mount(framed, { shell: "full", brand });
+    const mark = await within(rootOf(framed)).findByTestId("brand", {}, LOADED);
+    expect(mark.textContent).toBe("Acme");
+    const bare = hostElement("bare");
+    mount(bare, { brand });
+    await within(rootOf(bare)).findByTestId("overview", {}, LOADED);
+    expect(within(rootOf(bare)).queryAllByTestId("brand")).toHaveLength(0);
+  });
+
+  it("refuses a bad brand with a TypeError, mounting nothing", () => {
+    const element = hostElement();
+    expect(() =>
+      mountJobsUi(element, {
+        apiBase: "/jobs-api",
+        basePath: "/jobs",
+        brand: { name: "Acme", logo: "https://cdn.example/a.svg" },
+      }),
+    ).toThrow(
+      new TypeError(
+        "mountJobsUi: brand.logo must be a path on this origin or a data:image/svg+xml URL (the pages' CSP allows images from nowhere else)",
+      ),
+    );
+    expect(element.children, "nothing mounted").toHaveLength(0);
+  });
+});
+
 /** A `fetch` as the clients call it. */
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 

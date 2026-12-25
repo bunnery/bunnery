@@ -39,6 +39,7 @@ import { Spinner } from "../components/Spinner";
 import { IDLE_FADE_MS, IdleContext, isIdleCovered } from "./context";
 import { IdleLock } from "./IdleLock";
 import { IdleWarning } from "./IdleWarning";
+import type { ResolvedUiBrand } from "../../../lib/kit/browser/brand.ts";
 
 /** Props of {@link IdleGuard}. */
 export interface IdleGuardProps {
@@ -67,6 +68,8 @@ export interface IdleGuardProps {
   placeScreens?: (screens: ReactNode) => ReactNode;
   /** The UI's name in the lock screen's title: `"Security"` gives "Security is locked". Default `"This page"`. */
   appName?: string;
+  /** The app's brand (the `brand` option): its logo above the lock screen's title. Default: none. */
+  brand?: ResolvedUiBrand | null;
   /** Who is signed in, shown on the lock screen ("Ada Obi (ada@example.com)"). */
   who?: ReactNode;
   /** Whether the guard is the page's main content: its screens are a `<main>`. `false` inside a host's page. Default `true`. */
@@ -347,6 +350,7 @@ export function IdleGuard({
   stage,
   placeScreens,
   appName = "This page",
+  brand,
   who,
   ownsPage = true,
   hideQuery = false,
@@ -426,6 +430,7 @@ export function IdleGuard({
     overlay = (
       <IdleLock
         appName={appName}
+        brand={brand}
         title={lockTitle}
         who={who}
         unlockWith={snapshot.unlockWith}

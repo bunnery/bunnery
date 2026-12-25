@@ -234,3 +234,41 @@ describe("readUiConfig: shell", () => {
     }
   });
 });
+
+describe("the brand option in each shell", () => {
+  /** A brand as the server hands it on. */
+  const BRAND = {
+    name: "Acme",
+    logo: "/brand/logo.svg",
+    logoDark: null,
+    homeUrl: "/",
+  };
+
+  it('"full": the brand in the header, linking home, before the title', async () => {
+    renderApp({ config: { brand: BRAND } });
+    await page().findByTestId("nav", {}, LOADED);
+    const mark = within(page().getByRole("banner")).getByTestId("brand");
+    expect(mark.getAttribute("href")).toBe("/");
+    expect(mark.textContent).toBe("Acme");
+    expect(mark.querySelector("img")?.getAttribute("alt")).toBe("");
+  });
+
+  it('"tabs": the brand first in the compact bar', async () => {
+    renderApp({ config: { shell: "tabs", brand: BRAND } });
+    await page().findByTestId("section-tabs", {}, LOADED);
+    const bar = page().getByTestId("app-bar");
+    expect(bar.firstElementChild).toBe(within(bar).getByTestId("brand"));
+  });
+
+  it('"none": no brand in the scope picker\'s bar', async () => {
+    renderApp({ config: { shell: "none", brand: BRAND } });
+    await page().findByTestId("analytics", {}, LOADED);
+    expect(page().queryAllByTestId("brand"), "brands").toHaveLength(0);
+  });
+
+  it("negative control: no brand option, no brand", async () => {
+    renderApp({ config: { shell: "tabs" } });
+    await page().findByTestId("section-tabs", {}, LOADED);
+    expect(page().queryAllByTestId("brand"), "brands").toHaveLength(0);
+  });
+});

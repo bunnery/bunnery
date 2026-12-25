@@ -13,6 +13,7 @@ import {
   resolveMountTheme,
 } from "../../lib/kit/browser/mount.ts";
 import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedCheck.ts";
+import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { configLayout, mountUi, requireString } from "../kit/mount";
 import { LOCALE_LOADERS } from "./locales.gen";
@@ -37,6 +38,7 @@ export function mountConfig(
   return {
     version: 1,
     title: options.title ?? "API docs",
+    brand: resolveMountBrand(options.brand, "mountDocsUi"),
     basePath,
     assetsPath: options.assetsPath ?? `${basePath}/assets`,
     documentUrl: requireString(options, "documentUrl", "mountDocsUi"),
@@ -60,6 +62,7 @@ export function mountDocsApp(
   );
   requireString(options, "documentUrl", "mountDocsUi");
   // Checked before anything is mounted (`mountConfig` reads them again).
+  resolveMountBrand(options.brand, "mountDocsUi");
   resolveMountCsrfHeader(options.csrfHeader, "mountDocsUi");
   const redirect = resolveMountUnauthorized(
     options.unauthorized,

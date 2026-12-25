@@ -136,6 +136,7 @@ export function SecurityIdle({ children, embedded }: SecurityIdleProps) {
     <IdleGuard
       tracker={tracker}
       appName={config.title}
+      brand={config.brand ?? null}
       who={who}
       ownsPage={!embedded}
       hideQuery={!embedded}

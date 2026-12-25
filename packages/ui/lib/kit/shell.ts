@@ -11,9 +11,11 @@ import type { UiAssets } from "./assets";
  * containing `</script>` cannot end the element early.
  */
 import type { UiTheme } from "./browser/shared";
+import type { ResolvedUiBrand } from "./browser/brand";
 import type { UiI18nConfig } from "./browser/i18n/types";
 import { localeChain } from "./browser/i18n/locale";
 import { Buffer } from "node:buffer";
+import { brandedTitle } from "./browser/brand";
 
 /** A fresh CSP nonce: 128 random bits, base64. */
 export function createNonce(): string {
@@ -119,6 +121,8 @@ export type ShellRenderer = (nonce: string) => string;
 export interface ShellConfig {
   /** The page title. */
   title: string;
+  /** The app's brand: its name follows the title in `<title>`. Default: none. */
+  brand?: ResolvedUiBrand | null;
   /** Path the hashed assets are served from, e.g. `"/jobs/assets"`. */
   assetsPath: string;
   /** Initial colour scheme: sets the `color-scheme` meta, so the first paint matches it. */
@@ -156,7 +160,7 @@ export function createUiShellRenderer(
         `<link rel="stylesheet" href="${href(name)}" integrity="${integrity(name)}">`,
     )
     .join("\n    ");
-  const title = escapeHtml(config.title);
+  const title = escapeHtml(brandedTitle(config.title, config.brand));
   const json = jsonForScript(config);
   const js = assets.entry.js;
   const scheme = colorScheme(config.theme);

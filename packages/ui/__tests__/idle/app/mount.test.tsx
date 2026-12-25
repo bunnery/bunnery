@@ -33,6 +33,7 @@ import {
   page,
   render,
   setupDom,
+  within,
 } from "../../kit/app/dom";
 import { FakeControlPlane } from "./controlPlane";
 
@@ -297,6 +298,38 @@ describe("mountIdleTimeout: the lock screen", () => {
     expect(covered).toEqual([true, false, true, false]);
   });
 
+  it("with brand: the logo above the title, and the brand's name when appName is unset", async () => {
+    mount(
+      { onExpire: "lock" },
+      {
+        appName: undefined,
+        brand: { name: "Acme", logo: "/brand/logo.svg" },
+      },
+    );
+    await flush();
+    await toZero();
+    const lock = page().getByTestId("idle-lock");
+    expect(lock.textContent).toContain("Acme is locked");
+    const logo = within(lock).getByTestId("brand-logo");
+    expect(
+      [...logo.querySelectorAll("img")].map((img) => [
+        img.getAttribute("src"),
+        img.getAttribute("alt"),
+      ]),
+    ).toEqual([["/brand/logo.svg", ""]]);
+  });
+
+  it("negative control: appName wins over the brand's name; no logo without one", async () => {
+    mount({ onExpire: "lock" }, { brand: { name: "Acme" } });
+    await flush();
+    await toZero();
+    const lock = page().getByTestId("idle-lock");
+    expect(lock.textContent).toContain("Back office is locked");
+    expect(within(lock).queryAllByTestId("brand-logo"), "logos").toHaveLength(
+      0,
+    );
+  });
+
   it("an authenticator code alone, when the session's unlockWith is totp: a numeric one-time-code field and no password", async () => {
     const { plane } = mount({ onExpire: "lock", unlockWith: "totp" });
     await flush();
@@ -440,7 +473,7 @@ describe("mountIdleTimeout: the handle", () => {
 
 describe("mountIdleTimeout: the options checked", () => {
   fakeTimers();
-  it("throws a TypeError for a stage that is not an element, no apiBase, a bad fetch, a bad idleText, a container inside the stage, or csrfHeader false or not a header name", () => {
+  it("throws a TypeError for a stage that is not an element, no apiBase, a bad fetch, a bad idleText, a container inside the stage, csrfHeader false or not a header name, or a bad brand", () => {
     const { app } = hostPage();
     const inside = app.querySelector("h1")!;
     const cases: [unknown, Partial<IdleMountOptions>, RegExp][] = [
@@ -475,6 +508,19 @@ describe("mountIdleTimeout: the options checked", () => {
         app,
         { apiBase: BASE, csrfHeader: "x csrf" },
         /mountIdleTimeout: csrfHeader must be a header name/,
+      ],
+      [
+        app,
+        { apiBase: BASE, brand: { name: "" } },
+        /mountIdleTimeout: brand\.name must be a non-empty string/,
+      ],
+      [
+        app,
+        {
+          apiBase: BASE,
+          brand: { name: "A", logo: "https://cdn.example/a.svg" },
+        },
+        /mountIdleTimeout: brand\.logo must be a path on this origin/,
       ],
     ];
     for (const [stage, options, message] of cases) {

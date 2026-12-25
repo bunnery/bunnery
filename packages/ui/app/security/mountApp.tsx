@@ -21,6 +21,7 @@ import {
   resolveMountTheme,
 } from "../../lib/kit/browser/mount.ts";
 import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedCheck.ts";
+import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { resolveIdleText } from "../../lib/security/idleText";
 import { configLayout, mountUi, requireString } from "../kit/mount";
@@ -77,6 +78,7 @@ export function checkSecurityOptions(
   const basePath = normalizeBasePath(requireString(options, "basePath", fn));
   requireString(options, "apiBase", fn);
   // Checked before anything is mounted (`mountConfig` reads them again).
+  resolveMountBrand(options.brand, fn);
   idleTextOf(options, fn);
   requireMountCsrfHeader(options.csrfHeader, fn, DEFAULT_SECURITY_CSRF_HEADER);
   resolveMountUnauthorized(options.unauthorized, fn);
@@ -94,6 +96,7 @@ export function mountConfig(
   return {
     version: 1,
     title: options.title ?? "Security",
+    brand: resolveMountBrand(options.brand, fn),
     basePath,
     assetsPath: options.assetsPath ?? `${basePath}/assets`,
     apiBase,

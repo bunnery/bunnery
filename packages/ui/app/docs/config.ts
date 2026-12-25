@@ -3,6 +3,7 @@ import { DOCS_UI_CONFIG_ELEMENT_ID } from "../../lib/docs/browser/config.ts";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_UI_LAYOUT, isUiLayout } from "../../lib/kit/browser/shared.ts";
 import { isUiUnauthorized } from "../../lib/kit/browser/unauthorized.ts";
+import { isResolvedUiBrandOrNull } from "../../lib/kit/browser/brand.ts";
 
 /** The injected configuration was missing or malformed. */
 export class DocsUiConfigError extends Error {
@@ -90,7 +91,20 @@ export function parseDocsUiConfig(value: unknown): DocsUiConfig {
       `The UI configuration's "unauthorized" must be null or { redirectTo, returnParam, statuses }.`,
     );
   }
-  return { ...value, layout, shell, unauthorized } as unknown as DocsUiConfig;
+  // Missing in a shell from before the option: no brand.
+  const brand = value.brand ?? null;
+  if (!isResolvedUiBrandOrNull(brand)) {
+    throw new DocsUiConfigError(
+      `The UI configuration's "brand" must be null or { name, logo?, logoDark?, homeUrl? }.`,
+    );
+  }
+  return {
+    ...value,
+    layout,
+    shell,
+    unauthorized,
+    brand,
+  } as unknown as DocsUiConfig;
 }
 
 /** Reads the {@link DocsUiConfig} the server inlined as `<script type="application/json" id="bun-api-docs-ui-config">`. */

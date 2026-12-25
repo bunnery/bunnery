@@ -3,6 +3,7 @@ import type { JobsApi } from "@bunnery/jobs";
 import type { UiShell } from "../kit/browser/mount";
 import type {
   UiAuthorizeResult,
+  UiBrand,
   UiLayoutOptions,
   UiThemeInput,
 } from "../kit/browser/shared";
@@ -65,6 +66,14 @@ export interface JobsUiBaseOptions extends UiLocaleOptions<JobsUiMessageKey> {
   basePath?: string;
   /** Page title and brand text. Defaults to `"Jobs"`. */
   title?: string;
+  /**
+   * The app's brand, `{ name, logo?, logoDark?, homeUrl? }` (every UI's
+   * option): its logo and name before the title in the header, and its name
+   * after the page's `<title>`. `logo` and `logoDark` are paths on this
+   * origin or `data:image/svg+xml` URLs; `homeUrl` a path or an `http(s)`
+   * URL. A bad value is a `ConfigError`. Default: none.
+   */
+  brand?: UiBrand;
   /**
    * Sections to enable: `manage`, `docs`, and `summoning` (the Summoning
    * screen, part of `manage`). Each defaults to `true`; switching both

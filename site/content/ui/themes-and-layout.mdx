@@ -4,7 +4,7 @@ navTitle: Themes and layout
 description: Give @bunnery/ui's dashboards your own colours in light and dark, choose where the content sits on a wide screen, and how much of their own frame they draw.
 ---
 
-@bunnery/ui's dashboards come in a neutral blue, centred on wide screens, with their own header and side menu. Three options change that, on every dashboard alike (the jobs UI, the security UI and the docs viewer): `theme` for the colours, `layout` for where the content sits, and `shell` for how much frame they draw. The options are checked when the dashboard is created, so a mistake stops the server at start-up instead of showing a broken page.
+@bunnery/ui's dashboards come in a neutral blue, centred on wide screens, with their own header and side menu. Four options change that, on every dashboard alike (the jobs UI, the security UI and the docs viewer): `theme` for the colours, `layout` for where the content sits, `shell` for how much frame they draw, and `brand` for your app's name and logo. The options are checked when the dashboard is created, so a mistake stops the server at start-up instead of showing a broken page.
 
 This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). You need the same three packages.
 
@@ -91,6 +91,7 @@ The accent marks links and the dashboard's own highlights, such as the queue's n
 - **`theme.light` and `theme.dark`** set colours by name, such as `accent` (links and main buttons), `accentContrast` (the text on them), `bg` (the page) and `surface` (the panels). A name you leave out keeps its colour, so one line can change the accent alone. Each value is `#rgb` or `#rrggbb`.
 - **`layout.align`** places the content on a screen wider than `maxWidth`: `"center"` (the default), `"left"` or `"right"`. `maxWidth` is in pixels, 1400 by default and at least 320.
 - **`shell`** is how much frame the dashboard draws: `"full"` (the default) is the header and the side menu, `"tabs"` a compact row of tabs, and `"none"` the screen alone, for a page whose own menu is the navigation.
+- **`brand`** puts your app's name and logo first in the header or the row of tabs, linking to `homeUrl`: `brand: { name: "Acme", logo: "/brand/acme.svg", homeUrl: "/" }`. The logo is a path on your server or an SVG `data:` URL, and `logoDark`, in the same forms, replaces it in dark mode. The browser tab then reads "Acme jobs · Acme". With `shell: "none"` nothing is drawn, since your page's own frame shows your brand.
 - **`logger`** receives the dashboard's warnings. Here it prints them on one line each.
 
 ## Colours that are hard to read
