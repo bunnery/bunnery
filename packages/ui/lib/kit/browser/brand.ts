@@ -49,11 +49,29 @@ function isLocalPath(value: unknown): value is string {
   );
 }
 
-/** Checks a logo: a path on this origin, or a `data:image/svg+xml` URL. */
+/** The origin of an absolute `http(s)` URL with no credentials, or `undefined`. */
+function originOf(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:") &&
+      url.username === "" &&
+      url.password === ""
+      ? url.origin
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Checks a logo: a path on this origin, a `data:image/svg+xml` URL, or a
+ * URL on one of `imageSources` (a served UI's, which its CSP allows).
+ */
 function resolveLogo(
   value: unknown,
   what: string,
   fail: BrandFail,
+  imageSources: readonly string[],
 ): string | null {
   if (value === undefined) return null;
   if (
@@ -61,6 +79,16 @@ function resolveLogo(
     (typeof value === "string" && SVG_DATA_URL.test(value))
   ) {
     return value;
+  }
+  if (imageSources.length > 0) {
+    const origin = typeof value === "string" ? originOf(value) : undefined;
+    if (origin !== undefined && imageSources.includes(origin)) {
+      return new URL(value as string).href;
+    }
+    throw fail(
+      `${what} must be a path on this origin, a data:image/svg+xml URL, or a URL on one of imageSources (${imageSources.join(", ")}): the page's CSP allows images from nowhere else`,
+      { [what]: value },
+    );
   }
   throw fail(
     `${what} must be a path on this origin or a data:image/svg+xml URL (the pages' CSP allows images from nowhere else)`,
@@ -104,10 +132,13 @@ function resolveHomeUrl(value: unknown, fail: BrandFail): string | null {
  *
  * @param value The option as the host passed it.
  * @param fail Builds the caller's own error.
+ * @param imageSources A served UI's checked `imageSources`: a logo may also
+ *   be a URL on one of them. Default: none.
  */
 export function resolveBrand(
   value: unknown,
   fail: BrandFail,
+  imageSources: readonly string[] = [],
 ): ResolvedUiBrand | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== "object" || Array.isArray(value)) {
@@ -129,8 +160,8 @@ export function resolveBrand(
   }
   return Object.freeze({
     name: brand.name,
-    logo: resolveLogo(brand.logo, "brand.logo", fail),
-    logoDark: resolveLogo(brand.logoDark, "brand.logoDark", fail),
+    logo: resolveLogo(brand.logo, "brand.logo", fail, imageSources),
+    logoDark: resolveLogo(brand.logoDark, "brand.logoDark", fail, imageSources),
     homeUrl: resolveHomeUrl(brand.homeUrl, fail),
   });
 }

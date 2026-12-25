@@ -50,6 +50,8 @@ is read from the API.
 | `basePath` | `"/security"` | Where the UI is mounted. |
 | `title` | `"Security"` | The page title. |
 | `brand` | none | Your app's `{ name, logo?, logoDark?, homeUrl? }`: first in the header or tab bar, on the idle timeout's lock screen, and after the page title (`"Security · Acme"`). See [Your brand](../README.md#your-brand). |
+| `imageSources` | none | Origins the page may load images from besides its own (`["https://cdn.example.com"]`), added to its CSP's `img-src`; a `brand.logo` may then be a URL on one of them. See [Images and your stylesheet on a served page](../README.md#images-and-your-stylesheet-on-a-served-page). |
+| `stylesheet` | none | A stylesheet of yours on this origin (`"/brand.css"`), linked after the UI's own so its rules win. See [Images and your stylesheet on a served page](../README.md#images-and-your-stylesheet-on-a-served-page). |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries (the API's default). `false` is a `ConfigError`: the security API checks one on every change. |
 | `authorize` | none | Guards the shell and the assets, as every @bunnery/ui UI's: `(req, { asset, path }) => boolean \| { allow, status?, reason? }` (`SecurityUiAuthorize`, the kit's `UiAuthorize`), sync or async. The API checks every call itself whatever this says. |
 | `unauthorized` | none | Where the browser goes for a `401` (the kit's option, as the jobs UI's). |

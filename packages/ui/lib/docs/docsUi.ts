@@ -39,8 +39,13 @@ import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
 import { resolveBrand } from "../kit/browser/brand";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
-import { DEFAULT_EXTENSION_PREFIXES } from "./browser/config";
-import { createShellRenderer, documentOriginSource } from "./shell";
+import {
+  DEFAULT_EXTENSION_PREFIXES,
+  DOCS_UI_CONFIG_ELEMENT_ID,
+} from "./browser/config";
+import { documentOriginSource } from "./shell";
+import { resolveImageSources, resolveStylesheet } from "../kit/served";
+import { createUiShellRenderer } from "../kit/shell";
 
 /** Each DocsUi's bundle loader, for {@link docsUiMountTags}. */
 const mountSources = new WeakMap<object, () => Promise<UiAssets>>();
@@ -190,10 +195,12 @@ export function createDocsUi(
 
   // The starting scheme goes to the browser; colours become a stylesheet.
   const theme = resolveThemeInput(options.theme, fail);
+  const imageSources = resolveImageSources(options.imageSources, fail);
+  const stylesheet = resolveStylesheet(options.stylesheet, fail);
   const config = freezeConfig<DocsUiConfig>({
     version: 1,
     title,
-    brand: resolveBrand(options.brand, fail),
+    brand: resolveBrand(options.brand, fail, imageSources),
     basePath,
     assetsPath: `${basePath}${ASSETS_SUBPATH}`,
     documentUrl,
@@ -290,10 +297,13 @@ export function createDocsUi(
     problem: sendProblem,
     loadAssets,
     createRenderer: (assets, i18n) =>
-      createShellRenderer(
+      createUiShellRenderer(
+        DOCS_UI_CONFIG_ELEMENT_ID,
         i18n === undefined ? config : { ...config, i18n },
         assets,
+        { stylesheet },
       ),
+    imageSources,
     i18n: config.i18n,
     connectSrc: () => connectSrc,
     middleware,

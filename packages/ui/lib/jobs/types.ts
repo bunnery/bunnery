@@ -75,6 +75,21 @@ export interface JobsUiBaseOptions extends UiLocaleOptions<JobsUiMessageKey> {
    */
   brand?: UiBrand;
   /**
+   * Origins the page may load images from besides its own, such as
+   * `["https://cdn.example.com"]`: added to its Content-Security-Policy's
+   * `img-src`, so a `brand.logo` may sit on one of them. Each must be an
+   * `http(s)` origin with no path; a bad value is a `ConfigError`.
+   * Default: none, images from this origin and `data:` URLs only.
+   */
+  imageSources?: readonly string[];
+  /**
+   * A stylesheet of yours on this origin (`"/brand.css"`), linked after the
+   * UI's own so its rules win: set the documented custom properties there.
+   * A path starting with one `/`; a bad value is a `ConfigError`.
+   * Default: none.
+   */
+  stylesheet?: string;
+  /**
    * Parts and sections to show: the groups `manage` (every screen but the
    * API docs) and `docs`, and one key per section of `JOBS_SECTIONS`
    * (`overview`, `queues`, `workers`, `summoning`, `providers`, `runners`,

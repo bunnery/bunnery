@@ -85,6 +85,21 @@ export interface DocsUiOptions extends UiLocaleOptions<DocsUiMessageKey> {
    */
   brand?: UiBrand;
   /**
+   * Origins the page may load images from besides its own, such as
+   * `["https://cdn.example.com"]`: added to its Content-Security-Policy's
+   * `img-src`, so a `brand.logo` may sit on one of them. Each must be an
+   * `http(s)` origin with no path; a bad value is a `ConfigError`.
+   * Default: none, images from this origin and `data:` URLs only.
+   */
+  imageSources?: readonly string[];
+  /**
+   * A stylesheet of yours on this origin (`"/brand.css"`), linked after the
+   * UI's own so its rules win: set the documented custom properties there.
+   * A path starting with one `/`; a bad value is a `ConfigError`.
+   * Default: none.
+   */
+  stylesheet?: string;
+  /**
    * The specification extensions the viewers read, as their prefixes, first
    * hit winning: a `<prefix>-<name>` extension on an operation, channel or
    * scheme is read from the first prefix carrying it, and one under any other

@@ -752,7 +752,8 @@ securityUi({ api, brand, shell: "tabs" });
   theme toggle's.
 - **Checked when the UI is created**: a missing or empty `name`, an unknown
   key, a logo that is not a path on the page's origin or an SVG `data:` URL
-  (the pages' CSP allows images from nowhere else), or a `homeUrl` that is
+  (the pages' CSP allows images from nowhere else; a served UI also takes a
+  URL on one of its [`imageSources`](#images-and-your-stylesheet-on-a-served-page)), or a `homeUrl` that is
   neither a path nor an `http(s)` URL throws the UI's `ConfigError`, or a
   mount's `TypeError`. The CSP is unchanged. Brand colours go through
   [`theme`](#colour-themes).
@@ -1257,6 +1258,34 @@ document lists only your own routes, with no filter needed.
 The published package ships each UI's prebuilt bundle in `dist/<ui>/`
 (hashed files and a `manifest.json` with each file's SRI digest), so a UI
 serves it with no build step and no build at runtime.
+
+### Images and your stylesheet on a served page
+
+A served UI's page has its own CSP, so two options say what else it may
+load. `jobsUi()`, `securityUi()` and `docsUi()` take both:
+
+```ts
+jobsUi({
+  api,
+  imageSources: ["https://cdn.acme.example"],          // added to the CSP's img-src
+  brand: { name: "Acme", logo: "https://cdn.acme.example/acme.svg" },
+  stylesheet: "/brand.css",                             // linked after the UI's own
+});
+```
+
+- **`imageSources`**: `http(s)` origins with no path, added after the CSP's
+  `img-src 'self' data:`. A `brand.logo` or `logoDark` may then be a URL on
+  one of them. Unset, images load from the page's origin and `data:` URLs
+  only.
+- **`stylesheet`**: a path on the page's origin, linked after the UI's own
+  stylesheets so its rules win, for your overrides of the
+  [colour themes](#colour-themes)' custom properties. It carries no
+  `integrity`, so you may change the file without restarting the app. The
+  CSP is unchanged: it already allows stylesheets from the page's origin.
+- **Checked when the UI is created**: a value that is not an origin, or a
+  stylesheet that is not a path on this origin, throws the UI's
+  `ConfigError`. A mount and an embed take neither: they live in your page,
+  under its CSP and its stylesheets.
 
 ## Tree-shaking
 

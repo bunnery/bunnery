@@ -92,6 +92,8 @@ The accent marks links and the dashboard's own highlights, such as the queue's n
 - **`layout.align`** places the content on a screen wider than `maxWidth`: `"center"` (the default), `"left"` or `"right"`. `maxWidth` is in pixels, 1400 by default and at least 320.
 - **`shell`** is how much frame the dashboard draws: `"full"` (the default) is the header and the side menu, `"tabs"` a compact row of tabs, and `"none"` the screen alone, for a page whose own menu is the navigation.
 - **`brand`** puts your app's name and logo first in the header or the row of tabs, linking to `homeUrl`: `brand: { name: "Acme", logo: "/brand/acme.svg", homeUrl: "/" }`. The logo is a path on your server or an SVG `data:` URL, and `logoDark`, in the same forms, replaces it in dark mode. The browser tab then reads "Acme jobs · Acme". With `shell: "none"` nothing is drawn, since your page's own frame shows your brand.
+- **`imageSources`** lets a served dashboard load images from other origins: `imageSources: ["https://cdn.acme.example"]` adds that origin to its Content-Security-Policy, and a `brand.logo` may then sit there.
+- **`stylesheet`** links a stylesheet of yours on the same server after the dashboard's own, `stylesheet: "/brand.css"`, for rules the options above do not cover.
 - **`logger`** receives the dashboard's warnings. Here it prints them on one line each.
 
 ## Colours that are hard to read

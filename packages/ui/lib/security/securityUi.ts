@@ -43,9 +43,11 @@ import { resolveUnauthorized } from "../kit/unauthorized";
 import { resolveBrand } from "../kit/browser/brand";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { resolveIdleText } from "./idleText";
-import { createShellRenderer } from "./shell";
 import { normalizeBasePath, securityStepUpUrl } from "./stepUpUrl";
 import { resolveSecuritySections } from "./browser/sections";
+import { resolveImageSources, resolveStylesheet } from "../kit/served";
+import { createUiShellRenderer } from "../kit/shell";
+import { SECURITY_UI_CONFIG_ELEMENT_ID } from "./browser/config";
 
 /** Each SecurityUi's bundle loader, for {@link securityUiMountTags}. */
 const mountSources = new WeakMap<object, () => Promise<UiAssets>>();
@@ -190,10 +192,12 @@ export function createSecurityUi(
   }
   const theme = resolveThemeInput(options.theme, fail);
   const stepUp = resolveStepUp(options.stepUp, basePath, target.apiPath);
+  const imageSources = resolveImageSources(options.imageSources, fail);
+  const stylesheet = resolveStylesheet(options.stylesheet, fail);
   const config = freezeConfig<SecurityUiConfig>({
     version: 1,
     title,
-    brand: resolveBrand(options.brand, fail),
+    brand: resolveBrand(options.brand, fail, imageSources),
     basePath,
     assetsPath: `${basePath}${ASSETS_SUBPATH}`,
     apiBase: target.apiBase,
@@ -246,10 +250,13 @@ export function createSecurityUi(
     problem: sendProblem,
     loadAssets,
     createRenderer: (assets, i18n) =>
-      createShellRenderer(
+      createUiShellRenderer(
+        SECURITY_UI_CONFIG_ELEMENT_ID,
         i18n === undefined ? config : { ...config, i18n },
         assets,
+        { stylesheet },
       ),
+    imageSources,
     i18n: config.i18n,
     connectSrc: (req) =>
       connectSources({

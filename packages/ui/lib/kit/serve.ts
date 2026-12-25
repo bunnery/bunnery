@@ -25,7 +25,7 @@ import type { ShellRenderer } from "./shell";
 import type { UiI18nConfig } from "./browser/i18n/types";
 import { BunRouter } from "@bunnery/common";
 import { ASSET_CACHE_CONTROL } from "./browser/shared";
-import { createNonce, cspHeader } from "./shell";
+import { createNonce, pageCspHeader } from "./shell";
 import { createUiLanguage, sendMessagesFile } from "./language";
 import { MESSAGES_SUBPATH } from "./options";
 import { redirectsDenial, sendUnauthorizedRedirect } from "./unauthorized";
@@ -292,6 +292,8 @@ export interface UiRouterOptions {
   scriptSrc?: (req: BunRequest) => readonly string[];
   /** The shell's `frame-src` sources after `'self'`, for this request. Defaults to none. */
   frameSrc?: (req: BunRequest) => readonly string[];
+  /** The UI's checked `imageSources`, after `img-src`'s `'self' data:`. Default: none. */
+  imageSources?: readonly string[];
   /**
    * Handlers run first on every route, ahead of `middleware` (the jobs UI
    * steps aside there for a request under its API's path). Defaults to none.
@@ -386,12 +388,15 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
     const connectSrc = options.connectSrc(req);
     res.setHeader(
       "Content-Security-Policy",
-      cspHeader({
-        nonce,
-        connectSrc,
-        scriptSrc: options.scriptSrc?.(req),
-        frameSrc: options.frameSrc?.(req),
-      }),
+      pageCspHeader(
+        {
+          nonce,
+          connectSrc,
+          scriptSrc: options.scriptSrc?.(req),
+          frameSrc: options.frameSrc?.(req),
+        },
+        options.imageSources ?? [],
+      ),
     );
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
