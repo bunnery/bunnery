@@ -146,6 +146,9 @@
     "packages/common": {
       "name": "@bunnery/common",
       "version": "4.3.0",
+      "bin": {
+        "bunnery-tls": "./lib/mtls/cli.ts",
+      },
       "dependencies": {
         "@bunnery/contract": "workspace:^",
         "@types/busboy": "^1.5.4",

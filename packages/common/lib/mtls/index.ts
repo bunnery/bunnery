@@ -12,7 +12,8 @@
  * - **Outbound**: `withRoots()`, a private CA added to the public roots.
  * - **Operations**: `checkMtlsTls()`, `certificateExpiry()`, `rotateListener()`.
  *
- * Test certificates: `@bunnery/common/mtls/testing`.
+ * Test certificates: `@bunnery/common/mtls/testing`; on the command line,
+ * `bunnery-tls`.
  */
 export {
   type ClientCertificate,
