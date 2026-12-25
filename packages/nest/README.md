@@ -1495,7 +1495,10 @@ headers and body from each, on every Nest version
   on Express sends it as JSON (`{"type":"Buffer","data":[…]}`).
 - Nest's default body parsing parses every body type; on Express only JSON and
   urlencoded bodies are parsed, so a `text/plain` body is `undefined` there,
-  and XML that does not parse, refused with a `400` here, reaches the route.
+  and XML that does not parse (no element, a start tag cut off, or nested too
+  deeply), refused with a `400` here, reaches the route. As with
+  fast-xml-parser, end tags are not matched to their start tags: `<a></b>` is
+  `{ a: "" }`, and an element left open is closed at the end.
 - A JSON body is strict and its `charset` read as body-parser's are, with four
   exceptions: `charset=utf8` with no dash is taken as UTF-8 (Express: `415`);
   `utf-32` and `utf-7` are read as UTF-8, so a real UTF-32 body is a `400`

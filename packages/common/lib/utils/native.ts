@@ -2334,7 +2334,9 @@ function isXmlBlank(text: string): boolean {
  * Parses an XML string into a plain object keyed by the root element name.
  * Throws if no XML element is present, or when the text ends inside an
  * element's start tag (`<a`, `<a b="1`). Elements still open at the end are
- * closed there.
+ * closed there, and an end tag closes the element open at that point whatever
+ * it names (`<a></b>` is `{ a: "" }`), as fast-xml-parser's `XMLParser` does:
+ * it reads a body, and does not validate one.
  *
  * Implemented as a single forward pass that builds the result object directly
  * (no intermediate node tree, no second walk) and scans with `charCodeAt` to
