@@ -1,6 +1,6 @@
 /**
  * Sign in with an e-mail (or a username, when the app takes them) and a
- * password. A visitor already signed in is sent on, or, when they arrived
+ * password, and the other ways the app has under it (`SignInMethods`). A visitor already signed in is sent on, or, when they arrived
  * with somewhere to go back to, asked whether to continue or use another
  * account (never bounced without asking, which could loop).
  */
@@ -23,6 +23,7 @@ import { useNavigate } from "../../kit/routing";
 import { fieldText } from "../text/fields";
 import { signInText } from "../text/pages";
 import { useSession } from "../session";
+import { SignInMethods } from "./SignInMethods";
 
 /** See the module comment. */
 export function SignIn() {
@@ -40,6 +41,7 @@ export function SignIn() {
   const [wrong, setWrong] = useState<Record<string, string>>({});
   const form = useRef<HTMLFormElement>(null);
   const usernames = description.signIn.username;
+  const withPassword = description.signIn.email || usernames;
 
   const signIn = useRequest(
     (signal, who: string, secret: string, keep: boolean) =>
@@ -186,63 +188,68 @@ export function SignIn() {
           </button>
         )}
       </FormAlert>
-      <form
-        ref={form}
-        noValidate
-        onSubmit={onSubmit}
-      >
-        <Field
-          label={usernames ? f("identifierLabel") : f("emailLabel")}
-          error={wrong.identifier}
-          required
+      {withPassword && (
+        <form
+          ref={form}
+          noValidate
+          onSubmit={onSubmit}
         >
-          <TextInput
-            name="identifier"
-            type={usernames ? "text" : "email"}
-            autoComplete={
-              description.signIn.passkey ? "username webauthn" : "username"
-            }
-            autoCapitalize="off"
-            spellCheck={false}
-            placeholder={
-              usernames ? f("identifierPlaceholder") : f("emailPlaceholder")
-            }
-            value={identifier}
-            disabled={signIn.busy}
-            onChange={(value) => setIdentifier(value)}
-          />
-        </Field>
-        <Field
-          label={f("passwordLabel")}
-          error={wrong.password}
-          required
-        >
-          <PasswordInput
-            name="password"
-            placeholder={f("passwordPlaceholder")}
-            value={password}
-            disabled={signIn.busy}
-            onChange={setPassword}
-          />
-        </Field>
-        <div className="auth-row">
-          <Checkbox
-            label={t("remember")}
-            checked={remember}
-            disabled={signIn.busy}
-            onChange={setRemember}
-          />
-          {showForgot && (
-            <Link to={flow.withReturn("/forgot-password")}>{t("forgot")}</Link>
-          )}
-        </div>
-        <SubmitButton
-          busy={signIn.busy}
-          wait={wait}
-        >
-          {t("submit")}
-        </SubmitButton>
-      </form>
+          <Field
+            label={usernames ? f("identifierLabel") : f("emailLabel")}
+            error={wrong.identifier}
+            required
+          >
+            <TextInput
+              name="identifier"
+              type={usernames ? "text" : "email"}
+              autoComplete={
+                description.signIn.passkey ? "username webauthn" : "username"
+              }
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder={
+                usernames ? f("identifierPlaceholder") : f("emailPlaceholder")
+              }
+              value={identifier}
+              disabled={signIn.busy}
+              onChange={(value) => setIdentifier(value)}
+            />
+          </Field>
+          <Field
+            label={f("passwordLabel")}
+            error={wrong.password}
+            required
+          >
+            <PasswordInput
+              name="password"
+              placeholder={f("passwordPlaceholder")}
+              value={password}
+              disabled={signIn.busy}
+              onChange={setPassword}
+            />
+          </Field>
+          <div className="auth-row">
+            <Checkbox
+              label={t("remember")}
+              checked={remember}
+              disabled={signIn.busy}
+              onChange={setRemember}
+            />
+            {showForgot && (
+              <Link to={flow.withReturn("/forgot-password")}>
+                {t("forgot")}
+              </Link>
+            )}
+          </div>
+          <SubmitButton
+            busy={signIn.busy}
+            wait={wait}
+          >
+            {t("submit")}
+          </SubmitButton>
+        </form>
+      )}
+      <SignInMethods divided={withPassword} />
     </Page>
   );
 }

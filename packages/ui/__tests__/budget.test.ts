@@ -184,7 +184,8 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // the pages call better-auth through the typed client alone. With the
   // two-factor prompt, the entry measured 297.2 KiB (95.2 KiB gzipped),
   // within the limits; the authenticator setup and its QR encoder are a
-  // lazy chunk of 10.2 KiB (4.4 KiB gzipped).
+  // lazy chunk of 10.2 KiB (4.4 KiB gzipped). With the passwordless and
+  // social ways in, the entry measured 306.9 KiB (97.5 KiB gzipped).
   auth: {
     entryBytes: 315 * 1024,
     entryGzipBytes: 100 * 1024,
@@ -208,7 +209,8 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
  * KiB), so 22 / 5 KiB. Raised again the same day for the sign-in pages, the
  * first UI whose screens are all on messages: its en-XA chunk measured 16.1
  * KiB (3.5 KiB gzipped) with the core password pages, and 23.0 KiB (4.6 KiB
- * gzipped) with the two-factor pages, so about 10% above that.
+ * gzipped) with the two-factor pages (25.7 KiB, 5.0 KiB gzipped, with the
+ * passwordless pages), so about 10% above that.
  */
 const LOCALE_CHUNK_BUDGET = {
   /** A chunk, minified. */
@@ -284,7 +286,10 @@ for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
     });
 
     it(`keeps every other chunk within ${kib(budget.chunkBytes)} (${kib(budget.chunkGzipBytes)} gzipped)`, () => {
+      // The language chunks have their row above.
+      const languages = new Set(Object.values(assets.locales ?? {}));
       const over = chunks
+        .filter((file) => !languages.has(file.name))
         .map((file) => ({
           name: file.name,
           size: file.size,

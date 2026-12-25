@@ -23,7 +23,7 @@ import { createAuthUi } from "../../../lib/auth/authUi";
 /** One e-mail better-auth sent. */
 export interface SentMail {
   /** What it is for. */
-  kind: "verify-email" | "reset-password";
+  kind: "verify-email" | "reset-password" | "magic-link" | "sign-in-code";
   /** Who it went to. */
   to: string;
   /** The link it carries. */
@@ -56,6 +56,8 @@ export interface AuthHost {
 export interface AuthHostOptions {
   /** More of better-auth's options, over the host's. */
   auth?: Partial<BetterAuthOptions>;
+  /** Plugins made with the host's mail sink, for those that send e-mail (a sign-in link, a code). */
+  plugins?: (send: (mail: SentMail) => void) => BetterAuthOptions["plugins"];
   /** More of `authUi()`'s options. */
   ui?: Omit<Partial<AuthUiOptions>, "auth">;
 }
@@ -113,7 +115,18 @@ export async function startAuthHost(
       mail.push(sent);
       for (const wake of waiting) wake(sent);
     },
-    options.auth ?? {},
+    options.plugins === undefined
+      ? (options.auth ?? {})
+      : {
+          ...options.auth,
+          plugins: [
+            ...(options.auth?.plugins ?? []),
+            ...(options.plugins((sent) => {
+              mail.push(sent);
+              for (const wake of waiting) wake(sent);
+            }) ?? []),
+          ],
+        },
   );
   const app = new BunHttpAdapter();
   app.setLogger(noopLogger);

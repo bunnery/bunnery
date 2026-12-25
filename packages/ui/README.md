@@ -384,7 +384,9 @@ The pages, under `basePath`:
 
 | Path | What it does |
 |---|---|
-| `/sign-in` | E-mail (or username, when the instance has them) and password, "Keep me signed in", links to sign-up and the reset. A visitor already signed in goes on to `afterSignIn`; one who came with an address to return to is asked to continue or use another account. |
+| `/sign-in` | E-mail (or username, when the instance has them) and password, "Keep me signed in", links to sign-up and the reset. Under them, the other ways the instance serves: "Continue with …" for each social and generic OAuth provider (the browser leaves for the provider), "Sign in with a passkey" (with the `passkey()` plugin, where the browser has passkeys), and links to `/sign-in/link` and `/sign-in/code`. With `lastLoginMethod()`, the way this browser last signed in is marked "Last used". A visitor already signed in goes on to `afterSignIn`; one who came with an address to return to is asked to continue or use another account. |
+| `/sign-in/link` | With better-auth's `magicLink()` plugin: the address, then "check your e-mail", worded alike whether or not an account uses it. better-auth's link signs the person in and lands where they were going, or on `/error` once it has expired. |
+| `/sign-in/code` | With better-auth's `emailOTP()` plugin: the address, then the 6-digit code, sent as soon as it is whole. |
 | `/sign-up` | Name, e-mail, password and your own sign-up fields, each checked with the server's rules first. |
 | `/check-email` | "Check your e-mail", worded alike whether or not an account uses the address, with "Send again" (once a minute) for a confirmation link. |
 | `/forgot-password`, `/reset-password` | Asks for a reset link, and sets the new password from it. |

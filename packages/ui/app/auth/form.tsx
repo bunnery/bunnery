@@ -18,17 +18,23 @@ export interface FormAlertProps {
   problem: AuthProblem | null;
   /** Something to offer after the sentence (a link, a button). */
   children?: ReactNode;
+  /** The page's own sentence, said when there is no problem (a passkey prompt closed). */
+  message?: ReactNode;
 }
 
 /** A form-level problem, in a live region so it is read out as it arrives. */
-export function FormAlert({ problem, children }: FormAlertProps) {
+export function FormAlert({ problem, children, message }: FormAlertProps) {
   const t = useText(errorText);
   if (problem === null)
     return (
       <div
         role="alert"
         className="auth-alert-slot"
-      />
+      >
+        {message !== undefined && message !== null && message !== false && (
+          <div className="auth-alert">{message}</div>
+        )}
+      </div>
     );
   return (
     <div

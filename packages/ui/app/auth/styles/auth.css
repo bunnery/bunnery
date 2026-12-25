@@ -342,3 +342,16 @@
     animation: none;
   }
 }
+
+/* The other ways to sign in, under the password form. */
+.auth-methods {
+  margin-block-start: var(--space-4);
+}
+
+.auth-methods .btn {
+  gap: var(--space-2);
+}
+
+.auth-actions-after {
+  margin-block-start: var(--space-2);
+}

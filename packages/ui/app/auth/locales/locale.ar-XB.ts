@@ -3,6 +3,8 @@
 export default {
   "auth.checkEmail.backToSignIn": "‮Back to sign in‬",
   "auth.checkEmail.general": "‮Check your inbox for the link we sent.‬",
+  "auth.checkEmail.magicLink":
+    "‮If ‬{email}‮ can sign in here, we''ve sent it a link that signs you in.‬",
   "auth.checkEmail.notArrived":
     "‮Not there after a minute? Check your spam folder, or send it again.‬",
   "auth.checkEmail.reset":
@@ -12,6 +14,19 @@ export default {
   "auth.checkEmail.title": "‮Check your e-mail‬",
   "auth.checkEmail.verify":
     "‮Check ‬{email}‮ for a link to confirm your address.‬",
+  "auth.emailCode.back": "‮Sign in another way‬",
+  "auth.emailCode.changeEmail": "‮Use another address‬",
+  "auth.emailCode.codeLabel": "‮Code‬",
+  "auth.emailCode.codeRequired": "‮Enter the 6 digits.‬",
+  "auth.emailCode.intro":
+    "‮We''ll e-mail you a 6-digit code that signs you in.‬",
+  "auth.emailCode.resend": "‮Send a new code‬",
+  "auth.emailCode.send": "‮E-mail me a code‬",
+  "auth.emailCode.sent": "‮Enter the 6-digit code we sent to ‬{email}‮.‬",
+  "auth.emailCode.submit": "‮Sign in‬",
+  "auth.emailCode.title": "‮Sign in with a code‬",
+  "auth.errors.AUTHENTICATION_FAILED":
+    "‮The passkey sign-in didn''t go through. Try again.‬",
   "auth.errors.EMAIL_ALREADY_VERIFIED":
     "‮This e-mail address is already confirmed.‬",
   "auth.errors.EMAIL_NOT_VERIFIED":
@@ -40,6 +55,8 @@ export default {
   "auth.errors.OTP_HAS_EXPIRED": "‮That code has expired. Send a new one.‬",
   "auth.errors.OTP_NOT_ENABLED":
     "‮This way of confirming isn''t available. Choose another.‬",
+  "auth.errors.PASSKEY_NOT_FOUND":
+    "‮That passkey isn''t one this account has. Sign in another way, then add it.‬",
   "auth.errors.PASSWORD_TOO_LONG": "‮Use a shorter password.‬",
   "auth.errors.PASSWORD_TOO_SHORT": "‮Use a longer password.‬",
   "auth.errors.SESSION_EXPIRED":
@@ -121,6 +138,20 @@ export default {
     "‮This address isn''t one of the sign-in pages. Check the link, or go to the sign-in page.‬",
   "auth.frame.notFoundTitle": "‮Page not found‬",
   "auth.frame.tryAgain": "‮Try again‬",
+  "auth.magicLink.back": "‮Sign in another way‬",
+  "auth.magicLink.intro":
+    "‮We''ll e-mail you a link that signs you in. It works once, for a few minutes.‬",
+  "auth.magicLink.submit": "‮E-mail me a link‬",
+  "auth.magicLink.title": "‮Sign in with a link‬",
+  "auth.methods.emailCode": "‮E-mail me a sign-in code‬",
+  "auth.methods.label": "‮Other ways to sign in‬",
+  "auth.methods.leaving": "‮Taking you to ‬{provider}‮…‬",
+  "auth.methods.magicLink": "‮E-mail me a sign-in link‬",
+  "auth.methods.passkey": "‮Sign in with a passkey‬",
+  "auth.methods.passkeyCancelled":
+    "‮The passkey prompt was closed before it finished. Try again, or sign in another way.‬",
+  "auth.methods.passkeyUnsupported":
+    "‮This browser can''t use passkeys. Sign in another way.‬",
   "auth.problem.account_not_linked":
     "‮That account isn''t linked to yours yet. Sign in the way you did before, then link it from your account page.‬",
   "auth.problem.codeIs": "‮Error code: ‬{code}",
