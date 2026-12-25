@@ -37,6 +37,7 @@ const RULE_KEYS = [
   "onUnavailable",
   "escalate",
   "require",
+  "riskAt",
   "remember",
   "mode",
   "locked",
@@ -232,9 +233,7 @@ function checkRule(
   ) {
     add("minScore", `must be a number from 0 to 1; got ${describe(minScore)}`);
   }
-  if (value.require !== undefined && value.require !== "always") {
-    add("require", `must be "always"; got ${describe(value.require)}`);
-  }
+  checkRequire(issues, path, value);
   if (value.remember !== undefined) {
     if (typeof value.remember === "number") {
       add(
@@ -263,6 +262,114 @@ function checkRule(
   }
   if (value.locked !== undefined && typeof value.locked !== "boolean") {
     add("locked", `must be true or false; got ${describe(value.locked)}`);
+  }
+}
+
+/** A duration between a second and 30 days, or the problem with it. */
+function durationProblem(value: unknown, what: string): string | undefined {
+  if (typeof value === "number") {
+    return `a bare number is ambiguous (milliseconds or seconds?); write the unit: "${value}s"`;
+  }
+  try {
+    const ms = toDurationMs(value as Duration, what);
+    if (ms < 1000 || ms > 30 * 86_400_000) {
+      return "must be from a second to 30 days";
+    }
+  } catch {
+    return `must be a duration such as "15m" or { minutes: 15 }; got ${describe(value)}`;
+  }
+  return undefined;
+}
+
+/** Checks a rule's `require` and `riskAt`. */
+function checkRequire(
+  issues: RuleIssue[],
+  path: readonly (string | number)[],
+  value: Record<string, unknown>,
+): void {
+  const require = value.require;
+  const at = (...keys: (string | number)[]) => [...path, ...keys];
+  if (isRecord(require)) {
+    unknownKeys(issues, at("require"), require, [
+      "afterFailures",
+      "window",
+      "by",
+      "for",
+    ]);
+    const failures = require.afterFailures;
+    if (
+      typeof failures !== "number" ||
+      !Number.isInteger(failures) ||
+      failures < 1 ||
+      failures > 1000
+    ) {
+      issues.push({
+        path: at("require", "afterFailures"),
+        message: `must be a whole number from 1 to 1000; got ${describe(failures)}`,
+      });
+    }
+    for (const key of ["window", "for"] as const) {
+      const problem =
+        require[key] === undefined
+          ? `is required: a duration such as "15m"`
+          : durationProblem(require[key], key);
+      if (problem !== undefined) {
+        issues.push({ path: at("require", key), message: problem });
+      }
+    }
+    const by = require.by;
+    const keys: unknown[] =
+      by === undefined ? [] : Array.isArray(by) ? by : [by];
+    if (Array.isArray(by) && (by.length === 0 || by.length > 2)) {
+      issues.push({
+        path: at("require", "by"),
+        message: `must list 1 or 2 keys; got ${by.length}`,
+      });
+    }
+    keys.forEach((key, i) => {
+      if (key !== "username" && key !== "address") {
+        issues.push({
+          path: Array.isArray(by)
+            ? at("require", "by", i)
+            : at("require", "by"),
+          message: `must be "username" or "address"; got ${describe(key)}`,
+        });
+      } else if (keys.indexOf(key) !== i) {
+        issues.push({
+          path: at("require", "by", i),
+          message: `lists ${JSON.stringify(key)} twice`,
+        });
+      }
+    });
+  } else if (
+    require !== undefined &&
+    require !== "always" &&
+    require !== "onRisk" &&
+    require !== "onChallenge"
+  ) {
+    issues.push({
+      path: at("require"),
+      message: `must be "always", "onRisk", "onChallenge" or { afterFailures, window, by, for }; got ${describe(require)}`,
+    });
+  }
+  const riskAt = value.riskAt;
+  if (require === "onRisk") {
+    if (
+      typeof riskAt !== "number" ||
+      !Number.isFinite(riskAt) ||
+      riskAt <= 0 ||
+      riskAt > 1000
+    ) {
+      issues.push({
+        path: at("riskAt"),
+        message: `is required with require "onRisk": a number above 0, at most 1000; got ${describe(riskAt)}`,
+      });
+    }
+  } else if (riskAt !== undefined) {
+    issues.push({
+      path: at("riskAt"),
+      message: 'is only for require "onRisk"',
+    });
   }
 }
 

@@ -47,8 +47,12 @@ export interface Ban {
   readonly id: string;
   /** What it refuses. */
   readonly subject: BanSubject;
-  /** `ban` refuses; `challenge` challenges (a `block` without a challenge flow). */
-  readonly action: "ban" | "challenge";
+  /**
+   * `ban` refuses; `challenge` challenges (a `block` without a challenge
+   * flow); `captcha` lets the subject's requests through only with a good
+   * CAPTCHA token (a challenge without CAPTCHA providers).
+   */
+  readonly action: "ban" | "challenge" | "captcha";
   /** Why, for operators; never sent to the client. */
   readonly reason: string;
   /** The counted rule (`counted:<id>`) or `ladder` that wrote it, for an automatic ban. */
@@ -85,7 +89,7 @@ export interface BanWrite {
   /** What it refuses. */
   readonly subject: BanSubject;
   /** Its action. */
-  readonly action: "ban" | "challenge";
+  readonly action: "ban" | "challenge" | "captcha";
   /** Why. */
   readonly reason: string;
   /** The rule that wrote it. */
@@ -112,6 +116,35 @@ export interface BanOutcome {
   readonly ban: Ban | undefined;
   /** Whether the address was widened to its /24 or /48 to fit the bound. */
   readonly aggregated: boolean;
+}
+
+/** Each ban action's strength: two records of one ban keep the stronger. */
+const BAN_ACTION_RANK: Readonly<
+  Record<"ban" | "challenge" | "captcha", number>
+> = Object.freeze({ captcha: 0, challenge: 1, ban: 2 });
+
+/** The stronger of two ban actions: `ban` over `challenge` over `captcha`. */
+export function strongerBanAction(
+  a: "ban" | "challenge" | "captcha",
+  b: "ban" | "challenge" | "captcha",
+): "ban" | "challenge" | "captcha" {
+  return BAN_ACTION_RANK[a] >= BAN_ACTION_RANK[b] ? a : b;
+}
+
+/**
+ * A stored or received ban's action: `ban`, `challenge` and `captcha` as
+ * they are, any other short text as `challenge` (a later version's action,
+ * read as the closest safe answer), anything else `undefined` (malformed).
+ */
+export function readBanAction(
+  value: unknown,
+): "ban" | "challenge" | "captcha" | undefined {
+  if (value === "ban" || value === "challenge" || value === "captcha") {
+    return value;
+  }
+  return typeof value === "string" && value.length > 0 && value.length <= 64
+    ? "challenge"
+    : undefined;
 }
 
 /** Whether `ban` is in force at `now`. */
@@ -150,7 +183,7 @@ export function mergeBans(a: Ban, b: Ban): Ban {
   const winner = precedes(a, b) ? b : a;
   return Object.freeze({
     ...winner,
-    action: a.action === "ban" || b.action === "ban" ? "ban" : "challenge",
+    action: strongerBanAction(a.action, b.action),
     expiresAt:
       a.expiresAt === null || b.expiresAt === null
         ? null
@@ -331,10 +364,7 @@ export class BanTable {
     const keepOld = existing.source === "manual" && write.source !== "manual";
     const merged: Ban = Object.freeze({
       ...existing,
-      action:
-        existing.action === "ban" || write.action === "ban"
-          ? "ban"
-          : "challenge",
+      action: strongerBanAction(existing.action, write.action),
       expiresAt:
         existing.expiresAt === null || write.expiresAt === null
           ? null

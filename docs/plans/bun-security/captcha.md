@@ -852,6 +852,39 @@ and relayed by the coordinator session):
    provider whose answers carry them; the rule is refused only when its
    first provider lacks them.
 
+**C6's names and behaviours, approved by the user on 2026-12-24** (asked
+and relayed by the coordinator session):
+
+1. `"captcha"` is a public action of the decision, beside `ban` and
+   `challenge`: admitted by the engine (`refuses("captcha")` is false,
+   `ACTION_SEVERITY.captcha` 3.5, between `delay` and `challenge`), then
+   refused by the CAPTCHA check without a good token;
+2. `security.checkCaptcha(facts, request, tokens, decision?)`, the decision
+   optional (without it only `require: "always"` rules apply);
+3. a CAPTCHA ban is a ban with `action: "captcha"` in the bans store, the
+   bans list, `POST /bans` and agent ban reports; the merge order is `ban`,
+   `challenge`, `captcha`;
+4. agents: a current agent asks for CAPTCHA bans (`GET /agent/bans?…&captcha=1`),
+   any other agent gets each as `challenge` (an older agent's engine throws
+   on the action and never moves past the batch); a ban report an older
+   control plane refuses (`400`) is sent again with `captcha` as
+   `challenge`; every reader takes an action it does not know as `challenge`;
+5. a request decided `captcha` that no CAPTCHA rule covers is asked by the
+   first registered provider; with no providers `captcha` is a `challenge`
+   (a `block` without a challenge flow);
+6. `require: "onChallenge"` answers a challenge (or a block, with no flow)
+   on a covered request with an inline CAPTCHA; a clearance and a verified
+   crawler still pass;
+7. `require: { afterFailures, window, by, for }` compiles to counted rules
+   on `auth.failure` (`counted:captcha:<rule>:<address|username>`), on the
+   rule's profile when it names one; `require: "onRisk"` takes `riskAt`;
+8. the security UI shows `CAPTCHA` where ban and challenge appear (the bans
+   list and form, the events' action filter and table, list entries,
+   request rules, the rule test, the impact summary, the activity feed);
+   the analytics chart counts it with the challenges. The bans list has no
+   action filter today, so none was added. The policy editor edits the
+   `captcha` section on the sign-in tab's generated form until C10.
+
 The questions as they were asked:
 
 Names are proposals; alternatives in brackets.

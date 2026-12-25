@@ -532,11 +532,13 @@ function checkRule(
   const action = value.action;
   if (
     action !== undefined &&
-    !["log", "block", "challenge", "ban", "drop"].includes(action as string)
+    !["log", "block", "challenge", "captcha", "ban", "drop"].includes(
+      action as string,
+    )
   ) {
     issues.add(
       [...path, "action"],
-      `must be log, block, challenge, ban or drop; got ${describe(action)}`,
+      `must be log, block, challenge, captcha, ban or drop; got ${describe(action)}`,
     );
   }
   const weight = value.weight;

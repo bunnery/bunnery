@@ -757,8 +757,8 @@ export interface BanDto {
     readonly type: "ip" | "cidr" | "user" | "apiKey";
     readonly value: string;
   };
-  /** `ban` or `challenge`. */
-  readonly action: "ban" | "challenge";
+  /** `ban`, `challenge` or `captcha` (the subject's requests are asked for a CAPTCHA token). */
+  readonly action: "ban" | "challenge" | "captcha";
   /** Why. */
   readonly reason: string;
   /** `manual` or `auto`. */
@@ -869,8 +869,8 @@ export interface BanCreateInput {
   readonly userHash?: string;
   /** An API key's key (32 hex characters, as the API reports it), used as it is. */
   readonly apiKeyHash?: string;
-  /** `ban` (the default) or `challenge`. */
-  readonly action?: "ban" | "challenge";
+  /** `ban` (the default), `challenge` or `captcha`. */
+  readonly action?: "ban" | "challenge" | "captcha";
   /** Why (shown to operators only). */
   readonly reason: string;
   /** How long (`"24h"`, the default), or `null` until lifted. */

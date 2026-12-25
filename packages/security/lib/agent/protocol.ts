@@ -196,8 +196,8 @@ export interface AgentBanReport {
     readonly type: "ip" | "cidr" | "user" | "apiKey";
     readonly value: string;
   };
-  /** `ban` or `challenge`. */
-  readonly action: "ban" | "challenge";
+  /** `ban`, `challenge` or `captcha`. */
+  readonly action: "ban" | "challenge" | "captcha";
   /** Why (the engine's reason). */
   readonly reason: string;
   /** The rule that wrote it (`counted:<id>`, `ladder`, `canary:<id>`). */

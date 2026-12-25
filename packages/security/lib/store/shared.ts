@@ -26,6 +26,17 @@ import {
   MAX_PAGE_LIMIT,
 } from "./types";
 
+/** Each ban action's strength: two records of one ban keep the stronger. */
+const BAN_ACTION_RANK = Object.freeze({ captcha: 0, challenge: 1, ban: 2 });
+
+/** The stronger of two ban actions: `ban` over `challenge` over `captcha`. */
+function strongerBanAction(
+  a: BanInputRecord["action"],
+  b: BanInputRecord["action"],
+): BanInputRecord["action"] {
+  return BAN_ACTION_RANK[a] >= BAN_ACTION_RANK[b] ? a : b;
+}
+
 /** The longest id a document or version may have. */
 export const MAX_ID_LENGTH = 200;
 
@@ -654,7 +665,9 @@ export function checkBanInput(ban: BanInputRecord): BanInputRecord {
     // never the id.
     ((ban.subject.type !== "apiKey" && ban.subject.type !== "user") ||
       /^[\da-f]{32}$/.test(ban.subject.value)) &&
-    (ban.action === "ban" || ban.action === "challenge") &&
+    (ban.action === "ban" ||
+      ban.action === "challenge" ||
+      ban.action === "captcha") &&
     text(ban.reason, 500) &&
     (ban.source === "auto" || ban.source === "manual") &&
     (ban.expiresAt === null || Number.isSafeInteger(ban.expiresAt)) &&
@@ -767,8 +780,7 @@ export function mergeStoredBan(
   return Object.freeze({
     scope: existing.scope,
     subject: existing.subject,
-    action:
-      input.action === "ban" || existing.action === "ban" ? "ban" : "challenge",
+    action: strongerBanAction(input.action, existing.action),
     reason: describing.reason,
     source: describing.source,
     expiresAt:

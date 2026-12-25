@@ -109,7 +109,7 @@
             "minimum": 0
           },
           "action": {
-            "enum": ["allow", "block", "challenge", "drop"],
+            "enum": ["allow", "block", "challenge", "captcha", "drop"],
             "description": "what a match does (required in the effective policy)"
           },
           "override": {
@@ -664,7 +664,7 @@
             }
           },
           "action": {
-            "enum": ["ban", "challenge", "ladder"],
+            "enum": ["ban", "challenge", "captcha", "ladder"],
             "description": "what the tripped key gets; default \"ban\""
           },
           "duration": {
@@ -1275,7 +1275,7 @@
               },
               "action": {
                 "type": "string",
-                "description": "what a match does (block, challenge, tag, log, ban, drop, delay)"
+                "description": "what a match does (block, challenge, captcha, tag, log, ban, drop, delay)"
               },
               "weight": {
                 "type": "number",
@@ -1825,8 +1825,133 @@
                 "additionalProperties": false
               },
               "require": {
-                "enum": ["always"],
-                "description": "when a token is asked for"
+                "description": "when a token is asked for; default always (see the @bunnery/security README's CAPTCHA rules section)",
+                "anyOf": [
+                  {
+                    "enum": ["always", "onRisk", "onChallenge"],
+                    "description": "always, when the request's risk reaches riskAt, or instead of a challenge"
+                  },
+                  {
+                    "type": "object",
+                    "description": "after failed sign-ins: a CAPTCHA ban for the key",
+                    "properties": {
+                      "afterFailures": {
+                        "type": "integer",
+                        "description": "the failures that ask for a token, 1 to 1000",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      "window": {
+                        "description": "the window the failures are counted in",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "ms": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "seconds": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "minutes": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "hours": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "days": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "weeks": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1
+                          }
+                        ]
+                      },
+                      "by": {
+                        "description": "who the failures count against: username, address, or both (each counted on its own)",
+                        "anyOf": [
+                          {
+                            "enum": ["username", "address"],
+                            "description": "one key"
+                          },
+                          {
+                            "type": "array",
+                            "description": "keys",
+                            "items": {
+                              "enum": ["username", "address"],
+                              "description": "a key"
+                            },
+                            "minItems": 1,
+                            "maxItems": 2
+                          }
+                        ]
+                      },
+                      "for": {
+                        "description": "how long the key's requests need a token",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "ms": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "seconds": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "minutes": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "hours": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "days": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "weeks": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            },
+                            "additionalProperties": false,
+                            "minProperties": 1
+                          }
+                        ]
+                      }
+                    },
+                    "patternProperties": {
+                      "^\\$": {}
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "riskAt": {
+                "type": "number",
+                "description": "with require \"onRisk\": the request risk that asks for a token, above 0",
+                "minimum": 0
               },
               "remember": {
                 "description": "how long a pass is remembered for the client",

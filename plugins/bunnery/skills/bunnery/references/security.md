@@ -378,6 +378,16 @@ The silent ones come first, then the loud ones.
     the fallback's token only while the main provider is failing, per
     process. The breaker skips calls for 30 s after 5 failures; tests that
     count verify calls set `breaker: false` or a small `failures`.
+23. **`decision.action === "captcha"` is not a refusal.** The engine admits
+    it and the CAPTCHA check refuses it without a token, so a custom
+    integration must pass the decision: `security.checkCaptcha(facts,
+    request, tokens, decision)`. Without the decision only `require:
+    "always"` rules apply, and a CAPTCHA ban or a `captcha` list entry is
+    let through. With no CAPTCHA providers, `captcha` is a `challenge`.
+24. **`require: { afterFailures }` counts `auth.failure` signals.** Nothing
+    is asked until the app calls `security.signal(facts, "auth.failure")`
+    on each failed sign-in; the CAPTCHA ban it writes is listed by `bans()`
+    and lifted by `unban()`.
 21. **A CAPTCHA on a `uniformAuthResponse()` sign-in.** The uniform answer
     covers the app's own failures only: the engine's `captcha_required`
     and `captcha_failed` (and its refusals) reach the client unchanged, so

@@ -565,11 +565,19 @@ export interface Security<TRequest = Request> {
    * `outcome: "none"` answer, when no rule covers the request. `./serve`
    * and `./http` call it themselves; a refusal's `problem` is what they
    * answer. Never rejects.
+   *
+   * `decision` is the one `decide()` admitted the request with. A
+   * `captcha` decision (a list entry's, a request rule's, a CAPTCHA ban's,
+   * a challenge answered inline) asks for a token, from the first rule that
+   * covers the request or else the first provider registered; its `risk`
+   * is what `require: "onRisk"` rules read. Without it only the rules that
+   * always ask do.
    */
   checkCaptcha: (
     facts: RequestFacts,
     request: Request,
     tokens: CaptchaTokenReader,
+    decision?: Decision,
   ) => CaptchaCheck | Promise<CaptchaCheck>;
   /** Whether {@link close} was called. */
   readonly closed: boolean;
@@ -750,8 +758,12 @@ export interface BanInput {
    * is, never keyed twice.
    */
   readonly apiKeyHash?: string;
-  /** `ban` (the default) or `challenge` (a `block` without a challenge flow). */
-  readonly action?: "ban" | "challenge";
+  /**
+   * `ban` (the default), `challenge` (a `block` without a challenge flow) or
+   * `captcha` (the subject's requests go on only with a good CAPTCHA token;
+   * a challenge without CAPTCHA providers).
+   */
+  readonly action?: "ban" | "challenge" | "captcha";
   /** How long, its unit written. Default `"24h"`; `null` until lifted. */
   readonly duration?: Duration | null;
   /** Why, for operators; never sent to the client. */
@@ -1038,6 +1050,27 @@ type ChallengeOutcome = "challenge" | "cleared" | "crawler" | "block";
 const CHALLENGE_FALLBACK =
   "challenge: no challenge provider configured, fell back to block";
 
+/** The text a `captcha` hit answered as a challenge carries. */
+const CAPTCHA_FALLBACK =
+  "captcha: no CAPTCHA providers configured, answered as a challenge";
+
+/** The text a challenge answered with a CAPTCHA token carries. */
+const CAPTCHA_INLINE =
+  "challenge answered inline: a CAPTCHA token is asked for";
+
+/** What a `captcha` hit, and a challenge a CAPTCHA rule answers inline, do for one request. */
+interface CaptchaHits {
+  /** Whether the request is a verified crawler's on its allowance, never asked for a token. */
+  readonly crawler: boolean;
+  /** Whether a CAPTCHA rule with `require: "onChallenge"` covers the request, asked once. */
+  readonly inline: () => boolean;
+}
+
+/** `reason` with `suffix` added. */
+function withSuffix(reason: string | undefined, suffix: string): string {
+  return reason ? `${reason}; ${suffix}` : suffix;
+}
+
 /** The hits of one decision, as they accumulate. */
 class Run {
   /** Every hit, in order. */
@@ -1066,10 +1099,18 @@ class Run {
      * challenge falls back to a block.
      */
     readonly challenge: (() => ChallengeOutcome) | undefined,
+    /**
+     * What a `captcha` hit does for this request; `undefined` without
+     * CAPTCHA providers, where it is answered as a challenge.
+     */
+    readonly captcha: CaptchaHits | undefined = undefined,
   ) {}
 
   /** The challenge outcome, worked out once. */
   #outcome: ChallengeOutcome | undefined;
+
+  /** Whether a challenge is answered inline, worked out once. */
+  #inline: boolean | undefined;
 
   /**
    * Records a hit, and how it answers when it refuses. A `challenge` hit is
@@ -1078,10 +1119,44 @@ class Run {
    * (or is a verified crawler, never challenged), and a `block` with the
    * hit's own answer when there is no flow.
    */
+  /** Whether a CAPTCHA rule answers this request's challenge inline (asked once per run). */
+  #answersInline(): boolean {
+    if (this.captcha === undefined || this.captcha.crawler) return false;
+    this.#inline ??= this.captcha.inline();
+    return this.#inline;
+  }
+
   add(hit: RuleHit, answer?: Answer): void {
     let recorded = hit;
     let answered = answer;
-    if (hit.action === "challenge") {
+    if (hit.action === "captcha") {
+      if (this.captcha === undefined) {
+        recorded = {
+          ...hit,
+          action: "challenge",
+          reason: withSuffix(hit.reason, CAPTCHA_FALLBACK),
+        };
+      } else {
+        // Admitted on condition of a token: nothing to answer here.
+        answered = undefined;
+        if (this.captcha.crawler) {
+          recorded = {
+            ...hit,
+            action: "log",
+            reason: withSuffix(
+              hit.reason,
+              "a verified crawler is never asked for a CAPTCHA",
+            ),
+          };
+        }
+      }
+    } else if (hit.wouldHaveBeen === "captcha" && this.captcha === undefined) {
+      recorded = {
+        ...hit,
+        wouldHaveBeen: this.challenge === undefined ? "block" : "challenge",
+      };
+    }
+    if (recorded.action === "challenge") {
       this.#outcome ??= this.challenge?.() ?? "block";
       const outcome = this.#outcome;
       const suffix =
@@ -1092,28 +1167,38 @@ class Run {
             : outcome === "crawler"
               ? "a verified crawler is never challenged"
               : undefined;
-      const reason =
-        suffix === undefined
-          ? hit.reason
-          : hit.reason
-            ? `${hit.reason}; ${suffix}`
-            : suffix;
-      recorded = {
-        ...hit,
-        action:
+      const base = recorded;
+      if (
+        (outcome === "challenge" || outcome === "block") &&
+        this.#answersInline()
+      ) {
+        // A CAPTCHA rule answers this challenge inline: a token on the request.
+        recorded = {
+          ...base,
+          action: "captcha",
+          reason: withSuffix(base.reason, CAPTCHA_INLINE),
+        };
+        answered = undefined;
+      } else {
+        const reason =
+          suffix === undefined ? base.reason : withSuffix(base.reason, suffix);
+        recorded = {
+          ...base,
+          action:
+            outcome === "challenge"
+              ? "challenge"
+              : outcome === "block"
+                ? "block"
+                : "log",
+          ...(reason === undefined ? {} : { reason }),
+        };
+        answered =
           outcome === "challenge"
-            ? "challenge"
+            ? { status: 403, code: "challenge_required" }
             : outcome === "block"
-              ? "block"
-              : "log",
-        ...(reason === undefined ? {} : { reason }),
-      };
-      answered =
-        outcome === "challenge"
-          ? { status: 403, code: "challenge_required" }
-          : outcome === "block"
-            ? answer
-            : undefined;
+              ? answer
+              : undefined;
+      }
     } else if (
       hit.wouldHaveBeen === "challenge" &&
       this.challenge === undefined
@@ -1160,9 +1245,11 @@ function appliedAction(entry: CompiledEntry): SecurityAction {
   return entry.action;
 }
 
-/** The action a tripped counted rule takes (a `challenge` is resolved by `Run.add`). */
+/** The action a tripped counted rule takes (a `challenge` or a `captcha` is resolved by `Run.add`). */
 function tripAction(rule: CompiledCountedRule): SecurityAction {
-  return rule.action === "challenge" ? "challenge" : "ban";
+  return rule.action === "challenge" || rule.action === "captcha"
+    ? rule.action
+    : "ban";
 }
 
 /** Whole seconds, rounded up, at least 1. */
@@ -2121,11 +2208,12 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     facts: RequestFacts,
     request: Request,
     tokens: CaptchaTokenReader,
+    decision?: Decision,
   ): CaptchaCheck | Promise<CaptchaCheck> {
     this.#assertOpen();
     const gate = this.#captcha;
     if (gate === undefined || this.#internals.mode === "off") return NO_CAPTCHA;
-    return gate.check(this.#policy, facts, request, tokens);
+    return gate.check(this.#policy, facts, request, tokens, decision);
   }
 
   get policy(): CompiledPolicy {
@@ -2377,7 +2465,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           this.#internals.mode === "off" ||
           refuses(decision.action)
             ? undefined
-            : this.#captcha.covering(this.#policy, facts);
+            : this.#captcha.covering(this.#policy, facts, decision);
         if (covering !== undefined) {
           steps.push({
             layer: "L10",
@@ -3082,9 +3170,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       };
     }
     const action = input.action ?? "ban";
-    if (action !== "ban" && action !== "challenge") {
+    if (action !== "ban" && action !== "challenge" && action !== "captcha") {
       throw new TypeError(
-        '@bunnery/security: ban(): action must be "ban" or "challenge"',
+        '@bunnery/security: ban(): action must be "ban", "challenge" or "captcha"',
       );
     }
     const now = this.#now();
@@ -3511,7 +3599,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       writes: true,
       dryPolicy: this.#internals.mode === "dryRun",
       trace: undefined,
-      run: new Run(this.#challengeOutcome(facts)),
+      run: new Run(this.#challengeOutcome(facts), this.#captchaHits(facts)),
       stage,
       crawler: this.#claims.get(facts),
     };
@@ -3697,7 +3785,10 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       this.#writeBan(
         {
           subject,
-          action: rule.action === "challenge" ? "challenge" : "ban",
+          action:
+            rule.action === "challenge" || rule.action === "captcha"
+              ? rule.action
+              : "ban",
           reason,
           rule: `counted:${rule.id}`,
           source: "auto",
@@ -3987,12 +4078,14 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         })
       : found;
     if (applying.length === 0) return false;
-    // `ban` before `challenge`, then the first found.
+    // `ban` before `challenge` before `captcha`, then the first found.
     const ban =
-      applying.find((candidate) => candidate.action === "ban") ?? applying[0];
+      applying.find((candidate) => candidate.action === "ban") ??
+      applying.find((candidate) => candidate.action === "challenge") ??
+      applying[0];
     if (ban === undefined) return false;
     const dry = pass.dryPolicy || internals.bans.mode === "dryRun";
-    const action: SecurityAction = ban.action === "ban" ? "ban" : "challenge";
+    const action: SecurityAction = ban.action;
     const reason = `banned: ${ban.reason}${ban.expiresAt === null ? " (until lifted)" : `, ${seconds(ban.expiresAt - now)} s left`}`;
     run.add(
       dry
@@ -4088,6 +4181,21 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         );
         return "challenge";
       }
+    };
+  }
+
+  /**
+   * What a `captcha` hit does for this request: `undefined` without CAPTCHA
+   * providers (it is answered as a challenge); otherwise whether it is a
+   * verified crawler's (never asked) and whether a CAPTCHA rule answers a
+   * challenge inline, asked only when one is hit.
+   */
+  #captchaHits(facts: RequestFacts): CaptchaHits | undefined {
+    const gate = this.#captcha;
+    if (gate === undefined) return undefined;
+    return {
+      crawler: this.#crawlerExempt(facts, "challenges"),
+      inline: () => gate.inline(this.#policy, facts),
     };
   }
 
@@ -4470,7 +4578,10 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       return { decision: this.#allow(resolved.subject), resolved };
     }
     const dryPolicy = internals.mode === "dryRun";
-    const run = new Run(this.#challengeOutcome(facts));
+    const run = new Run(
+      this.#challengeOutcome(facts),
+      this.#captchaHits(facts),
+    );
     const crawler = this.#claims.get(facts);
     run.crawler = crawler;
     // The route stage repeats L2 and the lists for their flags and the
@@ -5328,6 +5439,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       ...scored,
     };
     if (action === "delay" && run.delayMs > 0) decision.delayMs = run.delayMs;
+    // A `captcha` decision is admitted: the CAPTCHA check answers it.
     if (action === "block" || action === "challenge" || action === "ban") {
       const answer = decider ? run.answers.get(decider) : undefined;
       decision.status = answer?.status ?? 403;

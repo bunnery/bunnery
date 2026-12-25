@@ -226,7 +226,7 @@ form scrolls.
   the scope each came from and whether it is locked; and the managed probe
   set as it applies here, which ships with @bunnery/security's release (the
   version `GET /meta` names). **New rule** and **Edit** open the rule
-  editor: its id, what a hit does (block, challenge, ban, drop, log), mode,
+  editor: its id, what a hit does (block, challenge, captcha, ban, drop, log), mode,
   weight, refusal status and code, a ban's length, verified crawlers,
   whether the scopes below may override it, and its condition in the
   matcher builder (**all** or **any** of a list, **not** one, tests of one
@@ -320,8 +320,8 @@ flagged, and nothing is sent until the operator confirms.
 
 | Link | Parameters |
 |---|---|
-| `/bans/new` | `scope`; `ip` (an address or CIDR range), `userHash` or `apiKeyHash` (a key as the API reports it); optional `action` (`ban`, `challenge`), `duration` (`1h`, `24h`, `7d`, `30d`, `permanent`), `reason` |
-| `/lists/new` | `scope`; `ip`, `country` (ISO 3166-1 alpha-2), `asn`, `userHash` or `apiKeyHash`; optional `action` (`allow`, `block`, `challenge`, `drop`), `reason` |
+| `/bans/new` | `scope`; `ip` (an address or CIDR range), `userHash` or `apiKeyHash` (a key as the API reports it); optional `action` (`ban`, `challenge`, `captcha`), `duration` (`1h`, `24h`, `7d`, `30d`, `permanent`), `reason` |
+| `/lists/new` | `scope`; `ip`, `country` (ISO 3166-1 alpha-2), `asn`, `userHash` or `apiKeyHash`; optional `action` (`allow`, `block`, `challenge`, `captcha`, `drop`), `reason` |
 | `/events/:id` | an event's id: its detail over the events list |
 
 The nav shows only the sections that are built and that the operator may

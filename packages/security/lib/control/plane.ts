@@ -17,6 +17,7 @@ import type {
 } from "../store/types";
 import { MAX_AUDIT_SCOPES } from "../store/types";
 import { banActive, banId } from "../store/shared";
+import { readBanAction } from "../engine/bans";
 import { parseAddress, parseCidr } from "../ip/address";
 import type { BanListQuery } from "./banOps";
 import type { AgentBanReport } from "../agent/protocol";
@@ -2089,7 +2090,7 @@ export class ControlPlane {
       const ban = await this.store.upsertBan({
         scope,
         subject,
-        action: report.action,
+        action: readBanAction(report.action) ?? "challenge",
         reason: report.reason,
         source: "auto",
         expiresAt: report.expiresAt,

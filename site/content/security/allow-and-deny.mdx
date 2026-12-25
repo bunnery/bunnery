@@ -109,15 +109,15 @@ The blocked visitor got `403 Forbidden`, which means "you may not come in". The 
 
 ## What a list entry can say
 
-| Part        | What it means                                                                                                                                      |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ip`        | One address (`198.51.100.7`) or a range (`203.0.113.0/24`)                                                                                         |
-| `user`      | A signed-in account, by the id your app gives it                                                                                                   |
-| `country`   | A country code such as `"KP"`. It needs a database of addresses, which you download                                                                |
-| `action`    | `"block"` answers `403`. `"drop"` closes the connection with no answer. `"allow"` lets them in. `"challenge"` asks them to prove they are a person |
-| `paths`     | Only these addresses of your app, such as `["/admin"]`                                                                                             |
-| `expiresAt` | When the entry ends, such as `"2027-01-31T00:00:00Z"`                                                                                              |
-| `reason`    | A note for you. Visitors never see it                                                                                                              |
+| Part        | What it means                                                                                                                                                                                                              |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ip`        | One address (`198.51.100.7`) or a range (`203.0.113.0/24`)                                                                                                                                                                 |
+| `user`      | A signed-in account, by the id your app gives it                                                                                                                                                                           |
+| `country`   | A country code such as `"KP"`. It needs a database of addresses, which you download                                                                                                                                        |
+| `action`    | `"block"` answers `403`. `"drop"` closes the connection with no answer. `"allow"` lets them in. `"challenge"` asks them to prove they are a person. `"captcha"` lets them in only with a good CAPTCHA token on the request |
+| `paths`     | Only these addresses of your app, such as `["/admin"]`                                                                                                                                                                     |
+| `expiresAt` | When the entry ends, such as `"2027-01-31T00:00:00Z"`                                                                                                                                                                      |
+| `reason`    | A note for you. Visitors never see it                                                                                                                                                                                      |
 
 Two limits keep a list from doing harm:
 

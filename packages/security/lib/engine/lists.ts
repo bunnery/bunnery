@@ -28,6 +28,7 @@ import type { ExplainStep } from "./decision";
 /** Severity of the list actions, in the order of `ACTION_SEVERITY`. */
 const SEVERITY: Readonly<Record<ListAction, number>> = {
   allow: 0,
+  captcha: 3.5,
   challenge: 4,
   block: 5,
   drop: 7,

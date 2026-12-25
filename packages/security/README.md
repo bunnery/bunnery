@@ -175,7 +175,9 @@ per-minute gauges.
 Each entry names one subject (`ip`: an address or CIDR range; `user`; `apiKey`
 id; `country` or `asn`, which need [IP intelligence](#ip-intelligence)) and an
 action: `allow`, `block`, `challenge` (see
-[Challenges](#challenges); a `block` without a challenge flow) or `drop`.
+[Challenges](#challenges); a `block` without a challenge flow), `captcha`
+(the request needs a good CAPTCHA token: see
+[CAPTCHA rules](#captcha-rules)) or `drop`.
 `allow`, `block` and `drop` answer before [bans](#bans) are looked at; a
 `challenge` entry lets the bans decide first, so a banned client gets its
 ban, and only one with no ban is challenged. Entries take an `id`, `reason`, `createdBy`,
@@ -276,8 +278,10 @@ countedRules: [
   refused it), `route.notFound` and `server.error` (from `complete()`), and the
   app's own: `security.signal(facts, "auth.failure")`.
 - At the threshold the counter is cleared (one burst, one trip) and the key is
-  banned (see [Bans](#bans)): `action: "ban"` (the default) or `"challenge"`
-  (see [Challenges](#challenges)) for `duration`, or with
+  banned (see [Bans](#bans)): `action: "ban"` (the default), `"challenge"`
+  (see [Challenges](#challenges)) or `"captcha"` (a CAPTCHA ban: the key's
+  requests need a good CAPTCHA token, see [CAPTCHA rules](#captcha-rules))
+  for `duration`, or with
   `duration: null` until lifted (`security.unban()`, or the rule removed or
   turned off); `action: "ladder"` bans for the ladder's escalating length and
   takes no `duration`. The tripping request is refused too, and the trip adds
@@ -446,8 +450,12 @@ security.bans(); // the bans in force
   While the secret is rotated, a ban keyed under a previous secret in the
   list still applies, and `unban("user:<id>")` lifts it too.
 - **Merging**: a new ban on a subject already banned extends it (the later end
-  wins, "until lifted" beats any date), `ban` beats `challenge`, and a manual
-  ban replaces an automatic one's reason.
+  wins, "until lifted" beats any date), `ban` beats `challenge`, which beats
+  `captcha`, and a manual ban replaces an automatic one's reason.
+- **A CAPTCHA ban** (`security.ban({ ip, action: "captcha", duration: "15m" })`,
+  or a counted rule's) admits its subject's requests on condition of a good
+  CAPTCHA token (see [CAPTCHA rules](#captcha-rules)), where a `challenge`
+  ban sends them to the challenge page.
 - An address ban never refuses an internal client (a user or API-key ban
   does); an allow entry is never refused; a verified service exempt from bans
   is refused only by bans of counted rules with `appliesToServices`.
@@ -549,7 +557,8 @@ requestRules: {
 - **Actions:** `block` (the default; `status` and `code` choose the answer),
   `ban` (the client address, for `duration`, or the ladder's escalating
   length), `drop` (no answer), `challenge` (see
-  [Challenges](#challenges)), `log`. `mode: "dryRun"` records what a rule would have
+  [Challenges](#challenges)), `captcha` (a good CAPTCHA token on the
+  request, see [CAPTCHA rules](#captcha-rules)), `log`. `mode: "dryRun"` records what a rule would have
   done; `off` skips it.
 - **Scoring:** each enforced hit counts the `rule.hit` event (the managed
   set's `probe.hit`; `pattern.hit` is the identifier checks' alone) for
@@ -1069,6 +1078,28 @@ const security = createSecurity({
   there is one and signals the outcome, never refusing (Google's advice
   for v3: watch the scores before enforcing); the policy's own dry run
   does the same, and `mode: "off"` skips the rule.
+- **When to ask.** `require` says which covered requests need a token:
+  - `"always"` (the default): every one.
+  - `{ afterFailures: 3, window: "15m", by: ["username", "address"], for: "15m" }`:
+    none, until `afterFailures` sign-in failures (`security.signal(facts,
+    "auth.failure")`, on the rule's profile when it names one) within
+    `window` for one key; then that key's requests need one for `for` (a
+    CAPTCHA ban, listed by `bans()` with the rule
+    `counted:captcha:<id>:<key>`). `by` is `"address"` (the default),
+    `"username"` or both, each counted on its own.
+  - `"onRisk"` with `riskAt`: a request whose risk (its bot signals and
+    intelligence, `decision.risk`) reaches `riskAt`.
+  - `"onChallenge"`: a request the engine would challenge (or block, with no
+    challenge flow) is asked for a token on the request instead, the inline
+    answer for an API client or a form that cannot follow a challenge page.
+    A valid challenge clearance and a verified crawler still pass.
+- **The `captcha` action.** A request a list entry, a request rule or a
+  CAPTCHA ban decides `captcha` is admitted by the engine
+  (`refuses("captcha")` is `false`) and then needs a good token: the first
+  CAPTCHA rule that covers it asks, whatever its `require`, and with none
+  the first provider of `captchaProviders()` does. With no CAPTCHA
+  providers, `captcha` is a `challenge` (a `block` without a challenge
+  flow). A verified crawler is never asked.
 - **Several providers.** `provider: ["turnstile", "pow"]` lists
   alternatives (up to 5): a refusal names them in order, leaving out one
   that is down, and the client solves the first it can. A token names its
@@ -1147,9 +1178,11 @@ const security = createSecurity({
 - **Where it runs.** `withSecurity` and @bunnery/common's route stage run
   the gate on a request the engine admitted, after the CSRF check and
   before the handler; a refused request never reaches it.
-  `security.checkCaptcha(facts, request, tokens)` is the same check for
-  another integration: `tokens` is `{ header(name), field(name) }`, and a
-  refusal's `problem` is what to answer. `explain()` names the rule that
+  `security.checkCaptcha(facts, request, tokens, decision)` is the same
+  check for another integration: `tokens` is `{ header(name), field(name) }`,
+  `decision` the engine's decision on the request (without it only
+  `require: "always"` rules apply), and a refusal's `problem` is what to
+  answer. `explain()` names the rule that
   would ask for a token (`captcha:<id>`). `captchaProviders()`'s
   `testMode` accepts every provider's test keys at once (see
   [Testing CAPTCHAs without the network](#challenges)).
@@ -2221,7 +2254,10 @@ await agent.ready; // the last known good is in, before the control plane is ask
   subject a minute unless the ban escalates (a later end, permanent, a
   higher step); at most 600 a minute, the rest dropped and counted:
   `bansDropped` rides the next heartbeat and the control plane raises
-  `agent.banReportsDropped`. `ban()`'s bans are never reported, so the
+  `agent.banReportsDropped`. A CAPTCHA ban reaches an agent of an earlier
+  version, which cannot apply one, as a `challenge`; one such an agent's
+  control plane refuses is reported again as a `challenge`. Either side
+  takes a ban action it does not know as a `challenge`. `ban()`'s bans are never reported, so the
   control plane's own bans the agent applies never come back. A ban an
   operator lifts is lifted on the fleet, and a report of that ban (one that
   started before the lift) does not re-create it. Ended automatic bans are

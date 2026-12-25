@@ -70,7 +70,13 @@ export interface PolicyBounds {
 /** The modes. */
 const MODES = new Set(["enforce", "dryRun", "off"]);
 /** The list actions. */
-const LIST_ACTIONS = new Set(["allow", "block", "challenge", "drop"]);
+const LIST_ACTIONS = new Set([
+  "allow",
+  "block",
+  "challenge",
+  "captcha",
+  "drop",
+]);
 /** The scopes. */
 const SCOPES = new Set(["global", "group", "service"]);
 /** The exemptions. */
@@ -98,7 +104,7 @@ const KEY_PARTS: ReadonlySet<SubjectKeyPart> = new Set([
 /** The limit algorithms. */
 const ALGORITHMS = new Set(["sliding-window", "fixed-window", "gcra"]);
 /** The counted-rule actions. */
-const COUNTED_ACTIONS = new Set(["ban", "challenge", "ladder"]);
+const COUNTED_ACTIONS = new Set(["ban", "challenge", "captcha", "ladder"]);
 
 /** Where a limit counts (`StateMode`). */
 const STATE_MODES = new Set(["local", "shared", "hybrid"]);

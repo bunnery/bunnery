@@ -29,6 +29,7 @@ import { Link } from "../../router";
 import { useNavigate, useParams } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
 import { banKeys, when } from "./banQueries";
+import { actionText } from "../../actionText";
 
 /** Props of {@link BanDetail}. */
 export interface BanDetailProps {
@@ -321,7 +322,7 @@ export function BanDetail({ scope }: BanDetailProps) {
                   : "Lifted"}
             </dd>
             <dt>Action</dt>
-            <dd>{ban.action}</dd>
+            <dd>{actionText(ban.action)}</dd>
             <dt>Reason</dt>
             <dd>{ban.reason}</dd>
             <dt>Source</dt>
@@ -448,7 +449,7 @@ export function BanDetail({ scope }: BanDetailProps) {
                       </Link>
                     </td>
                     <td>{event.service}</td>
-                    <td>{event.action}</td>
+                    <td>{actionText(event.action)}</td>
                     <td className="mono">{event.route ?? "—"}</td>
                     <td className="mono">{event.rule ?? "—"}</td>
                   </tr>

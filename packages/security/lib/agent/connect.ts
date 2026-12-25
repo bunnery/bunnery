@@ -43,6 +43,7 @@ import type { BanRecord } from "../store/types";
 import type { AgentEventBatch, AgentEventSource } from "./events";
 import type { EventBatcher } from "./batcher";
 import type { Ban, BanWrite } from "../engine/bans";
+import { readBanAction } from "../engine/bans";
 import type {
   AgentBanReportBatch,
   AgentCrawlerConflict,
@@ -85,7 +86,7 @@ export interface AgentEngine {
     readonly ip?: string;
     readonly userHash?: string;
     readonly apiKeyHash?: string;
-    readonly action?: "ban" | "challenge";
+    readonly action?: "ban" | "challenge" | "captcha";
     readonly duration?: Duration | null;
     readonly reason?: string;
     readonly by?: string;
@@ -690,7 +691,8 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
           : { ip: record.subject.value };
     return options.security.ban({
       ...subject,
-      action: record.action,
+      // A later version's action is applied as `challenge`, the closest safe answer.
+      action: readBanAction(record.action) ?? "challenge",
       duration:
         record.expiresAt === null
           ? null
@@ -872,7 +874,9 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
     const answer = await call(
       AGENT_ROUTES.bans,
       "GET",
-      `/agent/bans?since=${since}${full ? "&full=1" : ""}`,
+      // `captcha=1`: this agent applies `captcha` bans (an older control
+      // plane ignores it; a newer one sends them as `challenge` without it).
+      `/agent/bans?since=${since}${full ? "&full=1" : ""}&captcha=1`,
     );
     if (answer.status !== 200) {
       lastError = `GET /agent/bans answered ${answer.status}`;
@@ -939,6 +943,13 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
     }
   }
 
+  /**
+   * Whether `captcha` bans are reported as they are: until a control plane
+   * refuses a batch holding one (an older one, which knows only `ban` and
+   * `challenge`); from then on they are reported as `challenge`.
+   */
+  let reportCaptcha = true;
+
   /** Sends the waiting ban reports, a batch at a time; a batch not taken is put back. */
   const sendReports = async () => {
     if (reporter === undefined) return;
@@ -947,7 +958,13 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       const batch: AgentBanReportBatch = {
         route: "banReports",
         sentAt: now(),
-        bans,
+        bans: reportCaptcha
+          ? bans
+          : bans.map((ban) =>
+              ban.action === "captcha"
+                ? { ...ban, action: "challenge" as const }
+                : ban,
+            ),
       };
       let answer;
       try {
@@ -960,6 +977,19 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       } catch (error) {
         reporter.requeue(bans);
         throw error;
+      }
+      if (
+        answer.status === 400 &&
+        reportCaptcha &&
+        bans.some((ban) => ban.action === "captcha")
+      ) {
+        // An older control plane: report them again, as `challenge`.
+        reportCaptcha = false;
+        logger.warn(
+          "@bunnery/security agent: the control plane refused a CAPTCHA ban report (an older version?); CAPTCHA bans are reported as challenges from now on",
+        );
+        reporter.requeue(bans);
+        continue;
       }
       if (answer.status !== 200) {
         reporter.requeue(bans);

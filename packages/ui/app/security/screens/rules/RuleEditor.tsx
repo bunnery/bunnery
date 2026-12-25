@@ -27,6 +27,7 @@ import {
 const ACTION_LABELS: Record<RuleForm["action"], string> = {
   block: "Block (refuse)",
   challenge: "Challenge",
+  captcha: "Ask for a CAPTCHA token",
   ban: "Ban the client address",
   drop: "Drop the connection",
   log: "Log only",

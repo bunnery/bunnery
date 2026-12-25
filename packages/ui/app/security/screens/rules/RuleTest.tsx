@@ -27,6 +27,7 @@ import { Link } from "../../router";
 import { scopeLabel } from "../../scope/scope";
 import { serviceOf } from "../lists/policy";
 import { headersOf, parseCurl, parseRawRequest } from "./requestParse";
+import { actionText } from "../../actionText";
 
 /** `POST /rules/test`'s body. */
 type RuleTestBody = Routes["POST /rules/test"]["body"];
@@ -164,7 +165,8 @@ function testBody(form: TestForm, scope: string): RuleTestBody | string {
 function tone(action: string) {
   if (action === "allow" || action === "log" || action === "tag")
     return "success";
-  if (action === "challenge" || action === "delay") return "warning";
+  if (action === "challenge" || action === "captcha" || action === "delay")
+    return "warning";
   return "danger";
 }
 
@@ -450,7 +452,10 @@ function TestResult({ result }: { result: RuleTestResult }) {
       data-testid="test-result"
     >
       <h2>
-        Decision: <Badge tone={tone(decision.action)}>{decision.action}</Badge>
+        Decision:{" "}
+        <Badge tone={tone(decision.action)}>
+          {actionText(decision.action)}
+        </Badge>
         {decision.status === undefined ? "" : ` ${decision.status}`}
         {decision.code === undefined ? "" : ` (${decision.code})`}
       </h2>
@@ -492,7 +497,7 @@ function TestResult({ result }: { result: RuleTestResult }) {
                   <code>{hit.rule}</code>
                 </td>
                 <td>
-                  {hit.action}
+                  {actionText(hit.action)}
                   {hit.wouldHaveBeen === undefined
                     ? ""
                     : ` (dry run: would have been ${hit.wouldHaveBeen})`}

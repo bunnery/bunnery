@@ -9,6 +9,7 @@ export function actionGroup(
   action: string,
 ): "allow" | "log" | "delay" | "challenge" | "block" {
   if (REFUSING.has(action)) return "block";
+  if (action === "captcha") return "challenge";
   if (action === "challenge" || action === "delay" || action === "allow")
     return action;
   return "log";
@@ -19,7 +20,11 @@ export const ACTION_SERIES: readonly ChartSeries[] = [
   { key: "allow", label: "Allowed", tone: "allow" },
   { key: "log", label: "Logged or tagged", tone: "log" },
   { key: "delay", label: "Delayed", tone: "delay" },
-  { key: "challenge", label: "Challenged", tone: "challenge" },
+  {
+    key: "challenge",
+    label: "Challenged or asked for a CAPTCHA",
+    tone: "challenge",
+  },
   { key: "block", label: "Blocked", tone: "block" },
 ];
 

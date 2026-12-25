@@ -11,7 +11,7 @@ import { noopLogger } from "@bunnery/common";
 import { createCache, memoryDriver } from "@bunnery/cache";
 import { faulty } from "@bunnery/cache/testing";
 import type { FaultyDriver } from "@bunnery/cache/testing";
-import { BanTable } from "../../lib/engine/bans";
+import { BanTable, mergeBans } from "../../lib/engine/bans";
 import type { Ban, BanWrite } from "../../lib/engine/bans";
 import {
   BanSync,
@@ -376,7 +376,8 @@ describe("readBan: what comes out of the store is checked", () => {
       null,
       "x",
       { ...good, id: "ip:203.0.113.2" },
-      { ...good, action: "drop" },
+      { ...good, action: 5 },
+      { ...good, action: "" },
       { ...good, source: "feed" },
       { ...good, count: 0 },
       { ...good, expiresAt: "soon" },
@@ -385,6 +386,29 @@ describe("readBan: what comes out of the store is checked", () => {
       { ...good, code: 5 },
     ]) {
       expect(readBan(bad)).toBeUndefined();
+    }
+  });
+
+  it("takes a CAPTCHA ban as it is, and a later version's action as a challenge", () => {
+    expect(readBan({ ...good, action: "captcha" })?.action).toBe("captcha");
+    expect(readBan({ ...good, action: "challenge" })?.action).toBe("challenge");
+    // An action this version does not know: the closest safe answer.
+    expect(readBan({ ...good, action: "quarantine" })?.action).toBe(
+      "challenge",
+    );
+    expect(readBan({ ...good, action: "x".repeat(65) })).toBeUndefined();
+  });
+
+  it("merges two records of one ban to the stronger action, whichever comes first", () => {
+    const record = (action: string) => readBan({ ...good, action })!;
+    for (const [a, b, won] of [
+      ["captcha", "challenge", "challenge"],
+      ["captcha", "ban", "ban"],
+      ["challenge", "ban", "ban"],
+      ["captcha", "captcha", "captcha"],
+    ] as const) {
+      expect(mergeBans(record(a), record(b)).action).toBe(won);
+      expect(mergeBans(record(b), record(a)).action).toBe(won);
     }
   });
 });

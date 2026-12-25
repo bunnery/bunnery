@@ -5,6 +5,7 @@
  * cookie added to an answer.
  */
 import type { CaptchaTokenReader } from "../captcha/gate";
+import type { Decision } from "../engine/decision";
 
 /** The most of a body read for a token on a plain `Bun.serve`: the challenge answer's cap. */
 export const MAX_CAPTCHA_BODY = 16_384;
@@ -78,6 +79,28 @@ async function readCapped(
     text += decoder.decode(chunk, { stream: true });
   }
   return text + decoder.decode();
+}
+
+/**
+ * The decision the CAPTCHA check reads for a request two stages admitted
+ * (`./http`'s early and route stages): the route stage's, made `captcha`
+ * when the early stage decided it (an address's CAPTCHA ban, a challenge
+ * answered inline), with the higher of the two risks (the bot signals are
+ * read early).
+ */
+export function admittedWith(
+  early: Decision | undefined,
+  route: Decision | undefined,
+): Decision | undefined {
+  if (early === undefined) return route;
+  if (route === undefined) return early;
+  const action =
+    early.action === "captcha" && route.action !== "captcha"
+      ? "captcha"
+      : route.action;
+  return action === route.action && early.risk <= route.risk
+    ? route
+    : { ...route, action, risk: Math.max(early.risk, route.risk) };
 }
 
 /** `answer` with `cookie` added as a `Set-Cookie` (a copy when its headers are immutable). */

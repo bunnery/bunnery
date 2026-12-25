@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 7493fa9a1692b28a
+ * typesHash: 06e14d9159abe858
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "7493fa9a1692b28a";
+export const typesHash = "06e14d9159abe858";
 
 export interface Schema1 {
   id: string;
@@ -43,7 +43,7 @@ export interface Schema14 {
     type: "ip" | "cidr" | "user" | "apiKey";
     value: string;
   };
-  action: "ban" | "challenge";
+  action: "ban" | "challenge" | "captcha";
   reason: string;
   source: "auto" | "manual";
   createdAt: number;
@@ -72,9 +72,17 @@ export type Schema15 = string;
 export type Schema16 = string;
 
 export type Schema17 =
-  "allow" | "log" | "tag" | "delay" | "challenge" | "block" | "ban" | "drop";
+  | "allow"
+  | "log"
+  | "tag"
+  | "delay"
+  | "captcha"
+  | "challenge"
+  | "block"
+  | "ban"
+  | "drop";
 
-export type Schema18 = "allow" | "challenge" | "refuse";
+export type Schema18 = "allow" | "captcha" | "challenge" | "refuse";
 
 export interface Schema2 {
   id: string;
@@ -126,7 +134,7 @@ export interface SecurityPolicy {
     /** an autonomous system number */
     asn?: number;
     /** what a match does (required in the effective policy) */
-    action?: "allow" | "block" | "challenge" | "drop";
+    action?: "allow" | "block" | "challenge" | "captcha" | "drop";
     /** an allow that wins over a block in the same scope; default false */
     override?: boolean;
     /** lower scopes cannot override it; default false */
@@ -332,7 +340,7 @@ export interface SecurityPolicy {
     /** the routes it applies to; every request when absent */
     routes?: string[];
     /** what the tripped key gets; default "ban" */
-    action?: "ban" | "challenge" | "ladder";
+    action?: "ban" | "challenge" | "captcha" | "ladder";
     /** how long, or null until lifted; required except with action ladder */
     duration?:
       | string
@@ -530,7 +538,7 @@ export interface SecurityPolicy {
       id?: string;
       /** the condition: a matcher, or all / any / not of conditions (see the @bunnery/security README's Request rules section; checked by the validator) */
       when?: Record<string, unknown>;
-      /** what a match does (block, challenge, tag, log, ban, drop, delay) */
+      /** what a match does (block, challenge, captcha, tag, log, ban, drop, delay) */
       action?: string;
       /** the offence weight a match adds */
       weight?: number;
@@ -732,8 +740,42 @@ export interface SecurityPolicy {
         to?: string;
         [key: string]: unknown;
       };
-      /** when a token is asked for */
-      require?: "always";
+      /** when a token is asked for; default always (see the @bunnery/security README's CAPTCHA rules section) */
+      require?:
+        | "always"
+        | "onRisk"
+        | "onChallenge"
+        | {
+            /** the failures that ask for a token, 1 to 1000 */
+            afterFailures?: number;
+            /** the window the failures are counted in */
+            window?:
+              | string
+              | {
+                  ms?: number;
+                  seconds?: number;
+                  minutes?: number;
+                  hours?: number;
+                  days?: number;
+                  weeks?: number;
+                };
+            /** who the failures count against: username, address, or both (each counted on its own) */
+            by?: "username" | "address" | ("username" | "address")[];
+            /** how long the key's requests need a token */
+            for?:
+              | string
+              | {
+                  ms?: number;
+                  seconds?: number;
+                  minutes?: number;
+                  hours?: number;
+                  days?: number;
+                  weeks?: number;
+                };
+            [key: string]: unknown;
+          };
+      /** with require "onRisk": the request risk that asks for a token, above 0 */
+      riskAt?: number;
       /** how long a pass is remembered for the client */
       remember?:
         | string
@@ -10315,7 +10357,7 @@ export interface Routes {
             type: "ip" | "cidr" | "user" | "apiKey";
             value: string;
           };
-          action: "ban" | "challenge";
+          action: "ban" | "challenge" | "captcha";
           reason: string;
           source: "auto" | "manual";
           createdAt: number;
@@ -10520,7 +10562,7 @@ export interface Routes {
       userHash?: string;
       /** an API key's key as the API reports it, used as it is */
       apiKeyHash?: string;
-      action?: "ban" | "challenge";
+      action?: "ban" | "challenge" | "captcha";
       reason: string;
       duration?: string | null;
     };
@@ -10532,7 +10574,7 @@ export interface Routes {
           type: "ip" | "cidr" | "user" | "apiKey";
           value: string;
         };
-        action: "ban" | "challenge";
+        action: "ban" | "challenge" | "captcha";
         reason: string;
         source: "auto" | "manual";
         createdAt: number;
@@ -11038,7 +11080,7 @@ export interface Routes {
           type: "ip" | "cidr" | "user" | "apiKey";
           value: string;
         };
-        action: "ban" | "challenge";
+        action: "ban" | "challenge" | "captcha";
         reason: string;
         source: "auto" | "manual";
         createdAt: number;
@@ -11321,7 +11363,7 @@ export interface Routes {
           type: "ip" | "cidr" | "user" | "apiKey";
           value: string;
         };
-        action: "ban" | "challenge";
+        action: "ban" | "challenge" | "captcha";
         reason: string;
         source: "auto" | "manual";
         createdAt: number;
@@ -11604,7 +11646,7 @@ export interface Routes {
           type: "ip" | "cidr" | "user" | "apiKey";
           value: string;
         };
-        action: "ban" | "challenge";
+        action: "ban" | "challenge" | "captcha";
         reason: string;
         source: "auto" | "manual";
         createdAt: number;
@@ -14365,7 +14407,7 @@ export interface Routes {
             type: "ip" | "cidr" | "user" | "apiKey";
             value: string;
           };
-          action: "ban" | "challenge";
+          action: "ban" | "challenge" | "captcha";
           reason: string;
           source: "auto" | "manual";
           createdAt: number;

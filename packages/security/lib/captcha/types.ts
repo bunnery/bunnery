@@ -61,8 +61,44 @@ export interface CaptchaRulePolicy {
     /** The provider asked for instead, by its name in `captchaProviders({ … })`. */
     readonly to: string;
   };
-  /** When a token is asked for: `"always"`, every request the rule covers. Default `"always"`. */
-  readonly require?: "always";
+  /**
+   * When a token is asked for, of the requests the rule covers:
+   *
+   * - `"always"` (the default): every one;
+   * - `{ afterFailures, window, by, for }`: once a key has failed
+   *   `afterFailures` sign-ins (`auth.failure`, on the rule's profile when it
+   *   names one) within `window`, its requests for `for` (a "CAPTCHA ban",
+   *   listed with the bans as `action: "captcha"`);
+   * - `"onRisk"`: when the request's risk (the bot signals' points and its
+   *   refusing hits, `Decision.risk`) reaches {@link riskAt};
+   * - `"onChallenge"`: when the engine would challenge the request, a token
+   *   on the request itself instead of the challenge page.
+   *
+   * A request decided `captcha` by any rule (a list entry, a request rule, a
+   * counted rule) is asked by the first rule that covers it, whatever its
+   * `require`.
+   */
+  readonly require?:
+    | "always"
+    | "onRisk"
+    | "onChallenge"
+    | {
+        /** The failures that ask for a token: a whole number from 1 to 1000. */
+        readonly afterFailures: number;
+        /** The window they are counted in, its unit written (`"15m"`). */
+        readonly window: Duration;
+        /**
+         * Who they count against: `"username"` (the attempted sign-in name,
+         * from `identify()`), `"address"` (the client address), or both,
+         * each counted on its own. Default `"address"`.
+         */
+        readonly by?:
+          "username" | "address" | readonly ("username" | "address")[];
+        /** How long the key's requests then need a token, its unit written (`"15m"`). */
+        readonly for: Duration;
+      };
+  /** With `require: "onRisk"`, the request risk that asks for a token: a number above 0, at most 1000. */
+  readonly riskAt?: number;
   /**
    * After a pass, how long the client is not asked again by this rule: a
    * signed cookie bound to its network and `User-Agent`. Wrong for sign-in,

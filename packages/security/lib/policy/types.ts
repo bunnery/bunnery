@@ -28,13 +28,24 @@ export type SecurityMode = "enforce" | "dryRun" | "off";
 /**
  * What a decision does to a request, most severe last in
  * {@link ACTION_SEVERITY}'s order: `allow`, `log`, `tag`, `delay`,
- * `challenge`, `block`, `ban`, `drop`.
+ * `captcha`, `challenge`, `block`, `ban`, `drop`. `captcha` admits the
+ * request on condition that it carries a good CAPTCHA token, which
+ * `./serve`, `./http` and @bunnery/nest's guard check before the handler
+ * runs (`security.checkCaptcha()`).
  */
 export type SecurityAction =
-  "allow" | "log" | "tag" | "delay" | "challenge" | "block" | "ban" | "drop";
+  | "allow"
+  | "log"
+  | "tag"
+  | "delay"
+  | "captcha"
+  | "challenge"
+  | "block"
+  | "ban"
+  | "drop";
 
 /** The actions a list entry can take. */
-export type ListAction = "allow" | "block" | "challenge" | "drop";
+export type ListAction = "allow" | "block" | "challenge" | "captcha" | "drop";
 
 /**
  * Where a list entry was written, least specific first: the control plane
@@ -97,8 +108,10 @@ export interface ListEntry {
   readonly asn?: number;
   /**
    * What a match does. `challenge` needs a challenge provider; until one is
-   * configured it falls back to `block`. `drop` closes the connection with
-   * no answer.
+   * configured it falls back to `block`. `captcha` lets the request through
+   * only with a good CAPTCHA token (`createSecurity`'s `captcha`; without
+   * providers it is answered as `challenge`). `drop` closes the connection
+   * with no answer.
    */
   readonly action: ListAction;
   /**
@@ -355,7 +368,7 @@ export interface LimitRule {
 }
 
 /** What a tripped counted rule does to its key. */
-export type CountedRuleAction = "ban" | "challenge" | "ladder";
+export type CountedRuleAction = "ban" | "challenge" | "captcha" | "ladder";
 
 /**
  * A counted rule: `threshold` occurrences of
@@ -388,7 +401,9 @@ export interface CountedRule {
   /**
    * What the tripped key gets: a ban with this action until
    * `duration` ends. `ban` refuses every later request under the key;
-   * `challenge` challenges (a `block` without a challenge flow); `ladder` bans
+   * `challenge` challenges (a `block` without a challenge flow); `captcha`
+   * lets the key's requests through only with a good CAPTCHA token (a
+   * "CAPTCHA ban"; answered as `challenge` without CAPTCHA providers); `ladder` bans
    * for the escalating duration of the policy's `ladder` (`base ×
    * factor^(n-1)`, n the key's bans within the ladder's `memory`), and takes
    * no `duration`. Default `"ban"`.

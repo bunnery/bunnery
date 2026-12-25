@@ -9,7 +9,7 @@
  */
 
 /** What a match does. */
-export type ListAction = "allow" | "block" | "challenge" | "drop";
+export type ListAction = "allow" | "block" | "challenge" | "captcha" | "drop";
 
 /** An entry's mode. */
 export type ListMode = "enforce" | "dryRun" | "off";
@@ -69,6 +69,7 @@ export const KIND_LABELS: Readonly<Record<EntryKind, string>> = {
 /** The actions, in severity order. */
 export const LIST_ACTIONS: readonly ListAction[] = [
   "allow",
+  "captcha",
   "challenge",
   "block",
   "drop",

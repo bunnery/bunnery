@@ -29,6 +29,7 @@ import { useRouter } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
 import { banKeys, filtersOf, listQuery, when } from "./banQueries";
 import { BulkLiftDialog } from "./BulkLiftDialog";
+import { actionText } from "../../actionText";
 
 /** Props of {@link BansScreen}. */
 export interface BansScreenProps {
@@ -355,7 +356,7 @@ export function BansScreen({ scope }: BansScreenProps) {
                       />
                     </Link>
                   </td>
-                  <td>{ban.action}</td>
+                  <td>{actionText(ban.action)}</td>
                   <td>{ban.reason}</td>
                   <td>
                     {ban.source}
