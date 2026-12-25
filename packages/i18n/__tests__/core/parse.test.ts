@@ -153,6 +153,30 @@ describe("messageShape", () => {
     ]);
     expect([...shape.tags]).toEqual(["b"]);
   });
+
+  // The same messages as `quoting.type-test.ts`, so the parser and the
+  // type-level reading agree on what quoting hides.
+  it("reads a quoted tag or brace as text, as the types do", () => {
+    const cases: readonly [string, string[], string[]][] = [
+      ["service:'<id>'", [], []],
+      ["group:'<'id'>'", [], []],
+      ["'<id>' or <code>x</code>", [], ["code"]],
+      ["It's <b>here</b>", [], ["b"]],
+      ["''<b>x</b>''", [], ["b"]],
+      ["'<a''s>' <b>x</b>", [], ["b"]],
+      ["'<open <b>x</b>", [], []],
+      ["Write '{name}' as is", [], []],
+      ["'{x}' is {y}", ["y"], []],
+      ["''{name}''", ["name"], []],
+      ["{n, plural, one {'{one}'} other {{who} and #}}", ["n", "who"], []],
+      ["'<id>' is <b>{id}</b>", ["id"], ["b"]],
+    ];
+    for (const [message, args, tags] of cases) {
+      const shape = messageShape(parseMessage(message));
+      expect([...shape.args.keys()].sort(), message).toEqual(args);
+      expect([...shape.tags], message).toEqual(tags);
+    }
+  });
 });
 
 describe("printMessage", () => {

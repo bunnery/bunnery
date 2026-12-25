@@ -104,6 +104,11 @@ text.t(CHECKOUT.total, { amount: 12.5 }); // "Total: 12.5": no French yet, so En
 - **`text.rich(entry, args)`** renders tags: each tag's function in `args`
   is given the tag's content, and the result is a list of text and whatever
   the functions return (`rich(CHECKOUT.terms, { link: (c) => <a href="/terms">{c}</a> })`).
+- **Quoting**: a `'` before `{`, `}`, `<` or `>` starts literal text, up to
+  the next `'`, so `"service:'<id>'"` shows `service:<id>` and
+  `"'{name}'"` shows `{name}`; `''` is one apostrophe, and any other `'` is
+  itself (`"It's"`). Quoted text is neither an argument nor a tag, for the
+  types of `t` and `rich` as well: `"service:'<id>'"` needs no `id` renderer.
 - **In a right-to-left language** (`text.dir` is `"rtl"`) each value placed
   in a sentence is wrapped in Unicode isolation marks, so a name or a number
   reads the right way round.

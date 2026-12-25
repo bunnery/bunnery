@@ -33,6 +33,32 @@ type IsName<S extends string> = S extends ""
     ? false
     : true;
 
+/**
+ * Message `S` without its quoted runs, read as the parser reads them: `'`
+ * before `{`, `}`, `<` or `>` opens a run of literal text up to the next
+ * lone `'` (a run left open runs to the end), `''` is one apostrophe, in a
+ * run or out of one, and any other `'` is an apostrophe. The runs are
+ * dropped, since they hold no argument and no tag. A `'#` is left as it is:
+ * it quotes only inside a plural, and holds no brace or tag either way.
+ */
+type Unquoted<
+  S extends string,
+  Acc extends string = "",
+> = S extends `${infer Head}'${infer Rest}`
+  ? Rest extends `'${infer After}`
+    ? Unquoted<After, `${Acc}${Head}'`>
+    : Rest extends `${"{" | "}" | "<" | ">"}${string}`
+      ? Unquoted<AfterQuoted<Rest>, `${Acc}${Head}`>
+      : Unquoted<Rest, `${Acc}${Head}'`>
+  : `${Acc}${S}`;
+
+/** What follows the quoted run `S` starts: the text after its closing `'`, a `''` in it skipped. */
+type AfterQuoted<S extends string> = S extends `${string}'${infer After}`
+  ? After extends `'${infer Inner}`
+    ? AfterQuoted<Inner>
+    : After
+  : "";
+
 /** Splits `S`, read just after a `{`, at its matching `}`: `[inside, after]`. */
 type Balanced<
   S extends string,
@@ -55,7 +81,7 @@ type Branches<S extends string, Keys extends string = never, Acc = unknown> =
         infer Inside extends string,
         infer After extends string,
       ]
-      ? Branches<After, Keys | Trim<Key>, Acc & MessageArgs<Inside>>
+      ? Branches<After, Keys | Trim<Key>, Acc & ArgsIn<Inside>>
       : never
     : { keys: Keys; args: Acc };
 
@@ -93,15 +119,18 @@ type ArgOf<Body extends string> =
  * Every argument of message `S`, by name, with the type its value takes:
  * `{name}` a string or a number, `{n, number}` and a plural's count a
  * number, `{at, date}` a `Date` or a number, a select's value one of its
- * selectors (any string when it has `other`). Quoting with `'` is not read
- * here, so a message quoting a brace types as if it did not.
+ * selectors (any string when it has `other`). A brace quoted with `'`
+ * (`'{name}'`) is text, as the parser reads it, and declares nothing.
  */
-export type MessageArgs<S extends string> = S extends `${string}{${infer Rest}`
+export type MessageArgs<S extends string> = ArgsIn<Unquoted<S>>;
+
+/** The arguments of message `S`, read once its quoted runs are gone. */
+type ArgsIn<S extends string> = S extends `${string}{${infer Rest}`
   ? Balanced<Rest> extends [
       infer Body extends string,
       infer After extends string,
     ]
-    ? ArgOf<Body> & MessageArgs<After>
+    ? ArgOf<Body> & ArgsIn<After>
     : unknown
   : unknown;
 
@@ -170,14 +199,21 @@ type Letter =
   | "Y"
   | "Z";
 
-/** The names of the tags message `S` opens (`<link>…</link>` gives `"link"`). */
-export type MessageTags<S extends string> = S extends `${string}<${infer Rest}`
+/**
+ * The names of the tags message `S` opens (`<link>…</link>` gives
+ * `"link"`). A tag quoted with `'` (`'<id>'`) is text, as the parser reads
+ * it, and opens nothing.
+ */
+export type MessageTags<S extends string> = TagsIn<Unquoted<S>>;
+
+/** The tags of message `S`, read once its quoted runs are gone. */
+type TagsIn<S extends string> = S extends `${string}<${infer Rest}`
   ? Rest extends `${infer Name}>${infer After}`
     ? Name extends `${Letter}${string}`
       ? Name extends `${string}${Space | "/" | "{" | "<"}${string}`
-        ? MessageTags<Rest>
-        : Name | MessageTags<After>
-      : MessageTags<Rest>
+        ? TagsIn<Rest>
+        : Name | TagsIn<After>
+      : TagsIn<Rest>
     : never
   : never;
 
