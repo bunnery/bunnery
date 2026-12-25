@@ -261,7 +261,7 @@ describe("a mounted UI's language", () => {
       "mounting the fixture UI: locales must be a non-empty array of language tags",
     ],
     [
-      { messages: { fr: "Bonjour" } },
+      { messages: { fr: 42 } },
       'mounting the fixture UI: messages["fr"] must be an object of strings',
     ],
     [

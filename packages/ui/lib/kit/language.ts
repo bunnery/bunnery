@@ -5,16 +5,23 @@
  * inline, the others fetched on a switch), and the route serving those
  * others, `<basePath>/i18n/<locale>.json`. Everything a request needs is
  * prepared at setup: the offered set, and each language's page config once,
- * on first use.
+ * on first use. With a source (an app's `i18n`, or the instance made for
+ * source functions), a language's messages also come from it: what its
+ * sources loaded and its machine translations of the UI's keys, the page's
+ * own `messages` over them. A language waits for its first load once, and
+ * the prepared pages are made again whenever the source's messages change.
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { UiI18nConfig } from "./browser/i18n/types";
+import type { UiLanguageSource } from "./options";
+import { internalsOf } from "@bunnery/i18n/lib/internals";
 import {
   canonicalLocale,
   localeChain,
   localeDirection,
   lookupLocale,
   parseAcceptLanguage,
+  truncations,
 } from "./browser/i18n/locale";
 
 /** One language's messages as the route answers them: the body and its strong ETag. */
@@ -37,14 +44,87 @@ export interface UiLanguage {
   readonly configFor: (locale: string) => UiI18nConfig;
   /** One language's host messages, `undefined` for a language not offered. */
   readonly messagesFile: (locale: string) => MessagesFile | undefined;
+  /**
+   * Readies an offered `locale` before {@link configFor} or
+   * {@link messagesFile}: with a source, its first request waits for the
+   * source's loads (bounded by its timeout), and the UI's keys it lacks are
+   * asked to be machine-translated. Resolves at once otherwise.
+   */
+  readonly prepare: (locale: string) => Promise<void> | undefined;
+  /** How many times the source's messages changed: a page prepared at another count is stale. */
+  readonly generation: () => number;
 }
 
-/** Prepares {@link UiLanguage} for a UI's resolved `i18n`. */
-export function createUiLanguage(i18n: UiI18nConfig): UiLanguage {
+/** Prepares {@link UiLanguage} for a UI's resolved `i18n`, and its source when it has one. */
+export function createUiLanguage(
+  i18n: UiI18nConfig,
+  source?: UiLanguageSource,
+): UiLanguage {
   const offered = new Set(i18n.locales);
   const negotiates = i18n.option === "auto" && offered.size > 1;
   const configs = new Map<string, UiI18nConfig>();
   const files = new Map<string, MessagesFile>();
+  const internals = source === undefined ? undefined : internalsOf(source.i18n);
+  let changes = 0;
+  /** The locales whose first load has been waited for. */
+  const loaded = new Set<string>();
+  /** The locales whose missing keys have been asked for, since the last change. */
+  const asked = new Set<string>();
+  source?.i18n.subscribe(() => {
+    changes += 1;
+    configs.clear();
+    files.clear();
+    asked.clear();
+  });
+
+  /** The host's messages of one tag: the source's for the UI's keys, then the page's own over them. */
+  const hostMessages = (
+    tag: string,
+  ): UiI18nConfig["messages"][string] | undefined => {
+    const own = i18n.messages[tag];
+    if (internals === undefined) return own;
+    const theirs = internals.messagesOf(tag);
+    const out: Record<string, string> = {};
+    let count = 0;
+    for (const key of source!.english.keys()) {
+      const value = theirs[key];
+      if (value !== undefined) {
+        out[key] = value;
+        count += 1;
+      }
+    }
+    if (count === 0) return own;
+    return own === undefined ? out : { ...out, ...own };
+  };
+
+  /** Asks for the machine translation of each of the UI's keys `locale` lacks, unless a built-in translation has them all. */
+  const askMissing = (locale: string): void => {
+    const own = truncations(locale);
+    if (own.some((tag) => source!.builtIn.includes(tag))) return;
+    for (const [key, english] of source!.english) {
+      if (own.some((tag) => i18n.messages[tag]?.[key] !== undefined)) continue;
+      internals!.ask(locale, key, english);
+    }
+  };
+
+  const prepare = (locale: string): Promise<void> | undefined => {
+    if (internals === undefined) return undefined;
+    const tag = canonicalLocale(locale);
+    if (tag === undefined || !offered.has(tag)) return undefined;
+    // Starts the loads a stale copy needs, and makes the instance tell
+    // this language's changes.
+    source!.i18n.forLocale(tag);
+    if (loaded.has(tag)) return undefined;
+    return internals.loaded(tag).then(() => {
+      loaded.add(tag);
+      // Asked once the first load settled: the instance asks nothing for a
+      // locale still loading, since the load may bring the text.
+      if (!asked.has(tag)) {
+        asked.add(tag);
+        askMissing(tag);
+      }
+    });
+  };
 
   const localeOf = (req: BunRequest): string => {
     if (!negotiates) return i18n.locale;
@@ -58,14 +138,18 @@ export function createUiLanguage(i18n: UiI18nConfig): UiLanguage {
     if (config === undefined) {
       const inline: Record<string, UiI18nConfig["messages"][string]> = {};
       for (const tag of [...localeChain(locale, i18n.fallbackLocale), "en"]) {
-        const given = i18n.messages[tag];
+        const given = hostMessages(tag);
         if (given !== undefined) inline[tag] = given;
       }
+      // One shape for every locale's config: each field named.
       config = {
-        ...i18n,
+        option: i18n.option,
         locale,
         dir: localeDirection(locale),
+        fallbackLocale: i18n.fallbackLocale,
+        locales: i18n.locales,
         messages: inline,
+        messagesPath: i18n.messagesPath,
       };
       configs.set(locale, config);
     }
@@ -77,7 +161,7 @@ export function createUiLanguage(i18n: UiI18nConfig): UiLanguage {
     if (tag === undefined || !offered.has(tag)) return undefined;
     let file = files.get(tag);
     if (file === undefined) {
-      const body = JSON.stringify(i18n.messages[tag] ?? {});
+      const body = JSON.stringify(hostMessages(tag) ?? {});
       const digest = new Bun.CryptoHasher("sha256")
         .update(body)
         .digest("hex")
@@ -92,7 +176,14 @@ export function createUiLanguage(i18n: UiI18nConfig): UiLanguage {
     return file;
   };
 
-  return { negotiates, localeOf, configFor, messagesFile };
+  return {
+    negotiates,
+    localeOf,
+    configFor,
+    messagesFile,
+    prepare,
+    generation: () => changes,
+  };
 }
 
 /** Whether `req`'s `If-None-Match` names `etag` (a weak form included). */

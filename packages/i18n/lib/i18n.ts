@@ -20,6 +20,7 @@ import type {
 } from "./machine";
 import type { EnglishStream } from "./stream";
 import type { LocaleText, LocaleTextHandle, UseHook } from "./text";
+import type { MessageTable } from "./core/check";
 import { isRecord, messagesProblems } from "./core/check";
 import { createTranslator, parsed } from "./core/formatter";
 import {
@@ -206,6 +207,8 @@ interface SourceState {
   failedAt: number;
   /** The load in flight. */
   loading: Promise<void> | undefined;
+  /** What the last load gave for keys the instance did not know, kept aside in case a package's keys are adopted later. */
+  strays: Record<string, unknown> | undefined;
 }
 
 /** Reads `globalThis.console.warn`, at the call: a page may replace its console. */
@@ -275,7 +278,10 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
     options.catalogues === undefined
       ? undefined
       : readCatalogues(options.catalogues, FN);
-  const english = read?.english ?? new Map<string, string>();
+  // Mutable: a package's text (a UI's) adopts its keys into it.
+  const english = new Map<string, string>(read?.english);
+  /** The arguments and tags of keys adopted without their English (a UI in the browser). */
+  const adoptedTable: Record<string, MessageTable[string]> = {};
   const warn = consoleWarn;
 
   const fallbackLocale =
@@ -314,6 +320,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
         loadedAt: 0,
         failedAt: 0,
         loading: undefined,
+        strays: undefined,
       });
     }
     const parsedMessages = parseJsonMessages(given);
@@ -514,13 +521,25 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   const checked = (
     tag: string,
     messages: Record<string, unknown>,
+    strays?: Record<string, unknown>,
   ): Record<string, string> => {
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(messages)) {
       let problem: string | undefined;
       const englishText = english.get(key);
-      if (read !== undefined && englishText === undefined) {
+      if (englishText === undefined && Object.hasOwn(adoptedTable, key)) {
+        const found = messagesProblems(
+          { [tag]: { [key]: value } },
+          { [key]: adoptedTable[key]! },
+        )[0];
+        // Its first words name the place, which the warning says itself.
+        const place = `messages[${JSON.stringify(tag)}][${JSON.stringify(key)}]`;
+        problem = found?.startsWith(place)
+          ? found.slice(place.length).replace(/^:? /, "")
+          : found;
+      } else if (read !== undefined && englishText === undefined) {
         problem = "there is no message with this key";
+        if (strays !== undefined) strays[key] = value;
       } else if (englishText !== undefined) {
         problem = arrivalProblem(tag, englishText, value);
       } else if (typeof value !== "string" || value === "") {
@@ -664,14 +683,16 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       if (state.layer === undefined) {
         const kept = await fromStore(tag);
         if (kept !== undefined) {
+          const strays: Record<string, unknown> = {};
           accept(
             tag,
             state,
-            checked(tag, kept.messages),
+            checked(tag, kept.messages, strays),
             kept.etag,
             kept.at,
             false,
           );
+          state.strays = strays;
           if (Date.now() - kept.at < ttl) return;
         }
       }
@@ -710,9 +731,11 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       if (!isRecord(messages)) {
         throw new Error("the source did not answer an object of messages");
       }
+      const strays: Record<string, unknown> = {};
       const layer = translatedLayers.has(messages)
         ? (messages as Record<string, string>)
-        : checked(tag, messages);
+        : checked(tag, messages, strays);
+      state.strays = strays;
       accept(tag, state, layer, etag, Date.now(), true);
     };
     state.loading = run()
@@ -791,6 +814,9 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       lookupLocale(parseAcceptLanguage(header), offeredSet) ?? fallbackLocale
     );
   };
+
+  /** The hook `ask` uses per offered locale: one set of keys asked for each. */
+  const askHooks = new Map<string, UseHook | undefined>();
 
   /** The English of the catalogues `ready()` was given, read once each. */
   const readyCatalogues = new WeakMap<object, ReadonlyMap<string, string>>();
@@ -898,6 +924,42 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       await Promise.all(
         chainOf(locale).map((tag) => sources.get(tag)?.loading),
       );
+    },
+    adopt: (keys) => {
+      for (const [key, englishText] of keys.english ?? []) {
+        if (!english.has(key)) english.set(key, englishText);
+      }
+      for (const [key, entry] of Object.entries(keys.table ?? {})) {
+        if (!english.has(key)) adoptedTable[key] = entry;
+      }
+      // What a source loaded for these keys before they were known.
+      for (const [tag, state] of sources) {
+        const strays = state.strays;
+        if (strays === undefined || state.layer === undefined) continue;
+        const known: Record<string, unknown> = {};
+        let count = 0;
+        for (const key of Object.keys(strays)) {
+          if (english.has(key) || Object.hasOwn(adoptedTable, key)) {
+            known[key] = strays[key];
+            count += 1;
+          }
+        }
+        if (count === 0) continue;
+        state.strays = Object.fromEntries(
+          Object.entries(strays).filter(([key]) => !Object.hasOwn(known, key)),
+        );
+        state.layer = { ...checked(tag, known), ...state.layer };
+        changed(tag);
+      }
+    },
+    ask: (locale, key, englishText) => {
+      const resolved = resolve(locale);
+      let hook = askHooks.get(resolved);
+      if (hook === undefined && !askHooks.has(resolved)) {
+        hook = onUseOf(resolved);
+        askHooks.set(resolved, hook);
+      }
+      hook?.(key, englishText);
     },
   });
   return i18n;

@@ -5,6 +5,7 @@
  * @bunnery/i18n's, re-exported here under the names the kit uses. Types
  * only: nothing here exists at run time.
  */
+import type { I18n, MessagesSource } from "@bunnery/i18n";
 import type { TextDirection } from "@bunnery/i18n/lib/core/types";
 
 export type {
@@ -46,17 +47,29 @@ export interface UiLocaleOptions<K extends string = string> {
   /**
    * The languages offered: chosen among by `"auto"` and listed in the
    * language picker. Default: the built-in ones (English), each key of
-   * `messages`, and `locale` when it is a tag.
+   * `messages`, and `locale` when it is a tag; with `i18n`, its locales.
    */
   locales?: readonly string[];
   /**
    * The host's messages, by locale and key, in ICU MessageFormat: one string
    * changed (`{ en: { "kit.locale.label": "Language" } }`) or a whole
-   * language (`{ fr: frJson }`). A key a locale leaves out falls back to the
-   * built-in translation, then the less specific tag (`pt` for `pt-BR`),
-   * then `fallbackLocale`, then English. Default: none.
+   * language. Each locale's is an object, its JSON text, or an async
+   * function that loads it (`(lang, { signal, etag }) => …`, answering an
+   * object, JSON text or a `fetch` `Response`), called the first time the
+   * locale is shown. A key a locale leaves out falls back to `i18n`'s
+   * messages, then the built-in translation, then the less specific tag
+   * (`pt` for `pt-BR`), then `fallbackLocale`, then English. Default: none.
    */
-  messages?: UiMessages<K>;
+  messages?: { readonly [locale: string]: MessagesSource<K> };
+  /**
+   * The app's own languages, made by `createI18n()` (on the server for a
+   * served page, in the browser for a mount or an embed): the UI offers its
+   * locales and falls back as it does, shows what its sources load for the
+   * UI's keys, and machine-translates the UI's missing text with its
+   * translator and cache. `locales` and `fallbackLocale` then come from it,
+   * and giving either too is refused. Default: none.
+   */
+  i18n?: I18n;
 }
 
 /** A writing direction. */

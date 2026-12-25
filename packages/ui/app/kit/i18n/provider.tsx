@@ -6,12 +6,20 @@
  * translations it loads for it, which `useText`, `useFormat` and `getText`
  * read. A switch loads the new language first and keeps the old text
  * meanwhile, then swaps in one render with a short fade (none with reduced
- * motion), setting `lang` and `dir` on the UI's root. Nothing runs at load.
+ * motion), setting `lang` and `dir` on the UI's root. A mount's host may
+ * also give source functions, called the first time their locale is shown,
+ * and its app's `i18n`: its messages for the UI's keys sit under the host's
+ * own, the text follows them as they load and arrive, and the keys a locale
+ * lacks are machine-translated through it. Nothing runs at load.
  */
 import type { ReactNode } from "react";
-import type { MessageLayer } from "../../../lib/kit/browser/i18n/translate.ts";
+import type {
+  MessageLayer,
+  Translator,
+} from "../../../lib/kit/browser/i18n/translate.ts";
 import type { UiI18nConfig } from "../../../lib/kit/browser/i18n/types.ts";
 import type { I18nValue, LocaleController, LocaleLoaders } from "./context";
+import type { MountI18nConfig } from "./options";
 import {
   Suspense,
   startTransition,
@@ -21,6 +29,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useReducer,
   useState,
 } from "react";
 import {
@@ -47,7 +56,7 @@ export interface I18nProviderProps {
    * mount's (`mountI18nConfig`). Default: English and the built-in
    * languages, chosen by the browser's.
    */
-  config?: UiI18nConfig;
+  config?: UiI18nConfig | MountI18nConfig;
   /** The UI's built-in translations. Default: none (English only). */
   builtIn?: LocaleLoaders;
   /** Where a served page remembers the reader's choice (`localStorage`). Default: nowhere. */
@@ -72,6 +81,8 @@ interface Settings {
   messages: UiI18nConfig["messages"];
   /** Where the host's messages of another locale are fetched, or `null`. */
   messagesPath: string | null;
+  /** What a mount's source functions and app `i18n` add to its loads, or `undefined`. */
+  extension: LoadExtension | undefined;
 }
 
 /** The browser's languages, canonical. */
@@ -82,7 +93,7 @@ function browserLanguages(): string[] {
 
 /** The settings from a config, or from an embed's props. */
 function settingsOf(
-  config: UiI18nConfig | undefined,
+  config: UiI18nConfig | MountI18nConfig | undefined,
   builtIn: readonly string[],
 ): Settings {
   if (config !== undefined) {
@@ -93,6 +104,7 @@ function settingsOf(
       locales: config.locales,
       messages: config.messages,
       messagesPath: config.messagesPath,
+      extension: "extension" in config ? config.extension : undefined,
     };
   }
   // A page whose config has no `i18n` (written before it existed): the
@@ -104,6 +116,7 @@ function settingsOf(
     locales: builtIn,
     messages: {},
     messagesPath: null,
+    extension: undefined,
   };
 }
 
@@ -151,10 +164,49 @@ function chooseAuto(
 
 /** A locale's translations, loading or loaded. */
 interface Resource {
-  /** The layers, once loaded. */
-  value: readonly MessageLayer[] | undefined;
-  /** Resolves with the layers. */
-  promise: Promise<readonly MessageLayer[]>;
+  /**
+   * For a resource that loads, resolves with the layers: every render waits
+   * for it through `use()`, since React may replay a render that suspended once
+   * the promise settles, and that replay must call `use()` as the first
+   * attempt did. `undefined` when nothing had to load.
+   */
+  readonly promise: Promise<readonly MessageLayer[]> | undefined;
+  /** The layers, once loaded: with an app's `i18n`, with its messages as they are now. */
+  readonly assemble: () => readonly MessageLayer[];
+  /** What a mount's source functions and app `i18n` added, or `undefined`. */
+  readonly begun: ReturnType<LoadExtension["begin"]> | undefined;
+}
+
+/** `sources.ts`'s `followed`, bound to the app's `i18n`. */
+export type Follow = (
+  translator: Translator,
+  layers: readonly MessageLayer[],
+) => Translator;
+
+/**
+ * What a mount's source functions and app `i18n` add to a locale's loads
+ * (`extension.ts`, which only the mounts reach).
+ */
+export interface LoadExtension {
+  /** The app's chain for `locale`, or `undefined` for the provider's own. */
+  chainOf: (locale: string) => readonly string[] | undefined;
+  /**
+   * Starts the locale's loads, after the provider's own: fills the `host`
+   * layers the options' objects left empty, and adds to `pending`.
+   */
+  begin: (
+    locale: string,
+    chain: readonly string[],
+    host: (MessageLayer | undefined)[],
+    pending: Promise<unknown>[],
+  ) => {
+    /** The app's messages of a tag, read when the layers are assembled; `undefined` without an app. */
+    appLayer: ((tag: string) => MessageLayer | undefined) | undefined;
+    /** The translator wrapper, once the loads settled. */
+    follow: () => Follow | undefined;
+  };
+  /** Calls `changed` when the app's messages for `locale` change; returns the unsubscribe. */
+  subscribe: (locale: string, changed: () => void) => (() => void) | undefined;
 }
 
 /** Fetches the host's messages of `locale` from a served page's `messagesPath`; `{}` on any failure. */
@@ -183,7 +235,9 @@ function loadResource(
   locale: string,
   builtIn: LocaleLoaders,
 ): Resource {
-  const chain = localeChain(locale, settings.fallbackLocale);
+  const { extension } = settings;
+  const chain =
+    extension?.chainOf(locale) ?? localeChain(locale, settings.fallbackLocale);
   const pending: Promise<unknown>[] = [];
   const host: (MessageLayer | undefined)[] = [];
   const built: (MessageLayer | undefined)[] = [];
@@ -217,22 +271,33 @@ function loadResource(
       );
     }
   });
+  // A mount's source functions and app (a mount has no `messagesPath`).
+  const begun = extension?.begin(locale, chain, host, pending);
+  // The app's messages sit under the host's own, over the built-in ones.
   const assemble = (): readonly MessageLayer[] =>
-    chain.flatMap((_, index) =>
-      [host[index], built[index]].filter(
+    chain.flatMap((tag, index) =>
+      [host[index], begun?.appLayer?.(tag), built[index]].filter(
         (layer): layer is MessageLayer => layer !== undefined,
       ),
     );
   if (pending.length === 0) {
-    const value = assemble();
-    return { value, promise: Promise.resolve(value) };
+    return { promise: undefined, assemble, begun };
   }
   const resource: Resource = {
-    value: undefined,
     promise: Promise.all(pending).then(() => {
-      resource.value = assemble();
-      return resource.value;
+      const value = assemble();
+      // Read the way `use()` reads a settled promise, so a later first
+      // render (another provider, a remount) does not suspend again.
+      const read = resource.promise as Promise<unknown> & {
+        status?: string;
+        value?: unknown;
+      };
+      read.status = "fulfilled";
+      read.value = value;
+      return value;
     }),
+    assemble,
+    begun,
   };
   return resource;
 }
@@ -314,10 +379,16 @@ export function I18nProvider(props: I18nProviderProps) {
     forSettings.set(locale, resource);
   }
 
+  // The app's text changes as its messages load and translations arrive.
+  const { extension } = settings;
+  const [version, bump] = useReducer((count: number) => count + 1, 0);
+  useEffect(() => extension?.subscribe(locale, bump), [extension, locale]);
+
   return (
     <Suspense fallback={null}>
       <Translated
         resource={resource}
+        version={version}
         locale={locale}
         locales={settings.locales}
         canChoose={
@@ -337,6 +408,9 @@ export function I18nProvider(props: I18nProviderProps) {
 interface TranslatedProps {
   /** The locale's translations. */
   resource: Resource;
+  /** How many times the app's messages for the locale changed. */
+  version: number;
+
   /** The locale. */
   locale: string;
   /** The locales offered. */
@@ -351,12 +425,18 @@ interface TranslatedProps {
 
 /** The provider's inner half: waits for the translations (keeping the old text during a switch), then provides them. */
 function Translated(props: TranslatedProps) {
-  const { resource, locale, locales, canChoose, setLocale } = props;
-  const layers = resource.value ?? use(resource.promise);
-  const translator = useMemo(
-    () => createTranslator({ locale, layers, warn: warnOnce }),
-    [locale, layers],
-  );
+  const { resource, version, locale, locales, canChoose, setLocale } = props;
+  if (resource.promise !== undefined) use(resource.promise);
+  const layers = useMemo(() => {
+    void version;
+    return resource.assemble();
+  }, [resource, version]);
+  // Set once the loads settled, so the same function at every render.
+  const follow = resource.begun?.follow();
+  const translator = useMemo(() => {
+    const made = createTranslator({ locale, layers, warn: warnOnce });
+    return follow === undefined ? made : follow(made, layers);
+  }, [locale, layers, follow]);
   const root = useUiRoot();
   const shown = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {

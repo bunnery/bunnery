@@ -7,6 +7,9 @@
  * package.
  */
 import type { RouterHandler } from "@bunnery/common";
+import type { I18n, MessagesSource } from "@bunnery/i18n";
+import { createI18n } from "@bunnery/i18n";
+import { internalsOf } from "@bunnery/i18n/lib/internals";
 import type {
   UiAlign,
   UiDensity,
@@ -237,8 +240,10 @@ export interface UiLocaleOptionsInput {
   fallbackLocale?: unknown;
   /** An array of BCP 47 tags. */
   locales?: unknown;
-  /** The host's messages, by locale and key. */
+  /** The host's messages, by locale: objects, JSON text or source functions. */
   messages?: unknown;
+  /** The app's instance, made by `createI18n()`. */
+  i18n?: unknown;
 }
 
 /** What {@link resolveI18n} checks a UI's messages against, and where its page fetches them. */
@@ -247,10 +252,34 @@ export interface I18nCatalogue {
   builtIn?: readonly string[];
   /** The UI's keys and what each English message uses; without one, keys and arguments are not checked. */
   table?: MessageTable;
+  /** The UI's English by key (its generated `english.gen.json`): what an app's `i18n` machine-translates for it. Default: none. */
+  english?: Readonly<Record<string, string>>;
   /** Offer the pseudo-locales (`en-XA`, `ar-XB`) too: the UI's `dev: true`. Default: `false`; `locales` can still name them. */
   dev?: boolean;
   /** The UI's mount path: its page fetches a host's other languages from `<basePath>/i18n/<locale>.json`. Without it the page has only the messages its config carries. */
   basePath?: string;
+}
+
+/**
+ * Where a served UI's messages come from besides its config: the app's
+ * `i18n`, or, for source functions in `messages`, an instance made for
+ * them. The UI's keys are adopted into it.
+ */
+export interface UiLanguageSource {
+  /** The instance. */
+  readonly i18n: I18n;
+  /** The UI's English by key: what is machine-translated for it. */
+  readonly english: ReadonlyMap<string, string>;
+  /** The languages the UI has built in besides English: a locale whose chain reaches one has every key, and is not machine-translated. */
+  readonly builtIn: readonly string[];
+}
+
+/** The language options checked: the config's `i18n`, and the instance its messages also come from, if any. */
+export interface ResolvedUiLanguage {
+  /** The config's `i18n`. */
+  readonly config: UiI18nConfig;
+  /** The instance, with `i18n` or a source function given; `undefined` otherwise. */
+  readonly source: UiLanguageSource | undefined;
 }
 
 /**
@@ -267,11 +296,42 @@ export function resolveI18n(
   fail: ConfigFail,
   catalogue: I18nCatalogue = {},
 ): UiI18nConfig {
+  return resolveUiLanguage(options, fail, catalogue).config;
+}
+
+/**
+ * {@link resolveI18n}, with the instance a served UI's messages also come
+ * from: the app's `i18n` (its locales and fallback the UI's, `locales` and
+ * `fallbackLocale` refused beside it), or one made for the source functions
+ * of `messages`. A locale's JSON text is read here, as its object.
+ */
+export function resolveUiLanguage(
+  options: UiLocaleOptionsInput,
+  fail: ConfigFail,
+  catalogue: I18nCatalogue = {},
+): ResolvedUiLanguage {
   const tag = (value: unknown, message: string): string => {
     const canonical = canonicalLocale(value);
     if (canonical === undefined) throw fail(message, { value });
     return canonical;
   };
+  const instance = options.i18n;
+  const internals = instance === undefined ? undefined : internalsOf(instance);
+  if (instance !== undefined) {
+    if (internals === undefined) {
+      throw fail("i18n must be an instance createI18n() made", {
+        value: instance,
+      });
+    }
+    for (const name of ["locales", "fallbackLocale"] as const) {
+      if (options[name] !== undefined) {
+        throw fail(
+          `${name} comes from i18n: give it to createI18n(), not beside i18n`,
+          { [name]: options[name] },
+        );
+      }
+    }
+  }
   const option =
     options.locale === undefined || options.locale === "auto"
       ? "auto"
@@ -280,13 +340,16 @@ export function resolveI18n(
           `locale must be "auto" or a BCP 47 language tag ("fr", "pt-BR")`,
         );
   const fallbackLocale =
-    options.fallbackLocale === undefined
-      ? DEFAULT_FALLBACK_LOCALE
-      : tag(
-          options.fallbackLocale,
-          `fallbackLocale must be a BCP 47 language tag ("en")`,
-        );
-  let given: string[] | undefined;
+    internals !== undefined
+      ? internals.fallbackLocale
+      : options.fallbackLocale === undefined
+        ? DEFAULT_FALLBACK_LOCALE
+        : tag(
+            options.fallbackLocale,
+            `fallbackLocale must be a BCP 47 language tag ("en")`,
+          );
+  let given: string[] | undefined =
+    internals === undefined ? undefined : [...internals.locales];
   if (options.locales !== undefined) {
     if (!Array.isArray(options.locales) || options.locales.length === 0) {
       throw fail("locales must be a non-empty array of BCP 47 language tags", {
@@ -304,7 +367,43 @@ export function resolveI18n(
       ),
     ];
   }
-  const problems = messagesProblems(options.messages, catalogue.table);
+  // A locale's JSON text is its object; a function is loaded per request.
+  const statics: Record<string, unknown> = {};
+  const functions: Record<string, SourceFunction> = {};
+  if (isPlainObject(options.messages)) {
+    for (const [locale, value] of Object.entries(options.messages)) {
+      if (typeof value === "function") {
+        if (instance !== undefined) {
+          throw fail(
+            `messages[${JSON.stringify(locale)}] is a function: with i18n, give source functions to createI18n()`,
+            { locale },
+          );
+        }
+        const canonical = tag(
+          locale,
+          `messages[${JSON.stringify(locale)}]: ${JSON.stringify(locale)} is not a BCP 47 language tag`,
+        );
+        functions[canonical] = value as SourceFunction;
+      } else if (typeof value === "string") {
+        try {
+          statics[locale] = JSON.parse(value) as unknown;
+        } catch (error) {
+          throw fail(
+            `messages[${JSON.stringify(locale)}] is not JSON: ${(error as Error).message}`,
+            { locale },
+          );
+        }
+      } else {
+        statics[locale] = value;
+      }
+    }
+  }
+  const problems = messagesProblems(
+    options.messages === undefined || !isPlainObject(options.messages)
+      ? options.messages
+      : statics,
+    catalogue.table,
+  );
   if (problems.length > 0) {
     throw fail(
       problems.length === 1
@@ -315,7 +414,7 @@ export function resolveI18n(
   }
   const messages: Record<string, Record<string, string>> = {};
   for (const [locale, entries] of Object.entries(
-    (options.messages ?? {}) as Record<string, Record<string, string>>,
+    statics as Record<string, Record<string, string>>,
   )) {
     const canonical = canonicalLocale(locale)!;
     messages[canonical] = { ...messages[canonical], ...entries };
@@ -327,7 +426,10 @@ export function resolveI18n(
       ...(catalogue.builtIn ?? []),
       ...(catalogue.dev === true ? PSEUDO_LOCALES : []),
     ],
-    messages,
+    {
+      ...messages,
+      ...Object.fromEntries(Object.keys(functions).map((each) => [each, {}])),
+    },
     option,
   );
   if (option !== "auto" && !locales.includes(option)) {
@@ -337,7 +439,7 @@ export function resolveI18n(
     );
   }
   const locale = option === "auto" ? fallbackLocale : option;
-  return {
+  const config: UiI18nConfig = {
     option,
     locale,
     dir: localeDirection(locale),
@@ -349,7 +451,28 @@ export function resolveI18n(
         ? null
         : `${catalogue.basePath}${MESSAGES_SUBPATH}`,
   };
+  // Checked above: internalsOf() knows it.
+  const sourceI18n: I18n | undefined =
+    (instance as I18n | undefined) ??
+    (Object.keys(functions).length === 0
+      ? undefined
+      : createI18n({ locales, fallbackLocale, messages: functions }));
+  if (sourceI18n === undefined) return { config, source: undefined };
+  const english = new Map(Object.entries(catalogue.english ?? {}));
+  internalsOf(sourceI18n)!.adopt({ english, table: catalogue.table });
+  return {
+    config,
+    source: { i18n: sourceI18n, english, builtIn: catalogue.builtIn ?? [] },
+  };
 }
+
+/** A non-null object that is not an array. */
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A source function of `messages`, as `createI18n()` takes it. */
+type SourceFunction = Extract<MessagesSource, (...args: never[]) => unknown>;
 
 /** A frozen copy of a UI's config, nested objects included (one level, as the configs are). */
 export function freezeConfig<T extends object>(config: T): Readonly<T> {

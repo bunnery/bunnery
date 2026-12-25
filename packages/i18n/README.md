@@ -624,6 +624,12 @@ function LanguagePicker() {
 - **Outside a provider** the hooks give English, and `useLocale()` English
   alone.
 
+@bunnery/ui's screens take the same instance as their `i18n` option (each
+UI's server function, mount and embed): they then offer its locales, show
+what its sources load for their keys, and machine-translate the text a
+locale lacks through its translator, limits and cache. Their keys join the
+instance's, so a source's `english()` lists them.
+
 ## What it exports
 
 | Entry | Runs in | What |

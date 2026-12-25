@@ -15,6 +15,7 @@ import { mountTagsOf } from "../kit/mountTags";
 import type { RouterHandler } from "@bunnery/common";
 import type { JobsApi } from "@bunnery/jobs";
 import type { ConfigFail } from "../kit/options";
+import JOBS_UI_ENGLISH from "./english.gen.json" with { type: "json" };
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
 import type { JobsUi, JobsUiOptions } from "./types";
 import { resolveLogger } from "@bunnery/common";
@@ -28,7 +29,7 @@ import {
   resolveCsrfHeader,
   resolveShell,
   resolveLayout,
-  resolveI18n,
+  resolveUiLanguage,
 } from "../kit/options";
 import type { ResolvedApiTarget } from "../kit/apiTarget";
 import { isWithinPath, resolveApiTarget } from "../kit/apiTarget";
@@ -244,6 +245,13 @@ export function createJobsUi(
   const theme = resolveThemeInput(options.theme, fail);
   const imageSources = resolveImageSources(options.imageSources, fail);
   const stylesheet = resolveStylesheet(options.stylesheet, fail);
+  const language = resolveUiLanguage(options, fail, {
+    english: JOBS_UI_ENGLISH,
+    table: JOBS_UI_MESSAGE_TABLE,
+    builtIn: JOBS_UI_BUILT_IN_LOCALES,
+    dev: options.dev === true,
+    basePath,
+  });
   const config = freezeConfig<JobsUiConfig>({
     version: 1,
     title,
@@ -261,12 +269,7 @@ export function createJobsUi(
     sections: resolveSections(options.sections),
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
-    i18n: resolveI18n(options, fail, {
-      table: JOBS_UI_MESSAGE_TABLE,
-      builtIn: JOBS_UI_BUILT_IN_LOCALES,
-      dev: options.dev === true,
-      basePath,
-    }),
+    i18n: language.config,
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
     encryption: resolveEncryption(options.encryption, fail),
@@ -312,6 +315,7 @@ export function createJobsUi(
       ),
     imageSources,
     i18n: config.i18n,
+    languageSource: language.source,
     // The Host header first: it is the origin the browser loaded the page
     // from. `connectSources` drops it unless it is a plain `host[:port]`.
     connectSrc: (req) =>

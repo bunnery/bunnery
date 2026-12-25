@@ -16,7 +16,8 @@ import type { UiMountTags, UiMountTagsOptions } from "../kit/mountTags";
 import type { UiAssets } from "../kit/assets";
 import { mountTagsOf } from "../kit/mountTags";
 import type { RouterHandler } from "@bunnery/common";
-import type { ConfigFail } from "../kit/options";
+import type { ConfigFail, I18nCatalogue } from "../kit/options";
+import SECURITY_UI_ENGLISH from "./english.gen.json" with { type: "json" };
 import type { ResolvedApiTarget } from "../kit/apiTarget";
 import type { SecurityUiConfig } from "./browser/config";
 import type { SecurityUi, SecurityUiOptions } from "./types";
@@ -30,7 +31,7 @@ import {
   resolveCommonOptions,
   resolveShell,
   resolveLayout,
-  resolveI18n,
+  resolveUiLanguage,
 } from "../kit/options";
 import { connectSources } from "../kit/connect";
 import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
@@ -131,6 +132,11 @@ export interface SecurityUiInternals {
   distDir?: string;
   /** The entry built in memory without a dist. */
   entry?: string;
+  /**
+   * The English and built-in languages of the page `entry` builds, for a
+   * fixture page with catalogues of its own. Default: the security UI's.
+   */
+  catalogue?: Pick<I18nCatalogue, "english" | "builtIn">;
 }
 
 /** Creates the UI with an explicit bundle source; {@link securityUi} is this with the package's own. */
@@ -198,6 +204,13 @@ export function createSecurityUi(
   const stepUp = resolveStepUp(options.stepUp, basePath, target.apiPath);
   const imageSources = resolveImageSources(options.imageSources, fail);
   const stylesheet = resolveStylesheet(options.stylesheet, fail);
+  const language = resolveUiLanguage(options, fail, {
+    english: internals.catalogue?.english ?? SECURITY_UI_ENGLISH,
+    table: SECURITY_UI_MESSAGE_TABLE,
+    builtIn: internals.catalogue?.builtIn ?? SECURITY_UI_BUILT_IN_LOCALES,
+    dev: options.dev === true,
+    basePath,
+  });
   const config = freezeConfig<SecurityUiConfig>({
     version: 1,
     title,
@@ -214,12 +227,7 @@ export function createSecurityUi(
     live: { path: `${target.apiBase}/live` },
     theme: theme.mode,
     layout: resolveLayout(options.layout, fail),
-    i18n: resolveI18n(options, fail, {
-      table: SECURITY_UI_MESSAGE_TABLE,
-      builtIn: SECURITY_UI_BUILT_IN_LOCALES,
-      dev: options.dev === true,
-      basePath,
-    }),
+    i18n: language.config,
     shell: resolveShell(options.shell, fail),
     sections: resolveSecuritySections(options.sections, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
@@ -265,6 +273,7 @@ export function createSecurityUi(
       ),
     imageSources,
     i18n: config.i18n,
+    languageSource: language.source,
     connectSrc: (req) =>
       connectSources({
         host: req.get("host") ?? req.host,

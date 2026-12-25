@@ -1,9 +1,10 @@
 /**
  * What the package's other entries read of an instance (`./http` serves a
- * locale's messages; `./react` follows its changes), kept off its public
- * shape. Nothing runs at load beyond making the registry.
+ * locale's messages; `./react` follows its changes; @bunnery/ui's UIs show
+ * their text from it), kept off its public shape. Nothing runs at load.
  */
 
+import type { MessageTable } from "./core/check";
 import type { Translator } from "./core/formatter";
 
 /** An instance's internals. */
@@ -26,22 +27,51 @@ export interface I18nInternals {
    * what the locale has at each call and asks for missing keys' translations.
    */
   readonly translatorOf: (locale: string) => Translator;
+  /**
+   * Makes the keys of a package's own text (a UI's) known to the instance:
+   * with `english`, their English, so they are checked like a catalogue's,
+   * offered to a source's `english()` and machine-translated; with `table`
+   * alone (the browser, which has no English to spare), their arguments and
+   * tags. What a source loaded for them before, and left out, is kept now.
+   * A key the instance already knows keeps its English.
+   */
+  readonly adopt: (keys: {
+    readonly english?: ReadonlyMap<string, string>;
+    readonly table?: MessageTable;
+  }) => void;
+  /**
+   * Asks for the machine translation of `key` (whose English is
+   * `englishText`) in the offered locale `locale` resolves to, once, when
+   * the locale's own messages lack it: nothing without a translator, for
+   * English, or while a first load of the locale runs.
+   */
+  readonly ask: (locale: string, key: string, englishText: string) => void;
 }
 
-/** The registry, by instance. */
-const REGISTRY = /* @__PURE__ */ new WeakMap<object, I18nInternals>();
+/**
+ * Where an instance keeps its internals: a property under a registered
+ * symbol, so a copy of this package bundled elsewhere (a prebuilt mount's)
+ * reads an instance the app's copy made. The version is in the name: a
+ * change to {@link I18nInternals} that an older copy cannot read is a new
+ * name.
+ */
+const INTERNALS: unique symbol = /* @__PURE__ */ Symbol.for(
+  "@bunnery/i18n.internals.v1",
+) as never;
 
-/** Records `internals` for `i18n`. */
+/** Records `internals` for `i18n`, as a property nothing enumerates. */
 export function registerInternals(
   i18n: object,
   internals: I18nInternals,
 ): void {
-  REGISTRY.set(i18n, internals);
+  Object.defineProperty(i18n, INTERNALS, { value: internals });
 }
 
-/** The internals of an instance `createI18n()` made, or `undefined` for anything else. */
+/** The internals of an instance `createI18n()` made (by any copy of this package), or `undefined` for anything else. */
 export function internalsOf(i18n: unknown): I18nInternals | undefined {
-  return typeof i18n === "object" && i18n !== null
-    ? REGISTRY.get(i18n)
+  if (typeof i18n !== "object" || i18n === null) return undefined;
+  const internals = (i18n as { [INTERNALS]?: unknown })[INTERNALS];
+  return typeof internals === "object" && internals !== null
+    ? (internals as I18nInternals)
     : undefined;
 }
