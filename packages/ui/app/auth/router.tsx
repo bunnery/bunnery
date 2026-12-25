@@ -1,13 +1,14 @@
 /**
- * The pages' router: the kit's small history router (the docs viewer's
- * provider, links and redirect, which every UI shares), and {@link Routes},
- * which renders the matched page.
+ * The pages' router: the kit's small history router (its provider, links
+ * and redirect, which every UI shares), and {@link Routes}, which renders
+ * the matched page. It takes them from the kit, not the docs viewer's
+ * router, whose `Routes` brings TanStack Query with its error boundary.
  */
 import type { ReactNode } from "react";
 import type { RouteDef } from "../kit/routing";
 import { matchPath, ParamsContext, useLocation } from "../kit/routing";
 
-export { Link, Navigate, RouterProvider } from "@bunnery/ui/docs/embed/router";
+export { Link, Navigate, RouterProvider } from "../kit/router";
 
 /** Props of {@link Routes}. */
 export interface RoutesProps {

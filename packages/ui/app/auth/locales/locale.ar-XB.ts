@@ -445,9 +445,4 @@ export default {
   "kit.password.showLabel": "‮Show password‬",
   "kit.provider.continueWith": "‮Continue with ‬{provider}",
   "kit.provider.lastUsed": "‮Last used‬",
-  "kit.screenError.description":
-    "‮Something went wrong while drawing it. The rest of the app still works: reload the screen, or pick another one.‬",
-  "kit.screenError.reload": "‮Reload this screen‬",
-  "kit.screenError.title": "‮This screen failed to show‬",
-  "kit.screenError.unknown": "‮Unknown error‬",
 } as Readonly<Record<string, string>>;

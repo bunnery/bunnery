@@ -147,6 +147,22 @@ const MOUNT_SOURCES: Record<string, string> = {
   "./auth/mount": "app/auth/mount.tsx",
 };
 
+/**
+ * Entries that must load without TanStack Query: their consumer-check row
+ * lists no `@tanstack/react-query` peer (the sign-in pages and the idle
+ * timeout hold no queries), and their mounts bundle none. An `@bunnery/ui/…`
+ * self-reference is followed into its file, so a screen reached that way
+ * counts too: the sign-in embed once took the docs viewer's router by its
+ * name, and with it the docs screens' error boundary, which reads TanStack
+ * Query's client.
+ */
+const QUERY_FREE = new Set([
+  "./auth/embed",
+  "./auth/mount",
+  "./idle/embed",
+  "./idle/mount",
+]);
+
 /** Entries a browser bundle may import: no Node or Bun built-in either. */
 const BROWSER = new Set(
   Object.keys(ALLOWED).filter(
@@ -203,6 +219,12 @@ function packageOf(specifier: string): string {
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]!;
 }
 
+/** The file an `@bunnery/ui/…` self-reference loads: its literal `exports` key's target. */
+function resolveSelf(specifier: string): string | undefined {
+  const value = manifest.exports[`.${specifier.slice("@bunnery/ui".length)}`];
+  return typeof value === "object" ? join(ROOT, value.default) : undefined;
+}
+
 /** What an entry file loads at run time: every bare specifier, by package. */
 function reach(
   entry: string,
@@ -218,7 +240,11 @@ function reach(
     const transpiler = file.endsWith(".tsx") ? transpilers.tsx : transpilers.ts;
     for (const { path } of transpiler.scanImports(read(file))) {
       if (path.startsWith(".")) queue.push(resolveRelative(file, path));
-      else found.add(packageOf(path));
+      else {
+        found.add(packageOf(path));
+        const self = packageOf(path) === "@bunnery/ui" && resolveSelf(path);
+        if (self) queue.push(self);
+      }
     }
   }
   return found;
@@ -231,6 +257,9 @@ function problems(key: string, reached: Set<string>): string[] {
   for (const name of [...reached].sort()) {
     if (name.startsWith("@bunnery/") && !allowed.has(name)) {
       out.push(`exports["${key}"] loads ${name}`);
+    }
+    if (QUERY_FREE.has(key) && name === "@tanstack/react-query") {
+      out.push(`exports["${key}"] loads @tanstack/react-query`);
     }
     if (
       BROWSER.has(key) &&
@@ -315,6 +344,39 @@ describe("entry isolation", () => {
         `exports["${key}"] loads @bunnery/common`,
       ]);
     }
+  });
+
+  // The negative controls for QUERY_FREE: TanStack Query planted in the
+  // kit's router, and the docs viewer's router taken by its package name,
+  // as the sign-in pages once did.
+  it("negative control: names TanStack Query reached from the sign-in and idle entries", () => {
+    const router = join(ROOT, "app", "kit", "router.tsx");
+    const planted = (path: string) =>
+      readFileSync(path, "utf8") +
+      (path === router ? `\nimport "@tanstack/react-query";\n` : "");
+    const found = ENTRIES.flatMap(([key, file]) =>
+      problems(key, reach(file, planted)),
+    );
+    expect(found).toContain(
+      `exports["./auth/embed"] loads @tanstack/react-query`,
+    );
+    expect(found).toContain(
+      `exports["./auth/mount"] loads @tanstack/react-query`,
+    );
+    expect(found.join("\n")).not.toContain("./jobs/embed");
+  });
+
+  it("negative control: follows an @bunnery/ui self-reference into its file", () => {
+    const authRouter = join(ROOT, "app", "auth", "router.tsx");
+    const planted = (path: string) =>
+      readFileSync(path, "utf8") +
+      (path === authRouter
+        ? `\nexport { Routes as DocsRoutes } from "@bunnery/ui/docs/embed/router";\n`
+        : "");
+    const file = ENTRIES.find(([key]) => key === "./auth/embed")![1];
+    expect(problems("./auth/embed", reach(file, planted))).toEqual([
+      `exports["./auth/embed"] loads @tanstack/react-query`,
+    ]);
   });
 
   it("names a Node built-in reached from a browser entry", () => {
