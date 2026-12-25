@@ -128,26 +128,44 @@ afterAll(async () => {
 
 let markers = 0;
 
+/** Sends a sentinel and waits for its reply. */
+async function roundTrip(client: WsTestClient): Promise<void> {
+  const marker = `marker-${++markers}`;
+  client.send({ type: EVENT, namespace: "/", data: ["sentinel", marker] });
+  await client.waitFor(
+    (m) => m?.data?.[0] === "sentinel" && m.data[1] === marker,
+    10_000,
+  );
+}
+
 /**
- * Sends `packet`, then a sentinel, and resolves with every frame `packet`
- * produced (after a short settle for asynchronous acks).
+ * Sends `packet` and resolves with every frame it produced: first it waits
+ * for `expected` of them (an ack sent after an await arrives whenever it
+ * does), then for two sentinel round trips, the second sent only once the
+ * first came back. A handler's result is sent from the task its handler
+ * finished in, and the second sentinel is read by the server in a later task
+ * than `packet` and the frames it waited for, so a frame sent for `packet`
+ * after them (a resolved value acked by mistake) arrives before the
+ * sentinel's reply, and is in the list. No fixed sleep: under load a sleep
+ * only moves the race.
  */
 async function framesFrom(
   client: WsTestClient,
   packet: Record<string, unknown>,
+  expected = 0,
 ): Promise<unknown[]> {
   const before = client.received.length;
-  const marker = `marker-${++markers}`;
+  const own = () =>
+    client.received
+      .slice(before)
+      .map((raw) => JSON.parse(raw))
+      .filter((m) => m?.data?.[0] !== "sentinel");
   client.send({ type: EVENT, namespace: "/", ...packet });
-  client.send({ type: EVENT, namespace: "/", data: ["sentinel", marker] });
-  await client.waitFor(
-    (m) => m?.data?.[0] === "sentinel" && m.data[1] === marker,
-  );
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  return client.received
-    .slice(before)
-    .map((raw) => JSON.parse(raw))
-    .filter((m) => m?.data?.[0] !== "sentinel");
+  if (expected > 0)
+    await client.waitFor(() => own().length >= expected, 10_000);
+  await roundTrip(client);
+  await roundTrip(client);
+  return own();
 }
 
 const ackOf = (id: number, data: unknown[]) => ({
@@ -190,19 +208,19 @@ describe("NestJS gateway: @Ack()", () => {
 
   it("with a return value, sends only the manual ack", async () => {
     expect(
-      await framesFrom(client, { id: 1, data: ["manual-return", "x"] }),
+      await framesFrom(client, { id: 1, data: ["manual-return", "x"] }, 1),
     ).toEqual([ackOf(1, ["manual", "x"])]);
   });
 
   it("with no return, sends the manual ack", async () => {
     expect(
-      await framesFrom(client, { id: 2, data: ["manual-void", null] }),
+      await framesFrom(client, { id: 2, data: ["manual-void", null] }, 1),
     ).toEqual([ackOf(2, ["only"])]);
   });
 
   it("called twice, sends one ack", async () => {
     expect(
-      await framesFrom(client, { id: 3, data: ["manual-twice", null] }),
+      await framesFrom(client, { id: 3, data: ["manual-twice", null] }, 1),
     ).toEqual([ackOf(3, ["first"])]);
   });
 
@@ -214,13 +232,13 @@ describe("NestJS gateway: @Ack()", () => {
 
   it("called after an await, sends the manual ack and not the resolved value", async () => {
     expect(
-      await framesFrom(client, { id: 5, data: ["manual-async", null] }),
+      await framesFrom(client, { id: 5, data: ["manual-async", null] }, 1),
     ).toEqual([ackOf(5, ["late"])]);
   });
 
   it("with an Observable return, acks manually; a WsResponse emission is still emitted", async () => {
     expect(
-      await framesFrom(client, { id: 6, data: ["manual-observable", null] }),
+      await framesFrom(client, { id: 6, data: ["manual-observable", null] }, 2),
     ).toEqual([
       ackOf(6, ["manual"]),
       { type: EVENT, namespace: "/", data: ["obs-event", 1] },
@@ -239,25 +257,25 @@ describe("NestJS gateway: automatic ack (no @Ack())", () => {
 
   it("acks with the return value", async () => {
     expect(
-      await framesFrom(client, { id: 11, data: ["auto-return", "x"] }),
+      await framesFrom(client, { id: 11, data: ["auto-return", "x"] }, 1),
     ).toEqual([ackOf(11, [{ saved: "x" }])]);
   });
 
   it("acks with a Promise's resolved value", async () => {
     expect(
-      await framesFrom(client, { id: 12, data: ["auto-promise", null] }),
+      await framesFrom(client, { id: 12, data: ["auto-promise", null] }, 1),
     ).toEqual([ackOf(12, [42])]);
   });
 
   it("acks with an Observable's first emission only", async () => {
     expect(
-      await framesFrom(client, { id: 13, data: ["auto-observable", null] }),
+      await framesFrom(client, { id: 13, data: ["auto-observable", null] }, 1),
     ).toEqual([ackOf(13, ["first"])]);
   });
 
   it("emits a WsResponse instead of acking it", async () => {
     expect(
-      await framesFrom(client, { id: 14, data: ["auto-ws-response", null] }),
+      await framesFrom(client, { id: 14, data: ["auto-ws-response", null] }, 1),
     ).toEqual([{ type: EVENT, namespace: "/", data: ["reply", "r"] }]);
   });
 
