@@ -164,6 +164,9 @@ last store write, then close the store and the cache yourself.
   `allowPublicBind: true` plus required client certificates
   (`tls.requestCert: true` and your own `tls.ca`, never
   `rejectUnauthorized: false`) or a trusted proxy (`trustProxy`).
+  `secureAdmin({ tls })` alone never knows which certificate a client sent,
+  so an agent key made with `certificate` is always refused there: use
+  `serveMtls()` or a forwarded certificate for those keys.
 - `@bunnery/security/testing`: attack simulators (`runAttack`) and
   `faultyStore`.
 - `@bunnery/ui/security`: the management UI.

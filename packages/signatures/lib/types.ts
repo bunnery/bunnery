@@ -54,8 +54,9 @@ export interface SignatureInput {
 }
 
 /**
- * A public or private JWK, as `jwkThumbprint()` reads it: only the members a thumbprint covers are read.
- * Not exported by name: a `JsonWebKey` is one.
+ * A public or private JWK, as `jwkThumbprint()` reads it: only the members a
+ * thumbprint covers are read, so a `JsonWebKey` from
+ * `crypto.subtle.exportKey("jwk", key)` is one, as is a key read from JSON.
  */
 export interface ThumbprintJwk {
   /** The key type: `"OKP"`, `"EC"` or `"RSA"`. */

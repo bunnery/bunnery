@@ -20,10 +20,11 @@
         "SignRequestOptions",
         "DpopProofOptions",
         "ClientAssertionOptions",
-        "ReplayStore"
+        "ReplayStore",
+        "ThumbprintJwk"
       ],
       "browser": true,
-      "snippet": "export const _base: string = m.signatureBase(new Request(\"https://api.example.com/\"), { components: [\"@method\"], params: { created: 1 } });\nexport const _input: m.SignatureInput | undefined = m.parseSignatureInput(\"sig1=();created=1\")?.get(\"sig1\");\nexport const _digest: Promise<string> = m.contentDigest(\"{}\", \"sha-512\");\nexport type _inputNotAny = Expect<IsAny<typeof _input>>;\nexport const _signed: Promise<Request> = m.signRequest(new Request(\"https://api.example.com/\"), { alg: \"hmac-sha256\", key: new Uint8Array(32), keyId: \"k1\" });\nexport const _store: m.ReplayStore = { claim: () => true };"
+      "snippet": "export const _base: string = m.signatureBase(new Request(\"https://api.example.com/\"), { components: [\"@method\"], params: { created: 1 } });\nexport const _input: m.SignatureInput | undefined = m.parseSignatureInput(\"sig1=();created=1\")?.get(\"sig1\");\nexport const _digest: Promise<string> = m.contentDigest(\"{}\", \"sha-512\");\nexport type _inputNotAny = Expect<IsAny<typeof _input>>;\nexport const _signed: Promise<Request> = m.signRequest(new Request(\"https://api.example.com/\"), { alg: \"hmac-sha256\", key: new Uint8Array(32), keyId: \"k1\" });\nexport const _store: m.ReplayStore = { claim: () => true };\nexport const _jwk: m.ThumbprintJwk = { kty: \"OKP\", crv: \"Ed25519\", x: \"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo\" };\nexport const _thumb: Promise<string> = m.jwkThumbprint(_jwk);"
     },
     {
       "spelling": "@bunnery/signatures/server",

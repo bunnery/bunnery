@@ -2433,6 +2433,11 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
   certificates, meaning `tls.requestCert: true` with a `tls.ca` of your own
   (`tls.rejectUnauthorized: false` or no `ca` is refused, and an unset
   `rejectUnauthorized` is set to `true`), or a trusted proxy (`trustProxy`).
+- **Agent keys bound to a certificate.** `secureAdmin({ tls })` verifies
+  client certificates on a plain `Bun.serve` listener, which cannot say which
+  certificate it was, so an agent key made with `certificate` is always
+  refused there. Serve the API through `serveMtls()`, or behind a proxy that
+  forwards the certificate (`forwardedClientCertificate()`), for those keys.
 
 - **Scopes and inheritance.** A policy is kept per scope: `global`,
   `group:<id>` (groups nest up to 4 deep) and `service:<id>`. A service's

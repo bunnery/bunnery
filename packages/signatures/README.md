@@ -96,13 +96,16 @@ with `fetch(signed)`.
 import { verifyRequestSignature } from "@bunnery/signatures/server";
 
 const result = verifyRequestSignature(
-  { method: req.method, url: `https://api.example.com${req.originalUrl}`, headers: req.headers, body: req.buffer },
+  { method: req.method, url: `https://api.example.com${req.originalUrl}`, headers: req.headersObj, body: req.buffer },
   { alg: "ed25519", keys: (keyId) => publicKeys.get(keyId) },
 );
 if (!result.ok) return res.status(401).json({ code: result.code, detail: result.detail });
 if (!(await replay.claim(`sig:${result.keyId}:${result.nonce}`, result.nonceTtlMs)))
   return res.status(401).json({ code: "signature-replay" });
 ```
+
+On @bunnery/common, pass `req.headersObj`, the request's `Headers`, not
+`req.headers`, which is a plain object without `get()`.
 
 **`verifyRequestSignature(message, options)`** checks a request,
 synchronously, on `node:crypto`, and answers `{ ok: true, keyId, nonce,
@@ -389,7 +392,7 @@ await jwkThumbprint(await crypto.subtle.exportKey("jwk", keyPair.publicKey));
 
 | Entry | Runs in | What |
 |---|---|---|
-| `@bunnery/signatures` | a browser, Bun | `signRequest`, `createDpopProof`, `createClientAssertion`, `signatureBase`, `parseSignatureInput`, `serializeSignatureInput`, `contentDigest`, `jwkThumbprint`; the types `SignRequestOptions`, `DpopProofOptions`, `ClientAssertionOptions`, `ReplayStore`, `SignatureInput`, `SignatureParams`, `SignedMessage` |
+| `@bunnery/signatures` | a browser, Bun | `signRequest`, `createDpopProof`, `createClientAssertion`, `signatureBase`, `parseSignatureInput`, `serializeSignatureInput`, `contentDigest`, `jwkThumbprint`; the types `SignRequestOptions`, `DpopProofOptions`, `ClientAssertionOptions`, `ReplayStore`, `SignatureInput`, `SignatureParams`, `SignedMessage`, `ThumbprintJwk` |
 | `@bunnery/signatures/client` | a browser, Bun | `signRequests`, `dpop`, `withContentDigest`; the types `SignRequestsOptions`, `DpopOptions`, `WithContentDigestOptions` |
 | `@bunnery/signatures/server` | Bun | `verifyRequestSignature`, `verifyContentDigest`, `verifyDpopProof`, `verifyClientAssertion`, `memoryReplayStore`, `replayStore`; the types `VerifyRequestSignatureOptions`, `SignatureVerification`, `SignatureProblem`, `VerifyDpopProofOptions`, `DpopVerification`, `VerifyClientAssertionOptions`, `AssertionVerification`, `MemoryReplayStoreOptions`, `CounterCache` |
 
