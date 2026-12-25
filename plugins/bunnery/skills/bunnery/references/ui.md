@@ -211,7 +211,7 @@ The silent ones come first, then the loud ones.
     (`{ redirectTo }` gets `returnParam: "returnTo"` and `statuses: [401]`;
     `csrfHeader: false` is none). The security UI and the idle timeout
     refuse `csrfHeader: false`, since the security API always checks one.
-13. **A brand logo on a CDN, or a brand that never shows.** `brand.logo`
+20. **A brand logo on a CDN, or a brand that never shows.** `brand.logo`
     and `logoDark` must be a path on the UI's origin or a
     `data:image/svg+xml` URL (the pages' CSP allows no other images); an
     `https://` logo throws `ConfigError` (a `TypeError` for a mount) unless
@@ -219,13 +219,13 @@ The silent ones come first, then the loud ones.
     page's `img-src`. A mount's images follow the host page's CSP. The
     brand is drawn only with `shell` `"full"` or `"tabs"`, so a mount, whose
     default is `"none"`, shows it only when given a shell.
-14. **`sections` used as access control.** `{ bans: false }` (security) or
+21. **`sections` used as access control.** `{ bans: false }` (security) or
     `{ queues: false }` (jobs) only leaves the section out of the nav; its
     pages say "Not available here", but the API still answers whoever its
     permissions allow. Restrict with the API's `authorize` or permissions.
     A host menu built with `sectionsFor` must leave the same ids out;
     `jobsSectionsFor(meta, can, sections)` does it for the jobs UI.
-20. **Translating a UI by hand when the app already has an `i18n`
+22. **Translating a UI by hand when the app already has an `i18n`
     instance.** Pass it as the UI's `i18n` (server function, mount or
     embed): the UI offers its locales, shows what its sources load for the
     UI's keys and machine-translates the rest through its translator. With
@@ -233,14 +233,14 @@ The silent ones come first, then the loud ones.
     `createI18n()`, not to the UI: the UI throws on them. A served page
     shows a machine translation from its next load; a mount re-renders when
     it arrives.
-21. **A Partners section that only says the control plane serves no
+23. **A Partners section that only says the control plane serves no
     partners.** The security UI's Partners screens need the registry on the
     API, `createSecurityApi({ partners: partnerRegistry({ store }) })`, and
     an operator with `partners:read` (`partners:write` to change a client;
     issuing a secret and saving the gateway settings also ask for a
     step-up). Without the option the API answers `404` and the section
     says so instead of an error.
-18. **Expecting the security UI's CAPTCHA screens to know the providers
+24. **Expecting the security UI's CAPTCHA screens to know the providers
     from the policy.** Providers and their keys live in each service's code
     (`captchaProviders()`); the policy's CAPTCHA tab, its rule dialog and a
     service's page learn their names, kinds and breakers from the agents'
@@ -249,57 +249,57 @@ The silent ones come first, then the loud ones.
     service page has no providers card; with no agent connected the tab
     says so and still saves a rule, which a service without that provider
     refuses when it takes the policy.
-20. **Linking to the sign-in pages' `/sign-out` and expecting it to sign
+25. **Linking to the sign-in pages' `/sign-out` and expecting it to sign
     out.** The page asks first ("Sign out of this device?"), so a link or an
     image no one meant to follow signs nobody out. Sign out from code with
     better-auth's own `POST /sign-out`. Point better-auth's
     `onAPIError.errorURL` at `authUiLinks().error`, so its failures land on
     the pages' `/error`. (`app/auth/pages/SignOut.tsx`)
-21. **Turning on `authUi()`'s `twoFactor.trustDevice` beside a step-up that
+26. **Turning on `authUi()`'s `twoFactor.trustDevice` beside a step-up that
     asks for an authenticator's code.** A trusted browser signs in with the
     password alone for better-auth's `trustDeviceMaxAge`, so leave it off
     where a second factor must be shown each time. Send a person to
     `/account/two-factor` to set one up: it asks for the password, and shows
     the backup codes once. (`app/auth/pages/TwoFactor.tsx`)
-22. **Expecting "Last used" without better-auth's `lastLoginMethod()`
+27. **Expecting "Last used" without better-auth's `lastLoginMethod()`
     plugin, or a social sign-in that lands on better-auth's own error page.**
     The mark reads that plugin's cookie, so it needs the plugin. A social
     sign-in sends `errorCallbackURL` to the pages' `/error`, but better-auth
     must allow that address: set `trustedOrigins` when the pages are on
     another origin. (`app/auth/pages/SignInMethods.tsx`)
-23. **Sending an organisation invitation to an address the pages don't
+28. **Sending an organisation invitation to an address the pages don't
     serve.** The plugin's `sendInvitationEmail` builds the link itself: point
     it at the pages' `/accept-invitation/<id>` under their base path, or the
     invited person lands on nothing. (`app/auth/account/Invitation.tsx`)
-24. **Trying passkeys on `http://127.0.0.1`.** WebAuthn refuses an IP
+29. **Trying passkeys on `http://127.0.0.1`.** WebAuthn refuses an IP
     address as the relying party, so the browser's prompt fails there. Open
     the pages at `http://localhost:<port>`, with better-auth's `baseURL` and
     the `passkey()` plugin's `rpID` set to `localhost`.
     (`app/auth/account/Security.tsx`)
-25. **Mounting the sign-in pages without `onSignedIn` in a single-page
+30. **Mounting the sign-in pages without `onSignedIn` in a single-page
     app.** Without it, signing in ends with a full page load to the target,
     which reloads your app. Pass `onSignedIn({ target })` (and
     `onSignedOut`) to move with your router instead, and give exactly one
     of `config` and `configUrl`. (`app/auth/mountOptions.ts`)
-26. **A single sign-in page whose links lead out of your app.** `<SignInForm>`
+31. **A single sign-in page whose links lead out of your app.** `<SignInForm>`
     and the other single pages send their links ("Create one", the next
     step of a sign-in) to `authUi()`'s own pages under `basePath` unless
     `<AuthUiProvider hrefs>` names your route for that page
     (`{ signUp: "/register" }`). Name every page you host yourself.
     (`app/auth/single/core.tsx`)
-27. **better-auth's `captcha` plugin with Turnstile or reCAPTCHA and no
+32. **better-auth's `captcha` plugin with Turnstile or reCAPTCHA and no
     `authUi({ captcha: { siteKey } })`.** Their site key is not in the
     plugin's options, so the pages cannot draw the widget and better-auth
     refuses the guarded forms (`MISSING_RESPONSE`); `authUi()` warns once at
     start-up. hCaptcha's plugin carries its own key. The action comes from the
     plugin's `expectedAction`, never from `authUi()`. (`lib/auth/captcha.ts`)
-28. **The embed without its `captcha` prop.** `<AuthUi>` and
+33. **The embed without its `captcha` prop.** `<AuthUi>` and
     `<AuthUiProvider>` draw a CAPTCHA only with
     `captcha={() => import("@bunnery/security/challenge/browser")}`, so a
     host without @bunnery/security bundles none of it; without it a guarded
     form goes out with no token and the console says why. The prebuilt
     mount needs nothing. (`app/auth/captcha/gate.ts`)
-29. **An e-mail callback that builds its own link.** better-auth's
+34. **An e-mail callback that builds its own link.** better-auth's
     `sendResetPassword`, `sendVerificationEmail`, `sendMagicLink` and
     `sendChangeEmailConfirmation` get a `url` whose landing the pages chose
     (`/reset-password`, `/verify-email`, the page the person was going to,

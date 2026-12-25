@@ -79,7 +79,7 @@ const PEM_CERTIFICATE =
 export function pemCertificates(pem: string): Uint8Array[] {
   const out: Uint8Array[] = [];
   for (const match of pem.matchAll(PEM_CERTIFICATE)) {
-    out.push(Buffer.from(match[1].replaceAll(/\s/g, ""), "base64"));
+    out.push(Uint8Array.fromBase64(match[1].replaceAll(/\s/g, "")));
   }
   return out;
 }
