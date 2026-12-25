@@ -65,6 +65,14 @@ import {
 import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import process from "node:process";
+import type { LoadSource } from "./load-guard";
+import {
+  cpuSeconds,
+  LOAD_REFUSED,
+  loadVerdict,
+  MACHINE,
+  waitForQuiet,
+} from "./load-guard";
 import { parseArgs } from "node:util";
 
 /** The largest seed `bun test --seed` accepts (an unsigned 32-bit integer). */
@@ -371,6 +379,8 @@ interface ShardResult {
   signal: string | null;
   /** Its wall time, in milliseconds. */
   ms: number;
+  /** The CPU seconds its process tree used. */
+  cpu: number;
   /** What its summary said. */
   counts: TestCounts;
   /** Why it counts as failed, or `undefined` when it passed. */
@@ -592,6 +602,7 @@ async function runShard(
     exitCode,
     signal: child.signalCode ?? null,
     ms,
+    cpu: cpuSeconds(child.resourceUsage()),
     counts,
     problem,
   };
@@ -664,11 +675,14 @@ function typeCheck(suite: SeededSuite): string | undefined {
 /**
  * The CLI: type-check, partition, run every shard at once, summarise.
  * Resolves the exit status: 0 when every shard passed, 1 when one failed or
- * the type check did, 2 for a bad command line.
+ * the type check did, 2 for a bad command line, and {@link LOAD_REFUSED}
+ * when every shard passed but `--update-timings` wrote nothing because the
+ * machine was over its core count (`scripts/load-guard.ts`).
  */
 export async function runSeeded(
   suite: SeededSuite,
   argv: readonly string[],
+  loadSource: LoadSource = MACHINE,
 ): Promise<number> {
   const parsed = parseSeededArgs(suite, argv);
   if (!parsed.ok) {
@@ -685,6 +699,21 @@ export async function runSeeded(
   console.log(
     `test-seeded: seed ${options.seed}${options.seedGiven ? "" : " (picked; pass --seed to reproduce)"}`,
   );
+
+  // Under --update-timings, measure only on a quiet machine (the load guard).
+  let quietStart = 0;
+  if (options.updateTimings) {
+    const quiet = await waitForQuiet(
+      `test-seeded: ${options.timings}`,
+      loadSource,
+    );
+    if (!quiet.ok) {
+      console.log(quiet.message);
+      return LOAD_REFUSED;
+    }
+    quietStart = quiet.start;
+  }
+  const runStarted = performance.now();
 
   // Type-check once, before any shard starts, rather than per shard: a type
   // error would fail every shard the same way, after minutes instead of
@@ -827,12 +856,25 @@ export async function runSeeded(
     );
   }
 
+  let refused = false;
   if (options.updateTimings) {
+    const verdict = loadVerdict(
+      `test-seeded: ${options.timings}`,
+      quietStart,
+      loadSource.load(),
+      loadSource.cores,
+      results.reduce((total, result) => total + result.cpu, 0) /
+        ((performance.now() - runStarted) / 1000),
+    );
     if (failed.length > 0) {
       console.log(
         `\ntest-seeded: ${options.timings} not updated: a shard failed`,
       );
+    } else if (!verdict.ok) {
+      console.log(`\n${verdict.message}`);
+      refused = true;
     } else {
+      console.log(`\n${verdict.message}`);
       const merged: Record<string, number> = {};
       for (const result of results)
         Object.assign(merged, readTimings(result.timings));
@@ -861,5 +903,5 @@ export async function runSeeded(
     );
     return 1;
   }
-  return 0;
+  return refused ? LOAD_REFUSED : 0;
 }

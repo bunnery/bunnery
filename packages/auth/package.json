@@ -188,7 +188,7 @@
     "test": "bun test --check --parallel --timings=bun-timings.json",
     "test:seeded": "bun scripts/test-seeded.ts",
     "test:serial": "bun test --check",
-    "test:timings": "rm -f bun-timings.json && bun test --check --parallel --timings=bun-timings.json --update-timings",
+    "test:timings": "bun ../../scripts/test-timings.ts",
     "check": "bun check",
     "lint": "bun lint",
     "format": "bun fmt",

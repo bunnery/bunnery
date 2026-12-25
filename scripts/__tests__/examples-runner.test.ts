@@ -12,7 +12,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import type { ExampleOptions } from "../examples-runner";
 import {
   EXAMPLE_TIMINGS,
@@ -20,6 +27,10 @@ import {
   parseExampleArgs,
   planRun,
 } from "../examples-runner";
+
+// These start processes and git: on a busy machine (a load of 50 and more) a
+// case takes longer than bun:test's 5 s default without anything being wrong.
+setDefaultTimeout(60_000);
 
 const MODULE = join(import.meta.dir, "..", "examples-runner.ts");
 
@@ -168,7 +179,7 @@ describe("runExamples over a fixture directory", () => {
     writeFileSync(
       join(root, "run-all.ts"),
       `import { runExamples } from ${JSON.stringify(MODULE)};
-process.exit(await runExamples({ root: import.meta.dir, defaultJobs: 2, runAlone: ${JSON.stringify(runAlone)}, exclude: [/\\/helpers\\//, /^helpers\\//], timeoutMs: 30_000, summarySuffix: " (fixture)" }, process.argv.slice(2)));
+process.exit(await runExamples({ root: import.meta.dir, defaultJobs: 2, runAlone: ${JSON.stringify(runAlone)}, exclude: [/\\/helpers\\//, /^helpers\\//], timeoutMs: 30_000, summarySuffix: " (fixture)" }, process.argv.slice(2), { load: () => 0, cores: 16 }));
 `,
     );
   };

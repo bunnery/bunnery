@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   divergentCopies,
   fmtScope,
@@ -18,6 +18,10 @@ import {
   reformat,
   resolveConflicts,
 } from "../reformat";
+
+// These drive git through rebases: on a busy machine a case takes longer
+// than bun:test's 5 s default without anything being wrong.
+setDefaultTimeout(60_000);
 
 const scratch = mkdtempSync(join(tmpdir(), "reformat-test-"));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));

@@ -7,9 +7,20 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
 import type { SeededSuite } from "../seeded-shards";
 import { parseSeededArgs, partitionFiles, usage } from "../seeded-shards";
+
+// These start processes and git: on a busy machine (a load of 50 and more) a
+// case takes longer than bun:test's 5 s default without anything being wrong.
+setDefaultTimeout(60_000);
 
 const MODULE = join(import.meta.dir, "..", "seeded-shards.ts");
 
@@ -58,7 +69,8 @@ function fixture(
     join(root, "driver.ts"),
     `import { runSeeded } from ${JSON.stringify(MODULE)};
 const suite = { ...${JSON.stringify({ ...config, stripped: undefined })}, ${stripped} root: import.meta.dir };
-process.exit(await runSeeded(suite, process.argv.slice(2)));
+// A quiet machine, so the load guard never decides these tests.
+process.exit(await runSeeded(suite, process.argv.slice(2), { load: () => 0, cores: 16 }));
 `,
   );
   return root;
