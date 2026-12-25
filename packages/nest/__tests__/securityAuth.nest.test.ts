@@ -504,7 +504,7 @@ describe("SecurityModule's route stage on AuthModule's routes", () => {
     expect(page.headers.get("content-security-policy")).not.toBeNull();
   });
 
-  it("asks for a CAPTCHA on better-auth's sign-in ahead of better-auth, from the header", async () => {
+  it("asks for a CAPTCHA on better-auth's sign-in ahead of better-auth, from the header or the parsed body", async () => {
     const { auth, signIn, identify } = signInSetup();
     const { adapter } = await boot(
       [
@@ -551,6 +551,13 @@ describe("SecurityModule's route stage on AuthModule's routes", () => {
     });
     // Past the CAPTCHA, better-auth answers the wrong password itself.
     expect(passed.status).toBe(401);
+    // The body Nest's adapter parsed is read too, as on any Nest route: a
+    // JSON captchaToken alone passes, and better-auth still reads the body.
+    const inBody = await post(adapter, "/sign-in/email", {
+      ...body,
+      captchaToken: crypto.randomUUID(),
+    });
+    expect(inBody.status).toBe(401);
     // Negative control: a route of no CAPTCHA rule is not asked.
     expect(
       (

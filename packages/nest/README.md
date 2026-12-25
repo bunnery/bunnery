@@ -4911,8 +4911,10 @@ acts on, and throws a `SecurityCaptchaException` (an `HttpException`)
 whose `check` says what the CAPTCHA check made of the request and whose
 `sent` is `true`: a filter of the app's own must leave the response
 alone. On better-auth's routes under `AuthModule`, the module runs the
-same check ahead of better-auth, reading the header only (better-auth
-reads the body itself). A remembered pass's cookie is set on the answer.
+same check ahead of better-auth, reading the token as on any route: the
+header, then the body Nest's adapter parsed (a JSON `captchaToken`), which
+better-auth then reads as it was sent. A remembered pass's cookie is set on
+the answer.
 
 **The boot self-test.** When the application bootstraps, the module sends one
 marked request through the adapter (the early stage explains it, never
