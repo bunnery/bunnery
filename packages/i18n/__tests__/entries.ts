@@ -27,6 +27,13 @@ export const ENTRIES: readonly Entry[] = [
     browser: false,
     peers: ["@bunnery/common"],
   },
+  // The React binding: browser-safe, React an optional peer.
+  {
+    key: "./react",
+    file: "lib/react/index.ts",
+    browser: true,
+    peers: ["react"],
+  },
   // The test helpers: Bun only, for `bun:test`.
   { key: "./testing", file: "lib/testing/index.ts", browser: false, peers: [] },
 ];

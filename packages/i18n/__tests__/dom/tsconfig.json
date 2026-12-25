@@ -1,0 +1,9 @@
+{
+  // The React binding's tests: a DOM (happy-dom) and Bun's test runner.
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["bun"]
+  },
+  "include": ["./**/*"]
+}

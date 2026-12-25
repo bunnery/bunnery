@@ -82,6 +82,8 @@ export interface LocaleTextHandle {
   readonly text: LocaleText;
   /** Formats with `formatter` from now on. */
   readonly swap: (formatter: Translator) => void;
+  /** The current formatter, telling `onUse` each key it formats: what `./react`'s hooks format with. */
+  readonly translator: Translator;
 }
 
 /** Told each key a text formats, with its English: how a missing translation is noticed. */
@@ -139,8 +141,28 @@ export function createLocaleText(
     t,
     rich: rich as LocaleText["rich"],
   };
+  const translator: Translator = {
+    get locale() {
+      return current.locale;
+    },
+    get dir() {
+      return current.dir;
+    },
+    get formats() {
+      return current.formats;
+    },
+    text: (key, source, args) => {
+      onUse?.(key, source);
+      return current.text(key, source, args);
+    },
+    rich: (key, source, args, render) => {
+      onUse?.(key, source);
+      return current.rich(key, source, args, render);
+    },
+  };
   return {
     text,
+    translator,
     swap: (next) => {
       current = next;
     },

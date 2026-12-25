@@ -8,5 +8,7 @@
   "compilerOptions": {
     "types": ["bun"]
   },
-  "include": ["./lib/**/*", "./__tests__/**/*", "./scripts/**/*"]
+  "include": ["./lib/**/*", "./__tests__/**/*", "./scripts/**/*"],
+  // The React tests run in a DOM: their own project, with the DOM lib.
+  "exclude": ["./__tests__/dom"]
 }

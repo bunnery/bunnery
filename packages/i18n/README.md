@@ -22,6 +22,7 @@ dependency, and nothing runs when it is imported.
 - [On a server](#on-a-server)
 - [Languages for a page](#languages-for-a-page)
 - [Translated error answers](#translated-error-answers)
+- [In React](#in-react)
 - [What it exports](#what-it-exports)
 - [Browser safety and tree-shaking](#browser-safety-and-tree-shaking)
 
@@ -32,6 +33,7 @@ dependency, and nothing runs when it is imported.
 - **TypeScript 5.9, 6.0 or 7.0**, if you type-check.
 - **`@bunnery/common`** for `@bunnery/i18n/http` only, which is written in
   its types (`@bunnery/nest` on the Bun adapter has it).
+- **React 19** for `@bunnery/i18n/react` only.
 
 ## Installation
 
@@ -386,12 +388,59 @@ app.use(translateProblems(i18n, PROBLEMS));
 - Register it after middleware that encrypts or signs bodies; it runs
   before `compression()` whatever the order.
 
+## In React
+
+`@bunnery/i18n/react` gives a React 19 tree an instance's text in one
+locale. `I18nProvider` sits above the components; `useText(catalogue)`,
+`useFormat()` and `useLocale()` read it.
+
+```tsx
+import { I18nProvider, useLocale, useText } from "@bunnery/i18n/react";
+
+function Basket({ count }: { count: number }) {
+  const t = useText(CHECKOUT);
+  return <p>{t("items", { count })}</p>; // "2 articles" in French
+}
+
+function LanguagePicker() {
+  const { locale, locales, setLocale } = useLocale();
+  return (
+    <select value={locale} onChange={(event) => setLocale(event.target.value)}>
+      {locales.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+    </select>
+  );
+}
+
+<I18nProvider i18n={i18n} locale={serverLocale} storageKey="lang" root={document.documentElement}>
+  <Basket count={2} />
+  <LanguagePicker />
+</I18nProvider>;
+```
+
+- **`t(key, args)`** takes a key of the catalogue, without its namespace,
+  typed from the English as `text.t` is. A message with tags is
+  `t.rich("terms", { link: (children) => <a href="/terms">{children}</a> })`,
+  which returns nodes.
+- **The locale** is the reader's stored choice (with `storageKey`, kept in
+  `localStorage` by `setLocale()`) when the instance offers it, else
+  `locale`, else the first offered one the browser's languages ask for.
+  `setLocale("auto")` forgets the stored choice. A switch renders in a
+  transition.
+- **`root`** gets the locale's `lang` and `dir`, such as the page's
+  `<html>` element.
+- **Text that arrives later re-renders it**: a source that loads, a machine
+  translation of a missing message. Until then a component shows the
+  fallback, English at the end.
+- **Outside a provider** the hooks give English, and `useLocale()` English
+  alone.
+
 ## What it exports
 
 | Entry | Runs in | What |
 |---|---|---|
 | `@bunnery/i18n` | a browser, Bun | `createI18n`, `defineMessages`, `checkMessages`, `canonicalLocale`, `parseAcceptLanguage`, `localeDirection`; the types `I18n`, `I18nOptions`, `LocaleText`, `MessageCatalogue`, `EnglishEntry`, `EnglishStream`, `MessagesSource`, `SourceHelpers`, `MachineTranslator`, `TranslateRequest`, `I18nStore` |
 | `@bunnery/i18n/http` | Bun, with `@bunnery/common` | `i18nMiddleware`, `i18nRoutes`, `translateProblems`; the type `I18nRequest` |
+| `@bunnery/i18n/react` | a browser, with React 19 | `I18nProvider`, `useText`, `useFormat`, `useLocale` |
 | `@bunnery/i18n/testing` | Bun | `fakeTranslator`, `memoryStore`, `runTranslatorConformance` |
 
 ## Browser safety and tree-shaking
@@ -401,4 +450,6 @@ The root entry reaches no `node:*` or `bun` module and no other package;
 `package.json` declares `"sideEffects": false`, and a test holds it true: an
 app that only negotiates a language bundles to under 1 KB, without the
 message parser, and one that makes an instance to under 32 KB (12 KB
-gzipped), with no test helper and no server middleware.
+gzipped), with no test helper, no server middleware and no React provider. A
+component that only reads its text with `useText` carries the hooks, not the
+provider.

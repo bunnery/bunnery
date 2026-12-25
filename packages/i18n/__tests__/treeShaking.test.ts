@@ -63,6 +63,9 @@ const TESTING_ONLY = "conformance";
 /** Text only the server middleware has, which an instance does not need. */
 const HTTP_ONLY = "cookie must be a non-empty string";
 
+/** Text only the React provider has, which an instance, and a component reading its text, do not need. */
+const PROVIDER_ONLY = "I18nProvider: i18n must be an instance";
+
 /** Text only the pseudo-locales have, which an instance does not need. */
 const PSEUDO_ONLY = "\u27E6";
 
@@ -165,6 +168,19 @@ describe("a browser bundle", () => {
     expect(code).not.toContain(PSEUDO_ONLY);
     expect(code).not.toContain(TESTING_ONLY);
     expect(code).not.toContain(HTTP_ONLY);
+    expect(code).not.toContain(PROVIDER_ONLY);
+  });
+
+  it("of a component reading its text carries the hooks, not the provider", async () => {
+    const code = await bundle(
+      WORK,
+      `import { useText } from "${MANIFEST.name}/react";
+export const read = useText;
+`,
+    );
+    expect(code).toContain("bdi");
+    expect(code).not.toContain(PROVIDER_ONLY);
+    expect(code).not.toContain(HTTP_ONLY);
   });
 
   it("is the same from a copy of the package as published", async () => {
@@ -187,6 +203,16 @@ describe("a browser bundle", () => {
       `${CORE_APP}export { pseudoMessage } from "${MANIFEST.name}/lib/core/pseudo";\n`,
     );
     expect(code).toContain(PSEUDO_ONLY);
+  });
+
+  it("negative control: the provider imported is found", async () => {
+    const code = await bundle(
+      WORK,
+      `import { I18nProvider } from "${MANIFEST.name}/react";
+export const provide = I18nProvider;
+`,
+    );
+    expect(code).toContain(PROVIDER_ONLY);
   });
 
   it("negative control: the server middleware imported is found", async () => {

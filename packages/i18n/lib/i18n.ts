@@ -494,7 +494,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   };
 
   /** The hook that asks for a machine translation of a key `locale` lacks; none without a translator, or for English. */
-  const useHookOf = (locale: string): UseHook | undefined => {
+  const onUseOf = (locale: string): UseHook | undefined => {
     if (machine === undefined || locale.split("-")[0] === "en")
       return undefined;
     const asked = new Set<string>();
@@ -760,7 +760,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       handle = createLocaleText(
         formatterOf(resolved),
         english,
-        useHookOf(resolved),
+        onUseOf(resolved),
       );
       texts.set(resolved, handle);
     }
@@ -889,6 +889,10 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
       ...statics.get(tag),
     }),
     english,
+    translatorOf: (locale) => {
+      forLocale(locale);
+      return handleOf(resolve(locale)).translator;
+    },
     loaded: async (locale) => {
       ensure(locale);
       await Promise.all(
