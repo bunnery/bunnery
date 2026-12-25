@@ -299,6 +299,15 @@ The silent ones come first, then the loud ones.
     host without @bunnery/security bundles none of it; without it a guarded
     form goes out with no token and the console says why. The prebuilt
     mount needs nothing. (`app/auth/captcha/gate.ts`)
+29. **An e-mail callback that builds its own link.** better-auth's
+    `sendResetPassword`, `sendVerificationEmail`, `sendMagicLink` and
+    `sendChangeEmailConfirmation` get a `url` whose landing the pages chose
+    (`/reset-password`, `/verify-email`, the page the person was going to,
+    `/account/security`): send that `url` untouched. It passes through
+    better-auth's own route, which checks the token and sends the person on
+    with what the page needs; a link built by hand to some other address
+    lands where no page reads it. Only the invitation and
+    `onAPIError.errorURL` take a link from `authUiLinks()`. (`guides/auth.md`, "The e-mails and texts sign-in sends")
 
 ## Testing
 
@@ -343,7 +352,7 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | nothing |
 | `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
 | `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
-| `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#sign-in-pages-auth)) | `@bunnery/auth` and `better-auth` |
+| `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#sign-in-pages-auth)). [Guide](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/auth.md) | `@bunnery/auth` and `better-auth` |
 | `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo`, and their text's keys (`AuthUiMessageKey`, `AuthUiText`, `checkMessages`) | nothing |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
 
@@ -463,11 +472,16 @@ bundler keeps the stylesheets `/docs/embed` imports. `/jobs/embed` and
   (screens, scopes, what each element needs, live updates, step-up,
   break-glass, the idle timeout, accessibility).
 - [guides/docs.md](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/docs.md): the docs viewer and embedding.
+- [guides/auth.md](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/auth.md): the sign-in pages: which pages show,
+  the e-mails and texts sign-in sends, brand and words.
 - [examples/ui/jobs](https://github.com/bunnery/bunnery/tree/develop/examples/ui/jobs):
   runnable examples, from a quick start to deployments and options.
 - [examples/ui/security](https://github.com/bunnery/bunnery/tree/develop/examples/ui/security):
   the security UI's permissions table checked against its API, mounting it,
   its step-up page and its idle timeout.
+- [examples/ui/auth](https://github.com/bunnery/bunnery/tree/develop/examples/ui/auth):
+  the sign-in pages' table checked against better-auth, your own sign-up
+  fields, and the pages in a host's own bundle.
 - [examples/common/13-api-docs](https://github.com/bunnery/bunnery/tree/develop/examples/common/13-api-docs):
   `docsRouter`, including the self-hosted viewer.
 

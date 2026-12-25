@@ -1,0 +1,151 @@
+# The sign-in pages: `@bunnery/ui/auth`
+
+`authUi()` serves sign-in pages for your app's own better-auth instance:
+sign in, sign up, two-factor, the e-mailed links' landings, and the
+account pages. They read what the instance serves when they are made
+(`describeAuth()` from `@bunnery/auth/ui`, with no secret), so they show
+only the ways in and the fields that work, and check each field with the
+server's own rules first. The options, the CAPTCHA, the mount and the
+embed are in the README's [Sign-in pages](../README.md#sign-in-pages-auth).
+
+## Install
+
+```sh
+bun add @bunnery/ui @bunnery/auth better-auth
+```
+
+`@bunnery/auth` and `better-auth` are optional peers of @bunnery/ui that
+only the `/auth` entries need.
+
+## Mounting
+
+```ts
+import { BunRouter } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { authUi } from "@bunnery/ui/auth";
+import { auth } from "./auth"; // your betterAuth({...})
+
+const app = new BunRouter();
+const ui = authUi({ auth, basePath: "/auth", afterSignIn: "/app" });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth); // better-auth at /api/auth
+```
+
+The pages may not sit at or under better-auth's own base path, where
+better-auth answers every request.
+
+### Which pages show
+
+Each page shows when the instance serves what it needs; otherwise its
+address answers "Page not found", and no link leads to it. The third
+column is the part of `describeAuth()`'s answer the page reads, and the
+`pages` column the `authUi()` option that hides a page the instance
+serves.
+
+This table is parsed and checked by
+[`examples/ui/auth/01-pages/pages.ts`](../../../examples/ui/auth/01-pages/pages.ts):
+every row must name a page the UI serves, each described condition must be
+true on an instance with what the row names and false on one without it,
+and the page's own code must read that condition. A row changed here is a
+change to that example.
+
+| Page | Shows when | Described as | Hidden by |
+|---|---|---|---|
+| `/sign-in` | always | — | — |
+| `/sign-up` | `emailAndPassword` is on and `disableSignUp` is not set | `signUp.enabled` | `pages.signUp` |
+| `/check-email` | always | — | — |
+| `/forgot-password` | `emailAndPassword.sendResetPassword` is set | `password.reset` | `pages.forgotPassword` |
+| `/reset-password` | always | — | — |
+| `/verify-email` | always | — | — |
+| `/sign-out` | always | — | — |
+| `/two-factor` | the `twoFactor()` plugin is on | `twoFactor.enabled` | — |
+| `/sign-in/link` | the `magicLink()` plugin is on | `signIn.magicLink` | — |
+| `/sign-in/code` | the `emailOTP()` plugin is on | `signIn.emailCode` | — |
+| `/account` | always | — | — |
+| `/account/security` | always | — | — |
+| `/account/sessions` | always | — | — |
+| `/account/organizations` | the `organization()` plugin is on | `organization.enabled` | — |
+| `/accept-invitation/:id` | the `organization()` plugin is on | `organization.enabled` | — |
+| `/account/two-factor` | the `twoFactor()` plugin is on | `twoFactor.enabled` | — |
+| `/error` | always | — | — |
+
+Within a page the same rule holds: "Continue with …" only for the social
+providers configured, "Sign in with a passkey" only with the `passkey()`
+plugin (and a browser with passkeys), a username accepted beside the
+e-mail address only with the `username()` plugin, "Forgot password?" only
+where `/forgot-password` shows, and the account pages' menu lists only the
+pages above that show.
+
+## The e-mails and texts sign-in sends
+
+Your app sends every message through better-auth's own callbacks, and the
+pages decide where the links land by the address they give better-auth. So
+most callbacks send the `url` better-auth gives, untouched; two need a link
+your app builds with `authUiLinks()` (or `ui.links`), with `origin` set so
+the link is absolute.
+
+| Callback | Given | Send | Lands on |
+|---|---|---|---|
+| `emailAndPassword.sendResetPassword` | `{ user, url, token }` | `url` | better-auth's reset route, then `/reset-password?token=…` |
+| `emailVerification.sendVerificationEmail` | `{ user, url, token }` | `url` | better-auth's verify route, then `/verify-email` |
+| `magicLink({ sendMagicLink })` | `{ email, url, token }` | `url` | better-auth's verify route, then the page the person was going to, or `/error` once it has expired |
+| `user.changeEmail.sendChangeEmailConfirmation` | `{ user, newEmail, url, token }` | `url` | `/account/security` |
+| `organization({ sendInvitationEmail })` | `{ id, email, role, organization, inviter }` | `links.invitation(id)` | `/accept-invitation/<id>` |
+| `onAPIError.errorURL` | (an option) | `links.error` | `/error` |
+| `twoFactor({ otpOptions: { sendOTP } })` | `{ user, otp }` | the code, by e-mail or text | typed into `/two-factor` |
+| `emailOTP({ sendVerificationOTP })` | `{ email, otp, type }` | the code | typed into `/sign-in/code` |
+
+```ts
+import { authUiLinks } from "@bunnery/ui/auth";
+
+const links = authUiLinks({ basePath: "/auth", origin: "https://app.example.com" });
+
+async function mail(to: string, subject: string, link: string) {
+  // mailer is your app's own.
+  await mailer.send({
+    to,
+    subject,
+    text: `${subject}: ${link}\n\nIf you didn't ask for this, ignore this e-mail.`,
+  });
+}
+
+const auth = betterAuth({
+  onAPIError: { errorURL: links.error },
+  emailAndPassword: {
+    enabled: true,
+    sendResetPassword: ({ user, url }) => mail(user.email, "Reset your password", url),
+  },
+  plugins: [
+    organization({
+      sendInvitationEmail: ({ id, email }) =>
+        mail(email, "You're invited", links.invitation(id)),
+    }),
+  ],
+});
+```
+
+A text carries the code and nothing else, so the phone offers to fill it
+in: `123456 is your Example code.`
+
+## Brand and words
+
+- **`brand`**: `{ name, logo?, logoDark?, homeUrl? }`. The name joins the
+  tab's title; a logo is a path on your origin or a `data:image/svg+xml`
+  URL, since the pages' CSP allows images from nowhere else.
+- **`theme`**: the colour tokens every @bunnery/ui UI shares, light and dark
+  ([Colour themes](../README.md#colour-themes)).
+- **Words**: every word is a message under `auth.*` (and the kit's `kit.*`),
+  which `messages` replaces by locale and key:
+
+  ```ts
+  authUi({
+    auth,
+    messages: { en: { "auth.signIn.title": "Welcome back", "auth.fields.emailPlaceholder": "ada@example.com" } },
+  });
+  ```
+
+  `bun run i18n:extract` in @bunnery/ui writes the English, with a note on
+  each message, for a translator.
+- **Your own fields**: `fields` sets how a sign-up or profile field reads
+  (`label`, `placeholder`, `help`, `order`, `hidden`); its rules are the
+  server's own, declared with `authFields()` from `@bunnery/auth/fields`.

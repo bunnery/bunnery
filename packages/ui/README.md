@@ -29,7 +29,7 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
 | `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
 | `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
-| `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](#sign-in-pages-auth)) | `@bunnery/auth` and `better-auth` |
+| `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](#sign-in-pages-auth)). [Guide](guides/auth.md) | `@bunnery/auth` and `better-auth` |
 | `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo`, and their text's keys (`AuthUiMessageKey`, `AuthUiText`, `checkMessages`) | nothing |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
 
@@ -1703,10 +1703,15 @@ bundler keeps the stylesheets `/docs/embed` imports. `/jobs/embed` and
   (screens, scopes, what each element needs, live updates, step-up,
   break-glass, the idle timeout, accessibility).
 - [guides/docs.md](guides/docs.md): the docs viewer and embedding.
+- [guides/auth.md](guides/auth.md): the sign-in pages: which pages show,
+  the e-mails and texts sign-in sends, brand and words.
 - [examples/ui/jobs](https://github.com/bunnery/bunnery/tree/develop/examples/ui/jobs):
   runnable examples, from a quick start to deployments and options.
 - [examples/ui/security](https://github.com/bunnery/bunnery/tree/develop/examples/ui/security):
   the security UI's permissions table checked against its API, mounting it,
   its step-up page and its idle timeout.
+- [examples/ui/auth](https://github.com/bunnery/bunnery/tree/develop/examples/ui/auth):
+  the sign-in pages' table checked against better-auth, your own sign-up
+  fields, and the pages in a host's own bundle.
 - [examples/common/13-api-docs](https://github.com/bunnery/bunnery/tree/develop/examples/common/13-api-docs):
   `docsRouter`, including the self-hosted viewer.

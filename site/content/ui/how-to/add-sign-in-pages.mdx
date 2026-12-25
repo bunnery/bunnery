@@ -1,0 +1,123 @@
+---
+title: Add sign-in pages to your Bun app
+navTitle: Add sign-in pages
+description: Serve ready-made sign-in, sign-up and account pages for your own better-auth, showing only the ways in it serves and checking fields with its rules.
+---
+
+better-auth gives your app sign-in routes, but no pages. @bunnery/ui's sign-in pages are those pages: sign in, sign up, reset a password, two-factor, and an account area. They read what your better-auth instance serves when they start, so they offer only the ways in that work, and check each field with the server's own rules before sending it.
+
+It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir sign-in-pages
+cd sign-in-pages
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth
+```
+
+- **better-auth** signs people in and keeps their sessions.
+- **@bunnery/auth** serves better-auth on @bunnery/common.
+- **@bunnery/ui** has the pages.
+
+## 2. Serve better-auth and the pages
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/add-sign-in-pages/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+// Your better-auth, as you would write it anyway.
+const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  // Hand better-auth's errors to the app, and read the address the app resolved.
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+
+const app = new BunHttpAdapter();
+
+// The pages, at /auth; better-auth itself answers at /api/auth.
+const ui = authUi({ auth, basePath: "/auth", afterSignIn: "/" });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+// Your app's own page, which reads the session.
+app.get("/", async (req, res) => {
+  const session = await auth.api.getSession({ headers: req.request.headers });
+  if (session === null) {
+    res.redirect(ui.links.signIn("/"));
+    return;
+  }
+  res.send(`Hello, ${session.user.name}. Sign out at ${ui.basePath}/sign-out`);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/
+```
+
+The pages answer at `/auth`, beside better-auth at `/api/auth`. They may not sit under better-auth's own path, where better-auth answers every request.
+
+## 3. Try it
+
+In a second terminal, ask for your app's page while signed out:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" http://localhost:3000/
+```
+
+```text title="You should see"
+302 http://localhost:3000/auth/sign-in?returnTo=%2F
+```
+
+Sign up through better-auth's own route, as the sign-up page does, and keep the session cookie:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -c cookies.txt -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase"}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see"
+200
+```
+
+```sh title="Terminal"
+curl -s -b cookies.txt http://localhost:3000/
+```
+
+```text title="You should see"
+Hello, Ada Lovelace. Sign out at /auth/sign-out
+```
+
+In a browser, open `http://localhost:3000/`: you land on the sign-in page, where "No account? Create one" leads to the sign-up page. Sign up, and you come back to `/`.
+
+## Good to know
+
+- **Only the pages your instance serves show.** Add better-auth's `twoFactor()` plugin and the two-factor page and the account's authenticator page appear; without `sendResetPassword`, "Forgot password?" does not. The [sign-in pages guide](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/auth.md#which-pages-show) lists every page and when it shows.
+- **E-mailed links land on the pages.** Send the `url` better-auth gives your callbacks, untouched: the pages chose where it lands. The guide's table "The e-mails and texts sign-in sends" names each callback.
+- **Your own sign-up fields** are declared once with `authFields()` from `@bunnery/auth/fields`, and the sign-up form checks them with the server's rules.
+- **`afterSignIn`** is where a person goes after signing in when no `returnTo` names a page; the pages accept a `returnTo` on your origin only.
+- **Every option** is in the [sign-in pages reference](/ui/reference/auth/).
