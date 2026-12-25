@@ -65,7 +65,7 @@ export function partnerOf(req: BunRequest): VerifiedPartner | undefined {
 }
 
 /** The origin of `value`, or `undefined` when it is not an `http:` or `https:` origin alone. */
-function parseOrigin(value: unknown): string | undefined {
+export function parseOrigin(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   let url: URL;
   try {

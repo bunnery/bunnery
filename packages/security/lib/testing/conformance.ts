@@ -358,6 +358,47 @@ export async function runSecurityStoreConformance(
         });
       });
 
+      test("partner clients and settings are documents, each write in the feed", async () => {
+        await withStore(factory, async (store) => {
+          const { head: start } = await store.changesSince(0n, 1);
+          const partner = {
+            id: "acme-orders",
+            requestSigning: {
+              alg: "hmac-sha256",
+              secrets: [{ keyId: "h1", secret: "c2VjcmV0LXRleHQ" }],
+            },
+            keyIds: { h1: "an HMAC signing secret" },
+          };
+          expect(
+            await store.put("partnerClient", "acme-orders", partner, null),
+          ).toMatchObject({ ok: true, revision: 1 });
+          await store.put(
+            "partnerSettings",
+            "default",
+            { publicOrigin: "https://api.example.com" },
+            null,
+          );
+          expect(
+            (await store.get("partnerClient", "acme-orders"))?.doc,
+          ).toEqual(partner);
+          expect(await store.get("partnerClient", "default")).toBeUndefined();
+          expect(
+            (await store.list("partnerClient", { limit: 10 })).items.map(
+              (doc) => doc.id,
+            ),
+          ).toEqual(["acme-orders"]);
+          expect(await store.delete("partnerClient", "acme-orders", 1)).toBe(
+            true,
+          );
+          const { changes } = await store.changesSince(start, 10);
+          expect(changes.map((c) => [c.kind, c.id, c.deleted])).toEqual([
+            ["partnerClient", "acme-orders", false],
+            ["partnerSettings", "default", false],
+            ["partnerClient", "acme-orders", true],
+          ]);
+        });
+      });
+
       test("refuses a policy head written by hand, and malformed input", async () => {
         await withStore(factory, async (store) => {
           expect(await rejects(() => store.put("policy", "p", {}, null))).toBe(

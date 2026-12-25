@@ -8,13 +8,15 @@ RFC vectors), PR-P2 (signing, verifying, DPoP, client assertions, the replay
 stores), PR-P3 (`./client`), the package's site section, PR-P4
 (@bunnery/security's `./partners`: the client policy and its rules, the floor,
 `partnerVerification().requests()` in the §7.2 order, its problems and
-challenges; certificate binding behind a stub of `./mtls` until that lands)
-and PR-P5 (the token endpoint: `authenticateClient`, `tokenEndpoint(issue)`,
-the three methods, DPoP at issuance, `issueClientSecret`) are built. A
-sub-plan of the [mTLS plan](README.md): it builds on that plan's `./mtls`
-subpath of @bunnery/common, and it is where that plan's follow-up, RFC 9421
-message signing, gets planned (its §10 Q15). Its probes are
-[`evidence/20-*.ts` to
+challenges; certificate binding behind a stub of `./mtls` until that lands),
+PR-P5 (the token endpoint: `authenticateClient`, `tokenEndpoint(issue)`, the
+three methods, DPoP at issuance, `issueClientSecret`) and PR-P6 (the
+store-backed registry: `partnerRegistry`, the `partnerClient` and
+`partnerSettings` documents, sealed HMAC secrets, following the change feed,
+`rotateCredentials`, the unreadable-secret handling) are built. A sub-plan of
+the [mTLS plan](README.md): it builds on that plan's `./mtls` subpath of
+@bunnery/common, and it is where that plan's follow-up, RFC 9421 message
+signing, gets planned (its §10 Q15). Its probes are [`evidence/20-*.ts` to
 `evidence/26-*.ts`](evidence/README.md#partner-verification-probes-2026-12-24),
 beside the parent's.
 
