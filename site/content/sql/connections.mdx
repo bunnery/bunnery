@@ -78,6 +78,80 @@ Keep the URL in an environment variable, never in code. When @bunnery/sql cannot
 
 In @bunnery/sql 3.4.0 and earlier, that error quoted the whole URL, password included (issue [#1048](https://github.com/bunnery/bunnery/issues/1048), fixed in 3.5.0). On those versions, check the scheme yourself before you pass the URL in, or replace the error's message before you log it.
 
+## A transaction on SQLite keeps to itself
+
+Bun's SQLite client is one connection, so without a guard a transaction would take in every statement that runs while it is open: another caller would read its uncommitted rows, and that caller's writes would be rolled back with it. While `dialect.transaction` has one open, statements other callers send through the client's `unsafe` wait until it commits or rolls back.
+
+Create `transaction.ts`:
+
+```ts title="transaction.ts" from="examples/docs/sql/connections/transaction.ts"
+import { openSqlClient } from "@bunnery/sql/connection";
+import { dialectFor } from "@bunnery/sql/dialect";
+
+/** A row of the stock table's count. */
+interface Row {
+  count: number;
+}
+
+// One SQLite client, as an app has: every caller shares its one connection.
+const dialect = dialectFor("sqlite");
+const sql = openSqlClient("sqlite", { url: ":memory:" }, "The shop database");
+await sql.unsafe(
+  "CREATE TABLE stock (item TEXT PRIMARY KEY, count INTEGER NOT NULL)",
+);
+await sql.unsafe("INSERT INTO stock VALUES ('tea', 10)");
+
+let taken = () => {};
+const updated = new Promise<void>((resolve) => (taken = resolve));
+let finish = () => {};
+const paid = new Promise<void>((resolve) => (finish = resolve));
+
+// An order takes two teas, then fails before it commits.
+const order = dialect
+  .transaction(sql, async (tx) => {
+    await tx.unsafe("UPDATE stock SET count = count - 2 WHERE item = 'tea'");
+    taken();
+    await paid;
+    throw new Error("the card was declined");
+  })
+  .catch((error: Error) => console.log("Order rolled back:", error.message));
+
+await updated;
+
+// A tagged template is not guarded: it runs at once and sees the open
+// transaction's rows, which are about to be rolled back.
+const [early]: Row[] = await sql`SELECT count FROM stock WHERE item = 'tea'`;
+console.log("A tagged template saw:", early?.count);
+
+// Another caller's unsafe(), sent now (a query starts when it is awaited or
+// its then() is called), waits until the transaction ends.
+const read = sql
+  .unsafe("SELECT count FROM stock WHERE item = 'tea'")
+  .then((rows: Row[]) => rows);
+
+finish();
+await order;
+const [late] = await read;
+console.log("unsafe() waited, and saw:", late?.count);
+await sql.close();
+```
+
+```sh title="Terminal"
+bun transaction.ts
+```
+
+```text title="You should see"
+A tagged template saw: 8
+Order rolled back: the card was declined
+unsafe() waited, and saw: 10
+```
+
+- **`unsafe` waits.** The other caller's read ran after the rollback, so it saw the 10 teas there really are, not the 8 the failed order left for a moment.
+- **Tagged templates are not guarded.** `` sql`…` `` runs at once, on the same connection, and saw the open transaction's 8. Use `unsafe` for what may run beside a transaction.
+- **The transaction's own statements run at once**, through `tx` or through the client.
+- **Don't wait inside a transaction for other work on the same client.** That work waits for the transaction, so the two wait for each other.
+- A client from `openSqlClient` is guarded from the start. Any other client is guarded from its first `dialect.transaction`.
+
 ## Next
 
 [@bunnery/sql errors and how to fix them](/sql/mistakes/) lists the messages you may meet.
