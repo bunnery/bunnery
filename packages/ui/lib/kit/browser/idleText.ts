@@ -48,13 +48,17 @@ const PLACEHOLDERS: Readonly<Record<keyof UiIdleText, readonly string[]>> = {
 /**
  * The option checked: an object of the known keys, each a string with
  * something besides spaces, within its length, using only its placeholders.
- * `undefined` gives `{}`.
+ * `undefined` gives `{}`. Each key is a shorthand for the message
+ * `kit.idle.<key>` of the language shown, so a key also given in `messages`
+ * (for any locale) is refused, naming the two.
  *
  * @param fail Makes the error thrown (the UI's own): a message and the details.
+ * @param messages The UI's `messages` option, as given (checked on its own elsewhere).
  */
 export function resolveIdleText(
   input: unknown,
   fail: (message: string, details: Record<string, unknown>) => Error,
+  messages?: unknown,
 ): UiIdleText {
   if (input === undefined) return {};
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
@@ -89,7 +93,43 @@ export function resolveIdleText(
         );
       }
     }
+    const both = localeSetting(messages, `kit.idle.${name}`);
+    if (both !== undefined) {
+      throw fail(
+        `idleText.${name} and messages[${JSON.stringify(both)}]["kit.idle.${name}"] are both set: keep one (idleText is deprecated; messages takes the sentence per language)`,
+        { key: name, locale: both },
+      );
+    }
     text[name] = value;
   }
   return text;
+}
+
+/** The first locale of `messages` that sets `key`, if any; `messages` of any shape. */
+function localeSetting(messages: unknown, key: string): string | undefined {
+  if (typeof messages !== "object" || messages === null) return undefined;
+  for (const [locale, entries] of Object.entries(messages)) {
+    if (
+      typeof entries === "object" &&
+      entries !== null &&
+      Object.hasOwn(entries, key) &&
+      (entries as Record<string, unknown>)[key] !== undefined
+    ) {
+      return locale;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The warning a UI gives once when `idleText` is set (checked first, by
+ * {@link resolveIdleText}): it names the `messages` keys that take the
+ * same sentences. `undefined` when no key is set.
+ */
+export function idleTextDeprecation(text: UiIdleText): string | undefined {
+  const keys = (Object.keys(MAX_LENGTH) as (keyof UiIdleText)[]).filter(
+    (key) => text[key] !== undefined,
+  );
+  if (keys.length === 0) return undefined;
+  return `idleText is deprecated and will be removed in 5.0: give the same sentences in messages, per language, under ${keys.map((key) => `"kit.idle.${key}"`).join(", ")}`;
 }

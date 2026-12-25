@@ -581,10 +581,12 @@
         "IdleHostActivity",
         "IdleRefusal",
         "UiIdleText",
+        "IdleUiMessageKey",
+        "IdleUiText",
         "MountElement",
         "MountTheme"
       ],
-      "snippet": "declare const element: t.MountElement;\nconst idle = m.mountIdleTimeout(element, { apiBase: \"/security/api\", appName: \"Back office\", idleText: { lockTitle: \"{app} is paused\" } });\nconst _report: Equal<typeof idle.report, (kind: t.IdleHostActivity) => void> = true;\nconst _refused: Equal<Parameters<typeof idle.refused>[0], \"expired\" | \"locked\"> = true;\nconst _covered: Equal<ReturnType<typeof idle.covered>, boolean> = true;\nconst _apiBase: Equal<t.IdleMountOptions[\"apiBase\"], string> = true;\nconst sent = m.mountIdleTimeout(element, { apiBase: \"/security/api\", fetch: (url, init) => fetch(url, init), onCoveredChange: (out) => void out });\nexport type _sent = Expect<IsAny<typeof sent>>;",
+      "snippet": "declare const element: t.MountElement;\nconst idle = m.mountIdleTimeout(element, { apiBase: \"/security/api\", appName: \"Back office\", idleText: { lockTitle: \"{app} is paused\" } });\nconst _report: Equal<typeof idle.report, (kind: t.IdleHostActivity) => void> = true;\nconst _refused: Equal<Parameters<typeof idle.refused>[0], \"expired\" | \"locked\"> = true;\nconst _covered: Equal<ReturnType<typeof idle.covered>, boolean> = true;\nconst _apiBase: Equal<t.IdleMountOptions[\"apiBase\"], string> = true;\nconst sent = m.mountIdleTimeout(element, { apiBase: \"/security/api\", fetch: (url, init) => fetch(url, init), onCoveredChange: (out) => void out });\nexport type _sent = Expect<IsAny<typeof sent>>;\nconst french = m.mountIdleTimeout(element, { apiBase: \"/security/api\", locale: \"fr\", messages: { fr: { \"kit.idle.warningTitle\": \"Toujours là ?\" } }, localeSource: () => \"fr\" });\nconst _setLocale: Equal<Parameters<typeof french.setLocale>[0], \"auto\" | (string & {})> = true;\nconst _key: t.IdleUiMessageKey = \"kit.idle.lockTitle\";\nconst _text: Equal<t.IdleUiText[\"kit.idle.lockTitle\"], string> = true;",
       "browser": true
     },
     {

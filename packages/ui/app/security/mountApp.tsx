@@ -23,7 +23,10 @@ import {
 import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedCheck.ts";
 import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
-import { resolveIdleText } from "../../lib/security/idleText";
+import {
+  idleTextDeprecation,
+  resolveIdleText,
+} from "../../lib/security/idleText";
 import { configLayout, mountUi, requireString } from "../kit/mount";
 import { LOCALE_LOADERS } from "./locales.gen";
 import { normalizeBasePath } from "../kit/routing";
@@ -64,6 +67,7 @@ function idleTextOf(
   return resolveIdleText(
     options.idleText,
     (message) => new TypeError(`${fn}: ${message}`),
+    options.messages,
   );
 }
 
@@ -89,7 +93,10 @@ export function checkSecurityOptions(
   // Checked before anything is mounted (`mountConfig` reads them again).
   resolveMountBrand(options.brand, fn);
   mountSections(options, fn);
-  idleTextOf(options, fn);
+  const deprecated = idleTextDeprecation(idleTextOf(options, fn));
+  // Once per mount (an embed checks once, when it first renders).
+  // eslint-disable-next-line no-console
+  if (deprecated !== undefined) console.warn(`${fn}: ${deprecated}`);
   requireMountCsrfHeader(options.csrfHeader, fn, DEFAULT_SECURITY_CSRF_HEADER);
   resolveMountUnauthorized(options.unauthorized, fn);
   return basePath;

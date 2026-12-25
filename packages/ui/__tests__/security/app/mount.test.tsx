@@ -503,8 +503,32 @@ describe("the published declaration", () => {
         idleText: { title: "x" } as never,
       }),
     ).toThrow(TypeError);
+    expect(() =>
+      mountSecurityUi(element, {
+        ...base,
+        idleText: { warningTitle: "Still with us?" },
+        messages: { fr: { "kit.idle.warningTitle": "Toujours là ?" } },
+      }),
+    ).toThrow(
+      new TypeError(
+        'mountSecurityUi: idleText.warningTitle and messages["fr"]["kit.idle.warningTitle"] are both set: keep one (idleText is deprecated; messages takes the sentence per language)',
+      ),
+    );
     expect(element.children.length).toBe(0);
     element.remove();
+  });
+
+  it("warns once that idleText is deprecated, naming the messages keys", () => {
+    serveApi();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    undo.push(() => warn.mockRestore());
+    const ui = mount(hostElement(), {
+      idleText: { signedOut: "Signed out of {app}." },
+    });
+    act(() => ui.unmount());
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      'mountSecurityUi: idleText is deprecated and will be removed in 5.0: give the same sentences in messages, per language, under "kit.idle.signedOut"',
+    ]);
   });
 
   it("refuses csrfHeader false, since the security API always checks one, and a bad unauthorized, mounting nothing", () => {

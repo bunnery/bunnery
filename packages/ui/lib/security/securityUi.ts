@@ -42,7 +42,7 @@ import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
 import { resolveBrand } from "../kit/browser/brand";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
-import { resolveIdleText } from "./idleText";
+import { idleTextDeprecation, resolveIdleText } from "./idleText";
 import { normalizeBasePath, securityStepUpUrl } from "./stepUpUrl";
 import { resolveSecuritySections } from "./browser/sections";
 import {
@@ -225,12 +225,14 @@ export function createSecurityUi(
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
     encryption: resolveEncryption(options.encryption, fail),
     stepUp,
-    idleText: resolveIdleText(options.idleText, fail),
+    idleText: resolveIdleText(options.idleText, fail, options.messages),
   });
 
   const logger = resolveLogger(options.logger).child({
     component: "security-ui",
   });
+  const deprecated = idleTextDeprecation(config.idleText);
+  if (deprecated !== undefined) logger.warn(deprecated);
   const loadAssets = themedAssets(
     theme,
     resolveAssetSource({

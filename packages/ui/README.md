@@ -174,7 +174,7 @@ called and throws @bunnery/common's `ConfigError` for anything unusable.
 | `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `stepUpUrl`, over a step-up handler at `endpoint` on this origin (@bunnery/auth's `stepUpHandler()`); a URL on another origin is a `ConfigError`. Name `stepUpUrl` as the API's challenge ([guide](guides/security.md#the-step-up-page)). |
 | `basePath` | `"/security"` | Absolute, not `"/"`. It must not equal or sit under the API's `basePath`. |
 | `title` | `"Security"` | Page title and brand text. |
-| `idleText` | the defaults | The idle timeout's wording: `{ warningTitle?, lockTitle?, coveredTitle?, signedOut? }`, with `{app}` (and, in `signedOut`, `{duration}`: the timeout in words, from `GET /session`'s `idle.timeoutMs`) filled in; each a non-blank string of at most 120 characters (400 for `signedOut`). `mountSecurityUi()` takes it too ([guide](guides/security.md#the-wording-idletext)). |
+| `idleText` | the defaults | The idle timeout's wording: `{ warningTitle?, lockTitle?, coveredTitle?, signedOut? }`, with `{app}` (and, in `signedOut`, `{duration}`: the timeout in words, from `GET /session`'s `idle.timeoutMs`) filled in; each a non-blank string of at most 120 characters (400 for `signedOut`). `mountSecurityUi()` takes it too ([guide](guides/security.md#the-wording-idletext)). **Deprecated** (removed in 5.0): each key is the message `kit.idle.<key>` in `messages`, per language; with one set, the UI warns once naming those keys, and a key set in both is refused. |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries, as the API's (`/meta` reports the real one once signed in). |
 | `authorize` | none | Guards the shell and the bundle, with the same shape and fail-closed rules as `jobsUi()`'s; the API checks every call itself. |
 | `unauthorized` | off | As for `jobsUi()` ([below](#authorization-and-sign-in-redirects)). |
@@ -1228,7 +1228,9 @@ const idle = mountIdleTimeout(document.getElementById("app")!, {
   brand: { name: "Acme", logo: "/brand/acme.svg" }, // its logo on the lock screen; appName defaults to its name
   who: "Ada Obi (ada@example.com)", // on the lock screen
   csrfHeader: "x-bun-security-csrf", // (default) the control plane's
-  idleText: { lockTitle: "{app} is paused" }, // as securityUi()'s idleText
+  locale: "auto",                 // the language options every mount takes
+  messages: { fr: { "kit.idle.lockTitle": "{app} est verrouillé" } },
+  localeSource: () => document.documentElement.lang,
   headers: () => ({ authorization: `Bearer ${token()}` }),
   fetch: tracedFetch,             // every call goes through it; default: the page's fetch
   encryptor,                      // createEncryptor() of @bunnery/encryption
@@ -1269,6 +1271,16 @@ idle.unmount();
 - An API without the session routes (an older `@bunnery/security`), or a
   caller who is not signed in, answers as "no idle timeout": your app
   shows, and your own sign-in deals with it.
+- **Its language** is set as every mount's ([Language and
+  direction](#language-and-direction)): `locale`, `fallbackLocale`,
+  `locales`, `messages` and `localeSource`, and `idle.setLocale("fr")` (or
+  `"auto"`) switches it. `messages` takes the screens' keys,
+  `IdleUiMessageKey` (`kit.idle.warningTitle`, `kit.idle.timeLeft`,
+  `kit.idle.triesLeft`, …), so a misspelled one does not compile; their
+  English is in `IdleUiText`. `lang` and `dir` go on the screens' root,
+  never on your page. `idleText` still works, as the security UI's, and is
+  deprecated the same way: one console warning naming the keys, and a
+  `TypeError` for a key set in both.
 
 ### With your own React: `/idle/embed`
 
@@ -1317,9 +1329,11 @@ function Router() {
   method works too; a value without one throws a `TypeError` when it first
   renders.
 - `apiBase`, the transport (`fetch`, `headers`, `credentials`, `encryptor`,
-  `csrfHeader`), `idleText` and `container` are read when it mounts (give it
-  a new `key` to change them). `theme`, `who`, `queryClient` and the
-  callbacks are read on every render.
+  `csrfHeader`), `idleText`, `container`, `fallbackLocale`, `locales` and
+  `messages` are read when it mounts (give it a new `key` to change them).
+  `theme`, `who`, `queryClient` and the callbacks (`localeSource` among
+  them) are read on every render, and a new `locale` switches the language
+  as the mount's `setLocale()` does.
 - `react` and `react-dom` 19 are optional peers of this entry alone. No
   other entry needs them.
 

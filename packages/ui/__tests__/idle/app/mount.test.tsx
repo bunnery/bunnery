@@ -6,9 +6,11 @@
  * with what was typed in it; the warning popup and "Stay signed in"; the
  * lock screen showing exactly the field the session's `unlockWith` names,
  * a wrong unlock with the tries left, a right one; signing out; the host's
- * `fetch`, `headers` and CSRF header on every call; `idleText`; the
- * handle's `refused`, `report` and `unmount`; an API without the routes;
- * and the option checks.
+ * `fetch`, `headers` and CSRF header on every call; `idleText` (and its
+ * deprecation warning, and its refusal beside the same key in
+ * `messages`); the language options and `setLocale`; the handle's
+ * `refused`, `report` and `unmount`; an API without the routes; and the
+ * option checks.
  */
 import type {
   mountIdleTimeout as Declared,
@@ -24,6 +26,7 @@ import {
   expect,
   it,
   jest,
+  spyOn,
 } from "bun:test";
 import { settle } from "../../kit/app/idleServer";
 import {
@@ -45,6 +48,17 @@ const { mountIdleTimeout } = await import("../../../app/idle/mount");
 // The app's function is the one the published types declare.
 const typed: typeof Declared = mountIdleTimeout;
 void typed;
+
+// `messages` takes the idle timeout's keys only: a misspelled one does not
+// compile (the directive fails the type check if it ever does).
+const typedKeys: IdleMountOptions["messages"] = {
+  fr: {
+    "kit.idle.warningTitle": "Toujours là ?",
+    // @ts-expect-error: not one of the idle timeout's keys
+    "kit.idle.warningTitel": "Toujours là ?",
+  },
+};
+void typedKeys;
 
 const MINUTE = 60_000;
 const BASE = "/admin/v1/consoles/security/api";
@@ -156,6 +170,22 @@ async function toZero(): Promise<void> {
   await advance(MINUTE, 250);
 }
 
+/**
+ * Waits until the screens' root shows `lang`, on real time: a built-in
+ * language is a chunk loaded by a dynamic import, which the fake clock does
+ * not move, so the test turns real timers back on first (the rest of it
+ * needs no countdown).
+ */
+async function untilLang(lang: string): Promise<void> {
+  jest.useRealTimers();
+  for (let tries = 0; tries < 200; tries++) {
+    if (root()?.lang === lang) return;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  }
+}
+
 /** Types `value` into `input`. */
 function type(input: HTMLElement, value: string): void {
   fireEvent.change(input, { target: { value } });
@@ -256,6 +286,94 @@ describe("mountIdleTimeout: the warning", () => {
       "Back office is paused",
     );
     expect(document.title).toBe("Paused");
+  });
+});
+
+describe("mountIdleTimeout: the language", () => {
+  fakeTimers();
+  it("shows the host's messages for its locale, the countdown's words included, with lang on the screens' root", async () => {
+    mount(
+      { onExpire: "lock" },
+      {
+        locale: "fr",
+        messages: {
+          fr: {
+            "kit.idle.warningTitle": "Toujours là ?",
+            "kit.idle.staySignedIn": "Rester connecté",
+            "kit.idle.lockTitle": "{app} est verrouillé",
+            "kit.idle.timeLeft": "Il reste {time}.",
+          },
+        },
+      },
+    );
+    await flush();
+    await toWarning();
+    const popup = page().getByTestId("idle-warning");
+    expect(popup.textContent).toContain("Toujours là ?");
+    expect(
+      within(popup).getByRole("button", { name: "Rester connecté" }),
+    ).toBeTruthy();
+    // A key the host left out falls back to English.
+    expect(popup.textContent).toContain("Sign out now");
+    expect(root()!.lang).toBe("fr");
+    expect(root()!.dir).toBe("ltr");
+    await advance(MINUTE, 250);
+    expect(page().getByTestId("idle-lock").textContent).toContain(
+      "Back office est verrouillé",
+    );
+  });
+
+  it("setLocale() switches the language, a built-in test language included; a bad tag is a TypeError", async () => {
+    const { idle } = mount({}, { locales: ["en", "ar-XB"] });
+    await flush();
+    await toWarning();
+    expect(root()!.dir).toBe("ltr");
+    await act(async () => {
+      idle.setLocale("ar-XB");
+    });
+    await untilLang("ar-XB");
+    expect(root()!.lang).toBe("ar-XB");
+    expect(root()!.dir).toBe("rtl");
+    // ar-XB is the English shown right to left, each message in a
+    // right-to-left override.
+    expect(page().getByTestId("idle-warning").textContent).toContain(
+      "\u202EAre you still there?\u202C",
+    );
+    await act(async () => {
+      idle.setLocale("auto");
+    });
+    await untilLang("en");
+    expect(root()!.dir).toBe("ltr");
+    expect(() => idle.setLocale("not a tag")).toThrow(TypeError);
+  });
+
+  it("negative control: without the language options the screens stay English", async () => {
+    mount({}, {});
+    await flush();
+    await toWarning();
+    expect(page().getByTestId("idle-warning").textContent).toContain(
+      "Are you still there?",
+    );
+    expect(root()!.lang).toBe("en");
+  });
+
+  it("warns once that idleText is deprecated, naming the messages keys; refuses it beside the same key in messages", () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    undo.push(() => warn.mockRestore());
+    mount({}, { idleText: { warningTitle: "Still here?" } });
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      'mountIdleTimeout: idleText is deprecated and will be removed in 5.0: give the same sentences in messages, per language, under "kit.idle.warningTitle"',
+    ]);
+    const { app } = hostPage();
+    expect(() =>
+      mountIdleTimeout(app, {
+        apiBase: BASE,
+        idleText: { lockTitle: "{app} is paused" },
+        messages: { de: { "kit.idle.lockTitle": "{app} ist gesperrt" } },
+      }),
+    ).toThrow(
+      'mountIdleTimeout: idleText.lockTitle and messages["de"]["kit.idle.lockTitle"] are both set: keep one (idleText is deprecated; messages takes the sentence per language)',
+    );
   });
 });
 

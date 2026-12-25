@@ -638,6 +638,26 @@ The option is checked when the UI is made (`mountSecurityUi` throws a
 blank, at most 120 characters (400 for `signedOut`), with no placeholder
 other than the two above (`{App}` or `{duration}` in a title is refused).
 
+**`idleText` is deprecated, and goes in 5.0.** Each key is a shorthand for
+the message `kit.idle.<key>` of the UI's `messages` (`kit.idle.warningTitle`,
+`kit.idle.lockTitle`, `kit.idle.coveredTitle`, `kit.idle.signedOut`, with
+the same placeholders), which takes the sentence per language, beside the
+rest of the screens' text (`kit.idle.staySignedIn`, `kit.idle.triesLeft`,
+…). A UI given `idleText` warns once, naming the keys to move to (the
+server function through its `logger`, a mount in the console), and refuses
+a key set in both:
+
+```ts
+const ui = securityUi({
+  api,
+  title: "Acme admin",
+  messages: {
+    en: { "kit.idle.warningTitle": "Still with us?" },
+    fr: { "kit.idle.warningTitle": "Toujours là ?" },
+  },
+});
+```
+
 ### Over your own app (`@bunnery/ui/idle/mount`)
 
 An app of your own on the same control plane (an admin back office beside
@@ -646,8 +666,9 @@ the security console) can use the same timeout and the same screens:
 screen and the signed-out screen over your app's root element, taking it
 out of the page while the session is locked or ended, as the security UI
 does with its own. It takes the control plane's `apiBase`, your `fetch`,
-`headers` or `encryptor`, `csrfHeader`, `appName`, `who`, and the same
-`idleText`, checked the same way. Tabs on the same `apiBase` share one
+`headers` or `encryptor`, `csrfHeader`, `appName`, `who`, the language
+options every mount takes (`messages` with the screens' `kit.idle.*` keys),
+and the same `idleText`, checked and deprecated the same way. Tabs on the same `apiBase` share one
 channel with the security UI, so a lock in one reaches the other. See the
 README's [The idle timeout over your own app](../README.md#the-idle-timeout-over-your-own-app-idlemount).
 A React 19 app can render the same thing as a component with its own React

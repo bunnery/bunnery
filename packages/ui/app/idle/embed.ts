@@ -41,4 +41,6 @@ export type {
   IdleHostActivity,
   IdleMountOptions,
   IdleRefusal,
+  IdleUiMessageKey,
+  IdleUiText,
 } from "../../lib/idle/mount.ts";
