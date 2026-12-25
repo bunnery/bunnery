@@ -31,6 +31,39 @@ const testingLibrary = await import("@testing-library/react");
 export const { act, cleanup, fireEvent, render, waitFor, within } =
   testingLibrary;
 
+/** The one member of React's internals the harness reads: the open act() scope's queue, `null` outside one. */
+interface ReactActInternals {
+  /** The work queued inside an act() scope; `null` when none is open. */
+  actQueue: unknown[] | null;
+}
+
+const reactModule: object = await import("react");
+const REACT_INTERNALS =
+  "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE";
+const reactInternals = (Reflect.get(reactModule, REACT_INTERNALS) ??
+  Reflect.get(
+    Reflect.get(reactModule, "default") as object,
+    REACT_INTERNALS,
+  )) as ReactActInternals | undefined;
+
+/**
+ * Fails a test that left React's act() queue open, and closes it. When a
+ * callback passed to act() throws, React 19.3 keeps the queue set, so every
+ * render outside act() after it, in this file or a later one, is queued
+ * there and never runs: a mount then waits for ever, far from the test that
+ * caused it (seed 8136 of the kit's serial run did this). Code expected to
+ * throw is called outside act(). Remove this once React fixes it:
+ * https://github.com/react/react/issues/38031
+ */
+export function assertActQueueClosed(): void {
+  if (reactInternals === undefined || reactInternals.actQueue === null) return;
+  reactInternals.actQueue = null;
+  throw new Error(
+    "this test left React's act() queue open: a callback passed to act() threw, " +
+      "and later renders outside act() would never run. Call code expected to throw outside act().",
+  );
+}
+
 const { environmentManager, focusManager, onlineManager } =
   await import("@tanstack/react-query");
 
@@ -155,6 +188,9 @@ export function setupDom(options: SetupDomOptions): void {
   });
   beforeEach(() => assertQueryEnvironment());
   afterEach(async () => {
+    // First: cleanup() and a file's own unmounts run act(), which would close
+    // a queue the test left open and hide it.
+    assertActQueueClosed();
     cleanup();
     await settle();
     document.body.innerHTML = "";
