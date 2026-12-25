@@ -127,7 +127,7 @@ describe("package.json exports", () => {
     expect(manifest.exports["./lib/envelope"]).toEqual(conditions);
   });
 
-  it("publishes client certificates at ./mtls and its test kit at ./mtls/testing", () => {
+  it("publishes client certificates at ./mtls, its test kit at ./mtls/testing, and the bunnery-tls command", () => {
     for (const [key, file] of [
       ["./mtls", "mtls/index"],
       ["./lib/mtls", "mtls/index"],
@@ -140,6 +140,9 @@ describe("package.json exports", () => {
         default: `./lib/${file}.ts`,
       });
     }
+    expect((manifest as { bin?: Record<string, string> }).bin).toEqual({
+      "bunnery-tls": "./lib/mtls/cli.ts",
+    });
   });
 
   it("publishes WebRTC signalling at ./webrtc (typed-client webrtc.md §3)", () => {

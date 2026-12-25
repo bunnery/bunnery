@@ -153,6 +153,9 @@
     "./lib/contract/index.ts",
     "./lib/contract/logger.ts"
   ],
+  "bin": {
+    "bunnery-tls": "./lib/mtls/cli.ts"
+  },
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"

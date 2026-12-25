@@ -1,7 +1,7 @@
 /**
  * Certificates for development and tests, made by the `openssl` command:
- * neither Bun nor Node can create an X.509 certificate. Used by
- * `@bunnery/common/mtls/testing`. Nothing here
+ * neither Bun nor Node can create an X.509 certificate. Used by the
+ * `bunnery-tls` command and by `@bunnery/common/mtls/testing`. Nothing here
  * touches the system trust store.
  *
  * @internal

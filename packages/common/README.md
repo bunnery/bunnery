@@ -109,7 +109,7 @@ the package's source.
     - [Thumbprints](#thumbprints)
     - [Outbound](#outbound-presenting-a-certificate-trusting-a-private-ca)
     - [Rotation and expiry](#rotation-and-expiry)
-    - [Test certificates](#test-certificates-testca)
+    - [Test certificates](#test-certificates-testca-and-bunnery-tls)
   - [Structured logging](#structured-logging)
     - [Request ids](#request-ids-requestid)
   - [Native utilities](#native-utilities)
@@ -5764,7 +5764,7 @@ process to rotate. `serveMtls()`'s `reload()` rotates in place on any
 platform. `certificateExpiry(pem)` lists each certificate with its
 `validTo` and `daysLeft`, soonest first, for a health check.
 
-#### Test certificates: `testCa()`
+#### Test certificates: `testCa()` and `bunnery-tls`
 
 `@bunnery/common/mtls/testing` makes a throwaway CA per test file, with the
 `openssl` command, in a fresh directory under the OS temporary directory:
@@ -5780,8 +5780,22 @@ ca.cleanup();
 ```
 
 Two `testCa()` calls make two CAs that do not trust each other, which is how
-a test makes a foreign client. Never commit what it writes. It needs
-`openssl` on `PATH`, and never touches the system trust store.
+a test makes a foreign client. Never commit what it writes.
+
+For development, the `bunnery-tls` command, installed with
+@bunnery/common, makes a local CA and certificates, prints each thumbprint,
+and writes keys with mode 0600:
+
+```bash
+bunx bunnery-tls ca     --out ./certs          # ca.pem, ca.key; never overwritten
+bunx bunnery-tls server --out ./certs --dns localhost --ip 127.0.0.1
+bunx bunnery-tls client --out ./certs --name billing-api --uri spiffe://example.test/ns/dev/sa/billing-api
+bunx bunnery-tls crl    --out ./certs --revoke ./certs/billing-api.pem
+```
+
+It never touches the system trust store: trusting the CA (through
+`NODE_EXTRA_CA_CERTS` or a browser) is yours to decide. Both need `openssl`
+on `PATH`.
 
 ### Structured logging
 
