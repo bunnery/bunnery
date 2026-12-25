@@ -21,8 +21,12 @@ export default {
     "⟦Ýöû ċöûļďñ''ţ ƀé šîĝñéď îñ. Ţŕý áĝáîñ. ···············⟧",
   "auth.errors.FAILED_TO_CREATE_USER":
     "⟦Ţĥé áċċöûñţ ċöûļďñ''ţ ƀé ċŕéáţéď. Ţŕý áĝáîñ. ··················⟧",
+  "auth.errors.INVALID_BACKUP_CODE":
+    "⟦Ţĥáţ ƀáċķûƥ ċöďé îšñ''ţ ŕîĝĥţ, öŕ îţ ŵáš ûšéď áļŕéáďý. ······················⟧",
   "auth.errors.INVALID_CALLBACK_URL":
     "⟦Ţĥé áďďŕéšš ţö ĝö ƀáċķ ţö îšñ''ţ öñé ţĥîš áƥƥ áļļöŵš. Öƥéñ šîĝñ-îñ ƒŕöɱ ţĥé áƥƥ áĝáîñ. ··································⟧",
+  "auth.errors.INVALID_CODE":
+    "⟦Ţĥáţ ċöďé îšñ''ţ ŕîĝĥţ. Ċĥéċķ îţ áñď ţŕý áĝáîñ. ···················⟧",
   "auth.errors.INVALID_EMAIL":
     "⟦Éñţéŕ áñ é-ɱáîļ áďďŕéšš ļîķé ýöû@éẋáɱƥļé.ċöɱ. ··················⟧",
   "auth.errors.INVALID_EMAIL_OR_PASSWORD":
@@ -31,14 +35,26 @@ export default {
     "⟦Ţĥáţ ƥáššŵöŕď îšñ''ţ ŕîĝĥţ. Ţŕý áĝáîñ. ···············⟧",
   "auth.errors.INVALID_TOKEN":
     "⟦Ţĥîš ļîñķ îšñ''ţ ṽáļîď áñý ɱöŕé. Îţ ɱáý ĥáṽé ƀééñ ûšéď áļŕéáďý. Ášķ ƒöŕ á ñéŵ öñé. ·································⟧",
+  "auth.errors.INVALID_TWO_FACTOR_COOKIE":
+    "⟦Ţĥîš šţéƥ ţööķ ţöö ļöñĝ. Šîĝñ îñ áĝáîñ. ················⟧",
   "auth.errors.INVALID_USERNAME_OR_PASSWORD":
     "⟦Ţĥáţ ûšéŕñáɱé áñď ƥáššŵöŕď ďöñ''ţ ɱáţċĥ. Ţŕý áĝáîñ öŕ ŕéšéţ ýöûŕ ƥáššŵöŕď. ······························⟧",
+  "auth.errors.OTP_HAS_EXPIRED":
+    "⟦Ţĥáţ ċöďé ĥáš éẋƥîŕéď. Šéñď á ñéŵ öñé. ················⟧",
+  "auth.errors.OTP_NOT_ENABLED":
+    "⟦Ţĥîš ŵáý öƒ ċöñƒîŕɱîñĝ îšñ''ţ áṽáîļáƀļé. Ċĥööšé áñöţĥéŕ. ······················⟧",
   "auth.errors.PASSWORD_TOO_LONG": "⟦Ûšé á šĥöŕţéŕ ƥáššŵöŕď. ··········⟧",
   "auth.errors.PASSWORD_TOO_SHORT": "⟦Ûšé á ļöñĝéŕ ƥáššŵöŕď. ·········⟧",
   "auth.errors.SESSION_EXPIRED":
     "⟦Ýöû''ṽé ƀééñ šîĝñéď öûţ. Šîĝñ îñ áĝáîñ ţö ĝö öñ. ···················⟧",
   "auth.errors.TOKEN_EXPIRED":
     "⟦Ţĥîš ļîñķ ĥáš éẋƥîŕéď. Ášķ ƒöŕ á ñéŵ öñé. ·················⟧",
+  "auth.errors.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+    "⟦Ţöö ɱáñý ţŕîéš. Šéñď á ñéŵ ċöďé. ·············⟧",
+  "auth.errors.TOTP_ALREADY_ENABLED":
+    "⟦Áñ áûţĥéñţîċáţöŕ áƥƥ îš šéţ ûƥ áļŕéáďý. ················⟧",
+  "auth.errors.TWO_FACTOR_NOT_ENABLED":
+    "⟦Ţŵö-ƒáċţöŕ šîĝñ-îñ îšñ''ţ öñ ƒöŕ ţĥîš áċċöûñţ. ··················⟧",
   "auth.errors.USER_ALREADY_EXISTS":
     "⟦Áñ áċċöûñţ áļŕéáďý ûšéš ţĥîš é-ɱáîļ. Šîĝñ îñ öŕ ŕéšéţ ţĥé ƥáššŵöŕď. ···························⟧",
   "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED":
@@ -174,6 +190,73 @@ export default {
   "auth.signUp.usernameRequired": "⟦Ċĥööšé á ûšéŕñáɱé. ········⟧",
   "auth.signUp.usernameTaken":
     "⟦Ţĥáţ ûšéŕñáɱé îš ţáķéñ. Ţŕý áñöţĥéŕ. ···············⟧",
+  "auth.twoFactor.backupIntro":
+    "⟦Éñţéŕ öñé öƒ ţĥé ƀáċķûƥ ċöďéš ýöû šáṽéď ŵĥéñ ýöû šéţ ûƥ ţŵö-ƒáċţöŕ šîĝñ-îñ. Éáċĥ ŵöŕķš öñċé. ·····································⟧",
+  "auth.twoFactor.backupLabel": "⟦Ɓáċķûƥ ċöďé ·····⟧",
+  "auth.twoFactor.backupPlaceholder": "⟦áƀċďé-12345 ·····⟧",
+  "auth.twoFactor.backupRequired": "⟦Éñţéŕ á ƀáċķûƥ ċöďé. ········⟧",
+  "auth.twoFactor.codeLabel": "⟦Ċöďé ··⟧",
+  "auth.twoFactor.codeRequired": "⟦Éñţéŕ ţĥé 6 ďîĝîţš. ········⟧",
+  "auth.twoFactor.goingOn": "⟦Ċöñƒîŕɱéď. Ţáķîñĝ ýöû öñ… ··········⟧",
+  "auth.twoFactor.otherWays": "⟦Öţĥéŕ ŵáýš ţö ċöñƒîŕɱ ·········⟧",
+  "auth.twoFactor.otpIntro":
+    "⟦Ŵé''ļļ šéñď á 6-ďîĝîţ ċöďé ţö ţĥé é-ɱáîļ áďďŕéšš öŕ ƥĥöñé öñ ýöûŕ áċċöûñţ. ······························⟧",
+  "auth.twoFactor.otpSentIntro":
+    "⟦Éñţéŕ ţĥé 6-ďîĝîţ ċöďé ŵé šéñţ ýöû. ··············⟧",
+  "auth.twoFactor.resend": "⟦Šéñď á ñéŵ ċöďé ······⟧",
+  "auth.twoFactor.send": "⟦Šéñď ċöďé ····⟧",
+  "auth.twoFactor.signInAgain": "⟦Šîĝñ îñ áĝáîñ ······⟧",
+  "auth.twoFactor.submit": "⟦Ċöñƒîŕɱ ···⟧",
+  "auth.twoFactor.title": "⟦Ċöñƒîŕɱ îţ''š ýöû ·······⟧",
+  "auth.twoFactor.totpIntro":
+    "⟦Éñţéŕ ţĥé 6-ďîĝîţ ċöďé ƒŕöɱ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ. ·····················⟧",
+  "auth.twoFactor.trust": "⟦Ţŕûšţ ţĥîš ďéṽîċé ·······⟧",
+  "auth.twoFactor.useBackup": "⟦Ûšé á ƀáċķûƥ ċöďé ·······⟧",
+  "auth.twoFactor.useOtp": "⟦Šéñď á ċöďé ƀý é-ɱáîļ öŕ ţéẋţ ············⟧",
+  "auth.twoFactor.useTotp": "⟦Ûšé ýöûŕ áûţĥéñţîċáţöŕ áƥƥ ···········⟧",
+  "auth.twoFactorSetup.cancel": "⟦Ċáñċéļ ···⟧",
+  "auth.twoFactorSetup.checking": "⟦Ċĥéċķîñĝ ýöûŕ áċċöûñţ ·········⟧",
+  "auth.twoFactorSetup.codeRequired": "⟦Éñţéŕ ţĥé 6 ďîĝîţš. ········⟧",
+  "auth.twoFactorSetup.codesIntro":
+    "⟦Éáċĥ ċöďé šîĝñš ýöû îñ öñċé îƒ ýöû ļöšé ýöûŕ ƥĥöñé. Ţĥéý ŵöñ''ţ ƀé šĥöŵñ áĝáîñ, šö ķééƥ ţĥéɱ šöɱéŵĥéŕé šáƒé. ···········································⟧",
+  "auth.twoFactorSetup.codesLabel": "⟦Ɓáċķûƥ ċöďéš ·····⟧",
+  "auth.twoFactorSetup.codesTitle": "⟦Šáṽé ýöûŕ ƀáċķûƥ ċöďéš ·········⟧",
+  "auth.twoFactorSetup.continue": "⟦Ċöñţîñûé ····⟧",
+  "auth.twoFactorSetup.copied": "⟦Ċöƥîéď ···⟧",
+  "auth.twoFactorSetup.copy": "⟦Ċöƥý ċöďéš ····⟧",
+  "auth.twoFactorSetup.copyFailed":
+    "⟦Ċöûļďñ''ţ ċöƥý. Šéļéċţ ţĥéɱ áñď ċöƥý ƀý ĥáñď. ··················⟧",
+  "auth.twoFactorSetup.done": "⟦Ďöñé ··⟧",
+  "auth.twoFactorSetup.download": "⟦Ďöŵñļöáď ····⟧",
+  "auth.twoFactorSetup.fileHeading": "⟦Ɓáċķûƥ ċöďéš ƒöŕ {name} ·······⟧",
+  "auth.twoFactorSetup.firstCodeLabel":
+    "⟦Ţĥé 6-ďîĝîţ ċöďé ţĥé áƥƥ šĥöŵš ············⟧",
+  "auth.twoFactorSetup.manual":
+    "⟦Ċáñ''ţ šċáñ îţ? Éñţéŕ ţĥîš ķéý îñ ţĥé áƥƥ îñšţéáď: ····················⟧",
+  "auth.twoFactorSetup.newCodes": "⟦Ṁáķé ñéŵ ƀáċķûƥ ċöďéš ·········⟧",
+  "auth.twoFactorSetup.offIntro":
+    "⟦Áďď á šéċöñď šţéƥ ţö šîĝñîñĝ îñ: á 6-ďîĝîţ ċöďé ƒŕöɱ áñ áûţĥéñţîċáţöŕ áƥƥ öñ ýöûŕ ƥĥöñé. ····································⟧",
+  "auth.twoFactorSetup.onIntro":
+    "⟦Ţŵö-ƒáċţöŕ šîĝñ-îñ îš öñ. Ýöû''ļļ ƀé ášķéď ƒöŕ á ċöďé ƒŕöɱ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ áƒţéŕ ýöûŕ ƥáššŵöŕď. ·········································⟧",
+  "auth.twoFactorSetup.passwordIntro":
+    "⟦Éñţéŕ ýöûŕ ƥáššŵöŕď ţö ĝö öñ. ············⟧",
+  "auth.twoFactorSetup.passwordLabel": "⟦Ýöûŕ ƥáššŵöŕď ······⟧",
+  "auth.twoFactorSetup.passwordPlaceholder":
+    "⟦Ýöûŕ ċûŕŕéñţ ƥáššŵöŕď ·········⟧",
+  "auth.twoFactorSetup.passwordRequired": "⟦Éñţéŕ ýöûŕ ƥáššŵöŕď. ········⟧",
+  "auth.twoFactorSetup.qrLabel":
+    "⟦ǪŔ ċöďé ƒöŕ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ ··············⟧",
+  "auth.twoFactorSetup.saved": "⟦Î''ṽé šáṽéď ţĥéšé ċöďéš ·········⟧",
+  "auth.twoFactorSetup.scanTitle":
+    "⟦Šċáñ ţĥîš ċöďé ŵîţĥ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ ·················⟧",
+  "auth.twoFactorSetup.signIn": "⟦Šîĝñ îñ ···⟧",
+  "auth.twoFactorSetup.signInFirst":
+    "⟦Šîĝñ îñ ţö šéţ ûƥ ţŵö-ƒáċţöŕ šîĝñ-îñ. ···············⟧",
+  "auth.twoFactorSetup.start": "⟦Šéţ ûƥ áñ áûţĥéñţîċáţöŕ áƥƥ ···········⟧",
+  "auth.twoFactorSetup.title": "⟦Ţŵö-ƒáċţöŕ šîĝñ-îñ ········⟧",
+  "auth.twoFactorSetup.turnOff": "⟦Ţûŕñ öƒƒ ţŵö-ƒáċţöŕ šîĝñ-îñ ···········⟧",
+  "auth.twoFactorSetup.turnedOff": "⟦Ţŵö-ƒáċţöŕ šîĝñ-îñ îš öƒƒ. ···········⟧",
+  "auth.twoFactorSetup.verify": "⟦Ţûŕñ öñ ···⟧",
   "auth.verify.confirmed": "⟦Ýöûŕ é-ɱáîļ áďďŕéšš îš ċöñƒîŕɱéď. ··············⟧",
   "auth.verify.continue": "⟦Ċöñţîñûé ····⟧",
   "auth.verify.failedIntro":

@@ -53,6 +53,10 @@ const ALIASES: Readonly<Record<string, ErrorKey>> = {
   CAPTCHA_FAILED: "captcha",
   captcha_required: "captcha",
   captcha_failed: "captcha",
+  OTP_NOT_CONFIGURED: "OTP_NOT_ENABLED",
+  TOTP_NOT_ENABLED: "OTP_NOT_ENABLED",
+  TOTP_NOT_CONFIGURED: "OTP_NOT_ENABLED",
+  BACKUP_CODES_NOT_ENABLED: "OTP_NOT_ENABLED",
 };
 
 /** Whether `value` is a plain object. */

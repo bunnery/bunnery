@@ -364,6 +364,7 @@ option:
 | `returnParam` | `"returnTo"` | The query parameter carrying the address to go back to. |
 | `returnOrigins` | `[]` | Other origins a return address may point at, like `https://admin.example.com`. Any other is refused and lands on `afterSignIn`. |
 | `pages` | all shown | `{ signUp?: false, forgotPassword?: false }` hides a page even when the instance serves it. |
+| `twoFactor` | `{ trustDevice: false }` | `trustDevice: true` shows "Trust this device" on the two-factor prompt, which skips the second step on that browser for better-auth's `trustDeviceMaxAge` (30 days by default). Off by default, since a trusted browser then signs in with the password alone. |
 | `fields` | none | How your own sign-up and profile fields read, by name: `{ label?, placeholder?, help?, order?, hidden? }`. Their rules are the server's own ([Custom sign-up fields](../auth/README.md#custom-sign-up-fields)). A name the instance does not have is warned about. |
 | `frame` | `"card"` | The pages' frame: a centred card. |
 | `brand` | none | `{ name, logo?, logoDark?, homeUrl? }`. A logo is a path on this origin or a `data:image/svg+xml` URL, since the pages' CSP allows images from nowhere else. `name` joins the page title. |
@@ -389,6 +390,8 @@ The pages, under `basePath`:
 | `/forgot-password`, `/reset-password` | Asks for a reset link, and sets the new password from it. |
 | `/verify-email` | Where better-auth's confirmation link lands: confirmed, or a new link for one that expired. |
 | `/sign-out` | Signs out of this device once asked, then `afterSignOut`; a visitor who is not signed in is told so, and offered sign-in. |
+| `/two-factor` | With better-auth's `twoFactor()` plugin, the step after the password: the code from an authenticator app (sent as soon as its six digits are in), a code sent by e-mail or text when the plugin has `otpOptions.sendOTP`, or a backup code. It offers the ways better-auth named for that sign-in (the `methods` query parameter the sign-in page sets), then goes on as a sign-in does. |
+| `/account/two-factor` | For a signed-in person: set up an authenticator app (the password, then a QR code with the same key as text, then a first code, which turns it on), make new backup codes, or turn two-factor sign-in off, each after the password. The backup codes show once, with Copy and Download, and the page asks before it is left until the person says they saved them. Loaded on demand, with its QR encoder. |
 | `/error` | better-auth's `onAPIError.errorURL`: what went wrong, in words, and the way back. |
 
 A `429` counts down on the form's button, read from `x-retry-after` or

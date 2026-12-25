@@ -21,16 +21,24 @@ export type AuthUiMessageKey =
   | "auth.errors.EMAIL_NOT_VERIFIED"
   | "auth.errors.FAILED_TO_CREATE_SESSION"
   | "auth.errors.FAILED_TO_CREATE_USER"
+  | "auth.errors.INVALID_BACKUP_CODE"
   | "auth.errors.INVALID_CALLBACK_URL"
+  | "auth.errors.INVALID_CODE"
   | "auth.errors.INVALID_EMAIL"
   | "auth.errors.INVALID_EMAIL_OR_PASSWORD"
   | "auth.errors.INVALID_PASSWORD"
   | "auth.errors.INVALID_TOKEN"
+  | "auth.errors.INVALID_TWO_FACTOR_COOKIE"
   | "auth.errors.INVALID_USERNAME_OR_PASSWORD"
+  | "auth.errors.OTP_HAS_EXPIRED"
+  | "auth.errors.OTP_NOT_ENABLED"
   | "auth.errors.PASSWORD_TOO_LONG"
   | "auth.errors.PASSWORD_TOO_SHORT"
   | "auth.errors.SESSION_EXPIRED"
   | "auth.errors.TOKEN_EXPIRED"
+  | "auth.errors.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"
+  | "auth.errors.TOTP_ALREADY_ENABLED"
+  | "auth.errors.TWO_FACTOR_NOT_ENABLED"
   | "auth.errors.USER_ALREADY_EXISTS"
   | "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED"
   | "auth.errors.blocked"
@@ -127,6 +135,58 @@ export type AuthUiMessageKey =
   | "auth.signUp.usernamePlaceholder"
   | "auth.signUp.usernameRequired"
   | "auth.signUp.usernameTaken"
+  | "auth.twoFactor.backupIntro"
+  | "auth.twoFactor.backupLabel"
+  | "auth.twoFactor.backupPlaceholder"
+  | "auth.twoFactor.backupRequired"
+  | "auth.twoFactor.codeLabel"
+  | "auth.twoFactor.codeRequired"
+  | "auth.twoFactor.goingOn"
+  | "auth.twoFactor.otherWays"
+  | "auth.twoFactor.otpIntro"
+  | "auth.twoFactor.otpSentIntro"
+  | "auth.twoFactor.resend"
+  | "auth.twoFactor.send"
+  | "auth.twoFactor.signInAgain"
+  | "auth.twoFactor.submit"
+  | "auth.twoFactor.title"
+  | "auth.twoFactor.totpIntro"
+  | "auth.twoFactor.trust"
+  | "auth.twoFactor.useBackup"
+  | "auth.twoFactor.useOtp"
+  | "auth.twoFactor.useTotp"
+  | "auth.twoFactorSetup.cancel"
+  | "auth.twoFactorSetup.checking"
+  | "auth.twoFactorSetup.codeRequired"
+  | "auth.twoFactorSetup.codesIntro"
+  | "auth.twoFactorSetup.codesLabel"
+  | "auth.twoFactorSetup.codesTitle"
+  | "auth.twoFactorSetup.continue"
+  | "auth.twoFactorSetup.copied"
+  | "auth.twoFactorSetup.copy"
+  | "auth.twoFactorSetup.copyFailed"
+  | "auth.twoFactorSetup.done"
+  | "auth.twoFactorSetup.download"
+  | "auth.twoFactorSetup.fileHeading"
+  | "auth.twoFactorSetup.firstCodeLabel"
+  | "auth.twoFactorSetup.manual"
+  | "auth.twoFactorSetup.newCodes"
+  | "auth.twoFactorSetup.offIntro"
+  | "auth.twoFactorSetup.onIntro"
+  | "auth.twoFactorSetup.passwordIntro"
+  | "auth.twoFactorSetup.passwordLabel"
+  | "auth.twoFactorSetup.passwordPlaceholder"
+  | "auth.twoFactorSetup.passwordRequired"
+  | "auth.twoFactorSetup.qrLabel"
+  | "auth.twoFactorSetup.saved"
+  | "auth.twoFactorSetup.scanTitle"
+  | "auth.twoFactorSetup.signIn"
+  | "auth.twoFactorSetup.signInFirst"
+  | "auth.twoFactorSetup.start"
+  | "auth.twoFactorSetup.title"
+  | "auth.twoFactorSetup.turnOff"
+  | "auth.twoFactorSetup.turnedOff"
+  | "auth.twoFactorSetup.verify"
   | "auth.verify.confirmed"
   | "auth.verify.continue"
   | "auth.verify.failedIntro"
@@ -163,16 +223,24 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.errors.EMAIL_NOT_VERIFIED": { args: [], tags: [] },
   "auth.errors.FAILED_TO_CREATE_SESSION": { args: [], tags: [] },
   "auth.errors.FAILED_TO_CREATE_USER": { args: [], tags: [] },
+  "auth.errors.INVALID_BACKUP_CODE": { args: [], tags: [] },
   "auth.errors.INVALID_CALLBACK_URL": { args: [], tags: [] },
+  "auth.errors.INVALID_CODE": { args: [], tags: [] },
   "auth.errors.INVALID_EMAIL": { args: [], tags: [] },
   "auth.errors.INVALID_EMAIL_OR_PASSWORD": { args: [], tags: [] },
   "auth.errors.INVALID_PASSWORD": { args: [], tags: [] },
   "auth.errors.INVALID_TOKEN": { args: [], tags: [] },
+  "auth.errors.INVALID_TWO_FACTOR_COOKIE": { args: [], tags: [] },
   "auth.errors.INVALID_USERNAME_OR_PASSWORD": { args: [], tags: [] },
+  "auth.errors.OTP_HAS_EXPIRED": { args: [], tags: [] },
+  "auth.errors.OTP_NOT_ENABLED": { args: [], tags: [] },
   "auth.errors.PASSWORD_TOO_LONG": { args: [], tags: [] },
   "auth.errors.PASSWORD_TOO_SHORT": { args: [], tags: [] },
   "auth.errors.SESSION_EXPIRED": { args: [], tags: [] },
   "auth.errors.TOKEN_EXPIRED": { args: [], tags: [] },
+  "auth.errors.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": { args: [], tags: [] },
+  "auth.errors.TOTP_ALREADY_ENABLED": { args: [], tags: [] },
+  "auth.errors.TWO_FACTOR_NOT_ENABLED": { args: [], tags: [] },
   "auth.errors.USER_ALREADY_EXISTS": { args: [], tags: [] },
   "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED": { args: [], tags: [] },
   "auth.errors.blocked": { args: [], tags: [] },
@@ -269,6 +337,58 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.signUp.usernamePlaceholder": { args: [], tags: [] },
   "auth.signUp.usernameRequired": { args: [], tags: [] },
   "auth.signUp.usernameTaken": { args: [], tags: [] },
+  "auth.twoFactor.backupIntro": { args: [], tags: [] },
+  "auth.twoFactor.backupLabel": { args: [], tags: [] },
+  "auth.twoFactor.backupPlaceholder": { args: [], tags: [] },
+  "auth.twoFactor.backupRequired": { args: [], tags: [] },
+  "auth.twoFactor.codeLabel": { args: [], tags: [] },
+  "auth.twoFactor.codeRequired": { args: [], tags: [] },
+  "auth.twoFactor.goingOn": { args: [], tags: [] },
+  "auth.twoFactor.otherWays": { args: [], tags: [] },
+  "auth.twoFactor.otpIntro": { args: [], tags: [] },
+  "auth.twoFactor.otpSentIntro": { args: [], tags: [] },
+  "auth.twoFactor.resend": { args: [], tags: [] },
+  "auth.twoFactor.send": { args: [], tags: [] },
+  "auth.twoFactor.signInAgain": { args: [], tags: [] },
+  "auth.twoFactor.submit": { args: [], tags: [] },
+  "auth.twoFactor.title": { args: [], tags: [] },
+  "auth.twoFactor.totpIntro": { args: [], tags: [] },
+  "auth.twoFactor.trust": { args: [], tags: [] },
+  "auth.twoFactor.useBackup": { args: [], tags: [] },
+  "auth.twoFactor.useOtp": { args: [], tags: [] },
+  "auth.twoFactor.useTotp": { args: [], tags: [] },
+  "auth.twoFactorSetup.cancel": { args: [], tags: [] },
+  "auth.twoFactorSetup.checking": { args: [], tags: [] },
+  "auth.twoFactorSetup.codeRequired": { args: [], tags: [] },
+  "auth.twoFactorSetup.codesIntro": { args: [], tags: [] },
+  "auth.twoFactorSetup.codesLabel": { args: [], tags: [] },
+  "auth.twoFactorSetup.codesTitle": { args: [], tags: [] },
+  "auth.twoFactorSetup.continue": { args: [], tags: [] },
+  "auth.twoFactorSetup.copied": { args: [], tags: [] },
+  "auth.twoFactorSetup.copy": { args: [], tags: [] },
+  "auth.twoFactorSetup.copyFailed": { args: [], tags: [] },
+  "auth.twoFactorSetup.done": { args: [], tags: [] },
+  "auth.twoFactorSetup.download": { args: [], tags: [] },
+  "auth.twoFactorSetup.fileHeading": { args: ["name"], tags: [] },
+  "auth.twoFactorSetup.firstCodeLabel": { args: [], tags: [] },
+  "auth.twoFactorSetup.manual": { args: [], tags: [] },
+  "auth.twoFactorSetup.newCodes": { args: [], tags: [] },
+  "auth.twoFactorSetup.offIntro": { args: [], tags: [] },
+  "auth.twoFactorSetup.onIntro": { args: [], tags: [] },
+  "auth.twoFactorSetup.passwordIntro": { args: [], tags: [] },
+  "auth.twoFactorSetup.passwordLabel": { args: [], tags: [] },
+  "auth.twoFactorSetup.passwordPlaceholder": { args: [], tags: [] },
+  "auth.twoFactorSetup.passwordRequired": { args: [], tags: [] },
+  "auth.twoFactorSetup.qrLabel": { args: [], tags: [] },
+  "auth.twoFactorSetup.saved": { args: [], tags: [] },
+  "auth.twoFactorSetup.scanTitle": { args: [], tags: [] },
+  "auth.twoFactorSetup.signIn": { args: [], tags: [] },
+  "auth.twoFactorSetup.signInFirst": { args: [], tags: [] },
+  "auth.twoFactorSetup.start": { args: [], tags: [] },
+  "auth.twoFactorSetup.title": { args: [], tags: [] },
+  "auth.twoFactorSetup.turnOff": { args: [], tags: [] },
+  "auth.twoFactorSetup.turnedOff": { args: [], tags: [] },
+  "auth.twoFactorSetup.verify": { args: [], tags: [] },
   "auth.verify.confirmed": { args: [], tags: [] },
   "auth.verify.continue": { args: [], tags: [] },
   "auth.verify.failedIntro": { args: [], tags: [] },

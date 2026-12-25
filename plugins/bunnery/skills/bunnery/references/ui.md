@@ -255,6 +255,12 @@ The silent ones come first, then the loud ones.
     better-auth's own `POST /sign-out`. Point better-auth's
     `onAPIError.errorURL` at `authUiLinks().error`, so its failures land on
     the pages' `/error`. (`app/auth/pages/SignOut.tsx`)
+21. **Turning on `authUi()`'s `twoFactor.trustDevice` beside a step-up that
+    asks for an authenticator's code.** A trusted browser signs in with the
+    password alone for better-auth's `trustDeviceMaxAge`, so leave it off
+    where a second factor must be shown each time. Send a person to
+    `/account/two-factor` to set one up: it asks for the password, and shows
+    the backup codes once. (`app/auth/pages/TwoFactor.tsx`)
 
 ## Testing
 

@@ -68,6 +68,11 @@ export interface AuthUiConfig {
   readonly pages: {
     readonly [K in (typeof AUTH_UI_HIDEABLE_PAGES)[number]]: boolean;
   };
+  /** The two-factor prompt's options (the `twoFactor` option, checked). */
+  readonly twoFactor: {
+    /** Whether the prompt shows "Trust this device". */
+    readonly trustDevice: boolean;
+  };
   /** Presentation of the app's own fields, by name. */
   readonly fields: Readonly<Record<string, FieldPresentation>>;
   /** The page frame: a centred card. */

@@ -70,7 +70,10 @@ export function fakeApi(routes: Record<string, FakeHandler> = {}): FakeApi {
 }
 
 /** A signed-in session as `GET /get-session` answers it. */
-export function sessionOf(email: string): FakeAnswer {
+export function sessionOf(
+  email: string,
+  user: Record<string, unknown> = {},
+): FakeAnswer {
   const now = new Date().toISOString();
   return {
     body: {
@@ -89,6 +92,7 @@ export function sessionOf(email: string): FakeAnswer {
         emailVerified: true,
         createdAt: now,
         updatedAt: now,
+        ...user,
       },
     },
   };

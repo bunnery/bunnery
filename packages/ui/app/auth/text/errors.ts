@@ -67,4 +67,20 @@ export const errorText = defineMessages("auth.errors", {
   /** better-auth's code for a return address outside its trusted origins. */
   INVALID_CALLBACK_URL:
     "The address to go back to isn't one this app allows. Open sign-in from the app again.",
+  /** The two-factor plugin's code for a wrong 6-digit code. */
+  INVALID_CODE: "That code isn't right. Check it and try again.",
+  /** Its code for a sent code that has expired. */
+  OTP_HAS_EXPIRED: "That code has expired. Send a new one.",
+  /** Its code after too many wrong tries of one sent code. */
+  TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: "Too many tries. Send a new code.",
+  /** Its code for a wrong or used backup code. */
+  INVALID_BACKUP_CODE: "That backup code isn't right, or it was used already.",
+  /** Its code when the step after the password has expired. */
+  INVALID_TWO_FACTOR_COOKIE: "This step took too long. Sign in again.",
+  /** Its code for a way of confirming the app has turned off. */
+  OTP_NOT_ENABLED: "This way of confirming isn't available. Choose another.",
+  /** Its code when the account has no two-factor sign-in. */
+  TWO_FACTOR_NOT_ENABLED: "Two-factor sign-in isn't on for this account.",
+  /** Its code when an authenticator app is set up already. */
+  TOTP_ALREADY_ENABLED: "An authenticator app is set up already.",
 });
