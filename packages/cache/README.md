@@ -66,6 +66,8 @@ bun add mongodb            # only if you use mongoDriver()
   conformance kit ([Custom drivers](#custom-drivers)).
 - **HTTP response caching** for @bunnery/common's router and both HTTP adapters,
   with stale serving and CDN tags ([HTTP response caching](#http-response-caching)).
+- **Idempotency keys**: a retried `POST` runs once and gets the first answer
+  again ([Idempotency keys](#idempotency-keys)).
 - **Integrations**: a Keyv store for cache-manager and
   `@nestjs/cache-manager` ([Keyv](#keyv-and-nestjscache-manager)), a shared
   store for @bunnery/common's `throttle()` ([Throttling](#throttling)), and a bus
@@ -77,7 +79,7 @@ bun add mongodb            # only if you use mongoDriver()
 | Import | What it holds |
 |---|---|
 | `@bunnery/cache` | `createCache`, every driver, `redundant`, `fromSimpleDriver`, `redisBus` and `pgBus`, `cacheBusOf`, the error classes and the types |
-| `@bunnery/cache/http` | `cacheResponse`, `coalesceRequests`, `addCacheTags` ([HTTP response caching](#http-response-caching)) |
+| `@bunnery/cache/http` | `cacheResponse`, `coalesceRequests`, `addCacheTags` ([HTTP response caching](#http-response-caching)), `idempotency` ([Idempotency keys](#idempotency-keys)) |
 | `@bunnery/cache/keyv` | `toKeyvStore` ([Keyv](#keyv-and-nestjscache-manager)) |
 | `@bunnery/cache/throttle` | `cacheThrottleStore` ([Throttling](#throttling)) |
 | `@bunnery/cache/live` | `cacheLiveBus` ([Live invalidation](#live-invalidation-across-processes)) |
@@ -115,6 +117,7 @@ provides these caches with decorators and a response interceptor.
   [Azure Blob Storage](#the-azure-blob-storage-driver) ·
   [Cloudflare KV](#the-cloudflare-kv-driver) · [Cloudflare D1](#the-cloudflare-d1-driver)
 - Integrations: [HTTP response caching](#http-response-caching) ·
+  [Idempotency keys](#idempotency-keys) ·
   [Keyv and `@nestjs/cache-manager`](#keyv-and-nestjscache-manager) ·
   [Live invalidation](#live-invalidation-across-processes) ·
   [Throttling](#throttling)
@@ -3149,6 +3152,109 @@ after the cache's own invalidation, and a lost purge leaves the CDN serving
 the old response until its own TTL. `cache.clear()` and `delete()` are not
 tag invalidations and emit no `invalidate`. A Cloudflare `200` means the
 purge was accepted, not done. @bunnery/cache ships no CDN client.
+
+## Idempotency keys
+
+```ts
+import { createCache, redisDriver } from "@bunnery/cache";
+import { idempotency } from "@bunnery/cache/http";
+
+// Stored responses can hold personal data: encrypt them at rest.
+const cache = createCache({ driver: redisDriver({ url }), namespace: "idempotency", encrypt: { keys } });
+const once = idempotency(cache, {
+  scope: (req) => req.user?.id,   // required: whose keys these are
+  required: true,                 // a POST without a key is 400
+});
+
+app.post("/payments", requireUser, once, validate({ body: Payment }), async (req, res) => {
+  res.status(201).json(await payments.create(req.body));
+});
+```
+
+A client that sends a request again after a timeout or a dropped connection
+cannot tell whether the first one ran. With an `Idempotency-Key` header (a
+new unique value per operation, the same value on each retry of it), the
+first request runs, and every retry gets the first response again, marked
+`Idempotent-Replayed: true`, without the handler running a second time.
+`idempotency(cache, options)` is `(req, res, next)` middleware for
+@bunnery/common's `BunRouter` and both HTTP adapters.
+
+**What each request gets.** Keys are honoured on `POST` and `PATCH` by
+default (`methods`); any other method, and a request without a key, passes
+through untouched.
+
+| The request | The answer |
+|---|---|
+| A new key | The handler runs; its response is kept for `ttl` (24 h) if `store` allows |
+| A key whose response is kept, the same request | The kept response, with `Idempotent-Replayed: true` |
+| A key still running, the same request | `409` `idempotency-key-in-flight`, `Retry-After: 1` |
+| A key used for a different request (body, URL, method or `Content-Type`) | `422` `idempotency-key-reused`, kept or still running |
+| A key whose response completed but could not be kept (a stream) | `409` `idempotency-response-unreplayable`; it never runs again |
+| No key, with `required: true` | `400` `idempotency-key-missing` |
+| A key that is empty, too long, or not visible ASCII | `400` `idempotency-key-invalid` |
+| `scope(req)` answers `undefined` | `401` |
+
+Problems are `application/problem+json` (RFC 9457) with a `code`, and a
+`type` that links the code's section of the
+[idempotency guide](https://bunnery.kingsleyweb.net/cache/idempotency/).
+A key is a quoted string (`"order-41"`, the IETF draft's form) or bare
+(`order-41`, what most APIs take); both name the same key.
+
+**What is kept.** Every completed status below 500 except 408, 409, 425 and
+429, which each say "try again". A response not kept (a 5xx, a thrown
+handler) releases the key, so a retry runs again. The status, the body and
+the headers are kept, except `Set-Cookie` (never sent to a retry: a cookie
+belongs to the exchange that set it), `Date`, `Age`, `X-Request-Id`, the
+length and the hop-by-hop headers. A replay goes out through `res.send`, so
+compression and every other response transform apply to it as to the first
+answer.
+
+**Where to put it.** After authentication, so `scope` can name the caller;
+then `idempotency`; then validation and the handler. Anything answered
+before the middleware hands on (a 401 from a guard) is never kept. A
+validation error after it is kept like any 4xx, so a retry with the same
+key and the same bad body gets the same 400.
+
+**Options**, read and checked once when the middleware is built (a bad one
+throws a `ConfigError`):
+
+| Option | Default | Meaning |
+|---|---|---|
+| `scope` | required | `(req) => string \| undefined`, maybe async: the caller's key space (a user or account id). `"global"` shares one key space between every caller, and warns. |
+| `header` | `"idempotency-key"` | The request header. |
+| `methods` | `["POST", "PATCH"]` | The methods a key is honoured on. |
+| `required` | `false` | A listed method without a key is 400. |
+| `maxKeyLength` | `255` | A longer key is 400. |
+| `ttl` | 24 h | How long a kept response is replayed, in ms. |
+| `lockTtl` | 30 s | A claim's life without renewal, in ms; renewed every third of it while the handler runs. |
+| `fingerprint` | method, URL, `Content-Type`, body SHA-256 | `(req) => string`, maybe async: what makes two requests "the same". `false` compares nothing. |
+| `store` | below 500, not 408/409/425/429 | `(status) => boolean`: which completed responses are kept. |
+| `replayHeaders` | | `{ omit: [...] }`: more headers to leave out of a replay. |
+| `replayedHeader` | `"idempotent-replayed"` | The header marking a replay (value `true`); `false` sends none. |
+
+**Scope is required.** Without one, a caller who learns or guesses another
+caller's key gets that caller's response. The fingerprint is a second line:
+a key reused with a different request is a 422, never a replay.
+
+**Two processes, one key.** The key is claimed with the cache driver's
+lock before the handler runs, so a duplicate that reaches another process
+on the same backend is answered 409 too. A driver that cannot lock
+(Cloudflare KV, a `redundant()` cache off its primary) is refused with a
+`ConfigError`; the memory driver works in one process only, and warns
+outside tests. The claim is renewed while the handler runs: if the process
+holding it dies, the claim lapses after `lockTtl`, and the next retry runs.
+
+**What it cannot promise.** "Once per key while its response is kept", not
+exactly once:
+
+- a process that dies after the work and before the response is kept leaves
+  nothing to replay, so a retry runs the work again;
+- effects outside the response (an email sent, a message queued) belong to
+  your code: make them part of the same transaction as the work (an outbox
+  table), or check for them before redoing them.
+
+If the cache fails while a key is claimed or read, the request is not run:
+the error goes to the error handlers (a 500), and the client retries.
 
 ## Keyv and `@nestjs/cache-manager`
 

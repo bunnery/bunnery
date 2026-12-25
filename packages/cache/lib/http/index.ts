@@ -23,3 +23,5 @@ export type {
 export { coalesceRequests } from "./coalesce";
 export type { CoalesceRequestsOptions } from "./coalesce";
 export { addCacheTags } from "./tags";
+export { idempotency } from "./idempotency";
+export type { IdempotencyOptions } from "./idempotency";

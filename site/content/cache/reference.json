@@ -133,9 +133,12 @@
     "url": "/cache/reference/http/",
     "title": "HTTP response caching options",
     "navTitle": "HTTP caching",
-    "description": "Every option of @bunnery/cache's HTTP response cache for @bunnery/common: what is cached, stale serving over HTTP, and CDN tags (surrogate keys).",
+    "description": "Every option of @bunnery/cache's HTTP middleware for @bunnery/common: what is cached, stale serving, CDN tags (surrogate keys) and idempotency keys.",
     "intro": "How @bunnery/cache caches whole HTTP responses. For a guided example, read [Cache HTTP responses in Bun](/cache/http-caching/).",
-    "from": ["packages/cache/README.md#http-response-caching"]
+    "from": [
+      "packages/cache/README.md#http-response-caching",
+      "packages/cache/README.md#idempotency-keys"
+    ]
   },
   {
     "url": "/cache/reference/integrations/",

@@ -124,14 +124,20 @@
     {
       "$comment": "The HTTP response cache (plan §9): cacheResponse, coalesceRequests and addCacheTags for bun-common's BunRouter. Its declarations import bun-common, a runtime dependency.",
       "spelling": "@bunnery/cache/http",
-      "values": ["cacheResponse", "coalesceRequests", "addCacheTags"],
+      "values": [
+        "cacheResponse",
+        "coalesceRequests",
+        "addCacheTags",
+        "idempotency"
+      ],
       "types": [
         "CacheResponseOptions",
         "CacheResponseMiddleware",
         "CacheStatus",
-        "CoalesceRequestsOptions"
+        "CoalesceRequestsOptions",
+        "IdempotencyOptions"
       ],
-      "snippet": "import type { BunRouter, BunResponse } from \"@bunnery/common\";\nimport { createCache, memoryDriver } from \"@bunnery/cache\";\nconst cache = createCache({ driver: memoryDriver() });\nconst pages = m.cacheResponse(cache, { ttl: 60_000, varyBy: [\"accept-language\"], tags: (req) => [req.originalUrl] });\nexport type _pagesNotAny = Expect<IsAny<typeof pages>>;\nexport type _invalidate = Equal<ReturnType<typeof pages.invalidate>, Promise<void>>;\ndeclare const router: BunRouter;\nrouter.get(\"/posts/:id\", pages, (_req, res) => { res.send(\"ok\"); });\nrouter.use(\"/feed\", m.coalesceRequests({ wait: 5_000 }));\ndeclare const res: BunResponse;\nm.addCacheTags(res, \"post:1\");\nexport const _status: t.CacheStatus = \"HIT\";\nexport const _options: t.CacheResponseOptions = { ttl: \"headers\", honorRequest: true, coalesce: { wait: 1_000 } };"
+      "snippet": "import type { BunRouter, BunResponse } from \"@bunnery/common\";\nimport { createCache, memoryDriver } from \"@bunnery/cache\";\nconst cache = createCache({ driver: memoryDriver() });\nconst pages = m.cacheResponse(cache, { ttl: 60_000, varyBy: [\"accept-language\"], tags: (req) => [req.originalUrl] });\nexport type _pagesNotAny = Expect<IsAny<typeof pages>>;\nexport type _invalidate = Equal<ReturnType<typeof pages.invalidate>, Promise<void>>;\ndeclare const router: BunRouter;\nrouter.get(\"/posts/:id\", pages, (_req, res) => { res.send(\"ok\"); });\nrouter.use(\"/feed\", m.coalesceRequests({ wait: 5_000 }));\ndeclare const res: BunResponse;\nm.addCacheTags(res, \"post:1\");\nexport const _status: t.CacheStatus = \"HIT\";\nexport const _options: t.CacheResponseOptions = { ttl: \"headers\", honorRequest: true, coalesce: { wait: 1_000 } };\nconst once = m.idempotency(cache, { scope: (req) => req.headersObj.get(\"x-user\") ?? undefined, required: true });\nexport type _onceNotAny = Expect<IsAny<typeof once>>;\nrouter.post(\"/payments\", once, (_req, res) => { res.status(201).send(\"ok\"); });\nexport const _idem: t.IdempotencyOptions = { scope: \"global\", fingerprint: false, store: (status) => status < 300 };"
     },
     {
       "spelling": "@bunnery/cache/lib/http",

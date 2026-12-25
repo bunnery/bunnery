@@ -245,6 +245,22 @@ The silent ones come first, then the loud ones.
     owner is refused until it ends. A lock that refuses its own holder fails
     the kit, and anything that renews a claim while it works (a long job's
     lock) loses it at the first TTL. (`lib/testing/conformance.ts`)
+17. **`idempotency()` before authentication, or with `scope: "global"`.**
+    `scope` is required because a key alone is guessable: `"global"` lets one
+    caller replay another's response (it warns once). Mount it after the
+    guard that sets the user, so `scope(req)` can name them (`undefined` is a
+    401), and before validation and the handler. A validation 400 after it is
+    kept and replayed to a retry with the same body. (`lib/http/idempotency.ts`)
+18. **`idempotency()` on Cloudflare KV, or on the memory driver behind
+    several processes.** A driver without locks is refused at build time
+    (`ConfigError`); the memory driver claims keys in one process only, so a
+    duplicate reaching another process runs again (it warns outside tests).
+    Use Redis, SQL or MongoDB behind several processes.
+19. **Expecting a replay to set the same cookie, or to carry the same
+    `X-Request-Id`.** `Set-Cookie`, `Date`, `Age`, `X-Request-Id`, the length
+    and hop-by-hop headers are never replayed; everything else is, unless
+    `replayHeaders.omit` names it. A streamed answer is never kept: its key
+    answers 409 `idempotency-response-unreplayable` and never runs again.
 
 ## Testing
 
@@ -329,6 +345,8 @@ bun add mongodb            # only if you use mongoDriver()
   conformance kit ([Custom drivers](https://bunnery.kingsleyweb.net/cache/reference/custom-drivers.md)).
 - **HTTP response caching** for @bunnery/common's router and both HTTP adapters,
   with stale serving and CDN tags ([HTTP response caching](https://bunnery.kingsleyweb.net/cache/reference/http.md)).
+- **Idempotency keys**: a retried `POST` runs once and gets the first answer
+  again ([Idempotency keys](https://bunnery.kingsleyweb.net/cache/reference/http.md)).
 - **Integrations**: a Keyv store for cache-manager and
   `@nestjs/cache-manager` ([Keyv](https://bunnery.kingsleyweb.net/cache/reference/integrations.md)), a shared
   store for @bunnery/common's `throttle()` ([Throttling](https://bunnery.kingsleyweb.net/cache/reference/integrations.md)), and a bus
@@ -340,7 +358,7 @@ bun add mongodb            # only if you use mongoDriver()
 | Import | What it holds |
 |---|---|
 | `@bunnery/cache` | `createCache`, every driver, `redundant`, `fromSimpleDriver`, `redisBus` and `pgBus`, `cacheBusOf`, the error classes and the types |
-| `@bunnery/cache/http` | `cacheResponse`, `coalesceRequests`, `addCacheTags` ([HTTP response caching](https://bunnery.kingsleyweb.net/cache/reference/http.md)) |
+| `@bunnery/cache/http` | `cacheResponse`, `coalesceRequests`, `addCacheTags` ([HTTP response caching](https://bunnery.kingsleyweb.net/cache/reference/http.md)), `idempotency` ([Idempotency keys](https://bunnery.kingsleyweb.net/cache/reference/http.md)) |
 | `@bunnery/cache/keyv` | `toKeyvStore` ([Keyv](https://bunnery.kingsleyweb.net/cache/reference/integrations.md)) |
 | `@bunnery/cache/throttle` | `cacheThrottleStore` ([Throttling](https://bunnery.kingsleyweb.net/cache/reference/integrations.md)) |
 | `@bunnery/cache/live` | `cacheLiveBus` ([Live invalidation](https://bunnery.kingsleyweb.net/cache/reference/integrations.md)) |
@@ -378,6 +396,7 @@ provides these caches with decorators and a response interceptor.
   [Azure Blob Storage](https://bunnery.kingsleyweb.net/cache/reference/remote-drivers.md) ·
   [Cloudflare KV](https://bunnery.kingsleyweb.net/cache/reference/remote-drivers.md) · [Cloudflare D1](https://bunnery.kingsleyweb.net/cache/reference/remote-drivers.md)
 - Integrations: [HTTP response caching](https://bunnery.kingsleyweb.net/cache/reference/http.md) ·
+  [Idempotency keys](https://bunnery.kingsleyweb.net/cache/reference/http.md) ·
   [Keyv and `@nestjs/cache-manager`](https://bunnery.kingsleyweb.net/cache/reference/integrations.md) ·
   [Live invalidation](https://bunnery.kingsleyweb.net/cache/reference/integrations.md) ·
   [Throttling](https://bunnery.kingsleyweb.net/cache/reference/integrations.md)
@@ -434,9 +453,9 @@ Types: `CacheKey`, `CacheKeyRing`, `FieldContext`, `FieldKeyRing`
 
 ### `@bunnery/cache/http`
 
-Values: `addCacheTags`, `cacheResponse`, `coalesceRequests`
+Values: `addCacheTags`, `cacheResponse`, `coalesceRequests`, `idempotency`
 
-Types: `CacheResponseMiddleware`, `CacheResponseOptions`, `CacheStatus`, `CoalesceRequestsOptions`
+Types: `CacheResponseMiddleware`, `CacheResponseOptions`, `CacheStatus`, `CoalesceRequestsOptions`, `IdempotencyOptions`
 
 ### `@bunnery/cache/keyv`
 
@@ -503,7 +522,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [Cache encryption at rest options](https://bunnery.kingsleyweb.net/cache/reference/encryption.md): @bunnery/cache encryption at rest: keys and rotation, entries that do not open, user ciphers, the cost, the format, hiding names and sealing one field.
 - [Cache events, failure policy and errors](https://bunnery.kingsleyweb.net/cache/reference/failures.md): @bunnery/cache's events and statistics, its logging, the failure policy and circuit breaker that bypass a cache that is down, and the errors it throws.
 - [Stampede and stale-while-revalidate options](https://bunnery.kingsleyweb.net/cache/reference/freshness.md): How @bunnery/cache's getOrSet and wrap share one load between callers, the cross-process lock, and the options for serving stale values while refreshing.
-- [HTTP response caching options](https://bunnery.kingsleyweb.net/cache/reference/http.md): Every option of @bunnery/cache's HTTP response cache for @bunnery/common: what is cached, stale serving over HTTP, and CDN tags (surrogate keys).
+- [HTTP response caching options](https://bunnery.kingsleyweb.net/cache/reference/http.md): Every option of @bunnery/cache's HTTP middleware for @bunnery/common: what is cached, stale serving, CDN tags (surrogate keys) and idempotency keys.
 - [Install @bunnery/cache: features and imports](https://bunnery.kingsleyweb.net/cache/reference/install.md): How to install @bunnery/cache, what it does, which subpath holds what, and the quick start from its README.
 - [Keyv, throttle and live invalidation stores](https://bunnery.kingsleyweb.net/cache/reference/integrations.md): @bunnery/cache as a Keyv store for cache-manager and @nestjs/cache-manager, as a bus for live invalidation, and as the store of @bunnery/common's throttle.
 - [Redis, MongoDB, S3 and Cloudflare drivers](https://bunnery.kingsleyweb.net/cache/reference/remote-drivers.md): Every option of @bunnery/cache's Redis (and Upstash), MongoDB, S3, Azure Blob Storage, Cloudflare KV and Cloudflare D1 drivers.
