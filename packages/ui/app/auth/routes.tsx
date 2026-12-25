@@ -10,6 +10,8 @@ import { SignOut } from "./pages/SignOut";
 import { SignUp } from "./pages/SignUp";
 import { VerifyEmail } from "./pages/VerifyEmail";
 import { TwoFactor } from "./pages/TwoFactor";
+import { MagicLink } from "./pages/MagicLink";
+import { EmailCode } from "./pages/EmailCode";
 import { TwoFactorSetup } from "./lazy";
 import { PageLoading } from "./frame/PageLoading";
 import { Suspense } from "react";
@@ -25,6 +27,8 @@ export const AUTH_ROUTES: readonly RouteDef[] = [
   { path: "/verify-email", element: <VerifyEmail /> },
   { path: "/sign-out", element: <SignOut /> },
   { path: "/two-factor", element: <TwoFactor /> },
+  { path: "/sign-in/link", element: <MagicLink /> },
+  { path: "/sign-in/code", element: <EmailCode /> },
   {
     path: "/account/two-factor",
     element: (

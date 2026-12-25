@@ -61,6 +61,9 @@ export const checkEmailText = defineMessages("auth.checkEmail", {
     "If an account uses {email}, we've sent it a link to reset the password.",
   /** Its sentence after a confirmation link was sent again; `email` is the address. */
   verify: "Check {email} for a link to confirm your address.",
+  /** Its sentence after a sign-in link was asked for; `email` is the address. */
+  magicLink:
+    "If {email} can sign in here, we've sent it a link that signs you in.",
   /** Its sentence when the page does not know which e-mail was sent. */
   general: "Check your inbox for the link we sent.",
   /** The hint above the button that sends the link again. */

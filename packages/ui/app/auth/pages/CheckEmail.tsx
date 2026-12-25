@@ -64,12 +64,15 @@ export function CheckEmail() {
       ? t("general")
       : reason === "reset"
         ? t("reset", { email })
-        : reason === "sign-up"
-          ? t("signUp", { email })
-          : t("verify", { email });
+        : reason === "magic-link"
+          ? t("magicLink", { email })
+          : reason === "sign-up"
+            ? t("signUp", { email })
+            : t("verify", { email });
   const canResend =
     email !== null &&
     reason !== "reset" &&
+    reason !== "magic-link" &&
     config.description.emailVerification.resend;
 
   return (

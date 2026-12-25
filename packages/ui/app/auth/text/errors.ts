@@ -83,4 +83,9 @@ export const errorText = defineMessages("auth.errors", {
   TWO_FACTOR_NOT_ENABLED: "Two-factor sign-in isn't on for this account.",
   /** Its code when an authenticator app is set up already. */
   TOTP_ALREADY_ENABLED: "An authenticator app is set up already.",
+  /** The passkey plugin's code when no passkey of the account matches the one the browser offered. */
+  PASSKEY_NOT_FOUND:
+    "That passkey isn't one this account has. Sign in another way, then add it.",
+  /** Its code when the passkey sign-in could not be checked, or its challenge expired. */
+  AUTHENTICATION_FAILED: "The passkey sign-in didn't go through. Try again.",
 });

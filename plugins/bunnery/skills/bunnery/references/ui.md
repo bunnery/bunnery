@@ -261,6 +261,12 @@ The silent ones come first, then the loud ones.
     where a second factor must be shown each time. Send a person to
     `/account/two-factor` to set one up: it asks for the password, and shows
     the backup codes once. (`app/auth/pages/TwoFactor.tsx`)
+22. **Expecting "Last used" without better-auth's `lastLoginMethod()`
+    plugin, or a social sign-in that lands on better-auth's own error page.**
+    The mark reads that plugin's cookie, so it needs the plugin. A social
+    sign-in sends `errorCallbackURL` to the pages' `/error`, but better-auth
+    must allow that address: set `trustedOrigins` when the pages are on
+    another origin. (`app/auth/pages/SignInMethods.tsx`)
 
 ## Testing
 

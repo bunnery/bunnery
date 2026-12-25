@@ -12,11 +12,23 @@ import { messagesProblems } from "../../kit/browser/i18n/check";
 export type AuthUiMessageKey =
   | "auth.checkEmail.backToSignIn"
   | "auth.checkEmail.general"
+  | "auth.checkEmail.magicLink"
   | "auth.checkEmail.notArrived"
   | "auth.checkEmail.reset"
   | "auth.checkEmail.signUp"
   | "auth.checkEmail.title"
   | "auth.checkEmail.verify"
+  | "auth.emailCode.back"
+  | "auth.emailCode.changeEmail"
+  | "auth.emailCode.codeLabel"
+  | "auth.emailCode.codeRequired"
+  | "auth.emailCode.intro"
+  | "auth.emailCode.resend"
+  | "auth.emailCode.send"
+  | "auth.emailCode.sent"
+  | "auth.emailCode.submit"
+  | "auth.emailCode.title"
+  | "auth.errors.AUTHENTICATION_FAILED"
   | "auth.errors.EMAIL_ALREADY_VERIFIED"
   | "auth.errors.EMAIL_NOT_VERIFIED"
   | "auth.errors.FAILED_TO_CREATE_SESSION"
@@ -32,6 +44,7 @@ export type AuthUiMessageKey =
   | "auth.errors.INVALID_USERNAME_OR_PASSWORD"
   | "auth.errors.OTP_HAS_EXPIRED"
   | "auth.errors.OTP_NOT_ENABLED"
+  | "auth.errors.PASSKEY_NOT_FOUND"
   | "auth.errors.PASSWORD_TOO_LONG"
   | "auth.errors.PASSWORD_TOO_SHORT"
   | "auth.errors.SESSION_EXPIRED"
@@ -91,6 +104,17 @@ export type AuthUiMessageKey =
   | "auth.frame.notFoundBody"
   | "auth.frame.notFoundTitle"
   | "auth.frame.tryAgain"
+  | "auth.magicLink.back"
+  | "auth.magicLink.intro"
+  | "auth.magicLink.submit"
+  | "auth.magicLink.title"
+  | "auth.methods.emailCode"
+  | "auth.methods.label"
+  | "auth.methods.leaving"
+  | "auth.methods.magicLink"
+  | "auth.methods.passkey"
+  | "auth.methods.passkeyCancelled"
+  | "auth.methods.passkeyUnsupported"
   | "auth.problem.account_not_linked"
   | "auth.problem.codeIs"
   | "auth.problem.email_doesnt_match"
@@ -214,11 +238,23 @@ export type AuthUiText = { readonly [K in AuthUiMessageKey]: string };
 export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.checkEmail.backToSignIn": { args: [], tags: [] },
   "auth.checkEmail.general": { args: [], tags: [] },
+  "auth.checkEmail.magicLink": { args: ["email"], tags: [] },
   "auth.checkEmail.notArrived": { args: [], tags: [] },
   "auth.checkEmail.reset": { args: ["email"], tags: [] },
   "auth.checkEmail.signUp": { args: ["email"], tags: [] },
   "auth.checkEmail.title": { args: [], tags: [] },
   "auth.checkEmail.verify": { args: ["email"], tags: [] },
+  "auth.emailCode.back": { args: [], tags: [] },
+  "auth.emailCode.changeEmail": { args: [], tags: [] },
+  "auth.emailCode.codeLabel": { args: [], tags: [] },
+  "auth.emailCode.codeRequired": { args: [], tags: [] },
+  "auth.emailCode.intro": { args: [], tags: [] },
+  "auth.emailCode.resend": { args: [], tags: [] },
+  "auth.emailCode.send": { args: [], tags: [] },
+  "auth.emailCode.sent": { args: ["email"], tags: [] },
+  "auth.emailCode.submit": { args: [], tags: [] },
+  "auth.emailCode.title": { args: [], tags: [] },
+  "auth.errors.AUTHENTICATION_FAILED": { args: [], tags: [] },
   "auth.errors.EMAIL_ALREADY_VERIFIED": { args: [], tags: [] },
   "auth.errors.EMAIL_NOT_VERIFIED": { args: [], tags: [] },
   "auth.errors.FAILED_TO_CREATE_SESSION": { args: [], tags: [] },
@@ -234,6 +270,7 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.errors.INVALID_USERNAME_OR_PASSWORD": { args: [], tags: [] },
   "auth.errors.OTP_HAS_EXPIRED": { args: [], tags: [] },
   "auth.errors.OTP_NOT_ENABLED": { args: [], tags: [] },
+  "auth.errors.PASSKEY_NOT_FOUND": { args: [], tags: [] },
   "auth.errors.PASSWORD_TOO_LONG": { args: [], tags: [] },
   "auth.errors.PASSWORD_TOO_SHORT": { args: [], tags: [] },
   "auth.errors.SESSION_EXPIRED": { args: [], tags: [] },
@@ -293,6 +330,17 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.frame.notFoundBody": { args: [], tags: [] },
   "auth.frame.notFoundTitle": { args: [], tags: [] },
   "auth.frame.tryAgain": { args: [], tags: [] },
+  "auth.magicLink.back": { args: [], tags: [] },
+  "auth.magicLink.intro": { args: [], tags: [] },
+  "auth.magicLink.submit": { args: [], tags: [] },
+  "auth.magicLink.title": { args: [], tags: [] },
+  "auth.methods.emailCode": { args: [], tags: [] },
+  "auth.methods.label": { args: [], tags: [] },
+  "auth.methods.leaving": { args: ["provider"], tags: [] },
+  "auth.methods.magicLink": { args: [], tags: [] },
+  "auth.methods.passkey": { args: [], tags: [] },
+  "auth.methods.passkeyCancelled": { args: [], tags: [] },
+  "auth.methods.passkeyUnsupported": { args: [], tags: [] },
   "auth.problem.account_not_linked": { args: [], tags: [] },
   "auth.problem.codeIs": { args: ["code"], tags: [] },
   "auth.problem.email_doesnt_match": { args: [], tags: [] },
