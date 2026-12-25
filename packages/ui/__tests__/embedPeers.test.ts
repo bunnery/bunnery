@@ -104,6 +104,7 @@ describe("the embeds' imports", () => {
   it("finds the embed entries", () => {
     expect(EMBEDS.map((entry) => entry.spelling).sort()).toEqual([
       `${MANIFEST.name}/auth/embed`,
+      `${MANIFEST.name}/docs/embed`,
       `${MANIFEST.name}/idle/embed`,
       `${MANIFEST.name}/jobs/embed`,
       `${MANIFEST.name}/security/embed`,

@@ -8,7 +8,7 @@ folder per UI, mirroring the package's subpaths:
 | [`jobs/`](./jobs/README.md) | `@bunnery/ui/jobs`: the @bunnery/jobs management UI | `bun jobs/run-all.ts` |
 | [`security/`](./security/README.md) | `@bunnery/ui/security`: the @bunnery/security management UI | `bun security/run-all.ts` |
 | [`auth/`](./auth/README.md) | `@bunnery/ui/auth`: the sign-in pages over better-auth | `bun auth/run-all.ts` |
-| [`docs/`](./docs/README.md) | `@bunnery/ui/docs`: the docs viewer mounted in your page | `bun docs/run-all.ts` |
+| [`docs/`](./docs/README.md) | `@bunnery/ui/docs`: the docs viewer mounted in your page, and its screens in a host's own React bundle (`/docs/embed`) | `bun docs/run-all.ts` |
 | [`idle/`](./idle/README.md) | `@bunnery/ui/idle`: the idle timeout over your own app | `bun idle/run-all.ts` |
 
 The folders are one project: one `package.json`, one `tsconfig.json`

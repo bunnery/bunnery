@@ -5,11 +5,11 @@
  * props. The jobs UI's docs section is built from these.
  *
  * This is browser code (React, TSX, CSS side-effect imports): it is for a host
- * that bundles it (Bun.build does), never for a Node consumer, and it ships as
- * source — there are no declarations, the types ARE the source. It is covered
- * in-repo (the jobs and security apps import its types and subpaths by this
- * name, and `__tests__/treeShaking.test.ts` bundles it); the package's
- * consumer check covers the server-side `lib/` surface.
+ * that bundles it (Bun.build does), never for a Node consumer. It runs as
+ * source, and its types are declarations generated from that source when the
+ * package is packed, so a host's own type checker reads declarations: no
+ * stylesheet module, no `.ts` specifier. It needs `react`, `react-dom` and
+ * `@tanstack/react-query`, optional peers of the package.
  *
  * The two models come out as namespaces: both name a `filterGroups`, and the
  * WebSocket one a `refName` that is not the schema's.

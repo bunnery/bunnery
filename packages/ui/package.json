@@ -110,42 +110,42 @@
     },
     "./docs/embed": {
       "@bunnery/source": "./app/docs/embed.ts",
-      "types": "./app/docs/embed.ts",
+      "types": "./dts/app/docs/embed.d.ts",
       "default": "./app/docs/embed.ts"
     },
     "./docs/embed/routing": {
       "@bunnery/source": "./app/docs/routing.ts",
-      "types": "./app/docs/routing.ts",
+      "types": "./dts/app/docs/routing.d.ts",
       "default": "./app/docs/routing.ts"
     },
     "./docs/embed/router": {
       "@bunnery/source": "./app/docs/router.tsx",
-      "types": "./app/docs/router.tsx",
+      "types": "./dts/app/docs/router.d.ts",
       "default": "./app/docs/router.tsx"
     },
     "./docs/embed/context": {
       "@bunnery/source": "./app/docs/context.ts",
-      "types": "./app/docs/context.ts",
+      "types": "./dts/app/docs/context.d.ts",
       "default": "./app/docs/context.ts"
     },
     "./docs/embed/permissions": {
       "@bunnery/source": "./app/docs/screens/docs/permissions.ts",
-      "types": "./app/docs/screens/docs/permissions.ts",
+      "types": "./dts/app/docs/screens/docs/permissions.d.ts",
       "default": "./app/docs/screens/docs/permissions.ts"
     },
     "./docs/embed/client": {
       "@bunnery/source": "./app/docs/api/client.ts",
-      "types": "./app/docs/api/client.ts",
+      "types": "./dts/app/docs/api/client.d.ts",
       "default": "./app/docs/api/client.ts"
     },
     "./docs/embed/errors": {
       "@bunnery/source": "./app/docs/api/errors.ts",
-      "types": "./app/docs/api/errors.ts",
+      "types": "./dts/app/docs/api/errors.d.ts",
       "default": "./app/docs/api/errors.ts"
     },
     "./docs/embed/unauthorized": {
       "@bunnery/source": "./app/kit/unauthorized.ts",
-      "types": "./app/kit/unauthorized.ts",
+      "types": "./dts/app/kit/unauthorized.d.ts",
       "default": "./app/kit/unauthorized.ts"
     },
     "./auth": {
@@ -259,8 +259,8 @@
   },
   "scripts": {
     "build": "bun scripts/build.ts",
-    "build:types": "bun scripts/build.ts --exports && bun scripts/build-declarations.ts",
-    "prepack": "bun scripts/build.ts && bun scripts/build-declarations.ts",
+    "build:types": "bun scripts/build.ts --exports && bun scripts/build-declarations-embed.ts",
+    "prepack": "bun scripts/build.ts && bun scripts/build-declarations-embed.ts",
     "test": "bun test --check --parallel --timings=bun-timings.json",
     "test:serial": "bun test --check",
     "test:timings": "rm -f bun-timings.json && bun test --check --parallel --timings=bun-timings.json --update-timings",

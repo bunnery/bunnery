@@ -1,5 +1,5 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/ui writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/ui` from the repo root. Every spelling here worked at some point; removing one hides a regression. An entry's `peers` names the optional peers it legitimately needs: it is checked in a consumer that has exactly them, and every entry without `peers` in one that has none, so the root and every `/<ui>/browser` entry are proved to need no domain package. `/jobs` needs bun-jobs (its types name `JobsApi`, and it throws bun-jobs' `ConfigError`); `/security` needs bun-security (its types name `SecurityApi`, and it reads the contract's CSRF header default); `/docs` and `/docs/hosted` need none. The `/<ui>/mount` entries are browser modules (React bundled in, prebuilt in `dist/<ui>/mount/` on pack) typed by their facades in `lib/<ui>/mount.ts`, checked as `browser` entries and imported under Bun, which must run nothing at load. `./idle/embed` is the idle timeout as source for a host's own React (its runtime the TSX in `app/idle/`, built by the host's bundler; its types the facade `lib/idle/embed.ts`): it lists the optional peers `react` and `react-dom`, installed (with their `@types`, from `consumerDependencies`) only in the consumer that checks it, which proves no other entry needs React. `./jobs/embed` and `./security/embed` are the jobs and security apps the same way (runtime the TSX in `app/<ui>/`, types the facades `lib/<ui>/embed.ts`): their source also imports TanStack Query, `@bunnery/client` and the UI's domain contract, so they list those optional peers too, and are checked in consumers with exactly those. The `./docs/embed*` entries (the viewer's screens, for a host app that bundles them) are NOT here: TSX with CSS side-effect imports and React types, shipped as source, a bundler-only surface covered in-repo by the jobs app importing them by name (`app/jobs`), and by `__tests__/entryIsolation.test.ts`.",
+  "$comment": "Import spellings a consumer of @bunnery/ui writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/ui` from the repo root. Every spelling here worked at some point; removing one hides a regression. An entry's `peers` names the optional peers it legitimately needs: it is checked in a consumer that has exactly them, and every entry without `peers` in one that has none, so the root and every `/<ui>/browser` entry are proved to need no domain package. `/jobs` needs bun-jobs (its types name `JobsApi`, and it throws bun-jobs' `ConfigError`); `/security` needs bun-security (its types name `SecurityApi`, and it reads the contract's CSRF header default); `/docs` and `/docs/hosted` need none. The `/<ui>/mount` entries are browser modules (React bundled in, prebuilt in `dist/<ui>/mount/` on pack) typed by their facades in `lib/<ui>/mount.ts`, checked as `browser` entries and imported under Bun, which must run nothing at load. `./idle/embed` is the idle timeout as source for a host's own React (its runtime the TSX in `app/idle/`, built by the host's bundler; its types the facade `lib/idle/embed.ts`): it lists the optional peers `react` and `react-dom`, installed (with their `@types`, from `consumerDependencies`) only in the consumer that checks it, which proves no other entry needs React. `./jobs/embed` and `./security/embed` are the jobs and security apps the same way (runtime the TSX in `app/<ui>/`, types the facades `lib/<ui>/embed.ts`): their source also imports TanStack Query, `@bunnery/client` and the UI's domain contract, so they list those optional peers too, and are checked in consumers with exactly those. The `./docs/embed*` entries are the docs viewer's screens the same way (runtime the TSX in `app/docs/` and `app/kit/`, for a host's bundler), typed by declarations generated from that source on `prepack` (`scripts/build-declarations-embed.ts`, under `dts/app/`): they list the optional peers `react`, `react-dom` and `@tanstack/react-query`, and are checked as `browser` entries in the consumer with exactly those.",
   "workspaceDependencies": [
     "packages/contract",
     "packages/i18n",
@@ -650,6 +650,168 @@
         "UiIdleText"
       ],
       "snippet": "import { createElement, type ReactNode } from \"react\";\nconst node: ReactNode = createElement(m.IdleTimeout, { apiBase: \"/security/api\", appName: \"Back office\", onCoveredChange: (out: boolean) => void out }, \"app\");\nexport type _node = Expect<IsAny<typeof node>>;\nconst _handle: Equal<ReturnType<typeof m.useIdleTimeout>, t.IdleTimeoutHandle | null> = true;\nconst _covered: Equal<t.IdleTimeoutHandle[\"covered\"], boolean> = true;\nconst calls = m.controlPlaneSessionCalls({ apiBase: \"/security/api\", csrfHeader: \"x-csrf\" });\nconst _state: Equal<ReturnType<typeof calls.state>, Promise<t.IdleAnswer>> = true;\nconst _csrf: Equal<typeof m.DEFAULT_SESSION_CSRF_HEADER, \"x-bun-security-csrf\"> = true;",
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/docs/embed",
+      "peers": ["@tanstack/react-query", "react", "react-dom"],
+      "values": [
+        "HttpReference",
+        "WsReference",
+        "SchemaTree",
+        "Prose",
+        "InlineText",
+        "PayloadSchema",
+        "PermissionMarker",
+        "RouterProvider",
+        "Link",
+        "Navigate",
+        "DocsClientContext",
+        "DocsFetchContext",
+        "DocsUiConfigContext",
+        "createDocsClient",
+        "ApiError",
+        "isApiError",
+        "httpModel",
+        "httpTryIt",
+        "wsModel",
+        "wsFormat"
+      ],
+      "types": [
+        "HttpReferenceProps",
+        "WsReferenceProps",
+        "PayloadSchemaProps",
+        "WsConsole",
+        "WsPaneOptions",
+        "PermissionProbe",
+        "WsAddressOptions",
+        "LimitInfo",
+        "LinkProps",
+        "RouterProviderProps",
+        "ApiErrorInit",
+        "ApiErrorKind",
+        "ProblemDto",
+        "ProblemIssueDto",
+        "DocsClient",
+        "FetchLike",
+        "HttpMethod",
+        "QueryParams",
+        "RequestOptions",
+        "RawResponse",
+        "SpecDocument",
+        "SchemaTreeProps",
+        "ProseProps"
+      ],
+      "snippet": "import { createElement, type ReactNode } from \"react\";\nconst doc: t.SpecDocument = { openapi: \"3.1.0\", info: { title: \"Example\", version: \"1\" }, paths: {} };\nconst client: t.DocsClient = m.createDocsClient({ base: \"/api\", csrfHeader: null });\nconst http: ReactNode = createElement(m.HttpReference, { doc, client, readOnly: true });\nconst ws: ReactNode = createElement(m.WsReference, { document: doc });\nconst routed: ReactNode = createElement(m.RouterProvider, { basePath: \"/docs\", children: [http, ws] });\nexport type _node = Expect<IsAny<typeof routed>>;\nexport type _client = Expect<IsAny<typeof client>>;\nconst _doc: Equal<t.HttpReferenceProps[\"doc\"], t.SpecDocument> = true;\nconst _error: boolean = m.isApiError(new Error(\"x\"));",
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/docs/embed/routing",
+      "peers": ["@tanstack/react-query", "react", "react-dom"],
+      "values": [
+        "useLocation",
+        "useNavigate",
+        "useParams",
+        "matchPath",
+        "normalizeBasePath",
+        "windowHistory",
+        "RouterContext"
+      ],
+      "types": [
+        "AppLocation",
+        "NavigateOptions",
+        "RouterContextValue",
+        "RouterHistory",
+        "RouteDef"
+      ],
+      "snippet": "const _params: Equal<ReturnType<typeof m.matchPath>, Record<string, string> | null> = true;\nconst _base: string = m.normalizeBasePath(\"/docs/\");",
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/docs/embed/router",
+      "peers": ["@tanstack/react-query", "react", "react-dom"],
+      "values": ["Routes", "Link", "Navigate", "RouterProvider"],
+      "types": [
+        "RoutesProps",
+        "LinkProps",
+        "NavigateProps",
+        "RouterProviderProps"
+      ],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/docs/embed/context",
+      "peers": ["@tanstack/react-query", "react", "react-dom"],
+      "values": [
+        "DocsUiConfigContext",
+        "DocsClientContext",
+        "DocsFetchContext",
+        "useDocsUiConfig",
+        "useDocsClient",
+        "useDocsFetch"
+      ],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/docs/embed/permissions",
+      "peers": ["@tanstack/react-query", "react", "react-dom"],
+      "types": ["PermissionProbe"],
+      "snippet": "const _probe: t.PermissionProbe = (action: string) => action === \"read\";",
+      "browser": true,
+      "runtime": false
+    },
+    {
+      "spelling": "@bunnery/ui/docs/embed/client",
+      "peers": ["@tanstack/react-query", "react", "react-dom"],
+      "values": [
+        "createDocsClient",
+        "serializeQuery",
+        "segment",
+        "CSRF_HEADER_VALUE"
+      ],
+      "types": [
+        "DocsClient",
+        "DocsClientOptions",
+        "FetchLike",
+        "HttpMethod",
+        "QueryParams",
+        "QueryScalar",
+        "QueryValue",
+        "RequestOptions",
+        "RawResponse"
+      ],
+      "snippet": "const _query: string = m.serializeQuery({ page: 2, tag: [\"a\", \"b\"] });\nconst _options: t.DocsClientOptions = { base: \"/api\", csrfHeader: \"x-csrf\" };",
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/docs/embed/errors",
+      "peers": ["@tanstack/react-query", "react", "react-dom"],
+      "values": ["ApiError", "isApiError", "isProblem"],
+      "types": [
+        "ApiErrorInit",
+        "ApiErrorKind",
+        "ProblemDto",
+        "ProblemIssueDto"
+      ],
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/docs/embed/unauthorized",
+      "peers": ["@tanstack/react-query", "react", "react-dom"],
+      "values": [
+        "createUnauthorizedRedirect",
+        "createUnauthorizedCallback",
+        "watchAuthFailures",
+        "statusOf",
+        "NO_UNAUTHORIZED_REDIRECT",
+        "UnauthorizedRedirectContext",
+        "useUnauthorizedRedirect"
+      ],
+      "types": [
+        "RedirectLocation",
+        "UnauthorizedRedirect",
+        "UnauthorizedRedirectOptions"
+      ],
       "browser": true
     },
     {
