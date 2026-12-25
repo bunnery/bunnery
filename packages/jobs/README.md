@@ -3707,7 +3707,8 @@ Bun.serve({
 
 | Option | Default | Meaning |
 |---|---|---|
-| `url` | required | The executor's address. `https:`, or `http:` to a loopback address only. No credentials in it. |
+| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only. No credentials in it. |
+| `provider` | none: `url` is reached over HTTPS | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
 | `secret` | required | The key both sides sign with, at least 32 bytes; a list signs with the first and accepts any, for a rotation. |
 | `timeout` | the executor's `maxDurationMs` | How long one attempt may take on the executor, its transport tries included. The worker renews the lease meanwhile, so `lockDuration` does not bound it; the job's own `timeout` still does. |
 | `maxInFlight` | the worker's `concurrency` | Most attempts in flight to the executor at once: lower it when the executor's concurrency is the scarce resource. |
@@ -3771,11 +3772,54 @@ worker sends the executor a signed `cancel` if it supports one, and the
 attempt ends with the abort's reason.
 
 The worker's record says where its attempts run: `kind: "endpoint"`,
-`processor: "remote"`, the executor's origin as `endpoint`, and, once it has
-answered, `remote` with what it said about itself (its `name`, `protocol`,
-`runtime` and `names`), when it last answered (`lastSeenAt`) and how many
-transport failures in a row it has had (`failures`). The management API
-serves `endpoint` only with `serialize.exposeEndpoints`.
+`processor: "remote"`, the executor's origin (or a provider's label for it)
+as `endpoint`, and, once it has answered, `remote` with the transport's
+`binding` (`"http"`, or a provider's own), what the executor said about
+itself (its `name`, `protocol`, `runtime` and `names`), when it last
+answered (`lastSeenAt`) and how many transport failures in a row it has had
+(`failures`). The management API serves `endpoint` only with
+`serialize.exposeEndpoints`.
+
+#### Through a provider
+
+A compute provider's **execute** facet carries the requests instead of a
+plain `fetch`: a platform's invoke API, a private network, a token header
+the platform wants. The worker still builds and signs every request and
+verifies every answer, so the provider can fail to deliver an outcome but
+never change one.
+
+```ts
+import { httpsExecute } from "@bunnery/jobs/providers/https";
+
+const worker = jobs.remoteWorker("media", {
+  provider: httpsExecute({
+    url: "https://media.example.com/jobs",
+    headers: { authorization: `Bearer ${process.env.PLATFORM_TOKEN}` },
+  }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+- **`url` or `locate()`, not both.** A provider whose facet finds the
+  endpoint itself (`httpsExecute` does, from its `url`) takes no `url` in
+  the target; one without `locate()` needs it. Either mistake is a
+  `ConfigError` when the worker is made, or, while an asynchronous config is
+  still validating, opens the circuit breaker at the first attempt.
+- **The smaller limit wins.** The worker uses the smaller of the
+  transport's `maxDurationMs` and `maxMessageBytes` and the executor's own,
+  and logs one `warn` per endpoint when the transport's is more than 10%
+  below the executor's. It keeps attempts in flight under the platform's
+  `maxConcurrency` when the provider declares one.
+- **A provider's errors feed the breaker by kind.** `auth` and
+  `misconfigured` open it at once, and `misconfigured` makes the provider
+  find the endpoint again; `transient` and `quota` count toward it; a
+  `throttled` platform is waited out (`retryAfterMs`) without counting.
+  The outage's log line names the provider and its `PROVIDER_<KIND>` code.
+- **Its declared secrets are redacted** from what it logs, as a summon
+  provider's are, and it is listed by `GET /providers` with
+  `facets: ["execute"]`.
+
+Writing one for a platform: [Writing a compute provider](docs/providers/author-guide.md#14-an-execute-facet).
 
 Three of its settings can be changed while it runs, through a config
 override like any other (see [Controlling workers from another process](#controlling-workers-from-another-process)):
@@ -4938,8 +4982,9 @@ A summoner for a platform can be published as a **compute provider**: a
 package made with `defineComputeProvider` from
 `@bunnery/jobs/provider`, with an identity, a config schema that
 declares its secrets, and a summon facet whose capabilities the controller
-reads instead of knowing the platform. Its guides ship in this package, in
-`docs/providers/`:
+reads instead of knowing the platform. A provider can also have an
+**execute** facet, which carries a remote worker's requests to its
+executor. Its guides ship in this package, in `docs/providers/`:
 
 - [Compute providers](docs/providers/README.md): what a provider is, and
   which page to read.
@@ -6945,7 +6990,7 @@ const actions = JOBS_API_ACTIONS.filter(
     action === "providers.validate",
 );
 export const api = createJobsApi({ jobs, basePath: "/admin/jobs", authorize, actions });
-// GET  /admin/jobs/providers → { api: { core: "0.1", summon: "0.2" }, providers: [{ id: "bun-jobs-provider-acme@1.0.0~1", … }] }
+// GET  /admin/jobs/providers → { api: { core: "0.1", summon: "0.2", execute: "0.1" }, providers: [{ id: "bun-jobs-provider-acme@1.0.0~1", facets: ["summon"], … }] }
 // POST /admin/jobs/providers/bun-jobs-provider-acme@1.0.0~1/validate
 //   → { id, ok: false, checks: [], error: { kind: "auth", detail: "InvalidToken" } }
 ```

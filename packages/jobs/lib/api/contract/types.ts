@@ -1217,6 +1217,8 @@ export interface SummonProviderDto {
     core: string;
     /** The summon facet version, when it has one. */
     summon?: string;
+    /** The execute facet version, when it has one. */
+    execute?: string;
   };
 }
 
@@ -1982,6 +1984,13 @@ export interface ProviderDto {
   /** Who the provider is. */
   provider: SummonProviderDto;
   /**
+   * The facets it has, in this order: `"summon"` (it can start compute for
+   * a queue's summoning) and `"execute"` (it carries a remote worker's
+   * requests to its executor). Show a value this build does not know as
+   * its raw string.
+   */
+  facets: ("summon" | "execute")[];
+  /**
    * How far its config has got: `"ready"` (validated, facets built),
    * `"pending"` (an asynchronous schema is still validating it), `"failed"`
    * (the latest validation rejected, or building its facets threw). About
@@ -2022,6 +2031,8 @@ export interface ProviderListDto {
     core: string;
     /** The summon facet. */
     summon: string;
+    /** The execute facet. */
+    execute: string;
   };
   /** The providers, in the order they were configured. */
   providers: ProviderDto[];

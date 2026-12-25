@@ -31,15 +31,20 @@ accepts. It declares:
   plugin API versions it was written against (`apiVersion`);
 - **a config schema**: any [Standard Schema](https://standardschema.dev), and
   the paths in the config that hold **secrets**;
-- **facets**: what it can do. This version has one, **summon**: starting
-  compute for a queue. Its `capabilities` say how the platform behaves, and
-  the controller reads them instead of knowing platforms by name.
+- **facets**: what it can do. **summon** starts compute for a queue; its
+  `capabilities` say how the platform behaves, and the controller reads them
+  instead of knowing platforms by name. **execute** carries a remote
+  worker's signed requests to its executor; its `capabilities` say what the
+  transport can carry, and the worker reads them the same way.
 
 There is no registry: a provider is an import, passed in where it is used.
 
-One provider ships with @bunnery/jobs: **`localCompute`**, which summons workers
-as child processes on the host the controller runs on. See
-[Summoning on this host](./user-guide.md#summoning-on-this-host-localcompute).
+Two providers ship with @bunnery/jobs: **`localCompute`**, which summons
+workers as child processes on the host the controller runs on (see
+[Summoning on this host](./user-guide.md#summoning-on-this-host-localcompute)),
+and **`httpsExecute`** from `@bunnery/jobs/providers/https`, which reaches a
+remote executor over HTTPS (see
+[Passing it in](./user-guide.md#4-passing-it-in)).
 
 A plain function also works, through `defineSummoner` from
 `@bunnery/jobs/summon`: the same thing without the ceremony, for code
@@ -47,12 +52,13 @@ you own. A provider plugin is for code you publish.
 
 ## Status
 
-**Experimental.** The plugin API is versioned per facet, and both versions
-are `0.1` (`COMPUTE_PROVIDER_API`): any `0.x` minor may change it, and the
-first controller handed a provider logs one `warn` per process saying so
-(never for `defineSummoner`, which is your own code). Only the summon facet
-exists; there is no execute facet yet, and a definition that declares one is
-refused.
+**Experimental.** The plugin API is versioned per facet (`core` `0.1`,
+`summon` `0.2`, `execute` `0.1`: `COMPUTE_PROVIDER_API`): any `0.x` minor may
+change it, and the first controller handed a provider logs one `warn` per
+process saying so (never for `defineSummoner`, which is your own code). Two
+facets exist: **summon**, which starts compute for a queue, and **execute**,
+which carries a remote worker's requests to its executor, in the exchange
+shape (one signed request, one response).
 
 ## Elsewhere
 

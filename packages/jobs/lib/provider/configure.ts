@@ -1,5 +1,6 @@
 import type { StandardSchemaV1 } from "@bunnery/common";
 import type { ProviderSetupContext } from "./context";
+import type { ExecuteFacet, TransportCapabilities } from "./execute";
 import type {
   ComputeProviderDefinition,
   ConfiguredProvider,
@@ -14,6 +15,7 @@ import { ConfigError } from "../shared/errors";
 import { createJobsLogger } from "../shared/logger";
 import { providerCallContext } from "./context";
 import { CONFIGURED_PROVIDER } from "./define";
+import { checkExecuteFacet } from "./execute";
 import {
   encodedForms,
   MIN_SECRET_LENGTH,
@@ -34,8 +36,7 @@ import { negotiate } from "./version";
  *   instead is rethrown as a redacted copy (same class; declared secrets
  *   and credential shapes gone from message, stack, cause and fields).
  * - **An asynchronous schema**: `provider(config)` returns at once and the
- *   first validation starts. The summon facet is a stand-in until it
- *   succeeds. `ready` rejects with the same redacted copy the synchronous
+ *   first validation starts. Each facet is a stand-in until it succeeds. `ready` rejects with the same redacted copy the synchronous
  *   path throws. A validation in flight is shared by everyone waiting on it; a
  *   success is kept; a failure is kept only until someone asks again, so a
  *   transient fault (a network call inside the schema) clears on the next
@@ -56,6 +57,8 @@ interface ProviderState {
   config: unknown;
   /** The summon facet, once built. */
   facet: SummonFacet | undefined;
+  /** The execute facet, once built. */
+  execute: ExecuteFacet | undefined;
   /** The latest validation's promise: what `ready` answers. */
   current: Promise<void>;
   /** The validation in flight, if one is. */
@@ -74,7 +77,7 @@ interface ProviderState {
   entry: RegisteredProvider | undefined;
 }
 
-/** Configured providers, and the stand-in facets of pending ones, to their state. */
+/** Configured providers, and the stand-in facets (summon and execute) of pending ones, to their state. */
 const STATES = new WeakMap<object, ProviderState>();
 
 /**
@@ -253,25 +256,30 @@ function providerLogger(state: ProviderState) {
  * once the build has succeeded.
  */
 function adopt(state: ProviderState, config: unknown): SummonFacet | undefined {
-  const build = state.definition.summon;
-  let facet: SummonFacet | undefined;
-  if (build !== undefined) {
-    const context: ProviderSetupContext = {
-      api: negotiate(state.identity.apiVersion),
-      hostVersion: JOBS_VERSION,
-      logger: redactingLogger(
-        createJobsLogger(
-          undefined,
-          { provider: state.identity.name },
-          "provider",
-        ),
-        secretValues(state.definition, config),
+  const { summon: build, execute: buildExecute } = state.definition;
+  const context = (): ProviderSetupContext => ({
+    api: negotiate(state.identity.apiVersion),
+    hostVersion: JOBS_VERSION,
+    logger: redactingLogger(
+      createJobsLogger(
+        undefined,
+        { provider: state.identity.name },
+        "provider",
       ),
-    };
-    facet = checkFacet(state.identity, build(config, context));
-  }
+      secretValues(state.definition, config),
+    ),
+  });
+  const facet =
+    build === undefined
+      ? undefined
+      : checkFacet(state.identity, build(config, context()));
+  const execute =
+    buildExecute === undefined
+      ? undefined
+      : checkExecuteFacet(state.identity, buildExecute(config, context()));
   state.config = config;
   state.facet = facet;
+  state.execute = execute;
   state.known = true;
   return facet;
 }
@@ -437,6 +445,49 @@ function standIn(state: ProviderState): SummonFacet {
 }
 
 /**
+ * The stand-in execute facet of a provider whose config validates
+ * asynchronously: its calls wait for the config, and its `capabilities` are
+ * unknown (a `ConfigError`) until then. A remote worker waits for the real
+ * facet (`executeReadiness`) before it reads anything.
+ */
+function executeStandIn(state: ProviderState): ExecuteFacet {
+  const real = async (): Promise<ExecuteFacet> => {
+    await settle(state);
+    return state.execute!;
+  };
+  const facet: ExecuteFacet = Object.freeze({
+    get capabilities(): TransportCapabilities {
+      if (state.execute === undefined) {
+        throw new ConfigError(
+          `Compute provider ${state.identity.name}'s config is still being validated: await its ready before reading capabilities`,
+          { provider: state.identity.name },
+        );
+      }
+      return state.execute.capabilities;
+    },
+    get runtime(): string | undefined {
+      return state.execute?.runtime;
+    },
+    send: async (request, context) =>
+      await (
+        await real()
+      ).send!(request, context),
+    locate: async (context) => {
+      const target = await real();
+      if (target.locate === undefined) {
+        throw new ConfigError(
+          `Compute provider ${state.identity.name}'s execute facet has no locate: the target's url is used`,
+          { provider: state.identity.name },
+        );
+      }
+      return await target.locate(context);
+    },
+  } satisfies ExecuteFacet);
+  STATES.set(facet, state);
+  return facet;
+}
+
+/**
  * Internal: `provider(config)`. Validates now when the schema answers
  * synchronously, and builds the facets.
  *
@@ -457,6 +508,7 @@ export function configure<TConfig, TInput>(
     known: false,
     config: undefined,
     facet: undefined,
+    execute: undefined,
     current: Promise.resolve(),
     inFlight: undefined,
     fatal: undefined,
@@ -480,15 +532,19 @@ export function configure<TConfig, TInput>(
     throw redactThrown(error, secretValues(general, input));
   }
   let summon: SummonFacet | undefined;
+  let execute: ExecuteFacet | undefined;
   if (isPromiseLike<StandardSchemaV1.Result<unknown>>(result)) {
     void attempt(state, result);
     summon = definition.summon === undefined ? undefined : standIn(state);
+    execute =
+      definition.execute === undefined ? undefined : executeStandIn(state);
   } else {
     if (result.issues !== undefined) {
       throw invalid(state, result.issues);
     }
     try {
       summon = adopt(state, result.value);
+      execute = state.execute;
     } catch (error) {
       throw redactThrown(error, [
         ...secretValues(general, input),
@@ -548,6 +604,7 @@ export function configure<TConfig, TInput>(
       return state.current;
     },
     ...(summon === undefined ? {} : { summon }),
+    ...(execute === undefined ? {} : { execute }),
     describe,
     validate,
     [CONFIGURED_PROVIDER]: true as const,
@@ -584,18 +641,54 @@ function readinessOf(state: ProviderState): ProviderReadiness {
 export function registeredProvider(configured: {
   /** Its summon facet: a pending provider's stand-in leads to its state. */
   readonly summon?: unknown;
+  /** Its execute facet: likewise. */
+  readonly execute?: unknown;
   /** Its preflight: a spread keeps the instance's own. */
   readonly validate?: unknown;
 }): RegisteredProvider | undefined {
   const state =
     STATES.get(configured) ??
-    (typeof configured.summon === "object" && configured.summon !== null
-      ? STATES.get(configured.summon)
-      : undefined) ??
+    stateOfFacet(configured.summon) ??
+    stateOfFacet(configured.execute) ??
     (typeof configured.validate === "function"
       ? VALIDATORS.get(configured.validate)
       : undefined);
   return state?.entry;
+}
+
+/** The state behind a stand-in facet, or `undefined`. */
+function stateOfFacet(facet: unknown): ProviderState | undefined {
+  return typeof facet === "object" && facet !== null
+    ? STATES.get(facet)
+    : undefined;
+}
+
+/** Internal: how an execute facet stands, for a remote worker (see {@link executeReadiness}). */
+export interface ExecuteReadiness {
+  /** The real facet, or `undefined` while the config is validating (or failed to build). */
+  settled: () => ExecuteFacet | undefined;
+  /** Waits for the real facet, joining a validation in flight; rejects with its failure. */
+  settle: () => Promise<ExecuteFacet>;
+}
+
+/**
+ * Internal, for a remote worker: how a provider's execute facet stands.
+ * `settled` is the real facet when it can be read now (always, except for
+ * the stand-in of a provider whose config is still validating); `settle`
+ * waits for it, sharing a validation in flight and retrying one that failed.
+ */
+export function executeReadiness(facet: ExecuteFacet): ExecuteReadiness {
+  const state = STATES.get(facet);
+  if (state === undefined) {
+    return { settled: () => facet, settle: async () => facet };
+  }
+  return {
+    settled: () => (state.known ? state.execute : undefined),
+    settle: async () => {
+      await settle(state);
+      return state.execute!;
+    },
+  };
 }
 
 /** Internal: how a summoner's facet stands, for the controller (see {@link facetReadiness}). */
@@ -670,15 +763,16 @@ export function providerSecrets(configured: {
   readonly config?: unknown;
   /** Its summon facet: a pending provider's stand-in leads to its live state. */
   readonly summon?: unknown;
+  /** Its execute facet: likewise. */
+  readonly execute?: unknown;
 }): unknown[] {
   // The live state, through the configured provider or — for a spread taken
   // before an asynchronous config was validated, whose `config` is a stale
   // `undefined` — through the stand-in facet it copied.
   const state =
     STATES.get(configured) ??
-    (typeof configured.summon === "object" && configured.summon !== null
-      ? STATES.get(configured.summon)
-      : undefined);
+    stateOfFacet(configured.summon) ??
+    stateOfFacet(configured.execute);
   if (state !== undefined) {
     return secretValues(
       state.definition,

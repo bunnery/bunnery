@@ -94,6 +94,56 @@ describe("the Providers screen", () => {
     expect(page().getByText("fly", { selector: "h2, h3" })).not.toBeNull();
   });
 
+  it("shows each provider's facets and the API's facet versions", async () => {
+    await openScreen({
+      "GET /providers": {
+        body: list([
+          provider(),
+          provider({
+            id: "@bunnery/jobs:https@0.1.0~1",
+            provider: {
+              name: "@bunnery/jobs:https",
+              version: "0.1.0",
+              kind: "https",
+              displayName: "HTTPS",
+              apiVersion: { core: "0.1", execute: "0.1" },
+            },
+            facets: ["execute"],
+            facts: { scheme: "https", host: "worker.example.com" },
+            preflight: false,
+            configSchema: false,
+          }),
+          provider({
+            id: "@acme/bun-jobs-new@1.0.0~1",
+            facets: ["summon", "teleport" as "summon"],
+          }),
+        ]),
+      },
+    });
+    const ecs = await card();
+    expect(within(ecs).getByTestId("provider-facet-summon").textContent).toBe(
+      "Summon",
+    );
+    expect(within(ecs).queryByTestId("provider-facet-execute")).toBeNull();
+    const https = await card("@bunnery/jobs:https@0.1.0~1");
+    expect(
+      within(https).getByTestId("provider-facet-execute").textContent,
+    ).toBe("Execute");
+    expect(within(https).queryByTestId("provider-facet-summon")).toBeNull();
+    // A facet this build does not know shows as its raw string.
+    const unknown = await card("@acme/bun-jobs-new@1.0.0~1");
+    expect(
+      within(unknown).getByTestId("provider-facet-teleport").textContent,
+    ).toBe("teleport");
+    expect(page().getByTestId("providers-api").textContent).toContain(
+      "Provider API 0.1, summon facet 0.2, execute facet 0.1.",
+    );
+    // The readiness hint no longer speaks of summoning alone.
+    expect(
+      within(ecs).getByTestId("provider-readiness").getAttribute("title"),
+    ).toBe("Its config is validated and its facets are built.");
+  });
+
   it("says when nothing is configured", async () => {
     await openScreen({ "GET /providers": { body: list([]) } });
     await waitFor(() =>

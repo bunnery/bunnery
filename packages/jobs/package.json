@@ -56,6 +56,11 @@
       "types": "./dts/provider/testing/index.d.ts",
       "default": "./lib/provider/testing/index.ts"
     },
+    "./providers/https": {
+      "@bunnery/source": "./lib/providers/https.ts",
+      "types": "./dts/providers/https.d.ts",
+      "default": "./lib/providers/https.ts"
+    },
     "./remote": {
       "@bunnery/source": "./lib/remote/index.ts",
       "types": "./dts/remote/index.d.ts",

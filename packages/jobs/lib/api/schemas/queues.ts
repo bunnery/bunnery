@@ -545,6 +545,9 @@ export const SummonProviderSchema = s.object({
       description: "The core plugin API version, `major.minor`.",
     }),
     summon: s.optional(s.string({ description: "The summon facet version." })),
+    execute: s.optional(
+      s.string({ description: "The execute facet version." }),
+    ),
   }),
 });
 

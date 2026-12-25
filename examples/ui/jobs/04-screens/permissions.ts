@@ -8171,6 +8171,7 @@ function preflightProvider(id: string): ProviderDto {
   return {
     id,
     provider: mailGrouped.summoner!.provider,
+    facets: ["summon"],
     readiness: "ready",
     facts: {},
     preflight: true,

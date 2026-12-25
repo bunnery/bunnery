@@ -1677,14 +1677,20 @@ export class BunQueueWorker<
    * For an `"endpoint"` target it is built afresh on each read, since its
    * `remote` block follows the executor's answers: what the executor said in
    * its handshake, when it last answered, and the transport failures in a
-   * row. Each read is frozen too.
+   * row; and its `endpoint` is known once a provider has located it. Each
+   * read is frozen too.
    */
   get target(): Readonly<WorkerTargetInfo> {
     if (this.#target instanceof RemoteTarget) {
       const remote = this.#target.info();
-      return remote === undefined
+      const endpoint = this.#target.endpoint();
+      return remote === undefined && endpoint === this.#targetInfo.endpoint
         ? this.#targetInfo
-        : Object.freeze({ ...this.#targetInfo, remote });
+        : Object.freeze({
+            ...this.#targetInfo,
+            ...(endpoint === undefined ? {} : { endpoint }),
+            ...(remote === undefined ? {} : { remote }),
+          });
     }
     return this.#targetInfo;
   }

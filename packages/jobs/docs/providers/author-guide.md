@@ -12,9 +12,11 @@ Look names up in [the API reference](./reference.md); read
 ## 1. What you are building
 
 A provider is one object made by `defineComputeProvider`: an identity, a
-config schema, and a **facet** for each thing it can do. This version has
-one facet, **summon**: start compute running an ordinary @bunnery/jobs worker,
-because a queue has work and no worker.
+config schema, and a **facet** for each thing it can do. This guide builds
+the **summon** facet: start compute running an ordinary @bunnery/jobs worker,
+because a queue has work and no worker. The other facet, **execute**, carries
+a remote worker's requests to its executor; it has
+[its own section](#14-an-execute-facet).
 
 The controller does the rest: it reads demand, decides when to summon,
 claims each attempt in the backend so two controllers never summon twice for
@@ -940,3 +942,40 @@ reasons):
   and typechecks it as a user would.
 - **Publish the kit's report**, so users know what was tested, and that it
   was tested against a fake.
+
+## 14. An execute facet
+
+A provider can also, or instead, carry a remote worker's requests: the
+**execute** facet. A remote worker runs each attempt on an executor
+(`createRemoteExecutor` from `@bunnery/jobs/remote`); with an execute
+provider it reaches that executor through the platform's own path (an invoke
+API, a private network) rather than a public URL.
+
+The worker keeps the protocol: it builds each request, signs it, and
+verifies each answer. Your `send` receives a complete, signed `Request`,
+adds the platform's own headers, and returns the platform's `Response`. It
+can fail to deliver an answer, but never change one: an answer that does
+not verify is not believed.
+
+- **Declare it**: `apiVersion: { core: "0.1", execute: "0.1" }` (beside
+  `summon` when you have both), and `execute: (config, setup) =>
+  exchangeTransport({ … })`. The
+  [reference's example](./reference.md#exchangetransport) is a whole provider.
+- **Declare the limits truthfully**: `maxDurationMs` is the platform's
+  invocation limit, `maxMessageBytes` its payload limit, and
+  `maxConcurrency` its reserved concurrency when it has one. The worker uses
+  the smaller of each and the executor's own, and holds its attempts in
+  flight under `maxConcurrency`.
+- **`locate()`** finds the endpoint from the config (a function's URL), so
+  the user's target needs no `url`. It is called again after a
+  `misconfigured` error, so a moved endpoint is found again.
+- **Map errors by kind**, as for summon: `auth` and `misconfigured` open the
+  worker's circuit breaker at once, `throttled` is waited out without
+  counting, `transient` and `quota` count toward it. Return the
+  *executor's* non-2xx answers as the `Response`; throw only when the
+  platform itself did not answer normally.
+- **Publish** with the keyword `bun-jobs-provider-execute` as well, and the
+  facet in the `"bun-jobs"` field.
+
+`httpsExecute` from `@bunnery/jobs/providers/https` is the built-in one:
+plain HTTPS with optional headers.

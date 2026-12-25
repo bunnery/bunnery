@@ -1,5 +1,6 @@
 import type {
   ComputeProviderDefinition,
+  ExecuteFacet,
   ProviderSetupContext,
   SummonCapabilities,
   SummonFacet,
@@ -104,7 +105,11 @@ describe("defineComputeProvider: the definition", () => {
     expect(Symbol.keyFor(CONFIGURED_PROVIDER)).toBe(
       "@bunnery/jobs/configured-provider",
     );
-    expect(COMPUTE_PROVIDER_API).toEqual({ core: "0.1", summon: "0.2" });
+    expect(COMPUTE_PROVIDER_API).toEqual({
+      core: "0.1",
+      summon: "0.2",
+      execute: "0.1",
+    });
     expect(Object.isFrozen(COMPUTE_PROVIDER_API)).toBe(true);
   });
 
@@ -162,20 +167,63 @@ describe("defineComputeProvider: the definition", () => {
     ).not.toThrow();
   });
 
-  it("refuses an execute facet: this build has none", () => {
+  it("checks an execute facet's version as it checks summon's", () => {
+    const { summon: _summon, ...noSummon } = definition();
+    const execute = () => ({}) as ExecuteFacet;
+    // A facet without its version, and a version without its facet.
     expect(() =>
       defineComputeProvider({
-        ...definition(),
-        execute: () => ({}),
-      } as ComputeProviderDefinition<unknown>),
-    ).toThrow(/has no execute facet/);
+        ...noSummon,
+        apiVersion: { core: "0.1" },
+        execute,
+      }),
+    ).toThrow(/has an execute facet but no apiVersion\.execute/);
     expect(() =>
-      defineComputeProvider(
-        definition({
-          apiVersion: { core: "0.1", summon: "0.1", execute: "0.1" },
-        } as Partial<ComputeProviderDefinition<unknown>>),
-      ),
-    ).toThrow(/has no execute facet/);
+      defineComputeProvider({
+        ...noSummon,
+        apiVersion: { core: "0.1", execute: "0.1" },
+      }),
+    ).toThrow(/declares apiVersion\.execute but has no execute facet/);
+    // Another major is refused, naming the side to upgrade.
+    expect(() =>
+      defineComputeProvider({
+        ...noSummon,
+        apiVersion: { core: "0.1", execute: "1.0" },
+        execute,
+      }),
+    ).toThrow(
+      /written for execute 1\.0, and this @bunnery\/jobs speaks execute 0\.1: upgrade @bunnery\/jobs/,
+    );
+    expect(() =>
+      defineComputeProvider({
+        ...noSummon,
+        apiVersion: { core: "0.1", execute: "0.x" },
+        execute,
+      }),
+    ).toThrow(/apiVersion\.execute must be a "major\.minor" string/);
+    // The matching major is accepted, alone or beside summon, and the
+    // identity keeps the declared version.
+    const both = defineComputeProvider({
+      ...definition(),
+      apiVersion: { core: "0.1", summon: "0.2", execute: "0.1" },
+      execute,
+    });
+    expect(both.definition.apiVersion.execute).toBe("0.1");
+    expect(() =>
+      defineComputeProvider({
+        ...noSummon,
+        apiVersion: { core: "0.1", execute: "0.9" },
+        execute,
+      }),
+    ).not.toThrow();
+    // A non-function execute is refused.
+    expect(() =>
+      defineComputeProvider({
+        ...noSummon,
+        apiVersion: { core: "0.1", execute: "0.1" },
+        execute: "nope" as unknown as () => ExecuteFacet,
+      }),
+    ).toThrow(/execute must be a function/);
   });
 
   it("refuses a config that is not a Standard Schema, and malformed secrets", () => {

@@ -62,8 +62,8 @@ which versions it supports:
 
 The plugin API is **experimental** while its versions are `0.x`: any `0.x`
 minor may change it, so a provider's peer range is one @bunnery/jobs minor wide.
-This @bunnery/jobs speaks `core` `0.1` and `summon` `0.2`, and has no execute
-facet. A provider declaring summon `0.1` still works for a queue of its own;
+This @bunnery/jobs speaks `core` `0.1`, `summon` `0.2` and `execute` `0.1`
+(the exchange shape: one signed request, one response). A provider declaring summon `0.1` still works for a queue of its own;
 a [shared unit](../../README.md#one-unit-for-several-queues-groupunit-shared)
 needs `0.2`, since it passes the unit's queues in the arguments.
 
@@ -131,6 +131,31 @@ await controller.close();
 
 The worker the provider starts runs your worker file with `runSummoned`; see
 [Summoned workers: `runSummoned`](../../README.md#summoned-workers-runsummoned).
+
+A provider with an **execute** facet goes in a remote worker's target
+instead, and carries its requests to the executor:
+
+```ts
+import process from "node:process";
+import { BunJobs } from "@bunnery/jobs";
+import { httpsExecute } from "@bunnery/jobs/providers/https";
+
+const jobs = new BunJobs({
+  namespace: "shop",
+  driver: { type: "redis", url: process.env.REDIS_URL! },
+});
+export const worker = jobs.remoteWorker("media", {
+  provider: httpsExecute({
+    url: "https://media.example.com/jobs",
+    headers: { authorization: `Bearer ${process.env.PLATFORM_TOKEN}` },
+  }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+```
+
+The worker still signs every request and verifies every answer; the
+provider only carries them. See
+[A remote executor per attempt](../../README.md#a-remote-executor-per-attempt-remoteworker).
 
 ## 5. Configuring it
 
@@ -209,7 +234,8 @@ by default, since they disclose infrastructure (see
 [Compute provider routes](../../README.md#compute-provider-routes)):
 
 - `GET /providers` (`providers.read`): every provider configured in the
-  API's process, with its id, identity, readiness and facts;
+  API's process, with its id, identity, facets (`summon`, `execute`),
+  readiness and facts;
 - `POST /providers/:id/validate` (`providers.validate`): "Test connection",
   the provider's preflight, bounded by a timeout, its check details
   redacted and capped. A failure's `kind` tells a bad config

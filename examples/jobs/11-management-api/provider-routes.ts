@@ -446,7 +446,11 @@ checkEqual(
   [listed.status, list.api],
   [
     200,
-    { core: COMPUTE_PROVIDER_API.core, summon: COMPUTE_PROVIDER_API.summon },
+    {
+      core: COMPUTE_PROVIDER_API.core,
+      summon: COMPUTE_PROVIDER_API.summon,
+      execute: COMPUTE_PROVIDER_API.execute,
+    },
   ],
 );
 checkEqual(
@@ -479,6 +483,7 @@ checkEqual(
         summon: COMPUTE_PROVIDER_API.summon,
       },
     },
+    facets: ["summon"],
     readiness: "ready",
     facts: { region: "eu-west-1", endpoint: platform.url },
     preflight: true,

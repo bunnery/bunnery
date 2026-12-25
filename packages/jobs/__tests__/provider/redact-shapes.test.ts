@@ -53,7 +53,10 @@ function rejectingWith(reason: () => Promise<unknown>) {
     name: "rejecting-dom",
     version: "1.0.0",
     kind: "rejecting-dom",
-    apiVersion: { ...COMPUTE_PROVIDER_API },
+    apiVersion: {
+      core: COMPUTE_PROVIDER_API.core,
+      summon: COMPUTE_PROVIDER_API.summon,
+    },
     config: toStandardSchema<{ apiToken: string }, { apiToken: string }>(
       async () => {
         throw await reason();
@@ -203,7 +206,10 @@ describe("S1: a secret no encoding can take", () => {
       name: "lone",
       version: "1.0.0",
       kind: "lone",
-      apiVersion: { ...COMPUTE_PROVIDER_API },
+      apiVersion: {
+        core: COMPUTE_PROVIDER_API.core,
+        summon: COMPUTE_PROVIDER_API.summon,
+      },
       secrets: ["apiToken"],
       summon: () => ({
         capabilities: {

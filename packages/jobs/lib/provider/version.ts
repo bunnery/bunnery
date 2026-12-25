@@ -27,10 +27,16 @@ export const COMPUTE_PROVIDER_API: {
    * additive: a provider written for `0.1` runs unchanged.
    */
   readonly summon: "0.2";
-} = Object.freeze({ core: "0.1", summon: "0.2" } as const);
+  /**
+   * The execute facet: how a remote worker's signed requests reach the
+   * platform its executor runs on. `0.1` carries the exchange shape (one
+   * request, one response).
+   */
+  readonly execute: "0.1";
+} = Object.freeze({ core: "0.1", summon: "0.2", execute: "0.1" } as const);
 
 /** The facets this build implements, besides the core. */
-const FACETS = ["summon"] as const;
+const FACETS = ["summon", "execute"] as const;
 
 /** One facet's name. */
 type Facet = (typeof FACETS)[number];
@@ -59,9 +65,8 @@ function parse(
  * implements, and refuses what it cannot run.
  *
  * @throws {ConfigError} when a major differs (naming which side to
- *   upgrade), when a facet has no version or a version has no facet, when
- *   either names the execute facet (this build has none), or when a version
- *   is malformed.
+ *   upgrade), when a facet has no version or a version has no facet, or
+ *   when a version is malformed.
  */
 export function checkApiVersions(
   /** The provider's name, for the message. */
@@ -69,17 +74,11 @@ export function checkApiVersions(
   /** What it declared. */
   apiVersion: ProviderApiVersions | undefined,
   /** Which facets it implements. */
-  facets: Readonly<Record<Facet | "execute", boolean>>,
+  facets: Readonly<Record<Facet, boolean>>,
 ): void {
   if (typeof apiVersion !== "object" || apiVersion === null) {
     throw new ConfigError(
       `Provider ${provider} must declare apiVersion: the plugin API versions it was written against, e.g. { core: "${COMPUTE_PROVIDER_API.core}", summon: "${COMPUTE_PROVIDER_API.summon}" }`,
-      { provider },
-    );
-  }
-  if (facets.execute || "execute" in apiVersion) {
-    throw new ConfigError(
-      `Provider ${provider} declares an execute facet, and this @bunnery/jobs has no execute facet: remove it, or use a @bunnery/jobs that speaks it`,
       { provider },
     );
   }
@@ -88,7 +87,7 @@ export function checkApiVersions(
     const declared = apiVersion[facet];
     if (facets[facet] && declared === undefined) {
       throw new ConfigError(
-        `Provider ${provider} has a ${facet} facet but no apiVersion.${facet}: a provider must say what it was written against`,
+        `Provider ${provider} has ${facet === "execute" ? "an" : "a"} ${facet} facet but no apiVersion.${facet}: a provider must say what it was written against`,
         { provider },
       );
     }
@@ -140,6 +139,9 @@ export function negotiate(
     ...(apiVersion.summon === undefined
       ? {}
       : { summon: lower("summon", apiVersion.summon) }),
+    ...(apiVersion.execute === undefined
+      ? {}
+      : { execute: lower("execute", apiVersion.execute) }),
   });
 }
 

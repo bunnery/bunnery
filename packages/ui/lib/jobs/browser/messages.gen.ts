@@ -1144,6 +1144,14 @@ export type JobsUiMessageKey =
   | "jobs.providers.apiVersions"
   | "jobs.providers.emptyDescription"
   | "jobs.providers.emptyTitle"
+  | "jobs.providers.facetExecuteHint"
+  | "jobs.providers.facetExecuteLabel"
+  | "jobs.providers.facetSummonHint"
+  | "jobs.providers.facetSummonLabel"
+  | "jobs.providers.facetUnknownHint"
+  | "jobs.providers.facets"
+  | "jobs.providers.facetsHint"
+  | "jobs.providers.facetsNone"
   | "jobs.providers.failedHint"
   | "jobs.providers.failedLabel"
   | "jobs.providers.forbiddenDescription"
@@ -3543,9 +3551,20 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.problems.WORKER_NOT_FOUND": { args: [], tags: [] },
   "jobs.problems.WORKER_PERSISTENCE_NOT_ALLOWED": { args: [], tags: [] },
   "jobs.problems.WORKER_STATE_CONFLICT": { args: [], tags: [] },
-  "jobs.providers.apiVersions": { args: ["core", "summon"], tags: [] },
+  "jobs.providers.apiVersions": {
+    args: ["core", "execute", "summon"],
+    tags: [],
+  },
   "jobs.providers.emptyDescription": { args: [], tags: [] },
   "jobs.providers.emptyTitle": { args: [], tags: [] },
+  "jobs.providers.facetExecuteHint": { args: [], tags: [] },
+  "jobs.providers.facetExecuteLabel": { args: [], tags: [] },
+  "jobs.providers.facetSummonHint": { args: [], tags: [] },
+  "jobs.providers.facetSummonLabel": { args: [], tags: [] },
+  "jobs.providers.facetUnknownHint": { args: [], tags: [] },
+  "jobs.providers.facets": { args: [], tags: [] },
+  "jobs.providers.facetsHint": { args: [], tags: [] },
+  "jobs.providers.facetsNone": { args: [], tags: [] },
   "jobs.providers.failedHint": { args: [], tags: [] },
   "jobs.providers.failedLabel": { args: [], tags: [] },
   "jobs.providers.forbiddenDescription": { args: [], tags: [] },

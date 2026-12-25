@@ -9,7 +9,10 @@ import type { ProviderApiVersions } from "./define";
 
 /** What every facet call receives. */
 export interface ProviderCallContext {
-  /** Aborted when the call's timeout (`summonTimeout`) passes. Honour it. */
+  /**
+   * Aborted when the call's timeout passes: a summon's `summonTimeout`, an
+   * execute call's remaining attempt time. Honour it.
+   */
   readonly signal: AbortSignal;
   /**
    * A logger bound to the controller's queue and the attempt, with the

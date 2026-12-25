@@ -1415,10 +1415,16 @@ export function describeTarget(
   if (resolved.endpoint) {
     const remote =
       executor instanceof RemoteTarget ? executor.info() : undefined;
+    // The located endpoint's label or origin once known; the target's own
+    // URL before that, or nothing while a provider has yet to locate it.
+    const endpoint =
+      executor instanceof RemoteTarget
+        ? executor.endpoint()
+        : resolved.endpoint.origin;
     return {
       kind: "endpoint",
       processor: "remote",
-      endpoint: resolved.endpoint.origin,
+      ...(endpoint === undefined ? {} : { endpoint }),
       ...(remote === undefined ? {} : { remote }),
     };
   }
