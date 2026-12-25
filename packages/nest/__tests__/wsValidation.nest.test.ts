@@ -230,26 +230,41 @@ interface Frame {
 
 let markers = 0;
 
+/** Sends a sentinel and waits for its reply. */
+async function roundTrip(client: WsTestClient): Promise<void> {
+  const marker = `marker-${++markers}`;
+  client.send({ type: EVENT, namespace: "/", data: ["sentinel", marker] });
+  await client.waitFor(
+    (m) => m?.data?.[0] === "sentinel" && m.data[1] === marker,
+    10_000,
+  );
+}
+
 /**
- * Sends `packet`, then a sentinel, and resolves with every frame `packet`
- * produced (after a short settle for asynchronous acks and queued emits).
+ * Sends `packet` and resolves with every frame it produced: first it waits
+ * for `expected` of them (an asynchronous ack or a queued emit arrives
+ * whenever it does), then for two sentinel round trips, the second sent only
+ * once the first came back, so anything more `packet` sent after the frames
+ * it waited for arrives before the second sentinel's reply and is in the
+ * list. No fixed sleep: under load a sleep only moves the race.
  */
 async function framesFrom(
   client: WsTestClient,
   packet: Record<string, unknown>,
+  expected: number,
 ): Promise<Frame[]> {
   const before = client.received.length;
-  const marker = `marker-${++markers}`;
+  const own = () =>
+    client.received
+      .slice(before)
+      .map((raw) => JSON.parse(raw) as Frame)
+      .filter((m) => m?.data?.[0] !== "sentinel");
   client.send({ type: EVENT, namespace: "/", ...packet });
-  client.send({ type: EVENT, namespace: "/", data: ["sentinel", marker] });
-  await client.waitFor(
-    (m) => m?.data?.[0] === "sentinel" && m.data[1] === marker,
-  );
-  await Bun.sleep(30);
-  return client.received
-    .slice(before)
-    .map((raw) => JSON.parse(raw) as Frame)
-    .filter((m) => m?.data?.[0] !== "sentinel");
+  if (expected > 0)
+    await client.waitFor(() => own().length >= expected, 10_000);
+  await roundTrip(client);
+  await roundTrip(client);
+  return own();
 }
 
 /** The `exception` frame's payload among `frames`, or undefined. */
@@ -279,7 +294,9 @@ describe("@ValidateMessage: the payload", () => {
   });
 
   it("a coercing schema's parsed value reaches @MessageBody() (the write-back)", async () => {
-    expect(await framesFrom(client, { data: ["stamp", { at: ISO }] })).toEqual([
+    expect(
+      await framesFrom(client, { data: ["stamp", { at: ISO }] }, 1),
+    ).toEqual([
       {
         type: EVENT,
         namespace: "/",
@@ -293,9 +310,13 @@ describe("@ValidateMessage: the payload", () => {
 
   it("a refused payload never reaches the handler and is the filter's exception frame, with value-free issues", async () => {
     const beforeRaw = client.received.length;
-    const frames = await framesFrom(client, {
-      data: ["vault", { word: SECRET }],
-    });
+    const frames = await framesFrom(
+      client,
+      {
+        data: ["vault", { word: SECRET }],
+      },
+      1,
+    );
 
     expect(receivedByHandler.vault).toEqual([]);
     expect(frames.some((f) => f.data?.[0] === "leaked")).toBe(false);
@@ -325,7 +346,7 @@ describe("@ValidateMessage: the ack", () => {
 
   it("acks an EVENT packet's id with the handler's return", async () => {
     expect(
-      await framesFrom(client, { id: 31, data: ["ask", { q: "ping" }] }),
+      await framesFrom(client, { id: 31, data: ["ask", { q: "ping" }] }, 1),
     ).toEqual([
       {
         type: ACK,
@@ -338,7 +359,11 @@ describe("@ValidateMessage: the ack", () => {
 
   it("acks with a Promise's resolved value, checked the same", async () => {
     expect(
-      await framesFrom(client, { id: 32, data: ["ask-async", { q: "pong" }] }),
+      await framesFrom(
+        client,
+        { id: 32, data: ["ask-async", { q: "pong" }] },
+        1,
+      ),
     ).toEqual([
       {
         type: ACK,
@@ -350,10 +375,14 @@ describe("@ValidateMessage: the ack", () => {
   });
 
   it("a return the ack schema refuses is the exception frame and no ack", async () => {
-    const frames = await framesFrom(client, {
-      id: 33,
-      data: ["ask-bad", { q: "x" }],
-    });
+    const frames = await framesFrom(
+      client,
+      {
+        id: 33,
+        data: ["ask-bad", { q: "x" }],
+      },
+      1,
+    );
     expect(frames.some((f) => f.type === ACK)).toBe(false);
     expect(frames).toHaveLength(1);
     const exception = exceptionOf(frames);
@@ -364,15 +393,19 @@ describe("@ValidateMessage: the ack", () => {
 
   it("a nullish return is neither acked nor refused", async () => {
     expect(
-      await framesFrom(client, { id: 34, data: ["ask-null", { q: "x" }] }),
+      await framesFrom(client, { id: 34, data: ["ask-null", { q: "x" }] }, 0),
     ).toEqual([]);
   });
 
   it("a WsResponse return is emitted as an event, never ack-checked", async () => {
-    const frames = await framesFrom(client, {
-      id: 35,
-      data: ["announce", { q: "x" }],
-    });
+    const frames = await framesFrom(
+      client,
+      {
+        id: 35,
+        data: ["announce", { q: "x" }],
+      },
+      1,
+    );
     expect(frames).toEqual([
       {
         type: EVENT,
@@ -425,17 +458,23 @@ describe("@Emits", () => {
   });
 
   it("a valid emit reaches the client", async () => {
-    expect(await framesFrom(client, { data: ["emit-valid", null] })).toEqual([
-      {
-        type: EVENT,
-        namespace: "/emits",
-        data: ["said", { by: "tester", text: "hello" }],
-      },
-    ]);
+    expect(await framesFrom(client, { data: ["emit-valid", null] }, 1)).toEqual(
+      [
+        {
+          type: EVENT,
+          namespace: "/emits",
+          data: ["said", { by: "tester", text: "hello" }],
+        },
+      ],
+    );
   });
 
   it("an invalid emit throws to the caller (the filter's exception frame) and writes nothing", async () => {
-    const frames = await framesFrom(client, { data: ["emit-invalid", null] });
+    const frames = await framesFrom(
+      client,
+      { data: ["emit-invalid", null] },
+      1,
+    );
     expect(frames.some((f) => f.data?.[0] === "said")).toBe(false);
     expect(frames).toHaveLength(1);
     const exception = exceptionOf(frames);
@@ -450,8 +489,12 @@ describe("@Emits", () => {
     const spy = spyOn(Logger.prototype, "error").mockImplementation(() => {});
     const fresh = await connectEmits();
     try {
-      await framesFrom(fresh, { data: ["emit-async-mix", null] });
-      const frames = await framesFrom(fresh, { data: ["emit-invalid", null] });
+      await framesFrom(fresh, { data: ["emit-async-mix", null] }, 1);
+      const frames = await framesFrom(
+        fresh,
+        { data: ["emit-invalid", null] },
+        1,
+      );
       expect(frames.some((f) => f.data?.[0] === "said")).toBe(false);
       expect(exceptionOf(frames)?.code).toBe("VALIDATION");
       // Refused as a throw to the caller, not logged and skipped as the queue does.
@@ -465,7 +508,7 @@ describe("@Emits", () => {
 
   it("an undeclared event passes through unchecked", async () => {
     expect(
-      await framesFrom(client, { data: ["emit-undeclared", null] }),
+      await framesFrom(client, { data: ["emit-undeclared", null] }, 1),
     ).toEqual([
       {
         type: EVENT,
@@ -476,9 +519,13 @@ describe("@Emits", () => {
   });
 
   it("a null entry rejects a payload", async () => {
-    const frames = await framesFrom(client, {
-      data: ["emit-null-with-data", null],
-    });
+    const frames = await framesFrom(
+      client,
+      {
+        data: ["emit-null-with-data", null],
+      },
+      1,
+    );
     expect(frames.some((f) => f.data?.[0] === "typing")).toBe(false);
     expect(frames).toHaveLength(1);
     const exception = exceptionOf(frames);
@@ -489,17 +536,21 @@ describe("@Emits", () => {
   });
 
   it("a null entry without data passes", async () => {
-    expect(await framesFrom(client, { data: ["emit-null-ok", null] })).toEqual([
-      { type: EVENT, namespace: "/emits", data: ["typing"] },
-    ]);
+    expect(
+      await framesFrom(client, { data: ["emit-null-ok", null] }, 1),
+    ).toEqual([{ type: EVENT, namespace: "/emits", data: ["typing"] }]);
   });
 
   it("an asynchronous vendor's mismatch is logged and skipped; queued emits keep their order", async () => {
     const spy = spyOn(Logger.prototype, "error").mockImplementation(() => {});
     try {
-      const frames = await framesFrom(client, {
-        data: ["emit-async-mix", null],
-      });
+      const frames = await framesFrom(
+        client,
+        {
+          data: ["emit-async-mix", null],
+        },
+        1,
+      );
       expect(frames.filter((f) => f.data?.[0] === "slow")).toEqual([
         { type: EVENT, namespace: "/emits", data: ["slow", { note: "good" }] },
       ]);
