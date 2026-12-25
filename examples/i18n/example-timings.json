@@ -1,13 +1,21 @@
 {
   "version": 1,
   "files": {
-    "05-command-line/commands.ts": 436,
-    "02-server/middleware.ts": 264,
-    "06-react/provider.ts": 195,
-    "04-machine/translator.ts": 192,
-    "04-machine/deepl.ts": 160,
-    "03-sources/loading.ts": 75,
-    "01-messages/checks.ts": 67,
-    "01-messages/basics.ts": 58
+    "04-machine/deepl-options.ts": 1430,
+    "03-sources/freshness.ts": 931,
+    "04-machine/limits.ts": 743,
+    "06-react/in-the-browser.ts": 443,
+    "04-machine/llm.ts": 132,
+    "04-machine/translator.ts": 118,
+    "05-command-line/commands.ts": 110,
+    "04-machine/deepl.ts": 70,
+    "02-server/more-server.ts": 63,
+    "02-server/middleware.ts": 56,
+    "06-react/provider.ts": 46,
+    "01-messages/formatting.ts": 20,
+    "01-messages/pseudo.ts": 19,
+    "03-sources/loading.ts": 15,
+    "01-messages/basics.ts": 13,
+    "01-messages/checks.ts": 12
   }
 }

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "files": {
+    "02-verifying/router.ts": 106,
+    "04-client/middleware.ts": 74,
+    "02-verifying/refusals.ts": 32,
+    "05-fields/browser-bundle.ts": 32,
+    "01-signing/ed25519.ts": 30,
+    "03-tokens/dpop.ts": 26,
+    "03-tokens/client-assertion.ts": 24,
+    "05-fields/base-and-fields.ts": 24,
+    "01-signing/hmac.ts": 23
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "files": {
+    "01-mount/fetch-and-encryption.ts": 5349,
+    "02-language/language.ts": 201,
+    "04-theme/theme.ts": 145,
+    "03-embed/bundle.ts": 41
+  }
+}
