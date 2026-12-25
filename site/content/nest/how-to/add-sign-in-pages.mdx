@@ -1,0 +1,230 @@
+---
+title: Add sign-in pages to a NestJS app on Bun
+navTitle: Add sign-in pages
+description: Serve @bunnery/ui's ready-made sign-in, sign-up and account pages in a NestJS app, for the better-auth instance @bunnery/nest's AuthModule mounts.
+---
+
+@bunnery/nest's `AuthModule` puts better-auth in a NestJS app: its routes, a guard, and the signed-in user in your controllers. It serves no pages. @bunnery/ui's sign-in pages are those pages, and on Nest they mount on the adapter beside the module, for the very instance it serves.
+
+This builds on [Add better-auth sign-in to a NestJS app](/auth/nestjs/). You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir nest-sign-in
+cd nest-sign-in
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/ui
+bun add @bunnery/nest @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+NestJS reads your code's types while it runs, through decorators, which need two settings Bun does not turn on by itself. Replace the `tsconfig.json` that `bun init` made with this one:
+
+```json title="tsconfig.json" from="examples/docs/nest/how-to/add-sign-in-pages/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Your better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/nest/how-to/add-sign-in-pages/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+/** better-auth, as you would write it anyway. */
+export function createAuth() {
+  return betterAuth({
+    baseURL: "http://localhost:3000",
+    // Make your own: openssl rand -base64 32
+    secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+    database: memoryAdapter({
+      user: [],
+      session: [],
+      account: [],
+      verification: [],
+    }),
+    emailAndPassword: { enabled: true },
+    onAPIError: { throw: true },
+    advanced: {
+      ipAddress: { ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER] },
+    },
+  });
+}
+
+/** Your instance's type, for the controller's user. */
+export type AppAuth = ReturnType<typeof createAuth>;
+```
+
+## 3. The module and a guarded route
+
+Create `app/app.interface.ts`, the signed-in person's type:
+
+```ts title="app/app.interface.ts" from="examples/docs/nest/how-to/add-sign-in-pages/app/app.interface.ts"
+import type { AuthSession } from "@bunnery/auth";
+import type { AppAuth } from "../auth";
+
+/** The signed-in person, typed from your better-auth setup. */
+export type AppUser = AuthSession<AppAuth>["user"];
+```
+
+Create `app/app.controller.ts`. With the guard on every route, `/me` answers only a signed-in person:
+
+```ts title="app/app.controller.ts" from="examples/docs/nest/how-to/add-sign-in-pages/app/app.controller.ts"
+import type { AppUser } from "./app.interface";
+import { CurrentUser } from "@bunnery/nest/auth";
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class AppController {
+  @Get("me")
+  me(@CurrentUser() user: AppUser) {
+    return { name: user.name };
+  }
+}
+```
+
+Create `app/app.module.ts`:
+
+```ts title="app/app.module.ts" from="examples/docs/nest/how-to/add-sign-in-pages/app/app.module.ts"
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { createAuth } from "../auth";
+import { AppController } from "./app.controller";
+
+@Module({
+  imports: [AuthModule.forRoot({ auth: createAuth() })],
+  controllers: [AppController],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+})
+export class AppModule {}
+```
+
+## 4. Mount the pages
+
+Create `main.ts`. `app.get(AUTH)` is the better-auth instance `AuthModule` serves, so the pages read exactly what it offers:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/add-sign-in-pages/main.ts"
+import "reflect-metadata";
+import type { AppAuth } from "./auth";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { AUTH } from "@bunnery/nest/auth";
+import { authUi } from "@bunnery/ui/auth";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app/app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+
+// The pages, for the instance AuthModule serves. They are not controllers:
+// the guard leaves them alone, since nobody is signed in on a sign-in page.
+const ui = authUi({
+  auth: app.get<AppAuth>(AUTH),
+  basePath: "/auth",
+  afterSignIn: "/me",
+});
+adapter.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+// Where to send someone who must sign in first: back to /me afterwards.
+console.log(`Open http://localhost:3000${ui.links.signIn("/me")}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/auth/sign-in?returnTo=%2Fme
+```
+
+That address is `ui.links.signIn("/me")`: the sign-in page, told where to send the person once they are in. Use it wherever your app asks someone to sign in first.
+
+## 5. Try it
+
+In a second terminal, the guarded route refuses a visitor who is not signed in, and the sign-in page answers anyone:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/me
+```
+
+```text title="You should see"
+401
+```
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/auth/sign-in
+```
+
+```text title="You should see"
+200 text/html; charset=utf-8
+```
+
+Sign up, as the sign-up page does, and read `/me` with the session:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -c cookies.txt -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase"}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see"
+200
+```
+
+```sh title="Terminal"
+curl -s -b cookies.txt http://localhost:3000/me
+```
+
+```text title="You should see"
+{"name":"Ada Lovelace"}
+```
+
+In a browser, open the address the server printed, choose "Create one", sign up, and you land on `/me`, which answers with your name.
+
+## 6. Where the pages can't go
+
+better-auth answers every request under its own path, `/api/auth` here, so pages there would never be reached. `authUi()` refuses them when it runs. Create `refuse.ts`:
+
+```ts title="refuse.ts" from="examples/docs/nest/how-to/add-sign-in-pages/refuse.ts"
+import { authUi } from "@bunnery/ui/auth";
+import { createAuth } from "./auth";
+
+// better-auth answers every path under /api/auth, so pages there would never
+// be reached: authUi() refuses them at start-up.
+try {
+  authUi({ auth: createAuth(), basePath: "/api/auth/pages" });
+} catch (error) {
+  console.log((error as Error).message);
+}
+```
+
+```sh title="Terminal"
+bun refuse.ts
+```
+
+```text title="You should see"
+authUi(): basePath /api/auth/pages is better-auth's base path /api/auth or under it, where mountAuth answers every request. Mount the pages beside it, e.g. at /auth with better-auth at /api/auth
+```
+
+## Good to know
+
+- **The pages are not controllers.** They are a router on the adapter, below Nest's pipeline, as better-auth's own routes are, so the guard on every route leaves them alone, as step 5 shows: a sign-in page is for someone who is not signed in yet.
+- **Mount them before `listen()`** (or `init()`), as any adapter middleware.
+- **Every option** is in the [sign-in pages reference](/ui/reference/auth/), and the pages themselves in [Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/).

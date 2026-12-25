@@ -329,6 +329,13 @@ The silent ones come first, then the loud ones.
     validation issue's message, a code newer than the UI) is shown with
     `lang="en"` and `data-untranslated`; don't match on it in a test of
     another language.
+37. **Importing `@bunnery/ui/auth/mount.css` into the host's TypeScript.**
+    TypeScript 6 and 7 refuse a side-effect import of a stylesheet without a
+    declaration (TS2882). `authUi()` serves the same file at
+    `<basePath>/mount.css`: link it from the host's HTML. A single page
+    (`<SignInForm>` under `<AuthUiProvider>`) draws only its card, over the
+    host's background, so the host's layout sets the width and padding
+    around it. (`app/auth/styles/auth.css`)
 
 ## Testing
 

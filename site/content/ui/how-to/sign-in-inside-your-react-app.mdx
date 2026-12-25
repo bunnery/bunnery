@@ -1,0 +1,200 @@
+---
+title: Put the sign-in form inside your own React app
+navTitle: Sign-in in your React app
+description: Render @bunnery/ui's sign-in form in your own React 19 page, with your header and heading, bundled with your React and talking to your better-auth.
+---
+
+`authUi()` serves whole sign-in pages. When your app already has a React front end, you can put the form inside your own page instead: your header, your heading, and the sign-in form in between. `@bunnery/ui/auth/embed` is the same form as React components your app bundles with its own React, so nothing is loaded twice and no frame is drawn around it.
+
+This builds on [Add sign-in pages to your Bun app](/ui/how-to/add-sign-in-pages/). You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir react-sign-in
+cd react-sign-in
+bun init -y
+bun add @bunnery/common @bunnery/auth @bunnery/ui better-auth
+bun add react react-dom @bunnery/client
+```
+
+`react`, `react-dom` and `@bunnery/client` are what the embed needs from your app: it renders with your React, and calls better-auth through @bunnery/client.
+
+## 2. Write your page
+
+Create `app.tsx`, your React app:
+
+```tsx title="app.tsx" from="examples/docs/ui/how-to/sign-in-inside-your-react-app/app.tsx"
+import { AuthUiProvider, SignInForm, useAuthUi } from "@bunnery/ui/auth/embed";
+import { createRoot } from "react-dom/client";
+
+// Your own page: your header, your heading, and better-auth's sign-in form.
+function Welcome() {
+  const { status, session, signOut } = useAuthUi();
+  if (status === "loading") return <p>Loading…</p>;
+  if (session === null) {
+    return (
+      <>
+        <h1>Welcome back to Acme</h1>
+        <SignInForm onSignedIn={() => location.reload()} />
+      </>
+    );
+  }
+  return (
+    <>
+      <h1>Hello, {session.user.name}</h1>
+      <button
+        type="button"
+        onClick={() => void signOut()}
+      >
+        Sign out
+      </button>
+    </>
+  );
+}
+
+createRoot(document.getElementById("root")!).render(
+  <AuthUiProvider configUrl="/auth/config.json">
+    <header>Acme</header>
+    <main>
+      <Welcome />
+    </main>
+  </AuthUiProvider>,
+);
+```
+
+- **`<AuthUiProvider>`** reads the configuration `authUi()` serves and the session, once, and draws nothing itself.
+- **`<SignInForm>`** is the sign-in page's form, in your layout. `SignUpForm`, `ForgotPasswordForm`, `TwoFactorForm` and the account pages work the same way.
+- **`useAuthUi()`** gives any component under the provider the session and `signOut()`.
+
+Create `index.html`, which loads the bundle and the form's stylesheet. `authUi()` serves that stylesheet at `/auth/mount.css`, scoped to the form, so it never restyles the rest of your page:
+
+```html title="index.html" from="examples/docs/ui/how-to/sign-in-inside-your-react-app/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>Acme</title>
+    <!-- The form's styles, scoped to it, from authUi() -->
+    <link
+      rel="stylesheet"
+      href="/auth/mount.css"
+    />
+    <style>
+      body {
+        max-width: 28rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        font-family: system-ui, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script
+      type="module"
+      src="/public/app.js"
+    ></script>
+  </body>
+</html>
+```
+
+## 3. Serve it beside better-auth
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/sign-in-inside-your-react-app/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { authUi } from "@bunnery/ui/auth";
+import { betterAuth } from "better-auth";
+import { memoryAdapter } from "better-auth/adapters/memory";
+
+const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  // Make your own: openssl rand -base64 32
+  secret: Bun.env.BETTER_AUTH_SECRET ?? "change-me-to-a-long-random-secret",
+  database: memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+
+const app = new BunHttpAdapter();
+// authUi() still serves the configuration your page reads, and its own
+// pages for the links your page does not draw (sign up, forgot password).
+const ui = authUi({ auth, basePath: "/auth", afterSignIn: "/" });
+app.use(ui.basePath, ui.router);
+mountAuth(app, auth);
+
+// Your app's own page, and the bundle `bun build` made.
+app.useStaticAssets(`${import.meta.dir}/public`, { prefix: "/public" });
+app.get("/", async (_req, res) => {
+  await res.sendFile(`${import.meta.dir}/index.html`);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/");
+```
+
+Bundle your page, then start the server:
+
+```sh title="Terminal"
+bun build ./app.tsx --outdir=public --minify
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/
+```
+
+## 4. Try it
+
+In a second terminal, check your bundle and the form's stylesheet are served:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/public/app.js
+```
+
+```text title="You should see"
+200 text/javascript;charset=utf-8
+```
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/auth/mount.css
+```
+
+```text title="You should see"
+200 text/css; charset=utf-8
+```
+
+Make an account to sign in with:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -H "content-type: application/json" -H "origin: http://localhost:3000" -d '{"name":"Ada Lovelace","email":"ada@example.com","password":"a long enough passphrase"}' http://localhost:3000/api/auth/sign-up/email
+```
+
+```text title="You should see"
+200
+```
+
+In a browser, open `http://localhost:3000/`: your "Acme" header and "Welcome back to Acme" around the sign-in form. Sign in as `ada@example.com` with `a long enough passphrase`, and the page greets you: "Hello, Ada Lovelace".
+
+## Good to know
+
+- **The whole set of pages in your app**: `<AuthUi location={location.pathname + location.search} onNavigate={navigate} />` renders every page, routed under `basePath`, for a single-page app that routes them itself.
+- **Links the form draws** ("No account? Create one", "Forgot password?") lead to `authUi()`'s own pages. Point them at yours with the provider's `hrefs`: `hrefs={{ signUp: "/register" }}`.
+- **A CAPTCHA** on better-auth's routes needs one more prop, `captcha={() => import("@bunnery/security/challenge/browser")}`, which loads the widget only when a form needs it.
+- **Without your own React**, `mountAuthUi()` from `@bunnery/ui/auth/mount` renders the same pages into an element, with React bundled in.

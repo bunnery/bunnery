@@ -1456,7 +1456,9 @@ To put one page inside your own layout instead (your header, your
 heading, the form in a column), wrap the layout in `<AuthUiProvider>`,
 which takes the same options plus `hrefs`, and place the page's component
 in it. It reads the configuration once and the session, and draws
-nothing itself.
+nothing itself. Each page is its card at your layout's width (440px at most,
+`--auth-card-width`), over your page's own background, and keeps its
+border on a phone, where the pages' own frame runs the card edge to edge.
 
 ```tsx
 import { AuthUiProvider, SignInForm, useAuthUi } from "@bunnery/ui/auth/embed";

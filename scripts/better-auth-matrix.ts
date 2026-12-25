@@ -24,14 +24,16 @@
  * resolves `@bunnery/*` from itself and exactly one `better-auth` and one
  * `@better-auth/core`, at the version. When @bunnery/auth has a `gen:client`
  * script (PR-A7), it then regenerates the `./client` tests' route map from
- * the column's better-auth, since the committed one is the lock's. It
- * installs, so it is not a heavy run.
+ * the column's better-auth, since the committed one is the lock's, and so
+ * @bunnery/ui's sign-in pages' map when @bunnery/ui has `gen:client:auth`.
+ * It installs, so it is not a heavy run.
  *
  * `--run` runs, in each copy, @bunnery/auth's suite, a bare `bun --check` in
  * @bunnery/auth, @bunnery/nest's `./auth` tests (the files in `packages/nest/__tests__`
  * that import @bunnery/auth or better-auth;
- * reported as skipped while the base has none) and @bunnery/auth's
- * consumer-check, one line per check with what ran, and exits 1 on any
+ * reported as skipped while the base has none), @bunnery/ui's
+ * `__tests__/auth` (the sign-in pages; skipped on a base without them) and
+ * @bunnery/auth's consumer-check, one line per check with what ran, and exits 1 on any
  * failure. It is a heavy run, consumer-check above all: through the wrapper,
  * in the background.
  *
@@ -96,6 +98,9 @@ export const LOG_DIR = "matrix-logs";
 /** @bunnery/nest's test directory, relative to the copy: its `./auth` tests live there (PR-A2). */
 export const NEST_TESTS = join("packages", "nest", "__tests__");
 
+/** @bunnery/ui's sign-in pages' tests, relative to the copy. */
+export const UI_TESTS = join("packages", "ui", "__tests__", "auth");
+
 /**
  * An import of @bunnery/auth or better-auth, or of @bunnery/nest's `./authFixtures`
  * (which builds the tests' `betterAuth()` instance).
@@ -121,7 +126,7 @@ export function nestAuthTests(dir: string): string[] {
 }
 
 /** The checks `--run` performs, in order. */
-export const CHECKS = ["suite", "check", "nest", "consumer"] as const;
+export const CHECKS = ["suite", "check", "nest", "ui", "consumer"] as const;
 
 /** One of {@link CHECKS}. */
 export type CheckName = (typeof CHECKS)[number];
@@ -553,6 +558,20 @@ export function hasGenClient(dir: string): boolean {
   return typeof manifest.scripts?.["gen:client"] === "string";
 }
 
+/**
+ * Whether the copy's @bunnery/ui regenerates its sign-in pages' route map
+ * on its own (`gen:client:auth`), which `gen:client` also runs with the
+ * jobs and security maps, whose documents do not depend on better-auth.
+ */
+export function hasUiGenClient(dir: string): boolean {
+  const path = join(dir, "packages", "ui", "package.json");
+  if (!existsSync(path)) return false;
+  const manifest = JSON.parse(readFileSync(path, "utf8")) as Manifest & {
+    scripts?: Record<string, string>;
+  };
+  return typeof manifest.scripts?.["gen:client:auth"] === "string";
+}
+
 /** Prepares one copy; answers its assertion results. Throws on a setup failure. */
 function prepare(version: string, base: string, fresh: boolean): CheckResult[] {
   const dir = matrixDir(base, version);
@@ -642,6 +661,26 @@ function prepare(version: string, base: string, fresh: boolean): CheckResult[] {
       problems: gen.exitCode === 0 ? [] : tail(gen.output),
       ms: gen.ms,
       log: join(dir, LOG_DIR, "gen-client.log"),
+    });
+  }
+  if (results.every((r) => r.ok) && hasUiGenClient(dir)) {
+    const log = join(dir, LOG_DIR, "gen-client-ui.log");
+    const gen = runLogged(
+      [process.execPath, "run", "gen:client:auth"],
+      join(dir, "packages", "ui"),
+      log,
+    );
+    results.push({
+      version,
+      label: "bun-ui gen:client:auth",
+      ok: gen.exitCode === 0,
+      detail:
+        gen.exitCode === 0
+          ? "the sign-in pages' route map regenerated from this better-auth"
+          : `exit ${gen.exitCode}`,
+      problems: gen.exitCode === 0 ? [] : tail(gen.output),
+      ms: gen.ms,
+      log,
     });
   }
   if (results.every((r) => r.ok)) {
@@ -743,6 +782,7 @@ export function checkPlans(
   bun = process.execPath,
 ): CheckPlan[] {
   const nestTests = nestAuthTests(dir);
+  const uiTests = existsSync(join(dir, UI_TESTS));
   const all: CheckPlan[] = [
     {
       name: "suite",
@@ -769,6 +809,18 @@ export function checkPlans(
         : {
             skip: `no test in ${NEST_TESTS} imports bun-auth or better-auth on this base (PR-A2)`,
           }),
+    },
+    {
+      name: "ui",
+      label: "bun-ui ./auth tests",
+      cmd: uiTests
+        ? [bun, "test", "--check", "--parallel", "./__tests__/auth"]
+        : [],
+      cwd: "packages/ui",
+      checkerEnv: false,
+      ...(uiTests
+        ? {}
+        : { skip: `no ${UI_TESTS} on this base (the sign-in pages)` }),
     },
     {
       name: "consumer",
@@ -838,6 +890,7 @@ const JUDGES: Record<Exclude<CheckName, "consumer">, Judge> = {
   suite: judgeBunTest,
   check: judgeCheck,
   nest: judgeBunTest,
+  ui: judgeBunTest,
 };
 
 /** Runs the checks in one prepared copy, printing each line as it finishes. */
@@ -969,6 +1022,10 @@ function dryRun(args: MatrixArgs, base: string): void {
     if (hasGenClient(REPO_ROOT))
       console.log(
         `  (cd ${join(dir, "packages", "auth")} && bun run gen:client)`,
+      );
+    if (hasUiGenClient(REPO_ROOT))
+      console.log(
+        `  (cd ${join(dir, "packages", "ui")} && bun run gen:client:auth)`,
       );
   }
   for (const version of args.run) {
