@@ -311,7 +311,9 @@ The silent ones come first, then the loud ones.
 24. **An exception filter that rewrites a CAPTCHA refusal.** It cannot:
     `SecurityGuard` sends the `captcha_required` problem itself and throws a
     `SecurityCaptchaException` with `sent: true`. A catch-all filter must
-    return without answering for it, as Nest's own does.
+    return without answering for it, as Nest's own does. The token is read
+    from `x-captcha-response`, then from the body Nest's adapter parsed (a
+    JSON `captchaToken`), on better-auth's routes under `AuthModule` too.
 25. **`SecurityModule` with `partners` fails at start-up.** Create the app
     with `rawBody: true` (`NestFactory.create(AppModule, adapter, { rawBody:
     true })`): a signed partner call's `Content-Digest` is checked over the
