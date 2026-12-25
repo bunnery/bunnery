@@ -221,6 +221,50 @@ A challenge stops a visitor with its own page. For a form you already show, such
 
 A rule asks every request it covers, unless you say when with `require`. `require: { afterFailures: 3, window: "15m", for: "15m" }` asks nothing until an address has failed to sign in three times in 15 minutes (your handler calls `security.signal(facts, "auth.failure")` on each failure), then asks that address for a token for 15 minutes; `by: "username"` counts by the account instead. `require: "onRisk"` with `riskAt: 2` asks only a request that looks automated, and `require: "onChallenge"` asks for a token where the request would otherwise be sent to a challenge page. A list entry, a request rule or a counted rule can also say `action: "captcha"`: the request is let in only with a good token.
 
+### Show the widget in the page
+
+`@bunnery/security/challenge/browser` draws the widget and gets its token, in any browser bundle. `attachCaptcha(form, descriptor)` puts the widget in a form, holds each submission until the token is there, and sends it in the widget's field. For a call your code makes, `captchaRetry` from `@bunnery/security/client` is a [@bunnery/client](/client/) middleware: on a `captcha_required` or `captcha_failed` answer, it solves what the answer names with `solveCaptchaProblem` and sends the call once more with the token:
+
+```ts title="page.ts" from="examples/docs/security/challenges/page.ts"
+import { createClient } from "@bunnery/client";
+import {
+  attachCaptcha,
+  solveCaptchaProblem,
+} from "@bunnery/security/challenge/browser";
+import { captchaRetry } from "@bunnery/security/client";
+
+// A form: the widget is drawn in it, and its token is sent with it.
+const form = document.querySelector<HTMLFormElement>("#signup")!;
+attachCaptcha(form, {
+  provider: "turnstile",
+  field: "cf-turnstile-response",
+  data: { siteKey: "1x00000000000000000000AA" },
+});
+
+// A call from code: a refusal is solved in #captcha, and the call sent again.
+const api = createClient<{
+  "POST /api/signup": {
+    body: { email: string };
+    responses: { 200: { ok: boolean } };
+  };
+}>({
+  baseUrl: location.origin,
+  middleware: [
+    captchaRetry({
+      solve: (problem) =>
+        solveCaptchaProblem(problem, {
+          element: document.querySelector<HTMLElement>("#captcha")!,
+        }),
+    }),
+  ],
+});
+
+export const signUp = (email: string) =>
+  api.post("/api/signup", { body: { email } });
+```
+
+The descriptor is what a `captcha_required` answer lists: the provider's name, its form field and, in `data`, the site key. Under a strict Content Security Policy, pass your page's nonce as `{ nonce }`, and allow the provider's hosts. The proof of work is solved in a Worker, which needs `worker-src blob:`; without it, the page solves it itself, more slowly. A reCAPTCHA v3 token lasts two minutes, so get it with `executeRecaptcha({ siteKey, action })` when the form is sent, not when the page loads.
+
 ## Before you go live
 
 1. **Move both secrets into environment variables**, such as `process.env.CLEARANCE_SECRET`. Make each one with `openssl rand -base64 48`.

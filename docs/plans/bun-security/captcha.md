@@ -896,6 +896,22 @@ apiKey, endpoint?: "global" | "eu" })`; the types
 both; and the Enterprise API key sent in the `x-goog-api-key` header, not
 `?key=` in the URL.
 
+**C8's names and behaviours, approved by the user on 2026-12-24** (asked
+and relayed by the coordinator session): one loader per provider in
+`./challenge/browser` (`turnstileLoader`, `hcaptchaLoader`,
+`recaptchaLoader`, `powLoader`, the type `CaptchaLoader`), so a page using
+one provider bundles only that one (Turnstile 2.8 KB against 7.7 KB for
+all); `loadCaptchaScript(loader, { nonce, host? })`, taking a loader rather
+than a provider name, for the same reason; `isCaptchaProblem(body)`; the
+browser types `CaptchaProblem`, `CaptchaProblemProvider`, `CaptchaSolution
+{ header, token, provider? }` (`provider` sent as `x-captcha-provider`) and
+each helper's options type; `@bunnery/client` an optional peer of
+@bunnery/security, needed only by `./client`; `captchaRetry` retrying once on
+a `403 captcha_failed` (which carries a fresh challenge) as well as on
+`captcha_required`, never on `503 captcha_unavailable` or a streamed body;
+and `attachCaptcha` resetting its widget after each submission, since a
+token is good once.
+
 The questions as they were asked:
 
 Names are proposals; alternatives in brackets.

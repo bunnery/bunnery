@@ -298,10 +298,35 @@ describe("answerChallenge", () => {
 describe("./challenge/browser's import graph", () => {
   const ENTRY = join(PACKAGE_ROOT, "lib/challenge/browser/index.ts");
 
-  it("imports nothing at run time: no node:*, no bun, no package, no other module", () => {
+  it("imports nothing at run time outside itself: no node:*, no bun, no package, no server module", () => {
     const { found, files } = runtimeImports(ENTRY);
     expect(found).toEqual([]);
-    expect(files).toEqual(["lib/challenge/browser/index.ts"]);
+    expect(
+      files.filter((file) => !file.startsWith("lib/challenge/browser/")),
+    ).toEqual([]);
+    // Every widget is walked, so a server import planted in any is found.
+    for (const module of [
+      "pow",
+      "captchaProblem",
+      "loader",
+      "captcha",
+      "turnstile",
+      "hcaptcha",
+      "recaptcha",
+      "powWidget",
+      "dom",
+    ]) {
+      expect(files).toContain(`lib/challenge/browser/${module}.ts`);
+    }
+  });
+
+  it("negative control: a server import planted in a widget's module is found", () => {
+    const { found } = runtimeImports(ENTRY, (file) =>
+      file.endsWith("lib/challenge/browser/recaptcha.ts")
+        ? `import "../captcha";\n${readFileSync(file, "utf8")}`
+        : readFileSync(file, "utf8"),
+    );
+    expect(found.map(([, specifier]) => specifier)).toContain("node:crypto");
   });
 
   it("negative control: a planted node:buffer import is found", () => {

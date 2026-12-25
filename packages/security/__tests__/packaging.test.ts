@@ -218,6 +218,16 @@ describe("package.json exports", () => {
     }
   });
 
+  it("gives the @bunnery/client middleware ./client", () => {
+    for (const key of ["./client", "./lib/client"]) {
+      expect(manifest.exports[key]).toEqual({
+        "@bunnery/source": "./lib/client/index.ts",
+        types: "./dts/client/index.d.ts",
+        default: "./lib/client/index.ts",
+      });
+    }
+  });
+
   it("gives the agent ./agent (PR-CP4)", () => {
     for (const key of ["./agent", "./lib/agent"]) {
       expect(manifest.exports[key]).toEqual({
@@ -288,19 +298,29 @@ describe("this package's dependencies", () => {
     });
   });
 
-  it("needs one optional peer, bun-cache, for ./stores and ./sealing alone", () => {
+  it("needs two optional peers: bun-cache for ./stores and ./sealing, bun-client for ./client", () => {
     const optional = new Set(
       Object.entries(manifest.peerDependenciesMeta)
         .filter(([, meta]) => meta.optional)
         .map(([name]) => name),
     );
     expect(optional).toEqual(
-      new Set(["@bunnery/cache", "@types/bun", "typescript"]),
+      new Set([
+        "@bunnery/cache",
+        "@bunnery/client",
+        "@types/bun",
+        "typescript",
+      ]),
     );
     expect(manifest.peerDependencies["@bunnery/cache"]).toBe("workspace:^");
+    expect(manifest.peerDependencies["@bunnery/client"]).toBe("workspace:^");
     for (const entry of checkConfig.entries ?? []) {
       expect(entry.peers ?? []).toEqual(
-        /\/(?:stores|sealing)$/.test(entry.spelling) ? ["@bunnery/cache"] : [],
+        /\/(?:stores|sealing)$/.test(entry.spelling)
+          ? ["@bunnery/cache"]
+          : entry.spelling.endsWith("/client")
+            ? ["@bunnery/client"]
+            : [],
       );
     }
   });

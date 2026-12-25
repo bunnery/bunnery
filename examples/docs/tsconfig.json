@@ -19,6 +19,7 @@
     "node_modules",
     "client/how-to/bundle-arktype-schemas",
     "browser",
-    "encryption/how-to/encrypt-the-consoles/admin.ts"
+    "encryption/how-to/encrypt-the-consoles/admin.ts",
+    "security/challenges/page.ts"
   ]
 }

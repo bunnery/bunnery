@@ -157,6 +157,7 @@ export function recaptcha(options: RecaptchaOptions): CaptchaProvider {
     verifyUrl: `https://${host}/recaptcha/api/siteverify`,
     script,
     origins: originsOf(host),
+    data: v3 ? { version: 3, host } : { version: 2, size, host },
     html: (siteKey) =>
       v3
         ? `<input type="hidden" name="g-recaptcha-response" value=""><p id="bun-security-status">Checking your browser…</p>`
