@@ -352,6 +352,8 @@ describe("outside Bun (a browser)", () => {
       setTimeout,
       clearTimeout,
       console,
+      // A browser has `crypto`: the client makes request ids and idempotency keys with it.
+      crypto,
       fetch: () => Promise.resolve(Response.json({ cn: "page" })),
       module: { exports: {} },
     });

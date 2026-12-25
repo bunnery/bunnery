@@ -1135,6 +1135,16 @@ export interface ClientFetchInit extends RequestInit {
 /** Per-call options beside the typed parts: the route subset again, plus a signal. */
 export interface CallConfig extends RouteConfig {
   /**
+   * This call's idempotency key, sent in the route's idempotency header
+   * (`Idempotency-Key` unless the manifest names another) on every attempt,
+   * which makes the call retryable even as a `POST` or `PATCH`. Use a stable
+   * id of the operation (an order id), so a call repeated after a crash or a
+   * reload is recognised too. One to 255 visible ASCII characters, without
+   * `"` or `\`. Default: a new random key per call where
+   * {@link ClientConfig.idempotency} sends one, else none.
+   */
+  idempotencyKey?: string;
+  /**
    * How a download is delivered: a response
    * whose media type is neither JSON nor text arrives as a `Blob`
    * (`"blob"`), the unread body (`"stream"`, which nothing checks), or an
@@ -1222,6 +1232,33 @@ export interface ClientConfig<R = Record<string, RouteEntry>> {
   routes?: { [K in keyof R]?: RouteConfig };
   /** The map's runtime facts: operation names and declared statuses. Default: none. */
   manifest?: RouteManifest<R>;
+  /**
+   * Which calls send an idempotency key. A keyed call sends one key, made
+   * once per call and the same on every attempt, so a server that honours
+   * it (@bunnery/cache's `idempotency()`) runs the operation once however
+   * often it is retried; and a keyed call is retried even as a `POST` or
+   * `PATCH`, including on a `409` whose problem code is
+   * `idempotency-key-in-flight` (after its `Retry-After`). A `400` or `422`
+   * is never retried.
+   *
+   * - `true`: the routes the manifest marks (`idempotency`, from the
+   *   server's OpenAPI document);
+   * - `"all-unsafe"`: those, and every other `POST` and `PATCH`, in
+   *   `Idempotency-Key`;
+   * - `false`: only calls given an `idempotencyKey`.
+   *
+   * Default: `true`.
+   */
+  idempotency?: boolean | "all-unsafe";
+  /**
+   * The request id header sent on every attempt, a new random id each time,
+   * so the server's logs tell attempts apart; a header the call or the
+   * client sets already is left as it is. `false` sends none. Cross-origin
+   * in a browser, the server's CORS policy must allow the header (it makes
+   * a request "non-simple", so the browser asks first). Default:
+   * `"x-request-id"`.
+   */
+  requestId?: string | false;
 }
 
 /** The client `createClient` returns. */

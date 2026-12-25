@@ -170,6 +170,13 @@
  * to `fetch` as its second argument, and their refusal where there is no
  * `Bun` global. No limit changed (154 bytes under the minified one, 90
  * under the gzipped).
+ *
+ * Idempotency keys and request ids (2026-12-24, Bun 1.5.0+9749a871a): with the
+ * `tls` option above, eager 12.8 KiB minified, 5.4 KiB gzipped, past 12.5 and
+ * 5.25. Every attempt carries an `x-request-id`, and a keyed call its
+ * `Idempotency-Key`; the key code itself is a chunk of its own. The limits
+ * were raised deliberately to 13 and 5.5 KiB for them (the maintainer's
+ * decision).
  */
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
@@ -189,9 +196,9 @@ import { describe, expect, it } from "bun:test";
  */
 const BUNDLE_BUDGET = {
   /** The entry, minified, in bytes. */
-  minifiedBytes: 12.5 * 1024,
+  minifiedBytes: 13 * 1024,
   /** The entry gzipped (`Bun.gzipSync`, default level), in bytes. */
-  gzipBytes: 5.25 * 1024,
+  gzipBytes: 5.5 * 1024,
 } as const;
 
 /**
@@ -358,12 +365,15 @@ function kib(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
-/** Leaves the lazy modules (`./validation`, `./bodies`, `./sseChecks`, `./channelChecks`) out of a build: the entry's own code alone. */
+/** Leaves the lazy modules (`./validation`, `./bodies`, `./sseChecks`, `./channelChecks`, `./idempotency`) out of a build: the entry's own code alone. */
 const checksExternal: Bun.BunPlugin = {
   name: "checks-external",
   setup(build) {
     build.onResolve(
-      { filter: /^\.\/(?:validation|bodies|sseChecks|channelChecks)$/ },
+      {
+        filter:
+          /^\.\/(?:validation|bodies|sseChecks|channelChecks|idempotency)$/,
+      },
       (args) => ({
         path: args.path,
         external: true,
@@ -497,9 +507,10 @@ describe("the bundle budget", () => {
     );
   });
 
-  it("splits the checks and the bodies into a chunk each: the entry and those two, nothing shared", () => {
+  it("splits the checks, the bodies and the idempotency keys into a chunk each: the entry and those three, nothing shared", () => {
     expect(split.success).toBe(true);
     expect(split.outputs.map((output) => output.kind).sort()).toEqual([
+      "chunk",
       "chunk",
       "chunk",
       "entry-point",
@@ -523,6 +534,18 @@ describe("the bundle budget", () => {
   it("keeps the event checks out of the checks chunk (./sse loads them on its own)", async () => {
     const chunk = await chunkWith("createReceiver");
     expect((await chunk.text()).includes("This event is not declared")).toBe(
+      false,
+    );
+  });
+
+  it("keeps the idempotency keys in a chunk of their own, loaded by a call that sends one", async () => {
+    const chunk = await chunkWith("idempotency-key-in-flight");
+    expect(chunk).not.toBe(await chunkWith("createReceiver"));
+    expect(chunk).not.toBe(await chunkWith("FormData"));
+    const entry = split.outputs.find(
+      (output) => output.kind === "entry-point",
+    )!;
+    expect((await entry.text()).includes("idempotency-key-in-flight")).toBe(
       false,
     );
   });

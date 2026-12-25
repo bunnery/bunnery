@@ -40,6 +40,14 @@ Outside a browser there is no page address to start from. Set `baseUrl` to the w
 
 The answer took longer than the call's `timeout`, which counts every retry and wait as well. Raise `timeout` for that call, or find out why the route is slow.
 
+## A call to an API on another origin fails before it is sent
+
+The browser asked the server first (a CORS preflight) and was refused. Since 4.4.0 every call carries an `x-request-id` header, and a header that is not on the browser's short list needs the server's permission. Allow `x-request-id` in the server's CORS settings, or pass `requestId: false` to `createClient`. The same goes for `Idempotency-Key` on a route that takes one.
+
+## `ClientError: POST /payments: idempotencyKey must be 1 to 255 visible ASCII characters, without " or \`
+
+The call's `idempotencyKey` has a character a server refuses, such as an accent or a quote, or is empty or too long. Nothing was sent. Use an id made of plain letters, digits and dashes, such as the order's id.
+
 ## `ValidationError: POST /todos request failed validation: body.title: Invalid input`
 
 The client checked the body against the server's rules and did not send it. The message after the colon names the field. Catch the error, and show `error.issues` next to the form's fields.

@@ -36,6 +36,7 @@
  * is browser-safe, and an HTTP-only bundle carries nothing more.
  */
 import type { FilesInput } from "./bodies";
+import type { CallKey } from "./idempotency";
 import type {
   CallConfig,
   Client,
@@ -132,7 +133,17 @@ interface RouteFacts {
   readonly bodyType?: "json" | "multipart" | "urlencoded";
   /** The statuses whose body streams, by framing. */
   readonly chunks?: Readonly<Record<number, "ndjson" | "raw" | undefined>>;
+  /** The route's idempotency key header, when it honours one. */
+  readonly idempotency?: {
+    readonly header: string;
+    readonly required?: boolean;
+  };
 }
+
+/** `./idempotency`, imported by the first call that sends a key. */
+let idempotencyModule: Promise<typeof import("./idempotency")> | undefined;
+const loadIdempotency = (): Promise<typeof import("./idempotency")> =>
+  (idempotencyModule ??= import("./idempotency"));
 
 /** `./bodies`, imported on first use and shared by every client. */
 let bodiesModule: Promise<typeof import("./bodies")> | undefined;
@@ -155,6 +166,8 @@ interface Resolved {
   middleware: ClientMiddleware[];
   /** Bun's `fetch` options for the call (its TLS options), or `undefined` for none. */
   fetchInit: ClientFetchInit | undefined;
+  /** The call's idempotency key and its header; `undefined` for an unkeyed call. */
+  idempotency: CallKey | undefined;
 }
 
 /** The refusal of a `tls` option (the client's, or route `key`'s) where there is no Bun. */
@@ -460,8 +473,15 @@ export function createClient(
       }),
     ));
 
+  const idempotencyMode = config.idempotency ?? true;
+  const requestIdHeader = config.requestId ?? "x-request-id";
+
   /** The configuration for one call, every level merged. */
-  const resolve = (key: string, call: RuntimeOptions): Resolved => {
+  const resolve = (
+    key: string,
+    call: RuntimeOptions,
+    idempotency: CallKey | undefined,
+  ): Resolved => {
     const route = routes[key] ?? {};
     const tls = call.tls ?? route.tls ?? config.tls;
     return {
@@ -471,13 +491,19 @@ export function createClient(
       throwOnError: call.throwOnError ?? config.throwOnError ?? false,
       undeclaredStatus:
         call.undeclaredStatus ?? config.undeclaredStatus ?? "throw",
-      // The call's `accept` last, so it wins over an `Accept` they set.
+      // The call's `accept` last, so it wins over an `Accept` they set. The
+      // idempotency key before the call's own headers: a key set there by
+      // hand is the one sent.
       headers: [
         config.headers,
         route.headers,
+        idempotency === undefined
+          ? undefined
+          : { [idempotency.header]: idempotency.key },
         call.headers,
         call.accept ? { accept: call.accept } : undefined,
       ],
+      idempotency,
       middleware: [
         ...(config.middleware ?? []),
         ...(route.middleware ?? []),
@@ -556,6 +582,12 @@ export function createClient(
         ctx.request.headers.set(name, value);
       });
     }
+    // A new request id per attempt, so the server's logs tell them apart
+    // (none on a page that is not secure, where a browser has no
+    // `crypto.randomUUID`).
+    const id = requestIdHeader === false ? undefined : crypto.randomUUID?.();
+    if (id !== undefined && !ctx.request.headers.has(requestIdHeader as string))
+      ctx.request.headers.set(requestIdHeader as string, id);
     const generation = auth.generation;
     const token = await auth.token();
     if (token !== undefined && !ctx.request.headers.has("authorization"))
@@ -599,11 +631,15 @@ export function createClient(
     first: number,
     checkHeaders?: (request: Request) => Promise<void>,
   ): Promise<{ response: Response; generation: number; attempts: number }> => {
+    // A keyed call is retryable whatever its method: the server answers a
+    // repeat from the first run.
+    const keyed = resolved.idempotency !== undefined;
     const retry =
       resolved.retry !== false &&
-      resolved.retry.methods.some(
-        (method) => method.toUpperCase() === ctxBase.method,
-      ) &&
+      (keyed ||
+        resolved.retry.methods.some(
+          (method) => method.toUpperCase() === ctxBase.method,
+        )) &&
       !(
         typeof ReadableStream !== "undefined" &&
         payload.body instanceof ReadableStream
@@ -635,7 +671,11 @@ export function createClient(
       }
       if (outcome) {
         const { response } = outcome;
-        if (!retry.on.includes(response.status))
+        if (
+          !(keyed
+            ? await (await loadIdempotency()).retries(response, retry.on)
+            : retry.on.includes(response.status))
+        )
           return { ...outcome, attempts: number };
         const after = retry.respectRetryAfter
           ? retryAfterMs(response.headers.get("retry-after"))
@@ -763,7 +803,24 @@ export function createClient(
     const method = key.slice(0, space).toUpperCase();
     const path = key.slice(space + 1);
     if (given.tls !== undefined && !bun) throw tlsOutsideBun(key);
-    const resolved = resolve(key, given);
+    // A key, made once for every attempt: the call's own, or a new one
+    // where the client sends one (the manifest's mark, or "all-unsafe").
+    const marked = manifest[key]?.idempotency?.header;
+    const resolved = resolve(
+      key,
+      given,
+      given.idempotencyKey !== undefined ||
+        (marked !== undefined && idempotencyMode !== false) ||
+        (idempotencyMode === "all-unsafe" &&
+          (method === "POST" || method === "PATCH"))
+        ? (await loadIdempotency()).keyFor(
+            key,
+            given.idempotencyKey,
+            marked,
+            ClientError,
+          )
+        : undefined,
+    );
     const levels = [config.validate, routes[key]?.validate, given.validate];
     const callChecks =
       (development && config.schemas !== undefined) || levels.some(mayCheck)

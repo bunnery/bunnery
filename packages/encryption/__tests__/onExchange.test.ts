@@ -275,7 +275,11 @@ describe("encryptRoutes()' onExchange", () => {
         });
       const shape = async ({ request, reply }: (typeof plain.wire)[0]) => ({
         line: `${request.method} ${request.url}`,
-        headers: [...request.headers],
+        // The client gives every attempt a new request id, so compare that
+        // header by its form, and every other header by its value.
+        headers: [...request.headers].map(([name, value]) =>
+          name === "x-request-id" ? [name, /^[0-9a-f-]{36}$/.test(value)] : [name, value],
+        ),
         sent: (await request.arrayBuffer()).byteLength,
         status: reply.status,
         received: (await reply.arrayBuffer()).byteLength,

@@ -117,8 +117,9 @@ the map: each route's `operationId`, for `api.op`, its declared statuses, for
 `undeclaredStatus`, its cache tags, for the query layer
 ([below](#the-query-layer-query)), how its bodies travel (`bodyType`
 and `chunks`, [below](#bodies-beyond-json); `sseData`,
-[below](#server-sent-events-sse)), and whether it is `encrypted`
-([below](#what-it-writes)). The generator writes it beside the map. A
+[below](#server-sent-events-sse)), whether it is `encrypted`
+([below](#what-it-writes)), and its `idempotency` header
+([below](#idempotency-keys)). The generator writes it beside the map. A
 hand-written one is checked against the map:
 
 ```ts
@@ -630,6 +631,9 @@ later level wins.
 | `mode` | `"production"` when `process.env.NODE_ENV` is, else `"development"` | client | chooses validation's defaults |
 | `schemas` | none | client | the built-in schemas, loaded on first use ([below](#where-the-schemas-come-from)) |
 | `validate` | on in development, off in production | all three | merged per key; `false` turns it all off, BYO schemas included, until a later level turns it back on ([below](#configuring-it)) |
+| `idempotency` | `true` | client | which calls send an idempotency key ([below](#idempotency-keys)) |
+| `idempotencyKey` | a new key where `idempotency` sends one | call | this call's own key ([below](#idempotency-keys)) |
+| `requestId` | `"x-request-id"` | client | the header a new request id goes in on every attempt; `false` for none ([below](#request-ids)) |
 
 ### Retries
 
@@ -642,6 +646,56 @@ later level wins.
 | `respectRetryAfter` | `true`: a `Retry-After` (seconds or a date) sets the wait, capped at `maxMs` |
 
 A streamed request body is sent once and never retried.
+
+### Idempotency keys
+
+A `POST` that times out may have run. Retrying it could charge twice;
+giving up could lose the order. A server that honours an idempotency key
+(@bunnery/cache's `idempotency()`, Stripe's API) runs each key once, and
+answers a repeat with the first answer. The client sends the key:
+
+```ts
+const api = createClient<Routes>({ manifest, retry: { attempts: 3 } });
+await api.post("/payments", { body });                              // a new key, the same on every attempt
+await api.post("/payments", { body, idempotencyKey: order.id });    // the operation's own id
+```
+
+- **Which calls send one** is `idempotency`: `true` (the default) sends a
+  key on the routes the manifest marks, which `bun-client generate` reads
+  from the server's OpenAPI document (`x-bunnery-idempotency`);
+  `"all-unsafe"` sends one on every `POST` and `PATCH` too, in
+  `Idempotency-Key`; `false` only on a call given `idempotencyKey`.
+- **One key per call**, made before the first attempt (a random UUID) and
+  sent unchanged on every retry, the auth refresh's included. A key in the
+  call's own `headers` is the one sent.
+- **`idempotencyKey`** is the call's own key: an id of the operation (an
+  order id) recognises a call repeated after a reload too. It must be 1 to
+  255 visible ASCII characters without `"` or `\`; another is a
+  `ClientError` before anything is sent. The header is sent bare, not
+  quoted.
+- **A keyed call is retried whatever its method**, under `retry`'s
+  `attempts` and `on`, so a keyed `POST` or `PATCH` is retried too
+  (`retry: false` still turns retries off). It also retries a `409` whose
+  problem `code` is `idempotency-key-in-flight` (the first is still
+  running), after its `Retry-After`; never a `400` or `422` (the key was
+  refused or reused), nor a `409` `idempotency-response-unreplayable`.
+- The key logic loads on the first keyed call, as a chunk of its own: a
+  client that never sends a key never loads it.
+
+### Request ids
+
+Every attempt carries a new `x-request-id` (a random UUID), so the
+server's logs tell a call's attempts apart; @bunnery/common's
+`requestId()` echoes and logs it when it trusts the sender. A header the
+client or the call sets already is left as it is. `requestId: "x-correlation-id"`
+names another header, and `requestId: false` sends none.
+
+- **Cross-origin in a browser**, the header makes the request "non-simple":
+  the browser asks the server first (a preflight), and the server's CORS
+  policy must allow `x-request-id`. Turn it off, or allow the header, for an
+  API on another origin.
+- On a page that is not secure (`http://` other than localhost) a browser
+  has no `crypto.randomUUID()`, and no id is sent.
 
 ### Middleware
 
