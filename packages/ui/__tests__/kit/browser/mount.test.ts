@@ -81,7 +81,7 @@ describe("resolveMountThemeInput", () => {
     );
     // Negative control: the server's check still refuses "inherit".
     expect(() => resolveThemeInput("inherit", fail)).toThrow(
-      'theme must be "system", "light", "dark" or { mode?, light?, dark? }',
+      'theme must be "system", "light", "dark" or { mode?, light?, dark?, font?, radius? }',
     );
   });
 });

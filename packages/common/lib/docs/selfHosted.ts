@@ -77,6 +77,10 @@ export interface SelfHostedTheme {
   light?: Partial<Record<SelfHostedColorToken, string>>;
   /** Colours for the dark scheme. Default: the built-in ones. */
   dark?: Partial<Record<SelfHostedColorToken, string>>;
+  /** The text's `font-family` list. Default: the system stack. Needs @bunnery/ui 4.4.0 or later. */
+  font?: string;
+  /** The corner radius in whole CSS pixels, 0 to 32. Default: 8. Needs @bunnery/ui 4.4.0 or later. */
+  radius?: number;
 }
 
 /**

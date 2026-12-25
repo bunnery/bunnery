@@ -30,7 +30,7 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
 | `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
 | `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](#sign-in-pages-auth)) | `@bunnery/auth` and `better-auth` |
-| `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo` | nothing |
+| `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo`, and their text's keys (`AuthUiMessageKey`, `AuthUiText`, `checkMessages`) | nothing |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
 
 Each UI's domain package is an **optional** peer that only its own subpath
@@ -374,6 +374,10 @@ option:
 | `middleware` | none | Runs before every route. |
 | `dev` | unset | As for `docsUi()`: unset or `false` serves the prebuilt `dist/auth/`. |
 | `logger` | console | Any `LoggerLike`. |
+| `locale`, `fallbackLocale`, `locales`, `messages` | the reader's language, else English | As for every UI ([Language and direction](#language-and-direction)). Every word on the pages is a message you can replace, under `auth.*` (`auth.frame.notFoundTitle`, `auth.errors.INVALID_EMAIL_OR_PASSWORD`) and the kit's `kit.*` (`kit.password.show`). |
+
+The card is 440px wide on a tablet or wider and the whole width of a phone.
+Its colours, corners and font are `theme`'s ([Colour themes](#colour-themes)).
 
 The pages take no `authorize`: they are for people who are not signed in
 yet. Every write they make goes to better-auth, so the router answers only
@@ -525,8 +529,8 @@ Details: [jobs](guides/jobs.md#sending-the-browser-to-sign-in),
 
 ## Colour themes
 
-Every UI here (the jobs UI, the security UI, the docs viewer, and `docsRouter`'s
-`"self-hosted"` viewer) draws with one set of colour tokens, a light and a
+Every UI here (the jobs UI, the security UI, the docs viewer, the sign-in
+pages, and `docsRouter`'s `"self-hosted"` viewer) draws with one set of colour tokens, a light and a
 dark palette. `theme` takes your own colours for either, by token:
 
 ```ts
@@ -568,7 +572,15 @@ docsUi({ document: "/api/openapi.json", theme: { light: { accent: "#0f766e" } } 
   `theme.light: accentContrast #ffffff on accent #8ab4f8 is 2.11:1, below
   4.5:1 (primary buttons, accent badges)`. It warns rather than refuses:
   the palette is yours.
-- **Mounts, embeds and the idle timeout take it too**, with `"inherit"`
+- **Font and corners.** `font` is the text's `font-family` list
+  (`font: '"Inter", system-ui, sans-serif'`: names, quoted or not, separated
+  by commas), and `radius` the corner radius of cards, fields and buttons in
+  whole pixels from 0 to 32 (default 8; small controls take half of it).
+  Both hold in either scheme and go in the same theme stylesheet. A web font
+  must be served from your own origin, the only one the pages load fonts
+  from: link its `@font-face` from your page, or from a mount's host.
+- **Mounts, embeds and the idle timeout take it too** (its scheme and
+  colours; `font` and `radius` are a served page's), with `"inherit"`
   (the default) as one more `mode`:
   `mountJobsUi(el, { …, theme: { mode: "inherit", light: { accent: "#0f766e" } } })`,
   `<JobsConsole theme={{ light: { accent: "#0f766e" } }} … />`, and
@@ -579,7 +591,7 @@ docsUi({ document: "/api/openapi.json", theme: { light: { accent: "#0f766e" } } 
   preference. A bad value throws a `TypeError`, and a pair below AA is
   warned about in the browser's console, with the same message as above.
 - Not themed by `theme`: the dialog backdrop and the card shadow
-  (translucent black), and the spacing, radius and type scale.
+  (translucent black), and the spacing and type scale.
 
 ### The custom properties
 
@@ -696,7 +708,7 @@ UI too.
 ## Language and direction
 
 Every UI takes the same language options: the jobs UI, the security UI,
-the docs viewer, and each mount and embed.
+the docs viewer, the sign-in pages, and each mount and embed.
 
 ```ts
 jobsUi({ api });                                     // "auto": the reader's language, else English
@@ -756,8 +768,8 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   console warning, the first time it would show.
 - **Typed keys.** Each UI's browser entry exports its keys and text type,
   `JobsUiMessageKey` and `JobsUiText` from `@bunnery/ui/jobs/browser`
-  (`SecurityUiMessageKey`/`SecurityUiText` and `DocsUiMessageKey`/`DocsUiText`
-  likewise), and the server functions' `messages` take only those keys, so
+  (`SecurityUiMessageKey`/`SecurityUiText`, `DocsUiMessageKey`/`DocsUiText`
+  and `AuthUiMessageKey`/`AuthUiText` likewise), and the server functions' `messages` take only those keys, so
   a mistyped key does not compile. `checkMessages(messages)` from the same
   entry returns every problem the server would refuse, one sentence each,
   for a test of your own: `expect(checkMessages(messages)).toEqual([])`.

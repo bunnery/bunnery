@@ -178,6 +178,17 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     localeChunkBytes: 35 * 1024,
     localeChunkGzipBytes: 8 * 1024,
   },
+  // The sign-in pages' frame, measured at 253.1 KiB (80.5 KiB gzipped) for
+  // the entry and 20.6 KiB (7.4 KiB gzipped) for the largest chunk; the
+  // limits are those plus 10%. No TanStack Query: the pages call
+  // better-auth through the typed client alone.
+  auth: {
+    entryBytes: 278 * 1024,
+    entryGzipBytes: 89 * 1024,
+    chunkBytes: 23 * 1024,
+    chunkGzipBytes: 9 * 1024,
+    lazy: false,
+  },
 };
 
 /**
@@ -348,7 +359,7 @@ describe("the budget rows", () => {
     ]
       .map((path) => path.split("/")[0])
       .sort();
-    expect(uis).toEqual(["docs", "jobs", "security"]);
+    expect(uis).toEqual(["auth", "docs", "jobs", "security"]);
     expect(Object.keys(BUNDLE_BUDGETS).sort()).toEqual(uis);
   });
 });

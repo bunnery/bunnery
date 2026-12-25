@@ -2,7 +2,7 @@
  * Every text field in @bunnery/ui's apps has an example placeholder, and every
  * select an empty first option (BU-placeholders, the user's rule): the
  * scanner (`scan.ts`) reads each TSX file of `app/jobs`, `app/security`,
- * `app/docs` and `app/kit` with TypeScript's parser. The kit's own controls
+ * `app/docs`, `app/idle`, `app/auth` and `app/kit` with TypeScript's parser. The kit's own controls
  * (`inputs.tsx`) are the definitions that forward `placeholder`, not uses.
  * The negative controls give the scanner one field of each kind without
  * one, and the kinds that take none (an always-set select among them), and
@@ -22,7 +22,7 @@ describe("placeholders", () => {
     const findings = [];
     let files = 0;
     for (const file of new Bun.Glob(
-      "app/{jobs,security,docs,idle,kit}/**/*.tsx",
+      "app/{jobs,security,docs,idle,kit,auth}/**/*.tsx",
     ).scanSync({ cwd: ROOT })) {
       if (DEFINITIONS.has(file)) continue;
       files++;

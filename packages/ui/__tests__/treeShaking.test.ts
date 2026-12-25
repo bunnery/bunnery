@@ -697,6 +697,8 @@ describe("the sign-in pages' return-address check in a browser bundle", () => {
 
   it("negative control: without sideEffects the planted statement stays", async () => {
     const { js } = await bundle(planted(undefined), APP_AUTH);
-    expect(authProblems(js)).toEqual([`contains ${PLANT}`]);
+    // Without the field, the generated message table's frozen data stays
+    // too, so the size may fail as well; the plant is what this control is for.
+    expect(authProblems(js)).toContain(`contains ${PLANT}`);
   });
 });

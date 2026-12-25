@@ -310,3 +310,43 @@ describe("authUi() serving", () => {
     expect(ui.basePath).toBe("/auth");
   });
 });
+
+describe("authUi()'s languages", () => {
+  it("answers in Accept-Language's choice among the offered, with the host's messages", async () => {
+    const ui = fixtureAuthUi({
+      messages: { fr: { "auth.frame.loading": "Chargement…" } },
+    });
+    const response = await ui.router.fetch("/sign-in", {
+      headers: { "accept-language": "fr-CH, fr;q=0.9, en;q=0.8" },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("vary")).toBe("Accept-Language");
+    const html = await response.text();
+    expect(html).toContain('<html lang="fr" dir="ltr">');
+    const config = shellConfig(html) as {
+      i18n: { locale: string; messages: Record<string, unknown> };
+    };
+    expect(config.i18n.locale).toBe("fr");
+    expect(JSON.stringify(config.i18n.messages)).toContain("Chargement…");
+  });
+
+  it("refuses a message under a key the pages do not have", () => {
+    expect(() =>
+      fixtureAuthUi({
+        // A key the pages do not have: refused at run time as well.
+        messages: { fr: { "auth.frame.nothing": "Rien" } } as never,
+      }),
+    ).toThrow(/auth\.frame\.nothing/);
+  });
+
+  it("offers the pseudo-locales with dev: true", async () => {
+    const ui = fixtureAuthUi({ dev: true });
+    const response = await ui.router.fetch("/", {
+      headers: { "accept-language": "en-XA" },
+    });
+    const config = shellConfig(await response.text()) as {
+      i18n: { locale: string };
+    };
+    expect(config.i18n.locale).toBe("en-XA");
+  });
+});

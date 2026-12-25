@@ -1,0 +1,10 @@
+{
+  "auth.frame.crashBody": "Something went wrong while showing it. Try again, or reload the page.",
+  "auth.frame.crashTitle": "This page stopped working",
+  "auth.frame.goToSignIn": "Go to sign in",
+  "auth.frame.home": "{name} home page",
+  "auth.frame.loading": "Loading",
+  "auth.frame.notFoundBody": "This address isn't one of the sign-in pages. Check the link, or go to the sign-in page.",
+  "auth.frame.notFoundTitle": "Page not found",
+  "auth.frame.tryAgain": "Try again"
+}

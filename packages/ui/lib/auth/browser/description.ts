@@ -114,9 +114,9 @@ export interface AuthField {
 
 /** A social or OAuth provider the sign-in page offers. */
 export interface AuthSocialProvider {
-  /** better-auth's provider id (`github`). */
+  /** better-auth's provider id: its key under `socialProviders`, or a generic OAuth provider's `providerId`. */
   readonly id: string;
-  /** The provider's name as people know it (`GitHub`). */
+  /** The provider's name as people know it (`Example ID`). */
   readonly name: string;
   /** `"social"` for a built-in provider (`/sign-in/social`), `"oauth2"` for generic OAuth's (`/sign-in/oauth2`). */
   readonly kind: "social" | "oauth2";

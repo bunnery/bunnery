@@ -60,6 +60,18 @@ export interface UiThemeOptions {
   light?: UiThemeColors;
   /** Colours for the dark scheme (the OS's preference, or the toggle). Default: the built-in ones. */
   dark?: UiThemeColors;
+  /**
+   * The text's `font-family` list, e.g. `'"Inter", system-ui, sans-serif'`:
+   * names, quoted or not, separated by commas. A web font must be served from
+   * the app's own origin, the only one the CSP loads fonts from. Default: the
+   * system stack.
+   */
+  font?: string;
+  /**
+   * The corner radius of cards, fields and buttons, in whole CSS pixels from
+   * 0 to 32; small controls take half of it. Default: 8.
+   */
+  radius?: number;
 }
 
 /**

@@ -1,0 +1,70 @@
+/**
+ * What the pages say for each answer better-auth (or a request defence in
+ * front of it) can give: one key per error code, worded so the person knows
+ * what to do, and saying no more about an account than the answer did.
+ */
+import { defineMessages } from "../../kit/i18n/define";
+
+export const errorText = defineMessages("auth.errors", {
+  /** Shown for an answer the pages have no words of their own for. */
+  unknown: "Something went wrong. Try again.",
+  /** Shown when the request never reached the sign-in service (offline, or the server is down). */
+  network:
+    "The sign-in service couldn't be reached. Check your connection and try again.",
+  /** Shown for a 429 answer that says when to try again; `seconds` counts down. */
+  tooManyIn:
+    "Too many attempts. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+  /** Shown for a 429 answer that does not say when to try again. */
+  tooMany: "Too many attempts. Try again in a few minutes.",
+  /** Shown when a request defence has paused sign-in for the account after repeated failures. */
+  locked:
+    "Sign-in is paused for this account after too many attempts. Try again later, or reset your password.",
+  /** Shown when a request defence refused the request outright. */
+  blocked:
+    "This request was blocked. If you think it shouldn't be, contact the app's support.",
+  /** Shown when the request needs the CAPTCHA check first, or it failed. */
+  captcha: "Complete the check that you're a person, then try again.",
+  /** Shown when better-auth refused the page's origin (its trusted origins leave it out). */
+  originRefused:
+    "This page isn't allowed to talk to the sign-in service. Open sign-in from the app's own address.",
+  /** Shown for a 5xx answer from the sign-in service. */
+  unavailable: "Sign-in is unavailable right now. Try again in a few minutes.",
+  /** better-auth's code for a wrong e-mail and password pair; it never says which was wrong. */
+  INVALID_EMAIL_OR_PASSWORD:
+    "That e-mail and password don't match. Try again or reset your password.",
+  /** The same for a username and password pair. */
+  INVALID_USERNAME_OR_PASSWORD:
+    "That username and password don't match. Try again or reset your password.",
+  /** better-auth's code for an e-mail address it could not read. */
+  INVALID_EMAIL: "Enter an e-mail address like you@example.com.",
+  /** better-auth's code for a wrong current password (when changing it, or confirming). */
+  INVALID_PASSWORD: "That password isn't right. Try again.",
+  /** better-auth's code for a new password under its minimum length. */
+  PASSWORD_TOO_SHORT: "Use a longer password.",
+  /** better-auth's code for a new password over its maximum length. */
+  PASSWORD_TOO_LONG: "Use a shorter password.",
+  /** better-auth's code at sign-up for an e-mail address already in use. */
+  USER_ALREADY_EXISTS:
+    "An account already uses this e-mail. Sign in or reset the password.",
+  /** better-auth's code at sign-in for an account whose e-mail is not confirmed yet. */
+  EMAIL_NOT_VERIFIED:
+    "Confirm your e-mail address first: open the link we sent you, or send a new one.",
+  /** better-auth's code for a link (reset, confirmation) that is not valid. */
+  INVALID_TOKEN:
+    "This link isn't valid any more. It may have been used already. Ask for a new one.",
+  /** better-auth's code for a link that has expired. */
+  TOKEN_EXPIRED: "This link has expired. Ask for a new one.",
+  /** better-auth's code for a call made after the session ended. */
+  SESSION_EXPIRED: "You've been signed out. Sign in again to go on.",
+  /** better-auth's code for a confirmation asked again for a confirmed address. */
+  EMAIL_ALREADY_VERIFIED: "This e-mail address is already confirmed.",
+  /** better-auth's code when the app sends no confirmation e-mails. */
+  VERIFICATION_EMAIL_NOT_ENABLED: "This app doesn't send confirmation e-mails.",
+  /** better-auth's code when the account could not be stored. */
+  FAILED_TO_CREATE_USER: "The account couldn't be created. Try again.",
+  /** better-auth's code when the session could not be stored. */
+  FAILED_TO_CREATE_SESSION: "You couldn't be signed in. Try again.",
+  /** better-auth's code for a return address outside its trusted origins. */
+  INVALID_CALLBACK_URL:
+    "The address to go back to isn't one this app allows. Open sign-in from the app again.",
+});

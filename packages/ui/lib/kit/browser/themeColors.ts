@@ -68,6 +68,34 @@ export interface ResolvedUiTheme {
   readonly mode: UiTheme;
   /** The colour overrides; `undefined` when the option sets none. */
   readonly colors: UiThemeOverrides | undefined;
+  /** The `font-family` list for the UI's text; absent for the built-in system stack. */
+  readonly font?: string;
+  /** The corner radius in CSS pixels; absent for the built-in 8. */
+  readonly radius?: number;
+}
+
+/**
+ * A `font-family` list a theme may give: names, quoted or not, separated by
+ * commas. No other character can reach the CSS.
+ */
+const FONT_FAMILY = /^[\p{L}\p{N} ,'"._-]+$/u;
+
+/** The longest `font-family` list a theme takes. */
+const FONT_MAX = 200;
+
+/** The largest corner radius a theme takes, in CSS pixels. */
+const RADIUS_MAX = 32;
+
+/** Whether `value` is a `font-family` list a theme takes. */
+function isFontFamily(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const font = value.trim();
+  if (font === "" || font.length > FONT_MAX || !FONT_FAMILY.test(font))
+    return false;
+  // Each quote closed, and no empty name between commas.
+  if ((font.match(/"/g)?.length ?? 0) % 2 !== 0) return false;
+  if ((font.match(/'/g)?.length ?? 0) % 2 !== 0) return false;
+  return font.split(",").every((name) => name.trim() !== "");
 }
 
 /** The schemes a served page's `theme` names. */
@@ -90,29 +118,40 @@ function quoted(modes: readonly string[], last: string): string {
   return `${all.slice(0, -1).join(", ")}${last}${all[all.length - 1]}`;
 }
 
-/** {@link resolveThemeInput}'s check, for the schemes `modes` (the first the default). */
+/**
+ * {@link resolveThemeInput}'s check, for the schemes `modes` (the first the
+ * default); with `shape`, the object also takes `font` and `radius` (a served
+ * page's theme stylesheet sets them; a mount's colours do not).
+ */
 function checkTheme<Mode extends string>(
   value: unknown,
   fail: ConfigFail,
   what: string,
   modes: readonly Mode[],
-): { mode: Mode; colors: UiThemeOverrides | undefined } {
+  shape = false,
+): {
+  mode: Mode;
+  colors: UiThemeOverrides | undefined;
+  font?: string;
+  radius?: number;
+} {
+  const keys = shape
+    ? ["mode", "light", "dark", "font", "radius"]
+    : ["mode", "light", "dark"];
   const isMode = (candidate: unknown): candidate is Mode =>
     modes.includes(candidate as Mode);
   if (value === undefined) return { mode: modes[0], colors: undefined };
   if (isMode(value)) return { mode: value, colors: undefined };
   if (!isRecord(value)) {
     throw fail(
-      `${what} must be ${quoted(modes, ", ")} or { mode?, light?, dark? }`,
+      `${what} must be ${quoted(modes, ", ")} or { ${keys.map((key) => `${key}?`).join(", ")} }`,
       { value },
     );
   }
-  const unknown = Object.keys(value).filter(
-    (key) => key !== "mode" && key !== "light" && key !== "dark",
-  );
+  const unknown = Object.keys(value).filter((key) => !keys.includes(key));
   if (unknown.length > 0) {
     throw fail(
-      `${what}: unknown key${unknown.length === 1 ? "" : "s"} ${unknown.map((key) => `"${key}"`).join(", ")} (known: mode, light, dark)`,
+      `${what}: unknown key${unknown.length === 1 ? "" : "s"} ${unknown.map((key) => `"${key}"`).join(", ")} (known: ${keys.join(", ")})`,
       { keys: unknown },
     );
   }
@@ -156,13 +195,44 @@ function checkTheme<Mode extends string>(
   const none =
     Object.keys(colors.light).length === 0 &&
     Object.keys(colors.dark).length === 0;
-  return { mode, colors: none ? undefined : colors };
+  const resolved: {
+    mode: Mode;
+    colors: UiThemeOverrides | undefined;
+    font?: string;
+    radius?: number;
+  } = { mode, colors: none ? undefined : colors };
+  if (value.font !== undefined) {
+    if (!isFontFamily(value.font)) {
+      throw fail(
+        `${what}.font must be a CSS font-family list: names, quoted or not, separated by commas (e.g. "Inter", system-ui, sans-serif)`,
+        { value: value.font },
+      );
+    }
+    resolved.font = value.font.trim();
+  }
+  if (value.radius !== undefined) {
+    const { radius } = value;
+    if (
+      typeof radius !== "number" ||
+      !Number.isInteger(radius) ||
+      radius < 0 ||
+      radius > RADIUS_MAX
+    ) {
+      throw fail(
+        `${what}.radius must be a whole number of CSS pixels from 0 to ${RADIUS_MAX}`,
+        { value: radius },
+      );
+    }
+    resolved.radius = radius;
+  }
+  return resolved;
 }
 
 /**
  * Checks the `theme` option: a scheme (`"system"`, the default, `"light"`,
- * `"dark"`), or `{ mode?, light?, dark? }` whose colour maps name tokens
- * ({@link UI_COLOR_TOKENS}) and give `#rgb` or `#rrggbb`. Throws the
+ * `"dark"`), or `{ mode?, light?, dark?, font?, radius? }` whose colour
+ * maps name tokens ({@link UI_COLOR_TOKENS}) and give `#rgb` or `#rrggbb`,
+ * with a `font-family` list and a corner radius in pixels. Throws the
  * caller's error ({@link ConfigFail}) naming what is wrong.
  *
  * @param value The option as passed.
@@ -174,7 +244,7 @@ export function resolveThemeInput(
   fail: ConfigFail,
   what = "theme",
 ): ResolvedUiTheme {
-  return checkTheme(value, fail, what, PAGE_MODES);
+  return checkTheme(value, fail, what, PAGE_MODES, true);
 }
 
 /** A mount's `theme`, checked. */

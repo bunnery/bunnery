@@ -3,12 +3,18 @@
  */
 import type { BunRouter, LoggerLike, RouterHandler } from "@bunnery/common";
 import type { AuthUiDescription, describeAuth } from "@bunnery/auth/ui";
+import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { UiShell } from "../kit/browser/mount";
 import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
 import type { AuthUiLinks } from "./browser/links";
+import type { AuthUiMessageKey } from "./browser/messages.gen";
 
-/** Options for {@link authUi}. */
-export interface AuthUiOptions {
+/**
+ * Options for {@link authUi}. The language options (`locale`,
+ * `fallbackLocale`, `locales`, `messages`) are every UI's: the pages' own
+ * words, replaced key by key, and the languages offered.
+ */
+export interface AuthUiOptions extends UiLocaleOptions<AuthUiMessageKey> {
   /**
    * The app's own `betterAuth({...})` instance, the one `mountAuth` serves.
    * The pages show only what it serves: `describeAuth()` from

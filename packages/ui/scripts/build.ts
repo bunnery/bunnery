@@ -51,13 +51,20 @@ import {
  * Every UI the package builds, by name: `app/<name>/main.tsx` into
  * `dist/<name>/` (the kit's `uiEntry`, `uiDistDir`). A new UI is a new name.
  */
-const UIS = ["jobs", "docs", "security", "idle"] as const;
+const UIS = ["jobs", "docs", "security", "auth", "idle"] as const;
 
 /**
  * The UIs that are only a mount (`app/<name>/mount.tsx`, no `main.tsx` and
  * no server): `@bunnery/ui/idle/mount` (bunnery/bunnery#1219).
  */
 const MOUNT_ONLY: ReadonlySet<string> = new Set(["idle"]);
+
+/**
+ * The UIs with pages and no mount yet (no `app/<name>/mount.tsx`): the
+ * sign-in pages, whose mount and embed come later. Their bundle is the page
+ * alone, and `--exports` has nothing to write for them.
+ */
+const NO_MOUNT: ReadonlySet<string> = new Set(["auth"]);
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
@@ -119,6 +126,7 @@ if (values.exports === true) {
       await buildMountOnly(name, false);
       continue;
     }
+    if (NO_MOUNT.has(name)) continue;
     const out = values.out ?? uiDistDir(name);
     const assets = await buildAssets({
       entry: values.entry ?? uiEntry(name),
@@ -143,8 +151,13 @@ for (const name of names) {
   const assets = await buildAssets({
     entry,
     check: true,
-    mount: name,
-    mountEntry: values.entry === undefined ? uiMountEntry(name) : undefined,
+    ...(NO_MOUNT.has(name)
+      ? {}
+      : {
+          mount: name,
+          mountEntry:
+            values.entry === undefined ? uiMountEntry(name) : undefined,
+        }),
   });
   const manifest = await writeAssets(assets, out);
   // What the package's exports name: mount.css and mount/ (embedding.md §3).

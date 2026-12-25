@@ -195,7 +195,8 @@ The silent ones come first, then the loud ones.
     an argument the English message lacks is skipped with one warning.
 17. **Writing `messages` keys as untyped strings, or caching a served page
     across languages.** Type them with the UI's `JobsUiMessageKey` (or
-    `SecurityUiMessageKey`, `DocsUiMessageKey`) from `/<ui>/browser`, and
+    `SecurityUiMessageKey`, `DocsUiMessageKey`, `AuthUiMessageKey`) from
+    `/<ui>/browser`, and
     assert `checkMessages(messages)` is `[]` in a test: the server refuses an
     unknown key or a foreign argument at start. With `locale: "auto"` a
     served page varies by `Accept-Language` (it sends `Vary`), and its
@@ -293,7 +294,7 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
 | `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
 | `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#sign-in-pages-auth)) | `@bunnery/auth` and `better-auth` |
-| `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo` | nothing |
+| `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo`, and their text's keys (`AuthUiMessageKey`, `AuthUiText`, `checkMessages`) | nothing |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
 
 Each UI's domain package is an **optional** peer that only its own subpath
@@ -438,9 +439,9 @@ Types: `AuthUi`, `AuthUiOptions`
 
 ### `@bunnery/ui/auth/browser`
 
-Values: `checkField`, `isAuthUiDescription`, `safeReturnTo`
+Values: `checkField`, `checkMessages`, `isAuthUiDescription`, `safeReturnTo`
 
-Types: `AuthUiConfig`
+Types: `AuthUiConfig`, `AuthUiMessageKey`, `AuthUiText`, `UiLocaleOptions`, `UiMessages`
 
 ### `@bunnery/ui/docs`
 

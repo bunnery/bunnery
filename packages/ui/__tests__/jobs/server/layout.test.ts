@@ -1,6 +1,6 @@
 /**
  * The `layout` option (#785) through the real routers, socket-free: every UI
- * (`jobsUi()`, `docsUi()`, `securityUi()`) hands the browser the checked layout, centred by
+ * (`jobsUi()`, `docsUi()`, `securityUi()`, `authUi()`) hands the browser the checked layout, centred by
  * default, refuses a bad one with its own `ConfigError`, and serves nothing
  * else for it: no stylesheet and no change to the CSP. The list of UIs is the
  * rule's check: a new UI goes in it.
@@ -16,7 +16,39 @@ import {
   fetchSecurityShell,
   fixtureSecurityUi,
 } from "../../security/server/helpers";
+import { authUiConfigOf } from "../../../lib/auth/authUi";
+import {
+  fetchAuthShell,
+  fixtureAuthUi,
+  hosted,
+} from "../../auth/server/helpers";
 import { fetchShell, fixtureUi } from "./helpers";
+
+/** What the cases read of a UI: its checked layout, and its router. */
+interface LayoutUi {
+  /** The checked config's layout. */
+  config: { layout: unknown };
+  /** Answers the shell at `/`. */
+  router: { fetch: (input: string, init?: RequestInit) => Promise<Response> };
+}
+
+/**
+ * The sign-in pages as {@link LayoutUi}: their config is made at the first
+ * request (it describes the better-auth instance), so the adapter asks for
+ * the shell once before reading it, and they are served where they are
+ * mounted.
+ */
+async function authLayoutUi(options: object = {}): Promise<LayoutUi> {
+  const ui = fixtureAuthUi(options);
+  const app = hosted(ui);
+  const router = {
+    fetch: (input: string, init?: RequestInit) =>
+      app.fetch(`${ui.basePath}${input === "/" ? "/sign-in" : input}`, init),
+  };
+  await router.fetch("/");
+  const config = await authUiConfigOf(ui)!;
+  return { config, router };
+}
 
 /** The UIs under test, each over its fixture bundle, with the error it throws. */
 const UIS = [
@@ -38,12 +70,13 @@ const UIS = [
     fetchSecurityShell,
     CommonConfigError,
   ],
+  ["authUi()", authLayoutUi, fetchAuthShell, CommonConfigError],
 ] as const;
 
 for (const [name, make, shellOf, ConfigError] of UIS) {
   describe(`${name} layout`, () => {
     it("is centred content at 1400px when unset", async () => {
-      const ui = make();
+      const ui = await make();
       expect(ui.config.layout).toEqual({
         align: "center",
         scope: "content",
@@ -57,7 +90,7 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
     });
 
     it("hands the browser the checked layout, frozen", async () => {
-      const ui = make({ layout: { align: "right", scope: "page" } });
+      const ui = await make({ layout: { align: "right", scope: "page" } });
       expect(ui.config.layout).toEqual({
         align: "right",
         scope: "page",
@@ -75,7 +108,7 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
     });
 
     it('takes density "comfortable" and hands it to the browser', async () => {
-      const ui = make({ layout: { density: "comfortable" } });
+      const ui = await make({ layout: { density: "comfortable" } });
       expect(ui.config.layout).toEqual({
         align: "center",
         scope: "content",
@@ -89,11 +122,13 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
     });
 
     it("adds no stylesheet and leaves the CSP as it is (control: no layout)", async () => {
-      const plain = await shellOf(make().router, "/");
+      const plain = await shellOf((await make()).router, "/");
       const laid = await shellOf(
-        make({
-          layout: { align: "left", maxWidth: 900, density: "comfortable" },
-        }).router,
+        (
+          await make({
+            layout: { align: "left", maxWidth: 900, density: "comfortable" },
+          })
+        ).router,
         "/",
       );
       expect(laid.shell.styles).toEqual(plain.shell.styles);
@@ -105,7 +140,7 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
       expect(csp(laid.response)).toContain("style-src 'self';");
     });
 
-    it("refuses a bad layout with its own ConfigError", () => {
+    it("refuses a bad layout with its own ConfigError", async () => {
       for (const [layout, message] of [
         ["center", "layout must be an object"],
         [{ align: "middle" }, "layout.align must be"],
@@ -114,8 +149,9 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
         [{ width: 1200 }, 'layout: unknown key "width"'],
         [{ density: "cosy" }, "layout.density must be"],
       ] as const) {
-        expect(() => make({ layout })).toThrow(ConfigError);
-        expect(() => make({ layout })).toThrow(message);
+        const made = (async () => make({ layout }))();
+        await expect(made).rejects.toThrow(ConfigError);
+        await expect((async () => make({ layout }))()).rejects.toThrow(message);
       }
     });
   });

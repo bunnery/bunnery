@@ -24,6 +24,7 @@ const STYLE_ENTRIES = new Set([
   "app/jobs/main.tsx",
   "app/security/main.tsx",
   "app/docs/main.tsx",
+  "app/auth/main.tsx",
   "app/docs/embed.ts",
   "app/idle/mount.tsx",
 ]);
@@ -33,6 +34,7 @@ const OWNERS: Record<string, string> = {
   "app/jobs/": "app/jobs/main.tsx",
   "app/security/": "app/security/main.tsx",
   "app/docs/": "app/docs/main.tsx",
+  "app/auth/": "app/auth/main.tsx",
   "app/idle/": "app/idle/mount.tsx",
 };
 
