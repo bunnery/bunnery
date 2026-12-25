@@ -5658,6 +5658,12 @@ tell the handler which one it was.** That is enough when the CA itself is
 the identity (one private CA per calling system); when it is not, use a
 proxy or `serveMtls()`.
 
+**With `crl` set, give one CRL for every client CA.** OpenSSL then checks
+each client against its own CA's CRL, and **refuses a client whose CA has no
+CRL in the list**, however valid its certificate. `crl` takes several, as a
+list or as one PEM text holding them all (`serveMtls()` reads it the same
+way).
+
 `mtls()` throws a `ConfigError` for what would verify nothing:
 
 - no `clientCa`, which would check clients against the public roots;

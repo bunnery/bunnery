@@ -203,6 +203,62 @@ describe.if(FRONT)("serveMtls", () => {
     }
   });
 
+  // Two client CAs, each with its CRL: node:https reads only the first CRL
+  // of one string, so each is handed to it on its own, whether they came as
+  // a list or as one PEM text holding both.
+  it("checks every CA's CRL, given as a list or as one PEM text", async () => {
+    const revokedHere = ca.client("revoked-here");
+    const revokedThere = other.client("revoked-there");
+    const crlHere = ca.revoke(revokedHere);
+    const crlThere = other.revoke(revokedThere);
+    for (const crl of [[crlHere, crlThere], `${crlHere}\n${crlThere}`]) {
+      const front = await serveMtls(router(), {
+        port: 0,
+        tls: {
+          cert: server.cert,
+          key: server.key,
+          clientCa: [ca.cert, other.cert],
+          crl,
+        },
+        logger: noopLogger,
+      });
+      try {
+        const who = `${front.url.origin}/who`;
+        expect(await tlsFetch(who, ca, client)).toMatchObject({ status: 200 });
+        expect(await tlsFetch(who, ca, stranger)).toMatchObject({
+          status: 200,
+        });
+        expect(refused(await tlsFetch(who, ca, revokedHere))).toBe(true);
+        expect(refused(await tlsFetch(who, ca, revokedThere))).toBe(true);
+      } finally {
+        await front.close();
+      }
+    }
+  });
+
+  // OpenSSL's rule with a CRL set: a client whose CA has no CRL in the list
+  // is refused, however valid its certificate (the README says so).
+  it("control: a CA with no CRL in the list has its clients refused", async () => {
+    const crlHere = ca.revoke(ca.client("revoked-only-here"));
+    const front = await serveMtls(router(), {
+      port: 0,
+      tls: {
+        cert: server.cert,
+        key: server.key,
+        clientCa: [ca.cert, other.cert],
+        crl: crlHere,
+      },
+      logger: noopLogger,
+    });
+    try {
+      const who = `${front.url.origin}/who`;
+      expect(await tlsFetch(who, ca, client)).toMatchObject({ status: 200 });
+      expect(refused(await tlsFetch(who, ca, stranger))).toBe(true);
+    } finally {
+      await front.close();
+    }
+  });
+
   it("refuses what mtls() refuses, a target without fetch, and a bad mode", async () => {
     await expect(
       serveMtls(router(), {

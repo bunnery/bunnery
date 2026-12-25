@@ -15,7 +15,7 @@ import { ConfigError } from "../errors";
 import type { FetchInit } from "../BunRouter";
 import { noopLogger, resolveLogger } from "../logging";
 import type { LoggerLike } from "../logging";
-import { checkMtlsTls, pemText, mtls } from "./tls";
+import { checkMtlsTls, crlList, pemText, mtls } from "./tls";
 import type { MtlsOptions } from "./tls";
 
 /** What `serveMtls()` hands requests to: a `BunRouter` or either adapter. */
@@ -80,7 +80,7 @@ function contextOptions(tls: Omit<MtlsOptions, "logger">): {
   cert: string;
   key: string;
   ca: string;
-  crl?: string;
+  crl?: string[];
   passphrase?: string;
 } {
   const checked = mtls({ ...tls, logger: noopLogger });
@@ -103,7 +103,7 @@ function contextOptions(tls: Omit<MtlsOptions, "logger">): {
     cert,
     key,
     ca,
-    ...(crl === undefined ? {} : { crl }),
+    ...(crl === undefined ? {} : { crl: crlList(crl) }),
     ...(tls.passphrase === undefined ? {} : { passphrase: tls.passphrase }),
   };
 }
