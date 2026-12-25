@@ -257,4 +257,36 @@ describe("the credential timeline", () => {
     expect(stateOf({ ...old, notAfter: now }, now)).toBe("ended");
     expect(stateOf({ ...old, unreadable: true }, now)).toBe("unreadable");
   });
+
+  it("starts a credential with no start where it is known to be live, not at the window's start", () => {
+    const day = 86_400_000;
+    const now = 100 * day;
+    const timeline = timelineOf(
+      [
+        // Registered today: the API records no start.
+        { keyId: "fresh", unreadable: false },
+        // Used ten days ago: live since then at least.
+        { keyId: "used", lastUsedAt: now - 10 * day, unreadable: false },
+        // Ended five days ago, never seen: nothing shows when it was live.
+        { keyId: "gone", notAfter: now - 5 * day, unreadable: false },
+        // Used before the window: its known part is cut at the window's start.
+        { keyId: "older", lastUsedAt: now - 90 * day, unreadable: false },
+        // A start the API records is where its bar starts.
+        { keyId: "dated", notBefore: now - 2 * day, unreadable: false },
+      ],
+      now,
+    );
+    const at = (time: number) =>
+      (time - timeline.start) / (timeline.end - timeline.start);
+    const [fresh, used, gone, older, dated] = timeline.bars;
+    expect(fresh!.openStart).toBe(true);
+    expect(fresh!.from).toBe(0);
+    expect(fresh!.knownFrom).toBeCloseTo(timeline.now, 6);
+    expect(used!.knownFrom).toBeCloseTo(at(now - 10 * day), 6);
+    expect(gone!.knownFrom).toBeCloseTo(gone!.to, 6);
+    expect(older!.knownFrom).toBe(0);
+    expect(dated!.openStart).toBe(false);
+    expect(dated!.from).toBeCloseTo(at(now - 2 * day), 6);
+    expect(dated!.knownFrom).toBe(dated!.from);
+  });
 });

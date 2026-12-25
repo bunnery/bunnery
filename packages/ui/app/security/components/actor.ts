@@ -26,6 +26,18 @@ export function personName(person: RealActor): string {
   return person.name ?? person.id;
 }
 
+/**
+ * An operator's id for people. The API names only the signed-in operator
+ * (`GET /operators/me`), so their name, or their email when the host gave
+ * no name, stands for their id; anyone else is shown by id.
+ */
+export function operatorName(
+  id: string,
+  me: { readonly id: string; readonly name: string | null },
+): string {
+  return id === me.id ? (me.name ?? id) : id;
+}
+
 /** `operator`, with "(by X)" when `realActor` acted for them. */
 export function actorLabel(
   operator: string,

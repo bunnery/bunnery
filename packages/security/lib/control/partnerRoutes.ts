@@ -203,33 +203,43 @@ function clientDto(
 }
 
 /**
- * When each of a client's credentials was last counted in
- * `partners.requests`, to the start of the minute, hour or day it was
- * counted in, within 90 days; `undefined` when the store keeps no series.
+ * When each credential was last counted in `partners.requests`, by client
+ * and key id, to the start of the minute, hour or day it was counted in,
+ * within 90 days; `undefined` when the store keeps no series. One client's
+ * with `clientId`, every client's without (a page of the list reads them
+ * in three queries, not three a client).
  */
-async function lastUsedOf(
+async function lastUsedByClient(
   plane: ControlPlane,
-  clientId: string,
-): Promise<Map<string, number> | undefined> {
+  clientId?: string,
+): Promise<Map<string, Map<string, number>> | undefined> {
   const series = plane.store.series;
   if (series === undefined) return undefined;
   const now = plane.now();
-  const out = new Map<string, number>();
+  const out = new Map<string, Map<string, number>>();
   for (const { tier, span } of LAST_USED_TIERS) {
-    const found = new Map<string, number>();
+    const found = new Map<string, Map<string, number>>();
     for (const point of await series({
       metric: ANALYTICS_METRICS.partnersRequests,
       from: now - span,
       to: now + 1,
       tier,
-      dims: { client: clientId },
+      ...(clientId === undefined ? {} : { dims: { client: clientId } }),
     })) {
-      const key = point.dims.key;
-      if (key === undefined || point.value <= 0 || out.has(key)) continue;
-      if ((found.get(key) ?? -1) < point.at) found.set(key, point.at);
+      const { client, key } = point.dims;
+      if (client === undefined || key === undefined || point.value <= 0)
+        continue;
+      if (out.get(client)?.has(key) === true) continue;
+      let keys = found.get(client);
+      if (keys === undefined) found.set(client, (keys = new Map()));
+      if ((keys.get(key) ?? -1) < point.at) keys.set(key, point.at);
     }
     // A finer tier's answer stands; a coarser one adds the keys it missed.
-    for (const [key, at] of found) out.set(key, at);
+    for (const [client, keys] of found) {
+      let kept = out.get(client);
+      if (kept === undefined) out.set(client, (kept = new Map()));
+      for (const [key, at] of keys) kept.set(key, at);
+    }
   }
   return out;
 }
@@ -645,10 +655,15 @@ export function partnerRoutes(
           },
           { open: false },
         );
+        // Each client's last use, as its own page shows it.
+        const lastUsed =
+          page.items.length === 0 ? undefined : await lastUsedByClient(plane);
         return {
           status: 200,
           body: {
-            items: page.items.map((doc) => clientDto(doc, registry)),
+            items: page.items.map((doc) =>
+              clientDto(doc, registry, lastUsed?.get(doc.id)),
+            ),
             ...(page.next === undefined ? {} : { next: page.next }),
           },
         };
@@ -670,7 +685,11 @@ export function partnerRoutes(
         await registry.clients(id);
         return {
           status: 200,
-          body: clientDto(doc, registry, await lastUsedOf(plane, id)),
+          body: clientDto(
+            doc,
+            registry,
+            (await lastUsedByClient(plane, id))?.get(id),
+          ),
         };
       },
     },

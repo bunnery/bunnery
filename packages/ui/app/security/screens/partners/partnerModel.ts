@@ -570,12 +570,21 @@ export function lastUsedOf(client: PartnerClientDto): number | undefined {
 export interface TimelineBar {
   /** Its key id. */
   readonly keyId: string;
-  /** Where it starts. */
+  /** Where it starts: its `notBefore`, or the window's start when it has none. */
   readonly from: number;
+  /**
+   * Where it is known to be live from: `from` for a credential with a
+   * `notBefore`; for one without (live "from its registration", a time the
+   * API does not record), its last use or today, whichever is earlier, cut
+   * to the window and to its end. Before it, the bar is drawn faint.
+   */
+  readonly knownFrom: number;
   /** Where it ends. */
   readonly to: number;
   /** Whether it runs past the window's end (no end, or a later one). */
   readonly open: boolean;
+  /** Whether its start is unknown (no `notBefore`). */
+  readonly openStart: boolean;
   /** Where it stands now. */
   readonly state: CredentialState;
 }
@@ -615,13 +624,32 @@ export function timelineOf(
     start,
     end,
     now: at(now),
-    bars: credentials.map((credential) => ({
-      keyId: credential.keyId,
-      from: credential.notBefore === undefined ? 0 : at(credential.notBefore),
-      to: credential.notAfter === undefined ? 1 : at(credential.notAfter),
-      open: credential.notAfter === undefined,
-      state: stateOf(credential, now),
-    })),
+    bars: credentials.map((credential) => {
+      const to =
+        credential.notAfter === undefined ? 1 : at(credential.notAfter);
+      if (credential.notBefore !== undefined) {
+        const from = at(credential.notBefore);
+        return {
+          keyId: credential.keyId,
+          from,
+          knownFrom: from,
+          to,
+          open: credential.notAfter === undefined,
+          openStart: false,
+          state: stateOf(credential, now),
+        };
+      }
+      const seen = Math.min(now, credential.lastUsedAt ?? now);
+      return {
+        keyId: credential.keyId,
+        from: 0,
+        knownFrom: Math.min(to, Math.max(0, at(seen))),
+        to,
+        open: credential.notAfter === undefined,
+        openStart: true,
+        state: stateOf(credential, now),
+      };
+    }),
   };
 }
 

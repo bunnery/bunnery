@@ -82,19 +82,34 @@ export function Credentials({
           data-testid="partner-timeline"
         >
           {timeline.bars.map((bar, index) => (
-            <rect
-              key={bar.keyId}
-              className="partner-timeline-bar"
-              data-state={bar.state}
-              data-open={bar.open ? "" : undefined}
-              x={bar.from * 100}
-              y={index * 8 + 3}
-              width={Math.max(0.6, (bar.to - bar.from) * 100)}
-              height={4}
-              rx={1}
-            >
-              <title>{bar.keyId}</title>
-            </rect>
+            <g key={bar.keyId}>
+              {bar.knownFrom > bar.from ? (
+                // Before it is known to be live: a start the API does not record.
+                <rect
+                  className="partner-timeline-before"
+                  data-state={bar.state}
+                  x={bar.from * 100}
+                  y={index * 8 + 3}
+                  width={(bar.knownFrom - bar.from) * 100}
+                  height={4}
+                  rx={1}
+                >
+                  <title>{bar.keyId}</title>
+                </rect>
+              ) : null}
+              <rect
+                className="partner-timeline-bar"
+                data-state={bar.state}
+                data-open={bar.open ? "" : undefined}
+                x={bar.knownFrom * 100}
+                y={index * 8 + 3}
+                width={Math.max(0.6, (bar.to - bar.knownFrom) * 100)}
+                height={4}
+                rx={1}
+              >
+                <title>{bar.keyId}</title>
+              </rect>
+            </g>
           ))}
           <line
             className="partner-timeline-now"
