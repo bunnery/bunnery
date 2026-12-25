@@ -211,8 +211,23 @@ export interface ConnectAgentOptions {
   readonly start?: boolean;
   /** Events to send (an event ring and recorder); absent, none are sent. */
   readonly events?: AgentEventSource;
-  /** The fetch to use. Default `fetch`. */
-  readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
+  /**
+   * The fetch to use. Default `fetch`. With {@link tls}, its `init` carries
+   * the TLS options as `init.tls`, which a custom fetch hands on to Bun's:
+   * `(url, init) => fetch(url, init)`.
+   */
+  readonly fetch?: (
+    url: string,
+    init: RequestInit & { readonly tls?: BunFetchRequestInitTLS },
+  ) => Promise<Response>;
+  /**
+   * Bun's TLS options for the control-plane hop (`fetch`'s `tls`): the
+   * agent's client certificate, for a control plane behind mTLS, and the CA
+   * its certificate chains to. A bare `ca` replaces the public roots;
+   * `withRoots()` from `@bunnery/common/mtls` adds a private CA to them.
+   * Default: none (Bun's defaults).
+   */
+  readonly tls?: BunFetchRequestInitTLS;
   /** Where it logs. */
   readonly logger?: LoggerLike;
   /** Called with each alert (and logged). */
@@ -405,8 +420,14 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
   }
   const root = base.href.replace(/\/+$/, "");
   const now = options.now ?? Date.now;
-  const fetchFn =
+  const send =
     options.fetch ?? ((url: string, init: RequestInit) => fetch(url, init));
+  const tls = options.tls;
+  // The TLS options ride on every request's init, set once here.
+  const fetchFn =
+    tls === undefined
+      ? send
+      : (url: string, init: RequestInit) => send(url, { ...init, tls });
   const logger: Logger = resolveLogger(
     options.logger,
     createLogger({ name: "bun-security-agent" }),

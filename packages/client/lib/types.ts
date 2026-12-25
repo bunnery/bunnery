@@ -1033,6 +1033,90 @@ export interface RouteConfig {
    * `false` turns it all off, BYO schemas included. Default: the client's.
    */
   validate?: ValidationConfig | false;
+  /**
+   * Bun's TLS options for this route's requests, in place of the client's
+   * (not merged with them): another client certificate, or another CA.
+   * Bun only, as {@link ClientConfig.tls}. Default: the client's.
+   */
+  tls?: ClientTlsOptions;
+}
+
+/**
+ * PEM text or DER bytes: one, or a list. Bun's `fetch` takes either, and
+ * `withRoots()` from `@bunnery/common/mtls` returns a list.
+ */
+export type ClientTlsMaterial =
+  string | Uint8Array | Array<string | Uint8Array>;
+
+/**
+ * The server certificate a {@link ClientTlsOptions.checkServerIdentity}
+ * receives: the fields of Node's `PeerCertificate` it is most often read
+ * by. The object is Bun's, with every field Node documents.
+ */
+export interface ClientPeerCertificate {
+  /** The certificate's SHA-256 fingerprint, colon-separated upper-case hex. */
+  readonly fingerprint256?: string;
+  /** The subject alternative names, as Node prints them (`"DNS:api.example, URI:spiffe://…"`). */
+  readonly subjectaltname?: string;
+  /** When it expires, as Node prints it. */
+  readonly valid_to?: string;
+  /** The DER bytes. */
+  readonly raw?: Uint8Array;
+}
+
+/**
+ * Bun's `fetch` TLS options (its `tls` init member), the ones a client
+ * needs: a certificate to present (mTLS), the CA that signs the server's,
+ * and the name to check it against. Declared here so a browser build types
+ * it without Bun's types; Bun's own fetch accepts it as it is.
+ *
+ * A bare `ca` **replaces** the public roots for these requests: to trust a
+ * private CA as well as the public ones, pass
+ * `ca: withRoots(privateCaPem)` from `@bunnery/common/mtls`.
+ */
+export interface ClientTlsOptions {
+  /** The CA certificates the server's certificate must chain to, in place of the public roots. Default: Bun's bundled roots. */
+  ca?: ClientTlsMaterial;
+  /** The client certificate to present, PEM (its chain after it). Default: none. */
+  cert?: ClientTlsMaterial;
+  /** The private key of {@link cert}, PEM. Default: none. */
+  key?: ClientTlsMaterial;
+  /** The passphrase of an encrypted {@link key}. Default: none. */
+  passphrase?: string;
+  /**
+   * The name sent as SNI and checked against the server's certificate, when
+   * it differs from the URL's host (a server reached by IP, or through a
+   * tunnel). Default: the URL's host.
+   */
+  serverName?: string;
+  /**
+   * `false` accepts a server certificate that does not verify. For a test
+   * against a self-signed server only: give its CA in {@link ca} instead.
+   * Default: `true`.
+   */
+  rejectUnauthorized?: boolean;
+  /**
+   * Checks the server's certificate after its chain verifies: return an
+   * `Error` to refuse it, `undefined` to accept it. Bun opens a connection
+   * of its own for each request that sets it (no keep-alive), so prefer
+   * {@link ca} with {@link serverName}. Default: the host name check.
+   */
+  checkServerIdentity?: (
+    hostname: string,
+    cert: ClientPeerCertificate,
+  ) => Error | undefined;
+}
+
+/**
+ * What a custom {@link ClientConfig.fetch} receives beside the request
+ * when the call has {@link ClientConfig.tls}: Bun's extra `fetch` options,
+ * which a `Request` cannot carry. Pass it on to Bun's fetch:
+ * `fetch: (request, init) => fetch(request, init)`. Absent when there is no
+ * `tls`.
+ */
+export interface ClientFetchInit extends RequestInit {
+  /** The call's TLS options: the call's, else the route's, else the client's. */
+  tls?: ClientTlsOptions;
 }
 
 /** Per-call options beside the typed parts: the route subset again, plus a signal. */
@@ -1061,9 +1145,20 @@ export interface ClientConfig<R = Record<string, RouteEntry>> {
    * The fetch to call. Default: `globalThis.fetch`. On a server, pass
    * `(req) => router.fetch(req)` to run requests in process. With a custom
    * fetch, a relative URL outside a browser resolves against
-   * `http://localhost`.
+   * `http://localhost`. A call with {@link tls} passes it as a second
+   * argument ({@link ClientFetchInit}), which a custom fetch hands on to
+   * Bun's: `(request, init) => fetch(request, init)`.
    */
-  fetch?: (request: Request) => Promise<Response>;
+  fetch?: (request: Request, init?: ClientFetchInit) => Promise<Response>;
+  /**
+   * Bun's TLS options for every request: a client certificate to present
+   * (mTLS), and the CA the server's certificate must chain to. A bare `ca`
+   * replaces the public roots; `withRoots()` from `@bunnery/common/mtls` adds
+   * a private CA to them. A route's or a call's `tls` replaces this one.
+   * Bun only: where there is no `Bun` global (a browser), `createClient()`
+   * refuses it, and a call refuses its own. Default: none.
+   */
+  tls?: ClientTlsOptions;
   /** Headers for every request; a function is called per request. Default: none. */
   headers?: HeadersOption;
   /** `fetch`'s credentials mode. Default: `"same-origin"`. */

@@ -1,0 +1,130 @@
+---
+title: Send a client certificate from a Bun API client
+navTitle: Present a client certificate
+description: Call an API that requires mTLS from Bun with @bunnery/client's tls option, trust a private certificate authority, and use another certificate for one call.
+---
+
+Some APIs accept a call only from a known system: a partner's server, a payment provider, another of your own services. They ask for **mTLS** (mutual TLS): while the encrypted connection is set up, your side shows a **client certificate**, a file signed by an authority the API trusts, and proves it holds the matching private key. In this recipe a typed client presents its certificate, presents another one for a single call, and is refused without one.
+
+The `tls` option works on Bun only. A browser sends no client certificate of a page's choosing, so `createClient()` refuses `tls` there.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir client-mtls
+cd client-mtls
+bun init -y
+bun add @bunnery/common @bunnery/client
+```
+
+## 2. The API and the client
+
+Create `client.ts`. It makes a throwaway certificate authority with `testCa()`, which needs the `openssl` command, starts an API that requires a certificate from it, and calls the API three times:
+
+```ts title="client.ts" from="examples/docs/client/how-to/present-a-client-certificate/client.ts"
+import { createClient, NetworkError } from "@bunnery/client";
+import { BunHttpAdapter } from "@bunnery/common";
+import { mtls } from "@bunnery/common/mtls";
+import { testCa } from "@bunnery/common/mtls/testing";
+
+// A throwaway CA, a server certificate and two clients'.
+const ca = testCa();
+const server = ca.server();
+const billing = ca.client("billing-api");
+const orders = ca.client("orders-api");
+
+// The API: only a client with a certificate from `ca`.
+const app = new BunHttpAdapter(0, {
+  server: {
+    tls: mtls({
+      cert: server.cert,
+      key: server.key,
+      clientCa: ca.cert,
+    }),
+  },
+});
+app.get("/health", (req, res) => {
+  res.json({ ok: true });
+});
+await app.listen(0, "127.0.0.1");
+
+interface Routes {
+  "GET /health": { responses: { 200: { ok: boolean } } };
+}
+
+// By default, calls present billing-api's certificate.
+const { cert, key } = billing;
+const api = createClient<Routes>({
+  baseUrl: `https://localhost:${app.listeningPort}`,
+  tls: { ca: ca.cert, cert, key },
+});
+
+const first = await api.get("/health");
+console.log("billing-api:", first.status);
+
+// One call as orders-api: its tls replaces the client's.
+const second = await api.get("/health", {
+  tls: { ca: ca.cert, cert: orders.cert, key: orders.key },
+});
+console.log("orders-api:", second.status);
+
+// Without a certificate, the server refuses the connection.
+const noCert = { ca: ca.cert };
+try {
+  await api.get("/health", { tls: noCert, retry: false });
+} catch (error) {
+  if (!(error instanceof NetworkError)) throw error;
+  console.log("no certificate:", error.message);
+}
+
+await app.close();
+ca.cleanup();
+```
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+billing-api: 200
+orders-api: 200
+no certificate: GET /health: fetch failed
+```
+
+- **`tls`** is handed to Bun's `fetch` as it is. `cert` and `key` are the certificate to present and its private key, and `ca` is the authority that signed the server's certificate.
+- **A `tls` on a call or a route replaces the client's**, whole: the two are not merged. So the last call, with only `ca`, presents no certificate, and the server refuses the connection. The client reports it as a `NetworkError`.
+- **One client can hold several identities**: Bun keeps a separate connection for each set of TLS options, so a call never goes out with another call's certificate.
+
+## Go live
+
+A real API's certificates come from files, or from a secret store, read when the process starts. Keep the private key out of the repository, readable by the process's user alone, and plan the certificates' renewal before they expire. Create `live.ts`:
+
+```ts title="live.ts" from="examples/docs/client/how-to/present-a-client-certificate/live.ts"
+import { createClient } from "@bunnery/client";
+import { withRoots } from "@bunnery/common/mtls";
+
+interface Routes {
+  "GET /health": { responses: { 200: { ok: boolean } } };
+}
+
+// Read at start-up, never kept in the repository.
+const partnerCa = await Bun.file("partner-ca.pem").text();
+const cert = await Bun.file("client.pem").text();
+const key = await Bun.file("client-key.pem").text();
+
+export const api = createClient<Routes>({
+  baseUrl: "https://api.example.com",
+  // The partner's authority, added to the public ones.
+  tls: { ca: withRoots(partnerCa), cert, key },
+  // A custom fetch hands the TLS options on to Bun's.
+  fetch: (request, init) => fetch(request, init),
+});
+```
+
+- **`withRoots()`** keeps the public certificate authorities and adds the partner's. A bare `ca` **replaces** the public ones for these calls, so a public server would no longer verify.
+- **A custom `fetch`** receives the TLS options as its second argument. Hand them on to Bun's `fetch`, or the certificate is never sent.
+- **`serverName`** names the server when it is reached by an address its certificate does not carry (an IP address, a tunnel). Prefer it to `checkServerIdentity`: a call with its own `checkServerIdentity` opens a new connection every time.
+
+## Next
+
+[Know which client is calling with mTLS in Bun](/common/client-certificates/) is the server's side: accepting only certain certificates.

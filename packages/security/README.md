@@ -2305,6 +2305,12 @@ await agent.ready; // the last known good is in, before the control plane is ask
   (`postgresStore`): agent keys, nonces, rate counts and bans live there.
   With `agents`, a store that does not survive a restart is refused
   (`allowEphemeralStore: true` for tests).
+- **A control plane behind mTLS**: `tls` is Bun's `fetch` TLS options for
+  every request the agent sends, so it presents its client certificate
+  (`tls: { ca, cert, key }`). A bare `ca` replaces the public roots; to
+  trust a private authority as well, pass `withRoots(pem)` from
+  `@bunnery/common/mtls`. With a custom `fetch`, the options arrive as
+  `init.tls`: hand them on (`(url, init) => fetch(url, init)`).
 
 ### Live updates and the analytics reads
 

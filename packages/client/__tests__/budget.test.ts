@@ -163,6 +163,13 @@
  * the rest is the two features. The gzip limit was raised deliberately from
  * 5 to 5.25 KiB for them (the maintainer's decision); the minified one is
  * unchanged.
+ *
+ * The `tls` option (mTLS plan PR-T5, 2026-12-24, Bun 1.5.0+9749a871a):
+ * eager 12,646 bytes minified, 5,286 gzipped, against 12,275 and 5,138 on
+ * develop 85e88ca8. The client's, a route's and a call's TLS options handed
+ * to `fetch` as its second argument, and their refusal where there is no
+ * `Bun` global. No limit changed (154 bytes under the minified one, 90
+ * under the gzipped).
  */
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
