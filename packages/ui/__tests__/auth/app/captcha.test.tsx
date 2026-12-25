@@ -8,6 +8,7 @@
  */
 import type { BootResult } from "../../../app/auth/boot";
 import type { FakeHandler } from "./fakeApi";
+import type { CaptchaProblem } from "@bunnery/security/challenge/browser";
 import type {
   AuthUiCaptcha,
   AuthUiConfig,
@@ -338,5 +339,50 @@ describe("CAPTCHAs on the sign-in pages", () => {
       await act(async () => started?.root.unmount());
       started = null;
     }
+  });
+
+  it("hands any other 403 back at once, without loading what reads a CAPTCHA refusal", async () => {
+    const { createCaptchaGate } =
+      await import("../../../app/auth/captcha/gate");
+    let readers = 0;
+    const refusal = (body: object) =>
+      new Response(JSON.stringify(body), {
+        status: 403,
+        headers: { "content-type": "application/json" },
+      });
+    let next = refusal({
+      code: "EMAIL_NOT_VERIFIED",
+      message: "Email not verified",
+    });
+    const gate = createCaptchaGate(
+      fixtureConfig(),
+      {
+        loader: async () => undefined,
+        problem: async () => {
+          readers += 1;
+          return (_body: unknown): _body is CaptchaProblem => false;
+        },
+      },
+      async () => next,
+    );
+    const send = () =>
+      gate.fetch(
+        new Request("http://localhost/api/auth/sign-in/email", {
+          method: "POST",
+          body: "{}",
+        }),
+      );
+    const response = await send();
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      code: "EMAIL_NOT_VERIFIED",
+      message: "Email not verified",
+    });
+    expect(readers, "the CAPTCHA refusal reader, for EMAIL_NOT_VERIFIED").toBe(
+      0,
+    );
+    next = refusal({ code: "captcha_required", message: "Prove it" });
+    expect((await send()).status).toBe(403);
+    expect(readers, "the CAPTCHA refusal reader, for captcha_required").toBe(1);
   });
 });

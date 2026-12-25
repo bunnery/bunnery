@@ -62,11 +62,30 @@ export interface CaptchaGate {
 /** The fetch the client sends with. */
 type Send = (request: Request) => Promise<Response>;
 
-/** Whether `response` may be a CAPTCHA refusal: a `403` with a JSON body. */
-function mayBeRefusal(response: Response): boolean {
+/** The codes of a CAPTCHA refusal that a token answers. */
+const ANSWERABLE = new Set<unknown>(["captcha_required", "captcha_failed"]);
+
+/**
+ * Whether `response` may be a CAPTCHA refusal a token answers: a `403` with
+ * a JSON body whose `code` says so. It reads a copy of the body, so any
+ * other refusal (a `403` for an address not confirmed yet, say) goes back
+ * to the form at once, without loading `./run`.
+ */
+async function mayBeRefusal(response: Response): Promise<boolean> {
+  if (
+    response.status !== 403 ||
+    !(response.headers.get("content-type") ?? "").includes("json")
+  ) {
+    return false;
+  }
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => undefined);
   return (
-    response.status === 403 &&
-    (response.headers.get("content-type") ?? "").includes("json")
+    typeof body === "object" &&
+    body !== null &&
+    ANSWERABLE.has((body as { readonly code?: unknown }).code)
   );
 }
 
@@ -103,7 +122,7 @@ export function createCaptchaGate(
       }
       const copy = request.clone();
       const response = await base(request);
-      if (!mayBeRefusal(response)) return response;
+      if (!(await mayBeRefusal(response))) return response;
       const { answerRefusal } = await import("./run");
       return answerRefusal(gate, widgets, base, copy, response);
     },
