@@ -443,8 +443,8 @@ export interface PartnerRegistryOptions {
    * The engine (`createSecurity()`) that raises the
    * `partners.sealed-unreadable` warning while a sealed signing secret does
    * not open: in its `status().warnings`, so in the agent's heartbeat, and
-   * raised again each minute while any is unreadable. Without it, the
-   * secret is only logged.
+   * raised again each minute while any is unreadable. Without it, or with
+   * an engine that has no `reportWarning`, the secret is only logged.
    */
   readonly security?: Pick<Security, "reportWarning">;
 }

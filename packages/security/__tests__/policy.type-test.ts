@@ -14,6 +14,7 @@ import type {
   ListEntry,
   PolicyIssue,
   RuleHit,
+  Security,
   SecurityAction,
   SecurityPolicy,
   SecurityWarningKind,
@@ -173,12 +174,16 @@ assertType<
 // The one warning kind raised from outside the engine.
 assertType<
   Equal<
-    Parameters<typeof engine.reportWarning>,
+    Parameters<NonNullable<typeof engine.reportWarning>>,
     [kind: "partners.sealed-unreadable", message: string, since?: number]
   >
 >();
 // @ts-expect-error reportWarning takes no engine-owned kind
-engine.reportWarning("store.unavailable", "x");
+engine.reportWarning?.("store.unavailable", "x");
+// Optional on the interface: a Security written by hand may leave it out.
+assertType<
+  Equal<undefined extends Security["reportWarning"] ? true : false, true>
+>();
 
 // PR-S3: bans by hand, the ladder, shape, deception.
 assertType<Equal<ReturnType<typeof engine.ban>, Ban>>();

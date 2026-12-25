@@ -277,11 +277,15 @@ export function partnerRegistry(
   const security = options.security;
   if (
     security !== undefined &&
-    (!isObject(security) || typeof security.reportWarning !== "function")
+    (!isObject(security) ||
+      (security.reportWarning !== undefined &&
+        typeof security.reportWarning !== "function"))
   )
     throw new ConfigError(
       "partnerRegistry(): security must be the engine createSecurity() returns",
     );
+  /** The engine's `reportWarning`, when it has one: a `Security` written by hand may not. */
+  const reportWarning = security?.reportWarning;
 
   /** Clients read since the feed last named them, as their read. */
   const cache = new Map<string, Promise<PartnerClient | null>>();
@@ -378,13 +382,14 @@ export function partnerRegistry(
    * unreadable: when one is found, and each minute after.
    */
   const raiseWarning = (): void => {
-    if (security === undefined || unreadable.size === 0 || closed) return;
+    if (reportWarning === undefined || unreadable.size === 0 || closed) return;
     let since = Infinity;
     for (const entry of unreadable.values())
       if (entry.since < since) since = entry.since;
     const count = unreadable.size;
     try {
-      security.reportWarning(
+      reportWarning.call(
+        security,
         "partners.sealed-unreadable",
         `partner registry: ${count === 1 ? "1 sealed signing secret" : `${count} sealed signing secrets`} of partner clients ${count === 1 ? "does" : "do"} not open; calls signed with ${count === 1 ? "it" : "them"} are refused as signature-unknown-key until issued again (the registry's unreadable() lists them)`,
         Math.min(since, Date.now()),

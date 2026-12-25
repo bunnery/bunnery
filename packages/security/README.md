@@ -1829,6 +1829,8 @@ await registry.putSettings(
   for 5 minutes after it was last raised, so it clears within 5 minutes of
   the secret being issued again. `security.reportWarning(kind, message,
   since?)` takes this kind alone, and throws a `TypeError` for any other.
+  The method is optional on the `Security` type, so a `Security` written by
+  hand need not have it; the registry then only logs.
 
 **Rotation.** `rotateCredentials(list, next, overlapDays)` adds the new
 credential, drops those that already ended, and ends every other one 1, 7

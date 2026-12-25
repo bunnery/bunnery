@@ -563,9 +563,11 @@ export interface Security<TRequest = Request> {
    * any other. `since` is when the condition began (epoch ms, default now).
    * A `since` after the engine's clock counts from now. Throws a
    * `TypeError` for another kind, an empty message or a `since` that is
-   * not a number; does nothing once the engine is closed.
+   * not a number; does nothing once the engine is closed. Optional, so a
+   * `Security` written by hand need not have it: `createSecurity()`'s
+   * engine always does, and a caller checks for it before calling.
    */
-  readonly reportWarning: (
+  readonly reportWarning?: (
     kind: "partners.sealed-unreadable",
     message: string,
     since?: number,

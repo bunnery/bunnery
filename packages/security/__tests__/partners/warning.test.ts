@@ -89,7 +89,7 @@ describe("reportWarning()", () => {
       onWarning: (warning) => seen.push(warning),
     });
     expect(security.status().warnings).toEqual([]);
-    security.reportWarning(
+    security.reportWarning!(
       "partners.sealed-unreadable",
       "a secret is gone",
       now - 150_000,
@@ -108,7 +108,11 @@ describe("reportWarning()", () => {
     now += 5 * 60_000 + 1;
     expect(security.status().warnings).toEqual([]);
     // A since after the engine's clock (another clock) counts from now.
-    security.reportWarning("partners.sealed-unreadable", "later", now + 60_000);
+    security.reportWarning!(
+      "partners.sealed-unreadable",
+      "later",
+      now + 60_000,
+    );
     expect(security.status().warnings[0]).toMatchObject({
       since: now,
       minutes: 1,
@@ -118,20 +122,20 @@ describe("reportWarning()", () => {
   it("refuses another kind, an empty message and a since that is not a number; nothing once closed", () => {
     const security = createSecurity({ policy: {}, logger: () => {} });
     expect(() =>
-      security.reportWarning(
+      security.reportWarning!(
         "store.unavailable" as "partners.sealed-unreadable",
         "x",
       ),
     ).toThrow('reportWarning(): kind must be "partners.sealed-unreadable"');
     expect(() =>
-      security.reportWarning("partners.sealed-unreadable", ""),
+      security.reportWarning!("partners.sealed-unreadable", ""),
     ).toThrow("reportWarning(): message must say what is wrong");
     expect(() =>
-      security.reportWarning("partners.sealed-unreadable", "x", Number.NaN),
+      security.reportWarning!("partners.sealed-unreadable", "x", Number.NaN),
     ).toThrow("reportWarning(): since must be when the condition began");
     expect(security.status().warnings).toEqual([]);
     security.close();
-    security.reportWarning("partners.sealed-unreadable", "x");
+    security.reportWarning!("partners.sealed-unreadable", "x");
     expect(security.status().warnings).toEqual([]);
   });
 });
@@ -217,14 +221,54 @@ describe("partnerRegistry({ security })", () => {
   });
 
   it("refuses a security that is not the engine", () => {
-    expect(() =>
-      partnerRegistry({
-        store: sqliteStore({ path: ":memory:" }),
-        security: {} as PartnerRegistryOptions["security"],
-      }),
-    ).toThrow(
-      "partnerRegistry(): security must be the engine createSecurity() returns",
-    );
+    for (const security of ["engine", { reportWarning: 1 }])
+      expect(() =>
+        partnerRegistry({
+          store: sqliteStore({ path: ":memory:" }),
+          security: security as PartnerRegistryOptions["security"],
+        }),
+      ).toThrow(
+        "partnerRegistry(): security must be the engine createSecurity() returns",
+      );
+  });
+
+  it("takes a Security written by hand without reportWarning, and only logs", async () => {
+    const { logger, events } = createTestLogger();
+    // A hand-written Security may leave the optional method out.
+    const handWritten: NonNullable<PartnerRegistryOptions["security"]> = {};
+    const registry = registryOver({
+      store: await storeWith([KEY_B]),
+      security: handWritten,
+      logger,
+    });
+    expect(await registry.clients("acme-orders")).toBeDefined();
+    expect(registry.unreadable()).toHaveLength(1);
+    expect(
+      events.filter(
+        (event) => event.fields?.warning === "partners.sealed-unreadable",
+      ),
+    ).toHaveLength(1);
+    expect(
+      events.filter((event) =>
+        event.message.includes("the engine refused the warning"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("the control: the same hand-written Security with reportWarning is called", async () => {
+    const calls: unknown[][] = [];
+    const registry = registryOver({
+      store: await storeWith([KEY_B]),
+      security: {
+        reportWarning: (...args: unknown[]) => {
+          calls.push(args);
+        },
+      },
+      logger: () => {},
+    });
+    await registry.clients("acme-orders");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]).toBe("partners.sealed-unreadable");
   });
 
   it("an agent's heartbeat carries it to the control plane, where an agentWarning rule fires", async () => {
