@@ -384,7 +384,8 @@
         "ASSET_CACHE_CONTROL",
         "resolveThemeInput",
         "themedAssets",
-        "resolveLayout"
+        "resolveLayout",
+        "hostedLanguage"
       ],
       "types": ["UiAssets", "UiAsset", "ResolvedUiTheme", "UiLayout"]
     },

@@ -125,6 +125,25 @@ export interface SelfHostedViewerOptions {
   extensions?: readonly string[];
   /** The CSRF header the try-it panel adds on mutations, or `false` for none. */
   csrfHeader?: string | false;
+  /**
+   * The language the page is shown in: `"auto"` (default) picks from the
+   * request's `Accept-Language` among `locales`, or a BCP 47 tag (`"fr"`,
+   * `"pt-BR"`) fixes it. These four options are @bunnery/ui's `docsUi()`
+   * ones, checked by it; they need @bunnery/ui 4.4.0 or later, and with an
+   * older one setting any is a `ConfigError`.
+   */
+  locale?: string;
+  /** The language a message missing from the chosen one falls back to. Default: `"en"`. */
+  fallbackLocale?: string;
+  /** The languages offered, in order. Default: English, @bunnery/ui's built-in translations and those `messages` gives. */
+  locales?: readonly string[];
+  /**
+   * Your own text, by language then by the viewer's message key
+   * (`{ fr: { "docs.viewer.loading": "Chargement…" } }`): a whole
+   * translation, or a few keys over a built-in one. @bunnery/ui checks every
+   * key and argument, and refuses an unknown one.
+   */
+  messages?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 /** One document the self-hosted viewer shows. */
@@ -144,6 +163,8 @@ interface ResolvedDocument extends SelfHostedDocument {
     HostedConfig,
     "csrfHeader" | "extensions" | "theme" | "layout"
   >;
+  /** The page's language, when it was given any language option. */
+  language: HostedLanguage | undefined;
   /** The page's bundle: the shared one, with its theme's stylesheet when it has one. */
   load: () => Promise<HostedAssets>;
 }
@@ -198,6 +219,24 @@ interface HostedConfig {
   theme: "system" | "light" | "dark";
   /** The checked layout; left out with a @bunnery/ui older than 3.3.0, which has none. */
   layout?: HostedLayout;
+  /** The page's language (the peer's `UiI18nConfig`, opaque here); left out when no language option was given. */
+  i18n?: object;
+}
+
+/** A page's checked language (the peer's `hostedLanguage()` result, mirrored). */
+interface HostedLanguage {
+  /** Whether the answer depends on `Accept-Language`. */
+  readonly negotiates: boolean;
+  /** The language a request is answered in. */
+  readonly localeOf: (req: BunRequest) => string;
+  /** The page config's `i18n` for a language, its other languages under `<basePath>/i18n`. */
+  readonly configFor: (locale: string, basePath: string) => object;
+  /** Answers `<basePath>/i18n/<name>`; `false` for a name that is not an offered language's. */
+  readonly sendMessages: (
+    req: BunRequest,
+    res: BunResponse,
+    name: string,
+  ) => boolean;
 }
 
 /** A checked layout (the peer's `UiLayout`, mirrored). */
@@ -240,6 +279,11 @@ interface HostedModule {
     fail: (message: string, context: Record<string, unknown>) => Error,
     what?: string,
   ) => HostedLayout;
+  /** Checks a page's language options (@bunnery/ui 4.4.0 and later; absent before). */
+  hostedLanguage?: (
+    options: Record<string, unknown>,
+    fail: (message: string, context: Record<string, unknown>) => Error,
+  ) => HostedLanguage;
   /** Resolves the bundle: the prebuilt `dist/` when present, else an in-memory build on first use. */
   resolveHostedAssets: (logger: unknown) => () => Promise<HostedAssets>;
   /** Prepares the shell for a config and a bundle; the result splices a nonce in. */
@@ -322,6 +366,44 @@ function resolveViewerLayout(
   }
   return mod.resolveLayout(
     value,
+    (message, context) => new ConfigError(`${what}: ${message}`, context),
+  );
+}
+
+/** The language options' names, in the pass-through. */
+const LANGUAGE_OPTIONS = [
+  "locale",
+  "fallbackLocale",
+  "locales",
+  "messages",
+] as const;
+
+/**
+ * The language pass-through, checked by the peer, which owns the rules and
+ * the message keys (@bunnery/ui 4.4.0 or later). With none of the four set,
+ * the page has no language config, as before; with an older peer, setting
+ * any is a ConfigError.
+ */
+function resolveViewerLanguage(
+  mod: HostedModule,
+  options: SelfHostedViewerOptions,
+  what: string,
+): HostedLanguage | undefined {
+  const given = LANGUAGE_OPTIONS.filter((name) => options[name] !== undefined);
+  if (given.length === 0) return undefined;
+  if (mod.hostedLanguage === undefined) {
+    throw new ConfigError(
+      `${what}: ${given.join(", ")} need${given.length === 1 ? "s" : ""} ${SELF_HOSTED_PACKAGE} 4.4.0 or later`,
+      { package: SELF_HOSTED_PACKAGE },
+    );
+  }
+  return mod.hostedLanguage(
+    {
+      locale: options.locale,
+      fallbackLocale: options.fallbackLocale,
+      locales: options.locales,
+      messages: options.messages,
+    },
     (message, context) => new ConfigError(`${what}: ${message}`, context),
   );
 }
@@ -430,6 +512,7 @@ export function registerSelfHostedViewer(
         theme,
         resolveViewerLayout(mod, document.options.layout, what),
       ),
+      language: resolveViewerLanguage(mod, document.options, what),
       load,
     };
   };
@@ -438,7 +521,7 @@ export function registerSelfHostedViewer(
     asyncapi: resolve(registration.asyncapi, "the asyncapi viewer"),
   };
 
-  /** A renderer per mount path and page (the config is fixed for both). */
+  /** A renderer per mount path, page and language (the config is fixed for each). */
   const renderers = new Map<string, (nonce: string) => string>();
 
   /** Serves one page's shell. `basePath` is the page's client-route root. */
@@ -467,7 +550,8 @@ export function registerSelfHostedViewer(
       }
       const base = req.baseUrl;
       const basePath = kind === "asyncapi" ? `${base}/asyncapi` : base;
-      const key = `${kind}${basePath}`;
+      const locale = page.language?.localeOf(req);
+      const key = `${kind}${basePath}\n${locale ?? ""}`;
       let render = renderers.get(key);
       if (render === undefined) {
         const config: HostedConfig = {
@@ -477,6 +561,9 @@ export function registerSelfHostedViewer(
           assetsPath: `${base}/assets`,
           documentUrl: `${base}${page.path}`,
           ...page.resolved,
+          ...(page.language === undefined || locale === undefined
+            ? {}
+            : { i18n: page.language.configFor(locale, basePath) }),
         };
         render = mod.createShellRenderer(config, assets);
         renderers.set(key, render);
@@ -488,6 +575,9 @@ export function registerSelfHostedViewer(
       res.setHeader("Content-Security-Policy", mod.cspHeader({ nonce }));
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Referrer-Policy", "no-referrer");
+      if (page.language?.negotiates === true) {
+        res.setHeader("Vary", "Accept-Language");
+      }
       if (req.method === "HEAD") {
         void res.end();
         return;
@@ -566,6 +656,36 @@ export function registerSelfHostedViewer(
       handler: (req: BunRequest, res: BunResponse) => Promise<void>,
     ) => { describe: (meta: typeof hide) => void };
     register("/assets/:file", serveAsset).describe(hide);
+  }
+  /** Serves one page's messages for a language (`<page>/i18n/<locale>.json`). */
+  const serveMessages =
+    (language: HostedLanguage) =>
+    async (req: BunRequest, res: BunResponse): Promise<void> => {
+      const name = (req.params as Record<string, string | undefined>).file;
+      if (name !== undefined && language.sendMessages(req, res, name)) {
+        return;
+      }
+      res.status(404);
+      res.setHeader("Content-Type", "application/problem+json");
+      res.setHeader("Cache-Control", "no-store");
+      res.send(
+        JSON.stringify({
+          type: "urn:bun-common:error:NOT_FOUND",
+          title: "Not found",
+          status: 404,
+          code: "NOT_FOUND",
+          detail: `No messages ${req.path}`,
+        }),
+      );
+    };
+  for (const [page, prefix] of [
+    [resolved.openapi, ""],
+    [resolved.asyncapi, "/asyncapi"],
+  ] as const) {
+    if (page?.language === undefined) continue;
+    const handler = serveMessages(page.language);
+    router.get(`${prefix}/i18n/:file`, handler).describe(hide);
+    router.head(`${prefix}/i18n/:file`, handler).describe(hide);
   }
   if (resolved.openapi !== undefined) {
     const page = servePage(resolved.openapi, "openapi");

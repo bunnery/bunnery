@@ -10,6 +10,8 @@ import { JSON_METHODS, MUTATING_METHODS } from "../../../api/contract";
 import { declaredTypes, deref, isSchemaObject } from "../schema/resolve";
 import { schemaSkeleton } from "../schema/skeleton";
 import { successStatuses } from "./model";
+import { getText } from "../../../../kit/i18n/context";
+import { TRY_IT_TEXT } from "./text";
 
 /**
  * The try-it panel's logic: which input each parameter gets, the request a
@@ -18,6 +20,9 @@ import { successStatuses } from "./model";
  * viewer's own client, so the headers here restate its rules (for the
  * snippets) rather than decide them.
  */
+
+/** The try-it panel's words outside React, in the locale shown. */
+const text = getText(TRY_IT_TEXT);
 
 /** Methods the viewer's client can send. */
 const CLIENT_METHODS: ReadonlySet<string> = new Set([
@@ -164,7 +169,7 @@ function coerce(
   const raw = typeof value === "string" ? value.trim() : "";
   if (raw === "") {
     return parameter.required
-      ? { error: `${parameter.name} is required` }
+      ? { error: text("required", { name: parameter.name }) }
       : { value: undefined };
   }
   switch (kind.kind) {
@@ -175,7 +180,9 @@ function coerce(
         (kind.integer && !Number.isInteger(number))
       ) {
         return {
-          error: `${parameter.name} must be ${kind.integer ? "an integer" : "a number"}`,
+          error: text(kind.integer ? "notInteger" : "notNumber", {
+            name: parameter.name,
+          }),
         };
       }
       return { value: number };
@@ -183,7 +190,7 @@ function coerce(
     case "boolean":
       return raw === "true" || raw === "false"
         ? { value: raw === "true" }
-        : { error: `${parameter.name} must be true or false` };
+        : { error: text("notBoolean", { name: parameter.name }) };
     case "list": {
       const items = raw
         .split(",")
@@ -201,7 +208,10 @@ function coerce(
           (kind.item === "integer" && !Number.isInteger(number))
         ) {
           return {
-            error: `${parameter.name}: "${item}" is not ${kind.item === "integer" ? "an integer" : "a number"}`,
+            error: text(
+              kind.item === "integer" ? "itemNotInteger" : "itemNotNumber",
+              { name: parameter.name, item },
+            ),
           };
         }
         values.push(number);
@@ -246,7 +256,7 @@ export function buildRequest(
   if (!CLIENT_METHODS.has(operation.method)) {
     return {
       ok: false,
-      errors: { method: `${operation.method} cannot be sent from here` },
+      errors: { method: text("methodRefused", { method: operation.method }) },
     };
   }
   let path = operation.path;
@@ -271,7 +281,7 @@ export function buildRequest(
     operation.requestBody?.required &&
     bodySchema(operation) !== undefined
   ) {
-    errors.body = "A body is required";
+    errors.body = text("bodyRequired");
   }
   if (Object.keys(errors).length > 0) {
     return { ok: false, errors };
@@ -413,7 +423,7 @@ export function tryItGate(
   if (!CLIENT_METHODS.has(operation.method)) {
     return {
       enabled: false,
-      reason: `The viewer's client does not send ${operation.method}.`,
+      reason: text("offMethod", { method: operation.method }),
     };
   }
   // Kept although a read-only `createJobsApi` neither routes nor documents
@@ -424,13 +434,13 @@ export function tryItGate(
   if (operation.mutation && inputs.readOnly) {
     return {
       enabled: false,
-      reason: "This API is read-only: it refuses every change.",
+      reason: text("offReadOnly"),
     };
   }
   if (operation.action !== undefined && !inputs.permitted) {
     return {
       enabled: false,
-      reason: `You do not have the ${operation.action} permission.`,
+      reason: text("offPermission", { action: operation.action }),
     };
   }
   return { enabled: true };
@@ -451,5 +461,7 @@ export function documentedNote(
     return undefined;
   }
   const success = successStatuses(operation);
-  return `Not a documented status. Documented success: ${success.length > 0 ? success.join(" / ") : "2xx"}.`;
+  return text("undocumented", {
+    statuses: success.length > 0 ? success.join(" / ") : "2xx",
+  });
 }

@@ -1,13 +1,92 @@
+import type { ReactNode } from "react";
 import type { PermissionProbe } from "../permissions";
 import type { SchemaRoot } from "../schema/resolve";
+import type { Text } from "../../../../kit/i18n/context";
 import type { DocOperation, DocParameter, DocResponse } from "./model";
 import { Badge } from "../../../../kit/components/Badge";
 import { CopyButton } from "../../../../kit/components/CopyButton";
 import { useDocsUiConfig } from "../../../context";
+import { useText } from "../../../../kit/i18n/context";
+import { defineMessages } from "../../../../kit/i18n/define";
 import { Prose } from "../schema/Prose";
 import { SchemaTree } from "../schema/SchemaTree";
 import { methodTone } from "./model";
 import { TryItPanel } from "./TryItPanel";
+
+/** One operation's words: its parameters, body, responses and access markers. */
+const OPERATION_TEXT = defineMessages("docs.http.operation", {
+  /** The heading over an operation's parameters. */
+  parameters: "Parameters",
+  /** Beside a parameter or field that must be given. */
+  required: "required",
+  /** Beside a parameter that may be left out. */
+  optional: "optional",
+  /** The badge on a deprecated parameter or operation. */
+  deprecated: "deprecated",
+  /** How an array query parameter is sent when its key repeats; the example is literal. */
+  repeatKey: "Repeat the key for each value (state=a&state=b).",
+  /** The accessible name of a parameter's schema. */
+  parameterSchema: "Schema of {name}",
+  /** The heading over the request body. */
+  requestBody: "Request body",
+  /** After the request body's heading, when it must be sent. */
+  bodyRequired: "(required)",
+  /** After the request body's heading, when it may be left out. */
+  bodyOptional: "(optional)",
+  /** The accessible name of the request body's schema for one media type. */
+  bodySchema: "Request body schema ({type})",
+  /** The accessible name of the list of problem codes a response status can carry. */
+  problemCodes: "Problem codes for {status}",
+  /** The accessible name of one response's schema for one media type. */
+  responseSchema: "Response {status} schema ({type})",
+  /** The label before the operation's id; the OpenAPI field name, usually kept as it is. */
+  operationId: "operationId",
+  /** The copy button beside the operation's id. */
+  copyId: "Copy the operation id",
+  /** The accessible name of the group of access markers. */
+  access: "Access",
+  /** The tooltip on the permission an operation needs, when the caller's permissions are not known. */
+  needsHint: "The permission the API's authorize hook is asked about.",
+  /** The permission an operation needs; the tag wraps the permission's name. */
+  needs: "Needs <code>{action}</code>",
+  /** The tooltip on the permission badge, when the caller's permissions are known. */
+  heldHint:
+    "From the caller's permissions. authorize may still decide per target.",
+  /** The caller holds the permission; the tag wraps its name. */
+  have: "You have <code>{action}</code>",
+  /** The caller lacks the permission; the tag wraps its name. */
+  lack: "You lack <code>{action}</code>",
+  /** The tooltip on the mutation badge. */
+  mutationHint:
+    "Changes state: CSRF checks apply, and a read-only API refuses it.",
+  /** The tooltip on the read badge. */
+  readHint: "Reads only.",
+  /** The badge on an operation that changes state. */
+  mutation: "Mutation",
+  /** The badge on an operation that only reads. */
+  read: "Read",
+  /** The badge on a mutation of a read-only API. */
+  readOnly: "Refused: the API is read-only",
+  /** Before the storage-driver methods an operation needs. */
+  requires: "Needs driver support:",
+  /** The CSRF header every mutation carries; the tag wraps the header's name. */
+  csrfHeader:
+    "Every mutation must carry the <code>{header}</code> header, with any non-empty value.",
+  /** After that sentence, when this UI sends the header. */
+  csrfSent: "The app sends it.",
+  /** After that sentence, when this UI does not send it. */
+  csrfNotSent: "This UI is not configured to send it.",
+  /** The JSON-only rule for mutations; the tag wraps the header line, kept as it is. */
+  csrfJson:
+    "Send <code>Content-Type: application/json</code>, even with no body; any other media type is refused with 415.",
+  /** The cross-site rule, when the API needs no header; the header names are kept as they are. */
+  csrfOrigin: "Cross-site requests are refused (Origin / Sec-Fetch-Site).",
+  /** The heading over an operation's responses. */
+  responses: "Responses",
+});
+
+/** Wraps a message's `<code>` tag. */
+const code = (node: ReactNode) => <code>{node}</code>;
 
 /** Props of {@link OperationView}. */
 export interface OperationViewProps {
@@ -42,18 +121,22 @@ export function MethodBadge({
 }
 
 /** How an array query parameter is sent, from `style`/`explode`. */
-function styleNote(parameter: DocParameter): string | undefined {
+function styleNote(
+  parameter: DocParameter,
+  t: Text<typeof OPERATION_TEXT.messages>,
+): string | undefined {
   if (parameter.in !== "query" || parameter.style === undefined) {
     return undefined;
   }
   if (parameter.style === "form" && parameter.explode !== false) {
-    return "Repeat the key for each value (state=a&state=b).";
+    return t("repeatKey");
   }
   return `style: ${parameter.style}${parameter.explode === undefined ? "" : `, explode: ${String(parameter.explode)}`}`;
 }
 
 /** The parameters, grouped by where they go. */
 function Parameters({ operation, root, onRef }: OperationViewProps) {
+  const t = useText(OPERATION_TEXT);
   if (operation.parameters.length === 0) {
     return null;
   }
@@ -62,13 +145,13 @@ function Parameters({ operation, root, onRef }: OperationViewProps) {
       className="http-section"
       aria-labelledby={`params-${operation.id}`}
     >
-      <h3 id={`params-${operation.id}`}>Parameters</h3>
+      <h3 id={`params-${operation.id}`}>{t("parameters")}</h3>
       <ul
         className="http-params"
         data-testid="op-parameters"
       >
         {operation.parameters.map((parameter) => {
-          const note = styleNote(parameter);
+          const note = styleNote(parameter, t);
           return (
             <li
               key={`${parameter.in}:${parameter.name}`}
@@ -79,12 +162,12 @@ function Parameters({ operation, root, onRef }: OperationViewProps) {
                 <code className="http-param-name">{parameter.name}</code>
                 <Badge tone="neutral">{parameter.in}</Badge>
                 {parameter.required ? (
-                  <span className="schema-required">required</span>
+                  <span className="schema-required">{t("required")}</span>
                 ) : (
-                  <span className="http-muted">optional</span>
+                  <span className="http-muted">{t("optional")}</span>
                 )}
                 {parameter.deprecated && (
-                  <Badge tone="warning">deprecated</Badge>
+                  <Badge tone="warning">{t("deprecated")}</Badge>
                 )}
               </div>
               {parameter.description && (
@@ -98,7 +181,7 @@ function Parameters({ operation, root, onRef }: OperationViewProps) {
                 root={root}
                 depth={0}
                 onRef={onRef}
-                label={`Schema of ${parameter.name}`}
+                label={t("parameterSchema", { name: parameter.name })}
               />
             </li>
           );
@@ -110,6 +193,7 @@ function Parameters({ operation, root, onRef }: OperationViewProps) {
 
 /** The request body. */
 function RequestBody({ operation, root, onRef }: OperationViewProps) {
+  const t = useText(OPERATION_TEXT);
   const body = operation.requestBody;
   if (!body) {
     return null;
@@ -121,9 +205,9 @@ function RequestBody({ operation, root, onRef }: OperationViewProps) {
       data-testid="op-body"
     >
       <h3 id={`body-${operation.id}`}>
-        Request body{" "}
+        {t("requestBody")}{" "}
         <span className="http-muted">
-          {body.required ? "(required)" : "(optional)"}
+          {body.required ? t("bodyRequired") : t("bodyOptional")}
         </span>
       </h3>
       {body.description && <Prose text={body.description} />}
@@ -139,7 +223,7 @@ function RequestBody({ operation, root, onRef }: OperationViewProps) {
               root={root}
               depth={2}
               onRef={onRef}
-              label={`Request body schema (${media.contentType})`}
+              label={t("bodySchema", { type: media.contentType })}
             />
           )}
         </div>
@@ -177,6 +261,7 @@ function ResponseItem({
   /** Opens a component. */
   onRef: OperationViewProps["onRef"];
 }) {
+  const t = useText(OPERATION_TEXT);
   const success = response.status.startsWith("2");
   return (
     <li
@@ -190,7 +275,7 @@ function ResponseItem({
       {response.codes.length > 0 && (
         <ul
           className="http-codes"
-          aria-label={`Problem codes for ${response.status}`}
+          aria-label={t("problemCodes", { status: response.status })}
         >
           {response.codes.map((code) => (
             <li key={code}>
@@ -211,7 +296,10 @@ function ResponseItem({
               root={root}
               depth={success ? 1 : 0}
               onRef={onRef}
-              label={`Response ${response.status} schema (${media.contentType})`}
+              label={t("responseSchema", {
+                status: response.status,
+                type: media.contentType,
+              })}
             />
           )}
         </div>
@@ -233,6 +321,7 @@ export function OperationView({
   readOnly = false,
   onChanged,
 }: OperationViewProps) {
+  const t = useText(OPERATION_TEXT);
   const config = useDocsUiConfig();
   const held =
     operation.action === undefined || probe === undefined
@@ -254,7 +343,9 @@ export function OperationView({
           >
             {operation.path}
           </code>
-          {operation.deprecated && <Badge tone="warning">deprecated</Badge>}
+          {operation.deprecated && (
+            <Badge tone="warning">{t("deprecated")}</Badge>
+          )}
         </div>
         <h2
           id={`op-${operation.id}`}
@@ -263,66 +354,64 @@ export function OperationView({
           {operation.summary ?? operation.id}
         </h2>
         <p className="http-operation-id">
-          <span className="http-muted">operationId</span>{" "}
+          <span className="http-muted">{t("operationId")}</span>{" "}
           <code>{operation.id}</code>
           <CopyButton
             text={operation.id}
-            ariaLabel="Copy the operation id"
+            ariaLabel={t("copyId")}
           />
         </p>
       </header>
 
       <div
         className="http-markers"
-        aria-label="Access"
+        aria-label={t("access")}
         role="group"
       >
         {operation.action !== undefined &&
           (probe === undefined ? (
             <Badge
               tone="neutral"
-              title="The permission the API's authorize hook is asked about."
+              title={t("needsHint")}
             >
               <span data-testid="op-permission">
-                Needs <code>{operation.action}</code>
+                {t.rich("needs", { action: operation.action, code })}
               </span>
             </Badge>
           ) : (
             <Badge
               tone={held ? "success" : "danger"}
-              title="From the caller's permissions. authorize may still decide per target."
+              title={t("heldHint")}
             >
               <span
                 data-testid="op-permission"
                 data-allowed={String(held ?? false)}
               >
-                {held ? "You have " : "You lack "}
-                <code>{operation.action}</code>
+                {t.rich(held ? "have" : "lack", {
+                  action: operation.action,
+                  code,
+                })}
               </span>
             </Badge>
           ))}
         <Badge
           tone={operation.mutation ? "warning" : "neutral"}
-          title={
-            operation.mutation
-              ? "Changes state: CSRF checks apply, and a read-only API refuses it."
-              : "Reads only."
-          }
+          title={operation.mutation ? t("mutationHint") : t("readHint")}
         >
           <span data-testid="op-mutation">
-            {operation.mutation ? "Mutation" : "Read"}
+            {operation.mutation ? t("mutation") : t("read")}
           </span>
         </Badge>
         {/* Only for a stale or foreign document: a read-only API documents no mutation (see tryItGate). */}
         {operation.mutation && readOnly && (
-          <Badge tone="danger">Refused: the API is read-only</Badge>
+          <Badge tone="danger">{t("readOnly")}</Badge>
         )}
         {operation.requires.length > 0 && (
           <span
             className="http-requires"
             data-testid="op-requires"
           >
-            <span className="http-muted">Needs driver support:</span>{" "}
+            <span className="http-muted">{t("requires")}</span>{" "}
             {operation.requires.map((method) => (
               <code key={method}>{method}</code>
             ))}
@@ -338,21 +427,15 @@ export function OperationView({
         >
           {csrf.header !== null && (
             <p>
-              Every mutation must carry the <code>{csrf.header}</code> header,
-              with any non-empty value.{" "}
+              {t.rich("csrfHeader", { header: csrf.header, code })}{" "}
               {config.csrfHeader === csrf.header
-                ? "The app sends it."
-                : "This UI is not configured to send it."}
+                ? t("csrfSent")
+                : t("csrfNotSent")}
             </p>
           )}
-          {csrf.requireJson && (
-            <p>
-              Send <code>Content-Type: application/json</code>, even with no
-              body; any other media type is refused with 415.
-            </p>
-          )}
+          {csrf.requireJson && <p>{t.rich("csrfJson", { code })}</p>}
           {csrf.header === null && !csrf.requireJson && (
-            <p>Cross-site requests are refused (Origin / Sec-Fetch-Site).</p>
+            <p>{t("csrfOrigin")}</p>
           )}
         </div>
       )}
@@ -378,7 +461,7 @@ export function OperationView({
         className="http-section"
         aria-labelledby={`responses-${operation.id}`}
       >
-        <h3 id={`responses-${operation.id}`}>Responses</h3>
+        <h3 id={`responses-${operation.id}`}>{t("responses")}</h3>
         <ul
           className="http-responses"
           data-testid="op-responses"

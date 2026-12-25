@@ -404,6 +404,131 @@ describe("the self-hosted viewer", () => {
     expect(Object.hasOwn(shellConfig(html), "layout")).toBe(false);
   });
 
+  it("passes the language through to its page, checked by bun-ui (control: the other page has none)", async () => {
+    const root = mounted({
+      openapi: {
+        name: "self-hosted",
+        locale: "fr",
+        messages: { fr: { "docs.viewer.loading": "Chargement du document" } },
+      },
+      asyncapi: "self-hosted",
+    });
+    const { response, html } = await page(root, "/docs/");
+    expect(html).toContain('<html lang="fr" dir="ltr">');
+    const i18n = shellConfig(html).i18n as Record<string, unknown>;
+    expect(i18n.locale).toBe("fr");
+    expect(i18n.option).toBe("fr");
+    expect(i18n.messagesPath).toBe("/docs/i18n");
+    expect(i18n.messages).toEqual({
+      fr: { "docs.viewer.loading": "Chargement du document" },
+    });
+    // A fixed language does not depend on the request.
+    expect(response.headers.get("vary")).toBeNull();
+    const other = await page(root, "/docs/asyncapi");
+    expect(Object.hasOwn(shellConfig(other.html), "i18n")).toBe(false);
+    expect(other.html).toContain('<html lang="en" dir="ltr">');
+  });
+
+  it("with locale \"auto\", answers in the request's language, and serves each language's messages", async () => {
+    const root = mounted({
+      asyncapi: {
+        name: "self-hosted",
+        locales: ["en", "fr"],
+        messages: { fr: { "docs.ws.page.search": "Rechercher" } },
+      },
+    });
+    const french = await root.fetch("/docs/asyncapi/ws", {
+      headers: { "accept-language": "fr-CA, en;q=0.5" },
+    });
+    expect(french.status).toBe(200);
+    expect(french.headers.get("vary")).toBe("Accept-Language");
+    const html = await french.text();
+    expect(html).toContain('<html lang="fr" dir="ltr">');
+    expect(
+      (shellConfig(html).i18n as { messagesPath: string }).messagesPath,
+    ).toBe("/docs/asyncapi/i18n");
+    // Control: no preference, the fallback language.
+    const plain = await page(root, "/docs/asyncapi");
+    expect(plain.html).toContain('<html lang="en" dir="ltr">');
+
+    const messages = await root.fetch("/docs/asyncapi/i18n/fr.json");
+    expect(messages.status).toBe(200);
+    expect(messages.headers.get("content-type")).toBe(
+      "application/json; charset=utf-8",
+    );
+    expect(await messages.json()).toEqual({
+      "docs.ws.page.search": "Rechercher",
+    });
+    const etag = messages.headers.get("etag")!;
+    const again = await root.fetch("/docs/asyncapi/i18n/fr.json", {
+      headers: { "if-none-match": etag },
+    });
+    expect(again.status).toBe(304);
+    // A language not offered is a problem, never the shell.
+    const missing = await root.fetch("/docs/asyncapi/i18n/de.json");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("content-type")).toStartWith(
+      "application/problem+json",
+    );
+    // The page without language options has no messages route.
+    expect((await root.fetch("/docs/i18n/fr.json")).status).toBe(404);
+  });
+
+  it("a bad language option is a ConfigError naming the viewer", () => {
+    let caught: unknown;
+    try {
+      mounted({
+        openapi: {
+          name: "self-hosted",
+          messages: { fr: { "docs.viewer.nope": "Non" } },
+        },
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(ConfigError);
+    expect((caught as Error).message).toStartWith("the openapi viewer: ");
+    expect((caught as Error).message).toContain("docs.viewer.nope");
+  });
+
+  it("a language option with a bun-ui older than 4.4.0 names the upgrade (control: unset, the config has no language there)", async () => {
+    const real = createRequire(import.meta.url)(
+      `${SELF_HOSTED_PACKAGE}/docs/hosted`,
+    ) as Record<string, unknown>;
+    // The peer as 4.3.x shipped it: no language function.
+    const { hostedLanguage: _h, ...older } = real;
+    const register = (router: BunRouter, options: Record<string, unknown>) =>
+      registerSelfHostedViewer(
+        router,
+        {
+          openapi: {
+            document: () => OPENAPI_DOCUMENT,
+            path: "/openapi.json",
+            options,
+          },
+        },
+        undefined,
+        { require: () => older },
+      );
+    let caught: unknown;
+    try {
+      register(new BunRouter(), { locale: "fr", locales: ["fr"] });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(ConfigError);
+    expect((caught as Error).message).toBe(
+      `the openapi viewer: locale, locales need ${SELF_HOSTED_PACKAGE} 4.4.0 or later`,
+    );
+
+    const viewer = new BunRouter();
+    register(viewer, {});
+    const root = new BunRouter();
+    root.use("/docs", viewer);
+    const { html } = await page(root, "/docs/");
+    expect(Object.hasOwn(shellConfig(html), "i18n")).toBe(false);
+  });
+
   it("without the package installed, names the install (the require seam)", () => {
     let caught: unknown;
     try {

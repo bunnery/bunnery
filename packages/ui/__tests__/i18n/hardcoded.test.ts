@@ -25,15 +25,6 @@ const ROOT = join(import.meta.dir, "..", "..");
 
 /** The files still holding hard-coded text, measured when the guard landed (2,649 strings in 180 files). Only shrinks. */
 const KNOWN_HARDCODED: readonly string[] = [
-  "app/docs/screens/docs/http/OperationView.tsx",
-  "app/docs/screens/docs/http/Sidebar.tsx",
-  "app/docs/screens/docs/http/TryItPanel.tsx",
-  "app/docs/screens/docs/http/index.tsx",
-  "app/docs/screens/docs/schema/SchemaTree.tsx",
-  "app/docs/screens/docs/viewer.tsx",
-  "app/docs/screens/docs/ws/index.tsx",
-  "app/docs/screens/docs/ws/items.tsx",
-  "app/docs/screens/docs/ws/panels.tsx",
   "app/jobs/analytics/AnalyticsError.tsx",
   "app/jobs/analytics/RangeCaption.tsx",
   "app/jobs/layout/KeyboardShortcuts.tsx",

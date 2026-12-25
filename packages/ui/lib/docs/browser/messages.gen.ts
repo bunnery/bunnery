@@ -10,6 +10,317 @@ import { messagesProblems } from "../../kit/browser/i18n/check";
 
 /** Every key of the docs UI's text: what `messages` takes for each locale. */
 export type DocsUiMessageKey =
+  | "docs.format.number"
+  | "docs.http.operation.access"
+  | "docs.http.operation.bodyOptional"
+  | "docs.http.operation.bodyRequired"
+  | "docs.http.operation.bodySchema"
+  | "docs.http.operation.copyId"
+  | "docs.http.operation.csrfHeader"
+  | "docs.http.operation.csrfJson"
+  | "docs.http.operation.csrfNotSent"
+  | "docs.http.operation.csrfOrigin"
+  | "docs.http.operation.csrfSent"
+  | "docs.http.operation.deprecated"
+  | "docs.http.operation.have"
+  | "docs.http.operation.heldHint"
+  | "docs.http.operation.lack"
+  | "docs.http.operation.mutation"
+  | "docs.http.operation.mutationHint"
+  | "docs.http.operation.needs"
+  | "docs.http.operation.needsHint"
+  | "docs.http.operation.operationId"
+  | "docs.http.operation.optional"
+  | "docs.http.operation.parameterSchema"
+  | "docs.http.operation.parameters"
+  | "docs.http.operation.problemCodes"
+  | "docs.http.operation.read"
+  | "docs.http.operation.readHint"
+  | "docs.http.operation.readOnly"
+  | "docs.http.operation.repeatKey"
+  | "docs.http.operation.requestBody"
+  | "docs.http.operation.required"
+  | "docs.http.operation.requires"
+  | "docs.http.operation.responseSchema"
+  | "docs.http.operation.responses"
+  | "docs.http.page.allOperations"
+  | "docs.http.page.apiVersion"
+  | "docs.http.page.copyServer"
+  | "docs.http.page.kind"
+  | "docs.http.page.noOperationBody"
+  | "docs.http.page.noOperationTitle"
+  | "docs.http.page.openapiVersion"
+  | "docs.http.page.relativePaths"
+  | "docs.http.page.requestBase"
+  | "docs.http.page.schema"
+  | "docs.http.page.schemas"
+  | "docs.http.page.server"
+  | "docs.http.page.serverDescribed"
+  | "docs.http.sidebar.count"
+  | "docs.http.sidebar.label"
+  | "docs.http.sidebar.noMatch"
+  | "docs.http.sidebar.search"
+  | "docs.http.sidebar.searchPlaceholder"
+  | "docs.http.tryIt.body"
+  | "docs.http.tryIt.bodyInvalid"
+  | "docs.http.tryIt.bodyLine"
+  | "docs.http.tryIt.bodyOptionalHint"
+  | "docs.http.tryIt.bodyPlaceholder"
+  | "docs.http.tryIt.bodyPrefilled"
+  | "docs.http.tryIt.bodyRequired"
+  | "docs.http.tryIt.choose"
+  | "docs.http.tryIt.chooseValue"
+  | "docs.http.tryIt.clear"
+  | "docs.http.tryIt.confirmDestructive"
+  | "docs.http.tryIt.confirmMutation"
+  | "docs.http.tryIt.confirmTitle"
+  | "docs.http.tryIt.copyCurl"
+  | "docs.http.tryIt.copyFetch"
+  | "docs.http.tryIt.csrfAdded"
+  | "docs.http.tryIt.csrfNone"
+  | "docs.http.tryIt.csrfOther"
+  | "docs.http.tryIt.error"
+  | "docs.http.tryIt.example"
+  | "docs.http.tryIt.exampleList"
+  | "docs.http.tryIt.exampleNamed"
+  | "docs.http.tryIt.exampleNumber"
+  | "docs.http.tryIt.headers"
+  | "docs.http.tryIt.hintEnumList"
+  | "docs.http.tryIt.hintList"
+  | "docs.http.tryIt.hintMax"
+  | "docs.http.tryIt.hintMin"
+  | "docs.http.tryIt.hintNumber"
+  | "docs.http.tryIt.hintPath"
+  | "docs.http.tryIt.hintRange"
+  | "docs.http.tryIt.itemNotInteger"
+  | "docs.http.tryIt.itemNotNumber"
+  | "docs.http.tryIt.methodRefused"
+  | "docs.http.tryIt.noBody"
+  | "docs.http.tryIt.noHeaders"
+  | "docs.http.tryIt.noParameters"
+  | "docs.http.tryIt.noResponse"
+  | "docs.http.tryIt.notBoolean"
+  | "docs.http.tryIt.notInteger"
+  | "docs.http.tryIt.notNumber"
+  | "docs.http.tryIt.notSent"
+  | "docs.http.tryIt.offMethod"
+  | "docs.http.tryIt.offPermission"
+  | "docs.http.tryIt.offReadOnly"
+  | "docs.http.tryIt.problemBody"
+  | "docs.http.tryIt.required"
+  | "docs.http.tryIt.response"
+  | "docs.http.tryIt.responseBody"
+  | "docs.http.tryIt.send"
+  | "docs.http.tryIt.sending"
+  | "docs.http.tryIt.snippetIncomplete"
+  | "docs.http.tryIt.snippets"
+  | "docs.http.tryIt.timing"
+  | "docs.http.tryIt.title"
+  | "docs.http.tryIt.undocumented"
+  | "docs.schema.additional"
+  | "docs.schema.allOf"
+  | "docs.schema.anyOf"
+  | "docs.schema.closed"
+  | "docs.schema.collapse"
+  | "docs.schema.expand"
+  | "docs.schema.factConst"
+  | "docs.schema.factContentEncoding"
+  | "docs.schema.factContentMediaType"
+  | "docs.schema.factDefault"
+  | "docs.schema.factDeprecated"
+  | "docs.schema.factEnum"
+  | "docs.schema.factExample"
+  | "docs.schema.factExamples"
+  | "docs.schema.factExclusiveMaximum"
+  | "docs.schema.factExclusiveMinimum"
+  | "docs.schema.factFormat"
+  | "docs.schema.factMaxItems"
+  | "docs.schema.factMaxLength"
+  | "docs.schema.factMaxProperties"
+  | "docs.schema.factMaximum"
+  | "docs.schema.factMinItems"
+  | "docs.schema.factMinLength"
+  | "docs.schema.factMinProperties"
+  | "docs.schema.factMinimum"
+  | "docs.schema.factMultipleOf"
+  | "docs.schema.factNullable"
+  | "docs.schema.factPattern"
+  | "docs.schema.factReadOnly"
+  | "docs.schema.factUniqueItems"
+  | "docs.schema.factWriteOnly"
+  | "docs.schema.label"
+  | "docs.schema.oneOf"
+  | "docs.schema.open"
+  | "docs.schema.openRef"
+  | "docs.schema.option"
+  | "docs.schema.part"
+  | "docs.schema.recursive"
+  | "docs.schema.recursiveHint"
+  | "docs.schema.required"
+  | "docs.schema.requiredHint"
+  | "docs.schema.root"
+  | "docs.schema.unresolved"
+  | "docs.schema.yes"
+  | "docs.viewer.backHome"
+  | "docs.viewer.loadFailed"
+  | "docs.viewer.loading"
+  | "docs.viewer.noHttpBody"
+  | "docs.viewer.noHttpTitle"
+  | "docs.viewer.noWsBody"
+  | "docs.viewer.noWsTitle"
+  | "docs.viewer.notFoundBody"
+  | "docs.viewer.notFoundTitle"
+  | "docs.viewer.unknownBody"
+  | "docs.viewer.unknownTitle"
+  | "docs.ws.format.bytes"
+  | "docs.ws.format.bytesScaled"
+  | "docs.ws.format.ms"
+  | "docs.ws.format.msMinutes"
+  | "docs.ws.format.msSeconds"
+  | "docs.ws.format.perSecond"
+  | "docs.ws.items.address"
+  | "docs.ws.items.addressHint"
+  | "docs.ws.items.anyString"
+  | "docs.ws.items.cannotOpen"
+  | "docs.ws.items.channel"
+  | "docs.ws.items.channelLine"
+  | "docs.ws.items.channels"
+  | "docs.ws.items.consoleUnavailable"
+  | "docs.ws.items.contentType"
+  | "docs.ws.items.controlBadge"
+  | "docs.ws.items.copyExample"
+  | "docs.ws.items.copyJson"
+  | "docs.ws.items.description"
+  | "docs.ws.items.direction"
+  | "docs.ws.items.eventBadge"
+  | "docs.ws.items.eventPayload"
+  | "docs.ws.items.eventPayloadHint"
+  | "docs.ws.items.example"
+  | "docs.ws.items.exampleNumbered"
+  | "docs.ws.items.examplePayload"
+  | "docs.ws.items.examples"
+  | "docs.ws.items.fillEvery"
+  | "docs.ws.items.fullEnvelope"
+  | "docs.ws.items.have"
+  | "docs.ws.items.lack"
+  | "docs.ws.items.messagesHeading"
+  | "docs.ws.items.name"
+  | "docs.ws.items.noChannel"
+  | "docs.ws.items.none"
+  | "docs.ws.items.openIn"
+  | "docs.ws.items.operation"
+  | "docs.ws.items.operationPermission"
+  | "docs.ws.items.operations"
+  | "docs.ws.items.parameterPlaceholder"
+  | "docs.ws.items.parameterSchema"
+  | "docs.ws.items.parameters"
+  | "docs.ws.items.path"
+  | "docs.ws.items.pathHint"
+  | "docs.ws.items.payload"
+  | "docs.ws.items.payloadOf"
+  | "docs.ws.items.permission"
+  | "docs.ws.items.permissions"
+  | "docs.ws.items.receives"
+  | "docs.ws.items.reply"
+  | "docs.ws.items.replyOn"
+  | "docs.ws.items.schemaOf"
+  | "docs.ws.items.sends"
+  | "docs.ws.items.summary"
+  | "docs.ws.items.toClient"
+  | "docs.ws.items.toServer"
+  | "docs.ws.items.tryChannel"
+  | "docs.ws.items.tryEvent"
+  | "docs.ws.items.tryIt"
+  | "docs.ws.items.unknownAction"
+  | "docs.ws.items.upgrade"
+  | "docs.ws.items.value"
+  | "docs.ws.items.watch"
+  | "docs.ws.items.wholeFrame"
+  | "docs.ws.model.closeCodes"
+  | "docs.ws.model.configuredDefault"
+  | "docs.ws.model.extension"
+  | "docs.ws.model.fromConnection"
+  | "docs.ws.model.fromProse"
+  | "docs.ws.model.fromServer"
+  | "docs.ws.model.groupChannels"
+  | "docs.ws.model.groupConnection"
+  | "docs.ws.model.groupControl"
+  | "docs.ws.model.groupEvents"
+  | "docs.ws.model.groupOperations"
+  | "docs.ws.model.limits"
+  | "docs.ws.model.notStated"
+  | "docs.ws.model.pattern"
+  | "docs.ws.model.refusals"
+  | "docs.ws.model.tooLong"
+  | "docs.ws.model.tooShort"
+  | "docs.ws.page.label"
+  | "docs.ws.page.noItemBody"
+  | "docs.ws.page.noItemTitle"
+  | "docs.ws.page.noMatch"
+  | "docs.ws.page.search"
+  | "docs.ws.page.searchPlaceholder"
+  | "docs.ws.page.selected"
+  | "docs.ws.panels.about"
+  | "docs.ws.panels.aboutSocket"
+  | "docs.ws.panels.and"
+  | "docs.ws.panels.canSend"
+  | "docs.ws.panels.closeCodes"
+  | "docs.ws.panels.closeIntro"
+  | "docs.ws.panels.closeIntroKey"
+  | "docs.ws.panels.code"
+  | "docs.ws.panels.conjunctive"
+  | "docs.ws.panels.contentType"
+  | "docs.ws.panels.headers"
+  | "docs.ws.panels.host"
+  | "docs.ws.panels.hostRequest"
+  | "docs.ws.panels.hostTemplate"
+  | "docs.ws.panels.hostTemplateDefault"
+  | "docs.ws.panels.inBrowser"
+  | "docs.ws.panels.kind"
+  | "docs.ws.panels.limit"
+  | "docs.ws.panels.limits"
+  | "docs.ws.panels.limitsIntro"
+  | "docs.ws.panels.limitsIntroKey"
+  | "docs.ws.panels.meaning"
+  | "docs.ws.panels.name"
+  | "docs.ws.panels.noSecurity"
+  | "docs.ws.panels.noServer"
+  | "docs.ws.panels.notStated"
+  | "docs.ws.panels.off"
+  | "docs.ws.panels.path"
+  | "docs.ws.panels.protocol"
+  | "docs.ws.panels.protocolHint"
+  | "docs.ws.panels.refusal1006"
+  | "docs.ws.panels.refusals"
+  | "docs.ws.panels.refusalsIntro"
+  | "docs.ws.panels.refusalsIntroKey"
+  | "docs.ws.panels.replay"
+  | "docs.ws.panels.replayAge"
+  | "docs.ws.panels.replayBoth"
+  | "docs.ws.panels.replayMeaning"
+  | "docs.ws.panels.replayNotStated"
+  | "docs.ws.panels.replayOff"
+  | "docs.ws.panels.replayOn"
+  | "docs.ws.panels.replaySize"
+  | "docs.ws.panels.replayValueAge"
+  | "docs.ws.panels.replayValueSize"
+  | "docs.ws.panels.requirements"
+  | "docs.ws.panels.satisfy"
+  | "docs.ws.panels.scheme"
+  | "docs.ws.panels.schemes"
+  | "docs.ws.panels.scopes"
+  | "docs.ws.panels.security"
+  | "docs.ws.panels.securityExtension"
+  | "docs.ws.panels.server"
+  | "docs.ws.panels.status"
+  | "docs.ws.panels.subprotocol"
+  | "docs.ws.panels.subprotocolOptional"
+  | "docs.ws.panels.subprotocolSource"
+  | "docs.ws.panels.type"
+  | "docs.ws.panels.url"
+  | "docs.ws.panels.value"
+  | "docs.ws.panels.version"
+  | "docs.ws.panels.when"
   | "kit.copy.copied"
   | "kit.copy.copy"
   | "kit.copy.failed"
@@ -44,6 +355,323 @@ export type DocsUiText = { readonly [K in DocsUiMessageKey]: string };
 
 /** Each key's arguments and tags: a host's message may use these and no others. */
 export const DOCS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
+  "docs.format.number": { args: ["value"], tags: [] },
+  "docs.http.operation.access": { args: [], tags: [] },
+  "docs.http.operation.bodyOptional": { args: [], tags: [] },
+  "docs.http.operation.bodyRequired": { args: [], tags: [] },
+  "docs.http.operation.bodySchema": { args: ["type"], tags: [] },
+  "docs.http.operation.copyId": { args: [], tags: [] },
+  "docs.http.operation.csrfHeader": { args: ["header"], tags: ["code"] },
+  "docs.http.operation.csrfJson": { args: [], tags: ["code"] },
+  "docs.http.operation.csrfNotSent": { args: [], tags: [] },
+  "docs.http.operation.csrfOrigin": { args: [], tags: [] },
+  "docs.http.operation.csrfSent": { args: [], tags: [] },
+  "docs.http.operation.deprecated": { args: [], tags: [] },
+  "docs.http.operation.have": { args: ["action"], tags: ["code"] },
+  "docs.http.operation.heldHint": { args: [], tags: [] },
+  "docs.http.operation.lack": { args: ["action"], tags: ["code"] },
+  "docs.http.operation.mutation": { args: [], tags: [] },
+  "docs.http.operation.mutationHint": { args: [], tags: [] },
+  "docs.http.operation.needs": { args: ["action"], tags: ["code"] },
+  "docs.http.operation.needsHint": { args: [], tags: [] },
+  "docs.http.operation.operationId": { args: [], tags: [] },
+  "docs.http.operation.optional": { args: [], tags: [] },
+  "docs.http.operation.parameterSchema": { args: ["name"], tags: [] },
+  "docs.http.operation.parameters": { args: [], tags: [] },
+  "docs.http.operation.problemCodes": { args: ["status"], tags: [] },
+  "docs.http.operation.read": { args: [], tags: [] },
+  "docs.http.operation.readHint": { args: [], tags: [] },
+  "docs.http.operation.readOnly": { args: [], tags: [] },
+  "docs.http.operation.repeatKey": { args: [], tags: [] },
+  "docs.http.operation.requestBody": { args: [], tags: [] },
+  "docs.http.operation.required": { args: [], tags: [] },
+  "docs.http.operation.requires": { args: [], tags: [] },
+  "docs.http.operation.responseSchema": { args: ["status", "type"], tags: [] },
+  "docs.http.operation.responses": { args: [], tags: [] },
+  "docs.http.page.allOperations": { args: [], tags: [] },
+  "docs.http.page.apiVersion": { args: ["version"], tags: [] },
+  "docs.http.page.copyServer": { args: [], tags: [] },
+  "docs.http.page.kind": { args: [], tags: [] },
+  "docs.http.page.noOperationBody": { args: ["id"], tags: [] },
+  "docs.http.page.noOperationTitle": { args: [], tags: [] },
+  "docs.http.page.openapiVersion": { args: ["version"], tags: [] },
+  "docs.http.page.relativePaths": { args: [], tags: [] },
+  "docs.http.page.requestBase": { args: [], tags: [] },
+  "docs.http.page.schema": { args: ["name"], tags: [] },
+  "docs.http.page.schemas": { args: [], tags: [] },
+  "docs.http.page.server": { args: ["url"], tags: ["code"] },
+  "docs.http.page.serverDescribed": {
+    args: ["description", "url"],
+    tags: ["code"],
+  },
+  "docs.http.sidebar.count": { args: ["count"], tags: [] },
+  "docs.http.sidebar.label": { args: [], tags: [] },
+  "docs.http.sidebar.noMatch": { args: [], tags: [] },
+  "docs.http.sidebar.search": { args: [], tags: [] },
+  "docs.http.sidebar.searchPlaceholder": { args: [], tags: [] },
+  "docs.http.tryIt.body": { args: [], tags: [] },
+  "docs.http.tryIt.bodyInvalid": { args: [], tags: [] },
+  "docs.http.tryIt.bodyLine": { args: ["line", "message"], tags: [] },
+  "docs.http.tryIt.bodyOptionalHint": { args: [], tags: [] },
+  "docs.http.tryIt.bodyPlaceholder": { args: [], tags: [] },
+  "docs.http.tryIt.bodyPrefilled": { args: [], tags: [] },
+  "docs.http.tryIt.bodyRequired": { args: [], tags: [] },
+  "docs.http.tryIt.choose": { args: [], tags: [] },
+  "docs.http.tryIt.chooseValue": { args: [], tags: [] },
+  "docs.http.tryIt.clear": { args: [], tags: [] },
+  "docs.http.tryIt.confirmDestructive": { args: [], tags: [] },
+  "docs.http.tryIt.confirmMutation": { args: [], tags: [] },
+  "docs.http.tryIt.confirmTitle": { args: ["method", "path"], tags: [] },
+  "docs.http.tryIt.copyCurl": { args: [], tags: [] },
+  "docs.http.tryIt.copyFetch": { args: [], tags: [] },
+  "docs.http.tryIt.csrfAdded": { args: ["header"], tags: [] },
+  "docs.http.tryIt.csrfNone": { args: ["header"], tags: [] },
+  "docs.http.tryIt.csrfOther": { args: ["header", "sent"], tags: [] },
+  "docs.http.tryIt.error": { args: [], tags: [] },
+  "docs.http.tryIt.example": { args: ["value"], tags: [] },
+  "docs.http.tryIt.exampleList": { args: [], tags: [] },
+  "docs.http.tryIt.exampleNamed": { args: ["name"], tags: [] },
+  "docs.http.tryIt.exampleNumber": { args: [], tags: [] },
+  "docs.http.tryIt.headers": { args: ["count"], tags: [] },
+  "docs.http.tryIt.hintEnumList": { args: [], tags: [] },
+  "docs.http.tryIt.hintList": { args: [], tags: [] },
+  "docs.http.tryIt.hintMax": { args: ["hint", "max"], tags: [] },
+  "docs.http.tryIt.hintMin": { args: ["hint", "min"], tags: [] },
+  "docs.http.tryIt.hintNumber": { args: ["integer"], tags: [] },
+  "docs.http.tryIt.hintPath": { args: [], tags: [] },
+  "docs.http.tryIt.hintRange": { args: ["hint", "max", "min"], tags: [] },
+  "docs.http.tryIt.itemNotInteger": { args: ["item", "name"], tags: [] },
+  "docs.http.tryIt.itemNotNumber": { args: ["item", "name"], tags: [] },
+  "docs.http.tryIt.methodRefused": { args: ["method"], tags: [] },
+  "docs.http.tryIt.noBody": { args: [], tags: [] },
+  "docs.http.tryIt.noHeaders": { args: [], tags: [] },
+  "docs.http.tryIt.noParameters": { args: [], tags: [] },
+  "docs.http.tryIt.noResponse": { args: [], tags: [] },
+  "docs.http.tryIt.notBoolean": { args: ["name"], tags: [] },
+  "docs.http.tryIt.notInteger": { args: ["name"], tags: [] },
+  "docs.http.tryIt.notNumber": { args: ["name"], tags: [] },
+  "docs.http.tryIt.notSent": { args: [], tags: [] },
+  "docs.http.tryIt.offMethod": { args: ["method"], tags: [] },
+  "docs.http.tryIt.offPermission": { args: ["action"], tags: [] },
+  "docs.http.tryIt.offReadOnly": { args: [], tags: [] },
+  "docs.http.tryIt.problemBody": { args: [], tags: [] },
+  "docs.http.tryIt.required": { args: ["name"], tags: [] },
+  "docs.http.tryIt.response": { args: [], tags: [] },
+  "docs.http.tryIt.responseBody": { args: [], tags: [] },
+  "docs.http.tryIt.send": { args: ["method"], tags: [] },
+  "docs.http.tryIt.sending": { args: [], tags: [] },
+  "docs.http.tryIt.snippetIncomplete": { args: [], tags: [] },
+  "docs.http.tryIt.snippets": { args: [], tags: [] },
+  "docs.http.tryIt.timing": { args: ["ms"], tags: [] },
+  "docs.http.tryIt.title": { args: [], tags: [] },
+  "docs.http.tryIt.undocumented": { args: ["statuses"], tags: [] },
+  "docs.schema.additional": { args: [], tags: [] },
+  "docs.schema.allOf": { args: [], tags: [] },
+  "docs.schema.anyOf": { args: [], tags: [] },
+  "docs.schema.closed": { args: [], tags: [] },
+  "docs.schema.collapse": { args: ["name"], tags: [] },
+  "docs.schema.expand": { args: ["name"], tags: [] },
+  "docs.schema.factConst": { args: [], tags: [] },
+  "docs.schema.factContentEncoding": { args: [], tags: [] },
+  "docs.schema.factContentMediaType": { args: [], tags: [] },
+  "docs.schema.factDefault": { args: [], tags: [] },
+  "docs.schema.factDeprecated": { args: [], tags: [] },
+  "docs.schema.factEnum": { args: [], tags: [] },
+  "docs.schema.factExample": { args: [], tags: [] },
+  "docs.schema.factExamples": { args: [], tags: [] },
+  "docs.schema.factExclusiveMaximum": { args: [], tags: [] },
+  "docs.schema.factExclusiveMinimum": { args: [], tags: [] },
+  "docs.schema.factFormat": { args: [], tags: [] },
+  "docs.schema.factMaxItems": { args: [], tags: [] },
+  "docs.schema.factMaxLength": { args: [], tags: [] },
+  "docs.schema.factMaxProperties": { args: [], tags: [] },
+  "docs.schema.factMaximum": { args: [], tags: [] },
+  "docs.schema.factMinItems": { args: [], tags: [] },
+  "docs.schema.factMinLength": { args: [], tags: [] },
+  "docs.schema.factMinProperties": { args: [], tags: [] },
+  "docs.schema.factMinimum": { args: [], tags: [] },
+  "docs.schema.factMultipleOf": { args: [], tags: [] },
+  "docs.schema.factNullable": { args: [], tags: [] },
+  "docs.schema.factPattern": { args: [], tags: [] },
+  "docs.schema.factReadOnly": { args: [], tags: [] },
+  "docs.schema.factUniqueItems": { args: [], tags: [] },
+  "docs.schema.factWriteOnly": { args: [], tags: [] },
+  "docs.schema.label": { args: [], tags: [] },
+  "docs.schema.oneOf": { args: [], tags: [] },
+  "docs.schema.open": { args: [], tags: [] },
+  "docs.schema.openRef": { args: ["ref"], tags: [] },
+  "docs.schema.option": { args: ["number"], tags: [] },
+  "docs.schema.part": { args: ["number"], tags: [] },
+  "docs.schema.recursive": { args: [], tags: [] },
+  "docs.schema.recursiveHint": { args: [], tags: [] },
+  "docs.schema.required": { args: [], tags: [] },
+  "docs.schema.requiredHint": { args: [], tags: [] },
+  "docs.schema.root": { args: [], tags: [] },
+  "docs.schema.unresolved": { args: [], tags: [] },
+  "docs.schema.yes": { args: [], tags: [] },
+  "docs.viewer.backHome": { args: [], tags: [] },
+  "docs.viewer.loadFailed": { args: [], tags: [] },
+  "docs.viewer.loading": { args: [], tags: [] },
+  "docs.viewer.noHttpBody": { args: [], tags: [] },
+  "docs.viewer.noHttpTitle": { args: [], tags: [] },
+  "docs.viewer.noWsBody": { args: [], tags: [] },
+  "docs.viewer.noWsTitle": { args: [], tags: [] },
+  "docs.viewer.notFoundBody": { args: [], tags: [] },
+  "docs.viewer.notFoundTitle": { args: [], tags: [] },
+  "docs.viewer.unknownBody": { args: [], tags: [] },
+  "docs.viewer.unknownTitle": { args: [], tags: [] },
+  "docs.ws.format.bytes": { args: ["value"], tags: [] },
+  "docs.ws.format.bytesScaled": { args: ["scaled", "unit", "value"], tags: [] },
+  "docs.ws.format.ms": { args: ["value"], tags: [] },
+  "docs.ws.format.msMinutes": { args: ["minutes", "value"], tags: [] },
+  "docs.ws.format.msSeconds": { args: ["seconds", "value"], tags: [] },
+  "docs.ws.format.perSecond": { args: ["value"], tags: [] },
+  "docs.ws.items.address": { args: [], tags: [] },
+  "docs.ws.items.addressHint": { args: [], tags: [] },
+  "docs.ws.items.anyString": { args: [], tags: [] },
+  "docs.ws.items.cannotOpen": { args: ["address", "console"], tags: ["code"] },
+  "docs.ws.items.channel": { args: [], tags: [] },
+  "docs.ws.items.channelLine": { args: ["address"], tags: ["value"] },
+  "docs.ws.items.channels": { args: ["count"], tags: [] },
+  "docs.ws.items.consoleUnavailable": { args: ["console"], tags: [] },
+  "docs.ws.items.contentType": { args: [], tags: [] },
+  "docs.ws.items.controlBadge": { args: [], tags: [] },
+  "docs.ws.items.copyExample": { args: ["name"], tags: [] },
+  "docs.ws.items.copyJson": { args: [], tags: [] },
+  "docs.ws.items.description": { args: [], tags: [] },
+  "docs.ws.items.direction": { args: [], tags: [] },
+  "docs.ws.items.eventBadge": { args: ["kind"], tags: [] },
+  "docs.ws.items.eventPayload": { args: [], tags: [] },
+  "docs.ws.items.eventPayloadHint": { args: ["kind"], tags: ["code"] },
+  "docs.ws.items.example": { args: ["name"], tags: [] },
+  "docs.ws.items.exampleNumbered": { args: ["number"], tags: [] },
+  "docs.ws.items.examplePayload": { args: ["name"], tags: [] },
+  "docs.ws.items.examples": { args: ["count"], tags: [] },
+  "docs.ws.items.fillEvery": { args: [], tags: [] },
+  "docs.ws.items.fullEnvelope": { args: [], tags: [] },
+  "docs.ws.items.have": { args: [], tags: [] },
+  "docs.ws.items.lack": { args: [], tags: [] },
+  "docs.ws.items.messagesHeading": { args: ["count"], tags: [] },
+  "docs.ws.items.name": { args: [], tags: [] },
+  "docs.ws.items.noChannel": { args: [], tags: [] },
+  "docs.ws.items.none": { args: [], tags: [] },
+  "docs.ws.items.openIn": { args: ["console"], tags: [] },
+  "docs.ws.items.operation": { args: [], tags: [] },
+  "docs.ws.items.operationPermission": { args: [], tags: [] },
+  "docs.ws.items.operations": { args: [], tags: [] },
+  "docs.ws.items.parameterPlaceholder": { args: [], tags: [] },
+  "docs.ws.items.parameterSchema": { args: ["placeholder"], tags: [] },
+  "docs.ws.items.parameters": { args: [], tags: [] },
+  "docs.ws.items.path": { args: [], tags: [] },
+  "docs.ws.items.pathHint": { args: [], tags: [] },
+  "docs.ws.items.payload": { args: [], tags: [] },
+  "docs.ws.items.payloadOf": { args: ["name"], tags: [] },
+  "docs.ws.items.permission": { args: [], tags: [] },
+  "docs.ws.items.permissions": { args: ["count"], tags: [] },
+  "docs.ws.items.receives": { args: [], tags: [] },
+  "docs.ws.items.reply": { args: [], tags: [] },
+  "docs.ws.items.replyOn": { args: ["address"], tags: ["link"] },
+  "docs.ws.items.schemaOf": { args: ["name"], tags: [] },
+  "docs.ws.items.sends": { args: [], tags: [] },
+  "docs.ws.items.summary": { args: [], tags: [] },
+  "docs.ws.items.toClient": { args: [], tags: [] },
+  "docs.ws.items.toServer": { args: [], tags: [] },
+  "docs.ws.items.tryChannel": { args: ["console", "types"], tags: [] },
+  "docs.ws.items.tryEvent": {
+    args: ["console", "kind", "type"],
+    tags: ["code"],
+  },
+  "docs.ws.items.tryIt": { args: [], tags: [] },
+  "docs.ws.items.unknownAction": { args: [], tags: [] },
+  "docs.ws.items.upgrade": { args: [], tags: [] },
+  "docs.ws.items.value": { args: [], tags: [] },
+  "docs.ws.items.watch": { args: ["type"], tags: [] },
+  "docs.ws.items.wholeFrame": { args: [], tags: [] },
+  "docs.ws.model.closeCodes": { args: [], tags: [] },
+  "docs.ws.model.configuredDefault": { args: [], tags: [] },
+  "docs.ws.model.extension": { args: [], tags: [] },
+  "docs.ws.model.fromConnection": { args: ["key"], tags: [] },
+  "docs.ws.model.fromProse": { args: [], tags: [] },
+  "docs.ws.model.fromServer": { args: ["key", "server"], tags: [] },
+  "docs.ws.model.groupChannels": { args: [], tags: [] },
+  "docs.ws.model.groupConnection": { args: [], tags: [] },
+  "docs.ws.model.groupControl": { args: [], tags: [] },
+  "docs.ws.model.groupEvents": { args: [], tags: [] },
+  "docs.ws.model.groupOperations": { args: [], tags: [] },
+  "docs.ws.model.limits": { args: [], tags: [] },
+  "docs.ws.model.notStated": { args: [], tags: [] },
+  "docs.ws.model.pattern": { args: ["pattern"], tags: [] },
+  "docs.ws.model.refusals": { args: [], tags: [] },
+  "docs.ws.model.tooLong": { args: ["length", "max"], tags: [] },
+  "docs.ws.model.tooShort": { args: ["min"], tags: [] },
+  "docs.ws.page.label": { args: [], tags: [] },
+  "docs.ws.page.noItemBody": { args: ["slug"], tags: ["code", "link"] },
+  "docs.ws.page.noItemTitle": { args: [], tags: [] },
+  "docs.ws.page.noMatch": { args: ["query"], tags: [] },
+  "docs.ws.page.search": { args: [], tags: [] },
+  "docs.ws.page.searchPlaceholder": { args: [], tags: [] },
+  "docs.ws.page.selected": { args: [], tags: [] },
+  "docs.ws.panels.about": { args: [], tags: [] },
+  "docs.ws.panels.aboutSocket": { args: [], tags: [] },
+  "docs.ws.panels.and": { args: [], tags: [] },
+  "docs.ws.panels.canSend": { args: [], tags: [] },
+  "docs.ws.panels.closeCodes": { args: [], tags: [] },
+  "docs.ws.panels.closeIntro": { args: [], tags: [] },
+  "docs.ws.panels.closeIntroKey": { args: ["key"], tags: ["code"] },
+  "docs.ws.panels.code": { args: [], tags: [] },
+  "docs.ws.panels.conjunctive": { args: ["key"], tags: ["code"] },
+  "docs.ws.panels.contentType": { args: [], tags: [] },
+  "docs.ws.panels.headers": { args: [], tags: [] },
+  "docs.ws.panels.host": { args: [], tags: [] },
+  "docs.ws.panels.hostRequest": { args: [], tags: [] },
+  "docs.ws.panels.hostTemplate": { args: [], tags: [] },
+  "docs.ws.panels.hostTemplateDefault": { args: ["host"], tags: [] },
+  "docs.ws.panels.inBrowser": { args: [], tags: [] },
+  "docs.ws.panels.kind": { args: [], tags: [] },
+  "docs.ws.panels.limit": { args: [], tags: [] },
+  "docs.ws.panels.limits": { args: [], tags: [] },
+  "docs.ws.panels.limitsIntro": { args: [], tags: [] },
+  "docs.ws.panels.limitsIntroKey": { args: ["key"], tags: ["code"] },
+  "docs.ws.panels.meaning": { args: [], tags: [] },
+  "docs.ws.panels.name": { args: [], tags: [] },
+  "docs.ws.panels.noSecurity": { args: [], tags: [] },
+  "docs.ws.panels.noServer": { args: [], tags: [] },
+  "docs.ws.panels.notStated": { args: [], tags: [] },
+  "docs.ws.panels.off": { args: [], tags: [] },
+  "docs.ws.panels.path": { args: [], tags: [] },
+  "docs.ws.panels.protocol": { args: [], tags: [] },
+  "docs.ws.panels.protocolHint": { args: [], tags: [] },
+  "docs.ws.panels.refusal1006": { args: [], tags: ["code", "strong"] },
+  "docs.ws.panels.refusals": { args: [], tags: [] },
+  "docs.ws.panels.refusalsIntro": { args: [], tags: ["code"] },
+  "docs.ws.panels.refusalsIntroKey": { args: ["key"], tags: ["code"] },
+  "docs.ws.panels.replay": { args: [], tags: [] },
+  "docs.ws.panels.replayAge": { args: ["age"], tags: [] },
+  "docs.ws.panels.replayBoth": { args: ["age", "size"], tags: [] },
+  "docs.ws.panels.replayMeaning": { args: ["setting"], tags: [] },
+  "docs.ws.panels.replayNotStated": { args: [], tags: [] },
+  "docs.ws.panels.replayOff": { args: [], tags: [] },
+  "docs.ws.panels.replayOn": { args: [], tags: [] },
+  "docs.ws.panels.replaySize": { args: ["size"], tags: [] },
+  "docs.ws.panels.replayValueAge": { args: ["age"], tags: [] },
+  "docs.ws.panels.replayValueSize": { args: ["size"], tags: [] },
+  "docs.ws.panels.requirements": { args: [], tags: [] },
+  "docs.ws.panels.satisfy": { args: ["count"], tags: [] },
+  "docs.ws.panels.scheme": { args: [], tags: [] },
+  "docs.ws.panels.schemes": { args: [], tags: [] },
+  "docs.ws.panels.scopes": { args: ["scopes"], tags: [] },
+  "docs.ws.panels.security": { args: [], tags: [] },
+  "docs.ws.panels.securityExtension": { args: [], tags: [] },
+  "docs.ws.panels.server": { args: [], tags: [] },
+  "docs.ws.panels.status": { args: [], tags: [] },
+  "docs.ws.panels.subprotocol": { args: [], tags: [] },
+  "docs.ws.panels.subprotocolOptional": { args: ["source"], tags: ["from"] },
+  "docs.ws.panels.subprotocolSource": { args: ["source"], tags: ["from"] },
+  "docs.ws.panels.type": { args: [], tags: [] },
+  "docs.ws.panels.url": { args: [], tags: [] },
+  "docs.ws.panels.value": { args: [], tags: [] },
+  "docs.ws.panels.version": { args: ["version"], tags: [] },
+  "docs.ws.panels.when": { args: [], tags: [] },
   "kit.copy.copied": { args: [], tags: [] },
   "kit.copy.copy": { args: [], tags: [] },
   "kit.copy.failed": { args: [], tags: [] },

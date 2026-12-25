@@ -1,4 +1,5 @@
 /** The HTTP API reference (OpenAPI 3.1): `/http` and `/http/:operationId` under the mount. */
+import type { ReactNode } from "react";
 import type { DocsClient } from "../../../api/client";
 import type { SpecDocument } from "../../../api/docs";
 import type { PermissionProbe } from "../permissions";
@@ -33,6 +34,41 @@ import {
 } from "./model";
 import { OperationView } from "./OperationView";
 import { Sidebar } from "./Sidebar";
+import { useText } from "../../../../kit/i18n/context";
+import { defineMessages } from "../../../../kit/i18n/define";
+
+/** The HTTP reference page's words: its header, servers, schemas and missing operation. */
+const HTTP_TEXT = defineMessages("docs.http.page", {
+  /** A server the document lists; the tag wraps its URL. */
+  server: "Server <code>{url}</code>",
+  /** A server the document lists, with its description in brackets; the tag wraps its URL. */
+  serverDescribed: "Server <code>{url}</code> ({description})",
+  /** The copy button beside a server's resolved URL. */
+  copyServer: "Copy the server URL",
+  /** The label before the URL requests are sent to. */
+  requestBase: "Requests are sent to",
+  /** Below the servers. */
+  relativePaths: "Paths below are relative to the server.",
+  /** The heading of the card that lists the document's component schemas. */
+  schemas: "Schemas",
+  /** The accessible name of one component schema shown in the side panel. */
+  schema: "Schema {name}",
+  /** The badge with the document's OpenAPI version. */
+  openapiVersion: "OpenAPI {version}",
+  /** The badge with the API's own version. */
+  apiVersion: "v{version}",
+  /** Below the page title: what kind of reference this is. */
+  kind: "HTTP API",
+  /** The heading when the address names an operation the document lacks. */
+  noOperationTitle: "No such operation",
+  /** The description below that heading. */
+  noOperationBody: 'This document has no operation "{id}".',
+  /** The link back to the list of operations. */
+  allOperations: "All operations",
+});
+
+/** Wraps a message's `<code>` tag. */
+const code = (node: ReactNode) => <code>{node}</code>;
 
 /** The app path of an operation, keeping a search; `base` is the docs section's path within the host app ("" for a standalone viewer). */
 function operationHref(operationId: string, query: string, base = ""): string {
@@ -50,6 +86,7 @@ function InfoHeader({
   /** The resolved URL requests are sent to. */
   serverBase: string;
 }) {
+  const t = useText(HTTP_TEXT);
   const config = useDocsUiConfig();
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return (
@@ -72,27 +109,32 @@ function InfoHeader({
           return (
             <div key={server.url}>
               <dt>
-                Server <code>{server.url}</code>
-                {server.description ? ` (${server.description})` : ""}
+                {server.description
+                  ? t.rich("serverDescribed", {
+                      url: server.url,
+                      description: server.description,
+                      code,
+                    })
+                  : t.rich("server", { url: server.url, code })}
               </dt>
               <dd>
                 <code data-testid="http-server-url">{resolved}</code>
                 <CopyButton
                   text={resolved}
-                  ariaLabel="Copy the server URL"
+                  ariaLabel={t("copyServer")}
                 />
               </dd>
             </div>
           );
         })}
         <div>
-          <dt>Requests are sent to</dt>
+          <dt>{t("requestBase")}</dt>
           <dd>
             <code data-testid="http-request-base">{serverBase}</code>
           </dd>
         </div>
       </dl>
-      <p className="http-muted">Paths below are relative to the server.</p>
+      <p className="http-muted">{t("relativePaths")}</p>
     </Card>
   );
 }
@@ -151,6 +193,7 @@ function Overview({
   /** The docs section's path within the host app. */
   pathBase: string;
 }) {
+  const t = useText(HTTP_TEXT);
   const names = componentSchemaNames(doc);
   return (
     <div className="http-overview">
@@ -190,7 +233,7 @@ function Overview({
             </Card>
           ))}
       {names.length > 0 && (
-        <Card title="Schemas">
+        <Card title={t("schemas")}>
           <ul
             className="http-components"
             data-testid="http-components"
@@ -232,6 +275,7 @@ function SchemaPanel({
   /** Shows another component. */
   onRef: (ref: string, name: string) => void;
 }) {
+  const t = useText(HTTP_TEXT);
   return (
     <Dialog
       open={refValue !== null}
@@ -248,7 +292,7 @@ function SchemaPanel({
           root={doc}
           depth={2}
           onRef={onRef}
-          label={`Schema ${refName(refValue)}`}
+          label={t("schema", { name: refName(refValue) })}
         />
       )}
     </Dialog>
@@ -283,6 +327,7 @@ export function HttpReference({
   onChanged,
   pathBase = "",
 }: HttpReferenceProps) {
+  const t = useText(HTTP_TEXT);
   const config = useDocsUiConfig();
   const prefixes = extensions ?? config.extensions;
   const { operationId } = useParams<{ operationId?: string }>();
@@ -336,11 +381,17 @@ export function HttpReference({
         title={info.title}
         badges={
           <>
-            <Badge tone="accent">{`OpenAPI ${info.openapi}`}</Badge>
-            {info.version && <Badge tone="neutral">{`v${info.version}`}</Badge>}
+            <Badge tone="accent">
+              {t("openapiVersion", { version: info.openapi })}
+            </Badge>
+            {info.version && (
+              <Badge tone="neutral">
+                {t("apiVersion", { version: info.version })}
+              </Badge>
+            )}
           </>
         }
-        description="HTTP API"
+        description={t("kind")}
       />
       <div className="http-docs-layout">
         <Sidebar
@@ -380,9 +431,9 @@ export function HttpReference({
             </DocsClientContext>
           ) : (
             <EmptyState
-              title="No such operation"
-              description={`This document has no operation "${operationId}".`}
-              action={<Link to={`${pathBase}/http`}>All operations</Link>}
+              title={t("noOperationTitle")}
+              description={t("noOperationBody", { id: operationId })}
+              action={<Link to={`${pathBase}/http`}>{t("allOperations")}</Link>}
             />
           )}
         </div>

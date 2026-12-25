@@ -1,4 +1,9 @@
 import { formatNumber } from "../../../format";
+import { getText } from "../../../../kit/i18n/context";
+import { WS_FORMAT_TEXT } from "./text";
+
+/** The units, in the locale shown. */
+const text = getText(WS_FORMAT_TEXT);
 
 /**
  * How the limits panel reads each `<prefix>-limits` entry. A limit's unit is
@@ -47,20 +52,19 @@ export function formatBytes(value: number): string {
     unit = next;
   }
   return unit === ""
-    ? `${formatNumber(value)} bytes`
-    : `${formatNumber(value)} bytes (${formatNumber(scaled)} ${unit})`;
+    ? text("bytes", { value })
+    : text("bytesScaled", { value, scaled, unit });
 }
 
 /** `25,000 ms (25 s)`, `300,000 ms (5 min)`. */
 export function formatMs(value: number): string {
-  const plain = `${formatNumber(value)} ms`;
   if (value >= 60_000 && value % 60_000 === 0) {
-    return `${plain} (${formatNumber(value / 60_000)} min)`;
+    return text("msMinutes", { value, minutes: value / 60_000 });
   }
   if (value >= 1000 && value % 1000 === 0) {
-    return `${plain} (${formatNumber(value / 1000)} s)`;
+    return text("msSeconds", { value, seconds: value / 1000 });
   }
-  return plain;
+  return text("ms", { value });
 }
 
 /** A limit's value in its unit: `info`'s when given, else the name's suffix. */
@@ -75,7 +79,7 @@ export function formatLimit(
     case "ms":
       return formatMs(value);
     case "per-second":
-      return `${formatNumber(value)} / s`;
+      return text("perSecond", { value });
     default:
       return formatNumber(value);
   }

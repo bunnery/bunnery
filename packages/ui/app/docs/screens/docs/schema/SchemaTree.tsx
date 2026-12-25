@@ -6,10 +6,12 @@ import type {
 } from "./resolve";
 import { useState } from "react";
 import { cx } from "../../../../kit/components/classNames";
+import type { Text } from "../../../../kit/i18n/context";
+import { useText } from "../../../../kit/i18n/context";
+import { defineMessages } from "../../../../kit/i18n/define";
 import { Prose } from "./Prose";
 import {
   additionalFields,
-  COMPOSITION_LABELS,
   deref,
   isSchemaObject,
   MAX_SCHEMA_LEVEL,
@@ -19,6 +21,164 @@ import {
   schemaFacts,
   typeLabel,
 } from "./resolve";
+
+/** A schema tree's words: its markers, notes, constraints and alternatives. */
+const SCHEMA_TEXT = defineMessages("docs.schema", {
+  /** The tree's accessible name, unless the screen gives one. */
+  label: "Schema",
+  /** The tooltip on a `$ref` that opens in the side panel; the reference is kept as it is. */
+  openRef: "Open {ref}",
+  /** The toggle that expands a node, named after it. */
+  expand: "Expand {name}",
+  /** The toggle that collapses a node, named after it. */
+  collapse: "Collapse {name}",
+  /** The name of the root node in its toggle. */
+  root: "schema",
+  /** The tooltip on a field that must be given. */
+  requiredHint: "Required",
+  /** Beside a field that must be given. */
+  required: "required",
+  /** The tooltip on a schema that contains itself. */
+  recursiveHint: "This schema contains itself; it is expanded above.",
+  /** Beside a schema that contains itself. */
+  recursive: "recursive",
+  /** Beside a reference that resolves to nothing; `$ref` is kept as it is. */
+  unresolved: "unresolved $ref",
+  /** Under an object that takes no field it does not list. */
+  closed: "No other fields: any field not listed is refused.",
+  /** Under an object that takes any other field. */
+  open: "Other fields: any value.",
+  /** The heading above the alternatives of which exactly one must match. */
+  oneOf: "Exactly one of",
+  /** The heading above the alternatives of which at least one must match. */
+  anyOf: "Any of",
+  /** The heading above the parts that must all match. */
+  allOf: "All of",
+  /** One alternative, numbered. */
+  option: "Option {number}",
+  /** One part, numbered. */
+  part: "Part {number}",
+  /** The node for fields an object does not list. */
+  additional: "any other field",
+  /** A yes-or-no constraint that holds (nullable, deprecated, read only, write only). */
+  yes: "yes",
+  /** The constraint `format`. */
+  factFormat: "format",
+  /** The constraint `const`: the one value allowed. */
+  factConst: "const",
+  /** The constraint `enum`: the values allowed. */
+  factEnum: "one of",
+  /** The value used when none is given. */
+  factDefault: "default",
+  /** The lowest value allowed. */
+  factMinimum: "min",
+  /** The value every allowed one is above. */
+  factExclusiveMinimum: "above",
+  /** The highest value allowed. */
+  factMaximum: "max",
+  /** The value every allowed one is below. */
+  factExclusiveMaximum: "below",
+  /** The number every allowed value is a multiple of. */
+  factMultipleOf: "multiple of",
+  /** The shortest text allowed. */
+  factMinLength: "min length",
+  /** The longest text allowed. */
+  factMaxLength: "max length",
+  /** The pattern text must match. */
+  factPattern: "pattern",
+  /** The fewest items allowed. */
+  factMinItems: "min items",
+  /** The most items allowed. */
+  factMaxItems: "max items",
+  /** A list whose items must all differ. */
+  factUniqueItems: "unique items",
+  /** The fewest fields allowed. */
+  factMinProperties: "min fields",
+  /** The most fields allowed. */
+  factMaxProperties: "max fields",
+  /** The media type of a text's content. */
+  factContentMediaType: "media type",
+  /** The encoding of a text's content. */
+  factContentEncoding: "encoding",
+  /** Example values. */
+  factExamples: "examples",
+  /** An example value. */
+  factExample: "example",
+  /** A value that may be null. */
+  factNullable: "nullable",
+  /** A field that is deprecated. */
+  factDeprecated: "deprecated",
+  /** A field the API writes and never reads. */
+  factReadOnly: "read only",
+  /** A field the API reads and never returns. */
+  factWriteOnly: "write only",
+});
+
+/** The schema tree's text function. */
+type SchemaText = Text<typeof SCHEMA_TEXT.messages>;
+
+/** A constraint's message, by its keyword. */
+const FACT_MESSAGES: Readonly<
+  Record<string, keyof typeof SCHEMA_TEXT.messages>
+> = {
+  format: "factFormat",
+  const: "factConst",
+  enum: "factEnum",
+  default: "factDefault",
+  minimum: "factMinimum",
+  exclusiveMinimum: "factExclusiveMinimum",
+  maximum: "factMaximum",
+  exclusiveMaximum: "factExclusiveMaximum",
+  multipleOf: "factMultipleOf",
+  minLength: "factMinLength",
+  maxLength: "factMaxLength",
+  pattern: "factPattern",
+  minItems: "factMinItems",
+  maxItems: "factMaxItems",
+  uniqueItems: "factUniqueItems",
+  minProperties: "factMinProperties",
+  maxProperties: "factMaxProperties",
+  contentMediaType: "factContentMediaType",
+  contentEncoding: "factContentEncoding",
+  examples: "factExamples",
+  example: "factExample",
+  nullable: "factNullable",
+  deprecated: "factDeprecated",
+  readOnly: "factReadOnly",
+  writeOnly: "factWriteOnly",
+};
+
+/** The constraints whose value is only "yes". */
+const YES_FACTS: ReadonlySet<string> = new Set([
+  "nullable",
+  "deprecated",
+  "readOnly",
+  "writeOnly",
+]);
+
+/** A constraint's label: the message for its keyword, else the model's. */
+function factLabel(fact: SchemaFact, t: SchemaText): string {
+  const key = Object.hasOwn(FACT_MESSAGES, fact.key)
+    ? FACT_MESSAGES[fact.key]
+    : undefined;
+  return key === undefined ? fact.label : t(key);
+}
+
+/** A child's name: numbered alternatives and the other-fields node in words, the rest as the model names them. */
+function childName(child: SchemaChild, t: SchemaText): string {
+  const index = Number(child.key.slice(child.key.indexOf(":") + 1));
+  switch (child.kind) {
+    case "oneOf":
+    case "anyOf":
+      return t("option", { number: index + 1 });
+    case "allOf":
+      return t("part", { number: index + 1 });
+    case "additional":
+      return t("additional");
+    default:
+      return child.label;
+  }
+}
 
 /** Props of {@link SchemaTree}. */
 export interface SchemaTreeProps {
@@ -34,7 +194,7 @@ export interface SchemaTreeProps {
    * still be expanded in place.
    */
   onRef?: (ref: string, name: string) => void;
-  /** Accessible name of the tree, e.g. "Request body schema". Defaults to `"Schema"`. */
+  /** Accessible name of the tree, e.g. "Request body schema". Defaults to the `docs.schema.label` message, "Schema" in English. */
   label?: string;
   /** Extra class names on the wrapper. */
   className?: string;
@@ -54,14 +214,15 @@ export function SchemaTree({
   root,
   depth = 1,
   onRef,
-  label = "Schema",
+  label,
   className,
 }: SchemaTreeProps) {
+  const t = useText(SCHEMA_TEXT);
   return (
     <div
       className={cx("schema-tree", className)}
       role="group"
-      aria-label={label}
+      aria-label={label ?? t("label")}
     >
       <ul className="schema-list">
         <SchemaNode
@@ -106,6 +267,7 @@ function RefName({
   /** Opens it, when given. */
   onRef: SchemaTreeProps["onRef"];
 }) {
+  const t = useText(SCHEMA_TEXT);
   const name = refName(refValue);
   if (!onRef) {
     return (
@@ -121,7 +283,7 @@ function RefName({
     <button
       type="button"
       className="schema-ref schema-ref-link"
-      title={`Open ${refValue}`}
+      title={t("openRef", { ref: refValue })}
       onClick={() => onRef(refValue, name)}
     >
       {name}
@@ -149,6 +311,7 @@ function SchemaNode({
   refChain,
   onRef,
 }: SchemaNodeProps) {
+  const t = useText(SCHEMA_TEXT);
   const ref = refOf(schema);
   const resolved = deref(schema, root);
   const target = resolved.schema;
@@ -177,7 +340,7 @@ function SchemaNode({
         ? null
         : typeLabel(target, root);
   const extra = additionalFields(target);
-  const name = child?.label ?? null;
+  const name = child === null ? null : childName(child, t);
   const nextChain = [...refChain, ...resolved.refs];
 
   return (
@@ -190,8 +353,11 @@ function SchemaNode({
           <button
             type="button"
             className="schema-toggle"
+            data-mirror
             aria-expanded={expanded}
-            aria-label={`${expanded ? "Collapse" : "Expand"} ${name ?? "schema"}`}
+            aria-label={t(expanded ? "collapse" : "expand", {
+              name: name ?? t("root"),
+            })}
             onClick={() => setExpanded((open) => !open)}
           >
             <span aria-hidden="true">{expanded ? "▾" : "▸"}</span>
@@ -206,9 +372,9 @@ function SchemaNode({
         {child?.required && (
           <span
             className="schema-required"
-            title="Required"
+            title={t("requiredHint")}
           >
-            required
+            {t("required")}
           </span>
         )}
         {type !== null && <span className="schema-type">{type}</span>}
@@ -221,14 +387,14 @@ function SchemaNode({
         {recursive && (
           <span
             className="schema-note-inline"
-            title="This schema contains itself; it is expanded above."
+            title={t("recursiveHint")}
           >
-            recursive
+            {t("recursive")}
           </span>
         )}
         {unresolved && (
           <span className="schema-note-inline schema-unresolved">
-            unresolved $ref
+            {t("unresolved")}
           </span>
         )}
         {facts.map((fact) => (
@@ -237,8 +403,8 @@ function SchemaNode({
             className="schema-fact"
             data-fact={fact.key}
           >
-            <span className="schema-fact-label">{fact.label}</span>{" "}
-            <code>{fact.value}</code>
+            <span className="schema-fact-label">{factLabel(fact, t)}</span>{" "}
+            <code>{YES_FACTS.has(fact.key) ? t("yes") : fact.value}</code>
           </span>
         ))}
       </div>
@@ -252,12 +418,10 @@ function SchemaNode({
           className="schema-closed"
           data-testid="schema-closed"
         >
-          No other fields: any field not listed is refused.
+          {t("closed")}
         </p>
       )}
-      {extra === "any" && (
-        <p className="schema-open">Other fields: any value.</p>
-      )}
+      {extra === "any" && <p className="schema-open">{t("open")}</p>}
       {expanded && children.length > 0 && (
         <ul className="schema-list">
           {children.map((item, index) => {
@@ -273,9 +437,7 @@ function SchemaNode({
                 item={item}
                 heading={
                   composition
-                    ? COMPOSITION_LABELS[
-                        item.kind as "oneOf" | "anyOf" | "allOf"
-                      ]
+                    ? t(item.kind as "oneOf" | "anyOf" | "allOf")
                     : undefined
                 }
                 root={root}

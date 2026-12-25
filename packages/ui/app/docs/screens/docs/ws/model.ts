@@ -1,6 +1,11 @@
 import type { SpecDocument } from "../../../api/docs";
 import { DEFAULT_EXTENSION_PREFIXES } from "../../../../../lib/docs/browser/config.ts";
 import { resolveRef } from "../schema/resolve";
+import { getText } from "../../../../kit/i18n/context";
+import { WS_MODEL_TEXT } from "./text";
+
+/** The model's words, in the locale shown. */
+const text = getText(WS_MODEL_TEXT);
 
 /**
  * The WebSocket reference's pure half: the AsyncAPI 3.0 document read into
@@ -363,15 +368,20 @@ export interface WsDoc {
 export function subprotocolSource(doc: WsDoc): string {
   switch (doc.subprotocol.source) {
     case "server-extension":
-      return `from servers.${doc.server?.key ?? "api"} (${doc.subprotocolKey ?? "subprotocol extension"})`;
+      return text("fromServer", {
+        server: doc.server?.key ?? "api",
+        key: doc.subprotocolKey ?? text("extension"),
+      });
     case "connection-extension":
-      return `from the connection channel (${doc.subprotocolKey ?? "subprotocol extension"})`;
+      return text("fromConnection", {
+        key: doc.subprotocolKey ?? text("extension"),
+      });
     case "connection-prose":
-      return "from the connection channel's description";
+      return text("fromProse");
     case "default":
       return doc.subprotocol.value === undefined
-        ? "not stated in the document"
-        : "not stated; the configured default";
+        ? text("notStated")
+        : text("configuredDefault");
   }
 }
 
@@ -1036,18 +1046,18 @@ function schemaProblem(
   const length = [...value].length;
   const max = num(schema.maxLength);
   if (max !== undefined && length > max) {
-    return `At most ${max} characters (this is ${length}).`;
+    return text("tooLong", { max, length });
   }
   const min = num(schema.minLength);
   if (min !== undefined && length < min) {
-    return `At least ${min} characters.`;
+    return text("tooShort", { min });
   }
   const pattern = str(schema.pattern);
   const compiled = pattern === undefined ? undefined : compilePattern(pattern);
   if (compiled && !compiled.test(value)) {
     return (
       (pattern === undefined ? undefined : options?.patternText?.[pattern]) ??
-      `Must match ${pattern}.`
+      text("pattern", { pattern: pattern ?? "" })
     );
   }
   return null;
