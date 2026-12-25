@@ -7,13 +7,17 @@
  * No stylesheet and nothing run at load.
  */
 import type { UiIdleText } from "../../lib/kit/browser/idleText.ts";
+import type { UiI18nConfig } from "../../lib/kit/browser/i18n/types.ts";
 import type { UiBrand } from "../../lib/kit/browser/shared.ts";
 import type { ResolvedUiBrand } from "../../lib/kit/browser/brand.ts";
 import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import type { MountOptions, MountTheme } from "../../lib/kit/browser/mount.ts";
 import type { ControlPlaneSessionCalls } from "../kit/idle/sessionCalls";
 import type { IdleTracker } from "../kit/idle/tracker";
-import { resolveIdleText } from "../../lib/kit/browser/idleText.ts";
+import {
+  idleTextDeprecation,
+  resolveIdleText,
+} from "../../lib/kit/browser/idleText.ts";
 import {
   requireMountCsrfHeader,
   resolveMountTheme,
@@ -29,7 +33,13 @@ import {
   idleChannelName,
 } from "../kit/idle/sessionCalls";
 import { createIdleTracker } from "../kit/idle/tracker";
-import { checkTransport, mountFetch, readerFontSize } from "../kit/mount";
+import {
+  checkTransport,
+  mountFetch,
+  mountLanguage,
+  readerFontSize,
+} from "../kit/mount";
+import { LOCALE_LOADERS } from "./locales.gen";
 import { applyTheme } from "../kit/theme";
 import { followThemeColors, warnThemeContrast } from "../kit/themeColors";
 import { resolveMountThemeInput } from "../../lib/kit/browser/themeColors.ts";
@@ -61,19 +71,31 @@ export interface IdleTransportOptions {
   brand?: UiBrand;
 }
 
+/** What both entries' language options are: every mount's. */
+type IdleLanguageOptions = Pick<
+  MountOptions,
+  "locale" | "fallbackLocale" | "locales" | "messages" | "localeSource"
+>;
+
 /**
  * Checks what both entries take: `apiBase` a non-blank string, `fetch` and
  * `encryptor` usable, `csrfHeader` a header name, `brand` as every mount
- * checks it, `idleText` as `securityUi()` checks it.
+ * checks it, the language options as every mount checks them, `idleText`
+ * as `securityUi()` checks it (and never beside the same key in
+ * `messages`), warning once that it is deprecated.
  *
  * @param who The function or component named in the error.
- * @returns `idleText` and `brand`, checked.
+ * @returns `idleText`, `brand` and the language, checked.
  * @throws A `TypeError` naming `who` and the option.
  */
 export function checkIdleOptions(
   who: string,
-  options: IdleTransportOptions & { theme?: MountTheme },
-): { idleText: UiIdleText; brand: ResolvedUiBrand | null } {
+  options: IdleTransportOptions & { theme?: MountTheme } & IdleLanguageOptions,
+): {
+  idleText: UiIdleText;
+  brand: ResolvedUiBrand | null;
+  language: UiI18nConfig;
+} {
   if (typeof options?.apiBase !== "string" || options.apiBase.trim() === "") {
     throw new TypeError(
       `${who} needs apiBase: the control plane API's base URL`,
@@ -86,11 +108,16 @@ export function checkIdleOptions(
     options.theme,
     (message) => new TypeError(`${who}: ${message}`),
   );
+  const language = mountLanguage(who, options, LOCALE_LOADERS);
   const idleText = resolveIdleText(
     options.idleText,
     (message) => new TypeError(`${who}: ${message}`),
+    options.messages,
   );
-  return { idleText, brand };
+  const deprecated = idleTextDeprecation(idleText);
+  // eslint-disable-next-line no-console
+  if (deprecated !== undefined) console.warn(`${who}: ${deprecated}`);
+  return { idleText, brand, language };
 }
 
 /** The calls, the tracker and what they tell the host. */

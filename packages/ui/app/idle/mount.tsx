@@ -17,7 +17,11 @@ import type { MountElement } from "../../lib/kit/browser/mount.ts";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { UiRootContext } from "../kit/frame";
+import { createLocaleController } from "../kit/i18n/context";
+import { I18nProvider } from "../kit/i18n/provider";
+import { checkLocaleChange } from "../kit/mount";
 import { IdleMount } from "./IdleMount";
+import { LOCALE_LOADERS } from "./locales.gen";
 import { checkIdleOptions, createIdleRoot, createIdleSession } from "./session";
 
 /** Whether `value` is a DOM element of a document. */
@@ -37,7 +41,10 @@ export function mountIdleTimeout(
       "mountIdleTimeout needs the host app's root element as its stage",
     );
   }
-  const { idleText, brand } = checkIdleOptions("mountIdleTimeout", options);
+  const { idleText, brand, language } = checkIdleOptions(
+    "mountIdleTimeout",
+    options,
+  );
   const container = options.container ?? stage.ownerDocument.body;
   if (!isElement(container)) {
     throw new TypeError("mountIdleTimeout: container must be an element");
@@ -55,28 +62,36 @@ export function mountIdleTimeout(
     "mountIdleTimeout",
   );
   const session = createIdleSession(options);
+  const localeController = createLocaleController();
   const unwatch = session.watchOut((out) => options.onCoveredChange?.(out));
 
   const reactRoot: Root = createRoot(root.element);
   reactRoot.render(
     <StrictMode>
       <UiRootContext value={root.element}>
-        <IdleMount
-          session={session}
-          idleText={idleText}
-          brand={brand}
-          stage={stage}
-          {...(options.appName === undefined
-            ? {}
-            : { appName: options.appName })}
-          {...(options.who === undefined ? {} : { who: options.who })}
-          {...(options.hideQuery === undefined
-            ? {}
-            : { hideQuery: options.hideQuery })}
-          {...(options.onSignIn === undefined
-            ? {}
-            : { onSignIn: options.onSignIn })}
-        />
+        <I18nProvider
+          config={language}
+          builtIn={LOCALE_LOADERS}
+          localeSource={options.localeSource}
+          controller={localeController}
+        >
+          <IdleMount
+            session={session}
+            idleText={idleText}
+            brand={brand}
+            stage={stage}
+            {...(options.appName === undefined
+              ? {}
+              : { appName: options.appName })}
+            {...(options.who === undefined ? {} : { who: options.who })}
+            {...(options.hideQuery === undefined
+              ? {}
+              : { hideQuery: options.hideQuery })}
+            {...(options.onSignIn === undefined
+              ? {}
+              : { onSignIn: options.onSignIn })}
+          />
+        </I18nProvider>
       </UiRootContext>
     </StrictMode>,
   );
@@ -96,6 +111,10 @@ export function mountIdleTimeout(
     covered: session.isOut,
     setTheme: (next) => {
       if (mounted) root.setTheme(next);
+    },
+    setLocale: (next) => {
+      checkLocaleChange("setLocale", next);
+      if (mounted) localeController.set(next);
     },
     unmount: () => {
       if (!mounted) return;

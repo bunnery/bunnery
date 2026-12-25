@@ -60,6 +60,7 @@ export const UIS = [
   { ui: "jobs", type: "JobsUi" },
   { ui: "security", type: "SecurityUi" },
   { ui: "docs", type: "DocsUi" },
+  { ui: "idle", type: "IdleUi" },
 ] as const;
 
 /** One message of a catalogue: its key, English, note (its JSDoc) and file. */

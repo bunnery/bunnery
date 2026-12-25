@@ -494,13 +494,13 @@ A stylesheet (`./dist/docs/mount.css`); it exports no names.
 
 Values: `DEFAULT_SESSION_CSRF_HEADER`, `IdleTimeout`, `controlPlaneSessionCalls`, `idleChannelName`, `useIdleTimeout`
 
-Types: `ControlPlaneSessionCalls`, `ControlPlaneSessionCallsOptions`, `HostColorScheme`, `IdleActivityKind`, `IdleAnswer`, `IdleCallOptions`, `IdleHostActivity`, `IdleMountOptions`, `IdleRefusal`, `IdleReportKind`, `IdleSession`, `IdleSessionCalls`, `IdleTimeoutHandle`, `IdleTimeoutProps`, `IdleUnlockFactor`, `IdleUnlockInput`, `IdleUnlockWith`, `MountElement`, `MountTheme`, `SessionFetch`, `UiIdleText`
+Types: `ControlPlaneSessionCalls`, `ControlPlaneSessionCallsOptions`, `HostColorScheme`, `IdleActivityKind`, `IdleAnswer`, `IdleCallOptions`, `IdleHostActivity`, `IdleMountOptions`, `IdleRefusal`, `IdleReportKind`, `IdleSession`, `IdleSessionCalls`, `IdleTimeoutHandle`, `IdleTimeoutProps`, `IdleUiMessageKey`, `IdleUiText`, `IdleUnlockFactor`, `IdleUnlockInput`, `IdleUnlockWith`, `MountElement`, `MountTheme`, `SessionFetch`, `UiIdleText`
 
 ### `@bunnery/ui/idle/mount`
 
 Values: `mountIdleTimeout`
 
-Types: `HostColorScheme`, `IdleHostActivity`, `IdleMountOptions`, `IdleRefusal`, `IdleTimeout`, `MountElement`, `MountOptions`, `MountTheme`, `UiBrand`, `UiIdleText`
+Types: `HostColorScheme`, `IdleHostActivity`, `IdleMountOptions`, `IdleRefusal`, `IdleTimeout`, `IdleUiMessageKey`, `IdleUiText`, `MountElement`, `MountOptions`, `MountTheme`, `UiBrand`, `UiIdleText`
 
 ### `@bunnery/ui/idle/mount.css`
 

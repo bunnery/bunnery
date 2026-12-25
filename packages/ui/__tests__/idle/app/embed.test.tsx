@@ -171,6 +171,22 @@ async function toZero(): Promise<void> {
   await advance(MINUTE, 250);
 }
 
+/**
+ * Waits until the screens' root shows `lang`, on real time: a built-in
+ * language is a chunk loaded by a dynamic import, which the fake clock does
+ * not move, so the test turns real timers back on first (the rest of it
+ * needs no countdown).
+ */
+async function untilLang(lang: string): Promise<void> {
+  jest.useRealTimers();
+  for (let tries = 0; tries < 200; tries++) {
+    if (root()?.lang === lang) return;
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  }
+}
+
 /** Types `value` into `input`. */
 function type(input: HTMLElement, value: string): void {
   fireEvent.change(input, { target: { value } });
@@ -302,6 +318,47 @@ describe("<IdleTimeout>: the warning and the lock", () => {
     );
     expect(rendered.signedOut).toBe(1);
     expect(hostApp()).toBeNull();
+  });
+});
+
+describe("<IdleTimeout>: the language", () => {
+  fakeTimers();
+
+  it("shows the host's messages for its locale, a new locale prop switches it, and the host's own app keeps its lang", async () => {
+    const rendered = renderEmbed(
+      {},
+      {
+        locale: "fr",
+        locales: ["en", "fr", "ar-XB"],
+        messages: { fr: { "kit.idle.warningTitle": "Toujours là ?" } },
+      },
+    );
+    await flush();
+    await toWarning();
+    expect(page().getByTestId("idle-warning").textContent).toContain(
+      "Toujours là ?",
+    );
+    expect(root()!.lang).toBe("fr");
+    // Awaited: the new language suspends while its chunk loads.
+    await act(async () => {
+      rendered.rerender({ locale: "ar-XB" });
+    });
+    await untilLang("ar-XB");
+    expect(root()!.lang).toBe("ar-XB");
+    expect(root()!.dir).toBe("rtl");
+    // lang and dir go on the screens' root alone, never on the host's app.
+    expect(hostApp()!.closest("[lang]")).toBeNull();
+    expect(document.documentElement.getAttribute("dir")).toBeNull();
+  });
+
+  it("negative control: without a locale the screens are English", async () => {
+    renderEmbed();
+    await flush();
+    await toWarning();
+    expect(page().getByTestId("idle-warning").textContent).toContain(
+      "Are you still there?",
+    );
+    expect(root()!.lang).toBe("en");
   });
 });
 

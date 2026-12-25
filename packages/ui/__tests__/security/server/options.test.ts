@@ -2,7 +2,7 @@
  * `securityUi()` option validation and the configuration it resolves: every
  * unusable option is @bunnery/common's `ConfigError` at call time.
  */
-import { ConfigError } from "@bunnery/common";
+import { ConfigError, createTestLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { securityUi } from "../../../lib/security/index";
 import type { SecurityUiSectionId } from "../../../lib/security/browser/sections";
@@ -16,7 +16,7 @@ import {
 afterAll(closeSecurityApis);
 
 /** Expects `fn` to throw a `ConfigError` matching `pattern`. */
-function expectConfigError(fn: () => unknown, pattern: RegExp): void {
+function expectConfigError(fn: () => unknown, pattern: RegExp | string): void {
   let caught: unknown;
   try {
     fn();
@@ -265,6 +265,36 @@ describe("the config", () => {
     expectConfigError(
       () => fixtureSecurityUi({ idleText: { lockTitle: "{App} is locked" } }),
       /unknown placeholder \{App\}/,
+    );
+  });
+
+  it("idleText: deprecated, with one warning naming the messages keys; refused beside the same key in messages", () => {
+    const { logger, events } = createTestLogger();
+    fixtureSecurityUi({
+      logger,
+      idleText: { warningTitle: "Still with us?", lockTitle: "{app} waits" },
+    });
+    expect(
+      events.filter((event) => event.level === "warn").map((e) => e.message),
+    ).toEqual([
+      'idleText is deprecated and will be removed in 5.0: give the same sentences in messages, per language, under "kit.idle.warningTitle", "kit.idle.lockTitle"',
+    ]);
+    // The same sentence through messages is accepted, with no warning.
+    const quiet = createTestLogger();
+    expect(
+      fixtureSecurityUi({
+        logger: quiet.logger,
+        messages: { fr: { "kit.idle.warningTitle": "Toujours là ?" } },
+      }).config.idleText,
+    ).toEqual({});
+    expect(quiet.events.filter((event) => event.level === "warn")).toEqual([]);
+    expectConfigError(
+      () =>
+        fixtureSecurityUi({
+          idleText: { warningTitle: "Still with us?" },
+          messages: { fr: { "kit.idle.warningTitle": "Toujours là ?" } },
+        }),
+      'idleText.warningTitle and messages["fr"]["kit.idle.warningTitle"] are both set: keep one (idleText is deprecated; messages takes the sentence per language)',
     );
   });
 });

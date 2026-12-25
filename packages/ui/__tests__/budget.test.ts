@@ -27,6 +27,10 @@ interface BundleBudget {
   chunkGzipBytes: number;
   /** Whether the build must split off at least one lazy chunk. */
   lazy: boolean;
+  /** A served page's language chunk, minified, when its row is its own. Default: {@link LOCALE_CHUNK_BUDGET}'s. */
+  localeChunkBytes?: number;
+  /** The same, gzipped. */
+  localeChunkGzipBytes?: number;
 }
 
 /**
@@ -110,21 +114,39 @@ interface BundleBudget {
  *   encryption option's lazy loader): 380.8 KiB on the combined O4 to O8
  *   tree (6915c04d), past 380 KiB. The limit is set a little above
  *   (384 KiB; 123 KiB gzipped unchanged).
+ * - Raised again 2026-12-25 (Bun 1.5.0+9749a871a), **jobs** and the
+ *   **security** gzip, as the shared parts' own text moved onto messages
+ *   (the pager, the error views, the JSON viewer and editor, the copy
+ *   button, the range picker, the charts' tables, the toasts and the idle
+ *   timeout's screens): their English and the message calls sit in the
+ *   entry, which every first screen needs. Measured: jobs 364.8 to 368.4
+ *   KiB (118.9 to 120.1 KiB gzipped), security 379.9 to 383.6 KiB (122.8 to
+ *   124.3 KiB gzipped). The jobs row also holds the jobs screens' own move
+ *   onto messages, which grows the same entry (about 373 / 121.5 KiB for
+ *   both): jobs 374 / 122 KiB, security 384 / 125 KiB.
+ * - Its language chunks: security's en-XA 10.5 / 3.0 KiB and ar-XB 6.6 /
+ *   2.2 KiB with the kit's text and its own screens' (row 22 / 5 KiB, set
+ *   for its CAPTCHA screens' text); jobs' en-XA 5.7 / 1.9 KiB, whose row
+ *   (140 / 27 KiB) is set for its screens' text.
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
-    entryBytes: 365 * 1024,
-    entryGzipBytes: 120 * 1024,
+    entryBytes: 374 * 1024,
+    entryGzipBytes: 122 * 1024,
     chunkBytes: 101 * 1024,
     chunkGzipBytes: 33 * 1024,
     lazy: true,
+    localeChunkBytes: 140 * 1024,
+    localeChunkGzipBytes: 27 * 1024,
   },
   security: {
     entryBytes: 384 * 1024,
-    entryGzipBytes: 123 * 1024,
+    entryGzipBytes: 125 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
     lazy: true,
+    localeChunkBytes: 22 * 1024,
+    localeChunkGzipBytes: 5 * 1024,
   },
   docs: {
     entryBytes: 370 * 1024,
@@ -188,7 +210,11 @@ for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
       ).toBe("within budget");
     });
 
-    it(`keeps each language chunk within ${kib(LOCALE_CHUNK_BUDGET.chunkBytes)} (${kib(LOCALE_CHUNK_BUDGET.chunkGzipBytes)} gzipped), and English in the entry`, () => {
+    const localeBytes =
+      budget.localeChunkBytes ?? LOCALE_CHUNK_BUDGET.chunkBytes;
+    const localeGzipBytes =
+      budget.localeChunkGzipBytes ?? LOCALE_CHUNK_BUDGET.chunkGzipBytes;
+    it(`keeps each language chunk within ${kib(localeBytes)} (${kib(localeGzipBytes)} gzipped), and English in the entry`, () => {
       const names = Object.values(assets.locales ?? {});
       // The pseudo-locales are built for every UI, so there is always one.
       expect(names.length).toBeGreaterThan(0);
@@ -200,9 +226,7 @@ for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
           gzip: Bun.gzipSync(file.body).byteLength,
         }))
         .filter(
-          (file) =>
-            file.size > LOCALE_CHUNK_BUDGET.chunkBytes ||
-            file.gzip > LOCALE_CHUNK_BUDGET.chunkGzipBytes,
+          (file) => file.size > localeBytes || file.gzip > localeGzipBytes,
         )
         .map(
           (file) => `${file.name}: ${kib(file.size)}, gzip ${kib(file.gzip)}`,
@@ -345,32 +369,49 @@ describe("the budget rows", () => {
  * the reset of the host's query cache on sign-out) add about 4.2 KiB to the
  * mount entry, which measured just past 268 KiB on the combined O4 to O8
  * tree (6915c04d). The limits are set a little above (272 / 90 KiB).
+ *
+ * Raised again 2026-12-25 (Bun 1.5.0+9749a871a), as the shared parts' own
+ * text moved onto messages (the pager, the error views, the JSON viewer
+ * and editor, the range picker, the charts' tables, the idle timeout's
+ * screens). The bundler moved the kit's message code out of the jobs and
+ * security entries into a shared chunk: jobs' entry 268.0 to 257.9 KiB and
+ * its largest chunk to 120.8 / 41.0 KiB (row 122 / 42, which also holds the
+ * jobs screens' own move); security's entry 305.6 to 298.7 KiB and its
+ * largest chunk to 100.6 / 33.5 KiB (row 105 / 36, set for its CAPTCHA
+ * screens). The docs viewer's entry, which keeps the code, 375.5 to 378.1
+ * KiB (118.7 to 119.8 KiB gzipped): gzip row 121 KiB. The **idle**
+ * timeout's mount took the language options every mount has, so its entry
+ * carries the language provider, the options' checks and negotiation, and
+ * the locale controller, which wrap the screens before the first render:
+ * 256.4 to 263.9 KiB (82.2 to 84.7 KiB gzipped), past 261 / 83 KiB, set a
+ * little above (268 / 87 KiB). Its language chunks (en-XA 5.0 / 1.5 KiB,
+ * ar-XB 2.9 / 1.1 KiB) fit its chunk row.
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
     entryBytes: 272 * 1024,
     entryGzipBytes: 90 * 1024,
-    chunkBytes: 108 * 1024,
-    chunkGzipBytes: 37 * 1024,
+    chunkBytes: 122 * 1024,
+    chunkGzipBytes: 42 * 1024,
     lazy: true,
   },
   security: {
     entryBytes: 308 * 1024,
     entryGzipBytes: 102 * 1024,
-    chunkBytes: 90 * 1024,
-    chunkGzipBytes: 30 * 1024,
+    chunkBytes: 105 * 1024,
+    chunkGzipBytes: 36 * 1024,
     lazy: true,
   },
   docs: {
     entryBytes: 379 * 1024,
-    entryGzipBytes: 119 * 1024,
+    entryGzipBytes: 121 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,
   },
   idle: {
-    entryBytes: 261 * 1024,
-    entryGzipBytes: 83 * 1024,
+    entryBytes: 268 * 1024,
+    entryGzipBytes: 87 * 1024,
     chunkBytes: 20 * 1024,
     chunkGzipBytes: 8 * 1024,
     lazy: false,

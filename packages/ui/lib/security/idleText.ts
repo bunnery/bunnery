@@ -4,4 +4,4 @@
  * `mountIdleTimeout()`. No runtime import beyond it: the mount, in the
  * browser, runs it too, with its own error.
  */
-export { resolveIdleText } from "../kit/browser/idleText";
+export { idleTextDeprecation, resolveIdleText } from "../kit/browser/idleText";

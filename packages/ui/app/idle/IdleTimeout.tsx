@@ -11,8 +11,12 @@ import type { IdleTimeoutProps } from "../../lib/idle/embed.ts";
 import type { IdleRoot } from "./session";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { UiRootContext } from "../kit/frame";
+import { createLocaleController } from "../kit/i18n/context";
+import { I18nProvider } from "../kit/i18n/provider";
+import { checkLocaleChange } from "../kit/mount";
 import { IdleTimeoutContext } from "./context";
 import { IdleMount } from "./IdleMount";
+import { LOCALE_LOADERS } from "./locales.gen";
 import { checkIdleOptions, createIdleRoot, createIdleSession } from "./session";
 
 /**
@@ -41,7 +45,10 @@ export function IdleTimeout(props: IdleTimeoutProps) {
   const latest = useRef(props);
   latest.current = props;
   const [setup] = useState(() => {
-    const { idleText, brand } = checkIdleOptions("IdleTimeout", props);
+    const { idleText, brand, language } = checkIdleOptions(
+      "IdleTimeout",
+      props,
+    );
     if (props.container !== undefined && !(props.container instanceof Element))
       throw new TypeError("IdleTimeout: container must be an element");
     checkQueryClient(props.queryClient);
@@ -62,7 +69,18 @@ export function IdleTimeout(props: IdleTimeoutProps) {
         latest.current.onIdentityChange?.();
       },
     });
-    return { idleText, brand, session };
+    return {
+      idleText,
+      brand,
+      session,
+      language,
+      localeController: createLocaleController(),
+      // Read through the latest props, as the other callbacks are.
+      localeSource:
+        props.localeSource === undefined
+          ? undefined
+          : () => latest.current.localeSource?.(),
+    };
   });
   const { session, idleText, brand } = setup;
 
@@ -95,26 +113,45 @@ export function IdleTimeout(props: IdleTimeoutProps) {
     [session],
   );
 
+  // A new `locale` after the first render does what the mount's
+  // `setLocale` does; the first is the language config's.
+  const { locale } = props;
+  const shownLocale = useRef(locale);
+  useLayoutEffect(() => {
+    if (shownLocale.current === locale) return;
+    shownLocale.current = locale;
+    const next = locale ?? "auto";
+    checkLocaleChange("IdleTimeout", next);
+    setup.localeController.set(next);
+  }, [setup, locale]);
+
   if (root === null) return null;
   return (
     <IdleTimeoutContext value={session}>
       <UiRootContext value={root.element}>
-        <IdleMount
-          session={session}
-          idleText={idleText}
-          brand={brand}
-          portal={root.element}
-          {...(props.appName === undefined ? {} : { appName: props.appName })}
-          {...(props.who === undefined ? {} : { who: props.who })}
-          {...(props.hideQuery === undefined
-            ? {}
-            : { hideQuery: props.hideQuery })}
-          {...(props.onSignIn === undefined
-            ? {}
-            : { onSignIn: props.onSignIn })}
+        <I18nProvider
+          config={setup.language}
+          builtIn={LOCALE_LOADERS}
+          localeSource={setup.localeSource}
+          controller={setup.localeController}
         >
-          {props.children}
-        </IdleMount>
+          <IdleMount
+            session={session}
+            idleText={idleText}
+            brand={brand}
+            portal={root.element}
+            {...(props.appName === undefined ? {} : { appName: props.appName })}
+            {...(props.who === undefined ? {} : { who: props.who })}
+            {...(props.hideQuery === undefined
+              ? {}
+              : { hideQuery: props.hideQuery })}
+            {...(props.onSignIn === undefined
+              ? {}
+              : { onSignIn: props.onSignIn })}
+          >
+            {props.children}
+          </IdleMount>
+        </I18nProvider>
       </UiRootContext>
     </IdleTimeoutContext>
   );

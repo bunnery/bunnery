@@ -18,10 +18,12 @@ import type { IdleHostActivity, IdleMountOptions, IdleRefusal } from "./mount";
  * What {@link IdleTimeout} takes: the mount's options
  * ({@link IdleMountOptions}), and the app it covers as its children.
  * `apiBase`, the transport (`fetch`, `headers`, `credentials`,
- * `encryptor`, `csrfHeader`), `brand`, `idleText` and `container` are read once,
- * when it mounts (give it a new `key` to change them); `theme`,
- * `themeSource`, `who`, `hideQuery`, `queryClient` and every callback are
- * read on each render.
+ * `encryptor`, `csrfHeader`), `brand`, `idleText`, `container` and the
+ * language's `fallbackLocale`, `locales` and `messages` are read once, when
+ * it mounts (give it a new `key` to change them); `theme`, `themeSource`,
+ * `who`, `hideQuery`, `queryClient` and every callback (`localeSource`
+ * among them) are read on each render, and a new `locale` switches the
+ * language as the mount's `setLocale()` does.
  */
 export interface IdleTimeoutProps extends IdleMountOptions {
   /** The app the timeout covers: rendered from the first answer that shows it, and kept (out of the document) while locked. */
@@ -57,7 +59,7 @@ export interface IdleTimeoutHandle {
  * which `mount.css` styles. While the page is covered, `children` are kept
  * rendered but out of the document. It asks `GET /session` when it mounts.
  *
- * @throws A `TypeError` when it first renders, for a missing `apiBase`, a bad `fetch`, `encryptor`, `csrfHeader` or `queryClient`, or a bad `brand` or `idleText`.
+ * @throws A `TypeError` when it first renders, for a missing `apiBase`, a bad `fetch`, `encryptor`, `csrfHeader` or `queryClient`, a bad `brand` or `idleText`, or a language option of the wrong shape; and when a new `locale` is neither `"auto"` nor a tag.
  */
 export declare function IdleTimeout(props: IdleTimeoutProps): ReactNode;
 
@@ -101,4 +103,10 @@ export type {
   MountElement,
   MountTheme,
 } from "../kit/browser/mount";
-export type { IdleHostActivity, IdleMountOptions, IdleRefusal } from "./mount";
+export type {
+  IdleHostActivity,
+  IdleMountOptions,
+  IdleRefusal,
+  IdleUiMessageKey,
+  IdleUiText,
+} from "./mount";

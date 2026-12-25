@@ -13,7 +13,9 @@ import type {
   MountTheme,
 } from "../kit/browser/mount";
 import type { UiIdleText } from "../kit/browser/idleText";
+import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { UiBrand } from "../kit/browser/shared";
+import type { IdleUiMessageKey } from "./browser/messages.gen";
 
 /**
  * What a host reports that the page cannot see itself: `navigation`
@@ -27,12 +29,25 @@ export type IdleRefusal = "expired" | "locked";
 
 /**
  * What {@link mountIdleTimeout} takes: where the control plane's session
- * routes are, how to reach them, and the wording and theme of its screens.
+ * routes are, how to reach them, and the language, wording and theme of its
+ * screens. The language options (`locale`, `fallbackLocale`, `locales`,
+ * `messages`, `localeSource`) are every mount's, and `messages` takes the
+ * idle timeout's keys ({@link IdleUiMessageKey}): `kit.idle.warningTitle`,
+ * `kit.idle.timeLeft`, `kit.idle.triesLeft`, ….
  */
-export interface IdleMountOptions extends Pick<
-  MountOptions,
-  "theme" | "themeSource" | "headers" | "credentials" | "fetch" | "encryptor"
-> {
+export interface IdleMountOptions
+  extends
+    Pick<
+      MountOptions,
+      | "theme"
+      | "themeSource"
+      | "localeSource"
+      | "headers"
+      | "credentials"
+      | "fetch"
+      | "encryptor"
+    >,
+    UiLocaleOptions<IdleUiMessageKey> {
   /**
    * The control plane API's base URL (`createSecurityApi`'s `basePath`, or
    * an origin-qualified URL): its `GET /session`, `POST /session/activity`,
@@ -60,7 +75,14 @@ export interface IdleMountOptions extends Pick<
   brand?: UiBrand;
   /** Who is signed in, shown on the lock screen (`"Ada Obi (ada@example.com)"`). Default: nobody named. */
   who?: string;
-  /** The screens' wording, as `securityUi()`'s `idleText` (the same keys, placeholders and checks). Default: every default wording. */
+  /**
+   * The screens' wording, as `securityUi()`'s `idleText` (the same keys,
+   * placeholders and checks): each key a shorthand for the message
+   * `kit.idle.<key>` of the language shown, so a key also set in `messages`
+   * throws a `TypeError`. Deprecated, with one console warning naming the
+   * `messages` keys to use instead; removed in 5.0. Default: every default
+   * wording.
+   */
   idleText?: UiIdleText;
   /**
    * Where the screens' root (`<div data-bun-ui="idle">`) is appended.
@@ -98,6 +120,16 @@ export interface IdleTimeout {
   covered: () => boolean;
   /** Applies a scheme or a theme object to the screens' root (`"inherit"` reads `themeSource` again). A bad value throws a `TypeError`. */
   setTheme: (theme: MountTheme) => void;
+  /**
+   * Shows the screens in another language (a BCP 47 tag, matched against
+   * the offered locales), or `"auto"` to choose again from `localeSource`,
+   * the browser's languages and `fallbackLocale`. The language loads first
+   * and the text changes in one render, `lang` and `dir` on the screens'
+   * root with it.
+   *
+   * @throws A `TypeError` for a value that is neither `"auto"` nor a tag.
+   */
+  setLocale: (locale: "auto" | (string & {})) => void;
   /** Stops the timeout and removes its screens, putting the stage back if it was out. A second call does nothing. */
   unmount: () => void;
 }
@@ -112,7 +144,7 @@ export interface IdleTimeout {
  * `@bunnery/ui/idle/mount.css` too. It asks `GET /session` at once, so the
  * server knows this page can show a lock screen.
  *
- * @throws A `TypeError` for a `stage` that is not an element, a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, or a bad `brand` or `idleText`.
+ * @throws A `TypeError` for a `stage` that is not an element, a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, a bad `brand` or `idleText`, or a language option of the wrong shape.
  */
 export declare function mountIdleTimeout(
   stage: MountElement,
@@ -127,3 +159,4 @@ export type {
 } from "../kit/browser/mount";
 export type { UiIdleText } from "../kit/browser/idleText";
 export type { UiBrand } from "../kit/browser/shared";
+export type { IdleUiMessageKey, IdleUiText } from "./browser/messages.gen";
