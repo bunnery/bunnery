@@ -217,6 +217,8 @@ describe("readWsDoc on a real document (mode both)", () => {
       [1009, "TOO_BIG"],
       [4008, "SLOW_CONSUMER"],
       [4401, "UNAUTHORIZED"],
+      [4700, "ENCRYPTION_BROKEN"],
+      [1011, "ENCRYPTION_UNAVAILABLE"],
     ]);
     expect(both.refusals.map((entry) => [entry.status, entry.code])).toEqual([
       [400, "UNSUPPORTED_SUBPROTOCOL"],

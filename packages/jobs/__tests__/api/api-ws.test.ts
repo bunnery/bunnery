@@ -2362,7 +2362,7 @@ describe("review fixes", () => {
       (connection["x-bun-jobs-close-codes"] as { code: number }[]).map(
         (entry) => entry.code,
       ),
-    ).toEqual([1001, 1003, 1008, 1009, 4008, 4401]);
+    ).toEqual([1001, 1003, 1008, 1009, 4008, 4401, 4700, 1011]);
     expect(connection["x-bun-jobs-limits"]).toMatchObject({
       maxMessageBytes: 16_384,
       messagesPerSecond: 20,

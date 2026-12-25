@@ -206,6 +206,14 @@ export const JOBS_API_WS_CLOSE = {
   SLOW_CONSUMER: 4008,
   /** Reserved: the session is no longer authorized. Not sent in protocol 1. */
   UNAUTHORIZED: 4401,
+  /**
+   * An encrypted socket: a message did not open, or the keys did their
+   * share. Reconnect, with new keys. The reason says which:
+   * `ENCRYPTION_FAILED`, `FRAME_DROPPED`, `KEY_LIMIT`.
+   */
+  ENCRYPTION_BROKEN: 4700,
+  /** An encrypted socket: the server could not load its own keys. Reconnect later. */
+  ENCRYPTION_UNAVAILABLE: 1011,
 } as const;
 
 /**

@@ -176,7 +176,7 @@ function eventsOf(def: ChannelDef): readonly EventDescriptor[] {
         : [...QUEUE_EVENTS, ...RUNNER_EVENTS];
 }
 
-/** Every close code the server sends, for `x-bun-jobs-close-codes`. */
+/** Every close code the server sends, for `x-bun-jobs-close-codes`; the last two only on an encrypted socket. */
 const CLOSE_CODES: readonly {
   /** The close code. */
   code: number;
@@ -218,6 +218,18 @@ const CLOSE_CODES: readonly {
     name: "UNAUTHORIZED",
     description:
       "Reserved: the session is no longer authorized. Not sent in protocol 1.",
+  },
+  {
+    code: JOBS_API_WS_CLOSE.ENCRYPTION_BROKEN,
+    name: "ENCRYPTION_BROKEN",
+    description:
+      "Only on an encrypted socket (`websocket.encryption`): a message did not open, or the keys did their share; the close reason says which (`ENCRYPTION_FAILED`, `FRAME_DROPPED`, `KEY_LIMIT`). Reconnect, with new keys, and resume.",
+  },
+  {
+    code: JOBS_API_WS_CLOSE.ENCRYPTION_UNAVAILABLE,
+    name: "ENCRYPTION_UNAVAILABLE",
+    description:
+      "Only on an encrypted socket (`websocket.encryption`): the server could not load its own keys. Reconnect later.",
   },
 ];
 

@@ -487,7 +487,8 @@ describe("WsDocsScreen", () => {
   it("the close-code panel lists code, name and description", async () => {
     await renderWs("/close-codes");
     const table = within(main()).getByRole("table", { name: "Close codes" });
-    expect(within(table).getAllByRole("row")).toHaveLength(7);
+    // A header row and the eight codes, the encrypted socket's two included.
+    expect(within(table).getAllByRole("row")).toHaveLength(9);
     const policy = within(table).getByTestId("ws-close-1008");
     expect(policy.textContent).toContain("POLICY");
     expect(policy.textContent).toContain(
@@ -495,6 +496,9 @@ describe("WsDocsScreen", () => {
     );
     expect(within(table).getByTestId("ws-close-4008").textContent).toContain(
       "SLOW_CONSUMER",
+    );
+    expect(within(table).getByTestId("ws-close-4700").textContent).toContain(
+      "Only on an encrypted socket",
     );
   });
 

@@ -7923,6 +7923,84 @@ every process that produces events**. On a memory driver events are
 process-local, and transports like Redis pub/sub are at-most-once. Treat
 events as invalidation hints and HTTP as the source of truth.
 
+#### Reading the live events from your own code
+
+`connectJobsLive()`, in `@bunnery/jobs/api/contract`, is a client for this
+socket: an ops CLI, another service, a test or a page of your own can watch
+the events with it, plain or encrypted. It is the jobs console's own client,
+so it does what the console does: one connection for every subscription, a
+resume after each reconnect, the heartbeat, the rate limit, and a reason for
+every close. It runs in a browser and on Bun, needs no dependency, and a
+bundle that imports only the contract's constants or types carries none of it.
+
+```ts
+import { connectJobsLive, jobsLiveChannels } from "@bunnery/jobs/api/contract";
+
+const live = connectJobsLive({ url: "wss://app.example/admin/jobs-api/ws" });
+const failures = live.subscribe([jobsLiveChannels.queue("mail")], {
+  events: ["failed", "dead"],
+  onEvent: (event) => console.log(event.type, event.payload.id, event.payload.error.message),
+  onGap: (gap) => console.log("missed events, refetch:", gap.reason),
+});
+live.onChange(({ state, reason, detail }) => console.log(state, reason ?? "", detail ?? ""));
+// later
+failures.unsubscribe();
+live.close();
+```
+
+- **`url`** is the socket's address: `ws:`/`wss:`, or `http:`/`https:`,
+  which become `ws:`/`wss:`. A function is called before each connection.
+  `jobsLiveUrl(meta.websocket, apiUrl)` builds it from the API's `/meta`.
+- **`subscribe(channels, handlers)`** holds the channels until
+  `unsubscribe()`; two holds of a channel share one server subscription.
+  `events` filters by type, and narrows `onEvent`'s event to those types.
+  `onGap` hears each gap (refetch over HTTP what it covers), `onRejected` each
+  channel the server refused (`rejected()` lists them). `jobsLiveChannels`
+  names the channels of the table above, escaping a job id.
+- **`snapshot()`** is `{ state, reason, detail, lastEventAt, lastClose }`;
+  `onChange` hears each new one. `state` is `connecting`, `live`,
+  `reconnecting`, `refused` (it gave up) or `closed` (by `close()`, or with
+  `reconnect: false`). `reason` is a stable code to act on, `detail` an English
+  sentence for a person, `lastClose` the last close code and reason as they
+  arrived. `open()` connects again after a refusal or a `close()`.
+- **`reconnect`**: `{ initialMs, maxMs, stableAfterMs }` (500 ms, doubling
+  to 30 s, with jitter; a connection live for 60 s counts as stable), or
+  `false` to end at the first close, for a script. `maxRefusedRetries` (2)
+  and `maxPolicyRetries` (3) say how many such closes in a row end in
+  `refused`.
+- **`createSocket(url, protocols)`** makes each connection, for headers a
+  browser cannot set, such as a CLI's bearer token, which `authorize` then
+  reads from the upgrade request:
+
+  ```ts
+  connectJobsLive({
+    url,
+    createSocket: (url, protocols) =>
+      new WebSocket(url, { protocols, headers: { authorization: `Bearer ${token}` } }),
+  });
+  ```
+
+  It must offer the `protocols` it is given, unchanged.
+
+| `reason` | When | Then |
+|---|---|---|
+| `closed` | `close()` | stays closed until `open()` |
+| `going-away` | the API closed (`1001`) | reconnects and resumes |
+| `heartbeat-lost` | no frame for a heartbeat and its slack | reconnects |
+| `dropped` | the connection dropped | reconnects |
+| `slow-consumer` | the client fell behind (`4008`) | reconnects; a gap covers what it missed |
+| `policy` | a frame too large (`1009`), binary (`1003`), or the rate limit twice (`1008`) | reconnects, then `refused` |
+| `unauthorized` | the session is no longer authorized (`4401`) | `refused` at once; `onAuthFailure(401)` is called |
+| `refused` | the upgrade was refused (a WebSocket sees no status: a `401`, a `403`, or a `400` for a plain client of an encrypted socket) | retries, then `refused` |
+| `events-unavailable` | the server's event source is unavailable | retries until it is back |
+| `no-websocket` | no `WebSocket` here, or `createSocket` threw | `refused` |
+| `encryption-refused` | the server refused the encrypted first message (`1008`) | `refused` at once |
+| `encryption-broken` | a message did not open (`4700`) | reconnects, with new keys |
+| `encryption-unavailable` | the server could not load its keys (`1011`), or the encryptor is too old for an option | reconnects, then `refused` |
+
+`JOBS_API_WS_CLOSE` names every close code, `ENCRYPTION_BROKEN` (`4700`) and
+`ENCRYPTION_UNAVAILABLE` (`1011`) among them.
+
 #### Encrypting the live events
 
 The events carry what your jobs carry: payloads, errors, return values.
@@ -7954,7 +8032,8 @@ const api = createJobsApi({
   close codes: a refused first message closes `1008`, a message that does not
   open `4700` (connect again, for new keys), a server that cannot load its
   keys `1011`. @bunnery/ui's jobs console speaks it when it is mounted with
-  an `encryptor`.
+  an `encryptor`, and so does `connectJobsLive({ url, encryptor })`, with
+  `createEncryptor()` of @bunnery/encryption over the server's public keys.
 - **A plain client is refused** at the upgrade, with `400`
   `UNSUPPORTED_SUBPROTOCOL`, before any socket exists. `allowPlain: true`
   takes plain connections too, beside encrypted ones, while your clients move
@@ -7964,7 +8043,12 @@ const api = createJobsApi({
   jobs console, is refused at the upgrade and refreshes on a timer instead.
 - **Behind a proxy that changes the path**, set `path` to the one the browser
   connects to: the client seals the address it called, and the server
-  compares it with what arrived.
+  compares it with what arrived. A client that connects past the proxy, such
+  as a CLI inside the network, gives `connectJobsLive()` the address to seal
+  instead, `sealedPath: "/admin/jobs-api/ws"`; without it the server refuses
+  the first message (`WRONG_ROUTE`). `sealedPath` and `createSocket` need
+  @bunnery/encryption 4.4.0 or later; an older encryptor ends in `refused`
+  with `encryption-unavailable`.
 - **With `encryptedRoute()` on the API's base path**, that middleware refuses
   the socket's upgrade, which carries no encrypted request (`415`
   `ENCRYPTION_REQUIRED`). Attach the socket before you mount
