@@ -22,6 +22,7 @@ import type {
   SharedRunnerInfo,
 } from "../runner/types";
 import type { RunProgress } from "../shared/progress";
+import type { WorkerTargetInfo } from "../shared/workers";
 import type {
   SummonCapabilities,
   SummonCheckResult,
@@ -1336,6 +1337,26 @@ export function isWorkerStale(
   return now - worker.heartbeatAt > interval * STALE_REPORTS;
 }
 
+/** A container target's pool, as the record and the DTO both spell it. */
+type ContainerPool = NonNullable<
+  NonNullable<WorkerTargetInfo["container"]>["pool"]
+>;
+
+/**
+ * A container target's pool, field by field: only the counts the record
+ * defines go out, whatever else a stored record carries.
+ */
+function containerPoolDto(pool: ContainerPool): ContainerPool {
+  return {
+    reuse: pool.reuse,
+    ...(pool.spares === undefined ? {} : { spares: pool.spares }),
+    idle: pool.idle,
+    starting: pool.starting,
+    busy: pool.busy,
+    started: pool.started,
+  };
+}
+
 /**
  * Shapes a worker; host and pid only with `exposeHosts`, a processor file's
  * path only with `exposeProcessorFiles`, a remote executor's address only
@@ -1421,6 +1442,9 @@ export function toWorkerDto(
               ...(worker.target.container.runtime === undefined
                 ? {}
                 : { runtime: worker.target.container.runtime }),
+              ...(worker.target.container.pool === undefined
+                ? {}
+                : { pool: containerPoolDto(worker.target.container.pool) }),
             },
           }),
       ...(options.exposeProcessorFiles && worker.target.file !== undefined

@@ -1,4 +1,6 @@
 import type { ChildToParent, ParentToChild } from "../protocol";
+import process from "node:process";
+import { CHILD_ENV } from "../protocol";
 import { runChildProtocol } from "./child-runtime";
 
 /**
@@ -30,6 +32,12 @@ declare const self: {
 if (!Bun.isMainThread) {
   const listeners: ((message: ParentToChild) => void)[] = [];
   self.onmessage = (event) => {
+    // The run's id is not in the container's environment, which a spare
+    // container is started with before its attempt exists: it arrives with
+    // `start`, and a thread's `process.env` is its own copy.
+    if (event.data?.t === "start") {
+      process.env[CHILD_ENV.runId] = event.data.runId;
+    }
     for (const listener of [...listeners]) {
       listener(event.data);
     }

@@ -1,5 +1,5 @@
 import type { WorkerDto, WorkerTargetInfoDto } from "../../api/types";
-import type { TargetGroup } from "./target";
+import type { ContainerPoolDto, TargetGroup } from "./target";
 import { Card } from "../../../kit/components/Card";
 import { KeyValue } from "../../../kit/components/KeyValue";
 import { Table } from "../../../kit/components/Table";
@@ -9,6 +9,7 @@ import { displayText } from "../../format";
 import {
   groupTargets,
   processorLabel,
+  sumPools,
   targetKindHint,
   targetKindLabel,
 } from "./target";
@@ -39,12 +40,56 @@ function Unknown({ testId }: { testId?: string }) {
   );
 }
 
+/** How a container target uses its containers: its messages in {@link WORKER_TARGET_TEXT}. */
+const REUSE_KEYS = {
+  never: { label: "reuseNeverLabel", hint: "reuseNeverHint" },
+  worker: { label: "reuseWorkerLabel", hint: "reuseWorkerHint" },
+} as const satisfies Readonly<
+  Record<
+    ContainerPoolDto["reuse"],
+    {
+      label: keyof typeof WORKER_TARGET_TEXT.messages;
+      hint: keyof typeof WORKER_TARGET_TEXT.messages;
+    }
+  >
+>;
+
+/** The pool's counts in one line: what waits, what starts, what runs, and how many were started. */
+function PoolCounts({
+  pool,
+}: {
+  /** The pool, added up over the instances that report one. */
+  pool: ContainerPoolDto & { instances: number };
+}) {
+  const t = useText(WORKER_TARGET_TEXT);
+  const counts = { busy: pool.busy, idle: pool.idle, starting: pool.starting };
+  return (
+    <span data-testid="worker-target-pool">
+      {pool.starting > 0
+        ? t("poolCountsStarting", counts)
+        : t("poolCounts", counts)}
+      <span className="muted">
+        {" "}
+        {pool.instances > 1
+          ? t("poolStartedAcross", {
+              started: pool.started,
+              instances: pool.instances,
+            })
+          : t("poolStarted", { started: pool.started })}
+      </span>
+    </span>
+  );
+}
+
 /** One target as label/value rows: where it runs, what it runs, and what the API sent besides. */
 function TargetFacts({
   target,
+  instances,
 }: {
   /** The target every instance reports, or `undefined` when none reports one. */
   target: WorkerTargetInfoDto | undefined;
+  /** The instances that report it, whose pool counts are added up. */
+  instances: readonly WorkerDto[];
 }) {
   const t = useText(WORKER_TARGET_TEXT);
   if (target === undefined) {
@@ -62,6 +107,7 @@ function TargetFacts({
       />
     );
   }
+  const pool = sumPools(instances);
   return (
     <KeyValue
       items={[
@@ -103,6 +149,46 @@ function TargetFacts({
               {displayText(target.file)}
             </code>
           ),
+        },
+        target.container !== undefined && {
+          label: t("image"),
+          value: (
+            <code
+              className="worker-target-image"
+              data-testid="worker-target-image"
+            >
+              {displayText(target.container.image)}
+            </code>
+          ),
+        },
+        target.container?.runtime !== undefined && {
+          label: t("runtime"),
+          value: (
+            <code data-testid="worker-target-runtime">
+              {displayText(target.container.runtime)}
+            </code>
+          ),
+        },
+        pool !== undefined && {
+          label: t("containers"),
+          value: (
+            <span data-testid="worker-target-reuse">
+              {Object.hasOwn(REUSE_KEYS, pool.reuse)
+                ? t(REUSE_KEYS[pool.reuse].label)
+                : displayText(pool.reuse)}
+            </span>
+          ),
+          hint: Object.hasOwn(REUSE_KEYS, pool.reuse)
+            ? t(REUSE_KEYS[pool.reuse].hint)
+            : undefined,
+        },
+        pool?.spares !== undefined && {
+          label: t("sparesKept"),
+          value: <span data-testid="worker-target-spares">{pool.spares}</span>,
+        },
+        pool !== undefined && {
+          label: t("now"),
+          value: <PoolCounts pool={pool} />,
         },
       ]}
     />
@@ -148,6 +234,9 @@ function MixedTargets({
   const t = useText(WORKER_TARGET_TEXT);
   const showName = groups.some((group) => group.target?.name !== undefined);
   const showFile = groups.some((group) => group.target?.file !== undefined);
+  const showImage = groups.some(
+    (group) => group.target?.container !== undefined,
+  );
   return (
     <>
       <p
@@ -164,6 +253,7 @@ function MixedTargets({
             <th scope="col">{t("processor")}</th>
             {showName && <th scope="col">{t("name")}</th>}
             {showFile && <th scope="col">{t("file")}</th>}
+            {showImage && <th scope="col">{t("image")}</th>}
             <th scope="col">{t("instances")}</th>
           </tr>
         </thead>
@@ -204,6 +294,17 @@ function MixedTargets({
                   {target?.file !== undefined && (
                     <code className="worker-target-file">
                       {displayText(target.file)}
+                    </code>
+                  )}
+                </td>
+              )}
+              {showImage && (
+                <td>
+                  {target?.container !== undefined && (
+                    <code className="worker-target-image">
+                      {displayText(target.container.image)}
+                      {target.container.runtime !== undefined &&
+                        ` (${displayText(target.container.runtime)})`}
                     </code>
                   )}
                 </td>
@@ -257,7 +358,10 @@ export function WorkerTargetCard({
           <>
             <p className="muted worker-target-note">{t("fixedNote")}</p>
             {groups.length === 1 ? (
-              <TargetFacts target={groups[0].target} />
+              <TargetFacts
+                target={groups[0].target}
+                instances={instances}
+              />
             ) : (
               <MixedTargets
                 workerKey={workerKey}

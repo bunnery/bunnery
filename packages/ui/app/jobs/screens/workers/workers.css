@@ -97,6 +97,7 @@
 }
 
 /* A processor file's absolute path: long, and never worth a horizontal scroll. */
-.worker-target-file {
+.worker-target-file,
+.worker-target-image {
   overflow-wrap: anywhere;
 }

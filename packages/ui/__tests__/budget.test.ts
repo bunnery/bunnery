@@ -168,9 +168,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // from 288 to 293 KiB, the maintainer's decision, 2026-12-25; en-XA
     // 295.2 KiB (55.2 KiB gzipped) with the live status line on messages,
     // measured the same day on the same Bun: raised to 297 KiB, the
-    // maintainer's decision, 2026-12-25.
-    localeChunkBytes: 297 * 1024,
-    localeChunkGzipBytes: 56 * 1024,
+    // maintainer's decision, 2026-12-25; en-XA 303.8 KiB (56.9 KiB gzipped)
+    // with the remote-worker, container and provider screens' text on
+    // messages, and 305.1 KiB (57.1 KiB gzipped) with the remote runner's
+    // too, measured 2026-12-25 on Bun 1.5.0+9749a871a: raised to 307 / 58 KiB
+    // for both, the maintainer's decision, 2026-12-25.
+    localeChunkBytes: 307 * 1024,
+    localeChunkGzipBytes: 58 * 1024,
   },
   security: {
     // The entry with every screen on messages, CAPTCHA, Partners, operator

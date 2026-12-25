@@ -2986,6 +2986,21 @@ export interface WorkerTargetInfoDto {
     image: string;
     /** The OCI runtime the target asked for, e.g. `"runsc"`; absent for the engine's default. */
     runtime?: string;
+    /** The containers the worker keeps for its attempts, counted when the record was written; absent from a worker too old to report it. */
+    pool?: {
+      /** `"never"`: a fresh container per attempt. `"worker"`: containers reused across attempts. */
+      reuse: "never" | "worker";
+      /** For `"never"`: the spares kept started and waiting. Absent for `"worker"`. */
+      spares?: number;
+      /** Containers started and waiting for an attempt. */
+      idle: number;
+      /** Containers being started, with no attempt yet. */
+      starting: number;
+      /** Containers running an attempt. */
+      busy: number;
+      /** Containers started since the worker began. */
+      started: number;
+    };
   };
   /**
    * For a file processor: the absolute path it resolved to. Omitted unless

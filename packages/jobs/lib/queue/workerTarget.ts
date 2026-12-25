@@ -13,6 +13,7 @@ import type {
 import type { RunContext, SpawnOptions, WorkerOptions } from "../runner/types";
 import type { Logger } from "../shared/logger";
 import type { WorkerTargetInfo, WorkerTargetKind } from "../shared/workers";
+import type { ContainerPoolInfo } from "./container/executor";
 import type {
   ContainerTarget,
   ResolvedContainerTarget,
@@ -721,6 +722,11 @@ interface Runner {
    * own, already bound to it; defaults to a console logger.
    */
   logger?: Logger;
+  /**
+   * The worker's concurrency, read when a `container` target's pool decides
+   * how many containers to keep. Defaults to 1.
+   */
+  concurrency?: () => number;
 }
 
 /**
@@ -1018,6 +1024,12 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
     signal?: AbortSignal;
     /** The youngest container the sweep may remove, in ms; for tests. */
     sweepMinAge?: number;
+    /**
+     * Whether the spares start once the checks pass. Default `true`; `false`
+     * for an executor that only runs the checks, such as a remote executor
+     * target's, whose attempts run in executors of their own.
+     */
+    spares?: boolean;
   }): Promise<void> {
     const target = this.#target;
     if (target.kind !== "container") {
@@ -1032,7 +1044,7 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
       await executor.engine.probe(target, {
         owner,
         processor: this.file,
-        markers: containerMarkers(owner, "probe", this.file),
+        markers: containerMarkers(owner, this.file, target.reuse),
         signal: options.signal,
       });
       if (options.signal?.aborted) {
@@ -1044,14 +1056,23 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
           "This driver cannot list workers, so orphaned containers of crashed workers are not swept",
           { workerKey: owner.workerKey },
         );
-        return;
+      } else {
+        await executor.engine.sweep(owner, live, this.#logger, {
+          signal: options.signal,
+          ...(options.sweepMinAge === undefined
+            ? {}
+            : { minAge: options.sweepMinAge }),
+        });
       }
-      await executor.engine.sweep(owner, live, this.#logger, {
-        signal: options.signal,
-        ...(options.sweepMinAge === undefined
-          ? {}
-          : { minAge: options.sweepMinAge }),
-      });
+      // The checks have passed: the spares start now, before the first
+      // claim, so the first attempts need not wait for the engine.
+      if (
+        options.spares !== false &&
+        !options.signal?.aborted &&
+        !this.#closed
+      ) {
+        executor.fill();
+      }
     })();
     try {
       await this.#prepared;
@@ -1074,8 +1095,51 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
 
   /** The container executor, built on first use. */
   #containerExecutor(target: ResolvedContainerTarget): ContainerExecutor {
-    this.#executor ??= new ContainerExecutor(target, this.#owner(), this.file);
+    this.#executor ??= new ContainerExecutor(
+      target,
+      this.#owner(),
+      this.file,
+      undefined,
+      {
+        concurrency: this.#runner.concurrency ?? (() => 1),
+        logger: this.#logger,
+      },
+    );
     return this.#executor as ContainerExecutor;
+  }
+
+  /**
+   * A `container` target's pool as it is now, for the worker's heartbeat
+   * record: `undefined` for every other kind.
+   */
+  poolInfo(): ContainerPoolInfo | undefined {
+    if (this.#target.kind !== "container") {
+      return undefined;
+    }
+    return this.#containerExecutor(this.#target).info();
+  }
+
+  /**
+   * Retires a `container` target's waiting containers and resolves once
+   * every container is gone, or after `bound` ms at most; `undefined` for
+   * every other kind, and for a pool that never started one.
+   */
+  #closePool(force: boolean, bound: number): Promise<void> | undefined {
+    if (!(this.#executor instanceof ContainerExecutor)) {
+      return undefined;
+    }
+    const gone = this.#executor.close({ force });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Ref'd, as the close's own timers are: while `close()` is pending this
+    // can be what keeps the process alive.
+    return Promise.race([
+      gone,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, bound);
+      }),
+    ]).finally(() => {
+      clearTimeout(timer);
+    });
   }
 
   /**
@@ -1128,7 +1192,10 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
     this.#closed = true;
 
     if (options?.force) {
-      this.#forced ??= this.#kill();
+      this.#forced ??= (async () => {
+        const pool = this.#closePool(true, this.#reapMs);
+        await Promise.all([this.#kill(), pool]);
+      })();
       return this.#forced;
     }
 
@@ -1138,12 +1205,15 @@ export class FileTargetExecutor implements WorkerTargetExecutor {
     if (this.#graceful) {
       return this.#graceful.done;
     }
+    // The pool's waiting containers go at once — they hold no attempt —
+    // and those running one go when it ends: the wait below covers both.
+    const pool = this.#closePool(false, TARGET_CLOSE_GRACE + this.#reapMs);
     if (this.#live.size === 0) {
-      return;
+      return pool;
     }
 
     const live = [...this.#live.keys()];
-    const ended = FileTargetExecutor.#stopped(live);
+    const ended = Promise.all([FileTargetExecutor.#stopped(live), pool]);
 
     for (const handle of live) {
       if (!this.#stopping.has(handle)) {

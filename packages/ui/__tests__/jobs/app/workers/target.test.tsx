@@ -330,6 +330,99 @@ describe("the worker page's Target card", () => {
     expect(group.textContent).toContain("and 2 more");
   });
 
+  it("shows a container target's image, runtime and pool, added up over its instances", async () => {
+    const container = (busy: number, idle: number, started: number) =>
+      target("container", {
+        container: {
+          image: "ghcr.io/acme/runner@sha256:9f2c",
+          runtime: "runsc",
+          pool: { reuse: "never", spares: 2, idle, starting: 0, busy, started },
+        },
+      });
+    const card = await openWorkerPage([
+      workerFixture({ id: "api.emails.a1", target: container(1, 2, 9) }),
+      // Live counts differ from instance to instance: still one build.
+      workerFixture({ id: "api.emails.b2", target: container(2, 1, 5) }),
+    ]);
+    expect(within(card).queryByTestId("worker-target-differs")).toBeNull();
+    expect(within(card).getByTestId("worker-target-image").textContent).toBe(
+      "ghcr.io/acme/runner@sha256:9f2c",
+    );
+    expect(within(card).getByTestId("worker-target-runtime").textContent).toBe(
+      "runsc",
+    );
+    expect(within(card).getByTestId("worker-target-reuse").textContent).toBe(
+      "A fresh one per attempt",
+    );
+    expect(within(card).getByTestId("worker-target-spares").textContent).toBe(
+      "4",
+    );
+    expect(within(card).getByTestId("worker-target-pool").textContent).toBe(
+      "3 running, 3 waiting (14 started so far, across 2 instances)",
+    );
+  });
+
+  it("says a reused container is for trusted code, and shows no spares", async () => {
+    const card = await openWorkerPage([
+      workerFixture({
+        id: "api.emails.a1",
+        target: target("container", {
+          container: {
+            image: "img:1",
+            pool: {
+              reuse: "worker",
+              idle: 1,
+              starting: 1,
+              busy: 0,
+              started: 2,
+            },
+          },
+        }),
+      }),
+    ]);
+    expect(within(card).getByTestId("worker-target-reuse").textContent).toBe(
+      "Reused across attempts",
+    );
+    expect(card.textContent).toContain("trusted code only");
+    expect(within(card).queryByTestId("worker-target-spares")).toBeNull();
+    expect(within(card).queryByTestId("worker-target-runtime")).toBeNull();
+    expect(within(card).getByTestId("worker-target-pool").textContent).toBe(
+      "0 running, 1 waiting, 1 starting (2 started so far)",
+    );
+  });
+
+  it("shows no pool for a container worker from before pool reporting", async () => {
+    const card = await openWorkerPage([
+      workerFixture({
+        id: "api.emails.a1",
+        target: target("container", { container: { image: "img:1" } }),
+      }),
+    ]);
+    expect(within(card).getByTestId("worker-target-image").textContent).toBe(
+      "img:1",
+    );
+    expect(within(card).queryByTestId("worker-target-pool")).toBeNull();
+    expect(within(card).queryByTestId("worker-target-reuse")).toBeNull();
+  });
+
+  it("tells two images apart as two targets", async () => {
+    const card = await openWorkerPage([
+      workerFixture({
+        id: "api.emails.a1",
+        target: target("container", { container: { image: "img:1" } }),
+      }),
+      workerFixture({
+        id: "api.emails.b2",
+        target: target("container", { container: { image: "img:2" } }),
+      }),
+    ]);
+    const rows = within(card).getAllByTestId("worker-target-group");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      "ContainerFileimg:11 instance: api.emails.a1",
+      "ContainerFileimg:21 instance: api.emails.b2",
+    ]);
+  });
+
   it("waits for an instance when none is live", async () => {
     const card = await openWorkerPage([]);
     expect(card.textContent).toContain("known once an instance reports");

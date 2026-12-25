@@ -168,6 +168,9 @@ function target(
     image: IMAGE,
     pull: "never",
     closeTimeout: 2000,
+    // One container per attempt, started with it, so each test counts its
+    // attempt's containers; the pool has its own tests.
+    spares: 0,
     mounts: [
       { source: ROOT, target: ROOT },
       ...(scratch
@@ -302,6 +305,59 @@ describe.skipIf(skipReason !== undefined)(
         ].sort(),
       );
       await waitFor(() => containersOf(key).length === 0, { timeout: 10_000 });
+    }, 300_000);
+
+    it("runs each attempt in a spare no other attempt used, its run id set by the runner, nothing of one job left to the next", async () => {
+      const { queue, worker, key } = setup("pool-probe", { spares: 2 });
+      void worker.run();
+      // The spares start before any job exists.
+      await waitFor(() => worker.target.container?.pool?.idle === 2, {
+        timeout: 60_000,
+      });
+      expect(containersOf(key)).toHaveLength(2);
+      const found: {
+        host: string;
+        runId: string | null;
+        global: unknown;
+        env: unknown;
+      }[] = [];
+      for (const secret of ["tenant-a", "tenant-b", "tenant-c"]) {
+        const job = await queue.add("probe", { secret }, { attempts: 1 });
+        const stored = await settled(queue, job.id);
+        expect(stored.state).toBe("completed");
+        const result = stored.returnValue as (typeof found)[number];
+        expect(result.runId).toBe(`${job.id}.1`);
+        found.push(result);
+      }
+      // A container each (Docker sets the host name to the container's id).
+      expect(new Set(found.map((f) => f.host)).size).toBe(3);
+      expect(found.map((f) => [f.global, f.env])).toEqual([
+        [null, null],
+        [null, null],
+        [null, null],
+      ]);
+      await worker.close();
+      await waitFor(() => containersOf(key).length === 0, { timeout: 15_000 });
+    }, 300_000);
+
+    it('reuses one container across attempts with reuse: "worker", on a fresh thread each', async () => {
+      const { queue, worker, key } = setup("pool-probe", {
+        reuse: "worker",
+        spares: undefined,
+      });
+      void worker.run();
+      const found: { host: string; global: unknown }[] = [];
+      for (const secret of ["first", "second"]) {
+        const job = await queue.add("probe", { secret }, { attempts: 1 });
+        const stored = await settled(queue, job.id);
+        expect(stored.state).toBe("completed");
+        found.push(stored.returnValue as (typeof found)[number]);
+      }
+      expect(found[0]!.host).toBe(found[1]!.host);
+      expect(found[1]!.global).toBeNull();
+      expect(containersOf(key)).toHaveLength(1);
+      await worker.close();
+      await waitFor(() => containersOf(key).length === 0, { timeout: 15_000 });
     }, 300_000);
 
     it("holds the fixed hardening inside the container", async () => {
@@ -625,6 +681,7 @@ describe.skipIf(skipReason !== undefined)(
           key,
           JSON.stringify({
             closeTimeout: extra.closeTimeout,
+            spares: 0,
             env: extra.env,
             mounts: extra.mounts,
             ...(extra.security ? { security: extra.security } : {}),

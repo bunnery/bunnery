@@ -1414,6 +1414,7 @@ export class BunQueueWorker<
       workerId: this.id,
       workerKey: this.key,
       logger: this.#logger,
+      concurrency: () => this.#concurrency,
     });
     this.#targetInfo = Object.freeze(describeTarget(target, this.#target));
     this.#metrics = new WorkerMetricsRecorder({
@@ -1677,8 +1678,9 @@ export class BunQueueWorker<
    * For an `"endpoint"` target it is built afresh on each read, since its
    * `remote` block follows the executor's answers: what the executor said in
    * its handshake, when it last answered, and the transport failures in a
-   * row; and its `endpoint` is known once a provider has located it. Each
-   * read is frozen too.
+   * row; and its `endpoint` is known once a provider has located it. For a
+   * `"container"` target it is built afresh too, since its `container.pool`
+   * counts the containers as they are now. Each read is frozen too.
    */
   get target(): Readonly<WorkerTargetInfo> {
     if (this.#target instanceof RemoteTarget) {
@@ -1692,7 +1694,17 @@ export class BunQueueWorker<
             ...(remote === undefined ? {} : { remote }),
           });
     }
-    return this.#targetInfo;
+    const info = this.#targetInfo;
+    if (info.container && this.#target instanceof FileTargetExecutor) {
+      const pool = this.#target.poolInfo();
+      if (pool !== undefined) {
+        return Object.freeze({
+          ...info,
+          container: { ...info.container, pool },
+        });
+      }
+    }
+    return info;
   }
 
   /* --- lifecycle --------------------------------------------------------- */

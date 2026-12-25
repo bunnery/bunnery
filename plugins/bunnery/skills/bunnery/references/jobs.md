@@ -155,6 +155,15 @@ alive until `close()`. (`lib/notifier.ts`)
 - `"child-process"`;
 - `{ kind: "container", image }`.
 
+A `container` target keeps a few spares started (`spares`, default the
+smaller of the concurrency and 2), each used for one attempt only, so the
+runner sets `BUN_JOBS_RUN_ID` inside the container when the attempt starts,
+not in `docker run`'s environment. `reuse: "worker"` runs attempt after
+attempt in one container, on a fresh thread each, and is for trusted code
+only: `/tmp`, processes and the channel carry from one job to the next.
+`spares` and `recycleAfter` each belong to one `reuse` mode, and the other
+mode refuses them with a `ConfigError`. (`lib/queue/container/executor.ts`)
+
 An isolated target needs a processor **file** (a `defineProcessor` default
 export passed as a `URL`); a function throws `ConfigError` at construction.
 Child processes, both runner runs and `child-process` workers, get **no

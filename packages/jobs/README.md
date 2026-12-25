@@ -2553,7 +2553,8 @@ dispatches to: `kind` is `"in-process"`, `"worker-thread"`, `"child-process"`,
 `in-process` with either of the first two, `worker-thread`, `child-process`
 and `container` with `"file"` only, `endpoint` with `"remote"`, and `custom`
 with `"function"` or `"file"`. A container target adds
-`container: { image, runtime? }` (never its environment), a custom target its
+`container: { image, runtime?, pool }` (never its environment; `pool` counts
+its containers as they were when the record was written), a custom target its
 `name`, and a file processor its resolved `file` — which the management API
 serves only with `serialize.exposeProcessorFiles`. An endpoint target adds
 its executor's origin as `endpoint` (served only with
@@ -2563,7 +2564,8 @@ what it said about itself and how it has been answering. Optional like
 the rest, and **absent is not `"in-process"`**: a record from before the field
 means the worker is too old to say. In its own process the worker says the same
 as `worker.target`, from the constructor on: the very object the record
-carries, frozen, `file` included.
+carries, frozen, `file` included (for a container target, a fresh frozen copy
+on each read, since its `pool` counts change).
 
 **`summon` says where a summoned worker came from**: the summon attempt's
 `id` (always present: it is what makes a worker summoned), the summoner's
@@ -3456,7 +3458,8 @@ default: what run-log capture *stores* is already bounded by `captureLogs`.
 ### A container per attempt: `{ kind: "container" }`
 
 A `container` target runs each attempt in a **fresh container**, through the
-Docker CLI (or Podman's: `engine: { cli: "podman" }`). The worker keeps the
+Docker CLI (or Podman's: `engine: { cli: "podman" }`), started ahead from a
+small pool of spares so the attempt does not wait for the engine. The worker keeps the
 claim, the lease, the settle and the driver; the container gets only the
 processor call, and asks the worker for the same few job operations a
 `child-process` attempt may (its log, its lock, a flow's children's values).
@@ -3494,7 +3497,7 @@ the job's own code: a malicious dependency, a user-supplied script.
 | read the host's files | as the worker's user | only the image and read-only mounts, as uid 65534 |
 | reach the database, the host, other containers, a metadata endpoint | yes | no route: `--network=none` |
 | exhaust memory, CPU, pids, disk | takes the worker down with it | OOM-killed alone; capped CPU and pids; read-only root and a sized `/tmp` |
-| persist into the next job | globals, `/tmp`, module cache | a fresh container per attempt |
+| persist into the next job | globals, `/tmp`, module cache | a fresh container per attempt (with the default `reuse: "never"`) |
 | control the engine | — | the socket is never mounted, and mounting it is refused |
 
 **What it does not promise** — read these first: containers **share the host
@@ -3555,6 +3558,9 @@ containers started after it, so mount nothing a socket can appear in.
 | `security` | the engine's | `seccomp` (a profile path) and `apparmor` (a profile name). |
 | `closeTimeout` | `5000` | After an attempt is asked to stop, how long before its container is killed. The runner inside exits itself 500 ms before. |
 | `maxLogBytes` | 1 MiB | The most of an attempt's own stdout and stderr kept as job log lines; past it one line says the rest was cut. |
+| `reuse` | `"never"` | `"never"`: every attempt gets a container no attempt has used. `"worker"`: containers run attempt after attempt, **for trusted code only** (below). |
+| `spares` | the smaller of the concurrency and 2 | With `reuse: "never"`: containers kept started and waiting, from 0 to 64. `0` starts each attempt's container on demand. Refused with `reuse: "worker"`. A remote executor's container target keeps none. |
+| `recycleAfter` | `100` | With `reuse: "worker"`: attempts one container runs before it is replaced. Refused with `reuse: "never"`. |
 
 **Fail fast, never degrade.** `worker.run()` checks, before claiming
 anything: the engine answers (`docker version`), the `runtime` is listed
@@ -3641,10 +3647,52 @@ processor's container is gone within seconds of its worker being
 `SIGKILL`ed). The sweep is for what that misses: a container whose engine
 lost track of its stdin, or one started with an older runner.
 
+**The pool.** With the default `reuse: "never"`, the worker keeps `spares`
+containers started and waiting: they are started when `worker.run()` has
+passed its checks, each runs exactly one attempt and exits with it, and
+another is started as each is taken. A container is never handed to a second
+attempt, and nothing of one attempt — its globals, its `/tmp`, its processes
+— reaches the next. Since a spare is started before its job exists, the
+job's run id is not in the container's environment from the start: the
+runner inside sets `BUN_JOBS_RUN_ID` when the attempt begins, so a processor
+reads it in `process.env` as in any other target. A waiting spare costs the
+memory of an idle Bun process and its runner thread, counted against its
+`limits.memory`, and nothing else: no processor is imported in it until its
+attempt. When spares fail to start (the engine
+full, a disk out of space), the worker waits before trying again, from one
+second doubling to 30, and logs one warning per outage; an attempt that
+finds no spare starts its own container, and fails with the engine's words
+if that fails too. `close()` closes the spares' stdin, and each runner exits
+at once; a forced close kills them.
+
+**`reuse: "worker"`: for trusted code only.** The worker keeps up to its
+concurrency containers, and each runs attempt after attempt: the first
+attempts pay the engine's start, the later ones do not. Each attempt still
+runs on a **fresh thread** inside the container, so no global, module or
+timer state carries from one job to the next. But the process, its
+environment as changed by native code, `/tmp` and anything a job started
+(a subprocess, a file) do carry over, and a job that keeps something running
+past its own result can read the next job's input and forge the next job's
+outcome on the channel, since the channel's prefix is on the container's
+command line. So use it for your own code, where the isolation that matters
+is from the worker (its secrets, its host, its network), never between
+tenants. A container is reused only after an attempt that ended cleanly —
+its result written and nothing asked to stop it; a kill, a timeout, a
+`process.exit` or a crash retires it, and the next attempt gets a fresh one.
+It is replaced after `recycleAfter` attempts, and the containers above the
+concurrency (after it is lowered) are retired as they come back.
+
+The worker's record carries the pool's counts (`target.container.pool`:
+`reuse`, `spares`, and how many containers are `idle`, `starting` and `busy`,
+and how many it has `started`), which the jobs UI shows on the worker's
+Target card.
+
 **Cost.** A container per attempt pays the engine's start, roughly 280 ms
 with `--network=none` on a Linux host (a default bridge network adds about
-160 ms), and an engine starts only so many a second. That is the price of
-isolating every job from every other.
+160 ms), and an engine starts only so many a second. Spares take that start
+off the attempt's path but not off the engine: a worker running more attempts
+a second than its engine starts containers waits for them all the same. That
+is the price of isolating every job from every other.
 
 ### One file, many job names: `defineProcessors`
 

@@ -2989,6 +2989,7 @@ export default {
   "jobs.workerTable.stateStopping": "⟦Šţöƥƥîñĝ ····⟧",
   "jobs.workerTable.worker": "⟦Ŵöŕķéŕ ···⟧",
   "jobs.workerTarget.cardTitle": "⟦Ţáŕĝéţ ···⟧",
+  "jobs.workerTarget.containers": "⟦Ċöñţáîñéŕš ····⟧",
   "jobs.workerTarget.differs":
     "⟦Ñöţ éṽéŕý îñšţáñċé öƒ ţĥîš ķéý ŕûñš ţĥé šáɱé ŵáý: á ŕéďéƥļöý îš šţîļļ ŕöļļîñĝ öûţ, öŕ ţĥé îñšţáñċéš ŵéŕé ƀûîļţ ƒŕöɱ ďîƒƒéŕéñţ ċöďé. Éáċĥ ŕöŵ îš öñé ŵáý, ŵîţĥ ţĥé îñšţáñċéš ţĥáţ ŕéƥöŕţ îţ. ···········································································⟧",
   "jobs.workerTarget.file": "⟦Ƒîļé ··⟧",
@@ -3006,6 +3007,7 @@ export default {
     "⟦Îţš áţţéɱƥţš ŕûñ îñ ţĥé ŵöŕķéŕ''š öŵñ ƥŕöċéšš, öñ ţĥé ţĥŕéáď ţĥáţ ċļáîɱš ţĥéɱ. ·······························⟧",
   "jobs.workerTarget.hintWorkerThread":
     "⟦Éáċĥ áţţéɱƥţ ŕûñš öñ á ƒŕéšĥ ŵöŕķéŕ ţĥŕéáď (á Ŵéƀ Ŵöŕķéŕ) îñšîďé ţĥé ŵöŕķéŕ''š ƥŕöċéšš. ···································⟧",
+  "jobs.workerTarget.image": "⟦Îɱáĝé ··⟧",
   "jobs.workerTarget.instanceCount":
     "⟦{count, plural, one {# îñšţáñċé} other {# îñšţáñċéš}}: ········⟧",
   "jobs.workerTarget.instances": "⟦Îñšţáñċéš ····⟧",
@@ -3022,13 +3024,30 @@ export default {
     '⟦Ñáɱéď "{name}" ƀý ţĥé áƥƥļîċáţîöñ. ············⟧',
   "jobs.workerTarget.notReported":
     "⟦Ñöţ ŕéƥöŕţéď: ţĥîš ŵöŕķéŕ ƥŕéďáţéš ţáŕĝéţ ŕéƥöŕţîñĝ. ·····················⟧",
+  "jobs.workerTarget.now": "⟦Ñöŵ ··⟧",
+  "jobs.workerTarget.poolCounts":
+    "⟦{busy, number} ŕûññîñĝ, {idle, number} ŵáîţîñĝ ········⟧",
+  "jobs.workerTarget.poolCountsStarting":
+    "⟦{busy, number} ŕûññîñĝ, {idle, number} ŵáîţîñĝ, {starting, number} šţáŕţîñĝ ············⟧",
+  "jobs.workerTarget.poolStarted":
+    "⟦({started, number} šţáŕţéď šö ƒáŕ) ·······⟧",
+  "jobs.workerTarget.poolStartedAcross":
+    "⟦({started, number} šţáŕţéď šö ƒáŕ, áċŕöšš {instances, number} îñšţáñċéš) ···············⟧",
   "jobs.workerTarget.predates":
     "⟦Ţĥîš ŵöŕķéŕ ƥŕéďáţéš ţáŕĝéţ ŕéƥöŕţîñĝ, šö îţ ďöéš ñöţ šáý ŵĥéŕé îţš áţţéɱƥţš ŕûñ. ·································⟧",
   "jobs.workerTarget.processor": "⟦Ƥŕöċéššöŕ ····⟧",
   "jobs.workerTarget.processorFile": "⟦Ƒîļé ··⟧",
   "jobs.workerTarget.processorFunction": "⟦Ƒûñċţîöñ ····⟧",
   "jobs.workerTarget.processorRemote": "⟦Ŕéɱöţé ĥáñďļéŕš ······⟧",
+  "jobs.workerTarget.reuseNeverHint":
+    "⟦Ñö ċöñţáîñéŕ ŕûñš á šéċöñď áţţéɱƥţ. Šƥáŕéš áŕé šţáŕţéď áĥéáď, šö áñ áţţéɱƥţ ñééď ñöţ ŵáîţ ƒöŕ ţĥé éñĝîñé. ··········································⟧",
+  "jobs.workerTarget.reuseNeverLabel": "⟦Á ƒŕéšĥ öñé ƥéŕ áţţéɱƥţ ··········⟧",
+  "jobs.workerTarget.reuseWorkerHint":
+    "⟦Éáċĥ ċöñţáîñéŕ ŕûñš áţţéɱƥţ áƒţéŕ áţţéɱƥţ, éáċĥ öñ á ƒŕéšĥ ţĥŕéáď. Ṁéáñţ ƒöŕ ţŕûšţéď ċöďé öñļý: ƒîļéš áñď ƥŕöċéššéš ċáŕŕý ƒŕöɱ öñé ĵöƀ ţö ţĥé ñéẋţ. ···························································⟧",
+  "jobs.workerTarget.reuseWorkerLabel": "⟦Ŕéûšéď áċŕöšš áţţéɱƥţš ·········⟧",
   "jobs.workerTarget.runsIn": "⟦Ŕûñš îñ ···⟧",
+  "jobs.workerTarget.runtime": "⟦Ŕûñţîɱé ···⟧",
+  "jobs.workerTarget.sparesKept": "⟦Šƥáŕéš ķéƥţ ·····⟧",
   "jobs.workerTarget.table": "⟦Ţáŕĝéţš öƒ {key} ·····⟧",
   "jobs.workerTarget.unknownKind":
     '⟦Îţš áţţéɱƥţš ŕûñ öñ á ţáŕĝéţ ţĥîš ṽéŕšîöñ öƒ ţĥé ÛÎ ďöéš ñöţ ķñöŵ ("{kind}"). ·····························⟧',
