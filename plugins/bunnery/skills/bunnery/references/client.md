@@ -200,7 +200,7 @@ The silent ones come first, then the loud ones.
     the generated `manifest`, use `"all-unsafe"`, or give `idempotencyKey`
     per call. A keyed `POST` is retried; a key is made once per call, so
     calling the method again is a new operation.
-14. **A GraphQL mutation is never retried**, unless the call gives it an
+17. **A GraphQL mutation is never retried**, unless the call gives it an
     `idempotencyKey` (`gh.mutate(Doc, vars, { idempotencyKey: order.id })`).
     Give one only when the server honours the key (@bunnery/cache's
     `idempotency()` on the endpoint): elsewhere a retried mutation runs

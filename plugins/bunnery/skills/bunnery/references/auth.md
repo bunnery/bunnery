@@ -217,20 +217,20 @@ The silent ones come first, then the loud ones.
     ask after failed sign-ins (`profile: "login"`, `require: {
     afterFailures }`). (`lib/captcha.ts`)
 
-14. **Sign-up without `requireEmailVerification`** answers `422` for an
+15. **Sign-up without `requireEmailVerification`** answers `422` for an
     address already in use, so anyone can learn who has an account.
     `describeAuth` warns `account-enumeration`; require verification.
-15. **`user.additionalFields` without a validator** are stored whatever their
+16. **`user.additionalFields` without a validator** are stored whatever their
     value (a string for a `number`, a value outside a literal list).
     `describeAuth` warns `unvalidated-field` and describes them as
     `enforced: false`. Declare them with `authFields()` from
     `@bunnery/auth/fields` instead: its validators refuse a wrong value on
     every adapter. (`lib/ui/describe.ts`)
-16. **`authFields()` without its `plugin()`** still refuses a wrong value,
+17. **`authFields()` without its `plugin()`** still refuses a wrong value,
     but only the first, unnamed, and never checks `unique`. Put
     `profile.plugin()` in `plugins` so the `400` names every wrong field.
     (`lib/fields/plugin.ts`)
-17. **better-auth's `verifyDpopProof` without a `replayStore`** accepts the
+18. **better-auth's `verifyDpopProof` without a `replayStore`** accepts the
     same proof twice, and `createInMemoryDpopReplayStore()` only within one
     process. Pass `replayStore: dpopReplayStore(replayStore(cache))`, the
     @bunnery/signatures store the app's own checks use. A failing store
