@@ -8,11 +8,11 @@ import type {
   UiThemeInput,
 } from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
-import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { SecurityUiMessageKey } from "./browser/messages.gen";
 import type { UiAuthorize, UiAuthorizeContext } from "../kit/serve";
 import type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 import type { SecurityUiSectionId } from "./browser/sections";
+import type { UiServerOptions } from "../kit/serverOptions";
 
 /** What `authorize` is told about the request. */
 export type SecurityUiAuthorizeContext = UiAuthorizeContext;
@@ -44,7 +44,7 @@ export interface SecurityUiStepUpOptions {
 }
 
 /** The options every form of `securityUi()` takes. */
-export interface SecurityUiBaseOptions extends UiLocaleOptions<SecurityUiMessageKey> {
+export interface SecurityUiBaseOptions extends UiServerOptions<SecurityUiMessageKey> {
   /** Absolute path the UI is mounted at; not under the API's. Default `"/security"`. */
   basePath?: string;
   /** Page title and brand text. Default `"Security"`. */

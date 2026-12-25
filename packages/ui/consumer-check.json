@@ -71,6 +71,7 @@
       ],
       "types": [
         "UiAuthorize",
+        "UiServerOptions",
         "UiAuthorizeResult",
         "UiBrand",
         "JobsUi",
@@ -236,6 +237,7 @@
       ],
       "types": [
         "UiAuthorize",
+        "UiServerOptions",
         "UiAuthorizeResult",
         "UiBrand",
         "DocsUi",
@@ -434,6 +436,7 @@
       ],
       "types": [
         "UiAuthorize",
+        "UiServerOptions",
         "UiAuthorizeResult",
         "UiBrand",
         "SecurityUiSectionId",

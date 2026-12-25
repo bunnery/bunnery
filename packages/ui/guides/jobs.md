@@ -80,6 +80,8 @@ It returns `{ router, basePath, config }`, all read-only. `config` is the
 exact `JobsUiConfig` the page receives. `jobsUi()` checks every option when you
 call it and throws a `ConfigError` for anything unusable.
 
+The options every UI shares, with their served and mounted defaults side by side, are in [Options every UI takes](../README.md#options-every-ui-takes); the table below gives this UI's own detail.
+
 | Option | Type | Default | Notes |
 |---|---|---|---|
 | `api` | `JobsApi` | — | The `createJobsApi` result. The UI reads the API's `basePath`, WebSocket path/port and docs paths from it. Exactly one of `api` and `apiUrl` is required. |

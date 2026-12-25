@@ -329,6 +329,36 @@ reading the injected config) may import them:
   and `isUiUnauthorized(value)` (a shape check of the config's
   `unauthorized`), with the root's defaults.
 
+### Options every UI takes
+
+`jobsUi()`, `securityUi()` and `docsUi()` take these options with the same
+types and meaning; their type is `UiServerOptions`, which each UI's options
+extend (each server entry exports it). A mount (`mountJobsUi`, …) and an
+embed take the ones that make sense in your page, `MountOptions`. Three
+defaults differ on purpose between a served page, which is the whole
+window, and a mount, which sits in your layout.
+
+| Option | Type | Served | Mounted | Notes |
+|---|---|---|---|---|
+| `basePath` | `string` | the UI's (`"/jobs"`, `"/security"`, `"/docs"`) | required | Where the UI's routes live. |
+| `title` | `string` | the UI's (`"Jobs"`, `"Security"`, `"API docs"`) | the same | The header's title; a served page's `<title>`. |
+| `brand` | `UiBrand` | none | none | [Your brand](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
+| `theme` | `UiThemeInput` | `"system"` | `"inherit"` | Served: a scheme or colours by token ([Colour themes](https://bunnery.kingsleyweb.net/ui/reference/look.md)). Mounted: a scheme, or `"inherit"` to follow your page. |
+| `layout` | `UiLayoutOptions` | centred at 1400px, compact | no width limit, compact | [Layout](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
+| `shell` | `"full" \| "tabs" \| "none"` | `"full"` | `"none"` | [Frame and sections](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
+| `sections` | each UI's ids | all on | all on | jobs and security; [Hiding sections](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
+| `csrfHeader` | `string \| false` | the UI's | the UI's | The security UI always sends one. |
+| `unauthorized` | `UnauthorizedOptions` | off | off | [Authorization and sign-in redirects](https://bunnery.kingsleyweb.net/ui/reference/sign-in.md). |
+| `locale`, `fallbackLocale`, `locales`, `messages` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
+| `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](https://bunnery.kingsleyweb.net/ui/reference/serving.md). |
+| `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
+| `dev`, `logger` | `boolean`, `LoggerLike` | the prebuilt bundle, the console | (none) | Served only. |
+
+**The API is named for what each takes.** A served jobs or security UI
+takes the API object (`api`) or its URL (`apiUrl`); a mount takes the URL
+alone, as `apiBase`. The docs viewer takes `document` served and
+`documentUrl` mounted.
+
 ### Tree-shaking
 
 The package is ESM with named exports and one subpath per UI and layer.
@@ -381,7 +411,7 @@ Types: `AuthUiConfig`
 
 Values: `ASSET_CACHE_CONTROL`, `DEFAULT_BASE_PATH`, `DEFAULT_EXTENSION_PREFIXES`, `DEFAULT_TITLE`, `DOCS_UI_CONFIG_ELEMENT_ID`, `DOCUMENT_SUBPATH`, `docsUi`, `docsUiMountTags`
 
-Types: `DocsUi`, `DocsUiAuthorize`, `DocsUiAuthorizeContext`, `DocsUiAuthorizeResult`, `DocsUiConfig`, `DocsUiDocumentThunk`, `DocsUiOptions`, `DocsUiTheme`, `DocsUiUnauthorizedOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiBrand`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
+Types: `DocsUi`, `DocsUiAuthorize`, `DocsUiAuthorizeContext`, `DocsUiAuthorizeResult`, `DocsUiConfig`, `DocsUiDocumentThunk`, `DocsUiOptions`, `DocsUiTheme`, `DocsUiUnauthorizedOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiBrand`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiServerOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
 ### `@bunnery/ui/docs/browser`
 
@@ -469,7 +499,7 @@ A stylesheet (`./dist/idle/mount.css`); it exports no names.
 
 Values: `ASSET_CACHE_CONTROL`, `DEFAULT_BASE_PATH`, `DEFAULT_TITLE`, `JOBS_UI_CONFIG_ELEMENT_ID`, `jobsUi`, `jobsUiMountTags`
 
-Types: `JobsUi`, `JobsUiApiOptions`, `JobsUiAuthorize`, `JobsUiAuthorizeContext`, `JobsUiAuthorizeResult`, `JobsUiBaseOptions`, `JobsUiConfig`, `JobsUiOptions`, `JobsUiSections`, `JobsUiUnauthorizedOptions`, `JobsUiUrlOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiBrand`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
+Types: `JobsUi`, `JobsUiApiOptions`, `JobsUiAuthorize`, `JobsUiAuthorizeContext`, `JobsUiAuthorizeResult`, `JobsUiBaseOptions`, `JobsUiConfig`, `JobsUiOptions`, `JobsUiSections`, `JobsUiUnauthorizedOptions`, `JobsUiUrlOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiBrand`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiServerOptions`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
 ### `@bunnery/ui/jobs/browser`
 
@@ -497,7 +527,7 @@ A stylesheet (`./dist/jobs/mount.css`); it exports no names.
 
 Values: `DEFAULT_BASE_PATH`, `DEFAULT_TITLE`, `SECURITY_UI_CONFIG_ELEMENT_ID`, `createSecurityUi`, `securityStepUpUrl`, `securityUi`, `securityUiMountTags`
 
-Types: `SecurityIdleText`, `SecurityUi`, `SecurityUiApiOptions`, `SecurityUiAuthorize`, `SecurityUiAuthorizeContext`, `SecurityUiBaseOptions`, `SecurityUiConfig`, `SecurityUiInternals`, `SecurityUiOptions`, `SecurityUiSectionId`, `SecurityUiStepUpOptions`, `SecurityUiUrlOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiBrand`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
+Types: `SecurityIdleText`, `SecurityUi`, `SecurityUiApiOptions`, `SecurityUiAuthorize`, `SecurityUiAuthorizeContext`, `SecurityUiBaseOptions`, `SecurityUiConfig`, `SecurityUiInternals`, `SecurityUiOptions`, `SecurityUiSectionId`, `SecurityUiStepUpOptions`, `SecurityUiUrlOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiBrand`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiServerOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
 ### `@bunnery/ui/security/browser`
 
