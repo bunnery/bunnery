@@ -29,14 +29,29 @@ async function staleOf(files: Map<string, string>): Promise<string[]> {
   return stale;
 }
 
-describe("the catalogues", () => {
-  it("have their generated files current (bun run gen:messages)", async () => {
-    expect(await staleOf(generatedFiles())).toEqual([]);
-  });
+/**
+ * The first two tests build every UI's catalogues with the TypeScript
+ * compiler: the whole file takes 1.6 s alone, and the first test took 6.2 s
+ * in a 16-worker run beside other suites, past bun:test's 5 s.
+ */
+const GENERATE_TIMEOUT_MS = 30_000;
 
-  it("have the translators' English current (bun run i18n:extract)", async () => {
-    expect(await staleOf(extractedFiles())).toEqual([]);
-  });
+describe("the catalogues", () => {
+  it(
+    "have their generated files current (bun run gen:messages)",
+    async () => {
+      expect(await staleOf(generatedFiles())).toEqual([]);
+    },
+    GENERATE_TIMEOUT_MS,
+  );
+
+  it(
+    "have the translators' English current (bun run i18n:extract)",
+    async () => {
+      expect(await staleOf(extractedFiles())).toEqual([]);
+    },
+    GENERATE_TIMEOUT_MS,
+  );
 
   it("have every built-in translation whole, parsing, and true to its English", () => {
     expect(translationsProblems()).toEqual([]);

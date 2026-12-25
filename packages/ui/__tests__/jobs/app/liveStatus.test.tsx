@@ -1,12 +1,18 @@
 import type { LiveStatus } from "../../../app/jobs/live";
 import { describe, expect, it } from "bun:test";
+import type { UiI18nConfig } from "../../../lib/kit/browser/i18n/types.ts";
 import { liveStatusInfo } from "../../../app/jobs/layout/liveStatusInfo";
+import { LIVE_TEXT } from "../../../app/jobs/layout/text";
+import { getText } from "../../../app/kit/i18n";
 import { act, LOADED, page, setupDom } from "./dom";
 import { installLiveFake } from "./liveFake";
 import { renderApp } from "./renderApp";
 
 setupDom();
 const live = installLiveFake();
+
+/** The badge's words in English, as `liveStatusInfo`'s caller passes them. */
+const english = getText(LIVE_TEXT);
 
 /** A status, with defaults for a healthy backend. */
 function status(overrides: Partial<LiveStatus>): LiveStatus {
@@ -34,7 +40,7 @@ function badge() {
 
 describe("liveStatusInfo", () => {
   it("says Live, in green, when connected", () => {
-    const info = liveStatusInfo(status({ state: "live" }));
+    const info = liveStatusInfo(status({ state: "live" }), english);
     expect(info.text).toBe("Live");
     expect(info.tone).toBe("success");
     expect(info.title).toContain("Live updates are on");
@@ -42,7 +48,7 @@ describe("liveStatusInfo", () => {
   });
 
   it("says Connecting… while the first connection is made", () => {
-    const info = liveStatusInfo(status({ state: "connecting" }));
+    const info = liveStatusInfo(status({ state: "connecting" }), english);
     expect(info.text).toBe("Connecting…");
     expect(info.tone).toBe("info");
   });
@@ -50,6 +56,7 @@ describe("liveStatusInfo", () => {
   it("says Reconnecting…, as a warning with the reason in the tooltip", () => {
     const info = liveStatusInfo(
       status({ state: "reconnecting", detail: "The connection closed (1006)" }),
+      english,
     );
     expect(info.text).toBe("Reconnecting…");
     expect(info.tone).toBe("warning");
@@ -64,6 +71,7 @@ describe("liveStatusInfo", () => {
         detail: "This API has no socket",
         events: "poll",
       }),
+      english,
     );
     expect(info.text).toBe("Polling 5s");
     expect(info.tone).toBe("neutral");
@@ -75,6 +83,7 @@ describe("liveStatusInfo", () => {
   it("says Polling Ns when refused, as a warning", () => {
     const info = liveStatusInfo(
       status({ state: "refused", detail: "Forbidden (4003)" }),
+      english,
     );
     expect(info.text).toBe("Polling 5s");
     expect(info.tone).toBe("warning");
@@ -92,15 +101,16 @@ describe("liveStatusInfo", () => {
     ] as const) {
       const info = liveStatusInfo(
         status({ state, events: "local", publishing: false }),
+        english,
       );
       expect(info.text).toEndWith(" · events: local · publishing: no");
       expect(info.tone).toBe("warning");
       expect(info.title).toContain("only seen from the API's own process");
       expect(info.title).toContain("Producers publishing events: no.");
     }
-    expect(liveStatusInfo(status({ publishing: null })).title).toContain(
-      "publishing events: unknown",
-    );
+    expect(
+      liveStatusInfo(status({ publishing: null }), english).title,
+    ).toContain("publishing events: unknown");
   });
 });
 
@@ -108,6 +118,7 @@ describe("liveStatusInfo in a documentation-only UI", () => {
   it("says Live off, neutral, whatever the backend reports", () => {
     const info = liveStatusInfo(
       status({ state: "off", events: "local", publishing: false }),
+      english,
       { docsOnly: true },
     );
     expect(info.text).toBe("Live off");
@@ -166,6 +177,55 @@ describe("the header badge", () => {
       tone: "badge-warning",
     });
   });
+});
+
+describe("the header badge's language", () => {
+  /** English with the badge's messages replaced by `messages`. */
+  const withMessages = (messages: Record<string, string>): UiI18nConfig => ({
+    option: "en",
+    locale: "en",
+    dir: "ltr",
+    fallbackLocale: "en",
+    locales: ["en"],
+    messages: { en: messages },
+    messagesPath: "/jobs/i18n",
+  });
+
+  for (const [how, messages, text, title] of [
+    [
+      "speaks the page's messages: its text, warnings and tooltip",
+      {
+        "jobs.live.polling": "Every {seconds} s",
+        "jobs.live.warnLocal": "this process only",
+        "jobs.live.pollingTitle": "Refreshed every {seconds} s.{detail}",
+      },
+      "Every 5 s · this process only",
+      "Refreshed every 5 s. No socket.",
+    ],
+    [
+      "negative control: without messages, the English",
+      {},
+      "Polling 5s · events: local",
+      "Live updates are off; screens refresh every 5 seconds. No socket. The backend reports that events are only seen from the API's own process. Producers publishing events: yes.",
+    ],
+  ] as const) {
+    it(how, async () => {
+      live.install(
+        status({ state: "off", detail: "No socket", events: "local" }),
+      );
+      const { unmount } = renderApp({
+        config: { i18n: withMessages(messages) },
+        languages: true,
+      });
+      try {
+        await page().findByTestId("live-status", {}, LOADED);
+        expect(badge().text).toBe(text);
+        expect(badge().title).toBe(title);
+      } finally {
+        unmount();
+      }
+    });
+  }
 });
 
 describe("the live-status announcer", () => {

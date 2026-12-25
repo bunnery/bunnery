@@ -46,3 +46,42 @@ export const LAYOUT_TEXT = defineMessages("jobs.layout", {
   /** What the arrow keys, Home and End do in the API docs. */
   shortcutDocs: "Move through the API docs sidebars (↓ from their search box)",
 });
+
+/** The header's live badge's words (`liveStatusInfo.ts`). */
+export const LIVE_TEXT = defineMessages("jobs.live", {
+  /** The badge while live updates are on. */
+  live: "Live",
+  /** The badge while the first connection is made. */
+  connecting: "Connecting…",
+  /** The badge while a dropped connection is made again. */
+  reconnecting: "Reconnecting…",
+  /** The badge while the screens poll instead; `seconds` is how often. */
+  polling: "Polling {seconds}s",
+  /** The badge of a UI that shows documentation only. */
+  off: "Live off",
+  /** Its hover text there. */
+  offTitle:
+    "Live updates are off: this UI shows documentation only, and nothing on it refreshes.",
+  /** A warning after the badge's text: the backend's events are only its own process's (`events: "local"`). */
+  warnLocal: "events: local",
+  /** A warning after the badge's text: the producers do not publish events (`publishing: false`). */
+  warnNotPublishing: "publishing: no",
+  /** The hover text's last sentences, what the backend reports: `events` is `push`, `poll` or `local`, `publishing` is `yes`, `no` or `unknown`. */
+  backend:
+    "The backend reports that {events, select, push {events are pushed across processes (near real time)} poll {events are read from the backend on an interval, across processes} other {events are only seen from the API's own process}}. Producers publishing events: {publishing, select, yes {yes} no {no} other {unknown}}.",
+  /** The hover text while live; `backend` is the backend's sentences. */
+  liveTitle:
+    "Live updates are on: events from the API's socket refresh the screens as things change, with a slow poll as a safety net. {backend}",
+  /** The hover text while connecting; `seconds` is how often the screens refresh meanwhile, `backend` the backend's sentences. */
+  connectingTitle:
+    "Connecting to the API's live updates; until then, screens refresh every {seconds} seconds. {backend}",
+  /** The hover text while reconnecting; `seconds` is how often the screens refresh meanwhile, `detail` why it dropped (a sentence, or empty), `backend` the backend's sentences. */
+  reconnectingTitle:
+    "Live updates dropped and will reconnect; meanwhile screens refresh every {seconds} seconds.{detail} {backend}",
+  /** The hover text when the API refused live updates; `seconds` is how often the screens refresh, `detail` why (a sentence, or empty), `backend` the backend's sentences. */
+  refusedTitle:
+    "The API refused live updates; screens refresh every {seconds} seconds. Reload to try again.{detail} {backend}",
+  /** The hover text when live updates are off; `seconds` is how often the screens refresh, `detail` why (a sentence, or empty), `backend` the backend's sentences. */
+  pollingTitle:
+    "Live updates are off; screens refresh every {seconds} seconds.{detail} {backend}",
+});
