@@ -1457,6 +1457,66 @@ const client: PartnerClient = {
 };
 ```
 
+### The token endpoint
+
+The token endpoint stays yours: `tokenEndpoint(issue)` authenticates the
+client and hands `issue` what the token needs; you mint it. Give the
+endpoint's URL as partners call it in the `tokenEndpoint` option: it is the
+audience a client assertion names and the URL a DPoP proof there signs.
+
+```ts
+const partners = partnerVerification({ ...options, tokenEndpoint: "https://api.example.com/oauth/token" });
+
+app.post("/oauth/token", partners.tokenEndpoint(async ({ client, confirmation, tokenType }) => ({
+  access_token: await mint({ sub: client.id, cnf: confirmation }), // your signer
+  token_type: tokenType,
+  expires_in: 600,
+})));
+```
+
+`authenticateClient(req)` is the same check without the handler: it
+answers `{ ok: true, client, keyId, method, address, confirmation,
+tokenType }`, or `{ ok: false, status, error, description, reason, basic }`
+for you to answer. The checks, in order:
+
+| # | Check | Status | `error` | `error_description` |
+|---|---|---|---|---|
+| 1 | A `client_id`, and exactly one method presented (`Authorization: Basic`, a form `client_secret`, or a client assertion; a certificate counts only without the others) | 401 | `invalid_client` | "Exactly one client authentication method is allowed." |
+| 2 | The client is known and active | 401 | `invalid_client` | "Unknown client." |
+| 3 | The floor | 401 | `invalid_client` | "Client authentication failed." |
+| 4 | The IP allowlist | 401 | `invalid_client` | "This client may not call from this address." |
+| 5 | The method its policy names; any other is refused even if valid | 401 | `invalid_client` | "This client must authenticate with a client secret." (or the method it has) |
+| 5a | `client_secret`: compared in constant time with every live hash | 401 | `invalid_client` | "The client secret is missing or not valid." |
+| 5b | `private_key_jwt` (RFC 7523): the assertion type, one JWT, a live key, the signature, `iss` and `sub` the client, `aud` the token endpoint, `exp` within 5 minutes, then its `jti` claimed once | 401 | `invalid_client` | "The client assertion is not valid: …" / "The client assertion's jti was already used." |
+| 5c | `tls_client_auth` (RFC 8705): the call's certificate is registered and live | 401 | `invalid_client` | "The client certificate is missing or not registered." |
+| 6 | DPoP, when the client binds its tokens by DPoP: one proof for `POST` and the token endpoint, with no `ath`, its `jti` claimed once | 400 | `invalid_dpop_proof` | "The DPoP proof is not valid: …" / "The DPoP proof's jti was already used." |
+
+- **Every answer has `Cache-Control: no-store`**, and a refusal after
+  `Authorization: Basic` has `WWW-Authenticate: Basic`. The `reason`
+  (`client-secret-invalid`, `assertion-replay`, …) is for your logs, never
+  sent. `uniformErrors` drops the part after the colon and the method's
+  name.
+- **`confirmation`** is `{ "x5t#S256": thumbprint }` for certificate
+  binding and `{ jkt }` for DPoP, the token's `cnf` claim; `tokenType` is
+  `"DPoP"` for a DPoP-bound token, otherwise `"Bearer"`.
+- **The replay store failing** answers `503` `temporarily_unavailable`
+  with `Retry-After: 5`, never a token.
+- **The grant type is yours to check**: the handler authenticates the
+  client whatever `grant_type` says.
+
+**Client secrets** are made by the server, never chosen by the partner:
+
+```ts
+import { issueClientSecret } from "@bunnery/security/partners";
+
+const { secret, credential } = issueClientSecret(); // credential: { keyId, sha256 }
+// Store the credential in clientAuth.secrets; show the secret to the partner once.
+```
+
+The secret is 32 random bytes as base64url, and only its SHA-256 is kept.
+To rotate, add the new credential beside the old one and set the old one's
+`notAfter`: both work until then, and `keyId` says which one matched.
+
 ### The checks, in order
 
 Cheap checks come first, the cryptography next, and the replay claims last,

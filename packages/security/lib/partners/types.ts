@@ -238,6 +238,88 @@ export interface PartnerVerificationOptions {
    * Default: `false`.
    */
   readonly debugSignatureBase?: boolean;
+  /**
+   * The token endpoint's URL, as partners call it: the audience a client
+   * assertion must name and the URL a DPoP proof at the token endpoint
+   * signs. Needed by `authenticateClient()` and `tokenEndpoint()` alone.
+   */
+  readonly tokenEndpoint?: string;
+}
+
+/** Why the token endpoint refused a client. Recorded, never sent. */
+export type TokenRefusal =
+  | "client-auth-ambiguous"
+  | "client-unknown"
+  | "client-inactive"
+  | "client-below-floor"
+  | "address-not-allowed"
+  | "client-method-not-allowed"
+  | "client-secret-invalid"
+  | "assertion-invalid"
+  | "assertion-replay"
+  | "certificate-missing"
+  | "certificate-unknown"
+  | "dpop-invalid"
+  | "dpop-replay"
+  | "replay-store-unavailable";
+
+/** A client the token endpoint authenticated: what the token it mints needs. */
+export interface AuthenticatedClient {
+  /** The client, as the callback answered it. */
+  readonly client: PartnerClient;
+  /** The key id of the credential that matched: the secret, the assertion key or the certificate. */
+  readonly keyId: string;
+  /** The method it authenticated with: always the one its policy names. */
+  readonly method: PartnerClient["clientAuth"]["method"];
+  /** The address it called from. */
+  readonly address: string;
+  /**
+   * What to put in the token's `cnf` claim: `{ "x5t#S256" }` for certificate
+   * binding, `{ jkt }` for DPoP, `undefined` for none.
+   */
+  readonly confirmation:
+    { readonly "x5t#S256": string } | { readonly jkt: string } | undefined;
+  /** The `token_type` to answer: `"DPoP"` for a DPoP-bound token, otherwise `"Bearer"`. */
+  readonly tokenType: "DPoP" | "Bearer";
+}
+
+/** What `authenticateClient()` answers: the client, or the refusal to send. */
+export type ClientAuthentication =
+  | ({
+      /** The client is authenticated. */
+      readonly ok: true;
+    } & AuthenticatedClient)
+  | {
+      /** The client is refused. */
+      readonly ok: false;
+      /** The status to answer: 401, 400 for a DPoP proof, 503 when the replay store failed. */
+      readonly status: 400 | 401 | 503;
+      /** The OAuth `error` (RFC 6749 §5.2, RFC 9449). */
+      readonly error:
+        "invalid_client" | "invalid_dpop_proof" | "temporarily_unavailable";
+      /** The `error_description`. */
+      readonly description: string;
+      /** Why, for your logs: never sent. */
+      readonly reason: TokenRefusal;
+      /** Whether the client used `Authorization: Basic`, so a 401 carries `WWW-Authenticate: Basic`. */
+      readonly basic: boolean;
+    };
+
+/** What `issueClientSecret()` answers. */
+export interface IssuedClientSecret {
+  /** The secret, 32 random bytes as base64url: show it to the partner once, and never store it. */
+  readonly secret: string;
+  /** The credential to store in `clientAuth.secrets`: its key id and the secret's SHA-256. */
+  readonly credential: {
+    /** Its key id, new and random unless one was given. */
+    readonly keyId: string;
+    /** The secret's SHA-256, hexadecimal. */
+    readonly sha256: string;
+    /** Accepted from (ms since the epoch), when given. */
+    readonly notBefore?: number;
+    /** Accepted until, when given. */
+    readonly notAfter?: number;
+  };
 }
 
 /** What `partnerVerification()` makes. */
@@ -254,4 +336,25 @@ export interface PartnerVerification {
     res: BunResponse,
     next: NextFunction,
   ) => Promise<void>;
+  /**
+   * Authenticates the client asking the token endpoint for a token, by the
+   * one method its policy names, and checks its DPoP proof when its tokens
+   * are bound by DPoP. Nothing is written: the answer is the client or the
+   * refusal. Throws a `ConfigError` without the `tokenEndpoint` option.
+   */
+  readonly authenticateClient: (
+    req: BunRequest,
+  ) => Promise<ClientAuthentication>;
+  /**
+   * The token endpoint's handler: authenticates the client, answers a
+   * refusal as RFC 6749's JSON (`{ error, error_description }`) with
+   * `Cache-Control: no-store`, and otherwise answers what `issue` returns,
+   * the token you mint for the client.
+   */
+  readonly tokenEndpoint: (
+    issue: (
+      client: AuthenticatedClient,
+      req: BunRequest,
+    ) => Record<string, unknown> | Promise<Record<string, unknown>>,
+  ) => (req: BunRequest, res: BunResponse, next: NextFunction) => Promise<void>;
 }

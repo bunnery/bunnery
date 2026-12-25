@@ -431,6 +431,12 @@ The silent ones come first, then the loud ones.
 30. **A partner client's change not applying.** Compiled clients are kept by
     id and `revision`: a callback that answers a changed client with the same
     revision keeps the old one. Change `revision` on every write.
+26. **Client assertions or token-endpoint DPoP proofs refused for their
+    audience.** `partnerVerification({ tokenEndpoint })` is the URL partners
+    call (`https://api.example.com/oauth/token`), never the internal one: an
+    assertion's `aud` and a proof's `htu` are compared with it. Store only
+    `issueClientSecret()`'s `credential` (the SHA-256); the `secret` is shown
+    once.
 
 ## Testing
 
@@ -834,9 +840,9 @@ Types: `ExtractedIntel`, `FeedFetch`, `FeedRefresh`, `FeedStatus`, `IntelLookup`
 
 ### `@bunnery/security/partners`
 
-Values: `partnerClientSchema`, `partnerOf`, `partnerVerification`
+Values: `issueClientSecret`, `partnerClientSchema`, `partnerOf`, `partnerVerification`
 
-Types: `Ed25519PublicJwk`, `PartnerClient`, `PartnerProblem`, `PartnerToken`, `PartnerVerification`, `PartnerVerificationOptions`, `VerifiedPartner`
+Types: `AuthenticatedClient`, `ClientAuthentication`, `Ed25519PublicJwk`, `IssuedClientSecret`, `PartnerClient`, `PartnerProblem`, `PartnerToken`, `PartnerVerification`, `PartnerVerificationOptions`, `TokenRefusal`, `VerifiedPartner`
 
 ### `@bunnery/security/sealing`
 
