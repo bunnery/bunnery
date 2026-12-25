@@ -269,7 +269,18 @@ describe("a mounted UI's language", () => {
       "mounting the fixture UI: localeSource must be a function",
     ],
   ])("refuses %p at mount", (options, message) => {
-    expect(() => mount(options as never)).toThrow(new TypeError(message));
+    // Outside act(): mountUi refuses before it renders anything, and a
+    // callback that throws inside act() leaves React's act queue open
+    // (React 19.3), so a later render outside act() never runs.
+    expect(() =>
+      mountUi({
+        ui: "fixture",
+        element: document.createElement("section"),
+        basePath: "/fixture",
+        options: options as never,
+        render: () => ({ node: <Screen /> }),
+      }),
+    ).toThrow(new TypeError(message));
   });
 
   it("setLocale refuses a value that is not a tag, and does nothing once unmounted", async () => {
