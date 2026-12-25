@@ -653,6 +653,58 @@ step("Upgrade layers — router defaults, then res values, then the upgrade");
 }
 
 /* ------------------------------------------------------------------ */
+step("Upgrade data — each connection its own copy; a Map stays shared");
+
+{
+  /** The router-wide data: a plain object copied per upgrade, and a Map that is not. */
+  interface Desk {
+    /** Copied for each connection, at any depth. */
+    session: { pages: string[] };
+    /** The object given, shared by every connection. */
+    seen: Map<string, number>;
+  }
+  const seen = new Map<string, number>();
+  const served = await serve<Desk>({}, (adapter) => {
+    adapter.setWebSocketUpgradeData({
+      custom: { session: { pages: [] }, seen },
+    });
+    adapter.ws("/desk", {
+      open(ws) {
+        const desk = ws.data.custom;
+        const id = ws.data.headers.get("x-id") ?? "?";
+        desk?.session.pages.push(`opened by ${id}`);
+        desk?.seen.set(id, Date.now());
+        ws.sendText(
+          JSON.stringify({ pages: desk?.session.pages, seen: desk?.seen.size }),
+        );
+      },
+      message() {},
+    });
+  });
+
+  const first = await reportFor<{ pages: string[]; seen: number }>(
+    `${served.origin}/desk`,
+    { headers: { "x-id": "ada" } },
+  );
+  const second = await reportFor<{ pages: string[]; seen: number }>(
+    `${served.origin}/desk`,
+    { headers: { "x-id": "grace" } },
+  );
+  checkEqual(
+    "a handler writing to ws.data.custom.session changes its own copy only",
+    [first.pages, second.pages],
+    [["opened by ada"], ["opened by grace"]],
+  );
+  const layer = served.adapter.webSocketUpgradeData?.custom as Desk | undefined;
+  checkEqual("the router's layer is untouched", layer?.session.pages, []);
+  checkEqual(
+    "the Map is the object given, shared by both connections",
+    [second.seen, seen.size],
+    [2, 2],
+  );
+}
+
+/* ------------------------------------------------------------------ */
 step("customDataToWsClientFn — deprecated, still works");
 
 {

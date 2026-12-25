@@ -67,6 +67,9 @@
  *   A bare `BunRouter`'s `fetch()` does not refuse it: the request is
  *   routed, with `req.body` unset and the 400 on `req.bodyDecodingError`, so
  *   a route decides what to answer, and when.
+ * - A body declared XML (`application/xml`, `text/xml`, `+xml`) that does not
+ *   parse is the same 400: text ending inside a start tag, or with no element
+ *   at all. Elements still open at the end are closed, not refused.
  * - The adapter routes it that way too to a router built with
  *   `acceptUndecodableBody: true`, or to a route carrying the
  *   `acceptUndecodableBody()` marker: bad JSON (400), a corrupt stream (400)
@@ -1867,6 +1870,47 @@ for (const [label, parseBody] of [
     "ok",
   );
 }
+
+/* ------------------------------------------------------------------ */
+step("Malformed XML: a 400 entity.parse.failed, as invalid JSON is");
+
+const xmlRefusals = echoAdapter({ parseBody: true });
+xmlRefusals.setErrorHandler(((error, _req, res, _next) => {
+  const fields = error as { statusCode?: number; type?: string; body?: string };
+  res.status(fields.statusCode ?? 500).json({
+    status: fields.statusCode ?? 500,
+    type: fields.type ?? null,
+    body: fields.body ?? null,
+  });
+}) satisfies RouterErrorMiddlewareHandler);
+for (const type of ["application/xml", "text/xml", "application/atom+xml"]) {
+  checkEqual(
+    `${type}: ending inside a start tag`,
+    await post(xmlRefusals, '<order><sku id="1', type),
+    {
+      status: 400,
+      body: {
+        status: 400,
+        type: "entity.parse.failed",
+        body: '<order><sku id="1',
+      },
+    },
+  );
+}
+checkEqual(
+  "text with no element at all",
+  await post(xmlRefusals, "not xml at all", "application/xml"),
+  {
+    status: 400,
+    body: { status: 400, type: "entity.parse.failed", body: "not xml at all" },
+  },
+);
+// The parser is lenient otherwise: elements still open at the end are closed.
+checkEqual(
+  "elements left open are closed, and reach the route",
+  await post(xmlRefusals, "<order><sku>tea", "application/xml"),
+  { body: { order: { sku: "tea" } }, contentType: "application/xml" },
+);
 
 /* ------------------------------------------------------------------ */
 step("Cleaning up");
