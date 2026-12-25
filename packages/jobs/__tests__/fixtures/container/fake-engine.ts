@@ -38,7 +38,8 @@ import process from "node:process";
  * listed before the engine destroys it and `run` returns), `killDelayMs`
  * (how long `kill` and `rm` wait before acting), and `missingLabelText` (what
  * `inspect` prints for a label a container lacks: Docker's own templates
- * print `<no value>` there). `flood <bytes>` writes that many bytes to stdout.
+ * print `<no value>` there), and `networks` (the names `network inspect`
+ * knows). `flood <bytes>` writes that many bytes to stdout.
  */
 
 interface Config {
@@ -56,6 +57,7 @@ interface Config {
   destroyDelayMs?: number;
   killDelayMs?: number;
   missingLabelText?: string;
+  networks?: string[];
 }
 
 interface Container {
@@ -164,6 +166,16 @@ switch (command) {
       process.exit(1);
     }
     console.log("sha256:fake");
+    break;
+  }
+  case "network": {
+    // `network inspect --format=… <name>`: known when `networks` lists it.
+    const network = rest.at(-1)!;
+    if (!(config.networks ?? []).includes(network)) {
+      console.error(`Error response from daemon: network ${network} not found`);
+      process.exit(1);
+    }
+    console.log(network);
     break;
   }
   case "pull": {

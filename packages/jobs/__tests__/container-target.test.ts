@@ -117,6 +117,43 @@ describe("the container target's defaults", () => {
   });
 });
 
+describe("the network option", () => {
+  it("joins a named network the operator fences, and nothing else changes", () => {
+    const args = argsFor({ network: { name: "jobs-egress" } });
+    expect(args).toContain("--network=jobs-egress");
+    expect(args).not.toContain("--network=none");
+    expect(args.filter((arg) => arg.startsWith("--network"))).toHaveLength(1);
+    expect(args).toContain("--cap-drop=ALL");
+  });
+
+  it('reads { name: "none" } as no network', () => {
+    expect(argsFor({ network: { name: "none" } })).toContain("--network=none");
+    expect(argsFor({ network: "none" })).toContain("--network=none");
+  });
+
+  it("puts the network's name on the heartbeat record, and nothing for none", () => {
+    const named = new BunQueueWorker("q", "/app/p.ts", {
+      namespace: testNamespace(),
+      driver: new MemoryDriver(),
+      logger: noopLogger,
+      target: {
+        kind: "container",
+        image: "img",
+        processor: "/app/p.ts",
+        network: { name: "jobs-egress" },
+      },
+    });
+    expect(named.target.container?.network).toBe("jobs-egress");
+    const none = new BunQueueWorker("q", "/app/p.ts", {
+      namespace: testNamespace(),
+      driver: new MemoryDriver(),
+      logger: noopLogger,
+      target: { kind: "container", image: "img", processor: "/app/p.ts" },
+    });
+    expect(none.target.container).not.toHaveProperty("network");
+  });
+});
+
 describe("the fixed hardening", () => {
   it("is in every argument list, whatever the options say", () => {
     const args = argsFor({
@@ -242,9 +279,35 @@ describe("the refusals, with no escape hatch", () => {
       /host's network is refused/,
     ],
     [
-      "another network (not in this version)",
-      { network: { name: "jobs" } },
-      /network must be "none"/,
+      "another container's network",
+      { network: { name: "container:abc123" } },
+      /another container's or a namespace's network is refused/,
+    ],
+    [
+      "a namespace path",
+      { network: { name: "ns:/proc/1/ns/net" } },
+      /another container's or a namespace's network is refused/,
+    ],
+    [
+      "a name with a flag in it",
+      { network: { name: "jobs --privileged" } },
+      /network.name must be a network's name/,
+    ],
+    [
+      "a name starting with a dash",
+      { network: { name: "-jobs" } },
+      /network.name must be a network's name/,
+    ],
+    ["an empty name", { network: { name: "" } }, /network.name must be/],
+    [
+      "a network string",
+      { network: "jobs" },
+      /network must be "none" or \{ name \}/,
+    ],
+    [
+      "a network key it does not know",
+      { network: { name: "jobs", driver: "bridge" } },
+      /network does not take driver/,
     ],
     [
       "seccomp=unconfined",

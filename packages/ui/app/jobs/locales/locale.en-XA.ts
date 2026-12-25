@@ -3022,6 +3022,12 @@ export default {
   "jobs.workerTarget.name": "⟦Ñáɱé ··⟧",
   "jobs.workerTarget.named":
     '⟦Ñáɱéď "{name}" ƀý ţĥé áƥƥļîċáţîöñ. ············⟧',
+  "jobs.workerTarget.network": "⟦Ñéţŵöŕķ ···⟧",
+  "jobs.workerTarget.networkNamedHint":
+    "⟦Á ñéţŵöŕķ ţĥé öƥéŕáţöŕ ɱáďé. Éṽéŕý ċöñţáîñéŕ öñ îţ ŕéáċĥéš ŵĥáţ îţ ŕéáċĥéš, áñď éáċĥ öţĥéŕ. ·····································⟧",
+  "jobs.workerTarget.networkNone": "⟦Ñöñé ··⟧",
+  "jobs.workerTarget.networkNoneHint":
+    "⟦Ñö ŕöûţé áñýŵĥéŕé: ñöţ ţĥé îñţéŕñéţ, ţĥé ĥöšţ öŕ áñöţĥéŕ ċöñţáîñéŕ. ···························⟧",
   "jobs.workerTarget.notReported":
     "⟦Ñöţ ŕéƥöŕţéď: ţĥîš ŵöŕķéŕ ƥŕéďáţéš ţáŕĝéţ ŕéƥöŕţîñĝ. ·····················⟧",
   "jobs.workerTarget.now": "⟦Ñöŵ ··⟧",

@@ -2879,6 +2879,12 @@ export default {
     "‮and ‬{count, plural, zero {#‮ more‬} one {#‮ more‬} two {#‮ more‬} few {#‮ more‬} many {#‮ more‬} other {#‮ more‬}}",
   "jobs.workerTarget.name": "‮Name‬",
   "jobs.workerTarget.named": '‮Named "‬{name}‮" by the application.‬',
+  "jobs.workerTarget.network": "‮Network‬",
+  "jobs.workerTarget.networkNamedHint":
+    "‮A network the operator made. Every container on it reaches what it reaches, and each other.‬",
+  "jobs.workerTarget.networkNone": "‮None‬",
+  "jobs.workerTarget.networkNoneHint":
+    "‮No route anywhere: not the internet, the host or another container.‬",
   "jobs.workerTarget.notReported":
     "‮Not reported: this worker predates target reporting.‬",
   "jobs.workerTarget.now": "‮Now‬",

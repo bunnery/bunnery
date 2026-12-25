@@ -529,13 +529,13 @@ export class RepeatExhaustedError extends ConfigError {
 export class IsolationUnavailableError extends ConfigError {
   /** The step that failed and the engine's own words, plus any added detail. */
   declare readonly context: {
-    step: "engine" | "runtime" | "image" | "probe";
+    step: "engine" | "runtime" | "image" | "network" | "probe";
     stderr: string;
   } & Record<string, unknown>;
 
   constructor(
-    /** The step that failed: `"engine"`, `"runtime"`, `"image"` or `"probe"`. */
-    step: "engine" | "runtime" | "image" | "probe",
+    /** The step that failed: `"engine"`, `"runtime"`, `"image"`, `"network"` or `"probe"`. */
+    step: "engine" | "runtime" | "image" | "network" | "probe",
     /** What failed, in a sentence, without the engine's output. */
     problem: string,
     /** What the engine wrote to stderr, trimmed; `""` when it wrote nothing. */

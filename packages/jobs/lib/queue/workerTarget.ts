@@ -1511,6 +1511,9 @@ export function describeTarget(
             ...(resolved.container.runtime === undefined
               ? {}
               : { runtime: resolved.container.runtime }),
+            ...(resolved.container.network === undefined
+              ? {}
+              : { network: resolved.container.network }),
           },
         }
       : {}),

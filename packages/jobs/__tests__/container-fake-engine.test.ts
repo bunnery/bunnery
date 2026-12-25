@@ -591,6 +591,44 @@ describe("the start-up probe fails fast, never degrades", () => {
     expect(claimed).toBe(false);
   }, 30_000);
 
+  it("names the network step when the named network does not exist, before any container runs", async () => {
+    const { error, claimed, fake } = await probeFailure(
+      { networks: ["other"] },
+      { network: { name: "jobs-egress" } },
+    );
+    expect(error.context.step).toBe("network");
+    expect(error.context.network).toBe("jobs-egress");
+    expect(error.context.stderr).toContain("network jobs-egress not found");
+    expect(error.message).toContain("network create --internal jobs-egress");
+    expect(claimed).toBe(false);
+    expect(fake.callsOf("run")).toEqual([]);
+  }, 30_000);
+
+  it("runs on a named network that exists, and checks only that one", async () => {
+    const fake = engine({ networks: ["jobs-egress"] });
+    const { queue, worker } = setup("echo", {
+      network: { name: "jobs-egress" },
+    });
+    void worker.run();
+    const job = await queue.add("echo", { n: 1 });
+    expect((await settled(queue, job.id)).state).toBe("completed");
+    expect(fake.callsOf("network").map((call) => call.args.at(-1))).toEqual([
+      "jobs-egress",
+    ]);
+    for (const call of fake.callsOf("run")) {
+      expect(call.args).toContain("--network=jobs-egress");
+    }
+  }, 30_000);
+
+  it("checks no network for the default none", async () => {
+    const fake = engine();
+    const { queue, worker } = setup("echo");
+    void worker.run();
+    const job = await queue.add("echo", { n: 1 });
+    expect((await settled(queue, job.id)).state).toBe("completed");
+    expect(fake.callsOf("network")).toEqual([]);
+  }, 30_000);
+
   it("names the image step when the image is missing and pull is never", async () => {
     const { error, fake } = await probeFailure(
       { images: [] },

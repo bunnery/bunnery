@@ -111,6 +111,7 @@ function signature(target: WorkerTargetInfoDto | undefined): string {
         target.file,
         target.container?.image,
         target.container?.runtime,
+        target.container?.network,
         target.container?.pool?.reuse,
         target.container?.pool?.spares,
       ]);

@@ -423,6 +423,52 @@ describe("the worker page's Target card", () => {
     ]);
   });
 
+  it("names a container target's network", async () => {
+    const named = await openWorkerPage([
+      workerFixture({
+        id: "api.emails.a1",
+        target: target("container", {
+          container: { image: "img:1", network: "jobs-egress" },
+        }),
+      }),
+    ]);
+    expect(within(named).getByTestId("worker-target-network").textContent).toBe(
+      "jobs-egress",
+    );
+    expect(named.textContent).toContain(
+      "reaches what it reaches, and each other",
+    );
+  });
+
+  it("says None, with no route, for a container target on no network", async () => {
+    const none = await openWorkerPage([
+      workerFixture({
+        id: "api.emails.a1",
+        target: target("container", { container: { image: "img:1" } }),
+      }),
+    ]);
+    expect(within(none).getByTestId("worker-target-network").textContent).toBe(
+      "None",
+    );
+    expect(none.textContent).toContain("No route anywhere");
+  });
+
+  it("tells two networks apart as two targets", async () => {
+    const card = await openWorkerPage([
+      workerFixture({
+        id: "api.emails.a1",
+        target: target("container", {
+          container: { image: "img:1", network: "egress-a" },
+        }),
+      }),
+      workerFixture({
+        id: "api.emails.b2",
+        target: target("container", { container: { image: "img:1" } }),
+      }),
+    ]);
+    expect(within(card).getAllByTestId("worker-target-group")).toHaveLength(2);
+  });
+
   it("waits for an instance when none is live", async () => {
     const card = await openWorkerPage([]);
     expect(card.textContent).toContain("known once an instance reports");

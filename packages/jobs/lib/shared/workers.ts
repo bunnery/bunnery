@@ -311,6 +311,8 @@ export interface WorkerTargetInfo {
     image: string;
     /** The OCI runtime the target asked for, e.g. `"runsc"`; absent for the engine's default. */
     runtime?: string;
+    /** The named network the containers join; absent for none (`--network=none`), and from a worker too old to say. */
+    network?: string;
     /**
      * The containers the worker keeps for its attempts, counted when the
      * record was written. Absent from a worker too old to say.
