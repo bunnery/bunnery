@@ -258,6 +258,9 @@
     "packages/i18n": {
       "name": "@bunnery/i18n",
       "version": "4.3.0",
+      "bin": {
+        "bunnery-i18n": "./lib/cli/main.ts",
+      },
       "devDependencies": {
         "@bunnery/cache": "workspace:^",
         "@bunnery/common": "workspace:^",

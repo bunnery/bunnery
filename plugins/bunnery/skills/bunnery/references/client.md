@@ -190,6 +190,16 @@ The silent ones come first, then the loud ones.
     repeat its `ca`. `tls` is Bun only; without a `Bun` global (a browser)
     `createClient()` throws `ClientError`, and a call with its own `tls`
     rejects with one.
+15. **Cross-origin browser calls failing their preflight.** Every attempt
+    carries a new `x-request-id` (since 4.4.0), and a keyed call an
+    `Idempotency-Key`: the server's CORS policy must allow both, or pass
+    `requestId: false`. The fetch fails with `NetworkError` before the server
+    sees the request.
+16. **No idempotency key on a route that takes one.** With the default
+    `idempotency: true` a key goes only to routes the manifest marks: pass
+    the generated `manifest`, use `"all-unsafe"`, or give `idempotencyKey`
+    per call. A keyed `POST` is retried; a key is made once per call, so
+    calling the method again is a new operation.
 
 ## Testing
 
@@ -320,8 +330,9 @@ the map: each route's `operationId`, for `api.op`, its declared statuses, for
 `undeclaredStatus`, its cache tags, for the query layer
 ([below](https://bunnery.kingsleyweb.net/client/reference/query.md)), how its bodies travel (`bodyType`
 and `chunks`, [below](https://bunnery.kingsleyweb.net/client/reference/bodies.md); `sseData`,
-[below](https://bunnery.kingsleyweb.net/client/reference/sse.md)), and whether it is `encrypted`
-([below](https://bunnery.kingsleyweb.net/client/reference/generate.md)). The generator writes it beside the map. A
+[below](https://bunnery.kingsleyweb.net/client/reference/sse.md)), whether it is `encrypted`
+([below](https://bunnery.kingsleyweb.net/client/reference/generate.md)), and its `idempotency` header
+([below](https://bunnery.kingsleyweb.net/client/reference/results.md)). The generator writes it beside the map. A
 hand-written one is checked against the map:
 
 ```ts

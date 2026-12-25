@@ -209,17 +209,24 @@ describe("the lazy load of the checks (plan §10.1)", () => {
     expect(eager.includes("createClient")).toBe(true);
     expect(contractMarkersIn(eager)).toEqual([]);
     expect(eager).toMatch(/import\("\.\/chunk-[\w-]+\.js"\)/);
-    // Two lazy chunks: the checks (@bunnery/contract), and the bodies (PR-C9:
-    // forms, downloads, streams), which holds none of it.
-    expect(lazy.length).toBe(2);
-    const [checks, bodies] = lazy.toSorted(
+    // Three lazy chunks: the checks (@bunnery/contract), the bodies (PR-C9:
+    // forms, downloads, streams) and the idempotency keys, which hold none
+    // of it.
+    expect(lazy.length).toBe(3);
+    const [checks, ...others] = lazy.toSorted(
       (a, b) => contractMarkersIn(b).length - contractMarkersIn(a).length,
     );
     expect(contractMarkersIn(checks)).toEqual([...CONTRACT_MARKERS]);
-    expect(contractMarkersIn(bodies)).toEqual([]);
-    expect(bodies.includes("multipart") || bodies.includes("FormData")).toBe(
-      true,
+    for (const other of others) expect(contractMarkersIn(other)).toEqual([]);
+    const bodies = others.find(
+      (chunk) => chunk.includes("multipart") || chunk.includes("FormData"),
     );
+    const keys = others.find((chunk) =>
+      chunk.includes("idempotency-key-in-flight"),
+    );
+    expect(bodies).toBeDefined();
+    expect(keys).toBeDefined();
+    expect(bodies).not.toBe(keys);
     for (const chunk of lazy) expect(serverMarkersIn(chunk)).toEqual([]);
   });
 
