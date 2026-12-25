@@ -11,6 +11,7 @@ import { pauseRunner } from "../../../api/runnerActions";
 import { runnerInvalidations } from "../../../api/runners";
 import { Button } from "../../../../kit/components/Button";
 import { useToast } from "../../../../kit/components/toast";
+import { useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { useCanMutate } from "../../queues/gating";
@@ -19,6 +20,7 @@ import { explainRunnerError } from "./explain";
 import { runnerActionGates } from "./gating";
 import { KillDialog, ResetStatsDialog, ResumeDialog } from "./RunnerDialogs";
 import { ScheduleEditorDialog } from "./ScheduleEditorDialog";
+import { RUNNER_ACTIONS_TEXT } from "./text";
 import { TriggerDialog } from "./TriggerDialog";
 
 /** Props of {@link RunnerActions}. */
@@ -39,6 +41,7 @@ type OpenDialog =
  * absent. Clearing the history works on any runner.
  */
 export function RunnerActions({ runner }: RunnerActionsProps) {
+  const t = useText(RUNNER_ACTIONS_TEXT);
   const api = useApiClient();
   const toast = useToast();
   const canMutate = useCanMutate();
@@ -48,13 +51,12 @@ export function RunnerActions({ runner }: RunnerActionsProps) {
 
   const pause = useApiMutation({
     mutationFn: () => pauseRunner(api, runner.id),
-    successMessage: runner.isLocal
-      ? `Paused ${runner.id}`
-      : `Paused ${runner.id}; its owner stops at its next sync`,
+    successMessage: () =>
+      t(runner.isLocal ? "paused" : "pausedRemote", { runner: runner.id }),
     invalidate: runnerInvalidations(runner.id),
     toastErrors: false,
     onError: (error) => {
-      toast.error(`Could not pause ${runner.id}`, {
+      toast.error(t("pauseError", { runner: runner.id }), {
         description: isApiError(error)
           ? (explainRunnerError(error, "pause") ?? error.detail ?? error.title)
           : error.message,
@@ -78,14 +80,14 @@ export function RunnerActions({ runner }: RunnerActionsProps) {
     <div
       className="runner-actions"
       role="group"
-      aria-label="Runner actions"
+      aria-label={t("group")}
     >
       {gates.trigger && (
         <Button
           variant="primary"
           onClick={() => setOpen("trigger")}
         >
-          Trigger…
+          {t("trigger")}
         </Button>
       )}
       {gates.pause && (
@@ -94,24 +96,24 @@ export function RunnerActions({ runner }: RunnerActionsProps) {
           disabled={pause.isPending}
           aria-busy={pause.isPending || undefined}
         >
-          Pause
+          {t("pause")}
         </Button>
       )}
       {gates.resume && (
-        <Button onClick={() => setOpen("resume")}>Resume…</Button>
+        <Button onClick={() => setOpen("resume")}>{t("resume")}</Button>
       )}
       {gates.reschedule && (
-        <Button onClick={() => setOpen("schedule")}>Reschedule…</Button>
+        <Button onClick={() => setOpen("schedule")}>{t("reschedule")}</Button>
       )}
       {gates.configure && (
-        <Button onClick={() => setOpen("config")}>Settings…</Button>
+        <Button onClick={() => setOpen("config")}>{t("settings")}</Button>
       )}
       {gates.resetStats && (
         <Button
           variant="danger"
           onClick={() => setOpen("reset")}
         >
-          Reset stats…
+          {t("resetStats")}
         </Button>
       )}
       {gates.kill && (
@@ -119,7 +121,7 @@ export function RunnerActions({ runner }: RunnerActionsProps) {
           variant="danger"
           onClick={() => setOpen("kill")}
         >
-          Kill…
+          {t("kill")}
         </Button>
       )}
       {gates.nonLocalOnly && (
@@ -127,9 +129,7 @@ export function RunnerActions({ runner }: RunnerActionsProps) {
           className="runner-actions-hint"
           data-testid="runner-non-local-hint"
         >
-          Registered in another process: kill and reset stats are only available
-          from the API of the process that runs it, and other changes reach it
-          at its next sync.
+          {t("nonLocalHint")}
         </p>
       )}
       {open === "trigger" && (

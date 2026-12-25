@@ -19,12 +19,7 @@ import { physicalCss } from "./scan";
 const ROOT = join(import.meta.dir, "..", "..");
 
 /** The stylesheets still holding physical sides, measured when the guard landed (67 rules in 19 files). Only shrinks. */
-const KNOWN_PHYSICAL: readonly string[] = [
-  "app/jobs/screens/providers/providers.css",
-  "app/jobs/screens/runners/runners.css",
-  "app/jobs/screens/workers/actions/workerActions.css",
-  "app/jobs/screens/workers/workers.css",
-];
+const KNOWN_PHYSICAL: readonly string[] = [];
 
 describe("the physical-CSS guard", () => {
   // Reads every source file: the three guard files take 2.8 s together alone,

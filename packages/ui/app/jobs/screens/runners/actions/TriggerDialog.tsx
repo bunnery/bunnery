@@ -11,8 +11,10 @@ import { jsonEditorState } from "../../../../kit/components/jsonParse";
 import { useToast } from "../../../../kit/components/toast";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
+import { useText } from "../../../../kit/i18n";
 import { useMeta } from "../../../meta/hooks";
 import { explained } from "./explain";
+import { RUNNER_TRIGGER_TEXT } from "./text";
 import { toastTriggerOutcome } from "./triggerOutcome";
 
 /** Props of one runner action dialog. */
@@ -25,6 +27,7 @@ export interface RunnerDialogProps {
 
 /** `POST /runners/:runner/trigger`: force, and args only when the API accepts them. */
 export function TriggerDialog({ runner, onClose }: RunnerDialogProps) {
+  const t = useText(RUNNER_TRIGGER_TEXT);
   const api = useApiClient();
   const meta = useMeta();
   const toast = useToast();
@@ -59,26 +62,26 @@ export function TriggerDialog({ runner, onClose }: RunnerDialogProps) {
     <ConfirmDialog
       open
       onClose={onClose}
-      title={`Trigger ${runner.id}?`}
-      description="Asks for a run now. It starts at once, waits in the trigger queue, or is skipped, depending on the runner's state and options."
-      confirmLabel="Trigger"
-      pendingLabel="Triggering…"
+      title={t("title", { runner: runner.id })}
+      description={t("description")}
+      confirmLabel={t("confirm")}
+      pendingLabel={t("pending")}
       confirmDisabled={argsInvalid}
       onConfirm={confirm}
     >
       <Checkbox
         checked={force}
         onChange={setForce}
-        label="Run even while paused"
-        hint="Force skips only the pause check. A busy runner, a lock held elsewhere, the concurrency cap and a full trigger queue still apply."
+        label={t("force")}
+        hint={t("forceHint")}
       />
       {argsAllowed && (
         <Field
-          label="Arguments"
-          hint="Optional JSON handed to this run; leave empty for the runner's own args."
+          label={t("args")}
+          hint={t("argsHint")}
         >
           <JsonEditor
-            placeholder='{ "date": "2026-11-18", "dryRun": true }'
+            placeholder={t("argsPlaceholder")}
             value={args.text}
             onChange={setArgs}
             maxBytes={maxBytes}
@@ -93,8 +96,7 @@ export function TriggerDialog({ runner, onClose }: RunnerDialogProps) {
           role="note"
           data-testid="trigger-non-local-note"
         >
-          This runner is registered in another process, so the run is queued for
-          it: its owner starts it at its next sync.
+          {t("nonLocalNote")}
         </p>
       )}
     </ConfirmDialog>

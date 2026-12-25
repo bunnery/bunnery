@@ -17,6 +17,7 @@ import { EmptyState } from "../../../../kit/components/EmptyState";
 import { PageHeader } from "../../../../kit/components/PageHeader";
 import { ErrorView } from "../../../components/ErrorView";
 import { Spinner } from "../../../../kit/components/Spinner";
+import { useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
 import { useNav } from "../../../layout/useNav";
 import { useCanFn, useMeta } from "../../../meta/hooks";
@@ -25,9 +26,11 @@ import { JOBS_ADDRESS } from "./address";
 import { eventsConsole } from "./console";
 import { DEFAULT_SUBPROTOCOL, isKnownAction } from "./links";
 import { LIMIT_INFO } from "./limits";
+import { DOCS_WS_TEXT } from "../text";
 
 /** `/docs/ws[/:item]`: the channels, operations and messages of the live-events socket. */
 export function WsDocsScreen() {
+  const t = useText(DOCS_WS_TEXT);
   const api = useApiClient();
   const meta = useMeta();
   const can = useCanFn();
@@ -40,20 +43,21 @@ export function WsDocsScreen() {
     enabled: path !== undefined,
     staleTime: Infinity,
   });
+  // Built again when the language changes (`t` does), so its notes follow it.
   const console = useMemo(
-    () => eventsConsole(meta.mode, consoleAvailable),
-    [meta.mode, consoleAvailable],
+    () => eventsConsole(meta.mode, consoleAvailable, t),
+    [meta.mode, consoleAvailable, t],
   );
 
   let body;
   if (path === undefined) {
     body = (
       <>
-        <PageHeader title="WebSocket API" />
+        <PageHeader title={t("title")} />
         <EmptyState
-          title="This API has no live-events socket"
-          description="There is no AsyncAPI document to show: the API was created without its WebSocket, so the screens refresh by polling over HTTP."
-          action={<Link to="/docs">Back to the API docs</Link>}
+          title={t("noneTitle")}
+          description={t("noneDescription")}
+          action={<Link to="/docs">{t("back")}</Link>}
         />
       </>
     );
@@ -72,10 +76,10 @@ export function WsDocsScreen() {
   } else if (document.error) {
     body = (
       <>
-        <PageHeader title="WebSocket API" />
+        <PageHeader title={t("title")} />
         <ErrorView
           error={document.error}
-          title="Could not load the AsyncAPI document"
+          title={t("loadFailed")}
           onRetry={() => void document.refetch()}
         />
       </>
@@ -83,10 +87,10 @@ export function WsDocsScreen() {
   } else {
     body = (
       <>
-        <PageHeader title="WebSocket API" />
+        <PageHeader title={t("title")} />
         <Card>
           <Spinner
-            label="Loading the AsyncAPI document"
+            label={t("loading")}
             showLabel
           />
         </Card>

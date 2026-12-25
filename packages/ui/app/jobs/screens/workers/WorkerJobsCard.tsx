@@ -1,6 +1,7 @@
 import type { TimeRange } from "../../analytics/range";
 import type { StateTab } from "../queues/jobFilters";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { describeRange } from "../../analytics/range";
 import { RangePicker } from "../../analytics/RangePicker";
 import { JOB_STATES } from "../../api/contract";
@@ -12,8 +13,8 @@ import { Pager } from "../../../kit/components/Pager";
 import { Spinner } from "../../../kit/components/Spinner";
 import { UrlTabs } from "../../../kit/components/Tabs";
 import { useApiClient } from "../../context";
-import { STATE_HINTS, STATE_LABELS } from "../../format";
 import { useUrlTab } from "../../../kit/hooks/useUrlTab";
+import { useText } from "../../../kit/i18n";
 import {
   useCan,
   useFeature,
@@ -24,6 +25,7 @@ import { ALL_STATES } from "../queues/jobFilters";
 import { JobFiltersBar, JobRows } from "../queues/JobsTable";
 import { refreshInterval } from "../queues/live";
 import { useUrlParams } from "../queues/urlState";
+import { WORKER_CARDS_TEXT } from "./text";
 import {
   rangeApplies,
   readFinishedRange,
@@ -31,22 +33,20 @@ import {
   WORKER_JOB_PARAMS,
   writeFinishedRange,
 } from "./workerJobs";
-
-/** The card's title: honest about what attribution records — the last attempt only. */
-const TITLE = "Jobs whose last attempt this key ran";
+import type { StateText } from "../../components/stateText";
+import { STATE_TEXT, stateHint, stateLabel } from "../../components/stateText";
 
 /** Query parameters that restart paging when they change. */
 const PAGING_PARAMS = [WORKER_JOB_PARAMS.offset] as const;
 
-/** The state tabs, with no counts: nothing counts one key's jobs per state. */
-const TABS = [
-  { value: ALL_STATES as StateTab, label: "All" },
-  ...JOB_STATES.map((state) => ({
+/** The state tabs after All, with no counts: nothing counts one key's jobs per state. */
+function stateTabs(ts: StateText) {
+  return JOB_STATES.map((state) => ({
     value: state,
-    label: STATE_LABELS[state],
-    title: STATE_HINTS[state],
-  })),
-];
+    label: stateLabel(ts, state),
+    title: stateHint(ts, state),
+  }));
+}
 
 /** Props of {@link WorkerJobsCard}. */
 export interface WorkerJobsCardProps {
@@ -70,30 +70,31 @@ export interface WorkerJobsCardProps {
  * jobs.
  */
 export function WorkerJobsCard({ queue, workerKey }: WorkerJobsCardProps) {
+  const t = useText(WORKER_CARDS_TEXT);
   const attribution = useFeature("jobAttribution");
   const canList = useCan("jobs.list");
   return (
-    <Card title={TITLE}>
+    <Card title={t("jobsTitle")}>
       <div data-testid="worker-jobs">
         {!attribution ? (
           <div data-testid="worker-jobs-unrecorded">
             <EmptyState
-              title="Not recorded by this backend"
-              description="This backend does not record which worker ran a job, so a worker's jobs cannot be listed."
+              title={t("jobsUnrecordedTitle")}
+              description={t("jobsUnrecordedDescription")}
             />
           </div>
         ) : !canList ? (
           <div data-testid="worker-jobs-hidden">
             <EmptyState
-              title="Jobs hidden"
-              description="You may not list this queue's jobs."
+              title={t("jobsHiddenTitle")}
+              description={t("jobsHiddenDescription")}
             />
           </div>
         ) : !isSendableFilterValue(workerKey) ? (
           <div data-testid="worker-jobs-unfilterable">
             <EmptyState
-              title="Cannot be filtered to this key"
-              description="The API splits every filter value at commas, and this key contains one, so the job list cannot be filtered to it."
+              title={t("jobsUnfilterableTitle")}
+              description={t("jobsUnfilterableDescription")}
             />
           </div>
         ) : (
@@ -109,13 +110,23 @@ export function WorkerJobsCard({ queue, workerKey }: WorkerJobsCardProps) {
 
 /** The list itself, once the card has decided it may read. */
 function WorkerJobsList({ queue, workerKey }: WorkerJobsCardProps) {
+  const t = useText(WORKER_CARDS_TEXT);
+  const ts = useText(STATE_TEXT);
   const api = useApiClient();
   const meta = useMeta();
+  // The tabs: All, named in the locale shown, then a tab per state.
+  const tabs = useMemo(
+    () => [
+      { value: ALL_STATES as StateTab, label: t("jobsAll") },
+      ...stateTabs(ts),
+    ],
+    [t, ts],
+  );
   // The job screen is routed with the Queues nav entry, which the untargeted
   // map decided; without it an id is plain text rather than a dead link.
   const linkJobs = useUntargetedCanFn()("queues.list");
   const [params, update] = useUrlParams();
-  const tab = useUrlTab<StateTab>(WORKER_JOB_PARAMS.state, TABS, ALL_STATES);
+  const tab = useUrlTab<StateTab>(WORKER_JOB_PARAMS.state, tabs, ALL_STATES);
   const filters = readWorkerJobFilters(params, tab, workerKey, meta.limits);
   const range = readFinishedRange(params.get(WORKER_JOB_PARAMS.finished));
   const ranged = rangeApplies(tab);
@@ -150,34 +161,33 @@ function WorkerJobsList({ queue, workerKey }: WorkerJobsCardProps) {
   return (
     <section
       className="jobs-section"
-      aria-label="Jobs this key ran"
+      aria-label={t("jobsSection")}
     >
       <p
         className="muted"
         data-testid="worker-jobs-last-attempt"
       >
-        Only a job&apos;s last attempt is recorded: a job that failed on another
-        worker and then ran here is listed on this page alone.
+        {t("jobsLastAttempt")}
       </p>
       <UrlTabs
-        tabs={TABS}
+        tabs={tabs}
         param={WORKER_JOB_PARAMS.state}
         defaultValue={ALL_STATES}
         resetParams={PAGING_PARAMS}
-        label="Job states"
+        label={t("jobsStates")}
       />
       {ranged ? (
         <div data-testid="worker-jobs-range">
           <RangePicker
             range={range}
             onChange={setRange}
-            label="Range these jobs finished in"
+            label={t("jobsRange")}
             maxSpan={null}
           />
           <p className="muted">
-            {tab === ALL_STATES
-              ? `Finished in: ${describeRange(range)}. Only a completed or dead job has a finish time, so a range lists those alone; choose Active for the jobs this key is running now.`
-              : `Finished in: ${describeRange(range)}.`}
+            {t(tab === ALL_STATES ? "jobsFinishedAll" : "jobsFinished", {
+              range: describeRange(range),
+            })}
           </p>
         </div>
       ) : (
@@ -185,9 +195,9 @@ function WorkerJobsList({ queue, workerKey }: WorkerJobsCardProps) {
           className="muted"
           data-testid="worker-jobs-no-range"
         >
-          {filters.state === null ? "These" : STATE_LABELS[filters.state]} jobs
-          have not finished, so no date range applies to them: this lists every
-          one whose last attempt this key ran, whenever that was.
+          {filters.state === null
+            ? t("jobsNoRangeThese")
+            : t("jobsNoRange", { state: stateLabel(ts, filters.state) })}
         </p>
       )}
       <JobFiltersBar
@@ -210,13 +220,13 @@ function WorkerJobsList({ queue, workerKey }: WorkerJobsCardProps) {
       />
       {jobs.isPending ? (
         <Spinner
-          label="Loading this key's jobs"
+          label={t("jobsLoading")}
           showLabel
         />
       ) : jobs.isError ? (
         <ErrorView
           error={jobs.error}
-          title="Could not load this key's jobs"
+          title={t("jobsError")}
           onRetry={() => void jobs.refetch()}
         />
       ) : (
@@ -225,20 +235,20 @@ function WorkerJobsList({ queue, workerKey }: WorkerJobsCardProps) {
             key={selectionKey}
             queue={queue}
             items={jobs.data.items}
-            label={`Jobs whose last attempt ${workerKey} ran`}
+            label={t("jobsTable", { key: workerKey })}
             linkJobs={linkJobs}
             processedBy={false}
             empty={
               <div data-testid="worker-jobs-empty">
                 <EmptyState
-                  title="No jobs"
-                  description="No job whose last attempt this key ran matches the state, range and filters. Which worker ran a job is kept only as long as the job itself: jobs removed on completion are not listed."
+                  title={t("jobsEmptyTitle")}
+                  description={t("jobsEmptyDescription")}
                 />
               </div>
             }
           />
           <Pager
-            label="Pages of this key's jobs"
+            label={t("jobsPages")}
             offset={filters.offset}
             limit={filters.limit}
             itemCount={jobs.data.items.length}

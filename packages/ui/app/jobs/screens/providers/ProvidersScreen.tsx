@@ -16,6 +16,7 @@ import { JsonView } from "../../../kit/components/JsonView";
 import { KeyValue } from "../../../kit/components/KeyValue";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { displayText } from "../../format";
 import { usePollInterval } from "../../live";
@@ -23,6 +24,7 @@ import { useCan } from "../../meta/hooks";
 import { POLL_INTERVAL_MS } from "../../queryClient";
 import { useCanMutate } from "../queues/gating";
 import { providerReadiness } from "./providerText";
+import { PROVIDERS_TEXT } from "./text";
 import { TestConnection } from "./TestConnection";
 
 /** How often the list is re-read: a provider's readiness changes as its config validates. */
@@ -39,6 +41,7 @@ const REFRESH_MS = POLL_INTERVAL_MS * 2;
  * nav entry follows the same rule.
  */
 export function ProvidersScreen() {
+  const t = useText(PROVIDERS_TEXT);
   const api = useApiClient();
   const canRead = useCan("providers.read");
   const canMutate = useCanMutate();
@@ -55,27 +58,27 @@ export function ProvidersScreen() {
       className="screen"
       data-testid="providers-screen"
     >
-      <PageHeader title="Providers" />
+      <PageHeader title={t("title")} />
       {!canRead ? (
         <EmptyState
-          title="Nothing to show"
-          description="You may not read providers on this API."
+          title={t("forbiddenTitle")}
+          description={t("forbiddenDescription")}
         />
       ) : list.isPending ? (
         <Spinner
-          label="Loading providers"
+          label={t("loading")}
           showLabel
         />
       ) : list.isError ? (
         <ErrorView
           error={list.error}
-          title="Could not load providers"
+          title={t("loadFailed")}
           onRetry={() => void list.refetch()}
         />
       ) : list.data.providers.length === 0 ? (
         <EmptyState
-          title="No providers configured"
-          description="Compute providers appear here once the API's process configures one, e.g. for a queue's summoning."
+          title={t("emptyTitle")}
+          description={t("emptyDescription")}
         />
       ) : (
         <>
@@ -83,9 +86,10 @@ export function ProvidersScreen() {
             className="muted"
             data-testid="providers-api"
           >
-            Provider API {displayText(list.data.api.core)}, summon facet{" "}
-            {displayText(list.data.api.summon)}. Ids are stable for this
-            process's life only.
+            {t("apiVersions", {
+              core: displayText(list.data.api.core),
+              summon: displayText(list.data.api.summon),
+            })}
           </p>
           <div className="providers-list">
             {list.data.providers.map((provider) => (
@@ -112,6 +116,7 @@ interface ProviderCardProps {
 
 /** One provider: who it is, its readiness and facts, and what can be done with it. */
 function ProviderCard({ provider, canValidate }: ProviderCardProps) {
+  const t = useText(PROVIDERS_TEXT);
   const readiness = providerReadiness(provider.readiness);
   const name = displayText(
     provider.provider.displayName ?? provider.provider.kind,
@@ -124,7 +129,7 @@ function ProviderCard({ provider, canValidate }: ProviderCardProps) {
           items={[
             {
               key: "readiness",
-              label: "Readiness",
+              label: t("readiness"),
               value: (
                 <Badge
                   tone={readiness.tone}
@@ -138,12 +143,12 @@ function ProviderCard({ provider, canValidate }: ProviderCardProps) {
             },
             {
               key: "id",
-              label: "Id",
+              label: t("id"),
               value: <code>{displayText(provider.id)}</code>,
             },
             {
               key: "package",
-              label: "Package",
+              label: t("package"),
               value: (
                 <span>
                   <code>{displayText(provider.provider.name)}</code>{" "}
@@ -175,6 +180,7 @@ function ProviderCard({ provider, canValidate }: ProviderCardProps) {
  * Schema, shown as it is (there is no route that sets a provider's config).
  */
 function ConfigSchema({ providerId }: { providerId: string }) {
+  const t = useText(PROVIDERS_TEXT);
   const api = useApiClient();
   const [open, setOpen] = useState(false);
   const schema = useQuery({
@@ -191,21 +197,21 @@ function ConfigSchema({ providerId }: { providerId: string }) {
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
       >
-        {open ? "Hide config schema" : "Config schema"}
+        {open ? t("schemaHide") : t("schemaShow")}
       </Button>
       {open &&
         (schema.isPending ? (
-          <Spinner label="Loading the config schema" />
+          <Spinner label={t("schemaLoading")} />
         ) : schema.isError ? (
           <ProblemBanner
             error={schema.error}
-            title="Could not load the config schema"
+            title={t("schemaLoadFailed")}
           />
         ) : (
           <div data-testid="provider-schema">
             <JsonView
               value={schema.data.schema}
-              label={`Config schema of ${providerId}`}
+              label={t("schemaLabel", { id: providerId })}
               // Opened to read it: show properties and their constraints.
               expandDepth={4}
             />

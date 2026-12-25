@@ -1,8 +1,8 @@
 import type { JobsApiAction } from "../../../../app/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import {
-  WORKER_BLOCKED_HINT,
   workerActionGates,
+  workerBlockedHint,
 } from "../../../../app/jobs/screens/workers/actions/gating";
 import { workerFixture } from "./fixtures";
 
@@ -57,7 +57,7 @@ describe("workerActionGates", () => {
       // Settings still apply: they are stored for whichever replica is next.
       expect(gates.configure).toBe(true);
     }
-    expect(WORKER_BLOCKED_HINT.transitioning).toContain("between states");
+    expect(workerBlockedHint("transitioning")).toContain("between states");
   });
 
   it("offers no lifecycle action to a worker that stopped reporting", () => {

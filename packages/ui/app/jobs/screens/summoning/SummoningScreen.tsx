@@ -8,6 +8,7 @@ import { ErrorView } from "../../components/ErrorView";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { displayText } from "../../format";
 import { useNow } from "../../hooks/useNow";
@@ -20,6 +21,7 @@ import { SummonBudget } from "../queues/panels/SummonBudget";
 import { summonInert, summonOutcome } from "../queues/panels/summonText";
 import { summonTabPath } from "./paths";
 import { SummonGroupsSection } from "./SummonGroupsSection";
+import { SUMMONING_TEXT } from "./text";
 
 /**
  * How often the list is re-read: attempts and budgets move with the clock
@@ -45,6 +47,7 @@ const SUMMONING_REFRESH_MS = POLL_INTERVAL_MS;
  * caller may read its queue (`queues.read` on that queue).
  */
 export function SummoningScreen() {
+  const t = useText(SUMMONING_TEXT);
   const api = useApiClient();
   // `queues.list` is also what routes the queue screen, so every row links.
   const canList = useCan("queues.list");
@@ -62,50 +65,46 @@ export function SummoningScreen() {
       className="screen"
       data-testid="summoning-screen"
     >
-      <PageHeader title="Summoning" />
+      <PageHeader title={t("title")} />
       {!canList ? (
         <EmptyState
-          title="Nothing to show"
-          description="You may not list queues on this API."
+          title={t("deniedTitle")}
+          description={t("deniedDescription")}
         />
       ) : list.isPending ? (
         <Spinner
-          label="Loading the summon controllers"
+          label={t("loading")}
           showLabel
         />
       ) : list.isError ? (
         <ErrorView
           error={list.error}
-          title="Could not load the summon controllers"
+          title={t("loadError")}
           onRetry={() => void list.refetch()}
         />
       ) : list.data.controllers.length === 0 ? (
         <EmptyState
-          title="No summon controllers here"
-          description={
-            stored
-              ? "No queue summons here: none has a controller in the API's own process, or summon state in the store that you may read."
-              : "Summon controllers run in the API's own process, from its BunJobs context's summon option or jobs.summonController(). None runs in this one, so there is nothing to list. A controller running in another process is not listed."
-          }
+          title={t("emptyTitle")}
+          description={t(stored ? "emptyStored" : "emptyLocal")}
         />
       ) : (
-        <Table label="Summon controllers">
+        <Table label={t("table")}>
           <thead>
             <tr>
-              <th scope="col">Queue</th>
-              <th scope="col">Summoner</th>
-              <th scope="col">Readiness</th>
+              <th scope="col">{t("queue")}</th>
+              <th scope="col">{t("summoner")}</th>
+              <th scope="col">{t("readiness")}</th>
               <th
                 scope="col"
                 data-priority="2"
               >
-                Last outcome
+                {t("lastOutcome")}
               </th>
               <th
                 scope="col"
                 data-priority="3"
               >
-                Budget left
+                {t("budgetLeft")}
               </th>
             </tr>
           </thead>
@@ -149,18 +148,19 @@ interface SharedUnitLineProps {
  * from the caller are not counted.
  */
 function SharedUnitLine({ queue, group, queues }: SharedUnitLineProps) {
+  const t = useText(SUMMONING_TEXT);
   return (
     <span
       className="muted summoning-unit"
       data-testid={`summoning-unit-${queue}`}
     >
-      Shared unit of {displayText(group)}:{" "}
+      {t("sharedUnit", { group: displayText(group) })}{" "}
       {queues.map((member, index) => (
         <span key={member}>
           {index > 0 && ", "}
           <Link
             to={summonTabPath(member)}
-            title={`The Summon tab of ${member}`}
+            title={t("summonTab", { queue: member })}
           >
             {displayText(member)}
           </Link>
@@ -172,6 +172,7 @@ function SharedUnitLine({ queue, group, queues }: SharedUnitLineProps) {
 
 /** One controller. */
 function ControllerRow({ item }: ControllerRowProps) {
+  const t = useText(SUMMONING_TEXT);
   const now = useNow();
   // Absent for a queue read from storage (`local: false`): its controller,
   // and so its summoner, runs in another process.
@@ -186,7 +187,7 @@ function ControllerRow({ item }: ControllerRowProps) {
       <th scope="row">
         <Link
           to={summonTabPath(item.queue)}
-          title={`The Summon tab of ${item.queue}`}
+          title={t("summonTab", { queue: item.queue })}
         >
           {item.queue}
         </Link>
@@ -203,7 +204,7 @@ function ControllerRow({ item }: ControllerRowProps) {
           // Read from storage before any claim recorded the summoner's kind.
           <span
             className="muted"
-            title="Not recorded yet: its controller runs in another process"
+            title={t("kindUnknown")}
             data-testid="summoning-kind-unknown"
           >
             —
@@ -216,9 +217,9 @@ function ControllerRow({ item }: ControllerRowProps) {
         {readiness === undefined ? (
           <span
             className="muted"
-            title="Its controller runs in another process"
+            title={t("elsewhereHint")}
           >
-            Elsewhere
+            {t("elsewhere")}
           </span>
         ) : (
           <Badge
@@ -237,7 +238,7 @@ function ControllerRow({ item }: ControllerRowProps) {
               title={summonInert(item.inertReason)}
               testId="summoning-inert"
             >
-              Inert
+              {t("inert")}
             </Badge>
           </>
         )}
@@ -246,17 +247,19 @@ function ControllerRow({ item }: ControllerRowProps) {
             {" "}
             <Badge
               tone="warning"
-              title={`Circuit open until ${utcResetLabel(item.circuitOpenUntil, now)}: after repeated failures nothing is summoned until then, apart from one trial attempt.`}
+              title={t("circuitHint", {
+                until: utcResetLabel(item.circuitOpenUntil, now),
+              })}
               testId="summoning-circuit"
             >
-              Circuit open
+              {t("circuitOpen")}
             </Badge>
           </>
         )}
       </td>
       <td data-testid="summoning-last">
         {item.last === undefined || last === undefined ? (
-          <span className="muted">None yet</span>
+          <span className="muted">{t("noneYet")}</span>
         ) : (
           <>
             <Badge

@@ -1,5 +1,7 @@
 import type { WorkerSummonProvenanceDto } from "../../api/types";
+import { getText } from "../../../kit/i18n";
 import { displayText } from "../../format";
+import { SUMMON_MODE_KEYS, WORKER_SUMMON_TEXT } from "./text";
 
 /**
  * How a worker's `summon` reads: which summon attempt started it, and what
@@ -15,49 +17,31 @@ import { displayText } from "../../format";
  *   is left out rather than defaulted.
  * - **A mode this build does not know is shown as its raw string**, since a
  *   later server may add one. The labels are an exhaustive record of the
- *   modes the contract lists, so a mode added there is a compile error here
- *   until it is named.
+ *   modes the contract lists (`SUMMON_MODE_KEYS`), so a mode added there is a
+ *   compile error until it is named.
  */
 
 /** A summon mode the contract lists. */
 export type SummonMode = NonNullable<WorkerSummonProvenanceDto["mode"]>;
 
-/** Each known requested mode in plain words, and what it asks. */
-const MODE_TEXT: Readonly<Record<SummonMode, { label: string; hint: string }>> =
-  {
-    "exit-on-idle": {
-      label: "Exit when idle",
-      hint: "The summoner asked it to exit once its queue has no work for it.",
-    },
-    "until-stopped": {
-      label: "Run until stopped",
-      hint: "The summoner asked it to keep running until something stops it.",
-    },
-    "in-invocation": {
-      label: "Within one invocation",
-      hint: "The summoner asked it to run inside a single platform invocation, and end with it.",
-    },
-  };
-
-/** Said of every summon: it is how the worker was started, not a setting. */
-export const SUMMON_NOTE =
-  "How this worker was started, as its summoner recorded it. The mode and deadline are what the summoner requested, not a report of what the worker is doing.";
-
 /** Whether `mode` is one this build names (an own key, so `"toString"` is not). */
 function isKnownMode(mode: unknown): mode is SummonMode {
-  return typeof mode === "string" && Object.hasOwn(MODE_TEXT, mode);
+  return typeof mode === "string" && Object.hasOwn(SUMMON_MODE_KEYS, mode);
 }
 
 /** A requested mode in plain words, or the raw string for a mode this build does not know. */
 export function summonModeLabel(mode: SummonMode): string {
-  return isKnownMode(mode) ? MODE_TEXT[mode].label : displayText(mode);
+  return isKnownMode(mode)
+    ? getText(WORKER_SUMMON_TEXT)(SUMMON_MODE_KEYS[mode].label)
+    : displayText(mode);
 }
 
 /** What a requested mode asks, in a sentence; for a mode this build does not know, says so. */
 export function summonModeHint(mode: SummonMode): string {
+  const t = getText(WORKER_SUMMON_TEXT);
   return isKnownMode(mode)
-    ? MODE_TEXT[mode].hint
-    : `The summoner requested a mode this version of the UI does not know ("${displayText(mode)}").`;
+    ? t(SUMMON_MODE_KEYS[mode].hint)
+    : t("unknownMode", { mode: displayText(mode) });
 }
 
 /**
@@ -65,9 +49,10 @@ export function summonModeHint(mode: SummonMode): string {
  * kind when it gave one ("Summoned by ecs").
  */
 export function summonBadgeLabel(summon: WorkerSummonProvenanceDto): string {
+  const t = getText(WORKER_SUMMON_TEXT);
   return summon.kind === undefined
-    ? "Summoned"
-    : `Summoned by ${displayText(summon.kind)}`;
+    ? t("badge")
+    : t("badgeBy", { kind: displayText(summon.kind) });
 }
 
 /**
@@ -76,7 +61,7 @@ export function summonBadgeLabel(summon: WorkerSummonProvenanceDto): string {
  * names a group; a unit summoned for one queue has none.
  */
 export function summonUnitLabel(group: string): string {
-  return `Unit of ${displayText(group)}`;
+  return getText(WORKER_SUMMON_TEXT)("unit", { group: displayText(group) });
 }
 
 /**
@@ -84,7 +69,9 @@ export function summonUnitLabel(group: string): string {
  * for the whole group, serving each of its member queues.
  */
 export function summonUnitHint(group: string): string {
-  return `This worker runs in the shared unit summoned for the summon group ${displayText(group)}: one process serving its member queues.`;
+  return getText(WORKER_SUMMON_TEXT)("unitHint", {
+    group: displayText(group),
+  });
 }
 
 /**
@@ -93,23 +80,31 @@ export function summonUnitHint(group: string): string {
  * instant, since a tooltip does not tick.
  */
 export function summonHint(summon: WorkerSummonProvenanceDto): string {
-  const requested = [
-    summon.mode !== undefined &&
-      `requested mode: ${summonModeLabel(summon.mode)}`,
-    // `toISOString` throws on a value that is not a finite number, and the
-    // listing is not shape-checked.
-    typeof summon.deadlineAt === "number" &&
-      Number.isFinite(summon.deadlineAt) &&
-      `requested deadline: ${new Date(summon.deadlineAt).toISOString()}`,
-  ].filter((part): part is string => part !== false);
+  const t = getText(WORKER_SUMMON_TEXT);
+  const mode =
+    summon.mode === undefined ? undefined : summonModeLabel(summon.mode);
+  // `toISOString` throws on a value that is not a finite number, and the
+  // listing is not shape-checked.
+  const deadline =
+    typeof summon.deadlineAt === "number" && Number.isFinite(summon.deadlineAt)
+      ? new Date(summon.deadlineAt).toISOString()
+      : undefined;
+  const requested =
+    mode !== undefined && deadline !== undefined
+      ? t("requestedBoth", { mode, deadline })
+      : mode !== undefined
+        ? t("requestedMode", { mode })
+        : deadline !== undefined
+          ? t("requestedDeadline", { deadline })
+          : "";
   return [
-    `Started by a summoner, attempt ${displayText(summon.id)}.`,
+    t("startedBy", { id: displayText(summon.id) }),
     // What it actually does, unlike the requests after it.
     summon.resolvedMode === undefined
       ? ""
-      : `Runs as: ${summonModeLabel(summon.resolvedMode)}.`,
-    requested.length > 0 ? `The summoner's ${requested.join("; ")}.` : "",
-    "How it was started, not a setting.",
+      : t("runsAs", { mode: summonModeLabel(summon.resolvedMode) }),
+    requested,
+    t("notSetting"),
   ]
     .filter((part) => part !== "")
     .join(" ");

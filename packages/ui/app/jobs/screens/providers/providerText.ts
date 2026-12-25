@@ -1,6 +1,8 @@
 import type { ProviderDto, ProviderValidationDto } from "../../api/types";
 import type { BadgeTone } from "../../../kit/components/Badge";
+import { getText } from "../../../kit/i18n";
 import { displayText } from "../../format";
+import { PROVIDERS_TEXT, TEST_CONNECTION_TEXT } from "./text";
 
 /**
  * A compute provider in plain words: its readiness, and what "Test
@@ -33,61 +35,69 @@ interface ReadinessText {
   hint: string;
 }
 
-const READINESS: Readonly<Record<ProviderReadiness, ReadinessText>> = {
-  ready: {
-    label: "Ready",
-    tone: "success",
-    hint: "Its config is validated and it can summon.",
-  },
-  pending: {
-    label: "Pending",
-    tone: "warning",
-    hint: "Its config is still being validated. It can't summon yet, and what it declares appears once it's ready.",
-  },
-  failed: {
-    label: "Failed",
-    tone: "danger",
-    hint: "Its config was rejected, or building it threw. It can't summon until it's reconfigured; Test connection says why, where the provider has one.",
-  },
-};
+/** Each readiness's messages and badge colour. */
+const READINESS = {
+  ready: { label: "readyLabel", tone: "success", hint: "readyHint" },
+  pending: { label: "pendingLabel", tone: "warning", hint: "pendingHint" },
+  failed: { label: "failedLabel", tone: "danger", hint: "failedHint" },
+} as const satisfies Readonly<
+  Record<
+    ProviderReadiness,
+    {
+      label: keyof typeof PROVIDERS_TEXT.messages;
+      tone: BadgeTone;
+      hint: keyof typeof PROVIDERS_TEXT.messages;
+    }
+  >
+>;
 
 /** A readiness in plain words, with its tone and meaning; a raw string for one this build does not know. */
 export function providerReadiness(readiness: ProviderReadiness): ReadinessText {
-  return typeof readiness === "string" && Object.hasOwn(READINESS, readiness)
-    ? READINESS[readiness]
-    : {
-        label: displayText(readiness),
-        tone: "neutral",
-        hint: "A readiness this version of the UI does not know.",
-      };
+  const t = getText(PROVIDERS_TEXT);
+  if (typeof readiness === "string" && Object.hasOwn(READINESS, readiness)) {
+    const known = READINESS[readiness];
+    return { label: t(known.label), tone: known.tone, hint: t(known.hint) };
+  }
+  return {
+    label: displayText(readiness),
+    tone: "neutral",
+    hint: t("unknownHint"),
+  };
 }
 
 /**
  * Whose problem a failed preflight is: the config's or credentials' to fix,
  * the platform's for now, or the provider's own bug.
  */
-const KIND: Readonly<Record<ProviderErrorKind, string>> = {
-  misconfigured: "Configuration problem: fix the provider's config.",
-  auth: "Credentials problem: the platform refused them.",
-  transient: "Platform trouble, for now: try again.",
-  throttled: "The platform is throttling calls: try again later.",
-  quota: "The platform's quota is used up.",
-  conflict: "A bug in the provider: it gave conflicting answers.",
-};
+const KIND = {
+  misconfigured: "kindMisconfigured",
+  auth: "kindAuth",
+  transient: "kindTransient",
+  throttled: "kindThrottled",
+  quota: "kindQuota",
+  conflict: "kindConflict",
+} as const satisfies Readonly<
+  Record<ProviderErrorKind, keyof typeof TEST_CONNECTION_TEXT.messages>
+>;
 
-const CHECK: Readonly<
-  Record<ProviderCheckStatus, { label: string; tone: BadgeTone }>
-> = {
-  pass: { label: "Pass", tone: "success" },
-  warn: { label: "Warn", tone: "warning" },
-  fail: { label: "Fail", tone: "danger" },
-};
+/** Each check status's message and badge colour. */
+const CHECK = {
+  pass: { label: "checkPass", tone: "success" },
+  warn: { label: "checkWarn", tone: "warning" },
+  fail: { label: "checkFail", tone: "danger" },
+} as const satisfies Readonly<
+  Record<
+    ProviderCheckStatus,
+    { label: keyof typeof TEST_CONNECTION_TEXT.messages; tone: BadgeTone }
+  >
+>;
 
 /** Whose problem a failure is, in a sentence; a raw string for a kind this build does not know. */
 export function providerErrorKind(kind: ProviderErrorKind): string {
+  const t = getText(TEST_CONNECTION_TEXT);
   return typeof kind === "string" && Object.hasOwn(KIND, kind)
-    ? KIND[kind]
-    : `The preflight failed (${displayText(kind)}).`;
+    ? t(KIND[kind])
+    : t("kindUnknown", { kind: displayText(kind) });
 }
 
 /** A check's status as a label and tone; a raw string for one this build does not know. */
@@ -95,9 +105,14 @@ export function providerCheck(status: ProviderCheckStatus): {
   label: string;
   tone: BadgeTone;
 } {
-  return typeof status === "string" && Object.hasOwn(CHECK, status)
-    ? CHECK[status]
-    : { label: displayText(status), tone: "neutral" };
+  if (typeof status === "string" && Object.hasOwn(CHECK, status)) {
+    const known = CHECK[status];
+    return {
+      label: getText(TEST_CONNECTION_TEXT)(known.label),
+      tone: known.tone,
+    };
+  }
+  return { label: displayText(status), tone: "neutral" };
 }
 
 /**
@@ -105,25 +120,34 @@ export function providerCheck(status: ProviderCheckStatus): {
  * a failed check, a timeout, an invalid config, or a classified failure.
  */
 export function validationSummary(result: ProviderValidationDto): string {
+  const t = getText(TEST_CONNECTION_TEXT);
   if (result.error !== undefined) {
     const { kind, detail } = result.error;
     if (detail === "timeout") {
-      return "No answer: the preflight timed out.";
+      return t("timedOut");
     }
     if (detail.startsWith("invalid config: ")) {
-      return `Configuration problem: invalid ${detail.slice("invalid config: ".length)}.`;
+      return t("invalidConfig", {
+        paths: detail.slice("invalid config: ".length),
+      });
     }
-    return `${providerErrorKind(kind)} (${displayText(detail)})`;
+    return t("failedWithDetail", {
+      problem: providerErrorKind(kind),
+      detail: displayText(detail),
+    });
   }
   const failed = result.checks.filter((check) => check.status === "fail");
   const warned = result.checks.filter((check) => check.status === "warn");
   if (failed.length > 0) {
-    return `Connection failed: ${failed.length} of ${result.checks.length} checks failed.`;
+    return t("connectionFailed", {
+      failed: failed.length,
+      total: result.checks.length,
+    });
   }
   if (warned.length > 0) {
-    return `Connected, with ${warned.length} warning${warned.length === 1 ? "" : "s"}.`;
+    return t("connectedWarnings", { count: warned.length });
   }
   return result.checks.length === 0
-    ? "Connected."
-    : `Connected: all ${result.checks.length} checks passed.`;
+    ? t("connected")
+    : t("allPassed", { count: result.checks.length });
 }

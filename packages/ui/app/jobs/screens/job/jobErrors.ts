@@ -2,8 +2,8 @@ import type { JobState } from "../../api/types";
 import { JOB_STATES } from "../../api/contract";
 import { ApiError, isApiError } from "../../api/errors";
 import { getText } from "../../../kit/i18n";
-import { STATE_LABELS } from "../../format";
 import { JOB_ERRORS_TEXT } from "./text";
+import { STATE_TEXT, stateLabel } from "../../components/stateText";
 
 /** A job action whose failures get a plain-language explanation. */
 export type JobAction =
@@ -27,6 +27,7 @@ export function explainJobError(
   action: JobAction,
 ): string | null {
   const t = getText(JOB_ERRORS_TEXT);
+  const ts = getText(STATE_TEXT);
   switch (error.code) {
     case "JOB_ACTIVE":
       return action === "clearLogs" ? t("activeClearLogs") : t("activeRemove");
@@ -39,7 +40,7 @@ export function explainJobError(
       return state
         ? t("conflictIn", {
             action,
-            state: STATE_LABELS[state].toLowerCase(),
+            state: stateLabel(ts, state).toLowerCase(),
           })
         : t("conflictElsewhere", { action });
     }

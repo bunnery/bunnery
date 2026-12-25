@@ -1,34 +1,33 @@
+import type { ReactNode } from "react";
 import type { EventName, JobsApiMode } from "../../../api/types";
 import type { WsConsole, wsModel } from "@bunnery/ui/docs/embed";
+import type { Text } from "../../../../kit/i18n";
+import { getText } from "../../../../kit/i18n";
 import { parseChannel } from "../../events/eventLog";
+import { DOCS_WS_TEXT } from "../text";
 import { eventsLink } from "./links";
 
 /**
  * The console seam for the reference (`WsConsole`): `channelLink` is
  * `eventsLink` on the filled address, `messageLink` an event message's
  * kind's broad channel (`queues` / `runners` / `workers`) when the document
- * has it, else `all`, filtered to the one type.
+ * has it, else `all`, filtered to the one type. Its words are `t`'s, the
+ * locale shown by default.
  */
 export function eventsConsole(
   mode: JobsApiMode,
   available: boolean,
+  t: Text<(typeof DOCS_WS_TEXT)["messages"]> = getText(DOCS_WS_TEXT),
 ): WsConsole {
   return {
     available,
-    label: "Events console",
-    unavailableReason: (
-      <>
-        The Events console is not available here: it needs the API&apos;s
-        socket, the <code>events.connect</code> permission and the manage
-        screens.
-      </>
-    ),
-    noChannelReason: (channel) => (
-      <>
-        The Events console has no channel <code>{channel}</code> in mode{" "}
-        <code>{mode}</code>.
-      </>
-    ),
+    label: t("console"),
+    unavailableReason: t.rich("consoleUnavailable", {
+      permission: "events.connect",
+      code: renderCode,
+    }),
+    noChannelReason: (channel) =>
+      t.rich("consoleNoChannel", { channel, mode, code: renderCode }),
     channelLink: (channel, types) =>
       eventsLink(channel, types as readonly EventName[], mode),
     messageLink: (message, doc: wsModel.WsDoc) => {
@@ -58,4 +57,9 @@ export function eventsConsole(
         : `/events?${params.toString()}`;
     },
   };
+}
+
+/** A message's `code` tag. */
+function renderCode(children: ReactNode): ReactNode {
+  return <code>{children}</code>;
 }

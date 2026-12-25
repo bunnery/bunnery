@@ -22,13 +22,13 @@ import {
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { STATE_LABELS } from "../../format";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useMeta } from "../../meta/hooks";
 import { toMs } from "./duration";
 import { useCanMutate } from "./gating";
 import { listIds } from "./queueFormat";
 import { QUEUE_ACTIONS_TEXT } from "./text";
+import { STATE_TEXT, stateLabel } from "../../components/stateText";
 
 /** The states `clean` accepts. */
 const CLEAN_STATES: readonly CleanQueueBody["state"][] = [
@@ -222,6 +222,7 @@ function CleanDialog({ queue, onClose }: ActionDialogProps) {
   const { limits } = useMeta();
   const toast = useToast();
   const t = useText(QUEUE_ACTIONS_TEXT);
+  const ts = useText(STATE_TEXT);
   const [state, setState] = useState<CleanQueueBody["state"]>("completed");
   const [age, setAge] = useState<number | undefined>(1);
   const [unit, setUnit] = useState<DurationUnit>("days");
@@ -269,7 +270,7 @@ function CleanDialog({ queue, onClose }: ActionDialogProps) {
           alwaysSet
           options={CLEAN_STATES.map((value) => ({
             value,
-            label: STATE_LABELS[value],
+            label: stateLabel(ts, value),
           }))}
           value={state}
           onChange={setState}
@@ -327,6 +328,7 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
   const { limits } = useMeta();
   const toast = useToast();
   const t = useText(QUEUE_ACTIONS_TEXT);
+  const ts = useText(STATE_TEXT);
   const [state, setState] = useState<RetryAllBody["state"]>("failed");
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
@@ -387,7 +389,7 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
           alwaysSet
           options={RETRY_ALL_STATES.map((value) => ({
             value,
-            label: STATE_LABELS[value],
+            label: stateLabel(ts, value),
           }))}
           value={state}
           onChange={setState}

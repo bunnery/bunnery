@@ -39,7 +39,7 @@ import { UrlTabs } from "../../../kit/components/Tabs";
 import { useToast } from "../../../kit/components/toast";
 import { useFormat, useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { displayText, STATE_HINTS, STATE_LABELS } from "../../format";
+import { displayText } from "../../format";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useUrlTab } from "../../../kit/hooks/useUrlTab";
 import { SEARCH_SHORTCUT } from "../../layout/shortcuts";
@@ -58,6 +58,7 @@ import { useRefreshInterval } from "./live";
 import { listIds } from "./queueFormat";
 import { JOBS_TABLE_TEXT } from "./sharedText";
 import { splitList, useUrlParams } from "./urlState";
+import { STATE_TEXT, stateHint, stateLabel } from "../../components/stateText";
 
 /** Query parameters that restart paging when they change. */
 const PAGING_PARAMS = ["offset"] as const;
@@ -92,6 +93,7 @@ export interface JobsTableProps {
  * restarts paging and clears the selection.
  */
 export function JobsTable({ queue, counts }: JobsTableProps) {
+  const ts = useText(STATE_TEXT);
   const api = useApiClient();
   const meta = useMeta();
   const t = useText(JOBS_TABLE_TEXT);
@@ -106,8 +108,8 @@ export function JobsTable({ queue, counts }: JobsTableProps) {
     },
     ...JOB_STATES.map((state) => ({
       value: state,
-      label: STATE_LABELS[state],
-      title: STATE_HINTS[state],
+      label: stateLabel(ts, state),
+      title: stateHint(ts, state),
       count: counts?.[state],
     })),
   ];

@@ -1,6 +1,8 @@
 import type { WorkerTargetKind } from "../../api/contract";
 import type { WorkerDto, WorkerTargetInfoDto } from "../../api/types";
+import { getText } from "../../../kit/i18n";
 import { displayText } from "../../format";
+import { PROCESSOR_KEYS, TARGET_KIND_KEYS, WORKER_TARGET_TEXT } from "./text";
 
 /**
  * How a worker's `target` reads: where its attempts run, and whether they run
@@ -17,54 +19,16 @@ import { displayText } from "../../format";
  *   it would mislabel every worker that has not been upgraded.
  * - **A kind this build does not know is shown as its raw string**, since a
  *   later server may add one. The labels are an exhaustive record of the
- *   kinds the contract lists, so a kind added there is a compile error here
- *   until it is named.
+ *   kinds the contract lists (`TARGET_KIND_KEYS`), so a kind added there is a
+ *   compile error until it is named.
  *
  * The words are the worker's own ("worker thread", "child process"), never a
  * runner's `executionMode` vocabulary: the two are different fields.
  */
 
-/** Each known target kind in plain words, and what it means. */
-const KIND_TEXT: Readonly<
-  Record<WorkerTargetKind, { label: string; hint: string }>
-> = {
-  "in-process": {
-    label: "In process",
-    hint: "Its attempts run in the worker's own process, on the thread that claims them.",
-  },
-  "worker-thread": {
-    label: "Worker thread",
-    hint: "Each attempt runs on a fresh worker thread (a Web Worker) inside the worker's process.",
-  },
-  "child-process": {
-    label: "Child process",
-    hint: "Each attempt runs in a fresh child process, which can be killed if it ignores its signal.",
-  },
-  container: {
-    label: "Container",
-    hint: "Each attempt runs in a fresh container: no network, none of the worker's environment, a read-only filesystem.",
-  },
-  custom: {
-    label: "Custom",
-    hint: "Its attempts run on a target the application supplied.",
-  },
-};
-
-/** Each known processor form in plain words. */
-const PROCESSOR_LABEL: Readonly<
-  Record<WorkerTargetInfoDto["processor"], string>
-> = {
-  function: "Function",
-  file: "File",
-};
-
-/** Said of every target: it comes from the code, so no dialog changes it. */
-const FIXED_NOTE =
-  "Set in the worker's code when it was built; changing it is a redeploy, not a setting.";
-
 /** Whether `kind` is one this build names (an own key, so `"toString"` is not). */
 function isKnownKind(kind: unknown): kind is WorkerTargetKind {
-  return typeof kind === "string" && Object.hasOwn(KIND_TEXT, kind);
+  return typeof kind === "string" && Object.hasOwn(TARGET_KIND_KEYS, kind);
 }
 
 /**
@@ -72,7 +36,9 @@ function isKnownKind(kind: unknown): kind is WorkerTargetKind {
  * process", "Custom" — or the raw string for a kind this build does not know.
  */
 export function targetKindLabel(kind: WorkerTargetInfoDto["kind"]): string {
-  return isKnownKind(kind) ? KIND_TEXT[kind].label : displayText(kind);
+  return isKnownKind(kind)
+    ? getText(WORKER_TARGET_TEXT)(TARGET_KIND_KEYS[kind].label)
+    : displayText(kind);
 }
 
 /**
@@ -83,8 +49,8 @@ export function processorLabel(
   processor: WorkerTargetInfoDto["processor"],
 ): string {
   return typeof processor === "string" &&
-    Object.hasOwn(PROCESSOR_LABEL, processor)
-    ? PROCESSOR_LABEL[processor]
+    Object.hasOwn(PROCESSOR_KEYS, processor)
+    ? getText(WORKER_TARGET_TEXT)(PROCESSOR_KEYS[processor])
     : displayText(processor);
 }
 
@@ -101,23 +67,22 @@ export function targetBadgeLabel(target: WorkerTargetInfoDto): string {
 
 /** What a target kind means, in a sentence; for a kind this build does not know, says so. */
 export function targetKindHint(kind: WorkerTargetInfoDto["kind"]): string {
+  const t = getText(WORKER_TARGET_TEXT);
   return isKnownKind(kind)
-    ? KIND_TEXT[kind].hint
-    : `Its attempts run on a target this version of the UI does not know ("${displayText(kind)}").`;
+    ? t(TARGET_KIND_KEYS[kind].hint)
+    : t("unknownKind", { kind: displayText(kind) });
 }
 
 /** The target badge's tooltip: what the kind means, and that it is not a setting. */
 export function targetHint(target: WorkerTargetInfoDto): string {
+  const t = getText(WORKER_TARGET_TEXT);
   const meaning = targetKindHint(target.kind);
-  const custom =
-    target.kind === "custom" && target.name !== undefined
-      ? ` Named "${displayText(target.name)}" by the application.`
-      : "";
-  return `${meaning}${custom} ${FIXED_NOTE}`;
+  // Said of every target: it comes from the code, so no dialog changes it.
+  const fixed = t("fixedNote");
+  return target.kind === "custom" && target.name !== undefined
+    ? `${meaning} ${t("named", { name: displayText(target.name) })} ${fixed}`
+    : `${meaning} ${fixed}`;
 }
-
-/** The note under a Target card's kind. */
-export const TARGET_FIXED_NOTE = FIXED_NOTE;
 
 /**
  * One way the instances of a worker key run, with the instances that report

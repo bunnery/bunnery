@@ -13,7 +13,8 @@ import { ProblemBanner } from "../../components/ProblemBanner";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useApiClient } from "../../context";
-import { displayText, formatNumber } from "../../format";
+import { displayText } from "../../format";
+import { useFormat, useText } from "../../../kit/i18n";
 import { useCan, usePermissionsSettled } from "../../meta/hooks";
 import { Link } from "../../router";
 import { useParams } from "../../routing";
@@ -31,26 +32,37 @@ import {
   describeSchedule,
   isRunnerDenied,
   isRunnerNotFound,
-  NON_LOCAL_RUNNER_NOTE,
   runnerBadges,
 } from "./runnerFormat";
 import { RunnerHistory } from "./RunnerHistory";
 import { RunRecordDetails } from "./RunRecord";
+import type { PlainKey } from "./text";
+import { RUNNER_TEXT } from "./text";
 
 /** The counters, in the order the tiles show them, with their tile colour. */
 const STAT_TILES: readonly {
   key: keyof RunnerStatsDto;
-  label: string;
+  label: PlainKey<typeof RUNNER_TEXT>;
   state?: string;
 }[] = [
-  { key: "success", label: "Success", state: "completed" },
-  { key: "failed", label: "Failed", state: "failed" },
-  { key: "timeout", label: "Timed out", state: "delayed" },
-  { key: "killed", label: "Killed", state: "dead" },
-  { key: "skipped", label: "Skipped" },
-  { key: "queued", label: "Queued", state: "waiting" },
-  { key: "total", label: "Total" },
+  { key: "success", label: "statSuccess", state: "completed" },
+  { key: "failed", label: "statFailed", state: "failed" },
+  { key: "timeout", label: "statTimeout", state: "delayed" },
+  { key: "killed", label: "statKilled", state: "dead" },
+  { key: "skipped", label: "statSkipped" },
+  { key: "queued", label: "statQueued", state: "waiting" },
+  { key: "total", label: "statTotal" },
 ];
+
+/** Renders a message's `<code>` tag. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
+
+/** Renders a message's `<strong>` tag. */
+function strongTag(children: ReactNode) {
+  return <strong>{children}</strong>;
+}
 
 /** Props of {@link RunnerHidden}. */
 export interface RunnerHiddenProps {
@@ -60,6 +72,7 @@ export interface RunnerHiddenProps {
 
 /** Shown when the caller may not read this runner (`runners.read`), or the API refused. */
 export function RunnerHidden({ detail }: RunnerHiddenProps) {
+  const t = useText(RUNNER_TEXT);
   return (
     <div
       className="screen"
@@ -67,9 +80,9 @@ export function RunnerHidden({ detail }: RunnerHiddenProps) {
     >
       <EmptyState
         headingLevel={1}
-        title="Runner hidden"
-        description={detail ?? "You may not read this runner."}
-        action={<Link to="/runners">Back to runners</Link>}
+        title={t("hiddenTitle")}
+        description={detail ?? t("hiddenDescription")}
+        action={<Link to="/runners">{t("back")}</Link>}
       />
     </div>
   );
@@ -77,6 +90,7 @@ export function RunnerHidden({ detail }: RunnerHiddenProps) {
 
 /** Shown when no runner has this id. */
 export function RunnerNotFound({ id }: { id: string }) {
+  const t = useText(RUNNER_TEXT);
   return (
     <div
       className="screen"
@@ -84,14 +98,12 @@ export function RunnerNotFound({ id }: { id: string }) {
     >
       <EmptyState
         headingLevel={1}
-        title="Runner not found"
-        description={
-          <>
-            There is no runner <code>{id}</code> in this namespace. It may have
-            been unregistered, or its process has not started yet.
-          </>
-        }
-        action={<Link to="/runners">Back to runners</Link>}
+        title={t("notFoundTitle")}
+        description={t.rich("notFoundDescription", {
+          id,
+          code: codeTag,
+        })}
+        action={<Link to="/runners">{t("back")}</Link>}
       />
     </div>
   );
@@ -105,22 +117,34 @@ export interface RunnerSummaryProps {
 
 /** The runner's settings and state as label/value rows. */
 export function RunnerSummary({ runner }: RunnerSummaryProps) {
+  const t = useText(RUNNER_TEXT);
+  const f = useFormat();
+  const runningOn = runner.runningOn;
+  const localNext = runner.local?.nextRunAt ?? null;
+  const tickerAt =
+    localNext === null ? null : <RelativeTime value={localNext} />;
+  const runningSince = runningOn ? (
+    <RelativeTime value={runningOn.since} />
+  ) : null;
   return (
     <KeyValue
       className="runner-summary"
       items={[
-        { label: "Namespace", value: <code>{runner.namespace}</code> },
         {
-          label: "Registered here",
-          value: runner.isLocal ? "Yes (local)" : "No (another process)",
+          label: t("namespaceLabel"),
+          value: <code>{runner.namespace}</code>,
+        },
+        {
+          label: t("registeredHere"),
+          value: runner.isLocal ? t("registeredYes") : t("registeredNo"),
           key: "isLocal",
         },
         runner.file !== undefined && {
-          label: "File",
+          label: t("file"),
           value: <code>{runner.file}</code>,
         },
         {
-          label: "Schedule",
+          label: t("schedule"),
           value: (
             <span data-testid="runner-schedule">
               {describeSchedule(runner.schedule)}
@@ -128,36 +152,33 @@ export function RunnerSummary({ runner }: RunnerSummaryProps) {
           ),
         },
         {
-          label: "Next run",
+          label: t("nextRun"),
           value:
             runner.nextRunAt === null ? (
-              "Not scheduled"
+              t("notScheduled")
             ) : (
               <RelativeTime value={runner.nextRunAt} />
             ),
           hint:
-            runner.local &&
-            runner.local.nextRunAt !== null &&
-            runner.local.nextRunAt !== runner.nextRunAt ? (
-              <>
-                This process's ticker:{" "}
-                <RelativeTime value={runner.local.nextRunAt} />
-              </>
-            ) : undefined,
+            localNext !== null && localNext !== runner.nextRunAt
+              ? t.rich("ticker", {
+                  time: () => tickerAt,
+                })
+              : undefined,
         },
         {
-          label: "Execution mode",
+          label: t("executionMode"),
           value: runner.executionMode,
           hint: describeOverride(runner.config, "executionMode"),
         },
         {
-          label: "Run mode",
+          label: t("runMode"),
           value: runner.runMode,
           hint: describeOverride(runner.config, "runMode"),
         },
-        { label: "Queues triggers", value: describeQueueing(runner) },
+        { label: t("queuesTriggers"), value: describeQueueing(runner) },
         {
-          label: "Max concurrency",
+          label: t("maxConcurrency"),
           value: (
             <span data-testid="runner-concurrency">
               {describeConcurrency(runner.maxConcurrency)}
@@ -166,7 +187,7 @@ export function RunnerSummary({ runner }: RunnerSummaryProps) {
           hint: describeOverride(runner.config, "maxConcurrency"),
         },
         runner.schedule !== null && {
-          label: "Schedule scope",
+          label: t("scheduleScope"),
           key: "scheduleScope",
           value: (
             <span data-testid="runner-schedule-scope">
@@ -176,7 +197,7 @@ export function RunnerSummary({ runner }: RunnerSummaryProps) {
           hint: describeOverride(runner.config, "scheduleScope"),
         },
         runner.config !== undefined && {
-          label: "Settings override",
+          label: t("settingsOverride"),
           key: "configOverride",
           value: (
             <span data-testid="runner-config-override">
@@ -186,30 +207,36 @@ export function RunnerSummary({ runner }: RunnerSummaryProps) {
           hint: describeAdoption(runner.config),
         },
         {
-          label: "Queued triggers",
-          value: formatNumber(runner.queuedTriggers),
+          label: t("queuedTriggers"),
+          value: f.number(runner.queuedTriggers),
         },
         {
-          label: "Running on",
-          value: runner.runningOn ? (
-            <>
-              <code>{runner.runningOn.runId}</code>
-              {runner.runningOn.host !== undefined &&
-                ` on ${runner.runningOn.host}`}
-              {runner.runningOn.pid !== undefined &&
-                ` (pid ${runner.runningOn.pid})`}
-              {", since "}
-              <RelativeTime value={runner.runningOn.since} />
-            </>
-          ) : null,
+          label: t("runningOn"),
+          value: runningOn
+            ? t.rich("runningOnValue", {
+                runId: runningOn.runId,
+                hasHost: runningOn.host === undefined ? "no" : "yes",
+                host: runningOn.host ?? "",
+                hasPid: runningOn.pid === undefined ? "no" : "yes",
+                pid: String(runningOn.pid ?? ""),
+                code: codeTag,
+                time: () => runningSince,
+              })
+            : null,
         },
-        { label: "Updated", value: <RelativeTime value={runner.updatedAt} /> },
         {
-          label: "Last error",
+          label: t("updated"),
+          value: <RelativeTime value={runner.updatedAt} />,
+        },
+        {
+          label: t("lastError"),
           value: runner.lastError ? (
             <span className="runner-last-error">
-              <strong>{runner.lastError.name}</strong>:{" "}
-              {runner.lastError.message}
+              {t.rich("lastErrorValue", {
+                name: runner.lastError.name,
+                message: runner.lastError.message,
+                strong: strongTag,
+              })}
             </span>
           ) : null,
         },
@@ -226,10 +253,12 @@ export interface RunnerStatsTilesProps {
 
 /** The lifetime counters as tiles. */
 export function RunnerStatsTiles({ stats }: RunnerStatsTilesProps) {
+  const t = useText(RUNNER_TEXT);
+  const f = useFormat();
   return (
     <dl
       className="stat-grid"
-      aria-label="Runs by outcome"
+      aria-label={t("stats")}
       data-testid="runner-stats"
     >
       {STAT_TILES.map(({ key, label, state }) => (
@@ -237,8 +266,8 @@ export function RunnerStatsTiles({ stats }: RunnerStatsTilesProps) {
           key={key}
           className={state ? `stat stat-state state-${state}` : "stat"}
         >
-          <dt className="stat-label">{label}</dt>
-          <dd className="stat-value">{formatNumber(stats[key])}</dd>
+          <dt className="stat-label">{t(label)}</dt>
+          <dd className="stat-value">{f.number(stats[key])}</dd>
         </div>
       ))}
     </dl>
@@ -264,6 +293,7 @@ function RunnerDetail({
   /** A refresh failure, under the header. */
   banner: ReactNode;
 }) {
+  const t = useText(RUNNER_TEXT);
   const activeRuns = runner.local?.activeRuns ?? [];
   return (
     <>
@@ -288,7 +318,9 @@ function RunnerDetail({
                   {badge.label}
                 </Badge>
               ))}
-              {!runner.isLocal && <Badge tone="neutral">Other process</Badge>}
+              {!runner.isLocal && (
+                <Badge tone="neutral">{t("otherProcess")}</Badge>
+              )}
             </span>
             {runner.name !== runner.id && (
               <code
@@ -310,34 +342,34 @@ function RunnerDetail({
           role="note"
           data-testid="non-local-note"
         >
-          {NON_LOCAL_RUNNER_NOTE}
+          {t("nonLocalNote")}
         </p>
       )}
 
       <DetailLayout
         side={
-          <Card title="Summary">
+          <Card title={t("cardSummary")}>
             <RunnerSummary runner={runner} />
           </Card>
         }
       >
-        <Card title="Stats">
+        <Card title={t("cardStats")}>
           <RunnerStatsTiles stats={stats} />
         </Card>
 
         {runner.local && (
-          <Card title="Active runs">
+          <Card title={t("cardActiveRuns")}>
             {activeRuns.length === 0 ? (
               <p
                 className="muted"
                 data-testid="no-active-runs"
               >
-                Nothing is running in this process.
+                {t("noActiveRuns")}
               </p>
             ) : (
               <ul
                 className="run-list"
-                aria-label="Active runs"
+                aria-label={t("cardActiveRuns")}
               >
                 {activeRuns.map((run) => (
                   <li key={run.runId}>
@@ -349,11 +381,11 @@ function RunnerDetail({
           </Card>
         )}
 
-        <Card title="Last run">
+        <Card title={t("cardLastRun")}>
           {runner.lastRun ? (
             <RunRecordDetails run={runner.lastRun} />
           ) : (
-            <p className="muted">This runner has not run yet.</p>
+            <p className="muted">{t("noLastRun")}</p>
           )}
         </Card>
 
@@ -374,6 +406,7 @@ function RunnerDetail({
  * hidden and never fetched again.
  */
 export function RunnerScreen() {
+  const t = useText(RUNNER_TEXT);
   const { runner: id = "" } = useParams<{ runner: string }>();
   const api = useApiClient();
   // Scoped to the runner by the route's <RunnerPermissionScope>. Every read
@@ -423,7 +456,7 @@ export function RunnerScreen() {
       key="runners"
       to="/runners"
     >
-      Runners
+      {t("crumbRunners")}
     </Link>
   );
   return (
@@ -433,7 +466,7 @@ export function RunnerScreen() {
     >
       {detail.data ? null : (
         <nav
-          aria-label="Breadcrumb"
+          aria-label={t("breadcrumb")}
           className="page-header-breadcrumb"
         >
           {breadcrumb}
@@ -450,7 +483,7 @@ export function RunnerScreen() {
             detail.isError && (
               <ProblemBanner
                 error={detail.error}
-                title="Could not refresh this runner"
+                title={t("refreshError")}
                 onRetry={() => void detail.refetch()}
               />
             )
@@ -460,12 +493,12 @@ export function RunnerScreen() {
         <ErrorView
           headingLevel={1}
           error={detail.error}
-          title="Could not load the runner"
+          title={t("loadError")}
           onRetry={() => void detail.refetch()}
         />
       ) : (
         <Spinner
-          label="Loading the runner"
+          label={t("loading")}
           showLabel
         />
       )}

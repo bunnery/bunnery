@@ -1,10 +1,12 @@
 import type { RunRecordDto } from "../../api/types";
 import { hasRunLogs } from "../../api/runnerLogs";
 import { Button } from "../../../kit/components/Button";
+import { useText } from "../../../kit/i18n";
 import { useUrlParams } from "../queues/urlState";
 import { LOGS_PARAM } from "./runLogFormat";
 import { useCanReadRunLogs } from "./runLogGates";
 import { RunLogs } from "./RunLogs";
+import { RUN_LOGS_TEXT } from "./text";
 
 /** Props of {@link RunLogsSection}. */
 export interface RunLogsSectionProps {
@@ -22,6 +24,7 @@ export interface RunLogsSectionProps {
  * thing.
  */
 export function RunLogsSection({ run }: RunLogsSectionProps) {
+  const t = useText(RUN_LOGS_TEXT);
   const canRead = useCanReadRunLogs();
   const [params, update] = useUrlParams();
   const open = params.get(LOGS_PARAM) === run.runId;
@@ -37,7 +40,7 @@ export function RunLogsSection({ run }: RunLogsSectionProps) {
         className="muted run-log-section"
         data-testid={`run-no-logs-${run.runId}`}
       >
-        This run logged nothing.
+        {t("noLogs")}
       </p>
     );
   }
@@ -48,7 +51,7 @@ export function RunLogsSection({ run }: RunLogsSectionProps) {
         aria-expanded={open}
         onClick={() => update({ [LOGS_PARAM]: open ? null : run.runId })}
       >
-        {open ? "Hide log" : "Show log"}
+        {open ? t("hideLog") : t("showLog")}
       </Button>
       {open && (
         <RunLogs

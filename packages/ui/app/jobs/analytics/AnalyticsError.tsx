@@ -1,6 +1,9 @@
+import type { ReactNode } from "react";
+import { useFormat, useText } from "../../kit/i18n";
 import { isRangeNotRetained } from "../api/analytics";
 import { isApiError } from "../api/errors";
 import { ErrorView } from "../components/ErrorView";
+import { ANALYTICS_TEXT } from "./text";
 
 /**
  * A failed analytics read, with the one failure that is not a failure told
@@ -41,6 +44,8 @@ export function AnalyticsError({
   onRetry,
   testId = "range-not-retained",
 }: AnalyticsErrorProps) {
+  const t = useText(ANALYTICS_TEXT);
+  const f = useFormat();
   if (!isApiError(error) || !isRangeNotRetained(error)) {
     return (
       <ErrorView
@@ -54,10 +59,7 @@ export function AnalyticsError({
   const kept =
     typeof context.retainedFrom === "number" &&
     Number.isFinite(context.retainedFrom)
-      ? new Date(context.retainedFrom).toLocaleString(undefined, {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
+      ? f.dateTime(context.retainedFrom, "medium", "short")
       : null;
   return (
     <div
@@ -65,20 +67,20 @@ export function AnalyticsError({
       role="note"
       data-testid={testId}
     >
-      <p className="range-not-retained-title">
-        No numbers are kept for this range
-      </p>
+      <p className="range-not-retained-title">{t("notRetainedTitle")}</p>
       <p className="range-not-retained-detail">
-        The whole range is older than this API keeps
-        {kept ? (
-          <>
-            {" "}
-            — its oldest figure is from <time>{kept}</time>
-          </>
-        ) : null}
-        . That is not the same as nothing happening: whatever was counted then
-        is no longer kept. Pick a more recent range.
+        {kept
+          ? t.rich("notRetainedDetailFrom", {
+              from: kept,
+              time: renderTime,
+            })
+          : t("notRetainedDetail")}
       </p>
     </div>
   );
+}
+
+/** The message's `time` tag, around the oldest figure's date. */
+function renderTime(children: ReactNode): ReactNode {
+  return <time>{children}</time>;
 }

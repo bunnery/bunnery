@@ -18,13 +18,13 @@ import { jsonEditorState } from "../../../kit/components/jsonParse";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { STATE_LABELS } from "../../format";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useFieldProblems } from "../../hooks/useFieldProblems";
 import { useMeta } from "../../meta/hooks";
 import { withFriendlyErrors } from "./jobErrors";
 import { JOB_FORM_TEXT, UPDATE_JOB_TEXT } from "./text";
 import { updateBody, validateUpdateForm } from "./updateJobForm";
+import { STATE_TEXT, stateLabel } from "../../components/stateText";
 
 /** Props of {@link UpdateJobDialog}. */
 export interface UpdateJobDialogProps {
@@ -49,6 +49,7 @@ export function UpdateJobDialog(props: UpdateJobDialogProps) {
 function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
   const t = useText(UPDATE_JOB_TEXT);
   const field = useText(JOB_FORM_TEXT);
+  const ts = useText(STATE_TEXT);
   const api = useApiClient();
   const { limits } = useMeta();
   const formId = useId();
@@ -219,7 +220,7 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
                 key={state}
                 checked={form.onlyIn.includes(state)}
                 onChange={(checked) => toggleState(state, checked)}
-                label={STATE_LABELS[state]}
+                label={stateLabel(ts, state)}
               />
             ))}
             {fieldError("onlyIn") && (

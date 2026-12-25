@@ -9,7 +9,7 @@ import { ErrorView } from "../../components/ErrorView";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
 import { useApiClient } from "../../context";
-import { formatNumber } from "../../format";
+import { useFormat, useText } from "../../../kit/i18n";
 import { Link } from "../../router";
 import { useSearchParams } from "../../routing";
 import { SummonBudget } from "../queues/panels/SummonBudget";
@@ -17,14 +17,15 @@ import { CircuitState } from "../queues/panels/SummonGroupCard";
 import {
   groupCircuits,
   groupIsShared,
-  GROUPS_TODAY_HEADER,
-  GROUPS_TODAY_TITLE,
   groupShares,
   groupUnitLabel,
-  SHARED_UNIT_ROW_NOTE,
-  SHARED_UNIT_TITLE,
 } from "../queues/panels/summonGroupText";
 import { summonTabPath } from "./paths";
+import { SUMMON_GROUP_TEXT } from "../queues/panels/shared/text";
+import { SUMMONING_TEXT } from "./text";
+
+/** A whole number's format, as a count is shown. */
+const WHOLE: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
 /** Props of {@link SummonGroupsSection}. */
 export interface SummonGroupsSectionProps {
@@ -53,6 +54,8 @@ export interface SummonGroupsSectionProps {
 export function SummonGroupsSection({
   refetchInterval,
 }: SummonGroupsSectionProps) {
+  const t = useText(SUMMONING_TEXT);
+  const groupText = useText(SUMMON_GROUP_TEXT);
   const api = useApiClient();
   const selected = useSearchParams().get("group");
   const groups = useQuery({
@@ -88,17 +91,17 @@ export function SummonGroupsSection({
         id="summon-groups-heading"
         className="summon-groups-title"
       >
-        Summon groups
+        {t("groups")}
       </h2>
       {groups.isPending ? (
         <Spinner
-          label="Loading the summon groups"
+          label={t("groupsLoading")}
           showLabel
         />
       ) : groups.isError ? (
         <ErrorView
           error={groups.error}
-          title="Could not load the summon groups"
+          title={t("groupsError")}
           onRetry={() => void groups.refetch()}
         />
       ) : groups.data.groups.length === 0 ? (
@@ -106,21 +109,21 @@ export function SummonGroupsSection({
           className="muted"
           data-testid="summon-groups-empty"
         >
-          No summon groups in this namespace.
+          {t("groupsEmpty")}
         </p>
       ) : (
-        <Table label="Summon groups">
+        <Table label={t("groups")}>
           <thead>
             <tr>
-              <th scope="col">Group</th>
-              <th scope="col">Unit</th>
-              <th scope="col">Budget left</th>
-              <th scope="col">Shared circuit</th>
+              <th scope="col">{t("group")}</th>
+              <th scope="col">{t("unit")}</th>
+              <th scope="col">{t("budgetLeft")}</th>
+              <th scope="col">{t("sharedCircuit")}</th>
               <th
                 scope="col"
-                title={GROUPS_TODAY_TITLE}
+                title={groupText("todayTitle")}
               >
-                {GROUPS_TODAY_HEADER}
+                {groupText("todayHeader")}
               </th>
             </tr>
           </thead>
@@ -152,6 +155,9 @@ interface GroupRowProps {
 
 /** One group. */
 function GroupRow({ group, current, rowRef }: GroupRowProps) {
+  const t = useText(SUMMONING_TEXT);
+  const groupText = useText(SUMMON_GROUP_TEXT);
+  const f = useFormat();
   const shares = groupShares(group);
   // No answering controller here, so `circuit` alone has no kind to name.
   const circuits = groupCircuits(group, undefined);
@@ -169,7 +175,7 @@ function GroupRow({ group, current, rowRef }: GroupRowProps) {
         {shared ? (
           <Badge
             tone="neutral"
-            title={SHARED_UNIT_TITLE}
+            title={groupText("sharedUnitTitle")}
             testId={`summon-groups-unit-${group.name}`}
           >
             {groupUnitLabel(group)}
@@ -190,7 +196,7 @@ function GroupRow({ group, current, rowRef }: GroupRowProps) {
         {circuits.length === 0 ? (
           <span
             className="muted"
-            title="The group shares no circuit, or none has counted a failure"
+            title={t("noCircuit")}
           >
             —
           </span>
@@ -210,7 +216,7 @@ function GroupRow({ group, current, rowRef }: GroupRowProps) {
       </td>
       <td>
         {shares.length === 0 ? (
-          <span className="muted">None today</span>
+          <span className="muted">{t("noneToday")}</span>
         ) : (
           <ul className="summon-group-list">
             {shares.map((share) => (
@@ -220,12 +226,12 @@ function GroupRow({ group, current, rowRef }: GroupRowProps) {
               >
                 <Link
                   to={summonTabPath(share.queue)}
-                  title={`The Summon tab of ${share.queue}`}
+                  title={t("summonTab", { queue: share.queue })}
                 >
                   {share.queue}
                 </Link>{" "}
                 <span className="summon-group-count">
-                  {formatNumber(share.day)}
+                  {f.number(share.day, WHOLE)}
                 </span>
               </li>
             ))}
@@ -236,7 +242,7 @@ function GroupRow({ group, current, rowRef }: GroupRowProps) {
             className="muted summon-group-note"
             data-testid={`summon-groups-note-${group.name}`}
           >
-            {SHARED_UNIT_ROW_NOTE}
+            {groupText("sharedRowNote")}
           </span>
         )}
       </td>

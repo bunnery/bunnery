@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { ScheduleRunnerBody } from "../../../api/types";
 import type {
   IntervalUnit,
@@ -7,6 +7,7 @@ import type {
   ScheduleForm,
   ScheduleMode,
 } from "./schedule";
+import type { PlainKey } from "../text";
 import type { RunnerDialogProps } from "./TriggerDialog";
 import { useId, useMemo, useState } from "react";
 import { rescheduleRunner } from "../../../api/runnerActions";
@@ -23,6 +24,7 @@ import {
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { RelativeTime } from "../../../components/RelativeTime";
 import { useToast } from "../../../../kit/components/toast";
+import { useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { useFieldProblems } from "../../../hooks/useFieldProblems";
@@ -38,21 +40,30 @@ import {
   supportedTimeZones,
   validateScheduleForm,
 } from "./schedule";
+import { RUNNER_SCHEDULE_TEXT } from "./text";
 
 /** The modes, as the radio group offers them. */
-const MODES: readonly { value: ScheduleMode; label: string }[] = [
-  { value: "cron", label: "Cron" },
-  { value: "every", label: "Every" },
-  { value: "at", label: "Once" },
-  { value: "none", label: "None" },
+const MODES: readonly { value: ScheduleMode; label: ScheduleKey }[] = [
+  { value: "cron", label: "modeCron" },
+  { value: "every", label: "modeEvery" },
+  { value: "at", label: "modeOnce" },
+  { value: "none", label: "modeNone" },
 ];
 
 /** Units of the interval. */
-const UNITS: readonly { value: IntervalUnit; label: string }[] = [
-  { value: "seconds", label: "seconds" },
-  { value: "minutes", label: "minutes" },
-  { value: "hours", label: "hours" },
+const UNITS: readonly { value: IntervalUnit; label: ScheduleKey }[] = [
+  { value: "seconds", label: "unitSeconds" },
+  { value: "minutes", label: "unitMinutes" },
+  { value: "hours", label: "unitHours" },
 ];
+
+/** A key of {@link RUNNER_SCHEDULE_TEXT} shown as it is. */
+type ScheduleKey = PlainKey<typeof RUNNER_SCHEDULE_TEXT>;
+
+/** Renders a message's `<code>` tag. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /**
  * `PUT /runners/:runner/schedule`: a cron expression (+ time zone), an
@@ -61,6 +72,7 @@ const UNITS: readonly { value: IntervalUnit; label: string }[] = [
  * response.
  */
 export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
+  const t = useText(RUNNER_SCHEDULE_TEXT);
   const api = useApiClient();
   const toast = useToast();
   const formId = useId();
@@ -81,17 +93,19 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
     mutationFn: (schedule: ScheduleRunnerBody["schedule"]) =>
       rescheduleRunner(api, runner.id, schedule),
     onSuccess: (result) => {
+      const next = result.nextRunAt;
+      const nextAt = next === null ? null : <RelativeTime value={next} />;
       toast.success(
-        result.schedule === null
-          ? `${runner.id} is unscheduled`
-          : `Rescheduled ${runner.id}`,
+        t(result.schedule === null ? "unscheduled" : "rescheduled", {
+          runner: runner.id,
+        }),
         {
           description:
-            result.nextRunAt === null ? (
-              "No run is scheduled; it runs only when triggered."
+            next === null ? (
+              t("noNextRun")
             ) : (
               <span data-testid="schedule-next-run">
-                Next run <RelativeTime value={result.nextRunAt} />
+                {t.rich("nextRun", { time: () => nextAt })}
               </span>
             ),
         },
@@ -150,12 +164,11 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
     <Dialog
       open
       onClose={close}
-      title={
-        <>
-          Reschedule <code>{runner.id}</code>
-        </>
-      }
-      description="Replaces the stored schedule for every process running this runner."
+      title={t.rich("title", {
+        runner: runner.id,
+        code: codeTag,
+      })}
+      description={t("description")}
       size="md"
       closeOnEscape={!save.isPending}
       closeOnBackdrop={!save.isPending}
@@ -165,7 +178,7 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
             onClick={close}
             disabled={save.isPending}
           >
-            Cancel
+            {t("cancel")}
           </Button>
           <Button
             variant="primary"
@@ -174,7 +187,7 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
             disabled={save.isPending || times.blocked}
             aria-busy={save.isPending || undefined}
           >
-            {save.isPending ? "Saving…" : "Save schedule"}
+            {save.isPending ? t("saving") : t("save")}
           </Button>
         </>
       }
@@ -186,7 +199,7 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
         noValidate
       >
         <fieldset className="schedule-modes">
-          <legend>Schedule</legend>
+          <legend>{t("legend")}</legend>
           {MODES.map((mode) => (
             <label
               key={mode.value}
@@ -199,7 +212,7 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
                 checked={form.mode === mode.value}
                 onChange={() => patch({ mode: mode.value })}
               />
-              {mode.label}
+              {t(mode.label)}
             </label>
           ))}
         </fieldset>
@@ -207,9 +220,9 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
         {form.mode === "cron" && (
           <>
             <Field
-              label="Cron expression"
+              label={t("cron")}
               required
-              hint="5 fields (minute hour day month weekday), 6 with seconds first, or a nickname such as @daily."
+              hint={t("cronHint")}
               error={fieldError("cron")}
             >
               <TextInput
@@ -218,16 +231,16 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
                 maxLength={MAX_CRON_LENGTH}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="0 9 * * MON-FRI"
+                placeholder={t("cronPlaceholder")}
               />
             </Field>
             <Field
-              label="Time zone"
-              hint="Optional IANA name, e.g. Europe/London. Empty: the owner's local time (the zone of the process that runs it)."
+              label={t("tz")}
+              hint={t("tzHint")}
               error={fieldError("tz")}
             >
               <TextInput
-                placeholder="e.g. Europe/London"
+                placeholder={t("tzPlaceholder")}
                 value={form.tz}
                 onChange={(tz) => patch({ tz })}
                 maxLength={MAX_TZ_LENGTH}
@@ -253,30 +266,33 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
           <>
             <div className="runner-form-row">
               <Field
-                label="Interval"
+                label={t("interval")}
                 required
                 error={fieldError("every")}
               >
                 <NumberInput
-                  placeholder="e.g. 15"
+                  placeholder={t("intervalPlaceholder")}
                   value={form.everyAmount}
                   onChange={(everyAmount) => patch({ everyAmount })}
                   min={0}
                   step="any"
                 />
               </Field>
-              <Field label="Unit">
+              <Field label={t("unit")}>
                 <Select
                   alwaysSet
-                  options={UNITS}
+                  options={UNITS.map((unit) => ({
+                    value: unit.value,
+                    label: t(unit.label),
+                  }))}
                   value={form.everyUnit}
                   onChange={(everyUnit) => patch({ everyUnit })}
                 />
               </Field>
             </div>
             <Field
-              label="Anchor"
-              hint="Optional: runs stay on this time's grid. Without one, each interval counts from when the schedule is applied."
+              label={t("anchor")}
+              hint={t("anchorHint")}
               error={fieldError("anchor")}
             >
               <DateTimeInput
@@ -291,13 +307,9 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
 
         {form.mode === "at" && (
           <Field
-            label="Run at"
+            label={t("runAt")}
             required
-            hint={
-              atInPast
-                ? "This time has passed: the runner will not fire."
-                : "One run at this time, then none."
-            }
+            hint={atInPast ? t("runAtPast") : t("runAtHint")}
             error={fieldError("at")}
           >
             <DateTimeInput
@@ -314,7 +326,7 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
             className="runner-note"
             role="note"
           >
-            No schedule: the runner runs only when triggered.
+            {t("noneNote")}
           </p>
         )}
 

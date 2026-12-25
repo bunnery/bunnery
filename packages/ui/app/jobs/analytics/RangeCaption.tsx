@@ -1,5 +1,7 @@
 import type { AnalyticsRangeDto } from "../api/types";
+import { useText } from "../../kit/i18n";
 import { describeResolution } from "../api/analytics";
+import { ANALYTICS_TEXT } from "./text";
 
 /**
  * What one section is actually showing, taken from the response's own
@@ -12,18 +14,21 @@ import { describeResolution } from "../api/analytics";
  * does not cover.
  */
 
-/** How each `AnalyticsClampReason` reads, with the resolution served filled in. */
-const REASONS: Readonly<Record<string, (range: AnalyticsRangeDto) => string>> =
-  {
-    retention: (range) =>
-      `this API does not keep that far back at the resolution asked for, so it answered with ${describeResolution(range)}.`,
-    maxBuckets: (range) =>
-      `that span at the resolution asked for is more points than one response carries, so it answered with ${describeResolution(range)}.`,
-    resolution: (range) =>
-      `this API does not serve the resolution asked for, so it answered with ${describeResolution(range)}.`,
-    driver: (range) =>
-      `this backend cannot record that fineness at all, so it answered with ${describeResolution(range)}.`,
-  };
+/** The caption each `AnalyticsClampReason` reads as, with the resolution served filled in. */
+const REASONS: Readonly<
+  Record<
+    string,
+    | "clampedRetention"
+    | "clampedMaxBuckets"
+    | "clampedResolution"
+    | "clampedDriver"
+  >
+> = {
+  retention: "clampedRetention",
+  maxBuckets: "clampedMaxBuckets",
+  resolution: "clampedResolution",
+  driver: "clampedDriver",
+};
 
 /** Props of {@link RangeCaption}. */
 export interface RangeCaptionProps {
@@ -48,6 +53,7 @@ export function RangeCaption({
   always = false,
   testId = "range-caption",
 }: RangeCaptionProps) {
+  const t = useText(ANALYTICS_TEXT);
   if (!range) {
     return null;
   }
@@ -57,21 +63,21 @@ export function RangeCaption({
         className="range-caption"
         data-testid={testId}
       >
-        Shown in {describeResolution(range)}.
+        {t("shownIn", { resolution: describeResolution(range) })}
       </p>
     ) : null;
   }
-  const explain = range.reason ? REASONS[range.reason] : undefined;
+  const explain =
+    range.reason && Object.hasOwn(REASONS, range.reason)
+      ? REASONS[range.reason]
+      : "clampedOther";
   return (
     <p
       className="range-caption"
       data-testid={testId}
       data-clamp-reason={range.reason ?? "unknown"}
     >
-      This is not exactly the range asked for:{" "}
-      {explain
-        ? explain(range)
-        : `it was answered with ${describeResolution(range)}.`}
+      {t(explain, { resolution: describeResolution(range) })}
     </p>
   );
 }

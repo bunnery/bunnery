@@ -1,7 +1,15 @@
 import type { RunnerInfoDto, TriggerOutcomeDto } from "../../../api/types";
+import type { ReactNode } from "react";
 import type { ToastApi } from "../../../../kit/components/toast";
 import { CopyButton } from "../../../../kit/components/CopyButton";
-import { SKIP_REASONS } from "./explain";
+import { getText } from "../../../../kit/i18n";
+import { skipReasonText } from "./explain";
+import { RUNNER_TRIGGER_TEXT } from "./text";
+
+/** Renders a message's `<code>` tag. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /**
  * Toasts a trigger's outcome: started (with the run id to copy), queued
@@ -13,34 +21,36 @@ export function toastTriggerOutcome(
   runner: RunnerInfoDto,
   outcome: TriggerOutcomeDto,
 ): void {
+  const t = getText(RUNNER_TRIGGER_TEXT);
   switch (outcome.outcome) {
     case "started":
-      toast.success(`Run started on ${runner.id}`, {
+      toast.success(t("started", { runner: runner.id }), {
         description: (
           <span className="run-id">
             <span>
-              Run <code>{outcome.runId}</code>
+              {t.rich("startedRun", {
+                runId: outcome.runId,
+                code: codeTag,
+              })}
             </span>
             <CopyButton
               text={outcome.runId}
-              ariaLabel="Copy run id"
+              ariaLabel={t("copyRunId")}
             />
           </span>
         ),
       });
       return;
     case "queued":
-      toast.success(`Run queued on ${runner.id}`, {
-        description: `Position ${outcome.position} in the trigger queue.${
-          runner.isLocal
-            ? " It starts when the runner is free."
-            : " The process that owns the runner starts it at its next sync."
-        }`,
+      toast.success(t("queued", { runner: runner.id }), {
+        description: t(runner.isLocal ? "queuedLocal" : "queuedRemote", {
+          position: String(outcome.position),
+        }),
       });
       return;
     case "skipped":
-      toast.info(`Run skipped on ${runner.id}`, {
-        description: SKIP_REASONS[outcome.reason] ?? outcome.reason,
+      toast.info(t("skipped", { runner: runner.id }), {
+        description: skipReasonText(outcome.reason),
       });
   }
 }

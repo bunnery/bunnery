@@ -1,6 +1,8 @@
 import type { RunnerScheduleDto, ScheduleRunnerBody } from "../../../api/types";
 import { isApiError } from "../../../api/errors";
 import { issuesToFieldErrors } from "../../../hooks/useApiMutation";
+import { getText } from "../../../../kit/i18n";
+import { RUNNER_SCHEDULE_TEXT } from "./text";
 
 /**
  * The schedule editor's pure half: a form value, its prefill from the stored
@@ -166,19 +168,20 @@ export function isValidTimeZone(
  * Returns the problem, or `null` when it looks right.
  */
 export function cronShapeError(expression: string): string | null {
+  const t = getText(RUNNER_SCHEDULE_TEXT);
   const trimmed = expression.trim();
   if (trimmed === "") {
-    return "Enter a cron expression.";
+    return t("cronEmpty");
   }
   if (trimmed.length > MAX_CRON_LENGTH) {
-    return `At most ${MAX_CRON_LENGTH} characters.`;
+    return t("tooLong", { max: String(MAX_CRON_LENGTH) });
   }
   const fields = trimmed.split(/\s+/);
   if (fields.length === 1 && trimmed.startsWith("@")) {
     return null;
   }
   if (fields.length !== 5 && fields.length !== 6) {
-    return `${fields.length} field${fields.length === 1 ? "" : "s"}: expected 5, 6 with seconds first, or a nickname such as @daily.`;
+    return t("cronFields", { count: fields.length });
   }
   return null;
 }
@@ -188,6 +191,7 @@ export function validateScheduleForm(
   form: ScheduleForm,
   zones: readonly string[] | null = supportedTimeZones(),
 ): ScheduleErrors {
+  const t = getText(RUNNER_SCHEDULE_TEXT);
   const errors: ScheduleErrors = {};
   switch (form.mode) {
     case "cron": {
@@ -197,20 +201,20 @@ export function validateScheduleForm(
       }
       const tz = form.tz.trim();
       if (tz.length > MAX_TZ_LENGTH) {
-        errors.tz = `At most ${MAX_TZ_LENGTH} characters.`;
+        errors.tz = t("tooLong", { max: String(MAX_TZ_LENGTH) });
       } else if (tz !== "" && !isValidTimeZone(tz, zones)) {
-        errors.tz = `“${tz}” is not a known time zone. Use an IANA name such as Europe/London or UTC.`;
+        errors.tz = t("tzUnknown", { tz });
       }
       break;
     }
     case "every":
       if (intervalMs(form.everyAmount, form.everyUnit) === undefined) {
-        errors.every = "Enter an interval greater than zero.";
+        errors.every = t("intervalInvalid");
       }
       break;
     case "at":
       if (form.at === undefined) {
-        errors.at = "Pick a date and time.";
+        errors.at = t("atMissing");
       }
       break;
     case "none":

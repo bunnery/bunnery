@@ -5,6 +5,7 @@ import type {
   RangeModel,
   TimeRange as KitTimeRange,
 } from "../../kit/range";
+import { getText } from "../../kit/i18n";
 import { createRangeModel, rangeBounds, rangeLength } from "../../kit/range";
 import {
   ANALYTICS_PRESETS,
@@ -12,6 +13,7 @@ import {
   MAX_ANALYTICS_SPAN_MS,
   MIN_ANALYTICS_SPAN_MS,
 } from "../api/contract";
+import { ANALYTICS_TEXT } from "./text";
 
 /**
  * The time range the analytics views are read over: a rolling preset ("the
@@ -35,15 +37,33 @@ export type RangePreset = AnalyticsPreset;
 /** The preset a view opens on: the last hour, as the Overview always used. */
 export const DEFAULT_PRESET: RangePreset = DEFAULT_ANALYTICS_PRESET;
 
-/** How each preset reads. */
+/**
+ * How each preset reads, in the locale shown. Each label is read when it is
+ * shown, so the model below (a module constant) follows a change of
+ * language.
+ */
 export const PRESET_LABELS: Readonly<Record<RangePreset, string>> = {
-  60: "Last 60 seconds",
-  300: "Last 5 minutes",
-  600: "Last 10 minutes",
-  1800: "Last 30 minutes",
-  3600: "Last hour",
-  21600: "Last 6 hours",
-  86400: "Last 24 hours",
+  get 60() {
+    return getText(ANALYTICS_TEXT)("last60s");
+  },
+  get 300() {
+    return getText(ANALYTICS_TEXT)("last5m");
+  },
+  get 600() {
+    return getText(ANALYTICS_TEXT)("last10m");
+  },
+  get 1800() {
+    return getText(ANALYTICS_TEXT)("last30m");
+  },
+  get 3600() {
+    return getText(ANALYTICS_TEXT)("last1h");
+  },
+  get 21600() {
+    return getText(ANALYTICS_TEXT)("last6h");
+  },
+  get 86400() {
+    return getText(ANALYTICS_TEXT)("last24h");
+  },
 };
 
 /** A rolling window ending now. */

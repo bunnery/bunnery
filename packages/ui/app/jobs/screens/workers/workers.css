@@ -23,7 +23,7 @@
 .workers-sweep-note {
   margin: 0 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
-  border-left: 3px solid var(--warning-text);
+  border-inline-start: 3px solid var(--warning-text);
   border-radius: var(--radius-sm);
   background: var(--warning-bg);
   color: var(--warning-text);

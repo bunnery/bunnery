@@ -1,6 +1,8 @@
 import type { TriggerOutcomeDto } from "../../../api/types";
+import type { PlainKey } from "../text";
 import { ApiError, isApiError } from "../../../api/errors";
-import { formatNumber, plural } from "../../../format";
+import { getText } from "../../../../kit/i18n";
+import { RUNNER_ACTIONS_TEXT, RUNNER_TRIGGER_TEXT } from "./text";
 
 /** Why a trigger was skipped. */
 export type SkipReason = Extract<
@@ -9,25 +11,34 @@ export type SkipReason = Extract<
 >["reason"];
 
 /**
- * A skipped trigger's reason in words. Verified against
- * `BunRunner.trigger()` / `RunnerController.trigger()`: `busy`, `lock-held` and
- * `max-concurrency` are skips only because the runner does not queue
- * triggers (`queueRuns: false`); with queueing on they come back `queued`.
+ * A skipped trigger's reason, as its key in {@link RUNNER_TRIGGER_TEXT}.
+ * Verified against `BunRunner.trigger()` / `RunnerController.trigger()`:
+ * `busy`, `lock-held` and `max-concurrency` are skips only because the runner
+ * does not queue triggers (`queueRuns: false`); with queueing on they come
+ * back `queued`.
  */
-export const SKIP_REASONS: Readonly<Record<SkipReason, string>> = {
-  paused:
-    "The runner is paused. Tick “Run even while paused” to run it anyway, or resume it.",
-  busy: "A run is already in progress, and this runner does not queue triggers.",
-  "lock-held":
-    "Another process holds the runner's lock (a run is in progress there), and this runner does not queue triggers.",
-  "max-concurrency":
-    "The runner is at its concurrency limit, and it does not queue triggers.",
-  "queue-full":
-    "The runner's trigger queue is full (maxQueuedRuns). Try again once some queued runs have started.",
-  stopped: "The runner has stopped, so nothing runs.",
-  "fire-claimed":
-    "Another process running this runner took this scheduled time, so it runs there rather than here. If no process took it, the claim could not be checked and the time was skipped to avoid running it twice.",
-};
+export const SKIP_REASONS = {
+  paused: "skipPaused",
+  busy: "skipBusy",
+  "lock-held": "skipLockHeld",
+  "max-concurrency": "skipMaxConcurrency",
+  "queue-full": "skipQueueFull",
+  stopped: "skipStopped",
+  "fire-claimed": "skipFireClaimed",
+} as const satisfies Readonly<
+  Record<SkipReason, PlainKey<typeof RUNNER_TRIGGER_TEXT>>
+>;
+
+/** A skipped trigger's reason in words; a reason this build does not know reads as itself. */
+export function skipReasonText(reason: string): string {
+  const key = (SKIP_REASONS as Readonly<Record<string, SkipKey | undefined>>)[
+    reason
+  ];
+  return key === undefined ? reason : getText(RUNNER_TRIGGER_TEXT)(key);
+}
+
+/** A key of {@link SKIP_REASONS}' words. */
+type SkipKey = (typeof SKIP_REASONS)[SkipReason];
 
 /** A runner write whose failures get a plain-language explanation. */
 export type RunnerAction =
@@ -40,12 +51,6 @@ export type RunnerAction =
   | "clearHistory"
   | "configure";
 
-/** What each local-only action does, for the `RUNNER_NOT_LOCAL` explanation. */
-const LOCAL_ONLY: Partial<Record<RunnerAction, string>> = {
-  kill: "Only the process executing a run can kill it",
-  resetStats: "Only the process that registered the runner can reset its stats",
-};
-
 /**
  * The plain-language explanation of a failed runner write, or `null` when
  * the API's own detail says it well enough.
@@ -54,23 +59,29 @@ export function explainRunnerError(
   error: ApiError,
   action: RunnerAction,
 ): string | null {
+  const t = getText(RUNNER_ACTIONS_TEXT);
   switch (error.code) {
     case "RUNNER_NOT_LOCAL":
-      return `${LOCAL_ONLY[action] ?? "This action needs the runner registered in the API's process"}, and this runner is registered only in another process. Use the management API of the process that runs it.`;
+      // What each local-only action does, else what any other needs.
+      return action === "kill"
+        ? t("notLocalKill")
+        : action === "resetStats"
+          ? t("notLocalResetStats")
+          : t("notLocalOther");
     case "RUN_NOT_FOUND":
-      return "That run is no longer active in this process: it finished, or was killed already. Refresh to see the runs in flight now.";
+      return t("runNotFound");
     case "RUNNER_STOPPED":
-      return "The runner has stopped (its process is shutting down, or it was stopped), so it cannot be triggered.";
+      return t("runnerStopped");
     case "ARGS_NOT_ALLOWED":
-      return "This API does not accept run arguments (it was created without runnerTriggerArgs). Trigger without arguments.";
+      return t("argsNotAllowed");
     case "RUNNER_NOT_CONFIGURABLE":
-      return "This runner cannot be configured from the API yet: no process running it has started since remote configuration shipped, so a setting would be stored and never adopted. Restart the runner on the current version, or change its settings where the runner is defined.";
+      return t("notConfigurable");
     case "CONFIG_NOT_ALLOWED":
-      return "The runner's own code does not permit that setting — usually an execution mode outside its `allowedOverrides.executionModes`. Choose one of the modes offered, or widen the list where the runner is defined.";
+      return t("configNotAllowed");
     case "RUNNER_NOT_FOUND":
       return action === "clearHistory"
-        ? "The runner no longer exists in this namespace (it was unregistered, or its state was removed), so it has no history left to clear."
-        : "The runner no longer exists in this namespace: it was unregistered, or its state was removed.";
+        ? t("runnerNotFoundClear")
+        : t("runnerNotFound");
     default:
       return null;
   }
@@ -105,7 +116,8 @@ export function explained(error: unknown, action: RunnerAction): unknown {
 
 /** The success toast of a history clear: how many runs went, and how many in progress were kept. */
 export function clearHistoryMessage(removed: number, kept: readonly string[]) {
-  const keptPart =
-    kept.length > 0 ? `, kept ${formatNumber(kept.length)} in progress` : "";
-  return `Cleared ${plural(removed, "run")}${keptPart}`;
+  const t = getText(RUNNER_ACTIONS_TEXT);
+  return kept.length > 0
+    ? t("clearedKept", { removed, kept: kept.length })
+    : t("cleared", { removed });
 }

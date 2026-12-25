@@ -3,7 +3,6 @@ import type {
   RunnerScheduleDto,
 } from "../../../../app/jobs/api/types";
 import { afterEach, describe, expect, it, jest } from "bun:test";
-import { NON_LOCAL_RUNNER_NOTE } from "../../../../app/jobs/screens/runners/runnerFormat";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import { permissionsFixture, problem } from "../fixtures";
 import {
@@ -195,7 +194,7 @@ describe("the runner screen", () => {
     expect(badges).toEqual(["Paused", "Other process"]);
     expect(page().queryByTestId("runner-id")).toBeNull();
     expect(page().getByTestId("non-local-note").textContent).toBe(
-      NON_LOCAL_RUNNER_NOTE,
+      "This runner is registered by another process; changes are adopted at its owner's next sync.",
     );
     expect(summaryValue("Registered here")).toBe("No (another process)");
     expect(summaryValue("Schedule")).toBe(

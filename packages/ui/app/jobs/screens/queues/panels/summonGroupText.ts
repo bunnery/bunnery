@@ -108,13 +108,6 @@ export function groupIsShared(
   return group.unit === "shared";
 }
 
-/**
- * The tooltip of a shared unit's mark on the Summoning screen's groups list,
- * in English: that screen reads it until it takes {@link SUMMON_GROUP_TEXT}'s
- * `sharedUnitTitle`, which the group card shows.
- */
-export const SHARED_UNIT_TITLE = SUMMON_GROUP_TEXT.messages.sharedUnitTitle;
-
 /** The Summoning screen's groups list: what a group's Unit cell says. */
 export function groupUnitLabel(
   group: Pick<SummonGroupStatusDto, "unit">,
@@ -159,23 +152,3 @@ export function groupSharesText(
         tableLabel: t("sharesTable", { group: group.name }),
       };
 }
-
-/**
- * The Summoning screen's groups list: the header of each group's shares of
- * today's attempts, in English until that screen reads
- * {@link SUMMON_GROUP_TEXT}'s `todayHeader`.
- */
-export const GROUPS_TODAY_HEADER = SUMMON_GROUP_TEXT.messages.todayHeader;
-
-/**
- * That header's tooltip, in English until the Summoning screen reads
- * {@link SUMMON_GROUP_TEXT}'s `todayTitle`.
- */
-export const GROUPS_TODAY_TITLE = SUMMON_GROUP_TEXT.messages.todayTitle;
-
-/**
- * The muted note in a shared unit's "Today, per queue" cell, in English
- * until the Summoning screen reads {@link SUMMON_GROUP_TEXT}'s
- * `sharedRowNote`.
- */
-export const SHARED_UNIT_ROW_NOTE = SUMMON_GROUP_TEXT.messages.sharedRowNote;

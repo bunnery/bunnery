@@ -8,7 +8,8 @@ import { Pager } from "../../../kit/components/Pager";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Table } from "../../../kit/components/Table";
 import { useClientPage } from "../../../kit/components/useClientPage";
-import { formatBytes, formatNumber } from "../../format";
+import type { Text } from "../../../kit/i18n";
+import { useFormat, useText } from "../../../kit/i18n";
 import { Link } from "../../router";
 import { WorkerActions } from "./actions";
 import {
@@ -23,6 +24,7 @@ import {
   summonUnitLabel,
 } from "./summon";
 import { targetBadgeLabel, targetHint } from "./target";
+import { WORKER_STATE_LABEL_KEYS, WORKER_TABLE_TEXT } from "./text";
 
 /**
  * The one worker table, shared by the Workers screen (grouped by server) and
@@ -30,35 +32,18 @@ import { targetBadgeLabel, targetHint } from "./target";
  * wherever it is listed — controls included.
  */
 
-/** How each state shows, and what it means. */
+/** How each state shows: its tone, and its tooltip's key (its name's is {@link WORKER_STATE_LABEL_KEYS}). */
 const STATE_BADGE: Readonly<
-  Record<WorkerState, { label: string; tone: BadgeTone; hint: string }>
+  Record<
+    WorkerState,
+    { tone: BadgeTone; hint: keyof (typeof WORKER_TABLE_TEXT)["messages"] }
+  >
 > = {
-  running: {
-    label: "Running",
-    tone: "success",
-    hint: "Taking jobs from its queue.",
-  },
-  paused: {
-    label: "Paused",
-    tone: "warning",
-    hint: "Its loop runs, but it takes no new jobs until it is resumed.",
-  },
-  stopping: {
-    label: "Stopping",
-    tone: "neutral",
-    hint: "Finishing the jobs it holds; it takes no more.",
-  },
-  stopped: {
-    label: "Stopped",
-    tone: "neutral",
-    hint: "Parked, and still listed, so it can be started again.",
-  },
-  restarting: {
-    label: "Restarting",
-    tone: "accent",
-    hint: "Taking up changed settings; this lasts milliseconds.",
-  },
+  running: { tone: "success", hint: "hintRunning" },
+  paused: { tone: "warning", hint: "hintPaused" },
+  stopping: { tone: "neutral", hint: "hintStopping" },
+  stopped: { tone: "neutral", hint: "hintStopped" },
+  restarting: { tone: "accent", hint: "hintRestarting" },
 };
 
 /** Props of {@link WorkerTable}. */
@@ -101,18 +86,8 @@ export interface WorkerTableProps {
   pageSize?: number;
 }
 
-/**
- * The Memory column's header tooltip. It says the two things a reader can
- * only get wrong once: whose memory it is, and that the figures do not add up
- * to a host's.
- */
-const MEMORY_HINT =
-  "Resident memory of the process this worker runs in, at its last report — not the worker's own. Workers sharing a pid repeat the same figure, so do not add these up; to size a host, take one row per pid.";
-
-/** One shared formatter for a heartbeat round trip: a sub-millisecond sample keeps its decimal. */
-const rttFormat = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 1,
-});
+/** A heartbeat round trip's format: a sub-millisecond sample keeps its decimal. */
+const RTT_FORMAT: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
 
 /**
  * The tooltip for a worker's Heartbeat cell, or `undefined` when it reports
@@ -122,12 +97,16 @@ const rttFormat = new Intl.NumberFormat(undefined, {
  * measures the driver round trip, so it is worded to be mistaken for neither
  * an average nor a network ping.
  */
-function heartbeatHint(worker: WorkerDto): string | undefined {
+function heartbeatHint(
+  worker: WorkerDto,
+  t: Text<(typeof WORKER_TABLE_TEXT)["messages"]>,
+  f: ReturnType<typeof useFormat>,
+): string | undefined {
   const rtt = worker.heartbeatRttMs;
   if (rtt === undefined) {
     return undefined;
   }
-  return `Last write took ${rttFormat.format(rtt)} ms (the previous report's round trip to the driver, not a network ping).`;
+  return t("heartbeatHint", { rtt: f.number(rtt, RTT_FORMAT) });
 }
 
 /**
@@ -159,30 +138,32 @@ function heartbeatHint(worker: WorkerDto): string | undefined {
  * whichever badge a later change put first.
  */
 function StateCell({ worker }: { worker: WorkerDto }) {
-  const badge = STATE_BADGE[workerState(worker)];
+  const t = useText(WORKER_TABLE_TEXT);
+  const state = workerState(worker);
+  const badge = STATE_BADGE[state];
   return (
     <>
       <Badge
         tone={badge.tone}
-        title={badge.hint}
+        title={t(badge.hint)}
         testId="worker-state"
       >
-        {badge.label}
+        {t(WORKER_STATE_LABEL_KEYS[state])}
       </Badge>{" "}
       {worker.control?.pending === true && (
         <Badge
           tone="accent"
-          title="A change was recorded and this worker has not taken it up yet. It applies within seconds."
+          title={t("changePendingHint")}
         >
-          Change pending
+          {t("changePending")}
         </Badge>
       )}{" "}
       {isStale(worker) && (
         <Badge
           tone="danger"
-          title="This worker stopped reporting. Its record lapses unless it reports again."
+          title={t("notReportingHint")}
         >
-          Not reporting
+          {t("notReporting")}
         </Badge>
       )}{" "}
       {worker.target !== undefined && (
@@ -190,7 +171,7 @@ function StateCell({ worker }: { worker: WorkerDto }) {
           className="worker-target"
           title={targetHint(worker.target)}
         >
-          <span className="visually-hidden">Runs in: </span>
+          <span className="visually-hidden">{t("runsIn")} </span>
           {targetBadgeLabel(worker.target)}
         </Badge>
       )}{" "}
@@ -229,17 +210,19 @@ function CounterCell({
   /** `WorkerDto.completed` or `.failed`: absent on a worker that does not report it. */
   value: number | undefined;
 }) {
+  const t = useText(WORKER_TABLE_TEXT);
+  const f = useFormat();
   return (
     <td className="num">
       {value === undefined ? (
         <span
           className="muted"
-          title="This worker does not report its counts (it predates them)."
+          title={t("countsNotReported")}
         >
           —
         </span>
       ) : (
-        formatNumber(value)
+        f.number(value)
       )}
     </td>
   );
@@ -260,17 +243,19 @@ function MemoryCell({
   /** `WorkerDto.rssBytes`: absent on a worker that does not report it. */
   value: number | undefined;
 }) {
+  const t = useText(WORKER_TABLE_TEXT);
+  const f = useFormat();
   return (
     <td className="num">
       {value === undefined ? (
         <span
           className="muted"
-          title="This worker does not report its process memory (it predates it)."
+          title={t("memoryNotReported")}
         >
           —
         </span>
       ) : (
-        formatBytes(value)
+        f.bytes(value)
       )}
     </td>
   );
@@ -291,6 +276,8 @@ export function WorkerTable({
   showMemory: offerMemory = false,
   pageSize,
 }: WorkerTableProps) {
+  const t = useText(WORKER_TABLE_TEXT);
+  const f = useFormat();
   const canMutate = useCanControlWorkers();
   const page = useClientPage(workers, pageSize ?? null);
   // Asked for, and reported by somebody: the figure rides the heartbeat, so it
@@ -323,14 +310,14 @@ export function WorkerTable({
       <Table label={label}>
         <thead>
           <tr>
-            <th scope="col">Worker</th>
-            {showQueue && <th scope="col">Queue</th>}
+            <th scope="col">{t("worker")}</th>
+            {showQueue && <th scope="col">{t("queue")}</th>}
             {showHost && (
               <th
                 scope="col"
                 data-priority="2"
               >
-                Host
+                {t("host")}
               </th>
             )}
             {showHost && (
@@ -339,24 +326,24 @@ export function WorkerTable({
                 className="num"
                 data-priority="3"
               >
-                Pid
+                {t("pid")}
               </th>
             )}
-            <th scope="col">State</th>
+            <th scope="col">{t("state")}</th>
             <th
               scope="col"
               className="num"
             >
-              Active / concurrency
+              {t("activeConcurrency")}
             </th>
             {showCounts && (
               <th
                 scope="col"
                 className="num"
                 data-priority="3"
-                title="Jobs this incarnation completed since it started; a restart starts it again."
+                title={t("completedHint")}
               >
-                Completed
+                {t("completed")}
               </th>
             )}
             {showCounts && (
@@ -364,9 +351,9 @@ export function WorkerTable({
                 scope="col"
                 className="num"
                 data-priority="3"
-                title="Attempts this incarnation failed since it started; a restart starts it again."
+                title={t("failedHint")}
               >
-                Failed
+                {t("failed")}
               </th>
             )}
             {showMemory && (
@@ -374,24 +361,24 @@ export function WorkerTable({
                 scope="col"
                 className="num"
                 data-priority="3"
-                title={MEMORY_HINT}
+                title={t("memoryHint")}
               >
-                Memory
+                {t("memory")}
               </th>
             )}
             <th
               scope="col"
               data-priority="3"
             >
-              Started
+              {t("started")}
             </th>
             <th
               scope="col"
               data-priority="2"
             >
-              Heartbeat
+              {t("heartbeat")}
             </th>
-            {showActions && <th scope="col">Actions</th>}
+            {showActions && <th scope="col">{t("actions")}</th>}
           </tr>
         </thead>
         <tbody>
@@ -409,7 +396,7 @@ export function WorkerTable({
                   <div className="worker-key">
                     <Link
                       to={workerPath(worker.queue, worker.key)}
-                      title={`Every instance of ${worker.key}, its settings and its numbers`}
+                      title={t("keyLink", { key: worker.key })}
                       data-testid={`worker-key-link-${worker.id}`}
                     >
                       {worker.key}
@@ -439,8 +426,7 @@ export function WorkerTable({
                 <StateCell worker={worker} />
               </td>
               <td className="num">
-                {formatNumber(worker.active)} /{" "}
-                {formatNumber(worker.concurrency)}
+                {f.number(worker.active)} / {f.number(worker.concurrency)}
               </td>
               {showCounts && <CounterCell value={worker.completed} />}
               {showCounts && <CounterCell value={worker.failed} />}
@@ -451,7 +437,7 @@ export function WorkerTable({
               <td>
                 <RelativeTime
                   value={worker.heartbeatAt}
-                  hint={heartbeatHint(worker)}
+                  hint={heartbeatHint(worker, t, f)}
                 />
               </td>
               {showActions && (
@@ -465,7 +451,7 @@ export function WorkerTable({
       </Table>
       {page.paged && (
         <Pager
-          label={`Pages of ${label}`}
+          label={t("pages", { label })}
           offset={page.offset}
           limit={page.limit}
           total={page.total}

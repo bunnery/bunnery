@@ -9,10 +9,10 @@ import {
 import { JOB_STATES } from "../../api/contract";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useApiClient } from "../../context";
-import { STATE_LABELS } from "../../format";
 import { useFormat, useText } from "../../../kit/i18n";
 import { usePollInterval } from "../../live";
 import { OVERVIEW_ADDED_TEXT } from "./addedText";
+import { STATE_TEXT, stateLabel } from "../../components/stateText";
 
 /** The title's `<muted>` tag: the qualifier, dimmed. */
 function mutedTag(children: ReactNode): ReactNode {
@@ -35,6 +35,7 @@ export interface AddedByStateGroupProps {
  */
 export function AddedByStateGroup({ range }: AddedByStateGroupProps) {
   const t = useText(OVERVIEW_ADDED_TEXT);
+  const ts = useText(STATE_TEXT);
   const f = useFormat();
   const api = useApiClient();
   const refetchInterval = usePollInterval(ADDED_BY_STATE_POLL_MS);
@@ -56,7 +57,7 @@ export function AddedByStateGroup({ range }: AddedByStateGroupProps) {
               key={state}
               className={`range-cell state-${state}`}
             >
-              <dt>{STATE_LABELS[state]}</dt>
+              <dt>{stateLabel(ts, state)}</dt>
               <dd>{f.number(added.data.counts[state])}</dd>
             </div>
           ))}

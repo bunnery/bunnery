@@ -6,7 +6,7 @@
 }
 
 .runner-id {
-  margin-left: var(--space-2);
+  margin-inline-start: var(--space-2);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
@@ -106,7 +106,7 @@
 }
 
 .history-table .numeric {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 

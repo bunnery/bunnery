@@ -128,7 +128,7 @@ function RangeStat({
         // Failed ATTEMPTS, not failed jobs: the series counts every attempt
         // that threw, including ones a retry later completed. Named so it
         // cannot be read as the `failed` state, which reads "Retrying"
-        // (STATE_LABELS).
+        // (`jobs.state`).
         {
           label: t("failedAttempts"),
           value: jobs.totals.failed,

@@ -127,7 +127,7 @@ describe("the Over the range tile's added-by-state group", () => {
     ] as const) {
       expect(text).toContain(`${label}${formatNumber(value)}`);
     }
-    // The `failed` state is "Retrying" here as everywhere (STATE_LABELS):
+    // The `failed` state is "Retrying" here as everywhere (`jobs.state`):
     // no "Failed" left to be read as the "Failed attempts" figure above.
     expect(text).not.toContain("Failed");
     const counts = page().getByTestId("state-counts").textContent ?? "";

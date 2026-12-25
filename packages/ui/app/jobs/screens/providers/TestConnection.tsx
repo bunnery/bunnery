@@ -3,9 +3,11 @@ import { validateProvider } from "../../api/providers";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
 import { ProblemBanner } from "../../components/ProblemBanner";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { displayText } from "../../format";
 import { providerCheck, validationSummary } from "./providerText";
+import { TEST_CONNECTION_TEXT } from "./text";
 
 /** Props of {@link TestConnection}. */
 export interface TestConnectionProps {
@@ -27,6 +29,7 @@ export interface TestConnectionProps {
  * Only a refused or broken request shows as a problem banner.
  */
 export function TestConnection({ providerId, label }: TestConnectionProps) {
+  const t = useText(TEST_CONNECTION_TEXT);
   const api = useApiClient();
   const test = useMutation({
     mutationFn: () => validateProvider(api, providerId),
@@ -41,14 +44,14 @@ export function TestConnection({ providerId, label }: TestConnectionProps) {
         size="sm"
         onClick={() => test.mutate()}
         disabled={test.isPending}
-        aria-label={`Test connection: ${label}`}
+        aria-label={t("buttonLabel", { name: label })}
       >
-        {test.isPending ? "Testing…" : "Test connection"}
+        {test.isPending ? t("testing") : t("button")}
       </Button>
       {test.isError && (
         <ProblemBanner
           error={test.error}
-          title="Could not run the test"
+          title={t("runFailed")}
         />
       )}
       {result !== undefined && !test.isPending && (
