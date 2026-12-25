@@ -30,12 +30,24 @@ interface Connection {
   upstream: WebSocket;
   /** What the server sent before the client's socket was open. */
   early: (string | ArrayBuffer)[];
+  /** Whether the server closed it, so the proxy's own close is not the client's. */
+  serverClosed?: boolean;
 }
 
 /** Options for {@link startProxy}. */
 export interface ProxyOptions {
   /** The path and query the server gets, from those the client called. Default: the same. */
   rewrite?: (target: string) => string;
+}
+
+/** A WebSocket close the proxy passed on. */
+export interface WebSocketClose {
+  /** Who closed it: the server, toward the client, or the client. */
+  by: "server" | "client";
+  /** The close code. */
+  code: number;
+  /** The close reason. */
+  reason: string;
 }
 
 /** A running proxy. */
@@ -56,6 +68,8 @@ export interface Proxy {
   cut: () => void;
   /** Changes one bit of the next binary WebSocket message going `to`, as somebody on the way could. */
   tamperNext: (to: Passed["to"]) => void;
+  /** Each WebSocket close that went past, in order: who closed, its code and reason. */
+  closes: () => readonly WebSocketClose[];
   /** Stops the proxy. */
   close: () => Promise<void>;
 }
@@ -89,6 +103,7 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
   const { rewrite = (target) => target } = options;
   const passed: Passed[] = [];
   const sockets = new Set<ServerWebSocket<Connection>>();
+  const closed: WebSocketClose[] = [];
   let last: (() => Request) | undefined;
   /** Which way the next binary WebSocket message is changed, if any. */
   let tamper: Passed["to"] | undefined;
@@ -208,6 +223,8 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
         upstream.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) =>
           toClient(data);
         upstream.onclose = ({ code, reason }) => {
+          closed.push({ by: "server", code, reason });
+          ws.data.serverClosed = true;
           // 1006 means "cut off": it cannot be sent, only done.
           if (code === 1006) ws.terminate();
           else ws.close(code, reason);
@@ -221,6 +238,8 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
       },
       close(ws, code, reason) {
         sockets.delete(ws);
+        if (ws.data.serverClosed !== true)
+          closed.push({ by: "client", code, reason });
         // A browser may send 1000 and 3000 to 4999 only.
         if (code === 1000 || code >= 3000) ws.data.upstream.close(code, reason);
         else ws.data.upstream.close();
@@ -248,7 +267,11 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
       const bytes = Buffer.concat(message?.chunks ?? []).subarray(0, 48);
       return bytes.toString("latin1").replace(/[^\x20-\x7E]/g, ".");
     },
-    clear: () => void passed.splice(0),
+    clear: () => {
+      passed.splice(0);
+      closed.splice(0);
+    },
+    closes: () => [...closed],
     resend: () => {
       if (last === undefined) throw new Error("no request went past yet");
       return fetch(last());

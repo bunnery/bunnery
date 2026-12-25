@@ -1,5 +1,5 @@
 /**
- * The store's secrets sealed at rest (`./sealing`, storage.md §8): an alert
+ * The store's secrets sealed at rest (`./sealing`): an alert
  * channel's webhook URL and signing secret, sealed field by field in a SQLite
  * store, opened only with the key ring, bound to their row, and moved onto a
  * new key with `resealStore`.
@@ -17,6 +17,11 @@
  * - A wrong key, an unknown key id, or a sealed value copied to another row
  *   is refused with a `SealedFieldError` naming the place and the reason,
  *   never the value.
+ * - **A key that was lost** never opens what it sealed, and every read of
+ *   that document rejects. A closed read (`get`/`list` with
+ *   `{ open: false }`) still answers its revision and its unsealed fields,
+ *   the sealed ones left as `{ "$sealed": … }`: enough to find what to
+ *   replace, and to replace it at the revision read.
  * - The files are temporary ones, deleted at the end; the keys are fixed
  *   bytes, for the example only.
  */
@@ -146,6 +151,72 @@ try {
     await readWith(path, [NOVEMBER], "on-call"),
     "unknown-key",
   );
+
+  /* ------------------------------------------------------------------ */
+  step("a lost key: a closed read still finds the document, for recovery");
+  {
+    // On a file of its own, sealed under October, then read as if October's
+    // key were gone: only November is in the ring.
+    const lostPath = join(dir, "lost.sqlite");
+    await writeChannels(lostPath, sealedFields({ keys: [OCTOBER] }));
+    const lost = sqliteStore({
+      path: lostPath,
+      codec: sealedFields({ keys: [NOVEMBER] }),
+    });
+    try {
+      checkEqual(
+        "an ordinary read rejects: unknown-key",
+        await readOutcome(() => lost.get("alertChannel", "on-call")),
+        "unknown-key",
+      );
+      const closed = await lost.get("alertChannel", "on-call", { open: false });
+      const body = closed?.doc as Record<string, unknown> | undefined;
+      show("on-call, read closed", body);
+      checkEqual(
+        "its revision and unsealed fields, the secrets still sealed",
+        [
+          typeof closed?.revision,
+          body?.name,
+          body?.kind,
+          typeof (body?.url as Record<string, unknown> | undefined)?.[
+            SEALED_MARKER
+          ],
+          typeof (body?.secret as Record<string, unknown> | undefined)?.[
+            SEALED_MARKER
+          ],
+        ],
+        ["number", "on-call", "webhook", "string", "string"],
+      );
+      const page = await lost.list(
+        "alertChannel",
+        { limit: 100 },
+        { open: false },
+      );
+      checkEqual(
+        "a closed list names both channels",
+        page.items.map((item) => item.id).sort(),
+        ["billing", "on-call"],
+      );
+      // The way back: new secrets, written at the revision the closed read
+      // gave, sealed under the key the ring has now.
+      const replaced = await lost.put(
+        "alertChannel",
+        "on-call",
+        { ...channel, secret: "NEW-SECRET-5c31" },
+        closed?.revision ?? null,
+      );
+      checkEqual(
+        "replaced at that revision, it opens again",
+        [
+          replaced.ok,
+          await readOutcome(() => lost.get("alertChannel", "on-call")),
+        ],
+        [true, "opened"],
+      );
+    } finally {
+      await lost.close();
+    }
+  }
 
   /* ------------------------------------------------------------------ */
   step("a sealed value copied into another row does not open there");
