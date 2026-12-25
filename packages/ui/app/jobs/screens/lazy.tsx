@@ -3,6 +3,7 @@ import type { AddedByStateGroupProps } from "./overview/added";
 import type { SectionProps } from "./overview/sections";
 import type { JobDefaultsPanelProps } from "./queues/panels/jobDefaults";
 import { onDemand } from "../../kit/onDemand";
+import { loading } from "../loadingText";
 
 export { onDemand };
 
@@ -17,79 +18,79 @@ export { onDemand };
 /** `/queues`, on demand. */
 export const QueuesListScreen = onDemand(
   async () => (await import("./queues")).QueuesListScreen,
-  "Loading the queues",
+  loading("queues"),
 );
 
 /** `/queues/:queue`, on demand. */
 export const QueueScreen = onDemand(
   async () => (await import("./queues")).QueueScreen,
-  "Loading the queue",
+  loading("queue"),
 );
 
 /** `/queues/:queue/jobs/:id`, on demand. */
 export const JobScreen = onDemand(
   async () => (await import("./job")).JobScreen,
-  "Loading the job",
+  loading("job"),
 );
 
 /** `/events`, on demand. */
 export const EventsScreen = onDemand(
   async () => (await import("./events")).EventsScreen,
-  "Loading the events",
+  loading("events"),
 );
 
 /** `/docs`, on demand. */
 export const DocsHomeScreen = onDemand(
   async () => (await import("./docs")).DocsHomeScreen,
-  "Loading the API docs",
+  loading("docs"),
 );
 
 /** `/docs/http[/:operationId]`, on demand. */
 export const HttpDocsScreen = onDemand(
   async () => (await import("./docs")).HttpDocsScreen,
-  "Loading the HTTP reference",
+  loading("httpDocs"),
 );
 
 /** `/docs/ws[/:item]`, on demand. */
 export const WsDocsScreen = onDemand(
   async () => (await import("./docs")).WsDocsScreen,
-  "Loading the WebSocket reference",
+  loading("wsDocs"),
 );
 
 /** `/runners`, on demand. */
 export const RunnersListScreen = onDemand(
   async () => (await import("./runners")).RunnersListScreen,
-  "Loading the runners",
+  loading("runners"),
 );
 
 /** `/runners/:runner`, on demand. */
 export const RunnerScreen = onDemand(
   async () => (await import("./runners")).RunnerScreen,
-  "Loading the runner",
+  loading("runner"),
 );
 
 /** `/workers`, on demand. */
 export const WorkersListScreen = onDemand(
   async () => (await import("./workers")).WorkersListScreen,
-  "Loading the workers",
+  loading("workers"),
 );
 
 /** `/summon`, on demand. */
 export const SummoningScreen = onDemand(
   async () => (await import("./summoning")).SummoningScreen,
-  "Loading the summon controllers",
+  loading("summoning"),
 );
 
 /** `/providers`, on demand. */
 export const ProvidersScreen = onDemand(
   async () => (await import("./providers")).ProvidersScreen,
-  "Loading the providers",
+  loading("providers"),
 );
 
 /** `/workers/:queue/:key`, on demand. */
 export const WorkerScreen = onDemand(
   async () => (await import("./workers")).WorkerScreen,
-  "Loading the worker",
+  loading("worker"),
 );
 
 /**
@@ -103,13 +104,13 @@ export const WorkerScreen = onDemand(
  */
 export const RunnersSection = onDemand<SectionProps>(
   async () => (await import("./overview/sections")).RunnersSection,
-  "Loading runner analytics",
+  loading("runnerAnalytics"),
 );
 
 /** The Overview's Workers analytics section, on demand; see {@link RunnersSection}. */
 export const WorkersSection = onDemand<SectionProps>(
   async () => (await import("./overview/sections")).WorkersSection,
-  "Loading worker analytics",
+  loading("workerAnalytics"),
 );
 
 /**
@@ -119,7 +120,7 @@ export const WorkersSection = onDemand<SectionProps>(
  */
 export const AddedByStateGroup = onDemand<AddedByStateGroupProps>(
   async () => (await import("./overview/added")).AddedByStateGroup,
-  "Loading jobs added in the range",
+  loading("addedByState"),
 );
 
 /**
@@ -130,7 +131,7 @@ export const AddedByStateGroup = onDemand<AddedByStateGroupProps>(
  */
 export const JobDefaultsPanel = onDemand<JobDefaultsPanelProps>(
   async () => (await import("./queues/panels/jobDefaults")).JobDefaultsPanel,
-  "Loading the job defaults",
+  loading("jobDefaults"),
 );
 
 /**
@@ -141,5 +142,5 @@ export const JobDefaultsPanel = onDemand<JobDefaultsPanelProps>(
  */
 export const AddFlowDialog = onDemand<AddFlowDialogProps>(
   async () => (await import("./job/AddFlowDialog")).AddFlowDialog,
-  "Loading the add-flow form",
+  loading("addFlow"),
 );

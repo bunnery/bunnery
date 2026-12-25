@@ -2143,6 +2143,8 @@ export default {
   "security.loading.banNew": "⟦Ļöáďîñĝ ţĥé ƀáñ ƒöŕɱ ········⟧",
   "security.loading.banTimeline": "⟦Ļöáďîñĝ ţĥé ƀáñ ţîɱéļîñé ··········⟧",
   "security.loading.bans": "⟦Ļöáďîñĝ ţĥé ƀáñš ·······⟧",
+  "security.loading.captchaFigures": "⟦Ļöáďîñĝ ĊÁƤŢĊĤÁ ƒîĝûŕéš ··········⟧",
+  "security.loading.captchaRules": "⟦Ļöáďîñĝ ţĥé ĊÁƤŢĊĤÁ ŕûļéš ··········⟧",
   "security.loading.credentialStuffing": "⟦Ļöáďîñĝ šîĝñ-îñ ƒîĝûŕéš ··········⟧",
   "security.loading.events": "⟦Ļöáďîñĝ ţĥé éṽéñţš ········⟧",
   "security.loading.geography": "⟦Ļöáďîñĝ ĝéöĝŕáƥĥý ·······⟧",
@@ -2152,6 +2154,12 @@ export default {
   "security.loading.listEntryNew": "⟦Ļöáďîñĝ ţĥé ļîšţ-éñţŕý ƒöŕɱ ···········⟧",
   "security.loading.lists": "⟦Ļöáďîñĝ ţĥé ļîšţš ·······⟧",
   "security.loading.outcomeMix": "⟦Ļöáďîñĝ ţĥé öûţċöɱé ɱîẋ ··········⟧",
+  "security.loading.partnerDetail": "⟦Ļöáďîñĝ ţĥé ƥáŕţñéŕ ċļîéñţ ···········⟧",
+  "security.loading.partnerForm":
+    "⟦Ļöáďîñĝ ţĥé ƥáŕţñéŕ ċļîéñţ ƒöŕɱ ·············⟧",
+  "security.loading.partnerSettings":
+    "⟦Ļöáďîñĝ ţĥé ĝáţéŵáý šéţţîñĝš ············⟧",
+  "security.loading.partners": "⟦Ļöáďîñĝ ţĥé ƥáŕţñéŕ ċļîéñţš ···········⟧",
   "security.loading.patterns": "⟦Ļöáďîñĝ ƥáţţéŕñš ·······⟧",
   "security.loading.policyEditor": "⟦Ļöáďîñĝ ţĥé ƥöļîċý ········⟧",
   "security.loading.ruleEdit": "⟦Ļöáďîñĝ ţĥé ŕûļé éďîţöŕ ··········⟧",
@@ -2162,6 +2170,8 @@ export default {
   "security.loading.services": "⟦Ļöáďîñĝ ţĥé šéŕṽîċéš ········⟧",
   "security.loading.servicesRoutes": "⟦Ļöáďîñĝ šéŕṽîċéš ·······⟧",
   "security.loading.sessions": "⟦Ļöáďîñĝ ţĥé šéššîöñ šéţţîñĝ ···········⟧",
+  "security.loading.signatureBase":
+    "⟦Ļöáďîñĝ ţĥé šîĝñáţûŕé ƀášé ţööļ ·············⟧",
   "security.loading.topOffenders": "⟦Ļöáďîñĝ ţöƥ öƒƒéñďéŕš ·········⟧",
   "security.loading.traffic": "⟦Ļöáďîñĝ ţŕáƒƒîċ ······⟧",
   "security.loading.versions": "⟦Ļöáďîñĝ ţĥé ṽéŕšîöñš ········⟧",

@@ -955,6 +955,24 @@ export type JobsUiMessageKey =
   | "jobs.live.refusedTitle"
   | "jobs.live.warnLocal"
   | "jobs.live.warnNotPublishing"
+  | "jobs.loading.addFlow"
+  | "jobs.loading.addedByState"
+  | "jobs.loading.docs"
+  | "jobs.loading.events"
+  | "jobs.loading.httpDocs"
+  | "jobs.loading.job"
+  | "jobs.loading.jobDefaults"
+  | "jobs.loading.providers"
+  | "jobs.loading.queue"
+  | "jobs.loading.queues"
+  | "jobs.loading.runner"
+  | "jobs.loading.runnerAnalytics"
+  | "jobs.loading.runners"
+  | "jobs.loading.summoning"
+  | "jobs.loading.worker"
+  | "jobs.loading.workerAnalytics"
+  | "jobs.loading.workers"
+  | "jobs.loading.wsDocs"
   | "jobs.meta.accessDenied"
   | "jobs.meta.loadFailed"
   | "jobs.meta.loading"
@@ -3315,6 +3333,24 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   },
   "jobs.live.warnLocal": { args: [], tags: [] },
   "jobs.live.warnNotPublishing": { args: [], tags: [] },
+  "jobs.loading.addFlow": { args: [], tags: [] },
+  "jobs.loading.addedByState": { args: [], tags: [] },
+  "jobs.loading.docs": { args: [], tags: [] },
+  "jobs.loading.events": { args: [], tags: [] },
+  "jobs.loading.httpDocs": { args: [], tags: [] },
+  "jobs.loading.job": { args: [], tags: [] },
+  "jobs.loading.jobDefaults": { args: [], tags: [] },
+  "jobs.loading.providers": { args: [], tags: [] },
+  "jobs.loading.queue": { args: [], tags: [] },
+  "jobs.loading.queues": { args: [], tags: [] },
+  "jobs.loading.runner": { args: [], tags: [] },
+  "jobs.loading.runnerAnalytics": { args: [], tags: [] },
+  "jobs.loading.runners": { args: [], tags: [] },
+  "jobs.loading.summoning": { args: [], tags: [] },
+  "jobs.loading.worker": { args: [], tags: [] },
+  "jobs.loading.workerAnalytics": { args: [], tags: [] },
+  "jobs.loading.workers": { args: [], tags: [] },
+  "jobs.loading.wsDocs": { args: [], tags: [] },
   "jobs.meta.accessDenied": { args: [], tags: [] },
   "jobs.meta.loadFailed": { args: [], tags: [] },
   "jobs.meta.loading": { args: [], tags: [] },

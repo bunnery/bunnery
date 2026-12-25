@@ -83,7 +83,7 @@ export const PolicyEditorScreen = onDemand<ScopeProps>(
 /** The policy editor's CAPTCHA tab, a chunk of its own beside the editor's. */
 export const CaptchaTabSection = onDemand(
   async () => (await import("./policies/captcha/CaptchaTab")).CaptchaTab,
-  "Loading the CAPTCHA rules",
+  loading("captchaRules"),
 );
 /** `/policies/versions`, on demand. */
 export const VersionsScreen = onDemand<ScopeProps>(
@@ -124,31 +124,31 @@ export const AgentDetailScreen = onDemand<ScopeProps>(
 /** `/partners`, on demand. */
 export const PartnersScreen = onDemand<ScopeProps>(
   async () => (await import("./partners/PartnersScreen")).PartnersScreen,
-  "Loading the partner clients",
+  loading("partners"),
 );
 
 /** `/partners/new` and `/partners/clients/:id/edit`, on demand. */
 export const PartnerFormScreen = onDemand<ScopeProps>(
   async () => (await import("./partners/PartnerForm")).PartnerForm,
-  "Loading the partner client form",
+  loading("partnerForm"),
 );
 
 /** `/partners/clients/:id`, on demand. */
 export const PartnerDetailScreen = onDemand<ScopeProps>(
   async () => (await import("./partners/PartnerDetail")).PartnerDetail,
-  "Loading the partner client",
+  loading("partnerDetail"),
 );
 
 /** `/partners/settings`, on demand. */
 export const PartnerSettingsScreen = onDemand<ScopeProps>(
   async () => (await import("./partners/PartnerSettings")).PartnerSettings,
-  "Loading the gateway settings",
+  loading("partnerSettings"),
 );
 
 /** `/partners/signature-base`, on demand. */
 export const SignatureBaseScreen = onDemand<ScopeProps>(
   async () => (await import("./partners/SignatureBaseTool")).SignatureBaseTool,
-  "Loading the signature base tool",
+  loading("signatureBase"),
 );
 
 /** `/alerts` and its tabs, on demand. */

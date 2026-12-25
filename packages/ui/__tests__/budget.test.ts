@@ -189,7 +189,11 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // gzipped) with each problem code's heading translated
     // (`app/security/problems.ts`), measured the same day on the same Bun:
     // raised from 266 to 268 KiB, the maintainer's decision, 2026-12-25.
-    localeChunkBytes: 268 * 1024,
+    // en-XA 268.0 KiB (49.9 KiB gzipped) with the screens' loading labels
+    // on messages (`app/security/loadingText.ts`), measured 2026-12-25 on
+    // Bun 1.5.0+9749a871a: raised from 268 to 270 KiB, gzip kept at 50, the
+    // maintainer's decision, 2026-12-25.
+    localeChunkBytes: 270 * 1024,
     localeChunkGzipBytes: 50 * 1024,
   },
   docs: {

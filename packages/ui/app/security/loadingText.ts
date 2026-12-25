@@ -84,6 +84,20 @@ export const LOADING_TEXT = defineMessages("security.loading", {
   patterns: "Loading patterns",
   /** The spinner's label while the analytics panel of iP-intel sources loads. */
   intelSources: "Loading IP-intel sources",
+  /** The spinner's label while the code of the analytics page's CAPTCHA panel loads. */
+  captchaFigures: "Loading CAPTCHA figures",
+  /** The spinner's label while the code of the policy editor's CAPTCHA tab loads. */
+  captchaRules: "Loading the CAPTCHA rules",
+  /** The spinner's label while the code of the `/partners` screen loads. */
+  partners: "Loading the partner clients",
+  /** The spinner's label while the code of the `/partners/new` screen loads. */
+  partnerForm: "Loading the partner client form",
+  /** The spinner's label while the code of the `/partners/clients/:id` screen loads. */
+  partnerDetail: "Loading the partner client",
+  /** The spinner's label while the code of the `/partners/settings` screen loads. */
+  partnerSettings: "Loading the gateway settings",
+  /** The spinner's label while the code of the `/partners/signature-base` screen loads. */
+  signatureBase: "Loading the signature base tool",
 });
 
 /** The messages of {@link LOADING_TEXT}. */

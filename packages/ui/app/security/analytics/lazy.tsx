@@ -73,7 +73,7 @@ export const IntelSourcesPanel = onDemand(
 /** CAPTCHA checks, failures and scores. */
 export const CaptchaPanel = onDemand(
   async () => (await import("./panels/Captcha")).Captcha,
-  "Loading CAPTCHA figures",
+  loading("captchaFigures"),
 );
 
 /** Every panel's loader, for the tests' preload. */
