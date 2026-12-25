@@ -546,6 +546,25 @@ describe("the published declaration", () => {
     });
   });
 
+  it("takes sections as securityUi() does, refusing a bad one with a TypeError before mounting", () => {
+    const base = { apiBase: "/security/api", basePath: "/host" };
+    const config = mountConfig({ ...base, sections: { audit: false } }, "none");
+    expect(config.sections?.audit).toBe(false);
+    expect(config.sections?.bans).toBe(true);
+    const element = document.createElement("div");
+    document.body.append(element);
+    expect(() =>
+      mountSecurityUi(element, {
+        ...base,
+        sections: { audit: "off" as unknown as boolean },
+      }),
+    ).toThrow(
+      new TypeError("mountSecurityUi: sections.audit must be a boolean"),
+    );
+    expect(element.children.length).toBe(0);
+    element.remove();
+  });
+
   it("is the entry's own type (lib/security/mount.ts)", () => {
     const declared: typeof DeclaredSecurity = mountSecurityUi;
     expect(declared).toBe(mountSecurityUi);

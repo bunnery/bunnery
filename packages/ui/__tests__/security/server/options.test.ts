@@ -5,6 +5,8 @@
 import { ConfigError } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { securityUi } from "../../../lib/security/index";
+import type { SecurityUiSectionId } from "../../../lib/security/browser/sections";
+import { SECURITY_SECTIONS } from "../../../lib/security/browser/sections";
 import {
   closeSecurityApis,
   fixtureSecurityUi,
@@ -132,6 +134,9 @@ describe("the config", () => {
       },
       unauthorized: null,
       shell: "full",
+      sections: Object.fromEntries(
+        SECURITY_SECTIONS.map((section) => [section.id, true]),
+      ) as Record<SecurityUiSectionId, boolean>,
       stepUp: null,
       idleText: {},
     });

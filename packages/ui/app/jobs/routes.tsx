@@ -1,11 +1,13 @@
+import type { JobsSection } from "../../lib/jobs/browser/sections.ts";
 import type { NavItem } from "./layout/nav";
 import type { RouteDef } from "./routing";
 import { EmptyState } from "../kit/components/EmptyState";
+import { SectionUnavailable } from "../kit/components/SectionUnavailable";
 import {
   QueuePermissionScope,
   RunnerPermissionScope,
 } from "./meta/PermissionScope";
-import { Navigate } from "./router";
+import { Link, Navigate } from "./router";
 import {
   DocsHomeScreen,
   EventsScreen,
@@ -23,8 +25,16 @@ import {
 } from "./screens/lazy";
 import { OverviewScreen } from "./screens/Overview";
 
-/** The routes this caller can reach, from its nav entries. */
-export function buildRoutes(nav: readonly NavItem[]): RouteDef[] {
+/**
+ * The routes this caller can reach, from its nav entries, then the pages of
+ * the sections the host switched off (`off`), which say so rather than
+ * answer not found. The start page is never one of those: with Overview off
+ * it opens the first section left.
+ */
+export function buildRoutes(
+  nav: readonly NavItem[],
+  off: readonly JobsSection[] = [],
+): RouteDef[] {
   const routes: RouteDef[] = [];
   const first = nav[0];
   const overview = nav.find((item) => item.id === "overview");
@@ -120,6 +130,20 @@ export function buildRoutes(nav: readonly NavItem[]): RouteDef[] {
       { path: "/docs/ws/:item", element: <WsDocsScreen /> },
       { path: "/docs/ws", element: <WsDocsScreen /> },
       { path: "/docs", element: <DocsHomeScreen /> },
+    );
+  }
+  for (const section of off) {
+    if (section.path === "/") continue;
+    const unavailable = (
+      <SectionUnavailable
+        section={section.label}
+        Link={Link}
+        to="/"
+      />
+    );
+    routes.push(
+      { path: `${section.path}/*`, element: unavailable },
+      { path: section.path, element: unavailable },
     );
   }
   return routes;

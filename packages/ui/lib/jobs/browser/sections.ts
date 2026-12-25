@@ -91,7 +91,8 @@ export interface JobsSectionsMeta {
  * - Runners: mode `runner` or `both`.
  * - Events: `meta.websocket`.
  * - API docs: `meta.docs`, and the `docs` part on.
- * - Every other one: the `manage` part on.
+ * - Every other one: the `manage` part on, and its own key of `sections`
+ *   not `false`.
  *
  * @param meta The API's `GET <api>/meta` body.
  * @param can Whether the caller may perform an action, from the API's `GET <api>/meta/permissions` (`actions[action] === true`).
@@ -107,15 +108,17 @@ export function jobsSectionsFor(
   const summoning = sections.summoning ?? true;
   const jobsMode = meta.mode === "jobs" || meta.mode === "both";
   const runnerMode = meta.mode === "runner" || meta.mode === "both";
+  const on = (id: Exclude<JobsSectionId, "docs" | "summoning">) =>
+    manage && (sections[id] ?? true);
   const served: Readonly<Record<JobsSectionId, boolean>> = {
-    overview: manage && jobsMode,
-    queues: manage && jobsMode,
-    workers: manage && jobsMode && meta.features.workers,
+    overview: on("overview") && jobsMode,
+    queues: on("queues") && jobsMode,
+    workers: on("workers") && jobsMode && meta.features.workers,
     summoning:
       manage && summoning && jobsMode && meta.features.summonList === true,
-    providers: manage && meta.features.providers,
-    runners: manage && runnerMode,
-    events: manage && Boolean(meta.websocket),
+    providers: on("providers") && meta.features.providers,
+    runners: on("runners") && runnerMode,
+    events: on("events") && Boolean(meta.websocket),
     docs: docs && Boolean(meta.docs),
   };
   return sectionsFor(JOBS_SECTIONS, can).filter(

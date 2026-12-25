@@ -23,13 +23,18 @@ export type Section = SecuritySection;
 /** The built sections, in nav order. */
 export const SECTIONS: readonly Section[] = SECURITY_SECTIONS;
 
-/** The sections the operator may use on the scope on screen, in nav order. */
+/**
+ * The sections the operator may use on the scope on screen, in nav order,
+ * less those the host switched off (`sections`, absent from an older
+ * config: every section on).
+ */
 export function navSections(
   scope: string | null,
   can: (permission: SecurityApiPermission) => boolean,
+  shown: Readonly<Partial<Record<Section["id"], boolean>>> = {},
 ): Section[] {
   return sectionsFor(
     SECTIONS,
     (permission) => scope !== null && can(permission),
-  );
+  ).filter((section) => shown[section.id] !== false);
 }

@@ -30,6 +30,18 @@ export interface JobsUiSections {
    * `true`, as in a config from before the option, which has no such key.
    */
   summoning?: boolean;
+  /** The Overview section, part of `manage`. Defaults to `true`. */
+  overview?: boolean;
+  /** The Queues section and its queue, job and worker pages reached from it, part of `manage`. Defaults to `true`. */
+  queues?: boolean;
+  /** The Workers section, part of `manage`. Defaults to `true`. */
+  workers?: boolean;
+  /** The Providers section, part of `manage`. Defaults to `true`. */
+  providers?: boolean;
+  /** The Runners section, part of `manage`. Defaults to `true`. */
+  runners?: boolean;
+  /** The Events section, part of `manage`. Defaults to `true`. */
+  events?: boolean;
 }
 
 /** Resolved configuration handed to the browser. Never carries secrets. */
@@ -66,7 +78,11 @@ export interface JobsUiConfig {
   websocket: { path: string; port: number | null } | null;
   /** Full paths of the API's spec documents, or `null` when docs are off. */
   docs: { openapi: string; asyncapi: string | null } | null;
-  /** Which sections are enabled. */
+  /**
+   * Which parts and sections are on (the `sections` option, checked): the
+   * groups `manage` and `docs`, and one key per section of `JOBS_SECTIONS`.
+   * A key a config from before the option lacks is on.
+   */
   sections: JobsUiSections;
   /** Initial colour scheme. */
   theme: UiTheme;

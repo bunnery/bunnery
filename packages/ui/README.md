@@ -757,6 +757,39 @@ securityUi({ api, brand, shell: "tabs" });
   mount's `TypeError`. The CSP is unchanged. Brand colours go through
   [`theme`](#colour-themes).
 
+### Hiding sections
+
+The jobs and security UIs take `sections`, one key per section id, on
+unless `false`:
+
+```ts
+jobsUi({ api, sections: { providers: false, events: false } });
+securityUi({ api, sections: { agents: false, sessions: false } });
+mountSecurityUi(element, { apiBase, basePath, sections: { audit: false } });
+```
+
+- **The ids are the sections'**: `JOBS_SECTIONS` and `SECURITY_SECTIONS`
+  below (`SecurityUiSectionId` names the security UI's). The jobs UI also
+  keeps its two groups, `manage` (every screen but the API docs) and
+  `docs`.
+- **A section turned off** leaves the nav, and a link or bookmark to one of
+  its pages shows "Not available here" with a way back to the start page,
+  rather than the not-found screen. With the first section (Overview,
+  Analytics) off, the start page opens the first section left. That
+  includes the jobs UI's `summoning: false`: `/summon` says it is not
+  available here, where it was a 404 before.
+- **Its words are messages**: `kit.section.unavailable.title`,
+  `kit.section.unavailable.description` (with `{section}`, the section's
+  name) and `kit.section.unavailable.action`, which `messages` replaces per
+  language like any other.
+- **It is presentation, not access control.** The API's permissions still
+  decide what a caller may read and do, and a request made without the UI
+  is answered as before.
+- **Checked when the UI is created**: a value that is not a boolean throws
+  the UI's `ConfigError` (a mount's `TypeError`); so do an unknown security
+  section id, every security section off, and the jobs UI's `manage` and
+  `docs` both off. The docs viewer has one screen and takes no `sections`.
+
 **The sections are data**, from each UI's browser entry, so a page's own
 side menu lists what the UI's nav lists:
 
@@ -791,7 +824,7 @@ const menu = sectionsFor(JOBS_SECTIONS, (action) => permissions.actions[action] 
   ```
 
   The security UI's sections hang on permission alone, so `sectionsFor` is
-  its whole rule.
+  its whole rule; leave out the ids you turned off with `sections` as well.
 - The docs viewer's two sections need nothing; it shows only the one
   matching its document.
 

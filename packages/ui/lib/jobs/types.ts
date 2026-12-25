@@ -75,9 +75,14 @@ export interface JobsUiBaseOptions extends UiLocaleOptions<JobsUiMessageKey> {
    */
   brand?: UiBrand;
   /**
-   * Sections to enable: `manage`, `docs`, and `summoning` (the Summoning
-   * screen, part of `manage`). Each defaults to `true`; switching both
-   * `manage` and `docs` off is a `ConfigError`.
+   * Parts and sections to show: the groups `manage` (every screen but the
+   * API docs) and `docs`, and one key per section of `JOBS_SECTIONS`
+   * (`overview`, `queues`, `workers`, `summoning`, `providers`, `runners`,
+   * `events`; `docs` is both). Each defaults to `true`; `false` leaves the
+   * section out of the nav, and its pages say it is not available here.
+   * This is presentation, not access control: the API's permissions still
+   * decide what a caller may read and do. Switching both `manage` and
+   * `docs` off is a `ConfigError`.
    */
   sections?: Partial<JobsUiSections>;
   /**

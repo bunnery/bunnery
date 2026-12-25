@@ -436,6 +436,7 @@
         "UiAuthorize",
         "UiAuthorizeResult",
         "UiBrand",
+        "SecurityUiSectionId",
         "SecurityUi",
         "SecurityUiOptions",
         "SecurityUiApiOptions",
@@ -507,6 +508,7 @@
       ],
       "types": [
         "SecurityUiConfig",
+        "SecurityUiSectionId",
         "SecurityIdleText",
         "UiTheme",
         "UiUnauthorized",

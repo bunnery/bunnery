@@ -1,8 +1,14 @@
 import type { JobsUiSections } from "../../../lib/jobs/browser/config.ts";
-import type { JobsSectionId } from "../../../lib/jobs/browser/sections.ts";
+import type {
+  JobsSection,
+  JobsSectionId,
+} from "../../../lib/jobs/browser/sections.ts";
 import type { JobsApiAction } from "../api/contract";
 import type { MetaDto } from "../api/types";
-import { jobsSectionsFor } from "../../../lib/jobs/browser/sections.ts";
+import {
+  JOBS_SECTIONS,
+  jobsSectionsFor,
+} from "../../../lib/jobs/browser/sections.ts";
 
 /** Stable ids of the nav entries: the sections' (`JOBS_SECTIONS`), and the API docs' two children. */
 export type NavId = JobsSectionId | "docs-http" | "docs-ws";
@@ -69,5 +75,19 @@ export function buildNav({ meta, sections, can }: NavInputs): NavItem[] {
       });
     }
     return { id: "docs", label: section.label, to: section.path, children };
+  });
+}
+
+/**
+ * The sections the host switched off with `sections`, whatever the caller's
+ * permissions and the API's features: their pages say the section is not
+ * available here instead of not found. `manage: false` turns off every
+ * section but the API docs; `docs` is both a part and a section.
+ */
+export function switchedOff(sections: JobsUiSections): JobsSection[] {
+  const manage = sections.manage;
+  return JOBS_SECTIONS.filter((section) => {
+    if (section.id === "docs") return !sections.docs;
+    return !manage || sections[section.id] === false;
   });
 }

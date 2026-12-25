@@ -10,6 +10,7 @@ import type { ResolvedUiBrand } from "../../kit/browser/brand";
 import type { UiI18nConfig } from "../../kit/browser/i18n/types";
 import type { UiIdleText } from "../../kit/browser/idleText";
 import type { UiUnauthorized } from "../../kit/browser/unauthorized";
+import type { SecurityUiSectionId } from "./sections";
 
 export type { UiTheme };
 
@@ -62,6 +63,11 @@ export interface SecurityUiConfig {
    * options keeps working: without it the UI is in English.
    */
   i18n?: UiI18nConfig;
+  /**
+   * Which sections are on (the `sections` option, checked), by id. Optional,
+   * so a config written before the option keeps working: every section on.
+   */
+  sections?: Readonly<Record<SecurityUiSectionId, boolean>>;
   /** How much of its own frame the UI draws (the `shell` option, checked; `"full"` when unset). */
   shell: UiShell;
   /** The idle timeout's wording (the `idleText` option, checked): only the keys given; `{}` keeps every default. */

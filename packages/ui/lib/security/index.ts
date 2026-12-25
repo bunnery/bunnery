@@ -24,6 +24,7 @@ export type {
 export type { UiAuthorize } from "../kit/serve";
 export type { UiAuthorizeResult, UiBrand } from "../kit/browser/shared";
 export type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
+export type { SecurityUiSectionId } from "./browser/sections";
 export { SECURITY_UI_CONFIG_ELEMENT_ID } from "./browser/config";
 export type {
   UiAlign,

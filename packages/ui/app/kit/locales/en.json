@@ -1,3 +1,6 @@
 {
-  "kit.locale.label": "Language"
+  "kit.locale.label": "Language",
+  "kit.section.unavailable.action": "Go to the start page",
+  "kit.section.unavailable.description": "{section} is turned off on this page. The menu lists the sections you can open here.",
+  "kit.section.unavailable.title": "Not available here"
 }

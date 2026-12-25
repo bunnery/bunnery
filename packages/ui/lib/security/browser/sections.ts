@@ -50,3 +50,46 @@ export type SecuritySection = (typeof SECURITY_SECTIONS)[number];
 
 /** A permission one of {@link SECURITY_SECTIONS} needs. */
 export type SecuritySectionPermission = NonNullable<SecuritySection["needs"]>;
+
+/** A section's id: what the `sections` option names. */
+export type SecurityUiSectionId = SecuritySection["id"];
+
+/**
+ * Checks the `sections` option: an object of section ids and booleans, at
+ * least one section left on. Returns every id with its setting (on unless
+ * `false`). Unset is every section on.
+ *
+ * @param value The option as the host passed it.
+ * @param fail Builds the caller's own error (`ConfigError`, a mount's `TypeError`).
+ */
+export function resolveSecuritySections(
+  value: unknown,
+  fail: (message: string, context: Record<string, unknown>) => Error,
+): Readonly<Record<SecurityUiSectionId, boolean>> {
+  const sections = Object.fromEntries(
+    SECURITY_SECTIONS.map((section) => [section.id, true]),
+  ) as Record<SecurityUiSectionId, boolean>;
+  if (value === undefined) return Object.freeze(sections);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw fail("sections must be an object of section ids and booleans", {
+      sections: value,
+    });
+  }
+  for (const [id, shown] of Object.entries(value as Record<string, unknown>)) {
+    if (!(id in sections)) {
+      throw fail(
+        `sections.${id} is not a section: use ${SECURITY_SECTIONS.map((section) => section.id).join(", ")}`,
+        { section: id },
+      );
+    }
+    if (shown === undefined) continue;
+    if (typeof shown !== "boolean") {
+      throw fail(`sections.${id} must be a boolean`, { [id]: shown });
+    }
+    sections[id as SecurityUiSectionId] = shown;
+  }
+  if (!Object.values(sections).includes(true)) {
+    throw fail("sections: at least one section must be on", { sections });
+  }
+  return Object.freeze(sections);
+}

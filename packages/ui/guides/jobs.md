@@ -87,7 +87,7 @@ call it and throws a `ConfigError` for anything unusable.
 | `basePath` | `string` | `"/jobs"` | Absolute, not `"/"`, with segments of `[\w.~-]`. A trailing slash is dropped. It must not equal or sit under the API's `basePath`. |
 | `title` | `string` | `"Jobs"` | The page title and the header's title. It is HTML-escaped. |
 | `brand` | `{ name, logo?, logoDark?, homeUrl? }` | none | Your app's name and logo, first in the header or tab bar, linking to `homeUrl`; the page title becomes `"<title> · <name>"`. A logo is a path on this origin or a `data:image/svg+xml` URL. See [Your brand](../README.md#your-brand). |
-| `sections` | `{ manage?, docs?, summoning? }` | all `true` | Turn one off: `{ manage: false }` serves the docs only, and `{ summoning: false }` leaves out the Summoning section (its nav entry, its `/summon` screen and the links to it), for an app that summons no workers. A queue's own Summon tab stays, and shows only on a queue that has a summoner. Turning both `manage` and `docs` off is an error. |
+| `sections` | `{ manage?, docs?, overview?, queues?, workers?, summoning?, providers?, runners?, events? }` | all `true` | Turn a part or a section off: `{ manage: false }` serves the docs only; a section's id (`JOBS_SECTIONS`) leaves out that section alone, its nav entry and its pages, which then say it is not available here (`{ queues: false }`). `{ summoning: false }` also drops the links to `/summon`, for an app that summons no workers; a queue's own Summon tab stays, and shows only on a queue that has a summoner. With `overview` off, `/` opens the first section left. Turning both `manage` and `docs` off is an error. Hiding a section is presentation, not access control: the API's permissions still decide what a caller may read and do, and a request made without the UI is answered as before. |
 | `csrfHeader` | `string \| false` | none* | Must match the API's `csrf.header`. `false` or unset means none, and `config.csrfHeader` is then `null`. \*When the API exposes `api.info.csrf.header`, that value becomes the default. |
 | `authorize` | `(req, { asset, path }) => boolean \| { allow, status?, reason? }` | none | Guards the shell and the bundle. It can be sync or async and fails closed, as the API's does: a denial is 401 only for `status: 401` and 403 for any other status (`429` and `500` included), an unrecognised answer gives 403 and a throw gives 500. To answer 429, rate-limit in `middleware`. |
 | `unauthorized` | `{ redirectTo, returnParam?, statuses? }` | off | Sends the browser to a sign-in page (or any page) when the caller is not authorized, instead of leaving it on screens that report a 401. `redirectTo` is a path (`"/login"`) or an `http(s)` URL; `returnParam` (`"returnTo"`; `false` for none) carries the page the user was on; `statuses` is `[401]`, add `403` to redirect on that too. See [Sending the browser to sign in](#sending-the-browser-to-sign-in). |
@@ -423,6 +423,14 @@ actions authorize against the queue; it does not wait for the answer. Because th
 untargeted map, `/queues` and `/runners` list every queue and runner, even one
 the host's `authorize` refuses entirely; its link then leads to "Jobs hidden",
 "Job hidden" or "Runner hidden". An action counts only when the map holds it and it is `true`.
+
+Each row's `sections.manage` (or `sections.docs`) is the part; the
+section's own key (`sections.queues`, `sections.runners`, …) gates it too,
+on unless `false`. A section switched off that way is left out of the nav,
+and its routes show "Not available here" rather than the not-found screen.
+Hiding a section is presentation, not access control: the API's
+permissions still decide what a caller may read and do, and a request
+made without the UI is answered as before.
 An element that is not allowed is absent, not disabled. "Mutation" below means
 the action and `meta.readOnly` false. The API's own 401/403 stays the
 authority, since the map is never asked about one particular job.

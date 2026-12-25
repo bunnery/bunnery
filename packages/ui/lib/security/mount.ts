@@ -15,6 +15,7 @@ import type {
   UnauthorizedOptions,
 } from "../kit/browser/unauthorized";
 import type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
+import type { SecurityUiSectionId } from "./browser/sections";
 
 /**
  * What {@link mountSecurityUi} takes: where the API and the UI live, and the
@@ -30,6 +31,13 @@ export interface SecurityMountOptions
     > {
   /** The control plane API's base URL (`createSecurityApi`'s `basePath`, or an origin-qualified URL). */
   apiBase: string;
+  /**
+   * Sections to show, by id, as `securityUi()`'s `sections`: `false` leaves
+   * one out of the nav and its pages say it is not available here.
+   * Presentation, not access control. A bad value throws a `TypeError`.
+   * Default: all on.
+   */
+  sections?: Partial<Record<SecurityUiSectionId, boolean>>;
   /** Where the host routes the UI's paths (`"/admin/security"`). */
   basePath: string;
   /**

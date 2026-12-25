@@ -45,6 +45,7 @@ import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { resolveIdleText } from "./idleText";
 import { createShellRenderer } from "./shell";
 import { normalizeBasePath, securityStepUpUrl } from "./stepUpUrl";
+import { resolveSecuritySections } from "./browser/sections";
 
 /** Each SecurityUi's bundle loader, for {@link securityUiMountTags}. */
 const mountSources = new WeakMap<object, () => Promise<UiAssets>>();
@@ -212,6 +213,7 @@ export function createSecurityUi(
       basePath,
     }),
     shell: resolveShell(options.shell, fail),
+    sections: resolveSecuritySections(options.sections, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
     stepUp,
     idleText: resolveIdleText(options.idleText, fail),

@@ -4,11 +4,14 @@
  * a section the operator may not use shows "No access".
  */
 import type { ComponentType, ReactNode } from "react";
+import type { SecurityUiSectionId } from "../../lib/security/browser/sections";
 import { useCanFn } from "./meta/hooks";
 import { LiveProvider } from "./live/LiveProvider";
 import { Layout } from "./layout/Layout";
 import { navSections, SECTIONS } from "./layout/nav";
-import { Routes } from "./router";
+import { Link, Navigate, Routes } from "./router";
+import { useUiConfig } from "./context";
+import { SectionUnavailable } from "../kit/components/SectionUnavailable";
 import { useLocation } from "./routing";
 import { ScopePermissions } from "./scope/ScopePermissions";
 import { SCOPE_PARAM } from "./scope/scope";
@@ -48,12 +51,24 @@ import { AnalyticsScreen } from "./analytics/AnalyticsScreen";
 function Sections({ scope }: { scope: string | null }) {
   const can = useCanFn();
   const { search } = useLocation();
-  const nav = navSections(scope, can);
+  const shown: Readonly<Partial<Record<SecurityUiSectionId, boolean>>> =
+    useUiConfig().sections ?? {};
+  const nav = navSections(scope, can, shown);
   const named = new URLSearchParams(search).get(SCOPE_PARAM);
   const query =
     named === null ? "" : `?${SCOPE_PARAM}=${encodeURIComponent(named)}`;
   const guard = (id: string, element: ReactNode) => {
     const section = SECTIONS.find((item) => item.id === id)!;
+    if (shown[section.id] === false) {
+      // The host's choice, whoever is signed in: no permission is named.
+      return (
+        <SectionUnavailable
+          section={section.label}
+          Link={Link}
+          to={`/${query}`}
+        />
+      );
+    }
     return nav.includes(section) ? (
       element
     ) : (
@@ -82,10 +97,16 @@ function Sections({ scope }: { scope: string | null }) {
         routes={[
           {
             path: "/",
-            element: guard(
-              "analytics",
-              scope === null ? null : <AnalyticsScreen scope={scope} />,
-            ),
+            // With Analytics off, the start page is the first section left.
+            element:
+              shown.analytics === false && nav[0] !== undefined ? (
+                <Navigate to={`${nav[0].path}${query}`} />
+              ) : (
+                guard(
+                  "analytics",
+                  scope === null ? null : <AnalyticsScreen scope={scope} />,
+                )
+              ),
           },
           ...scoped("services", [
             ["/services/new", ServiceFormScreen],

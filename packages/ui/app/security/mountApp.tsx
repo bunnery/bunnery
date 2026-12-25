@@ -33,6 +33,7 @@ import { LiveOptionsContext } from "./live/context";
 import { AppProviders } from "./providers";
 import { createQueryClient } from "./queryClient";
 import { breakGlassStore } from "./session/breakGlass";
+import { resolveSecuritySections } from "../../lib/security/browser/sections.ts";
 
 /** What tests pass beside a host's options. */
 export interface SecurityMountInternals {
@@ -66,6 +67,14 @@ function idleTextOf(
   );
 }
 
+/** The mount's `sections`, checked as `securityUi()` checks them, with `fn` named in the error. */
+function mountSections(options: SecurityMountOptions, fn = "mountSecurityUi") {
+  return resolveSecuritySections(
+    options.sections,
+    (message) => new TypeError(`${fn}: ${message}`),
+  );
+}
+
 /**
  * Checks a host's options before anything is mounted, as `fn` (the mount
  * function's or the embed component's name) in its `TypeError`s; returns
@@ -79,6 +88,7 @@ export function checkSecurityOptions(
   requireString(options, "apiBase", fn);
   // Checked before anything is mounted (`mountConfig` reads them again).
   resolveMountBrand(options.brand, fn);
+  mountSections(options, fn);
   idleTextOf(options, fn);
   requireMountCsrfHeader(options.csrfHeader, fn, DEFAULT_SECURITY_CSRF_HEADER);
   resolveMountUnauthorized(options.unauthorized, fn);
@@ -114,6 +124,7 @@ export function mountConfig(
     theme: resolveMountTheme(options.theme ?? "inherit", options.themeSource),
     layout: configLayout(options),
     shell,
+    sections: mountSections(options, fn),
     unauthorized: resolveMountUnauthorized(options.unauthorized, fn),
     // The step-up page is served by `securityUi()`'s router, not mounted.
     stepUp: null,

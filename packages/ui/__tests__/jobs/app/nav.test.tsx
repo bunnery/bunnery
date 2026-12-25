@@ -266,12 +266,16 @@ describe("the rendered layout", () => {
     expect(await page().findByTestId("docs-home", {}, LOADED)).toBeTruthy();
   });
 
-  it("leaves Summoning out of the nav, and its URL is the 404, with sections.summoning off (#975)", async () => {
+  it("leaves Summoning out of the nav, and its URL says it is not available here, with sections.summoning off (#975)", async () => {
     visit("/jobs/summon?group=gpu");
     const { calls } = renderApp({
       config: { sections: { manage: true, docs: true, summoning: false } },
     });
-    const missing = await page().findByTestId("not-found", {}, LOADED);
+    const missing = await page().findByTestId(
+      "section-unavailable",
+      {},
+      LOADED,
+    );
     expect(sidebarLinks()).toEqual([
       "Overview",
       "Queues",

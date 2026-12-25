@@ -202,12 +202,18 @@ The silent ones come first, then the loud ones.
     (`{ redirectTo }` gets `returnParam: "returnTo"` and `statuses: [401]`;
     `csrfHeader: false` is none). The security UI and the idle timeout
     refuse `csrfHeader: false`, since the security API always checks one.
-12. **A brand logo on a CDN, or a brand that never shows.** `brand.logo`
+13. **A brand logo on a CDN, or a brand that never shows.** `brand.logo`
     and `logoDark` must be a path on the UI's origin or a
     `data:image/svg+xml` URL (the pages' CSP allows no other images); an
     `https://` logo throws `ConfigError` (a `TypeError` for a mount). The
     brand is drawn only with `shell` `"full"` or `"tabs"`, so a mount, whose
     default is `"none"`, shows it only when given a shell.
+14. **`sections` used as access control.** `{ bans: false }` (security) or
+    `{ queues: false }` (jobs) only leaves the section out of the nav; its
+    pages say "Not available here", but the API still answers whoever its
+    permissions allow. Restrict with the API's `authorize` or permissions.
+    A host menu built with `sectionsFor` must leave the same ids out;
+    `jobsSectionsFor(meta, can, sections)` does it for the jobs UI.
 
 ## Testing
 
@@ -489,13 +495,13 @@ A stylesheet (`./dist/jobs/mount.css`); it exports no names.
 
 Values: `DEFAULT_BASE_PATH`, `DEFAULT_TITLE`, `SECURITY_UI_CONFIG_ELEMENT_ID`, `createSecurityUi`, `securityStepUpUrl`, `securityUi`, `securityUiMountTags`
 
-Types: `SecurityIdleText`, `SecurityUi`, `SecurityUiApiOptions`, `SecurityUiAuthorize`, `SecurityUiAuthorizeContext`, `SecurityUiBaseOptions`, `SecurityUiConfig`, `SecurityUiInternals`, `SecurityUiOptions`, `SecurityUiStepUpOptions`, `SecurityUiUrlOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiBrand`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
+Types: `SecurityIdleText`, `SecurityUi`, `SecurityUiApiOptions`, `SecurityUiAuthorize`, `SecurityUiAuthorizeContext`, `SecurityUiBaseOptions`, `SecurityUiConfig`, `SecurityUiInternals`, `SecurityUiOptions`, `SecurityUiSectionId`, `SecurityUiStepUpOptions`, `SecurityUiUrlOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiBrand`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
 ### `@bunnery/ui/security/browser`
 
 Values: `DEFAULT_MOUNT_LAYOUT`, `DEFAULT_MOUNT_SHELL`, `DEFAULT_PAGE_SHELL`, `SECURITY_SECTIONS`, `SECURITY_UI_CONFIG_ELEMENT_ID`, `UI_SHELLS`, `checkMessages`, `isUiShell`, `resolveMountLayout`, `resolveMountTheme`, `sectionsFor`, `securityStepUpUrl`
 
-Types: `HostColorScheme`, `MountElement`, `MountLayout`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `MountedUi`, `SecurityIdleText`, `SecuritySection`, `SecuritySectionPermission`, `SecurityUiConfig`, `SecurityUiMessageKey`, `SecurityUiText`, `UiAlign`, `UiDensity`, `UiLayout`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiSection`, `UiShell`, `UiTheme`, `UiUnauthorized`, `UiUnauthorizedStatus`
+Types: `HostColorScheme`, `MountElement`, `MountLayout`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `MountedUi`, `SecurityIdleText`, `SecuritySection`, `SecuritySectionPermission`, `SecurityUiConfig`, `SecurityUiMessageKey`, `SecurityUiSectionId`, `SecurityUiText`, `UiAlign`, `UiDensity`, `UiLayout`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiSection`, `UiShell`, `UiTheme`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
 ### `@bunnery/ui/security/embed`
 
