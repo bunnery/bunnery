@@ -8,7 +8,9 @@
  * choice.
  */
 import type { Routes } from "../../api/routes.gen";
+import { getText } from "../../../kit/i18n/context";
 import { durationWords, parseDuration } from "../../session/duration";
+import { SESSION_FORM_TEXT } from "./text";
 
 /** `GET /session-policy`. */
 export type SessionPolicyView = Routes["GET /session-policy"]["responses"][200];
@@ -22,54 +24,41 @@ export type ActivityKind = SessionPolicyDto["activity"][number];
 /** What unlocks a locked session. */
 export type UnlockWith = SessionPolicyDto["unlockWith"];
 
-/** Every activity kind, in the order the screen lists them, with its label. */
+/** A key of the form's messages. */
+type FormKey = keyof typeof SESSION_FORM_TEXT.messages;
+
+/** Every activity kind, in the order the screen lists them, with its label's and hint's message keys. */
 export const ACTIVITY_CHOICES: readonly {
   readonly value: ActivityKind;
-  readonly label: string;
-  readonly hint: string;
+  readonly label: FormKey;
+  readonly hint: FormKey;
 }[] = [
-  {
-    value: "pointer",
-    label: "Mouse or touch",
-    hint: "Moving the pointer, clicking, tapping.",
-  },
-  { value: "keyboard", label: "Keyboard", hint: "Pressing any key." },
-  { value: "scroll", label: "Scrolling", hint: "Scrolling a page or a list." },
-  {
-    value: "navigation",
-    label: "Opening a screen",
-    hint: "Going to another screen.",
-  },
-  {
-    value: "read",
-    label: "Loading data",
-    hint: "A search, a filter, the next page.",
-  },
-  {
-    value: "write",
-    label: "Making a change",
-    hint: "Anything saved, sent or deleted.",
-  },
+  { value: "pointer", label: "pointer", hint: "pointerHint" },
+  { value: "keyboard", label: "keyboard", hint: "keyboardHint" },
+  { value: "scroll", label: "scroll", hint: "scrollHint" },
+  { value: "navigation", label: "navigation", hint: "navigationHint" },
+  { value: "read", label: "read", hint: "readHint" },
+  { value: "write", label: "write", hint: "writeHint" },
 ];
 
 /**
- * Each setting of what unlocks a locked session, with its label: a key per
- * value the API takes (the generated `UnlockWith`), so a value the API
+ * Each setting of what unlocks a locked session, with its label's message
+ * key: a key per value the API takes (the generated `UnlockWith`), so a value the API
  * gains fails the type-check until it has a label here and a choice in the
  * form. `totp-or-password` asks each operator for their authenticator code
  * when they have one set up, else for their password.
  */
-const UNLOCK_LABELS: Readonly<Record<UnlockWith, string>> = {
-  password: "Password",
-  totp: "Authenticator code",
-  "password+totp": "Password and authenticator code",
-  "totp-or-password": "Authenticator code, or password without one",
+const UNLOCK_LABELS: Readonly<Record<UnlockWith, FormKey>> = {
+  password: "unlockPassword",
+  totp: "unlockTotp",
+  "password+totp": "unlockBoth",
+  "totp-or-password": "unlockEither",
 };
 
-/** What unlocks a locked session, with its label, in the form's order. */
+/** What unlocks a locked session, with its label's message key, in the form's order. */
 export const UNLOCK_CHOICES: readonly {
   readonly value: UnlockWith;
-  readonly label: string;
+  readonly label: FormKey;
 }[] = (Object.keys(UNLOCK_LABELS) as UnlockWith[]).map((value) => ({
   value,
   label: UNLOCK_LABELS[value],
@@ -124,33 +113,37 @@ function readDuration(
   text: string,
   example: string,
 ): { ms: number } | { problem: string } {
+  const t = getText(SESSION_FORM_TEXT);
   const trimmed = text.trim();
-  if (trimmed === "")
-    return { problem: `Enter a duration, such as ${example}.` };
+  if (trimmed === "") return { problem: t("durationMissing", { example }) };
   if (trimmed.length < TEXT_BOUNDS.min || trimmed.length > TEXT_BOUNDS.max)
     return {
-      problem: `Write it in ${TEXT_BOUNDS.min} to ${TEXT_BOUNDS.max} characters, such as ${example}.`,
+      problem: t("durationLength", {
+        min: TEXT_BOUNDS.min,
+        max: TEXT_BOUNDS.max,
+        example,
+      }),
     };
   const ms = parseDuration(trimmed);
-  return ms === null
-    ? {
-        problem: `Write a number with its unit, such as ${example} or 1h 30m (s, m, h).`,
-      }
-    : { ms };
+  return ms === null ? { problem: t("durationFormat", { example }) } : { ms };
 }
 
 /**
  * What is wrong with `draft`, by field, as the API would refuse it.
- * `maxIdle` is the server's ceiling (`null`: none).
+ * `maxIdle` is the server's ceiling (`null`: none); `words` writes a
+ * length of time in words (English by default; the screen passes the
+ * locale's).
  */
 export function checkDraft(
   draft: SessionDraft,
   maxIdle: string | null,
+  words: (ms: number) => string = durationWords,
 ): DraftProblems {
+  const t = getText(SESSION_FORM_TEXT);
   const problems: DraftProblems = {};
   const ceilingMs = maxIdle === null ? null : parseDuration(maxIdle);
   if (ceilingMs !== null && !draft.enabled)
-    problems.enabled = `This server requires a timeout of at most ${maxIdle}: it cannot be turned off.`;
+    problems.enabled = t("required", { max: maxIdle ?? "" });
   const timeout = readDuration(draft.timeout, "15m");
   let timeoutMs: number | null = null;
   if ("problem" in timeout) problems.timeout = timeout.problem;
@@ -158,18 +151,17 @@ export function checkDraft(
     timeout.ms < IDLE_BOUNDS.minTimeoutMs ||
     timeout.ms > IDLE_BOUNDS.maxTimeoutMs
   )
-    problems.timeout = "Choose from 1 minute to 24 hours.";
+    problems.timeout = t("timeoutRange");
   else if (ceilingMs !== null && timeout.ms > ceilingMs)
-    problems.timeout = `This server allows at most ${maxIdle}.`;
+    problems.timeout = t("timeoutCeiling", { max: maxIdle ?? "" });
   else timeoutMs = timeout.ms;
   const warn = readDuration(draft.warnBefore, "60s");
   if ("problem" in warn) problems.warnBefore = warn.problem;
   else if (warn.ms < IDLE_BOUNDS.minWarnMs)
-    problems.warnBefore = "Warn at least 10 seconds before.";
+    problems.warnBefore = t("warnShort");
   else if (timeoutMs !== null && warn.ms > timeoutMs / 2)
-    problems.warnBefore = `Warn at most half the timeout before: ${durationWords(timeoutMs / 2)}.`;
-  if (draft.activity.length === 0)
-    problems.activity = "Choose at least one kind of activity.";
+    problems.warnBefore = t("warnLong", { duration: words(timeoutMs / 2) });
+  if (draft.activity.length === 0) problems.activity = t("activityMissing");
   return problems;
 }
 

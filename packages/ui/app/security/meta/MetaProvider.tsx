@@ -15,6 +15,8 @@ import { useSecurityClient } from "../context";
 import { SignInRequired } from "../screens/SignInRequired";
 import { MeContext } from "./me";
 import { MetaContext } from "./hooks";
+import { useText } from "../../kit/i18n";
+import { META_TEXT } from "./text";
 
 /** Props of {@link MetaProvider}. */
 export interface MetaProviderProps {
@@ -25,6 +27,7 @@ export interface MetaProviderProps {
 /** See the module's description. */
 export function MetaProvider({ children }: MetaProviderProps) {
   const { client } = useSecurityClient();
+  const t = useText(META_TEXT);
   const meta = useQuery({
     queryKey: queryKeys.meta(),
     queryFn: ({ signal }) => dataOf(client.get("/meta", { signal })),
@@ -54,7 +57,7 @@ export function MetaProvider({ children }: MetaProviderProps) {
     <MetaGate
       value={value}
       error={meta.error ?? permissions.error ?? me.error}
-      loadingLabel="Loading the security API"
+      loadingLabel={t("loading")}
       renderError={(error) => (
         <SignInRequired
           error={error}

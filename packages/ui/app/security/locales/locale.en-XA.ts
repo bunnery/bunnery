@@ -518,4 +518,1033 @@ export default {
   "kit.toast.notifications": "⟦Ñöţîƒîċáţîöñš ······⟧",
   "kit.toolbar.filters": "⟦Ƒîļţéŕš ···⟧",
   "kit.toolbar.filtersActive": "⟦Ƒîļţéŕš ({count}) ····⟧",
+  "security.actor.byRealActor": "⟦{operator} (ƀý {realActor}) ···⟧",
+  "security.apiReference.failed":
+    "⟦Ċöûļď ñöţ ļöáď ţĥé ÖƥéñÁƤÎ ďöċûɱéñţ ··············⟧",
+  "security.apiReference.loading":
+    "⟦Ļöáďîñĝ ţĥé ÖƥéñÁƤÎ ďöċûɱéñţ ············⟧",
+  "security.approvalDetail.againstNone":
+    "⟦Áĝáîñšţ ñö ƥûƀļîšĥéď ƥöļîċý. ············⟧",
+  "security.approvalDetail.againstVersion":
+    "⟦Áĝáîñšţ ṽéŕšîöñ {version}. ·······⟧",
+  "security.approvalDetail.approvals": "⟦Áƥƥŕöṽáļš ····⟧",
+  "security.approvalDetail.approve": "⟦Áƥƥŕöṽé ···⟧",
+  "security.approvalDetail.asked": "⟦Ášķéď ··⟧",
+  "security.approvalDetail.askedBy": "⟦Ášķéď ƀý ····⟧",
+  "security.approvalDetail.askedByYou":
+    "⟦{actor} (ýöû: áñöţĥéŕ öƥéŕáţöŕ ďéċîďéš) ·············⟧",
+  "security.approvalDetail.change": "⟦Ţĥé ċĥáñĝé ····⟧",
+  "security.approvalDetail.changeReadFailed":
+    "⟦Ţĥé ċĥáñĝé ċöûļď ñöţ ƀé ŕéáď ············⟧",
+  "security.approvalDetail.closeReview": "⟦Ċļöšé ţĥé ŕéṽîéŵ ·······⟧",
+  "security.approvalDetail.dangerous": "⟦Ŵĥý îţ ñééďš áñ áƥƥŕöṽáļ ··········⟧",
+  "security.approvalDetail.decide": "⟦Ďéċîďé ···⟧",
+  "security.approvalDetail.decided": "⟦Ďéċîďéď ···⟧",
+  "security.approvalDetail.decidedBy": "⟦ƀý {actor}, {at} ··⟧",
+  "security.approvalDetail.decidedByReason":
+    "⟦ƀý {actor}, {at}: “{reason}” ····⟧",
+  "security.approvalDetail.decision": "⟦Ďéċîšîöñ ····⟧",
+  "security.approvalDetail.estimate": "⟦Éšţîɱáţé îɱƥáċţ ······⟧",
+  "security.approvalDetail.estimateFailed": "⟦Ţĥé éšţîɱáţé ƒáîļéď ········⟧",
+  "security.approvalDetail.estimating": "⟦Éšţîɱáţîñĝ… ·····⟧",
+  "security.approvalDetail.expires": "⟦Éẋƥîŕéš ···⟧",
+  "security.approvalDetail.facts": "⟦Ƒáċţš ··⟧",
+  "security.approvalDetail.loading": "⟦Ļöáďîñĝ ţĥé áƥƥŕöṽáļ ········⟧",
+  "security.approvalDetail.noChange": "⟦Îţ ċĥáñĝéš ñöţĥîñĝ. ········⟧",
+  "security.approvalDetail.outcomeApproved":
+    "⟦Áƥƥŕöṽéď: ţĥé ċĥáñĝé îš ċáŕŕîéď öûţ. ···············⟧",
+  "security.approvalDetail.outcomeConflict":
+    "⟦Ţĥé áƥƥŕöṽáļ ċĥáñĝéď ɱéáñŵĥîļé: ŕéáď îţ áĝáîñ. ···················⟧",
+  "security.approvalDetail.outcomeFailed": "⟦Ñöţ ďéċîďéď. ·····⟧",
+  "security.approvalDetail.outcomeFailedDetail":
+    "⟦Ñöţ ďéċîďéď: {detail} ······⟧",
+  "security.approvalDetail.outcomeRejected": "⟦Ŕéĵéċţéď. ····⟧",
+  "security.approvalDetail.outcomeStale":
+    "⟦Šţáļé: ţĥé ƥöļîċý ɱöṽéď öñ šîñċé îţ ŵáš ášķéď, šö ñöţĥîñĝ ŵáš ƥûƀļîšĥéď. ·····························⟧",
+  "security.approvalDetail.overlap":
+    "⟦Áñöţĥéŕ öƥéŕáţöŕ ďéċîďéš: {person} îš ƀéĥîñď ƀöţĥ ţĥîš ŕéʠûéšţ áñď ýöûŕ šéššîöñ. ·····························⟧",
+  "security.approvalDetail.readFailed":
+    "⟦Ţĥé áƥƥŕöṽáļ ċöûļď ñöţ ƀé ŕéáď ············⟧",
+  "security.approvalDetail.readingChange": "⟦Ŕéáďîñĝ ţĥé ċĥáñĝé ········⟧",
+  "security.approvalDetail.reason": "⟦Ŕéášöñ (öƥţîöñáļ) ·······⟧",
+  "security.approvalDetail.reasonExample":
+    "⟦é.ĝ. Ċĥéċķéď ţĥé ďîƒƒ ŵîţĥ ţĥé ƥáýɱéñţš ţéáɱ ··················⟧",
+  "security.approvalDetail.reject": "⟦Ŕéĵéċţ ···⟧",
+  "security.approvalDetail.summary": "⟦Šûɱɱáŕý ···⟧",
+  "security.approvalDetail.title": "⟦{change}: {scope} ·⟧",
+  "security.approvals.columnAsked": "⟦Ášķéď ··⟧",
+  "security.approvals.columnAskedBy": "⟦Ášķéď ƀý ····⟧",
+  "security.approvals.columnChange": "⟦Ċĥáñĝé ···⟧",
+  "security.approvals.columnExpires": "⟦Éẋƥîŕéš ···⟧",
+  "security.approvals.columnScope": "⟦Šċöƥé ··⟧",
+  "security.approvals.columnState": "⟦Šţáţé ··⟧",
+  "security.approvals.description":
+    "⟦Ċĥáñĝéš ţĥáţ ñééď á šéċöñď ƥéŕšöñ: éáċĥ ŵáîţš ĥéŕé ûñţîļ áñöţĥéŕ öƥéŕáţöŕ áƥƥŕöṽéš öŕ ŕéĵéċţš îţ, öŕ îţ éẋƥîŕéš. ·············································⟧",
+  "security.approvals.emptyDescription":
+    "⟦Ñö ċĥáñĝé öñ ţĥîš šċöƥé ĥáš ášķéď ƒöŕ á šéċöñď ƥéŕšöñ. ······················⟧",
+  "security.approvals.emptyTitle": "⟦Ñö áƥƥŕöṽáļ. ·····⟧",
+  "security.approvals.pages": "⟦Áƥƥŕöṽáļ ƥáĝéš ······⟧",
+  "security.approvals.readFailed":
+    "⟦Ţĥé áƥƥŕöṽáļš ċöûļď ñöţ ƀé ŕéáď ·············⟧",
+  "security.approvals.title": "⟦Áƥƥŕöṽáļš ····⟧",
+  "security.approvalsLabels.bansLift": "⟦Ļîƒţ ɱáţċĥîñĝ ƀáñš ········⟧",
+  "security.approvalsLabels.policyPublish": "⟦Ƥûƀļîšĥ á ƥöļîċý ·······⟧",
+  "security.approvalsLabels.policyRollback": "⟦Ŕöļļ á ƥöļîċý ƀáċķ ········⟧",
+  "security.approvalsLabels.roleBindingCreate": "⟦Ɓîñď á ŕöļé ·····⟧",
+  "security.approvalsLabels.roleBindingDelete":
+    "⟦Ŕéɱöṽé á ŕöļé ƀîñďîñĝ ·········⟧",
+  "security.approvalsLabels.serviceIdentityDelete":
+    "⟦Ŕéɱöṽé á šéŕṽîċé îďéñţîţý ··········⟧",
+  "security.approvalsLabels.serviceIdentityPut":
+    "⟦Ċĥáñĝé á šéŕṽîċé îďéñţîţý ··········⟧",
+  "security.approvalsLabels.sessionPolicyUpdate":
+    "⟦Ċĥáñĝé ţĥé îďļé ţîɱéöûţ ··········⟧",
+  "security.approvalsLabels.statusApproved": "⟦Áƥƥŕöṽéď ····⟧",
+  "security.approvalsLabels.statusExpired": "⟦Éẋƥîŕéď ···⟧",
+  "security.approvalsLabels.statusPending": "⟦Ƥéñďîñĝ ···⟧",
+  "security.approvalsLabels.statusRejected": "⟦Ŕéĵéċţéď ····⟧",
+  "security.approvalsLabels.statusReview":
+    "⟦Ŕéṽîéŵ (ƥûƀļîšĥéď îñ áñ éɱéŕĝéñċý) ··············⟧",
+  "security.approvalsLabels.statusStale":
+    "⟦Šţáļé (ţĥé ƥöļîċý ɱöṽéď öñ) ···········⟧",
+  "security.audit.action": "⟦Áċţîöñ ···⟧",
+  "security.audit.actionExample": "⟦ƥöļîċý.ƥûƀļîšĥ ······⟧",
+  "security.audit.actor": "⟦Áċţöŕ ··⟧",
+  "security.audit.actorExample": "⟦é.ĝ. áļîċé ····⟧",
+  "security.audit.columnAction": "⟦Áċţîöñ ···⟧",
+  "security.audit.columnActor": "⟦Áċţöŕ ··⟧",
+  "security.audit.columnNumber": "⟦# ·⟧",
+  "security.audit.columnPhase": "⟦Ƥĥášé ··⟧",
+  "security.audit.columnScope": "⟦Šċöƥé ··⟧",
+  "security.audit.columnWhen": "⟦Ŵĥéñ ··⟧",
+  "security.audit.emptyDescription":
+    "⟦Ñö áûďîţ éñţŕý ɱáţċĥéš ţĥéšé ƒîļţéŕš. ···············⟧",
+  "security.audit.emptyTitle": "⟦Ñö éñţŕý ɱáţċĥéš. ·······⟧",
+  "security.audit.export": "⟦Éẋƥöŕţ (ĴŠÖÑ Ļîñéš) ········⟧",
+  "security.audit.exportFailed": "⟦Ţĥé éẋƥöŕţ ƒáîļéď. ········⟧",
+  "security.audit.exportFailedDetail": "⟦Ţĥé éẋƥöŕţ ƒáîļéď: {detail} ········⟧",
+  "security.audit.exported":
+    "⟦Éẋƥöŕţéď {count, plural, one {# éñţŕý} other {# éñţŕîéš}}. Ţĥé éẋƥöŕţ îš îţšéļƒ áñ áûďîţ éñţŕý. ·························⟧",
+  "security.audit.exporting": "⟦Éẋƥöŕţîñĝ… ····⟧",
+  "security.audit.filters": "⟦Ƒîļţéŕš ···⟧",
+  "security.audit.from": "⟦Ƒŕöɱ ··⟧",
+  "security.audit.newestFirst": "⟦Ñéŵéšţ ƒîŕšţ ·····⟧",
+  "security.audit.oldestFirst": "⟦Öļďéšţ ƒîŕšţ ·····⟧",
+  "security.audit.order": "⟦Öŕďéŕ ··⟧",
+  "security.audit.pages": "⟦Áûďîţ ƥáĝéš ·····⟧",
+  "security.audit.readFailed":
+    "⟦Ţĥé áûďîţ ļöĝ ċöûļď ñöţ ƀé ŕéáď ·············⟧",
+  "security.audit.realActor": "⟦Ŕéáļ áċţöŕ ····⟧",
+  "security.audit.realActorExample":
+    "⟦é.ĝ. ţĥé áďɱîñ ŵĥö áċţéď ƒöŕ ţĥéɱ ··············⟧",
+  "security.audit.realActorHint":
+    "⟦Öñļý éñţŕîéš ɱáďé ƀý ţĥîš ƥéŕšöñ öñ áñ öƥéŕáţöŕ''š ƀéĥáļƒ (áñ áďɱîñ îɱƥéŕšöñáţîñĝ ţĥéɱ, šáý) ·····································⟧",
+  "security.audit.table": "⟦Áûďîţ éñţŕîéš ······⟧",
+  "security.audit.title": "⟦Áûďîţ: {scope} ···⟧",
+  "security.audit.titleEvery": "⟦Áûďîţ: éṽéŕý šċöƥé ········⟧",
+  "security.audit.to": "⟦Ţö ·⟧",
+  "security.auditEntry.actor": "⟦Áċţöŕ ··⟧",
+  "security.auditEntry.after": "⟦Áƒţéŕ ··⟧",
+  "security.auditEntry.asHashed": "⟦Ţĥé éñţŕý áš ĥášĥéď ········⟧",
+  "security.auditEntry.audit": "⟦Áûďîţ ··⟧",
+  "security.auditEntry.before": "⟦Ɓéƒöŕé ···⟧",
+  "security.auditEntry.beforeAfter": "⟦Ɓéƒöŕé áñď áƒţéŕ ·······⟧",
+  "security.auditEntry.changes": "⟦Ċĥáñĝéš ···⟧",
+  "security.auditEntry.entry": "⟦Éñţŕý ··⟧",
+  "security.auditEntry.facts": "⟦Ƒáċţš ··⟧",
+  "security.auditEntry.hash": "⟦Ĥášĥ ··⟧",
+  "security.auditEntry.loading": "⟦Ļöáďîñĝ ţĥé éñţŕý ·······⟧",
+  "security.auditEntry.noEntry": "⟦Ţĥéŕé îš ñö áûďîţ éñţŕý “{n}”. ···········⟧",
+  "security.auditEntry.phase": "⟦Ƥĥášé ··⟧",
+  "security.auditEntry.previousHash": "⟦Ƥŕéṽîöûš ĥášĥ ······⟧",
+  "security.auditEntry.readFailed": "⟦Éñţŕý {n} ċöûļď ñöţ ƀé ŕéáď ··········⟧",
+  "security.auditEntry.scope": "⟦Šċöƥé ··⟧",
+  "security.auditEntry.title": "⟦Éñţŕý {n}: {action} ····⟧",
+  "security.auditEntry.when": "⟦Ŵĥéñ ··⟧",
+  "security.auditPhase.done": "⟦Ďöñé ··⟧",
+  "security.auditPhase.event": "⟦Éṽéñţ ··⟧",
+  "security.auditPhase.intent": "⟦Îñţéñţ ···⟧",
+  "security.auditPhase.intentApplied":
+    "⟦Îñţéñţ, áƥƥļîéď (ñö ďöñé éñţŕý) ·············⟧",
+  "security.auditPhase.intentDone": "⟦Îñţéñţ, ďöñé ·····⟧",
+  "security.auditPhase.intentNotApplied": "⟦Îñţéñţ, ñöţ áƥƥļîéď ········⟧",
+  "security.auditVerify.broken": "⟦Ɓŕöķéñ ···⟧",
+  "security.auditVerify.chain": "⟦Ţĥé ċĥáîñ ····⟧",
+  "security.auditVerify.checked":
+    "⟦{entries, plural, one {# éñţŕý} other {# éñţŕîéš}} ċĥéċķéď, {checkpoints, plural, one {# ċĥéċķƥöîñţ} other {# ċĥéċķƥöîñţš}}. ····················⟧",
+  "security.auditVerify.checkedRange":
+    "⟦{entries, plural, one {# éñţŕý} other {# éñţŕîéš}} ċĥéċķéď ({first} ţö {last}), {checkpoints, plural, one {# ċĥéċķƥöîñţ} other {# ċĥéċķƥöîñţš}}. ······················⟧",
+  "security.auditVerify.checkpoint":
+    "⟦Ļáţéšţ ċĥéċķƥöîñţ: éñţŕý {n}, šîĝñéď {at} ŵîţĥ ķéý {keyId}. ··················⟧",
+  "security.auditVerify.externalChecked":
+    "⟦Ċĥéċķéď áĝáîñšţ ţĥé éẋţéŕñáļ šîñķš'' ċöƥîéš. ··················⟧",
+  "security.auditVerify.externalNone":
+    "⟦Ñö éẋţéŕñáļ ċĥéċķƥöîñţ šîñķ îš ċöñƒîĝûŕéď. ·················⟧",
+  "security.auditVerify.externalWriteOnly":
+    "⟦Ţĥé éẋţéŕñáļ šîñķš áŕé ŵŕîţé-öñļý: ţĥéîŕ ċöƥîéš ċöûļď ñöţ ƀé ŕéáď ƀáċķ ĥéŕé. ·······························⟧",
+  "security.auditVerify.intact": "⟦Îñţáċţ ···⟧",
+  "security.auditVerify.noCheckpoint": "⟦Ñö ċĥéċķƥöîñţ šîĝñéď ýéţ. ··········⟧",
+  "security.auditVerify.problem": "⟦Éñţŕý {n}: {reason}, {detail} ····⟧",
+  "security.auditVerify.problemFrom":
+    "⟦Éñţŕý {n}: {reason}, {detail} (ċĥéċķƥöîñţ ƒŕöɱ {source}) ············⟧",
+  "security.auditVerify.readingCheckpoint":
+    "⟦Ŕéáďîñĝ ţĥé ļáţéšţ ċĥéċķƥöîñţ… ············⟧",
+  "security.auditVerify.unconfirmedNotApplied":
+    "⟦Éñţŕý {n}, {action} öñ {scope}: ţĥé ċĥáñĝé ŵáš ñöţ áƥƥļîéď ················⟧",
+  "security.auditVerify.unconfirmedThere":
+    "⟦Éñţŕý {n}, {action} öñ {scope}: ţĥé ċĥáñĝé îš ţĥéŕé ··············⟧",
+  "security.auditVerify.unconfirmedTitle":
+    "⟦Îñţéñţš ŵîţĥ ñö ďöñé éñţŕý ···········⟧",
+  "security.auditVerify.verify": "⟦Ṽéŕîƒý ţĥé ċĥáîñ ·······⟧",
+  "security.auditVerify.verifyFailed":
+    "⟦Ţĥé ċĥáîñ ċöûļď ñöţ ƀé ṽéŕîƒîéď ·············⟧",
+  "security.auditVerify.verifying": "⟦Ṽéŕîƒýîñĝ… ····⟧",
+  "security.autoBans.byRule": "⟦Ɓý ŕûļé, öñ ţĥîš ƥáĝé ·········⟧",
+  "security.autoBans.description":
+    "⟦Ţĥé ƀáñš ţĥé éñĝîñéš ɱáďé ƀý ţĥéɱšéļṽéš, áš ţĥéîŕ éṽéñţš ŕéƥöŕţ ţĥéɱ. ····························⟧",
+  "security.autoBans.emptyFiltered":
+    "⟦Ñö ƀáñ éṽéñţ ɱáţċĥéš ţĥéšé ƒîļţéŕš. ··············⟧",
+  "security.autoBans.emptyNone":
+    "⟦Ñö éñĝîñé ĥáš ŕéƥöŕţéď á ƀáñ ƒöŕ ţĥîš šċöƥé. ··················⟧",
+  "security.autoBans.emptyTitle": "⟦Ñö áûţöɱáţîċ ƀáñš ·······⟧",
+  "security.autoBans.fleetBan": "⟦Ṁáķé á ƒļééţ ƀáñ ·······⟧",
+  "security.autoBans.fleetBanApiKey":
+    "⟦Ṁáķé á ƒļééţ ƀáñ (ÁƤÎ ķéý ķéý) ············⟧",
+  "security.autoBans.fleetBanIp": "⟦Ṁáķé á ƒļééţ ƀáñ (áďďŕéšš) ···········⟧",
+  "security.autoBans.fleetBanUser": "⟦Ṁáķé á ƒļééţ ƀáñ (ûšéŕ ķéý) ···········⟧",
+  "security.autoBans.fleetColumn": "⟦Ƒļééţ ƀáñ ····⟧",
+  "security.autoBans.loading": "⟦Ļöáďîñĝ ţĥé áûţöɱáţîċ ƀáñš ···········⟧",
+  "security.autoBans.loadingPermissions":
+    "⟦Ļöáďîñĝ ţĥé ƥéŕɱîššîöñš ··········⟧",
+  "security.autoBans.noRule": "⟦(ñö ŕûļé) ····⟧",
+  "security.autoBans.onlyRule": "⟦Öñļý ţĥé ƀáñš ƀý {rule} ·······⟧",
+  "security.autoBans.pages": "⟦Áûţöɱáţîċ ƀáñš ƥáĝéš ········⟧",
+  "security.autoBans.readError":
+    "⟦Ţĥé áûţöɱáţîċ ƀáñš ċöûļď ñöţ ƀé ŕéáď ···············⟧",
+  "security.autoBans.table": "⟦Áûţöɱáţîċ ƀáñš ······⟧",
+  "security.autoBans.title": "⟦Áûţöɱáţîċ ƀáñš: {scope} ·······⟧",
+  "security.banDetail.action": "⟦Áċţîöñ ···⟧",
+  "security.banDetail.actionFailed": "⟦Ţĥé áċţîöñ ƒáîļéď. ········⟧",
+  "security.banDetail.actions": "⟦Áċţîöñš ···⟧",
+  "security.banDetail.allEvents":
+    "⟦Áļļ ţĥé šûƀĵéċţ''š éṽéñţš ƀéƒöŕé îţ ··············⟧",
+  "security.banDetail.atBy": "⟦{at} ƀý {actor} ··⟧",
+  "security.banDetail.bans": "⟦Ɓáñš ··⟧",
+  "security.banDetail.ends": "⟦Éñďš ··⟧",
+  "security.banDetail.expired": "⟦Éẋƥîŕéď ···⟧",
+  "security.banDetail.extend": "⟦Éẋţéñď ···⟧",
+  "security.banDetail.extend24h": "⟦24ĥ ƒŕöɱ ñöŵ ·····⟧",
+  "security.banDetail.extend30d": "⟦30ď ƒŕöɱ ñöŵ ·····⟧",
+  "security.banDetail.extend7d": "⟦7ď ƒŕöɱ ñöŵ ·····⟧",
+  "security.banDetail.extend90d": "⟦90ď ƒŕöɱ ñöŵ ·····⟧",
+  "security.banDetail.extendTo": "⟦Éẋţéñď ţö ····⟧",
+  "security.banDetail.extended": "⟦Éẋţéñďéď. ····⟧",
+  "security.banDetail.facts": "⟦Ƒáċţš ··⟧",
+  "security.banDetail.history": "⟦Ĥîšţöŕý ···⟧",
+  "security.banDetail.historyEntry": "⟦{at}: {action} ƀý {actor} ···⟧",
+  "security.banDetail.historyEntryStatus":
+    "⟦{at}: {action} ƀý {actor} ({status}) ····⟧",
+  "security.banDetail.historyTruncated":
+    "⟦Öļďéŕ éñţŕîéš áŕé îñ ţĥé áûďîţ ļöĝ. ··············⟧",
+  "security.banDetail.hitsCapped": "⟦{count, number}+ ·⟧",
+  "security.banDetail.hitsSince": "⟦Ĥîţš šîñċé ····⟧",
+  "security.banDetail.inForce": "⟦Îñ ƒöŕċé ····⟧",
+  "security.banDetail.ladderStep": "⟦Ļáďďéŕ šţéƥ ·····⟧",
+  "security.banDetail.ledToIt": "⟦Ŵĥáţ ļéď ţö îţ ······⟧",
+  "security.banDetail.lift": "⟦Ļîƒţ ··⟧",
+  "security.banDetail.lifted": "⟦Ļîƒţéď ···⟧",
+  "security.banDetail.liftedAt": "⟦Ļîƒţéď ···⟧",
+  "security.banDetail.liftedDone": "⟦Ļîƒţéď. ···⟧",
+  "security.banDetail.loading": "⟦Ļöáďîñĝ ţĥé ƀáñ ······⟧",
+  "security.banDetail.madePermanent": "⟦Ṁáďé ƥéŕɱáñéñţ. ······⟧",
+  "security.banDetail.makePermanent": "⟦Ṁáķé ƥéŕɱáñéñţ ······⟧",
+  "security.banDetail.noChanges": "⟦Ñö ċĥáñĝéš ýéţ. ······⟧",
+  "security.banDetail.noEvents":
+    "⟦Ñö šţöŕéď éṽéñţ öƒ ţĥé šûƀĵéċţ ƀéƒöŕé îţ. ·················⟧",
+  "security.banDetail.otherActive": "⟦{scope}: îñ ƒöŕċé ····⟧",
+  "security.banDetail.otherInactive": "⟦{scope}: ñöţ îñ ƒöŕċé ······⟧",
+  "security.banDetail.otherScopes": "⟦Ɓáñš îñ öţĥéŕ šċöƥéš ········⟧",
+  "security.banDetail.permanent": "⟦Ƥéŕɱáñéñţ ····⟧",
+  "security.banDetail.readError": "⟦Ţĥé ƀáñ ċöûļď ñöţ ƀé ŕéáď ··········⟧",
+  "security.banDetail.reason": "⟦Ŕéášöñ ···⟧",
+  "security.banDetail.route": "⟦Ŕöûţé ··⟧",
+  "security.banDetail.rule": "⟦Ŕûļé ··⟧",
+  "security.banDetail.scope": "⟦Šċöƥé ··⟧",
+  "security.banDetail.service": "⟦Šéŕṽîċé ···⟧",
+  "security.banDetail.source": "⟦Šöûŕċé ···⟧",
+  "security.banDetail.sourceWithRule": "⟦{source} (ŕûļé {rule}) ····⟧",
+  "security.banDetail.started": "⟦Šţáŕţéď ···⟧",
+  "security.banDetail.state": "⟦Šţáţé ··⟧",
+  "security.banDetail.when": "⟦Ŵĥéñ ··⟧",
+  "security.banDetail.widen": "⟦Ŵîďéñ ţö ţĥé {prefix} ······⟧",
+  "security.banDetail.widened": "⟦Ŵîďéñéď. ····⟧",
+  "security.banDetail.writes": "⟦Ŵŕîţéš ···⟧",
+  "security.banForm.apiKey":
+    "⟦ÁƤÎ ķéý îď (ķéýéď öñ šáṽé, ñéṽéŕ ķéƥţ) ················⟧",
+  "security.banForm.apiKeyHash":
+    "⟦ÁƤÎ ķéý ķéý (áš ţĥé ÁƤÎ ŕéƥöŕţš îţ) ··············⟧",
+  "security.banForm.apiKeyPlaceholder": "⟦é.ĝ. ċĥéċķöûţ-ƀáċķéñď ·········⟧",
+  "security.banForm.hashPlaceholder":
+    "⟦é.ĝ. 9ƒ86ď081884ċ7ď659á2ƒéáá0ċ55áď015 ···············⟧",
+  "security.banForm.ip": "⟦Áďďŕéšš öŕ ŕáñĝé ·······⟧",
+  "security.banForm.ipPlaceholder":
+    "⟦é.ĝ. 203.0.113.7 öŕ 198.51.100.0/24 ··············⟧",
+  "security.banForm.user":
+    "⟦Ûšéŕ îď (ķéýéď öñ šáṽé, ñéṽéŕ ķéƥţ) ··············⟧",
+  "security.banForm.userHash":
+    "⟦Ûšéŕ ķéý (áš ţĥé ÁƤÎ ŕéƥöŕţš îţ) ·············⟧",
+  "security.banForm.userPlaceholder": "⟦é.ĝ. ûšéŕ_42 ·····⟧",
+  "security.banNew.action": "⟦Áċţîöñ ···⟧",
+  "security.banNew.back": "⟦Ɓáċķ ţö ţĥé ƀáñš ·······⟧",
+  "security.banNew.ban": "⟦Ɓáñ ··⟧",
+  "security.banNew.bannedOn":
+    "⟦<subject></subject> îš ƀáññéď öñ {scope}. ······⟧",
+  "security.banNew.bans": "⟦Ɓáñš ··⟧",
+  "security.banNew.card": "⟦Ţĥé ƀáñ ···⟧",
+  "security.banNew.challenge": "⟦Ċĥáļļéñĝé ····⟧",
+  "security.banNew.duration1h": "⟦1ĥ ·⟧",
+  "security.banNew.duration24h": "⟦24ĥ ··⟧",
+  "security.banNew.duration30d": "⟦30ď ··⟧",
+  "security.banNew.duration7d": "⟦7ď ·⟧",
+  "security.banNew.durationPermanent": "⟦Ûñţîļ ļîƒţéď ·····⟧",
+  "security.banNew.entered":
+    "⟦Ýöû ţýƥéď <code>{typed}</code>: îţ îš šĥöŵñ ĥéŕé öñċé. Ţĥé ċöñţŕöļ ƥļáñé ķééƥš öñļý îţš ķéý, <code>{key}</code>. ······························⟧",
+  "security.banNew.howLong": "⟦Ĥöŵ ļöñĝ ····⟧",
+  "security.banNew.invalid": "⟦Ñöţ ṽáļîď. ····⟧",
+  "security.banNew.linkedInvalid":
+    "⟦Ţĥé ļîñķéď šûƀĵéċţ ŵáš ñöţ ṽáļîď: éñţéŕ îţ áĝáîñ. ····················⟧",
+  "security.banNew.notWritten": "⟦Ţĥé ƀáñ ŵáš ñöţ ŵŕîţţéñ. ··········⟧",
+  "security.banNew.open": "⟦Öƥéñ ţĥé ƀáñ ·····⟧",
+  "security.banNew.ownAddress":
+    "⟦Ţĥîš ċöṽéŕš ýöûŕ öŵñ áďďŕéšš ({address}): ƀáññîñĝ îţ ɱáý ļöċķ ýöû öûţ öƒ ţĥé šéŕṽîċéš ûñďéŕ {scope}. ··································⟧",
+  "security.banNew.reason": "⟦Ŕéášöñ (öƥéŕáţöŕš öñļý) ··········⟧",
+  "security.banNew.reasonPlaceholder":
+    "⟦é.ĝ. Ċŕéďéñţîáļ šţûƒƒîñĝ ƒŕöɱ ţĥîš ŕáñĝé ················⟧",
+  "security.banNew.section": "⟦Ñéŵ ƀáñ ···⟧",
+  "security.banNew.subject": "⟦Šûƀĵéċţ ···⟧",
+  "security.banNew.submit": "⟦Ɓáñ ··⟧",
+  "security.banNew.title": "⟦Ñéŵ ƀáñ öñ {scope} ·····⟧",
+  "security.banNew.written": "⟦Ɓáñ ŵŕîţţéñ ·····⟧",
+  "security.bans.action": "⟦Áċţîöñ ···⟧",
+  "security.bans.any": "⟦Áñý ··⟧",
+  "security.bans.automatic": "⟦Áûţöɱáţîċ ƀáñš ······⟧",
+  "security.bans.emptyActive":
+    "⟦Ñöţĥîñĝ îš ƀáññéď îñ ƒöŕċé ĥéŕé ŵîţĥ ţĥéšé ƒîļţéŕš. ·····················⟧",
+  "security.bans.emptyAny":
+    "⟦Ñö ƀáñ, ļîƒţéď öŕ ñöţ, ɱáţċĥéš ţĥéšé ƒîļţéŕš. ··················⟧",
+  "security.bans.emptyTitle": "⟦Ñö ƀáñ ɱáţċĥéš. ······⟧",
+  "security.bans.endingLatest": "⟦Éñďîñĝ ļáţéšţ ······⟧",
+  "security.bans.endingSoonest": "⟦Éñďîñĝ šööñéšţ ······⟧",
+  "security.bans.ends": "⟦Éñďš ··⟧",
+  "security.bans.expired": "⟦Éẋƥîŕéď ···⟧",
+  "security.bans.filters": "⟦Ƒîļţéŕš ···⟧",
+  "security.bans.fresh": "⟦{count, number} ñéŵ — šĥöŵ ·····⟧",
+  "security.bans.inForce": "⟦Îñ ƒöŕċé ····⟧",
+  "security.bans.inForcePermanent": "⟦Îñ ƒöŕċé, ƥéŕɱáñéñţ ········⟧",
+  "security.bans.kindApiKey": "⟦ÁƤÎ ķéý ķéý ·····⟧",
+  "security.bans.kindCidr": "⟦Ŕáñĝé ··⟧",
+  "security.bans.kindIp": "⟦Áďďŕéšš ···⟧",
+  "security.bans.kindUser": "⟦Ûšéŕ ķéý ····⟧",
+  "security.bans.liftMatching": "⟦Ļîƒţ ɱáţċĥîñĝ… ······⟧",
+  "security.bans.lifted": "⟦Ļîƒţéď ···⟧",
+  "security.bans.newBan": "⟦Ñéŵ ƀáñ ···⟧",
+  "security.bans.newestFirst": "⟦Ñéŵéšţ ƒîŕšţ ·····⟧",
+  "security.bans.oldestFirst": "⟦Öļďéšţ ƒîŕšţ ·····⟧",
+  "security.bans.order": "⟦Öŕďéŕ ··⟧",
+  "security.bans.pages": "⟦Ɓáñš ƥáĝéš ····⟧",
+  "security.bans.permanent": "⟦Ƥéŕɱáñéñţ ····⟧",
+  "security.bans.readError": "⟦Ţĥé ƀáñš ċöûļď ñöţ ƀé ŕéáď ···········⟧",
+  "security.bans.reason": "⟦Ŕéášöñ ···⟧",
+  "security.bans.rule": "⟦Ŕûļé ··⟧",
+  "security.bans.rulePlaceholder":
+    "⟦é.ĝ. ļáďďéŕ öŕ ċöûñţéď:ļöĝîñ ············⟧",
+  "security.bans.search": "⟦Šéáŕċĥ ···⟧",
+  "security.bans.searchPlaceholder":
+    "⟦Áďďŕéšš, ŕáñĝé öŕ áċċöûñţ ķéý ············⟧",
+  "security.bans.source": "⟦Šöûŕċé ···⟧",
+  "security.bans.sourceAuto": "⟦Áûţöɱáţîċ ····⟧",
+  "security.bans.sourceManual": "⟦Ṁáñûáļ ···⟧",
+  "security.bans.sourceRule": "⟦({rule}) ·⟧",
+  "security.bans.sourceRuleStep": "⟦({rule}, šţéƥ {step}) ····⟧",
+  "security.bans.started": "⟦Šţáŕţéď ···⟧",
+  "security.bans.state": "⟦Šţáţé ··⟧",
+  "security.bans.stateActive": "⟦Îñ ƒöŕċé ····⟧",
+  "security.bans.stateAll": "⟦Áļļ ··⟧",
+  "security.bans.stateColumn": "⟦Šţáţé ··⟧",
+  "security.bans.statePast": "⟦Ļîƒţéď öŕ éẋƥîŕéď ·······⟧",
+  "security.bans.subject": "⟦Šûƀĵéċţ ···⟧",
+  "security.bans.table": "⟦Ɓáñš ··⟧",
+  "security.bans.title": "⟦Ɓáñš: {scope} ···⟧",
+  "security.bans.writes": "⟦Ŵŕîţéš ···⟧",
+  "security.boot.failed":
+    "⟦Ţĥé šéċûŕîţý ÛÎ ċöûļď ñöţ šţáŕţ: {error} ··············⟧",
+  "security.boot.stepUpFailed":
+    "⟦Ţĥé šţéƥ-ûƥ ƥáĝé ċöûļď ñöţ ļöáď: {error} ··············⟧",
+  "security.breakGlass.code": "⟦Áûţĥéñţîċáţöŕ ċöďé ········⟧",
+  "security.breakGlass.codePlaceholder": "⟦é.ĝ. 492039 ·····⟧",
+  "security.breakGlass.failed":
+    "⟦Ţĥé ƀŕéáķ-ĝļášš šîĝñ-îñ ƒáîļéď. ·············⟧",
+  "security.breakGlass.intro":
+    "⟦Ƒöŕ ŵĥéñ ţĥé îďéñţîţý ƥŕöṽîďéŕ îš ďöŵñ ďûŕîñĝ áñ îñċîďéñţ. Éṽéŕý ûšé îš ŕéċöŕďéď áñď áļéŕţéď, áñď ţĥé šéššîöñ éñďš áƒţéŕ 15 ɱîñûţéš. ·····················································⟧",
+  "security.breakGlass.locked":
+    "⟦Ţĥé ƀŕéáķ-ĝļášš áċċöûñţ îš ļöċķéď áƒţéŕ ţöö ɱáñý ƒáîļéď áţţéɱƥţš. Ţŕý áĝáîñ îñ 15 ɱîñûţéš. ····································⟧",
+  "security.breakGlass.password": "⟦Ƥáššŵöŕď ····⟧",
+  "security.breakGlass.passwordPlaceholder":
+    "⟦Ţĥé ƀŕéáķ-ĝļášš ƥáššŵöŕď ··········⟧",
+  "security.breakGlass.submit": "⟦Šîĝñ îñ ŵîţĥ ƀŕéáķ-ĝļášš ··········⟧",
+  "security.breakGlass.title": "⟦Ɓŕéáķ-ĝļášš šîĝñ-îñ ········⟧",
+  "security.breakGlass.wrong":
+    "⟦Ţĥé ƥáššŵöŕď öŕ ţĥé ċöďé îš ŵŕöñĝ. ··············⟧",
+  "security.bulkLift.approval":
+    "⟦Ţŵö-ƥéŕšöñ áƥƥŕöṽáļ îš öñ: áñ áƥƥŕöṽáļ ŵáš öƥéñéď ƒöŕ áñöţĥéŕ öƥéŕáţöŕ ţö ďéċîďé. ·································⟧",
+  "security.bulkLift.countFailed": "⟦Ţĥé ċöûñţ ƒáîļéď. ·······⟧",
+  "security.bulkLift.counting":
+    "⟦Ċöûñţîñĝ ţĥé áċţîṽé ƀáñš ţĥé ƒîļţéŕ ɱáţċĥéš… ··················⟧",
+  "security.bulkLift.lift": "⟦Ļîƒţ ··⟧",
+  "security.bulkLift.liftCount":
+    "⟦Ļîƒţ {count, plural, one {# ƀáñ} other {# ƀáñš}} ······⟧",
+  "security.bulkLift.lifted":
+    "⟦Ļîƒţéď {count, plural, one {# ƀáñ} other {# ƀáñš}}. ·······⟧",
+  "security.bulkLift.lifting": "⟦Ļîƒţîñĝ… ····⟧",
+  "security.bulkLift.matched":
+    "⟦{count, plural, one {# áċţîṽé ƀáñ ɱáţċĥéš} other {# áċţîṽé ƀáñš ɱáţċĥ}} ţĥé ƒîļţéŕ: éṽéŕý öñé ŵîļļ ƀé ļîƒţéď, áñď ţĥé áĝéñţš ţöļď. ·······································⟧",
+  "security.bulkLift.none":
+    "⟦Ñö áċţîṽé ƀáñ ɱáţċĥéš ţĥé ƒîļţéŕ. ··············⟧",
+  "security.bulkLift.title": "⟦Ļîƒţ ţĥé ɱáţċĥîñĝ ƀáñš ·········⟧",
+  "security.changes.after": "⟦Áƒţéŕ ··⟧",
+  "security.changes.before": "⟦Ɓéƒöŕé ···⟧",
+  "security.changes.label": "⟦Ċĥáñĝéš ···⟧",
+  "security.changes.where": "⟦Ŵĥéŕé ··⟧",
+  "security.eventDrawer.action": "⟦Áċţîöñ ···⟧",
+  "security.eventDrawer.actions": "⟦Áċţ öñ ţĥîš éṽéñţ ·······⟧",
+  "security.eventDrawer.answer": "⟦Áñšŵéŕ ···⟧",
+  "security.eventDrawer.answerHeaders": "⟦Áñšŵéŕ ĥéáďéŕš ······⟧",
+  "security.eventDrawer.asn": "⟦ÁŠÑ ··⟧",
+  "security.eventDrawer.back": "⟦Ɓáċķ ţö ţĥé éṽéñţš ········⟧",
+  "security.eventDrawer.banApiKey": "⟦Ɓáñ ţĥîš ÁƤÎ ķéý ķéý ········⟧",
+  "security.eventDrawer.banIp": "⟦Ɓáñ ţĥîš áďďŕéšš ·······⟧",
+  "security.eventDrawer.banUser": "⟦Ɓáñ ţĥîš ûšéŕ ķéý ·······⟧",
+  "security.eventDrawer.body": "⟦Ɓöďý ··⟧",
+  "security.eventDrawer.country": "⟦Ċöûñţŕý ···⟧",
+  "security.eventDrawer.cut": "⟦Ċûţ ··⟧",
+  "security.eventDrawer.cutYes":
+    "⟦Ýéš: ţĥé ŕéċöŕďéď ƒîéļďš áŕé ƥáŕţîáļ ···············⟧",
+  "security.eventDrawer.dryRun": "⟦Ďŕý ŕûñ ···⟧",
+  "security.eventDrawer.headers": "⟦Ĥéáďéŕš ···⟧",
+  "security.eventDrawer.id": "⟦Îď ·⟧",
+  "security.eventDrawer.latency": "⟦Ļáţéñċý ···⟧",
+  "security.eventDrawer.latencyMs": "⟦{ms, number} ɱš ··⟧",
+  "security.eventDrawer.length": "⟦Ļéñĝţĥ ···⟧",
+  "security.eventDrawer.lengthBytes":
+    "⟦{length, plural, one {# ƀýţé} other {# ƀýţéš}} ·····⟧",
+  "security.eventDrawer.listIp": "⟦Áļļöŵ / ďéñý îñ ļîšţš ·········⟧",
+  "security.eventDrawer.loading": "⟦Ļöáďîñĝ ţĥé éṽéñţ ·······⟧",
+  "security.eventDrawer.no": "⟦Ñö ·⟧",
+  "security.eventDrawer.noAccess":
+    "⟦Ýöû ɱáý ñöţ šéé ţĥîš éṽéñţ: îţ ñééďš ţĥé éṽéñţš:ŕéáď ƥéŕɱîššîöñ öñ ţĥé šéŕṽîċé ţĥáţ ŕéċöŕďéď îţ. ·······································⟧",
+  "security.eventDrawer.noAccessTitle": "⟦Ñö áċċéšš ····⟧",
+  "security.eventDrawer.noSample":
+    "⟦Ñö ŕéʠûéšţ ŵáš šáɱƥļéď ƒöŕ ţĥîš éṽéñţ. ················⟧",
+  "security.eventDrawer.notFound":
+    "⟦Ţĥéŕé îš ñö éṽéñţ “{id}”: ŕéţéñţîöñ ɱáý ĥáṽé ŕéɱöṽéď îţ. ·····················⟧",
+  "security.eventDrawer.notFoundTitle": "⟦Ñöţ ƒöûñď ····⟧",
+  "security.eventDrawer.query": "⟦Ǫûéŕý ··⟧",
+  "security.eventDrawer.readFailed":
+    "⟦Ţĥé éṽéñţ ċöûļď ñöţ ƀé ŕéáď ···········⟧",
+  "security.eventDrawer.recordedSample": "⟦Ŕéċöŕďéď šáɱƥļé ······⟧",
+  "security.eventDrawer.redactedRequest": "⟦Ŕéďáċţéď ŕéʠûéšţ ·······⟧",
+  "security.eventDrawer.request": "⟦Ŕéʠûéšţ ···⟧",
+  "security.eventDrawer.requestBody": "⟦Ŕéʠûéšţ ƀöďý ·····⟧",
+  "security.eventDrawer.requestHeaders": "⟦Ŕéʠûéšţ ĥéáďéŕš ······⟧",
+  "security.eventDrawer.requestQuery": "⟦Ŕéʠûéšţ ʠûéŕý ······⟧",
+  "security.eventDrawer.route": "⟦Ŕöûţé ··⟧",
+  "security.eventDrawer.rule": "⟦Ŕûļé ··⟧",
+  "security.eventDrawer.rulesHit": "⟦Ŕûļéš ĥîţ ····⟧",
+  "security.eventDrawer.sampleRate": "⟦Šáɱƥļé ŕáţé ·····⟧",
+  "security.eventDrawer.sampleRateValue":
+    "⟦1 îñ {every, number} áļļöŵš ķéƥţ ·······⟧",
+  "security.eventDrawer.service": "⟦Šéŕṽîċé ···⟧",
+  "security.eventDrawer.status": "⟦Šţáţûš ···⟧",
+  "security.eventDrawer.subjects": "⟦Šûƀĵéċţš ····⟧",
+  "security.eventDrawer.time": "⟦Ţîɱé ··⟧",
+  "security.eventDrawer.title": "⟦Éṽéñţ ··⟧",
+  "security.eventDrawer.type": "⟦Ţýƥé ··⟧",
+  "security.eventDrawer.yes": "⟦Ýéš ··⟧",
+  "security.eventFilters.action": "⟦Áċţîöñ ···⟧",
+  "security.eventFilters.address": "⟦Áďďŕéšš ···⟧",
+  "security.eventFilters.addressExample":
+    "⟦é.ĝ. 203.0.113.7 öŕ 198.51.100.0/24 ··············⟧",
+  "security.eventFilters.anyAction": "⟦Áñý ··⟧",
+  "security.eventFilters.apiKeyKey": "⟦ÁƤÎ ķéý ķéý ·····⟧",
+  "security.eventFilters.apply": "⟦Áƥƥļý ··⟧",
+  "security.eventFilters.asn": "⟦ÁŠÑ ··⟧",
+  "security.eventFilters.asnExample": "⟦é.ĝ. 64500 ····⟧",
+  "security.eventFilters.both": "⟦Ɓöţĥ ··⟧",
+  "security.eventFilters.chooseAction": "⟦Ċĥööšé áñ áċţîöñ ·······⟧",
+  "security.eventFilters.chooseDryRun":
+    "⟦Ċĥööšé ďŕý ŕûñ öŕ éñƒöŕċéď ···········⟧",
+  "security.eventFilters.clear": "⟦Ċļéáŕ ƒîļţéŕš ······⟧",
+  "security.eventFilters.country": "⟦Ċöûñţŕý ···⟧",
+  "security.eventFilters.countryExample": "⟦ÑĜ ·⟧",
+  "security.eventFilters.dryRun": "⟦Ďŕý ŕûñ ···⟧",
+  "security.eventFilters.dryRunOnly": "⟦Ďŕý ŕûñ öñļý ·····⟧",
+  "security.eventFilters.enforcedOnly": "⟦Éñƒöŕċéď öñļý ······⟧",
+  "security.eventFilters.from": "⟦Ƒŕöɱ ··⟧",
+  "security.eventFilters.keyExample":
+    "⟦é.ĝ. 9ƒ86ď081884ċ7ď659á2ƒéáá0ċ55áď015 ···············⟧",
+  "security.eventFilters.label": "⟦Ƒîļţéŕš ···⟧",
+  "security.eventFilters.rangeWrong":
+    "⟦Ţĥé éñď ɱûšţ ƀé áƒţéŕ ţĥé šţáŕţ ·············⟧",
+  "security.eventFilters.route": "⟦Ŕöûţé ··⟧",
+  "security.eventFilters.routeExample": "⟦ƤÖŠŢ /ļöĝîñ ·····⟧",
+  "security.eventFilters.rule": "⟦Ŕûļé ··⟧",
+  "security.eventFilters.ruleExample": "⟦é.ĝ. ŕûļé:ñö-áďɱîñ ········⟧",
+  "security.eventFilters.to": "⟦Ţö ·⟧",
+  "security.eventFilters.userKey": "⟦Ûšéŕ ķéý ····⟧",
+  "security.eventFilters.usernameKey": "⟦Ûšéŕñáɱé ķéý ·····⟧",
+  "security.events.emptyFiltered":
+    "⟦Ñö šţöŕéď éṽéñţ ɱáţċĥéš ţĥéšé ƒîļţéŕš. ················⟧",
+  "security.events.emptyNone":
+    "⟦Ñö éṽéñţ ĥáš ƀééñ šţöŕéď ƒöŕ ţĥîš šċöƥé ýéţ. ··················⟧",
+  "security.events.emptyTitle": "⟦Ñö éṽéñţš ····⟧",
+  "security.events.loading": "⟦Ļöáďîñĝ ţĥé éṽéñţš ········⟧",
+  "security.events.pages": "⟦Éṽéñţš ƥáĝéš ·····⟧",
+  "security.events.readFailed": "⟦Ţĥé éṽéñţš ċöûļď ñöţ ƀé ŕéáď ············⟧",
+  "security.events.table": "⟦Éṽéñţš ···⟧",
+  "security.events.title": "⟦Éṽéñţš: {scope} ····⟧",
+  "security.eventsNew.count": "⟦{count, plural, other {# ñéŵ — šĥöŵ}} ·····⟧",
+  "security.eventsNew.countOrMore":
+    "⟦{count, plural, other {# ñéŵ öŕ ɱöŕé — šĥöŵ}} ········⟧",
+  "security.eventsNew.mayHaveArrived":
+    "⟦Ñéŵ éṽéñţš ɱáý ĥáṽé áŕŕîṽéď — šĥöŵ ··············⟧",
+  "security.eventsTable.columnAction": "⟦Áċţîöñ ···⟧",
+  "security.eventsTable.columnCountryAsn": "⟦Ċöûñţŕý / ÁŠÑ ······⟧",
+  "security.eventsTable.columnDryRun": "⟦Ďŕý ŕûñ ···⟧",
+  "security.eventsTable.columnLatency": "⟦Ļáţéñċý ···⟧",
+  "security.eventsTable.columnRoute": "⟦Ŕöûţé ··⟧",
+  "security.eventsTable.columnRule": "⟦Ŕûļé ··⟧",
+  "security.eventsTable.columnService": "⟦Šéŕṽîċé ···⟧",
+  "security.eventsTable.columnStatus": "⟦Šţáţûš ···⟧",
+  "security.eventsTable.columnSubjects": "⟦Šûƀĵéċţš ····⟧",
+  "security.eventsTable.columnTime": "⟦Ţîɱé ··⟧",
+  "security.eventsTable.latency": "⟦{ms, number} ɱš ··⟧",
+  "security.eventsTable.no": "⟦Ñö ·⟧",
+  "security.eventsTable.open": "⟦Éṽéñţ {id} ···⟧",
+  "security.eventsTable.yes": "⟦Ýéš ··⟧",
+  "security.impact.noChange": "⟦Ñö ďéċîšîöñ ŵöûļď ċĥáñĝé. ··········⟧",
+  "security.impact.replayed":
+    "⟦Ŕéƥļáýéď {events, number} šţöŕéď éṽéñţš{services, plural, =0 {} one { öñ # šéŕṽîċé} other { öñ # šéŕṽîċéš}}. ····················⟧",
+  "security.impact.transition": "⟦{count, number}: {from} → {to} ··⟧",
+  "security.layout.actingFor":
+    "⟦Ýöû áŕé {realActor}, áċţîñĝ ƒöŕ {operator}: éṽéŕý ċĥáñĝé îš ŕéċöŕďéď ŵîţĥ ƀöţĥ öƒ ýöû, áñď áñöţĥéŕ öƥéŕáţöŕ ďéċîďéš ŵĥáţ éîţĥéŕ öƒ ýöû ášķéď. ················································⟧",
+  "security.layout.breakGlassTitle":
+    "⟦Éṽéŕý áċţîöñ îš ŕéċöŕďéď áš ţĥé ƀŕéáķ-ĝļášš áċċöûñţ''š áñď áļéŕţéď. ···························⟧",
+  "security.layout.breakGlassUntil":
+    "⟦Ɓŕéáķ-ĝļášš šéššîöñ ûñţîļ {until, time, medium} ···········⟧",
+  "security.layout.sections": "⟦Šéċţîöñš ····⟧",
+  "security.layout.signedInAs": "⟦Šîĝñéď îñ áš {operator} ······⟧",
+  "security.layout.skip": "⟦Šķîƥ ţö ċöñţéñţ ······⟧",
+  "security.layout.themeDark": "⟦Ďáŕķ ··⟧",
+  "security.layout.themeLabel": "⟦Ţĥéɱé: {theme}. Šŵîţċĥ ţö {next}. ········⟧",
+  "security.layout.themeLight": "⟦Ļîĝĥţ ··⟧",
+  "security.layout.themePrefix": "⟦Ţĥéɱé: ···⟧",
+  "security.layout.themeSystem": "⟦Šýšţéɱ ···⟧",
+  "security.listEntryNew.action": "⟦Áċţîöñ ···⟧",
+  "security.listEntryNew.actionHint":
+    "⟦ċĥáļļéñĝé ƒáļļš ƀáċķ ţö ƀļöċķ ûñţîļ á ċĥáļļéñĝé ƥŕöṽîďéŕ îš ċöñƒîĝûŕéď; ďŕöƥ ċļöšéš ţĥé ċöññéċţîöñ ŵîţĥ ñö áñšŵéŕ. ··············································⟧",
+  "security.listEntryNew.actionHintCountry":
+    "⟦Á ŵĥöļé ċöûñţŕý ċáññöţ ƀé áļļöŵéď (ţĥé ƥöļîċý ŕéƒûšéš îţ): áļļöŵ îţš áďďŕéššéš öŕ ÁŠÑš îñšţéáď. ······································⟧",
+  "security.listEntryNew.alreadyPast": "⟦Áļŕéáďý ƥášţ ·····⟧",
+  "security.listEntryNew.backToLists": "⟦Ɓáċķ ţö ţĥé ļîšţš ·······⟧",
+  "security.listEntryNew.cancel": "⟦Ċáñċéļ ···⟧",
+  "security.listEntryNew.choose": "⟦Ċĥööšé… ···⟧",
+  "security.listEntryNew.chooseAction": "⟦Ċĥööšé áñ áċţîöñ ·······⟧",
+  "security.listEntryNew.chooseKind": "⟦Ċĥööšé á ķîñď ······⟧",
+  "security.listEntryNew.chooseMode": "⟦Ċĥööšé á ɱöďé ······⟧",
+  "security.listEntryNew.confirmTitle":
+    "⟦Áďď ţĥîš éñţŕý ţö ţĥé ďŕáƒţ öƒ {scope}? ·············⟧",
+  "security.listEntryNew.conflictDetail":
+    "⟦Ŕéļöáď îţ, ţĥéñ áďď ţĥé éñţŕý áĝáîñ: ţĥé ƒöŕɱ ķééƥš ŵĥáţ ýöû ŵŕöţé. ···························⟧",
+  "security.listEntryNew.conflictTitle":
+    "⟦Ţĥé ďŕáƒţ ċĥáñĝéď šîñċé ýöû ŕéáď îţ. ···············⟧",
+  "security.listEntryNew.description":
+    "⟦Ţĥé éñţŕý ĝöéš îñţö ţĥé šċöƥé''š ďŕáƒţ; ñöţĥîñĝ áƥƥļîéš ûñţîļ ţĥé ďŕáƒţ îš ƥûƀļîšĥéď. ··································⟧",
+  "security.listEntryNew.entryCard": "⟦Ţĥé éñţŕý ····⟧",
+  "security.listEntryNew.expires": "⟦Éẋƥîŕéš ···⟧",
+  "security.listEntryNew.expiresHint": "⟦Ñéṽéŕ ŵĥéñ éɱƥţý. ·······⟧",
+  "security.listEntryNew.kind": "⟦Ķîñď ··⟧",
+  "security.listEntryNew.kindApiKey":
+    "⟦ÁƤÎ ķéý îď (ķéýéď ŵĥéñ šáṽéď) ············⟧",
+  "security.listEntryNew.kindApiKeyHash": "⟦ÁƤÎ ķéý''š ķéý ······⟧",
+  "security.listEntryNew.kindAsn": "⟦ÁŠÑ ··⟧",
+  "security.listEntryNew.kindCountry": "⟦Ċöûñţŕý ···⟧",
+  "security.listEntryNew.kindIp": "⟦ÎƤ áďďŕéšš öŕ ĊÎĎŔ ŕáñĝé ··········⟧",
+  "security.listEntryNew.kindUser": "⟦Ûšéŕ îď (ķéýéď ŵĥéñ šáṽéď) ···········⟧",
+  "security.listEntryNew.kindUserHash": "⟦Ûšéŕ ķéý ····⟧",
+  "security.listEntryNew.lists": "⟦Ļîšţš ··⟧",
+  "security.listEntryNew.loadFailed": "⟦Ċöûļď ñöţ ŕéáď ţĥé ƥöļîċý ··········⟧",
+  "security.listEntryNew.loading": "⟦Ļöáďîñĝ ţĥé ƥöļîċý ········⟧",
+  "security.listEntryNew.locked": "⟦Ļöċķéď ···⟧",
+  "security.listEntryNew.lockedHint":
+    "⟦Ļöŵéŕ šċöƥéš ċáññöţ öṽéŕŕîďé îţ. ·············⟧",
+  "security.listEntryNew.mode": "⟦Ṁöďé ··⟧",
+  "security.listEntryNew.modeDefault": "⟦éñƒöŕċé (ďéƒáûļţ) ·······⟧",
+  "security.listEntryNew.modeHint":
+    "⟦ďŕýŔûñ ŕéċöŕďš ŵĥáţ îţ ŵöûļď ďö; öƒƒ ďîšáƀļéš îţ. ····················⟧",
+  "security.listEntryNew.noAccessSection": "⟦áďďîñĝ á ļîšţ éñţŕý ········⟧",
+  "security.listEntryNew.override": "⟦Öṽéŕŕîďé ····⟧",
+  "security.listEntryNew.overrideHint":
+    "⟦Ŵîñ öṽéŕ á ƀļöċķ îñ ţĥé šáɱé šċöƥé. ··············⟧",
+  "security.listEntryNew.paths": "⟦Ƥáţĥš ··⟧",
+  "security.listEntryNew.pathsHint":
+    "⟦Ŕöûţé ƥŕéƒîẋéš îţ áƥƥļîéš ţö, šéƥáŕáţéď ƀý ċöɱɱáš; éṽéŕý ƥáţĥ ŵĥéñ éɱƥţý. ······························⟧",
+  "security.listEntryNew.pathsPlaceholder": "⟦/ļöĝîñ, /áƥî/áûţĥ ·······⟧",
+  "security.listEntryNew.reason": "⟦Ŕéášöñ ···⟧",
+  "security.listEntryNew.reasonHint":
+    "⟦Ƒöŕ öƥéŕáţöŕš; ñéṽéŕ šéñţ ţö ţĥé ċļîéñţ. ················⟧",
+  "security.listEntryNew.reasonPlaceholder":
+    "⟦é.ĝ. Ƥáŕţñéŕ''š öƒƒîċé ŕáñĝé ···········⟧",
+  "security.listEntryNew.reload": "⟦Ŕéļöáď ···⟧",
+  "security.listEntryNew.savedBody":
+    "⟦Ţĥé éñţŕý îš îñ ţĥé ďŕáƒţ öƒ {scope}. Îţ áƥƥļîéš öñċé ţĥé ďŕáƒţ îš ƥûƀļîšĥéď. ····························⟧",
+  "security.listEntryNew.savedTitle": "⟦Éñţŕý áďďéď ţö ţĥé ďŕáƒţ ··········⟧",
+  "security.listEntryNew.saving": "⟦Šáṽîñĝ… ···⟧",
+  "security.listEntryNew.submit": "⟦Áďď ţö ţĥé ďŕáƒţ ·······⟧",
+  "security.listEntryNew.summary":
+    "⟦<subject></subject>: <strong>{action}</strong>{hasPaths, select, yes { öñ {paths}} other {}}{hasExpiry, select, yes {, ûñţîļ {expires}} other {}} ······⟧",
+  "security.listEntryNew.title": "⟦Áďď á ļîšţ éñţŕý: {scope} ········⟧",
+  "security.listEntryNew.value": "⟦Ṽáļûé ··⟧",
+  "security.listEntryNew.valueHintAccount":
+    "⟦Ţĥé ċöñţŕöļ ƥļáñé šţöŕéš öñļý îţš ķéý, áñď šĥöŵš ţĥîš îď ƀáċķ öñċé, ŵĥéñ ţĥé ďŕáƒţ îš šáṽéď. ·····································⟧",
+  "security.listEntryNew.valueHintAsn":
+    "⟦Áñ áûţöñöɱöûš šýšţéɱ ñûɱƀéŕ (13335). ···············⟧",
+  "security.listEntryNew.valueHintCountry":
+    "⟦ÎŠÖ 3166-1 áļƥĥá-2, ûƥƥéŕ ċášé (ĶƤ). ···············⟧",
+  "security.listEntryNew.valueHintIp":
+    "⟦Áñ ÎƤṽ4 öŕ ÎƤṽ6 áďďŕéšš, öŕ á ĊÎĎŔ ŕáñĝé. ·················⟧",
+  "security.listEntryNew.valueHintKey":
+    "⟦32 ļöŵéŕ-ċášé ĥéẋ ċĥáŕáċţéŕš, áš ţĥé éṽéñţš áñď ƀáñš šĥöŵ îţ. ·························⟧",
+  "security.listEntryNew.valuePlaceholder": "⟦é.ĝ. 203.0.113.0/24 ········⟧",
+  "security.lists.action": "⟦Áċţîöñ ···⟧",
+  "security.lists.addEntry": "⟦Áďď éñţŕý ····⟧",
+  "security.lists.allPaths": "⟦Áļļ ··⟧",
+  "security.lists.anyAction": "⟦Áñý áċţîöñ ····⟧",
+  "security.lists.anyExpiry": "⟦Áñý éẋƥîŕý ····⟧",
+  "security.lists.anyKind": "⟦Áñý ķîñď ····⟧",
+  "security.lists.anyScope": "⟦Áñý šċöƥé ····⟧",
+  "security.lists.approvalDangerous": "⟦Ďáñĝéŕöûš: {items} ·····⟧",
+  "security.lists.approvalOpened":
+    "⟦<strong>Áƥƥŕöṽáļ {id} öƥéñéď</strong> ({status}): á šéċöñď öƥéŕáţöŕ ɱûšţ áƥƥŕöṽé ţĥîš ƥûƀļîšĥ ƀéƒöŕé îţ ĝöéš öûţ. Îţ éẋƥîŕéš {expires}. ·······································⟧",
+  "security.lists.chooseAction": "⟦Ċĥööšé áñ áċţîöñ ·······⟧",
+  "security.lists.chooseExpiry": "⟦Ċĥööšé áñ éẋƥîŕý ·······⟧",
+  "security.lists.chooseKind": "⟦Ċĥööšé á ķîñď ······⟧",
+  "security.lists.chooseOrigin": "⟦Ċĥööšé áñ öŕîĝîñ ·······⟧",
+  "security.lists.colActions": "⟦Áċţîöñš ···⟧",
+  "security.lists.colExpires": "⟦Éẋƥîŕéš ···⟧",
+  "security.lists.colLocked": "⟦Ļöċķéď ···⟧",
+  "security.lists.colMode": "⟦Ṁöďé ··⟧",
+  "security.lists.colOverride": "⟦Öṽéŕŕîďé ····⟧",
+  "security.lists.colPaths": "⟦Ƥáţĥš ··⟧",
+  "security.lists.colReason": "⟦Ŕéášöñ ···⟧",
+  "security.lists.colSubject": "⟦Šûƀĵéċţ ···⟧",
+  "security.lists.diff":
+    "⟦Áĝáîñšţ ţĥé ƥûƀļîšĥéď ṽéŕšîöñ: {added, plural, one {# éñţŕý} other {# éñţŕîéš}} áďďéď, {removed, number} ŕéɱöṽéď, {changed, number} ċĥáñĝéď{others, select, changed {; öţĥéŕ ƥöļîċý šéţţîñĝš ċĥáñĝéď ţöö} other {}}. ···········································⟧",
+  "security.lists.discardBody":
+    "⟦Ţĥé ďŕáƒţ îš ďéļéţéď, áñď ţĥé šċöƥé šĥöŵš ƥûƀļîšĥéď ṽéŕšîöñ {number} áĝáîñ; îţš ċĥáñĝéš áŕé ļöšţ. ····································⟧",
+  "security.lists.discardChanges": "⟦Ďîšċáŕď ċĥáñĝéš ······⟧",
+  "security.lists.discardDraft": "⟦Ďîšċáŕď ďŕáƒţ ······⟧",
+  "security.lists.discardTitle": "⟦Ďîšċáŕď ţĥé ďŕáƒţ? ········⟧",
+  "security.lists.discardUnpublished":
+    "⟦Ţĥé ďŕáƒţ îš ďéļéţéď: ñöţĥîñĝ ĥáš ƀééñ ƥûƀļîšĥéď ýéţ. ······················⟧",
+  "security.lists.dismiss": "⟦Ďîšɱîšš ···⟧",
+  "security.lists.draft": "⟦Ďŕáƒţ ··⟧",
+  "security.lists.draftConflictDetail":
+    "⟦Áñöţĥéŕ ċĥáñĝé ŵáš šáṽéď ƒîŕšţ. Ŕéļöáď ţö šéé îţ; ýöûŕ ûñšáṽéď ċĥáñĝéš áŕé ďŕöƥƥéď. ··································⟧",
+  "security.lists.draftConflictTitle":
+    "⟦Ţĥé ďŕáƒţ ċĥáñĝéď šîñċé ýöû ŕéáď îţ. ···············⟧",
+  "security.lists.draftDiscarded": "⟦Ďŕáƒţ ďîšċáŕďéď ······⟧",
+  "security.lists.draftSaved": "⟦Ďŕáƒţ šáṽéď ·····⟧",
+  "security.lists.empty": "⟦Ñö éñţŕîéš ····⟧",
+  "security.lists.emptyDetail":
+    "⟦Ţĥîš šċöƥé ļîšţš ñö áďďŕéšš, áċċöûñţ, ċöûñţŕý öŕ ÁŠÑ. ······················⟧",
+  "security.lists.expired": "⟦Éẋƥîŕéď ···⟧",
+  "security.lists.expiring": "⟦Éẋƥîŕéš ···⟧",
+  "security.lists.expiry": "⟦Éẋƥîŕý ···⟧",
+  "security.lists.exportCsv": "⟦Éẋƥöŕţ ĊŠṼ ····⟧",
+  "security.lists.filters": "⟦Ƒîļţéŕš ···⟧",
+  "security.lists.headConflictDetail":
+    "⟦Áñöţĥéŕ ƥûƀļîšĥ ŵéñţ ƒîŕšţ. Ŕéļöáď, ċĥéċķ ţĥé ďŕáƒţ áĝáîñšţ ţĥé ñéŵ ṽéŕšîöñ, áñď ƥûƀļîšĥ áĝáîñ. ······································⟧",
+  "security.lists.headConflictTitle":
+    "⟦Ţĥé ƥûƀļîšĥéď ṽéŕšîöñ ċĥáñĝéď šîñċé ýöû ŕéáď îţ. ····················⟧",
+  "security.lists.importCsv": "⟦Îɱƥöŕţ ĊŠṼ ····⟧",
+  "security.lists.inherited": "⟦Îñĥéŕîţéď ····⟧",
+  "security.lists.inheritedFailed":
+    "⟦Ċöûļď ñöţ ŕéáď ţĥé îñĥéŕîţéď éñţŕîéš ···············⟧",
+  "security.lists.kind": "⟦Ķîñď ··⟧",
+  "security.lists.kindApiKey": "⟦ÁƤÎ ķéý ···⟧",
+  "security.lists.kindAsn": "⟦ÁŠÑ ··⟧",
+  "security.lists.kindCountry": "⟦Ċöûñţŕý ···⟧",
+  "security.lists.kindIp": "⟦ÎƤ/ĊÎĎŔ ···⟧",
+  "security.lists.kindUser": "⟦Ûšéŕ ··⟧",
+  "security.lists.loadFailed": "⟦Ċöûļď ñöţ ŕéáď ţĥé ļîšţš ··········⟧",
+  "security.lists.loading": "⟦Ļöáďîñĝ ţĥé ļîšţš ·······⟧",
+  "security.lists.lockedReadOnly": "⟦(ļöċķéď, ŕéáď-öñļý) ········⟧",
+  "security.lists.never": "⟦Ñéṽéŕ ··⟧",
+  "security.lists.noDiff":
+    "⟦Ţĥé ďŕáƒţ ɱáţċĥéš ţĥé ƥûƀļîšĥéď ṽéŕšîöñ. ················⟧",
+  "security.lists.noMatch": "⟦Ñö éñţŕîéš ɱáţċĥ ·······⟧",
+  "security.lists.noMatchDetail":
+    "⟦Ċĥáñĝé ţĥé ƒîļţéŕš öŕ ţĥé šéáŕċĥ. ··············⟧",
+  "security.lists.notExported":
+    "⟦{count, plural, one {# éñţŕý} other {# éñţŕîéš}} ñöţ éẋƥöŕţéď: áñ áċċöûñţ îď ñöţ ýéţ ķéýéď ·······················⟧",
+  "security.lists.nothingPublished":
+    "⟦Ñöţĥîñĝ ƥûƀļîšĥéď ýéţ, áñď ñö ďŕáƒţ. ···············⟧",
+  "security.lists.origin": "⟦Öŕîĝîñ ···⟧",
+  "security.lists.pages": "⟦Ļîšţ ƥáĝéš ····⟧",
+  "security.lists.permanent": "⟦Ñéṽéŕ éẋƥîŕéš ······⟧",
+  "security.lists.publish": "⟦Ƥûƀļîšĥ ···⟧",
+  "security.lists.published": "⟦Ƥûƀļîšĥéď ṽéŕšîöñ {number} ········⟧",
+  "security.lists.readOnly": "⟦(ŕéáď-öñļý) ·····⟧",
+  "security.lists.reload": "⟦Ŕéļöáď ···⟧",
+  "security.lists.remove": "⟦Ŕéɱöṽé ···⟧",
+  "security.lists.saveDraft": "⟦Šáṽé ďŕáƒţ ····⟧",
+  "security.lists.saveFailed": "⟦Ċöûļď ñöţ šáṽé ţĥé ďŕáƒţ ··········⟧",
+  "security.lists.savedDraft":
+    "⟦<strong>Šáṽéď ďŕáƒţ</strong> (ŕéṽîšîöñ {revision}, ƀý {by}, öṽéŕ ṽéŕšîöñ {number}). <diff>{summary}</diff> ··················⟧",
+  "security.lists.savedDraftUnpublished":
+    "⟦<strong>Šáṽéď ďŕáƒţ</strong> (ŕéṽîšîöñ {revision}, ƀý {by}; ñöţĥîñĝ ƥûƀļîšĥéď ýéţ). <diff>{summary}</diff> ······················⟧",
+  "security.lists.saving": "⟦Šáṽîñĝ… ···⟧",
+  "security.lists.search": "⟦Šéáŕċĥ ƀý ṽáļûé ······⟧",
+  "security.lists.searchPlaceholder":
+    "⟦203.0.113.7, á ķéý, ĶƤ, 13335 ············⟧",
+  "security.lists.showingPublished":
+    "⟦Šĥöŵîñĝ ƥûƀļîšĥéď ṽéŕšîöñ {number}. Ċĥáñĝéš áŕé šáṽéď áš á ďŕáƒţ ƒîŕšţ. ··························⟧",
+  "security.lists.table": "⟦Ļîšţ éñţŕîéš öƒ {scope} ·······⟧",
+  "security.lists.thisScope": "⟦Ţĥîš šċöƥé ····⟧",
+  "security.lists.title": "⟦Ļîšţš: {scope} ···⟧",
+  "security.lists.undo": "⟦Ûñďö ··⟧",
+  "security.lists.unsaved":
+    "⟦<strong>Ûñšáṽéď ċĥáñĝéš:</strong> {added, plural, one {# éñţŕý} other {# éñţŕîéš}} ţö áďď, {removed, number} ţö ŕéɱöṽé. ·····················⟧",
+  "security.lists.unsavedBadge": "⟦Ûñšáṽéď ···⟧",
+  "security.lists.yes": "⟦Ýéš ··⟧",
+  "security.listsCsv.columnProblem": "⟦{column}: {problem} ·⟧",
+  "security.listsCsv.empty": "⟦Ţĥé ƒîļé îš éɱƥţý ·······⟧",
+  "security.listsCsv.kindOneOf": "⟦öñé öƒ {kinds} ···⟧",
+  "security.listsCsv.missingAndUnknownColumns":
+    "⟦{missing, plural, one {Ṁîššîñĝ ċöļûɱñ: {missingNames}} other {Ṁîššîñĝ ċöļûɱñš: {missingNames}}}; {unknown, plural, one {ûñķñöŵñ ċöļûɱñ: {unknownNames}} other {ûñķñöŵñ ċöļûɱñš: {unknownNames}}} ····························⟧",
+  "security.listsCsv.missingColumns":
+    "⟦{count, plural, one {Ṁîššîñĝ ċöļûɱñ: {names}} other {Ṁîššîñĝ ċöļûɱñš: {names}}} ··············⟧",
+  "security.listsCsv.noRows": "⟦Ñö ŕöŵš ···⟧",
+  "security.listsCsv.repeats": "⟦Ŕéƥéáţš ļîñé {line} ······⟧",
+  "security.listsCsv.tooManyCells":
+    "⟦{cells, plural, one {# ċéļļ} other {# ċéļļš}}; ţĥé ĥéáďéŕ ñáɱéš {names, number} ············⟧",
+  "security.listsCsv.tooManyRows":
+    "⟦{rows, plural, one {Ţĥé ƒîļé ĥöļďš # ŕöŵ} other {Ţĥé ƒîļé ĥöļďš # ŕöŵš}}; öñé îɱƥöŕţ ţáķéš áţ ɱöšţ {max, number} ···························⟧",
+  "security.listsCsv.trueOrFalse": "⟦ţŕûé öŕ ƒáļšé ······⟧",
+  "security.listsCsv.unclosedQuote":
+    "⟦Á ʠûöţéď ċéļļ îš ñéṽéŕ ċļöšéď ············⟧",
+  "security.listsCsv.unknownColumns":
+    "⟦{count, plural, one {Ûñķñöŵñ ċöļûɱñ: {names}} other {Ûñķñöŵñ ċöļûɱñš: {names}}} ··············⟧",
+  "security.listsImport.add": "⟦Áďď ţö ţĥé ďŕáƒţ ·······⟧",
+  "security.listsImport.addCount": "⟦Áďď {count, number} ţö ţĥé ďŕáƒţ ·······⟧",
+  "security.listsImport.cancel": "⟦Ċáñċéļ ···⟧",
+  "security.listsImport.check": "⟦Ċĥéċķ ··⟧",
+  "security.listsImport.description":
+    "⟦Áţ ɱöšţ {max, number} ŕöŵš. Ţĥé ƒîļé îš ċĥéċķéď ŵĥöļé: ñöţĥîñĝ îš áďďéď ûñļéšš éṽéŕý ļîñé îš ĝööď. ··································⟧",
+  "security.listsImport.file": "⟦ĊŠṼ ƒîļé ····⟧",
+  "security.listsImport.hint":
+    "⟦Ċöļûɱñš: <code>{columns}</code>. Á ķîñď îš öñé öƒ <code>îƥ</code>, <code>ûšéŕĤášĥ</code>, <code>ûšéŕ</code>, <code>áƥîĶéýĤášĥ</code>, <code>áƥîĶéý</code>, <code>ċöûñţŕý</code>, <code>ášñ</code>; á <code>ûšéŕ</code> öŕ <code>áƥîĶéý</code> îď îš ķéýéď ŵĥéñ ţĥé ďŕáƒţ îš šáṽéď. Ƥáţĥš áŕé šéƥáŕáţéď ƀý <code>;</code>. ·································································⟧",
+  "security.listsImport.more": "⟦áñď {count, number} ɱöŕé ····⟧",
+  "security.listsImport.paste": "⟦Öŕ ƥášţé ţĥé ĊŠṼ ·······⟧",
+  "security.listsImport.pastePlaceholder":
+    "⟦ķîñď,ṽáļûé,áċţîöñ,ŕéášöñ\nîƥ,203.0.113.0/24,ƀļöċķ,šċáññéŕ ·······················⟧",
+  "security.listsImport.problem": "⟦Ļîñé {line}: {message} ···⟧",
+  "security.listsImport.ready":
+    "⟦{count, plural, one {# éñţŕý îš ŕéáďý ţö áďď.} other {# éñţŕîéš áŕé ŕéáďý ţö áďď.}} ····················⟧",
+  "security.listsImport.refused":
+    "⟦Ţĥé ƒîļé ŵáš ŕéƒûšéď: {count, plural, one {# ƥŕöƀļéɱ} other {# ƥŕöƀļéɱš}}. Ñöţĥîñĝ ŵáš áďďéď. ························⟧",
+  "security.listsImport.title": "⟦Îɱƥöŕţ éñţŕîéš ƒŕöɱ ĊŠṼ ··········⟧",
+  "security.listsParts.accountKind":
+    "⟦{kind, select, user {Ûšéŕ îď} other {ÁƤÎ ķéý îď}} ·······⟧",
+  "security.listsParts.dismiss": "⟦Ďîšɱîšš ···⟧",
+  "security.listsParts.enteredItem":
+    "⟦{kind, select, user {Ûšéŕ îď} other {ÁƤÎ ķéý îď}} <code>{typed}</code> → ķéý <code>{key}</code> ··········⟧",
+  "security.listsParts.keyedWhenSaved": "⟦(ķéýéď ŵĥéñ šáṽéď) ········⟧",
+  "security.listsParts.savedAsKeys":
+    "⟦<strong>Šáṽéď áš ķéýš.</strong> Ţĥé áċċöûñţ îďš ýöû ţýƥéď áŕé šĥöŵñ ţĥîš öñċé: öñļý ţĥéîŕ ķéýš áŕé šţöŕéď. ····································⟧",
+  "security.listsPrefill.badAction":
+    "⟦Ţĥé ļîñķ''š áċţîöñ ŵáš ñöţ öñé öƒ áļļöŵ, ƀļöċķ, ċĥáļļéñĝé, ďŕöƥ ·························⟧",
+  "security.listsPrefill.badValue":
+    "⟦Ţĥé ļîñķ''š {kind, select, ip {ÎƤ áďďŕéšš öŕ ĊÎĎŔ ŕáñĝé} country {ċöûñţŕý} asn {ÁŠÑ} userHash {ûšéŕ ķéý} other {ÁƤÎ ķéý''š ķéý}} ŵáš ñöţ ṽáļîď: éñţéŕ îţ áĝáîñ ·······································⟧",
+  "security.listsPrefill.countryAllow":
+    "⟦Á ŵĥöļé ċöûñţŕý ċáññöţ ƀé áļļöŵéď: ċĥööšé áñöţĥéŕ áċţîöñ ·······················⟧",
+  "security.listsPrefill.manySubjects":
+    "⟦Ţĥé ļîñķ ñáɱéď ɱöŕé ţĥáñ öñé šûƀĵéċţ ({names}): ċĥööšé öñé ·····················⟧",
+  "security.listsPublish.description":
+    "⟦{summary} Éṽéŕý šéŕṽîċé ûñďéŕ {scope} ĝéţš îţ. ············⟧",
+  "security.listsPublish.estimate": "⟦Éšţîɱáţé îɱƥáċţ ······⟧",
+  "security.listsPublish.estimateFailed":
+    "⟦Ċöûļď ñöţ éšţîɱáţé ţĥé îɱƥáċţ ············⟧",
+  "security.listsPublish.estimating": "⟦Éšţîɱáţîñĝ… ·····⟧",
+  "security.listsPublish.message": "⟦Ṁéššáĝé ···⟧",
+  "security.listsPublish.messageHint":
+    "⟦Öƥţîöñáļ: ŵĥý, ƒöŕ ţĥé ṽéŕšîöñ ĥîšţöŕý. ················⟧",
+  "security.listsPublish.messagePlaceholder":
+    "⟦é.ĝ. Ɓļöċķ ţĥé šċáññéŕ ŕáñĝé šééñ öñ 18 Ñöṽ ··················⟧",
+  "security.listsPublish.publish": "⟦Ƥûƀļîšĥ ···⟧",
+  "security.listsPublish.publishTitle":
+    "⟦Ƥûƀļîšĥ ţĥé ďŕáƒţ öƒ {scope}? ·········⟧",
+  "security.listsPublish.publishing": "⟦Ƥûƀļîšĥîñĝ… ·····⟧",
+  "security.listsPublish.rollback": "⟦Ŕöļļ ƀáċķ ····⟧",
+  "security.listsPublish.rollbackTitle":
+    "⟦Ŕöļļ {scope} ƀáċķ ţö ṽéŕšîöñ {number}? ··········⟧",
+  "security.listsPublish.rollingBack": "⟦Ŕöļļîñĝ ƀáċķ… ······⟧",
+  "security.listsPublish.typeToConfirm":
+    "⟦Ţĥîš ċĥáñĝé îš ďáñĝéŕöûš: ţýƥé <code>{scope}</code> ţö ƥûƀļîšĥ îţ ··················⟧",
+  "security.listsValidate.allowTooWide":
+    "⟦Áñ áļļöŵ éñţŕý ŵîďéŕ ţĥáñ /{bits} îš ŕéƒûšéď ················⟧",
+  "security.listsValidate.alreadyListed":
+    "⟦Áļŕéáďý ļîšţéď îñ ţĥîš šċöƥé ············⟧",
+  "security.listsValidate.countryAllow":
+    "⟦Á ŵĥöļé ċöûñţŕý ċáññöţ ƀé áļļöŵéď (ţĥé ƥöļîċý ŕéƒûšéš îţ): áļļöŵ îţš áďďŕéššéš öŕ ÁŠÑš îñšţéáď ······································⟧",
+  "security.listsValidate.modeOneOf": "⟦Öñé öƒ {modes} ···⟧",
+  "security.listsValidate.notApiKeyId":
+    "⟦Ñöţ áñ ÁƤÎ ķéý îď (1-256 ċĥáŕáċţéŕš, ñö šƥáċéš) ···················⟧",
+  "security.listsValidate.notApiKeyKey":
+    "⟦Ñöţ áñ ÁƤÎ ķéý''š ķéý: 32 ļöŵéŕ-ċášé ĥéẋ ċĥáŕáċţéŕš ····················⟧",
+  "security.listsValidate.notAsn":
+    "⟦Ñöţ áñ áûţöñöɱöûš šýšţéɱ ñûɱƀéŕ (0 ţö 4294967295) ····················⟧",
+  "security.listsValidate.notCountry":
+    "⟦Ñöţ áñ ÎŠÖ 3166-1 áļƥĥá-2 ċöûñţŕý ċöďé îñ ûƥƥéŕ ċášé (ĶƤ) ·······················⟧",
+  "security.listsValidate.notIp":
+    "⟦Ñöţ áñ ÎƤ áďďŕéšš öŕ ĊÎĎŔ ŕáñĝé ·············⟧",
+  "security.listsValidate.notTimestamp":
+    '⟦Ñöţ áñ ÎŠÖ 8601 ţîɱéšţáɱƥ ŵîţĥ îţš ţîɱé žöñé ("2026-12-01Ţ00:00:00Ž") ····························⟧',
+  "security.listsValidate.notUserId":
+    "⟦Ñöţ á ûšéŕ îď (1-256 ċĥáŕáċţéŕš, ñö šƥáċéš) ··················⟧",
+  "security.listsValidate.notUserKey":
+    "⟦Ñöţ á ûšéŕ''š ķéý: 32 ļöŵéŕ-ċášé ĥéẋ ċĥáŕáċţéŕš ···················⟧",
+  "security.listsValidate.overrideAllowOnly":
+    "⟦Öñļý áñ áļļöŵ éñţŕý ċáñ öṽéŕŕîďé ·············⟧",
+  "security.listsValidate.pathSlash":
+    '⟦Éáċĥ ŕöûţé ƥŕéƒîẋ šţáŕţš ŵîţĥ "/" ··············⟧',
+  "security.listsValidate.reasonTooLong": "⟦Áţ ɱöšţ {max} ċĥáŕáċţéŕš ········⟧",
+  "security.listsValidate.required": "⟦Ŕéʠûîŕéď ····⟧",
+  "security.listsValidate.tooManyPaths":
+    "⟦Áţ ɱöšţ 64 ŕöûţé ƥŕéƒîẋéš ··········⟧",
+  "security.listsValidate.zeroRange":
+    "⟦Á /0 ŕáñĝé ċöṽéŕš éṽéŕý áďďŕéšš öƒ îţš ƒáɱîļý; ûšé á ŕéʠûéšţ ŕûļé îñšţéáď ······························⟧",
+  "security.live.answered": "⟦ţĥé ÁƤÎ áñšŵéŕéď {status} ·······⟧",
+  "security.live.connecting": "⟦Ċöññéċţîñĝ… ·····⟧",
+  "security.live.connectingTitle":
+    "⟦Ċöññéċţîñĝ ţö ļîṽé ûƥďáţéš; ûñţîļ ţĥéñ ţĥé šċŕééñ ŕéƒŕéšĥéš éṽéŕý {seconds} šéċöñďš. ······························⟧",
+  "security.live.live": "⟦Ļîṽé ··⟧",
+  "security.live.liveTitle":
+    "⟦Ļîṽé ûƥďáţéš áŕé öñ: ƀáñš áñď ƥöļîċý ċĥáñĝéš ŕéƒŕéšĥ ţĥé šċŕééñ áš ţĥéý ĥáƥƥéñ. ································⟧",
+  "security.live.offTitle":
+    "⟦Ļîṽé ûƥďáţéš áŕé öƒƒ; ţĥé šċŕééñ ŕéƒŕéšĥéš éṽéŕý {seconds} šéċöñďš. ························⟧",
+  "security.live.polling": "⟦Ƥöļļîñĝ {seconds}š ····⟧",
+  "security.live.reconnecting": "⟦Ŕéċöññéċţîñĝ… ······⟧",
+  "security.live.reconnectingTitle":
+    "⟦Ļîṽé ûƥďáţéš ďŕöƥƥéď áñď ŵîļļ ŕéċöññéċţ; ɱéáñŵĥîļé ţĥé šċŕééñ ŕéƒŕéšĥéš éṽéŕý {seconds} šéċöñďš{hasDetail, select, yes { ({detail})} other {}}. ····································⟧",
+  "security.live.refusedTitle":
+    "⟦Ţĥé ÁƤÎ ŕéƒûšéď ļîṽé ûƥďáţéš{hasDetail, select, yes { ({detail})} other {}}; ţĥé šċŕééñ ŕéƒŕéšĥéš éṽéŕý {seconds} šéċöñďš. ····························⟧",
+  "security.meta.loading": "⟦Ļöáďîñĝ ţĥé šéċûŕîţý ÁƤÎ ··········⟧",
+  "security.noAccess.noScope":
+    "⟦Ýöû ɱáý ñöţ ŕéáď áñý šċöƥé, šö {section} ĥáš ñöţĥîñĝ ţö šĥöŵ. Ášķ áñ öŵñéŕ ƒöŕ á ŕöļé. ·······························⟧",
+  "security.noAccess.notHere":
+    "⟦Ýöû ɱáý ñöţ šéé {section} îñ {scope}: îţ ñééďš ţĥé {needs} ƥéŕɱîššîöñ ţĥéŕé. Ċĥööšé áñöţĥéŕ šċöƥé, öŕ ášķ áñ öŵñéŕ ƒöŕ á ŕöļé. ··········································⟧",
+  "security.noAccess.title": "⟦Ñö áċċéšš ····⟧",
+  "security.notFound.body":
+    "⟦Ţĥéŕé îš ñö šċŕééñ ĥéŕé. <link>Ĝö ţö ţĥé áñáļýţîċš ƥáĝé</link>. ····················⟧",
+  "security.notFound.title": "⟦Ñöţ ƒöûñď ····⟧",
+  "security.scope.choose": "⟦Ċĥööšé á šċöƥé ······⟧",
+  "security.scope.filter": "⟦Ƒîļţéŕ šċöƥéš ······⟧",
+  "security.scope.global": "⟦Ĝļöƀáļ ···⟧",
+  "security.scope.group": "⟦Ĝŕöûƥ {id} ···⟧",
+  "security.scope.label": "⟦Šċöƥé ··⟧",
+  "security.scope.service": "⟦Šéŕṽîċé {id} ····⟧",
+  "security.secretOnce.copyLabel": "⟦Ċöƥý {label} ··⟧",
+  "security.secretOnce.done": "⟦Î ĥáṽé šţöŕéď îţ ·······⟧",
+  "security.secretOnce.shown":
+    "⟦<strong>{label}</strong>: {use}. Îţ îš šĥöŵñ ţĥîš öñċé: ċöƥý îţ ñöŵ. ················⟧",
+  "security.session.who": "⟦{name} ({id}) ··⟧",
+  "security.sessionForm.activityMissing":
+    "⟦Ċĥööšé áţ ļéášţ öñé ķîñď öƒ áċţîṽîţý. ···············⟧",
+  "security.sessionForm.durationFormat":
+    "⟦Ŵŕîţé á ñûɱƀéŕ ŵîţĥ îţš ûñîţ, šûċĥ áš {example} öŕ 1ĥ 30ɱ (š, ɱ, ĥ). ························⟧",
+  "security.sessionForm.durationLength":
+    "⟦Ŵŕîţé îţ îñ {min} ţö {max} ċĥáŕáċţéŕš, šûċĥ áš {example}. ················⟧",
+  "security.sessionForm.durationMissing":
+    "⟦Éñţéŕ á ďûŕáţîöñ, šûċĥ áš {example}. ···········⟧",
+  "security.sessionForm.keyboard": "⟦Ķéýƀöáŕď ····⟧",
+  "security.sessionForm.keyboardHint": "⟦Ƥŕéššîñĝ áñý ķéý. ·······⟧",
+  "security.sessionForm.navigation": "⟦Öƥéñîñĝ á šċŕééñ ·······⟧",
+  "security.sessionForm.navigationHint":
+    "⟦Ĝöîñĝ ţö áñöţĥéŕ šċŕééñ. ··········⟧",
+  "security.sessionForm.pointer": "⟦Ṁöûšé öŕ ţöûċĥ ······⟧",
+  "security.sessionForm.pointerHint":
+    "⟦Ṁöṽîñĝ ţĥé ƥöîñţéŕ, ċļîċķîñĝ, ţáƥƥîñĝ. ················⟧",
+  "security.sessionForm.read": "⟦Ļöáďîñĝ ďáţá ·····⟧",
+  "security.sessionForm.readHint":
+    "⟦Á šéáŕċĥ, á ƒîļţéŕ, ţĥé ñéẋţ ƥáĝé. ··············⟧",
+  "security.sessionForm.required":
+    "⟦Ţĥîš šéŕṽéŕ ŕéʠûîŕéš á ţîɱéöûţ öƒ áţ ɱöšţ {max}: îţ ċáññöţ ƀé ţûŕñéď öƒƒ. ····························⟧",
+  "security.sessionForm.scroll": "⟦Šċŕöļļîñĝ ····⟧",
+  "security.sessionForm.scrollHint":
+    "⟦Šċŕöļļîñĝ á ƥáĝé öŕ á ļîšţ. ···········⟧",
+  "security.sessionForm.timeoutCeiling":
+    "⟦Ţĥîš šéŕṽéŕ áļļöŵš áţ ɱöšţ {max}. ············⟧",
+  "security.sessionForm.timeoutRange":
+    "⟦Ċĥööšé ƒŕöɱ 1 ɱîñûţé ţö 24 ĥöûŕš. ··············⟧",
+  "security.sessionForm.unlockBoth":
+    "⟦Ƥáššŵöŕď áñď áûţĥéñţîċáţöŕ ċöďé ·············⟧",
+  "security.sessionForm.unlockEither":
+    "⟦Áûţĥéñţîċáţöŕ ċöďé, öŕ ƥáššŵöŕď ŵîţĥöûţ öñé ··················⟧",
+  "security.sessionForm.unlockPassword": "⟦Ƥáššŵöŕď ····⟧",
+  "security.sessionForm.unlockTotp": "⟦Áûţĥéñţîċáţöŕ ċöďé ········⟧",
+  "security.sessionForm.warnLong":
+    "⟦Ŵáŕñ áţ ɱöšţ ĥáļƒ ţĥé ţîɱéöûţ ƀéƒöŕé: {duration}. ················⟧",
+  "security.sessionForm.warnShort":
+    "⟦Ŵáŕñ áţ ļéášţ 10 šéċöñďš ƀéƒöŕé. ·············⟧",
+  "security.sessionForm.write": "⟦Ṁáķîñĝ á ċĥáñĝé ······⟧",
+  "security.sessionForm.writeHint":
+    "⟦Áñýţĥîñĝ šáṽéď, šéñţ öŕ ďéļéţéď. ·············⟧",
+  "security.sessions.activity": "⟦Ŵĥáţ ċöûñţš áš áċţîṽîţý ··········⟧",
+  "security.sessions.activityHint":
+    "⟦Šċŕééñš ţĥáţ ŕéƒŕéšĥ ţĥéɱšéļṽéš ñéṽéŕ ċöûñţ, šö á ƒöŕĝöţţéñ ţáƀ ďöéš ñöţ ķééƥ áñýöñé šîĝñéď îñ. ······································⟧",
+  "security.sessions.after": "⟦Áƒţéŕ ··⟧",
+  "security.sessions.afterCeiling":
+    "⟦Ţĥîš šéŕṽéŕ áļļöŵš áţ ɱöšţ {ceiling}. ············⟧",
+  "security.sessions.afterHint":
+    "⟦Ƒŕöɱ 1ɱ ţö 24ĥ, šûċĥ áš 15ɱ öŕ 1ĥ 30ɱ. ················⟧",
+  "security.sessions.afterPlaceholder": "⟦15ɱ ··⟧",
+  "security.sessions.approval":
+    "⟦Á ļöñĝéŕ öŕ šĥöŕţéŕ ţîɱéöûţ ċĥáñĝéš éṽéŕýöñé''š ƥŕöţéċţîöñ, šö ţĥîš ċĥáñĝé ŵáîţš ƒöŕ á šéċöñď öƥéŕáţöŕ. ·········································⟧",
+  "security.sessions.card": "⟦Îďļé ţîɱéöûţ ·····⟧",
+  "security.sessions.changed": "⟦Ûñšáṽéď ċĥáñĝéš. ·······⟧",
+  "security.sessions.conflict":
+    "⟦Šöɱéöñé ċĥáñĝéď ţĥé šéššîöñ šéţţîñĝ šîñċé ýöû öƥéñéď îţ, šö ýöûŕ ċĥáñĝéš ŵéŕé ñöţ šáṽéď. Ŕéļöáď ţö šéé ţĥéîŕš, ţĥéñ ɱáķé ýöûŕš áĝáîñ. ······················································⟧",
+  "security.sessions.description":
+    "⟦Šîĝñ öûţ ƥéöƥļé ŵĥö ļéáṽé ţĥé šéċûŕîţý áďɱîñ ûñáţţéñďéď. ·······················⟧",
+  "security.sessions.discard": "⟦Ďîšċáŕď ċĥáñĝéš ······⟧",
+  "security.sessions.enabled":
+    "⟦Šîĝñ öûţ öŕ ļöċķ áƒţéŕ îñáċţîṽîţý ··············⟧",
+  "security.sessions.enabledCeiling":
+    "⟦Ţĥîš šéŕṽéŕ ķééƥš îţ öñ, áţ {ceiling} öŕ ļéšš. ···············⟧",
+  "security.sessions.enabledHint":
+    "⟦Ţûŕñ îţ öñ öñċé éṽéŕý îñšţáñċé öƒ ţĥé ċöñţŕöļ ƥļáñé ŕûñš ţĥîš ṽéŕšîöñ: áñ öļďéŕ öñé ďöéš ñöţ éñƒöŕċé îţ. ··········································⟧",
+  "security.sessions.loading": "⟦Ļöáďîñĝ ţĥé šéššîöñ šéţţîñĝ ···········⟧",
+  "security.sessions.lock": "⟦Ļöċķ ţĥé šċŕééñ ······⟧",
+  "security.sessions.lockHint":
+    "⟦Ĥîďéš ţĥé šéċûŕîţý áďɱîñ ûñţîļ ţĥéý ċöñƒîŕɱ ŵĥö ţĥéý áŕé. Ûñšáṽéď ċĥáñĝéš áŕé ķéƥţ. ··································⟧",
+  "security.sessions.logout": "⟦Šîĝñ öûţ ····⟧",
+  "security.sessions.logoutHint":
+    "⟦Éñďš ţĥéîŕ šîĝñ-îñ öñ éṽéŕý ƥáĝé öƒ ţĥé áƥƥ ţĥáţ šĥáŕéš îţ. ························⟧",
+  "security.sessions.noHook":
+    "⟦Ţĥîš šéŕṽéŕ ċáññöţ šîĝñ áñýöñé öûţ ýéţ, šö ţĥé šéţţîñĝ îš ŕéáď-öñļý. Îţš ĥöšţ ĥáš ţö ĝîṽé ţĥé šéċûŕîţý ÁƤÎ á <code>šéššîöñš</code> öƥţîöñ: áñ <code>éñď</code> ĥööķ ţĥáţ éñďš á šéššîöñ, áñď <code>ƒáċţöŕš</code> áñď <code>ṽéŕîƒý</code> ţö ļöċķ ţĥé šċŕééñ îñšţéáď. Öñ ƀûñ-áûţĥ, <code>áûţĥŠéššîöñš(áûţĥ)</code> ĝîṽéš áļļ öƒ ţĥéɱ. ········································································································⟧",
+  "security.sessions.onExpire": "⟦Ŵĥéñ ţĥé ţîɱé îš ûƥ ········⟧",
+  "security.sessions.readError":
+    "⟦Ţĥé šéššîöñ šéţţîñĝ ċöûļď ñöţ ƀé ŕéáď ···············⟧",
+  "security.sessions.reload": "⟦Ŕéļöáď ···⟧",
+  "security.sessions.save": "⟦Šáṽé ċĥáñĝéš ·····⟧",
+  "security.sessions.saveError":
+    "⟦Ţĥé šéššîöñ šéţţîñĝ ŵáš ñöţ šáṽéď ··············⟧",
+  "security.sessions.saved": "⟦Šéššîöñ šéţţîñĝ šáṽéď ·········⟧",
+  "security.sessions.saving": "⟦Šáṽîñĝ… ···⟧",
+  "security.sessions.seeApproval": "⟦Šéé ţĥé áƥƥŕöṽáļ ·······⟧",
+  "security.sessions.stepUp":
+    "⟦Šáṽîñĝ ášķš ýöû ţö ċöñƒîŕɱ îţ îš ýöû. ···············⟧",
+  "security.sessions.title": "⟦Šéššîöñš ····⟧",
+  "security.sessions.unchanged": "⟦Ñö ċĥáñĝéš. ·····⟧",
+  "security.sessions.unlockHint":
+    "⟦Ƥéöƥļé ŵîţĥöûţ îţ (á šöċîáļ šîĝñ-îñ, šáý) áŕé šîĝñéď öûţ îñšţéáď. ··························⟧",
+  "security.sessions.unlockWith": "⟦Ûñļöċķ ŵîţĥ ·····⟧",
+  "security.sessions.warn": "⟦Ŵáŕñ ţĥîš ļöñĝ ƀéƒöŕé ·········⟧",
+  "security.sessions.warnHint":
+    "⟦Ƒŕöɱ 10š ţö ĥáļƒ ţĥé ţîɱéöûţ, šûċĥ áš 60š. ·················⟧",
+  "security.sessions.warnPlaceholder": "⟦60š ··⟧",
+  "security.signIn.breakGlass": "⟦Ɓŕéáķ-ĝļášš šîĝñ-îñ ········⟧",
+  "security.signIn.denied": "⟦Áċċéšš ďéñîéď ······⟧",
+  "security.signIn.failed":
+    "⟦Ţĥé šéċûŕîţý ÁƤÎ ċöûļď ñöţ ƀé ļöáďéď ···············⟧",
+  "security.signIn.required": "⟦Šîĝñ îñ ŕéʠûîŕéď ·······⟧",
+  "security.signIn.signIn": "⟦Šîĝñ îñ ···⟧",
+  "security.stepUp.cancel": "⟦Ċáñċéļ ···⟧",
+  "security.stepUp.checking": "⟦Ċĥéċķîñĝ ŵĥö îš šîĝñéď îñ… ···········⟧",
+  "security.stepUp.close": "⟦Ċļöšé ŵîñďöŵ ·····⟧",
+  "security.stepUp.code": "⟦Áûţĥéñţîċáţöŕ ċöďé ········⟧",
+  "security.stepUp.codePrompt":
+    "⟦Éñţéŕ ţĥé 6-ďîĝîţ ċöďé ƒŕöɱ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ. ·····················⟧",
+  "security.stepUp.confirm": "⟦Ċöñƒîŕɱ ···⟧",
+  "security.stepUp.confirmed":
+    "⟦Ċöñƒîŕɱéď. Ţĥîš ŵîñďöŵ ċļöšéš ñöŵ. ··············⟧",
+  "security.stepUp.confirmedNoOpener":
+    "⟦Ċöñƒîŕɱéď. Ýöû ċáñ ċļöšé ţĥîš ŵîñďöŵ áñď ĝö ƀáċķ ţö ţĥé ċĥáñĝé. ··························⟧",
+  "security.stepUp.continue": "⟦Ċöñţîñûé ····⟧",
+  "security.stepUp.differentUser":
+    "⟦Ţĥîš ċöñƒîŕɱáţîöñ ƀéļöñĝš ţö áñöţĥéŕ áċċöûñţ. Šţáŕţ áĝáîñ. ························⟧",
+  "security.stepUp.intro":
+    "⟦Ţĥîš ċĥáñĝé ñééďš ýöû ţö ċöñƒîŕɱ îţ''š ýöû. Éñţéŕ ýöûŕ ƥáššŵöŕď, ţĥéñ á ċöďé ƒŕöɱ ýöûŕ áûţĥéñţîċáţöŕ áƥƥ. ··········································⟧",
+  "security.stepUp.introPasswordOnly":
+    "⟦Ţĥîš ċĥáñĝé ñééďš ýöû ţö ċöñƒîŕɱ îţ''š ýöû. Éñţéŕ ýöûŕ ƥáššŵöŕď. ··························⟧",
+  "security.stepUp.locked":
+    "⟦Ţöö ɱáñý ŵŕöñĝ ċöďéš, šö ýöûŕ áċċöûñţ îš ļöċķéď ƒöŕ á ŵĥîļé. Ţŕý áĝáîñ ļáţéŕ. ·······························⟧",
+  "security.stepUp.noSecondFactor":
+    "⟦Ýöûŕ áċċöûñţ ĥáš ñö áûţĥéñţîċáţöŕ áƥƥ šéţ ûƥ, šö îţ ċáñ''ţ ċöñƒîŕɱ ţĥîš ċĥáñĝé. ································⟧",
+  "security.stepUp.noSession":
+    "⟦Ýöû''ŕé ñö ļöñĝéŕ šîĝñéď îñ îñ ţĥîš ƀŕöŵšéŕ. Šîĝñ îñ áĝáîñ îñ ţĥé ɱáîñ ŵîñďöŵ, ţĥéñ ŕéţŕý ţĥé ċĥáñĝé. ········································⟧",
+  "security.stepUp.password": "⟦Ƥáššŵöŕď ····⟧",
+  "security.stepUp.passwordPlaceholder": "⟦Ýöûŕ ƥáššŵöŕď ······⟧",
+  "security.stepUp.refused":
+    "⟦Ţĥé šéŕṽéŕ ŕéƒûšéď ţĥîš ċöñƒîŕɱáţîöñ ({hasCode, select, yes {{code}} other {šţáţûš {status}}}). Ċļöšé ţĥîš ŵîñďöŵ áñď ţŕý ţĥé ċĥáñĝé áĝáîñ. ·····································⟧",
+  "security.stepUp.serverError":
+    "⟦Šöɱéţĥîñĝ ŵéñţ ŵŕöñĝ öñ ţĥé šéŕṽéŕ. Ŵáîţ á ɱöɱéñţ, ţĥéñ ţŕý áĝáîñ. ···························⟧",
+  "security.stepUp.signedInAs":
+    "⟦Šîĝñéď îñ áš <strong>{email}</strong>. ······⟧",
+  "security.stepUp.startAgain":
+    "⟦Ţĥáţ ţööķ ţöö ļöñĝ, öŕ ţĥéŕé ŵéŕé ţöö ɱáñý ţŕîéš. Éñţéŕ ýöûŕ ƥáššŵöŕď áĝáîñ. ·······························⟧",
+  "security.stepUp.startAgainButton": "⟦Šţáŕţ áĝáîñ ·····⟧",
+  "security.stepUp.title": "⟦Ċöñƒîŕɱ îţ''š ýöû ·······⟧",
+  "security.stepUp.tooManyMinutes":
+    "⟦Ţöö ɱáñý ţŕîéš. {minutes, plural, =1 {Ŵáîţ á ɱîñûţé, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # ɱîñûţéš, ţĥéñ ţŕý áĝáîñ.}} ·······························⟧",
+  "security.stepUp.tooManySeconds":
+    "⟦Ţöö ɱáñý ţŕîéš. {seconds, plural, one {Ŵáîţ # šéċöñď, ţĥéñ ţŕý áĝáîñ.} other {Ŵáîţ # šéċöñďš, ţĥéñ ţŕý áĝáîñ.}} ······························⟧",
+  "security.stepUp.tryAgain": "⟦Ţŕý áĝáîñ ····⟧",
+  "security.stepUp.unreachable":
+    "⟦Ċöûļďñ''ţ ŕéáċĥ ţĥé šéŕṽéŕ. Ċĥéċķ ýöûŕ ċöññéċţîöñ áñď ţŕý áĝáîñ. ··························⟧",
+  "security.stepUp.wrongCode":
+    "⟦Ţĥáţ ċöďé îšñ''ţ ŕîĝĥţ, öŕ îţ ĥáš éẋƥîŕéď. Éñţéŕ ţĥé ċûŕŕéñţ öñé. ··························⟧",
+  "security.stepUp.wrongPassword":
+    "⟦Ţĥáţ ƥáššŵöŕď îšñ''ţ ŕîĝĥţ. Ţŕý áĝáîñ. ···············⟧",
+  "security.stepUpNotice.blocked":
+    "⟦Ýöûŕ ƀŕöŵšéŕ ƀļöċķéď ţĥé ċöñƒîŕɱáţîöñ ŵîñďöŵ. Áļļöŵ ƥöƥ-ûƥš ƒöŕ ţĥîš šîţé, öŕ öƥéñ îţ ýöûŕšéļƒ. ······································⟧",
+  "security.stepUpNotice.breakGlass":
+    "⟦Á ƀŕéáķ-ĝļášš šîĝñ-îñ ċöñƒîŕɱš ċĥáñĝéš ƒöŕ 5 ɱîñûţéš. Ţö ɱáķé ţĥîš öñé, éñď ţĥé šéššîöñ áñď šîĝñ îñ áĝáîñ. ···········································⟧",
+  "security.stepUpNotice.cancel": "⟦Ċáñċéļ ···⟧",
+  "security.stepUpNotice.closed":
+    "⟦Ţĥé ċöñƒîŕɱáţîöñ ŵîñďöŵ ŵáš ċļöšéď ƀéƒöŕé ýöû ċöñƒîŕɱéď. ·······················⟧",
+  "security.stepUpNotice.endBreakGlass": "⟦Éñď ƀŕéáķ-ĝļášš šéššîöñ ··········⟧",
+  "security.stepUpNotice.notConfirmed": "⟦Ñöţ ċöñƒîŕɱéď ······⟧",
+  "security.stepUpNotice.notConfirmedDetail":
+    "⟦Ţĥîš áċţîöñ ñééďš ýöû ţö ċöñƒîŕɱ îţ''š ýöû, áñď îţ ŵášñ''ţ ċöñƒîŕɱéď, šö ñöţĥîñĝ ŵáš ċĥáñĝéď. ·····································⟧",
+  "security.stepUpNotice.notConfirmedRetried":
+    "⟦Ýöûŕ ċöñƒîŕɱáţîöñ ďîďñ''ţ ĝö ţĥŕöûĝĥ, šö ñöţĥîñĝ ŵáš ċĥáñĝéď. Ţŕý áĝáîñ. ·····························⟧",
+  "security.stepUpNotice.open": "⟦Öƥéñ ċöñƒîŕɱáţîöñ ŵîñďöŵ ··········⟧",
+  "security.stepUpNotice.refused":
+    "⟦Ţĥáţ ċöñƒîŕɱáţîöñ ďîďñ''ţ ĝö ţĥŕöûĝĥ. Ţŕý áĝáîñ. ···················⟧",
+  "security.stepUpNotice.reopen": "⟦Ŕéöƥéñ ţĥé ŵîñďöŵ ·······⟧",
+  "security.stepUpNotice.title": "⟦Ċöñƒîŕɱ îţ''š ýöû ·······⟧",
+  "security.stepUpNotice.tryAgain": "⟦Ţŕý áĝáîñ ····⟧",
+  "security.stepUpNotice.waiting":
+    "⟦Ċöñƒîŕɱ îţ''š ýöû îñ ţĥé ŵîñďöŵ ţĥáţ öƥéñéď. ··················⟧",
+  "security.subject.apiKey": "⟦ÁƤÎ ķéý ķéý ·····⟧",
+  "security.subject.asn": "⟦ÁŠÑ ··⟧",
+  "security.subject.cidr": "⟦Ŕáñĝé ··⟧",
+  "security.subject.country": "⟦Ċöûñţŕý ···⟧",
+  "security.subject.ip": "⟦Áďďŕéšš ···⟧",
+  "security.subject.user": "⟦Ûšéŕ ķéý ····⟧",
+  "security.subject.username": "⟦Ûšéŕñáɱé ķéý ·····⟧",
+  "security.time.at": "⟦{at, date}, {at, time} ·⟧",
+  "security.time.never": "⟦ñéṽéŕ ··⟧",
 } as Readonly<Record<string, string>>;

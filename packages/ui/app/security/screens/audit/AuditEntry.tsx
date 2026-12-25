@@ -12,6 +12,7 @@ import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { JsonView } from "../../../kit/components/JsonView";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import type { ChangeRow } from "../../components/ChangesTable";
 import { ChangesTable } from "../../components/ChangesTable";
@@ -23,6 +24,7 @@ import { Link } from "../../router";
 import { useParams } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
 import { auditKeys, phaseOf } from "./auditQueries";
+import { AUDIT_ENTRY_TEXT } from "./entryText";
 
 /** Props of {@link AuditEntry}. */
 export interface AuditEntryProps {
@@ -45,6 +47,7 @@ function isChanges(value: unknown): value is ChangeRow[] {
 
 /** See the module's description. */
 export function AuditEntry({ scope }: AuditEntryProps) {
+  const t = useText(AUDIT_ENTRY_TEXT);
   const { n: raw = "" } = useParams<{ n: string }>();
   const n = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
   const { client } = useSecurityClient();
@@ -58,14 +61,14 @@ export function AuditEntry({ scope }: AuditEntryProps) {
   });
   const back = (
     <p>
-      <Link to={`/audit?scope=${encodeURIComponent(scope)}`}>Audit</Link>
+      <Link to={`/audit?scope=${encodeURIComponent(scope)}`}>{t("audit")}</Link>
     </p>
   );
   if (!Number.isSafeInteger(n)) {
     return (
       <div className="screen">
         {back}
-        <p role="alert">There is no audit entry “{raw}”.</p>
+        <p role="alert">{t("noEntry", { n: raw })}</p>
       </div>
     );
   }
@@ -75,13 +78,13 @@ export function AuditEntry({ scope }: AuditEntryProps) {
         {back}
         <ErrorView
           error={entry.error}
-          title={`Entry ${n} could not be read`}
+          title={t("readFailed", { n })}
           headingLevel={1}
         />
       </div>
     );
   }
-  if (entry.data === undefined) return <Spinner label="Loading the entry" />;
+  if (entry.data === undefined) return <Spinner label={t("loading")} />;
   const data = entry.data;
   const { before, after, diff, changes, ...rest } = data.entry as Record<
     string,
@@ -99,39 +102,39 @@ export function AuditEntry({ scope }: AuditEntryProps) {
             key="audit"
             to={`/audit?scope=${encodeURIComponent(scope)}`}
           >
-            Audit
+            {t("audit")}
           </Link>,
         ]}
-        title={`Entry ${data.n}: ${data.action}`}
+        title={t("title", { n: data.n, action: data.action })}
       />
       <DetailLayout>
-        <Card title="Facts">
+        <Card title={t("facts")}>
           <dl
             className="kv kv-grid"
             data-testid="audit-entry-facts"
           >
-            <dt>When</dt>
+            <dt>{t("when")}</dt>
             <dd>{when(data.at)}</dd>
-            <dt>Actor</dt>
+            <dt>{t("actor")}</dt>
             <dd data-testid="audit-entry-actor">
               {actorLabel(data.actor, realActorOf(data.entry))}
             </dd>
-            <dt>Scope</dt>
+            <dt>{t("scope")}</dt>
             <dd>{scopeLabel(data.scope)}</dd>
-            <dt>Phase</dt>
+            <dt>{t("phase")}</dt>
             <dd>{phaseOf(data)}</dd>
-            <dt>Hash</dt>
+            <dt>{t("hash")}</dt>
             <dd>
               <code>{data.hash}</code>
             </dd>
-            <dt>Previous hash</dt>
+            <dt>{t("previousHash")}</dt>
             <dd>
               <code>{data.prevHash}</code>
             </dd>
           </dl>
         </Card>
         {listed === null ? null : (
-          <Card title="Changes">
+          <Card title={t("changes")}>
             <ChangesTable
               changes={listed}
               testId="audit-entry-diff"
@@ -140,26 +143,26 @@ export function AuditEntry({ scope }: AuditEntryProps) {
         )}
         {before === undefined && after === undefined ? null : (
           <div data-testid="audit-entry-before-after">
-            <Card title="Before and after">
+            <Card title={t("beforeAfter")}>
               <div className="audit-before-after">
                 <JsonView
                   value={before ?? null}
-                  label="Before"
+                  label={t("before")}
                   expandDepth={2}
                 />
                 <JsonView
                   value={after ?? null}
-                  label="After"
+                  label={t("after")}
                   expandDepth={2}
                 />
               </div>
             </Card>
           </div>
         )}
-        <Card title="The entry as hashed">
+        <Card title={t("asHashed")}>
           <JsonView
             value={rest}
-            label="Entry"
+            label={t("entry")}
             expandDepth={1}
             copyable
           />

@@ -5,6 +5,13 @@
  * `decidedByRealActor`), on audit entries (`entry.actor.realActor`) and in
  * `GET /operators/me`; the screens show them as "B (by X)".
  */
+import { defineMessages, getText } from "../../kit/i18n";
+
+/** How an operator and the person acting for them read. */
+export const ACTOR_TEXT = defineMessages("security.actor", {
+  /** An operator with the person acting on their behalf; `operator` and `realActor` are their names. */
+  byRealActor: "{operator} (by {realActor})",
+});
 
 /** The person acting on an operator's behalf. */
 export interface RealActor {
@@ -26,7 +33,10 @@ export function actorLabel(
 ): string {
   return realActor === null || realActor === undefined
     ? operator
-    : `${operator} (by ${personName(realActor)})`;
+    : getText(ACTOR_TEXT)("byRealActor", {
+        operator,
+        realActor: personName(realActor),
+      });
 }
 
 /** The real actor an audit entry's hashed body records (`entry.actor.realActor`), or `null`. */

@@ -24,6 +24,7 @@ import { UrlPager } from "../../components/UrlPager";
 import { useUrlCursor } from "../../components/urlCursor";
 import { useSecurityClient } from "../../context";
 import { useCan } from "../../meta/hooks";
+import { useText } from "../../../kit/i18n";
 import { useParams, useRouter } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
 import { EventDrawer } from "./EventDrawer";
@@ -38,6 +39,7 @@ import {
 import { EventFiltersForm } from "./EventFiltersForm";
 import { EventsTable } from "./EventsTable";
 import { NewEventsChip } from "./NewEventsChip";
+import { EVENTS_TEXT } from "./text";
 import { useNewEvents } from "./useNewEvents";
 
 /** Props of {@link EventsScreen}. */
@@ -55,6 +57,7 @@ function useEventId(): string | undefined {
 
 /** See the module's description. */
 export function EventsScreen({ scope }: EventsScreenProps) {
+  const t = useText(EVENTS_TEXT);
   const { client } = useSecurityClient();
   const { location, navigate } = useRouter();
   const id = useEventId();
@@ -94,7 +97,7 @@ export function EventsScreen({ scope }: EventsScreenProps) {
       className="screen"
       data-testid="events"
     >
-      <PageHeader title={`Events: ${scopeLabel(scope)}`} />
+      <PageHeader title={t("title", { scope: scopeLabel(scope) })} />
       <EventFiltersForm
         // A new URL (back/forward, Clear) starts the form again from it.
         key={searchWith("", filters)}
@@ -112,23 +115,19 @@ export function EventsScreen({ scope }: EventsScreenProps) {
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The events could not be read"
+          title={t("readFailed")}
           onRetry={() => void page.refetch()}
         />
       ) : page.isPending ? (
-        <Spinner label="Loading the events" />
+        <Spinner label={t("loading")} />
       ) : page.data.items.length === 0 ? (
         <EmptyState
-          title="No events"
-          description={
-            anyFilter(filters)
-              ? "No stored event matches these filters."
-              : "No event has been stored for this scope yet."
-          }
+          title={t("emptyTitle")}
+          description={anyFilter(filters) ? t("emptyFiltered") : t("emptyNone")}
         />
       ) : (
         <EventsTable
-          label="Events"
+          label={t("table")}
           items={page.data.items}
           detailPath={(event) =>
             `/events/${encodeURIComponent(event.id)}${listSearch}`
@@ -139,7 +138,7 @@ export function EventsScreen({ scope }: EventsScreenProps) {
         <UrlPager
           position={position}
           page={page.data}
-          label="Events pages"
+          label={t("pages")}
         />
       )}
       {id === undefined ? null : (

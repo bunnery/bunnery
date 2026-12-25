@@ -7,11 +7,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Badge } from "../../kit/components/Badge";
 import { useSecurityClient } from "../context";
+import { useText } from "../../kit/i18n";
+import { LAYOUT_TEXT } from "./text";
 
 /** See the module's description. */
 export function BreakGlassBadge() {
   const api = useSecurityClient();
   const queryClient = useQueryClient();
+  const t = useText(LAYOUT_TEXT);
   const [session, setSession] = useState(() => api.breakGlass.current());
   useEffect(() => api.onSessionEnded(() => setSession(null)), [api]);
   useEffect(() => {
@@ -27,14 +30,13 @@ export function BreakGlassBadge() {
     return () => clearTimeout(timer);
   }, [api, queryClient, session]);
   if (session === null) return null;
-  const until = new Date(session.expiresAt).toLocaleTimeString();
   return (
     <span data-testid="break-glass-session">
       <Badge
         tone="danger"
-        title="Every action is recorded as the break-glass account's and alerted."
+        title={t("breakGlassTitle")}
       >
-        Break-glass session until {until}
+        {t("breakGlassUntil", { until: session.expiresAt })}
       </Badge>
     </span>
   );

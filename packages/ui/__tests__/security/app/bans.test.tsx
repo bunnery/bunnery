@@ -342,7 +342,7 @@ describe("the bulk lift", () => {
       await page().findAllByTestId("ban-row", {}, LOADED);
       fireEvent.click(page().getByTestId("bulk-lift-open"));
       await page().findByTestId("bulk-lift-count", {}, LOADED);
-      fireEvent.click(page().getByRole("button", { name: "Lift 1 bans" }));
+      fireEvent.click(page().getByRole("button", { name: "Lift 1 ban" }));
       await waitFor(() =>
         expect(opened).toEqual(["http://localhost/auth/step-up"]),
       );
@@ -358,7 +358,7 @@ describe("the bulk lift", () => {
       expect(
         (await page().findByTestId("bulk-lift-outcome", {}, LOADED))
           .textContent,
-      ).toBe("Lifted 1 bans.");
+      ).toBe("Lifted 1 ban.");
       expect(lifts).toBe(2);
     } finally {
       if (original === undefined) Reflect.deleteProperty(window, "open");
@@ -388,7 +388,7 @@ describe("the bulk lift", () => {
     await page().findAllByTestId("ban-row", {}, LOADED);
     fireEvent.click(page().getByTestId("bulk-lift-open"));
     await page().findByTestId("bulk-lift-count", {}, LOADED);
-    fireEvent.click(page().getByRole("button", { name: "Lift 1 bans" }));
+    fireEvent.click(page().getByRole("button", { name: "Lift 1 ban" }));
     expect(
       (await page().findByTestId("bulk-lift-outcome", {}, LOADED)).textContent,
     ).toContain("an approval was opened");

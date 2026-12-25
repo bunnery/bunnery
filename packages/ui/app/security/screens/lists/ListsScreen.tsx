@@ -9,10 +9,11 @@
  * `policy:publish` publishes the saved draft. An element the operator may
  * not use is absent.
  */
-import type { ListEntryDto } from "./entries";
+import type { ListEntryDto, ListMode } from "./entries";
 import type { ListFilters, ListRow } from "./filters";
 import type { EnteredAccount } from "./policy";
 import type { ApprovalDto, PublishOutcome } from "./PublishDialog";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
@@ -28,6 +29,7 @@ import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
 import { useToast } from "../../../kit/components/toast";
 import { clientWindow } from "../../../kit/components/useClientPage";
+import { useText } from "../../../kit/i18n";
 import { isApiError } from "../../api/errors";
 import { download } from "../../components/download";
 import { ErrorView } from "../../components/ErrorView";
@@ -40,7 +42,7 @@ import {
   diffLists,
   entryKey,
   isExpired,
-  KIND_LABELS,
+  KIND_KEYS,
   LIST_ACTIONS,
   otherFieldsDiffer,
 } from "./entries";
@@ -54,6 +56,7 @@ import {
   readPage,
 } from "./filters";
 import { ImportDialog } from "./ImportDialog";
+import { LISTS_TEXT } from "./listsText";
 import { EnteredEcho, EntrySubject } from "./parts";
 import {
   enteredOf,
@@ -105,28 +108,37 @@ interface ShownRow extends ListRow {
   readonly state: "saved" | "removing" | "adding";
 }
 
-/** The expiry choices. */
+/** The expiry choices, each label by its message key. */
 const EXPIRY_OPTIONS = [
-  { value: "", label: "Any expiry" },
-  { value: "expiring", label: "Expires" },
-  { value: "permanent", label: "Never expires" },
-  { value: "expired", label: "Expired" },
+  { value: "", key: "anyExpiry" },
+  { value: "expiring", key: "expiring" },
+  { value: "permanent", key: "permanent" },
+  { value: "expired", key: "expired" },
 ] as const;
 
-/** The origin choices. */
+/** The origin choices, each label by its message key. */
 const ORIGIN_OPTIONS = [
-  { value: "", label: "Any scope" },
-  { value: "own", label: "This scope" },
-  { value: "inherited", label: "Inherited" },
+  { value: "", key: "anyScope" },
+  { value: "own", key: "thisScope" },
+  { value: "inherited", key: "inherited" },
 ] as const;
 
-/** A count of things, in words. */
-function count(n: number, one: string, many = `${one}s`): string {
-  return `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+/** The mode of an entry that names none: the policy's own value, shown as written. */
+const DEFAULT_MODE: ListMode = "enforce";
+
+/** A `<strong>` tag: the message's tagged words in bold. */
+function strongTag(children: ReactNode): ReactNode {
+  return <strong>{children}</strong>;
+}
+
+/** The `<diff>` tag: what the saved draft changes, as the tests find it. */
+function diffTag(children: ReactNode): ReactNode {
+  return <span data-testid="lists-diff">{children}</span>;
 }
 
 /** The screen for one scope. */
 function ListsView({ scope }: ListsScreenProps) {
+  const t = useText(LISTS_TEXT);
   const canDraft = useCan("policy:draft");
   const canPublish = useCan("policy:publish");
   const canEstimate = useCan("rules:test");
@@ -166,13 +178,13 @@ function ListsView({ scope }: ListsScreenProps) {
   const setFilter = (name: keyof ListFilters, value: string) =>
     setParams({ [name]: value });
 
-  if (data.pending) return <Spinner label="Loading the lists" />;
+  if (data.pending) return <Spinner label={t("loading")} />;
   if (data.error !== null && data.error !== undefined) {
     return (
       <div className="screen">
         <ErrorView
           error={data.error}
-          title="Could not read the lists"
+          title={t("loadFailed")}
           onRetry={() => void data.reload()}
         />
       </div>
@@ -220,8 +232,13 @@ function ListsView({ scope }: ListsScreenProps) {
     diff === null
       ? ""
       : draftChanges
-        ? `Against the published version: ${count(diff.added, "entry", "entries")} added, ${diff.removed.toLocaleString("en")} removed, ${diff.changed.toLocaleString("en")} changed${otherChanges ? "; other policy settings changed too" : ""}.`
-        : "The draft matches the published version.";
+        ? t("diff", {
+            added: diff.added,
+            removed: diff.removed,
+            changed: diff.changed,
+            others: otherChanges ? "changed" : "same",
+          })
+        : t("noDiff");
 
   const saveStaged = async () => {
     setSaving(true);
@@ -233,7 +250,7 @@ function ListsView({ scope }: ListsScreenProps) {
       );
       setStaged(NOTHING_STAGED);
       setEcho(enteredOf(answer));
-      toast.success("Draft saved");
+      toast.success(t("draftSaved"));
     } catch (error) {
       if (isConflict(error)) setConflict("draft");
       else setSaveError(error);
@@ -250,7 +267,7 @@ function ListsView({ scope }: ListsScreenProps) {
   const onPublished = (outcome: PublishOutcome) => {
     setPublishOpen(false);
     if (outcome.kind === "approval") setApproval(outcome.approval);
-    else toast.success(`Published version ${outcome.number}`);
+    else toast.success(t("published", { number: outcome.number }));
     void data.reload();
   };
   const exportCsv = () => {
@@ -260,9 +277,7 @@ function ListsView({ scope }: ListsScreenProps) {
     const { text, skipped } = toCsv(entries);
     download(`lists-${scope.replace(":", "-")}.csv`, text, "text/csv");
     if (skipped > 0) {
-      toast.info(
-        `${count(skipped, "entry", "entries")} not exported: an account id not yet keyed`,
-      );
+      toast.info(t("notExported", { count: skipped }));
     }
   };
   const removeRow = (row: ShownRow) => {
@@ -289,14 +304,14 @@ function ListsView({ scope }: ListsScreenProps) {
       data-testid="lists"
     >
       <PageHeader
-        title={`Lists: ${scopeLabel(scope)}`}
+        title={t("title", { scope: scopeLabel(scope) })}
         badges={
           draft === null ? null : (
             <Badge
               tone="warning"
               testId="lists-draft-badge"
             >
-              Draft
+              {t("draft")}
             </Badge>
           )
         }
@@ -307,7 +322,7 @@ function ListsView({ scope }: ListsScreenProps) {
               onClick={exportCsv}
               data-testid="lists-export"
             >
-              Export CSV
+              {t("exportCsv")}
             </Button>
             {canDraft ? (
               <Button
@@ -315,7 +330,7 @@ function ListsView({ scope }: ListsScreenProps) {
                 onClick={() => setImportOpen(true)}
                 data-testid="lists-import"
               >
-                Import CSV
+                {t("importCsv")}
               </Button>
             ) : null}
             {canDraft ? (
@@ -324,7 +339,7 @@ function ListsView({ scope }: ListsScreenProps) {
                 to={`/lists/new?scope=${encodeURIComponent(scope)}`}
                 data-testid="lists-add"
               >
-                Add entry
+                {t("addEntry")}
               </Link>
             ) : null}
           </>
@@ -338,9 +353,11 @@ function ListsView({ scope }: ListsScreenProps) {
         {hasStaged ? (
           <>
             <p data-testid="lists-unsaved">
-              <strong>Unsaved changes:</strong>{" "}
-              {count(staged.added.length, "entry", "entries")} to add,{" "}
-              {staged.removed.size.toLocaleString("en")} to remove.
+              {t.rich("unsaved", {
+                added: staged.added.length,
+                removed: staged.removed.size,
+                strong: strongTag,
+              })}
             </p>
             <div className="lists-bar-actions">
               <Button
@@ -349,32 +366,42 @@ function ListsView({ scope }: ListsScreenProps) {
                 onClick={() => void saveStaged()}
                 data-testid="lists-save"
               >
-                {saving ? "Saving…" : "Save draft"}
+                {saving ? t("saving") : t("saveDraft")}
               </Button>
               <Button
                 disabled={saving}
                 onClick={() => setStaged(NOTHING_STAGED)}
                 data-testid="lists-discard-changes"
               >
-                Discard changes
+                {t("discardChanges")}
               </Button>
             </div>
           </>
         ) : draft === null ? (
           <p data-testid="lists-source">
             {head === null
-              ? "Nothing published yet, and no draft."
-              : `Showing published version ${head.number}. Changes are saved as a draft first.`}
+              ? t("nothingPublished")
+              : t("showingPublished", { number: head.number })}
           </p>
         ) : (
           <>
             <p data-testid="lists-source">
-              <strong>Saved draft</strong> (revision {draft.revision}, by{" "}
-              {draft.updatedBy}
               {head === null
-                ? "; nothing published yet"
-                : `, over version ${head.number}`}
-              ). <span data-testid="lists-diff">{diffText}</span>
+                ? t.rich("savedDraftUnpublished", {
+                    revision: draft.revision,
+                    by: draft.updatedBy,
+                    summary: diffText,
+                    strong: strongTag,
+                    diff: diffTag,
+                  })
+                : t.rich("savedDraft", {
+                    revision: draft.revision,
+                    by: draft.updatedBy,
+                    number: head.number,
+                    summary: diffText,
+                    strong: strongTag,
+                    diff: diffTag,
+                  })}
             </p>
             <div className="lists-bar-actions">
               {canPublish && draftChanges ? (
@@ -383,7 +410,7 @@ function ListsView({ scope }: ListsScreenProps) {
                   onClick={() => setPublishOpen(true)}
                   data-testid="lists-publish"
                 >
-                  Publish
+                  {t("publish")}
                 </Button>
               ) : null}
               {canDraft && draftChanges ? (
@@ -391,7 +418,7 @@ function ListsView({ scope }: ListsScreenProps) {
                   onClick={() => setDiscardOpen(true)}
                   data-testid="lists-discard-draft"
                 >
-                  Discard draft
+                  {t("discardDraft")}
                 </Button>
               ) : null}
             </div>
@@ -409,14 +436,14 @@ function ListsView({ scope }: ListsScreenProps) {
             <p className="problem-banner-title">
               <strong>
                 {conflict === "draft"
-                  ? "The draft changed since you read it."
-                  : "The published version changed since you read it."}
+                  ? t("draftConflictTitle")
+                  : t("headConflictTitle")}
               </strong>
             </p>
             <p className="problem-banner-detail">
               {conflict === "draft"
-                ? "Another change was saved first. Reload to see it; your unsaved changes are dropped."
-                : "Another publish went first. Reload, check the draft against the new version, and publish again."}
+                ? t("draftConflictDetail")
+                : t("headConflictDetail")}
             </p>
           </div>
           <div className="problem-banner-actions">
@@ -425,7 +452,7 @@ function ListsView({ scope }: ListsScreenProps) {
               onClick={reloadAfterConflict}
               data-testid="lists-reload"
             >
-              Reload
+              {t("reload")}
             </Button>
           </div>
         </div>
@@ -433,7 +460,7 @@ function ListsView({ scope }: ListsScreenProps) {
       {saveError === null ? null : (
         <ProblemBanner
           error={saveError}
-          title="Could not save the draft"
+          title={t("saveFailed")}
           isApiError={isApiError}
           onDismiss={() => setSaveError(null)}
         />
@@ -451,19 +478,26 @@ function ListsView({ scope }: ListsScreenProps) {
           data-testid="lists-approval"
         >
           <p>
-            <strong>Approval {approval.id} opened</strong> ({approval.status}):
-            a second operator must approve this publish before it goes out. It
-            expires {new Date(approval.expiresAt).toISOString()}.
+            {t.rich("approvalOpened", {
+              id: approval.id,
+              status: approval.status,
+              expires: new Date(approval.expiresAt).toISOString(),
+              strong: strongTag,
+            })}
           </p>
           {approval.dangerous.length > 0 ? (
-            <p>Dangerous: {approval.dangerous.join("; ")}</p>
+            <p>
+              {t("approvalDangerous", {
+                items: approval.dangerous.join("; "),
+              })}
+            </p>
           ) : null}
           <Button
             size="sm"
             variant="ghost"
             onClick={() => setApproval(null)}
           >
-            Dismiss
+            {t("dismiss")}
           </Button>
         </div>
       )}
@@ -471,20 +505,20 @@ function ListsView({ scope }: ListsScreenProps) {
       data.inheritedError === undefined ? null : (
         <ProblemBanner
           error={data.inheritedError}
-          title="Could not read the inherited entries"
+          title={t("inheritedFailed")}
           isApiError={isApiError}
         />
       )}
 
       <Toolbar
-        label="Filters"
+        label={t("filters")}
         search={
           <>
-            <Field label="Search by value">
+            <Field label={t("search")}>
               <TextInput
                 type="search"
                 value={filters.q}
-                placeholder="203.0.113.7, a key, KP, 13335"
+                placeholder={t("searchPlaceholder")}
                 onChange={(value) => setFilter("q", value)}
                 data-testid="lists-search"
               />
@@ -493,38 +527,41 @@ function ListsView({ scope }: ListsScreenProps) {
         }
         filters={
           <>
-            <Field label="Kind">
+            <Field label={t("kind")}>
               <Select
-                placeholder="Choose a kind"
+                placeholder={t("chooseKind")}
                 value={filters.kind}
                 options={[
-                  { value: "", label: "Any kind" },
-                  ...Object.entries(KIND_LABELS).map(([value, label]) => ({
+                  { value: "", label: t("anyKind") },
+                  ...Object.entries(KIND_KEYS).map(([value, key]) => ({
                     value,
-                    label,
+                    label: t(key),
                   })),
                 ]}
                 onChange={(value) => setFilter("kind", value)}
                 data-testid="lists-filter-kind"
               />
             </Field>
-            <Field label="Action">
+            <Field label={t("action")}>
               <Select
-                placeholder="Choose an action"
+                placeholder={t("chooseAction")}
                 value={filters.action}
                 options={[
-                  { value: "", label: "Any action" },
+                  { value: "", label: t("anyAction") },
                   ...LIST_ACTIONS.map((value) => ({ value })),
                 ]}
                 onChange={(value) => setFilter("action", value)}
                 data-testid="lists-filter-action"
               />
             </Field>
-            <Field label="Expiry">
+            <Field label={t("expiry")}>
               <Select
-                placeholder="Choose an expiry"
+                placeholder={t("chooseExpiry")}
                 value={filters.expiry}
-                options={EXPIRY_OPTIONS}
+                options={EXPIRY_OPTIONS.map(({ value, key }) => ({
+                  value,
+                  label: t(key),
+                }))}
                 onChange={(value) => setFilter("expiry", value)}
                 data-testid="lists-filter-expiry"
               />
@@ -535,11 +572,14 @@ function ListsView({ scope }: ListsScreenProps) {
           ? {}
           : {
               more: (
-                <Field label="Origin">
+                <Field label={t("origin")}>
                   <Select
-                    placeholder="Choose an origin"
+                    placeholder={t("chooseOrigin")}
                     value={filters.origin}
-                    options={ORIGIN_OPTIONS}
+                    options={ORIGIN_OPTIONS.map(({ value, key }) => ({
+                      value,
+                      label: t(key),
+                    }))}
                     onChange={(value) => setFilter("origin", value)}
                     data-testid="lists-filter-origin"
                   />
@@ -551,11 +591,9 @@ function ListsView({ scope }: ListsScreenProps) {
 
       {rows.length === 0 ? (
         <EmptyState
-          title={everything.length === 0 ? "No entries" : "No entries match"}
+          title={everything.length === 0 ? t("empty") : t("noMatch")}
           description={
-            everything.length === 0
-              ? "This scope lists no address, account, country or ASN."
-              : "Change the filters or the search."
+            everything.length === 0 ? t("emptyDetail") : t("noMatchDetail")
           }
           {...(canDraft && everything.length === 0
             ? {
@@ -564,7 +602,7 @@ function ListsView({ scope }: ListsScreenProps) {
                     className="btn btn-secondary btn-sm"
                     to={`/lists/new?scope=${encodeURIComponent(scope)}`}
                   >
-                    Add entry
+                    {t("addEntry")}
                   </Link>
                 ),
               }
@@ -572,51 +610,51 @@ function ListsView({ scope }: ListsScreenProps) {
         />
       ) : (
         <>
-          <Table label={`List entries of ${scopeLabel(scope)}`}>
+          <Table label={t("table", { scope: scopeLabel(scope) })}>
             <thead>
               <tr>
-                <th scope="col">Subject</th>
-                <th scope="col">Action</th>
+                <th scope="col">{t("colSubject")}</th>
+                <th scope="col">{t("action")}</th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Override
+                  {t("colOverride")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Locked
+                  {t("colLocked")}
                 </th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Mode
+                  {t("colMode")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Paths
+                  {t("colPaths")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Origin
+                  {t("origin")}
                 </th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Expires
+                  {t("colExpires")}
                 </th>
-                <th scope="col">Reason</th>
+                <th scope="col">{t("colReason")}</th>
                 {canDraft ? (
                   <th scope="col">
-                    <span className="visually-hidden">Actions</span>
+                    <span className="visually-hidden">{t("colActions")}</span>
                   </th>
                 ) : null}
               </tr>
@@ -647,7 +685,7 @@ function ListsView({ scope }: ListsScreenProps) {
               itemCount={shown.length}
               pageSizes={PAGE_SIZES}
               maxPageSize={PAGE_SIZES.at(-1)}
-              label="List pages"
+              label={t("pages")}
               onChange={(move) =>
                 setParams({
                   [PAGE_PARAM]:
@@ -687,18 +725,18 @@ function ListsView({ scope }: ListsScreenProps) {
       <ConfirmDialog
         open={discardOpen}
         onClose={() => setDiscardOpen(false)}
-        title="Discard the draft?"
+        title={t("discardTitle")}
         description={
           head === null
-            ? "The draft is deleted: nothing has been published yet."
-            : `The draft is deleted, and the scope shows published version ${head.number} again; its changes are lost.`
+            ? t("discardUnpublished")
+            : t("discardBody", { number: head.number })
         }
-        confirmLabel="Discard draft"
+        confirmLabel={t("discardDraft")}
         variant="danger"
         isApiError={isApiError}
         onConfirm={async () => {
           if (draft !== null) await discard(draft.revision);
-          toast.success("Draft discarded");
+          toast.success(t("draftDiscarded"));
         }}
       />
     </div>
@@ -719,6 +757,7 @@ interface EntryRowProps {
 
 /** One entry. */
 function EntryRow({ row, now, canDraft, onRemove }: EntryRowProps) {
+  const t = useText(LISTS_TEXT);
   const { entry } = row;
   const expired = isExpired(entry, now);
   return (
@@ -744,32 +783,38 @@ function EntryRow({ row, now, canDraft, onRemove }: EntryRowProps) {
           {actionText(entry.action)}
         </Badge>
       </td>
-      <td>{entry.override === true ? "Yes" : ""}</td>
+      <td>{entry.override === true ? t("yes") : ""}</td>
       <td>
-        {entry.locked === true ? <Badge tone="accent">Locked</Badge> : ""}
+        {entry.locked === true ? (
+          <Badge tone="accent">{t("colLocked")}</Badge>
+        ) : (
+          ""
+        )}
       </td>
-      <td>{entry.mode ?? "enforce"}</td>
-      <td>{entry.paths === undefined ? "All" : entry.paths.join(", ")}</td>
+      <td>{entry.mode ?? DEFAULT_MODE}</td>
+      <td>
+        {entry.paths === undefined ? t("allPaths") : entry.paths.join(", ")}
+      </td>
       <td data-testid="lists-row-origin">
         {!row.own ? (
           <>
             {scopeLabel(row.origin)}{" "}
             <span className="muted">
-              {entry.locked === true ? "(locked, read-only)" : "(read-only)"}
+              {entry.locked === true ? t("lockedReadOnly") : t("readOnly")}
             </span>
           </>
         ) : row.state === "adding" ? (
-          <Badge tone="info">Unsaved</Badge>
+          <Badge tone="info">{t("unsavedBadge")}</Badge>
         ) : (
-          "This scope"
+          t("thisScope")
         )}
       </td>
       <td>
-        {entry.expiresAt ?? "Never"}
+        {entry.expiresAt ?? t("never")}
         {expired ? (
           <>
             {" "}
-            <Badge tone="neutral">Expired</Badge>
+            <Badge tone="neutral">{t("expired")}</Badge>
           </>
         ) : null}
       </td>
@@ -783,7 +828,7 @@ function EntryRow({ row, now, canDraft, onRemove }: EntryRowProps) {
               onClick={onRemove}
               data-testid="lists-remove"
             >
-              {row.state === "removing" ? "Undo" : "Remove"}
+              {row.state === "removing" ? t("undo") : t("remove")}
             </Button>
           ) : null}
         </td>

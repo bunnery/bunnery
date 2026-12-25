@@ -14,28 +14,23 @@ import type { StepUpPhase } from "../stepUp";
 import { useRef, useSyncExternalStore } from "react";
 import { Button } from "../../kit/components/Button";
 import { Dialog } from "../../kit/components/Dialog";
+import { useText } from "../../kit/i18n";
 import { stepUpPrompt, watchStepUp } from "../stepUp";
+import { STEP_UP_NOTICE_TEXT } from "./stepUpNoticeText";
 
-/** What the notice says in each phase, and its open button's label. */
-const COPY: Record<StepUpPhase, { message: string; open: string }> = {
-  waiting: {
-    message: "Confirm it's you in the window that opened.",
-    open: "Reopen the window",
-  },
-  blocked: {
-    message:
-      "Your browser blocked the confirmation window. Allow pop-ups for this site, or open it yourself.",
-    open: "Open confirmation window",
-  },
-  closed: {
-    message: "The confirmation window was closed before you confirmed.",
-    open: "Reopen the window",
-  },
-  refused: {
-    message: "That confirmation didn't go through. Try again.",
-    open: "Try again",
-  },
-};
+/** The message keys of what the notice says in each phase, and of its open button's label. */
+const COPY = {
+  waiting: { message: "waiting", open: "reopen" },
+  blocked: { message: "blocked", open: "open" },
+  closed: { message: "closed", open: "reopen" },
+  refused: { message: "refused", open: "tryAgain" },
+} as const satisfies Record<
+  StepUpPhase,
+  {
+    message: keyof typeof STEP_UP_NOTICE_TEXT.messages;
+    open: keyof typeof STEP_UP_NOTICE_TEXT.messages;
+  }
+>;
 
 /** Props of {@link StepUpNotice}. */
 export interface StepUpNoticeProps {
@@ -52,6 +47,7 @@ export function StepUpNotice({
 }: StepUpNoticeProps = {}) {
   const prompt = useSyncExternalStore(watchStepUp, stepUpPrompt, () => null);
   const openRef = useRef<HTMLButtonElement>(null);
+  const t = useText(STEP_UP_NOTICE_TEXT);
   if (prompt === null) return null;
   const copy = COPY[prompt.phase];
   const waiting = prompt.phase === "waiting";
@@ -65,7 +61,7 @@ export function StepUpNotice({
     <Dialog
       open
       onClose={prompt.cancel}
-      title="Confirm it's you"
+      title={t("title")}
       size="sm"
       role={waiting ? "dialog" : "alertdialog"}
       closeOnBackdrop={false}
@@ -77,14 +73,14 @@ export function StepUpNotice({
             onClick={prompt.cancel}
             data-testid="step-up-cancel"
           >
-            Cancel
+            {t("cancel")}
           </Button>
           {held && (
             <Button
               onClick={endSession}
               data-testid="step-up-end-break-glass"
             >
-              End break-glass session
+              {t("endBreakGlass")}
             </Button>
           )}
           <Button
@@ -93,7 +89,7 @@ export function StepUpNotice({
             onClick={prompt.open}
             data-testid="step-up-open"
           >
-            {copy.open}
+            {t(copy.open)}
           </Button>
         </>
       }
@@ -104,14 +100,9 @@ export function StepUpNotice({
         data-phase={prompt.phase}
         aria-live="polite"
       >
-        {copy.message}
+        {t(copy.message)}
       </p>
-      {held && (
-        <p className="step-up-notice">
-          A break-glass sign-in confirms changes for 5 minutes. To make this
-          one, end the session and sign in again.
-        </p>
-      )}
+      {held && <p className="step-up-notice">{t("breakGlass")}</p>}
     </Dialog>
   );
 }

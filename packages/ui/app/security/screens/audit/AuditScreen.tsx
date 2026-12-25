@@ -14,6 +14,7 @@ import { EmptyState } from "../../../kit/components/EmptyState";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Table } from "../../../kit/components/Table";
 import { Toolbar } from "../../../kit/components/Toolbar";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { errorFromResponse, isApiError } from "../../api/errors";
 import { actorLabel, realActorOf } from "../../components/actor";
@@ -34,6 +35,7 @@ import { scopeLabel } from "../../scope/scope";
 import { withStepUp } from "../../stepUp";
 import { AuditVerify } from "./AuditVerify";
 import { auditFiltersOf, auditKeys, auditQuery, phaseOf } from "./auditQueries";
+import { AUDIT_TEXT } from "./text";
 
 /** Props of {@link AuditScreen}. */
 export interface AuditScreenProps {
@@ -43,6 +45,7 @@ export interface AuditScreenProps {
 
 /** See the module's description. */
 export function AuditScreen({ scope }: AuditScreenProps) {
+  const t = useText(AUDIT_TEXT);
   const { client, base, fetch } = useSecurityClient();
   const { params, set } = useUrlParams();
   const position = useUrlCursor(50);
@@ -89,14 +92,12 @@ export function AuditScreen({ scope }: AuditScreenProps) {
         text,
         "application/x-ndjson",
       );
-      setExported(
-        `Exported ${lines.toLocaleString()} ${lines === 1 ? "entry" : "entries"}. The export is itself an audit entry.`,
-      );
+      setExported(t("exported", { count: lines }));
     } catch (error) {
       setExported(
         isApiError(error)
-          ? `The export failed: ${error.detail ?? error.title}`
-          : "The export failed.",
+          ? t("exportFailedDetail", { detail: error.detail ?? error.title })
+          : t("exportFailed"),
       );
     } finally {
       setExporting(false);
@@ -108,7 +109,11 @@ export function AuditScreen({ scope }: AuditScreenProps) {
       data-testid="audit"
     >
       <PageHeader
-        title={`Audit: ${scope === "global" ? "every scope" : scopeLabel(scope)}`}
+        title={
+          scope === "global"
+            ? t("titleEvery")
+            : t("title", { scope: scopeLabel(scope) })
+        }
         {...(canExport
           ? {
               actions: (
@@ -118,7 +123,7 @@ export function AuditScreen({ scope }: AuditScreenProps) {
                   disabled={exporting}
                   onClick={() => void exportLog()}
                 >
-                  {exporting ? "Exporting…" : "Export (JSON Lines)"}
+                  {exporting ? t("exporting") : t("export")}
                 </Button>
               ),
             }
@@ -134,13 +139,13 @@ export function AuditScreen({ scope }: AuditScreenProps) {
       )}
       <AuditVerify />
       <Toolbar
-        label="Filters"
+        label={t("filters")}
         search={
           <>
             <label>
-              Actor{" "}
+              {t("actor")}{" "}
               <input
-                placeholder="e.g. alice"
+                placeholder={t("actorExample")}
                 className="input"
                 defaultValue={filters.actor}
                 data-testid="filter-actor"
@@ -156,10 +161,10 @@ export function AuditScreen({ scope }: AuditScreenProps) {
         filters={
           <>
             <label>
-              Action{" "}
+              {t("action")}{" "}
               <input
                 className="input"
-                placeholder="policy.publish"
+                placeholder={t("actionExample")}
                 defaultValue={filters.action}
                 data-testid="filter-action"
                 onBlur={(e) => set("action", e.target.value.trim())}
@@ -170,7 +175,7 @@ export function AuditScreen({ scope }: AuditScreenProps) {
               />
             </label>
             <label>
-              From{" "}
+              {t("from")}{" "}
               <input
                 className="input"
                 type="datetime-local"
@@ -182,7 +187,7 @@ export function AuditScreen({ scope }: AuditScreenProps) {
               />
             </label>
             <label>
-              To{" "}
+              {t("to")}{" "}
               <input
                 className="input"
                 type="datetime-local"
@@ -198,10 +203,10 @@ export function AuditScreen({ scope }: AuditScreenProps) {
         more={
           <>
             <label>
-              Real actor{" "}
+              {t("realActor")}{" "}
               <input
-                placeholder="e.g. the admin who acted for them"
-                title="Only entries made by this person on an operator's behalf (an admin impersonating them, say)"
+                placeholder={t("realActorExample")}
+                title={t("realActorHint")}
                 className="input"
                 defaultValue={filters.realActor}
                 data-testid="filter-real-actor"
@@ -213,7 +218,7 @@ export function AuditScreen({ scope }: AuditScreenProps) {
               />
             </label>
             <label>
-              Order{" "}
+              {t("order")}{" "}
               <select
                 data-always-set
                 className="input"
@@ -223,8 +228,8 @@ export function AuditScreen({ scope }: AuditScreenProps) {
                   set("direction", e.target.value === "asc" ? "asc" : "")
                 }
               >
-                <option value="desc">Newest first</option>
-                <option value="asc">Oldest first</option>
+                <option value="desc">{t("newestFirst")}</option>
+                <option value="asc">{t("oldestFirst")}</option>
               </select>
             </label>
           </>
@@ -237,20 +242,20 @@ export function AuditScreen({ scope }: AuditScreenProps) {
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The audit log could not be read"
+          title={t("readFailed")}
           onRetry={() => void page.refetch()}
         />
       ) : (
         <>
           <Table
-            label="Audit entries"
+            label={t("table")}
             testId="audit-table"
             empty={
               page.data !== undefined && page.data.items.length === 0 ? (
                 <div data-testid="audit-empty">
                   <EmptyState
-                    title="No entry matches."
-                    description="No audit entry matches these filters."
+                    title={t("emptyTitle")}
+                    description={t("emptyDescription")}
                   />
                 </div>
               ) : undefined
@@ -258,21 +263,21 @@ export function AuditScreen({ scope }: AuditScreenProps) {
           >
             <thead>
               <tr>
-                <th scope="col">#</th>
-                <th scope="col">When</th>
-                <th scope="col">Actor</th>
-                <th scope="col">Action</th>
+                <th scope="col">{t("columnNumber")}</th>
+                <th scope="col">{t("columnWhen")}</th>
+                <th scope="col">{t("columnActor")}</th>
+                <th scope="col">{t("columnAction")}</th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Scope
+                  {t("columnScope")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Phase
+                  {t("columnPhase")}
                 </th>
               </tr>
             </thead>
@@ -301,7 +306,7 @@ export function AuditScreen({ scope }: AuditScreenProps) {
           <UrlPager
             position={position}
             page={page.data}
-            label="Audit pages"
+            label={t("pages")}
           />
         </>
       )}

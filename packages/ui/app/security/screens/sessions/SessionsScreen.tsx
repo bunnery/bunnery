@@ -14,6 +14,7 @@
  * `sessions` hook (`/meta`'s `sessions: false`) the form is read-only and
  * says what the host must add.
  */
+import type { ReactNode } from "react";
 import type {
   DraftField,
   SessionDraft,
@@ -29,7 +30,9 @@ import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { revealOnLeave } from "../../../kit/components/reveal";
 import { useToast } from "../../../kit/components/toast";
+import { useText } from "../../../kit/i18n";
 import { useIdleTracker } from "../../../kit/idle/context";
+import { useIdleWords } from "../../../kit/idle/words";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -45,12 +48,19 @@ import {
   policyOf,
   UNLOCK_CHOICES,
 } from "./sessionForm";
+import { SESSION_FORM_TEXT, SESSIONS_TEXT } from "./text";
 
 /** The screen's query key. */
 const SESSION_POLICY_KEY = ["sessionPolicy"] as const;
 
+/** An option or function name in a sentence, as code. */
+function codeTag(children: ReactNode): ReactNode {
+  return <code>{children}</code>;
+}
+
 /** See the module's description. */
 export function SessionsScreen() {
+  const t = useText(SESSIONS_TEXT);
   const { client } = useSecurityClient();
   const tracker = useIdleTracker();
   const policy = useQuery({
@@ -63,15 +73,15 @@ export function SessionsScreen() {
       data-testid="sessions"
     >
       <PageHeader
-        title="Sessions"
-        description="Sign out people who leave the security admin unattended."
+        title={t("title")}
+        description={t("description")}
       />
       {policy.isPending ? (
         <SessionsSkeleton />
       ) : policy.isError ? (
         <ErrorView
           error={policy.error}
-          title="The session setting could not be read"
+          title={t("readError")}
           onRetry={() => {
             tracker?.report("read");
             void policy.refetch();
@@ -94,13 +104,14 @@ export function SessionsScreen() {
 
 /** The form's shape while the setting loads. */
 function SessionsSkeleton() {
+  const t = useText(SESSIONS_TEXT);
   return (
     <div
       ref={revealOnLeave}
       className="card sessions-skeleton"
       data-testid="sessions-skeleton"
       aria-busy="true"
-      aria-label="Loading the session setting"
+      aria-label={t("loading")}
       role="status"
     >
       <span className="skeleton skeleton-line skeleton-line--wide" />
@@ -142,6 +153,9 @@ function SessionsForm({
   view: SessionPolicyView;
   onReload: () => void;
 }) {
+  const t = useText(SESSIONS_TEXT);
+  const formText = useText(SESSION_FORM_TEXT);
+  const words = useIdleWords();
   const { client } = useSecurityClient();
   const meta = useMeta();
   const queryClient = useQueryClient();
@@ -152,7 +166,7 @@ function SessionsForm({
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const problems = checkDraft(draft, view.maxIdle);
+  const problems = checkDraft(draft, view.maxIdle, words.duration);
   const shown = (field: DraftField) =>
     submitted || touched.has(field) ? problems[field] : undefined;
   const set = (field: DraftField | null, patch: Partial<SessionDraft>) => {
@@ -179,7 +193,7 @@ function SessionsForm({
         setOutcome({ kind: "approval", id: result.data.id });
       } else {
         queryClient.setQueryData(SESSION_POLICY_KEY, result.data);
-        toast.success("Session setting saved");
+        toast.success(t("saved"));
       }
     } catch (error) {
       setOutcome(
@@ -207,14 +221,7 @@ function SessionsForm({
           role="note"
           data-testid="sessions-no-hook"
         >
-          <p>
-            This server cannot sign anyone out yet, so the setting is read-only.
-            Its host has to give the security API a <code>sessions</code>{" "}
-            option: an <code>end</code> hook that ends a session, and{" "}
-            <code>factors</code> and <code>verify</code> to lock the screen
-            instead. On bun-auth, <code>authSessions(auth)</code> gives all of
-            them.
-          </p>
+          <p>{t.rich("noHook", { code: codeTag })}</p>
         </div>
       )}
       {outcome?.kind === "approval" ? (
@@ -224,10 +231,9 @@ function SessionsForm({
           data-testid="sessions-approval"
         >
           <p>
-            A longer or shorter timeout changes everyone's protection, so this
-            change waits for a second operator.{" "}
+            {t("approval")}{" "}
             <Link to={`/approvals/${encodeURIComponent(outcome.id)}`}>
-              See the approval
+              {t("seeApproval")}
             </Link>
           </p>
         </div>
@@ -238,36 +244,33 @@ function SessionsForm({
           role="alert"
           data-testid="sessions-conflict"
         >
-          <p>
-            Someone changed the session setting since you opened it, so your
-            changes were not saved. Reload to see theirs, then make yours again.
-          </p>
+          <p>{t("conflict")}</p>
           <Button
             size="sm"
             onClick={onReload}
           >
-            Reload
+            {t("reload")}
           </Button>
         </div>
       ) : null}
       {outcome?.kind === "error" ? (
         <ProblemBanner
           error={outcome.error}
-          title="The session setting was not saved"
+          title={t("saveError")}
           isApiError={isApiError}
           onDismiss={() => setOutcome(null)}
         />
       ) : null}
 
-      <Card title="Idle timeout">
+      <Card title={t("card")}>
         <div className="sessions-body">
           <Checkbox
             data-testid="sessions-enabled"
-            label="Sign out or lock after inactivity"
+            label={t("enabled")}
             hint={
               ceiling === null
-                ? "Turn it on once every instance of the control plane runs this version: an older one does not enforce it."
-                : `This server keeps it on, at ${ceiling} or less.`
+                ? t("enabledHint")
+                : t("enabledCeiling", { ceiling })
             }
             disabled={!hooked || (ceiling !== null && draft.enabled)}
             checked={draft.enabled}
@@ -284,19 +287,19 @@ function SessionsForm({
 
           <div className="sessions-durations">
             <Field
-              label="After"
+              label={t("after")}
               required
               hint={
                 ceiling === null
-                  ? "From 1m to 24h, such as 15m or 1h 30m."
-                  : `This server allows at most ${ceiling}.`
+                  ? t("afterHint")
+                  : t("afterCeiling", { ceiling })
               }
               error={shown("timeout")}
             >
               <TextInput
                 className="input--sm"
                 data-testid="sessions-timeout"
-                placeholder="15m"
+                placeholder={t("afterPlaceholder")}
                 autoComplete="off"
                 spellCheck={false}
                 maxLength={20}
@@ -307,15 +310,15 @@ function SessionsForm({
               />
             </Field>
             <Field
-              label="Warn this long before"
+              label={t("warn")}
               required
-              hint="From 10s to half the timeout, such as 60s."
+              hint={t("warnHint")}
               error={shown("warnBefore")}
             >
               <TextInput
                 className="input--sm"
                 data-testid="sessions-warn"
-                placeholder="60s"
+                placeholder={t("warnPlaceholder")}
                 autoComplete="off"
                 spellCheck={false}
                 maxLength={20}
@@ -338,18 +341,17 @@ function SessionsForm({
                 : "sessions-activity-error"
             }
           >
-            <legend>What counts as activity</legend>
+            <legend>{t("activity")}</legend>
             <p className="field-hint sessions-legend-hint">
-              Screens that refresh themselves never count, so a forgotten tab
-              does not keep anyone signed in.
+              {t("activityHint")}
             </p>
             <div className="sessions-activity">
               {ACTIVITY_CHOICES.map((choice) => (
                 <Checkbox
                   key={choice.value}
                   data-testid={`sessions-activity-${choice.value}`}
-                  label={choice.label}
-                  hint={choice.hint}
+                  label={formText(choice.label)}
+                  hint={formText(choice.hint)}
                   disabled={!hooked}
                   checked={draft.activity.includes(choice.value)}
                   onChange={(checked) =>
@@ -379,20 +381,12 @@ function SessionsForm({
             className="sessions-fieldset"
             data-testid="sessions-on-expire"
           >
-            <legend>When the time is up</legend>
+            <legend>{t("onExpire")}</legend>
             <div className="sessions-choices">
               {(
                 [
-                  {
-                    value: "logout",
-                    label: "Sign out",
-                    hint: "Ends their sign-in on every page of the app that shares it.",
-                  },
-                  {
-                    value: "lock",
-                    label: "Lock the screen",
-                    hint: "Hides the security admin until they confirm who they are. Unsaved changes are kept.",
-                  },
+                  { value: "logout", label: "logout", hint: "logoutHint" },
+                  { value: "lock", label: "lock", hint: "lockHint" },
                 ] as const
               ).map((choice) => (
                 <div
@@ -411,22 +405,22 @@ function SessionsForm({
                     onChange={() => set(null, { onExpire: choice.value })}
                   />
                   <label htmlFor={`sessions-on-expire-${choice.value}`}>
-                    {choice.label}
+                    {t(choice.label)}
                   </label>
                   <p
                     id={`sessions-on-expire-${choice.value}-hint`}
                     className="field-hint checkbox-hint"
                   >
-                    {choice.hint}
+                    {t(choice.hint)}
                   </p>
                 </div>
               ))}
             </div>
             {draft.onExpire === "lock" ? (
               <Field
-                label="Unlock with"
+                label={t("unlockWith")}
                 className="sessions-unlock"
-                hint="People without it (a social sign-in, say) are signed out instead."
+                hint={t("unlockHint")}
               >
                 <Select
                   alwaysSet
@@ -435,7 +429,7 @@ function SessionsForm({
                   disabled={!hooked}
                   options={UNLOCK_CHOICES.map((choice) => ({
                     value: choice.value,
-                    label: choice.label,
+                    label: formText(choice.label),
                   }))}
                   value={draft.unlockWith}
                   onChange={(value) => set(null, { unlockWith: value })}
@@ -452,8 +446,7 @@ function SessionsForm({
             className="muted"
             data-testid="sessions-state"
           >
-            {changed ? "Unsaved changes." : "No changes."} Saving asks you to
-            confirm it is you.
+            {changed ? t("changed") : t("unchanged")} {t("stepUp")}
           </p>
           <div className="action-bar-actions">
             {changed ? (
@@ -467,7 +460,7 @@ function SessionsForm({
                   setSubmitted(false);
                 }}
               >
-                Discard changes
+                {t("discard")}
               </Button>
             ) : null}
             <Button
@@ -476,7 +469,7 @@ function SessionsForm({
               data-testid="sessions-save"
               disabled={saving || !changed}
             >
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? t("saving") : t("save")}
             </Button>
           </div>
         </div>

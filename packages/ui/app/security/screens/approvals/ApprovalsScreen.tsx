@@ -10,6 +10,7 @@ import { Badge } from "../../../kit/components/Badge";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Table } from "../../../kit/components/Table";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { actorLabel } from "../../components/actor";
 import { ErrorView } from "../../components/ErrorView";
@@ -20,6 +21,8 @@ import { useSecurityClient } from "../../context";
 import { Link } from "../../router";
 import { scopeLabel } from "../../scope/scope";
 import { ACTIONS, approvalKeys, STATUSES } from "./approvalQueries";
+import { APPROVAL_LABELS_TEXT } from "./labelsText";
+import { APPROVALS_TEXT } from "./text";
 
 /** Props of {@link ApprovalsScreen}. */
 export interface ApprovalsScreenProps {
@@ -29,6 +32,8 @@ export interface ApprovalsScreenProps {
 
 /** See the module's description. */
 export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
+  const t = useText(APPROVALS_TEXT);
+  const labels = useText(APPROVAL_LABELS_TEXT);
   const { client } = useSecurityClient();
   const position = useUrlCursor(50);
   const page = useQuery({
@@ -54,26 +59,26 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
       data-testid="approvals"
     >
       <PageHeader
-        title="Approvals"
-        description="Changes that need a second person: each waits here until another operator approves or rejects it, or it expires."
+        title={t("title")}
+        description={t("description")}
       />
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The approvals could not be read"
+          title={t("readFailed")}
           onRetry={() => void page.refetch()}
         />
       ) : (
         <>
           <Table
-            label="Approvals"
+            label={t("title")}
             testId="approvals-table"
             empty={
               page.data !== undefined && page.data.items.length === 0 ? (
                 <div data-testid="approvals-empty">
                   <EmptyState
-                    title="No approval."
-                    description="No change on this scope has asked for a second person."
+                    title={t("emptyTitle")}
+                    description={t("emptyDescription")}
                   />
                 </div>
               ) : undefined
@@ -81,27 +86,27 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
           >
             <thead>
               <tr>
-                <th scope="col">Change</th>
+                <th scope="col">{t("columnChange")}</th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Scope
+                  {t("columnScope")}
                 </th>
-                <th scope="col">Asked by</th>
+                <th scope="col">{t("columnAskedBy")}</th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Asked
+                  {t("columnAsked")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Expires
+                  {t("columnExpires")}
                 </th>
-                <th scope="col">State</th>
+                <th scope="col">{t("columnState")}</th>
               </tr>
             </thead>
             <tbody>
@@ -116,7 +121,7 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
                       <Link
                         to={`/approvals/${encodeURIComponent(approval.id)}?${scopeQuery}`}
                       >
-                        {ACTIONS[approval.action]}
+                        {labels(ACTIONS[approval.action])}
                       </Link>
                     </td>
                     <td>{scopeLabel(approval.scope)}</td>
@@ -126,7 +131,7 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
                     <td>{when(approval.createdAt)}</td>
                     <td>{when(approval.expiresAt)}</td>
                     <td>
-                      <Badge tone={status.tone}>{status.label}</Badge>
+                      <Badge tone={status.tone}>{labels(status.label)}</Badge>
                     </td>
                   </tr>
                 );
@@ -136,7 +141,7 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
           <UrlPager
             position={position}
             page={page.data}
-            label="Approval pages"
+            label={t("pages")}
           />
         </>
       )}

@@ -1,17 +1,30 @@
 /** The ban form's fields, pre-fill (the URL contract) and checks. */
+import type { BAN_FORM_TEXT } from "./banNewText";
 import { parseAddressOrRange } from "../../components/addresses";
 
 /** The subject fields the form takes, and the pre-fill parameters among them. */
 export type SubjectField = "ip" | "user" | "apiKey" | "userHash" | "apiKeyHash";
 
-/** Each field's label. */
-export const FIELD_LABELS: Readonly<Record<SubjectField, string>> = {
-  ip: "Address or range",
-  user: "User id (keyed on save, never kept)",
-  apiKey: "API key id (keyed on save, never kept)",
-  userHash: "User key (as the API reports it)",
-  apiKeyHash: "API key key (as the API reports it)",
-};
+/** A key of the form's field messages. */
+type FieldKey = keyof typeof BAN_FORM_TEXT.messages;
+
+/** Each field's label: its message's key. */
+export const FIELD_LABELS = {
+  ip: "ip",
+  user: "user",
+  apiKey: "apiKey",
+  userHash: "userHash",
+  apiKeyHash: "apiKeyHash",
+} as const satisfies Readonly<Record<SubjectField, FieldKey>>;
+
+/** Each field's example: its message's key. */
+export const FIELD_PLACEHOLDERS = {
+  ip: "ipPlaceholder",
+  user: "userPlaceholder",
+  apiKey: "apiKeyPlaceholder",
+  userHash: "hashPlaceholder",
+  apiKeyHash: "hashPlaceholder",
+} as const satisfies Readonly<Record<SubjectField, FieldKey>>;
 
 /** The durations offered; `permanent` sends `null`. */
 export const DURATIONS = ["1h", "24h", "7d", "30d", "permanent"] as const;

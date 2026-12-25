@@ -24,12 +24,19 @@ import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import { TextInput } from "../../../kit/components/inputs";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { useSecurityClient } from "../../context";
 import { scopeLabel } from "../../scope/scope";
 import { withStepUp } from "../../stepUp";
 import { isConflict } from "./policy";
+import { LISTS_PUBLISH_TEXT } from "./publishText";
+
+/** A `<code>` tag: the message's tagged words as code. */
+function codeTag(children: ReactNode): ReactNode {
+  return <code>{children}</code>;
+}
 
 /** A publish's `202`: the approval opened. */
 export type ApprovalDto =
@@ -85,6 +92,7 @@ function OpenPublishDialog({
   notice,
   rollbackTo,
 }: PublishDialogProps) {
+  const t = useText(LISTS_PUBLISH_TEXT);
   const { client } = useSecurityClient();
   const [message, setMessage] = useState("");
   const [typedConfirm, setTypedConfirm] = useState(false);
@@ -135,12 +143,17 @@ function OpenPublishDialog({
       onClose={onClose}
       title={
         rollbackTo === undefined
-          ? `Publish the draft of ${scopeLabel(scope)}?`
-          : `Roll ${scopeLabel(scope)} back to version ${rollbackTo.number}?`
+          ? t("publishTitle", { scope: scopeLabel(scope) })
+          : t("rollbackTitle", {
+              scope: scopeLabel(scope),
+              number: rollbackTo.number,
+            })
       }
-      description={`${summary} Every service under ${scopeLabel(scope)} gets it.`}
-      confirmLabel={rollbackTo === undefined ? "Publish" : "Roll back"}
-      pendingLabel={rollbackTo === undefined ? "Publishing…" : "Rolling back…"}
+      description={t("description", { summary, scope: scopeLabel(scope) })}
+      confirmLabel={rollbackTo === undefined ? t("publish") : t("rollback")}
+      pendingLabel={
+        rollbackTo === undefined ? t("publishing") : t("rollingBack")
+      }
       onConfirm={publish}
       isApiError={isApiError}
       {...(typedConfirm
@@ -148,8 +161,7 @@ function OpenPublishDialog({
             confirmText: scope,
             confirmTextLabel: (
               <>
-                This change is dangerous: type <code>{scope}</code> to publish
-                it
+                {t.rich("typeToConfirm", { scope, code: codeTag })}
                 {dangerous.length === 0 ? null : (
                   <ul data-testid="lists-dangerous">
                     {dangerous.map((item) => (
@@ -164,11 +176,11 @@ function OpenPublishDialog({
     >
       {notice}
       <Field
-        label="Message"
-        hint="Optional: why, for the version history."
+        label={t("message")}
+        hint={t("messageHint")}
       >
         <TextInput
-          placeholder="e.g. Block the scanner range seen on 18 Nov"
+          placeholder={t("messagePlaceholder")}
           value={message}
           onChange={setMessage}
           maxLength={1000}
@@ -181,7 +193,7 @@ function OpenPublishDialog({
             onClick={() => impact.mutate()}
             disabled={impact.isPending}
           >
-            {impact.isPending ? "Estimating…" : "Estimate impact"}
+            {impact.isPending ? t("estimating") : t("estimate")}
           </Button>
           {impact.data === undefined ? null : (
             <ImpactSummary
@@ -193,7 +205,7 @@ function OpenPublishDialog({
           {impact.error === null ? null : (
             <ProblemBanner
               error={impact.error}
-              title="Could not estimate the impact"
+              title={t("estimateFailed")}
               isApiError={isApiError}
             />
           )}

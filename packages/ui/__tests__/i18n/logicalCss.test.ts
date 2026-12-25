@@ -30,8 +30,6 @@ const KNOWN_PHYSICAL: readonly string[] = [
   "app/security/analytics/analytics.css",
   "app/security/screens/policies/policies.css",
   "app/security/screens/services/services.css",
-  "app/security/screens/sessions/sessions.css",
-  "app/security/security.css",
 ];
 
 describe("the physical-CSS guard", () => {

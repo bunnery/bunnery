@@ -3,10 +3,23 @@
  * app's `Subject`; a raw account id never), and the save's one-time echo
  * of the account ids the operator typed.
  */
+import type { ReactNode } from "react";
 import type { ListEntryDto } from "./entries";
 import type { EnteredAccount } from "./policy";
 import { Button } from "../../../kit/components/Button";
+import { useText } from "../../../kit/i18n";
 import { Subject } from "../../components/Subject";
+import { LISTS_PARTS_TEXT } from "./text";
+
+/** A `<code>` tag: the message's tagged words as code. */
+function codeTag(children: ReactNode): ReactNode {
+  return <code>{children}</code>;
+}
+
+/** A `<strong>` tag: the message's tagged words in bold. */
+function strongTag(children: ReactNode): ReactNode {
+  return <strong>{children}</strong>;
+}
 
 /** Props of {@link EntrySubject}. */
 export interface EntrySubjectProps {
@@ -16,6 +29,7 @@ export interface EntrySubjectProps {
 
 /** An entry's subject; see the module's description. */
 export function EntrySubject({ entry }: EntrySubjectProps) {
+  const t = useText(LISTS_PARTS_TEXT);
   if (entry.ip !== undefined) {
     return (
       <Subject
@@ -46,9 +60,11 @@ export function EntrySubject({ entry }: EntrySubjectProps) {
         data-kind={entry.user === undefined ? "apiKey" : "user"}
       >
         <span className="subject-kind">
-          {entry.user === undefined ? "API key id" : "User id"}
+          {t("accountKind", {
+            kind: entry.user === undefined ? "apiKey" : "user",
+          })}
         </span>{" "}
-        <span className="muted">(keyed when saved)</span>
+        <span className="muted">{t("keyedWhenSaved")}</span>
       </span>
     );
   }
@@ -79,24 +95,26 @@ export interface EnteredEchoProps {
  * and no later read returns them).
  */
 export function EnteredEcho({ accounts, onDismiss }: EnteredEchoProps) {
+  const t = useText(LISTS_PARTS_TEXT);
   return (
     <div
       className="notice lists-entered"
       role="status"
       data-testid="lists-entered"
     >
-      <p>
-        <strong>Saved as keys.</strong> The account ids you typed are shown this
-        once: only their keys are stored.
-      </p>
+      <p>{t.rich("savedAsKeys", { strong: strongTag })}</p>
       <ul>
         {accounts.map((account) => (
           <li
             key={`${account.kind}:${account.key}`}
             data-testid="lists-entered-item"
           >
-            {account.kind === "user" ? "User id" : "API key id"}{" "}
-            <code>{account.typed}</code> → key <code>{account.key}</code>
+            {t.rich("enteredItem", {
+              kind: account.kind,
+              typed: account.typed,
+              key: account.key,
+              code: codeTag,
+            })}
           </li>
         ))}
       </ul>
@@ -105,7 +123,7 @@ export function EnteredEcho({ accounts, onDismiss }: EnteredEchoProps) {
         variant="ghost"
         onClick={onDismiss}
       >
-        Dismiss
+        {t("dismiss")}
       </Button>
     </div>
   );

@@ -5,7 +5,9 @@
  * change, with its count.
  */
 import type { Routes } from "../api/routes.gen";
+import { useText } from "../../kit/i18n";
 import { actionText } from "../actionText";
+import { IMPACT_TEXT } from "./impactText";
 
 /** The impact estimate's answer. */
 export type ImpactDto =
@@ -27,6 +29,7 @@ export function ImpactSummary({
   testId,
   className,
 }: ImpactSummaryProps) {
+  const t = useText(IMPACT_TEXT);
   const changed = impact.transitions.filter((item) => item.from !== item.to);
   return (
     <div
@@ -34,20 +37,22 @@ export function ImpactSummary({
       data-testid={testId}
     >
       <p>
-        Replayed {impact.events.read.toLocaleString("en")} stored events
-        {impact.services.replayed.length > 0
-          ? ` on ${impact.services.replayed.length} service(s)`
-          : ""}
-        .
+        {t("replayed", {
+          events: impact.events.read,
+          services: impact.services.replayed.length,
+        })}
       </p>
       {changed.length === 0 ? (
-        <p>No decision would change.</p>
+        <p>{t("noChange")}</p>
       ) : (
         <ul>
           {changed.map((item) => (
             <li key={`${item.from}-${item.to}`}>
-              {item.count.toLocaleString("en")}: {actionText(item.from)} →{" "}
-              {actionText(item.to)}
+              {t("transition", {
+                count: item.count,
+                from: actionText(item.from),
+                to: actionText(item.to),
+              })}
             </li>
           ))}
         </ul>

@@ -7,6 +7,7 @@
  * typed and not yet saved (the control plane keys it on save), and is never
  * shown.
  */
+import type { LISTS_TEXT } from "./listsText";
 
 /** What a match does. */
 export type ListAction = "allow" | "block" | "challenge" | "captcha" | "drop";
@@ -57,14 +58,16 @@ export interface ListEntryDto {
 /** The filterable kinds (ui.md §4.1). */
 export type EntryKind = "ip" | "user" | "apiKey" | "asn" | "country";
 
-/** Each filterable kind's label. */
-export const KIND_LABELS: Readonly<Record<EntryKind, string>> = {
-  ip: "IP/CIDR",
-  user: "User",
-  apiKey: "API key",
-  asn: "ASN",
-  country: "Country",
-};
+/** Each filterable kind's label, by its message key in the lists screen's text. */
+export const KIND_KEYS = {
+  ip: "kindIp",
+  user: "kindUser",
+  apiKey: "kindApiKey",
+  asn: "kindAsn",
+  country: "kindCountry",
+} as const satisfies Readonly<
+  Record<EntryKind, keyof typeof LISTS_TEXT.messages>
+>;
 
 /** The actions, in severity order. */
 export const LIST_ACTIONS: readonly ListAction[] = [

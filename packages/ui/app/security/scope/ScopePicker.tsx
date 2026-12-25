@@ -15,6 +15,8 @@ import { useGlobalCanFn } from "../meta/hooks";
 import { useMe } from "../meta/me";
 import { boundScopes, scopeLabel } from "./scope";
 import { useScope } from "./useScope";
+import { useText } from "../../kit/i18n";
+import { SCOPE_TEXT } from "./text";
 
 /** The most pages of groups and of services the picker reads (200 each). */
 const MAX_PAGES = 5;
@@ -46,6 +48,7 @@ export function ScopePicker() {
   const can = useGlobalCanFn();
   const { scope, setScope } = useScope();
   const [filter, setFilter] = useState("");
+  const t = useText(SCOPE_TEXT);
   const id = useId();
   const global = can("policy:read");
   const listed = useQuery({
@@ -109,15 +112,15 @@ export function ScopePicker() {
         htmlFor={id}
         className="scope-picker-label"
       >
-        Scope
+        {t("label")}
       </label>
       {options.length > FILTER_FROM ? (
         <TextInput
           type="search"
           value={filter}
           onChange={setFilter}
-          placeholder="Filter scopes"
-          aria-label="Filter scopes"
+          placeholder={t("filter")}
+          aria-label={t("filter")}
           data-testid="scope-filter"
         />
       ) : null}
@@ -133,7 +136,7 @@ export function ScopePicker() {
           value=""
           disabled={scope !== null}
         >
-          Choose a scope
+          {t("choose")}
         </option>
         {shown.map((option) => (
           <option

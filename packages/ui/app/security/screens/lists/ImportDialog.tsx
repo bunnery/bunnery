@@ -4,18 +4,25 @@
  * is refused with every problem listed by line; a good one's entries join
  * the screen's unsaved changes, saved with the draft.
  */
-import type { ChangeEvent } from "react";
+import type { ChangeEvent, ReactNode } from "react";
 import type { ListEntryDto } from "./entries";
 import type { ImportResult } from "./csv";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Dialog, DialogPresence } from "../../../kit/components/Dialog";
 import { Field } from "../../../kit/components/Field";
+import { useText } from "../../../kit/i18n";
 import { CSV_COLUMNS, importCsv } from "./csv";
 import { MAX_IMPORT_ROWS } from "./entries";
+import { LISTS_IMPORT_TEXT } from "./listsText";
 
 /** The most problems listed (the rest are counted). */
 const SHOWN_PROBLEMS = 100;
+
+/** A `<code>` tag: the message's tagged words as code. */
+function codeTag(children: ReactNode): ReactNode {
+  return <code>{children}</code>;
+}
 
 /** Props of {@link ImportDialog}. */
 export interface ImportDialogProps {
@@ -40,6 +47,7 @@ export function ImportDialog(props: ImportDialogProps) {
 
 /** The mounted dialog. */
 function OpenImportDialog({ onClose, existing, onImport }: ImportDialogProps) {
+  const t = useText(LISTS_IMPORT_TEXT);
   const [text, setText] = useState("");
   const [result, setResult] = useState<ImportResult | null>(null);
   const check = (csv: string) => setResult(importCsv(csv, existing));
@@ -54,13 +62,13 @@ function OpenImportDialog({ onClose, existing, onImport }: ImportDialogProps) {
     <Dialog
       open
       onClose={onClose}
-      title="Import entries from CSV"
-      description={`At most ${MAX_IMPORT_ROWS.toLocaleString("en")} rows. The file is checked whole: nothing is added unless every line is good.`}
+      title={t("title")}
+      description={t("description", { max: MAX_IMPORT_ROWS })}
       size="lg"
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button onClick={() => check(text)}>Check</Button>
+          <Button onClick={onClose}>{t("cancel")}</Button>
+          <Button onClick={() => check(text)}>{t("check")}</Button>
           <Button
             variant="primary"
             disabled={result?.ok !== true}
@@ -72,20 +80,16 @@ function OpenImportDialog({ onClose, existing, onImport }: ImportDialogProps) {
             }}
           >
             {result?.ok === true
-              ? `Add ${result.entries.length.toLocaleString("en")} to the draft`
-              : "Add to the draft"}
+              ? t("addCount", { count: result.entries.length })
+              : t("add")}
           </Button>
         </>
       }
     >
       <p className="field-hint">
-        Columns: <code>{CSV_COLUMNS.join(",")}</code>. A kind is one of{" "}
-        <code>ip</code>, <code>userHash</code>, <code>user</code>,{" "}
-        <code>apiKeyHash</code>, <code>apiKey</code>, <code>country</code>,{" "}
-        <code>asn</code>; a <code>user</code> or <code>apiKey</code> id is keyed
-        when the draft is saved. Paths are separated by <code>;</code>.
+        {t.rich("hint", { columns: CSV_COLUMNS.join(","), code: codeTag })}
       </p>
-      <Field label="CSV file">
+      <Field label={t("file")}>
         {(control) => (
           <input
             {...control}
@@ -96,12 +100,10 @@ function OpenImportDialog({ onClose, existing, onImport }: ImportDialogProps) {
           />
         )}
       </Field>
-      <Field label="Or paste the CSV">
+      <Field label={t("paste")}>
         {(control) => (
           <textarea
-            placeholder={
-              "kind,value,action,reason\nip,203.0.113.0/24,block,scanner"
-            }
+            placeholder={t("pastePlaceholder")}
             {...control}
             className="input lists-import-text"
             rows={8}
@@ -120,9 +122,7 @@ function OpenImportDialog({ onClose, existing, onImport }: ImportDialogProps) {
           role="status"
           data-testid="lists-import-ok"
         >
-          {result.entries.length === 1
-            ? "1 entry is ready to add."
-            : `${result.entries.length.toLocaleString("en")} entries are ready to add.`}
+          {t("ready", { count: result.entries.length })}
         </p>
       ) : (
         <div
@@ -131,11 +131,7 @@ function OpenImportDialog({ onClose, existing, onImport }: ImportDialogProps) {
           data-testid="lists-import-problems"
         >
           <p className="problem-banner-title">
-            <strong>
-              The file was refused:{" "}
-              {result.problems.length.toLocaleString("en")} problem(s). Nothing
-              was added.
-            </strong>
+            <strong>{t("refused", { count: result.problems.length })}</strong>
           </p>
           <ul className="problem-banner-issues">
             {result.problems.slice(0, SHOWN_PROBLEMS).map((problem) => (
@@ -143,15 +139,13 @@ function OpenImportDialog({ onClose, existing, onImport }: ImportDialogProps) {
                 key={`${problem.line}:${problem.message}`}
                 data-testid="lists-import-problem"
               >
-                Line {problem.line}: {problem.message}
+                {t("problem", { line: problem.line, message: problem.message })}
               </li>
             ))}
           </ul>
           {result.problems.length > SHOWN_PROBLEMS ? (
             <p>
-              and{" "}
-              {(result.problems.length - SHOWN_PROBLEMS).toLocaleString("en")}{" "}
-              more
+              {t("more", { count: result.problems.length - SHOWN_PROBLEMS })}
             </p>
           ) : null}
         </div>

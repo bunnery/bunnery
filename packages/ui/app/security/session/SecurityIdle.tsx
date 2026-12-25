@@ -37,6 +37,7 @@ import { useIdleWords } from "../../kit/idle/words";
 import { fillIdleText } from "./idleText";
 import { idleChannelName } from "./idleState";
 import { securityIdleCalls } from "./idleCalls";
+import { SESSION_TEXT } from "./text";
 
 /** Props of {@link SecurityIdle}. */
 export interface SecurityIdleProps {
@@ -103,6 +104,7 @@ export function SecurityIdle({ children, embedded }: SecurityIdleProps) {
   }, [api, covered, queryClient]);
   useEffect(() => () => api.hold(false), [api]);
 
+  const tSession = useText(SESSION_TEXT);
   // Who is signed in, for the lock screen: what the app has read, never a
   // call of its own (a locked session would refuse it).
   const me = useQuery({
@@ -116,7 +118,7 @@ export function SecurityIdle({ children, embedded }: SecurityIdleProps) {
       ? undefined
       : me.data.name === null || me.data.name === me.data.id
         ? me.data.id
-        : `${me.data.name} (${me.data.id})`;
+        : tSession("who", { name: me.data.name, id: me.data.id });
 
   const timeoutMs = calls.timeoutMs();
   // The host's wording (`idleText`), placeholders filled; the messages else.

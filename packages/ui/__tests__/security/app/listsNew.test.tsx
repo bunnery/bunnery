@@ -318,7 +318,7 @@ describe("pre-fill", () => {
     await openForm("&ip=not-an-ip");
     expect(control("lists-new-value").value).toBe("");
     expect(errorOf("lists-new-value")).toBe(
-      "The link's ip address or cidr range was not valid: enter it again",
+      "The link's IP address or CIDR range was not valid: enter it again",
     );
     cleanup();
     await openForm("&asn=AS99999999999");

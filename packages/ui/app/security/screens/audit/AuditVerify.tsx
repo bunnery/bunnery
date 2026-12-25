@@ -8,22 +8,26 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
 import { when } from "../../components/urlParams";
 import { useSecurityClient } from "../../context";
 import { auditKeys } from "./auditQueries";
+import { AUDIT_VERIFY_TEXT } from "./text";
 
-/** What the external sinks' state means, for people. */
-const EXTERNAL: Record<string, string> = {
-  "none-configured": "No external checkpoint sink is configured.",
-  checked: "Checked against the external sinks' copies.",
-  "write-only":
-    "The external sinks are write-only: their copies could not be read back here.",
+/** What the external sinks' state means, for people: its message. */
+const EXTERNAL: Readonly<
+  Record<string, keyof typeof AUDIT_VERIFY_TEXT.messages>
+> = {
+  "none-configured": "externalNone",
+  checked: "externalChecked",
+  "write-only": "externalWriteOnly",
 };
 
 /** See the module's description. */
 export function AuditVerify() {
+  const t = useText(AUDIT_VERIFY_TEXT);
   const { client } = useSecurityClient();
   const [asked, setAsked] = useState(false);
   const checkpoint = useQuery({
@@ -43,14 +47,15 @@ export function AuditVerify() {
     queryFn: ({ signal }) => dataOf(client.get("/audit/verify", { signal })),
   });
   const result = verify.data;
+  const external = result === undefined ? undefined : EXTERNAL[result.external];
   return (
     <section
       className="card"
-      aria-label="The chain"
+      aria-label={t("chain")}
       data-testid="audit-chain"
     >
       <div className="card-header">
-        <h2 className="card-title">The chain</h2>
+        <h2 className="card-title">{t("chain")}</h2>
         <div className="card-actions">
           <Button
             size="sm"
@@ -61,61 +66,81 @@ export function AuditVerify() {
               else setAsked(true);
             }}
           >
-            {verify.isFetching ? "Verifying…" : "Verify the chain"}
+            {verify.isFetching ? t("verifying") : t("verify")}
           </Button>
         </div>
       </div>
       <div className="card-body">
         <p data-testid="audit-checkpoint">
           {checkpoint.data === undefined
-            ? "Reading the latest checkpoint…"
+            ? t("readingCheckpoint")
             : checkpoint.data === null
-              ? "No checkpoint signed yet."
-              : `Latest checkpoint: entry ${checkpoint.data.n}, signed ${when(checkpoint.data.at)} with key ${checkpoint.data.keyId}.`}
+              ? t("noCheckpoint")
+              : t("checkpoint", {
+                  n: checkpoint.data.n,
+                  at: when(checkpoint.data.at),
+                  keyId: checkpoint.data.keyId,
+                })}
         </p>
         {verify.isError ? (
           <ErrorView
             error={verify.error}
-            title="The chain could not be verified"
+            title={t("verifyFailed")}
           />
         ) : null}
         {result === undefined ? null : (
           <div data-testid="audit-verdict">
             <p>
               {result.ok ? (
-                <Badge tone="success">Intact</Badge>
+                <Badge tone="success">{t("intact")}</Badge>
               ) : (
-                <Badge tone="danger">Broken</Badge>
+                <Badge tone="danger">{t("broken")}</Badge>
               )}{" "}
-              {result.checked.toLocaleString()} entries checked
               {result.first === null
-                ? ""
-                : ` (${result.first} to ${result.last ?? result.first})`}
-              , {result.checkpoints.checked.toLocaleString()} checkpoints.
+                ? t("checked", {
+                    entries: result.checked,
+                    checkpoints: result.checkpoints.checked,
+                  })
+                : t("checkedRange", {
+                    entries: result.checked,
+                    first: result.first,
+                    last: result.last ?? result.first,
+                    checkpoints: result.checkpoints.checked,
+                  })}
             </p>
-            <p>{EXTERNAL[result.external] ?? result.external}</p>
+            <p>{external === undefined ? result.external : t(external)}</p>
             {result.problems.length === 0 ? null : (
               <ul data-testid="audit-problems">
                 {result.problems.map((problem, index) => (
                   <li key={`${problem.n}-${index}`}>
-                    Entry {problem.n}: {problem.reason}, {problem.detail}
                     {problem.source === undefined
-                      ? ""
-                      : ` (checkpoint from ${problem.source})`}
+                      ? t("problem", {
+                          n: problem.n,
+                          reason: problem.reason,
+                          detail: problem.detail,
+                        })
+                      : t("problemFrom", {
+                          n: problem.n,
+                          reason: problem.reason,
+                          detail: problem.detail,
+                          source: problem.source,
+                        })}
                   </li>
                 ))}
               </ul>
             )}
             {result.unconfirmed.length === 0 ? null : (
               <>
-                <h3>Intents with no done entry</h3>
+                <h3>{t("unconfirmedTitle")}</h3>
                 <ul data-testid="audit-unconfirmed">
                   {result.unconfirmed.map((item) => (
                     <li key={item.n}>
-                      Entry {item.n}, {item.action} on {item.scope}:{" "}
-                      {item.status === "completed-unconfirmed"
-                        ? "the change is there"
-                        : "the change was not applied"}
+                      {t(
+                        item.status === "completed-unconfirmed"
+                          ? "unconfirmedThere"
+                          : "unconfirmedNotApplied",
+                        { n: item.n, action: item.action, scope: item.scope },
+                      )}
                     </li>
                   ))}
                 </ul>

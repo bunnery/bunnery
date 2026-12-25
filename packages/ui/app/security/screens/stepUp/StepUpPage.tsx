@@ -11,16 +11,22 @@
  * No app frame: no nav, no `/meta`, no live stream. The kit's frame classes
  * (`.app`, `.app-main`, `.screen`) place it, so the `layout` option applies.
  */
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { StepUpClient, StepUpState } from "./handler";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Field } from "../../../kit/components/Field";
 import { Spinner } from "../../../kit/components/Spinner";
 import { TextInput } from "../../../kit/components/inputs";
+import { getText, useText } from "../../../kit/i18n";
 import { STEP_UP_MESSAGE_TYPE } from "../../stepUp";
 import { StepUpFailure } from "./handler";
-import { codeOf, outcomeOf, STEP_UP_TITLE, STEP_UP_WORDS } from "./words";
+import { codeOf, outcomeOf, STEP_UP_TEXT } from "./words";
+
+/** The signed-in address, in bold. */
+function strongTag(children: ReactNode): ReactNode {
+  return <strong>{children}</strong>;
+}
 
 /** The window calls the page makes (tests pass a fake). */
 export interface StepUpPageWindow {
@@ -86,6 +92,7 @@ type Phase =
 
 /** See the module's description. */
 export function StepUpPage({ client, win = window }: StepUpPageProps) {
+  const t = useText(STEP_UP_TEXT);
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -136,7 +143,10 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
           failure.code === "UNAUTHORIZED"
         ) {
           post(false);
-          setPhase({ kind: "ended", message: STEP_UP_WORDS.noSession });
+          setPhase({
+            kind: "ended",
+            message: getText(STEP_UP_TEXT)("noSession"),
+          });
           return;
         }
         const outcome = outcomeOf(failure);
@@ -221,7 +231,7 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
       onClick={() => win.close()}
       data-testid="step-up-cancel"
     >
-      Cancel
+      {t("cancel")}
     </Button>
   );
 
@@ -235,10 +245,10 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
       <div className="app-body">
         <main className="app-main">
           <div className="screen screen--narrow">
-            <h1 className="screen-title">{STEP_UP_TITLE}</h1>
+            <h1 className="screen-title">{t("title")}</h1>
             {phase.kind === "loading" ? (
               <Spinner
-                label={STEP_UP_WORDS.checking}
+                label={t("checking")}
                 showLabel
               />
             ) : null}
@@ -260,7 +270,7 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
                       setAttempt((count) => count + 1);
                     }}
                   >
-                    Try again
+                    {t("tryAgain")}
                   </Button>
                   {cancel}
                 </div>
@@ -273,20 +283,21 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
                 onSubmit={(event) => void submitPassword(event, phase.state)}
               >
                 <p>
-                  {phase.state.twoFactor
-                    ? STEP_UP_WORDS.intro
-                    : STEP_UP_WORDS.introPasswordOnly}
+                  {phase.state.twoFactor ? t("intro") : t("introPasswordOnly")}
                 </p>
                 <p data-testid="step-up-user">
-                  Signed in as <strong>{phase.state.user.email}</strong>.
+                  {t.rich("signedInAs", {
+                    email: phase.state.user.email,
+                    strong: strongTag,
+                  })}
                 </p>
                 <Field
-                  label="Password"
+                  label={t("password")}
                   required
                 >
                   <TextInput
                     type="password"
-                    placeholder="Your password"
+                    placeholder={t("passwordPlaceholder")}
                     value={password}
                     onChange={setPassword}
                     autoComplete="current-password"
@@ -309,7 +320,7 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
                     variant="primary"
                     disabled={busy || password === ""}
                   >
-                    Continue
+                    {t("continue")}
                   </Button>
                   {cancel}
                 </div>
@@ -321,9 +332,9 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
                 data-testid="step-up-code-form"
                 onSubmit={(event) => void submitCode(event, phase.state)}
               >
-                <p>{STEP_UP_WORDS.codePrompt}</p>
+                <p>{t("codePrompt")}</p>
                 <Field
-                  label="Authenticator code"
+                  label={t("code")}
                   required
                 >
                   <TextInput
@@ -351,7 +362,7 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
                     variant="primary"
                     disabled={busy || codeOf(code) === ""}
                   >
-                    Confirm
+                    {t("confirm")}
                   </Button>
                   <Button
                     type="button"
@@ -366,7 +377,7 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
                     }}
                     data-testid="step-up-start-again"
                   >
-                    Start again
+                    {t("startAgainButton")}
                   </Button>
                   {cancel}
                 </div>
@@ -387,7 +398,7 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
                     variant="primary"
                     onClick={() => win.close()}
                   >
-                    Close window
+                    {t("close")}
                   </Button>
                 </div>
               </>
@@ -397,9 +408,7 @@ export function StepUpPage({ client, win = window }: StepUpPageProps) {
                 role="status"
                 data-testid="step-up-message"
               >
-                {phase.told
-                  ? STEP_UP_WORDS.confirmed
-                  : STEP_UP_WORDS.confirmedNoOpener}
+                {phase.told ? t("confirmed") : t("confirmedNoOpener")}
               </p>
             ) : null}
           </div>

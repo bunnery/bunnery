@@ -23,6 +23,7 @@ import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { JsonView } from "../../../kit/components/JsonView";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { actorLabel, personName } from "../../components/actor";
@@ -47,6 +48,8 @@ import {
   sharedPerson,
   STATUSES,
 } from "./approvalQueries";
+import { APPROVAL_DETAIL_TEXT } from "./detailText";
+import { APPROVAL_LABELS_TEXT } from "./labelsText";
 
 /** Props of {@link ApprovalDetail}. */
 export interface ApprovalDetailProps {
@@ -56,6 +59,7 @@ export interface ApprovalDetailProps {
 
 /** See the module's description. */
 export function ApprovalDetail({ scope }: ApprovalDetailProps) {
+  const t = useText(APPROVAL_DETAIL_TEXT);
   const { id = "" } = useParams<{ id: string }>();
   const { client } = useSecurityClient();
   const approval = useQuery({
@@ -66,11 +70,11 @@ export function ApprovalDetail({ scope }: ApprovalDetailProps) {
   const back = (
     <p>
       <Link to={`/approvals?scope=${encodeURIComponent(scope)}`}>
-        Approvals
+        {t("approvals")}
       </Link>
     </p>
   );
-  if (approval.isPending) return <Spinner label="Loading the approval" />;
+  if (approval.isPending) return <Spinner label={t("loading")} />;
   if (approval.isError) {
     return (
       <div className="screen">
@@ -78,7 +82,7 @@ export function ApprovalDetail({ scope }: ApprovalDetailProps) {
         <ErrorView
           headingLevel={1}
           error={approval.error}
-          title="The approval could not be read"
+          title={t("readFailed")}
           onRetry={() => void approval.refetch()}
         />
       </div>
@@ -107,6 +111,8 @@ function ApprovalView({
   /** The scope on screen (the breadcrumb keeps it). */
   scope: string;
 }) {
+  const t = useText(APPROVAL_DETAIL_TEXT);
+  const labels = useText(APPROVAL_LABELS_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const me = useMe();
@@ -164,19 +170,19 @@ function ApprovalView({
       );
       setOutcome(
         answer.approval.status === "stale"
-          ? "Stale: the policy moved on since it was asked, so nothing was published."
+          ? t("outcomeStale")
           : approve
-            ? "Approved: the change is carried out."
-            : "Rejected.",
+            ? t("outcomeApproved")
+            : t("outcomeRejected"),
       );
       await queryClient.invalidateQueries({ queryKey: ["approvals"] });
     } catch (error) {
       setOutcome(
         isApiError(error)
           ? error.status === 409
-            ? "The approval changed meanwhile: read it again."
-            : `Not decided: ${error.detail ?? error.title}`
-          : "Not decided.",
+            ? t("outcomeConflict")
+            : t("outcomeFailedDetail", { detail: error.detail ?? error.title })
+          : t("outcomeFailed"),
       );
     } finally {
       setBusy(false);
@@ -189,20 +195,19 @@ function ApprovalView({
           className="muted"
           data-testid="approval-overlap"
         >
-          Another operator decides: {personName(shared)} is behind both this
-          request and your session.
+          {t("overlap", { person: personName(shared) })}
         </p>
       ) : null}
       {mayDecide ? (
         <form
           className="form-grid"
-          aria-label="Decide"
+          aria-label={t("decide")}
           onSubmit={(event) => event.preventDefault()}
         >
           <label className="field form-grid-wide">
-            <span className="field-label">Reason (optional)</span>
+            <span className="field-label">{t("reason")}</span>
             <input
-              placeholder="e.g. Checked the diff with the payments team"
+              placeholder={t("reasonExample")}
               className="input"
               value={reason}
               maxLength={500}
@@ -218,7 +223,7 @@ function ApprovalView({
               data-testid="approval-approve"
               onClick={() => void decide(true)}
             >
-              {approval.status === "review" ? "Close the review" : "Approve"}
+              {approval.status === "review" ? t("closeReview") : t("approve")}
             </Button>
             {approval.status === "pending" ? (
               <Button
@@ -228,7 +233,7 @@ function ApprovalView({
                 data-testid="approval-reject"
                 onClick={() => void decide(false)}
               >
-                Reject
+                {t("reject")}
               </Button>
             ) : null}
           </div>
@@ -250,7 +255,7 @@ function ApprovalView({
     mayDecide ||
     outcome !== null ||
     (isOpen(approval) && shared !== null && !author) ? (
-      <Card title="Decision">{decisionParts}</Card>
+      <Card title={t("decision")}>{decisionParts}</Card>
     ) : null;
   return (
     <>
@@ -260,42 +265,63 @@ function ApprovalView({
             key="approvals"
             to={`/approvals?scope=${encodeURIComponent(scope)}`}
           >
-            Approvals
+            {t("approvals")}
           </Link>,
         ]}
-        title={`${ACTIONS[approval.action]}: ${scopeLabel(approval.scope)}`}
-        badges={<Badge tone={status.tone}>{status.label}</Badge>}
+        title={t("title", {
+          change: labels(ACTIONS[approval.action]),
+          scope: scopeLabel(approval.scope),
+        })}
+        badges={<Badge tone={status.tone}>{labels(status.label)}</Badge>}
       />
       <DetailLayout {...(decision === null ? {} : { side: decision })}>
-        <Card title="Facts">
+        <Card title={t("facts")}>
           <dl
             className="kv kv-grid"
             data-testid="approval-facts"
           >
-            <dt>Asked by</dt>
+            <dt>{t("askedBy")}</dt>
             <dd data-testid="approval-author">
-              {actorLabel(approval.author, approval.authorRealActor)}
-              {author ? " (you: another operator decides)" : ""}
+              {author
+                ? t("askedByYou", {
+                    actor: actorLabel(
+                      approval.author,
+                      approval.authorRealActor,
+                    ),
+                  })
+                : actorLabel(approval.author, approval.authorRealActor)}
             </dd>
-            <dt>Asked</dt>
+            <dt>{t("asked")}</dt>
             <dd>{when(approval.createdAt)}</dd>
-            <dt>Expires</dt>
+            <dt>{t("expires")}</dt>
             <dd>{when(approval.expiresAt)}</dd>
             {approval.decidedBy === null ? null : (
               <>
-                <dt>Decided</dt>
+                <dt>{t("decided")}</dt>
                 <dd data-testid="approval-decided">
-                  by{" "}
-                  {actorLabel(approval.decidedBy, approval.decidedByRealActor)},{" "}
-                  {when(approval.decidedAt)}
-                  {approval.reason === null ? "" : `: “${approval.reason}”`}
+                  {approval.reason === null
+                    ? t("decidedBy", {
+                        actor: actorLabel(
+                          approval.decidedBy,
+                          approval.decidedByRealActor,
+                        ),
+                        at: when(approval.decidedAt),
+                      })
+                    : t("decidedByReason", {
+                        actor: actorLabel(
+                          approval.decidedBy,
+                          approval.decidedByRealActor,
+                        ),
+                        at: when(approval.decidedAt),
+                        reason: approval.reason,
+                      })}
                 </dd>
               </>
             )}
           </dl>
         </Card>
         {approval.dangerous.length === 0 ? null : (
-          <Card title="Why it needs an approval">
+          <Card title={t("dangerous")}>
             <ul data-testid="approval-dangerous">
               {approval.dangerous.map((item) => (
                 <li key={item}>{item}</li>
@@ -304,24 +330,22 @@ function ApprovalView({
           </Card>
         )}
         {policy ? (
-          <Card title="The change">
+          <Card title={t("change")}>
             {diff.isError ? (
               <ErrorView
                 error={diff.error}
-                title="The change could not be read"
+                title={t("changeReadFailed")}
               />
             ) : diff.data === undefined ? (
-              <Spinner label="Reading the change" />
+              <Spinner label={t("readingChange")} />
             ) : diff.data.changes.length === 0 ? (
-              <p data-testid="approval-no-change">It changes nothing.</p>
+              <p data-testid="approval-no-change">{t("noChange")}</p>
             ) : (
               <>
                 <p className="muted">
-                  Against{" "}
                   {diff.data.from === "none"
-                    ? "no published policy"
-                    : `version ${diff.data.from}`}
-                  .
+                    ? t("againstNone")
+                    : t("againstVersion", { version: diff.data.from })}
                 </p>
                 <ChangesTable
                   changes={diff.data.changes}
@@ -337,12 +361,12 @@ function ApprovalView({
                   disabled={impact.isPending}
                   onClick={() => impact.mutate()}
                 >
-                  {impact.isPending ? "Estimating…" : "Estimate impact"}
+                  {impact.isPending ? t("estimating") : t("estimate")}
                 </Button>
                 {impact.isError ? (
                   <ErrorView
                     error={impact.error}
-                    title="The estimate failed"
+                    title={t("estimateFailed")}
                   />
                 ) : null}
                 {impact.data === undefined ? null : (
@@ -355,10 +379,10 @@ function ApprovalView({
             ) : null}
           </Card>
         ) : (
-          <Card title="The change">
+          <Card title={t("change")}>
             <JsonView
               value={approval.summary}
-              label="Summary"
+              label={t("summary")}
               expandDepth={2}
             />
           </Card>

@@ -4,7 +4,8 @@
  * ASN when known. One place, so every screen shows subjects alike.
  */
 import type { SubjectKind } from "./subjects";
-import { SUBJECT_LABELS } from "./subjects";
+import { useText } from "../../kit/i18n";
+import { SUBJECT_TEXT } from "./subjects";
 
 export type { SubjectKind } from "./subjects";
 
@@ -22,6 +23,7 @@ export interface SubjectProps {
 
 /** See the module's description. */
 export function Subject({ kind, value, country, asn }: SubjectProps) {
+  const t = useText(SUBJECT_TEXT);
   const facts = [country, asn === undefined ? undefined : `AS${asn}`].filter(
     (part): part is string => part !== undefined,
   );
@@ -30,7 +32,7 @@ export function Subject({ kind, value, country, asn }: SubjectProps) {
       className="subject"
       data-kind={kind}
     >
-      <span className="subject-kind">{SUBJECT_LABELS[kind]}</span>{" "}
+      <span className="subject-kind">{t(kind)}</span>{" "}
       <code className="subject-value">{value}</code>
       {facts.length === 0 ? null : (
         <span className="subject-facts"> ({facts.join(", ")})</span>

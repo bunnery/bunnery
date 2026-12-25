@@ -11,9 +11,11 @@ import type { EventDto } from "./eventFilters";
 import { Badge } from "../../../kit/components/Badge";
 import { actionText } from "../../actionText";
 import { Table } from "../../../kit/components/Table";
+import { useText } from "../../../kit/i18n";
 import { Subject } from "../../components/Subject";
 import { Link } from "../../router";
 import { when } from "./eventFilters";
+import { EVENTS_TABLE_TEXT } from "./listText";
 
 /** The subject kinds an event carries, in the order shown. */
 const SUBJECT_ORDER = ["ip", "user", "apiKey", "username"] as const;
@@ -80,49 +82,50 @@ export function EventsTable({
   detailPath,
   extra,
 }: EventsTableProps) {
+  const t = useText(EVENTS_TABLE_TEXT);
   return (
     <Table label={label}>
       <thead>
         <tr>
-          <th scope="col">Time</th>
-          <th scope="col">Service</th>
+          <th scope="col">{t("columnTime")}</th>
+          <th scope="col">{t("columnService")}</th>
           <th
             scope="col"
             data-priority="2"
           >
-            Route
+            {t("columnRoute")}
           </th>
-          <th scope="col">Action</th>
+          <th scope="col">{t("columnAction")}</th>
           <th
             scope="col"
             data-priority="2"
           >
-            Rule
+            {t("columnRule")}
           </th>
-          <th scope="col">Subjects</th>
+          <th scope="col">{t("columnSubjects")}</th>
           <th
             scope="col"
             data-priority="3"
           >
-            Country / ASN
-          </th>
-          <th
-            scope="col"
-            data-priority="3"
-          >
-            Status
+            {t("columnCountryAsn")}
           </th>
           <th
             scope="col"
             data-priority="3"
           >
-            Latency
+            {t("columnStatus")}
           </th>
           <th
             scope="col"
             data-priority="3"
           >
-            Dry run
+            {t("columnLatency")}
+          </th>
+          <th
+            scope="col"
+            data-priority="3"
+          >
+            {t("columnDryRun")}
           </th>
           {extra === undefined ? null : <th scope="col">{extra.header}</th>}
         </tr>
@@ -137,7 +140,7 @@ export function EventsTable({
             <td>
               <Link
                 to={detailPath(event)}
-                title={`Event ${event.id}`}
+                title={t("open", { id: event.id })}
                 data-testid="event-open"
               >
                 {when(event.at)}
@@ -173,10 +176,10 @@ export function EventsTable({
               {event.latencyMs === undefined ? (
                 <span className="muted">—</span>
               ) : (
-                `${event.latencyMs} ms`
+                t("latency", { ms: event.latencyMs })
               )}
             </td>
-            <td>{event.dryRun === true ? "Yes" : "No"}</td>
+            <td>{event.dryRun === true ? t("yes") : t("no")}</td>
             {extra === undefined ? null : <td>{extra.renderCell(event)}</td>}
           </tr>
         ))}

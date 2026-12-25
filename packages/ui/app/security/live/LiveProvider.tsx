@@ -55,6 +55,8 @@ import {
   LiveStatusContext,
 } from "./context";
 import { keepMarks, liveGate } from "./gate";
+import { getText } from "../../kit/i18n";
+import { LIVE_TEXT } from "./text";
 
 /** The events that change what a screen shows (invalidating its queries). */
 const CHANGES = new Set<LiveMessageName>([
@@ -185,10 +187,16 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
         connected = true;
         set("live");
       } else if (response.status === 401 || response.status === 403) {
-        set("refused", `the API answered ${response.status}`);
+        set(
+          "refused",
+          getText(LIVE_TEXT)("answered", { status: response.status }),
+        );
       } else {
         // A 429 or a 5xx: @bunnery/client's `sse` waits and reconnects.
-        set("reconnecting", `the API answered ${response.status}`);
+        set(
+          "reconnecting",
+          getText(LIVE_TEXT)("answered", { status: response.status }),
+        );
       }
       return response;
     };

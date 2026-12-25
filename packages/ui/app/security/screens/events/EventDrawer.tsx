@@ -16,6 +16,7 @@ import { Dialog } from "../../../kit/components/Dialog";
 import { JsonView } from "../../../kit/components/JsonView";
 import { KeyValue } from "../../../kit/components/KeyValue";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -26,6 +27,7 @@ import { useNavigate } from "../../routing";
 import { eventKeys, when } from "./eventFilters";
 import { EventSubjects } from "./EventsTable";
 import { bannableSubjects, banFormPath, listFormPath } from "./prefill";
+import { EVENT_DRAWER_TEXT } from "./text";
 
 /** Props of {@link EventDrawer}. */
 export interface EventDrawerProps {
@@ -37,12 +39,15 @@ export interface EventDrawerProps {
   backTo: string;
 }
 
-/** Each ban link's text (the contract's wording). */
+/** Each ban link's message (the contract's wording). */
 const BAN_LABELS = {
-  ip: "Ban this address",
-  user: "Ban this user key",
-  apiKey: "Ban this API key key",
-} as const;
+  ip: "banIp",
+  user: "banUser",
+  apiKey: "banApiKey",
+} as const satisfies Record<
+  ReturnType<typeof bannableSubjects>[number]["kind"],
+  keyof typeof EVENT_DRAWER_TEXT.messages
+>;
 
 /** A plain record, or `undefined`. */
 function recordOf(value: unknown): Record<string, unknown> | undefined {
@@ -81,13 +86,14 @@ function Part({
  * sample of another shape is shown as it is.
  */
 export function RequestSampleView({ sample }: { sample: unknown }) {
+  const t = useText(EVENT_DRAWER_TEXT);
   if (sample === undefined || sample === null) {
     return (
       <p
         className="muted"
         data-testid="event-no-sample"
       >
-        No request was sampled for this event.
+        {t("noSample")}
       </p>
     );
   }
@@ -100,12 +106,12 @@ export function RequestSampleView({ sample }: { sample: unknown }) {
   ) {
     return (
       <Part
-        title="Recorded sample"
+        title={t("recordedSample")}
         testId="event-sample-raw"
       >
         <JsonView
           value={sample}
-          label="Recorded sample"
+          label={t("recordedSample")}
           expandDepth={2}
         />
       </Part>
@@ -121,7 +127,7 @@ export function RequestSampleView({ sample }: { sample: unknown }) {
       data-testid="event-sample"
     >
       <Part
-        title="Request"
+        title={t("request")}
         testId="event-sample-request"
       >
         <p>
@@ -131,50 +137,50 @@ export function RequestSampleView({ sample }: { sample: unknown }) {
         </p>
       </Part>
       <Part
-        title="Headers"
+        title={t("headers")}
         testId="event-sample-headers"
       >
         <JsonView
           value={headers}
-          label="Request headers"
+          label={t("requestHeaders")}
         />
       </Part>
       {query === undefined ? null : (
         <Part
-          title="Query"
+          title={t("query")}
           testId="event-sample-query"
         >
           <JsonView
             value={query}
-            label="Request query"
+            label={t("requestQuery")}
           />
         </Part>
       )}
       {body === undefined ? null : (
         <Part
-          title="Body"
+          title={t("body")}
           testId="event-sample-body"
         >
           <KeyValue
             items={[
               {
-                label: "Type",
+                label: t("type"),
                 value: typeof body.type === "string" ? body.type : undefined,
               },
               typeof body.length === "number" && {
-                label: "Length",
-                value: `${body.length} bytes`,
+                label: t("length"),
+                value: t("lengthBytes", { length: body.length }),
               },
               body.truncated === true && {
-                label: "Cut",
-                value: "Yes: the recorded fields are partial",
+                label: t("cut"),
+                value: t("cutYes"),
               },
             ]}
           />
           {body.fields === undefined ? null : (
             <JsonView
               value={body.fields}
-              label="Request body"
+              label={t("requestBody")}
               expandDepth={2}
             />
           )}
@@ -182,13 +188,13 @@ export function RequestSampleView({ sample }: { sample: unknown }) {
       )}
       {answer === undefined ? null : (
         <Part
-          title="Answer"
+          title={t("answer")}
           testId="event-sample-answer"
         >
           <KeyValue
             items={[
               {
-                label: "Status",
+                label: t("status"),
                 value:
                   typeof answer.status === "number"
                     ? String(answer.status)
@@ -199,7 +205,7 @@ export function RequestSampleView({ sample }: { sample: unknown }) {
           {answerHeaders === undefined ? null : (
             <JsonView
               value={answerHeaders}
-              label="Answer headers"
+              label={t("answerHeaders")}
             />
           )}
           {typeof answer.body === "string" ? (
@@ -218,6 +224,7 @@ export function RequestSampleView({ sample }: { sample: unknown }) {
 
 /** The event's fields and its request. */
 function EventBody({ event, scope }: { event: EventDetailDto; scope: string }) {
+  const t = useText(EVENT_DRAWER_TEXT);
   const canBan = useCan("bans:write");
   const canDraft = useCan("policy:draft");
   const bannable = canBan ? bannableSubjects(event) : [];
@@ -226,50 +233,55 @@ function EventBody({ event, scope }: { event: EventDetailDto; scope: string }) {
     <div data-testid="event-detail">
       <KeyValue
         items={[
-          { label: "Time", value: when(event.at) },
-          { label: "Service", value: event.service },
-          { label: "Route", value: event.route },
-          { label: "Action", value: event.action },
+          { label: t("time"), value: when(event.at) },
+          { label: t("service"), value: event.service },
+          { label: t("route"), value: event.route },
+          { label: t("action"), value: event.action },
           {
-            label: "Rule",
+            label: t("rule"),
             value:
               event.rule === undefined ? undefined : <code>{event.rule}</code>,
           },
           event.rules !== undefined &&
             event.rules.length > 0 && {
-              label: "Rules hit",
+              label: t("rulesHit"),
               value: event.rules.join(", "),
             },
-          { label: "Dry run", value: event.dryRun === true ? "Yes" : "No" },
-          { label: "Subjects", value: <EventSubjects event={event} /> },
-          { label: "Country", value: event.country },
           {
-            label: "ASN",
+            label: t("dryRun"),
+            value: event.dryRun === true ? t("yes") : t("no"),
+          },
+          { label: t("subjects"), value: <EventSubjects event={event} /> },
+          { label: t("country"), value: event.country },
+          {
+            label: t("asn"),
             value: event.asn === undefined ? undefined : `AS${event.asn}`,
           },
           {
-            label: "Status",
+            label: t("status"),
             value:
               event.status === undefined ? undefined : String(event.status),
           },
           {
-            label: "Latency",
+            label: t("latency"),
             value:
               event.latencyMs === undefined
                 ? undefined
-                : `${event.latencyMs} ms`,
+                : t("latencyMs", { ms: event.latencyMs }),
           },
           event.sampleRate !== undefined && {
-            label: "Sample rate",
-            value: `1 in ${Math.round(1 / event.sampleRate).toLocaleString()} allows kept`,
+            label: t("sampleRate"),
+            value: t("sampleRateValue", {
+              every: Math.round(1 / event.sampleRate),
+            }),
           },
-          { label: "Id", value: <code>{event.id}</code> },
+          { label: t("id"), value: <code>{event.id}</code> },
         ]}
       />
       {bannable.length > 0 || (canDraft && ip !== undefined) ? (
         <ul
           className="event-actions"
-          aria-label="Act on this event"
+          aria-label={t("actions")}
         >
           {bannable.map((subject) => (
             <li key={subject.kind}>
@@ -277,7 +289,7 @@ function EventBody({ event, scope }: { event: EventDetailDto; scope: string }) {
                 to={banFormPath(scope, subject)}
                 data-testid={`event-ban-${subject.kind}`}
               >
-                {BAN_LABELS[subject.kind]}
+                {t(BAN_LABELS[subject.kind])}
               </Link>
             </li>
           ))}
@@ -287,13 +299,13 @@ function EventBody({ event, scope }: { event: EventDetailDto; scope: string }) {
                 to={listFormPath(scope, ip)}
                 data-testid="event-list-ip"
               >
-                Allow / deny in lists
+                {t("listIp")}
               </Link>
             </li>
           ) : null}
         </ul>
       ) : null}
-      <h3>Redacted request</h3>
+      <h3>{t("redactedRequest")}</h3>
       <RequestSampleView sample={event.sample} />
     </div>
   );
@@ -301,6 +313,7 @@ function EventBody({ event, scope }: { event: EventDetailDto; scope: string }) {
 
 /** See the module's description. */
 export function EventDrawer({ id, scope, backTo }: EventDrawerProps) {
+  const t = useText(EVENT_DRAWER_TEXT);
   const { client } = useSecurityClient();
   const navigate = useNavigate();
   const detail = useQuery({
@@ -310,31 +323,26 @@ export function EventDrawer({ id, scope, backTo }: EventDrawerProps) {
   });
   const status = isApiError(detail.error) ? detail.error.status : undefined;
   let body: ReactNode;
-  if (detail.isPending) body = <Spinner label="Loading the event" />;
+  if (detail.isPending) body = <Spinner label={t("loading")} />;
   else if (status === 403) {
     body = (
       <div data-testid="event-no-access">
-        <h3>No access</h3>
-        <p>
-          You may not see this event: it needs the events:read permission on the
-          service that recorded it.
-        </p>
+        <h3>{t("noAccessTitle")}</h3>
+        <p>{t("noAccess")}</p>
       </div>
     );
   } else if (status === 404) {
     body = (
       <div data-testid="event-not-found">
-        <h3>Not found</h3>
-        <p>
-          There is no event &ldquo;{id}&rdquo;: retention may have removed it.
-        </p>
+        <h3>{t("notFoundTitle")}</h3>
+        <p>{t("notFound", { id })}</p>
       </div>
     );
   } else if (detail.isError) {
     body = (
       <ErrorView
         error={detail.error}
-        title="The event could not be read"
+        title={t("readFailed")}
         onRetry={() => void detail.refetch()}
       />
     );
@@ -350,7 +358,7 @@ export function EventDrawer({ id, scope, backTo }: EventDrawerProps) {
     <Dialog
       open
       onClose={() => navigate(backTo)}
-      title="Event"
+      title={t("title")}
       size="lg"
       className="event-drawer"
       footer={
@@ -358,7 +366,7 @@ export function EventDrawer({ id, scope, backTo }: EventDrawerProps) {
           to={backTo}
           data-testid="event-close"
         >
-          Back to the events
+          {t("back")}
         </Link>
       }
     >

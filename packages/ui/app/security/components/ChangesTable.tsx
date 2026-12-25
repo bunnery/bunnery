@@ -5,6 +5,8 @@
  * sideways would hide the after column behind its before.
  */
 import { Table } from "../../kit/components/Table";
+import { useText } from "../../kit/i18n";
+import { CHANGES_TEXT } from "./changesText";
 
 /** One change. */
 export interface ChangeRow {
@@ -32,22 +34,19 @@ export interface ChangesTableProps {
 }
 
 /** See the module's description. */
-export function ChangesTable({
-  changes,
-  testId,
-  label = "Changes",
-}: ChangesTableProps) {
+export function ChangesTable({ changes, testId, label }: ChangesTableProps) {
+  const t = useText(CHANGES_TEXT);
   return (
     <Table
-      label={label}
+      label={label ?? t("label")}
       testId={testId}
       className="changes-table"
     >
       <thead>
         <tr>
-          <th scope="col">Where</th>
-          <th scope="col">Before</th>
-          <th scope="col">After</th>
+          <th scope="col">{t("where")}</th>
+          <th scope="col">{t("before")}</th>
+          <th scope="col">{t("after")}</th>
         </tr>
       </thead>
       <tbody>

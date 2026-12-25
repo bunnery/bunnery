@@ -7,10 +7,12 @@ import type { BanFilters } from "./banQueries";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { useSecurityClient } from "../../context";
 import { withStepUp } from "../../stepUp";
+import { BULK_LIFT_TEXT } from "./bansText";
 
 /** Props of {@link BulkLiftDialog}. */
 export interface BulkLiftDialogProps {
@@ -42,6 +44,7 @@ export function BulkLiftDialog({
   scope,
   filters,
 }: BulkLiftDialogProps) {
+  const t = useText(BULK_LIFT_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const [outcome, setOutcome] = useState<string | null>(null);
@@ -64,7 +67,7 @@ export function BulkLiftDialog({
   const error = count.isError
     ? isApiError(count.error)
       ? (count.error.detail ?? count.error.title)
-      : "The count failed."
+      : t("countFailed")
     : null;
   return (
     <ConfirmDialog
@@ -72,11 +75,11 @@ export function BulkLiftDialog({
       onClose={onClose}
       isApiError={isApiError}
       variant="danger"
-      title="Lift the matching bans"
+      title={t("title")}
       confirmLabel={
-        matched === null ? "Lift" : `Lift ${matched.toLocaleString()} bans`
+        matched === null ? t("lift") : t("liftCount", { count: matched })
       }
-      pendingLabel="Lifting…"
+      pendingLabel={t("lifting")}
       confirmDisabled={matched === null || matched === 0 || outcome !== null}
       closeOnSuccess={false}
       onConfirm={async () => {
@@ -84,11 +87,8 @@ export function BulkLiftDialog({
           dataOf(client.post("/bans/lift", { body: liftBody(scope, filters) })),
         );
         if ("lifted" in answer)
-          setOutcome(`Lifted ${answer.lifted.toLocaleString()} bans.`);
-        else
-          setOutcome(
-            "Two-person approval is on: an approval was opened for another operator to decide.",
-          );
+          setOutcome(t("lifted", { count: answer.lifted }));
+        else setOutcome(t("approval"));
         await queryClient.invalidateQueries({ queryKey: ["bansList"] });
       }}
     >
@@ -96,12 +96,10 @@ export function BulkLiftDialog({
         {error !== null ? (
           <p role="alert">{error}</p>
         ) : matched === null ? (
-          <p>Counting the active bans the filter matches…</p>
+          <p>{t("counting")}</p>
         ) : (
           <p data-testid="bulk-lift-count">
-            {matched === 0
-              ? "No active ban matches the filter."
-              : `${matched.toLocaleString()} active ${matched === 1 ? "ban matches" : "bans match"} the filter: every one will be lifted, and the agents told.`}
+            {matched === 0 ? t("none") : t("matched", { count: matched })}
           </p>
         )}
         {outcome === null ? null : (
