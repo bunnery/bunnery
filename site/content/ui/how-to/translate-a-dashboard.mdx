@@ -1,0 +1,163 @@
+---
+title: Show a dashboard in your readers' language
+navTitle: Translate a dashboard
+description: Offer a @bunnery/ui dashboard in several languages, write your own words for any of its text, API errors included, and check a translation before you deploy it.
+---
+
+Every @bunnery/ui dashboard is written in English and answers each reader in the language their browser asks for, among the ones you offer. You can give it your own words for any message, a whole language or one sentence, and the dashboard checks them when it starts.
+
+This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). The security dashboard and the docs viewer take the same options.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir translated-dashboard
+cd translated-dashboard
+bun init -y
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
+```
+
+## 2. Write your words
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/ui/how-to/translate-a-dashboard/messages.ts"
+import type { JobsUiMessageKey } from "@bunnery/ui/jobs/browser";
+import type { UiMessages } from "@bunnery/ui";
+
+// Your own words, by language and key. A key you leave out falls back to
+// the built-in text, so a partial translation still shows a whole page.
+export const messages: UiMessages<JobsUiMessageKey> = {
+  fr: {
+    "jobs.queues.title": "Files d'attente",
+    "jobs.queues.loadError": "Impossible de charger les files",
+    "kit.error.retry": "Réessayer",
+    // An API problem is worded by its code, under jobs.problems.
+    "jobs.problems.QUEUE_NOT_FOUND": "File introuvable",
+  },
+  // English can be changed the same way.
+  en: { "jobs.problems.QUEUE_NOT_FOUND": "No such queue" },
+};
+```
+
+- **A key names one message.** The jobs dashboard's keys are `jobs.*`, with `kit.*` for the parts every dashboard shares. `JobsUiMessageKey` lists them all, so a mistyped key does not compile.
+- **The words are ICU MessageFormat**, as the English is: `{queue}` for a value, `{count, plural, one {# job} other {# jobs}}` for a number.
+- **An API's errors are worded by their code.** The API answers in English, and a heading such as "Queue not found" comes from `jobs.problems.QUEUE_NOT_FOUND`. A detail the dashboard has no words for stays the API's English, marked as English for a screen reader.
+
+## 3. Offer the languages
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/translate-a-dashboard/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+import { messages } from "./messages";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: () => true,
+});
+
+// English and French, and the right-to-left test language while you build.
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  locales: ["en", "fr", "ar-XB"],
+  messages,
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+- **`locales`** lists the languages offered. The reader's `Accept-Language` picks one, `fr-CA` finding `fr`; anything else gets English.
+- **`ar-XB`** is a test language built into every dashboard: English, shown right to left, so you can see the layout mirror before a real translation arrives. Its twin `en-XA` shows every message accented and a third longer. Offer them only while you build.
+- **The header shows a language picker** once more than one language is offered. The reader's choice is remembered in their browser.
+
+## 4. Try it
+
+In a second terminal, ask for the page in French:
+
+```sh title="Terminal"
+curl -s -H "Accept-Language: fr-CA,fr;q=0.9" http://localhost:3000/admin/jobs | grep -o "<html[^>]*>"
+```
+
+```text title="You should see"
+<html lang="fr" dir="ltr">
+```
+
+And in the right-to-left test language:
+
+```sh title="Terminal"
+curl -s -H "Accept-Language: ar-XB" http://localhost:3000/admin/jobs | grep -o "<html[^>]*>"
+```
+
+```text title="You should see"
+<html lang="ar-XB" dir="rtl">
+```
+
+The page tells caches that it changes with the language:
+
+```sh title="Terminal"
+curl -s -o /dev/null -D - -H "Accept-Language: fr" http://localhost:3000/admin/jobs | grep -i "^vary"
+```
+
+```text title="You should see"
+Vary: Accept-Language
+```
+
+When a reader switches language, the page fetches your words for it:
+
+```sh title="Terminal"
+curl -s http://localhost:3000/admin/jobs/i18n/fr.json
+```
+
+```text title="You should see"
+{"jobs.queues.title":"Files d'attente","jobs.queues.loadError":"Impossible de charger les files","kit.error.retry":"Réessayer","jobs.problems.QUEUE_NOT_FOUND":"File introuvable"}
+```
+
+In a browser, open `http://localhost:3000/admin/jobs/queues` and pick Français in the header: the screen's title reads "Files d'attente".
+
+## 5. Check a translation before you deploy it
+
+Create `check.ts`:
+
+```ts title="check.ts" from="examples/docs/ui/how-to/translate-a-dashboard/check.ts"
+import { checkMessages } from "@bunnery/ui/jobs/browser";
+import { messages } from "./messages";
+
+// Every problem the server would refuse at start, one sentence each.
+console.log(checkMessages(messages));
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+[]
+```
+
+A message that does not parse, or that names a value its English does not have, is listed here, and `jobsUi()` refuses to start with it. Put the same check in a test: `expect(checkMessages(messages)).toEqual([])`.
+
+## Good to know
+
+- **A fixed language**: `locale: "fr"` answers every reader in French, with no picker and no `Vary`.
+- **Words loaded later**: a language's messages may be an async function, `fr: () => fetch(frUrl)`, called before the first page in that language.
+- **A dashboard mounted in your own page** takes the same `locale`, `locales` and `messages`, sets `lang` and `dir` on its own element and never on your page, and switches with `ui.setLocale("fr")`.
+- **Your app's own text** can share the same messages and checks: pass your `createI18n()` instance as `i18n`, as [@bunnery/i18n](/i18n/) describes.

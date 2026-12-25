@@ -76,6 +76,8 @@ export const PROJECTS = [
   "examples/ui/tsconfig.json",
   // The examples' host-page code (`*.tsx`), with the DOM lib and no Bun types.
   "examples/ui/browser/tsconfig.json",
+  // The UI embed example's page, under the DOM lib.
+  "examples/ui/i18n/03-embed/browser/tsconfig.json",
   "examples/cache/tsconfig.json",
   "examples/security/tsconfig.json",
   "examples/auth/tsconfig.json",

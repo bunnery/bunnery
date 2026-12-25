@@ -1017,6 +1017,34 @@ The API docs are one chunk for `/docs`, the HTTP reference and the WebSocket
 reference together, with the schema tree they share: 62.7 KiB (19.9 KiB
 gzipped) when M5 was built.
 
+### Languages
+
+The UI takes the options every @bunnery/ui UI takes for its language
+(`locale`, `fallbackLocale`, `locales`, `messages`, `i18n`;
+[Language and direction](../README.md#language-and-direction)). What is the
+jobs UI's own:
+
+- **Its keys** are `jobs.*` beside the kit's `kit.*` and, for its API
+  reference, the docs viewer's `docs.*`. `JobsUiMessageKey` from
+  `@bunnery/ui/jobs/browser` lists them, and `checkMessages` checks a
+  translation against them.
+- **An API problem's heading** is worded by its code, `jobs.problems.<CODE>`
+  (`jobs.problems.QUEUE_NOT_FOUND`, `jobs.problems.HTTP` for an HTTP error
+  with no problem body); a server failure (`5xx`) reads as
+  `jobs.problems.INTERNAL`. Two details are worded from the problem's
+  `context` too: `jobs.problemDetails.RUNNER_NOT_FOUND` (`{runner}`) and
+  `jobs.problemDetails.PAYLOAD_TOO_LARGE` (`{limit}`, a plural). Any other
+  detail is the API's English, marked `lang="en"`.
+- **The picker** sits in the header beside the theme toggle when more than
+  one language is offered and `locale` is `"auto"`; a mount has none, and
+  `ui.setLocale(tag)` switches it.
+- **Checked in Chrome** (`__tests__/i18n/e2e/locales.e2e.test.ts`): every
+  word of the Overview, Queues and HTTP API screens in `en-XA` comes from a
+  message, apart from the side menu's section names, which are still
+  English; nothing is cut off; and in `ar-XB` the menu is on the right, the
+  icons that point along the reading direction are mirrored, and the
+  accessibility checks pass in both themes.
+
 ### Accessibility
 
 - **Keyboard.** A "Skip to content" link leads to the main landmark. `/`

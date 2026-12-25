@@ -453,7 +453,11 @@ export const sections: Section[] = [
       },
       {
         title: "How to",
-        pages: ["how-to/send-visitors-to-sign-in", "how-to/add-sign-in-pages"],
+        pages: [
+          "how-to/send-visitors-to-sign-in",
+          "how-to/add-sign-in-pages",
+          "how-to/translate-a-dashboard",
+        ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {

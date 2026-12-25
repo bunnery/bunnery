@@ -146,6 +146,9 @@ in: `123456 is your Example code.`
 
   `bun run i18n:extract` in @bunnery/ui writes the English, with a note on
   each message, for a translator.
+- **better-auth's errors** are worded by their code, under `auth.errors.`
+  (`auth.errors.INVALID_EMAIL_OR_PASSWORD`); a code the pages have no words
+  for shows a general message, never better-auth's English.
 - **Your own fields**: `fields` sets how a sign-up or profile field reads
   (`label`, `placeholder`, `help`, `order`, `hidden`); its rules are the
   server's own, declared with `authFields()` from `@bunnery/auth/fields`.

@@ -3,11 +3,12 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "Runnable, commented examples for @bunnery/ui, one folder per UI: auth/ checks which sign-in pages show against the guide, your own sign-up fields and the pages in a host's bundle; security/ checks the security UI's permissions table and serves it beside its control plane, its mount module and tags over HTTP; jobs/ mounts the management UI beside the @bunnery/jobs management API, with its shell, bundle, security headers and every option",
+  "description": "Runnable, commented examples for @bunnery/ui, one folder per UI: auth/ checks which sign-in pages show against the guide, your own sign-up fields and the pages in a host's bundle; i18n/ shows a UI in the host's languages, served, mounted and embedded; security/ checks the security UI's permissions table and serves it beside its control plane, its mount module and tags over HTTP; jobs/ mounts the management UI beside the @bunnery/jobs management API, with its shell, bundle, security headers and every option",
   "scripts": {
     "all": "bun jobs/run-all.ts",
     "all:security": "bun security/run-all.ts",
     "all:auth": "bun auth/run-all.ts",
+    "all:i18n": "bun i18n/run-all.ts",
     "quick-start": "bun jobs/01-quick-start/index.ts",
     "demo": "bun jobs/05-demo/seeded-demo.ts --serve",
     "lint": "bun lint",
