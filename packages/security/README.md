@@ -163,6 +163,47 @@ serviceIdentity: {
 },
 ```
 
+**By client certificate.** A service can be recognised by its client
+certificate instead of, or beside, a token: `certificate` lists the
+thumbprints that identify it, each `x5t#S256:` and the SHA-256 of the
+certificate's DER in 43 base64url characters (`thumbprintOf(pem)` from
+`@bunnery/common/mtls` gives the part after the colon, and the `bunnery-tls`
+command prints it for each certificate it makes). List two while a
+certificate is replaced. Any other
+form, a hex fingerprint included, is refused when the policy compiles, with
+the value written the right way in the message; one certificate names one
+service. A service with both is recognised by either, and when a request
+carries a matching certificate, the token is not read.
+
+```ts
+serviceIdentity: {
+  services: [{ id: "billing-api", certificate: ["x5t#S256:CC60__qPq8xqEm_2DIxw7bpyjcgphI3r7K3_DlM8pds"], exempt: ["lists"] }],
+},
+```
+
+The certificate is the one `clientCertificate(req)` of `@bunnery/common/mtls`
+reports, read only while the policy names a certificate:
+
+- **Behind a proxy that terminates mTLS**, register
+  `forwardedClientCertificate({ from, proxies })` ahead of the engine (before
+  `installSecurity()`, or before `securityMiddleware()`), so the proxy's
+  header is believed from the proxy alone.
+- **Through `serveMtls()`**, the front's verified certificate is read as it is.
+- **A `Bun.serve` listener verifying with `mtls()`** cannot say which
+  certificate it was, so no thumbprint is known and no service matches one.
+- **A plain `Bun.serve`** (`withSecurity`) has no certificate to read: a
+  policy naming one logs a warning there, and those services are recognised by
+  their tokens only.
+- **Under `installSecurity()`**, the early stage runs before any middleware,
+  so the certificate is read from the route stage on: the early stage's
+  address lists, address bans and limits still count the service (a warning
+  says so when the policy names a certificate). `securityMiddleware()`
+  decides every stage at once, so every exemption applies there.
+
+A test sets the certificate on a socket-free request with `fetch()`'s
+`clientCertificate` (an `X509Certificate` or its DER), and `explain()` reads
+it as the `certificateThumbprint` fact.
+
 **The trust check.** On a service whose policy says `public: true`, the
 engine warns (through `logger` and `onWarning`) when most requests resolve
 into the internal list, or carry forwarding headers your trust configuration
@@ -2311,6 +2352,16 @@ await agent.ready; // the last known good is in, before the control plane is ask
   trust a private authority as well, pass `withRoots(pem)` from
   `@bunnery/common/mtls`. With a custom `fetch`, the options arrive as
   `init.tls`: hand them on (`(url, init) => fetch(url, init)`).
+- **A key bound to a certificate**: `POST /agents` takes `certificate`, 1 to
+  4 thumbprints (`x5t#S256:<43 base64url>`, two while a certificate is
+  replaced), and the agent's signed requests are then refused with a 401
+  unless they also arrive with one of them, as `clientCertificate(req)` of
+  `@bunnery/common/mtls` reports it: behind a proxy through
+  `forwardedClientCertificate()`, or through `serveMtls()` (a `Bun.serve`
+  listener verifying with `mtls()` cannot say which certificate it was). A
+  stolen secret then needs the certificate's key too. The binding is set when
+  the agent is made, kept across rotations, and shown as the agent's
+  `certificate`; a key made without one behaves as before.
 
 ### Live updates and the analytics reads
 

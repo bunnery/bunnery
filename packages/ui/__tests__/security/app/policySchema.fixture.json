@@ -184,7 +184,7 @@
                 "description": "its name, unique in the policy"
               },
               "verifier": {
-                "description": "the SHA-256 of its token, \"sha256:<64 hex>\", or several during a rotation",
+                "description": "the SHA-256 of its token, \"sha256:<64 hex>\", or several during a rotation; this or certificate",
                 "anyOf": [
                   {
                     "type": "string",
@@ -201,6 +201,17 @@
                     }
                   }
                 ]
+              },
+              "certificate": {
+                "type": "array",
+                "description": "the client certificates that identify it, two during a rotation; this or verifier",
+                "items": {
+                  "type": "string",
+                  "description": "a client certificate's thumbprint, \"x5t#S256:\" and its SHA-256 in 43 base64url characters",
+                  "pattern": "^x5t#S256:[\\w-]{42}[AEIMQUYcgkosw048]$"
+                },
+                "maxItems": 4,
+                "minItems": 1
               },
               "forwardsClientIp": {
                 "type": "boolean",

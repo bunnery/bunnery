@@ -351,8 +351,10 @@ export interface CompiledEntry {
 export interface CompiledService {
   /** The calling service's id. */
   readonly id: string;
-  /** Each accepted token's SHA-256, 32 bytes. */
+  /** Each accepted token's SHA-256, 32 bytes; empty for a service known by its certificate alone. */
   readonly verifiers: readonly Uint8Array[];
+  /** Each client certificate's thumbprint that identifies it, 43 base64url characters. */
+  readonly certificates: readonly string[];
   /** Whether its forwarded end-user address is believed. */
   readonly forwardsClientIp: boolean;
   /** What a verified call skips. */
@@ -395,6 +397,14 @@ export interface PolicyInternals {
   readonly clientIpHeader: string;
   /** The services allowed to call. */
   readonly services: readonly CompiledService[];
+  /** Whether a service has a token verifier: the token header is read only then. */
+  readonly serviceTokens: boolean;
+  /**
+   * The services known by a client certificate, by thumbprint (43
+   * base64url characters); empty when none is, and then no integration
+   * reads a certificate.
+   */
+  readonly serviceCertificates: ReadonlyMap<string, CompiledService>;
   /** The trust check, or undefined when off. */
   readonly trustCheck: CompiledTrustCheck | undefined;
   /** The connection limits, or undefined when off. */
@@ -501,6 +511,9 @@ function trimPrefix(prefix: string): string {
 
 /** Specificity of an entry's scope. */
 const LEVEL = { global: 0, group: 1, service: 2 } as const;
+
+/** What a service identity's certificate thumbprint starts with. */
+const CERTIFICATE_PREFIX = "x5t#S256:";
 
 /** Hex to bytes (a verifier's 64 digits). */
 function hexBytes(hex: string): Uint8Array {
@@ -799,16 +812,30 @@ export function compilePolicy(
   const services = (source.serviceIdentity?.services ?? []).map((service) =>
     Object.freeze({
       id: service.id,
-      verifiers: (typeof service.verifier === "string"
-        ? [service.verifier]
-        : service.verifier
+      verifiers: (service.verifier === undefined
+        ? []
+        : typeof service.verifier === "string"
+          ? [service.verifier]
+          : service.verifier
       ).map((verifier) => hexBytes(verifier.slice("sha256:".length))),
+      certificates: Object.freeze(
+        (service.certificate ?? []).map((thumbprint) =>
+          thumbprint.slice(CERTIFICATE_PREFIX.length),
+        ),
+      ),
       forwardsClientIp: service.forwardsClientIp === true,
       exempt: new Set<ServiceExemption>(
         service.exempt ?? ["lists", "bans", "countedRules", "globalLimits"],
       ),
     } satisfies CompiledService),
   );
+
+  const serviceCertificates = new Map<string, CompiledService>();
+  for (const service of services) {
+    for (const thumbprint of service.certificates) {
+      serviceCertificates.set(thumbprint, service);
+    }
+  }
 
   const check = source.trustCheck;
   const trustCheck: CompiledTrustCheck | undefined =
@@ -943,6 +970,8 @@ export function compilePolicy(
       clientIpHeader:
         source.serviceIdentity?.clientIpHeader ?? DEFAULT_CLIENT_IP_HEADER,
       services: Object.freeze(services),
+      serviceTokens: services.some((service) => service.verifiers.length > 0),
+      serviceCertificates,
       trustCheck,
       concurrency,
       limits,

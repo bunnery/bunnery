@@ -40,6 +40,7 @@ import { profileOf } from "./profile";
 import { uniformOf } from "./uniform";
 import type { UniformMark } from "./uniform";
 import type { SecurityProfileMark } from "./profile";
+import { certificateSource, certificatesNeeded } from "./certificate";
 import { createState, stateOf } from "./state";
 import type { RequestState } from "./state";
 
@@ -278,6 +279,8 @@ export function createRouteStage(
 ): RouterMiddlewareHandler {
   const { options, logger } = setup;
   const guard = guardOf(options.csrf);
+  /** Whether the policy names a service certificate, so the request's is read. */
+  const needsCertificate = certificatesNeeded(security);
 
   /** Answers a refusal on `res` (a challenge with the facts the route stage decided from). */
   const refuse = (
@@ -446,9 +449,15 @@ export function createRouteStage(
             : { clientIpHeader: clientIpHeaderOf(options, router) }),
         });
       const identity = security.identify(req);
+      const thumbprint = needsCertificate()
+        ? certificateSource.thumbprint(req)
+        : undefined;
       const evaluate = (who: SecurityIdentity | undefined) => {
         const facts: RequestFacts = {
           ...base,
+          ...(thumbprint === undefined
+            ? {}
+            : { certificateThumbprint: thumbprint }),
           ...(found === undefined ? {} : { routeKey: found.key }),
           ...(found?.profile === undefined
             ? {}

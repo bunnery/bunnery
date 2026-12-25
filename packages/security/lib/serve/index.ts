@@ -21,6 +21,7 @@ import type { Decision } from "../engine/decision";
 import { requestFacts } from "../engine/facts";
 import type { RequestFacts, SecurityIdentity } from "../engine/facts";
 import type { Security } from "../engine/security";
+import { policyInternals } from "../policy/compile";
 import { createState, releaseState } from "../http/state";
 import {
   answerChallenge,
@@ -140,6 +141,12 @@ export function withSecurity<
     options.logger,
     createLogger({ name: "bun-security" }),
   );
+
+  if (policyInternals(security.policy).serviceCertificates.size > 0) {
+    logger.warn(
+      "@bunnery/security: withSecurity() has no client certificate to read on a plain Bun.serve, so the policy's service certificates never match: recognise those services by their tokens, or serve through installSecurity() or securityMiddleware() on @bunnery/common",
+    );
+  }
 
   /** The request's profile, from the option. */
   const profileOf = (request: Request): string | undefined => {

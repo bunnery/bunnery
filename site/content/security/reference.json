@@ -16,7 +16,7 @@
     "url": "/security/reference/client-identity/",
     "title": "Client IP and trustProxy options",
     "navTitle": "Client identity",
-    "description": "How @bunnery/security decides who the visitor is: trustProxy, IPv6 prefixes, sibling services with a token, and the check that warns of a wrong proxy setting.",
+    "description": "How @bunnery/security decides who the visitor is: trustProxy, IPv6 prefixes, sibling services by token or certificate, and the check for a wrong proxy setting.",
     "intro": "How @bunnery/security finds the visitor's address, and how a service you run proves who it is. For a guided example, read [Get the real visitor IP behind a proxy](/security/behind-a-proxy/).",
     "from": ["packages/security/README.md#who-the-client-is"]
   },

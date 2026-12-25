@@ -135,7 +135,8 @@ interface GroupBody {
 
 /** A service identity's stored body. */
 interface IdentityBody {
-  verifier: string | string[];
+  verifier?: string | string[];
+  certificate?: string[];
   forwardsClientIp: boolean;
   exempt: string[];
   services: string[];
@@ -715,9 +716,16 @@ export class ControlPlane {
     if (!ENTITY_ID.test(id))
       throw new ApiProblem(400, "invalid_request", `"${id}" is not an id`);
     const body: IdentityBody = {
-      verifier: Array.isArray(input.verifier)
-        ? [...input.verifier]
-        : (input.verifier as string),
+      ...(input.verifier === undefined
+        ? {}
+        : {
+            verifier: Array.isArray(input.verifier)
+              ? [...input.verifier]
+              : (input.verifier as string),
+          }),
+      ...(input.certificate === undefined
+        ? {}
+        : { certificate: [...input.certificate] }),
       forwardsClientIp: input.forwardsClientIp ?? false,
       exempt: [
         ...(input.exempt ?? ["lists", "bans", "countedRules", "globalLimits"]),
@@ -729,7 +737,10 @@ export class ControlPlane {
         services: [
           {
             id,
-            verifier: body.verifier,
+            ...(body.verifier === undefined ? {} : { verifier: body.verifier }),
+            ...(body.certificate === undefined
+              ? {}
+              : { certificate: body.certificate }),
             forwardsClientIp: body.forwardsClientIp,
             exempt: body.exempt,
           },
@@ -1253,7 +1264,12 @@ export class ControlPlane {
           ...own,
           ...identities.map((identity) => ({
             id: identity.id,
-            verifier: identity.verifier,
+            ...(identity.verifier === undefined
+              ? {}
+              : { verifier: identity.verifier }),
+            ...(identity.certificate === undefined
+              ? {}
+              : { certificate: identity.certificate }),
             forwardsClientIp: identity.forwardsClientIp,
             exempt: identity.exempt,
           })),

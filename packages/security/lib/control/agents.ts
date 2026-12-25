@@ -39,6 +39,11 @@ export interface AgentKeyBody {
   rotatedAt: number | null;
   /** When it was revoked. */
   revokedAt: number | null;
+  /**
+   * The client certificates' thumbprints (43 base64url characters, no
+   * prefix) its signed requests must arrive with; absent when unbound.
+   */
+  certificate?: string[];
 }
 
 /** An agent's stored health. */
@@ -50,6 +55,9 @@ export interface AgentHealthBody {
   /** What its last heartbeat said. */
   reported: AgentDto["reported"];
 }
+
+/** What an agent certificate's thumbprint starts with in the API. */
+const CERTIFICATE_PREFIX = "x5t#S256:";
 
 /** A new secret: 32 random bytes, base64url. */
 function newSecret(): string {
@@ -90,6 +98,9 @@ function unsealedFieldsOf(
   ) {
     return undefined;
   }
+  const certificate = Array.isArray(body.certificate)
+    ? body.certificate.filter((value) => typeof value === "string")
+    : undefined;
   return {
     service: body.service,
     name: body.name,
@@ -97,6 +108,7 @@ function unsealedFieldsOf(
     createdBy: body.createdBy,
     rotatedAt: body.rotatedAt as number | null,
     revokedAt: body.revokedAt as number | null,
+    ...(certificate === undefined ? {} : { certificate }),
   };
 }
 
@@ -286,6 +298,13 @@ export class AgentRegistry {
             : "revoked",
       lastSeen: health?.lastSeen ?? null,
       reported: health?.reported ?? null,
+      ...(fields.certificate === undefined
+        ? {}
+        : {
+            certificate: fields.certificate.map(
+              (thumbprint) => `${CERTIFICATE_PREFIX}${thumbprint}`,
+            ),
+          }),
       revision: doc.revision,
     };
   }
@@ -303,6 +322,13 @@ export class AgentRegistry {
         `"${id}" is not an agent id ([\\w-]{1,64})`,
       );
     }
+    if (input.certificate?.length === 0) {
+      throw new ApiProblem(
+        400,
+        "invalid_request",
+        "certificate must hold 1 to 4 thumbprints, or be left out",
+      );
+    }
     await this.plane.getService(input.service);
     const secret = newSecret();
     const body: AgentKeyBody = {
@@ -314,13 +340,26 @@ export class AgentRegistry {
       createdBy: operator.id,
       rotatedAt: null,
       revokedAt: null,
+      ...(input.certificate === undefined
+        ? {}
+        : {
+            certificate: input.certificate.map((thumbprint) =>
+              thumbprint.slice(CERTIFICATE_PREFIX.length),
+            ),
+          }),
     };
     const doc = await this.plane.audited(
       {
         action: "agent.create",
         scope: serviceScope(input.service),
         target: { kind: "agentKey", id, revision: 1 },
-        after: { service: body.service, name: body.name },
+        after: {
+          service: body.service,
+          name: body.name,
+          ...(input.certificate === undefined
+            ? {}
+            : { certificate: [...input.certificate] }),
+        },
       },
       async () => {
         if (!(await this.#put(id, body, null))) {

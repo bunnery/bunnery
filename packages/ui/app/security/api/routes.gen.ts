@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 06e14d9159abe858
+ * typesHash: c87751a4771f639a
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "06e14d9159abe858";
+export const typesHash = "c87751a4771f639a";
 
 export interface Schema1 {
   id: string;
@@ -165,8 +165,10 @@ export interface SecurityPolicy {
     services?: {
       /** its name, unique in the policy */
       id?: string;
-      /** the SHA-256 of its token, "sha256:<64 hex>", or several during a rotation */
+      /** the SHA-256 of its token, "sha256:<64 hex>", or several during a rotation; this or certificate */
       verifier?: string | string[];
+      /** the client certificates that identify it, two during a rotation; this or verifier */
+      certificate?: string[];
       /** its forwarded end-user address is believed; default false */
       forwardsClientIp?: boolean;
       /** what a verified call skips; default all four */
@@ -1298,6 +1300,7 @@ export interface Routes {
             /** ban reports dropped since the previous heartbeat (past the agent's cap, or unsendable) */
             bansDropped?: number;
           } | null;
+          certificate?: string[];
           revision: number;
         }[];
         next?: string;
@@ -1477,6 +1480,7 @@ export interface Routes {
       /** letters, digits, _, . and - */
       service: string;
       name?: string;
+      certificate?: string[];
     };
     responses: {
       201: {
@@ -1534,6 +1538,7 @@ export interface Routes {
             /** ban reports dropped since the previous heartbeat (past the agent's cap, or unsendable) */
             bansDropped?: number;
           } | null;
+          certificate?: string[];
           revision: number;
         };
         /** the agent's HMAC secret: shown this once */
@@ -1846,6 +1851,7 @@ export interface Routes {
           /** ban reports dropped since the previous heartbeat (past the agent's cap, or unsendable) */
           bansDropped?: number;
         } | null;
+        certificate?: string[];
         revision: number;
       };
       400: {
@@ -2118,6 +2124,7 @@ export interface Routes {
           /** ban reports dropped since the previous heartbeat (past the agent's cap, or unsendable) */
           bansDropped?: number;
         } | null;
+        certificate?: string[];
         revision: number;
       };
       400: {
@@ -2431,6 +2438,7 @@ export interface Routes {
             /** ban reports dropped since the previous heartbeat (past the agent's cap, or unsendable) */
             bansDropped?: number;
           } | null;
+          certificate?: string[];
           revision: number;
         };
         /** the agent's HMAC secret: shown this once */
@@ -19204,7 +19212,8 @@ export interface Routes {
         items: {
           id: Schema12;
           /** sha256:<hex of the token>, or a list of them during a rotation */
-          verifier: unknown;
+          verifier?: unknown;
+          certificate?: string[];
           forwardsClientIp: boolean;
           exempt: string[];
           services: Schema12[];
@@ -19385,7 +19394,8 @@ export interface Routes {
     body: {
       id?: Schema12;
       /** sha256:<hex of the token>, or a list of them during a rotation */
-      verifier: unknown;
+      verifier?: unknown;
+      certificate?: string[];
       forwardsClientIp?: boolean;
       exempt?: string[];
       services?: Schema12[];
@@ -19395,7 +19405,8 @@ export interface Routes {
       201: {
         id: Schema12;
         /** sha256:<hex of the token>, or a list of them during a rotation */
-        verifier: unknown;
+        verifier?: unknown;
+        certificate?: string[];
         forwardsClientIp: boolean;
         exempt: string[];
         services: Schema12[];
@@ -19686,7 +19697,8 @@ export interface Routes {
       200: {
         id: Schema12;
         /** sha256:<hex of the token>, or a list of them during a rotation */
-        verifier: unknown;
+        verifier?: unknown;
+        certificate?: string[];
         forwardsClientIp: boolean;
         exempt: string[];
         services: Schema12[];
@@ -19907,7 +19919,8 @@ export interface Routes {
     body: {
       id?: Schema12;
       /** sha256:<hex of the token>, or a list of them during a rotation */
-      verifier: unknown;
+      verifier?: unknown;
+      certificate?: string[];
       forwardsClientIp?: boolean;
       exempt?: string[];
       services?: Schema12[];
@@ -19917,7 +19930,8 @@ export interface Routes {
       200: {
         id: Schema12;
         /** sha256:<hex of the token>, or a list of them during a rotation */
-        verifier: unknown;
+        verifier?: unknown;
+        certificate?: string[];
         forwardsClientIp: boolean;
         exempt: string[];
         services: Schema12[];

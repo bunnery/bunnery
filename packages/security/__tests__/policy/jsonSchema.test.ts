@@ -72,6 +72,7 @@ const EVERYTHING = {
       {
         id: "billing-api",
         verifier: [VERIFIER],
+        certificate: [`x5t#S256:${"A".repeat(43)}`],
         forwardsClientIp: true,
         exempt: ["lists", "bans"],
       },

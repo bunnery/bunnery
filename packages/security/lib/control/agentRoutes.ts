@@ -20,6 +20,7 @@
  * `POST /agent/heartbeat` and `GET /agent/nudge` (server-sent events) are
  * here; `POST /agent/events` is on {@link agentRequest}.
  */
+import { clientCertificate } from "@bunnery/common/lib/mtls/certificate";
 import type {
   BunRequest,
   BunResponse,
@@ -357,6 +358,21 @@ export async function checkAgentHeaders(
     return await refuseKnown(
       new ApiProblem(401, "unauthenticated", "this agent's key is revoked"),
     );
+  }
+  if (key.certificate !== undefined) {
+    // The key is bound: its requests must also arrive with the certificate.
+    const thumbprint = clientCertificate(req)?.thumbprint;
+    if (thumbprint === undefined || !key.certificate.includes(thumbprint)) {
+      return await refuseKnown(
+        new ApiProblem(
+          401,
+          "unauthenticated",
+          thumbprint === undefined
+            ? "this agent's key is bound to a client certificate, and the request arrived with none whose thumbprint is known"
+            : "this agent's key is bound to a client certificate, and the request arrived with another",
+        ),
+      );
+    }
   }
   const t = signatureTime(signature);
   if (

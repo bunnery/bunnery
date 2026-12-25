@@ -1,9 +1,10 @@
 /**
  * Layer L2, client identity (layers.md L2.1–L2.4): the client address the
  * trusted-proxy foundation resolved, normalised; the keys derived from it
- * and from `identify()`; and service identity, a verified credential that
- * names a sibling service and, when the policy says so, carries the end-user
- * address the sibling forwards.
+ * and from `identify()`; and service identity, a verified credential (a
+ * token, or a client certificate's thumbprint) that names a sibling service
+ * and, when the policy says so, carries the end-user address the sibling
+ * forwards.
  *
  * @bunnery/common's `req.ip` is Express-exact: an IPv4-mapped peer stays mapped,
  * and a malformed X-Forwarded-For entry can become the client. This module
@@ -122,8 +123,33 @@ export function resolveClient(
 ): ResolvedClient {
   let service: CompiledService | undefined;
   let hit: RuleHit | undefined;
+  const thumbprint =
+    policy.serviceCertificates.size > 0
+      ? facts.certificateThumbprint
+      : undefined;
+  if (thumbprint !== undefined) {
+    // A thumbprint is not a secret: a plain lookup, no constant-time compare.
+    service = policy.serviceCertificates.get(thumbprint);
+    if (service) {
+      hit = {
+        layer: "L2",
+        rule: `service:${service.id}`,
+        action: "allow",
+        reason: "verified service identity (client certificate)",
+      };
+    }
+    step(trace, {
+      layer: "L2",
+      check: "service-identity",
+      rule: service ? `service:${service.id}` : "service-identity",
+      outcome: service
+        ? `verified as service "${service.id}" by its client certificate`
+        : "the client certificate matched no service",
+    });
+  }
+  // A service its certificate identified is not asked for a token.
   const token =
-    policy.services.length > 0
+    service === undefined && policy.serviceTokens
       ? facts.headers[policy.serviceHeader]
       : undefined;
   if (token !== undefined) {

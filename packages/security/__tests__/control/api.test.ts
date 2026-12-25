@@ -756,6 +756,41 @@ describe("service identities", () => {
         .serviceIdentity,
     ).toBeUndefined();
   });
+
+  it("takes a client certificate in place of a verifier, and refuses a thumbprint in another form", async () => {
+    const { call } = testApi();
+    await call("POST", "/services", { id: "account", name: "Account" });
+    const thumbprint = `x5t#S256:${"C".repeat(42)}A`;
+    const hex = await call("POST", "/service-identities", {
+      id: "billing-api",
+      certificate: ["0b".repeat(32)],
+    });
+    expect([hex.status, hex.body.code]).toEqual([422, "invalid_policy"]);
+    expect(JSON.stringify(hex.body.issues)).toContain("write it as");
+    // Negative control: neither credential is refused.
+    const none = await call("POST", "/service-identities", {
+      id: "billing-api",
+    });
+    expect([none.status, none.body.code]).toEqual([422, "invalid_policy"]);
+    const made = await call("POST", "/service-identities", {
+      id: "billing-api",
+      certificate: [thumbprint],
+      services: ["account"],
+    });
+    expect(made.status).toBe(201);
+    expect(made.body.certificate).toEqual([thumbprint]);
+    expect(made.body.verifier).toBeUndefined();
+    const account = (await call("GET", "/services/account/effective")).body
+      .policy;
+    expect(account.serviceIdentity.services).toEqual([
+      {
+        id: "billing-api",
+        certificate: [thumbprint],
+        forwardsClientIp: false,
+        exempt: ["lists", "bans", "countedRules", "globalLimits"],
+      },
+    ]);
+  });
 });
 
 describe("the built-in RBAC", () => {
