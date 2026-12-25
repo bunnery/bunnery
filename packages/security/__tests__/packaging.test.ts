@@ -228,6 +228,16 @@ describe("package.json exports", () => {
     }
   });
 
+  it("gives partner verification ./partners", () => {
+    for (const key of ["./partners", "./lib/partners"]) {
+      expect(manifest.exports[key]).toEqual({
+        "@bunnery/source": "./lib/partners/index.ts",
+        types: "./dts/partners/index.d.ts",
+        default: "./lib/partners/index.ts",
+      });
+    }
+  });
+
   it("checks every literal subpath in the consumer check", () => {
     const spellings = new Set(
       checkConfig.entries?.map((entry) => entry.spelling),
@@ -267,10 +277,13 @@ describe("this package's dependencies", () => {
   // Every module's declarations import @bunnery/common (trust-proxy types, the
   // duration type, ConfigError), and the store's import @bunnery/sql (its sync
   // types, sqliteStore's dialect); a declaration must never import an
-  // undeclared package, so both are runtime dependencies.
-  it("declares bun-common and bun-sql as runtime dependencies on workspace:^, and nothing else", () => {
+  // undeclared package, so both are runtime dependencies. ./partners
+  // verifies signatures and DPoP proofs with @bunnery/signatures, which has
+  // no dependency of its own, and its declarations name its ReplayStore.
+  it("declares bun-common, bun-signatures and bun-sql as runtime dependencies on workspace:^, and nothing else", () => {
     expect(manifest.dependencies).toEqual({
       "@bunnery/common": "workspace:^",
+      "@bunnery/signatures": "workspace:^",
       "@bunnery/sql": "workspace:^",
     });
   });

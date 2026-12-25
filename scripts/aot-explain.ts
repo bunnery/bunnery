@@ -245,6 +245,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
     why: "i18nMiddleware: chooses every request's language; translateProblems on every error answer",
   },
   {
+    pkg: "security",
+    subpath: "partners",
+    file: "lib/partners/index.ts",
+    why: "partnerVerification().requests(): checks every partner call (token, client, address, binding, signature)",
+  },
+  {
     pkg: "nest",
     subpath: "auth",
     file: "lib/auth/index.ts",

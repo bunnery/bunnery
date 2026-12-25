@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-24T18:24:09.983Z",
+  "recordedAt": "2026-12-24T18:48:34.402Z",
   "bunRevision": "1.5.0+9749a871a",
   "entries": {
     "@bunnery/common": {
@@ -3705,6 +3705,60 @@
       "notes": 0,
       "causes": {},
       "diagnostics": {}
+    },
+    "@bunnery/security/partners": {
+      "pkg": "security",
+      "file": "lib/partners/index.ts",
+      "recordedAt": "2026-12-24T18:48:34.402Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 88.2,
+        "fullSpeed": 30,
+        "total": 34
+      },
+      "packages": {
+        "percent": 53.6,
+        "fullSpeed": 22,
+        "total": 41
+      },
+      "warnings": [],
+      "notes": 17,
+      "causes": {
+        "(unranked)": {
+          "places": 1,
+          "accesses": 1
+        },
+        "builtin-property": {
+          "places": 1,
+          "accesses": 1
+        },
+        "builtin-result": {
+          "places": 1,
+          "accesses": 1
+        },
+        "computed-name": {
+          "places": 7,
+          "accesses": 7
+        },
+        "exposed-variable": {
+          "places": 5,
+          "accesses": 3
+        },
+        "missing-field": {
+          "places": 1,
+          "accesses": 1
+        },
+        "property-read": {
+          "places": 1,
+          "accesses": 1
+        }
+      },
+      "diagnostics": {
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ]
+      }
     }
   }
 }
