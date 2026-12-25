@@ -153,6 +153,7 @@ driver for a temporary SQLite file, since memory cannot be shared.
 | [`logging.ts`](./09-integrations/logging.ts) | structured logs with bound job fields; a sink function; plugging in pino, winston or console |
 | [`graceful-shutdown.ts`](./09-integrations/graceful-shutdown.ts) | `SIGTERM` / `SIGINT` handling for a worker service |
 | [`namespaces.ts`](./09-integrations/namespaces.ts) | two services on one backend with identical queue names and job ids, isolated |
+| [`remote-executor-mtls.ts`](./09-integrations/remote-executor-mtls.ts) | `createRemoteExecutor` behind mutual TLS: `Bun.serve` with `mtls()` from `@bunnery/common/mtls`; a caller without a client certificate from the CA is refused at the handshake (certificates from `testCa()`; skips without `openssl`) |
 | [`live-dashboard.ts`](./09-integrations/live-dashboard.ts) | `JobsNotifier`: one live stream of every job and runner event in a namespace, from any process; `publishEvents` |
 
 ### 10 — Option tours

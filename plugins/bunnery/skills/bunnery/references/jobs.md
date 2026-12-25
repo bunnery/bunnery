@@ -284,6 +284,12 @@ The silent ones come first, then the loud ones.
     `ConfigError`. Pass `schema: "jobs"` with `tablePrefix: "app_"` instead:
     the same tables, and the next schema sync renames their indexes.
     `schema` is Postgres only. (`lib/drivers/sql/sql-driver.ts`)
+16. **A remote executor that must refuse callers without a certificate**
+    needs a listener that verifies one: `Bun.serve({ tls: mtls({ cert, key,
+    clientCa }), fetch: executor })`, with `mtls()` from
+    `@bunnery/common/mtls`. @bunnery/jobs has no TLS option of its own and
+    no gateway: the caller passes `fetch(url, { tls: { ca, cert, key } })`.
+    Keep the shared secret too. (`lib/remote/executor/executor.ts`)
 
 ## Testing
 
