@@ -5,6 +5,7 @@
  */
 import type { AuthMountOptions } from "../../lib/auth/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
+import { BUILT_IN_WIDGETS } from "./captcha/builtIn";
 import { mountAuthApp } from "./mountApp";
 
 /** See `lib/auth/mount.ts`. */
@@ -12,5 +13,5 @@ export function mountAuthUi(
   element: MountElement,
   options: AuthMountOptions,
 ): MountedUi {
-  return mountAuthApp(element, options);
+  return mountAuthApp(element, options, BUILT_IN_WIDGETS);
 }

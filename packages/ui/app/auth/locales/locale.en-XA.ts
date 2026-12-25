@@ -14,6 +14,9 @@ export default {
   "auth.account.signIn": "⟦Šîĝñ îñ ···⟧",
   "auth.account.signInFirst": "⟦Šîĝñ îñ ţö šéé ýöûŕ áċċöûñţ. ············⟧",
   "auth.account.twoFactor": "⟦Ţŵö-ƒáċţöŕ šîĝñ-îñ ········⟧",
+  "auth.captcha.label": "⟦Ċĥéċķ ţĥáţ ýöû''ŕé á ƥéŕšöñ ···········⟧",
+  "auth.captcha.prompt":
+    "⟦Ċöɱƥļéţé ţĥé ċĥéċķ ƀéļöŵ ţö ċöñţîñûé. ···············⟧",
   "auth.checkEmail.backToSignIn": "⟦Ɓáċķ ţö šîĝñ îñ ······⟧",
   "auth.checkEmail.general":
     "⟦Ċĥéċķ ýöûŕ îñƀöẋ ƒöŕ ţĥé ļîñķ ŵé šéñţ. ················⟧",

@@ -5,10 +5,40 @@
  * host's bundler builds; this file only declares it. It needs the optional
  * peers `react`, `react-dom` and `@bunnery/client`, which the app's source
  * imports. Link `@bunnery/ui/auth/mount.css` for its pages, as for the mount.
+ * A CAPTCHA needs the optional peer `@bunnery/security` as well, which the
+ * host imports itself (the `captcha` prop).
  */
 import type { ReactNode } from "react";
 import type { AuthUiConfig } from "./browser/config";
 import type { AuthLeaveDetail, AuthMountOptions } from "./mount";
+
+/**
+ * What the `captcha` prop's import gives: `@bunnery/security`'s browser
+ * CAPTCHA entry (its widgets, and the refusal's reader).
+ */
+export type AuthCaptchaModule = Pick<
+  typeof import("@bunnery/security/challenge/browser"),
+  | "turnstileLoader"
+  | "hcaptchaLoader"
+  | "recaptchaLoader"
+  | "powLoader"
+  | "isCaptchaProblem"
+>;
+
+/** The props of {@link AuthUi} and {@link AuthUiProvider} that draw a CAPTCHA. */
+export interface AuthCaptchaProps {
+  /**
+   * Loads `@bunnery/security`'s browser CAPTCHA entry, for the widgets the
+   * pages draw when a request needs a token (better-auth's `captcha`
+   * plugin, or a request defence's refusal):
+   * `captcha={() => import("@bunnery/security/challenge/browser")}`. It is
+   * called the first time a request needs one, so the host's bundler puts
+   * the widgets in a chunk of their own. Without it, the forms better-auth
+   * asks a CAPTCHA for are refused. The host's CSP must let the widget's
+   * scripts and frames load. Read once, when it mounts.
+   */
+  captcha?: () => Promise<AuthCaptchaModule>;
+}
 
 /**
  * What {@link AuthUi} takes: the mount's options ({@link AuthMountOptions}),
@@ -20,7 +50,7 @@ import type { AuthLeaveDetail, AuthMountOptions } from "./mount";
  * `location` and the callbacks are read on each render, and a new `locale`
  * switches the language as a mount's `setLocale()` does.
  */
-export interface AuthUiProps extends AuthMountOptions {
+export interface AuthUiProps extends AuthMountOptions, AuthCaptchaProps {
   /**
    * The full path the host's router is at (`location.pathname`, with or
    * without the query), read with `onNavigate`: the pages show it on each
@@ -73,7 +103,8 @@ export type AuthPageName =
 export type AuthUiHrefs = Partial<Record<AuthPageName, string>>;
 
 /** What {@link AuthUiProvider} takes: the mount's options, the links, and the host's own layout. */
-export interface AuthUiProviderProps extends AuthMountOptions {
+export interface AuthUiProviderProps
+  extends AuthMountOptions, AuthCaptchaProps {
   /** Where the single pages' links lead, by page. Default: `authUi()`'s pages under `basePath`. */
   hrefs?: AuthUiHrefs;
   /** The host's layout, with the single pages somewhere in it. */

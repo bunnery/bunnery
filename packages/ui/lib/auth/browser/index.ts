@@ -8,7 +8,7 @@
  * which checks a host's messages as `authUi()` does. Nothing done at load.
  */
 export { isAuthUiDescription } from "./config";
-export type { AuthUiConfig } from "./config";
+export type { AuthUiCaptcha, AuthUiCaptchaHosts, AuthUiConfig } from "./config";
 export { checkField } from "./checkField";
 export { safeReturnTo } from "./returnTo";
 export type { AuthUiMessageKey, AuthUiText } from "./messages.gen";

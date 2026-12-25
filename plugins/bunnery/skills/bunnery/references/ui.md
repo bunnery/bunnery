@@ -287,6 +287,18 @@ The silent ones come first, then the loud ones.
     `<AuthUiProvider hrefs>` names your route for that page
     (`{ signUp: "/register" }`). Name every page you host yourself.
     (`app/auth/single/core.tsx`)
+27. **better-auth's `captcha` plugin with Turnstile or reCAPTCHA and no
+    `authUi({ captcha: { siteKey } })`.** Their site key is not in the
+    plugin's options, so the pages cannot draw the widget and better-auth
+    refuses the guarded forms (`MISSING_RESPONSE`); `authUi()` warns once at
+    start-up. hCaptcha's plugin carries its own key. The action comes from the
+    plugin's `expectedAction`, never from `authUi()`. (`lib/auth/captcha.ts`)
+28. **The embed without its `captcha` prop.** `<AuthUi>` and
+    `<AuthUiProvider>` draw a CAPTCHA only with
+    `captcha={() => import("@bunnery/security/challenge/browser")}`, so a
+    host without @bunnery/security bundles none of it; without it a guarded
+    form goes out with no token and the console says why. The prebuilt
+    mount needs nothing. (`app/auth/captcha/gate.ts`)
 
 ## Testing
 
@@ -479,13 +491,13 @@ Types: `AuthUi`, `AuthUiOptions`
 
 Values: `checkField`, `checkMessages`, `isAuthUiDescription`, `safeReturnTo`
 
-Types: `AuthUiConfig`, `AuthUiMessageKey`, `AuthUiText`, `UiLocaleOptions`, `UiMessages`
+Types: `AuthUiCaptcha`, `AuthUiCaptchaHosts`, `AuthUiConfig`, `AuthUiMessageKey`, `AuthUiText`, `UiLocaleOptions`, `UiMessages`
 
 ### `@bunnery/ui/auth/embed`
 
 Values: `AcceptInvitation`, `AccountProfile`, `AccountSecurity`, `AccountSessions`, `AuthUi`, `AuthUiProvider`, `ForgotPasswordForm`, `MagicLinkForm`, `Organizations`, `ResetPasswordForm`, `SignInForm`, `SignUpForm`, `TwoFactorForm`, `TwoFactorSetup`, `VerifyEmail`, `useAuthUi`
 
-Types: `AcceptInvitationProps`, `AuthLeaveDetail`, `AuthMountOptions`, `AuthPageName`, `AuthPageProps`, `AuthUiConfig`, `AuthUiHrefs`, `AuthUiProps`, `AuthUiProviderProps`, `AuthUiSession`, `AuthUiState`, `HostColorScheme`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `UiShell`
+Types: `AcceptInvitationProps`, `AuthCaptchaModule`, `AuthCaptchaProps`, `AuthLeaveDetail`, `AuthMountOptions`, `AuthPageName`, `AuthPageProps`, `AuthUiConfig`, `AuthUiHrefs`, `AuthUiProps`, `AuthUiProviderProps`, `AuthUiSession`, `AuthUiState`, `HostColorScheme`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `UiShell`
 
 ### `@bunnery/ui/auth/mount`
 

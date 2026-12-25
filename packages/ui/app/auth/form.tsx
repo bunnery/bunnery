@@ -6,8 +6,11 @@
  */
 import type { ReactNode } from "react";
 import type { AuthProblem } from "./errors";
+import { use } from "react";
 import { Button } from "../kit/components/Button";
 import { useText } from "../kit/i18n/context";
+import { CaptchaSlot } from "./captcha/CaptchaSlot";
+import { AuthContext } from "./context";
 import { problemSentence } from "./errors";
 import { errorText } from "./text/errors";
 import { formText } from "./text/form";
@@ -62,15 +65,26 @@ export interface SubmitButtonProps {
 /** The form's submit button, as the module comment says. */
 export function SubmitButton({ children, busy, wait = 0 }: SubmitButtonProps) {
   const t = useText(formText);
+  const captcha = use(AuthContext)?.captcha;
   return (
-    <Button
-      type="submit"
-      variant="primary"
-      className="auth-submit"
-      disabled={busy || wait > 0}
-      aria-busy={busy || undefined}
-    >
-      {busy ? t("working") : wait > 0 ? t("wait", { seconds: wait }) : children}
-    </Button>
+    <>
+      {captcha !== undefined &&
+        (captcha.captcha !== null || captcha.widgets !== undefined) && (
+          <CaptchaSlot gate={captcha} />
+        )}
+      <Button
+        type="submit"
+        variant="primary"
+        className="auth-submit"
+        disabled={busy || wait > 0}
+        aria-busy={busy || undefined}
+      >
+        {busy
+          ? t("working")
+          : wait > 0
+            ? t("wait", { seconds: wait })
+            : children}
+      </Button>
+    </>
   );
 }

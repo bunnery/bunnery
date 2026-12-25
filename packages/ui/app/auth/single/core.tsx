@@ -39,6 +39,8 @@ import { useText } from "../../kit/i18n/context";
 import { checkTransport, hrefUnder, mountFetch } from "../../kit/mount";
 import { ParamsContext, stripBasePath } from "../../kit/routing";
 import { createAuthApi } from "../api/client";
+import { widgetsFrom } from "../captcha/fromModule";
+import { createCaptchaGate } from "../captcha/gate";
 import { AuthContext } from "../context";
 import { leaveFor } from "../flow";
 import { PageErrorBoundary } from "../frame/PageErrorBoundary";
@@ -126,9 +128,10 @@ export function AuthUiProvider(props: AuthUiProviderProps): ReactNode {
       basePath,
       embedOptions,
       client: authClient(mountFetch(props), props.credentials),
+      widgets: widgetsFrom(props.captcha),
     };
   });
-  const { basePath, client, embedOptions } = setup;
+  const { basePath, client, embedOptions, widgets } = setup;
 
   const served = useCall(
     async (signal) => loadAuthConfig(latest.current, client, signal),
@@ -138,8 +141,13 @@ export function AuthUiProvider(props: AuthUiProviderProps): ReactNode {
   const ready = useMemo<ProviderReady | null>(() => {
     if (read === null) return null;
     const config = mountedConfig(read, latest.current, basePath, "none");
-    return { config, api: createAuthApi(config, client) };
-  }, [read, basePath, client]);
+    const captcha = createCaptchaGate(config, widgets, client.fetch);
+    return {
+      config,
+      api: createAuthApi(config, { ...client, fetch: captcha.fetch }),
+      captcha,
+    };
+  }, [read, basePath, client, widgets]);
 
   const [session, setSession] = useState<AuthUiSession | null | undefined>();
   const refresh = useCallback(async () => {
@@ -252,6 +260,7 @@ function PageBody(): ReactNode {
         : {
             config: ready.config,
             api: ready.api,
+            captcha: ready.captcha,
             single: true,
             leave: (target, reason) => leave(target, reason, onSignedIn),
           },

@@ -93,7 +93,10 @@ a proxy use the adapter instead. In your `fetch`, call
   cached per instance. `describeAuthHandler(auth)` serves it from one route.
   It warns once each about sign-up that reveals accounts, a missing
   `onAPIError.errorURL`, no `sendResetPassword`, and fields with no
-  placeholder or no validator. (`lib/ui/describe.ts`)
+  placeholder or no validator. With the `captcha` plugin it names the
+  provider, the endpoints it guards, its site key when its options hold one
+  and the action its tokens must be made for (`expectedAction`, as `action`,
+  `null` when it checks none), never its `secretKey`. (`lib/ui/describe.ts`)
 - `@bunnery/auth/fields`: `authFields({ name: { type, label, placeholder,
   ...rules } })` returns `additionalFields` (each with a validator compiled
   once at start-up that enforces the rules), `plugin()` (checks every

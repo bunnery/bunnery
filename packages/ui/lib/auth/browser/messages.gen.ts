@@ -21,6 +21,8 @@ export type AuthUiMessageKey =
   | "auth.account.signIn"
   | "auth.account.signInFirst"
   | "auth.account.twoFactor"
+  | "auth.captcha.label"
+  | "auth.captcha.prompt"
   | "auth.checkEmail.backToSignIn"
   | "auth.checkEmail.general"
   | "auth.checkEmail.magicLink"
@@ -382,6 +384,8 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.account.signIn": { args: [], tags: [] },
   "auth.account.signInFirst": { args: [], tags: [] },
   "auth.account.twoFactor": { args: [], tags: [] },
+  "auth.captcha.label": { args: [], tags: [] },
+  "auth.captcha.prompt": { args: [], tags: [] },
   "auth.checkEmail.backToSignIn": { args: [], tags: [] },
   "auth.checkEmail.general": { args: [], tags: [] },
   "auth.checkEmail.magicLink": { args: ["email"], tags: [] },

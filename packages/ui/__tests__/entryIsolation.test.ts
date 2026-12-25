@@ -122,8 +122,16 @@ const ALLOWED: Record<string, readonly string[]> = {
     "@bunnery/ui",
   ],
   // The sign-in pages' mount and host-React embed: the pages' source, which
-  // calls better-auth through @bunnery/client alone (no domain package).
-  "./auth/mount": ["@bunnery/client", "@bunnery/i18n", "@bunnery/ui"],
+  // calls better-auth through @bunnery/client alone. The mount's CAPTCHA
+  // widgets are @bunnery/security's browser entry, each provider a lazy
+  // chunk bundled in; the embed's host imports its own, so the embed's
+  // source names no domain package.
+  "./auth/mount": [
+    "@bunnery/client",
+    "@bunnery/i18n",
+    "@bunnery/security",
+    "@bunnery/ui",
+  ],
   "./auth/embed": ["@bunnery/client", "@bunnery/i18n", "@bunnery/ui"],
 };
 

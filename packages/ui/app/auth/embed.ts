@@ -28,6 +28,8 @@ export {
 } from "./single/account";
 export type {
   AcceptInvitationProps,
+  AuthCaptchaModule,
+  AuthCaptchaProps,
   AuthPageName,
   AuthPageProps,
   AuthUiHrefs,

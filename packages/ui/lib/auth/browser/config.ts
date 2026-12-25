@@ -44,6 +44,47 @@ interface Brand {
   readonly homeUrl: string | null;
 }
 
+/** The hosts a CAPTCHA widget's script loads from and calls, as the page's CSP lists them. */
+export interface AuthUiCaptchaHosts {
+  /** `script-src`: the widget's scripts. */
+  readonly script: readonly string[];
+  /** `frame-src`: the widget's frames. */
+  readonly frame: readonly string[];
+  /** `connect-src`: what the widget's script calls. */
+  readonly connect: readonly string[];
+}
+
+/**
+ * The CAPTCHA the pages may draw: better-auth's `captcha` plugin's widget
+ * (sent with its endpoints), and the hosts of every widget a request
+ * defence may ask for (the `captcha` option's `widgets`).
+ */
+export interface AuthUiCaptcha {
+  /**
+   * The plugin's widget, in the shape a CAPTCHA refusal lists one, or
+   * `null` without the plugin (or one the pages cannot draw).
+   */
+  readonly widget: {
+    /** The widget: `turnstile`, `hcaptcha` or `recaptcha`. */
+    readonly provider: string;
+    /** The form field its token fills (`cf-turnstile-response`). */
+    readonly field: string;
+    /** The action its token is made for, when better-auth checks one. */
+    readonly action?: string;
+    /** What it needs to be drawn: `{ siteKey }`, and reCAPTCHA's `version`. */
+    readonly data: {
+      /** The public site key. */
+      readonly siteKey: string;
+      /** reCAPTCHA's version, `2` or `3`. */
+      readonly version?: 2 | 3;
+    };
+  } | null;
+  /** The better-auth paths sent with the widget's token (wildcards as better-auth reads them). */
+  readonly endpoints: readonly string[];
+  /** The hosts the widgets load from, which the page's CSP allows. */
+  readonly hosts: AuthUiCaptchaHosts;
+}
+
 /** Resolved configuration handed to the browser. Never carries secrets. */
 export interface AuthUiConfig {
   /** Shape version of this object, bumped on a breaking change. Currently `1`. */
@@ -85,6 +126,12 @@ export interface AuthUiConfig {
   readonly layout: UiLayout;
   /** How much of its own frame the UI draws (the `shell` option, checked). */
   readonly shell: UiShell;
+  /**
+   * The CAPTCHA the pages draw (the `captcha` option and better-auth's
+   * plugin), or `null` for none; absent from a config written before it
+   * existed.
+   */
+  readonly captcha?: AuthUiCaptcha | null;
   /**
    * The language options (`locale`, `fallbackLocale`, `locales`,
    * `messages`), checked; absent from a config written before they existed.

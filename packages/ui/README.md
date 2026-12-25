@@ -372,6 +372,7 @@ option:
 | `theme` | `"system"` | As for every UI ([Colour themes](#colour-themes)). |
 | `layout` | centred, 1400px | As for every UI ([Layout](#layout)). |
 | `shell` | `"full"` | As for every UI ([Frame and sections](#frame-and-sections)). |
+| `captcha` | none | `{ siteKey?, version?, widgets? }`: the CAPTCHA the pages draw ([CAPTCHA](#captcha-on-the-sign-in-pages)). |
 | `middleware` | none | Runs before every route. |
 | `dev` | unset | As for `docsUi()`: unset or `false` serves the prebuilt `dist/auth/`. |
 | `logger` | console | Any `LoggerLike`. |
@@ -400,6 +401,37 @@ The pages, under `basePath`:
 | `/accept-invitation/:id` | With the `organization` plugin: the address an invitation e-mail links to (point the plugin's `sendInvitationEmail` there). Signed out, it offers to sign in or create an account and come back; signed in, it shows who invited and as what, and accepts or declines. |
 | `/account/two-factor` | For a signed-in person: set up an authenticator app (the password, then a QR code with the same key as text, then a first code, which turns it on), make new backup codes, or turn two-factor sign-in off, each after the password. The backup codes show once, with Copy and Download, and the page asks before it is left until the person says they saved them. Loaded on demand, with its QR encoder. |
 | `/error` | better-auth's `onAPIError.errorURL`: what went wrong, in words, and the way back. |
+
+### CAPTCHA on the sign-in pages
+
+The pages draw a CAPTCHA above a form's button when a request needs one, and
+load no CAPTCHA code until then. Two things can ask for one:
+
+- **better-auth's `captcha()` plugin**, with the `cloudflare-turnstile`,
+  `hcaptcha` or `google-recaptcha` provider. The pages read the provider,
+  the endpoints it guards and the action it expects (`expectedAction`) from
+  the instance, and send the widget's token in `x-captcha-response` to
+  those endpoints alone. Turnstile and reCAPTCHA keep their site key out of
+  the plugin's options, so give it to the pages:
+  `authUi({ auth, captcha: { siteKey: "0x4AAAAAAA…" } })`; with hCaptcha the
+  plugin's own `siteKey` is used. `version: 2` draws reCAPTCHA's checkbox
+  (the default, `3`, asks the person nothing and sends the action). `authUi()` warns
+  at start-up about a provider the pages cannot draw (`captchafox`,
+  `vercel-botid`) and a missing site key, since better-auth would then
+  refuse those forms.
+- **A @bunnery/security CAPTCHA rule** in front of better-auth's routes,
+  which answers a `403` problem saying which challenge to solve. The pages
+  solve it (the proof-of-work challenge needs no option) and send the request
+  once more with its token; a second refusal is shown in words. `widgets`
+  names the hosted widgets a rule may ask for (`"turnstile"`, `"hcaptcha"`,
+  `"recaptcha"`), so that their hosts join the page's CSP.
+
+The CSP gains each provider's `script-src`, `frame-src` and `connect-src`
+hosts only when it is in use (Turnstile's `https://challenges.cloudflare.com`,
+hCaptcha's `https://hcaptcha.com` and `https://*.hcaptcha.com`, reCAPTCHA's
+`https://www.google.com/recaptcha/` and `https://www.gstatic.com/recaptcha/`),
+and the widget's script carries the page's nonce. The secret key stays in
+better-auth's options: it never reaches the pages.
 
 A `429` counts down on the form's button, read from `x-retry-after` or
 `Retry-After`. The return address (`returnParam`) is kept from page to page
@@ -547,6 +579,17 @@ with the same defaults (a bad value is a `TypeError` there), and also
 `ui.config.unauthorized` as it is: `mountJobsUi(el, { ...ui.config })`
 keeps the server's choice. A target inside the UI is not refused on a
 mount, which does not know the page's origin; the browser never follows one.
+
+With this package's sign-in pages, hand the other UIs `authUi()`'s
+`unauthorized`, which is the sign-in page and its return parameter:
+
+```ts
+const signIn = authUi({ auth, basePath: "/auth" });
+const jobs = jobsUi({ api, basePath: "/admin/jobs", unauthorized: signIn.unauthorized });
+```
+
+The sign-in pages check the return address before they go back to it, and
+`returnOrigins` lets one point at another origin of yours.
 
 The target is fixed by the option, never read from the request, but the
 sign-in page must still check `returnTo` before sending the user back to it.
@@ -1317,7 +1360,13 @@ React 19 app renders the same pages with its own React through
 `<AuthUi>` from `@bunnery/ui/auth/embed`, which takes these options as
 props plus `location`, as `<JobsConsole>` does; link `mount.css` for it too.
 `react`, `react-dom` and `@bunnery/client` are optional peers that
-`/auth/embed` alone needs.
+`/auth/embed` alone needs. The mount draws a CAPTCHA by itself; the embed
+draws one only when you pass `captcha`, a function importing
+@bunnery/security's browser entry (`captcha={() =>
+import("@bunnery/security/challenge/browser")}`, typed `AuthCaptchaModule`),
+so that @bunnery/security is an optional peer too, needed only then. Without
+it, a form better-auth guards with a CAPTCHA is sent without a token, and the
+console says why.
 
 ```tsx
 import { AuthUi } from "@bunnery/ui/auth/embed";

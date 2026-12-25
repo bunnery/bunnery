@@ -12,6 +12,7 @@ import type {
 import type { AuthLeaveDetail } from "../../../lib/auth/mount.ts";
 import type { AuthApi } from "../api/client";
 import type { LeaveReason } from "../context";
+import type { CaptchaGate } from "../captcha/gate";
 import { createContext, use } from "react";
 
 /** Where a provider is: the configuration and the client, once read. */
@@ -20,6 +21,8 @@ export interface ProviderReady {
   readonly config: AuthUiConfig;
   /** The better-auth client over the host's transport. */
   readonly api: AuthApi;
+  /** The CAPTCHA gate the client sends through. */
+  readonly captcha: CaptchaGate;
 }
 
 /** What a provider gives its pages and `useAuthUi()`. */

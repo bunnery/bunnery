@@ -8,6 +8,7 @@
  * it gave them, else to a page load.
  */
 import type { MountSetup } from "../kit/mount";
+import type { CaptchaWidgets } from "./captcha/gate";
 import type { AuthMountOptions } from "../../lib/auth/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
 import { mountUi } from "../kit/mount";
@@ -19,6 +20,7 @@ import { authClient, checkAuthOptions } from "./mountOptions";
 export function authAppRender(
   options: AuthMountOptions,
   basePath: string,
+  widgets?: CaptchaWidgets,
 ): MountSetup["render"] {
   return ({ fetch, history, shell }) => {
     const client = authClient(fetch, options.credentials);
@@ -29,6 +31,7 @@ export function authAppRender(
           basePath={basePath}
           shell={shell}
           client={client}
+          widgets={widgets}
           history={history}
         />
       ),
@@ -40,6 +43,7 @@ export function authAppRender(
 export function mountAuthApp(
   element: MountElement,
   options: AuthMountOptions,
+  widgets?: CaptchaWidgets,
 ): MountedUi {
   const basePath = checkAuthOptions(options, "mountAuthUi");
   return mountUi({
@@ -48,6 +52,6 @@ export function mountAuthApp(
     element,
     basePath,
     options,
-    render: authAppRender(options, basePath),
+    render: authAppRender(options, basePath, widgets),
   });
 }

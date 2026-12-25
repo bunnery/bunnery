@@ -27,6 +27,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { PlaygroundAuth } from "./auth";
 import type { SecurityDemo } from "./security";
 import {
+  AUTH_BASE,
   createPlaygroundAuth,
   INTERNAL_OPERATORS,
   OPERATOR_PASSWORD,
@@ -79,35 +80,25 @@ function cookieAfter(response: Response, cookie = ""): string {
   return [...jar.values()].join("; ");
 }
 
-/** Posts a sign-in page form (`submit` or `totp`) with `cookie`. */
-function form(
-  action: "submit" | "totp",
-  query: string,
-  fields: Record<string, string>,
-  cookie = "",
-) {
-  return app.fetch(`${ORIGIN}${SIGN_IN_PATH}/${action}?${query}`, {
+/** A JSON call to better-auth with `cookie`, as the sign-in pages make it. */
+function authCall(path: string, body: unknown, cookie = "") {
+  return app.fetch(`${ORIGIN}${AUTH_BASE}${path}`, {
     method: "POST",
-    headers: {
-      origin: ORIGIN,
-      cookie,
-      "content-type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams(fields).toString(),
+    headers: { origin: ORIGIN, cookie, "content-type": "application/json" },
+    body: JSON.stringify(body),
   });
 }
 
-/** Signs `email` in through the sign-in page (password, then code): the last answer and the cookie. */
-async function signIn(email: string, query = "returnTo=%2Fsecurity") {
-  const first = await form("submit", query, {
+/** Signs `email` in as the sign-in pages do (password, then code): the last answer and the cookie. */
+async function signIn(email: string) {
+  const first = await authCall("/sign-in/email", {
     email,
     password: OPERATOR_PASSWORD,
   });
   expect(first.status).toBe(200);
   const half = cookieAfter(first);
-  const second = await form(
-    "totp",
-    query,
+  const second = await authCall(
+    "/two-factor/verify-totp",
     { code: totpCode(playgroundAuth.totpUri(email)) },
     half,
   );

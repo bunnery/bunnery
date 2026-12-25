@@ -468,6 +468,41 @@
   }
 }
 
+/* A form's CAPTCHA, above its button: no room taken until a widget or the prompt is in it. */
+.auth-captcha {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  animation: auth-edit-in 160ms ease-out;
+}
+
+.auth-captcha:has(> .auth-captcha-widget:empty):not(
+    :has(> .auth-captcha-prompt)
+  ) {
+  display: none;
+}
+
+.auth-captcha-widget {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.auth-captcha-widget:empty {
+  display: none;
+}
+
+.auth-captcha-prompt {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-captcha {
+    animation: none;
+  }
+}
+
 .auth-badge {
   font-size: var(--text-xs);
   font-weight: 500;

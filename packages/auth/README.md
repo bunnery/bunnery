@@ -520,7 +520,7 @@ app.get("/auth/config.json", describeAuthHandler(auth, { authBase: "https://id.e
 | `twoFactor` | the plugin, its e-mailed or texted code, backup codes, the issuer | the `two-factor` plugin's options |
 | `account` | the profile fields, changing the e-mail, deleting the account, linking a provider, passkeys, and how old a session may be before a sensitive change asks to confirm it's you | `user.changeEmail`, `user.deleteUser`, `account.accountLinking`, `session.freshAge` (one day) |
 | `organization` | the plugin, and whether users may create one | `allowUserToCreateOrganization` |
-| `captcha` | better-auth's captcha plugin: its provider, its site key when its options hold one, its endpoints | the `captcha` plugin's options, never its `secretKey` |
+| `captcha` | better-auth's captcha plugin: its provider, its site key when its options hold one, the action its tokens must be made for, its endpoints | the `captcha` plugin's options (`expectedAction` for the action), never its `secretKey` |
 
 - **No secret reaches it**: every value is picked from a known option, one at
   a time, never copied as an object (the captcha plugin keeps its `secretKey`

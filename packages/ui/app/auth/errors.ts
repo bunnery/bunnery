@@ -53,6 +53,10 @@ const ALIASES: Readonly<Record<string, ErrorKey>> = {
   CAPTCHA_FAILED: "captcha",
   captcha_required: "captcha",
   captcha_failed: "captcha",
+  captcha_unavailable: "unavailable",
+  // better-auth's captcha plugin: no token, or a refused one.
+  MISSING_RESPONSE: "captcha",
+  VERIFICATION_FAILED: "captcha",
   OTP_NOT_CONFIGURED: "OTP_NOT_ENABLED",
   TOTP_NOT_ENABLED: "OTP_NOT_ENABLED",
   TOTP_NOT_CONFIGURED: "OTP_NOT_ENABLED",

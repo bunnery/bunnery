@@ -445,6 +445,7 @@ async function build(
         : {
             provider: text(read(captcha.options, "provider")) ?? "unknown",
             siteKey: text(read(captcha.options, "siteKey")),
+            action: text(read(captcha.options, "expectedAction")),
             endpoints:
               Array.isArray(captchaEndpoints) &&
               captchaEndpoints.length > 0 &&

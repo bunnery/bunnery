@@ -13,6 +13,8 @@ export default {
   "auth.account.signIn": "‮Sign in‬",
   "auth.account.signInFirst": "‮Sign in to see your account.‬",
   "auth.account.twoFactor": "‮Two-factor sign-in‬",
+  "auth.captcha.label": "‮Check that you''re a person‬",
+  "auth.captcha.prompt": "‮Complete the check below to continue.‬",
   "auth.checkEmail.backToSignIn": "‮Back to sign in‬",
   "auth.checkEmail.general": "‮Check your inbox for the link we sent.‬",
   "auth.checkEmail.magicLink":

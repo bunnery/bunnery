@@ -215,6 +215,8 @@ export interface AuthDescription {
     readonly provider: string;
     /** The site key the widget needs, when the plugin's options carry one. */
     readonly siteKey: string | null;
+    /** The action the widget's token must be made for (the plugin's `expectedAction`), or `null` for none. */
+    readonly action: string | null;
     /** The better-auth paths that need a token. */
     readonly endpoints: readonly string[];
   } | null;

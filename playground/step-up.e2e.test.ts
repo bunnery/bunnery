@@ -36,7 +36,12 @@ import type { StepUpHandlerInternals } from "@bunnery/auth/lib/security/stepUpHa
 import { createStepUpHandler } from "@bunnery/auth/lib/security/stepUpHandler";
 import type { PlaygroundAuth } from "./auth";
 import type { SecurityDemo } from "./security";
-import { createPlaygroundAuth, OPERATOR_PASSWORD, OPERATORS } from "./auth";
+import {
+  AUTH_BASE,
+  createPlaygroundAuth,
+  OPERATOR_PASSWORD,
+  OPERATORS,
+} from "./auth";
 import { mountSignIn, SIGN_IN_PATH } from "./sign-in";
 import { totpCode } from "./totp";
 import {
@@ -153,6 +158,13 @@ async function click(selector: string) {
   await browser().click(at.x, at.y);
 }
 
+/** Types `text` into the field named `name`, as a person would. */
+async function typeInto(name: string, text: string) {
+  const selector = `input[name="${name}"]`;
+  await click(selector);
+  await browser().type(text);
+}
+
 /** Clicks the enabled button whose text is `name`, as a person would. */
 async function clickButton(name: string) {
   const find = `(() => {
@@ -167,20 +179,6 @@ async function clickButton(name: string) {
   await waitFor(`${find} !== null`, `the button “${name}”`);
   const at = await browser().evaluate<{ x: number; y: number }>(find);
   await browser().click(at.x, at.y);
-}
-
-/** Fills a form of the page (`doc` an expression for its document) and submits it. */
-function submitForm(doc: string, fields: Record<string, string>): string {
-  return `(() => {
-    const doc = ${doc};
-    const values = ${JSON.stringify(fields)};
-    for (const [name, value] of Object.entries(values)) {
-      doc.querySelector('input[name="' + name + '"]').value = value;
-    }
-    // Submitted a task later, so this evaluation returns before the page navigates.
-    setTimeout(() => doc.querySelector("form").requestSubmit(), 0);
-    return true;
-  })()`;
 }
 
 /** The popup the UI opened, as the opener's `window.open` handed it back. */
@@ -209,30 +207,26 @@ async function call(
   };
 }
 
-/** Signs the admin in server-side (password, then code): the session cookie. */
+/** Signs the admin in server-side, as the sign-in pages do (password, then code): the session cookie. */
 async function serverSignIn(): Promise<string> {
-  const post = (action: string, fields: Record<string, string>, cookie = "") =>
-    host().fetch(`${origin}${SIGN_IN_PATH}/${action}?returnTo=%2Fsecurity`, {
+  const post = (path: string, body: unknown, cookie = "") =>
+    host().fetch(`${origin}${AUTH_BASE}${path}`, {
       method: "POST",
-      headers: {
-        origin,
-        cookie,
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams(fields).toString(),
+      headers: { origin, cookie, "content-type": "application/json" },
+      body: JSON.stringify(body),
     });
   const pairs = (response: Response) =>
     response.headers
       .getSetCookie()
       .filter((line) => !/max-age=0/i.test(line))
       .map((line) => line.split(";")[0]);
-  const first = await post("submit", {
+  const first = await post("/sign-in/email", {
     email: ADMIN,
     password: OPERATOR_PASSWORD,
   });
   const half = pairs(first).join("; ");
   const second = await post(
-    "totp",
+    "/two-factor/verify-totp",
     { code: totpCode(playgroundAuth.totpUri(ADMIN)) },
     half,
   );
@@ -357,20 +351,19 @@ async function runStepUp(
   liftMs: number,
   stopMidway = false,
 ): Promise<StepUpRun> {
-  // Signed in in the browser, through the sign-in page: password, then code.
+  // Signed in in the browser, through the sign-in pages: password, then
+  // the code, which the two-factor page sends once its six digits are in.
   await browser().navigate(
     `${origin}${SIGN_IN_PATH}?returnTo=${encodeURIComponent(`${SECURITY_UI_BASE}/bans`)}`,
   );
-  await browser().evaluate(
-    submitForm("document", { email: ADMIN, password: OPERATOR_PASSWORD }),
-  );
+  await typeInto("identifier", ADMIN);
+  await typeInto("password", OPERATOR_PASSWORD);
+  await clickButton("Sign in");
   await waitFor(
-    `document.querySelector('input[name="code"]')`,
-    "the code form",
+    `location.pathname.endsWith("/two-factor") && document.querySelector('input[name="code"]')`,
+    "the two-factor page",
   );
-  await browser().evaluate(
-    submitForm("document", { code: totpCode(playgroundAuth.totpUri(ADMIN)) }),
-  );
+  await typeInto("code", totpCode(playgroundAuth.totpUri(ADMIN)));
   await waitFor(
     `location.pathname === ${JSON.stringify(`${SECURITY_UI_BASE}/bans`)} && document.querySelector('[data-testid="bans"]')`,
     "the bans screen",
