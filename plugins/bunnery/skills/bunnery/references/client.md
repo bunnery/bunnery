@@ -37,7 +37,8 @@ dependency beyond @bunnery/contract. (`lib/client.ts`, `lib/types.ts`)
 - **Generated** (`lib/codegen/index.ts`):
   - `bunx bun-client generate --module ./app.ts --export app --out src/api.gen.ts`
     writes `Routes`, a runtime `manifest` (operationIds, declared statuses,
-    cache tags) and `typesHash`.
+    cache tags, `encrypted`, and `idempotency: { header, required }` for a
+    route behind @bunnery/cache's `idempotency()`) and `typesHash`.
   - `--zod src/api.zod.gen.ts` adds schemas for validation, and `--check`
     fails CI when the file is stale.
   - `--module` imports the file, so a `listen()` at load runs: keep the app in

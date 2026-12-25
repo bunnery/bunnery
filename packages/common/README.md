@@ -3918,6 +3918,7 @@ extensions a client needs beside the standard fields:
 | `x-bun-max-bytes` | a documented file's schema | `1000000` | `.describe({ request: { files } })`'s `maxBytes` |
 | `x-bun-throttle` | an operation a throttle covers | `[{ "name": "default", "limit": 600, "window": 60000, "algorithm": "sliding-window", "scope": "global" }]` | the throttles ahead of the route and among its callbacks, less what it skips or overrides (`listRoutes()`'s `throttle`); the operation also gets a `429` (problem+json, `Retry-After`, `RateLimit-Policy`, `RateLimit`) unless it declares its own |
 | `x-bunnery-encryption` | an operation `encryptedRoute()` covers | `{ "mediaType": "application/vnd.bunnery.encrypted" }` | [@bunnery/encryption](https://www.npmjs.com/package/@bunnery/encryption)'s middleware, ahead of the route or among its callbacks (`listRoutes()`'s `extensions`) |
+| `x-bunnery-idempotency` | an operation `idempotency()` covers, of a method it honours a key on | `{ "header": "Idempotency-Key", "required": false, "methods": ["POST", "PATCH"] }` | [@bunnery/cache](https://www.npmjs.com/package/@bunnery/cache)'s middleware, ahead of the route or among its callbacks; the operation also gets the key's header parameter and its `400`, `409` and `422` problems (problem+json, each status's `code`s listed) unless it declares those statuses itself. A `GET` the middleware covers is left as it is |
 
 ```ts
 app

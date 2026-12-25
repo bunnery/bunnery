@@ -3249,6 +3249,13 @@ plaintext, and a replay is sealed afresh for the retry's own keys. Mounted
 before it, it sees only ciphertext, which differs on every retry, so a
 retry is a 422.
 
+**In a generated OpenAPI document**, @bunnery/common's `generateOpenApi()`
+gives each operation the middleware covers, of a method in `methods`, the
+key's header parameter (required when `required` is), its `400`, `409` and
+`422` problems, and an `x-bunnery-idempotency` extension, which
+`bun-client generate` writes into the typed client's manifest. A `GET` it
+covers is documented as it was.
+
 **Scope is required.** Without one, a caller who learns or guesses another
 caller's key gets that caller's response. The fingerprint is a second line:
 a key reused with a different request is a 422, never a replay.

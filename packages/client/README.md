@@ -460,6 +460,11 @@ export const manifest = {
   [@bunnery/encryption](https://www.npmjs.com/package/@bunnery/encryption)'s
   `/client` entry, is the middleware that reads it. Without that middleware the
   client sends the route in plain text.
+- **`x-bunnery-idempotency`** becomes `idempotency: { header, required }` in
+  the manifest: the route honours an idempotency key in that header
+  ([@bunnery/cache](https://www.npmjs.com/package/@bunnery/cache)'s
+  `idempotency()`). The types are unchanged. A mark without a header name is
+  ignored, with a warning.
 - **Server-sent events**: a 2xx served as `text/event-stream` or carrying
   `x-sse-events` reads no body through the HTTP call (`undefined`); the entry
   is marked `stream: "sse"` and its `events` are typed by name, for `sse()`
