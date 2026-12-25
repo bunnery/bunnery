@@ -14,8 +14,8 @@ import { PageHeader } from "../../../kit/components/PageHeader";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
 import { UrlTabs } from "../../../kit/components/Tabs";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { formatNumber } from "../../format";
 import { useUrlTab } from "../../../kit/hooks/useUrlTab";
 import { useCan, useMeta, usePermissionsSettled } from "../../meta/hooks";
 import { Link } from "../../router";
@@ -33,6 +33,7 @@ import { SummonPanel } from "./panels/SummonPanel";
 import { ThroughputPanel } from "./panels/ThroughputPanel";
 import { WorkersPanel } from "./panels/WorkersPanel";
 import { QueueActions } from "./QueueActions";
+import { QUEUE_TEXT } from "./text";
 
 /** A panel below the jobs table. */
 export type PanelId =
@@ -44,11 +45,17 @@ export type PanelId =
   | "throughput"
   | "repeatables";
 
+/** A message tag that renders as the relative time of `value` (ms since the epoch), ignoring its content. */
+function relativeTimeTag(value: number): (children: ReactNode) => ReactNode {
+  return () => <RelativeTime value={value} />;
+}
+
 /** `/queues/:queue`: header and actions, the jobs table, and the panels. */
 export function QueueScreen() {
   const { queue = "" } = useParams<{ queue: string }>();
   const api = useApiClient();
   const meta = useMeta();
+  const t = useText(QUEUE_TEXT);
   const canRead = useCan("queues.read");
   const canListJobs = useCan("jobs.list");
   const canAddAction = useCan("jobs.add");
@@ -87,7 +94,7 @@ export function QueueScreen() {
         <ErrorView
           headingLevel={1}
           error={detail.error}
-          title={`Could not load the queue ${queue}`}
+          title={t("loadError", { queue })}
           onRetry={() => void detail.refetch()}
         />
       </div>
@@ -113,24 +120,26 @@ export function QueueScreen() {
             key="queues"
             to="/queues"
           >
-            Queues
+            {t("breadcrumb")}
           </Link>,
         ]}
         title={queue}
         badges={
           <>
-            {detail.data?.paused && <Badge tone="warning">Paused</Badge>}
+            {detail.data?.paused && <Badge tone="warning">{t("paused")}</Badge>}
             {total !== undefined && (
               <span
                 className="queue-total"
                 data-testid="queue-total"
               >
-                {formatNumber(total)} jobs
+                {t("total", { total })}
               </span>
             )}
             {counts.dataUpdatedAt > 0 && (
               <span className="muted queue-updated">
-                Updated <RelativeTime value={counts.dataUpdatedAt} />
+                {t.rich("updated", {
+                  time: relativeTimeTag(counts.dataUpdatedAt),
+                })}
               </span>
             )}
           </>
@@ -143,7 +152,7 @@ export function QueueScreen() {
                 variant="primary"
                 onClick={() => setAdding(true)}
               >
-                Add job
+                {t("addJob")}
               </Button>
             )}
             {canAddFlow && (
@@ -151,7 +160,7 @@ export function QueueScreen() {
                 ref={addFlowButtonRef}
                 onClick={() => setAddingFlow(true)}
               >
-                Add flow
+                {t("addFlow")}
               </Button>
             )}
             <QueueActions
@@ -182,7 +191,7 @@ export function QueueScreen() {
         />
       )}
       {canListJobs ? (
-        <Card title="Jobs">
+        <Card title={t("jobs")}>
           <JobsTable
             queue={queue}
             counts={counts.data}
@@ -190,8 +199,8 @@ export function QueueScreen() {
         </Card>
       ) : (
         <EmptyState
-          title="Jobs hidden"
-          description="You may not list this queue's jobs."
+          title={t("jobsHiddenTitle")}
+          description={t("jobsHiddenDescription")}
         />
       )}
       <QueuePanels
@@ -223,6 +232,7 @@ function QueuePanels({ queue, limits, detailLoading }: QueuePanelsProps) {
   const canRepeatables = useCan("repeatables.list");
   const jobDefaults = useJobDefaultsGate();
   const api = useApiClient();
+  const t = useText(QUEUE_TEXT);
   // `/meta` says nothing about summoning: the status read itself decides. A
   // queue with no summoning reads as `null` (`configured: false`, or 409
   // `SUMMON_NOT_CONFIGURED` from @bunnery/jobs 3.2 and earlier) and gets no tab;
@@ -239,11 +249,11 @@ function QueuePanels({ queue, limits, detailLoading }: QueuePanelsProps) {
   if (meta.features.limits && (limits !== undefined || detailLoading)) {
     panels.push({
       value: "limits",
-      label: "Limits",
+      label: t("panelLimits"),
       render: () =>
         limits === undefined ? (
           <Spinner
-            label="Loading limits"
+            label={t("loadingLimits")}
             showLabel
           />
         ) : (
@@ -258,7 +268,7 @@ function QueuePanels({ queue, limits, detailLoading }: QueuePanelsProps) {
   if (jobDefaults.shown) {
     panels.push({
       value: "job-defaults",
-      label: "Job defaults",
+      label: t("panelJobDefaults"),
       render: () => (
         <JobDefaultsPanel
           queue={queue}
@@ -271,7 +281,7 @@ function QueuePanels({ queue, limits, detailLoading }: QueuePanelsProps) {
   if (meta.features.workers && canWorkers) {
     panels.push({
       value: "workers",
-      label: "Workers",
+      label: t("panelWorkers"),
       render: () => <WorkersPanel queue={queue} />,
     });
   }
@@ -280,7 +290,7 @@ function QueuePanels({ queue, limits, detailLoading }: QueuePanelsProps) {
   if (meta.features.demand && canRead) {
     panels.push({
       value: "demand",
-      label: "Demand",
+      label: t("panelDemand"),
       render: () => <DemandPanel queue={queue} />,
     });
   }
@@ -289,21 +299,21 @@ function QueuePanels({ queue, limits, detailLoading }: QueuePanelsProps) {
   if (canRead && (summon.isError || (summon.data ?? null) !== null)) {
     panels.push({
       value: "summon",
-      label: "Summon",
+      label: t("panelSummon"),
       render: () => <SummonPanel queue={queue} />,
     });
   }
   if (meta.features.throughput && canMetrics) {
     panels.push({
       value: "throughput",
-      label: "Throughput",
+      label: t("panelThroughput"),
       render: () => <ThroughputPanel queue={queue} />,
     });
   }
   if (canRepeatables) {
     panels.push({
       value: "repeatables",
-      label: "Repeatables",
+      label: t("panelRepeatables"),
       render: () => (
         <RepeatablesPanel
           queue={queue}
@@ -323,14 +333,14 @@ function QueuePanels({ queue, limits, detailLoading }: QueuePanelsProps) {
   const current = panels.find((panel) => panel.value === selected) ?? panels[0];
   return (
     <Card
-      title="Details"
+      title={t("details")}
       className="queue-panels"
     >
       <UrlTabs
         tabs={panels.map(({ value, label }) => ({ value, label }))}
         param="panel"
         defaultValue={first}
-        label="Queue details"
+        label={t("detailsTabs")}
       >
         {current.render()}
       </UrlTabs>

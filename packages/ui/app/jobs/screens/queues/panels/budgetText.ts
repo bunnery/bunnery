@@ -1,5 +1,6 @@
 import type { SummonBudgetDto } from "../../../api/types";
-import { formatNumber } from "../../../format";
+import { getText } from "../../../../kit/i18n";
+import { SUMMON_BUDGET_TEXT } from "./shared/text";
 
 /**
  * A summon budget in plain words: how many attempts each UTC window has
@@ -88,12 +89,6 @@ export type BudgetView = BudgetOnView | BudgetOffView | BudgetUnknownView;
 /** How far ahead a reset may be and still be named by its time of day alone. */
 const SAME_DAY_MS = 86_400_000;
 
-/** What each window is called in a sentence. */
-const PHRASE: Readonly<Record<BudgetWindow, string>> = {
-  hour: "this hour",
-  day: "today",
-};
-
 /**
  * `ms` as a UTC time of day: `"14:00 UTC"`, or `"midnight UTC"` on the hour
  * a day starts. A reset more than a day away from `now` (or as far behind
@@ -101,12 +96,13 @@ const PHRASE: Readonly<Record<BudgetWindow, string>> = {
  * `"2026-01-02 14:00 UTC"`, since a time of day alone would mislead.
  */
 export function utcResetLabel(ms: number, now: number): string {
+  const t = getText(SUMMON_BUDGET_TEXT);
   const iso = new Date(ms).toISOString();
   const time = iso.slice(11, 16);
   if (Math.abs(ms - now) >= SAME_DAY_MS) {
-    return `${iso.slice(0, 10)} ${time} UTC`;
+    return t("resetDated", { date: iso.slice(0, 10), time });
   }
-  return time === "00:00" ? "midnight UTC" : `${time} UTC`;
+  return time === "00:00" ? t("resetMidnight") : t("resetTime", { time });
 }
 
 /** One window of a budget that is on. */
@@ -117,8 +113,8 @@ export function budgetWindow(
   resetsAt: number,
   now: number,
 ): BudgetWindowView {
+  const t = getText(SUMMON_BUDGET_TEXT);
   const remaining = Math.max(0, limit - used);
-  const phrase = PHRASE[window];
   return {
     window,
     used,
@@ -126,8 +122,8 @@ export function budgetWindow(
     remaining,
     exhausted: used >= limit,
     resetsAt,
-    left: `${formatNumber(remaining)} of ${formatNumber(limit)} left ${phrase}`,
-    usedText: `${formatNumber(used)} of ${formatNumber(limit)} used ${phrase}`,
+    left: t("windowLeft", { remaining, limit, window }),
+    usedText: t("windowUsed", { used, limit, window }),
     resetAt: utcResetLabel(resetsAt, now),
   };
 }
@@ -159,7 +155,12 @@ export function budgetUsedText(budget: SummonBudgetDto): string | undefined {
   if (budgetOff(budget) || budgetLimitsUnknown(budget)) {
     return undefined;
   }
-  return `Used ${formatNumber(budget.hour)} of ${formatNumber(budget.perHour ?? 0)} this hour, ${formatNumber(budget.day)} of ${formatNumber(budget.perDay ?? 0)} today (UTC)`;
+  return getText(SUMMON_BUDGET_TEXT)("used", {
+    hour: budget.hour,
+    perHour: budget.perHour ?? 0,
+    day: budget.day,
+    perDay: budget.perDay ?? 0,
+  });
 }
 
 /** Options of {@link summonBudgetView}. */
@@ -187,12 +188,17 @@ export function summonBudgetView(
   now: number,
   options: SummonBudgetViewOptions = {},
 ): BudgetView {
-  const resets = `Counts reset at ${utcResetLabel(budget.hourResetsAt, now)} and at ${utcResetLabel(budget.dayResetsAt, now)}`;
+  const t = getText(SUMMON_BUDGET_TEXT);
+  const resets = t("resets", {
+    hour: utcResetLabel(budget.hourResetsAt, now),
+    day: utcResetLabel(budget.dayResetsAt, now),
+  });
+  const counts = { hour: budget.hour, day: budget.day };
   if (budgetLimitsUnknown(budget)) {
     return {
       state: "unknown",
-      text: `${formatNumber(budget.hour)} this hour, ${formatNumber(budget.day)} today (UTC), limits unknown`,
-      hint: `Its limits are set where its controller runs, and show here after its next summon attempt. ${resets}`,
+      text: t("unknown", counts),
+      hint: t("unknownHint", { resets }),
     };
   }
   if (
@@ -204,13 +210,13 @@ export function summonBudgetView(
     if (options.group === true && budget.off === true) {
       return {
         state: "off",
-        text: "Off: the group's budget applies",
-        resets: `This queue's own count: ${formatNumber(budget.hour)} this hour, ${formatNumber(budget.day)} today (UTC). ${resets}`,
+        text: t("groupOff"),
+        resets: t("groupOffResets", { ...counts, resets }),
       };
     }
     return {
       state: "off",
-      text: `Off: ${formatNumber(budget.hour)} this hour, ${formatNumber(budget.day)} today (UTC), no limit`,
+      text: t("off", counts),
       resets,
     };
   }

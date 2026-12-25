@@ -7,11 +7,13 @@ import { PageHeader } from "../../../kit/components/PageHeader";
 import { Pager } from "../../../kit/components/Pager";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Toolbar } from "../../../kit/components/Toolbar";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { SEARCH_SHORTCUT } from "../../layout/shortcuts";
 import { useCan, useMeta } from "../../meta/hooks";
 import { QueueTable } from "../Overview";
 import { useQueueListLive, useRefreshInterval } from "./live";
+import { QUEUES_TEXT } from "./text";
 import { clampLimit, intParam, useUrlParams } from "./urlState";
 
 /** `/queues`: every queue, searchable (case-insensitive) and paged; search and page live in the URL. */
@@ -21,6 +23,7 @@ export function QueuesListScreen() {
   const canList = useCan("queues.list");
   const [params, update] = useUrlParams();
   const searchId = useId();
+  const t = useText(QUEUES_TEXT);
 
   const search = params.get("search") ?? "";
   const deferredSearch = useDeferredValue(search);
@@ -48,10 +51,10 @@ export function QueuesListScreen() {
   if (!canList) {
     return (
       <div className="screen">
-        <PageHeader title="Queues" />
+        <PageHeader title={t("title")} />
         <EmptyState
-          title="Nothing to show"
-          description="You may not list queues on this API."
+          title={t("deniedTitle")}
+          description={t("deniedDescription")}
         />
       </div>
     );
@@ -62,22 +65,22 @@ export function QueuesListScreen() {
       className="screen"
       data-testid="queues-list"
     >
-      <PageHeader title="Queues" />
+      <PageHeader title={t("title")} />
       <Toolbar
-        label="Queue search"
+        label={t("searchGroup")}
         search={
           <div className="search">
             <label
               htmlFor={searchId}
               className="visually-hidden"
             >
-              Search queues by name
+              {t("searchLabel")}
             </label>
             <input
               id={searchId}
               type="search"
               className="input"
-              placeholder="Search queues"
+              placeholder={t("searchPlaceholder")}
               {...SEARCH_SHORTCUT}
               value={search}
               maxLength={200}
@@ -91,25 +94,25 @@ export function QueuesListScreen() {
       <>
         {queues.isPending ? (
           <Spinner
-            label="Loading queues"
+            label={t("loading")}
             showLabel
           />
         ) : queues.isError ? (
           <ErrorView
             error={queues.error}
-            title="Could not load queues"
+            title={t("loadError")}
             onRetry={() => void queues.refetch()}
           />
         ) : queues.data.items.length === 0 && offset === 0 ? (
           deferredSearch ? (
             <EmptyState
-              title="No queues match"
-              description={`No queue name contains “${deferredSearch}”.`}
+              title={t("noMatchTitle")}
+              description={t("noMatchDescription", { search: deferredSearch })}
             />
           ) : (
             <EmptyState
-              title="No queues yet"
-              description="Queues appear here once a job is added to one."
+              title={t("emptyTitle")}
+              description={t("emptyDescription")}
             />
           )
         ) : (
@@ -119,7 +122,7 @@ export function QueuesListScreen() {
               sparklines={false}
             />
             <Pager
-              label="Queue pages"
+              label={t("pages")}
               offset={offset}
               limit={limit}
               total={queues.data.page.total}

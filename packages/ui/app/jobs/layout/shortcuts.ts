@@ -20,23 +20,25 @@ export type ShortcutAction = "focus-search" | "show-help";
 export interface ShortcutHelp {
   /** The keys, each rendered as a `<kbd>`. */
   keys: readonly string[];
-  /** What they do. */
-  description: string;
+  /** What they do: a key of the frame's messages (`LAYOUT_TEXT`). */
+  description: ShortcutMessage;
 }
+
+/** The frame's message keys a shortcut row can name. */
+export type ShortcutMessage =
+  | "shortcutSearch"
+  | "shortcutHelp"
+  | "shortcutClose"
+  | "shortcutTabs"
+  | "shortcutDocs";
 
 /** What the `?` dialog lists: the two shortcuts, then the keys the widgets answer. */
 export const SHORTCUT_HELP: readonly ShortcutHelp[] = [
-  { keys: ["/"], description: "Focus the screen's search box" },
-  { keys: ["?"], description: "Show these shortcuts" },
-  { keys: ["Esc"], description: "Close a dialog" },
-  {
-    keys: ["←", "→", "Home", "End"],
-    description: "Move between tabs (queue states, panels)",
-  },
-  {
-    keys: ["↑", "↓", "Home", "End"],
-    description: "Move through the API docs sidebars (↓ from their search box)",
-  },
+  { keys: ["/"], description: "shortcutSearch" },
+  { keys: ["?"], description: "shortcutHelp" },
+  { keys: ["Esc"], description: "shortcutClose" },
+  { keys: ["←", "→", "Home", "End"], description: "shortcutTabs" },
+  { keys: ["↑", "↓", "Home", "End"], description: "shortcutDocs" },
 ];
 
 /** Whether the event comes from somewhere the user types: a shortcut must not steal the key. */

@@ -2,11 +2,13 @@ import type { SummonBudgetDto } from "../../../api/types";
 import type { BudgetWindowView } from "./budgetText";
 import { Badge } from "../../../../kit/components/Badge";
 import { cx } from "../../../../kit/components/classNames";
-import { RelativeTime } from "../../../components/RelativeTime";
+import { useText } from "../../../../kit/i18n";
 import { useNow } from "../../../hooks/useNow";
 // Not `./summonBudget`: Bun resolves an extensionless name differing from
 // this file's only in case to this file itself (oven-sh/bun#44659).
 import { summonBudgetView } from "./budgetText";
+import { SUMMON_BUDGET_TEXT } from "./shared/text";
+import { relativeTimeTag } from "../../../components/tags";
 
 /** Props of {@link SummonBudget}. */
 export interface SummonBudgetProps {
@@ -95,6 +97,7 @@ interface BudgetLineProps {
 
 /** One window: its meter, what is left and when it resets. */
 function BudgetLine({ view, testId }: BudgetLineProps) {
+  const t = useText(SUMMON_BUDGET_TEXT);
   // A meter needs max > min; a limit of 0 is a window always exhausted.
   const max = Math.max(view.limit, 1);
   return (
@@ -119,14 +122,17 @@ function BudgetLine({ view, testId }: BudgetLineProps) {
           <>
             <Badge
               tone="warning"
-              title="Nothing is summoned until this window resets."
+              title={t("exhaustedHint")}
             >
-              Exhausted
+              {t("exhausted")}
             </Badge>{" "}
           </>
         )}
-        {view.left}, resets at {view.resetAt} (
-        <RelativeTime value={view.resetsAt} />)
+        {t.rich("windowLine", {
+          left: view.left,
+          resetAt: view.resetAt,
+          relative: relativeTimeTag(view.resetsAt),
+        })}
       </span>
     </span>
   );

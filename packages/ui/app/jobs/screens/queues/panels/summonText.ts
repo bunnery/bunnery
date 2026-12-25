@@ -9,7 +9,9 @@ import type {
   SummonStatusDto,
 } from "../../../api/types";
 import type { BadgeTone } from "../../../../kit/components/Badge";
-import { displayText, formatNumber, plural } from "../../../format";
+import { getText } from "../../../../kit/i18n";
+import { displayText } from "../../../format";
+import { SUMMON_TEXT } from "./shared/text";
 
 /**
  * A queue's summoning in plain words: attempt outcomes, why a check ran, why
@@ -31,89 +33,99 @@ interface OutcomeText {
   hint: string;
 }
 
+/** A message of {@link SUMMON_TEXT} without arguments. */
+type SummonKey = keyof (typeof SUMMON_TEXT)["messages"];
+
+/** An outcome's tone, and the keys of its label and meaning. */
+interface OutcomeKeys {
+  /** Its label's key. */
+  label: SummonKey;
+  /** Its badge colour. */
+  tone: BadgeTone;
+  /** Its meaning's key. */
+  hint: SummonKey;
+}
+
 /** Each summon attempt outcome. */
-const OUTCOMES: Readonly<Record<SummonOutcomeKind, OutcomeText>> = {
+const OUTCOMES = {
   started: {
-    label: "Started",
+    label: "outcomeStarted",
     tone: "info",
-    hint: "The summoner started compute. It counts as a worker on its way until one registers or the boot budget runs out.",
+    hint: "outcomeStartedHint",
   },
   deduped: {
-    label: "Deduplicated",
+    label: "outcomeDeduped",
     tone: "neutral",
-    hint: "The platform recognised a retried call and started nothing new.",
+    hint: "outcomeDedupedHint",
   },
   "already-running": {
-    label: "Already running",
+    label: "outcomeAlreadyRunning",
     tone: "neutral",
-    hint: "The platform reported the compute already running.",
+    hint: "outcomeAlreadyRunningHint",
   },
   registered: {
-    label: "Registered",
+    label: "outcomeRegistered",
     tone: "success",
-    hint: "A summoned worker registered: the attempt did its job.",
+    hint: "outcomeRegisteredHint",
   },
   unavailable: {
-    label: "Unavailable",
+    label: "outcomeUnavailable",
     tone: "warning",
-    hint: "The platform could not start one now: no capacity, a throttled call or a spent quota. It counts towards the backoff and the circuit, except a throttle, which only waits the platform's retry time.",
+    hint: "outcomeUnavailableHint",
   },
   failed: {
-    label: "Failed",
+    label: "outcomeFailed",
     tone: "danger",
-    hint: "The summoner's call failed. Counts towards the backoff and the circuit, and an auth or misconfiguration error opens the circuit at once. A call that timed out stays on its way, and counts only if no worker registers in time.",
+    hint: "outcomeFailedHint",
   },
   lost: {
-    label: "Lost",
+    label: "outcomeLost",
     tone: "danger",
-    hint: "No worker registered within the boot budget. Counts towards the backoff and the circuit.",
+    hint: "outcomeLostHint",
   },
   "budget-exhausted": {
-    label: "Budget exhausted",
+    label: "outcomeBudgetExhausted",
     tone: "warning",
-    hint: "The hourly or daily attempt budget is used up: nothing is summoned until it resets.",
+    hint: "outcomeBudgetExhaustedHint",
   },
   released: {
-    label: "Released",
+    label: "outcomeReleased",
     tone: "neutral",
-    hint: "A scale-style summoner was set back to zero.",
+    hint: "outcomeReleasedHint",
   },
-};
+} as const satisfies Readonly<Record<SummonOutcomeKind, OutcomeKeys>>;
 
 /** Why a check ran. */
-const REASONS: Readonly<Record<SummonReason, string>> = {
-  add: "a job was added",
-  event: "another process's event",
-  poll: "the periodic check",
-  schedule: "a schedule",
-  manual: "a manual summon",
-  timer: "a delayed job coming due",
-};
+const REASONS = {
+  add: "reasonAdd",
+  event: "reasonEvent",
+  poll: "reasonPoll",
+  schedule: "reasonSchedule",
+  manual: "reasonManual",
+  timer: "reasonTimer",
+} as const satisfies Readonly<Record<SummonReason, SummonKey>>;
 
 /** Why a check did not summon. */
-const SKIPS: Readonly<Record<SummonSkipReason, string>> = {
-  served: "enough workers are running or on their way",
-  pending: "attempts already on their way cover the demand",
-  cooldown: "the cooldown since the last attempt has not passed",
-  backoff: "it is backing off after a failure",
-  "circuit-open": "the circuit is open after repeated failures",
-  budget: "the attempt budget is used up",
-  contended: "another controller summoned at the same moment",
-  closed: "the controller is closing",
-  inert: "the controller is inert",
-};
+const SKIPS = {
+  served: "skipServed",
+  pending: "skipPending",
+  cooldown: "skipCooldown",
+  backoff: "skipBackoff",
+  "circuit-open": "skipCircuitOpen",
+  budget: "skipBudget",
+  contended: "skipContended",
+  closed: "skipClosed",
+  inert: "skipInert",
+} as const satisfies Readonly<Record<SummonSkipReason, SummonKey>>;
 
 /** Why a controller is inert. */
-const INERT: Readonly<
-  Record<NonNullable<SummonStatusDto["inertReason"]>, string>
-> = {
-  "summoned-process":
-    "The API's own process was summoned (or is a runner child), and the policy does not allow summoning from one, so this controller summons nothing.",
-  "newer-marker":
-    "A newer version of @bunnery/jobs wrote this queue's summon state: this version leaves it alone, summons nothing for it and cannot read its budget.",
-  "unreadable-marker":
-    "This queue's summon state cannot be read: it is not in a shape any version of @bunnery/jobs writes, so its attempts, failures and budget are unknown here.",
-};
+const INERT = {
+  "summoned-process": "inertSummonedProcess",
+  "newer-marker": "inertNewerMarker",
+  "unreadable-marker": "inertUnreadableMarker",
+} as const satisfies Readonly<
+  Record<NonNullable<SummonStatusDto["inertReason"]>, SummonKey>
+>;
 
 /** A summoner's style, from its capabilities (known once the summoner is ready). */
 type SummonStyle = NonNullable<
@@ -121,11 +133,11 @@ type SummonStyle = NonNullable<
 >["style"];
 
 /** Each summoner style in plain words. */
-const STYLES: Readonly<Record<SummonStyle, string>> = {
-  launch: "Launch: starts new units",
-  scale: "Scale: sets a count",
-  wake: "Wake: starts one of a fixed pool",
-};
+const STYLES = {
+  launch: "styleLaunch",
+  scale: "styleScale",
+  wake: "styleWake",
+} as const satisfies Readonly<Record<SummonStyle, SummonKey>>;
 
 /** Whether `key` is an own key of `table` (so `"toString"` is not). */
 function known<K extends string>(
@@ -137,33 +149,41 @@ function known<K extends string>(
 
 /** An outcome in plain words, with its tone and meaning; a raw string for one this build does not know. */
 export function summonOutcome(outcome: SummonOutcomeKind): OutcomeText {
-  return known(OUTCOMES, outcome)
-    ? OUTCOMES[outcome]
-    : {
-        label: displayText(outcome),
-        tone: "neutral",
-        hint: "An outcome this version of the UI does not know.",
-      };
+  const t = getText(SUMMON_TEXT);
+  if (!known(OUTCOMES, outcome)) {
+    return {
+      label: displayText(outcome),
+      tone: "neutral",
+      hint: t("outcomeUnknownHint"),
+    };
+  }
+  const keys = OUTCOMES[outcome];
+  return { label: t(keys.label), tone: keys.tone, hint: t(keys.hint) };
 }
 
 /** Why a check ran, in words; a raw string for a reason this build does not know. */
 export function summonReason(reason: SummonReason): string {
-  return known(REASONS, reason) ? REASONS[reason] : displayText(reason);
+  return known(REASONS, reason)
+    ? getText(SUMMON_TEXT)(REASONS[reason])
+    : displayText(reason);
 }
 
 /** Why a check did not summon, in words; a raw string for one this build does not know. */
 export function summonSkip(reason: SummonSkipReason): string {
-  return known(SKIPS, reason) ? SKIPS[reason] : displayText(reason);
+  return known(SKIPS, reason)
+    ? getText(SUMMON_TEXT)(SKIPS[reason])
+    : displayText(reason);
 }
 
 /** Why a controller is inert, in a sentence. */
 export function summonInert(reason: SummonStatusDto["inertReason"]): string {
+  const t = getText(SUMMON_TEXT);
   if (reason === undefined) {
-    return "This controller is inert: it summons nothing.";
+    return t("inert");
   }
   return known(INERT, reason)
-    ? INERT[reason]
-    : `This controller is inert ("${displayText(reason)}"): it summons nothing.`;
+    ? t(INERT[reason])
+    : t("inertUnknown", { reason: displayText(reason) });
 }
 
 /**
@@ -184,7 +204,9 @@ export function summonStateKnown(
 
 /** A summoner style in words; a raw string for one this build does not know. */
 export function summonStyle(style: SummonStyle): string {
-  return known(STYLES, style) ? STYLES[style] : displayText(style);
+  return known(STYLES, style)
+    ? getText(SUMMON_TEXT)(STYLES[style])
+    : displayText(style);
 }
 
 /**
@@ -204,20 +226,25 @@ function nameList(value: unknown): string[] {
  * such an event carries says what `missing` says, so it is left out then.
  */
 export function summonEventSummary(event: SummonEventDto): string {
-  const outcome = summonOutcome(event.outcome).label;
-  const workers =
-    typeof event.count === "number" ? ` ${plural(event.count, "worker")}` : "";
-  const kind = event.kind ? ` (${displayText(event.kind)})` : "";
-  const reason =
-    event.reason === undefined ? "" : `, because ${summonReason(event.reason)}`;
   const queues = nameList(event.queues);
   const missing = nameList(event.missing);
-  const unit = queues.length > 0 ? `, for ${queues.join(", ")}` : "";
-  const absent = missing.length > 0 ? `; missing ${missing.join(", ")}` : "";
   const detail = shownDetail(event.detail, missing);
-  return `${outcome}${workers}${kind}${reason}${unit}${absent}${
-    detail === undefined ? "" : `: ${detail}`
-  }`;
+  const shown = (on: boolean) => (on ? "yes" : "no");
+  return getText(SUMMON_TEXT)("eventSummary", {
+    outcome: summonOutcome(event.outcome).label,
+    hasCount: shown(typeof event.count === "number"),
+    count: typeof event.count === "number" ? event.count : 0,
+    hasKind: shown(Boolean(event.kind)),
+    kind: event.kind ? displayText(event.kind) : "",
+    hasReason: shown(event.reason !== undefined),
+    reason: event.reason === undefined ? "" : summonReason(event.reason),
+    hasQueues: shown(queues.length > 0),
+    queues: queues.join(", "),
+    hasMissing: shown(missing.length > 0),
+    missing: missing.join(", "),
+    hasDetail: shown(detail !== undefined),
+    detail: detail ?? "",
+  });
 }
 
 /** Whether a detail is a shared unit's `partial:<queues>` (or bare `partial`). */
@@ -269,12 +296,8 @@ export function summonLastDetail(
 
 /** A partial attempt in words: "Partial: no worker registered on previews, thumbs". */
 export function summonPartialText(missing: readonly string[]): string {
-  return `Partial: no worker registered on ${missing.join(", ")}`;
+  return getText(SUMMON_TEXT)("partial", { queues: missing.join(", ") });
 }
-
-/** What a partial attempt means for the controller, under the "Last outcome" row. */
-export const SUMMON_PARTIAL_HINT =
-  "A shared unit that registers on only some of its queues counts as a failed attempt, so the controller backs off rather than summoning again and again.";
 
 /** A shared unit's progress on one of its queues (`PendingSummonDto.coverage`). */
 type CoverageState = NonNullable<PendingSummonDto["coverage"]>[string];
@@ -293,39 +316,28 @@ export interface CoverageBadge {
   current: boolean;
 }
 
-/** The tooltip of a queue an attempt's unit registered no worker on in time. */
-export const COVERAGE_MISSING_HINT =
-  "No worker registered on this queue before the attempt's boot budget ran out.";
-
-/** The "On their way" table's Coverage header. */
-export const COVERAGE_HEADER = "Coverage";
-
 /** What a Coverage cell shows for an attempt with no coverage: one queue's, or a failed read. */
 export const COVERAGE_NONE = "—";
 
-/** Each coverage state's badge, by state, for a queue `queue`. */
-const COVERAGE: Readonly<
-  Record<
-    CoverageState,
-    (queue: string) => Pick<CoverageBadge, "label" | "tone" | "title">
-  >
-> = {
-  registered: (queue) => ({
-    label: `✓ ${queue}`,
+/** Each coverage state's badge: its label's key, its tone, and its tooltip's key. */
+const COVERAGE = {
+  registered: {
+    label: "coverageRegistered",
     tone: "success",
     title: undefined,
-  }),
-  pending: (queue) => ({
-    label: `${queue} pending`,
-    tone: "neutral",
-    title: undefined,
-  }),
-  missing: (queue) => ({
-    label: `✗ ${queue} missing`,
+  },
+  pending: { label: "coveragePending", tone: "neutral", title: undefined },
+  missing: {
+    label: "coverageMissing",
     tone: "danger",
-    title: COVERAGE_MISSING_HINT,
-  }),
-};
+    title: "coverageMissingHint",
+  },
+} as const satisfies Readonly<
+  Record<
+    CoverageState,
+    { label: SummonKey; tone: BadgeTone; title: SummonKey | undefined }
+  >
+>;
 
 /**
  * An attempt's coverage as the "On their way" table's badges: its queues in
@@ -349,6 +361,7 @@ export function attemptCoverage(
   ) {
     return undefined;
   }
+  const t = getText(SUMMON_TEXT);
   const listed = order ?? [];
   const rank = (name: string) => {
     const index = listed.indexOf(name);
@@ -359,13 +372,21 @@ export function attemptCoverage(
     .map((name) => {
       // A key is always a string; its state arrives unchecked.
       const state: unknown = coverage[name];
-      const badge = known(COVERAGE, state)
-        ? COVERAGE[state](name)
-        : {
-            label: `${name} ${displayText(state)}`,
-            tone: "neutral" as const,
-            title: undefined,
-          };
+      let badge: Pick<CoverageBadge, "label" | "tone" | "title">;
+      if (known(COVERAGE, state)) {
+        const keys: (typeof COVERAGE)[CoverageState] = COVERAGE[state];
+        badge = {
+          label: t(keys.label, { queue: name }),
+          tone: keys.tone,
+          title: keys.title === undefined ? undefined : t(keys.title),
+        };
+      } else {
+        badge = {
+          label: t("coverageOther", { queue: name, state: displayText(state) }),
+          tone: "neutral",
+          title: undefined,
+        };
+      }
       return { queue: name, ...badge, current: name === queue };
     });
 }
@@ -392,40 +413,35 @@ export function isSummonEvent(payload: unknown): payload is SummonEventDto {
 
 /** What "summon now" did, for its toast. */
 export function summonCheckSummary(result: SummonCheckDto): string {
+  const t = getText(SUMMON_TEXT);
   switch (result.action) {
-    case "summoned": {
-      const outcome =
-        result.outcome === undefined
-          ? "Summoned"
-          : summonOutcome(result.outcome).label;
-      return `${outcome}: attempt ${displayText(result.id ?? "")}`;
-    }
+    case "summoned":
+      return t("checkSummoned", {
+        outcome:
+          result.outcome === undefined
+            ? t("checkSummonedOutcome")
+            : summonOutcome(result.outcome).label,
+        id: displayText(result.id ?? ""),
+      });
     case "skipped":
-      return `Nothing summoned: ${
-        result.reason === undefined
-          ? "a guard held it back"
-          : summonSkip(result.reason)
-      }`;
+      return result.reason === undefined
+        ? t("checkSkippedNoReason")
+        : t("checkSkipped", { reason: summonSkip(result.reason) });
     case "released":
-      return "Released: the summoner was set back to zero";
+      return t("checkReleased");
     case "none":
       // The reading names its queue: for a shared unit, its most-starved
       // queue's, which may not be the queue the check was asked about.
       return result.demand === undefined
-        ? "Nothing to summon"
-        : `Nothing to summon: demand on ${displayText(result.demand.queue)} is ${formatNumber(result.demand.demand)}`;
+        ? t("checkNone")
+        : t("checkNoneDemand", {
+            queue: displayText(result.demand.queue),
+            demand: Math.round(result.demand.demand),
+          });
     default:
-      return `Summon check: ${displayText(result.action)}`;
+      return t("checkOther", { action: displayText(result.action) });
   }
 }
-
-/**
- * The error toast of a 403 on "summon now" or reset of a shared unit: both
- * need `queues.summon` on every queue the unit serves, and the server's
- * refusal names none, since some may be hidden from the caller.
- */
-export const SHARED_UNIT_FORBIDDEN =
-  "This needs queues.summon on every queue of the shared unit, including any you cannot see.";
 
 /**
  * Whether "summon now" and reset are offered: the caller may (`queues.summon`,

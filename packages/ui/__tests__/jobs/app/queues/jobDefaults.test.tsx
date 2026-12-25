@@ -10,12 +10,10 @@ import {
   JOB_DEFAULTS_APPLY_STATES,
   JOB_DEFAULTS_BOUNDS,
 } from "../../../../app/jobs/api/contract";
+import { getText } from "../../../../app/kit/i18n";
 import {
-  APPLY_IRREVERSIBLE,
-  CODE_SOURCE_HINT,
-  EXHAUSTED_WARNING,
-  INCLUDE_UNMARKED_HINT,
-  RESET_CANNOT_RESTORE,
+  APPLY_DEFAULTS_TEXT,
+  JOB_DEFAULTS_TEXT,
 } from "../../../../app/jobs/screens/queues/panels/jobDefaults/text";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import { metaFixture, permissionsFixture, problem } from "../fixtures";
@@ -27,6 +25,15 @@ import {
   renderQueue,
 } from "./fixtures";
 import { choices } from "../../../harness/choices";
+
+/** The sentences the panel and its dialogs share, in English. */
+const CODE_SOURCE_HINT = getText(JOB_DEFAULTS_TEXT)("codeSourceHint");
+const RESET_CANNOT_RESTORE = getText(JOB_DEFAULTS_TEXT)("resetCannotRestore");
+const APPLY_IRREVERSIBLE = getText(APPLY_DEFAULTS_TEXT)("irreversible");
+const INCLUDE_UNMARKED_HINT = getText(APPLY_DEFAULTS_TEXT)(
+  "includeUnmarkedHint",
+);
+const EXHAUSTED_WARNING = getText(APPLY_DEFAULTS_TEXT)("exhaustedWarning");
 
 setupDom();
 

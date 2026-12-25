@@ -41,8 +41,8 @@ import { StateBadge } from "../components/StateBadge";
 import { Table } from "../../kit/components/Table";
 import { useClientPage } from "../../kit/components/useClientPage";
 import { useApiClient } from "../context";
-import { formatNumber, plural } from "../format";
 import { useInView } from "../hooks/useInView";
+import { useFormat, useText } from "../../kit/i18n";
 import { SEARCH_SHORTCUT } from "../layout/shortcuts";
 import { createLimiter } from "../limiter";
 import { usePollInterval } from "../live";
@@ -52,6 +52,7 @@ import { Link } from "../router";
 import { useQueryParam } from "../routing";
 import { AddedByStateGroup, RunnersSection, WorkersSection } from "./lazy";
 import { useAnalyticsGate } from "./overview/gate";
+import { OVERVIEW_TEXT } from "./overview/text";
 import { useOverviewLive } from "./queues/live";
 import { demandFigureHint, formatDemandFigure } from "./queues/panels/demand";
 
@@ -115,10 +116,12 @@ function RangeStat({
   /** The range the added-by-state group is read over, or absent for no group. */
   added?: TimeRange;
 }) {
+  const t = useText(OVERVIEW_TEXT);
+  const f = useFormat();
   const rows: { label: string; value: number; state: JobState }[] = jobs
     ? [
         {
-          label: "Completed",
+          label: t("completed"),
           value: jobs.totals.completed,
           state: "completed",
         },
@@ -127,7 +130,7 @@ function RangeStat({
         // cannot be read as the `failed` state, which reads "Retrying"
         // (STATE_LABELS).
         {
-          label: "Failed attempts",
+          label: t("failedAttempts"),
           value: jobs.totals.failed,
           state: "failed",
         },
@@ -136,20 +139,26 @@ function RangeStat({
   return (
     <section
       className="range-band"
-      aria-label="Over the range"
+      aria-label={t("rangeTitle")}
       data-testid="range-stat"
     >
       <p className="range-band-head">
-        <span className="range-band-title">Over the range</span>
+        <span className="range-band-title">{t("rangeTitle")}</span>
         {jobs && (
-          <span className="muted">in {describeResolution(jobs.range)}</span>
+          <span className="muted">
+            {t("rangeResolution", {
+              resolution: describeResolution(jobs.range),
+            })}
+          </span>
         )}
       </p>
       <div className="range-band-groups">
         {jobs && (
           <div className="range-group">
             {/* Named only beside the added group; alone it needs no name. */}
-            {added && <p className="range-group-title">Finished in range</p>}
+            {added && (
+              <p className="range-group-title">{t("finishedInRange")}</p>
+            )}
             <dl className="range-cells">
               {rows.map((row) => (
                 <div
@@ -157,7 +166,7 @@ function RangeStat({
                   className={`range-cell state-${row.state}`}
                 >
                   <dt>{row.label}</dt>
-                  <dd>{formatNumber(row.value)}</dd>
+                  <dd>{f.number(row.value)}</dd>
                 </div>
               ))}
             </dl>
@@ -201,11 +210,13 @@ export function OverviewSummary({
   jobs,
   added,
 }: OverviewSummaryProps) {
+  const t = useText(OVERVIEW_TEXT);
+  const f = useFormat();
   return (
     <div className="overview-summary">
       <dl
         className="stat-grid"
-        aria-label="Jobs by state"
+        aria-label={t("byState")}
         data-testid="state-counts"
       >
         {JOB_STATES.map((state) => (
@@ -213,27 +224,27 @@ export function OverviewSummary({
             key={state}
             className={`stat-state state-${state}`}
             label={<StateBadge state={state} />}
-            value={formatNumber(overview.counts[state])}
+            value={f.number(overview.counts[state])}
           />
         ))}
       </dl>
       <dl
         className="stat-grid stat-grid-totals"
-        aria-label="Totals"
+        aria-label={t("totals")}
       >
         <Stat
-          label="Total jobs"
-          value={formatNumber(overview.total)}
+          label={t("totalJobs")}
+          value={f.number(overview.total)}
         />
         <Stat
-          label="Queues"
-          value={formatNumber(overview.queues)}
-          hint={`${formatNumber(overview.pausedQueues)} paused`}
+          label={t("queues")}
+          value={f.number(overview.queues)}
+          hint={t("paused", { paused: f.number(overview.pausedQueues) })}
         />
         {overview.workers !== undefined && (
           <Stat
-            label="Workers"
-            value={formatNumber(overview.workers)}
+            label={t("workers")}
+            value={f.number(overview.workers)}
           />
         )}
         {/*
@@ -259,8 +270,7 @@ export function OverviewSummary({
           className="notice"
           role="note"
         >
-          These totals cover only the first {plural(overview.queues, "queue")}:
-          the API summarises at most that many.
+          {t("truncatedTotals", { count: overview.queues })}
         </p>
       )}
     </div>
@@ -277,6 +287,8 @@ export interface QueueSparklineProps {
 
 /** A queue's throughput sparkline, fetched once its row scrolls into view. */
 export function QueueSparkline({ queue, range }: QueueSparklineProps) {
+  const t = useText(OVERVIEW_TEXT);
+  const f = useFormat();
   const api = useApiClient();
   const [ref, inView] = useInView<HTMLSpanElement>();
   const { key, request } = useAnalyticsRange(range);
@@ -300,14 +312,19 @@ export function QueueSparkline({ queue, range }: QueueSparklineProps) {
         <Sparkline
           values={data.buckets.map((bucket) => bucket.completed)}
           secondary={data.buckets.map((bucket) => bucket.failed)}
-          label={`${queue}: ${formatNumber(data.totals.completed)} completed, ${formatNumber(data.totals.failed)} failed, in ${describeResolution(data.range)}`}
+          label={t("sparklineQueue", {
+            queue,
+            completed: f.number(data.totals.completed),
+            failed: f.number(data.totals.failed),
+            resolution: describeResolution(data.range),
+          })}
         />
       ) : query.isError ? (
         <span
           className="muted"
           title={query.error.message}
         >
-          {isRangeNotRetained(query.error) ? "not kept" : "unavailable"}
+          {isRangeNotRetained(query.error) ? t("notKept") : t("unavailable")}
         </span>
       ) : (
         <span
@@ -342,10 +359,6 @@ export interface QueueDemandColumn {
   error: Error | null;
 }
 
-/** The Demand column header's tooltip. */
-const DEMAND_COLUMN_HINT =
-  "Work a worker could claim now: waiting, due now and stalled; 0 while the queue is paused. What a scaler polls. ≥ marks a lower bound, ≈ an approximate figure. Open a queue's Demand panel for the rest.";
-
 /**
  * The state columns that give way on a narrower screen (the kit's column
  * priorities): waiting, active, failed and dead always show, as does the
@@ -364,12 +377,14 @@ export function QueueTable({
   range,
   demand,
 }: QueueTableProps) {
+  const t = useText(OVERVIEW_TEXT);
+  const f = useFormat();
   const withSparklines = sparklines && range !== undefined;
   return (
-    <Table label="Queues">
+    <Table label={t("queues")}>
       <thead>
         <tr>
-          <th scope="col">Queue</th>
+          <th scope="col">{t("columnQueue")}</th>
           {JOB_STATES.map((state) => (
             <th
               key={state}
@@ -386,16 +401,16 @@ export function QueueTable({
             scope="col"
             className="num"
           >
-            Total
+            {t("columnTotal")}
           </th>
           {demand && (
             <th
               scope="col"
               className="num"
               data-priority="2"
-              title={DEMAND_COLUMN_HINT}
+              title={t("demandHint")}
             >
-              Demand
+              {t("columnDemand")}
             </th>
           )}
           {withSparklines && (
@@ -403,7 +418,7 @@ export function QueueTable({
               scope="col"
               data-priority="3"
             >
-              Throughput
+              {t("columnThroughput")}
             </th>
           )}
         </tr>
@@ -426,7 +441,7 @@ export function QueueTable({
                   tone="warning"
                   className="queue-paused"
                 >
-                  Paused
+                  {t("pausedBadge")}
                 </Badge>
               )}
             </th>
@@ -437,7 +452,7 @@ export function QueueTable({
                 state={state}
               />
             ))}
-            <td className="num total">{formatNumber(queue.total)}</td>
+            <td className="num total">{f.number(queue.total)}</td>
             {demand && (
               <DemandCell
                 queue={queue.name}
@@ -474,6 +489,7 @@ function DemandCell({
   /** The column's readings. */
   demand: QueueDemandColumn;
 }) {
+  const t = useText(OVERVIEW_TEXT);
   if (demand.readings === undefined) {
     return (
       <td className="num demand">
@@ -482,12 +498,12 @@ function DemandCell({
             className="muted"
             title={demand.error.message}
           >
-            unavailable
+            {t("unavailable")}
           </span>
         ) : (
           <span
             className="muted"
-            aria-label="Loading demand"
+            aria-label={t("loadingDemand")}
           >
             …
           </span>
@@ -500,14 +516,14 @@ function DemandCell({
     return (
       <td
         className="num demand muted"
-        title="The demand read did not include this queue."
+        title={t("demandOmitted")}
       >
         —
       </td>
     );
   }
   const hint = [
-    reading.paused ? "Paused: a paused queue demands nothing." : undefined,
+    reading.paused ? t("demandPaused") : undefined,
     demandFigureHint(reading, "demand"),
   ]
     .filter((part) => part !== undefined)
@@ -535,16 +551,18 @@ function CountCell({
   counts: JobCounts;
   state: (typeof JOB_STATES)[number];
 }) {
+  const f = useFormat();
   const value = counts[state];
   return (
     <td className={`num count state-${state}${value === 0 ? " zero" : ""}`}>
-      {formatNumber(value)}
+      {f.number(value)}
     </td>
   );
 }
 
 /** The queue list card: search box, table, truncated notice, empty states. */
 function QueuesCard({ range, picker }: SectionProps) {
+  const t = useText(OVERVIEW_TEXT);
   const api = useApiClient();
   const canMetrics = useCan("metrics.read");
   const throughput = useFeature("throughput");
@@ -592,7 +610,7 @@ function QueuesCard({ range, picker }: SectionProps) {
 
   return (
     <Card
-      title="Queues"
+      title={t("queues")}
       actions={picker}
     >
       {/* Under the title rather than beside it: the filter belongs to the
@@ -602,13 +620,13 @@ function QueuesCard({ range, picker }: SectionProps) {
           htmlFor={searchId}
           className="visually-hidden"
         >
-          Filter queues by name
+          {t("filterLabel")}
         </label>
         <input
           id={searchId}
           type="search"
           className="input"
-          placeholder="Filter queues"
+          placeholder={t("filterPlaceholder")}
           {...SEARCH_SHORTCUT}
           value={search}
           maxLength={200}
@@ -617,25 +635,25 @@ function QueuesCard({ range, picker }: SectionProps) {
       </div>
       {queues.isPending ? (
         <Spinner
-          label="Loading queues"
+          label={t("loadingQueues")}
           showLabel
         />
       ) : queues.isError ? (
         <ErrorView
           error={queues.error}
-          title="Could not load queues"
+          title={t("queuesError")}
           onRetry={() => void queues.refetch()}
         />
       ) : queues.data.items.length === 0 ? (
         deferredSearch ? (
           <EmptyState
-            title="No queues match"
-            description={`No queue name contains “${deferredSearch}”.`}
+            title={t("noMatchTitle")}
+            description={t("noMatchDescription", { search: deferredSearch })}
           />
         ) : (
           <EmptyState
-            title="No queues yet"
-            description="Queues appear here once a job is added to one."
+            title={t("noQueuesTitle")}
+            description={t("noQueuesDescription")}
           />
         )
       ) : (
@@ -652,7 +670,7 @@ function QueuesCard({ range, picker }: SectionProps) {
           />
           {page.paged && (
             <Pager
-              label="Queue pages"
+              label={t("queuePages")}
               offset={page.offset}
               limit={page.limit}
               total={page.total}
@@ -666,8 +684,7 @@ function QueuesCard({ range, picker }: SectionProps) {
               role="note"
               data-testid="queues-truncated"
             >
-              Showing the first {plural(queues.data.items.length, "queue")}.
-              More exist; narrow the filter to find the others.
+              {t("queuesTruncated", { count: queues.data.items.length })}
             </p>
           )}
         </>
@@ -678,6 +695,8 @@ function QueuesCard({ range, picker }: SectionProps) {
 
 /** The namespace-wide totals card, read over `range`. */
 function SummaryCard({ range, picker }: SectionProps) {
+  const t = useText(OVERVIEW_TEXT);
+  const f = useFormat();
   const api = useApiClient();
   // Where the backend cannot count by creation time the route does not
   // exist, so nothing is read and the tile keeps the series alone.
@@ -701,7 +720,7 @@ function SummaryCard({ range, picker }: SectionProps) {
   });
   return (
     <Card
-      title="Jobs"
+      title={t("jobs")}
       actions={picker}
     >
       <RangeCaption
@@ -710,13 +729,13 @@ function SummaryCard({ range, picker }: SectionProps) {
       />
       {overview.isPending ? (
         <Spinner
-          label="Loading the overview"
+          label={t("loadingOverview")}
           showLabel
         />
       ) : overview.isError ? (
         <ErrorView
           error={overview.error}
-          title="Could not load the overview"
+          title={t("overviewError")}
           onRetry={() => void overview.refetch()}
         />
       ) : (
@@ -729,7 +748,7 @@ function SummaryCard({ range, picker }: SectionProps) {
           {jobs.isError ? (
             <AnalyticsError
               error={jobs.error}
-              title="Could not load job analytics"
+              title={t("analyticsError")}
               onRetry={() => void jobs.refetch()}
               testId="jobs-range-not-retained"
             />
@@ -742,7 +761,11 @@ function SummaryCard({ range, picker }: SectionProps) {
                 <Sparkline
                   values={jobs.data.buckets.map((bucket) => bucket.completed)}
                   secondary={jobs.data.buckets.map((bucket) => bucket.failed)}
-                  label={`Every queue: ${formatNumber(jobs.data.totals.completed)} completed, ${formatNumber(jobs.data.totals.failed)} failed, in ${describeResolution(jobs.data.range)}`}
+                  label={t("sparklineEvery", {
+                    completed: f.number(jobs.data.totals.completed),
+                    failed: f.number(jobs.data.totals.failed),
+                    resolution: describeResolution(jobs.data.range),
+                  })}
                   width={240}
                 />
               </div>
@@ -756,6 +779,7 @@ function SummaryCard({ range, picker }: SectionProps) {
 
 /** The start page: namespace-wide counts, and the queue table, over a chosen range. */
 export function OverviewScreen() {
+  const t = useText(OVERVIEW_TEXT);
   const canMetrics = useCan("metrics.read");
   const canQueues = useCan("queues.list");
   // What this API can actually serve; an older one reports none and the
@@ -795,14 +819,14 @@ export function OverviewScreen() {
       data-testid="overview"
     >
       <PageHeader
-        title="Overview"
+        title={t("title")}
         actions={
           <div className="overview-range">
             {applyToPage && (
               <RangePicker
                 range={pageRange}
                 onChange={setPageRange}
-                label="Range for every section"
+                label={t("rangeEvery")}
                 maxSpan={maxSpan}
               />
             )}
@@ -810,32 +834,34 @@ export function OverviewScreen() {
               className="range-scope"
               checked={applyToPage}
               onChange={setApplyToPage}
-              label="Apply date filter to page"
-              hint="One range for every section, so the numbers are comparable. Off: each section has its own."
+              label={t("applyToPage")}
+              hint={t("applyToPageHint")}
             />
           </div>
         }
       />
       {canMetrics && (
-        <SummaryCard {...section(jobsRange, setJobsRange, "Jobs range")} />
+        <SummaryCard {...section(jobsRange, setJobsRange, t("rangeJobs"))} />
       )}
       {canQueues && (
-        <QueuesCard {...section(queuesRange, setQueuesRange, "Queues range")} />
+        <QueuesCard
+          {...section(queuesRange, setQueuesRange, t("rangeQueues"))}
+        />
       )}
       {canRunnerMetrics && (
         <RunnersSection
-          {...section(runnersRange, setRunnersRange, "Runners range")}
+          {...section(runnersRange, setRunnersRange, t("rangeRunners"))}
         />
       )}
       {canWorkerMetrics && (
         <WorkersSection
-          {...section(workersRange, setWorkersRange, "Workers range")}
+          {...section(workersRange, setWorkersRange, t("rangeWorkers"))}
         />
       )}
       {!canMetrics && !canQueues && (
         <EmptyState
-          title="Nothing to show"
-          description="You may not read metrics or list queues on this API."
+          title={t("nothingTitle")}
+          description={t("nothingDescription")}
         />
       )}
     </div>

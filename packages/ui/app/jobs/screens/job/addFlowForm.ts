@@ -2,6 +2,8 @@ import type { ApiError } from "../../api/errors";
 import type { AddFlowBody, AddFlowJobOptions } from "../../api/types";
 import type { AddJobField, AddJobForm } from "./addJobForm";
 import { MAX_NAME_LENGTH, NAME_PARAM_PATTERN } from "../../api/contract";
+import { getText } from "../../../kit/i18n";
+import { ADD_FLOW_TEXT } from "./addFlowText";
 import { addBody, checkJobId, validateAddForm } from "./addJobForm";
 import { explainJobError } from "./jobErrors";
 
@@ -245,12 +247,13 @@ export function addChildBlocked(
   key: string,
   limits: FlowLimits,
 ): string | null {
+  const t = getText(ADD_FLOW_TEXT);
   if (countFlowNodes(root) >= limits.maxNodes) {
-    return `The flow holds ${limits.maxNodes} jobs, the most the API accepts.`;
+    return t("blockedFull", { max: limits.maxNodes });
   }
   const entry = placeFlow(root, "").find((placed) => placed.node.key === key);
   if (entry && entry.level >= limits.maxDepth) {
-    return `This job is at level ${entry.level}; a flow nests at most ${limits.maxDepth} levels.`;
+    return t("blockedDeep", { level: entry.level, max: limits.maxDepth });
   }
   return null;
 }
@@ -260,12 +263,13 @@ export function checkFlowQueue(queue: string): string | undefined {
   if (queue === "") {
     return undefined;
   }
+  const t = getText(ADD_FLOW_TEXT);
   if (queue.length > MAX_NAME_LENGTH) {
-    return `At most ${MAX_NAME_LENGTH} characters.`;
+    return t("queueTooLong", { max: MAX_NAME_LENGTH });
   }
   return new RegExp(NAME_PARAM_PATTERN).test(queue)
     ? undefined
-    : "Letters, digits, “_”, “.” and “-” only, and not “.” or “..”.";
+    : t("queueInvalid");
 }
 
 /** Records `message` on `key`'s `field` unless something got there first. */
@@ -291,6 +295,7 @@ export function validateFlow(
   topQueue: string,
   limits: FlowLimits,
 ): FlowErrors {
+  const t = getText(ADD_FLOW_TEXT);
   const errors: FlowErrors = {};
   const placed = placeFlow(root, topQueue);
   const byId = new Map<string, PlacedFlowNode[]>();
@@ -307,30 +312,15 @@ export function validateFlow(
         put(errors, node.key, "queue", queueProblem);
       }
     } else if (node.ignoreFailure) {
-      put(
-        errors,
-        node.key,
-        "opts.ignoreFailure",
-        "The top job has no parent to carry on without it.",
-      );
+      put(errors, node.key, "opts.ignoreFailure", t("topIgnoreFailure"));
     }
     if (!tooMany && index >= limits.maxNodes) {
       tooMany = true;
-      put(
-        errors,
-        node.key,
-        "node",
-        `A flow may hold at most ${limits.maxNodes} jobs.`,
-      );
+      put(errors, node.key, "node", t("tooMany", { max: limits.maxNodes }));
     }
     if (!tooDeep && level > limits.maxDepth) {
       tooDeep = true;
-      put(
-        errors,
-        node.key,
-        "node",
-        `A flow may nest at most ${limits.maxDepth} levels.`,
-      );
+      put(errors, node.key, "node", t("tooDeep", { max: limits.maxDepth }));
     }
     if (node.form.jobId !== "" && checkJobId(node.form.jobId) === undefined) {
       const id = `${queue}:${node.form.jobId}`;
@@ -340,12 +330,7 @@ export function validateFlow(
   for (const [id, entries] of byId) {
     if (entries.length > 1) {
       for (const { node } of entries) {
-        put(
-          errors,
-          node.key,
-          "opts.jobId",
-          `Another job of this flow has the same queue and id (${id}).`,
-        );
+        put(errors, node.key, "opts.jobId", t("duplicateId", { id }));
       }
     }
   }
@@ -458,12 +443,13 @@ function refusedQueue(error: ApiError, topQueue: string): string {
 
 /** What to say on a node whose queue the API refused. */
 function queueRefusal(error: ApiError, queue: string): string {
+  const t = getText(ADD_FLOW_TEXT);
   if (error.code === "QUEUE_NOT_FOUND") {
-    return `The API does not manage a queue named “${queue}”.`;
+    return t("queueNotFound", { queue });
   }
   return error.status === 401
-    ? `Sign in to add jobs to “${queue}”.`
-    : `You may not add jobs to “${queue}”.`;
+    ? t("queueSignIn", { queue })
+    : t("queueForbidden", { queue });
 }
 
 /**

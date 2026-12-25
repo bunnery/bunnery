@@ -13,6 +13,8 @@ import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { LiveStatus } from "./LiveStatus";
 import { LocalePicker } from "../../kit/i18n/LocalePicker";
 import { ThemeToggle } from "./ThemeToggle";
+import { useText } from "../../kit/i18n";
+import { LAYOUT_TEXT } from "./text";
 
 /** Props of {@link Layout}. */
 export interface LayoutProps {
@@ -25,27 +27,28 @@ export interface LayoutProps {
 /** The namespace, driver and mode chips. */
 function Chips() {
   const meta = useMeta();
+  const t = useText(LAYOUT_TEXT);
   return (
     <div
       className="app-chips"
-      aria-label="API"
+      aria-label={t("chips")}
     >
       <Chip
-        label="namespace"
+        label={t("chipNamespace")}
         value={meta.namespace}
       />
       <Chip
-        label="driver"
+        label={t("chipDriver")}
         value={meta.driver.name}
       />
       <Chip
-        label="mode"
+        label={t("chipMode")}
         value={meta.mode}
       />
       {meta.readOnly && (
         <Chip
-          label="read-only"
-          value="yes"
+          label={t("chipReadOnly")}
+          value={t("chipYes")}
         />
       )}
     </div>
@@ -102,10 +105,11 @@ export function Sidebar({
   /** The drawer the nav is on a phone. */
   drawer: NavDrawer;
 }) {
+  const t = useText(LAYOUT_TEXT);
   return (
     <AppNav
       drawer={drawer}
-      label="Sections"
+      label={t("sections")}
       tools={
         drawer.phone ? (
           <>
@@ -163,6 +167,7 @@ function NavList({
 
 /** The skip link to the main landmark. */
 function SkipLink() {
+  const t = useText(LAYOUT_TEXT);
   return (
     <a
       className="skip-link"
@@ -177,7 +182,7 @@ function SkipLink() {
         }
       }}
     >
-      Skip to content
+      {t("skip")}
     </a>
   );
 }

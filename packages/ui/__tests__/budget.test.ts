@@ -138,6 +138,16 @@ interface BundleBudget {
  *   KiB (1.1 to 7.4 KiB gzipped) and ar-XB 1.7 to 21.2 KiB (0.8 to 5.7 KiB
  *   gzipped), a row of its own at 35 / 8 KiB (a chunk loads only for the
  *   language picked).
+ *
+ * **jobs, raised 2026-12-24 (its first half on messages, Bun 1.5.0+9749a871a)**
+ * - The frame, the overview, the queues, the queue panels, the job screen
+ *   and the events screen read their text from messages. The entry measured
+ *   364.3 KiB (118.8 KiB gzipped) before and 368.7 KiB (119.9 KiB gzipped)
+ *   after: the overview and the frame are drawn before any lazy screen, so
+ *   their catalogues and the calls that read them sit in the entry. The
+ *   kit's own text moves onto messages beside it and adds its English to
+ *   every UI's entry too: one raise covers both, to 374 / 122 KiB (about
+ *   373 / 121.5 KiB measured with both).
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -406,6 +416,16 @@ describe("the budget rows", () => {
  * the **docs** viewer's own text on messages (each message's key, in its
  * catalogue and at its call): its entry 378.1 to 390.5 KiB (119.8 to 123.6
  * KiB gzipped), row 393 / 125 KiB.
+ *
+ * **jobs' largest chunk, raised 2026-12-24 (its first half on messages, Bun
+ * 1.5.0+9749a871a)**, from 108 / 37 to 122 / 42 KiB. Measured against
+ * 6915c04d: the shared chunk the mount entry loads grew from 106.8 to
+ * 120.9 KiB (35.9 to 40.8 KiB gzipped) while the entry shrank from 268.5
+ * to 258.6 KiB (87.0 to 83.9 KiB gzipped), +4.3 KiB together. The lazy
+ * screens now read the kit's messages themselves, so Bun's splitting moves
+ * @bunnery/i18n's formatter, parser and formats (about 9.5 KiB) from the
+ * entry into that shared chunk; the overview's messages add 2.2 KiB to it.
+ * The language chunks are not counted here: the page's row holds them.
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {

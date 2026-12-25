@@ -6,12 +6,11 @@ import type {
 import type { MockHandler, MockReply, RecordedCall } from "../mockFetch";
 import { SUMMON_OUTCOMES } from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
+import { getText } from "../../../../app/kit/i18n";
+import { SUMMON_TEXT } from "../../../../app/jobs/screens/queues/panels/shared/text";
 import {
   attemptCoverage,
-  COVERAGE_MISSING_HINT,
-  SHARED_UNIT_FORBIDDEN,
   showCoverage,
-  SUMMON_PARTIAL_HINT,
   summonActionsOffered,
   summonCheckSummary,
   summonEventSummary,
@@ -34,6 +33,11 @@ import {
 import { policyFixture } from "./summonPolicyFixture";
 
 setupDom();
+
+/** The summon sentences the tests assert, in English. */
+const COVERAGE_MISSING_HINT = getText(SUMMON_TEXT)("coverageMissingHint");
+const SHARED_UNIT_FORBIDDEN = getText(SUMMON_TEXT)("sharedUnitForbidden");
+const SUMMON_PARTIAL_HINT = getText(SUMMON_TEXT)("partialHint");
 
 /**
  * A queue's summoning (`GET /queues/:queue/summon`, "summon now" and reset):

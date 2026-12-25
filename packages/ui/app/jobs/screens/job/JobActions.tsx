@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { JobDto } from "../../api/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -12,19 +13,27 @@ import {
 import { Button } from "../../../kit/components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Checkbox } from "../../../kit/components/inputs";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useNavigate } from "../../routing";
 import { FailJobDialog } from "./FailJobDialog";
 import { withFriendlyErrors } from "./jobErrors";
 import { useJobActionGates } from "./jobGates";
+import { JOB_ACTIONS_TEXT } from "./text";
 import { UpdateJobDialog } from "./UpdateJobDialog";
+
+/** The job's id in a sentence, as code. */
+function code(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** The dialog currently open, if any. */
 type OpenDialog = "retry" | "remove" | "update" | "fail" | null;
 
 /** The job's action buttons and their dialogs. Renders nothing when no action is allowed. */
 export function JobActions({ job }: { job: JobDto }) {
+  const t = useText(JOB_ACTIONS_TEXT);
   const api = useApiClient();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -38,7 +47,7 @@ export function JobActions({ job }: { job: JobDto }) {
       const run = () => retryJob(api, job.queue, job.id, reset);
       return await withFriendlyErrors("retry", run);
     },
-    successMessage: "Job retried: it is waiting to run again",
+    successMessage: t("retried"),
     invalidate,
     // The confirm dialog shows the failure in place.
     toastErrors: false,
@@ -46,14 +55,14 @@ export function JobActions({ job }: { job: JobDto }) {
   const promote = useApiMutation({
     mutationFn: () =>
       withFriendlyErrors("promote", () => promoteJob(api, job.queue, job.id)),
-    successMessage: "Job promoted: it can run now",
-    errorTitle: "Could not promote the job",
+    successMessage: t("promoted"),
+    errorTitle: t("promoteFailed"),
     invalidate,
   });
   const remove = useApiMutation({
     mutationFn: () =>
       withFriendlyErrors("remove", () => removeJob(api, job.queue, job.id)),
-    successMessage: "Job removed",
+    successMessage: t("removed"),
     invalidate,
     toastErrors: false,
     onSuccess: async () => {
@@ -80,7 +89,7 @@ export function JobActions({ job }: { job: JobDto }) {
     <div
       className="job-actions"
       role="group"
-      aria-label="Job actions"
+      aria-label={t("group")}
     >
       {gates.retry && (
         <Button
@@ -89,7 +98,7 @@ export function JobActions({ job }: { job: JobDto }) {
             setOpen("retry");
           }}
         >
-          Retry
+          {t("retry")}
         </Button>
       )}
       {gates.promote && (
@@ -98,16 +107,18 @@ export function JobActions({ job }: { job: JobDto }) {
           aria-busy={promote.isPending || undefined}
           onClick={() => promote.mutate()}
         >
-          {promote.isPending ? "Promoting…" : "Promote"}
+          {promote.isPending ? t("promoting") : t("promote")}
         </Button>
       )}
-      {gates.update && <Button onClick={() => setOpen("update")}>Edit</Button>}
+      {gates.update && (
+        <Button onClick={() => setOpen("update")}>{t("edit")}</Button>
+      )}
       {gates.fail && (
         <Button
           variant="danger"
           onClick={() => setOpen("fail")}
         >
-          Fail…
+          {t("fail")}
         </Button>
       )}
       {gates.remove && (
@@ -115,24 +126,24 @@ export function JobActions({ job }: { job: JobDto }) {
           variant="danger"
           onClick={() => setOpen("remove")}
         >
-          Remove
+          {t("remove")}
         </Button>
       )}
 
       <ConfirmDialog
         open={open === "retry"}
         onClose={() => setOpen(null)}
-        title="Retry this job?"
-        description="It goes back to waiting and runs again."
-        confirmLabel="Retry"
-        pendingLabel="Retrying…"
+        title={t("retryTitle")}
+        description={t("retryDescription")}
+        confirmLabel={t("retry")}
+        pendingLabel={t("retrying")}
         onConfirm={() => retry.mutateAsync(resetAttempts)}
       >
         <Checkbox
           checked={resetAttempts}
           onChange={setResetAttempts}
-          label="Reset attempts"
-          hint="Count attempts from zero again, so it gets its full allowance of retries."
+          label={t("resetAttempts")}
+          hint={t("resetAttemptsHint")}
         />
       </ConfirmDialog>
 
@@ -140,15 +151,10 @@ export function JobActions({ job }: { job: JobDto }) {
         open={open === "remove"}
         onClose={() => setOpen(null)}
         variant="danger"
-        title="Remove this job?"
-        description={
-          <>
-            Job <code>{job.id}</code> and its logs are deleted. This cannot be
-            undone.
-          </>
-        }
-        confirmLabel="Remove"
-        pendingLabel="Removing…"
+        title={t("removeTitle")}
+        description={t.rich("removeDescription", { id: job.id, code })}
+        confirmLabel={t("remove")}
+        pendingLabel={t("removing")}
         onConfirm={() => remove.mutateAsync()}
       />
 

@@ -376,6 +376,1430 @@ export default {
   "docs.ws.panels.value": "⟦Ṽáļûé ··⟧",
   "docs.ws.panels.version": "⟦ṽ{version} ·⟧",
   "docs.ws.panels.when": "⟦Ŵĥéñ ··⟧",
+  "jobs.addFlow.addChild": "⟦Áďď ċĥîļď<hidden> ţö {label}</hidden> ······⟧",
+  "jobs.addFlow.added":
+    "⟦Áďďéď {count, plural, one {# ĵöƀ} other {# ĵöƀš}}. Ţĥé ţöƥ ĵöƀ, <link>{name} ({id})</link>, ŕûñš öñċé ţĥé ĵöƀš îţ ŵáîţš öñ ĥáṽé ċöɱƥļéţéď. ·································⟧",
+  "jobs.addFlow.addedIn":
+    "⟦îñ <code>{queue}</code>, îď <code>{id}</code> ····⟧",
+  "jobs.addFlow.anotherQueue": "⟦Áñöţĥéŕ ʠûéûé ······⟧",
+  "jobs.addFlow.anotherQueueHint":
+    "⟦Á ʠûéûé ñééď ñöţ éẋîšţ ýéţ. Ļéáṽé éɱƥţý ƒöŕ îţš ƥáŕéñţ''š. ·······················⟧",
+  "jobs.addFlow.blockedDeep":
+    "⟦Ţĥîš ĵöƀ îš áţ ļéṽéļ {level}; á ƒļöŵ ñéšţš áţ ɱöšţ {max} ļéṽéļš. ·····················⟧",
+  "jobs.addFlow.blockedFull":
+    "⟦Ţĥé ƒļöŵ ĥöļďš {max} ĵöƀš, ţĥé ɱöšţ ţĥé ÁƤÎ áċċéƥţš. ···················⟧",
+  "jobs.addFlow.child": "⟦Ċĥîļď {path} ···⟧",
+  "jobs.addFlow.chooseQueue": "⟦Ċĥööšé á ʠûéûé ······⟧",
+  "jobs.addFlow.count":
+    "⟦{count} öƒ {max} ĵöƀš, ñéšţéď áţ ɱöšţ {depth} ļéṽéļš. ··············⟧",
+  "jobs.addFlow.countFull":
+    "⟦{count} öƒ {max} ĵöƀš: ţĥé ɱöšţ öñé ƒļöŵ ɱáý ĥöļď. ················⟧",
+  "jobs.addFlow.description":
+    "⟦Á ƒļöŵ îš á ĵöƀ áñď ţĥé ĵöƀš îţ ŵáîţš öñ: ţĥéý áŕé áďďéď ƒîŕšţ, áñď îţ ŕûñš öñċé ţĥéý ĥáṽé áļļ ċöɱƥļéţéď. ··········································⟧",
+  "jobs.addFlow.done": "⟦Ďöñé ··⟧",
+  "jobs.addFlow.duplicateId":
+    "⟦Áñöţĥéŕ ĵöƀ öƒ ţĥîš ƒļöŵ ĥáš ţĥé šáɱé ʠûéûé áñď îď ({id}). ······················⟧",
+  "jobs.addFlow.existed":
+    "⟦Ţĥé ţöƥ ĵöƀ áļŕéáďý éẋîšţéď, šö ñöţĥîñĝ ŵáš áďďéď: <link>ṽîéŵ {name} ({id})</link>. ························⟧",
+  "jobs.addFlow.ignoreFailure":
+    "⟦Ƥáŕéñţ ċáŕŕîéš öñ îƒ ţĥîš ƒáîļš ·············⟧",
+  "jobs.addFlow.ignoreFailureHint":
+    "⟦Îţš ƒáîļûŕé îš ŕéċöŕďéď ƒöŕ ţĥé ƥáŕéñţ ţö ŕéáď, îñšţéáď öƒ ƒáîļîñĝ îţ. ····························⟧",
+  "jobs.addFlow.nothingTitle": "⟦Ñö ƒļöŵ ċáñ ƀé áďďéď ĥéŕé ··········⟧",
+  "jobs.addFlow.options": "⟦Öƥţîöñš<hidden> öƒ {label}</hidden> ·····⟧",
+  "jobs.addFlow.otherQueue": "⟦Áñöţĥéŕ ʠûéûé… ······⟧",
+  "jobs.addFlow.parentQueue": "⟦Îţš ƥáŕéñţ''š ({queue}) ······⟧",
+  "jobs.addFlow.queue": "⟦Ǫûéûé ··⟧",
+  "jobs.addFlow.queueForbidden":
+    "⟦Ýöû ɱáý ñöţ áďď ĵöƀš ţö “{queue}”. ···········⟧",
+  "jobs.addFlow.queueHint":
+    "⟦Ļéáṽé éɱƥţý ƒöŕ îţš ƥáŕéñţ''š, {queue}. ·············⟧",
+  "jobs.addFlow.queueInvalid":
+    "⟦Ļéţţéŕš, ďîĝîţš, “_”, “.” áñď “-” öñļý, áñď ñöţ “.” öŕ “..”. ························⟧",
+  "jobs.addFlow.queueNotFound":
+    "⟦Ţĥé ÁƤÎ ďöéš ñöţ ɱáñáĝé á ʠûéûé ñáɱéď “{queue}”. ·················⟧",
+  "jobs.addFlow.queueOf": "⟦Ǫûéûé: <code>{queue}</code> ···⟧",
+  "jobs.addFlow.queuePlaceholder": "⟦é.ĝ. éɱáîļš ·····⟧",
+  "jobs.addFlow.queueRefused":
+    "⟦Ýöû ɱáý ñöţ áďď ĵöƀš ţö “{queue}”: ţĥé ÁƤÎ ŵîļļ ŕéƒûšé ţĥîš ƒļöŵ. ························⟧",
+  "jobs.addFlow.queueSignIn": "⟦Šîĝñ îñ ţö áďď ĵöƀš ţö “{queue}”. ···········⟧",
+  "jobs.addFlow.queueTooLong": "⟦Áţ ɱöšţ {max} ċĥáŕáċţéŕš. ········⟧",
+  "jobs.addFlow.remove": "⟦Ŕéɱöṽé<hidden> {label}</hidden> ···⟧",
+  "jobs.addFlow.submit": "⟦Áďď ƒļöŵ ····⟧",
+  "jobs.addFlow.title": "⟦Áďď á ƒļöŵ ţö <code>{queue}</code> ······⟧",
+  "jobs.addFlow.tooDeep":
+    "⟦Á ƒļöŵ ɱáý ñéšţ áţ ɱöšţ {max} ļéṽéļš. ·············⟧",
+  "jobs.addFlow.tooMany": "⟦Á ƒļöŵ ɱáý ĥöļď áţ ɱöšţ {max} ĵöƀš. ············⟧",
+  "jobs.addFlow.topIgnoreFailure":
+    "⟦Ţĥé ţöƥ ĵöƀ ĥáš ñö ƥáŕéñţ ţö ċáŕŕý öñ ŵîţĥöûţ îţ. ····················⟧",
+  "jobs.addFlow.topJob": "⟦Ţöƥ ĵöƀ ···⟧",
+  "jobs.addFlow.tree": "⟦Ƒļöŵ ··⟧",
+  "jobs.addFlow.waitsOn": "⟦Ĵöƀš {label} ŵáîţš öñ ······⟧",
+  "jobs.addJob.added": "⟦Ĵöƀ áďďéď ţö {queue} ······⟧",
+  "jobs.addJob.addedId": "⟦Îď {id} ··⟧",
+  "jobs.addJob.exists": "⟦Á ĵöƀ ŵîţĥ ţĥîš îď áļŕéáďý éẋîšţš ··············⟧",
+  "jobs.addJob.existsDescription":
+    "⟦Ñöţĥîñĝ ŵáš áďďéď; {id} îš ţĥé éẋîšţîñĝ ĵöƀ. ················⟧",
+  "jobs.addJob.nothingTitle": "⟦Ñö ĵöƀ ċáñ ƀé áďďéď ĥéŕé ··········⟧",
+  "jobs.addJob.submit": "⟦Áďď ĵöƀ ···⟧",
+  "jobs.addJob.title": "⟦Áďď á ĵöƀ ţö <code>{queue}</code> ······⟧",
+  "jobs.addJob.view": "⟦Ṽîéŵ ĵöƀ ····⟧",
+  "jobs.applyDefaults.apply":
+    "⟦Áƥƥļý ţö {count, plural, one {# ƥéñďîñĝ ĵöƀ} other {# ƥéñďîñĝ ĵöƀš}} ··············⟧",
+  "jobs.applyDefaults.cancel": "⟦Ċáñċéļ ···⟧",
+  "jobs.applyDefaults.cancelled":
+    "⟦Šţöƥƥéď áƒţéŕ {batches, plural, one {# ƀáţċĥ} other {# ƀáţċĥéš}}. Ţĥé ĵöƀš ñöţ ŕéáċĥéď ýéţ ķééƥ ţĥéîŕ ṽáļûéš; áƥƥļý áĝáîñ ţö ċöñţîñûé. ········································⟧",
+  "jobs.applyDefaults.close": "⟦Ċļöšé ··⟧",
+  "jobs.applyDefaults.conflict":
+    "⟦Ţĥé ĵöƀ ďéƒáûļţš ċĥáñĝéď šîñċé ýöû ċöñƒîŕɱéď ţĥéɱ — šöɱéöñé šáṽéď öŕ ŕéšéţ ţĥéɱ. Ñöţĥîñĝ ɱöŕé ŵáš {dryRun, select, yes {ƥŕéṽîéŵéď} other {áƥƥļîéď}}.{showRewritten, select, yes { {rewritten, plural, one {# ĵöƀ} other {# ĵöƀš}} ĥáď áļŕéáďý ƀééñ ŕéŵŕîţţéñ ŵîţĥ ţĥé ṽáļûéš ýöû ċöñƒîŕɱéď.} other {}} Ŕé-ŕéáď ţĥéɱ, ċĥéċķ ţĥéɱ, áñď áƥƥļý áĝáîñ. ···························································································⟧",
+  "jobs.applyDefaults.done":
+    "⟦{dryRun, select, yes {Ƥŕéṽîéŵéď} other {Áƥƥļîéď}} ţö éṽéŕý ƥéñďîñĝ ĵöƀ îñ ţĥé ċĥöšéñ šţáţéš. ························⟧",
+  "jobs.applyDefaults.examined": "⟦Éẋáɱîñéď ····⟧",
+  "jobs.applyDefaults.exhausted": "⟦Éẋĥáûšţéď ····⟧",
+  "jobs.applyDefaults.exhaustedHint":
+    "⟦ƥáŕţ öƒ ŕéŵŕîţţéñ: áļŕéáďý áţ ţĥé ñéŵ áţţéɱƥţš, šö öñé ƒîñáļ áţţéɱƥţ éáċĥ ······························⟧",
+  "jobs.applyDefaults.exhaustedResult":
+    "⟦{count, plural, one {# ĵöƀ} other {# ĵöƀš}} {dryRun, select, yes {ŵöûļď ĝéţ} other {ĝöţ}} öñé ƒîñáļ áţţéɱƥţ: éáċĥ ĥáš áļŕéáďý ɱáďé áţ ļéášţ ţĥé ñéŵ ñûɱƀéŕ öƒ áţţéɱƥţš, áñď ďîéš îƒ ţĥáţ áţţéɱƥţ ƒáîļš. ·····················································⟧",
+  "jobs.applyDefaults.exhaustedWarning":
+    "⟦Áţţéɱƥţš îš ƀéîñĝ ļöŵéŕéď. Á ĵöƀ ţĥáţ ĥáš áļŕéáďý ɱáďé áţ ļéášţ ţĥé ñéŵ ñûɱƀéŕ öƒ áţţéɱƥţš îš ñöţ ďŕöƥƥéď: îţ ĝéţš ÖÑÉ ƒîñáļ áţţéɱƥţ, áñď ďîéš îƒ ţĥáţ ƒáîļš. ·······························································⟧",
+  "jobs.applyDefaults.failed":
+    "⟦Šţöƥƥéď: á ƀáţċĥ ƒáîļéď áƒţéŕ {batches, plural, one {# ƀáţċĥ} other {# ƀáţċĥéš}} ··················⟧",
+  "jobs.applyDefaults.includeUnmarked":
+    "⟦Îñċļûďé ĵöƀš áďďéď ƀéƒöŕé ţĥîš ṽéŕšîöñ ················⟧",
+  "jobs.applyDefaults.includeUnmarkedHint":
+    "⟦Ĵöƀš áďďéď ƀéƒöŕé ţĥîš ṽéŕšîöñ öƒ @ƀûññéŕý/ĵöƀš ďîď ñöţ ŕéċöŕď ŵĥîċĥ öƥţîöñš ţĥéîŕ áďď() ƥáššéď éẋƥļîċîţļý. Ļéƒţ ûñţîċķéď, ţĥéý áŕé šķîƥƥéď áñď ċöûñţéď. Ţîċķéď, éṽéŕý öƥţîöñ öƒ ţĥéîŕš îš ţŕéáţéď áš á ďéƒáûļţ, šö á ṽáļûé ţĥéîŕ áďď() ďîď ƥášš ɱáý ƀé ŕéƥļáċéď. ·······································································································⟧",
+  "jobs.applyDefaults.irreversible":
+    "⟦Ţĥîš ŕéŵŕîţéš ţĥé ĵöƀš îñ ƥļáċé áñď ċáññöţ ƀé ûñďöñé: ţĥéîŕ ƥŕéṽîöûš ṽáļûéš áŕé ñöţ ķéƥţ, šö á ļáţéŕ ŕéšéţ ďöéš ñöţ ŕéšţöŕé ţĥéɱ. ····················································⟧",
+  "jobs.applyDefaults.jobsExamined": "⟦Ĵöƀš éẋáɱîñéď ······⟧",
+  "jobs.applyDefaults.loopStuck":
+    "⟦Ţĥé ÁƤÎ áñšŵéŕéď ţĥé šáɱé ċûŕšöŕ îţ ŵáš šéñţ, šö ţĥé ŵáļķ ŵöûļď ñéṽéŕ éñď. ······························⟧",
+  "jobs.applyDefaults.moved": "⟦Ṁöṽéď ··⟧",
+  "jobs.applyDefaults.movedHint":
+    "⟦ļéƒţ ţĥé ċĥöšéñ šţáţéš ƀéƒöŕé ţĥéîŕ ŵŕîţé; áţ ļéášţ ţĥîš ɱáñý ·························⟧",
+  "jobs.applyDefaults.nothingOverridden":
+    "⟦Ñöţĥîñĝ îš öṽéŕŕîďďéñ, šö ţĥéŕé îš ñöţĥîñĝ ţö áƥƥļý. ·····················⟧",
+  "jobs.applyDefaults.preview": "⟦Ƥŕéṽîéŵ (ďŕý ŕûñ) ·······⟧",
+  "jobs.applyDefaults.previewAgain": "⟦Ƥŕéṽîéŵ áĝáîñ ······⟧",
+  "jobs.applyDefaults.previewFound":
+    "⟦Ţĥé ƥŕéṽîéŵ ƒöûñď {count, plural, one {# šûċĥ ĵöƀ} other {# šûċĥ ĵöƀš}}. ················⟧",
+  "jobs.applyDefaults.previewHeading":
+    "⟦Ƥŕéṽîéŵ: ñöţĥîñĝ ŵáš ŵŕîţţéñ ············⟧",
+  "jobs.applyDefaults.previewLabel": "⟦Ƥŕéṽîéŵ ···⟧",
+  "jobs.applyDefaults.priorityNote":
+    "⟦Ċĥáñĝîñĝ ƥŕîöŕîţý ŕé-šöŕţš ţĥé ƀáċķļöĝ: ûñţîļ ţĥé ŵáļķ éñďš, šöɱé ĵöƀš áŕé ŕé-šöŕţéď áñď öţĥéŕš ñöţ ýéţ. ··········································⟧",
+  "jobs.applyDefaults.progress":
+    "⟦{dryRun, select, yes {Ƥŕéṽîéŵîñĝ} other {Áƥƥļýîñĝ}}… éẋáɱîñéď {examined, number} öƒ áƀöûţ {upperBound, number}; {dryRun, select, yes {ŵöûļď ŕéŵŕîţé} other {ŕéŵŕîţţéñ}} {rewritten, number} šö ƒáŕ ({batches, plural, one {# ƀáţċĥ} other {# ƀáţċĥéš}}). ····································⟧",
+  "jobs.applyDefaults.reread": "⟦Ŕé-ŕéáď ţĥé ďéƒáûļţš ········⟧",
+  "jobs.applyDefaults.rereading": "⟦Ŕé-ŕéáďîñĝ… ·····⟧",
+  "jobs.applyDefaults.resume": "⟦Ċöñţîñûé ƒŕöɱ ŵĥéŕé îţ šţöƥƥéď ············⟧",
+  "jobs.applyDefaults.rewritten": "⟦Ŕéŵŕîţţéñ ····⟧",
+  "jobs.applyDefaults.skippedExplicit": "⟦Šķîƥƥéď áš éẋƥļîċîţ ········⟧",
+  "jobs.applyDefaults.skippedExplicitHint":
+    "⟦ţĥéîŕ öŵñ áďď() ƥáššéď éṽéŕý ṽáļûé ţĥáţ ŵöûļď ċĥáñĝé ·····················⟧",
+  "jobs.applyDefaults.skippedUnmarked":
+    "⟦Šķîƥƥéď, áďďéď ƀéƒöŕé ţĥîš ṽéŕšîöñ ··············⟧",
+  "jobs.applyDefaults.state": "⟦{state} ({count, number}) ··⟧",
+  "jobs.applyDefaults.states": "⟦Šţáţéš ···⟧",
+  "jobs.applyDefaults.stopping": "⟦Šţöƥƥîñĝ áƒţéŕ ţĥîš ƀáţċĥ… ···········⟧",
+  "jobs.applyDefaults.tickOne": "⟦Ţîċķ áţ ļéášţ öñé šţáţé. ··········⟧",
+  "jobs.applyDefaults.title":
+    "⟦Áƥƥļý ţĥé ĵöƀ ďéƒáûļţš öƒ {queue} ţö ƥéñďîñĝ ĵöƀš? ··················⟧",
+  "jobs.applyDefaults.unchanged": "⟦Ûñċĥáñĝéď ····⟧",
+  "jobs.applyDefaults.upperBound":
+    "⟦{count, plural, one {# ƥéñďîñĝ ĵöƀ} other {# ƥéñďîñĝ ĵöƀš}} îš áñ ûƥƥéŕ ƀöûñď: ĵöƀš ţĥáţ ƥáššéď ţĥéšé öƥţîöñš éẋƥļîċîţļý, öŕ ŵéŕé áďďéď ƀéƒöŕé ţĥîš ṽéŕšîöñ, áŕé ċöûñţéď îñ îţ áñď ļéƒţ áļöñé. Ŕûñ á ƥŕéṽîéŵ ƒöŕ ţĥé éẋáċţ ƒîĝûŕé. Áċţîṽé, ċöɱƥļéţéď áñď ďéáď ĵöƀš áŕé ñéṽéŕ ţöûċĥéď. ··································································································⟧",
+  "jobs.applyDefaults.valueWritten": "⟦{label}: {value} ·⟧",
+  "jobs.applyDefaults.valuesWritten": "⟦Ṽáļûéš ŵŕîţţéñ ······⟧",
+  "jobs.applyDefaults.wouldRewrite": "⟦Ŵöûļď ƀé ŕéŵŕîţţéñ ········⟧",
+  "jobs.applyDefaults.writes":
+    "⟦Ŵŕîţéš, îñţö éáċĥ ƥéñďîñĝ ĵöƀ ŵĥöšé öŵñ <code>áďď()</code> ďîď ñöţ ƥášš îţ: ·························⟧",
+  "jobs.demand.activeHint":
+    "⟦Ĵöƀš ƀéîñĝ ŵöŕķéď öñ, šţáļļéď öñéš îñċļûďéď. ··················⟧",
+  "jobs.demand.activeLabel": "⟦Áċţîṽé ···⟧",
+  "jobs.demand.approximateHint":
+    "⟦Áƥƥŕöẋîɱáţé: ţĥîš ƀáċķéñď ċáññöţ ċöûñţ ďéɱáñď ďîŕéċţļý, šö ţĥé ƒîĝûŕé îš ŕîĝĥţ áš á ţŕîĝĝéŕ ƀûţ ñöţ áš á ċöûñţ. ·············································⟧",
+  "jobs.demand.atLeastHint":
+    "⟦Áţ ļéášţ ţĥîš ɱáñý: á ċöûñţ ŕéáċĥéď ţĥé ƀáċķéñď''š ċáƥ, šö ţĥé ƒîĝûŕéš áŕé ļöŵéŕ ƀöûñďš. ···································⟧",
+  "jobs.demand.demandHint":
+    "⟦Ŵöŕķ á ŵöŕķéŕ ċöûļď ċļáîɱ ñöŵ: ŵáîţîñĝ, ďûé ñöŵ áñď šţáļļéď. 0 ŵĥîļé ţĥé ʠûéûé îš ƥáûšéď. Ƥöîñţ á ļáûñċĥ-šţýļé šċáļéŕ (á ĶÉĎÁ ŠċáļéďĴöƀ, áñ ÁĊÁ éṽéñţ ĵöƀ) ĥéŕé. ································································⟧",
+  "jobs.demand.demandLabel": "⟦Ďéɱáñď ···⟧",
+  "jobs.demand.dueNowHint":
+    "⟦Ďéļáýéď ĵöƀš áñď ƥéñďîñĝ ŕéţŕîéš ŵĥöšé ţîɱé ĥáš ƥáššéď, ñöţ ýéţ ƥŕöɱöţéď ţö ŵáîţîñĝ. ··································⟧",
+  "jobs.demand.dueNowLabel": "⟦Ďûé ñöŵ ···⟧",
+  "jobs.demand.outstandingHint":
+    "⟦Éṽéŕý ûñƒîñîšĥéď ĵöƀ, éáċĥ öñċé: ďéɱáñď ƥļûš ţĥé ĵöƀš ƀéîñĝ ŵöŕķéď öñ. Îţ šţáýš áƀöṽé 0 ŵĥîļé á ŵöŕķéŕ îš ƀûšý öñ á ļöñĝ ĵöƀ. 0 ŵĥîļé ƥáûšéď. Ƥöîñţ á šċáļé-šţýļé šċáļéŕ (á ĶÉĎÁ ŠċáļéďÖƀĵéċţ) ĥéŕé. ···············································································⟧",
+  "jobs.demand.outstandingLabel": "⟦Öûţšţáñďîñĝ ·····⟧",
+  "jobs.demand.stalledHint":
+    "⟦Áċţîṽé ĵöƀš ŵĥöšé ŵöŕķéŕ ďîéď ĥöļďîñĝ ţĥéɱ: ŵĥáţ ţĥé šţáļļéď šŵééƥ ŵöûļď ŕéċöṽéŕ ñöŵ. ··································⟧",
+  "jobs.demand.stalledLabel": "⟦Šţáļļéď ···⟧",
+  "jobs.demand.waitingHint": "⟦Ĵöƀš îñ ŵáîţîñĝ. ·······⟧",
+  "jobs.demand.waitingLabel": "⟦Ŵáîţîñĝ ···⟧",
+  "jobs.demandPanel.approximate":
+    "⟦Áƥƥŕöẋîɱáţé (≈): ţĥîš ƀáċķéñď ċáññöţ ċöûñţ ďéɱáñď ďîŕéċţļý, šö ďûé ñöŵ îš öñļý 1 öŕ 0, šţáļļéď ċöûñţš éṽéŕý áċţîṽé ĵöƀ ŵĥîļé ñö ŵöŕķéŕ îš ļîṽé, áñď ţĥé ñéẋţ ďûé ţîɱé îš ķñöŵñ öñļý ŵĥîļé ñöţĥîñĝ îš ďûé. Ŕîĝĥţ áš á ţŕîĝĝéŕ, ñöţ áš á ċöûñţ. ·······························································································⟧",
+  "jobs.demandPanel.capped":
+    "⟦Áţ ļéášţ ţĥéšé ɱáñý: á ċöûñţ ŕéáċĥéď ţĥé ƀáċķéñď''š ċáƥ, šö éṽéŕý ƒîĝûŕé îš á ļöŵéŕ ƀöûñď (≥). ······································⟧",
+  "jobs.demandPanel.copyUrl": "⟦Ċöƥý ţĥé {format} ďéɱáñď ÛŔĻ ········⟧",
+  "jobs.demandPanel.loadFailed": "⟦Ċöûļď ñöţ ļöáď ďéɱáñď ·········⟧",
+  "jobs.demandPanel.loading": "⟦Ļöáďîñĝ ďéɱáñď ······⟧",
+  "jobs.demandPanel.nextDueApproximate":
+    "⟦Áƥƥŕöẋîɱáţé: ķñöŵñ öñļý ŵĥîļé ñöţĥîñĝ îš ďûé. ··················⟧",
+  "jobs.demandPanel.nextDueHint":
+    "⟦Ţĥé éáŕļîéšţ ďéļáýéď ĵöƀ öŕ ŕéţŕý šţîļļ îñ ţĥé ƒûţûŕé. ······················⟧",
+  "jobs.demandPanel.nextDueLabel": "⟦Ñéẋţ ďûé ····⟧",
+  "jobs.demandPanel.noneScheduled": "⟦Ñöñé šċĥéďûļéď ······⟧",
+  "jobs.demandPanel.paused":
+    "⟦Ţĥé ʠûéûé îš ƥáûšéď, šö îţ ďéɱáñďš ñöţĥîñĝ: ďéɱáñď áñď öûţšţáñďîñĝ ŕéáď 0 ŵĥáţéṽéŕ îš ŵáîţîñĝ, áñď á šċáļéŕ ƥöļļîñĝ ţĥéɱ šċáļéš ţö žéŕö. ·······················································⟧",
+  "jobs.demandPanel.prometheus": "⟦Ƥŕöɱéţĥéûš ····⟧",
+  "jobs.demandPanel.readLabel": "⟦Ŕéáď ··⟧",
+  "jobs.demandPanel.urlsNote":
+    "⟦Á šċáļéŕ ŕéáďš ţĥé šáɱé ƒîĝûŕéš ƒŕöɱ ţĥéšé ÛŔĻš (ĴŠÖÑ, áñď ţĥé Ƥŕöɱéţĥéûš ţéẋţ ƒöŕɱáţ), ŵîţĥ ţĥé ċŕéďéñţîáļš ţĥîš ÁƤÎ ášķš ƒöŕ. ···················································⟧",
+  "jobs.demandPanel.workersHint":
+    "⟦Ļîṽé ŵöŕķéŕš öñ ţĥé ʠûéûé, ƒŕöɱ ţĥéîŕ ĥéáŕţƀéáţš, ƥáûšéď öñéš îñċļûďéď. 0 öñ á ƀáċķéñď ţĥáţ ķééƥš ñö ŵöŕķéŕ ŕéċöŕďš. ···············································⟧",
+  "jobs.demandPanel.workersLabel": "⟦Ŵöŕķéŕš ···⟧",
+  "jobs.events.allTypes": "⟦Áļļ ţýƥéš ····⟧",
+  "jobs.events.channel": "⟦Ċĥáññéļ ···⟧",
+  "jobs.events.choose": "⟦Ċĥööšé… ···⟧",
+  "jobs.events.chooseName": "⟦Ċĥööšé á ñáɱé ······⟧",
+  "jobs.events.clear": "⟦Ċļéáŕ ··⟧",
+  "jobs.events.columnEvent": "⟦Éṽéñţ ··⟧",
+  "jobs.events.columnId": "⟦Îď ·⟧",
+  "jobs.events.columnPayload": "⟦Ƥáýļöáď ···⟧",
+  "jobs.events.columnTarget": "⟦Ţáŕĝéţ ···⟧",
+  "jobs.events.columnTime": "⟦Ţîɱé ··⟧",
+  "jobs.events.eventTypes": "⟦Éṽéñţ ţýƥéš ·····⟧",
+  "jobs.events.gap": "⟦ĝáƥ: {reason} ··⟧",
+  "jobs.events.held": "⟦{held} ĥéļď ··⟧",
+  "jobs.events.heldDropped": "⟦{held} ĥéļď, {dropped} ďŕöƥƥéď ······⟧",
+  "jobs.events.ignored": "⟦Îĝñöŕéď îñ ţĥé ļîñķ''š ţýƥéš: ············⟧",
+  "jobs.events.ignoredChannel":
+    "⟦<code>{name}</code> ({channel} ďöéš ñöţ ċáŕŕý îţ) ·········⟧",
+  "jobs.events.ignoredUnknown":
+    "⟦<code>{name}</code> (ñöţ áñ éṽéñţ ţýƥé) ········⟧",
+  "jobs.events.jobId": "⟦Ĵöƀ îď ···⟧",
+  "jobs.events.jobIdExample": "⟦é.ĝ. 42 ···⟧",
+  "jobs.events.localDescription":
+    "⟦Ţĥîš ÁƤÎ ŕéƥöŕţš éṽéñţš: ļöċáļ. Îţ šééš öñļý ţĥé éṽéñţš öƒ ŵöŕķ ďöñé îñ îţš öŵñ ƥŕöċéšš; ĵöƀš áñď ŕûñš ĥáñďļéď ƀý öţĥéŕ ƥŕöċéššéš ŵîļļ ñöţ áƥƥéáŕ ĥéŕé. ·····························································⟧",
+  "jobs.events.localTitle":
+    "⟦Öñļý ţĥîš ÁƤÎ ƥŕöċéšš''š öŵñ éṽéñţš ··············⟧",
+  "jobs.events.log": "⟦Ļöĝ ··⟧",
+  "jobs.events.missing": "⟦éṽéñţš ɱáý ƀé ɱîššîñĝ ·········⟧",
+  "jobs.events.missingOn": "⟦éṽéñţš ɱáý ƀé ɱîššîñĝ öñ {channels} ··········⟧",
+  "jobs.events.missingRange": "⟦éṽéñţš {from}–{to} ɱáý ƀé ɱîššîñĝ ··········⟧",
+  "jobs.events.missingRangeOn":
+    "⟦éṽéñţš {from}–{to} ɱáý ƀé ɱîššîñĝ öñ {channels} ···········⟧",
+  "jobs.events.noSocket": "⟦Ţĥéŕé îš ñö šöċķéţ ţö ţĥé ÁƤÎ. ············⟧",
+  "jobs.events.notPublishingDescription":
+    "⟦Ţĥîš ÁƤÎ ŕéƥöŕţš ƥûƀļîšĥîñĝ: ƒáļšé. Ţĥé ʠûéûéš áñď ŕûññéŕš îţ ɱáñáĝéš éɱîţ ñö éṽéñţš, šö ñöţĥîñĝ ŵîļļ áŕŕîṽé ĥéŕé; ţĥé šċŕééñš ŕéƒŕéšĥ ƀý ƥöļļîñĝ îñšţéáď. ······························································⟧",
+  "jobs.events.notPublishingTitle":
+    "⟦Ƥŕöďûċéŕš áŕé ñöţ ƥûƀļîšĥîñĝ éṽéñţš ··············⟧",
+  "jobs.events.offTitle": "⟦Ļîṽé ûƥďáţéš áŕé öƒƒ ········⟧",
+  "jobs.events.pause": "⟦Ƥáûšé ··⟧",
+  "jobs.events.payload": "⟦Ƥáýļöáď öƒ {type} #{key} ······⟧",
+  "jobs.events.queue": "⟦Ǫûéûé ··⟧",
+  "jobs.events.refused":
+    "⟦Ţĥé šéŕṽéŕ ŕéƒûšéď <code>{channel}</code>: <strong>{reason}</strong> ·········⟧",
+  "jobs.events.refusedDetail":
+    "⟦Ţĥé šéŕṽéŕ ŕéƒûšéď <code>{channel}</code>: <strong>{reason}</strong> ({detail}) ··········⟧",
+  "jobs.events.resume": "⟦Ŕéšûɱé ···⟧",
+  "jobs.events.rows":
+    "⟦{count, plural, one {# ŕöŵ} other {# ŕöŵš}} (ţĥé ļáţéšţ {max} áŕé ķéƥţ) ·············⟧",
+  "jobs.events.runner": "⟦Ŕûññéŕ ···⟧",
+  "jobs.events.scopeAll": "⟦Éṽéŕýţĥîñĝ (áļļ) ·······⟧",
+  "jobs.events.scopeJob": "⟦Öñé ĵöƀ ···⟧",
+  "jobs.events.scopeQueue": "⟦Öñé ʠûéûé ····⟧",
+  "jobs.events.scopeQueueWorkers": "⟦Öñé ʠûéûé''š ŵöŕķéŕš ········⟧",
+  "jobs.events.scopeQueues": "⟦Éṽéŕý ʠûéûé (ʠûéûéš) ········⟧",
+  "jobs.events.scopeRunner": "⟦Öñé ŕûññéŕ ····⟧",
+  "jobs.events.scopeRunners": "⟦Éṽéŕý ŕûññéŕ (ŕûññéŕš) ·········⟧",
+  "jobs.events.scopeWorkers": "⟦Éṽéŕý ŵöŕķéŕ (ŵöŕķéŕš) ·········⟧",
+  "jobs.events.showingAll": "⟦Šĥöŵîñĝ éṽéŕý ţýƥé. ········⟧",
+  "jobs.events.subscription": "⟦Šûƀšċŕîƥţîöñ ·····⟧",
+  "jobs.events.table": "⟦Éṽéñţš, ñéŵéšţ ƒîŕšţ ········⟧",
+  "jobs.events.targetExample": "⟦é.ĝ. éɱáîļš ·····⟧",
+  "jobs.events.title": "⟦Éṽéñţš ···⟧",
+  "jobs.events.types": "⟦Ţýƥéš: {types} ···⟧",
+  "jobs.events.typesAll": "⟦Ţýƥéš: áļļ ····⟧",
+  "jobs.events.waitingDescription":
+    "⟦Ñöţĥîñĝ ĥáš áŕŕîṽéď öñ <code>{channel}</code> ýéţ. ············⟧",
+  "jobs.events.waitingTitle": "⟦Ŵáîţîñĝ ƒöŕ éṽéñţš ········⟧",
+  "jobs.events.watch": "⟦Ŵáţċĥ ··⟧",
+  "jobs.events.watching": "⟦Ŵáţċĥîñĝ <code>{channel}</code> ····⟧",
+  "jobs.failJob.activeNote":
+    "⟦Ţĥîš ĵöƀ îš ŕûññîñĝ. Ƒáîļîñĝ îţ ďöéš ñöţ šţöƥ îţš ċöďé: îţš ŵöŕķéŕ ļöšéš ţĥé ĵöƀ''š ļöċķ áţ îţš ñéẋţ ĥéáŕţƀéáţ áñď ţĥé áţţéɱƥţ''š šîĝñáļ îš áƀöŕţéď, ƀûţ ţĥé ƥŕöċéššöŕ ŕûñš ûñţîļ îţ ŕéţûŕñš, áñď ŵĥáţéṽéŕ îţ ŕéţûŕñš öŕ ţĥŕöŵš îš ďîšċáŕďéď. ······························································································⟧",
+  "jobs.failJob.confirm": "⟦Ƒáîļ ĵöƀ ····⟧",
+  "jobs.failJob.description":
+    "⟦Ĵöƀ <code>{id}</code> ĝöéš ţö ďéáď ƒöŕ ĝööď, ŵîţĥ ýöûŕ ŕéášöñ áš îţš ƒáîļûŕé, ŵĥáţéṽéŕ áţţéɱƥţš îţ ĥáš ļéƒţ. Îţ ĝéţš ţĥé <code>ƒáîļéď</code> áñď <code>ďéáď</code> éṽéñţš áñď á ċöƥý îñ îţš ďéáď-ļéţţéŕ ʠûéûé. ··································································⟧",
+  "jobs.failJob.failed":
+    "⟦Ĵöƀ ƒáîļéď: îţ îš ďéáď, ŵîţĥ ñö áţţéɱƥţš ļéƒţ ··················⟧",
+  "jobs.failJob.pending": "⟦Ƒáîļîñĝ… ····⟧",
+  "jobs.failJob.reason": "⟦Ŕéášöñ ···⟧",
+  "jobs.failJob.reasonBlank":
+    "⟦Šƥáċéš áļöñé áŕé ñöţ á ŕéášöñ: ţýƥé šöɱé ţéẋţ. ···················⟧",
+  "jobs.failJob.reasonHint":
+    "⟦Ŕéċöŕďéď áš ţĥé ĵöƀ''š ƒáîļûŕé, éẋáċţļý áš ţýƥéď. Áţ ɱöšţ {max, plural, one {# ċĥáŕáċţéŕ} other {# ċĥáŕáċţéŕš}}. ································⟧",
+  "jobs.failJob.reasonPlaceholder":
+    "⟦é.ĝ. Ċáñċéļļéď ƀý šûƥƥöŕţ: ďûƥļîċáţé öŕďéŕ ·················⟧",
+  "jobs.failJob.reasonTooLong":
+    "⟦Áţ ɱöšţ {max, plural, one {# ċĥáŕáċţéŕ} other {# ċĥáŕáċţéŕš}}. ············⟧",
+  "jobs.failJob.title": "⟦Ƒáîļ ţĥîš ĵöƀ? ······⟧",
+  "jobs.failJob.typeTail":
+    "⟦Ţýƥé ţĥé îď''š ļášţ {count, plural, one {ċĥáŕáċţéŕ} other {# ċĥáŕáċţéŕš}}, <code>{text}</code>, ţö ċöñƒîŕɱ ······················⟧",
+  "jobs.job.attempts": "⟦Áţţéɱƥţš ····⟧",
+  "jobs.job.attemptsValue": "⟦{made, number} öƒ {max, number} ··⟧",
+  "jobs.job.backTo": "⟦Ɓáċķ ţö {queue} ····⟧",
+  "jobs.job.breadcrumb": "⟦Ɓŕéáďċŕûɱƀ ····⟧",
+  "jobs.job.copyId": "⟦Ċöƥý ĵöƀ îď ·····⟧",
+  "jobs.job.created": "⟦Ċŕéáţéď ···⟧",
+  "jobs.job.data": "⟦Ďáţá ··⟧",
+  "jobs.job.dataLabel": "⟦Ĵöƀ ďáţá ····⟧",
+  "jobs.job.dataMissing": "⟦Ñöţ îñċļûďéď îñ ţĥîš ŕéšƥöñšé. ············⟧",
+  "jobs.job.expires": "⟦Éẋƥîŕéš ···⟧",
+  "jobs.job.failure": "⟦Ƒáîļûŕé ···⟧",
+  "jobs.job.failureN": "⟦Ƒáîļûŕé {n} ····⟧",
+  "jobs.job.finished": "⟦Ƒîñîšĥéď ····⟧",
+  "jobs.job.heldBy": "⟦Ĥéļď ƀý ···⟧",
+  "jobs.job.hiddenDescription":
+    "⟦Ýöû ɱáý ñöţ ŕéáď ţĥé ĵöƀš öƒ ʠûéûé <code>{queue}</code>. ···············⟧",
+  "jobs.job.hiddenTitle": "⟦Ĵöƀ ĥîďďéñ ····⟧",
+  "jobs.job.history": "⟦Ƒáîļûŕé ĥîšţöŕý (ñéŵéšţ ƒîŕšţ) ············⟧",
+  "jobs.job.historyEmpty":
+    "⟦Ñö ƒáîļûŕéš ŵéŕé ķéƥţ ƒöŕ ţĥîš ĵöƀ. ··············⟧",
+  "jobs.job.historyFailed":
+    "⟦Ċöûļď ñöţ ļöáď ţĥé ƒáîļûŕé ĥîšţöŕý ··············⟧",
+  "jobs.job.historyLoading": "⟦Ļöáďîñĝ ţĥé ƒáîļûŕé ĥîšţöŕý ···········⟧",
+  "jobs.job.hostPid": "⟦{host}, ƥîď {pid} ···⟧",
+  "jobs.job.id": "⟦Îď ·⟧",
+  "jobs.job.incarnation": "⟦îñċáŕñáţîöñ <code>{id}</code> ·····⟧",
+  "jobs.job.loadFailed": "⟦Ċöûļď ñöţ ļöáď ţĥé ĵöƀ ·········⟧",
+  "jobs.job.loading": "⟦Ļöáďîñĝ ţĥé ĵöƀ ······⟧",
+  "jobs.job.lockExpires": "⟦Ļöċķ éẋƥîŕéš ·····⟧",
+  "jobs.job.newestFailure": "⟦Ñéŵéšţ ƒáîļûŕé ······⟧",
+  "jobs.job.noWorker": "⟦Ñö ŵöŕķéŕ ŕéċöŕďéď ········⟧",
+  "jobs.job.notFoundDescription":
+    "⟦Ţĥéŕé îš ñö ĵöƀ <code>{id}</code> îñ ʠûéûé <code>{queue}</code>. Îţ ɱáý ĥáṽé ƒîñîšĥéď áñď ƀééñ ċļéáñéď ûƥ, öŕ ƀééñ ŕéɱöṽéď. ···································⟧",
+  "jobs.job.notFoundTitle": "⟦Ĵöƀ ñöţ ƒöûñď ······⟧",
+  "jobs.job.options": "⟦Öƥţîöñš ···⟧",
+  "jobs.job.optionsLabel": "⟦Ĵöƀ öƥţîöñš ·····⟧",
+  "jobs.job.pid": "⟦ƥîď {pid} ··⟧",
+  "jobs.job.priority": "⟦Ƥŕîöŕîţý ····⟧",
+  "jobs.job.processed": "⟦Ƥŕöċéššéď ····⟧",
+  "jobs.job.processedBy": "⟦Ƥŕöċéššéď ƀý ·····⟧",
+  "jobs.job.processedByHint":
+    "⟦Ţĥé ŵöŕķéŕ ţĥáţ ŕáñ ţĥé ļášţ áţţéɱƥţ; éáŕļîéŕ áţţéɱƥţš áŕé ñöţ ŕéċöŕďéď. ·····························⟧",
+  "jobs.job.processedByNoneHint":
+    "⟦Ţĥé ĵöƀ ŵáš ñéṽéŕ ċļáîɱéď, öŕ ŵáš ċļáîɱéď ƀéƒöŕé ţĥîš ƀáċķéñď ŕéċöŕďéď ŵĥö ŕáñ á ĵöƀ. ··································⟧",
+  "jobs.job.progress": "⟦Ƥŕöĝŕéšš ····⟧",
+  "jobs.job.progressValue": "⟦{value}% ·⟧",
+  "jobs.job.queues": "⟦Ǫûéûéš ···⟧",
+  "jobs.job.refreshFailed": "⟦Ċöûļď ñöţ ŕéƒŕéšĥ ţĥîš ĵöƀ ···········⟧",
+  "jobs.job.repeatKey": "⟦Ŕéƥéáţ ķéý ····⟧",
+  "jobs.job.returnValue": "⟦Ŕéţûŕñ ṽáļûé ·····⟧",
+  "jobs.job.runAt": "⟦Ŕûñ áţ ···⟧",
+  "jobs.job.stalled": "⟦Šţáļļéď ···⟧",
+  "jobs.job.state": "⟦Šţáţé ··⟧",
+  "jobs.job.summary": "⟦Šûɱɱáŕý ···⟧",
+  "jobs.job.worker": "⟦ŵöŕķéŕ <code>{id}</code> ···⟧",
+  "jobs.jobActions.edit": "⟦Éďîţ ··⟧",
+  "jobs.jobActions.fail": "⟦Ƒáîļ… ··⟧",
+  "jobs.jobActions.group": "⟦Ĵöƀ áċţîöñš ·····⟧",
+  "jobs.jobActions.promote": "⟦Ƥŕöɱöţé ···⟧",
+  "jobs.jobActions.promoteFailed": "⟦Ċöûļď ñöţ ƥŕöɱöţé ţĥé ĵöƀ ··········⟧",
+  "jobs.jobActions.promoted": "⟦Ĵöƀ ƥŕöɱöţéď: îţ ċáñ ŕûñ ñöŵ ············⟧",
+  "jobs.jobActions.promoting": "⟦Ƥŕöɱöţîñĝ… ····⟧",
+  "jobs.jobActions.remove": "⟦Ŕéɱöṽé ···⟧",
+  "jobs.jobActions.removeDescription":
+    "⟦Ĵöƀ <code>{id}</code> áñď îţš ļöĝš áŕé ďéļéţéď. Ţĥîš ċáññöţ ƀé ûñďöñé. ······················⟧",
+  "jobs.jobActions.removeTitle": "⟦Ŕéɱöṽé ţĥîš ĵöƀ? ·······⟧",
+  "jobs.jobActions.removed": "⟦Ĵöƀ ŕéɱöṽéď ·····⟧",
+  "jobs.jobActions.removing": "⟦Ŕéɱöṽîñĝ… ····⟧",
+  "jobs.jobActions.resetAttempts": "⟦Ŕéšéţ áţţéɱƥţš ······⟧",
+  "jobs.jobActions.resetAttemptsHint":
+    "⟦Ċöûñţ áţţéɱƥţš ƒŕöɱ žéŕö áĝáîñ, šö îţ ĝéţš îţš ƒûļļ áļļöŵáñċé öƒ ŕéţŕîéš. ······························⟧",
+  "jobs.jobActions.retried":
+    "⟦Ĵöƀ ŕéţŕîéď: îţ îš ŵáîţîñĝ ţö ŕûñ áĝáîñ ················⟧",
+  "jobs.jobActions.retry": "⟦Ŕéţŕý ··⟧",
+  "jobs.jobActions.retryDescription":
+    "⟦Îţ ĝöéš ƀáċķ ţö ŵáîţîñĝ áñď ŕûñš áĝáîñ. ················⟧",
+  "jobs.jobActions.retryTitle": "⟦Ŕéţŕý ţĥîš ĵöƀ? ······⟧",
+  "jobs.jobActions.retrying": "⟦Ŕéţŕýîñĝ… ····⟧",
+  "jobs.jobDefaults.applyTo":
+    "⟦Áƥƥļý ţö {count, plural, one {# ƥéñďîñĝ ĵöƀ} other {# ƥéñďîñĝ ĵöƀš}}… ··············⟧",
+  "jobs.jobDefaults.attemptsHint":
+    "⟦Ĥöŵ ɱáñý ţîɱéš á ĵöƀ ŕûñš ƀéƒöŕé îţ îš ďéáď, ţĥé ƒîŕšţ ŕûñ îñċļûďéď. ····························⟧",
+  "jobs.jobDefaults.attemptsLabel": "⟦Áţţéɱƥţš ····⟧",
+  "jobs.jobDefaults.backoffAtMost": "⟦áţ ɱöšţ {max} ····⟧",
+  "jobs.jobDefaults.backoffDelay": "⟦Ɓáċķöƒƒ ďéļáý (ɱš) ········⟧",
+  "jobs.jobDefaults.backoffDelayPlaceholder": "⟦é.ĝ. 5000 ····⟧",
+  "jobs.jobDefaults.backoffFixed": "⟦ƒîẋéď, {delay} ···⟧",
+  "jobs.jobDefaults.backoffHint":
+    "⟦Ĥöŵ ļöñĝ á ƒáîļéď ĵöƀ ŵáîţš ƀéƒöŕé îţš ñéẋţ áţţéɱƥţ. ·····················⟧",
+  "jobs.jobDefaults.backoffJitter": "⟦ĵîţţéŕ ···⟧",
+  "jobs.jobDefaults.backoffJitterHint":
+    "⟦Öƥţîöñáļ ƒŕáċţîöñ öƒ éáċĥ ďéļáý ŕáñďöɱîšéď, {min}–{max}. ···················⟧",
+  "jobs.jobDefaults.backoffJitterLabel": "⟦Ɓáċķöƒƒ ĵîţţéŕ ······⟧",
+  "jobs.jobDefaults.backoffJitterPercent": "⟦{percent}% ĵîţţéŕ ····⟧",
+  "jobs.jobDefaults.backoffJitterPlaceholder": "⟦é.ĝ. 0.2 ····⟧",
+  "jobs.jobDefaults.backoffLabel": "⟦Ɓáċķöƒƒ ···⟧",
+  "jobs.jobDefaults.backoffMax": "⟦Ɓáċķöƒƒ ļöñĝéšţ ďéļáý (ɱš) ···········⟧",
+  "jobs.jobDefaults.backoffMaxHint":
+    "⟦Öƥţîöñáļ, áţ ļéášţ ţĥé ďéļáý; éɱƥţý ɱéáñš ûñċáƥƥéď. Ûƥ ţö {max}. ························⟧",
+  "jobs.jobDefaults.backoffMaxPlaceholder": "⟦é.ĝ. 600000 ·····⟧",
+  "jobs.jobDefaults.backoffStrategy": "⟦Ɓáċķöƒƒ šţŕáţéĝý ·······⟧",
+  "jobs.jobDefaults.backoffStrategyHint":
+    "⟦Ƒîẋéď ŵáîţš ţĥé ďéļáý éṽéŕý ţîɱé; éẋƥöñéñţîáļ ďöûƀļéš îţ áƒţéŕ éáċĥ áţţéɱƥţ. Öţĥéŕ šţŕáţéĝîéš ċáñ ƀé šéţ öñļý îñ ċöďé. ················································⟧",
+  "jobs.jobDefaults.backoffTyped": "⟦{type}, {delay} ·⟧",
+  "jobs.jobDefaults.cancel": "⟦Ċáñċéļ ···⟧",
+  "jobs.jobDefaults.codeHeader": "⟦Ċöďé ··⟧",
+  "jobs.jobDefaults.codeSourceHint":
+    "⟦“Ċöďé” îš ŵĥáţ ţĥîš ÁƤÎ''š öŵñ šéŕṽîċé îš ċöñƒîĝûŕéď ŵîţĥ. Á ƥŕöďûċéŕ îñ áñöţĥéŕ šéŕṽîċé ɱáý ƀé ċöñƒîĝûŕéď ďîƒƒéŕéñţļý; á šţöŕéď ṽáļûé ŕéƥļáċéš ţĥéɱ áļļ áļîķé. ································································⟧",
+  "jobs.jobDefaults.codeValue": "⟦ċöďé ṽáļûé ····⟧",
+  "jobs.jobDefaults.conflict":
+    "⟦Ţĥé ĵöƀ ďéƒáûļţš ċĥáñĝéď šîñċé ýöû öƥéñéď ţĥéɱ — šöɱéöñé éļšé šáṽéď öŕ ŕéšéţ ţĥéɱ. Ñöţĥîñĝ ŵáš šáṽéď. Ŕé-ŕéáď ţĥéɱ, ţĥéñ ɱáķé ýöûŕ ċĥáñĝé áĝáîñ. ··························································⟧",
+  "jobs.jobDefaults.countOrAge":
+    "⟦Éñţéŕ á ċöûñţ, áñ áĝé, öŕ ƀöţĥ. ·············⟧",
+  "jobs.jobDefaults.dialogDescription":
+    "⟦Ŵĥáţ á ĵöƀ áďďéď ţö <code>{queue}</code> ĝéţš ƒöŕ áñ öƥţîöñ îţš <code>áďď()</code> ďöéš ñöţ ƥášš. Á šţöŕéď ṽáļûé ĥéŕé ƀéáţš ţĥé ċöďé’š ďéƒáûļţš, <code>ďéƒîñé()</code> ďéƒáûļţš îñċļûďéď; öñļý áñ öƥţîöñ ƥáššéď éẋƥļîċîţļý öñ <code>áďď()</code> ŵîñš. Šáṽîñĝ ċĥáñĝéš ĵöƀš áďďéď ƒŕöɱ ñöŵ öñ; ĵöƀš áļŕéáďý ŵáîţîñĝ ķééƥ ţĥéîŕ ṽáļûéš ûñļéšš ýöû áƥƥļý ţĥé ďéƒáûļţš ţö ţĥéɱ. ··························································································································⟧",
+  "jobs.jobDefaults.dialogTitle": "⟦Ĵöƀ ďéƒáûļţš öƒ {queue} ·······⟧",
+  "jobs.jobDefaults.enterValue":
+    "⟦Éñţéŕ {what, select, delay {á ďéļáý} longestDelay {ţĥé ļöñĝéšţ ďéļáý} count {ţĥé ċöûñţ} age {ţĥé áĝé} other {á ṽáļûé}}. ······················⟧",
+  "jobs.jobDefaults.everyLine": "⟦éṽéŕý ļîñé ····⟧",
+  "jobs.jobDefaults.getsHeader": "⟦Á ĵöƀ ĝéţš ····⟧",
+  "jobs.jobDefaults.intro":
+    "⟦Ŵĥáţ á ĵöƀ áďďéď ţö ţĥîš ʠûéûé ĝéţš ƒöŕ áñ öƥţîöñ îţš <code>áďď()</code> ďöéš ñöţ ƥášš. Á šţöŕéď öṽéŕŕîďé ƀéáţš ţĥé ċöďé’š ďéƒáûļţš áñď <code>ďéƒîñé()</code> ďéƒáûļţš; öñļý áñ öƥţîöñ ƥáššéď éẋƥļîċîţļý öñ <code>áďď()</code> ŵîñš. Á ċĥáñĝé ŕéáċĥéš ƥŕöďûċéŕš ŵîţĥîñ áƀöûţ {time}. ·····························································································⟧",
+  "jobs.jobDefaults.jitterRange":
+    "⟦Ĵîţţéŕ ɱûšţ ƀé ƒŕöɱ {min} ţö {max}. ··········⟧",
+  "jobs.jobDefaults.keepLogsHint":
+    "⟦Ţĥé ñéŵéšţ ļöĝ ļîñéš éáċĥ ĵöƀ ķééƥš. ···············⟧",
+  "jobs.jobDefaults.keepLogsLabel": "⟦Ļöĝ ļîñéš ķéƥţ ······⟧",
+  "jobs.jobDefaults.keepStacktracesHint":
+    "⟦Ţĥé ƒáîļûŕé šţáċķ ţŕáċéš éáċĥ ĵöƀ ķééƥš. ················⟧",
+  "jobs.jobDefaults.keepStacktracesLabel": "⟦Šţáċķ ţŕáċéš ķéƥţ ·······⟧",
+  "jobs.jobDefaults.keepStored": "⟦Ķééƥ ţĥé šţöŕéď ṽáļûé ·········⟧",
+  "jobs.jobDefaults.keptAge": "⟦ķéƥţ: ƒöŕ {ttl} ····⟧",
+  "jobs.jobDefaults.keptCount": "⟦ķéƥţ: ţĥé ñéŵéšţ {count, number} ·······⟧",
+  "jobs.jobDefaults.keptCountAndAge":
+    "⟦ķéƥţ: ţĥé ñéŵéšţ {count, number}, ƒöŕ {ttl} ··········⟧",
+  "jobs.jobDefaults.keptFor": "⟦{label}: ķéƥţ ƒöŕ (ɱš) ······⟧",
+  "jobs.jobDefaults.keptForHint":
+    "⟦Öƥţîöñáļ, ûƥ ţö {max} (á ýéáŕ). ···········⟧",
+  "jobs.jobDefaults.keptForPlaceholder": "⟦é.ĝ. 86400000 ······⟧",
+  "jobs.jobDefaults.keptForever": "⟦ķéƥţ ƒöŕéṽéŕ ·····⟧",
+  "jobs.jobDefaults.lastChanged":
+    "⟦Ļášţ ċĥáñĝéď <relative></relative>. ······⟧",
+  "jobs.jobDefaults.loadFailed":
+    "⟦Ċöûļď ñöţ ļöáď ţĥé ĵöƀ ďéƒáûļţš ·············⟧",
+  "jobs.jobDefaults.loading": "⟦Ļöáďîñĝ ţĥé ĵöƀ ďéƒáûļţš ··········⟧",
+  "jobs.jobDefaults.longestBelowDelay":
+    "⟦Ţĥé ļöñĝéšţ ďéļáý ɱûšţ ƀé áţ ļéášţ ţĥé ďéļáý. ··················⟧",
+  "jobs.jobDefaults.mostKept": "⟦{label}: ɱöšţ ķéƥţ ·····⟧",
+  "jobs.jobDefaults.mostKeptHint": "⟦Öƥţîöñáļ, {min}–{max}. ·····⟧",
+  "jobs.jobDefaults.mostKeptPlaceholder": "⟦é.ĝ. 1000 ····⟧",
+  "jobs.jobDefaults.newestKept": "⟦ţĥé ñéŵéšţ {count, number} ķéƥţ ·······⟧",
+  "jobs.jobDefaults.noPending":
+    "⟦Ñö ĵöƀš áŕé ƥéñďîñĝ îñ ţĥé šţáţéš ţĥé ďéƒáûļţš ċáñ ƀé áƥƥļîéď ţö. ··························⟧",
+  "jobs.jobDefaults.none": "⟦ñöñé ··⟧",
+  "jobs.jobDefaults.nothingOverridden":
+    "⟦Ñöţĥîñĝ îš öṽéŕŕîďďéñ, šö ţĥéŕé îš ñöţĥîñĝ ţö áƥƥļý ţö ƥéñďîñĝ ĵöƀš. ····························⟧",
+  "jobs.jobDefaults.nowAndCode": "⟦Ñöŵ: {now} · Ċöďé: {code} ······⟧",
+  "jobs.jobDefaults.numberHint": "⟦{hint} {min}–{max}. ··⟧",
+  "jobs.jobDefaults.numberPlaceholder": "⟦é.ĝ. 3 ···⟧",
+  "jobs.jobDefaults.optionHeader": "⟦Öƥţîöñ ···⟧",
+  "jobs.jobDefaults.overridden": "⟦Öṽéŕŕîďďéñ ····⟧",
+  "jobs.jobDefaults.overrideHeader": "⟦Öṽéŕŕîďé ····⟧",
+  "jobs.jobDefaults.pendingHeading": "⟦Ƥéñďîñĝ ĵöƀš ·····⟧",
+  "jobs.jobDefaults.pendingNote":
+    "⟦Ƥéñďîñĝ ĵöƀš ķééƥ ţĥé ṽáļûéš ţĥéý ŵéŕé áďďéď ŵîţĥ: šáṽîñĝ ċĥáñĝéš öñļý ĵöƀš áďďéď áƒţéŕŵáŕďš. Áƥƥļýîñĝ ţĥé ďéƒáûļţš ţö ţĥéɱ îš á šéƥáŕáţé áċţîöñ. ··························································⟧",
+  "jobs.jobDefaults.priorityHint": "⟦Ļöŵéŕ ŕûñš ƒîŕšţ. ·······⟧",
+  "jobs.jobDefaults.priorityLabel": "⟦Ƥŕîöŕîţý ····⟧",
+  "jobs.jobDefaults.propagation":
+    "⟦Ƥŕöďûċéŕš ƥîċķ ţĥîš ûƥ ŵîţĥîñ áƀöûţ {time}. ···············⟧",
+  "jobs.jobDefaults.range": "⟦{min}–{max}. ·⟧",
+  "jobs.jobDefaults.removeHint":
+    "⟦{hint} Ŕéɱöṽîñĝ áţ öñċé ďîšċáŕďš éṽéŕý ŕéšûļţ (öŕ ƒáîļûŕé) áš ţĥé ĵöƀ šéţţļéš. ·····························⟧",
+  "jobs.jobDefaults.removeOnCompleteHint":
+    "⟦Ĥöŵ ļöñĝ á ċöɱƥļéţéď ĵöƀ îš ķéƥţ. ··············⟧",
+  "jobs.jobDefaults.removeOnCompleteLabel": "⟦Ċöɱƥļéţéď ĵöƀš ······⟧",
+  "jobs.jobDefaults.removeOnFailHint":
+    "⟦Ĥöŵ ļöñĝ á ĵöƀ ţĥáţ ŕáñ öûţ öƒ áţţéɱƥţš îš ķéƥţ. ····················⟧",
+  "jobs.jobDefaults.removeOnFailLabel": "⟦Ďéáď ĵöƀš ····⟧",
+  "jobs.jobDefaults.removedAtOnce": "⟦ŕéɱöṽéď áţ öñċé ······⟧",
+  "jobs.jobDefaults.reread": "⟦Ŕé-ŕéáď ţĥé ďéƒáûļţš ········⟧",
+  "jobs.jobDefaults.rereading": "⟦Ŕé-ŕéáďîñĝ… ·····⟧",
+  "jobs.jobDefaults.resetCannotRestore":
+    "⟦Ŕéšéţţîñĝ ċĥáñĝéš ĵöƀš áďďéď ƒŕöɱ ñöŵ öñ. Îţ ċáññöţ ŕéšţöŕé ĵöƀš áļŕéáďý ŕéŵŕîţţéñ ƀý Áƥƥļý ţö ƥéñďîñĝ ĵöƀš: ţĥéý ķééƥ ţĥé ṽáļûéš ŵŕîţţéñ ţö ţĥéɱ. ···························································⟧",
+  "jobs.jobDefaults.resetDone":
+    "⟦Ŕéšéţ ţĥé ĵöƀ ďéƒáûļţš öƒ {queue} ţö ţĥé ċöďé ṽáļûéš. {propagation} ···················⟧",
+  "jobs.jobDefaults.resetToCode": "⟦Ŕéšéţ ţö ċöďé ṽáļûéš ········⟧",
+  "jobs.jobDefaults.resetting": "⟦Ŕéšéţţîñĝ… ····⟧",
+  "jobs.jobDefaults.retentionKeep": "⟦Ķééƥ ƒöŕéṽéŕ ·····⟧",
+  "jobs.jobDefaults.retentionLimit":
+    "⟦Ķééƥ ţĥé ñéŵéšţ, öŕ ƒöŕ á ŵĥîļé ·············⟧",
+  "jobs.jobDefaults.retentionRemove": "⟦Ŕéɱöṽé áţ öñċé ······⟧",
+  "jobs.jobDefaults.save": "⟦Šáṽé ďéƒáûļţš ······⟧",
+  "jobs.jobDefaults.saveFailed":
+    "⟦Ċöûļď ñöţ šáṽé ţĥé ĵöƀ ďéƒáûļţš ·············⟧",
+  "jobs.jobDefaults.saved":
+    "⟦Šáṽéď ţĥé ĵöƀ ďéƒáûļţš öƒ {queue}. {propagation} ············⟧",
+  "jobs.jobDefaults.saving": "⟦Šáṽîñĝ… ···⟧",
+  "jobs.jobDefaults.settings": "⟦Šéţţîñĝš… ····⟧",
+  "jobs.jobDefaults.tableLabel": "⟦Ĵöƀ ďéƒáûļţš ·····⟧",
+  "jobs.jobDefaults.timeoutHint":
+    "⟦Ĥöŵ ļöñĝ öñé áţţéɱƥţ ɱáý ŕûñ ƀéƒöŕé îţ ƒáîļš; 0 ɱéáñš ñö ţîɱéöûţ. ··························⟧",
+  "jobs.jobDefaults.timeoutLabel": "⟦Ţîɱéöûţ (ɱš) ·····⟧",
+  "jobs.jobDefaults.total": "⟦Ţöţáļ ··⟧",
+  "jobs.jobDefaults.useCode": "⟦Ûšé ċöďé ṽáļûé ······⟧",
+  "jobs.jobDefaults.usesCode":
+    "⟦Ŵîļļ ûšé ţĥé ċöďé ṽáļûé ({code}) öñċé šáṽéď. ················⟧",
+  "jobs.jobDefaults.wholeNumber":
+    "⟦{what, select, delay {Á ďéļáý} longestDelay {Ţĥé ļöñĝéšţ ďéļáý} count {Ţĥé ċöûñţ} age {Ţĥé áĝé} other {Á ṽáļûé}} ɱûšţ ƀé á ŵĥöļé ñûɱƀéŕ ƒŕöɱ {min, number} ţö {max, number}. ·································⟧",
+  "jobs.jobErrorDetails.causedBy": "⟦Ċáûšéď ƀý ····⟧",
+  "jobs.jobErrorDetails.causes": "⟦Ċáûšéš ···⟧",
+  "jobs.jobErrorDetails.code": "⟦ċöďé {code} ··⟧",
+  "jobs.jobErrorDetails.data": "⟦{name} ďáţá ··⟧",
+  "jobs.jobErrorDetails.label": "⟦Éŕŕöŕ ··⟧",
+  "jobs.jobErrors.activeClearLogs":
+    "⟦Îţ''š ŕûññîñĝ: á ŵöŕķéŕ ƥîċķéď ţĥîš ĵöƀ ûƥ áñď îš šţîļļ ŵŕîţîñĝ îţš ļöĝ, šö ţĥé ļöĝ ċáññöţ ƀé ċļéáŕéď ñöŵ. Ċļéáŕ îţ öñċé ţĥé ĵöƀ ƒîñîšĥéš. ·······················································⟧",
+  "jobs.jobErrors.activeRemove":
+    "⟦Îţ''š ŕûññîñĝ: á ŵöŕķéŕ îš ƥŕöċéššîñĝ ţĥîš ĵöƀ ŕîĝĥţ ñöŵ, šö îţ ċáññöţ ƀé ŕéɱöṽéď. Ŵáîţ ƒöŕ îţ ţö ƒîñîšĥ, ţĥéñ ţŕý áĝáîñ. ················································⟧",
+  "jobs.jobErrors.conflictElsewhere":
+    "⟦{action, select, retry {Ţĥé ĵöƀ îš îñ áñöţĥéŕ šţáţé ñöŵ, šö îţ ċáññöţ ƀé ŕéţŕîéď. Öñļý á ċöɱƥļéţéď, ŕéţŕýîñĝ, ďéáď öŕ ďéļáýéď ĵöƀ ċáñ ƀé ŕéţŕîéď.} promote {Ţĥé ĵöƀ îš îñ áñöţĥéŕ šţáţé ñöŵ, šö îţ ċáññöţ ƀé ƥŕöɱöţéď. Öñļý á ďéļáýéď ĵöƀ ċáñ ƀé ƥŕöɱöţéď.} remove {Ţĥé ĵöƀ îš îñ áñöţĥéŕ šţáţé ñöŵ, šö îţ ċáññöţ ƀé ŕéɱöṽéď. Ŕéƒŕéšĥ ţö šéé ŵĥéŕé îţ îš ñöŵ.} update {Ţĥé ĵöƀ îš îñ áñöţĥéŕ šţáţé ñöŵ, šö îţ ċáññöţ ƀé ûƥďáţéď. Á ñéŵ ŕûñ ţîɱé áƥƥļîéš öñļý ţö á ŵáîţîñĝ öŕ ďéļáýéď ĵöƀ, áñď “öñļý îñ” ļîɱîţš ţĥé ċĥáñĝé ţö ţĥé šţáţéš ýöû ƥîċķéď.} add {Ţĥé ĵöƀ îš îñ áñöţĥéŕ šţáţé ñöŵ, šö îţ ċáññöţ ƀé áďďéď.} fail {Ţĥé ĵöƀ îš îñ áñöţĥéŕ šţáţé ñöŵ, šö îţ ċáññöţ ƀé ƒáîļéď. Öñļý á ĵöƀ ţĥáţ ĥáš ñöţ ċöɱƥļéţéď öŕ ďîéď ċáñ ƀé ƒáîļéď.} other {Ţĥé ĵöƀ îš îñ áñöţĥéŕ šţáţé ñöŵ, šö îţ ċáññöţ ƀé ċļéáŕéď öƒ îţš ļöĝš. Ŕéƒŕéšĥ ţö šéé ŵĥéŕé îţ îš ñöŵ.}} ··········································································································································································································································································································⟧",
+  "jobs.jobErrors.conflictIn":
+    "⟦{action, select, retry {Ţĥé ĵöƀ îš {state} ñöŵ, šö îţ ċáññöţ ƀé ŕéţŕîéď. Öñļý á ċöɱƥļéţéď, ŕéţŕýîñĝ, ďéáď öŕ ďéļáýéď ĵöƀ ċáñ ƀé ŕéţŕîéď.} promote {Ţĥé ĵöƀ îš {state} ñöŵ, šö îţ ċáññöţ ƀé ƥŕöɱöţéď. Öñļý á ďéļáýéď ĵöƀ ċáñ ƀé ƥŕöɱöţéď.} remove {Ţĥé ĵöƀ îš {state} ñöŵ, šö îţ ċáññöţ ƀé ŕéɱöṽéď. Ŕéƒŕéšĥ ţö šéé ŵĥéŕé îţ îš ñöŵ.} update {Ţĥé ĵöƀ îš {state} ñöŵ, šö îţ ċáññöţ ƀé ûƥďáţéď. Á ñéŵ ŕûñ ţîɱé áƥƥļîéš öñļý ţö á ŵáîţîñĝ öŕ ďéļáýéď ĵöƀ, áñď “öñļý îñ” ļîɱîţš ţĥé ċĥáñĝé ţö ţĥé šţáţéš ýöû ƥîċķéď.} add {Ţĥé ĵöƀ îš {state} ñöŵ, šö îţ ċáññöţ ƀé áďďéď.} fail {Ţĥé ĵöƀ îš {state} ñöŵ, šö îţ ċáññöţ ƀé ƒáîļéď. Öñļý á ĵöƀ ţĥáţ ĥáš ñöţ ċöɱƥļéţéď öŕ ďîéď ċáñ ƀé ƒáîļéď.} other {Ţĥé ĵöƀ îš {state} ñöŵ, šö îţ ċáññöţ ƀé ċļéáŕéď öƒ îţš ļöĝš. Ŕéƒŕéšĥ ţö šéé ŵĥéŕé îţ îš ñöŵ.}} ······························································································································································································································································⟧",
+  "jobs.jobErrors.failReclaimed":
+    "⟦Á ŵöŕķéŕ ċļáîɱéď ţĥé ĵöƀ áĝáîñ ŵĥîļé îţ ŵáš ƀéîñĝ ƒáîļéď, šö ñöţĥîñĝ ċĥáñĝéď. Ŕéƒŕéšĥ áñď ţŕý áĝáîñ. ········································⟧",
+  "jobs.jobErrors.nameNotAddable":
+    "⟦Ĵöƀš ñáɱéď “{name}” ɱáý ñöţ ƀé áďďéď öṽéŕ ţĥîš ÁƤÎ. Ƥîċķ öñé öƒ ţĥé ñáɱéš îţ áļļöŵš. ································⟧",
+  "jobs.jobErrors.nameNotAddableUnknown":
+    "⟦Ĵöƀš ñáɱéď “ţĥîš” ɱáý ñöţ ƀé áďďéď öṽéŕ ţĥîš ÁƤÎ. Ƥîċķ öñé öƒ ţĥé ñáɱéš îţ áļļöŵš. ·································⟧",
+  "jobs.jobErrors.notFound":
+    "⟦Ţĥé ĵöƀ ñö ļöñĝéŕ éẋîšţš: îţ ƒîñîšĥéď áñď ŵáš ċļéáñéď ûƥ, öŕ šöɱéƀöďý ŕéɱöṽéď îţ. ·································⟧",
+  "jobs.jobErrors.serialization":
+    "⟦Ţĥé ďáţá ċáññöţ ƀé šţöŕéď: îţ îš ñöţ šéŕîáļîšáƀļé ƒöŕ ţĥîš ʠûéûé''š ƀáċķéñď. ······························⟧",
+  "jobs.jobFlow.child": "⟦Ċĥîļď ··⟧",
+  "jobs.jobFlow.children": "⟦Ċĥîļďŕéñ ····⟧",
+  "jobs.jobFlow.failureOf": "⟦Ƒáîļûŕé öƒ {id} ·····⟧",
+  "jobs.jobFlow.loadFailed": "⟦Ċöûļď ñöţ ļöáď ţĥé ċĥîļďŕéñ ···········⟧",
+  "jobs.jobFlow.loading": "⟦Ļöáďîñĝ ţĥé ċĥîļďŕéñ ········⟧",
+  "jobs.jobFlow.noChildren": "⟦Ţĥîš ĵöƀ ĥáš ñö ċĥîļďŕéñ. ··········⟧",
+  "jobs.jobFlow.outcome": "⟦Öûţċöɱé ···⟧",
+  "jobs.jobFlow.parent": "⟦Ƥáŕéñţ ···⟧",
+  "jobs.jobFlow.pending": "⟦Ƥéñďîñĝ ċĥîļďŕéñ ·······⟧",
+  "jobs.jobFlow.root": "⟦Ñöñé: ţĥîš îš ţĥé ŕööţ ·········⟧",
+  "jobs.jobFlow.state": "⟦Šţáţé ··⟧",
+  "jobs.jobFlow.title": "⟦Ƒļöŵ ··⟧",
+  "jobs.jobFlow.truncated":
+    "⟦Šĥöŵîñĝ ţĥé ƒîŕšţ {count, plural, one {# ċĥîļď} other {# ċĥîļďŕéñ}}: ţĥîš ĵöƀ ĥáš ɱöŕé ţĥáñ ţĥé ÁƤÎ ļîšţš áţ öñċé. ································⟧",
+  "jobs.jobFlow.unreachable": "⟦ûñŕéáċĥáƀļé ·····⟧",
+  "jobs.jobFlow.unreachableHint":
+    "⟦Ţĥé ċĥîļď îš ĝöñé, öŕ îñ á ʠûéûé ţĥîš ÁƤÎ ċáññöţ ŕéáċĥ ······················⟧",
+  "jobs.jobFlow.valueOf": "⟦Ṽáļûé öƒ {id} ····⟧",
+  "jobs.jobForm.adding": "⟦Áďďîñĝ… ···⟧",
+  "jobs.jobForm.anotherName": "⟦Áñöţĥéŕ ñáɱé ·····⟧",
+  "jobs.jobForm.atLeast": "⟦Éñţéŕ {min} öŕ ɱöŕé. ······⟧",
+  "jobs.jobForm.attempts": "⟦Áţţéɱƥţš ····⟧",
+  "jobs.jobForm.attemptsHint":
+    "⟦Áţţéɱƥţš áļļöŵéď îñ ţöţáļ, 1 öŕ ɱöŕé. ···············⟧",
+  "jobs.jobForm.attemptsPlaceholder": "⟦é.ĝ. 3 ···⟧",
+  "jobs.jobForm.backoff": "⟦Ɓáċķöƒƒ (ɱš) ·····⟧",
+  "jobs.jobForm.backoffHint": "⟦Ƒîẋéď ďéļáý ƀéţŵééñ áţţéɱƥţš. ············⟧",
+  "jobs.jobForm.backoffPlaceholder": "⟦é.ĝ. 5000 ····⟧",
+  "jobs.jobForm.cancel": "⟦Ċáñċéļ ···⟧",
+  "jobs.jobForm.chooseName": "⟦Ċĥööšé á ĵöƀ ñáɱé ·······⟧",
+  "jobs.jobForm.data": "⟦Ďáţá ··⟧",
+  "jobs.jobForm.dataHint": "⟦ĴŠÖÑ; ñûļļ îš áļļöŵéď. ·········⟧",
+  "jobs.jobForm.dataInvalid": "⟦Ţĥé ďáţá îš ñöţ ṽáļîď ĴŠÖÑ. ···········⟧",
+  "jobs.jobForm.dataMissing":
+    "⟦Éñţéŕ ţĥé ďáţá áš ĴŠÖÑ (ñûļļ îš áļļöŵéď). ·················⟧",
+  "jobs.jobForm.dataPlaceholder":
+    '⟦\'{\' "ûšéŕÎď": "û_123", "ţéɱƥļáţé": "ŵéļċöɱé" \'}\' ··················⟧',
+  "jobs.jobForm.dataTooLarge":
+    "⟦Ţĥé ďáţá îš ļáŕĝéŕ ţĥáñ ţĥé ÁƤÎ áċċéƥţš. ················⟧",
+  "jobs.jobForm.delay": "⟦Ďéļáý (ɱš) ····⟧",
+  "jobs.jobForm.delayMissing":
+    "⟦Éñţéŕ ţĥé ďéļáý îñ ɱîļļîšéċöñďš. ·············⟧",
+  "jobs.jobForm.delayPlaceholder": "⟦é.ĝ. 30000 ····⟧",
+  "jobs.jobForm.idControl":
+    "⟦Áñ îď ċáññöţ ċöñţáîñ ċöñţŕöļ ċĥáŕáċţéŕš. ················⟧",
+  "jobs.jobForm.idDot": "⟦Áñ îď ċáññöţ šţáŕţ ŵîţĥ á ďöţ. ············⟧",
+  "jobs.jobForm.idTooLong":
+    "⟦Áţ ɱöšţ {max} ċĥáŕáċţéŕš (ţĥîš öñé ĥáš {length}). ···············⟧",
+  "jobs.jobForm.jobId": "⟦Ĵöƀ îď ···⟧",
+  "jobs.jobForm.jobIdHint":
+    "⟦Öƥţîöñáļ, áţ ɱöšţ {max} ċĥáŕáċţéŕš. Áñ îď ţĥáţ áļŕéáďý éẋîšţš ŕéţûŕñš ţĥáţ ĵöƀ îñšţéáď. ·································⟧",
+  "jobs.jobForm.jobIdPlaceholder": "⟦é.ĝ. îñṽöîċé-2026-11-0042 ··········⟧",
+  "jobs.jobForm.name": "⟦Ñáɱé ··⟧",
+  "jobs.jobForm.nameHintAny":
+    "⟦Áñý ñáɱé îš áċċéƥţéď. Á ŵöŕķéŕ ɱûšţ ĥáñďļé îţ ƒöŕ ţĥé ĵöƀ ţö ŕûñ. ··························⟧",
+  "jobs.jobForm.nameHintDefined":
+    "⟦Áñý ñáɱé îš áċċéƥţéď; ţĥé ďéƒîñéď öñéš áŕé ļîšţéď. ····················⟧",
+  "jobs.jobForm.nameMissing": "⟦Ƥîċķ öŕ éñţéŕ á ĵöƀ ñáɱé. ··········⟧",
+  "jobs.jobForm.namePlaceholder": "⟦é.ĝ. šéñď-ŵéļċöɱé-éɱáîļ ··········⟧",
+  "jobs.jobForm.nameTooLong": "⟦Áţ ɱöšţ {max} ċĥáŕáċţéŕš. ········⟧",
+  "jobs.jobForm.nothingDescription":
+    "⟦Ţĥîš ÁƤÎ áċċéƥţš ñö ĵöƀ ñáɱéš: áďďîñĝ ĵöƀš îš šŵîţċĥéď öƒƒ (ţĥé ĵöƀš.áďď áċţîöñ îš ñöţ éñáƀļéď, öŕ ţĥé ÁƤÎ îš ŕéáď-öñļý), öŕ ñö ñáɱé îš áļļöŵéď. Ášķ ŵĥöéṽéŕ ŕûñš îţ ţö ļîšţ ţĥé ñáɱéš îñ áďďáƀļéÑáɱéš. ················································································⟧",
+  "jobs.jobForm.number": "⟦Éñţéŕ á ñûɱƀéŕ. ······⟧",
+  "jobs.jobForm.options": "⟦Öƥţîöñš ···⟧",
+  "jobs.jobForm.otherName": "⟦Áñöţĥéŕ ñáɱé… ······⟧",
+  "jobs.jobForm.pickName": "⟦Ƥîċķ á ñáɱé… ·····⟧",
+  "jobs.jobForm.priority": "⟦Ƥŕîöŕîţý ····⟧",
+  "jobs.jobForm.priorityHint": "⟦Ļöŵéŕ ŕûñš ƒîŕšţ. ·······⟧",
+  "jobs.jobForm.priorityPlaceholder": "⟦é.ĝ. 10 ···⟧",
+  "jobs.jobForm.run": "⟦Ŕûñ ··⟧",
+  "jobs.jobForm.runAt": "⟦Ŕûñ áţ ···⟧",
+  "jobs.jobForm.runAtMissing": "⟦Ƥîċķ ŵĥéñ îţ šĥöûļď ŕûñ. ··········⟧",
+  "jobs.jobForm.timeout": "⟦Ţîɱéöûţ (ɱš) ·····⟧",
+  "jobs.jobForm.timeoutHint": "⟦Ĥöŵ ļöñĝ öñé áţţéɱƥţ ɱáý ŕûñ. ············⟧",
+  "jobs.jobForm.timeoutPlaceholder": "⟦é.ĝ. 60000 ····⟧",
+  "jobs.jobForm.timingDelay": "⟦Áƒţéŕ á ďéļáý ······⟧",
+  "jobs.jobForm.timingNow": "⟦Ñöŵ ··⟧",
+  "jobs.jobForm.timingRunAt": "⟦Áţ á ţîɱé ····⟧",
+  "jobs.jobForm.wholeNumber": "⟦Éñţéŕ á ŵĥöļé ñûɱƀéŕ. ·········⟧",
+  "jobs.jobLogs.clear": "⟦Ċļéáŕ ļöĝš… ·····⟧",
+  "jobs.jobLogs.clearActive":
+    "⟦Ċļéáŕ ļöĝš öñċé ţĥé ĵöƀ ƒîñîšĥéš — á ŕûññîñĝ ĵöƀ îš šţîļļ ŵŕîţîñĝ ţö ţĥéɱ. ······························⟧",
+  "jobs.jobLogs.clearConfirm": "⟦Ċļéáŕ ļöĝš ····⟧",
+  "jobs.jobLogs.clearDescription":
+    "⟦Ĵöƀ <code>{id}</code>''š ļöĝ îš éɱƥţîéď, áñď îţš ñéẋţ ļîñé îš ñûɱƀéŕéď 1 áĝáîñ. Ţĥé ĵöƀ îţšéļƒ, îţš šţáţé áñď îţš ċöûñţéŕš áŕé ûñţöûċĥéď. Ţĥîš ċáññöţ ƀé ûñďöñé. ·························································⟧",
+  "jobs.jobLogs.clearEmpty": "⟦Ñö ļîñéš ţö ċļéáŕ. ········⟧",
+  "jobs.jobLogs.clearTitle":
+    "⟦Ċļéáŕ ţĥé {count, plural, one {# ļöĝ ļîñé} other {# ļöĝ ļîñéš}} öƒ ţĥîš ĵöƀ? ·················⟧",
+  "jobs.jobLogs.cleared":
+    "⟦Ċļéáŕéď {count, plural, one {# ļîñé} other {# ļîñéš}} ········⟧",
+  "jobs.jobLogs.clearing": "⟦Ċļéáŕîñĝ… ····⟧",
+  "jobs.jobLogs.empty": "⟦Ñö ļöĝ ļîñéš ýéţ. ·······⟧",
+  "jobs.jobLogs.emptyPage": "⟦Ñö ļîñéš öñ ţĥîš ƥáĝé. ·········⟧",
+  "jobs.jobLogs.follow":
+    "⟦Ŕéƒŕéšĥîñĝ éṽéŕý {seconds} š ŵĥîļé ţĥé ĵöƀ îš {state}. ················⟧",
+  "jobs.jobLogs.lines": "⟦Ļöĝ ļîñéš ····⟧",
+  "jobs.jobLogs.loadFailed": "⟦Ċöûļď ñöţ ļöáď ţĥé ļöĝš ··········⟧",
+  "jobs.jobLogs.loading": "⟦Ļöáďîñĝ ţĥé ļöĝš ·······⟧",
+  "jobs.jobLogs.order": "⟦Öŕďéŕ ··⟧",
+  "jobs.jobLogs.orderAsc": "⟦Öļďéšţ ƒîŕšţ ·····⟧",
+  "jobs.jobLogs.orderDesc": "⟦Ñéŵéšţ ƒîŕšţ ·····⟧",
+  "jobs.jobLogs.pages": "⟦Ļöĝ ƥáĝéš ····⟧",
+  "jobs.jobLogs.refreshFailed": "⟦Ċöûļď ñöţ ŕéƒŕéšĥ ţĥé ļöĝš ···········⟧",
+  "jobs.jobLogs.title": "⟦Ļöĝš ··⟧",
+  "jobs.jobLogs.total":
+    "⟦{count, plural, one {# ļîñé} other {# ļîñéš}} îñ áļļ ········⟧",
+  "jobs.jobsTable.all": "⟦Áļļ ··⟧",
+  "jobs.jobsTable.apply": "⟦Áƥƥļý ··⟧",
+  "jobs.jobsTable.bulkGroup": "⟦Ɓûļķ áċţîöñš ·····⟧",
+  "jobs.jobsTable.clearSelection": "⟦Ċļéáŕ šéļéċţîöñ ······⟧",
+  "jobs.jobsTable.colAttempts": "⟦Áţţéɱƥţš ····⟧",
+  "jobs.jobsTable.colCreated": "⟦Ċŕéáţéď ···⟧",
+  "jobs.jobsTable.colFailure": "⟦Ƒáîļûŕé ···⟧",
+  "jobs.jobsTable.colFinished": "⟦Ƒîñîšĥéď ····⟧",
+  "jobs.jobsTable.colId": "⟦Îď ·⟧",
+  "jobs.jobsTable.colName": "⟦Ñáɱé ··⟧",
+  "jobs.jobsTable.colPriority": "⟦Ƥŕîöŕîţý ····⟧",
+  "jobs.jobsTable.colProcessed": "⟦Ƥŕöċéššéď ····⟧",
+  "jobs.jobsTable.colProcessedBy": "⟦Ƥŕöċéššéď ƀý ·····⟧",
+  "jobs.jobsTable.colProcessedByHint":
+    "⟦Ţĥé ŵöŕķéŕ ţĥáţ ŕáñ ţĥé ĵöƀ''š ļášţ áţţéɱƥţ ·················⟧",
+  "jobs.jobsTable.colState": "⟦Šţáţé ··⟧",
+  "jobs.jobsTable.copy": "⟦Ċöƥý ··⟧",
+  "jobs.jobsTable.copyId": "⟦Ċöƥý ĵöƀ îď {id} ·····⟧",
+  "jobs.jobsTable.countTotal": "⟦Ċöûñţ ţöţáļ ·····⟧",
+  "jobs.jobsTable.countTotalHint":
+    "⟦Ŵĥîļé ċöûñţîñĝ, á öñé-šţáţé ţáƀ ķééƥš îţš öŵñ öŕďéŕ, ñöţ ċŕéáţîöñ öŕďéŕ. ·····························⟧",
+  "jobs.jobsTable.emptyDescription":
+    "⟦Ñö ĵöƀ îñ ţĥîš ʠûéûé ɱáţċĥéš ţĥé šţáţé áñď ƒîļţéŕš. ·····················⟧",
+  "jobs.jobsTable.emptyTitle": "⟦Ñö ĵöƀš ···⟧",
+  "jobs.jobsTable.filterGroup": "⟦Ƒîļţéŕ ĵöƀš ·····⟧",
+  "jobs.jobsTable.incarnationOnly":
+    "⟦Ŵöŕķéŕ îñċáŕñáţîöñ {id} (ñö šţáƀļé ķéý ŕéċöŕďéď) ··················⟧",
+  "jobs.jobsTable.loadError": "⟦Ċöûļď ñöţ ļöáď ĵöƀš ········⟧",
+  "jobs.jobsTable.loading": "⟦Ļöáďîñĝ ĵöƀš ·····⟧",
+  "jobs.jobsTable.names": "⟦Ñáɱéš ··⟧",
+  "jobs.jobsTable.namesPlaceholder": "⟦éẋáċţ, ċöɱɱá-šéƥáŕáţéď ·········⟧",
+  "jobs.jobsTable.newestFirst": "⟦Ñéŵéšţ ƒîŕšţ ·····⟧",
+  "jobs.jobsTable.noWorker":
+    "⟦Ñö ŵöŕķéŕ ŕéċöŕďéď: ţĥé ĵöƀ ŵáš ñéṽéŕ ċļáîɱéď, öŕ ŵáš ċļáîɱéď ƀéƒöŕé ţĥîš ƀáċķéñď ŕéċöŕďéď ŵĥö ŕáñ á ĵöƀ. ··········································⟧",
+  "jobs.jobsTable.oldestFirst": "⟦Öļďéšţ ƒîŕšţ ·····⟧",
+  "jobs.jobsTable.order": "⟦Öŕďéŕ ··⟧",
+  "jobs.jobsTable.pages": "⟦Ĵöƀ ƥáĝéš ····⟧",
+  "jobs.jobsTable.promoteError": "⟦Ċöûļď ñöţ ƥŕöɱöţé ţĥé ĵöƀš ···········⟧",
+  "jobs.jobsTable.promoteSelected": "⟦Ƥŕöɱöţé šéļéċţéď ·······⟧",
+  "jobs.jobsTable.promotedReport":
+    "⟦Ƥŕöɱöţéď {done, number}, šķîƥƥéď {skipped, number} ········⟧",
+  "jobs.jobsTable.removeConfirm": "⟦Ŕéɱöṽé ···⟧",
+  "jobs.jobsTable.removeDescription":
+    "⟦Ŕéɱöṽéš ţĥé šéļéċţéď ĵöƀš ƒöŕ ĝööď. Ŕûññîñĝ ĵöƀš áŕé šķîƥƥéď. ·························⟧",
+  "jobs.jobsTable.removePending": "⟦Ŕéɱöṽîñĝ… ····⟧",
+  "jobs.jobsTable.removeSelected": "⟦Ŕéɱöṽé šéļéċţéď… ·······⟧",
+  "jobs.jobsTable.removeTitle":
+    "⟦Ŕéɱöṽé {count, plural, one {# ĵöƀ} other {# ĵöƀš}}? ·······⟧",
+  "jobs.jobsTable.removedReport":
+    "⟦Ŕéɱöṽéď {done, number}, šķîƥƥéď {skipped, number} ········⟧",
+  "jobs.jobsTable.resetAttempts": "⟦Ŕéšéţ áţţéɱƥţš ······⟧",
+  "jobs.jobsTable.retriedReport":
+    "⟦Ŕéţŕîéď {done, number}, šķîƥƥéď {skipped, number} ········⟧",
+  "jobs.jobsTable.retryError": "⟦Ċöûļď ñöţ ŕéţŕý ţĥé ĵöƀš ··········⟧",
+  "jobs.jobsTable.retrySelected": "⟦Ŕéţŕý šéļéċţéď ······⟧",
+  "jobs.jobsTable.search": "⟦Šéáŕċĥ ···⟧",
+  "jobs.jobsTable.searchPlaceholder": "⟦îď öŕ ñáɱé ċöñţáîñš ········⟧",
+  "jobs.jobsTable.searchScans":
+    "⟦Ţĥîš ƀáċķéñď ĥáš ñö šéáŕċĥ îñďéẋ: ţĥé ÁƤÎ šċáñš ţĥé ʠûéûé. ························⟧",
+  "jobs.jobsTable.section": "⟦Ĵöƀš ··⟧",
+  "jobs.jobsTable.selectAll": "⟦Šéļéċţ áļļ ĵöƀš öñ ţĥîš ƥáĝé ············⟧",
+  "jobs.jobsTable.selectJob": "⟦Šéļéċţ ĵöƀ {id} ·····⟧",
+  "jobs.jobsTable.selected":
+    "⟦{count, plural, one {# ĵöƀ} other {# ĵöƀš}} šéļéċţéď ········⟧",
+  "jobs.jobsTable.selectedAtCap":
+    "⟦{count, plural, one {# ĵöƀ} other {# ĵöƀš}} šéļéċţéď (ţĥé ɱöšţ öñé áċţîöñ ţáķéš: {max, number}) ····················⟧",
+  "jobs.jobsTable.skippedIds": "⟦Šķîƥƥéď: {ids} ····⟧",
+  "jobs.jobsTable.states": "⟦Ĵöƀ šţáţéš ····⟧",
+  "jobs.jobsTable.tableLabel": "⟦Ĵöƀš îñ {queue} ····⟧",
+  "jobs.jobsTable.walkOther":
+    "⟦Ŵáļķš ƒŕöɱ ŵĥéŕé ţĥîš ƥáĝé éñďéď, šö ñö ĵöƀ îš šķîƥƥéď ƀý ţĥé ļîšţ ċĥáñĝîñĝ ûñďéŕ ýöû. Á ĵöƀ ţĥáţ ĵöîñš ţĥéšé šţáţéš ƀéĥîñď ţĥé ƥöîñţ ýöû ĥáṽé ŕéáċĥéď îš ñöţ öñ áñý ƥáĝé öƒ ţĥîš ŵáļķ. ··········································································⟧",
+  "jobs.jobsTable.walkWaiting":
+    "⟦Ŵáļķš ƒŕöɱ ŵĥéŕé ţĥîš ƥáĝé éñďéď, šö ñö ŵáîţîñĝ ĵöƀ îš šķîƥƥéď ƀý ţĥé ʠûéûé ďŕáîñîñĝ. Á ĵöƀ ƥŕöɱöţéď öŕ ŕéţŕîéď îñţö ţĥé ʠûéûé ŵĥîļé ýöû ƥáĝé ċáñ ļáñď ƀéĥîñď ţĥîš ƥöîñţ, áñď îš ţĥéñ ñöţ öñ áñý ƥáĝé öƒ ţĥîš ŵáļķ. ·····················································································⟧",
+  "jobs.jobsTable.workerKey": "⟦{key} (îñċáŕñáţîöñ {id}) ······⟧",
+  "jobs.layout.chipDriver": "⟦ďŕîṽéŕ ···⟧",
+  "jobs.layout.chipMode": "⟦ɱöďé ··⟧",
+  "jobs.layout.chipNamespace": "⟦ñáɱéšƥáċé ····⟧",
+  "jobs.layout.chipReadOnly": "⟦ŕéáď-öñļý ····⟧",
+  "jobs.layout.chipYes": "⟦ýéš ··⟧",
+  "jobs.layout.chips": "⟦ÁƤÎ ··⟧",
+  "jobs.layout.sections": "⟦Šéċţîöñš ····⟧",
+  "jobs.layout.shortcutClose": "⟦Ċļöšé á ďîáļöĝ ······⟧",
+  "jobs.layout.shortcutDocs":
+    "⟦Ṁöṽé ţĥŕöûĝĥ ţĥé ÁƤÎ ďöċš šîďéƀáŕš (↓ ƒŕöɱ ţĥéîŕ šéáŕċĥ ƀöẋ) ························⟧",
+  "jobs.layout.shortcutHelp": "⟦Šĥöŵ ţĥéšé šĥöŕţċûţš ········⟧",
+  "jobs.layout.shortcutSearch": "⟦Ƒöċûš ţĥé šċŕééñ''š šéáŕċĥ ƀöẋ ············⟧",
+  "jobs.layout.shortcutTabs":
+    "⟦Ṁöṽé ƀéţŵééñ ţáƀš (ʠûéûé šţáţéš, ƥáñéļš) ················⟧",
+  "jobs.layout.shortcutsDescription":
+    "⟦Šĥöŕţċûţš ďö ñöţĥîñĝ ŵĥîļé ýöû ţýƥé îñ á ƒîéļď. ···················⟧",
+  "jobs.layout.shortcutsTitle": "⟦Ķéýƀöáŕď šĥöŕţċûţš ········⟧",
+  "jobs.layout.skip": "⟦Šķîƥ ţö ċöñţéñţ ······⟧",
+  "jobs.layout.themeDark": "⟦Ďáŕķ ··⟧",
+  "jobs.layout.themeLabel": "⟦Ţĥéɱé: {theme}. Šŵîţċĥ ţö {next}. ········⟧",
+  "jobs.layout.themeLight": "⟦Ļîĝĥţ ··⟧",
+  "jobs.layout.themePrefix": "⟦Ţĥéɱé: ···⟧",
+  "jobs.layout.themeSystem": "⟦Šýšţéɱ ···⟧",
+  "jobs.layout.themeTitle": "⟦Ţĥéɱé: {theme} ···⟧",
+  "jobs.limits.addName": "⟦Áďď á ñáɱé ····⟧",
+  "jobs.limits.concurrencyHint":
+    "⟦Ţĥé ɱöšţ {scope, select, queue {ĵöƀš öñ ţĥîš ʠûéûé} named {ĵöƀš ñáɱéď “{name}”} other {ĵöƀš ŵîţĥ ţĥîš ñáɱé}} ţĥáţ ɱáý ŔÛÑ áţ öñċé, ċöûñţéď áċŕöšš éṽéŕý ŵöŕķéŕ — öñ ţöƥ öƒ éáċĥ ŵöŕķéŕ''š öŵñ ċöñċûŕŕéñċý, ŵĥîċĥ šţîļļ áƥƥļîéš. Á ŵöŕķéŕ ţĥáţ ďîéš ĥöļďš îţš šĥáŕé ûñţîļ îţš ļöċķ éẋƥîŕéš. Éɱƥţý ɱéáñš ñö ļîɱîţ. ······································································································⟧",
+  "jobs.limits.concurrencyLabel": "⟦{label}: ċöñċûŕŕéñċý ······⟧",
+  "jobs.limits.concurrencyPlaceholder": "⟦é.ĝ. 10 ···⟧",
+  "jobs.limits.confirmDescription":
+    "⟦Ŵöŕķéŕš šţöƥ ŕáţé-ļîɱîţîñĝ áñď ċáƥƥîñĝ ţĥîš ʠûéûé öñċé ţĥéý ŕéƒŕéšĥ ţĥéîŕ ļîɱîţš. ·································⟧",
+  "jobs.limits.confirmLabel": "⟦Ŕéɱöṽé ļîɱîţš ······⟧",
+  "jobs.limits.confirmTitle": "⟦Ŕéɱöṽé éṽéŕý ļîɱîţ öñ {queue}? ··········⟧",
+  "jobs.limits.contended":
+    "⟦Ţĥé ļîɱîţš ċĥáñĝéď ŵĥîļé šáṽîñĝ. Ŕéţŕý ţö šáṽé áĝáîñ. ······················⟧",
+  "jobs.limits.formLabel": "⟦Ǫûéûé ļîɱîţš ·····⟧",
+  "jobs.limits.nameHint":
+    "⟦Ţĥé ĵöƀ ñáɱé ţĥéšé ļîɱîţš áƥƥļý ţö, éẋáċţļý áš ĵöƀš áŕé áďďéď ŵîţĥ îţ (é.ĝ. “šéñď-éɱáîļ”). Ţĥéý áƥƥļý öñ ţöƥ öƒ ţĥé ʠûéûé''š öŵñ. Á ñáɱé áţ îţš ļîɱîţ îš šķîƥƥéď, ñöţ ŵáîţéď ƀéĥîñď, šö öţĥéŕ ñáɱéš ķééƥ ŕûññîñĝ. ····················································································⟧",
+  "jobs.limits.nameLabel": "⟦Ñáɱé {index} ··⟧",
+  "jobs.limits.namePlaceholder": "⟦é.ĝ. šéñď-éɱáîļ ······⟧",
+  "jobs.limits.none": "⟦Ñö ļîɱîţš áŕé šéţ öñ ţĥîš ʠûéûé. ·············⟧",
+  "jobs.limits.perName": "⟦Ƥéŕ-ñáɱé ļîɱîţš ······⟧",
+  "jobs.limits.perNameNone": "⟦Ñöñé. ··⟧",
+  "jobs.limits.queue": "⟦Ǫûéûé ··⟧",
+  "jobs.limits.rateMaxHint":
+    "⟦Ţĥé ɱöšţ {scope, select, queue {ĵöƀš öñ ţĥîš ʠûéûé} named {ĵöƀš ñáɱéď “{name}”} other {ĵöƀš ŵîţĥ ţĥîš ñáɱé}} ţĥáţ ɱáý ŠŢÁŔŢ îñ öñé ŕáţé ŵîñďöŵ, áċŕöšš éṽéŕý ŵöŕķéŕ. Šéţ îţ ŵîţĥ ţĥé ŵîñďöŵ ƀéšîďé îţ; ļéáṽé ƀöţĥ éɱƥţý ƒöŕ ñö ŕáţé ļîɱîţ. ··········································································⟧",
+  "jobs.limits.rateMaxLabel": "⟦{label}: ŕáţé ɱáẋ ····⟧",
+  "jobs.limits.rateMaxPlaceholder": "⟦é.ĝ. 100 ····⟧",
+  "jobs.limits.rateWindowHint":
+    "⟦Ţĥé ļéñĝţĥ öƒ ţĥé ŕáţé ŵîñďöŵ: ɱîļļîšéċöñďš (60000), öŕ á ďûŕáţîöñ šûċĥ áš “1 ɱîñûţé” öŕ “30 šéċöñďš”. Šţáŕţš áŕé ċöûñţéď öṽéŕ ţĥîš ŵîñďöŵ. ························································⟧",
+  "jobs.limits.rateWindowLabel": "⟦{label}: ŕáţé ŵîñďöŵ ······⟧",
+  "jobs.limits.rateWindowPlaceholder": "⟦é.ĝ. 1 ɱîñûţé ······⟧",
+  "jobs.limits.removeAll": "⟦Ŕéɱöṽé áļļ ļîɱîţš… ········⟧",
+  "jobs.limits.removeNamed": "⟦Ŕéɱöṽé {name} ···⟧",
+  "jobs.limits.removeUnnamed": "⟦Ŕéɱöṽé ñáɱé {index} ·····⟧",
+  "jobs.limits.removed": "⟦Ŕéɱöṽéď ţĥé ļîɱîţš öƒ {queue} ·········⟧",
+  "jobs.limits.save": "⟦Šáṽé ļîɱîţš ·····⟧",
+  "jobs.limits.saveFailed": "⟦Ċöûļď ñöţ šáṽé ţĥé ļîɱîţš ··········⟧",
+  "jobs.limits.saved": "⟦Šáṽéď ţĥé ļîɱîţš öƒ {queue} ········⟧",
+  "jobs.limits.saving": "⟦Šáṽîñĝ… ···⟧",
+  "jobs.limits.summaryBoth": "⟦{max} ƥéŕ {window}, {count} áţ öñċé ······⟧",
+  "jobs.limits.summaryConcurrency": "⟦{count} áţ öñċé ····⟧",
+  "jobs.limits.summaryNone": "⟦ñöñé ··⟧",
+  "jobs.limits.summaryRate": "⟦{max} ƥéŕ {window} ··⟧",
+  "jobs.notFound.emptyDescription":
+    "⟦Ţĥé ƥáĝé ďöéš ñöţ éẋîšţ, öŕ îţ îš ñöţ áṽáîļáƀļé ţö ýöû. ······················⟧",
+  "jobs.notFound.emptyTitle": "⟦Ţĥéŕé îš ñöţĥîñĝ ĥéŕé ·········⟧",
+  "jobs.notFound.home": "⟦Ĝö ţö ţĥé šţáŕţ ƥáĝé ········⟧",
+  "jobs.notFound.title": "⟦Ƥáĝé ñöţ ƒöûñď ······⟧",
+  "jobs.overview.analyticsError": "⟦Ċöûļď ñöţ ļöáď ĵöƀ áñáļýţîċš ············⟧",
+  "jobs.overview.applyToPage": "⟦Áƥƥļý ďáţé ƒîļţéŕ ţö ƥáĝé ··········⟧",
+  "jobs.overview.applyToPageHint":
+    "⟦Öñé ŕáñĝé ƒöŕ éṽéŕý šéċţîöñ, šö ţĥé ñûɱƀéŕš áŕé ċöɱƥáŕáƀļé. Öƒƒ: éáċĥ šéċţîöñ ĥáš îţš öŵñ. ····································⟧",
+  "jobs.overview.byState": "⟦Ĵöƀš ƀý šţáţé ······⟧",
+  "jobs.overview.columnDemand": "⟦Ďéɱáñď ···⟧",
+  "jobs.overview.columnQueue": "⟦Ǫûéûé ··⟧",
+  "jobs.overview.columnThroughput": "⟦Ţĥŕöûĝĥƥûţ ····⟧",
+  "jobs.overview.columnTotal": "⟦Ţöţáļ ··⟧",
+  "jobs.overview.completed": "⟦Ċöɱƥļéţéď ····⟧",
+  "jobs.overview.demandHint":
+    "⟦Ŵöŕķ á ŵöŕķéŕ ċöûļď ċļáîɱ ñöŵ: ŵáîţîñĝ, ďûé ñöŵ áñď šţáļļéď; 0 ŵĥîļé ţĥé ʠûéûé îš ƥáûšéď. Ŵĥáţ á šċáļéŕ ƥöļļš. ≥ ɱáŕķš á ļöŵéŕ ƀöûñď, ≈ áñ áƥƥŕöẋîɱáţé ƒîĝûŕé. Öƥéñ á ʠûéûé''š Ďéɱáñď ƥáñéļ ƒöŕ ţĥé ŕéšţ. ················································································⟧",
+  "jobs.overview.demandOmitted":
+    "⟦Ţĥé ďéɱáñď ŕéáď ďîď ñöţ îñċļûďé ţĥîš ʠûéûé. ··················⟧",
+  "jobs.overview.demandPaused":
+    "⟦Ƥáûšéď: á ƥáûšéď ʠûéûé ďéɱáñďš ñöţĥîñĝ. ················⟧",
+  "jobs.overview.failedAttempts": "⟦Ƒáîļéď áţţéɱƥţš ······⟧",
+  "jobs.overview.filterLabel": "⟦Ƒîļţéŕ ʠûéûéš ƀý ñáɱé ·········⟧",
+  "jobs.overview.filterPlaceholder": "⟦Ƒîļţéŕ ʠûéûéš ······⟧",
+  "jobs.overview.finishedInRange": "⟦Ƒîñîšĥéď îñ ŕáñĝé ·······⟧",
+  "jobs.overview.jobs": "⟦Ĵöƀš ··⟧",
+  "jobs.overview.loadingDemand": "⟦Ļöáďîñĝ ďéɱáñď ······⟧",
+  "jobs.overview.loadingOverview": "⟦Ļöáďîñĝ ţĥé öṽéŕṽîéŵ ········⟧",
+  "jobs.overview.loadingQueues": "⟦Ļöáďîñĝ ʠûéûéš ······⟧",
+  "jobs.overview.noMatchDescription":
+    "⟦Ñö ʠûéûé ñáɱé ċöñţáîñš “{search}”. ···········⟧",
+  "jobs.overview.noMatchTitle": "⟦Ñö ʠûéûéš ɱáţċĥ ······⟧",
+  "jobs.overview.noQueuesDescription":
+    "⟦Ǫûéûéš áƥƥéáŕ ĥéŕé öñċé á ĵöƀ îš áďďéď ţö öñé. ···················⟧",
+  "jobs.overview.noQueuesTitle": "⟦Ñö ʠûéûéš ýéţ ······⟧",
+  "jobs.overview.notKept": "⟦ñöţ ķéƥţ ····⟧",
+  "jobs.overview.nothingDescription":
+    "⟦Ýöû ɱáý ñöţ ŕéáď ɱéţŕîċš öŕ ļîšţ ʠûéûéš öñ ţĥîš ÁƤÎ. ·····················⟧",
+  "jobs.overview.nothingTitle": "⟦Ñöţĥîñĝ ţö šĥöŵ ······⟧",
+  "jobs.overview.overviewError": "⟦Ċöûļď ñöţ ļöáď ţĥé öṽéŕṽîéŵ ···········⟧",
+  "jobs.overview.paused": "⟦{paused} ƥáûšéď ···⟧",
+  "jobs.overview.pausedBadge": "⟦Ƥáûšéď ···⟧",
+  "jobs.overview.queuePages": "⟦Ǫûéûé ƥáĝéš ·····⟧",
+  "jobs.overview.queues": "⟦Ǫûéûéš ···⟧",
+  "jobs.overview.queuesError": "⟦Ċöûļď ñöţ ļöáď ʠûéûéš ·········⟧",
+  "jobs.overview.queuesTruncated":
+    "⟦Šĥöŵîñĝ ţĥé ƒîŕšţ {count, plural, one {# ʠûéûé} other {# ʠûéûéš}}. Ṁöŕé éẋîšţ; ñáŕŕöŵ ţĥé ƒîļţéŕ ţö ƒîñď ţĥé öţĥéŕš. ·································⟧",
+  "jobs.overview.rangeEvery": "⟦Ŕáñĝé ƒöŕ éṽéŕý šéċţîöñ ··········⟧",
+  "jobs.overview.rangeJobs": "⟦Ĵöƀš ŕáñĝé ····⟧",
+  "jobs.overview.rangeQueues": "⟦Ǫûéûéš ŕáñĝé ·····⟧",
+  "jobs.overview.rangeResolution": "⟦îñ {resolution} ··⟧",
+  "jobs.overview.rangeRunners": "⟦Ŕûññéŕš ŕáñĝé ······⟧",
+  "jobs.overview.rangeTitle": "⟦Öṽéŕ ţĥé ŕáñĝé ······⟧",
+  "jobs.overview.rangeWorkers": "⟦Ŵöŕķéŕš ŕáñĝé ······⟧",
+  "jobs.overview.sparklineEvery":
+    "⟦Éṽéŕý ʠûéûé: {completed} ċöɱƥļéţéď, {failed} ƒáîļéď, îñ {resolution} ···············⟧",
+  "jobs.overview.sparklineQueue":
+    "⟦{queue}: {completed} ċöɱƥļéţéď, {failed} ƒáîļéď, îñ {resolution} ···········⟧",
+  "jobs.overview.title": "⟦Öṽéŕṽîéŵ ····⟧",
+  "jobs.overview.totalJobs": "⟦Ţöţáļ ĵöƀš ····⟧",
+  "jobs.overview.totals": "⟦Ţöţáļš ···⟧",
+  "jobs.overview.truncatedTotals":
+    "⟦Ţĥéšé ţöţáļš ċöṽéŕ öñļý ţĥé ƒîŕšţ {count, plural, one {# ʠûéûé} other {# ʠûéûéš}}: ţĥé ÁƤÎ šûɱɱáŕîšéš áţ ɱöšţ ţĥáţ ɱáñý. ···································⟧",
+  "jobs.overview.unavailable": "⟦ûñáṽáîļáƀļé ·····⟧",
+  "jobs.overview.workers": "⟦Ŵöŕķéŕš ···⟧",
+  "jobs.overviewAdded.error": "⟦Ċöûļď ñöţ ļöáď: {message} ·······⟧",
+  "jobs.overviewAdded.loading":
+    "⟦Ļöáďîñĝ ĵöƀš áďďéď îñ ţĥé ŕáñĝé ·············⟧",
+  "jobs.overviewAdded.note":
+    "⟦Ċöûñţéď ƀý ŵĥéñ ĵöƀš ŵéŕé áďďéď, ñöţ ƒîñîšĥéď, šö îţ ŵîļļ ñöţ ɱáţċĥ Ƒîñîšĥéď îñ ŕáñĝé; ʠûéûéš ţĥáţ ŕéɱöṽé ƒîñîšĥéď ĵöƀš šĥöŵ ƒéŵ ċöɱƥļéţéď. ························································⟧",
+  "jobs.overviewAdded.title":
+    "⟦Áďďéď îñ ŕáñĝé, ŵĥéŕé ţĥéý áŕé ñöŵ <muted>(šţîļļ šţöŕéď)</muted> ····················⟧",
+  "jobs.overviewAdded.total": "⟦Ţöţáļ ··⟧",
+  "jobs.overviewSections.columnBusy": "⟦Ɓûšý ··⟧",
+  "jobs.overviewSections.columnJobs": "⟦Ĵöƀš öṽéŕ ţîɱé ······⟧",
+  "jobs.overviewSections.columnQueue": "⟦Ǫûéûé ··⟧",
+  "jobs.overviewSections.columnRunner": "⟦Ŕûññéŕ ···⟧",
+  "jobs.overviewSections.columnRuns": "⟦Ŕûñš öṽéŕ ţîɱé ······⟧",
+  "jobs.overviewSections.columnWorker": "⟦Ŵöŕķéŕ ···⟧",
+  "jobs.overviewSections.completed": "⟦Ċöɱƥļéţéď ····⟧",
+  "jobs.overviewSections.everyRunner":
+    "⟦Éṽéŕý ŕûññéŕ: {started} šţáŕţéď, {failed} ƒáîļéď, {axis} ··············⟧",
+  "jobs.overviewSections.everyWorker":
+    "⟦Éṽéŕý ŵöŕķéŕ: {completed} ċöɱƥļéţéď, {failed} ƒáîļéď, {axis} ··············⟧",
+  "jobs.overviewSections.failed": "⟦Ƒáîļéď ···⟧",
+  "jobs.overviewSections.failedMeans":
+    "⟦Ŕûñš ţĥáţ ţĥŕéŵ. Ţîɱéöûţš áñď ķîļļš áŕé ċöûñţéď áƥáŕţ, šö ţĥîš îš ñöţ ţĥé ŕûññéŕ''š ļîƒéţîɱé ƒáîļéď ċöûñţ. ··········································⟧",
+  "jobs.overviewSections.inFlight":
+    "⟦Ŕûñš îñ ƒļîĝĥţ (ďéŕîṽéď ƒŕöɱ šţáŕţéď ɱîñûš ƒîñîšĥéď, áñď ďŕîƒţîñĝ áċŕöšš ţĥé ŕáñĝé ƀöûñďáŕý), {axis} ······································⟧",
+  "jobs.overviewSections.inFlightNote":
+    "⟦Ţĥé šéċöñď ļîñé îš <strong>ďéŕîṽéď</strong> ƒŕöɱ šţáŕţéď ɱîñûš ƒîñîšĥéď; îţ ďŕîƒţš áċŕöšš ţĥé ŕáñĝé ƀöûñďáŕý. “Ŕûññîñĝ ñöŵ” áƀöṽé îš ţĥé ĥöñéšţ îñšţáñţáñéöûš ƒîĝûŕé. ····························································⟧",
+  "jobs.overviewSections.loadingRunners":
+    "⟦Ļöáďîñĝ ŕûññéŕ áñáļýţîċš ··········⟧",
+  "jobs.overviewSections.loadingWorkers":
+    "⟦Ļöáďîñĝ ŵöŕķéŕ áñáļýţîċš ··········⟧",
+  "jobs.overviewSections.noRunnersDescription":
+    "⟦Ţĥîš ÁƤÎ ŕéáċĥéš ñö ŕûññéŕš, šö ţĥéŕé îš ñöţĥîñĝ ţö ċĥáŕţ. Á ŕûññéŕ ŵîţĥ ñöţĥîñĝ îñ ţĥé ŕáñĝé šţîļļ ĝéţš á ŕöŵ öƒ žéŕöš. ················································⟧",
+  "jobs.overviewSections.noRunnersTitle": "⟦Ñö ŕûññéŕš ····⟧",
+  "jobs.overviewSections.noSamples":
+    "⟦Ñö ĥéáŕţƀéáţ ļáñďéď îñ ţĥîš ŕáñĝé, šö ñöţĥîñĝ ŵáš šáɱƥļéď — ñöţ ţĥáţ îţ ŵáš îďļé. ·································⟧",
+  "jobs.overviewSections.noWorkersDescription":
+    "⟦Ñö ŵöŕķéŕ îš ļîṽé, áñď ñöñé ċöɱƥļéţéď öŕ ƒáîļéď áñýţĥîñĝ öṽéŕ ţĥé ŕáñĝé šĥöŵñ. ································⟧",
+  "jobs.overviewSections.noWorkersTitle": "⟦Ñö ŵöŕķéŕš ţö šĥöŵ ········⟧",
+  "jobs.overviewSections.notKept": "⟦ñöţ ķéƥţ ····⟧",
+  "jobs.overviewSections.rowsNote":
+    "⟦Á ŕöŵ îš á ŵöŕķéŕ ķéý ţĥáţ ďîď ŵöŕķ îñ ţĥîš ŕáñĝé öŕ îš ļîṽé ñöŵ — á šţöƥƥéď ŵöŕķéŕ ķééƥš îţš ŕöŵ ŵĥîļé îţš ċöûñţš áŕé îñ ŕáñĝé, áñď á ļîṽé öñé ŵîţĥ ñöţĥîñĝ ţö šĥöŵ ĥáš á ŕöŵ öƒ žéŕöš. Îţ îš ñöţ á ļîšţ öƒ ŕûññîñĝ ŵöŕķéŕš. ·························································································⟧",
+  "jobs.overviewSections.runnerLink":
+    "⟦{runner}: îţš ŕûñš, ĥîšţöŕý áñď šéţţîñĝš ·············⟧",
+  "jobs.overviewSections.runnerPages": "⟦Ŕûññéŕ ƥáĝéš ·····⟧",
+  "jobs.overviewSections.runnerSparkline":
+    "⟦{runner}: {started} šţáŕţéď, {failed} ƒáîļéď, {axis} ·········⟧",
+  "jobs.overviewSections.runnerTotals": "⟦Ŕûññéŕ ţöţáļš ······⟧",
+  "jobs.overviewSections.runners": "⟦Ŕûññéŕš ···⟧",
+  "jobs.overviewSections.runnersError":
+    "⟦Ċöûļď ñöţ ļöáď ŕûññéŕ áñáļýţîċš ·············⟧",
+  "jobs.overviewSections.runnersTruncated":
+    "⟦Šĥöŵîñĝ ţĥé {count, plural, one {# ƀûšîéšţ ŕûññéŕ} other {# ƀûšîéšţ ŕûññéŕš}} öƒ {total}, ŕáñķéď ƀý ŕûñš šţáŕţéď îñ ţĥîš ŕáñĝé. ···································⟧",
+  "jobs.overviewSections.runningNow": "⟦Ŕûññîñĝ ñöŵ ·····⟧",
+  "jobs.overviewSections.runningNowHint":
+    "⟦Ƒŕöɱ ţĥé ļöċķš, ŕîĝĥţ ñöŵ — ñöţ á ƒîĝûŕé áƀöûţ ţĥé ŕáñĝé. ·······················⟧",
+  "jobs.overviewSections.runningNowHintTruncated":
+    "⟦Ƒŕöɱ ţĥé ļöċķš, ŕîĝĥţ ñöŵ — ñöţ á ƒîĝûŕé áƀöûţ ţĥé ŕáñĝé. Ɓéýöñď ţĥé ŕûññéŕš ļîšţéď îţ ċöûñţš öñļý ţĥîš ƥŕöċéšš''š öŵñ. ················································⟧",
+  "jobs.overviewSections.started": "⟦Šţáŕţéď ···⟧",
+  "jobs.overviewSections.succeeded": "⟦Šûċċééďéď ····⟧",
+  "jobs.overviewSections.timedOutKilled": "⟦Ţîɱéď öûţ / ķîļļéď ········⟧",
+  "jobs.overviewSections.unavailable": "⟦ûñáṽáîļáƀļé ·····⟧",
+  "jobs.overviewSections.workerKeys": "⟦Ŵöŕķéŕ ķéýš ·····⟧",
+  "jobs.overviewSections.workerKeysHint":
+    "⟦Šţáƀļé ķéýš, ñöţ îñċáŕñáţîöñš: á ŕéďéƥļöý ķééƥš öñé ŕöŵ. ·······················⟧",
+  "jobs.overviewSections.workerLink":
+    "⟦Éṽéŕý îñšţáñċé öƒ {key}, îţš šéţţîñĝš áñď îţš ñûɱƀéŕš ····················⟧",
+  "jobs.overviewSections.workerPages": "⟦Ŵöŕķéŕ ƥáĝéš ·····⟧",
+  "jobs.overviewSections.workerSparkline":
+    "⟦{key}: {completed} ċöɱƥļéţéď, {failed} ƒáîļéď, {axis} ··········⟧",
+  "jobs.overviewSections.workerTotals": "⟦Ŵöŕķéŕ ţöţáļš ······⟧",
+  "jobs.overviewSections.workers": "⟦Ŵöŕķéŕš ···⟧",
+  "jobs.overviewSections.workersError":
+    "⟦Ċöûļď ñöţ ļöáď ŵöŕķéŕ áñáļýţîċš ·············⟧",
+  "jobs.overviewSections.workersTruncated":
+    "⟦Šĥöŵîñĝ ţĥé {count, plural, one {# ƀûšîéšţ ŵöŕķéŕ ķéý} other {# ƀûšîéšţ ŵöŕķéŕ ķéýš}} öƒ {total}, ŕáñķéď ƀý ĵöƀš ċöɱƥļéţéď îñ ţĥîš ŕáñĝé. ·······································⟧",
+  "jobs.queue.addFlow": "⟦Áďď ƒļöŵ ····⟧",
+  "jobs.queue.addJob": "⟦Áďď ĵöƀ ···⟧",
+  "jobs.queue.breadcrumb": "⟦Ǫûéûéš ···⟧",
+  "jobs.queue.details": "⟦Ďéţáîļš ···⟧",
+  "jobs.queue.detailsTabs": "⟦Ǫûéûé ďéţáîļš ······⟧",
+  "jobs.queue.jobs": "⟦Ĵöƀš ··⟧",
+  "jobs.queue.jobsHiddenDescription":
+    "⟦Ýöû ɱáý ñöţ ļîšţ ţĥîš ʠûéûé''š ĵöƀš. ··············⟧",
+  "jobs.queue.jobsHiddenTitle": "⟦Ĵöƀš ĥîďďéñ ·····⟧",
+  "jobs.queue.loadError": "⟦Ċöûļď ñöţ ļöáď ţĥé ʠûéûé {queue} ··········⟧",
+  "jobs.queue.loadingLimits": "⟦Ļöáďîñĝ ļîɱîţš ······⟧",
+  "jobs.queue.panelDemand": "⟦Ďéɱáñď ···⟧",
+  "jobs.queue.panelJobDefaults": "⟦Ĵöƀ ďéƒáûļţš ·····⟧",
+  "jobs.queue.panelLimits": "⟦Ļîɱîţš ···⟧",
+  "jobs.queue.panelRepeatables": "⟦Ŕéƥéáţáƀļéš ·····⟧",
+  "jobs.queue.panelSummon": "⟦Šûɱɱöñ ···⟧",
+  "jobs.queue.panelThroughput": "⟦Ţĥŕöûĝĥƥûţ ····⟧",
+  "jobs.queue.panelWorkers": "⟦Ŵöŕķéŕš ···⟧",
+  "jobs.queue.paused": "⟦Ƥáûšéď ···⟧",
+  "jobs.queue.total": "⟦{total, plural, one {# ĵöƀ} other {# ĵöƀš}} ····⟧",
+  "jobs.queue.updated": "⟦Ûƥďáţéď <time></time> ····⟧",
+  "jobs.queueActions.clean": "⟦Ċļéáñ… ···⟧",
+  "jobs.queueActions.cleanConfirm": "⟦Ċļéáñ ··⟧",
+  "jobs.queueActions.cleanDescription":
+    "⟦Ŕéɱöṽéš ĵöƀš îñ öñé šţáţé ţĥáţ áŕé öļďéŕ ţĥáñ ţĥé áĝé ýöû ĝîṽé, ûƥ ţö ţĥé ļîɱîţ. Ţĥîš ċáññöţ ƀé ûñďöñé. ··········································⟧",
+  "jobs.queueActions.cleanPending": "⟦Ċļéáñîñĝ… ····⟧",
+  "jobs.queueActions.cleanRemoved": "⟦Ŕéɱöṽéď: {ids} ····⟧",
+  "jobs.queueActions.cleanTitle": "⟦Ċļéáñ {queue}? ···⟧",
+  "jobs.queueActions.cleaned":
+    "⟦Ċļéáñéď {count, plural, one {# ĵöƀ} other {# ĵöƀš}} ƒŕöɱ {queue} ··········⟧",
+  "jobs.queueActions.drain": "⟦Ďŕáîñ… ···⟧",
+  "jobs.queueActions.drainConfirm": "⟦Ďŕáîñ ··⟧",
+  "jobs.queueActions.drainDelayed": "⟦Áļšö ŕéɱöṽé ďéļáýéď ĵöƀš ··········⟧",
+  "jobs.queueActions.drainDescription":
+    "⟦Ŕéɱöṽéš éṽéŕý ŵáîţîñĝ ĵöƀ (áñď, îƒ ċĥöšéñ, éṽéŕý ďéļáýéď öñé). Ŕûññîñĝ ĵöƀš áŕé ñöţ ţöûċĥéď. Ţĥîš ċáññöţ ƀé ûñďöñé. ··············································⟧",
+  "jobs.queueActions.drainPending": "⟦Ďŕáîñîñĝ… ····⟧",
+  "jobs.queueActions.drainTitle": "⟦Ďŕáîñ {queue}? ···⟧",
+  "jobs.queueActions.drained":
+    "⟦Ďŕáîñéď {count, plural, one {# ĵöƀ} other {# ĵöƀš}} ƒŕöɱ {queue} ··········⟧",
+  "jobs.queueActions.group": "⟦Ǫûéûé áċţîöñš ······⟧",
+  "jobs.queueActions.inProgress":
+    "⟦Á ŕéţŕý-áļļ îš áļŕéáďý ŕûññîñĝ öñ ţĥîš ʠûéûé. Öñļý öñé ŕûñš ƥéŕ ʠûéûé áţ á ţîɱé; ŵáîţ ƒöŕ îţ ţö ƒîñîšĥ, ţĥéñ ţŕý áĝáîñ. ················································⟧",
+  "jobs.queueActions.jobName": "⟦Ĵöƀ ñáɱé ····⟧",
+  "jobs.queueActions.jobNameHint":
+    "⟦Öƥţîöñáļ: öñļý ĵöƀš ŵîţĥ éẋáċţļý ţĥîš ñáɱé. ··················⟧",
+  "jobs.queueActions.jobNamePlaceholder":
+    "⟦é.ĝ. šéñď-ŵéļċöɱé-éɱáîļ ··········⟧",
+  "jobs.queueActions.limit": "⟦Ļîɱîţ ··⟧",
+  "jobs.queueActions.limitHint": "⟦Áţ ɱöšţ {max, number}. ····⟧",
+  "jobs.queueActions.limitPlaceholder": "⟦é.ĝ. 1000 ····⟧",
+  "jobs.queueActions.limitRange": "⟦Ɓéţŵééñ 1 áñď {max, number}. ······⟧",
+  "jobs.queueActions.olderThan": "⟦Öļďéŕ ţĥáñ ····⟧",
+  "jobs.queueActions.olderThanPlaceholder": "⟦é.ĝ. 7 ···⟧",
+  "jobs.queueActions.pause": "⟦Ƥáûšé ··⟧",
+  "jobs.queueActions.pauseError": "⟦Ċöûļď ñöţ ƥáûšé {queue} ·······⟧",
+  "jobs.queueActions.paused": "⟦Ƥáûšéď {queue} ···⟧",
+  "jobs.queueActions.reason": "⟦Ƒáîļûŕé ŕéášöñ ċöñţáîñš ··········⟧",
+  "jobs.queueActions.reasonHint":
+    "⟦Öƥţîöñáļ: á ƥļáîñ šûƀšţŕîñĝ öƒ “ÉŕŕöŕÑáɱé: ɱéššáĝé”. ·····················⟧",
+  "jobs.queueActions.reasonPlaceholder": "⟦é.ĝ. ŢîɱéöûţÉŕŕöŕ ·······⟧",
+  "jobs.queueActions.resetAttempts": "⟦Ŕéšéţ áţţéɱƥţš ······⟧",
+  "jobs.queueActions.resume": "⟦Ŕéšûɱé ···⟧",
+  "jobs.queueActions.resumeError": "⟦Ċöûļď ñöţ ŕéšûɱé {queue} ·······⟧",
+  "jobs.queueActions.resumed": "⟦Ŕéšûɱéď {queue} ····⟧",
+  "jobs.queueActions.retried":
+    "⟦Ŕéţŕîéď {count, plural, one {# ĵöƀ} other {# ĵöƀš}} îñ {queue} ·········⟧",
+  "jobs.queueActions.retriedTruncated":
+    "⟦{ids} (îďš öƒ ţĥé ƒîŕšţ {max} öñļý) ··········⟧",
+  "jobs.queueActions.retryAll": "⟦Ŕéţŕý áļļ… ····⟧",
+  "jobs.queueActions.retryAllConfirm": "⟦Ŕéţŕý áļļ ····⟧",
+  "jobs.queueActions.retryAllDescription":
+    "⟦Ṁöṽéš ɱáţċĥîñĝ ĵöƀš ƀáċķ ţö ŵáîţîñĝ. Îţ ŕûñš ţö ċöɱƥļéţîöñ ƀéƒöŕé áñšŵéŕîñĝ, ŵĥîċĥ ċáñ ţáķé á ŵĥîļé öñ á ļáŕĝé ʠûéûé. ···············································⟧",
+  "jobs.queueActions.retryAllPending":
+    "⟦Ŕéţŕýîñĝ… ţĥîš ċáñ ţáķé á ŵĥîļé ·············⟧",
+  "jobs.queueActions.retryAllTitleCompleted":
+    "⟦Ŕéţŕý éṽéŕý ċöɱƥļéţéď ĵöƀ îñ {queue}? ············⟧",
+  "jobs.queueActions.retryAllTitleDead":
+    "⟦Ŕéţŕý éṽéŕý ďéáď ĵöƀ îñ {queue}? ··········⟧",
+  "jobs.queueActions.retryAllTitleFailed":
+    "⟦Ŕéţŕý éṽéŕý ŕéţŕýîñĝ ĵöƀ îñ {queue}? ············⟧",
+  "jobs.queueActions.state": "⟦Šţáţé ··⟧",
+  "jobs.queueActions.unit": "⟦Ûñîţ ··⟧",
+  "jobs.queueActions.unitDays": "⟦ďáýš ··⟧",
+  "jobs.queueActions.unitHours": "⟦ĥöûŕš ··⟧",
+  "jobs.queueActions.unitMinutes": "⟦ɱîñûţéš ···⟧",
+  "jobs.queueFormat.every": "⟦éṽéŕý {interval} ···⟧",
+  "jobs.queueFormat.idsMore": "⟦{ids} áñď {rest, number} ɱöŕé ····⟧",
+  "jobs.queues.deniedDescription":
+    "⟦Ýöû ɱáý ñöţ ļîšţ ʠûéûéš öñ ţĥîš ÁƤÎ. ···············⟧",
+  "jobs.queues.deniedTitle": "⟦Ñöţĥîñĝ ţö šĥöŵ ······⟧",
+  "jobs.queues.emptyDescription":
+    "⟦Ǫûéûéš áƥƥéáŕ ĥéŕé öñċé á ĵöƀ îš áďďéď ţö öñé. ···················⟧",
+  "jobs.queues.emptyTitle": "⟦Ñö ʠûéûéš ýéţ ······⟧",
+  "jobs.queues.loadError": "⟦Ċöûļď ñöţ ļöáď ʠûéûéš ·········⟧",
+  "jobs.queues.loading": "⟦Ļöáďîñĝ ʠûéûéš ······⟧",
+  "jobs.queues.noMatchDescription":
+    "⟦Ñö ʠûéûé ñáɱé ċöñţáîñš “{search}”. ···········⟧",
+  "jobs.queues.noMatchTitle": "⟦Ñö ʠûéûéš ɱáţċĥ ······⟧",
+  "jobs.queues.pages": "⟦Ǫûéûé ƥáĝéš ·····⟧",
+  "jobs.queues.searchGroup": "⟦Ǫûéûé šéáŕċĥ ·····⟧",
+  "jobs.queues.searchLabel": "⟦Šéáŕċĥ ʠûéûéš ƀý ñáɱé ·········⟧",
+  "jobs.queues.searchPlaceholder": "⟦Šéáŕċĥ ʠûéûéš ······⟧",
+  "jobs.queues.title": "⟦Ǫûéûéš ···⟧",
+  "jobs.repeatables.actionsHeader": "⟦Áċţîöñš ···⟧",
+  "jobs.repeatables.cancel": "⟦Ċáñċéļ ···⟧",
+  "jobs.repeatables.confirmDescription":
+    "⟦Ñö ƒûŕţĥéŕ öċċûŕŕéñċéš áŕé šċĥéďûļéď. Ĵöƀš îţ áļŕéáďý ƥŕöďûċéď šţáý. ····························⟧",
+  "jobs.repeatables.confirmLabel": "⟦Ŕéɱöṽé ···⟧",
+  "jobs.repeatables.confirmTitle":
+    "⟦Ŕéɱöṽé ţĥé ŕéƥéáţ šéŕîéš {key}? ···········⟧",
+  "jobs.repeatables.dataField": "⟦Ďáţá ··⟧",
+  "jobs.repeatables.dataHeader": "⟦Ďáţá ··⟧",
+  "jobs.repeatables.dataHint": "⟦ĴŠÖÑ; ñûļļ îš áļļöŵéď. ·········⟧",
+  "jobs.repeatables.dataInvalid": "⟦Ţĥé ďáţá îš ñöţ ṽáļîď ĴŠÖÑ. ···········⟧",
+  "jobs.repeatables.dataLabel": "⟦Ďáţá öƒ {key} ····⟧",
+  "jobs.repeatables.dataMissing":
+    "⟦Éñţéŕ ţĥé ñéŵ ďáţá áš ĴŠÖÑ (ñûļļ îš áļļöŵéď). ··················⟧",
+  "jobs.repeatables.dataPlaceholder":
+    '⟦\'{\' "ŕéƥöŕţ": "ďáîļý-šáļéš", "ŕéċîƥîéñţš": ["öƥš@éẋáɱƥļé.ċöɱ"] \'}\' ·························⟧',
+  "jobs.repeatables.dataSaved":
+    "⟦Šáṽéď ţĥé ďáţá öƒ ţĥé ŕéƥéáţ šéŕîéš {key} ···············⟧",
+  "jobs.repeatables.dataTooLarge":
+    "⟦Ţĥé ďáţá îš ļáŕĝéŕ ţĥáñ ţĥé ÁƤÎ áċċéƥţš. ················⟧",
+  "jobs.repeatables.disable": "⟦Ďîšáƀļé ···⟧",
+  "jobs.repeatables.disableLabel": "⟦Ďîšáƀļé ŕéƥéáţáƀļé {key} ········⟧",
+  "jobs.repeatables.disabled":
+    "⟦Ďîšáƀļéď ţĥé ŕéƥéáţ šéŕîéš {key}: îţ šċĥéďûļéš ñöţĥîñĝ ûñţîļ éñáƀļéď ··························⟧",
+  "jobs.repeatables.disabledBadge": "⟦Ďîšáƀļéď ····⟧",
+  "jobs.repeatables.disabledHint":
+    "⟦Šċĥéďûļéš ñöţĥîñĝ ûñţîļ îţ îš éñáƀļéď ···············⟧",
+  "jobs.repeatables.disabling": "⟦Ďîšáƀļîñĝ… ····⟧",
+  "jobs.repeatables.edit": "⟦Éďîţ ďáţá… ····⟧",
+  "jobs.repeatables.editDescription":
+    "⟦Éṽéŕý öċċûŕŕéñċé ƒŕöɱ ñöŵ öñ ŕûñš ŵîţĥ ţĥîš ďáţá, áñď šö ďöéš ţĥé öñé áļŕéáďý šċĥéďûļéď, ûñļéšš á ŵöŕķéŕ ĥáš šţáŕţéď îţ. Ţĥé šċĥéďûļé šţáýš áš îţ îš. ····························································⟧",
+  "jobs.repeatables.editLabel":
+    "⟦Éďîţ ţĥé ďáţá öƒ ŕéƥéáţáƀļé {key} ············⟧",
+  "jobs.repeatables.editTitle": "⟦Éďîţ ţĥé ďáţá öƒ {key} ·······⟧",
+  "jobs.repeatables.emptyDescription":
+    "⟦Ñö ŕéƥéáţ šéŕîéš îš šċĥéďûļéď öñ ţĥîš ʠûéûé. ··················⟧",
+  "jobs.repeatables.emptyTitle": "⟦Ñö ŕéƥéáţáƀļéš ······⟧",
+  "jobs.repeatables.enable": "⟦Éñáƀļé ···⟧",
+  "jobs.repeatables.enableLabel": "⟦Éñáƀļé ŕéƥéáţáƀļé {key} ········⟧",
+  "jobs.repeatables.enabled":
+    "⟦Éñáƀļéď ţĥé ŕéƥéáţ šéŕîéš {key}: îţš ñéẋţ öċċûŕŕéñċé îš šċĥéďûļéď ƒŕöɱ ñöŵ ····························⟧",
+  "jobs.repeatables.enabling": "⟦Éñáƀļîñĝ… ····⟧",
+  "jobs.repeatables.keyHeader": "⟦Ķéý ··⟧",
+  "jobs.repeatables.loadFailed": "⟦Ċöûļď ñöţ ļöáď ŕéƥéáţáƀļéš ···········⟧",
+  "jobs.repeatables.loading": "⟦Ļöáďîñĝ ŕéƥéáţáƀļéš ········⟧",
+  "jobs.repeatables.nameHeader": "⟦Ñáɱé ··⟧",
+  "jobs.repeatables.nextRunHeader": "⟦Ñéẋţ ŕûñ ····⟧",
+  "jobs.repeatables.pagerLabel": "⟦Ŕéƥéáţáƀļé ƥáĝéš ·······⟧",
+  "jobs.repeatables.pausedDisabled": "⟦ƥáûšéď (ďîšáƀļéď) ·······⟧",
+  "jobs.repeatables.remove": "⟦Ŕéɱöṽé… ···⟧",
+  "jobs.repeatables.removeLabel": "⟦Ŕéɱöṽé ŕéƥéáţáƀļé {key} ········⟧",
+  "jobs.repeatables.removed": "⟦Ŕéɱöṽéď ţĥé ŕéƥéáţ šéŕîéš {key} ···········⟧",
+  "jobs.repeatables.runsHeader": "⟦Ŕûñš ··⟧",
+  "jobs.repeatables.save": "⟦Šáṽé ··⟧",
+  "jobs.repeatables.saving": "⟦Šáṽîñĝ… ···⟧",
+  "jobs.repeatables.scheduleHeader": "⟦Šċĥéďûļé ····⟧",
+  "jobs.repeatables.seriesGone":
+    "⟦Ţĥé ŕéƥéáţ šéŕîéš “{key}” ñö ļöñĝéŕ éẋîšţš: šöɱéƀöďý ŕéɱöṽéď îţ, öŕ îţ éñďéď. Ŕéƒŕéšĥ ţö šéé ţĥé šéŕîéš ţĥéŕé áŕé ñöŵ. ··············································⟧",
+  "jobs.repeatables.tableLabel": "⟦Ŕéƥéáţáƀļéš öƒ {queue} ······⟧",
+  "jobs.repeatables.toggleFailed":
+    "⟦Ċöûļď ñöţ ċĥáñĝé ţĥé ŕéƥéáţ šéŕîéš ··············⟧",
+  "jobs.start.nothingDescription":
+    "⟦Ţĥîš ÁƤÎ öƒƒéŕš ýöû ñö šċŕééñš. Ášķ ƒöŕ áċċéšš, öŕ ċĥéċķ ţĥé ɱöûñţ''š šéċţîöñš. ································⟧",
+  "jobs.start.nothingTitle": "⟦Ñöţĥîñĝ ţö šĥöŵ ······⟧",
+  "jobs.summon.checkNone": "⟦Ñöţĥîñĝ ţö šûɱɱöñ ·······⟧",
+  "jobs.summon.checkNoneDemand":
+    "⟦Ñöţĥîñĝ ţö šûɱɱöñ: ďéɱáñď öñ {queue} îš {demand, number} ··············⟧",
+  "jobs.summon.checkOther": "⟦Šûɱɱöñ ċĥéċķ: {action} ······⟧",
+  "jobs.summon.checkReleased":
+    "⟦Ŕéļéášéď: ţĥé šûɱɱöñéŕ ŵáš šéţ ƀáċķ ţö žéŕö ··················⟧",
+  "jobs.summon.checkSkipped": "⟦Ñöţĥîñĝ šûɱɱöñéď: {reason} ········⟧",
+  "jobs.summon.checkSkippedNoReason":
+    "⟦Ñöţĥîñĝ šûɱɱöñéď: á ĝûáŕď ĥéļď îţ ƀáċķ ················⟧",
+  "jobs.summon.checkSummoned": "⟦{outcome}: áţţéɱƥţ {id} ····⟧",
+  "jobs.summon.checkSummonedOutcome": "⟦Šûɱɱöñéď ····⟧",
+  "jobs.summon.coverageHeader": "⟦Ċöṽéŕáĝé ····⟧",
+  "jobs.summon.coverageMissing": "⟦✗ {queue} ɱîššîñĝ ····⟧",
+  "jobs.summon.coverageMissingHint":
+    "⟦Ñö ŵöŕķéŕ ŕéĝîšţéŕéď öñ ţĥîš ʠûéûé ƀéƒöŕé ţĥé áţţéɱƥţ''š ƀööţ ƀûďĝéţ ŕáñ öûţ. ·······························⟧",
+  "jobs.summon.coverageOther": "⟦{queue} {state} ·⟧",
+  "jobs.summon.coveragePending": "⟦{queue} ƥéñďîñĝ ····⟧",
+  "jobs.summon.coverageRegistered": "⟦✓ {queue} ·⟧",
+  "jobs.summon.eventSummary":
+    "⟦{outcome}{hasCount, select, yes { {count, plural, one {# ŵöŕķéŕ} other {# ŵöŕķéŕš}}} other {}}{hasKind, select, yes { ({kind})} other {}}{hasReason, select, yes {, ƀéċáûšé {reason}} other {}}{hasQueues, select, yes {, ƒöŕ {queues}} other {}}{hasMissing, select, yes {; ɱîššîñĝ {missing}} other {}}{hasDetail, select, yes {: {detail}} other {}} ···················⟧",
+  "jobs.summon.inert":
+    "⟦Ţĥîš ċöñţŕöļļéŕ îš îñéŕţ: îţ šûɱɱöñš ñöţĥîñĝ. ··················⟧",
+  "jobs.summon.inertNewerMarker":
+    "⟦Á ñéŵéŕ ṽéŕšîöñ öƒ @ƀûññéŕý/ĵöƀš ŵŕöţé ţĥîš ʠûéûé''š šûɱɱöñ šţáţé: ţĥîš ṽéŕšîöñ ļéáṽéš îţ áļöñé, šûɱɱöñš ñöţĥîñĝ ƒöŕ îţ áñď ċáññöţ ŕéáď îţš ƀûďĝéţ. ···························································⟧",
+  "jobs.summon.inertSummonedProcess":
+    "⟦Ţĥé ÁƤÎ''š öŵñ ƥŕöċéšš ŵáš šûɱɱöñéď (öŕ îš á ŕûññéŕ ċĥîļď), áñď ţĥé ƥöļîċý ďöéš ñöţ áļļöŵ šûɱɱöñîñĝ ƒŕöɱ öñé, šö ţĥîš ċöñţŕöļļéŕ šûɱɱöñš ñöţĥîñĝ. ··························································⟧",
+  "jobs.summon.inertUnknown":
+    '⟦Ţĥîš ċöñţŕöļļéŕ îš îñéŕţ ("{reason}"): îţ šûɱɱöñš ñöţĥîñĝ. ····················⟧',
+  "jobs.summon.inertUnreadableMarker":
+    "⟦Ţĥîš ʠûéûé''š šûɱɱöñ šţáţé ċáññöţ ƀé ŕéáď: îţ îš ñöţ îñ á šĥáƥé áñý ṽéŕšîöñ öƒ @ƀûññéŕý/ĵöƀš ŵŕîţéš, šö îţš áţţéɱƥţš, ƒáîļûŕéš áñď ƀûďĝéţ áŕé ûñķñöŵñ ĥéŕé. ······························································⟧",
+  "jobs.summon.outcomeAlreadyRunning": "⟦Áļŕéáďý ŕûññîñĝ ······⟧",
+  "jobs.summon.outcomeAlreadyRunningHint":
+    "⟦Ţĥé ƥļáţƒöŕɱ ŕéƥöŕţéď ţĥé ċöɱƥûţé áļŕéáďý ŕûññîñĝ. ····················⟧",
+  "jobs.summon.outcomeBudgetExhausted": "⟦Ɓûďĝéţ éẋĥáûšţéď ·······⟧",
+  "jobs.summon.outcomeBudgetExhaustedHint":
+    "⟦Ţĥé ĥöûŕļý öŕ ďáîļý áţţéɱƥţ ƀûďĝéţ îš ûšéď ûƥ: ñöţĥîñĝ îš šûɱɱöñéď ûñţîļ îţ ŕéšéţš. ··································⟧",
+  "jobs.summon.outcomeDeduped": "⟦Ďéďûƥļîċáţéď ·····⟧",
+  "jobs.summon.outcomeDedupedHint":
+    "⟦Ţĥé ƥļáţƒöŕɱ ŕéċöĝñîšéď á ŕéţŕîéď ċáļļ áñď šţáŕţéď ñöţĥîñĝ ñéŵ. ··························⟧",
+  "jobs.summon.outcomeFailed": "⟦Ƒáîļéď ···⟧",
+  "jobs.summon.outcomeFailedHint":
+    "⟦Ţĥé šûɱɱöñéŕ''š ċáļļ ƒáîļéď. Ċöûñţš ţöŵáŕďš ţĥé ƀáċķöƒƒ áñď ţĥé ċîŕċûîţ, áñď áñ áûţĥ öŕ ɱîšċöñƒîĝûŕáţîöñ éŕŕöŕ öƥéñš ţĥé ċîŕċûîţ áţ öñċé. Á ċáļļ ţĥáţ ţîɱéď öûţ šţáýš öñ îţš ŵáý, áñď ċöûñţš öñļý îƒ ñö ŵöŕķéŕ ŕéĝîšţéŕš îñ ţîɱé. ··························································································⟧",
+  "jobs.summon.outcomeLost": "⟦Ļöšţ ··⟧",
+  "jobs.summon.outcomeLostHint":
+    "⟦Ñö ŵöŕķéŕ ŕéĝîšţéŕéď ŵîţĥîñ ţĥé ƀööţ ƀûďĝéţ. Ċöûñţš ţöŵáŕďš ţĥé ƀáċķöƒƒ áñď ţĥé ċîŕċûîţ. ····································⟧",
+  "jobs.summon.outcomeRegistered": "⟦Ŕéĝîšţéŕéď ····⟧",
+  "jobs.summon.outcomeRegisteredHint":
+    "⟦Á šûɱɱöñéď ŵöŕķéŕ ŕéĝîšţéŕéď: ţĥé áţţéɱƥţ ďîď îţš ĵöƀ. ······················⟧",
+  "jobs.summon.outcomeReleased": "⟦Ŕéļéášéď ····⟧",
+  "jobs.summon.outcomeReleasedHint":
+    "⟦Á šċáļé-šţýļé šûɱɱöñéŕ ŵáš šéţ ƀáċķ ţö žéŕö. ··················⟧",
+  "jobs.summon.outcomeStarted": "⟦Šţáŕţéď ···⟧",
+  "jobs.summon.outcomeStartedHint":
+    "⟦Ţĥé šûɱɱöñéŕ šţáŕţéď ċöɱƥûţé. Îţ ċöûñţš áš á ŵöŕķéŕ öñ îţš ŵáý ûñţîļ öñé ŕéĝîšţéŕš öŕ ţĥé ƀööţ ƀûďĝéţ ŕûñš öûţ. ·············································⟧",
+  "jobs.summon.outcomeUnavailable": "⟦Ûñáṽáîļáƀļé ·····⟧",
+  "jobs.summon.outcomeUnavailableHint":
+    "⟦Ţĥé ƥļáţƒöŕɱ ċöûļď ñöţ šţáŕţ öñé ñöŵ: ñö ċáƥáċîţý, á ţĥŕöţţļéď ċáļļ öŕ á šƥéñţ ʠûöţá. Îţ ċöûñţš ţöŵáŕďš ţĥé ƀáċķöƒƒ áñď ţĥé ċîŕċûîţ, éẋċéƥţ á ţĥŕöţţļé, ŵĥîċĥ öñļý ŵáîţš ţĥé ƥļáţƒöŕɱ''š ŕéţŕý ţîɱé. ··············································································⟧",
+  "jobs.summon.outcomeUnknownHint":
+    "⟦Áñ öûţċöɱé ţĥîš ṽéŕšîöñ öƒ ţĥé ÛÎ ďöéš ñöţ ķñöŵ. ····················⟧",
+  "jobs.summon.partial":
+    "⟦Ƥáŕţîáļ: ñö ŵöŕķéŕ ŕéĝîšţéŕéď öñ {queues} ··············⟧",
+  "jobs.summon.partialHint":
+    "⟦Á šĥáŕéď ûñîţ ţĥáţ ŕéĝîšţéŕš öñ öñļý šöɱé öƒ îţš ʠûéûéš ċöûñţš áš á ƒáîļéď áţţéɱƥţ, šö ţĥé ċöñţŕöļļéŕ ƀáċķš öƒƒ ŕáţĥéŕ ţĥáñ šûɱɱöñîñĝ áĝáîñ áñď áĝáîñ. ····························································⟧",
+  "jobs.summon.reasonAdd": "⟦á ĵöƀ ŵáš áďďéď ······⟧",
+  "jobs.summon.reasonEvent": "⟦áñöţĥéŕ ƥŕöċéšš''š éṽéñţ ··········⟧",
+  "jobs.summon.reasonManual": "⟦á ɱáñûáļ šûɱɱöñ ······⟧",
+  "jobs.summon.reasonPoll": "⟦ţĥé ƥéŕîöďîċ ċĥéċķ ········⟧",
+  "jobs.summon.reasonSchedule": "⟦á šċĥéďûļé ····⟧",
+  "jobs.summon.reasonTimer": "⟦á ďéļáýéď ĵöƀ ċöɱîñĝ ďûé ··········⟧",
+  "jobs.summon.sharedUnitForbidden":
+    "⟦Ţĥîš ñééďš ʠûéûéš.šûɱɱöñ öñ éṽéŕý ʠûéûé öƒ ţĥé šĥáŕéď ûñîţ, îñċļûďîñĝ áñý ýöû ċáññöţ šéé. ····································⟧",
+  "jobs.summon.skipBackoff":
+    "⟦îţ îš ƀáċķîñĝ öƒƒ áƒţéŕ á ƒáîļûŕé ··············⟧",
+  "jobs.summon.skipBudget": "⟦ţĥé áţţéɱƥţ ƀûďĝéţ îš ûšéď ûƥ ············⟧",
+  "jobs.summon.skipCircuitOpen":
+    "⟦ţĥé ċîŕċûîţ îš öƥéñ áƒţéŕ ŕéƥéáţéď ƒáîļûŕéš ··················⟧",
+  "jobs.summon.skipClosed": "⟦ţĥé ċöñţŕöļļéŕ îš ċļöšîñĝ ··········⟧",
+  "jobs.summon.skipContended":
+    "⟦áñöţĥéŕ ċöñţŕöļļéŕ šûɱɱöñéď áţ ţĥé šáɱé ɱöɱéñţ ···················⟧",
+  "jobs.summon.skipCooldown":
+    "⟦ţĥé ċööļďöŵñ šîñċé ţĥé ļášţ áţţéɱƥţ ĥáš ñöţ ƥáššéď ····················⟧",
+  "jobs.summon.skipInert": "⟦ţĥé ċöñţŕöļļéŕ îš îñéŕţ ··········⟧",
+  "jobs.summon.skipPending":
+    "⟦áţţéɱƥţš áļŕéáďý öñ ţĥéîŕ ŵáý ċöṽéŕ ţĥé ďéɱáñď ···················⟧",
+  "jobs.summon.skipServed":
+    "⟦éñöûĝĥ ŵöŕķéŕš áŕé ŕûññîñĝ öŕ öñ ţĥéîŕ ŵáý ·················⟧",
+  "jobs.summon.styleLaunch": "⟦Ļáûñċĥ: šţáŕţš ñéŵ ûñîţš ··········⟧",
+  "jobs.summon.styleScale": "⟦Šċáļé: šéţš á ċöûñţ ········⟧",
+  "jobs.summon.styleWake": "⟦Ŵáķé: šţáŕţš öñé öƒ á ƒîẋéď ƥööļ ·············⟧",
+  "jobs.summonBudget.exhausted": "⟦Éẋĥáûšţéď ····⟧",
+  "jobs.summonBudget.exhaustedHint":
+    "⟦Ñöţĥîñĝ îš šûɱɱöñéď ûñţîļ ţĥîš ŵîñďöŵ ŕéšéţš. ··················⟧",
+  "jobs.summonBudget.groupOff":
+    "⟦Öƒƒ: ţĥé ĝŕöûƥ''š ƀûďĝéţ áƥƥļîéš ·············⟧",
+  "jobs.summonBudget.groupOffResets":
+    "⟦Ţĥîš ʠûéûé''š öŵñ ċöûñţ: {hour, number} ţĥîš ĥöûŕ, {day, number} ţöďáý (ÛŢĊ). {resets} ····················⟧",
+  "jobs.summonBudget.off":
+    "⟦Öƒƒ: {hour, number} ţĥîš ĥöûŕ, {day, number} ţöďáý (ÛŢĊ), ñö ļîɱîţ ················⟧",
+  "jobs.summonBudget.resetDated": "⟦{date} {time} ÛŢĊ ··⟧",
+  "jobs.summonBudget.resetMidnight": "⟦ɱîďñîĝĥţ ÛŢĊ ·····⟧",
+  "jobs.summonBudget.resetTime": "⟦{time} ÛŢĊ ··⟧",
+  "jobs.summonBudget.resets":
+    "⟦Ċöûñţš ŕéšéţ áţ {hour} áñď áţ {day} ··········⟧",
+  "jobs.summonBudget.unknown":
+    "⟦{hour, number} ţĥîš ĥöûŕ, {day, number} ţöďáý (ÛŢĊ), ļîɱîţš ûñķñöŵñ ················⟧",
+  "jobs.summonBudget.unknownHint":
+    "⟦Îţš ļîɱîţš áŕé šéţ ŵĥéŕé îţš ċöñţŕöļļéŕ ŕûñš, áñď šĥöŵ ĥéŕé áƒţéŕ îţš ñéẋţ šûɱɱöñ áţţéɱƥţ. {resets} ·····································⟧",
+  "jobs.summonBudget.used":
+    "⟦Ûšéď {hour, number} öƒ {perHour, number} ţĥîš ĥöûŕ, {day, number} öƒ {perDay, number} ţöďáý (ÛŢĊ) ···············⟧",
+  "jobs.summonBudget.windowLeft":
+    "⟦{remaining, number} öƒ {limit, number} ļéƒţ {window, select, hour {ţĥîš ĥöûŕ} other {ţöďáý}} ··········⟧",
+  "jobs.summonBudget.windowLine":
+    "⟦{left}, ŕéšéţš áţ {resetAt} (<relative></relative>) ······⟧",
+  "jobs.summonBudget.windowUsed":
+    "⟦{used, number} öƒ {limit, number} ûšéď {window, select, hour {ţĥîš ĥöûŕ} other {ţöďáý}} ··········⟧",
+  "jobs.summonGroup.attemptsTodayHeader": "⟦Áţţéɱƥţš ţöďáý ······⟧",
+  "jobs.summonGroup.cardHeading": "⟦Šûɱɱöñ ĝŕöûƥ <name></name> ······⟧",
+  "jobs.summonGroup.cardLabel": "⟦Šûɱɱöñ ĝŕöûƥ {group} ······⟧",
+  "jobs.summonGroup.closed": "⟦Ċļöšéď ···⟧",
+  "jobs.summonGroup.closedCompact": "⟦{kind}: ċļöšéď ····⟧",
+  "jobs.summonGroup.failures":
+    "⟦{count, plural, one {# ċöñšéċûţîṽé ƒáîļûŕé} other {# ċöñšéċûţîṽé ƒáîļûŕéš}} áċŕöšš ţĥé ĝŕöûƥ ························⟧",
+  "jobs.summonGroup.failuresDetail": "⟦{failures}: {detail} ·⟧",
+  "jobs.summonGroup.groupBudget": "⟦Ĝŕöûƥ ƀûďĝéţ ·····⟧",
+  "jobs.summonGroup.groupLinkTitle":
+    "⟦Ţĥé ĝŕöûƥ {group} öñ ţĥé Šûɱɱöñîñĝ šċŕééñ ··············⟧",
+  "jobs.summonGroup.lastHeader": "⟦Ļášţ ··⟧",
+  "jobs.summonGroup.open":
+    "⟦<badge>Öƥéñ</badge> ûñţîļ {time} (<relative></relative>){opened, select, yes {, öƥéñéď ƀý <link>{queue}</link>} other {}} ···········⟧",
+  "jobs.summonGroup.openCompact":
+    "⟦{kind}: öƥéñ ûñţîļ {time} (<relative></relative>){opened, select, yes {, öƥéñéď ƀý <link>{queue}</link>} other {}} ············⟧",
+  "jobs.summonGroup.openHint":
+    "⟦Áƒţéŕ ŕéƥéáţéď ƒáîļûŕéš áċŕöšš ţĥé ĝŕöûƥ ñöţĥîñĝ îš šûɱɱöñéď ƒöŕ ţĥîš ķîñď ûñţîļ ţĥéñ, áƥáŕţ ƒŕöɱ öñé ţŕîáļ áţţéɱƥţ. ···············································⟧",
+  "jobs.summonGroup.queueHeader": "⟦Ǫûéûé ··⟧",
+  "jobs.summonGroup.sharedCircuit": "⟦Šĥáŕéď ċîŕċûîţ, {kind} ·······⟧",
+  "jobs.summonGroup.sharedRowNote":
+    "⟦éáċĥ áţţéɱƥţ šéŕṽéš éṽéŕý ʠûéûé ·············⟧",
+  "jobs.summonGroup.sharedSharesEmpty":
+    "⟦Ñö áţţéɱƥţš šéŕṽéď ţĥé ûñîţ''š ʠûéûéš ţöďáý. ··················⟧",
+  "jobs.summonGroup.sharedSharesHeading":
+    "⟦Áţţéɱƥţš šéŕṽîñĝ éáċĥ ʠûéûé ţöďáý ··············⟧",
+  "jobs.summonGroup.sharedSharesNote":
+    "⟦Öñé áţţéɱƥţ šéŕṽéš éṽéŕý ʠûéûé öƒ ţĥé ûñîţ, šö éáċĥ ċöûñţš îţ: ţĥéšé ďö ñöţ áďď ûƥ ţö ţĥé ĝŕöûƥ''š ƀûďĝéţ. ··········································⟧",
+  "jobs.summonGroup.sharedSharesTable":
+    "⟦Áţţéɱƥţš šéŕṽîñĝ éáċĥ ʠûéûé öƒ ţĥé ĝŕöûƥ {group} ţöďáý ···················⟧",
+  "jobs.summonGroup.sharedUnit": "⟦Šĥáŕéď ûñîţ ·····⟧",
+  "jobs.summonGroup.sharedUnitTitle":
+    "⟦Öñé šûɱɱöñéď ƥŕöċéšš šéŕṽéš éṽéŕý ʠûéûé öƒ ţĥîš ĝŕöûƥ. ······················⟧",
+  "jobs.summonGroup.sharesEmpty":
+    "⟦Ñö áţţéɱƥţš ċĥáŕĝéď ţö ţĥé ĝŕöûƥ ţöďáý. ················⟧",
+  "jobs.summonGroup.sharesHeading": "⟦Ċĥáŕĝéď ţöďáý ······⟧",
+  "jobs.summonGroup.sharesTable":
+    "⟦Áţţéɱƥţš ċĥáŕĝéď ţö ţĥé ĝŕöûƥ {group} ţöďáý ···············⟧",
+  "jobs.summonGroup.summonTabTitle": "⟦Ţĥé Šûɱɱöñ ţáƀ öƒ {queue} ········⟧",
+  "jobs.summonGroup.thisQueue": "⟦(ţĥîš ʠûéûé) ·····⟧",
+  "jobs.summonGroup.thisSummoner": "⟦ţĥîš šûɱɱöñéŕ ······⟧",
+  "jobs.summonGroup.todayHeader": "⟦Ţöďáý, ƥéŕ ʠûéûé ·······⟧",
+  "jobs.summonGroup.todayTitle":
+    "⟦Ƒöŕ á ƥéŕ-ʠûéûé ĝŕöûƥ, éáċĥ ċöûñţ îš ţĥé áţţéɱƥţš ţĥáţ ʠûéûé ċĥáŕĝéď ţö ţĥé ĝŕöûƥ ţöďáý. Ƒöŕ á šĥáŕéď ûñîţ, éáċĥ áţţéɱƥţ îš ċöûñţéď öñ éṽéŕý ʠûéûé îţ šéŕṽéď, šö ţĥé ċöûñţš ďö ñöţ áďď ûƥ ţö ţĥé ĝŕöûƥ''š. ·················································································⟧",
+  "jobs.summonGroup.unitPerQueue": "⟦Ƥéŕ ʠûéûé ····⟧",
+  "jobs.summonGroup.unitShared": "⟦Šĥáŕéď ···⟧",
+  "jobs.summonPanel.actionsLabel": "⟦Šûɱɱöñ áċţîöñš ······⟧",
+  "jobs.summonPanel.attemptHeader": "⟦Áţţéɱƥţ ···⟧",
+  "jobs.summonPanel.backoffLabel": "⟦Ɓáċķîñĝ öƒƒ ûñţîļ ·······⟧",
+  "jobs.summonPanel.bootHint":
+    "⟦Ĥöŵ ļöñĝ áñ áţţéɱƥţ ċöûñţš áš á ŵöŕķéŕ öñ îţš ŵáý ƀéƒöŕé îţ îš ļöšţ, ûñļéšš ţĥé ƥöļîċý šéţš îţš öŵñ. ········································⟧",
+  "jobs.summonPanel.bootLabel": "⟦Ƥŕöṽîďéŕ ďéƒáûļţ ƀööţ ƀûďĝéţ ············⟧",
+  "jobs.summonPanel.budgetLabel": "⟦Ɓûďĝéţ ···⟧",
+  "jobs.summonPanel.circuitHint":
+    "⟦Áƒţéŕ ŕéƥéáţéď ƒáîļûŕéš ñöţĥîñĝ îš šûɱɱöñéď ûñţîļ ţĥéñ, áƥáŕţ ƒŕöɱ öñé ţŕîáļ áţţéɱƥţ. ··································⟧",
+  "jobs.summonPanel.circuitLabel": "⟦Ċîŕċûîţ öƥéñ ûñţîļ ········⟧",
+  "jobs.summonPanel.clearBudget": "⟦Áļšö ċļéáŕ ƀûďĝéţ ûšáĝé ··········⟧",
+  "jobs.summonPanel.clearBudgetHint":
+    "⟦Šéţš ţĥé áţţéɱƥţš ċöûñţéď ţĥîš ÛŢĊ ĥöûŕ áñď ţöďáý ƀáċķ ţö 0, šö ţĥé ƀûďĝéţ áļļöŵš îţš ƒûļļ ļîɱîţš áĝáîñ. Éṽéŕý ċöñţŕöļļéŕ öñ ţĥé ʠûéûé šĥáŕéš ţĥé ċöûñţš. ······························································⟧",
+  "jobs.summonPanel.emptyDescription":
+    "⟦Ñö šûɱɱöñ ċöñţŕöļļéŕ ƒöŕ ţĥîš ʠûéûé ŕûñš îñ ţĥîš ÁƤÎ''š ƥŕöċéšš. ··························⟧",
+  "jobs.summonPanel.emptyTitle": "⟦Ñö šûɱɱöñéŕ ĥéŕé ·······⟧",
+  "jobs.summonPanel.failuresHint":
+    "⟦Ƒáîļéď, ûñáṽáîļáƀļé öŕ ļöšţ áţţéɱƥţš îñ á ŕöŵ, ţöŵáŕďš ţĥé ċîŕċûîţ. Á ţĥŕöţţļéď ċáļļ îš ñöţ ċöûñţéď, áñď áñ áûţĥ öŕ ɱîšċöñƒîĝûŕáţîöñ éŕŕöŕ ċöûñţš éñöûĝĥ ţö öƥéñ îţ áţ öñċé. Á ŕéĝîšţŕáţîöñ öŕ á ŕéšéţ ċļéáŕš ţĥéɱ. ·····················································································⟧",
+  "jobs.summonPanel.failuresLabel": "⟦Ċöñšéċûţîṽé ƒáîļûŕéš ········⟧",
+  "jobs.summonPanel.handlesHeader": "⟦Ĥáñďļéš ···⟧",
+  "jobs.summonPanel.jobsPerWorkerHeader": "⟦Ĵöƀš ƥéŕ ŵöŕķéŕ ······⟧",
+  "jobs.summonPanel.lastLabel": "⟦Ļášţ öûţċöɱé ·····⟧",
+  "jobs.summonPanel.lifetimeLabel": "⟦Ļöñĝéšţ ļîƒé ·····⟧",
+  "jobs.summonPanel.loadFailed":
+    "⟦Ċöûļď ñöţ ļöáď ţĥé šûɱɱöñ šţáţûš ·············⟧",
+  "jobs.summonPanel.loading": "⟦Ļöáďîñĝ šûɱɱöñ šţáţûš ·········⟧",
+  "jobs.summonPanel.lostHeader":
+    "⟦Ļöšţ ûñļéšš á ŵöŕķéŕ ŕéĝîšţéŕš ············⟧",
+  "jobs.summonPanel.maxWorkersHeader": "⟦Ṁáẋ ŵöŕķéŕš ·····⟧",
+  "jobs.summonPanel.noPlatformLimit": "⟦Ñö ƥļáţƒöŕɱ ļîɱîţ ķñöŵñ ··········⟧",
+  "jobs.summonPanel.noneYet": "⟦Ñöñé ýéţ ····⟧",
+  "jobs.summonPanel.overlapsQueue":
+    "⟦Ŵöŕķéŕš šûɱɱöñéď ƒöŕ áñöţĥéŕ šûɱɱöñ ĝŕöûƥ ({groups}) ŵéŕé šééñ öñ ţĥîš ʠûéûé áţ ţĥé ļášţ ċĥéċķ: ţŵö ûñîţš ɱáý ƀé šéŕṽîñĝ ţĥé šáɱé ʠûéûé. ····················································⟧",
+  "jobs.summonPanel.overlapsUnit":
+    "⟦Ŵöŕķéŕš šûɱɱöñéď ƒöŕ áñöţĥéŕ šûɱɱöñ ĝŕöûƥ ({groups}) ŵéŕé šééñ öñ ţĥîš ûñîţ''š ʠûéûéš áţ ţĥé ļášţ ċĥéċķ: ţŵö ûñîţš ɱáý ƀé šéŕṽîñĝ ţĥé šáɱé ʠûéûéš. ·······················································⟧",
+  "jobs.summonPanel.pendingHint":
+    "⟦Šûɱɱöñ áţţéɱƥţš šţîļļ ċöûñţîñĝ áš ŵöŕķéŕš öñ ţĥéîŕ ŵáý. ······················⟧",
+  "jobs.summonPanel.pendingLabel": "⟦Öñ ţĥéîŕ ŵáý ·····⟧",
+  "jobs.summonPanel.pendingTable":
+    "⟦Šûɱɱöñ áţţéɱƥţš öñ ţĥéîŕ ŵáý ƒöŕ {queue} ··············⟧",
+  "jobs.summonPanel.perQueueHint":
+    "⟦Éáċĥ öƒ ţĥé ûñîţ''š ʠûéûéš'' öŵñ ċáƥáċîţý: ŵĥáţ îţš ďéɱáñď áļöñé ɱáý ášķ ƒöŕ. ······························⟧",
+  "jobs.summonPanel.perQueueLabel": "⟦Ƥéŕ ʠûéûé ····⟧",
+  "jobs.summonPanel.perQueueTable":
+    "⟦Ƥéŕ-ʠûéûé ċáƥáċîţý öƒ ţĥé ûñîţ šéŕṽîñĝ {queue} ················⟧",
+  "jobs.summonPanel.policyHeading": "⟦Ƥöļîċý ···⟧",
+  "jobs.summonPanel.providerLabel": "⟦Ƥŕöṽîďéŕ ····⟧",
+  "jobs.summonPanel.queueHeader": "⟦Ǫûéûé ··⟧",
+  "jobs.summonPanel.readinessLabel": "⟦Ŕéáďîñéšš ····⟧",
+  "jobs.summonPanel.reset": "⟦Ŕéšéţ… ···⟧",
+  "jobs.summonPanel.resetConfirm": "⟦Ŕéšéţ ··⟧",
+  "jobs.summonPanel.resetDescription":
+    "⟦Ċļéáŕš ţĥé ċöñšéċûţîṽé ƒáîļûŕéš, ţĥé ƀáċķöƒƒ áñď áñ öƥéñ ċîŕċûîţ, šö ţĥé ñéẋţ ċĥéċķ ɱáý šûɱɱöñ. Áţţéɱƥţš áļŕéáďý öñ ţĥéîŕ ŵáý áŕé ķéƥţ. ······················································⟧",
+  "jobs.summonPanel.resetDone":
+    "⟦Ŕéšéţ ţĥé šûɱɱöñ šţáţé öƒ {queue}: ƒáîļûŕéš, ƀáċķöƒƒ áñď ċîŕċûîţ ċļéáŕéď ··························⟧",
+  "jobs.summonPanel.resetDoneBudget":
+    "⟦Ŕéšéţ ţĥé šûɱɱöñ šţáţé öƒ {queue}: ƒáîļûŕéš, ƀáċķöƒƒ, ċîŕċûîţ áñď ƀûďĝéţ ûšáĝé ċļéáŕéď ································⟧",
+  "jobs.summonPanel.resetTitle":
+    "⟦Ŕéšéţ ţĥé šûɱɱöñ šţáţé öƒ {queue}? ···········⟧",
+  "jobs.summonPanel.skipCooldown": "⟦Šķîƥ ţĥé ċööļďöŵñ ·······⟧",
+  "jobs.summonPanel.skipCooldownHint":
+    "⟦Šûɱɱöñ éṽéñ îƒ ţĥé ļášţ áţţéɱƥţ ŵáš ŕéċéñţ. Ñöţĥîñĝ éļšé îš šķîƥƥéď. ····························⟧",
+  "jobs.summonPanel.startedHeader": "⟦Šţáŕţéď ···⟧",
+  "jobs.summonPanel.stored":
+    "⟦Ţĥîš ʠûéûé''š ċöñţŕöļļéŕ ŕûñš îñ áñöţĥéŕ ƥŕöċéšš: îţš šţáţé îš ŕéáď ƒŕöɱ ţĥé šţöŕé, áñď îţ ċáñ ƀé šûɱɱöñéď öŕ ŕéšéţ öñļý ƒŕöɱ ţĥéŕé. ·····················································⟧",
+  "jobs.summonPanel.styleLabel": "⟦Šţýļé ··⟧",
+  "jobs.summonPanel.summonConfirm": "⟦Šûɱɱöñ ñöŵ ····⟧",
+  "jobs.summonPanel.summonDescription":
+    "⟦Ŕûñš öñé ċĥéċķ öƒ ţĥé ʠûéûé''š šûɱɱöñ ċöñţŕöļļéŕ ñöŵ. Ţĥé ċîŕċûîţ, ţĥé ƀûďĝéţ, ţĥé áţţéɱƥţš áļŕéáďý öñ ţĥéîŕ ŵáý áñď ţĥé ĝûáŕď áĝáîñšţ ţŵö ċöñţŕöļļéŕš šûɱɱöñîñĝ áţ öñċé áļļ šţîļļ áƥƥļý. ··········································································⟧",
+  "jobs.summonPanel.summonNow": "⟦Šûɱɱöñ ñöŵ… ·····⟧",
+  "jobs.summonPanel.summonTabTitle": "⟦Ţĥé Šûɱɱöñ ţáƀ öƒ {queue} ········⟧",
+  "jobs.summonPanel.summonTitle":
+    "⟦Šûɱɱöñ á ŵöŕķéŕ ƒöŕ {queue} ñöŵ? ··········⟧",
+  "jobs.summonPanel.summonerHeader": "⟦Šûɱɱöñéŕ ····⟧",
+  "jobs.summonPanel.summonerHeading": "⟦Šûɱɱöñéŕ ····⟧",
+  "jobs.summonPanel.thisQueue": "⟦(ţĥîš ʠûéûé) ·····⟧",
+  "jobs.summonPanel.unitHint":
+    "⟦Öñé šûɱɱöñéď ƥŕöċéšš šéŕṽéš ţĥéšé ʠûéûéš, áñď ţĥîš šţáţûš îš ţĥé ûñîţ''š. Öñļý ţĥé ʠûéûéš ýöû ɱáý ŕéáď áŕé ļîšţéď. ··············································⟧",
+  "jobs.summonPanel.unitLabel": "⟦Šĥáŕéď ûñîţ ·····⟧",
+  "jobs.summonPanel.unitQueues":
+    "⟦Öñé ƥŕöċéšš ƒöŕ {count, plural, one {# ʠûéûé} other {# ʠûéûéš}}: <queues></queues> ·············⟧",
+  "jobs.summonPanel.workersHeader": "⟦Ŵöŕķéŕš ···⟧",
+  "jobs.summonPolicy.atMost": "⟦áţ ɱöšţ {count, number} ····⟧",
+  "jobs.summonPolicy.atMostStarting":
+    "⟦áţ ɱöšţ {count, number} šţáŕţîñĝ ·······⟧",
+  "jobs.summonPolicy.backoffHint":
+    "⟦Ţĥé ŵáîţ áƒţéŕ á ƒáîļéď öŕ ļöšţ áţţéɱƥţ, ďöûƀļîñĝ ŵîţĥ éáċĥ öñé îñ á ŕöŵ. ······························⟧",
+  "jobs.summonPolicy.backoffLabel": "⟦Ɓáċķöƒƒ ···⟧",
+  "jobs.summonPolicy.bootBudgetHint":
+    "⟦Ĥöŵ ļöñĝ áñ áţţéɱƥţ ċöûñţš áš á ŵöŕķéŕ öñ îţš ŵáý ƀéƒöŕé îţ îš ļöšţ. ····························⟧",
+  "jobs.summonPolicy.bootBudgetLabel": "⟦Ɓööţ ƀûďĝéţ ·····⟧",
+  "jobs.summonPolicy.circuitHint":
+    "⟦Ƒáîļéď öŕ ļöšţ áţţéɱƥţš îñ á ŕöŵ ţĥáţ šţöƥ šûɱɱöñîñĝ, áñď ƒöŕ ĥöŵ ļöñĝ ƀéƒöŕé öñé ţŕîáļ áţţéɱƥţ. ·······································⟧",
+  "jobs.summonPolicy.circuitLabel": "⟦Ċîŕċûîţ ···⟧",
+  "jobs.summonPolicy.coalesced": "⟦(ċöáļéšċéď {debounce}) ·····⟧",
+  "jobs.summonPolicy.cooldownHint":
+    "⟦Ţĥé ļéášţ ţîɱé ƀéţŵééñ ţŵö áţţéɱƥţš. ···············⟧",
+  "jobs.summonPolicy.cooldownLabel": "⟦Ċööļďöŵñ ····⟧",
+  "jobs.summonPolicy.defaultHint":
+    "⟦Ţĥé ƥöļîċý ďöéš ñöţ šéţ ţĥîš: ţĥé ďéƒáûļţ áƥƥļîéš. ····················⟧",
+  "jobs.summonPolicy.defaultTag": "⟦ďéƒáûļţ ···⟧",
+  "jobs.summonPolicy.doublingTo": "⟦ďöûƀļîñĝ ţö {max} ·····⟧",
+  "jobs.summonPolicy.elsewhere":
+    "⟦Îţš ƥöļîċý îš ķñöŵñ öñļý ŵĥéŕé îţš ċöñţŕöļļéŕ ŕûñš. ·····················⟧",
+  "jobs.summonPolicy.envHint":
+    "⟦Ţĥé ñáɱéš ţĥé ƥöļîċý áďďš ţö éṽéŕý šûɱɱöñéď ŵöŕķéŕ''š éñṽîŕöñɱéñţ. Ţĥéîŕ ṽáļûéš áŕé ñéṽéŕ šéñţ. ······································⟧",
+  "jobs.summonPolicy.envLabel": "⟦Éñṽ ··⟧",
+  "jobs.summonPolicy.envNone": "⟦ñöñé ··⟧",
+  "jobs.summonPolicy.failureHookHint":
+    "⟦Ŵĥéţĥéŕ áñ öñŠûɱɱöñƑáîļéď ĥööķ îš ċáļļéď öñ ƒáîļéď áţţéɱƥţš. ························⟧",
+  "jobs.summonPolicy.failureHookLabel": "⟦Ƒáîļûŕé ĥööķ ·····⟧",
+  "jobs.summonPolicy.fromSummonedHint":
+    "⟦Ŵĥéţĥéŕ ţĥîš ċöñţŕöļļéŕ ɱáý ŕûñ îñ á šûɱɱöñéď ƥŕöċéšš öŕ á ŕûññéŕ ċĥîļď. ·····························⟧",
+  "jobs.summonPolicy.fromSummonedLabel": "⟦Ƒŕöɱ šûɱɱöñéď ŵöŕķéŕš ·········⟧",
+  "jobs.summonPolicy.groupCircuitHint":
+    "⟦Ţĥé šûɱɱöñ ĝŕöûƥ''š šĥáŕéď ċîŕċûîţ: ƒáîļûŕéš öƒ ţĥîš šûɱɱöñéŕ''š ķîñď öñ áñý öƒ îţš ʠûéûéš. ····································⟧",
+  "jobs.summonPolicy.groupCircuitLabel": "⟦Ĝŕöûƥ ċîŕċûîţ ······⟧",
+  "jobs.summonPolicy.hookNotSet": "⟦ñöţ šéţ ···⟧",
+  "jobs.summonPolicy.hookSet": "⟦šéţ ··⟧",
+  "jobs.summonPolicy.jobsPerWorker":
+    "⟦{count, plural, one {# ĵöƀ} other {# ĵöƀš}} ƥéŕ ŵöŕķéŕ ········⟧",
+  "jobs.summonPolicy.jobsPerWorkerAny": "⟦öñé ŕéĝáŕďļéšš öƒ ďéƥţĥ ··········⟧",
+  "jobs.summonPolicy.lifetimeHint":
+    "⟦Ţĥé ļöñĝéšţ á šûɱɱöñéď ŵöŕķéŕ ɱáý ļîṽé. ················⟧",
+  "jobs.summonPolicy.lifetimeLabel": "⟦Ļöñĝéšţ ļîƒé ·····⟧",
+  "jobs.summonPolicy.no": "⟦ñö ·⟧",
+  "jobs.summonPolicy.openFor": "⟦ƒöŕ {time} ··⟧",
+  "jobs.summonPolicy.opensAfter":
+    "⟦öƥéñš áƒţéŕ {count, plural, one {# ƒáîļûŕé} other {# ƒáîļûŕéš}} ············⟧",
+  "jobs.summonPolicy.opensAfterGroup":
+    "⟦öƥéñš áƒţéŕ {count, plural, one {# ƒáîļûŕé} other {# ƒáîļûŕéš}} áċŕöšš ţĥé ĝŕöûƥ ···················⟧",
+  "jobs.summonPolicy.overrideHint":
+    "⟦Šéţ ƒöŕ ţĥîš ʠûéûé ƀý ţĥé ûñîţ''š öṽéŕŕîďéš. ··················⟧",
+  "jobs.summonPolicy.overrideTag": "⟦öṽéŕŕîďé ····⟧",
+  "jobs.summonPolicy.platformCap": "⟦ƥļáţƒöŕɱ ċáƥ {time} ······⟧",
+  "jobs.summonPolicy.pollEvery": "⟦{label} éṽéŕý {every} ···⟧",
+  "jobs.summonPolicy.providerDefaultBoot": "⟦(ƥŕöṽîďéŕ ďéƒáûļţ) ········⟧",
+  "jobs.summonPolicy.scaleDown": "⟦ţö žéŕö áƒţéŕ {time} îďļé ········⟧",
+  "jobs.summonPolicy.scaleDownLabel": "⟦Šċáļé ďöŵñ ····⟧",
+  "jobs.summonPolicy.servedByAny": "⟦áñý ļîṽé ŵöŕķéŕ ······⟧",
+  "jobs.summonPolicy.servedByHint":
+    "⟦Ŵĥîċĥ ļîṽé ŵöŕķéŕš ċöûñţ áš šéŕṽîñĝ ţĥé ʠûéûé. ···················⟧",
+  "jobs.summonPolicy.servedByLabel": "⟦Šéŕṽéď ƀý ····⟧",
+  "jobs.summonPolicy.servedBySummoned": "⟦šûɱɱöñéď ŵöŕķéŕš öñļý ·········⟧",
+  "jobs.summonPolicy.shutdown":
+    "⟦{signal}, {grace} ĝŕáċé{hasMax, select, yes { (ûƥ ţö {max})} other {}} ·······⟧",
+  "jobs.summonPolicy.shutdownHint":
+    "⟦Ŵĥáţ ţĥé ƥļáţƒöŕɱ šéñďš ţö šţöƥ á ûñîţ, áñď ĥöŵ ļöñĝ îţ ŵáîţš: ďéċļáŕéď ƀý ţĥé ƥŕöṽîďéŕ, ñöţ šéţ ƀý ţĥé ƥöļîċý. ·············································⟧",
+  "jobs.summonPolicy.shutdownLabel": "⟦Šĥûţďöŵñ ····⟧",
+  "jobs.summonPolicy.shutdownNone":
+    "⟦ñö šţöƥ šîĝñáļ (îñ-îñṽöċáţîöñ) ············⟧",
+  "jobs.summonPolicy.summonTimeoutHint":
+    "⟦Ĥöŵ ļöñĝ öñé ċáļļ ţö ţĥé šûɱɱöñéŕ ɱáý ţáķé. ··················⟧",
+  "jobs.summonPolicy.summonTimeoutLabel": "⟦Šûɱɱöñ ţîɱéöûţ ······⟧",
+  "jobs.summonPolicy.triggerEvents": "⟦Éṽéñţš ···⟧",
+  "jobs.summonPolicy.triggerOff": "⟦{label} öƒƒ ··⟧",
+  "jobs.summonPolicy.triggerOnAdd": "⟦Öñ áďď ···⟧",
+  "jobs.summonPolicy.triggerPoll": "⟦Ƥöļļ ··⟧",
+  "jobs.summonPolicy.triggersHint":
+    "⟦Ŵĥáţ ɱáķéš ţĥé ċöñţŕöļļéŕ ċĥéċķ ƒöŕ ŵöŕķ ţö šûɱɱöñ ƒöŕ. ······················⟧",
+  "jobs.summonPolicy.triggersLabel": "⟦Ţŕîĝĝéŕš ····⟧",
+  "jobs.summonPolicy.workersHint":
+    "⟦Ŵĥîļé ţĥé šûɱɱöñéŕ îš ñöţ ŕéáďý, ţĥé ċöñƒîĝûŕéď ṽáļûéš; öñċé îţ îš, ţĥéý ɱáý ƀé ļöŵéŕéď ţö á ŵáķé ƥööļ''š šîžé. ············································⟧",
+  "jobs.summonPolicy.workersLabel": "⟦Ŵöŕķéŕš ···⟧",
+  "jobs.summonPolicy.yes": "⟦ýéš ··⟧",
+  "jobs.throughput.barTitle":
+    "⟦{minute}: {completed} ċöɱƥļéţéď, {failed} ƒáîļéď ·········⟧",
+  "jobs.throughput.chartLabel":
+    "⟦{queue}: ĵöƀš ƥéŕ ɱîñûţé, {window, select, m15 {ļášţ 15 ɱîñûţéš} m60 {ļášţ ĥöûŕ} m360 {ļášţ 6 ĥöûŕš} other {ļášţ 24 ĥöûŕš}} ····························⟧",
+  "jobs.throughput.completedHeader": "⟦Ċöɱƥļéţéď ····⟧",
+  "jobs.throughput.failedHeader": "⟦Ƒáîļéď ···⟧",
+  "jobs.throughput.legendCompleted": "⟦Ċöɱƥļéţéď {count, number} ····⟧",
+  "jobs.throughput.legendFailed": "⟦Ƒáîļéď {count, number} ···⟧",
+  "jobs.throughput.legendPeak": "⟦Ƥéáķ {count, number}/ɱîñ ····⟧",
+  "jobs.throughput.loadFailed": "⟦Ċöûļď ñöţ ļöáď ţĥŕöûĝĥƥûţ ··········⟧",
+  "jobs.throughput.loading": "⟦Ļöáďîñĝ ţĥŕöûĝĥƥûţ ········⟧",
+  "jobs.throughput.minuteHeader": "⟦Ṁîñûţé ···⟧",
+  "jobs.throughput.summary":
+    "⟦{label}: {completed, number} ċöɱƥļéţéď, {failed, number} ƒáîļéď, ƥéáķ {peak, number} ƥéŕ ɱîñûţé. ················⟧",
+  "jobs.throughput.window1440": "⟦Ļášţ 24 ĥöûŕš ······⟧",
+  "jobs.throughput.window15": "⟦Ļášţ 15 ɱîñûţéš ······⟧",
+  "jobs.throughput.window360": "⟦Ļášţ 6 ĥöûŕš ·····⟧",
+  "jobs.throughput.window60": "⟦Ļášţ ĥöûŕ ····⟧",
+  "jobs.throughput.windowLabel": "⟦Ŵîñďöŵ ···⟧",
+  "jobs.updateJob.conditional":
+    "⟦Öñļý îƒ ţĥé ĵöƀ îš šţîļļ îñ öñé öƒ ţĥéšé šţáţéš ···················⟧",
+  "jobs.updateJob.conditionalHint":
+    "⟦Ţĥé ċĥáñĝé îš šķîƥƥéď (áñď ŕéƥöŕţéď) îƒ ţĥé ĵöƀ ĥáš ɱöṽéď öñ. ·························⟧",
+  "jobs.updateJob.dataMissing":
+    "⟦Éñţéŕ ţĥé ñéŵ ďáţá áš ĴŠÖÑ (ñûļļ îš áļļöŵéď). ··················⟧",
+  "jobs.updateJob.description":
+    "⟦Ċĥáñĝé ŵĥáţ ýöû ţîċķ öŕ ƒîļļ îñ; éṽéŕýţĥîñĝ éļšé šţáýš áš îţ îš. ··························⟧",
+  "jobs.updateJob.noState":
+    "⟦Ƥîċķ áţ ļéášţ öñé šţáţé, öŕ ûñţîċķ ţĥé ċöñďîţîöñ. ····················⟧",
+  "jobs.updateJob.nothingChanged":
+    "⟦Ċĥáñĝé áţ ļéášţ öñé öƒ ďáţá, ƥŕîöŕîţý öŕ ŕûñ ţîɱé. ····················⟧",
+  "jobs.updateJob.onlyIn": "⟦Öñļý îñ ···⟧",
+  "jobs.updateJob.priority": "⟦Ƥŕîöŕîţý ····⟧",
+  "jobs.updateJob.priorityHint":
+    "⟦Ļöŵéŕ ŕûñš ƒîŕšţ. Ñöŵ {priority}; ļéáṽé éɱƥţý ţö ķééƥ îţ. ···················⟧",
+  "jobs.updateJob.replaceData": "⟦Ŕéƥļáċé ţĥé ďáţá ·······⟧",
+  "jobs.updateJob.runAt": "⟦Ŕûñ áţ ···⟧",
+  "jobs.updateJob.runAtHint":
+    "⟦Ṁöṽéš öñļý á ŵáîţîñĝ öŕ ďéļáýéď ĵöƀ. Ļéáṽé éɱƥţý ţö ķééƥ îţ. ························⟧",
+  "jobs.updateJob.save": "⟦Šáṽé ··⟧",
+  "jobs.updateJob.saving": "⟦Šáṽîñĝ… ···⟧",
+  "jobs.updateJob.title": "⟦Éďîţ ĵöƀ ····⟧",
+  "jobs.updateJob.updated": "⟦Ĵöƀ ûƥďáţéď ·····⟧",
+  "jobs.workersPanel.emptyDescription":
+    "⟦Ñö ŵöŕķéŕ ĥáš ŕéƥöŕţéď ƒöŕ ţĥîš ʠûéûé ŕéċéñţļý. ···················⟧",
+  "jobs.workersPanel.emptyTitle": "⟦Ñö ļîṽé ŵöŕķéŕš ······⟧",
+  "jobs.workersPanel.loadFailed": "⟦Ċöûļď ñöţ ļöáď ŵöŕķéŕš ·········⟧",
+  "jobs.workersPanel.loading": "⟦Ļöáďîñĝ ŵöŕķéŕš ······⟧",
+  "jobs.workersPanel.tableLabel": "⟦Ŵöŕķéŕš öƒ {queue} ·····⟧",
   "kit.copy.copied": "⟦Ċöƥîéď ···⟧",
   "kit.copy.copy": "⟦Ċöƥý ··⟧",
   "kit.copy.failed": "⟦Ċöƥý ƒáîļéď ·····⟧",

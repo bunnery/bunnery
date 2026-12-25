@@ -5,8 +5,10 @@ import type {
   SummonStatusDto,
   SummonTriggerDto,
 } from "../../../api/types";
-import { displayText, formatNumber, plural } from "../../../format";
+import { getText } from "../../../../kit/i18n";
+import { displayText, formatNumber } from "../../../format";
 import { formatMs } from "../duration";
+import { SUMMON_POLICY_TEXT } from "./text";
 
 /**
  * A summon controller's policy in plain words: the rows of the Summon
@@ -28,25 +30,6 @@ export type SummonPolicyVisibility =
   | "elsewhere"
   /** Nothing: an API without the field, or a local status without a policy. */
   | "none";
-
-/** The line shown in place of the Policy block for a status read from storage (`local: false`). */
-export const SUMMON_POLICY_ELSEWHERE =
-  "Its policy is known only where its controller runs.";
-
-/** The Boot budget row's value while the summoner is not ready and the policy set none. */
-export const PROVIDER_DEFAULT_BOOT_BUDGET = "(provider default)";
-
-/** The Workers row's hint: which values it shows depends on readiness, and it does not say which. */
-export const SUMMON_POLICY_WORKERS_HINT =
-  "While the summoner is not ready, the configured values; once it is, they may be lowered to a wake pool's size.";
-
-/** The tooltip of a value's "default" tag. */
-export const SUMMON_POLICY_DEFAULT_HINT =
-  "The policy does not set this: the default applies.";
-
-/** The tooltip of a per-queue value's "override" tag. */
-export const SUMMON_POLICY_OVERRIDE_HINT =
-  "Set for this queue by the unit's overrides.";
 
 /**
  * Whether the Summon panel shows the policy: only where the API says it
@@ -119,12 +102,12 @@ function piece(
   return { joiner, text, keys, muted };
 }
 
-/** Each known trigger kind's label. */
-const TRIGGER_LABELS: Readonly<Record<SummonTriggerDto["kind"], string>> = {
-  onAdd: "On add",
-  events: "Events",
-  poll: "Poll",
-};
+/** Each known trigger kind's label, a key of {@link SUMMON_POLICY_TEXT}. */
+const TRIGGER_LABELS = {
+  onAdd: "triggerOnAdd",
+  events: "triggerEvents",
+  poll: "triggerPoll",
+} as const satisfies Readonly<Record<SummonTriggerDto["kind"], string>>;
 
 /** Each trigger kind's policy key. */
 const TRIGGER_KEYS: Readonly<
@@ -135,11 +118,11 @@ const TRIGGER_KEYS: Readonly<
   poll: "triggers.poll",
 };
 
-/** Each `servedBy` in words. */
-const SERVED_BY: Readonly<Record<SummonPolicyDto["servedBy"], string>> = {
-  "any-worker": "any live worker",
-  "summoned-only": "summoned workers only",
-};
+/** Each `servedBy` in words, a key of {@link SUMMON_POLICY_TEXT}. */
+const SERVED_BY = {
+  "any-worker": "servedByAny",
+  "summoned-only": "servedBySummoned",
+} as const satisfies Readonly<Record<SummonPolicyDto["servedBy"], string>>;
 
 /** Whether `key` is an own key of `table` (so `"toString"` is not). */
 function known<K extends string>(
@@ -169,6 +152,7 @@ function unknownTrigger(trigger: SummonTriggerDto): string {
  * With neither on, it is not printed: it changes nothing.
  */
 function triggerPieces(triggers: readonly SummonTriggerDto[]): Piece[] {
+  const t = getText(SUMMON_POLICY_TEXT);
   const pieces: Piece[] = [];
   triggers.forEach((trigger, index) => {
     const joiner = pieces.length === 0 ? "" : " · ";
@@ -178,17 +162,17 @@ function triggerPieces(triggers: readonly SummonTriggerDto[]): Piece[] {
       );
       return;
     }
-    const label = TRIGGER_LABELS[trigger.kind];
+    const label = t(TRIGGER_LABELS[trigger.kind]);
     const key = TRIGGER_KEYS[trigger.kind];
     if (trigger.on !== true) {
-      pieces.push(piece(`${label} off`, [key], joiner, true));
+      pieces.push(piece(t("triggerOff", { label }), [key], joiner, true));
       return;
     }
     if (trigger.kind === "poll") {
       pieces.push(
         piece(
           typeof trigger.every === "number"
-            ? `${label} every ${formatMs(trigger.every)}`
+            ? t("pollEvery", { label, every: formatMs(trigger.every) })
             : label,
           [key],
           joiner,
@@ -208,7 +192,11 @@ function triggerPieces(triggers: readonly SummonTriggerDto[]): Piece[] {
       );
     if (typeof debounce === "number" && !repeated) {
       pieces.push(
-        piece(`(coalesced ${formatMs(debounce)})`, ["triggers.debounce"], " "),
+        piece(
+          t("coalesced", { debounce: formatMs(debounce) }),
+          ["triggers.debounce"],
+          " ",
+        ),
       );
     }
   });
@@ -217,23 +205,27 @@ function triggerPieces(triggers: readonly SummonTriggerDto[]): Piece[] {
 
 /** `jobsPerWorker` in words: "2 jobs per worker", or `null` "one regardless of depth". */
 export function jobsPerWorkerText(value: number | null): string {
+  const t = getText(SUMMON_POLICY_TEXT);
   return value === null
-    ? "one regardless of depth"
-    : `${plural(value, "job")} per worker`;
+    ? t("jobsPerWorkerAny")
+    : t("jobsPerWorker", { count: value });
 }
 
 /** The platform's shutdown in words: "SIGTERM, 3s grace (up to 1m)", or "no stop signal (in-invocation)". */
 export function shutdownText(
   shutdown: SummonCapabilitiesDto["shutdown"],
 ): string {
+  const t = getText(SUMMON_POLICY_TEXT);
   if (shutdown.signal === "none") {
-    return "no stop signal (in-invocation)";
+    return t("shutdownNone");
   }
-  const upTo =
-    typeof shutdown.graceMaxMs === "number"
-      ? ` (up to ${formatMs(shutdown.graceMaxMs)})`
-      : "";
-  return `${displayText(shutdown.signal)}, ${formatMs(shutdown.graceMs)} grace${upTo}`;
+  const max = shutdown.graceMaxMs;
+  return t("shutdown", {
+    signal: displayText(shutdown.signal),
+    grace: formatMs(shutdown.graceMs),
+    hasMax: typeof max === "number" ? "yes" : "no",
+    max: typeof max === "number" ? formatMs(max) : "",
+  });
 }
 
 /** A row before its tags are decided. */
@@ -277,7 +269,7 @@ function tagged(draft: Draft, explicit: ReadonlySet<string>): SummonPolicyRow {
  *   depending on readiness.
  * - **Group circuit** only where `circuit.group` is present: a per-queue
  *   member of a group with a shared circuit, never a shared unit.
- * - **Boot budget** reads {@link PROVIDER_DEFAULT_BOOT_BUDGET} when absent
+ * - **Boot budget** reads "(provider default)" when absent
  *   (the summoner is not ready and the policy set none), never a number.
  * - **Longest life** adds the platform's cap and **Shutdown** is the
  *   platform's own, both from `capabilities` and untagged; without
@@ -295,167 +287,175 @@ export function summonPolicyRows(
     Array.isArray(policy.explicit) ? policy.explicit : [],
   );
   const group = policy.circuit.group;
+  const t = getText(SUMMON_POLICY_TEXT);
   const rows: (Draft | false)[] = [
     {
       id: "triggers",
-      label: "Triggers",
+      label: t("triggersLabel"),
       pieces: triggerPieces(policy.triggers),
-      hint: "What makes the controller check for work to summon for.",
+      hint: t("triggersHint"),
     },
     {
       id: "workers",
-      label: "Workers",
+      label: t("workersLabel"),
       pieces: [
-        piece(`at most ${formatNumber(policy.maxWorkers)}`, ["maxWorkers"]),
+        piece(t("atMost", { count: Math.round(policy.maxWorkers) }), [
+          "maxWorkers",
+        ]),
         piece(
           jobsPerWorkerText(policy.jobsPerWorker),
           ["jobsPerWorker"],
           " · ",
         ),
         piece(
-          `at most ${formatNumber(policy.maxPending)} starting`,
+          t("atMostStarting", { count: Math.round(policy.maxPending) }),
           ["maxPending"],
           " · ",
         ),
       ],
-      hint: SUMMON_POLICY_WORKERS_HINT,
+      hint: t("workersHint"),
     },
     {
       id: "cooldown",
-      label: "Cooldown",
+      label: t("cooldownLabel"),
       pieces: [piece(formatMs(policy.cooldown), ["cooldown"])],
-      hint: "The least time between two attempts.",
+      hint: t("cooldownHint"),
     },
     {
       id: "backoff",
-      label: "Backoff",
+      label: t("backoffLabel"),
       pieces: [
         piece(formatMs(policy.backoff.initial), ["backoff.initial"]),
         piece(
-          `doubling to ${formatMs(policy.backoff.max)}`,
+          t("doublingTo", { max: formatMs(policy.backoff.max) }),
           ["backoff.max"],
           ", ",
         ),
       ],
-      hint: "The wait after a failed or lost attempt, doubling with each one in a row.",
+      hint: t("backoffHint"),
     },
     {
       id: "circuit",
-      label: "Circuit",
+      label: t("circuitLabel"),
       pieces: [
-        piece(`opens after ${plural(policy.circuit.failures, "failure")}`, [
+        piece(t("opensAfter", { count: policy.circuit.failures }), [
           "circuit.failures",
         ]),
         piece(
-          `for ${formatMs(policy.circuit.resetAfter)}`,
+          t("openFor", { time: formatMs(policy.circuit.resetAfter) }),
           ["circuit.resetAfter"],
           ", ",
         ),
       ],
-      hint: "Failed or lost attempts in a row that stop summoning, and for how long before one trial attempt.",
+      hint: t("circuitHint"),
     },
     group !== undefined && {
       id: "group-circuit",
-      label: "Group circuit",
+      label: t("groupCircuitLabel"),
       pieces: [
+        piece(t("opensAfterGroup", { count: group.failures }), [
+          "group.circuit.failures",
+        ]),
         piece(
-          `opens after ${plural(group.failures, "failure")} across the group`,
-          ["group.circuit.failures"],
-        ),
-        piece(
-          `for ${formatMs(group.resetAfter)}`,
+          t("openFor", { time: formatMs(group.resetAfter) }),
           ["group.circuit.resetAfter"],
           ", ",
         ),
       ],
-      hint: "The summon group's shared circuit: failures of this summoner's kind on any of its queues.",
+      hint: t("groupCircuitHint"),
     },
     {
       id: "boot-budget",
-      label: "Boot budget",
+      label: t("bootBudgetLabel"),
       pieces: [
         typeof policy.bootBudget === "number"
           ? piece(formatMs(policy.bootBudget), ["bootBudget"])
           : // Not known until the summoner is ready, and not the policy's.
-            piece(PROVIDER_DEFAULT_BOOT_BUDGET, []),
+            piece(t("providerDefaultBoot"), []),
       ],
-      hint: "How long an attempt counts as a worker on its way before it is lost.",
+      hint: t("bootBudgetHint"),
     },
     {
       id: "lifetime",
-      label: "Longest life",
+      label: t("lifetimeLabel"),
       pieces: [
         piece(formatMs(policy.maxLifetime), ["maxLifetime"]),
         ...(typeof capabilities?.maxLifetimeMs === "number"
           ? [
               piece(
-                `platform cap ${formatMs(capabilities.maxLifetimeMs)}`,
+                t("platformCap", {
+                  time: formatMs(capabilities.maxLifetimeMs),
+                }),
                 [],
                 " · ",
               ),
             ]
           : []),
       ],
-      hint: "The longest a summoned worker may live.",
+      hint: t("lifetimeHint"),
     },
     capabilities !== undefined && {
       id: "shutdown",
-      label: "Shutdown",
+      label: t("shutdownLabel"),
       pieces: [piece(shutdownText(capabilities.shutdown), [])],
-      hint: "What the platform sends to stop a unit, and how long it waits: declared by the provider, not set by the policy.",
+      hint: t("shutdownHint"),
     },
     capabilities?.style === "scale" && {
       id: "scale-down",
-      label: "Scale down",
+      label: t("scaleDownLabel"),
       pieces: [
-        piece(`to zero after ${formatMs(policy.scaleDown.after)} idle`, [
+        piece(t("scaleDown", { time: formatMs(policy.scaleDown.after) }), [
           "scaleDown.after",
         ]),
       ],
     },
     {
       id: "summon-timeout",
-      label: "Summon timeout",
+      label: t("summonTimeoutLabel"),
       pieces: [piece(formatMs(policy.summonTimeout), ["summonTimeout"])],
-      hint: "How long one call to the summoner may take.",
+      hint: t("summonTimeoutHint"),
     },
     {
       id: "served-by",
-      label: "Served by",
+      label: t("servedByLabel"),
       pieces: [
         piece(
           known(SERVED_BY, policy.servedBy)
-            ? SERVED_BY[policy.servedBy]
+            ? t(SERVED_BY[policy.servedBy])
             : displayText(policy.servedBy),
           ["servedBy"],
         ),
       ],
-      hint: "Which live workers count as serving the queue.",
+      hint: t("servedByHint"),
     },
     {
       id: "env",
-      label: "Env",
+      label: t("envLabel"),
       pieces: [
         {
-          ...piece("none", ["env"]),
+          ...piece(t("envNone"), ["env"]),
           names: policy.env.map((name) => displayText(name)),
         },
       ],
-      hint: "The names the policy adds to every summoned worker's environment. Their values are never sent.",
+      hint: t("envHint"),
     },
     {
       id: "from-summoned",
-      label: "From summoned workers",
-      pieces: [piece(policy.fromSummoned ? "yes" : "no", ["fromSummoned"])],
-      hint: "Whether this controller may run in a summoned process or a runner child.",
+      label: t("fromSummonedLabel"),
+      pieces: [
+        piece(policy.fromSummoned ? t("yes") : t("no"), ["fromSummoned"]),
+      ],
+      hint: t("fromSummonedHint"),
     },
     {
       id: "failure-hook",
-      label: "Failure hook",
+      label: t("failureHookLabel"),
       pieces: [
-        piece(policy.onSummonFailed ? "set" : "not set", ["onSummonFailed"]),
+        piece(policy.onSummonFailed ? t("hookSet") : t("hookNotSet"), [
+          "onSummonFailed",
+        ]),
       ],
-      hint: "Whether an onSummonFailed hook is called on failed attempts.",
+      hint: t("failureHookHint"),
     },
   ];
   return rows

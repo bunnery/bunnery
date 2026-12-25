@@ -16,12 +16,14 @@ import {
 import { JsonEditor } from "../../../kit/components/JsonEditor";
 import { jsonEditorState } from "../../../kit/components/jsonParse";
 import { ProblemBanner } from "../../components/ProblemBanner";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { STATE_LABELS } from "../../format";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useFieldProblems } from "../../hooks/useFieldProblems";
 import { useMeta } from "../../meta/hooks";
 import { withFriendlyErrors } from "./jobErrors";
+import { JOB_FORM_TEXT, UPDATE_JOB_TEXT } from "./text";
 import { updateBody, validateUpdateForm } from "./updateJobForm";
 
 /** Props of {@link UpdateJobDialog}. */
@@ -45,6 +47,8 @@ export function UpdateJobDialog(props: UpdateJobDialogProps) {
 
 /** The mounted dialog; its state lives exactly as long as one opening. */
 function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
+  const t = useText(UPDATE_JOB_TEXT);
+  const field = useText(JOB_FORM_TEXT);
   const api = useApiClient();
   const { limits } = useMeta();
   const formId = useId();
@@ -66,7 +70,7 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
       const run = () => updateJob(api, job.queue, job.id, body);
       return await withFriendlyErrors("update", run);
     },
-    successMessage: "Job updated",
+    successMessage: t("updated"),
     invalidate: mutationInvalidation(job.queue),
     toastErrors: false,
     onSuccess: () => onClose(),
@@ -124,8 +128,8 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
     <Dialog
       open
       onClose={close}
-      title="Edit job"
-      description="Change what you tick or fill in; everything else stays as it is."
+      title={t("title")}
+      description={t("description")}
       size="lg"
       closeOnEscape={!update.isPending}
       closeOnBackdrop={!update.isPending}
@@ -135,7 +139,7 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
             onClick={close}
             disabled={update.isPending}
           >
-            Cancel
+            {field("cancel")}
           </Button>
           <Button
             variant="primary"
@@ -144,7 +148,7 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
             disabled={update.isPending || times.blocked}
             aria-busy={update.isPending || undefined}
           >
-            {update.isPending ? "Saving…" : "Save"}
+            {update.isPending ? t("saving") : t("save")}
           </Button>
         </>
       }
@@ -158,16 +162,16 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
         <Checkbox
           checked={form.changeData}
           onChange={(changeData) => patch({ changeData })}
-          label="Replace the data"
+          label={t("replaceData")}
         />
         {form.changeData && (
           <Field
-            label="Data"
-            hint="JSON; null is allowed."
+            label={field("data")}
+            hint={field("dataHint")}
             error={fieldError("data")}
           >
             <JsonEditor
-              placeholder='{ "userId": "u_123", "template": "welcome" }'
+              placeholder={field("dataPlaceholder")}
               value={form.data.text}
               onChange={(data) => patch({ data })}
               maxBytes={maxBytes}
@@ -176,8 +180,8 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
           </Field>
         )}
         <Field
-          label="Priority"
-          hint={`Lower runs first. Now ${job.priority}; leave empty to keep it.`}
+          label={t("priority")}
+          hint={t("priorityHint", { priority: job.priority })}
           error={fieldError("priority")}
         >
           <NumberInput
@@ -188,8 +192,8 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
           />
         </Field>
         <Field
-          label="Run at"
-          hint="Moves only a waiting or delayed job. Leave empty to keep it."
+          label={t("runAt")}
+          hint={t("runAtHint")}
           error={fieldError("runAt")}
         >
           <DateTimeInput
@@ -201,15 +205,15 @@ function OpenUpdateJobDialog({ job, onClose }: UpdateJobDialogProps) {
         <Checkbox
           checked={form.conditional}
           onChange={(conditional) => patch({ conditional })}
-          label="Only if the job is still in one of these states"
-          hint="The change is skipped (and reported) if the job has moved on."
+          label={t("conditional")}
+          hint={t("conditionalHint")}
         />
         {form.conditional && (
           <fieldset
             className="job-states-picker"
             aria-invalid={Boolean(fieldError("onlyIn")) || undefined}
           >
-            <legend>Only in</legend>
+            <legend>{t("onlyIn")}</legend>
             {JOB_STATES.map((state) => (
               <Checkbox
                 key={state}

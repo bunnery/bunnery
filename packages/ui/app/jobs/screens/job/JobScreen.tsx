@@ -23,8 +23,9 @@ import { ProblemBanner } from "../../components/ProblemBanner";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
 import { StateBadge } from "../../components/StateBadge";
+import { useFormat, useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { displayText, formatNumber } from "../../format";
+import { displayText } from "../../format";
 import { useCan, useFeature, usePermissionsSettled } from "../../meta/hooks";
 import { Link } from "../../router";
 import { useParams } from "../../routing";
@@ -34,6 +35,12 @@ import { JobActions } from "./JobActions";
 import { JobFlow } from "./JobFlow";
 import { JobLogs } from "./JobLogs";
 import { useJobLive, useJobRefetchInterval } from "./polling";
+import { JOB_TEXT } from "./text";
+
+/** An id or a queue's name in a sentence, as code. */
+function code(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** Whether an error means the job (or its queue) does not exist. */
 function isNotFound(error: unknown): boolean {
@@ -52,10 +59,11 @@ function isDenied(error: unknown): error is ApiError {
   return isApiError(error) && error.isAuth;
 }
 
-/** A progress number as text: up to two decimals, in the browser's locale. */
-const progressFormat = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 2,
-});
+/** How a count is written: rounded to a whole number, as the API's counters are. */
+const WHOLE: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
+
+/** How a progress number is written: up to two decimals. */
+const PROGRESS_DIGITS: Intl.NumberFormatOptions = { maximumFractionDigits: 2 };
 
 /**
  * The bar's fill for a progress number: a percentage clamped to 0–100, since
@@ -74,12 +82,16 @@ function progressPercent(value: number): number {
  * may hold anything, so any other value is shown as text.
  */
 export function ProgressValue({ progress }: { progress: unknown }) {
+  const t = useText(JOB_TEXT);
+  const f = useFormat();
   if (progress === null || progress === undefined) {
     return null;
   }
   if (typeof progress === "number") {
     const percent = progressPercent(progress);
-    const text = `${progressFormat.format(progress)}%`;
+    const text = t("progressValue", {
+      value: f.number(progress, PROGRESS_DIGITS),
+    });
     return (
       <span
         className="job-progress"
@@ -88,7 +100,7 @@ export function ProgressValue({ progress }: { progress: unknown }) {
         <span
           className="job-progress-bar"
           role="progressbar"
-          aria-label="Progress"
+          aria-label={t("progress")}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
@@ -107,7 +119,7 @@ export function ProgressValue({ progress }: { progress: unknown }) {
     return (
       <JsonView
         value={progress}
-        label="Progress"
+        label={t("progress")}
         expandDepth={1}
         copyable={false}
       />
@@ -130,16 +142,14 @@ interface ProcessedByProps {
  * when the API exposes them.
  */
 function ProcessedBy({ queue, worker }: ProcessedByProps) {
+  const t = useText(JOB_TEXT);
   const routed = useWorkerPagesRouted();
   const where =
-    worker.host !== undefined || worker.pid !== undefined
-      ? [
-          worker.host,
-          worker.pid === undefined ? undefined : `pid ${worker.pid}`,
-        ]
-          .filter((part) => part !== undefined)
-          .join(", ")
-      : null;
+    worker.pid === undefined
+      ? (worker.host ?? null)
+      : worker.host === undefined
+        ? t("pid", { pid: worker.pid })
+        : t("hostPid", { host: worker.host, pid: worker.pid });
   return (
     <span
       className="job-processed-by"
@@ -157,8 +167,10 @@ function ProcessedBy({ queue, worker }: ProcessedByProps) {
           <span data-testid="job-processed-by-key">{worker.key}</span>
         ))}
       <span className="muted">
-        {worker.key !== undefined ? "incarnation " : "worker "}
-        <code>{worker.id}</code>
+        {t.rich(worker.key !== undefined ? "incarnation" : "worker", {
+          id: worker.id,
+          code,
+        })}
       </span>
       {where !== null && <span className="muted">{where}</span>}
     </span>
@@ -167,34 +179,45 @@ function ProcessedBy({ queue, worker }: ProcessedByProps) {
 
 /** The job's state, attempts and timings. */
 export function JobSummary({ job }: { job: JobDto }) {
+  const t = useText(JOB_TEXT);
+  const f = useFormat();
   const attribution = useFeature("jobAttribution");
   return (
     <KeyValue
       className="job-summary"
       items={[
-        { label: "State", value: <StateBadge state={job.state} /> },
-        { label: "Priority", value: formatNumber(job.priority) },
+        { label: t("state"), value: <StateBadge state={job.state} /> },
+        { label: t("priority"), value: f.number(job.priority, WHOLE) },
         {
-          label: "Attempts",
-          value: `${formatNumber(job.attemptsMade)} of ${formatNumber(job.maxAttempts)}`,
+          label: t("attempts"),
+          value: t("attemptsValue", {
+            made: Math.round(job.attemptsMade),
+            max: Math.round(job.maxAttempts),
+          }),
         },
-        { label: "Stalled", value: formatNumber(job.stalledCount) },
-        { label: "Run at", value: <RelativeTime value={job.runAt} /> },
-        { label: "Created", value: <RelativeTime value={job.createdAt} /> },
-        { label: "Processed", value: <RelativeTime value={job.processedOn} /> },
-        { label: "Finished", value: <RelativeTime value={job.finishedOn} /> },
-        { label: "Expires", value: <RelativeTime value={job.expiresAt} /> },
+        { label: t("stalled"), value: f.number(job.stalledCount, WHOLE) },
+        { label: t("runAt"), value: <RelativeTime value={job.runAt} /> },
+        { label: t("created"), value: <RelativeTime value={job.createdAt} /> },
         {
-          label: "Lock expires",
+          label: t("processed"),
+          value: <RelativeTime value={job.processedOn} />,
+        },
+        {
+          label: t("finished"),
+          value: <RelativeTime value={job.finishedOn} />,
+        },
+        { label: t("expires"), value: <RelativeTime value={job.expiresAt} /> },
+        {
+          label: t("lockExpires"),
           value: <RelativeTime value={job.lockExpiresAt} />,
         },
         // The holder, only while the attempt runs: not who ran a finished job.
         job.state === "active" && {
-          label: "Held by",
+          label: t("heldBy"),
           value: job.workerId ? <code>{job.workerId}</code> : null,
         },
         attribution && {
-          label: "Processed by",
+          label: t("processedBy"),
           key: "processedBy",
           value: job.processedBy ? (
             <ProcessedBy
@@ -202,18 +225,18 @@ export function JobSummary({ job }: { job: JobDto }) {
               worker={job.processedBy}
             />
           ) : (
-            <span data-testid="job-processed-by-none">No worker recorded</span>
+            <span data-testid="job-processed-by-none">{t("noWorker")}</span>
           ),
           hint: job.processedBy
-            ? "The worker that ran the last attempt; earlier attempts are not recorded."
-            : "The job was never claimed, or was claimed before this backend recorded who ran a job.",
+            ? t("processedByHint")
+            : t("processedByNoneHint"),
         },
         {
-          label: "Repeat key",
+          label: t("repeatKey"),
           value: job.repeatKey ? <code>{job.repeatKey}</code> : null,
         },
         {
-          label: "Progress",
+          label: t("progress"),
           value: <ProgressValue progress={job.progress} />,
           key: "progress",
         },
@@ -224,6 +247,7 @@ export function JobSummary({ job }: { job: JobDto }) {
 
 /** The failure history (`include=stacktrace`), fetched the first time its section opens. */
 export function JobStacktraces({ queue, id }: { queue: string; id: string }) {
+  const t = useText(JOB_TEXT);
   const api = useApiClient();
   const [opened, setOpened] = useState(false);
   const traces = useQuery({
@@ -243,20 +267,20 @@ export function JobStacktraces({ queue, id }: { queue: string; id: string }) {
       onToggle={onToggle}
       data-testid="job-stacktraces"
     >
-      <summary>Failure history (newest first)</summary>
+      <summary>{t("history")}</summary>
       {!opened ? null : traces.isPending ? (
         <Spinner
-          label="Loading the failure history"
+          label={t("historyLoading")}
           showLabel
         />
       ) : traces.isError ? (
         <ProblemBanner
           error={traces.error}
-          title="Could not load the failure history"
+          title={t("historyFailed")}
           onRetry={() => void traces.refetch()}
         />
       ) : items.length === 0 ? (
-        <p className="muted">No failures were kept for this job.</p>
+        <p className="muted">{t("historyEmpty")}</p>
       ) : (
         <ol className="job-stacktraces">
           {items.map((trace, index) => (
@@ -267,7 +291,11 @@ export function JobStacktraces({ queue, id }: { queue: string; id: string }) {
             >
               <ErrorDetails
                 error={trace}
-                label={index === 0 ? "Newest failure" : `Failure ${index + 1}`}
+                label={
+                  index === 0
+                    ? t("newestFailure")
+                    : t("failureN", { n: index + 1 })
+                }
               />
             </li>
           ))}
@@ -279,6 +307,7 @@ export function JobStacktraces({ queue, id }: { queue: string; id: string }) {
 
 /** Shown when the job, or its queue, does not exist. */
 export function JobNotFound({ queue, id }: { queue: string; id: string }) {
+  const t = useText(JOB_TEXT);
   return (
     <div
       className="screen"
@@ -286,14 +315,11 @@ export function JobNotFound({ queue, id }: { queue: string; id: string }) {
     >
       <EmptyState
         headingLevel={1}
-        title="Job not found"
-        description={
-          <>
-            There is no job <code>{id}</code> in queue <code>{queue}</code>. It
-            may have finished and been cleaned up, or been removed.
-          </>
+        title={t("notFoundTitle")}
+        description={t.rich("notFoundDescription", { id, queue, code })}
+        action={
+          <Link to={queueScreenPath(queue)}>{t("backTo", { queue })}</Link>
         }
-        action={<Link to={queueScreenPath(queue)}>Back to {queue}</Link>}
       />
     </div>
   );
@@ -309,6 +335,7 @@ export interface JobHiddenProps {
 
 /** Shown when the caller may not read this queue's jobs (`jobs.read`), or the API refused this one. */
 export function JobHidden({ queue, detail }: JobHiddenProps) {
+  const t = useText(JOB_TEXT);
   return (
     <div
       className="screen"
@@ -316,15 +343,11 @@ export function JobHidden({ queue, detail }: JobHiddenProps) {
     >
       <EmptyState
         headingLevel={1}
-        title="Job hidden"
-        description={
-          detail ?? (
-            <>
-              You may not read the jobs of queue <code>{queue}</code>.
-            </>
-          )
+        title={t("hiddenTitle")}
+        description={detail ?? t.rich("hiddenDescription", { queue, code })}
+        action={
+          <Link to={queueScreenPath(queue)}>{t("backTo", { queue })}</Link>
         }
-        action={<Link to={queueScreenPath(queue)}>Back to {queue}</Link>}
       />
     </div>
   );
@@ -342,6 +365,7 @@ interface JobDetailProps {
 
 /** The loaded job: header, actions, the summary at the side and every section. */
 function JobDetail({ job, breadcrumb, banner }: JobDetailProps) {
+  const t = useText(JOB_TEXT);
   const canLogs = useCan("jobs.logs");
   const logsFeature = useFeature("logs");
   const showReturn =
@@ -358,7 +382,7 @@ function JobDetail({ job, breadcrumb, banner }: JobDetailProps) {
         badges={<StateBadge state={job.state} />}
         description={
           <span className="job-id-line">
-            <span className="muted">Id</span>
+            <span className="muted">{t("id")}</span>
             <code
               className="job-id"
               data-testid="job-id"
@@ -367,7 +391,7 @@ function JobDetail({ job, breadcrumb, banner }: JobDetailProps) {
             </code>
             <CopyButton
               text={job.id}
-              ariaLabel="Copy job id"
+              ariaLabel={t("copyId")}
               size="sm"
             />
           </span>
@@ -377,16 +401,16 @@ function JobDetail({ job, breadcrumb, banner }: JobDetailProps) {
       {banner}
       <DetailLayout
         side={
-          <Card title="Summary">
+          <Card title={t("summary")}>
             <JobSummary job={job} />
           </Card>
         }
       >
         {job.failedReason && (
-          <Card title="Failure">
+          <Card title={t("failure")}>
             <ErrorDetails
               error={job.failedReason}
-              label="Failure"
+              label={t("failure")}
             />
             <JobStacktraces
               queue={job.queue}
@@ -395,22 +419,22 @@ function JobDetail({ job, breadcrumb, banner }: JobDetailProps) {
           </Card>
         )}
 
-        <Card title="Data">
+        <Card title={t("data")}>
           {job.data === undefined ? (
-            <p className="muted">Not included in this response.</p>
+            <p className="muted">{t("dataMissing")}</p>
           ) : (
             <JsonView
               value={job.data}
-              label="Job data"
+              label={t("dataLabel")}
             />
           )}
         </Card>
 
         {showReturn && (
-          <Card title="Return value">
+          <Card title={t("returnValue")}>
             <JsonView
               value={job.returnValue}
-              label="Return value"
+              label={t("returnValue")}
             />
           </Card>
         )}
@@ -426,10 +450,10 @@ function JobDetail({ job, breadcrumb, banner }: JobDetailProps) {
         )}
 
         {job.opts && (
-          <Card title="Options">
+          <Card title={t("options")}>
             <JsonView
               value={job.opts}
-              label="Job options"
+              label={t("optionsLabel")}
               expandDepth={1}
             />
           </Card>
@@ -447,6 +471,7 @@ function JobDetail({ job, breadcrumb, banner }: JobDetailProps) {
  * for one.
  */
 export function JobScreen() {
+  const t = useText(JOB_TEXT);
   const { queue = "", id = "" } = useParams<{ queue: string; id: string }>();
   const api = useApiClient();
   // Scoped to the queue by the route's <QueuePermissionScope>. The job waits
@@ -497,7 +522,7 @@ export function JobScreen() {
       key="queues"
       to="/queues"
     >
-      Queues
+      {t("queues")}
     </Link>,
     <Link
       key="queue"
@@ -513,7 +538,7 @@ export function JobScreen() {
     >
       {job.data ? null : (
         <nav
-          aria-label="Breadcrumb"
+          aria-label={t("breadcrumb")}
           className="page-header-breadcrumb"
         >
           {breadcrumb.map((crumb, index) => (
@@ -534,7 +559,7 @@ export function JobScreen() {
             job.isError && (
               <ProblemBanner
                 error={job.error}
-                title="Could not refresh this job"
+                title={t("refreshFailed")}
                 onRetry={() => void job.refetch()}
               />
             )
@@ -544,12 +569,12 @@ export function JobScreen() {
         <ErrorView
           error={job.error}
           headingLevel={1}
-          title="Could not load the job"
+          title={t("loadFailed")}
           onRetry={() => void job.refetch()}
         />
       ) : (
         <Spinner
-          label="Loading the job"
+          label={t("loading")}
           showLabel
         />
       )}

@@ -3,6 +3,7 @@ import { listQueueWorkers, queueKeys } from "../../../api/queues";
 import { EmptyState } from "../../../../kit/components/EmptyState";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { Spinner } from "../../../../kit/components/Spinner";
+import { useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
 import { useCan } from "../../../meta/hooks";
 import { useQueueWorkersLive } from "../../workers/live";
@@ -10,6 +11,7 @@ import { useWorkerPagesRouted } from "../../workers/routed";
 import { sweepWarning } from "../../workers/sweeps";
 import { WorkerTable } from "../../workers/WorkerTable";
 import { useRefreshInterval } from "../live";
+import { WORKERS_PANEL_TEXT } from "./text";
 
 /**
  * Workers per page in a queue's panel.
@@ -35,6 +37,7 @@ export function WorkersPanel({ queue }: WorkersPanelProps) {
   // follows the same permission the queue screen's own subscription does.
   useQueueWorkersLive(queue, useCan("queues.read"));
   const linkKeys = useWorkerPagesRouted();
+  const t = useText(WORKERS_PANEL_TEXT);
   const workers = useQuery({
     queryKey: queueKeys.workers(queue),
     queryFn: ({ signal }) => listQueueWorkers(api, queue, signal),
@@ -43,7 +46,7 @@ export function WorkersPanel({ queue }: WorkersPanelProps) {
   if (workers.isPending) {
     return (
       <Spinner
-        label="Loading workers"
+        label={t("loading")}
         showLabel
       />
     );
@@ -52,7 +55,7 @@ export function WorkersPanel({ queue }: WorkersPanelProps) {
     return (
       <ProblemBanner
         error={workers.error}
-        title="Could not load workers"
+        title={t("loadFailed")}
         onRetry={() => void workers.refetch()}
       />
     );
@@ -61,8 +64,8 @@ export function WorkersPanel({ queue }: WorkersPanelProps) {
   if (items.length === 0) {
     return (
       <EmptyState
-        title="No live workers"
-        description="No worker has reported for this queue recently."
+        title={t("emptyTitle")}
+        description={t("emptyDescription")}
       />
     );
   }
@@ -85,7 +88,7 @@ export function WorkersPanel({ queue }: WorkersPanelProps) {
       )}
       <WorkerTable
         workers={items}
-        label={`Workers of ${queue}`}
+        label={t("tableLabel", { queue })}
         showQueue={false}
         showHost={showHost}
         linkKeys={linkKeys}

@@ -49,4 +49,11 @@ describe("formatNumber", () => {
     expect(formatNumber(0)).toBe("0");
     expect(formatNumber(1_234_567)).toBe("1,234,567");
   });
+
+  it("rounds to a whole number, half away from zero, as Intl does", () => {
+    expect(formatNumber(1.4)).toBe("1");
+    expect(formatNumber(2.5)).toBe("3");
+    expect(formatNumber(-2.5)).toBe("-3");
+    expect(formatNumber(1234.6)).toBe("1,235");
+  });
 });

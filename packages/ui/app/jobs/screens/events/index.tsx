@@ -2,7 +2,7 @@
  * The Events console: a live tail of the API's socket. Routed from
  * `routes.tsx` at `/events` (lazily, see `../lazy.tsx`).
  */
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type {
   EventName,
   EventWire,
@@ -32,7 +32,7 @@ import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { JsonView } from "../../../kit/components/JsonView";
 import { Table } from "../../../kit/components/Table";
 import { useApiClient } from "../../context";
-import { formatNumber, plural } from "../../format";
+import { useFormat, useText } from "../../../kit/i18n";
 import { useLiveStatus, useLiveSubscription } from "../../live";
 import { useCan, useMeta } from "../../meta/hooks";
 import { Link } from "../../router";
@@ -51,18 +51,19 @@ import {
   scopesFor,
   typesFor,
 } from "./eventLog";
+import { EVENTS_TEXT } from "./text";
 
-/** How the scope select names each scope. */
-const SCOPE_LABELS: Readonly<Record<ChannelScope, string>> = {
-  all: "Everything (all)",
-  queues: "Every queue (queues)",
-  queue: "One queue",
-  job: "One job",
-  runners: "Every runner (runners)",
-  runner: "One runner",
-  workers: "Every worker (workers)",
-  queueWorkers: "One queue's workers",
-};
+/** The message naming each scope in the scope select. */
+const SCOPE_KEYS = {
+  all: "scopeAll",
+  queues: "scopeQueues",
+  queue: "scopeQueue",
+  job: "scopeJob",
+  runners: "scopeRunners",
+  runner: "scopeRunner",
+  workers: "scopeWorkers",
+  queueWorkers: "scopeQueueWorkers",
+} as const satisfies Readonly<Record<ChannelScope, string>>;
 
 /** Scopes that name no target, applied as soon as they are picked. */
 const BROAD_SCOPES: ReadonlySet<ChannelScope> = new Set<ChannelScope>([
@@ -134,13 +135,14 @@ interface TargetInputProps {
 
 /** A target picker: a select over the listed names when there are some, else a text box. */
 function TargetInput({ label, value, names, onChange }: TargetInputProps) {
+  const t = useText(EVENTS_TEXT);
   return (
     <Field label={label}>
       {names && names.length > 0 ? (
         <Select
-          placeholder="Choose a name"
+          placeholder={t("chooseName")}
           options={[
-            { value: "", label: "Choose…" },
+            { value: "", label: t("choose") },
             ...names.map((name) => ({ value: name })),
           ]}
           value={names.includes(value) ? value : ""}
@@ -148,7 +150,7 @@ function TargetInput({ label, value, names, onChange }: TargetInputProps) {
         />
       ) : (
         <TextInput
-          placeholder="e.g. emails"
+          placeholder={t("targetExample")}
           value={value}
           onChange={onChange}
           maxLength={200}
@@ -174,6 +176,7 @@ interface ChannelPickerProps {
  * at once; a targeted one on "Watch".
  */
 function ChannelPicker({ choice, onApply }: ChannelPickerProps) {
+  const t = useText(EVENTS_TEXT);
   const api = useApiClient();
   const meta = useMeta();
   const canQueues = useCan("queues.list");
@@ -206,14 +209,14 @@ function ChannelPicker({ choice, onApply }: ChannelPickerProps) {
     <form
       className="events-picker"
       onSubmit={onSubmit}
-      aria-label="Channel"
+      aria-label={t("channel")}
     >
-      <Field label="Channel">
+      <Field label={t("channel")}>
         <Select
           alwaysSet
           options={scopesFor(meta.mode).map((scope) => ({
             value: scope,
-            label: SCOPE_LABELS[scope],
+            label: t(SCOPE_KEYS[scope]),
           }))}
           value={draft.scope}
           onChange={(scope) => {
@@ -228,16 +231,16 @@ function ChannelPicker({ choice, onApply }: ChannelPickerProps) {
       </Field>
       {needsQueue && (
         <TargetInput
-          label="Queue"
+          label={t("queue")}
           value={draft.queue}
           names={queues.data?.items.map((queue) => queue.name)}
           onChange={(queue) => setDraft({ ...draft, queue })}
         />
       )}
       {draft.scope === "job" && (
-        <Field label="Job id">
+        <Field label={t("jobId")}>
           <TextInput
-            placeholder="e.g. 42"
+            placeholder={t("jobIdExample")}
             value={draft.id}
             onChange={(id) => setDraft({ ...draft, id })}
             autoComplete="off"
@@ -247,7 +250,7 @@ function ChannelPicker({ choice, onApply }: ChannelPickerProps) {
       )}
       {draft.scope === "runner" && (
         <TargetInput
-          label="Runner"
+          label={t("runner")}
           value={draft.runner}
           names={runners.data?.items.map((runner) => runner.id)}
           onChange={(runner) => setDraft({ ...draft, runner })}
@@ -259,7 +262,7 @@ function ChannelPicker({ choice, onApply }: ChannelPickerProps) {
           variant="primary"
           disabled={next === null}
         >
-          Watch
+          {t("watch")}
         </Button>
       )}
     </form>
@@ -278,6 +281,7 @@ interface TypeFilterProps {
 
 /** The event-type filter: a checkbox per type, under a summary of the choice. */
 function TypeFilter({ allowed, selected, onChange }: TypeFilterProps) {
+  const t = useText(EVENTS_TEXT);
   const toggle = (type: EventName, on: boolean) =>
     onChange(
       allowed.filter((candidate) =>
@@ -287,10 +291,12 @@ function TypeFilter({ allowed, selected, onChange }: TypeFilterProps) {
   return (
     <details className="events-types">
       <summary data-testid="events-types-summary">
-        Types: {selected.length === 0 ? "all" : selected.join(", ")}
+        {selected.length === 0
+          ? t("typesAll")
+          : t("types", { types: selected.join(", ") })}
       </summary>
       <fieldset>
-        <legend className="visually-hidden">Event types</legend>
+        <legend className="visually-hidden">{t("eventTypes")}</legend>
         <div className="events-type-grid">
           {allowed.map((type) => (
             <Checkbox
@@ -307,11 +313,29 @@ function TypeFilter({ allowed, selected, onChange }: TypeFilterProps) {
           onClick={() => onChange([])}
           disabled={selected.length === 0}
         >
-          All types
+          {t("allTypes")}
         </Button>
       </fieldset>
     </details>
   );
+}
+
+/** A message's `<code>` tag. */
+function codeTag(children: ReactNode): ReactNode {
+  return <code>{children}</code>;
+}
+
+/** A message's `<strong>` tag. */
+function strongTag(children: ReactNode): ReactNode {
+  return <strong>{children}</strong>;
+}
+
+/** The tags of a refused channel's message. */
+const REFUSED_TAGS = { code: codeTag, strong: strongTag } as const;
+
+/** The watched channel's `<code>`, which the tests find by its id. */
+function watchedCodeTag(children: ReactNode): ReactNode {
+  return <code data-testid="events-channel">{children}</code>;
 }
 
 /** Props of {@link IgnoredTypesNote}. */
@@ -330,6 +354,7 @@ function IgnoredTypesNote({
   channel,
   showingAll,
 }: IgnoredTypesNoteProps) {
+  const t = useText(EVENTS_TEXT);
   if (ignored.length === 0) {
     return null;
   }
@@ -339,17 +364,20 @@ function IgnoredTypesNote({
       role="note"
       data-testid="events-types-ignored"
     >
-      Ignored in the link's types:{" "}
+      {t("ignored")}{" "}
       {ignored.map((entry, index) => (
         <span key={entry.name}>
           {index > 0 ? "; " : ""}
-          <code>{entry.name}</code>{" "}
           {entry.reason === "unknown"
-            ? "(not an event type)"
-            : `(${channel} does not carry it)`}
+            ? t.rich("ignoredUnknown", { name: entry.name, code: codeTag })
+            : t.rich("ignoredChannel", {
+                name: entry.name,
+                channel,
+                code: codeTag,
+              })}
         </span>
       ))}
-      {showingAll ? ". Showing every type." : "."}
+      {showingAll ? <>. {t("showingAll")}</> : "."}
     </p>
   );
 }
@@ -405,6 +433,7 @@ const KIND_TONE: Readonly<Record<EventWire["kind"], BadgeTone>> = {
 
 /** One event row. */
 function EventRow({ row, event }: { row: LogRow; event: EventWire }) {
+  const t = useText(EVENTS_TEXT);
   const at = new Date(event.at).toISOString();
   return (
     <tr
@@ -453,7 +482,7 @@ function EventRow({ row, event }: { row: LogRow; event: EventWire }) {
           )}
         <JsonView
           value={event.payload}
-          label={`Payload of ${event.type} #${row.key}`}
+          label={t("payload", { type: event.type, key: row.key })}
           expandDepth={0}
           copyable={false}
         />
@@ -464,6 +493,8 @@ function EventRow({ row, event }: { row: LogRow; event: EventWire }) {
 
 /** A gap row: events in a range may have been lost. */
 function GapRow({ row, gap }: { row: LogRow; gap: JobsApiGapMessage }) {
+  const t = useText(EVENTS_TEXT);
+  const channels = gap.channels ? gap.channels.join(", ") : undefined;
   return (
     <tr
       data-testid="event-row"
@@ -472,16 +503,24 @@ function GapRow({ row, gap }: { row: LogRow; gap: JobsApiGapMessage }) {
     >
       <td className="events-time">{clock(row.receivedAt)}</td>
       <td colSpan={4}>
-        <strong>gap: {gap.reason}</strong>{" "}
+        <strong>{t("gap", { reason: gap.reason })}</strong>{" "}
         <span className="muted">
           {/*
             A gap on a connection that has carried no sequenced event yet
             (`queue-discovered` right after subscribing) is 0–0, which reads
             as a range of nothing; there the range is left out.
           */}
-          {gap.toSeq > 0 ? `events ${gap.fromSeq}–${gap.toSeq} ` : "events "}
-          may be missing
-          {gap.channels ? ` on ${gap.channels.join(", ")}` : ""}
+          {gap.toSeq > 0
+            ? channels === undefined
+              ? t("missingRange", { from: gap.fromSeq, to: gap.toSeq })
+              : t("missingRangeOn", {
+                  from: gap.fromSeq,
+                  to: gap.toSeq,
+                  channels,
+                })
+            : channels === undefined
+              ? t("missing")
+              : t("missingOn", { channels })}
         </span>
       </td>
     </tr>
@@ -496,38 +535,35 @@ function EmptyLog({
   status: LiveStatus;
   channel: string;
 }) {
+  const t = useText(EVENTS_TEXT);
   if (status.publishing === false) {
     return (
       <EmptyState
-        title="Producers are not publishing events"
-        description="This API reports publishing: false. The queues and runners it manages emit no events, so nothing will arrive here; the screens refresh by polling instead."
+        title={t("notPublishingTitle")}
+        description={t("notPublishingDescription")}
       />
     );
   }
   if (status.events === "local") {
     return (
       <EmptyState
-        title="Only this API process's own events"
-        description="This API reports events: local. It sees only the events of work done in its own process; jobs and runs handled by other processes will not appear here."
+        title={t("localTitle")}
+        description={t("localDescription")}
       />
     );
   }
   if (status.state === "off" || status.state === "refused") {
     return (
       <EmptyState
-        title="Live updates are off"
-        description={status.detail ?? "There is no socket to the API."}
+        title={t("offTitle")}
+        description={status.detail ?? t("noSocket")}
       />
     );
   }
   return (
     <EmptyState
-      title="Waiting for events"
-      description={
-        <>
-          Nothing has arrived on <code>{channel}</code> yet.
-        </>
-      }
+      title={t("waitingTitle")}
+      description={t.rich("waitingDescription", { channel, code: codeTag })}
     />
   );
 }
@@ -538,6 +574,7 @@ function Rejections({
 }: {
   rejected: readonly JobsApiAckRejection[];
 }) {
+  const t = useText(EVENTS_TEXT);
   if (rejected.length === 0) {
     return null;
   }
@@ -549,9 +586,18 @@ function Rejections({
     >
       {rejected.map((rejection) => (
         <p key={`${rejection.channel}:${rejection.code}`}>
-          The server refused <code>{rejection.channel}</code>:{" "}
-          <strong>{rejection.code}</strong>
-          {rejection.detail ? ` (${rejection.detail})` : ""}
+          {rejection.detail
+            ? t.rich("refusedDetail", {
+                channel: rejection.channel,
+                reason: rejection.code,
+                detail: rejection.detail,
+                ...REFUSED_TAGS,
+              })
+            : t.rich("refused", {
+                channel: rejection.channel,
+                reason: rejection.code,
+                ...REFUSED_TAGS,
+              })}
         </p>
       ))}
     </div>
@@ -572,6 +618,8 @@ interface Held {
  * newest first, and pausing holds up to {@link MAX_PAUSED} more.
  */
 export function EventsScreen() {
+  const t = useText(EVENTS_TEXT);
+  const f = useFormat();
   const meta = useMeta();
   const status = useLiveStatus();
   const [params, update] = useUrlParams();
@@ -684,9 +732,9 @@ export function EventsScreen() {
       className="screen events-screen"
       data-testid="events-screen"
     >
-      <PageHeader title="Events" />
+      <PageHeader title={t("title")} />
       <Card
-        title="Subscription"
+        title={t("subscription")}
         className="events-controls"
       >
         <ChannelPicker
@@ -705,30 +753,31 @@ export function EventsScreen() {
           showingAll={types.length === 0}
         />
         <p className="muted events-channel">
-          Watching <code data-testid="events-channel">{channel}</code>
+          {t.rich("watching", { channel, code: watchedCodeTag })}
         </p>
         <Rejections rejected={rejected} />
       </Card>
       <Card
-        title="Log"
+        title={t("log")}
         actions={
           <div className="events-actions">
             <span
               className="muted"
               data-testid="events-count"
             >
-              {plural(rows.length, "row")} (the latest {formatNumber(MAX_ROWS)}{" "}
-              are kept)
+              {t("rows", { count: rows.length, max: f.number(MAX_ROWS) })}
             </span>
             {paused && (
               <span
                 className="events-held"
                 data-testid="events-held"
               >
-                {formatNumber(held.rows.length)} held
                 {held.dropped > 0
-                  ? `, ${formatNumber(held.dropped)} dropped`
-                  : ""}
+                  ? t("heldDropped", {
+                      held: f.number(held.rows.length),
+                      dropped: f.number(held.dropped),
+                    })
+                  : t("held", { held: f.number(held.rows.length) })}
               </span>
             )}
             {/* The label says what a press does; an aria-pressed on top would
@@ -737,14 +786,14 @@ export function EventsScreen() {
               size="sm"
               onClick={paused ? resume : pause}
             >
-              {paused ? "Resume" : "Pause"}
+              {paused ? t("resume") : t("pause")}
             </Button>
             <Button
               size="sm"
               onClick={clear}
               disabled={rows.length === 0 && held.rows.length === 0}
             >
-              Clear
+              {t("clear")}
             </Button>
           </div>
         }
@@ -756,16 +805,16 @@ export function EventsScreen() {
           />
         ) : (
           <Table
-            label="Events, newest first"
+            label={t("table")}
             className="events-table"
           >
             <thead>
               <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Event</th>
-                <th scope="col">Target</th>
-                <th scope="col">Id</th>
-                <th scope="col">Payload</th>
+                <th scope="col">{t("columnTime")}</th>
+                <th scope="col">{t("columnEvent")}</th>
+                <th scope="col">{t("columnTarget")}</th>
+                <th scope="col">{t("columnId")}</th>
+                <th scope="col">{t("columnPayload")}</th>
               </tr>
             </thead>
             <tbody>

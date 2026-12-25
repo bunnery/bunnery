@@ -5,10 +5,11 @@ import { getThroughput, queueKeys } from "../../../api/queues";
 import { Select } from "../../../../kit/components/inputs";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { Spinner } from "../../../../kit/components/Spinner";
+import { useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
-import { formatNumber } from "../../../format";
 import { useRefreshInterval } from "../live";
 import { useUrlParams } from "../urlState";
+import { THROUGHPUT_TEXT } from "./text";
 import {
   DEFAULT_WINDOW,
   formatMinute,
@@ -32,6 +33,7 @@ export function ThroughputPanel({ queue }: ThroughputPanelProps) {
   const minutes = parseWindowParam(params.get("window"));
   const selectId = useId();
   const refetchInterval = useRefreshInterval("throughput");
+  const t = useText(THROUGHPUT_TEXT);
   const throughput = useQuery({
     queryKey: queueKeys.throughput(queue, minutes),
     queryFn: ({ signal }) => getThroughput(api, queue, minutes, signal),
@@ -41,13 +43,13 @@ export function ThroughputPanel({ queue }: ThroughputPanelProps) {
   return (
     <div className="throughput-panel">
       <div className="throughput-controls">
-        <label htmlFor={selectId}>Window</label>
+        <label htmlFor={selectId}>{t("windowLabel")}</label>
         <Select
           alwaysSet
           id={selectId}
           options={THROUGHPUT_WINDOWS.map((window) => ({
             value: String(window),
-            label: WINDOW_LABELS[window],
+            label: t(WINDOW_LABELS[window]),
           }))}
           value={String(minutes)}
           onChange={(value) =>
@@ -57,19 +59,19 @@ export function ThroughputPanel({ queue }: ThroughputPanelProps) {
       </div>
       {throughput.isPending ? (
         <Spinner
-          label="Loading throughput"
+          label={t("loading")}
           showLabel
         />
       ) : throughput.isError ? (
         <ProblemBanner
           error={throughput.error}
-          title="Could not load throughput"
+          title={t("loadFailed")}
           onRetry={() => void throughput.refetch()}
         />
       ) : (
         <ThroughputChart
           data={throughput.data}
-          label={`${queue}: jobs per minute, ${WINDOW_LABELS[minutes].toLowerCase()}`}
+          label={t("chartLabel", { queue, window: `m${minutes}` })}
         />
       )}
     </div>
@@ -91,10 +93,16 @@ export interface ThroughputChartProps {
  */
 export function ThroughputChart({ data, label }: ThroughputChartProps) {
   const { buckets } = data;
+  const t = useText(THROUGHPUT_TEXT);
   const peak = Math.max(1, ...buckets.map((b) => b.completed + b.failed));
   const width = Math.max(1, buckets.length) * 10;
   const scale = (value: number) => (value / peak) * PLOT_HEIGHT;
-  const summary = `${label}: ${formatNumber(data.completed)} completed, ${formatNumber(data.failed)} failed, peak ${formatNumber(peak)} per minute.`;
+  const summary = t("summary", {
+    label,
+    completed: Math.round(data.completed),
+    failed: Math.round(data.failed),
+    peak: Math.round(peak),
+  });
   return (
     <figure className="throughput-chart">
       <div
@@ -102,14 +110,16 @@ export function ThroughputChart({ data, label }: ThroughputChartProps) {
         aria-hidden="true"
       >
         <span>
-          <span className="swatch swatch-completed" /> Completed{" "}
-          {formatNumber(data.completed)}
+          <span className="swatch swatch-completed" />{" "}
+          {t("legendCompleted", { count: Math.round(data.completed) })}
         </span>
         <span>
-          <span className="swatch swatch-failed" /> Failed{" "}
-          {formatNumber(data.failed)}
+          <span className="swatch swatch-failed" />{" "}
+          {t("legendFailed", { count: Math.round(data.failed) })}
         </span>
-        <span className="muted">Peak {formatNumber(peak)}/min</span>
+        <span className="muted">
+          {t("legendPeak", { count: Math.round(peak) })}
+        </span>
       </div>
       <svg
         role="img"
@@ -132,7 +142,13 @@ export function ThroughputChart({ data, label }: ThroughputChartProps) {
           const gap = completed > 0 && failed > 0 ? SEGMENT_GAP : 0;
           return (
             <g key={bucket.at}>
-              <title>{`${formatMinute(bucket.at)}: ${bucket.completed} completed, ${bucket.failed} failed`}</title>
+              <title>
+                {t("barTitle", {
+                  minute: formatMinute(bucket.at),
+                  completed: bucket.completed,
+                  failed: bucket.failed,
+                })}
+              </title>
               <rect
                 x={x - 1}
                 y={0}
@@ -177,9 +193,9 @@ export function ThroughputChart({ data, label }: ThroughputChartProps) {
         <caption>{label}</caption>
         <thead>
           <tr>
-            <th scope="col">Minute</th>
-            <th scope="col">Completed</th>
-            <th scope="col">Failed</th>
+            <th scope="col">{t("minuteHeader")}</th>
+            <th scope="col">{t("completedHeader")}</th>
+            <th scope="col">{t("failedHeader")}</th>
           </tr>
         </thead>
         <tbody>

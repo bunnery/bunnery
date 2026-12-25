@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { JobState } from "../../api/types";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
@@ -5,12 +6,18 @@ import { isApiError } from "../../api/errors";
 import { clearJobLogs, jobKeys } from "../../api/jobs";
 import { Button } from "../../../kit/components/Button";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { plural } from "../../format";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useCanMutate } from "../queues/gating";
 import { clearLogsBlocker } from "./clearLogs";
 import { withFriendlyErrors } from "./jobErrors";
+import { JOB_LOGS_TEXT } from "./text";
+
+/** The job's id in a sentence, as code. */
+function code(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** Props of {@link ClearLogsButton}. */
 export interface ClearLogsButtonProps {
@@ -39,6 +46,7 @@ export function ClearLogsButton({
   total,
   onCleared,
 }: ClearLogsButtonProps) {
+  const t = useText(JOB_LOGS_TEXT);
   const api = useApiClient();
   const queryClient = useQueryClient();
   const canMutate = useCanMutate();
@@ -47,7 +55,7 @@ export function ClearLogsButton({
   const clear = useApiMutation({
     mutationFn: () =>
       withFriendlyErrors("clearLogs", () => clearJobLogs(api, queue, id)),
-    successMessage: (result) => `Cleared ${plural(result.removed, "line")}`,
+    successMessage: (result) => t("cleared", { count: result.removed }),
     invalidate: [jobKeys.logsAll(queue, id)],
     toastErrors: false,
     onSuccess: () => onCleared?.(),
@@ -78,7 +86,7 @@ export function ClearLogsButton({
         aria-describedby={blocker ? reasonId : undefined}
         onClick={() => setOpen(true)}
       >
-        Clear logs…
+        {t("clear")}
       </Button>
       {blocker && (
         <span
@@ -86,23 +94,17 @@ export function ClearLogsButton({
           className="muted job-logs-clear-reason"
           data-testid="clear-logs-reason"
         >
-          {blocker}
+          {t(blocker)}
         </span>
       )}
       <ConfirmDialog
         open={open}
         onClose={() => setOpen(false)}
         variant="danger"
-        title={`Clear the ${plural(total ?? 0, "log line")} of this job?`}
-        description={
-          <>
-            Job <code>{id}</code>'s log is emptied, and its next line is
-            numbered 1 again. The job itself, its state and its counters are
-            untouched. This cannot be undone.
-          </>
-        }
-        confirmLabel="Clear logs"
-        pendingLabel="Clearing…"
+        title={t("clearTitle", { count: total ?? 0 })}
+        description={t.rich("clearDescription", { id, code })}
+        confirmLabel={t("clearConfirm")}
+        pendingLabel={t("clearing")}
         onConfirm={() => clear.mutateAsync()}
       />
     </span>

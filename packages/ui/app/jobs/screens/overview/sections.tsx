@@ -33,13 +33,14 @@ import { Sparkline } from "../../components/Sparkline";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
 import { useApiClient } from "../../context";
-import { formatNumber, plural } from "../../format";
+import { useFormat, useText } from "../../../kit/i18n";
 import { usePollInterval } from "../../live";
 import { useCan } from "../../meta/hooks";
 import { POLL_INTERVAL_MS } from "../../queryClient";
 import { Link } from "../../router";
 import { useRunnerPagesRouted, useWorkerPagesRouted } from "../workers/routed";
 import { useAnalyticsGate } from "./gate";
+import { OVERVIEW_SECTIONS_TEXT } from "./sectionsText";
 
 /**
  * The Overview's Runners and Workers sections.
@@ -56,14 +57,11 @@ import { useAnalyticsGate } from "./gate";
  * reports, never the one the request asked for.
  */
 
-/**
- * What a runner series' `failed` counts, said wherever it is shown: a run that
- * **threw**. A timeout and a kill are their own counters, so this is not the
- * lifetime `stat:failed` (which lumps all three) and must never be totalled
- * against it.
- */
-const FAILED_MEANS =
-  "Runs that threw. Timeouts and kills are counted apart, so this is not the runner's lifetime failed count.";
+/** A worker's mean busyness is shown to one decimal place. */
+const ONE_DECIMAL: Intl.NumberFormatOptions = {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+};
 
 /** How often a section's sparklines are re-read; no event announces a bucket, so they poll even while live. */
 const ANALYTICS_REFETCH_MS = 30_000;
@@ -84,6 +82,11 @@ interface FigureProps {
   value: string;
   /** A qualifier below it, e.g. that a number is derived. */
   hint?: string;
+}
+
+/** A message's `<strong>` tag. */
+function strongTag(children: ReactNode): ReactNode {
+  return <strong>{children}</strong>;
 }
 
 /** One headline figure of a section. */
@@ -126,6 +129,8 @@ function usePage(rowCount: number, maxSeries: number): PageState {
 
 /** The Overview's Runners section: one summed series, a headline, and a page of runners. */
 export function RunnersSection({ range, picker }: SectionProps) {
+  const t = useText(OVERVIEW_SECTIONS_TEXT);
+  const f = useFormat();
   const api = useApiClient();
   const enabled = useAnalyticsGate("runners");
   // A runner links to its page only where those pages are routed for this
@@ -171,7 +176,7 @@ export function RunnersSection({ range, picker }: SectionProps) {
   }
   return (
     <Card
-      title="Runners"
+      title={t("runners")}
       actions={picker}
       className="analytics-section"
     >
@@ -182,60 +187,60 @@ export function RunnersSection({ range, picker }: SectionProps) {
         />
         {rollup.isPending ? (
           <Spinner
-            label="Loading runner analytics"
+            label={t("loadingRunners")}
             showLabel
           />
         ) : rollup.isError ? (
           <AnalyticsError
             error={rollup.error}
-            title="Could not load runner analytics"
+            title={t("runnersError")}
             onRetry={() => void rollup.refetch()}
             testId="runners-range-not-retained"
           />
         ) : rows.length === 0 ? (
           <EmptyState
-            title="No runners"
-            description="This API reaches no runners, so there is nothing to chart. A runner with nothing in the range still gets a row of zeros."
+            title={t("noRunnersTitle")}
+            description={t("noRunnersDescription")}
           />
         ) : (
           <>
             <RunnersHeadline data={rollup.data} />
-            <Table label="Runners">
+            <Table label={t("runners")}>
               <thead>
                 <tr>
-                  <th scope="col">Runner</th>
+                  <th scope="col">{t("columnRunner")}</th>
                   <th
                     scope="col"
                     className="num"
                   >
-                    Started
+                    {t("started")}
                   </th>
                   <th
                     scope="col"
                     className="num"
                   >
-                    Succeeded
+                    {t("succeeded")}
                   </th>
                   <th
                     scope="col"
                     className="num"
-                    title={FAILED_MEANS}
+                    title={t("failedMeans")}
                   >
-                    Failed
-                  </th>
-                  <th
-                    scope="col"
-                    className="num"
-                  >
-                    Timed out / killed
+                    {t("failed")}
                   </th>
                   <th
                     scope="col"
                     className="num"
                   >
-                    Running now
+                    {t("timedOutKilled")}
                   </th>
-                  <th scope="col">Runs over time</th>
+                  <th
+                    scope="col"
+                    className="num"
+                  >
+                    {t("runningNow")}
+                  </th>
+                  <th scope="col">{t("columnRuns")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -251,7 +256,7 @@ export function RunnersSection({ range, picker }: SectionProps) {
                       {linkRunners ? (
                         <Link
                           to={runnerPath(row.runner)}
-                          title={`${row.runner}: its runs, history and settings`}
+                          title={t("runnerLink", { runner: row.runner })}
                         >
                           {row.runner}
                         </Link>
@@ -259,16 +264,14 @@ export function RunnersSection({ range, picker }: SectionProps) {
                         row.runner
                       )}
                     </th>
-                    <td className="num">{formatNumber(row.totals.started)}</td>
+                    <td className="num">{f.number(row.totals.started)}</td>
+                    <td className="num">{f.number(row.totals.succeeded)}</td>
+                    <td className="num">{f.number(row.totals.failed)}</td>
                     <td className="num">
-                      {formatNumber(row.totals.succeeded)}
+                      {f.number(row.totals.timeout)} /{" "}
+                      {f.number(row.totals.killed)}
                     </td>
-                    <td className="num">{formatNumber(row.totals.failed)}</td>
-                    <td className="num">
-                      {formatNumber(row.totals.timeout)} /{" "}
-                      {formatNumber(row.totals.killed)}
-                    </td>
-                    <td className="num">{formatNumber(row.runningNow)}</td>
+                    <td className="num">{f.number(row.runningNow)}</td>
                     <td>
                       <RowSparkline
                         failed={series.isError ? series.error : null}
@@ -281,7 +284,12 @@ export function RunnersSection({ range, picker }: SectionProps) {
                             secondary={entry.runs.buckets.map(
                               (bucket) => bucket.failed,
                             )}
-                            label={`${row.runner}: ${formatNumber(entry.runs.totals.started)} started, ${formatNumber(entry.runs.totals.failed)} failed, ${describeAxis(entry.runs.range)}`}
+                            label={t("runnerSparkline", {
+                              runner: row.runner,
+                              started: f.number(entry.runs.totals.started),
+                              failed: f.number(entry.runs.totals.failed),
+                              axis: describeAxis(entry.runs.range),
+                            })}
                           />
                         )}
                       />
@@ -292,7 +300,7 @@ export function RunnersSection({ range, picker }: SectionProps) {
             </Table>
             {rows.length > page.limit && (
               <Pager
-                label="Runner pages"
+                label={t("runnerPages")}
                 offset={page.offset}
                 limit={page.limit}
                 total={rows.length}
@@ -307,9 +315,10 @@ export function RunnersSection({ range, picker }: SectionProps) {
                 role="note"
                 data-testid="runners-truncated"
               >
-                Showing the {plural(rows.length, "busiest runner")} of{" "}
-                {formatNumber(rollup.data.totalRows)}, ranked by runs started in
-                this range.
+                {t("runnersTruncated", {
+                  count: rows.length,
+                  total: f.number(rollup.data.totalRows),
+                })}
               </p>
             )}
           </>
@@ -326,56 +335,56 @@ function RunnersHeadline({
   /** The roll-up response. */
   data: RunnersAnalyticsDto;
 }) {
+  const t = useText(OVERVIEW_SECTIONS_TEXT);
+  const f = useFormat();
   const { series, runningNow, truncated } = data;
   return (
     <div className="analytics-headline">
       <dl
         className="stat-grid"
-        aria-label="Runner totals"
+        aria-label={t("runnerTotals")}
       >
         <Figure
-          label="Started"
-          value={formatNumber(series.totals.started)}
+          label={t("started")}
+          value={f.number(series.totals.started)}
         />
         <Figure
-          label="Succeeded"
-          value={formatNumber(series.totals.succeeded)}
+          label={t("succeeded")}
+          value={f.number(series.totals.succeeded)}
         />
         <Figure
-          label="Failed"
-          value={formatNumber(series.totals.failed)}
-          hint={FAILED_MEANS}
+          label={t("failed")}
+          value={f.number(series.totals.failed)}
+          hint={t("failedMeans")}
         />
         <Figure
-          label="Timed out / killed"
-          value={`${formatNumber(series.totals.timeout)} / ${formatNumber(series.totals.killed)}`}
+          label={t("timedOutKilled")}
+          value={`${f.number(series.totals.timeout)} / ${f.number(series.totals.killed)}`}
         />
         <Figure
-          label="Running now"
-          value={formatNumber(runningNow)}
-          hint={
-            truncated
-              ? "From the locks, right now — not a figure about the range. Beyond the runners listed it counts only this process's own."
-              : "From the locks, right now — not a figure about the range."
-          }
+          label={t("runningNow")}
+          value={f.number(runningNow)}
+          hint={truncated ? t("runningNowHintTruncated") : t("runningNowHint")}
         />
       </dl>
       <div className="analytics-charts">
         <Sparkline
           values={series.buckets.map((bucket) => bucket.started)}
           secondary={series.buckets.map((bucket) => bucket.failed)}
-          label={`Every runner: ${formatNumber(series.totals.started)} started, ${formatNumber(series.totals.failed)} failed, ${describeAxis(series.range)}`}
+          label={t("everyRunner", {
+            started: f.number(series.totals.started),
+            failed: f.number(series.totals.failed),
+            axis: describeAxis(series.range),
+          })}
           width={240}
         />
         <Sparkline
           values={derivedInFlight(series.buckets)}
-          label={`Runs in flight (derived from started minus finished, and drifting across the range boundary), ${describeAxis(series.range)}`}
+          label={t("inFlight", { axis: describeAxis(series.range) })}
           width={240}
         />
         <p className="analytics-note">
-          The second line is <strong>derived</strong> from started minus
-          finished; it drifts across the range boundary. “Running now” above is
-          the honest instantaneous figure.
+          {t.rich("inFlightNote", { strong: strongTag })}
         </p>
       </div>
     </div>
@@ -384,6 +393,8 @@ function RunnersHeadline({
 
 /** The Overview's Workers section: one summed series, a headline, and a page of worker keys. */
 export function WorkersSection({ range, picker }: SectionProps) {
+  const t = useText(OVERVIEW_SECTIONS_TEXT);
+  const f = useFormat();
   const api = useApiClient();
   const enabled = useAnalyticsGate("workers");
   // The same gates the Workers page uses: a key links only where the worker
@@ -426,7 +437,7 @@ export function WorkersSection({ range, picker }: SectionProps) {
   }
   return (
     <Card
-      title="Workers"
+      title={t("workers")}
       actions={picker}
       className="analytics-section"
     >
@@ -437,48 +448,48 @@ export function WorkersSection({ range, picker }: SectionProps) {
         />
         {rollup.isPending ? (
           <Spinner
-            label="Loading worker analytics"
+            label={t("loadingWorkers")}
             showLabel
           />
         ) : rollup.isError ? (
           <AnalyticsError
             error={rollup.error}
-            title="Could not load worker analytics"
+            title={t("workersError")}
             onRetry={() => void rollup.refetch()}
             testId="workers-range-not-retained"
           />
         ) : rows.length === 0 ? (
           <EmptyState
-            title="No workers to show"
-            description="No worker is live, and none completed or failed anything over the range shown."
+            title={t("noWorkersTitle")}
+            description={t("noWorkersDescription")}
           />
         ) : (
           <>
             <WorkersHeadline data={rollup.data} />
-            <Table label="Workers">
+            <Table label={t("workers")}>
               <thead>
                 <tr>
-                  <th scope="col">Worker</th>
-                  <th scope="col">Queue</th>
+                  <th scope="col">{t("columnWorker")}</th>
+                  <th scope="col">{t("columnQueue")}</th>
                   <th
                     scope="col"
                     className="num"
                   >
-                    Completed
+                    {t("completed")}
                   </th>
                   <th
                     scope="col"
                     className="num"
                   >
-                    Failed
+                    {t("failed")}
                   </th>
                   <th
                     scope="col"
                     className="num"
                   >
-                    Busy
+                    {t("columnBusy")}
                   </th>
-                  <th scope="col">Jobs over time</th>
+                  <th scope="col">{t("columnJobs")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -494,7 +505,7 @@ export function WorkersSection({ range, picker }: SectionProps) {
                       {linkKeys ? (
                         <Link
                           to={workerPath(row.queue, row.key)}
-                          title={`Every instance of ${row.key}, its settings and its numbers`}
+                          title={t("workerLink", { key: row.key })}
                         >
                           {row.key}
                         </Link>
@@ -509,21 +520,19 @@ export function WorkersSection({ range, picker }: SectionProps) {
                         row.queue
                       )}
                     </td>
-                    <td className="num">
-                      {formatNumber(row.totals.completed)}
-                    </td>
-                    <td className="num">{formatNumber(row.totals.failed)}</td>
+                    <td className="num">{f.number(row.totals.completed)}</td>
+                    <td className="num">{f.number(row.totals.failed)}</td>
                     <td className="num">
                       {row.busyness ? (
                         row.busyness.samples === 0 ? (
                           <span
                             className="muted"
-                            title="No heartbeat landed in this range, so nothing was sampled — not that it was idle."
+                            title={t("noSamples")}
                           >
                             —
                           </span>
                         ) : (
-                          `${row.busyness.activeMean.toFixed(1)} / ${formatNumber(row.busyness.concurrency)}`
+                          `${f.number(row.busyness.activeMean, ONE_DECIMAL)} / ${f.number(row.busyness.concurrency)}`
                         )
                       ) : (
                         <span className="muted">—</span>
@@ -541,7 +550,12 @@ export function WorkersSection({ range, picker }: SectionProps) {
                             secondary={entry.jobs.buckets.map(
                               (bucket) => bucket.failed,
                             )}
-                            label={`${row.key}: ${formatNumber(entry.jobs.totals.completed)} completed, ${formatNumber(entry.jobs.totals.failed)} failed, ${describeAxis(entry.jobs.range)}`}
+                            label={t("workerSparkline", {
+                              key: row.key,
+                              completed: f.number(entry.jobs.totals.completed),
+                              failed: f.number(entry.jobs.totals.failed),
+                              axis: describeAxis(entry.jobs.range),
+                            })}
                           />
                         )}
                       />
@@ -552,7 +566,7 @@ export function WorkersSection({ range, picker }: SectionProps) {
             </Table>
             {rows.length > page.limit && (
               <Pager
-                label="Worker pages"
+                label={t("workerPages")}
                 offset={page.offset}
                 limit={page.limit}
                 total={rows.length}
@@ -567,9 +581,10 @@ export function WorkersSection({ range, picker }: SectionProps) {
                 role="note"
                 data-testid="workers-truncated"
               >
-                Showing the {plural(rows.length, "busiest worker key")} of{" "}
-                {formatNumber(rollup.data.totalRows)}, ranked by jobs completed
-                in this range.
+                {t("workersTruncated", {
+                  count: rows.length,
+                  total: f.number(rollup.data.totalRows),
+                })}
               </p>
             )}
           </>
@@ -586,42 +601,45 @@ function WorkersHeadline({
   /** The roll-up response. */
   data: WorkersAnalyticsDto;
 }) {
+  const t = useText(OVERVIEW_SECTIONS_TEXT);
+  const f = useFormat();
   const { series } = data;
   return (
     <div className="analytics-headline">
       <dl
         className="stat-grid"
-        aria-label="Worker totals"
+        aria-label={t("workerTotals")}
       >
         <Figure
-          label="Completed"
-          value={formatNumber(series.totals.completed)}
+          label={t("completed")}
+          value={f.number(series.totals.completed)}
         />
         <Figure
-          label="Failed"
-          value={formatNumber(series.totals.failed)}
+          label={t("failed")}
+          value={f.number(series.totals.failed)}
         />
         <Figure
-          label="Worker keys"
-          value={formatNumber(data.totalRows)}
-          hint="Stable keys, not incarnations: a redeploy keeps one row."
+          label={t("workerKeys")}
+          value={f.number(data.totalRows)}
+          hint={t("workerKeysHint")}
         />
       </dl>
       <div className="analytics-charts">
         <Sparkline
           values={series.buckets.map((bucket) => bucket.completed)}
           secondary={series.buckets.map((bucket) => bucket.failed)}
-          label={`Every worker: ${formatNumber(series.totals.completed)} completed, ${formatNumber(series.totals.failed)} failed, ${describeAxis(series.range)}`}
+          label={t("everyWorker", {
+            completed: f.number(series.totals.completed),
+            failed: f.number(series.totals.failed),
+            axis: describeAxis(series.range),
+          })}
           width={240}
         />
         <p
           className="analytics-note"
           data-testid="workers-rows-note"
         >
-          A row is a worker key that did work in this range or is live now — a
-          stopped worker keeps its row while its counts are in range, and a live
-          one with nothing to show has a row of zeros. It is not a list of
-          running workers.
+          {t("rowsNote")}
         </p>
       </div>
     </div>
@@ -644,6 +662,7 @@ function RowSparkline<TEntry>({
   failed,
   render,
 }: RowSparklineProps<TEntry>) {
+  const t = useText(OVERVIEW_SECTIONS_TEXT);
   return (
     <span className="sparkline-cell">
       {entry ? (
@@ -653,7 +672,7 @@ function RowSparkline<TEntry>({
           className="muted"
           title={failed.message}
         >
-          {isRangeNotRetained(failed) ? "not kept" : "unavailable"}
+          {isRangeNotRetained(failed) ? t("notKept") : t("unavailable")}
         </span>
       ) : (
         <span

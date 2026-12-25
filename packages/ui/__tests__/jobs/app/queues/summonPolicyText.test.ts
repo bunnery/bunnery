@@ -5,16 +5,22 @@ import type {
 import type { SummonPolicyRow } from "../../../../app/jobs/screens/queues/panels/summonPolicyText";
 import { SUMMON_POLICY_KEYS } from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
+import { getText } from "../../../../app/kit/i18n";
 import {
   jobsPerWorkerText,
-  PROVIDER_DEFAULT_BOOT_BUDGET,
   shutdownText,
   summonBudgetDefaulted,
   summonPolicyPerQueue,
   summonPolicyRows,
   summonPolicyVisibility,
 } from "../../../../app/jobs/screens/queues/panels/summonPolicyText";
+import { SUMMON_POLICY_TEXT } from "../../../../app/jobs/screens/queues/panels/text";
 import { policyFixture } from "./summonPolicyFixture";
+
+/** The Boot budget row's value while the summoner is not ready, in English. */
+const PROVIDER_DEFAULT_BOOT_BUDGET = getText(SUMMON_POLICY_TEXT)(
+  "providerDefaultBoot",
+);
 
 /**
  * The Summon panel's Policy block in words (`summonPolicyText.ts`): when it

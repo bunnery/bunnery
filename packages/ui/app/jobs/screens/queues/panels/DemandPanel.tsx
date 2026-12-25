@@ -6,8 +6,8 @@ import { KeyValue } from "../../../../kit/components/KeyValue";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { RelativeTime } from "../../../components/RelativeTime";
 import { Spinner } from "../../../../kit/components/Spinner";
+import { useFormat, useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
-import { formatNumber } from "../../../format";
 import { useRefreshInterval } from "../live";
 import {
   DEMAND_FIGURES,
@@ -15,6 +15,8 @@ import {
   formatDemandFigure,
   qualify,
 } from "./demand";
+import { DEMAND_TEXT } from "./demandFigures/text";
+import { DEMAND_PANEL_TEXT } from "./text";
 
 /** Props of {@link DemandPanel}. */
 export interface DemandPanelProps {
@@ -34,6 +36,7 @@ export interface DemandPanelProps {
 export function DemandPanel({ queue }: DemandPanelProps) {
   const api = useApiClient();
   const refetchInterval = useRefreshInterval("demand");
+  const t = useText(DEMAND_PANEL_TEXT);
   const demand = useQuery({
     queryKey: demandKeys.queue(queue),
     queryFn: ({ signal }) => getQueueDemand(api, queue, signal),
@@ -43,7 +46,7 @@ export function DemandPanel({ queue }: DemandPanelProps) {
   if (demand.isPending) {
     return (
       <Spinner
-        label="Loading demand"
+        label={t("loading")}
         showLabel
       />
     );
@@ -52,7 +55,7 @@ export function DemandPanel({ queue }: DemandPanelProps) {
     return (
       <ProblemBanner
         error={demand.error}
-        title="Could not load demand"
+        title={t("loadFailed")}
         onRetry={() => void demand.refetch()}
       />
     );
@@ -75,6 +78,9 @@ interface DemandReadingProps {
 
 /** One demand answer, its qualifications, and the scaler URLs. */
 function DemandReading({ reading, urls }: DemandReadingProps) {
+  const t = useText(DEMAND_PANEL_TEXT);
+  const figures = useText(DEMAND_TEXT);
+  const f = useFormat();
   const approximate = DEMAND_FIGURES.some(
     ({ figure }) => qualify(reading, figure).approximate,
   );
@@ -89,8 +95,7 @@ function DemandReading({ reading, urls }: DemandReadingProps) {
           role="note"
           data-testid="demand-paused"
         >
-          The queue is paused, so it demands nothing: demand and outstanding
-          read 0 whatever is waiting, and a scaler polling them scales to zero.
+          {t("paused")}
         </p>
       )}
       {reading.capped && (
@@ -99,8 +104,7 @@ function DemandReading({ reading, urls }: DemandReadingProps) {
           role="note"
           data-testid="demand-capped"
         >
-          At least these many: a count reached the backend's cap, so every
-          figure is a lower bound (≥).
+          {t("capped")}
         </p>
       )}
       {approximate && (
@@ -109,17 +113,14 @@ function DemandReading({ reading, urls }: DemandReadingProps) {
           role="note"
           data-testid="demand-approximate"
         >
-          Approximate (≈): this backend cannot count demand directly, so due now
-          is only 1 or 0, stalled counts every active job while no worker is
-          live, and the next due time is known only while nothing is due. Right
-          as a trigger, not as a count.
+          {t("approximate")}
         </p>
       )}
       <KeyValue
         items={[
           ...DEMAND_FIGURES.map(({ figure, label, hint }) => ({
             key: figure,
-            label,
+            label: figures(label),
             value: (
               <span
                 className="num"
@@ -129,61 +130,54 @@ function DemandReading({ reading, urls }: DemandReadingProps) {
                 {formatDemandFigure(reading, figure)}
               </span>
             ),
-            hint,
+            hint: figures(hint),
           })),
           {
             key: "workers",
-            label: "Workers",
+            label: t("workersLabel"),
             value: (
               <span
                 className="num"
                 data-testid="demand-workers"
               >
-                {formatNumber(reading.workers)}
+                {f.number(reading.workers, { maximumFractionDigits: 0 })}
               </span>
             ),
-            hint: "Live workers on the queue, from their heartbeats, paused ones included. 0 on a backend that keeps no worker records.",
+            hint: t("workersHint"),
           },
           {
             key: "nextDueAt",
-            label: "Next due",
+            label: t("nextDueLabel"),
             value: (
               <span data-testid="demand-next-due">
                 {reading.nextDueAt === null ? (
-                  "None scheduled"
+                  t("noneScheduled")
                 ) : (
                   <RelativeTime
                     value={reading.nextDueAt}
-                    hint={
-                      reading.exact
-                        ? undefined
-                        : "Approximate: known only while nothing is due."
-                    }
+                    hint={reading.exact ? undefined : t("nextDueApproximate")}
                   />
                 )}
               </span>
             ),
-            hint: "The earliest delayed job or retry still in the future.",
+            hint: t("nextDueHint"),
           },
           {
             key: "at",
-            label: "Read",
+            label: t("readLabel"),
             value: <RelativeTime value={reading.at} />,
           },
         ]}
       />
       <div className="demand-urls">
-        <p className="muted">
-          A scaler reads the same figures from these URLs (JSON, and the
-          Prometheus text format), with the credentials this API asks for.
-        </p>
+        <p className="muted">{t("urlsNote")}</p>
         <DemandUrl
           label="JSON"
           url={urls.json}
           testId="demand-url-json"
         />
         <DemandUrl
-          label="Prometheus"
+          label={t("prometheus")}
           url={urls.prometheus}
           testId="demand-url-prometheus"
         />
@@ -205,13 +199,14 @@ function DemandUrl({
   /** Its test id. */
   testId: string;
 }) {
+  const t = useText(DEMAND_PANEL_TEXT);
   return (
     <div className="demand-url">
       <span className="demand-url-label">{label}</span>
       <code data-testid={testId}>{url}</code>
       <CopyButton
         text={url}
-        ariaLabel={`Copy the ${label} demand URL`}
+        ariaLabel={t("copyUrl", { format: label })}
       />
     </div>
   );

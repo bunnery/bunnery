@@ -9,11 +9,13 @@ import { Dialog } from "../../../../kit/components/Dialog";
 import { Field } from "../../../../kit/components/Field";
 import { JsonEditor } from "../../../../kit/components/JsonEditor";
 import { jsonEditorState } from "../../../../kit/components/jsonParse";
+import { useText } from "../../../../kit/i18n";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { useMeta } from "../../../meta/hooks";
 import { explainSeriesError, repeatableDataProblem } from "./repeatableErrors";
+import { REPEATABLES_TEXT } from "./text";
 
 /** Props of {@link EditRepeatableDataDialog}. */
 export interface EditRepeatableDataDialogProps {
@@ -48,6 +50,7 @@ function OpenEditRepeatableDataDialog({
 }: EditRepeatableDataDialogProps & { series: RepeatableDto }) {
   const api = useApiClient();
   const { limits } = useMeta();
+  const t = useText(REPEATABLES_TEXT);
   const formId = useId();
   const maxBytes = limits.maxJobDataBytes;
   const [data, setData] = useState<JsonEditorState>(() =>
@@ -64,7 +67,7 @@ function OpenEditRepeatableDataDialog({
         throw explainSeriesError(error, series.key);
       }
     },
-    successMessage: `Saved the data of the repeat series ${series.key}`,
+    successMessage: t("dataSaved", { key: series.key }),
     invalidate: mutationInvalidations(queue),
     toastErrors: false,
     onSuccess: () => onClose(),
@@ -112,8 +115,8 @@ function OpenEditRepeatableDataDialog({
     <Dialog
       open
       onClose={close}
-      title={`Edit the data of ${series.key}`}
-      description="Every occurrence from now on runs with this data, and so does the one already scheduled, unless a worker has started it. The schedule stays as it is."
+      title={t("editTitle", { key: series.key })}
+      description={t("editDescription")}
       size="lg"
       closeOnEscape={!save.isPending}
       closeOnBackdrop={!save.isPending}
@@ -123,7 +126,7 @@ function OpenEditRepeatableDataDialog({
             onClick={close}
             disabled={save.isPending}
           >
-            Cancel
+            {t("cancel")}
           </Button>
           <Button
             variant="primary"
@@ -132,7 +135,7 @@ function OpenEditRepeatableDataDialog({
             disabled={save.isPending}
             aria-busy={save.isPending || undefined}
           >
-            {save.isPending ? "Saving…" : "Save"}
+            {save.isPending ? t("saving") : t("save")}
           </Button>
         </>
       }
@@ -144,12 +147,12 @@ function OpenEditRepeatableDataDialog({
         noValidate
       >
         <Field
-          label="Data"
-          hint="JSON; null is allowed."
+          label={t("dataField")}
+          hint={t("dataHint")}
           error={dataError}
         >
           <JsonEditor
-            placeholder='{ "report": "daily-sales", "recipients": ["ops@example.com"] }'
+            placeholder={t("dataPlaceholder")}
             value={data.text}
             onChange={setData}
             maxBytes={maxBytes}

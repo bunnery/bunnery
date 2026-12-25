@@ -10,7 +10,6 @@ import { messagesProblems } from "../../kit/browser/i18n/check";
 
 /** Every key of the security UI's text: what `messages` takes for each locale. */
 export type SecurityUiMessageKey =
-  | "docs.format.number"
   | "docs.http.operation.access"
   | "docs.http.operation.bodyOptional"
   | "docs.http.operation.bodyRequired"
@@ -161,155 +160,6 @@ export type SecurityUiMessageKey =
   | "docs.schema.root"
   | "docs.schema.unresolved"
   | "docs.schema.yes"
-  | "docs.ws.format.bytes"
-  | "docs.ws.format.bytesScaled"
-  | "docs.ws.format.ms"
-  | "docs.ws.format.msMinutes"
-  | "docs.ws.format.msSeconds"
-  | "docs.ws.format.perSecond"
-  | "docs.ws.items.address"
-  | "docs.ws.items.addressHint"
-  | "docs.ws.items.anyString"
-  | "docs.ws.items.cannotOpen"
-  | "docs.ws.items.channel"
-  | "docs.ws.items.channelLine"
-  | "docs.ws.items.channels"
-  | "docs.ws.items.consoleUnavailable"
-  | "docs.ws.items.contentType"
-  | "docs.ws.items.controlBadge"
-  | "docs.ws.items.copyExample"
-  | "docs.ws.items.copyJson"
-  | "docs.ws.items.description"
-  | "docs.ws.items.direction"
-  | "docs.ws.items.eventBadge"
-  | "docs.ws.items.eventPayload"
-  | "docs.ws.items.eventPayloadHint"
-  | "docs.ws.items.example"
-  | "docs.ws.items.exampleNumbered"
-  | "docs.ws.items.examplePayload"
-  | "docs.ws.items.examples"
-  | "docs.ws.items.fillEvery"
-  | "docs.ws.items.fullEnvelope"
-  | "docs.ws.items.have"
-  | "docs.ws.items.lack"
-  | "docs.ws.items.messages"
-  | "docs.ws.items.name"
-  | "docs.ws.items.noChannel"
-  | "docs.ws.items.none"
-  | "docs.ws.items.openIn"
-  | "docs.ws.items.operation"
-  | "docs.ws.items.operationPermission"
-  | "docs.ws.items.operations"
-  | "docs.ws.items.parameterPlaceholder"
-  | "docs.ws.items.parameterSchema"
-  | "docs.ws.items.parameters"
-  | "docs.ws.items.path"
-  | "docs.ws.items.pathHint"
-  | "docs.ws.items.payload"
-  | "docs.ws.items.payloadOf"
-  | "docs.ws.items.permission"
-  | "docs.ws.items.permissions"
-  | "docs.ws.items.receives"
-  | "docs.ws.items.reply"
-  | "docs.ws.items.replyOn"
-  | "docs.ws.items.schemaOf"
-  | "docs.ws.items.sends"
-  | "docs.ws.items.summary"
-  | "docs.ws.items.toClient"
-  | "docs.ws.items.toServer"
-  | "docs.ws.items.tryChannel"
-  | "docs.ws.items.tryEvent"
-  | "docs.ws.items.tryIt"
-  | "docs.ws.items.unknownAction"
-  | "docs.ws.items.upgrade"
-  | "docs.ws.items.value"
-  | "docs.ws.items.watch"
-  | "docs.ws.items.wholeFrame"
-  | "docs.ws.model.closeCodes"
-  | "docs.ws.model.configuredDefault"
-  | "docs.ws.model.extension"
-  | "docs.ws.model.fromConnection"
-  | "docs.ws.model.fromProse"
-  | "docs.ws.model.fromServer"
-  | "docs.ws.model.groupChannels"
-  | "docs.ws.model.groupConnection"
-  | "docs.ws.model.groupControl"
-  | "docs.ws.model.groupEvents"
-  | "docs.ws.model.groupOperations"
-  | "docs.ws.model.limits"
-  | "docs.ws.model.notStated"
-  | "docs.ws.model.pattern"
-  | "docs.ws.model.refusals"
-  | "docs.ws.model.tooLong"
-  | "docs.ws.model.tooShort"
-  | "docs.ws.page.label"
-  | "docs.ws.page.noItemBody"
-  | "docs.ws.page.noItemTitle"
-  | "docs.ws.page.noMatch"
-  | "docs.ws.page.search"
-  | "docs.ws.page.searchPlaceholder"
-  | "docs.ws.page.selected"
-  | "docs.ws.panels.about"
-  | "docs.ws.panels.aboutSocket"
-  | "docs.ws.panels.and"
-  | "docs.ws.panels.canSend"
-  | "docs.ws.panels.closeCodes"
-  | "docs.ws.panels.closeIntro"
-  | "docs.ws.panels.closeIntroKey"
-  | "docs.ws.panels.code"
-  | "docs.ws.panels.conjunctive"
-  | "docs.ws.panels.contentType"
-  | "docs.ws.panels.headers"
-  | "docs.ws.panels.host"
-  | "docs.ws.panels.hostRequest"
-  | "docs.ws.panels.hostTemplate"
-  | "docs.ws.panels.hostTemplateDefault"
-  | "docs.ws.panels.inBrowser"
-  | "docs.ws.panels.kind"
-  | "docs.ws.panels.limit"
-  | "docs.ws.panels.limits"
-  | "docs.ws.panels.limitsIntro"
-  | "docs.ws.panels.limitsIntroKey"
-  | "docs.ws.panels.meaning"
-  | "docs.ws.panels.name"
-  | "docs.ws.panels.noSecurity"
-  | "docs.ws.panels.noServer"
-  | "docs.ws.panels.notStated"
-  | "docs.ws.panels.off"
-  | "docs.ws.panels.path"
-  | "docs.ws.panels.protocol"
-  | "docs.ws.panels.protocolHint"
-  | "docs.ws.panels.refusal1006"
-  | "docs.ws.panels.refusals"
-  | "docs.ws.panels.refusalsIntro"
-  | "docs.ws.panels.refusalsIntroKey"
-  | "docs.ws.panels.replay"
-  | "docs.ws.panels.replayAge"
-  | "docs.ws.panels.replayBoth"
-  | "docs.ws.panels.replayMeaning"
-  | "docs.ws.panels.replayNotStated"
-  | "docs.ws.panels.replayOff"
-  | "docs.ws.panels.replayOn"
-  | "docs.ws.panels.replaySize"
-  | "docs.ws.panels.replayValueAge"
-  | "docs.ws.panels.replayValueSize"
-  | "docs.ws.panels.requirements"
-  | "docs.ws.panels.satisfy"
-  | "docs.ws.panels.scheme"
-  | "docs.ws.panels.schemes"
-  | "docs.ws.panels.scopes"
-  | "docs.ws.panels.security"
-  | "docs.ws.panels.securityExtension"
-  | "docs.ws.panels.server"
-  | "docs.ws.panels.status"
-  | "docs.ws.panels.subprotocol"
-  | "docs.ws.panels.subprotocolOptional"
-  | "docs.ws.panels.subprotocolSource"
-  | "docs.ws.panels.type"
-  | "docs.ws.panels.url"
-  | "docs.ws.panels.value"
-  | "docs.ws.panels.version"
-  | "docs.ws.panels.when"
   | "kit.bars.point"
   | "kit.bars.value"
   | "kit.bars.withOverlay"
@@ -1129,6 +979,7 @@ export type SecurityUiMessageKey =
   | "security.banNew.ban"
   | "security.banNew.bannedOn"
   | "security.banNew.bans"
+  | "security.banNew.captcha"
   | "security.banNew.card"
   | "security.banNew.challenge"
   | "security.banNew.duration1h"
@@ -1900,6 +1751,7 @@ export type SecurityUiMessageKey =
   | "security.ruleEditor.action"
   | "security.ruleEditor.actionBan"
   | "security.ruleEditor.actionBlock"
+  | "security.ruleEditor.actionCaptcha"
   | "security.ruleEditor.actionChallenge"
   | "security.ruleEditor.actionDrop"
   | "security.ruleEditor.actionLog"
@@ -2336,7 +2188,6 @@ export type SecurityUiText = { readonly [K in SecurityUiMessageKey]: string };
 
 /** Each key's arguments and tags: a host's message may use these and no others. */
 export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
-  "docs.format.number": { args: ["value"], tags: [] },
   "docs.http.operation.access": { args: [], tags: [] },
   "docs.http.operation.bodyOptional": { args: [], tags: [] },
   "docs.http.operation.bodyRequired": { args: [], tags: [] },
@@ -2490,158 +2341,6 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "docs.schema.root": { args: [], tags: [] },
   "docs.schema.unresolved": { args: [], tags: [] },
   "docs.schema.yes": { args: [], tags: [] },
-  "docs.ws.format.bytes": { args: ["value"], tags: [] },
-  "docs.ws.format.bytesScaled": { args: ["scaled", "unit", "value"], tags: [] },
-  "docs.ws.format.ms": { args: ["value"], tags: [] },
-  "docs.ws.format.msMinutes": { args: ["minutes", "value"], tags: [] },
-  "docs.ws.format.msSeconds": { args: ["seconds", "value"], tags: [] },
-  "docs.ws.format.perSecond": { args: ["value"], tags: [] },
-  "docs.ws.items.address": { args: [], tags: [] },
-  "docs.ws.items.addressHint": { args: [], tags: [] },
-  "docs.ws.items.anyString": { args: [], tags: [] },
-  "docs.ws.items.cannotOpen": { args: ["address", "console"], tags: ["code"] },
-  "docs.ws.items.channel": { args: [], tags: [] },
-  "docs.ws.items.channelLine": { args: ["address"], tags: ["value"] },
-  "docs.ws.items.channels": { args: ["count"], tags: [] },
-  "docs.ws.items.consoleUnavailable": { args: ["console"], tags: [] },
-  "docs.ws.items.contentType": { args: [], tags: [] },
-  "docs.ws.items.controlBadge": { args: [], tags: [] },
-  "docs.ws.items.copyExample": { args: ["name"], tags: [] },
-  "docs.ws.items.copyJson": { args: [], tags: [] },
-  "docs.ws.items.description": { args: [], tags: [] },
-  "docs.ws.items.direction": { args: [], tags: [] },
-  "docs.ws.items.eventBadge": { args: ["kind"], tags: [] },
-  "docs.ws.items.eventPayload": { args: [], tags: [] },
-  "docs.ws.items.eventPayloadHint": { args: ["kind"], tags: ["code"] },
-  "docs.ws.items.example": { args: ["name"], tags: [] },
-  "docs.ws.items.exampleNumbered": { args: ["number"], tags: [] },
-  "docs.ws.items.examplePayload": { args: ["name"], tags: [] },
-  "docs.ws.items.examples": { args: ["count"], tags: [] },
-  "docs.ws.items.fillEvery": { args: [], tags: [] },
-  "docs.ws.items.fullEnvelope": { args: [], tags: [] },
-  "docs.ws.items.have": { args: [], tags: [] },
-  "docs.ws.items.lack": { args: [], tags: [] },
-  "docs.ws.items.messages": { args: ["count"], tags: [] },
-  "docs.ws.items.name": { args: [], tags: [] },
-  "docs.ws.items.noChannel": { args: [], tags: [] },
-  "docs.ws.items.none": { args: [], tags: [] },
-  "docs.ws.items.openIn": { args: ["console"], tags: [] },
-  "docs.ws.items.operation": { args: [], tags: [] },
-  "docs.ws.items.operationPermission": { args: [], tags: [] },
-  "docs.ws.items.operations": { args: [], tags: [] },
-  "docs.ws.items.parameterPlaceholder": { args: [], tags: [] },
-  "docs.ws.items.parameterSchema": { args: ["placeholder"], tags: [] },
-  "docs.ws.items.parameters": { args: [], tags: [] },
-  "docs.ws.items.path": { args: [], tags: [] },
-  "docs.ws.items.pathHint": { args: [], tags: [] },
-  "docs.ws.items.payload": { args: [], tags: [] },
-  "docs.ws.items.payloadOf": { args: ["name"], tags: [] },
-  "docs.ws.items.permission": { args: [], tags: [] },
-  "docs.ws.items.permissions": { args: ["count"], tags: [] },
-  "docs.ws.items.receives": { args: [], tags: [] },
-  "docs.ws.items.reply": { args: [], tags: [] },
-  "docs.ws.items.replyOn": { args: ["address"], tags: ["link"] },
-  "docs.ws.items.schemaOf": { args: ["name"], tags: [] },
-  "docs.ws.items.sends": { args: [], tags: [] },
-  "docs.ws.items.summary": { args: [], tags: [] },
-  "docs.ws.items.toClient": { args: [], tags: [] },
-  "docs.ws.items.toServer": { args: [], tags: [] },
-  "docs.ws.items.tryChannel": { args: ["console", "types"], tags: [] },
-  "docs.ws.items.tryEvent": {
-    args: ["console", "kind", "type"],
-    tags: ["code"],
-  },
-  "docs.ws.items.tryIt": { args: [], tags: [] },
-  "docs.ws.items.unknownAction": { args: [], tags: [] },
-  "docs.ws.items.upgrade": { args: [], tags: [] },
-  "docs.ws.items.value": { args: [], tags: [] },
-  "docs.ws.items.watch": { args: ["type"], tags: [] },
-  "docs.ws.items.wholeFrame": { args: [], tags: [] },
-  "docs.ws.model.closeCodes": { args: [], tags: [] },
-  "docs.ws.model.configuredDefault": { args: [], tags: [] },
-  "docs.ws.model.extension": { args: [], tags: [] },
-  "docs.ws.model.fromConnection": { args: ["key"], tags: [] },
-  "docs.ws.model.fromProse": { args: [], tags: [] },
-  "docs.ws.model.fromServer": { args: ["key", "server"], tags: [] },
-  "docs.ws.model.groupChannels": { args: [], tags: [] },
-  "docs.ws.model.groupConnection": { args: [], tags: [] },
-  "docs.ws.model.groupControl": { args: [], tags: [] },
-  "docs.ws.model.groupEvents": { args: [], tags: [] },
-  "docs.ws.model.groupOperations": { args: [], tags: [] },
-  "docs.ws.model.limits": { args: [], tags: [] },
-  "docs.ws.model.notStated": { args: [], tags: [] },
-  "docs.ws.model.pattern": { args: ["pattern"], tags: [] },
-  "docs.ws.model.refusals": { args: [], tags: [] },
-  "docs.ws.model.tooLong": { args: ["length", "max"], tags: [] },
-  "docs.ws.model.tooShort": { args: ["min"], tags: [] },
-  "docs.ws.page.label": { args: [], tags: [] },
-  "docs.ws.page.noItemBody": { args: ["slug"], tags: ["code", "link"] },
-  "docs.ws.page.noItemTitle": { args: [], tags: [] },
-  "docs.ws.page.noMatch": { args: ["query"], tags: [] },
-  "docs.ws.page.search": { args: [], tags: [] },
-  "docs.ws.page.searchPlaceholder": { args: [], tags: [] },
-  "docs.ws.page.selected": { args: [], tags: [] },
-  "docs.ws.panels.about": { args: [], tags: [] },
-  "docs.ws.panels.aboutSocket": { args: [], tags: [] },
-  "docs.ws.panels.and": { args: [], tags: [] },
-  "docs.ws.panels.canSend": { args: [], tags: [] },
-  "docs.ws.panels.closeCodes": { args: [], tags: [] },
-  "docs.ws.panels.closeIntro": { args: [], tags: [] },
-  "docs.ws.panels.closeIntroKey": { args: ["key"], tags: ["code"] },
-  "docs.ws.panels.code": { args: [], tags: [] },
-  "docs.ws.panels.conjunctive": { args: ["key"], tags: ["code"] },
-  "docs.ws.panels.contentType": { args: [], tags: [] },
-  "docs.ws.panels.headers": { args: [], tags: [] },
-  "docs.ws.panels.host": { args: [], tags: [] },
-  "docs.ws.panels.hostRequest": { args: [], tags: [] },
-  "docs.ws.panels.hostTemplate": { args: [], tags: [] },
-  "docs.ws.panels.hostTemplateDefault": { args: ["host"], tags: [] },
-  "docs.ws.panels.inBrowser": { args: [], tags: [] },
-  "docs.ws.panels.kind": { args: [], tags: [] },
-  "docs.ws.panels.limit": { args: [], tags: [] },
-  "docs.ws.panels.limits": { args: [], tags: [] },
-  "docs.ws.panels.limitsIntro": { args: [], tags: [] },
-  "docs.ws.panels.limitsIntroKey": { args: ["key"], tags: ["code"] },
-  "docs.ws.panels.meaning": { args: [], tags: [] },
-  "docs.ws.panels.name": { args: [], tags: [] },
-  "docs.ws.panels.noSecurity": { args: [], tags: [] },
-  "docs.ws.panels.noServer": { args: [], tags: [] },
-  "docs.ws.panels.notStated": { args: [], tags: [] },
-  "docs.ws.panels.off": { args: [], tags: [] },
-  "docs.ws.panels.path": { args: [], tags: [] },
-  "docs.ws.panels.protocol": { args: [], tags: [] },
-  "docs.ws.panels.protocolHint": { args: [], tags: [] },
-  "docs.ws.panels.refusal1006": { args: [], tags: ["code", "strong"] },
-  "docs.ws.panels.refusals": { args: [], tags: [] },
-  "docs.ws.panels.refusalsIntro": { args: [], tags: ["code"] },
-  "docs.ws.panels.refusalsIntroKey": { args: ["key"], tags: ["code"] },
-  "docs.ws.panels.replay": { args: [], tags: [] },
-  "docs.ws.panels.replayAge": { args: ["age"], tags: [] },
-  "docs.ws.panels.replayBoth": { args: ["age", "size"], tags: [] },
-  "docs.ws.panels.replayMeaning": { args: ["setting"], tags: [] },
-  "docs.ws.panels.replayNotStated": { args: [], tags: [] },
-  "docs.ws.panels.replayOff": { args: [], tags: [] },
-  "docs.ws.panels.replayOn": { args: [], tags: [] },
-  "docs.ws.panels.replaySize": { args: ["size"], tags: [] },
-  "docs.ws.panels.replayValueAge": { args: ["age"], tags: [] },
-  "docs.ws.panels.replayValueSize": { args: ["size"], tags: [] },
-  "docs.ws.panels.requirements": { args: [], tags: [] },
-  "docs.ws.panels.satisfy": { args: ["count"], tags: [] },
-  "docs.ws.panels.scheme": { args: [], tags: [] },
-  "docs.ws.panels.schemes": { args: [], tags: [] },
-  "docs.ws.panels.scopes": { args: ["scopes"], tags: [] },
-  "docs.ws.panels.security": { args: [], tags: [] },
-  "docs.ws.panels.securityExtension": { args: [], tags: [] },
-  "docs.ws.panels.server": { args: [], tags: [] },
-  "docs.ws.panels.status": { args: [], tags: [] },
-  "docs.ws.panels.subprotocol": { args: [], tags: [] },
-  "docs.ws.panels.subprotocolOptional": { args: ["source"], tags: ["from"] },
-  "docs.ws.panels.subprotocolSource": { args: ["source"], tags: ["from"] },
-  "docs.ws.panels.type": { args: [], tags: [] },
-  "docs.ws.panels.url": { args: [], tags: [] },
-  "docs.ws.panels.value": { args: [], tags: [] },
-  "docs.ws.panels.version": { args: ["version"], tags: [] },
-  "docs.ws.panels.when": { args: [], tags: [] },
   "kit.bars.point": { args: ["time", "values"], tags: [] },
   "kit.bars.value": { args: ["count", "label"], tags: [] },
   "kit.bars.withOverlay": { args: ["overlay", "values"], tags: [] },
@@ -3551,6 +3250,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.banNew.ban": { args: [], tags: [] },
   "security.banNew.bannedOn": { args: ["scope"], tags: ["subject"] },
   "security.banNew.bans": { args: [], tags: [] },
+  "security.banNew.captcha": { args: [], tags: [] },
   "security.banNew.card": { args: [], tags: [] },
   "security.banNew.challenge": { args: [], tags: [] },
   "security.banNew.duration1h": { args: [], tags: [] },
@@ -4397,6 +4097,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.ruleEditor.action": { args: [], tags: [] },
   "security.ruleEditor.actionBan": { args: [], tags: [] },
   "security.ruleEditor.actionBlock": { args: [], tags: [] },
+  "security.ruleEditor.actionCaptcha": { args: [], tags: [] },
   "security.ruleEditor.actionChallenge": { args: [], tags: [] },
   "security.ruleEditor.actionDrop": { args: [], tags: [] },
   "security.ruleEditor.actionLog": { args: [], tags: [] },
