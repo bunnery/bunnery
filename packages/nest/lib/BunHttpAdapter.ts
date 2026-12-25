@@ -105,6 +105,11 @@ import {
   VERSION_NEUTRAL,
   VersioningType,
 } from "@nestjs/common";
+import {
+  errorBodyOf,
+  noteErrorBody,
+  recordErrorBodies,
+} from "@bunnery/common/lib/BunResponse";
 import { containerListenHint } from "@bunnery/common/lib/listenHint";
 import {
   markVerifyingServer,
@@ -628,11 +633,14 @@ function withResponseHeaders(
   page.headers.forEach((value, name) => {
     headers.set(name, value);
   });
-  return new Response(page.body, {
-    status: page.status,
-    statusText: page.statusText,
-    headers,
-  });
+  return noteErrorBody(
+    new Response(page.body, {
+      status: page.status,
+      statusText: page.statusText,
+      headers,
+    }),
+    errorBodyOf(page),
+  );
 }
 
 /** `value` as an `Error`: itself when it is one, else wrapped. */
@@ -3464,12 +3472,14 @@ export class BunHttpAdapter<
 
     let currentError: unknown = error;
     try {
-      const response =
-        usable ??
-        new BunResponse(req, {
+      let response = usable;
+      if (response === undefined) {
+        response = new BunResponse(req, {
           etag: this.etagEnabled,
           views: this.views,
         });
+        recordErrorBodies(req, response);
+      }
       for (const handler of this._errorHandlers) {
         const nextInvoked = Promise.withResolvers<undefined>();
         let nextCalled = false;

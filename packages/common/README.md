@@ -4453,7 +4453,8 @@ A transform runs on what is sent through the `res` it was added to. An error
 nobody handled is answered by the adapter with a response of its own, which no
 transform sees. `res.addResponseTransform(transform, { errors: true })` runs it
 on that answer too, for a transform without which nothing may be sent, such as
-one that encrypts. It still runs once for each answer. When it throws there, the
+one that encrypts. It still runs once for each answer, and its `context.body` is
+the text or bytes that answer was built from, as for one sent through `res`. When it throws there, the
 client gets the adapter's bare error page instead. A request refused before it
 reached the middleware, such as a `413`, and the empty `404` of an app without a
 not-found handler never had the transform.

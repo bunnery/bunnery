@@ -329,7 +329,7 @@ describe("translateProblems", () => {
     });
   });
 
-  it("translates what the adapter's error handling answers", async () => {
+  it("translates what the adapter's error handling answers, with Content-Language, socket-free and served", async () => {
     const i18n = make();
     const adapter = new BunHttpAdapter();
     adapter.use(i18nMiddleware(i18n));
@@ -341,12 +341,22 @@ describe("translateProblems", () => {
       res.status(423).json({ error: "Locked", code: "LOCKED" });
     });
     try {
-      const response = await adapter.fetch("/boom", fr);
-      expect(response.status).toBe(423);
-      expect(await response.json()).toEqual({
-        error: "Le compte est verrouillé",
-        code: "LOCKED",
-      });
+      const socketFree = await adapter.fetch("/boom", fr);
+      await adapter.listen(0);
+      const served = await fetch(
+        `http://127.0.0.1:${adapter.listeningPort}/boom`,
+        fr,
+      );
+      for (const response of [socketFree, served]) {
+        expect(response.status).toBe(423);
+        // The adapter hands the transform the answer's body, so it is
+        // translated before its headers go, and says its language.
+        expect(response.headers.get("content-language")).toBe("fr");
+        expect(await response.json()).toEqual({
+          error: "Le compte est verrouillé",
+          code: "LOCKED",
+        });
+      }
     } finally {
       await adapter.close();
     }
