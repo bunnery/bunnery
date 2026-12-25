@@ -1,5 +1,12 @@
 /** How the analytics page groups decisions' actions (PR-U2). */
 import type { ChartSeries, ChartTone } from "../../kit/charts/chart";
+import type { ANALYTICS_SERIES_TEXT } from "./seriesText";
+
+/** A chart series whose label is its message in {@link ANALYTICS_SERIES_TEXT}, looked up where it is shown. */
+export interface ActionSeries extends Omit<ChartSeries, "label"> {
+  /** Its label's message. */
+  readonly label: keyof typeof ANALYTICS_SERIES_TEXT.messages;
+}
 
 /** The actions that refuse a request. */
 export const REFUSING = new Set(["block", "ban", "drop"]);
@@ -15,17 +22,13 @@ export function actionGroup(
   return "log";
 }
 
-/** The traffic chart's series, bottom first. */
-export const ACTION_SERIES: readonly ChartSeries[] = [
-  { key: "allow", label: "Allowed", tone: "allow" },
-  { key: "log", label: "Logged or tagged", tone: "log" },
-  { key: "delay", label: "Delayed", tone: "delay" },
-  {
-    key: "challenge",
-    label: "Challenged or asked for a CAPTCHA",
-    tone: "challenge",
-  },
-  { key: "block", label: "Blocked", tone: "block" },
+/** The traffic chart's series, bottom first (each label a message's key). */
+export const ACTION_SERIES: readonly ActionSeries[] = [
+  { key: "allow", label: "allow", tone: "allow" },
+  { key: "log", label: "log", tone: "log" },
+  { key: "delay", label: "delay", tone: "delay" },
+  { key: "challenge", label: "challenge", tone: "challenge" },
+  { key: "block", label: "block", tone: "block" },
 ];
 
 /** An action group's tone. */

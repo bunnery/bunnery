@@ -33,6 +33,7 @@ import { Spinner } from "../../../kit/components/Spinner";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { SectionNav } from "../../../kit/components/SectionNav";
 import { useToast } from "../../../kit/components/toast";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -64,6 +65,9 @@ import { propertiesOf } from "./schema";
 import { usePolicySchema } from "./useSchema";
 import { pick, POLICY_TABS, tabOf } from "./sections";
 import { countedSummary, limitSummary } from "./summaries";
+import { POLICY_CHANGES_TEXT } from "./changesText";
+import { linkTag, strongTag } from "./tags";
+import { POLICY_EDITOR_TEXT, POLICY_TABS_TEXT, tabLabel } from "./text";
 
 /** Props of {@link PolicyEditor}. */
 export interface PolicyEditorProps {
@@ -79,6 +83,8 @@ function nodeOf(schema: SchemaNode, key: string): SchemaNode {
 /** The JSON form of a tab: its keys as set here, and the published effective values beside. */
 function TabJson({ tab }: { tab: PolicyTab }) {
   const editor = usePolicyEditor();
+  const t = useText(POLICY_EDITOR_TEXT);
+  const tabs = useText(POLICY_TABS_TEXT);
   const keys = tab.kind === "json" ? null : tab.keys;
   const [text, setText] = useState(() =>
     JSON.stringify(
@@ -94,9 +100,9 @@ function TabJson({ tab }: { tab: PolicyTab }) {
       data-testid="tab-json"
     >
       <JsonEditor
-        placeholder='{ "mode": "enforce" }'
+        placeholder={t("jsonPlaceholder")}
         value={text}
-        aria-label={`${tab.label} as JSON`}
+        aria-label={t("tabJson", { tab: tabLabel(tabs, tab) })}
         rows={18}
         readOnly={!editor.canEdit}
         onChange={(state) => {
@@ -107,7 +113,7 @@ function TabJson({ tab }: { tab: PolicyTab }) {
             state.value === null ||
             Array.isArray(state.value)
           ) {
-            setProblem("must be a JSON object");
+            setProblem(t("notObject"));
             return;
           }
           const value = state.value as JsonObject;
@@ -117,7 +123,10 @@ function TabJson({ tab }: { tab: PolicyTab }) {
               : Object.keys(value).filter((key) => !keys.includes(key));
           if (outside.length > 0) {
             setProblem(
-              `this tab edits ${keys!.join(", ")}; not ${outside.join(", ")}`,
+              t("outsideKeys", {
+                keys: keys!.join(", "),
+                outside: outside.join(", "),
+              }),
             );
             return;
           }
@@ -136,7 +145,7 @@ function TabJson({ tab }: { tab: PolicyTab }) {
       )}
       {editor.effective === undefined ? null : (
         <details>
-          <summary>The published effective values</summary>
+          <summary>{t("effectiveValues")}</summary>
           <pre data-testid="tab-json-effective">
             {JSON.stringify(
               keys === null
@@ -161,6 +170,8 @@ function DraftChanges({
   revision: number;
 }) {
   const { client } = useSecurityClient();
+  const t = useText(POLICY_EDITOR_TEXT);
+  const tc = useText(POLICY_CHANGES_TEXT);
   const diff = useQuery({
     queryKey: [...listsKeys.all(scope), "diff", revision],
     queryFn: ({ signal }) =>
@@ -176,15 +187,13 @@ function DraftChanges({
     return (
       <ProblemBanner
         error={diff.error}
-        title="Could not read the draft's changes"
+        title={t("changesFailed")}
         isApiError={isApiError}
       />
     );
-  if (diff.data === undefined) return <Spinner label="Reading the changes" />;
+  if (diff.data === undefined) return <Spinner label={t("changesLoading")} />;
   return diff.data.changes.length === 0 ? (
-    <p data-testid="draft-changes-none">
-      The draft matches the published version.
-    </p>
+    <p data-testid="draft-changes-none">{t("changesNone")}</p>
   ) : (
     <ul
       className="policy-changes"
@@ -197,12 +206,17 @@ function DraftChanges({
         >
           <code>{change.path}</code>:{" "}
           {change.before === undefined ? (
-            <span>added {JSON.stringify(change.after)}</span>
+            <span>{tc("added", { value: JSON.stringify(change.after) })}</span>
           ) : change.after === undefined ? (
-            <span>removed (was {JSON.stringify(change.before)})</span>
+            <span>
+              {tc("removed", { value: JSON.stringify(change.before) })}
+            </span>
           ) : (
             <span>
-              {JSON.stringify(change.before)} → {JSON.stringify(change.after)}
+              {tc("changed", {
+                before: JSON.stringify(change.before),
+                after: JSON.stringify(change.after),
+              })}
             </span>
           )}
         </li>
@@ -218,6 +232,8 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
   const canEstimate = useCan("rules:test");
   const canAgents = useGlobalCanFn()("agents:read");
   const toast = useToast();
+  const t = useText(POLICY_EDITOR_TEXT);
+  const tabs = useText(POLICY_TABS_TEXT);
   const [edits, setEdits] = useState<JsonObject | null>(null);
   const data = usePolicyLists(scope, edits === null);
   const schema = usePolicySchema();
@@ -263,14 +279,13 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
     [scope, working, effective, canDraft, data.base, issues],
   );
 
-  if (data.pending || schema.isPending)
-    return <Spinner label="Loading the policy" />;
+  if (data.pending || schema.isPending) return <Spinner label={t("loading")} />;
   if (data.error !== null && data.error !== undefined) {
     return (
       <div className="screen">
         <ErrorView
           error={data.error}
-          title="Could not read the policy"
+          title={t("loadFailed")}
           onRetry={() => void data.reload()}
         />
       </div>
@@ -281,7 +296,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
       <div className="screen">
         <ErrorView
           error={schema.error}
-          title="Could not read the policy's schema"
+          title={t("schemaFailed")}
           onRetry={() => void schema.refetch()}
         />
       </div>
@@ -300,7 +315,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
     try {
       await save(working, draft?.revision ?? null);
       setEdits(null);
-      toast.success("Draft saved");
+      toast.success(t("saved"));
     } catch (error) {
       if (isConflict(error)) setConflict("draft");
       else {
@@ -327,7 +342,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
   const onPublished = (outcome: PublishOutcome) => {
     setPublishOpen(false);
     if (outcome.kind === "approval") setApproval(outcome.approval);
-    else toast.success(`Published version ${outcome.number}`);
+    else toast.success(t("published", { number: outcome.number }));
     void data.reload();
   };
   const scopeQuery = `${SCOPE_PARAM}=${encodeURIComponent(scope)}`;
@@ -344,19 +359,11 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
             data-testid="tab-lists"
           >
             <p>
-              {own.toLocaleString("en")} entr{own === 1 ? "y" : "ies"} set here
-              {data.inherited.length > 0
-                ? `, ${data.inherited.length.toLocaleString("en")} inherited`
-                : ""}
-              .{" "}
-              <Link
-                to={`/lists?${scopeQuery}`}
-                data-testid="lists-link"
-              >
-                Open the lists
-              </Link>{" "}
-              to search, add, import and export them (saved into the same
-              draft).
+              {t.rich("listsSummary", {
+                own,
+                inherited: data.inherited.length,
+                link: linkTag(`/lists?${scopeQuery}`, "lists-link"),
+              })}
             </p>
           </div>
         );
@@ -398,7 +405,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
                 (nodeOf(root, "countedRules").items as
                   SchemaNode | undefined) ?? {}
               }
-              noun="counted rule"
+              noun="countedRule"
               summary={countedSummary}
             />
             <LadderTab node={nodeOf(root, "ladder")} />
@@ -443,14 +450,14 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
         data-testid="policy-editor"
       >
         <PageHeader
-          title={`Policy: ${scopeLabel(scope)}`}
+          title={t("title", { scope: scopeLabel(scope) })}
           actions={
             <Link
               className="btn btn-secondary btn-sm"
               to={`/policies/versions?${scopeQuery}`}
               data-testid="versions-link"
             >
-              Versions
+              {t("versions")}
             </Link>
           }
         />
@@ -461,22 +468,20 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
             data-testid="policy-conflict"
           >
             <p>
-              {conflict === "draft"
-                ? "Someone saved this scope's draft since you read it: your unsaved changes were not saved."
-                : "Someone published this scope since you read it: publish again from the current version."}
+              {conflict === "draft" ? t("conflictDraft") : t("conflictHead")}
             </p>
             <Button
               size="sm"
               onClick={reloadAfterConflict}
             >
-              Reload
+              {t("reload")}
             </Button>
           </div>
         )}
         {saveError === null ? null : (
           <ProblemBanner
             error={saveError}
-            title="The draft was not saved"
+            title={t("notSaved")}
             isApiError={isApiError}
             onDismiss={() => setSaveError(null)}
           />
@@ -488,7 +493,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
           >
             {issues.map((issue) => (
               <li key={`${issue.path}:${issue.message}`}>
-                <code>{issue.path || "(policy)"}</code>: {issue.message}
+                <code>{issue.path || t("wholePolicy")}</code>: {issue.message}
               </li>
             ))}
           </ul>
@@ -500,32 +505,31 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
             data-testid="policy-approval"
           >
             <p>
-              <strong>Approval {approval.id} opened</strong> ({approval.status}
-              ): a second operator must approve this publish before it goes out.
+              {t.rich("approvalOpened", {
+                id: approval.id,
+                status: approval.status,
+                strong: strongTag,
+              })}
             </p>
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setApproval(null)}
             >
-              Dismiss
+              {t("dismiss")}
             </Button>
           </div>
         )}
         {draft === null ? null : (
-          <Card title="The draft's changes">
+          <Card title={t("changesTitle")}>
             <DraftChanges
               scope={scope}
               revision={draft.revision}
             />
-            {dirty ? (
-              <p className="muted">
-                Unsaved changes are not in this list until saved.
-              </p>
-            ) : null}
+            {dirty ? <p className="muted">{t("unsavedNotListed")}</p> : null}
             {scope.startsWith("service:") ? null : (
               <>
-                <h3>What it does to each service</h3>
+                <h3>{t("effectHeading")}</h3>
                 <DraftEffect
                   scope={scope}
                   revision={draft.revision}
@@ -537,11 +541,11 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
         <SectionNav
           param="tab"
           defaultValue={POLICY_TABS[0].id}
-          label="Policy layers"
+          label={t("layers")}
           testId="policy-sections"
           items={POLICY_TABS.map((tab) => ({
             value: tab.id,
-            label: tab.label,
+            label: tabLabel(tabs, tab),
           }))}
         >
           <TabBody
@@ -555,13 +559,16 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
           >
             <p data-testid="policy-source">
               {draft !== null
-                ? `Editing the draft (revision ${draft.revision}${head === null ? ", nothing published yet" : `, over published version ${head.number}`}).`
+                ? head === null
+                  ? t("sourceDraftNoHead", { revision: draft.revision })
+                  : t("sourceDraftOverHead", {
+                      revision: draft.revision,
+                      head: head.number,
+                    })
                 : head !== null
-                  ? `Editing published version ${head.number}: a save makes a draft.`
-                  : "Nothing published yet: a save makes the first draft."}{" "}
-              {dryRun > 0
-                ? `${dryRun.toLocaleString("en")} item(s) in dry run.`
-                : ""}
+                  ? t("sourceHead", { head: head.number })
+                  : t("sourceNone")}{" "}
+              {dryRun > 0 ? t("dryRun", { count: dryRun }) : ""}
             </p>
             <div className="action-bar-actions">
               {dirty ? (
@@ -569,7 +576,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
                   className="badge"
                   data-testid="policy-unsaved"
                 >
-                  Unsaved changes
+                  {t("unsaved")}
                 </span>
               ) : null}
               {canDraft && dirty ? (
@@ -581,7 +588,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
                     disabled={saving}
                     onClick={() => void saveEdits()}
                   >
-                    {saving ? "Saving…" : "Save draft"}
+                    {saving ? t("saving") : t("saveDraft")}
                   </Button>
                   <Button
                     variant="ghost"
@@ -592,7 +599,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
                       setIssues([]);
                     }}
                   >
-                    Forget changes
+                    {t("forget")}
                   </Button>
                 </>
               ) : null}
@@ -603,7 +610,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
                   data-testid="policy-discard"
                   onClick={() => setDiscardOpen(true)}
                 >
-                  Discard draft
+                  {t("discardDraft")}
                 </Button>
               ) : null}
               {canPublish && draft !== null && !dirty ? (
@@ -613,7 +620,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
                   data-testid="policy-publish"
                   onClick={() => setPublishOpen(true)}
                 >
-                  Publish…
+                  {t("publish")}
                 </Button>
               ) : null}
             </div>
@@ -624,7 +631,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
           onClose={() => setPublishOpen(false)}
           scope={scope}
           expectedHead={head?.id ?? null}
-          summary="The draft becomes the published policy."
+          summary={t("publishSummary")}
           canEstimate={canEstimate}
           onPublished={onPublished}
           onConflict={() => {
@@ -646,14 +653,14 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
         <ConfirmDialog
           open={discardOpen}
           onClose={() => setDiscardOpen(false)}
-          title="Discard the draft?"
+          title={t("discardTitle")}
           description={
             head === null
-              ? "The draft is deleted: nothing has been published yet."
-              : `The draft is deleted, and the scope shows published version ${head.number} again.`
+              ? t("discardNoHead")
+              : t("discardHead", { head: head.number })
           }
-          confirmLabel="Discard"
-          pendingLabel="Discarding…"
+          confirmLabel={t("discard")}
+          pendingLabel={t("discarding")}
           variant="danger"
           isApiError={isApiError}
           onConfirm={async () => {
@@ -668,7 +675,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
               throw error;
             }
             setDiscardOpen(false);
-            toast.success("Draft discarded");
+            toast.success(t("discarded"));
           }}
         />
       </div>
@@ -687,6 +694,7 @@ function TabBody({
   content: (tab: PolicyTab) => ReactNode;
 }) {
   const { location } = useRouter();
+  const t = useText(POLICY_EDITOR_TEXT);
   const tab = tabOf(new URLSearchParams(location.search).get("tab"));
   const json = jsonTabs.has(tab.id);
   return (
@@ -703,7 +711,7 @@ function TabBody({
             setJsonTabs(next);
           }}
         >
-          {json ? "Back to the form" : "Edit as JSON"}
+          {json ? t("backToForm") : t("editAsJson")}
         </Button>
       )}
       {content(tab)}

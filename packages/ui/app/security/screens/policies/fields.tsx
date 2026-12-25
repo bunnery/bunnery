@@ -11,12 +11,15 @@ import type { Control, SchemaNode } from "./schema";
 import type { PolicyPath } from "./paths";
 import { Button } from "../../../kit/components/Button";
 import { Field } from "../../../kit/components/Field";
+import { useText } from "../../../kit/i18n";
 import { Link } from "../../router";
 import { SCOPE_PARAM, scopeLabel } from "../../scope/scope";
 import { FieldControl } from "./controls";
 import { usePolicyEditor } from "./editorContext";
 import { dotted, fieldState } from "./paths";
 import { controlOf, hintOf, labelOf, propertiesOf } from "./schema";
+import { nodeTag } from "./tags";
+import { POLICY_FIELDS_TEXT } from "./text";
 
 /** A link to `scope`'s policy editor. */
 export function ScopeLink({ scope }: { scope: string }) {
@@ -29,12 +32,13 @@ export function ScopeLink({ scope }: { scope: string }) {
 
 /** "Locked by …": a scope above locked the item; nothing here may change it. */
 export function LockedNote({ by, testId }: { by: string; testId?: string }) {
+  const t = useText(POLICY_FIELDS_TEXT);
   return (
     <span
       className="policy-locked"
       data-testid={testId}
     >
-      Locked by <ScopeLink scope={by} />
+      {t.rich("lockedBy", { scope: nodeTag(<ScopeLink scope={by} />) })}
     </span>
   );
 }
@@ -74,6 +78,7 @@ export function InheritedField({
   defaultValue,
 }: InheritedFieldProps) {
   const editor = usePolicyEditor();
+  const t = useText(POLICY_FIELDS_TEXT);
   const state = fieldState(
     editor.working,
     editor.effective,
@@ -106,7 +111,7 @@ export function InheritedField({
         <FieldControl
           control={control}
           value={shown}
-          label={control.kind === "boolean" ? "On" : label}
+          label={control.kind === "boolean" ? t("on") : label}
           disabled={!editor.canEdit || state.kind === "inherited"}
           testId={`control-${id}`}
           onChange={(value) => editor.set(path, value)}
@@ -119,19 +124,20 @@ export function InheritedField({
           data-testid={`origin-${id}`}
           {...(state.kind === "own" && state.inherited !== undefined
             ? {
-                title: `Over ${JSON.stringify(state.inherited.value)} from ${scopeLabel(state.inherited.origin)}`,
+                title: t("overFrom", {
+                  value: JSON.stringify(state.inherited.value),
+                  scope: scopeLabel(state.inherited.origin),
+                }),
               }
             : {})}
         >
-          {state.kind === "own" ? (
-            "Set here"
-          ) : state.kind === "inherited" ? (
-            <>
-              Inherited from <ScopeLink scope={state.origin} />
-            </>
-          ) : (
-            "Default"
-          )}
+          {state.kind === "own"
+            ? t("setHere")
+            : state.kind === "inherited"
+              ? t.rich("inheritedFrom", {
+                  scope: nodeTag(<ScopeLink scope={state.origin} />),
+                })
+              : t("default")}
         </span>
         {state.kind === "own" ? (
           <>
@@ -143,8 +149,8 @@ export function InheritedField({
                 onClick={() => editor.set(path, undefined)}
               >
                 {state.inherited === undefined
-                  ? "Reset to default"
-                  : "Reset to inherited"}
+                  ? t("resetToDefault")
+                  : t("resetToInherited")}
               </Button>
             ) : null}
           </>
@@ -157,7 +163,7 @@ export function InheritedField({
                 data-testid={`override-${id}`}
                 onClick={() => editor.set(path, state.value ?? null)}
               >
-                Override
+                {t("override")}
               </Button>
             ) : null}
           </>
@@ -183,6 +189,7 @@ export interface SchemaFieldsProps {
  */
 export function SchemaFields({ node, path, skip = [] }: SchemaFieldsProps) {
   const editor = usePolicyEditor();
+  const t = useText(POLICY_FIELDS_TEXT);
   const properties = propertiesOf(node) ?? {};
   return (
     <div className="policy-fields">
@@ -230,7 +237,7 @@ export function SchemaFields({ node, path, skip = [] }: SchemaFieldsProps) {
               {control.kind === "orFalse" ? (
                 <InheritedField
                   path={at}
-                  label={`${label}: off`}
+                  label={t("offLabel", { label })}
                   control={control}
                 />
               ) : null}

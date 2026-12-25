@@ -7,6 +7,8 @@
  * services on the page only).
  */
 import type { AgentsDto, SeriesDto } from "../../analytics/api";
+import { getText } from "../../../kit/i18n";
+import { SERVICE_FIGURES_TEXT } from "./figuresText";
 
 /** The actions that refuse a request. */
 const REFUSING = new Set(["block", "ban", "drop"]);
@@ -70,13 +72,12 @@ export function dryRunCount(policy: unknown): number {
 
 /** A policy's mode in a few words. */
 export function modeSummary(policy: unknown): string {
+  const t = getText(SERVICE_FIGURES_TEXT);
   const mode = at(policy, ["mode"]);
-  if (mode === "off") return "Off";
-  if (mode === "dryRun") return "Dry run (all of it)";
+  if (mode === "off") return t("modeOff");
+  if (mode === "dryRun") return t("modeDryRun");
   const count = dryRunCount(policy);
-  return count === 0
-    ? "Enforced"
-    : `Enforced, ${count.toLocaleString("en")} in dry run`;
+  return count === 0 ? t("modeEnforced") : t("modeEnforcedDry", { count });
 }
 
 /** A service's traffic over the series' window. */

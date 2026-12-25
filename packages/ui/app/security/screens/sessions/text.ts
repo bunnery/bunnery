@@ -15,7 +15,7 @@ export const SESSIONS_TEXT = defineMessages("security.sessions", {
   saved: "Session setting saved",
   /** The note when the host gave the security API no `sessions` hook; the code tags hold option and function names. */
   noHook:
-    "This server cannot sign anyone out yet, so the setting is read-only. Its host has to give the security API a <code>sessions</code> option: an <code>end</code> hook that ends a session, and <code>factors</code> and <code>verify</code> to lock the screen instead. On bun-auth, <code>authSessions(auth)</code> gives all of them.",
+    "This server cannot sign anyone out yet, so the setting is read-only. Its host has to give the security API a <code>sessions</code> option: an <code>end</code> hook that ends a session, and <code>factors</code> and <code>verify</code> to lock the screen instead. On @bunnery/auth, <code>authSessions(auth)</code> gives all of them.",
   /** The note when the save waits for a second operator under two-person approvals. */
   approval:
     "A longer or shorter timeout changes everyone's protection, so this change waits for a second operator.",

@@ -130,13 +130,13 @@
 
 .policy-changes {
   margin: 0;
-  padding-left: var(--space-4);
+  padding-inline-start: var(--space-4);
   overflow-wrap: anywhere;
 }
 
 .policy-conflicts ul {
   margin: 0 0 var(--space-2);
-  padding-left: var(--space-4);
+  padding-inline-start: var(--space-4);
 }
 
 .policy-json pre {

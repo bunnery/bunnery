@@ -22,6 +22,7 @@ import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -31,6 +32,7 @@ import { Link } from "../../router";
 import { SCOPE_PARAM } from "../../scope/scope";
 import { withStepUp } from "../../stepUp";
 import { isConflict } from "../lists/policy";
+import { SERVICE_GROUPS_TEXT } from "./groupsText";
 import {
   descendantsOf,
   servicesKeys,
@@ -57,6 +59,7 @@ interface GroupDialogProps {
 
 /** A group's form, in a dialog. */
 function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
+  const t = useText(SERVICE_GROUPS_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -106,7 +109,7 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
             ),
       );
       await queryClient.invalidateQueries({ queryKey: servicesKeys.all() });
-      toast.success(group === undefined ? "Group created" : "Group saved");
+      toast.success(group === undefined ? t("created") : t("saved"));
       onClose();
     } catch (caught) {
       if (isConflict(caught)) setConflict(true);
@@ -119,14 +122,18 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
     <Dialog
       open
       onClose={onClose}
-      title={group === undefined ? "New group" : `Edit group ${group.name}`}
+      title={
+        group === undefined
+          ? t("newTitle")
+          : t("editTitle", { name: group.name })
+      }
       footer={
         <>
           <Button
             variant="ghost"
             onClick={onClose}
           >
-            Cancel
+            {t("cancel")}
           </Button>
           <Button
             variant="primary"
@@ -136,7 +143,11 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
             }
             onClick={() => void save()}
           >
-            {saving ? "Saving…" : group === undefined ? "Create" : "Save"}
+            {saving
+              ? t("saving")
+              : group === undefined
+                ? t("create")
+                : t("save")}
           </Button>
         </>
       }
@@ -147,11 +158,7 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
           role="alert"
           data-testid="group-conflict"
         >
-          <p>
-            {group === undefined
-              ? "A group with this id exists already."
-              : "Someone changed this group since you read it: close and reload it."}
-          </p>
+          <p>{group === undefined ? t("idTaken") : t("changedSince")}</p>
           {group === undefined ? null : (
             <Button
               size="sm"
@@ -162,7 +169,7 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
                 onClose();
               }}
             >
-              Reload
+              {t("reload")}
             </Button>
           )}
         </div>
@@ -170,7 +177,7 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
       {error === null ? null : (
         <ProblemBanner
           error={error}
-          title="The group was not saved"
+          title={t("saveFailed")}
           isApiError={isApiError}
           onDismiss={() => setError(null)}
         />
@@ -178,11 +185,11 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
       <div className="services-form">
         {group === undefined ? (
           <Field
-            label="Id"
-            hint="Letters, digits, _, . and -; made up from the name when empty."
+            label={t("id")}
+            hint={t("idHint")}
           >
             <TextInput
-              placeholder="e.g. payments"
+              placeholder={t("idPlaceholder")}
               data-testid="group-id"
               value={id}
               onChange={setId}
@@ -190,40 +197,43 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
           </Field>
         ) : null}
         <Field
-          label="Name"
+          label={t("name")}
           required
         >
           <TextInput
-            placeholder="e.g. Payments"
+            placeholder={t("namePlaceholder")}
             data-testid="group-name"
             value={name}
             onChange={setName}
           />
         </Field>
         <Field
-          label="Parent"
-          hint="The group it nests under: its policy inherits that group's."
+          label={t("parent")}
+          hint={t("parentHint")}
         >
           <Select
-            placeholder="Choose a parent group"
+            placeholder={t("parentPlaceholder")}
             data-testid="group-parent"
             options={[
-              { value: "", label: "(none: under global)" },
+              { value: "", label: t("parentNone") },
               ...groups
                 .filter((g) => !excluded.has(g.id))
-                .map((g) => ({ value: g.id, label: `${g.name} (${g.id})` })),
+                .map((g) => ({
+                  value: g.id,
+                  label: t("parentOption", { name: g.name, id: g.id }),
+                })),
             ]}
             value={parent}
             onChange={setParent}
           />
         </Field>
         <Field
-          label="Labels"
-          hint="A JSON object of strings."
-          {...(parsed === null ? { error: "must be a JSON object" } : {})}
+          label={t("labels")}
+          hint={t("labelsHint")}
+          {...(parsed === null ? { error: t("labelsInvalid") } : {})}
         >
           <JsonEditor
-            placeholder='{ "owner": "payments-team" }'
+            placeholder={t("labelsPlaceholder")}
             value={labels}
             rows={4}
             onChange={(state) => setLabels(state.text)}
@@ -258,6 +268,7 @@ function GroupActions({
   onEdit: (group: GroupDto) => void;
   onDelete: (group: GroupDto) => void;
 }) {
+  const t = useText(SERVICE_GROUPS_TEXT);
   const canWrite = useCanOn(`group:${group.id}`, "groups:write");
   return canWrite ? (
     <>
@@ -266,7 +277,7 @@ function GroupActions({
         data-testid={`group-edit-${group.id}`}
         onClick={() => onEdit(group)}
       >
-        Edit
+        {t("edit")}
       </Button>
       <Button
         size="sm"
@@ -274,7 +285,7 @@ function GroupActions({
         data-testid={`group-delete-${group.id}`}
         onClick={() => onDelete(group)}
       >
-        Delete
+        {t("delete")}
       </Button>
     </>
   ) : null;
@@ -282,6 +293,7 @@ function GroupActions({
 
 /** One level of the tree, and the levels under it. */
 function Branch({ nodes, groups, services, onEdit, onDelete }: BranchProps) {
+  const t = useText(SERVICE_GROUPS_TEXT);
   return (
     <ul className="groups-tree">
       {nodes.map((group) => {
@@ -297,13 +309,13 @@ function Branch({ nodes, groups, services, onEdit, onDelete }: BranchProps) {
               <code>{group.id}</code>
               <span className="muted">
                 {members.length === 0
-                  ? "no service"
+                  ? t("noService")
                   : members.map((s) => s.name).join(", ")}
               </span>
               <Link
                 to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(`group:${group.id}`)}`}
               >
-                Policy
+                {t("policy")}
               </Link>
               <GroupActions
                 group={group}
@@ -329,6 +341,7 @@ function Branch({ nodes, groups, services, onEdit, onDelete }: BranchProps) {
 
 /** See the module's description. */
 export function GroupsScreen() {
+  const t = useText(SERVICE_GROUPS_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -339,13 +352,13 @@ export function GroupsScreen() {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deleting, setDeleting] = useState<GroupDto | null>(null);
   const [conflict, setConflict] = useState(false);
-  if (groups.isPending) return <Spinner label="Loading the groups" />;
+  if (groups.isPending) return <Spinner label={t("loading")} />;
   if (groups.isError)
     return (
       <div className="screen">
         <ErrorView
           error={groups.error}
-          title="The groups could not be read"
+          title={t("readFailed")}
           onRetry={() => void groups.refetch()}
         />
       </div>
@@ -360,7 +373,7 @@ export function GroupsScreen() {
       data-testid="groups"
     >
       <PageHeader
-        title="Groups"
+        title={t("title")}
         {...(canWrite
           ? {
               actions: (
@@ -370,7 +383,7 @@ export function GroupsScreen() {
                   data-testid="new-group"
                   onClick={() => setEditing({ kind: "new" })}
                 >
-                  New group
+                  {t("newGroup")}
                 </Button>
               ),
             }
@@ -383,9 +396,7 @@ export function GroupsScreen() {
           role="alert"
           data-testid="groups-conflict"
         >
-          <p>
-            Someone changed that group since you read it: it was not deleted.
-          </p>
+          <p>{t("deleteConflict")}</p>
           <Button
             size="sm"
             onClick={() => {
@@ -393,15 +404,15 @@ export function GroupsScreen() {
               void groups.refetch();
             }}
           >
-            Reload
+            {t("reload")}
           </Button>
         </div>
       ) : null}
       {all.length === 0 ? (
         <div data-testid="groups-empty">
           <EmptyState
-            title="No group yet."
-            description="A group gives several services one policy layer between global and each service."
+            title={t("emptyTitle")}
+            description={t("emptyDescription")}
           />
         </div>
       ) : (
@@ -423,10 +434,10 @@ export function GroupsScreen() {
       <ConfirmDialog
         open={deleting !== null}
         onClose={() => setDeleting(null)}
-        title={`Delete group ${deleting?.name ?? ""}?`}
-        description="Its policy and versions go with it. A group that still holds services or groups is refused."
-        confirmLabel="Delete"
-        pendingLabel="Deleting…"
+        title={t("deleteTitle", { name: deleting?.name ?? "" })}
+        description={t("deleteDescription")}
+        confirmLabel={t("deleteConfirm")}
+        pendingLabel={t("deleting")}
         variant="danger"
         isApiError={isApiError}
         onConfirm={async () => {
@@ -450,7 +461,7 @@ export function GroupsScreen() {
           }
           await queryClient.invalidateQueries({ queryKey: servicesKeys.all() });
           setDeleting(null);
-          toast.success("Group deleted");
+          toast.success(t("deleted"));
         }}
       />
     </div>

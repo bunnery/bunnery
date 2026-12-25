@@ -8,10 +8,12 @@
 import { Table } from "../../../kit/components/Table";
 import { formatCount, formatShare } from "../../../kit/charts/chart";
 import { rangeBounds } from "../../../kit/range";
+import { useFormat, useText } from "../../../kit/i18n";
 import { readSeries, sumBy } from "../api";
 import { useAnalyticsView } from "../context";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
+import { CREDENTIAL_STUFFING_TEXT } from "./credentialStuffingText";
 
 /** A day, ms. */
 const DAY = 86_400_000;
@@ -25,6 +27,8 @@ function ratio(outcomes: Map<string, number>): number | null {
 
 /** See the module's description. */
 export function CredentialStuffing() {
+  const t = useText(CREDENTIAL_STUFFING_TEXT);
+  const f = useFormat();
   const { range } = useAnalyticsView();
   const login = usePanelQuery("login.now", (c) => readSeries(c, "login"));
   const baseline = usePanelQuery("login.baseline", async (c) => {
@@ -58,7 +62,8 @@ export function CredentialStuffing() {
   );
   return (
     <Panel
-      title="Credential stuffing"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-login"
       states={[login, baseline, after, spread]}
     >
@@ -77,39 +82,41 @@ export function CredentialStuffing() {
           <>
             <dl className="headline">
               <div className="headline-tile">
-                <dt>Failure ratio</dt>
+                <dt>{t("failureRatio")}</dt>
                 <dd data-testid="login-ratio">
-                  {now === null ? "—" : formatShare(now)}
+                  {now === null ? t("none") : formatShare(now, f.locale)}
                 </dd>
               </div>
               <div className="headline-tile">
                 <dt>
                   {range.kind === "preset" && range.seconds <= 86_400
-                    ? "Same hours, last 7 days"
-                    : "The period before"}
+                    ? t("sameHours")
+                    : t("periodBefore")}
                 </dt>
                 <dd data-testid="login-baseline">
-                  {before === null ? "—" : formatShare(before)}
+                  {before === null ? t("none") : formatShare(before, f.locale)}
                 </dd>
               </div>
               <div className="headline-tile">
-                <dt>Successes after failures</dt>
-                <dd data-testid="login-after">{formatCount(total)}</dd>
+                <dt>{t("successesAfterFailures")}</dt>
+                <dd data-testid="login-after">
+                  {formatCount(total, f.locale)}
+                </dd>
               </div>
             </dl>
             {top.length === 0 ? null : (
-              <Table label="Most usernames tried from one address in a minute">
+              <Table label={t("tableLabel")}>
                 <thead>
                   <tr>
-                    <th scope="col">Address</th>
-                    <th scope="col">Peak distinct usernames a minute</th>
+                    <th scope="col">{t("addressColumn")}</th>
+                    <th scope="col">{t("peakColumn")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {top.map(([subject, value]) => (
                     <tr key={subject}>
                       <td className="mono">{subject}</td>
-                      <td>{formatCount(value)}</td>
+                      <td>{formatCount(value, f.locale)}</td>
                     </tr>
                   ))}
                 </tbody>

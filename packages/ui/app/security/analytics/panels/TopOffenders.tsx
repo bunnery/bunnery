@@ -12,6 +12,7 @@ import { Select } from "../../../kit/components/inputs";
 import { Table } from "../../../kit/components/Table";
 import { formatCount } from "../../../kit/charts/chart";
 import { Sparkline } from "../../../kit/charts/Sparkline";
+import { useFormat, useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { useSecurityClient } from "../../context";
 import type { BannableSubject } from "../../screens/events/prefill";
@@ -24,6 +25,7 @@ import { useAnalyticsView } from "../context";
 import { Panel } from "../Panel";
 import { ANALYTICS_RANGE } from "../range";
 import { ANALYTICS_KEY, usePanelQuery } from "../usePanelQuery";
+import { TOP_OFFENDERS_TEXT } from "./topOffendersText";
 
 /** A subject kind. */
 type Kind = "ip" | "user" | "username" | "apiKey";
@@ -54,6 +56,8 @@ export function TopOffenders({
   canBan,
   canAllow,
 }: TopOffendersProps) {
+  const t = useText(TOP_OFFENDERS_TEXT);
+  const f = useFormat();
   const { client } = useSecurityClient();
   const { scope, range } = useAnalyticsView();
   const [kind, setKind] = useState<Kind>("ip");
@@ -105,7 +109,8 @@ export function TopOffenders({
     : ["ip"];
   return (
     <Panel
-      title="Top offenders"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-offenders"
       // A row holds a full IPv6 address, a sparkline, a score, the ban state
       // and two links: in one grid column it overflowed (PR-U4).
@@ -118,7 +123,7 @@ export function TopOffenders({
         kinds.length > 1 ? (
           <Select
             alwaysSet
-            aria-label="Subject kind"
+            aria-label={t("kindLabel")}
             value={kind}
             onChange={(value) => setKind(value)}
             options={kinds.map((value) => ({
@@ -132,7 +137,7 @@ export function TopOffenders({
       {() => {
         const rows = top.data!.rows;
         if (rows.length === 0)
-          return <p className="chart-empty">No refusals in this range.</p>;
+          return <p className="chart-empty">{t("empty")}</p>;
         const best = new Map(
           (scores.data?.rows ?? []).map((row) => [row.subject, row.score]),
         );
@@ -143,16 +148,16 @@ export function TopOffenders({
         );
         const param = BAN_PARAMS[kind];
         return (
-          <Table label="Top offenders">
+          <Table label={t("title")}>
             <thead>
               <tr>
                 <th scope="col">{SUBJECT_LABELS[kind]}</th>
-                <th scope="col">Refused</th>
-                <th scope="col">By hour</th>
-                {kind === "ip" ? <th scope="col">Highest score</th> : null}
-                {canBans ? <th scope="col">Ban</th> : null}
+                <th scope="col">{t("refusedColumn")}</th>
+                <th scope="col">{t("byHourColumn")}</th>
+                {kind === "ip" ? <th scope="col">{t("scoreColumn")}</th> : null}
+                {canBans ? <th scope="col">{t("banColumn")}</th> : null}
                 <th scope="col">
-                  <span className="visually-hidden">Actions</span>
+                  <span className="visually-hidden">{t("actionsColumn")}</span>
                 </th>
               </tr>
             </thead>
@@ -183,22 +188,26 @@ export function TopOffenders({
                         value={subject}
                       />
                     </td>
-                    <td>{formatCount(row.value)}</td>
+                    <td>{formatCount(row.value, f.locale)}</td>
                     <td>
                       <Sparkline
                         values={spark}
-                        label={`${subject}: refusals by hour`}
+                        label={t("sparkLabel", { subject })}
                         variant="bars"
                       />
                     </td>
                     {kind === "ip" ? (
                       <td>
-                        {best.has(subject) ? String(best.get(subject)) : "—"}
+                        {best.has(subject)
+                          ? f.number(best.get(subject)!)
+                          : t("none")}
                       </td>
                     ) : null}
                     {canBans ? (
                       <td>
-                        {banned.has(`${kind}\u0000${subject}`) ? "Banned" : "—"}
+                        {banned.has(`${kind}\u0000${subject}`)
+                          ? t("banned")
+                          : t("none")}
                       </td>
                     ) : null}
                     <td className="row-actions">
@@ -210,14 +219,14 @@ export function TopOffenders({
                             param,
                           })}
                         >
-                          Ban
+                          {t("ban")}
                         </Link>
                       ) : null}
                       {kind === "ip" && canAllow ? (
                         <Link
                           to={`${listFormPath(scope, subject)}&action=allow`}
                         >
-                          Allow
+                          {t("allow")}
                         </Link>
                       ) : null}
                     </td>

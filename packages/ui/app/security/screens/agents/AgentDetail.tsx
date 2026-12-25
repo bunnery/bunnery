@@ -10,6 +10,7 @@
  * its secret with none kept. Laid out on the kit's DetailLayout (layout PR 5c):
  * the facts and the heartbeat in the main column, the actions in the side.
  */
+import type { ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
@@ -20,6 +21,7 @@ import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
+import { useFormat, useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -30,7 +32,14 @@ import { useScopeCan } from "../../meta/useScopeCan";
 import { Link } from "../../router";
 import { useParams } from "../../routing";
 import { withStepUp } from "../../stepUp";
+import { AGENT_DETAIL_TEXT } from "./agentDetailText";
 import { agentKeys, STATUS } from "./agentQueries";
+import { AGENT_STATUS_TEXT } from "./statusText";
+
+/** A warning's kind, as code. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** Props of {@link AgentDetail}. */
 export interface AgentDetailProps {
@@ -40,6 +49,9 @@ export interface AgentDetailProps {
 
 /** See the module's description. */
 export function AgentDetail({ scope }: AgentDetailProps) {
+  const t = useText(AGENT_DETAIL_TEXT);
+  const tStatus = useText(AGENT_STATUS_TEXT);
+  const f = useFormat();
   const { id = "" } = useParams<{ id: string }>();
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
@@ -63,10 +75,10 @@ export function AgentDetail({ scope }: AgentDetailProps) {
   );
   const back = (
     <p>
-      <Link to={`/agents?scope=${encodeURIComponent(scope)}`}>Agents</Link>
+      <Link to={`/agents?scope=${encodeURIComponent(scope)}`}>{t("back")}</Link>
     </p>
   );
-  if (agent.isPending) return <Spinner label="Loading the agent" />;
+  if (agent.isPending) return <Spinner label={t("loading")} />;
   if (agent.isError) {
     return (
       <div className="screen">
@@ -74,7 +86,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
         <ErrorView
           headingLevel={1}
           error={agent.error}
-          title="The agent could not be read"
+          title={t("readFailed")}
           onRetry={() => void agent.refetch()}
         />
       </div>
@@ -89,6 +101,8 @@ export function AgentDetail({ scope }: AgentDetailProps) {
     await queryClient.invalidateQueries({ queryKey: ["agents"] });
   };
   const unreadable = data.status === "unreadable";
+  const rotatedAt =
+    data.rotatedAt === null ? t("rotatedNever") : when(data.rotatedAt);
   const rotate = async () => {
     setBusy(true);
     setMessage(null);
@@ -106,8 +120,8 @@ export function AgentDetail({ scope }: AgentDetailProps) {
     } catch (error) {
       setMessage(
         isApiError(error)
-          ? `Not rotated: ${error.detail ?? error.title}`
-          : "Not rotated.",
+          ? t("rotateFailedReason", { reason: error.detail ?? error.title })
+          : t("rotateFailed"),
       );
     } finally {
       setBusy(false);
@@ -124,20 +138,20 @@ export function AgentDetail({ scope }: AgentDetailProps) {
             key="agents"
             to={`/agents?scope=${encodeURIComponent(scope)}`}
           >
-            Agents
+            {t("back")}
           </Link>,
         ]}
         title={data.name}
-        badges={<Badge tone={status.tone}>{status.label}</Badge>}
+        badges={<Badge tone={status.tone}>{tStatus(status.label)}</Badge>}
       />
       {secret === null ? null : (
         <SecretOnce
-          label="The agent's new secret"
+          label={t("secretLabel")}
           secret={secret.value}
           use={
             secret.replacedUnreadable
-              ? `Configure agent "${data.id}" with it; its old secret could not be read, so the agent is refused until it uses this one`
-              : `Configure agent "${data.id}" with it; its old secret is accepted until the agent first uses this one, or 24 hours`
+              ? t("secretUseUnreadable", { id: data.id })
+              : t("secretUse", { id: data.id })
           }
           onDone={() => setSecret(null)}
         />
@@ -148,14 +162,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
           role="status"
           data-testid="agent-unreadable"
         >
-          <p>
-            This agent's key could not be read: its secret was sealed with a key
-            the store no longer has (the sealing key changed or was lost). Its
-            requests are refused.{" "}
-            {canWrite
-              ? "Rotate its secret to make a new one, then configure the agent with it."
-              : "Someone with agents:write on its service can rotate its secret to make a new one."}
-          </p>
+          <p>{canWrite ? t("unreadableCanWrite") : t("unreadableCannot")}</p>
         </div>
       ) : null}
       <DetailLayout
@@ -165,7 +172,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
               side: (
                 <>
                   {canWrite ? (
-                    <Card title="Actions">
+                    <Card title={t("actions")}>
                       <div className="ban-actions">
                         <Button
                           size="sm"
@@ -173,7 +180,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
                           disabled={busy}
                           onClick={() => void rotate()}
                         >
-                          Rotate its secret
+                          {t("rotate")}
                         </Button>
                         <Button
                           size="sm"
@@ -182,7 +189,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
                           disabled={busy}
                           onClick={() => setRevoking(true)}
                         >
-                          Revoke
+                          {t("revoke")}
                         </Button>
                       </div>
                     </Card>
@@ -192,80 +199,93 @@ export function AgentDetail({ scope }: AgentDetailProps) {
               ),
             })}
       >
-        <Card title="Facts">
+        <Card title={t("facts")}>
           <dl
             className="kv kv-grid"
             data-testid="agent-facts"
           >
-            <dt>Id</dt>
+            <dt>{t("id")}</dt>
             <dd>
               <code>{data.id}</code>
             </dd>
-            <dt>Service</dt>
+            <dt>{t("service")}</dt>
             <dd>{data.service}</dd>
-            <dt>Key made</dt>
+            <dt>{t("keyMade")}</dt>
             <dd>
-              {when(data.createdAt)} by {data.createdBy}
+              {t("madeBy", { at: when(data.createdAt), by: data.createdBy })}
             </dd>
-            <dt>Rotated</dt>
+            <dt>{t("rotated")}</dt>
             <dd>
-              {data.rotatedAt === null ? "never" : when(data.rotatedAt)}
               {data.previousAcceptedUntil === null
-                ? null
-                : `; the old secret is accepted until ${when(data.previousAcceptedUntil)} or its first use of the new one`}
+                ? rotatedAt
+                : t("rotatedPrevious", {
+                    rotated: rotatedAt,
+                    until: when(data.previousAcceptedUntil),
+                  })}
             </dd>
             {data.revokedAt === null ? null : (
               <>
-                <dt>Revoked</dt>
+                <dt>{t("revoked")}</dt>
                 <dd>{when(data.revokedAt)}</dd>
               </>
             )}
-            <dt>Last heartbeat</dt>
+            <dt>{t("lastSeen")}</dt>
             <dd>{when(data.lastSeen)}</dd>
           </dl>
         </Card>
         {reported === null ? (
-          <Card title="What it reported">
-            <p data-testid="agent-unreported">No heartbeat yet.</p>
+          <Card title={t("reported")}>
+            <p data-testid="agent-unreported">{t("noHeartbeat")}</p>
           </Card>
         ) : (
           <div data-testid="agent-health">
-            <Card title="What it reported">
+            <Card title={t("reported")}>
               <dl className="kv kv-grid">
-                <dt>Agent version</dt>
+                <dt>{t("agentVersion")}</dt>
                 <dd>{reported.agentVersion}</dd>
-                <dt>Bundle</dt>
+                <dt>{t("bundle")}</dt>
                 <dd>
                   {reported.bundleVersion === null
-                    ? "none (on its host's own policy)"
-                    : `version ${reported.bundleVersion}, verified with key ${reported.bundleKeyId ?? "?"}`}
-                  {reported.bundleExpired ? " — expired, still enforced" : ""}
+                    ? t("bundleNone", {
+                        expired: String(reported.bundleExpired),
+                      })
+                    : t("bundleVerified", {
+                        version: reported.bundleVersion,
+                        key: reported.bundleKeyId ?? "?",
+                        expired: String(reported.bundleExpired),
+                      })}
                 </dd>
-                <dt>Bans held</dt>
+                <dt>{t("bans")}</dt>
                 <dd>
-                  {reported.banCount.toLocaleString()} (sequence{" "}
-                  {reported.banSeq})
+                  {t("bansHeld", {
+                    count: reported.banCount,
+                    seq: reported.banSeq,
+                  })}
                 </dd>
-                <dt>Signatures</dt>
-                <dd>{reported.health === "ok" ? "OK" : "Failing"}</dd>
+                <dt>{t("signatures")}</dt>
+                <dd>
+                  {reported.health === "ok"
+                    ? t("signaturesOk")
+                    : t("signaturesFailing")}
+                </dd>
                 {reported.lastError === undefined ? null : (
                   <>
-                    <dt>Last error</dt>
+                    <dt>{t("lastError")}</dt>
                     <dd>{reported.lastError}</dd>
                   </>
                 )}
-                <dt>Ban reports dropped</dt>
+                <dt>{t("bansDropped")}</dt>
                 <dd data-testid="agent-bans-dropped">
                   {reported.bansDropped === undefined
-                    ? "not reported (an older agent)"
+                    ? t("bansDroppedUnknown")
                     : reported.bansDropped === 0
-                      ? "none since its previous heartbeat"
-                      : `${reported.bansDropped.toLocaleString()} since its previous heartbeat (past its cap, or unsendable); its engine still enforces them`}
+                      ? t("bansDroppedNone")
+                      : t("bansDroppedSome", { count: reported.bansDropped })}
                 </dd>
               </dl>
-              <h3>Warnings</h3>
+              <h3>{t("warnings")}</h3>
               {(reported.warnings ?? []).length === 0 ? (
-                <p data-testid="agent-warnings-none">None in force.</p>
+                <p data-testid="agent-warnings-none">{t("warningsNone")}</p>
               ) : (
                 <ul
                   className="health-list"
@@ -273,36 +293,44 @@ export function AgentDetail({ scope }: AgentDetailProps) {
                 >
                   {(reported.warnings ?? []).map((warning) => (
                     <li key={warning.kind}>
-                      <code>{warning.kind}</code> since {when(warning.since)}
                       {warning.share === undefined
-                        ? ""
-                        : `, ${Math.round(warning.share * 100)}% of requests`}
+                        ? t.rich("warning", {
+                            kind: warning.kind,
+                            since: when(warning.since),
+                            code: codeTag,
+                          })
+                        : t.rich("warningShare", {
+                            kind: warning.kind,
+                            since: when(warning.since),
+                            share: warning.share,
+                            code: codeTag,
+                          })}
                     </li>
                   ))}
                 </ul>
               )}
-              <h3>IP feeds</h3>
+              <h3>{t("feeds")}</h3>
               {(reported.intel?.feeds ?? []).length === 0 ? (
-                <p data-testid="agent-feeds-none">None configured.</p>
+                <p data-testid="agent-feeds-none">{t("feedsNone")}</p>
               ) : (
                 <Table
-                  label="IP feeds"
+                  label={t("feeds")}
                   testId="agent-feeds"
                 >
                   <thead>
                     <tr>
-                      <th scope="col">Feed</th>
-                      <th scope="col">Entries</th>
-                      <th scope="col">Refreshed</th>
-                      <th scope="col">Last tried</th>
-                      <th scope="col">Last failure</th>
+                      <th scope="col">{t("colFeed")}</th>
+                      <th scope="col">{t("colEntries")}</th>
+                      <th scope="col">{t("colRefreshed")}</th>
+                      <th scope="col">{t("colTried")}</th>
+                      <th scope="col">{t("colFailure")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {(reported.intel?.feeds ?? []).map((feed) => (
                       <tr key={feed.id}>
                         <td>{feed.id}</td>
-                        <td>{feed.size.toLocaleString()}</td>
+                        <td>{f.number(feed.size)}</td>
                         <td>{when(feed.refreshedAt)}</td>
                         <td>{when(feed.attemptedAt)}</td>
                         <td>{feed.error ?? "—"}</td>
@@ -321,9 +349,9 @@ export function AgentDetail({ scope }: AgentDetailProps) {
           onClose={() => setRevoking(false)}
           isApiError={isApiError}
           variant="danger"
-          title={`Revoke agent "${data.id}"`}
-          confirmLabel="Revoke"
-          pendingLabel="Revoking…"
+          title={t("revokeTitle", { id: data.id })}
+          confirmLabel={t("revokeConfirm")}
+          pendingLabel={t("revoking")}
           onConfirm={async () => {
             await dataOf(
               client.post("/agents/:id/revoke", {
@@ -334,10 +362,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
             await reload();
           }}
         >
-          <p>
-            Its key stops working at once: the agent keeps enforcing its last
-            bundle and bans, but gets nothing new.
-          </p>
+          <p>{t("revokeBody")}</p>
         </ConfirmDialog>
       ) : null}
     </div>

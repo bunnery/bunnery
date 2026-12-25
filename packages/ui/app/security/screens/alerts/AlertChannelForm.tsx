@@ -16,6 +16,7 @@ import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -26,7 +27,11 @@ import { Link } from "../../router";
 import { useNavigate } from "../../routing";
 import { withStepUp } from "../../stepUp";
 import type { AlertChannelDto } from "./alertQueries";
-import { alertKeys, CHANNEL_TYPES } from "./alertQueries";
+import { alertKeys } from "./alertQueries";
+import { ALERT_CHANNEL_FORM_TEXT, ALERTS_TEXT } from "./text";
+
+/** An action of the form's that can fail. */
+type ChannelAction = "save" | "rotate" | "test";
 
 /** A channel's id. */
 const CHANNEL_ID = /^[a-z\d][\w.-]{0,63}$/i;
@@ -49,6 +54,7 @@ export interface AlertChannelFormProps {
 
 /** See the module's description. */
 export function AlertChannelForm({ scope, id }: AlertChannelFormProps) {
+  const t = useText(ALERT_CHANNEL_FORM_TEXT);
   const fresh = id === "new";
   const { client } = useSecurityClient();
   const channel = useQuery({
@@ -60,12 +66,11 @@ export function AlertChannelForm({ scope, id }: AlertChannelFormProps) {
   const back = (
     <p>
       <Link to={`/alerts/channels?scope=${encodeURIComponent(scope)}`}>
-        Channels
+        {t("back")}
       </Link>
     </p>
   );
-  if (!fresh && channel.isPending)
-    return <Spinner label="Loading the channel" />;
+  if (!fresh && channel.isPending) return <Spinner label={t("loading")} />;
   if (!fresh && channel.isError) {
     return (
       <div className="screen">
@@ -73,7 +78,7 @@ export function AlertChannelForm({ scope, id }: AlertChannelFormProps) {
         <ErrorView
           headingLevel={2}
           error={channel.error}
-          title="The channel could not be read"
+          title={t("loadFailed")}
           onRetry={() => void channel.refetch()}
         />
       </div>
@@ -102,6 +107,8 @@ function ChannelEditor({
   scope: string;
   channel: AlertChannelDto | null;
 }) {
+  const t = useText(ALERT_CHANNEL_FORM_TEXT);
+  const ta = useText(ALERTS_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -131,7 +138,7 @@ function ChannelEditor({
           ...(minSeverity === "" ? {} : { minSeverity }),
         };
   /** Runs `action`, reporting its failure in the form. */
-  const run = async (action: () => Promise<void>, failed: string) => {
+  const run = async (action: () => Promise<void>, failed: ChannelAction) => {
     setError(null);
     setStatus(null);
     setBusy(true);
@@ -141,9 +148,12 @@ function ChannelEditor({
       setError(
         isApiError(failure)
           ? failure.status === 409
-            ? "The channel changed meanwhile (or the id is taken): reload it."
-            : `${failed}: ${failure.detail ?? failure.title}`
-          : `${failed}.`,
+            ? t("conflict")
+            : t("failedWith", {
+                action: failed,
+                reason: failure.detail ?? failure.title,
+              })
+          : t("failed", { action: failed }),
       );
     } finally {
       setBusy(false);
@@ -153,7 +163,7 @@ function ChannelEditor({
     run(async () => {
       if (channel === null) {
         if (!CHANNEL_ID.test(id.trim())) {
-          setError("An id is 1 to 64 letters, digits, _, . and -.");
+          setError(t("idInvalid"));
           return;
         }
         const answer = await withStepUp(() =>
@@ -195,9 +205,9 @@ function ChannelEditor({
         }),
       );
       setUrl("");
-      setStatus("Saved.");
+      setStatus(t("saved"));
       await queryClient.invalidateQueries({ queryKey: ["alerts"] });
-    }, "Not saved");
+    }, "save");
   const rotate = () =>
     run(async () => {
       if (channel === null) return;
@@ -211,7 +221,7 @@ function ChannelEditor({
       );
       if (answer.secret !== undefined) setSecret(answer.secret);
       await queryClient.invalidateQueries({ queryKey: ["alerts"] });
-    }, "Not rotated");
+    }, "rotate");
   const test = () =>
     run(async () => {
       if (channel === null) return;
@@ -220,10 +230,8 @@ function ChannelEditor({
           params: { id: channel.id },
         }),
       );
-      setStatus(
-        "A test message is queued: the delivery log shows how it went.",
-      );
-    }, "The test was not sent");
+      setStatus(t("testQueued"));
+    }, "test");
   // What the last action came to: beside the side column's actions for a
   // channel that exists, under the form for a new one.
   const messages = (
@@ -245,19 +253,19 @@ function ChannelEditor({
   // other actions.
   const side =
     channel === null ? null : (
-      <Card title="Status">
+      <Card title={t("statusTitle")}>
         <dl
           className="kv kv-grid"
           data-testid="channel-facts"
         >
-          <dt>Type</dt>
-          <dd>{CHANNEL_TYPES[channel.type]}</dd>
-          <dt>Sends to</dt>
+          <dt>{t("type")}</dt>
+          <dd>{ta("channelType", { type: channel.type })}</dd>
+          <dt>{t("sendsTo")}</dt>
           <dd>
             <code>
               {channel.type === "email"
                 ? (channel.to ?? []).join(", ")
-                : (channel.url ?? "?")}
+                : (channel.url ?? t("unknownUrl"))}
             </code>
           </dd>
         </dl>
@@ -269,7 +277,7 @@ function ChannelEditor({
               data-testid="channel-test"
               onClick={() => void test()}
             >
-              Send a test
+              {t("sendTest")}
             </Button>
             {channel.type === "webhook" ? (
               <Button
@@ -278,7 +286,7 @@ function ChannelEditor({
                 data-testid="channel-rotate"
                 onClick={() => void rotate()}
               >
-                Rotate the signing secret
+                {t("rotate")}
               </Button>
             ) : null}
           </div>
@@ -289,12 +297,12 @@ function ChannelEditor({
   return (
     <>
       <DetailLayout {...(side === null ? {} : { side })}>
-        <Card title={channel === null ? "New channel" : channel.name}>
+        <Card title={channel === null ? t("newTitle") : channel.name}>
           {secret === null ? null : (
             <SecretOnce
-              label="The webhook's signing secret"
+              label={t("secretLabel")}
               secret={secret}
-              use="Verify the webhook's signatures with it"
+              use={t("secretUse")}
               onDone={() => {
                 setSecret(null);
                 if (channel === null)
@@ -305,11 +313,11 @@ function ChannelEditor({
           <form
             id={formId}
             className="form-grid"
-            aria-label="Channel"
+            aria-label={t("formLabel")}
             onSubmit={(event) => {
               event.preventDefault();
               if (name.trim() === "") {
-                setError("Give the channel a name.");
+                setError(t("nameRequired"));
                 return;
               }
               void save();
@@ -318,9 +326,9 @@ function ChannelEditor({
             {channel === null ? (
               <>
                 <label className="field">
-                  <span className="field-label">Id</span>
+                  <span className="field-label">{ta("idLabel")}</span>
                   <input
-                    placeholder="e.g. ops-pager"
+                    placeholder={t("idExample")}
                     className="input"
                     value={id}
                     required
@@ -329,7 +337,7 @@ function ChannelEditor({
                   />
                 </label>
                 <label className="field">
-                  <span className="field-label">Type</span>
+                  <span className="field-label">{t("type")}</span>
                   <select
                     data-always-set
                     className="input"
@@ -344,19 +352,21 @@ function ChannelEditor({
                         key={item}
                         value={item}
                       >
-                        {CHANNEL_TYPES[item]}
+                        {ta("channelType", { type: item })}
                       </option>
                     ))}
                   </select>
                 </label>
               </>
             ) : (
-              <p className="form-grid-wide">{CHANNEL_TYPES[channel.type]}</p>
+              <p className="form-grid-wide">
+                {ta("channelType", { type: channel.type })}
+              </p>
             )}
             <label className="field">
-              <span className="field-label">Name</span>
+              <span className="field-label">{t("name")}</span>
               <input
-                placeholder="e.g. Ops pager"
+                placeholder={t("nameExample")}
                 className="input"
                 value={name}
                 disabled={!canWrite}
@@ -366,9 +376,9 @@ function ChannelEditor({
             </label>
             {type === "email" ? (
               <label className="field">
-                <span className="field-label">Addresses (commas)</span>
+                <span className="field-label">{t("addresses")}</span>
                 <input
-                  placeholder="e.g. ops@example.com, security@example.com"
+                  placeholder={t("addressesExample")}
                   className="input"
                   value={to}
                   disabled={!canWrite}
@@ -380,11 +390,11 @@ function ChannelEditor({
               <label className="field">
                 <span className="field-label">
                   {channel === null
-                    ? "URL"
-                    : `URL (now ${channel.url ?? "?"}; type a new one to change it)`}
+                    ? t("url")
+                    : t("urlNow", { url: channel.url ?? t("unknownUrl") })}
                 </span>
                 <input
-                  placeholder="e.g. https://hooks.example.com/alerts"
+                  placeholder={t("urlExample")}
                   className="input"
                   type="url"
                   value={url}
@@ -396,12 +406,9 @@ function ChannelEditor({
               </label>
             )}
             <label className="field">
-              <span className="field-label">
-                Also receives the control plane's alerts (kinds, commas; * for
-                all)
-              </span>
+              <span className="field-label">{t("kinds")}</span>
               <input
-                placeholder="e.g. breakGlass.login, agent.offline (or *)"
+                placeholder={t("kindsExample")}
                 className="input"
                 value={kinds}
                 disabled={!canWrite}
@@ -410,7 +417,7 @@ function ChannelEditor({
               />
             </label>
             <label className="field">
-              <span className="field-label">Least severity</span>
+              <span className="field-label">{t("minSeverity")}</span>
               <select
                 className="input"
                 value={minSeverity}
@@ -422,10 +429,16 @@ function ChannelEditor({
                   )
                 }
               >
-                <option value="">Any</option>
-                <option value="info">Info</option>
-                <option value="warning">Warning</option>
-                <option value="critical">Critical</option>
+                <option value="">{ta("any")}</option>
+                <option value="info">
+                  {ta("severityOption", { severity: "info" })}
+                </option>
+                <option value="warning">
+                  {ta("severityOption", { severity: "warning" })}
+                </option>
+                <option value="critical">
+                  {ta("severityOption", { severity: "critical" })}
+                </option>
               </select>
             </label>
             {channel === null ? (
@@ -443,7 +456,7 @@ function ChannelEditor({
                 data-testid="channel-delete"
                 onClick={() => setDeleting(true)}
               >
-                Delete
+                {ta("delete")}
               </Button>
             )}
             <div className="action-bar-actions">
@@ -455,7 +468,7 @@ function ChannelEditor({
                 disabled={busy}
                 data-testid="channel-save"
               >
-                {channel === null ? "Make the channel" : "Save"}
+                {channel === null ? t("make") : ta("save")}
               </Button>
             </div>
           </div>
@@ -467,9 +480,9 @@ function ChannelEditor({
           onClose={() => setDeleting(false)}
           isApiError={isApiError}
           variant="danger"
-          title={`Delete the channel “${channel.name}”`}
-          confirmLabel="Delete"
-          pendingLabel="Deleting…"
+          title={t("deleteTitle", { name: channel.name })}
+          confirmLabel={ta("delete")}
+          pendingLabel={ta("deleting")}
           onConfirm={async () => {
             await dataOf(
               client.delete("/alerts/channels/:id", {
@@ -481,9 +494,7 @@ function ChannelEditor({
             navigate(`/alerts/channels?${scopeQuery}`);
           }}
         >
-          <p>
-            Rules naming it keep raising alerts, sent to their other channels.
-          </p>
+          <p>{t("deleteBody")}</p>
         </ConfirmDialog>
       ) : null}
     </>

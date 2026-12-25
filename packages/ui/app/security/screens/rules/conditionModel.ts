@@ -7,13 +7,15 @@
  * with the control plane's own check (`regexRefusal`, from the contract).
  */
 import { regexRefusal } from "@bunnery/security/control/contract";
+import { getText } from "../../../kit/i18n";
+import { CONDITIONS_TEXT } from "./matcherText";
 
 /** A target and what kind of comparison it takes. */
 export interface TargetSpec {
   /** Its name in the policy. */
   readonly id: string;
-  /** How it is labelled. */
-  readonly label: string;
+  /** Its name's message in {@link CONDITIONS_TEXT}. */
+  readonly label: keyof typeof CONDITIONS_TEXT.messages;
   /**
    * `string` (the string comparisons), `named` (a string comparison of a
    * named header or query parameter), `cookie` (whether a named cookie is
@@ -26,29 +28,29 @@ export interface TargetSpec {
 
 /** The targets (layers.md L7), early stage first. */
 export const TARGETS: readonly TargetSpec[] = [
-  { id: "method", label: "Method", kind: "string" },
-  { id: "path", label: "Path", kind: "string" },
-  { id: "rawPath", label: "Raw path", kind: "string" },
-  { id: "query", label: "Query string", kind: "string" },
-  { id: "queryParam", label: "Query parameter", kind: "named" },
-  { id: "header", label: "Header", kind: "named" },
-  { id: "anyHeader", label: "Any header's value", kind: "string" },
-  { id: "cookie", label: "Cookie sent", kind: "cookie" },
-  { id: "client", label: "Client address", kind: "cidr" },
-  { id: "contentLength", label: "Content length", kind: "number" },
-  { id: "headerCount", label: "Header count", kind: "number" },
-  { id: "country", label: "Country", kind: "string" },
-  { id: "asn", label: "ASN", kind: "asn" },
-  { id: "class", label: "Address class", kind: "string" },
-  { id: "routeKey", label: "Route", kind: "string", routeStage: true },
-  { id: "user", label: "User", kind: "string", routeStage: true },
-  { id: "session", label: "Session", kind: "string", routeStage: true },
-  { id: "tenant", label: "Tenant", kind: "string", routeStage: true },
-  { id: "apiKey", label: "API key", kind: "string", routeStage: true },
-  { id: "userHash", label: "User key", kind: "string", routeStage: true },
+  { id: "method", label: "targetMethod", kind: "string" },
+  { id: "path", label: "targetPath", kind: "string" },
+  { id: "rawPath", label: "targetRawPath", kind: "string" },
+  { id: "query", label: "targetQuery", kind: "string" },
+  { id: "queryParam", label: "targetQueryParam", kind: "named" },
+  { id: "header", label: "targetHeader", kind: "named" },
+  { id: "anyHeader", label: "targetAnyHeader", kind: "string" },
+  { id: "cookie", label: "targetCookie", kind: "cookie" },
+  { id: "client", label: "targetClient", kind: "cidr" },
+  { id: "contentLength", label: "targetContentLength", kind: "number" },
+  { id: "headerCount", label: "targetHeaderCount", kind: "number" },
+  { id: "country", label: "targetCountry", kind: "string" },
+  { id: "asn", label: "targetAsn", kind: "asn" },
+  { id: "class", label: "targetClass", kind: "string" },
+  { id: "routeKey", label: "targetRouteKey", kind: "string", routeStage: true },
+  { id: "user", label: "targetUser", kind: "string", routeStage: true },
+  { id: "session", label: "targetSession", kind: "string", routeStage: true },
+  { id: "tenant", label: "targetTenant", kind: "string", routeStage: true },
+  { id: "apiKey", label: "targetApiKey", kind: "string", routeStage: true },
+  { id: "userHash", label: "targetUserHash", kind: "string", routeStage: true },
   {
     id: "apiKeyHash",
-    label: "API key's key",
+    label: "targetApiKeyHash",
     kind: "string",
     routeStage: true,
   },
@@ -264,12 +266,18 @@ export function parseCondition(value: unknown): ConditionNode {
     : { kind: "match", target: target.id, name: "", ...parsed };
 }
 
-/** A number typed, or a reason. */
-function numberOf(text: string, what: string): number | string {
+/** A number typed, or a reason (`length`: the reason names the target's length). */
+function numberOf(
+  text: string,
+  target: string,
+  length = false,
+): number | string {
   const n = Number(text.trim());
   return text.trim() !== "" && Number.isFinite(n)
     ? n
-    : `${what} must be a number`;
+    : getText(CONDITIONS_TEXT)(length ? "lengthNotNumber" : "notNumber", {
+        target,
+      });
 }
 
 /** Every line typed, trimmed, empties dropped. */
@@ -283,27 +291,28 @@ function listOf(text: string): string[] {
 /** Why a test's `regex` is refused, or `undefined` (also for a test that is not a regex). */
 export function regexVerdict(node: MatchNode): string | undefined {
   if (node.op !== "regex") return undefined;
-  if (node.value === "") return "Type a pattern";
+  if (node.value === "") return getText(CONDITIONS_TEXT)("typePattern");
   return regexRefusal(node.value, node.ignoreCase === true);
 }
 
 /** One test as JSON, or the reason it cannot be. */
 function matchJson(node: MatchNode): Record<string, unknown> | string {
+  const t = getText(CONDITIONS_TEXT);
   const target = targetOf(node.target);
-  const label = target.label;
+  const label = t(target.label);
   if (
     (target.kind === "named" || target.kind === "cookie") &&
     node.name.trim() === ""
   )
-    return `${label}: name it`;
+    return t("nameIt", { target: label });
   if (target.kind === "cookie") {
     return node.value === "true" || node.value === "false"
       ? { cookie: node.name.trim(), exists: node.value === "true" }
-      : `${label}: say whether it is sent`;
+      : t("sayWhetherSent", { target: label });
   }
   if (target.kind === "cidr") {
     const ranges = listOf(node.value);
-    if (ranges.length === 0) return `${label}: give a range`;
+    if (ranges.length === 0) return t("giveRange", { target: label });
     return { client: { cidr: ranges.length === 1 ? ranges[0] : ranges } };
   }
   let matcher: Record<string, unknown>;
@@ -316,7 +325,7 @@ function matchJson(node: MatchNode): Record<string, unknown> | string {
     else if (node.op === "in") {
       const list = listOf(node.value).map(Number);
       if (list.length === 0 || list.some((n) => !Number.isInteger(n)))
-        return `${label}: one whole number per line`;
+        return t("wholeNumberPerLine", { target: label });
       matcher = { in: list };
     } else {
       const n = numberOf(node.value, label);
@@ -327,7 +336,7 @@ function matchJson(node: MatchNode): Record<string, unknown> | string {
     switch (node.op) {
       case "in": {
         const list = listOf(node.value);
-        if (list.length === 0) return `${label}: one value per line`;
+        if (list.length === 0) return t("valuePerLine", { target: label });
         matcher = { in: list };
         break;
       }
@@ -335,19 +344,20 @@ function matchJson(node: MatchNode): Record<string, unknown> | string {
         matcher = { exists: node.value !== "false" };
         break;
       case "length": {
-        const n = numberOf(node.value, `${label}'s length`);
+        const n = numberOf(node.value, label, true);
         if (typeof n === "string") return n;
         matcher = { length: { [node.lengthOp]: n } };
         break;
       }
       case "regex": {
         const refused = regexVerdict(node);
-        if (refused !== undefined) return `${label}: ${refused}`;
+        if (refused !== undefined)
+          return t("regexRefused", { target: label, reason: refused });
         matcher = { regex: node.value };
         break;
       }
       default:
-        if (node.value === "") return `${label}: type a value`;
+        if (node.value === "") return t("typeValue", { target: label });
         matcher = { [node.op]: node.value };
     }
     if (node.ignoreCase !== undefined) matcher.ignoreCase = node.ignoreCase;
@@ -373,7 +383,11 @@ export function conditionJson(
     case "all":
     case "any": {
       if (node.children.length === 0)
-        return { error: `An “${node.kind}” group needs a test` };
+        return {
+          error: getText(CONDITIONS_TEXT)("groupNeedsTest", {
+            kind: node.kind,
+          }),
+        };
       const out: unknown[] = [];
       for (const child of node.children) {
         const json = conditionJson(child);
@@ -386,7 +400,7 @@ export function conditionJson(
       try {
         return { json: JSON.parse(node.json) as unknown };
       } catch {
-        return { error: "A condition written as JSON does not parse" };
+        return { error: getText(CONDITIONS_TEXT)("rawDoesNotParse") };
       }
   }
 }

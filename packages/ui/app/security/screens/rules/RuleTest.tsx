@@ -12,6 +12,7 @@
  * calling, what to assume), short fields sized to what they hold, with
  * **Test** in a sticky action bar (layout PR 5d).
  */
+import type { ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
@@ -19,6 +20,7 @@ import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Table } from "../../../kit/components/Table";
+import { getText, useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import type { Routes } from "../../api/routes.gen";
 import { ErrorView } from "../../components/ErrorView";
@@ -28,6 +30,7 @@ import { scopeLabel } from "../../scope/scope";
 import { serviceOf } from "../lists/policy";
 import { headersOf, parseCurl, parseRawRequest } from "./requestParse";
 import { actionText } from "../../actionText";
+import { RULE_TEST_TEXT } from "./ruleTestText";
 
 /** `POST /rules/test`'s body. */
 type RuleTestBody = Routes["POST /rules/test"]["body"];
@@ -92,23 +95,22 @@ function emptyForm(service: string): TestForm {
 
 /** The request body for `form`, or the first reason it cannot be sent. */
 function testBody(form: TestForm, scope: string): RuleTestBody | string {
-  if (form.service.trim() === "")
-    return "Choose the service whose policy decides";
-  if (!form.path.startsWith("/")) return "The path starts with /";
+  const t = getText(RULE_TEST_TEXT);
+  if (form.service.trim() === "") return t("chooseService");
+  if (!form.path.startsWith("/")) return t("pathSlash");
   const headers = headersOf(form.headers);
   if (typeof headers === "string") return headers;
   let trustProxy: RuleTestBody["trustProxy"];
   if (form.trust === "on") trustProxy = true;
   else if (form.trust === "hops") {
     const hops = Number(form.trustValue);
-    if (!Number.isInteger(hops) || hops < 0)
-      return "The hop count is a whole number";
+    if (!Number.isInteger(hops) || hops < 0) return t("badHops");
     trustProxy = hops;
   } else if (form.trust === "ranges") {
     const ranges = form.trustValue
       .split(/[\s,]+/)
       .filter((item) => item !== "");
-    if (ranges.length === 0) return "Give the trusted ranges";
+    if (ranges.length === 0) return t("noRanges");
     trustProxy = ranges;
   }
   const identity = {
@@ -122,7 +124,7 @@ function testBody(form: TestForm, scope: string): RuleTestBody | string {
     intel.country = form.country.trim().toUpperCase();
   if (form.asn.trim() !== "") {
     const asn = Number(form.asn);
-    if (!Number.isInteger(asn) || asn < 0) return "The ASN is a whole number";
+    if (!Number.isInteger(asn) || asn < 0) return t("badAsn");
     intel.asn = asn;
   }
   const classes = form.classes.split(/[\s,]+/).filter((item) => item !== "");
@@ -130,15 +132,14 @@ function testBody(form: TestForm, scope: string): RuleTestBody | string {
   const assume: { score?: number; limits?: Record<string, number> } = {};
   if (form.score.trim() !== "") {
     const score = Number(form.score);
-    if (!Number.isFinite(score) || score < 0)
-      return "The score is a number of 0 or more";
+    if (!Number.isFinite(score) || score < 0) return t("badScore");
     assume.score = score;
   }
   const limits: Record<string, number> = {};
   for (const line of form.limits.split(/\r?\n/)) {
     if (line.trim() === "") continue;
     const match = /^\s*([\w.-]+)\s*=\s*(\d+)\s*$/.exec(line);
-    if (match === null) return `“${line.trim()}” is not limit=count`;
+    if (match === null) return t("badLimit", { line: line.trim() });
     limits[match[1]!] = Number(match[2]);
   }
   if (Object.keys(limits).length > 0) assume.limits = limits;
@@ -170,9 +171,22 @@ function tone(action: string) {
   return "danger";
 }
 
+/** A message's decision badge, in each tone. */
+const BADGE_TAGS = {
+  success: (children: ReactNode) => <Badge tone="success">{children}</Badge>,
+  warning: (children: ReactNode) => <Badge tone="warning">{children}</Badge>,
+  danger: (children: ReactNode) => <Badge tone="danger">{children}</Badge>,
+} as const;
+
+/** A message's `<code>`. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
+
 /** See the module's description. */
 export function RuleTest({ scope }: RuleTestProps) {
   const { client } = useSecurityClient();
+  const t = useText(RULE_TEST_TEXT);
   const [form, setForm] = useState<TestForm>(() =>
     emptyForm(serviceOf(scope) ?? ""),
   );
@@ -214,7 +228,7 @@ export function RuleTest({ scope }: RuleTestProps) {
       ? parseCurl(text)
       : parseRawRequest(text);
     if (typeof read === "string") {
-      setError(`The pasted request: ${read}`);
+      setError(t("pasteRefused", { reason: read }));
       return;
     }
     setForm((old) => ({
@@ -246,20 +260,18 @@ export function RuleTest({ scope }: RuleTestProps) {
             key="rules"
             to={`/rules?scope=${encodeURIComponent(scope)}`}
           >
-            Request rules
+            {t("back")}
           </Link>,
         ]}
-        title="Test a request"
-        description="Nothing is counted, banned or kept: the control plane runs the request through the policy and forgets it."
+        title={t("title")}
+        description={t("description")}
       />
-      <Card title="Paste a request">
+      <Card title={t("pasteCard")}>
         <div className="form-grid">
           <label className="field form-grid-wide">
-            <span className="field-label">
-              Paste a raw HTTP request or a curl command
-            </span>
+            <span className="field-label">{t("pasteLabel")}</span>
             <textarea
-              placeholder="curl -X POST 'https://shop.example/login' -H 'User-Agent: sqlmap'"
+              placeholder={t("pastePlaceholder")}
               className="input"
               rows={4}
               value={paste}
@@ -273,25 +285,25 @@ export function RuleTest({ scope }: RuleTestProps) {
               data-testid="test-read-paste"
               onClick={readPaste}
             >
-              Fill the form from it
+              {t("fillForm")}
             </Button>
           </div>
         </div>
       </Card>
       <form
         className="rule-test-form"
-        aria-label="The request"
+        aria-label={t("request")}
         onSubmit={(event) => {
           event.preventDefault();
           run();
         }}
       >
-        <Card title="The request">
+        <Card title={t("request")}>
           <div className="form-grid">
             <label className="field">
-              <span className="field-label">Service</span>
+              <span className="field-label">{t("service")}</span>
               <input
-                placeholder="e.g. checkout"
+                placeholder={t("servicePlaceholder")}
                 className="input"
                 list="test-services"
                 value={form.service}
@@ -314,18 +326,14 @@ export function RuleTest({ scope }: RuleTestProps) {
                 data-testid="test-use-draft"
                 onChange={(e) => set("useDraft", e.target.checked)}
               />{" "}
-              With {scopeLabel(scope)}'s draft in place of its published policy
+              {t("useDraft", { scope: scopeLabel(scope) })}
             </label>
-            {field("Method", "method", "e.g. GET", "sm")}
-            {field("Path and query", "path", "e.g. /login?next=/")}
+            {field(t("method"), "method", t("methodPlaceholder"), "sm")}
+            {field(t("path"), "path", t("pathPlaceholder"))}
             <label className="field form-grid-wide">
-              <span className="field-label">
-                Headers (Name: value, one a line)
-              </span>
+              <span className="field-label">{t("headers")}</span>
               <textarea
-                placeholder={
-                  "User-Agent: Mozilla/5.0\nX-Forwarded-For: 203.0.113.7"
-                }
+                placeholder={t("headersPlaceholder")}
                 className="input"
                 rows={4}
                 value={form.headers}
@@ -335,11 +343,11 @@ export function RuleTest({ scope }: RuleTestProps) {
             </label>
           </div>
         </Card>
-        <Card title="Where it comes from">
+        <Card title={t("whereFrom")}>
           <div className="form-grid">
-            {field("Socket peer", "peer", "e.g. 10.0.0.2", "md")}
+            {field(t("peer"), "peer", t("peerPlaceholder"), "md")}
             <label className="field">
-              <span className="field-label">The service trusts proxies</span>
+              <span className="field-label">{t("trust")}</span>
               <select
                 data-always-set
                 className="input input--md"
@@ -349,51 +357,49 @@ export function RuleTest({ scope }: RuleTestProps) {
                   set("trust", e.target.value as TestForm["trust"])
                 }
               >
-                <option value="off">No (the default)</option>
-                <option value="on">Yes, every hop</option>
-                <option value="hops">A number of hops</option>
-                <option value="ranges">Proxies in these ranges</option>
+                <option value="off">{t("trustOff")}</option>
+                <option value="on">{t("trustOn")}</option>
+                <option value="hops">{t("trustHops")}</option>
+                <option value="ranges">{t("trustRanges")}</option>
               </select>
             </label>
             {form.trust === "hops" || form.trust === "ranges"
               ? field(
-                  form.trust === "hops" ? "Hops" : "Ranges",
+                  form.trust === "hops" ? t("hops") : t("ranges"),
                   "trustValue",
                   form.trust === "hops"
-                    ? "e.g. 1"
-                    : "e.g. 10.0.0.0/8, 172.16.0.0/12",
+                    ? t("hopsPlaceholder")
+                    : t("rangesPlaceholder"),
                   form.trust === "hops" ? "sm" : undefined,
                 )
               : null}
             {field(
-              "Client-IP header (optional)",
+              t("clientIpHeader"),
               "clientIpHeader",
-              "e.g. cf-connecting-ip",
+              t("clientIpHeaderPlaceholder"),
             )}
           </div>
         </Card>
-        <Card title="Who is calling">
+        <Card title={t("whoCalls")}>
           <div className="form-grid">
-            {field("User id", "user", "e.g. u_8812")}
-            {field("API key id", "apiKey", "e.g. key_live_42")}
-            {field("Tenant", "tenant", "e.g. acme")}
-            {field("Session", "session", "e.g. sess_1f2e")}
-            {field("Route", "routeKey", "e.g. POST /login")}
-            {field("Profile", "profile", "e.g. login")}
+            {field(t("user"), "user", t("userPlaceholder"))}
+            {field(t("apiKey"), "apiKey", t("apiKeyPlaceholder"))}
+            {field(t("tenant"), "tenant", t("tenantPlaceholder"))}
+            {field(t("session"), "session", t("sessionPlaceholder"))}
+            {field(t("route"), "routeKey", t("routePlaceholder"))}
+            {field(t("profile"), "profile", t("profilePlaceholder"))}
           </div>
         </Card>
-        <Card title="What to assume">
+        <Card title={t("assume")}>
           <div className="form-grid">
-            {field("Assume country", "country", "e.g. DE", "sm")}
-            {field("Assume ASN", "asn", "e.g. 64500", "sm")}
-            {field("Assume classes", "classes", "e.g. tor, hosting")}
-            {field("Assume offence score", "score", "e.g. 8", "sm")}
+            {field(t("country"), "country", t("countryPlaceholder"), "sm")}
+            {field(t("asn"), "asn", t("asnPlaceholder"), "sm")}
+            {field(t("classes"), "classes", t("classesPlaceholder"))}
+            {field(t("score"), "score", t("scorePlaceholder"), "sm")}
             <label className="field form-grid-wide">
-              <span className="field-label">
-                Assume limits have counted (limit=count, one a line)
-              </span>
+              <span className="field-label">{t("limits")}</span>
               <textarea
-                placeholder="per-ip=299"
+                placeholder={t("limitsPlaceholder")}
                 className="input"
                 rows={2}
                 value={form.limits}
@@ -405,11 +411,10 @@ export function RuleTest({ scope }: RuleTestProps) {
         </Card>
         <div className="action-bar">
           <p className="muted">
-            Runs through{" "}
-            {form.useDraft
-              ? `${scopeLabel(scope)}'s draft`
-              : "the published policy"}
-            .
+            {t("runsThrough", {
+              draft: form.useDraft ? "yes" : "no",
+              scope: scopeLabel(scope),
+            })}
           </p>
           <div className="action-bar-actions">
             <Button
@@ -419,7 +424,7 @@ export function RuleTest({ scope }: RuleTestProps) {
               disabled={test.isPending}
               data-testid="test-run"
             >
-              {test.isPending ? "Testing…" : "Test"}
+              {test.isPending ? t("testing") : t("run")}
             </Button>
           </div>
         </div>
@@ -435,7 +440,7 @@ export function RuleTest({ scope }: RuleTestProps) {
       {test.isError ? (
         <ErrorView
           error={test.error}
-          title="The test failed"
+          title={t("failed")}
         />
       ) : null}
       {test.data === undefined ? null : <TestResult result={test.data} />}
@@ -445,48 +450,50 @@ export function RuleTest({ scope }: RuleTestProps) {
 
 /** The test's result. */
 function TestResult({ result }: { result: RuleTestResult }) {
+  const t = useText(RULE_TEST_TEXT);
   const { decision, client } = result;
   return (
     <section
-      aria-label="The result"
+      aria-label={t("result")}
       data-testid="test-result"
     >
       <h2>
-        Decision:{" "}
-        <Badge tone={tone(decision.action)}>
-          {actionText(decision.action)}
-        </Badge>
-        {decision.status === undefined ? "" : ` ${decision.status}`}
-        {decision.code === undefined ? "" : ` (${decision.code})`}
+        {t.rich("decision", {
+          action: actionText(decision.action),
+          hasStatus: decision.status === undefined ? "no" : "yes",
+          status: decision.status ?? "",
+          hasCode: decision.code === undefined ? "no" : "yes",
+          code: decision.code ?? "",
+          badge: BADGE_TAGS[tone(decision.action)],
+        })}
       </h2>
       <p className="muted">
-        {result.service}'s policy: {result.policy.versions.join(" → ")}
-        {result.policy.draft === null
-          ? ""
-          : ` (with ${result.policy.draft}'s draft)`}
-        ; risk {decision.risk}
-        {decision.delayMs === undefined
-          ? ""
-          : `; a delay of ${decision.delayMs} ms`}
-        {decision.retryAfter === undefined
-          ? ""
-          : `; Retry-After ${decision.retryAfter} s`}
-        .
+        {t("policyLine", {
+          service: result.service,
+          versions: result.policy.versions.join(" → "),
+          hasDraft: result.policy.draft === null ? "no" : "yes",
+          draft: result.policy.draft ?? "",
+          risk: decision.risk,
+          hasDelay: decision.delayMs === undefined ? "no" : "yes",
+          delayMs: decision.delayMs ?? 0,
+          hasRetry: decision.retryAfter === undefined ? "no" : "yes",
+          retryAfter: decision.retryAfter ?? 0,
+        })}
       </p>
-      <h3>Rules that matched</h3>
+      <h3>{t("hits")}</h3>
       {decision.hits.length === 0 ? (
-        <p data-testid="test-no-hits">None.</p>
+        <p data-testid="test-no-hits">{t("noHits")}</p>
       ) : (
         <Table
-          label="Rules that matched"
+          label={t("hits")}
           testId="test-hits"
         >
           <thead>
             <tr>
-              <th scope="col">Layer</th>
-              <th scope="col">Rule</th>
-              <th scope="col">Did</th>
-              <th scope="col">Why</th>
+              <th scope="col">{t("columnLayer")}</th>
+              <th scope="col">{t("columnRule")}</th>
+              <th scope="col">{t("columnDid")}</th>
+              <th scope="col">{t("columnWhy")}</th>
             </tr>
           </thead>
           <tbody>
@@ -497,10 +504,12 @@ function TestResult({ result }: { result: RuleTestResult }) {
                   <code>{hit.rule}</code>
                 </td>
                 <td>
-                  {actionText(hit.action)}
                   {hit.wouldHaveBeen === undefined
-                    ? ""
-                    : ` (dry run: would have been ${hit.wouldHaveBeen})`}
+                    ? actionText(hit.action)
+                    : t("didDryRun", {
+                        action: actionText(hit.action),
+                        wouldHaveBeen: hit.wouldHaveBeen,
+                      })}
                 </td>
                 <td>{hit.reason ?? "—"}</td>
               </tr>
@@ -508,35 +517,41 @@ function TestResult({ result }: { result: RuleTestResult }) {
           </tbody>
         </Table>
       )}
-      <h3>The client</h3>
+      <h3>{t("client")}</h3>
       <p data-testid="test-client">
-        {client.address ?? "no address"}
-        {client.key === undefined || client.key === client.address
-          ? ""
-          : ` (counted as ${client.key})`}
-        , from {client.source}
-        {client.service === undefined
-          ? ""
-          : `; the calling service ${client.service}`}
-        .
+        {t("clientLine", {
+          hasAddress: client.address === undefined ? "no" : "yes",
+          address: client.address ?? "",
+          hasKey:
+            client.key === undefined || client.key === client.address
+              ? "no"
+              : "yes",
+          key: client.key ?? "",
+          source: client.source,
+          hasService: client.service === undefined ? "no" : "yes",
+          service: client.service ?? "",
+        })}
       </p>
       {client.chain.length === 0 ? null : (
         <ol data-testid="test-chain">
           {client.chain.map((hop, index) => (
             <li key={`${hop.address}-${index}`}>
-              {hop.address} ({hop.source}):{" "}
-              {hop.trusted ? "trusted proxy" : "not trusted"}
+              {t("hop", {
+                address: hop.address,
+                source: hop.source,
+                trusted: hop.trusted ? "yes" : "no",
+              })}
             </li>
           ))}
         </ol>
       )}
       {Object.keys(decision.subject).length === 0 ? null : (
         <>
-          <h3>Keys it counts against</h3>
+          <h3>{t("keys")}</h3>
           <ul data-testid="test-keys">
             {Object.entries(decision.subject).map(([kind, key]) => (
               <li key={kind}>
-                {kind}: <code>{key}</code>
+                {t.rich("subjectKey", { kind, key, code: codeTag })}
               </li>
             ))}
           </ul>
@@ -544,22 +559,29 @@ function TestResult({ result }: { result: RuleTestResult }) {
       )}
       {decision.crawler === undefined ? null : (
         <p data-testid="test-crawler">
-          Claims to be {decision.crawler.id}:{" "}
-          {decision.crawler.spoofed
-            ? "the claim is false"
-            : decision.crawler.verified
-              ? `verified by ${decision.crawler.verifiedBy ?? "?"}`
-              : "not verified"}
-          .
+          {t("crawler", {
+            id: decision.crawler.id,
+            verdict: decision.crawler.spoofed
+              ? "spoofed"
+              : decision.crawler.verified
+                ? "verified"
+                : "unverified",
+            by: decision.crawler.verifiedBy ?? "?",
+          })}
         </p>
       )}
-      <h3>Every step</h3>
+      <h3>{t("steps")}</h3>
       <ol data-testid="test-steps">
         {result.steps.map((step, index) => (
           <li key={`${step.layer}-${index}`}>
-            {step.layer}: {step.check}
-            {step.rule === undefined ? "" : ` (${step.rule})`} → {step.outcome}
-            {step.decided === true ? " — decided" : ""}
+            {t("step", {
+              layer: step.layer,
+              check: step.check,
+              hasRule: step.rule === undefined ? "no" : "yes",
+              rule: step.rule ?? "",
+              outcome: step.outcome,
+              decided: step.decided === true ? "yes" : "no",
+            })}
           </li>
         ))}
       </ol>
@@ -568,8 +590,7 @@ function TestResult({ result }: { result: RuleTestResult }) {
           className="muted"
           data-testid="test-not-evaluated"
         >
-          Not evaluated as an enforcement point would:{" "}
-          {result.notEvaluated.join(", ")}.
+          {t("notEvaluated", { list: result.notEvaluated.join(", ") })}
         </p>
       )}
     </section>

@@ -5,7 +5,9 @@
  * the editor does not show are kept from the rule read.
  */
 import type { ConditionNode } from "./conditionModel";
+import { getText } from "../../../kit/i18n";
 import { conditionJson, newMatch, parseCondition } from "./conditionModel";
+import { RULE_MODEL_TEXT } from "./ruleEditorText";
 
 /** A rule as the policy holds it (data: its fields are checked here). */
 export type RuleJson = Readonly<Record<string, unknown>>;
@@ -106,8 +108,7 @@ export function ruleJson(
   base: RuleJson = {},
 ): { rule: Record<string, unknown> } | { error: string } {
   const id = form.id.trim();
-  if (!RULE_ID.test(id))
-    return { error: "An id is 1 to 64 letters, digits, _, . and -" };
+  if (!RULE_ID.test(id)) return { error: getText(RULE_MODEL_TEXT)("badId") };
   const when = conditionJson(form.when);
   if ("error" in when) return when;
   const {
@@ -129,13 +130,13 @@ export function ruleJson(
   if (form.weight.trim() !== "") {
     const weight = Number(form.weight);
     if (!Number.isFinite(weight) || weight < 0 || weight > 100)
-      return { error: "The weight is a number from 0 to 100" };
+      return { error: getText(RULE_MODEL_TEXT)("badWeight") };
     out.weight = weight;
   }
   if (form.status.trim() !== "") {
     const status = Number(form.status);
     if (!Number.isInteger(status) || status < 400 || status > 599)
-      return { error: "The status is a whole number from 400 to 599" };
+      return { error: getText(RULE_MODEL_TEXT)("badStatus") };
     out.status = status;
   }
   if (form.code.trim() !== "") out.code = form.code.trim();
@@ -187,7 +188,10 @@ export function putRule(
     (item) => item.id === rule.id && item.id !== previousId,
   );
   if (clash)
-    return { ok: false, error: `A rule “${String(rule.id)}” exists already` };
+    return {
+      ok: false,
+      error: getText(RULE_MODEL_TEXT)("exists", { id: String(rule.id) }),
+    };
   const at =
     previousId === null
       ? -1

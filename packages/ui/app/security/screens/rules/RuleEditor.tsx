@@ -13,6 +13,7 @@
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
+import { useText } from "../../../kit/i18n";
 import type { RuleForm, RuleJson } from "./ruleModel";
 import { MatcherBuilder } from "./MatcherBuilder";
 import {
@@ -22,23 +23,33 @@ import {
   ruleForm,
   ruleJson,
 } from "./ruleModel";
+import { RULE_EDITOR_TEXT } from "./ruleEditorText";
 
-/** What each action does, for people. */
-const ACTION_LABELS: Record<RuleForm["action"], string> = {
-  block: "Block (refuse)",
-  challenge: "Challenge",
-  captcha: "Ask for a CAPTCHA token",
-  ban: "Ban the client address",
-  drop: "Drop the connection",
-  log: "Log only",
-};
+/** What each action does, for people: its message. */
+const ACTION_LABELS = {
+  block: "actionBlock",
+  challenge: "actionChallenge",
+  captcha: "actionCaptcha",
+  ban: "actionBan",
+  drop: "actionDrop",
+  log: "actionLog",
+} as const satisfies Record<
+  RuleForm["action"],
+  keyof typeof RULE_EDITOR_TEXT.messages
+>;
 
-/** What each mode means, for people. */
-const MODE_LABELS: Record<RuleForm["mode"], string> = {
-  enforce: "Enforced",
-  dryRun: "Dry run (recorded as what it would do)",
-  off: "Off",
-};
+/** What each mode means, for people: its message. */
+const MODE_LABELS = {
+  enforce: "modeEnforce",
+  dryRun: "modeDryRun",
+  off: "modeOff",
+} as const satisfies Record<
+  RuleForm["mode"],
+  keyof typeof RULE_EDITOR_TEXT.messages
+>;
+
+/** The problem codes a refusal carries when none is given (identifiers, shown as they are): a ban's, and a block's or challenge's. */
+const DEFAULT_CODES = { ban: "banned", other: "blocked" } as const;
 
 /** Props of {@link RuleEditor}. */
 export interface RuleEditorProps {
@@ -59,6 +70,7 @@ export function RuleEditor({
   canLock,
   disabled = false,
 }: RuleEditorProps) {
+  const t = useText(RULE_EDITOR_TEXT);
   const set = <K extends keyof RuleForm>(key: K, value: RuleForm[K]) =>
     onChange({ ...form, [key]: value });
   return (
@@ -68,9 +80,9 @@ export function RuleEditor({
     >
       <div className="form-grid">
         <label className="field">
-          <span className="field-label">Id</span>
+          <span className="field-label">{t("id")}</span>
           <input
-            placeholder="e.g. block-wp-login"
+            placeholder={t("idPlaceholder")}
             className="input"
             value={form.id}
             disabled={disabled}
@@ -80,7 +92,7 @@ export function RuleEditor({
           />
         </label>
         <label className="field">
-          <span className="field-label">A hit</span>
+          <span className="field-label">{t("action")}</span>
           <select
             data-always-set
             className="input input--md"
@@ -96,13 +108,13 @@ export function RuleEditor({
                 key={action}
                 value={action}
               >
-                {ACTION_LABELS[action]}
+                {t(ACTION_LABELS[action])}
               </option>
             ))}
           </select>
         </label>
         <label className="field">
-          <span className="field-label">Mode</span>
+          <span className="field-label">{t("mode")}</span>
           <select
             data-always-set
             className="input input--md"
@@ -116,13 +128,13 @@ export function RuleEditor({
                 key={mode}
                 value={mode}
               >
-                {MODE_LABELS[mode]}
+                {t(MODE_LABELS[mode])}
               </option>
             ))}
           </select>
         </label>
         <label className="field">
-          <span className="field-label">Weight (0–100)</span>
+          <span className="field-label">{t("weight")}</span>
           <input
             className="input input--sm"
             inputMode="decimal"
@@ -136,7 +148,7 @@ export function RuleEditor({
         {form.action === "log" ? null : (
           <>
             <label className="field">
-              <span className="field-label">Status</span>
+              <span className="field-label">{t("status")}</span>
               <input
                 className="input input--sm"
                 inputMode="numeric"
@@ -148,12 +160,16 @@ export function RuleEditor({
               />
             </label>
             <label className="field">
-              <span className="field-label">Problem code</span>
+              <span className="field-label">{t("code")}</span>
               <input
                 className="input input--md"
                 value={form.code}
                 disabled={disabled}
-                placeholder={form.action === "ban" ? "banned" : "blocked"}
+                placeholder={
+                  form.action === "ban"
+                    ? DEFAULT_CODES.ban
+                    : DEFAULT_CODES.other
+                }
                 data-testid="rule-code"
                 onChange={(e) => set("code", e.target.value)}
               />
@@ -163,12 +179,12 @@ export function RuleEditor({
         {form.action === "ban" ? (
           <>
             <label className="field">
-              <span className="field-label">Ban for</span>
+              <span className="field-label">{t("duration")}</span>
               <input
                 className="input input--md"
                 value={form.duration === "lifted" ? "" : form.duration}
                 disabled={disabled || form.duration === "lifted"}
-                placeholder="the ladder's length"
+                placeholder={t("durationPlaceholder")}
                 data-testid="rule-duration"
                 onChange={(e) => set("duration", e.target.value)}
               />
@@ -183,12 +199,12 @@ export function RuleEditor({
                   set("duration", e.target.checked ? "lifted" : "")
                 }
               />{" "}
-              until lifted
+              {t("untilLifted")}
             </label>
           </>
         ) : null}
         <label className="field">
-          <span className="field-label">Verified crawlers</span>
+          <span className="field-label">{t("crawlers")}</span>
           <select
             className="input"
             value={form.crawlers}
@@ -198,9 +214,9 @@ export function RuleEditor({
               set("crawlers", e.target.value as RuleForm["crawlers"])
             }
           >
-            <option value="">Held to it (the default)</option>
-            <option value="apply">Held to it</option>
-            <option value="skip">Skipped (logged as a crawler probe)</option>
+            <option value="">{t("crawlersDefault")}</option>
+            <option value="apply">{t("crawlersApply")}</option>
+            <option value="skip">{t("crawlersSkip")}</option>
           </select>
         </label>
         {canLock ? (
@@ -212,11 +228,11 @@ export function RuleEditor({
               data-testid="rule-locked"
               onChange={(e) => set("locked", e.target.checked)}
             />{" "}
-            Locked: the scopes below cannot override it
+            {t("locked")}
           </label>
         ) : null}
       </div>
-      <h2>When</h2>
+      <h2>{t("when")}</h2>
       <MatcherBuilder
         value={form.when}
         disabled={disabled}
@@ -248,6 +264,7 @@ export function RuleEditorForm({
   onSave,
   onCancel,
 }: RuleEditorFormProps) {
+  const t = useText(RULE_EDITOR_TEXT);
   const [form, setForm] = useState<RuleForm>(() =>
     rule === null ? newRule() : ruleForm(rule),
   );
@@ -267,7 +284,7 @@ export function RuleEditorForm({
       setError(
         failure instanceof Error && failure.message !== ""
           ? failure.message
-          : "The rule was not saved.",
+          : t("notSaved"),
       );
     } finally {
       setBusy(false);
@@ -275,13 +292,13 @@ export function RuleEditorForm({
   };
   return (
     <form
-      aria-label="Request rule"
+      aria-label={t("formLabel")}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <Card title="The rule">
+      <Card title={t("card")}>
         <RuleEditor
           value={form}
           onChange={setForm}
@@ -307,7 +324,7 @@ export function RuleEditorForm({
               disabled={busy}
               data-testid="rule-save"
             >
-              {busy ? "Saving…" : "Save to the draft"}
+              {busy ? t("saving") : t("save")}
             </Button>
             <Button
               size="sm"
@@ -315,7 +332,7 @@ export function RuleEditorForm({
               data-testid="rule-cancel"
               onClick={onCancel}
             >
-              Cancel
+              {t("cancel")}
             </Button>
           </div>
         </div>

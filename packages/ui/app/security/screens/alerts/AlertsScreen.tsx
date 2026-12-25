@@ -8,6 +8,7 @@
  */
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { useSecurityClient } from "../../context";
 import { notConfigured } from "../agents/agentQueries";
@@ -23,15 +24,25 @@ import { DeadLetters, Deliveries } from "./AlertLog";
 import { AlertRuleForm } from "./AlertRuleForm";
 import { AlertRules } from "./AlertRules";
 import { OpenAlerts } from "./OpenAlerts";
+import { ALERTS_TEXT } from "./text";
 
 /** The tabs, by path under `/alerts`. */
 const TABS = [
-  { value: "", label: "Open", global: false },
-  { value: "rules", label: "Rules", global: false },
-  { value: "channels", label: "Channels", global: true },
-  { value: "deliveries", label: "Delivery log", global: true },
-  { value: "dead-letters", label: "Dead letters", global: true },
-] as const;
+  { value: "", label: "tabOpen", global: false },
+  { value: "rules", label: "tabRules", global: false },
+  { value: "channels", label: "tabChannels", global: true },
+  { value: "deliveries", label: "tabDeliveries", global: true },
+  { value: "dead-letters", label: "tabDeadLetters", global: true },
+] as const satisfies readonly {
+  value: string;
+  label: keyof typeof ALERTS_TEXT.messages;
+  global: boolean;
+}[];
+
+/** A `<code>` tag: the option's name. */
+function codeTag(children: ReactNode): ReactNode {
+  return <code>{children}</code>;
+}
 
 /** A path segment decoded; a malformed one as it is. */
 function decoded(segment: string): string {
@@ -53,6 +64,7 @@ export interface AlertsScreenProps {
 
 /** See the module's description. */
 export function AlertsScreen({ scope }: AlertsScreenProps) {
+  const t = useText(ALERTS_TEXT);
   const { location, navigate } = useRouter();
   const canGlobal = useGlobalCanFn()("alerts:read");
   const rest = (location.path ?? "/alerts").replace(/^\/alerts\/?/, "");
@@ -74,10 +86,9 @@ export function AlertsScreen({ scope }: AlertsScreenProps) {
         className="screen"
         data-testid="alerts"
       >
-        <PageHeader title={`Alerts: ${scopeLabel(scope)}`} />
+        <PageHeader title={t("title", { scope: scopeLabel(scope) })} />
         <p data-testid="alerts-off">
-          This control plane runs no alerting (its <code>alerts</code> option is
-          not set).
+          {t.rich("notConfigured", { code: codeTag })}
         </p>
       </div>
     );
@@ -111,10 +122,10 @@ export function AlertsScreen({ scope }: AlertsScreenProps) {
       className="screen"
       data-testid="alerts"
     >
-      <PageHeader title={`Alerts: ${scopeLabel(scope)}`} />
+      <PageHeader title={t("title", { scope: scopeLabel(scope) })} />
       <Tabs
-        label="Alerts"
-        tabs={tabs.map((item) => ({ value: item.value, label: item.label }))}
+        label={t("tabsLabel")}
+        tabs={tabs.map((item) => ({ value: item.value, label: t(item.label) }))}
         value={tab}
         onChange={(value) =>
           navigate(`/alerts${value === "" ? "" : `/${value}`}?${scopeQuery}`)

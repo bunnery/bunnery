@@ -8,11 +8,13 @@ import { useState } from "react";
 import { Table } from "../../../kit/components/Table";
 import { formatCount } from "../../../kit/charts/chart";
 import { Sparkline } from "../../../kit/charts/Sparkline";
+import { useFormat, useText } from "../../../kit/i18n";
 import { rangeBuckets, readSeries, readTop } from "../api";
 import { REFUSING } from "../actions";
 import { useAnalyticsView } from "../context";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
+import { RULE_HITS_TEXT } from "./ruleHitsText";
 
 /** A rule's row. */
 interface RuleRow {
@@ -27,16 +29,18 @@ interface RuleRow {
 /** The sortable columns. */
 type SortKey = "hits" | "blocks" | "wouldBlock" | "falsePositives";
 
-/** How each column reads. */
-const COLUMNS: readonly [SortKey, string][] = [
-  ["hits", "Hits"],
-  ["blocks", "Blocks"],
-  ["wouldBlock", "Would block (dry run)"],
-  ["falsePositives", "False positives"],
+/** How each column reads: its message. */
+const COLUMNS: readonly [SortKey, keyof typeof RULE_HITS_TEXT.messages][] = [
+  ["hits", "hitsColumn"],
+  ["blocks", "blocksColumn"],
+  ["wouldBlock", "wouldBlockColumn"],
+  ["falsePositives", "falsePositivesColumn"],
 ];
 
 /** See the module's description. */
 export function RuleHits() {
+  const t = useText(RULE_HITS_TEXT);
+  const f = useFormat();
   const { range } = useAnalyticsView();
   const series = usePanelQuery("rules.series", (c) => readSeries(c, "rules"));
   const reports = usePanelQuery("rules.fp", (c) =>
@@ -45,7 +49,8 @@ export function RuleHits() {
   const [sort, setSort] = useState<SortKey>("hits");
   return (
     <Panel
-      title="Per-rule hits"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-rules"
       states={[series, reports]}
     >
@@ -67,7 +72,7 @@ export function RuleHits() {
           return row;
         };
         for (const point of series.data!.points) {
-          const row = of(point.dims.rule ?? "(none)");
+          const row = of(point.dims.rule ?? t("noRule"));
           row.hits += point.value;
           row.trend.set(point.at, (row.trend.get(point.at) ?? 0) + point.value);
           if (REFUSING.has(point.dims.action ?? "")) {
@@ -76,7 +81,7 @@ export function RuleHits() {
           }
         }
         for (const report of reports.data!.rows)
-          of(report.dims.rule ?? "(none)").falsePositives += report.value;
+          of(report.dims.rule ?? t("noRule")).falsePositives += report.value;
         const buckets = rangeBuckets(
           range,
           series.data!.tier,
@@ -87,12 +92,12 @@ export function RuleHits() {
           (a, b) => b[sort] - a[sort] || a.rule.localeCompare(b.rule),
         );
         if (sorted.length === 0)
-          return <p className="chart-empty">No rule hit in this range.</p>;
+          return <p className="chart-empty">{t("empty")}</p>;
         return (
-          <Table label="Per-rule hits">
+          <Table label={t("title")}>
             <thead>
               <tr>
-                <th scope="col">Rule</th>
+                <th scope="col">{t("ruleColumn")}</th>
                 {COLUMNS.map(([key, label]) => (
                   <th
                     key={key}
@@ -104,27 +109,27 @@ export function RuleHits() {
                       className="sort-button"
                       onClick={() => setSort(key)}
                     >
-                      {label}
+                      {t(label)}
                     </button>
                   </th>
                 ))}
-                <th scope="col">Trend</th>
+                <th scope="col">{t("trendColumn")}</th>
               </tr>
             </thead>
             <tbody>
               {sorted.slice(0, 100).map((row) => (
                 <tr key={row.rule}>
                   <td className="mono">{row.rule}</td>
-                  <td>{formatCount(row.hits)}</td>
-                  <td>{formatCount(row.blocks)}</td>
-                  <td>{formatCount(row.wouldBlock)}</td>
+                  <td>{formatCount(row.hits, f.locale)}</td>
+                  <td>{formatCount(row.blocks, f.locale)}</td>
+                  <td>{formatCount(row.wouldBlock, f.locale)}</td>
                   <td data-testid={`fp-${row.rule}`}>
-                    {formatCount(row.falsePositives)}
+                    {formatCount(row.falsePositives, f.locale)}
                   </td>
                   <td>
                     <Sparkline
                       values={buckets.map((at) => row.trend.get(at) ?? 0)}
-                      label={`${row.rule}: hits over the range`}
+                      label={t("trendLabel", { rule: row.rule })}
                       variant="bars"
                     />
                   </td>

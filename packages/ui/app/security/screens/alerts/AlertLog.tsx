@@ -12,6 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -21,18 +22,30 @@ import { useUrlParams, when } from "../../components/urlParams";
 import { useSecurityClient } from "../../context";
 import { useGlobalCanFn } from "../../meta/hooks";
 import { alertKeys } from "./alertQueries";
+import { ALERT_LOG_TEXT, ALERTS_TEXT } from "./text";
+
+/** A delivery's outcome's message. */
+const OUTCOME_KEYS = {
+  sent: "outcomeSent",
+  failed: "outcomeFailed",
+  dead: "outcomeDead",
+} as const satisfies Record<
+  "sent" | "failed" | "dead",
+  keyof typeof ALERT_LOG_TEXT.messages
+>;
 
 /** The channel filter, shared by both lists. */
 function ChannelFilter() {
+  const t = useText(ALERT_LOG_TEXT);
   const { params, set } = useUrlParams();
   return (
     <Toolbar
-      label="Filters"
+      label={t("filtersLabel")}
       search={
         <label>
-          Channel{" "}
+          {t("channel")}{" "}
           <input
-            placeholder="e.g. ops-pager"
+            placeholder={t("channelExample")}
             className="input"
             defaultValue={params.get("channel") ?? ""}
             data-testid="filter-channel"
@@ -50,6 +63,7 @@ function ChannelFilter() {
 
 /** The outcome's badge. */
 function Outcome({ outcome }: { outcome: "sent" | "failed" | "dead" }) {
+  const t = useText(ALERT_LOG_TEXT);
   return (
     <Badge
       tone={
@@ -60,17 +74,15 @@ function Outcome({ outcome }: { outcome: "sent" | "failed" | "dead" }) {
             : "danger"
       }
     >
-      {outcome === "sent"
-        ? "Sent"
-        : outcome === "failed"
-          ? "Failed, retried"
-          : "Dead letter"}
+      {t(OUTCOME_KEYS[outcome])}
     </Badge>
   );
 }
 
 /** The delivery log. */
 export function Deliveries() {
+  const t = useText(ALERT_LOG_TEXT);
+  const ta = useText(ALERTS_TEXT);
   const { client } = useSecurityClient();
   const { params } = useUrlParams();
   const position = useUrlCursor(50);
@@ -93,26 +105,26 @@ export function Deliveries() {
   });
   return (
     <section
-      aria-label="Delivery log"
+      aria-label={t("deliveriesLabel")}
       data-testid="alerts-deliveries"
     >
       <ChannelFilter />
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The delivery log could not be read"
+          title={t("deliveriesLoadFailed")}
           onRetry={() => void page.refetch()}
         />
       ) : (
         <>
           <Table
-            label="Delivery log"
+            label={t("deliveriesLabel")}
             empty={
               page.data !== undefined && page.data.items.length === 0 ? (
                 <div data-testid="deliveries-empty">
                   <EmptyState
-                    title="No delivery yet."
-                    description="No alert has been sent to a channel yet."
+                    title={t("deliveriesEmptyTitle")}
+                    description={t("deliveriesEmptyDescription")}
                   />
                 </div>
               ) : undefined
@@ -120,13 +132,13 @@ export function Deliveries() {
           >
             <thead>
               <tr>
-                <th scope="col">When</th>
-                <th scope="col">Channel</th>
-                <th scope="col">Alert</th>
-                <th scope="col">Severity</th>
-                <th scope="col">Outcome</th>
-                <th scope="col">Tries</th>
-                <th scope="col">Why</th>
+                <th scope="col">{t("whenHeader")}</th>
+                <th scope="col">{t("channelHeader")}</th>
+                <th scope="col">{t("alertHeader")}</th>
+                <th scope="col">{t("severityHeader")}</th>
+                <th scope="col">{t("outcomeHeader")}</th>
+                <th scope="col">{t("triesHeader")}</th>
+                <th scope="col">{t("whyHeader")}</th>
               </tr>
             </thead>
             <tbody>
@@ -138,12 +150,16 @@ export function Deliveries() {
                   <td>{when(item.at)}</td>
                   <td>{item.channelId}</td>
                   <td>{item.kind}</td>
-                  <td>{item.severity ?? "digest"}</td>
+                  <td>
+                    {item.severity == null
+                      ? ta("digest")
+                      : ta("severity", { severity: item.severity })}
+                  </td>
                   <td>
                     <Outcome outcome={item.outcome} />
                   </td>
                   <td>{item.attempts}</td>
-                  <td>{item.reason ?? "—"}</td>
+                  <td>{item.reason ?? ta("none")}</td>
                 </tr>
               ))}
             </tbody>
@@ -151,7 +167,7 @@ export function Deliveries() {
           <UrlPager
             position={position}
             page={page.data}
-            label="Delivery log pages"
+            label={t("deliveriesPager")}
           />
         </>
       )}
@@ -161,6 +177,8 @@ export function Deliveries() {
 
 /** The dead letters. */
 export function DeadLetters() {
+  const t = useText(ALERT_LOG_TEXT);
+  const ta = useText(ALERTS_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const { params } = useUrlParams();
@@ -190,19 +208,19 @@ export function DeadLetters() {
       await dataOf(
         client.post("/alerts/dead-letters/:id/replay", { params: { id } }),
       );
-      setMessage(`Dead letter ${id} queued again.`);
+      setMessage(t("replayed", { id }));
       await queryClient.invalidateQueries({ queryKey: ["alerts"] });
     } catch (error) {
       setMessage(
         isApiError(error)
-          ? `Not replayed: ${error.detail ?? error.title}`
-          : "Not replayed.",
+          ? t("replayFailedWith", { reason: error.detail ?? error.title })
+          : t("replayFailed"),
       );
     }
   };
   return (
     <section
-      aria-label="Dead letters"
+      aria-label={t("deadLabel")}
       data-testid="alerts-dead-letters"
     >
       <ChannelFilter />
@@ -217,19 +235,19 @@ export function DeadLetters() {
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The dead letters could not be read"
+          title={t("deadLoadFailed")}
           onRetry={() => void page.refetch()}
         />
       ) : (
         <>
           <Table
-            label="Dead letters"
+            label={t("deadLabel")}
             empty={
               page.data !== undefined && page.data.items.length === 0 ? (
                 <div data-testid="dead-letters-empty">
                   <EmptyState
-                    title="No dead letter."
-                    description="No alert has been given up on: each reached its channel or is still being retried."
+                    title={t("deadEmptyTitle")}
+                    description={t("deadEmptyDescription")}
                   />
                 </div>
               ) : undefined
@@ -237,13 +255,13 @@ export function DeadLetters() {
           >
             <thead>
               <tr>
-                <th scope="col">Died</th>
-                <th scope="col">Channel</th>
-                <th scope="col">Alert</th>
-                <th scope="col">Severity</th>
-                <th scope="col">Tries</th>
-                <th scope="col">Last failure</th>
-                {canWrite ? <th scope="col">Replay</th> : null}
+                <th scope="col">{t("diedHeader")}</th>
+                <th scope="col">{t("channelHeader")}</th>
+                <th scope="col">{t("alertHeader")}</th>
+                <th scope="col">{t("severityHeader")}</th>
+                <th scope="col">{t("triesHeader")}</th>
+                <th scope="col">{t("lastFailureHeader")}</th>
+                {canWrite ? <th scope="col">{t("replay")}</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -255,7 +273,11 @@ export function DeadLetters() {
                   <td>{when(item.diedAt)}</td>
                   <td>{item.channelId}</td>
                   <td>{item.kind}</td>
-                  <td>{item.severity ?? "digest"}</td>
+                  <td>
+                    {item.severity == null
+                      ? ta("digest")
+                      : ta("severity", { severity: item.severity })}
+                  </td>
                   <td>{item.attempts}</td>
                   <td>{item.reason}</td>
                   {canWrite ? (
@@ -265,7 +287,7 @@ export function DeadLetters() {
                         data-testid="dead-letter-replay"
                         onClick={() => void replay(item.id)}
                       >
-                        Replay
+                        {t("replay")}
                       </Button>
                     </td>
                   ) : null}
@@ -276,7 +298,7 @@ export function DeadLetters() {
           <UrlPager
             position={position}
             page={page.data}
-            label="Dead letter pages"
+            label={t("deadPager")}
           />
         </>
       )}

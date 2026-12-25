@@ -5,6 +5,8 @@
  * makes it a `POST` unless `-X` says otherwise, and its data is dropped).
  * Each gives the method, the path with its query, and the headers.
  */
+import { getText } from "../../../kit/i18n";
+import { REQUEST_PARSE_TEXT } from "./ruleTestText";
 
 /** What a pasted request says. */
 export interface PastedRequest {
@@ -22,7 +24,8 @@ export function headersOf(text: string): Record<string, string> | string {
   for (const line of text.split(/\r?\n/)) {
     if (line.trim() === "") continue;
     const at = line.indexOf(":");
-    if (at <= 0) return `“${line.trim()}” is not Name: value`;
+    if (at <= 0)
+      return getText(REQUEST_PARSE_TEXT)("notHeader", { line: line.trim() });
     out[line.slice(0, at).trim()] = line.slice(at + 1).trim();
   }
   return out;
@@ -45,10 +48,9 @@ export function parseRawRequest(text: string): PastedRequest | string {
   const first = /^([A-Z]+)\s+(\S+)(?:\s+HTTP\/[\d.]+)?\s*$/i.exec(
     lines[0] ?? "",
   );
-  if (first === null) return "The first line is not METHOD /path HTTP/1.1";
+  if (first === null) return getText(REQUEST_PARSE_TEXT)("badRequestLine");
   const path = pathOf(first[2]!);
-  if (path === undefined)
-    return "The request line's target is not a path or URL";
+  if (path === undefined) return getText(REQUEST_PARSE_TEXT)("badTarget");
   const headerLines: string[] = [];
   for (const line of lines.slice(1)) {
     if (line.trim() === "") break; // The body starts: a test holds none.
@@ -94,7 +96,7 @@ function words(text: string): string[] | string {
       started = true;
     }
   }
-  if (quote !== null) return "A quote is not closed";
+  if (quote !== null) return getText(REQUEST_PARSE_TEXT)("openQuote");
   if (started) out.push(word);
   return out;
 }
@@ -123,7 +125,7 @@ const VALUED = new Set([
 export function parseCurl(text: string): PastedRequest | string {
   const parts = words(text.trim());
   if (typeof parts === "string") return parts;
-  if (parts[0] !== "curl") return "It does not start with curl";
+  if (parts[0] !== "curl") return getText(REQUEST_PARSE_TEXT)("notCurl");
   let method: string | undefined;
   let url: string | undefined;
   let data = false;
@@ -135,7 +137,8 @@ export function parseCurl(text: string): PastedRequest | string {
     else if (part === "-H" || part === "--header") {
       const header = next() ?? "";
       const at = header.indexOf(":");
-      if (at <= 0) return `“${header}” is not Name: value`;
+      if (at <= 0)
+        return getText(REQUEST_PARSE_TEXT)("notHeader", { line: header });
       headers[header.slice(0, at).trim()] = header.slice(at + 1).trim();
     } else if (part === "-A" || part === "--user-agent") {
       headers["user-agent"] = next() ?? "";
@@ -149,8 +152,8 @@ export function parseCurl(text: string): PastedRequest | string {
     else if (part.startsWith("-")) continue;
     else url ??= part;
   }
-  if (url === undefined) return "No URL";
+  if (url === undefined) return getText(REQUEST_PARSE_TEXT)("noUrl");
   const path = pathOf(url);
-  if (path === undefined) return "The URL does not parse";
+  if (path === undefined) return getText(REQUEST_PARSE_TEXT)("badUrl");
   return { method: method ?? (data ? "POST" : "GET"), path, headers };
 }

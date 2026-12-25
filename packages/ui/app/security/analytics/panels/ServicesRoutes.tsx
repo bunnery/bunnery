@@ -8,15 +8,19 @@ import { BarList } from "../../../kit/charts/BarList";
 import { ChartFrame } from "../../../kit/charts/ChartFrame";
 import { formatCount } from "../../../kit/charts/chart";
 import { Select } from "../../../kit/components/inputs";
+import { useFormat, useText } from "../../../kit/i18n";
 import { Table } from "../../../kit/components/Table";
 import { readSeries, readTop } from "../api";
 import { p95 } from "../latency";
 import { REFUSING } from "../actions";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
+import { SERVICES_ROUTES_TEXT } from "./servicesRoutesText";
 
 /** See the module's description. */
 export function ServicesRoutes() {
+  const t = useText(SERVICES_ROUTES_TEXT);
+  const f = useFormat();
   const requests = usePanelQuery("services.requests", (c) =>
     readSeries(c, "requests", {}, { groupBy: "service" }),
   );
@@ -32,7 +36,8 @@ export function ServicesRoutes() {
   );
   return (
     <Panel
-      title="Services and routes"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-services"
       states={[requests, latency, ...(service === "" ? [] : [routes])]}
     >
@@ -51,13 +56,13 @@ export function ServicesRoutes() {
           return entry;
         };
         for (const point of requests.data!.points) {
-          const entry = of(point.service ?? "(unknown)");
+          const entry = of(point.service ?? t("unknown"));
           entry.requests += point.value;
           if (REFUSING.has(point.dims.action ?? ""))
             entry.blocks += point.value;
         }
         for (const point of latency.data!.points) {
-          const entry = of(point.service ?? "(unknown)");
+          const entry = of(point.service ?? t("unknown"));
           const le = point.dims.le ?? "";
           entry.latency.set(le, (entry.latency.get(le) ?? 0) + point.value);
         }
@@ -71,11 +76,15 @@ export function ServicesRoutes() {
             { tone: "block" as const, value: entry.blocks },
             { tone: "allow" as const, value: entry.requests - entry.blocks },
           ],
-          text: `${formatCount(entry.requests)} (${formatCount(entry.blocks)} blocked), p95 ${p95(entry.latency)}`,
+          text: t("serviceText", {
+            requests: Math.round(entry.requests),
+            blocked: Math.round(entry.blocks),
+            p95: p95(entry.latency),
+          }),
         }));
         const byRoute = new Map<string, { requests: number; blocks: number }>();
         for (const row of routes.data?.rows ?? []) {
-          const route = row.dims.route ?? "(unknown)";
+          const route = row.dims.route ?? t("unknown");
           const entry = byRoute.get(route) ?? { requests: 0, blocks: 0 };
           entry.requests += row.value;
           if (REFUSING.has(row.dims.action ?? "")) entry.blocks += row.value;
@@ -84,12 +93,15 @@ export function ServicesRoutes() {
         return (
           <>
             <ChartFrame
-              title="By service"
+              title={t("byService")}
               summary={
-                items.map((item) => `${item.label}: ${item.text}`).join("; ") ||
-                "No requests."
+                items
+                  .map((item) =>
+                    t("summaryItem", { label: item.label, text: item.text }),
+                  )
+                  .join("; ") || t("noRequests")
               }
-              columns={["Service", "Requests"]}
+              columns={[t("serviceColumn"), t("requestsColumn")]}
               rows={items.map((item) => [item.label, item.text])}
               empty={items.length === 0}
               testId="services-chart"
@@ -98,23 +110,23 @@ export function ServicesRoutes() {
             </ChartFrame>
             {services.length === 0 ? null : (
               <Select
-                placeholder="Choose a service"
-                aria-label="Drill down to a service's routes"
+                placeholder={t("choose")}
+                aria-label={t("chooseLabel")}
                 value={service}
                 onChange={(value) => setService(value)}
                 options={[
-                  { value: "", label: "Choose a service for its routes" },
+                  { value: "", label: t("chooseOption") },
                   ...services.map(([id]) => ({ value: id, label: id })),
                 ]}
               />
             )}
             {service === "" ? null : (
-              <Table label={`Routes of ${service}`}>
+              <Table label={t("routesLabel", { service })}>
                 <thead>
                   <tr>
-                    <th scope="col">Route</th>
-                    <th scope="col">Requests</th>
-                    <th scope="col">Blocked</th>
+                    <th scope="col">{t("routeColumn")}</th>
+                    <th scope="col">{t("requestsColumn")}</th>
+                    <th scope="col">{t("blockedColumn")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -123,8 +135,8 @@ export function ServicesRoutes() {
                     .map(([route, entry]) => (
                       <tr key={route}>
                         <td className="mono">{route}</td>
-                        <td>{formatCount(entry.requests)}</td>
-                        <td>{formatCount(entry.blocks)}</td>
+                        <td>{formatCount(entry.requests, f.locale)}</td>
+                        <td>{formatCount(entry.blocks, f.locale)}</td>
                       </tr>
                     ))}
                 </tbody>

@@ -13,6 +13,7 @@
  */
 import type { ReactNode } from "react";
 import { PageHeader } from "../../kit/components/PageHeader";
+import { useText } from "../../kit/i18n";
 import { ScreenErrorBoundary } from "../components/ScreenErrorBoundary";
 import { useCan, useGlobalCanFn } from "../meta/hooks";
 import { scopeLabel } from "../scope/scope";
@@ -34,6 +35,7 @@ import {
 } from "./lazy";
 import { ANALYTICS_RANGE } from "./range";
 import { RangeSegments } from "./RangeSegments";
+import { ANALYTICS_TEXT } from "./text";
 import { useRange } from "./useRange";
 
 /** Props of {@link AnalyticsScreen}. */
@@ -44,6 +46,7 @@ export interface AnalyticsScreenProps {
 
 /** See the module's description. */
 export function AnalyticsScreen({ scope }: AnalyticsScreenProps) {
+  const t = useText(ANALYTICS_TEXT);
   const { range, setRange } = useRange();
   const canBans = useCan("bans:read");
   const canAccounts = useCan("events:read");
@@ -62,7 +65,7 @@ export function AnalyticsScreen({ scope }: AnalyticsScreenProps) {
       data-testid="analytics"
     >
       <PageHeader
-        title={`Analytics: ${scopeLabel(scope)}`}
+        title={t("title", { scope: scopeLabel(scope) })}
         actions={
           <RangeSegments
             range={range}

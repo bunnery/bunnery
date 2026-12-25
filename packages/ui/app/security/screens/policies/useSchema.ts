@@ -4,9 +4,11 @@
  */
 import type { SchemaNode } from "./schema";
 import { useQuery } from "@tanstack/react-query";
+import { getText } from "../../../kit/i18n";
 import { useSecurityClient } from "../../context";
 import { isObject } from "./paths";
 import { POLICY_COMPONENT } from "./schema";
+import { POLICY_SCHEMA_TEXT } from "./text";
 
 /** The policy's JSON Schema from `GET /openapi.json`, read once a session. */
 export function usePolicySchema() {
@@ -25,7 +27,9 @@ export function usePolicySchema() {
         : undefined;
       if (!isObject(component)) {
         throw new Error(
-          `the API's OpenAPI document has no ${POLICY_COMPONENT} component`,
+          getText(POLICY_SCHEMA_TEXT)("noComponent", {
+            component: POLICY_COMPONENT,
+          }),
         );
       }
       return component;

@@ -427,6 +427,485 @@ export type SecurityUiMessageKey =
   | "kit.toolbar.filters"
   | "kit.toolbar.filtersActive"
   | "security.actor.byRealActor"
+  | "security.agentDetail.actions"
+  | "security.agentDetail.agentVersion"
+  | "security.agentDetail.back"
+  | "security.agentDetail.bans"
+  | "security.agentDetail.bansDropped"
+  | "security.agentDetail.bansDroppedNone"
+  | "security.agentDetail.bansDroppedSome"
+  | "security.agentDetail.bansDroppedUnknown"
+  | "security.agentDetail.bansHeld"
+  | "security.agentDetail.bundle"
+  | "security.agentDetail.bundleNone"
+  | "security.agentDetail.bundleVerified"
+  | "security.agentDetail.colEntries"
+  | "security.agentDetail.colFailure"
+  | "security.agentDetail.colFeed"
+  | "security.agentDetail.colRefreshed"
+  | "security.agentDetail.colTried"
+  | "security.agentDetail.facts"
+  | "security.agentDetail.feeds"
+  | "security.agentDetail.feedsNone"
+  | "security.agentDetail.id"
+  | "security.agentDetail.keyMade"
+  | "security.agentDetail.lastError"
+  | "security.agentDetail.lastSeen"
+  | "security.agentDetail.loading"
+  | "security.agentDetail.madeBy"
+  | "security.agentDetail.noHeartbeat"
+  | "security.agentDetail.readFailed"
+  | "security.agentDetail.reported"
+  | "security.agentDetail.revoke"
+  | "security.agentDetail.revokeBody"
+  | "security.agentDetail.revokeConfirm"
+  | "security.agentDetail.revokeTitle"
+  | "security.agentDetail.revoked"
+  | "security.agentDetail.revoking"
+  | "security.agentDetail.rotate"
+  | "security.agentDetail.rotateFailed"
+  | "security.agentDetail.rotateFailedReason"
+  | "security.agentDetail.rotated"
+  | "security.agentDetail.rotatedNever"
+  | "security.agentDetail.rotatedPrevious"
+  | "security.agentDetail.secretLabel"
+  | "security.agentDetail.secretUse"
+  | "security.agentDetail.secretUseUnreadable"
+  | "security.agentDetail.service"
+  | "security.agentDetail.signatures"
+  | "security.agentDetail.signaturesFailing"
+  | "security.agentDetail.signaturesOk"
+  | "security.agentDetail.unreadableCanWrite"
+  | "security.agentDetail.unreadableCannot"
+  | "security.agentDetail.warning"
+  | "security.agentDetail.warningShare"
+  | "security.agentDetail.warnings"
+  | "security.agentDetail.warningsNone"
+  | "security.agentNew.breadcrumb"
+  | "security.agentNew.card"
+  | "security.agentNew.failed"
+  | "security.agentNew.id"
+  | "security.agentNew.idInvalid"
+  | "security.agentNew.idPlaceholder"
+  | "security.agentNew.make"
+  | "security.agentNew.making"
+  | "security.agentNew.name"
+  | "security.agentNew.namePlaceholder"
+  | "security.agentNew.open"
+  | "security.agentNew.secretLabel"
+  | "security.agentNew.secretUse"
+  | "security.agentNew.service"
+  | "security.agentNew.servicePlaceholder"
+  | "security.agentNew.serviceRequired"
+  | "security.agentNew.title"
+  | "security.agentStatus.late"
+  | "security.agentStatus.neverSeen"
+  | "security.agentStatus.offline"
+  | "security.agentStatus.ok"
+  | "security.agentStatus.revoked"
+  | "security.agentStatus.signatureFailing"
+  | "security.agentStatus.unreadable"
+  | "security.agents.agentId"
+  | "security.agents.bundle"
+  | "security.agents.colAgent"
+  | "security.agents.colBans"
+  | "security.agents.colBundle"
+  | "security.agents.colLastSeen"
+  | "security.agents.colReported"
+  | "security.agents.colService"
+  | "security.agents.colState"
+  | "security.agents.dropped"
+  | "security.agents.emptyDescription"
+  | "security.agents.emptyTitle"
+  | "security.agents.expired"
+  | "security.agents.newAgent"
+  | "security.agents.off"
+  | "security.agents.pagerLabel"
+  | "security.agents.readFailed"
+  | "security.agents.title"
+  | "security.agents.warnings"
+  | "security.agents.warningsAndDropped"
+  | "security.alertChannelForm.addresses"
+  | "security.alertChannelForm.addressesExample"
+  | "security.alertChannelForm.back"
+  | "security.alertChannelForm.conflict"
+  | "security.alertChannelForm.deleteBody"
+  | "security.alertChannelForm.deleteTitle"
+  | "security.alertChannelForm.failed"
+  | "security.alertChannelForm.failedWith"
+  | "security.alertChannelForm.formLabel"
+  | "security.alertChannelForm.idExample"
+  | "security.alertChannelForm.idInvalid"
+  | "security.alertChannelForm.kinds"
+  | "security.alertChannelForm.kindsExample"
+  | "security.alertChannelForm.loadFailed"
+  | "security.alertChannelForm.loading"
+  | "security.alertChannelForm.make"
+  | "security.alertChannelForm.minSeverity"
+  | "security.alertChannelForm.name"
+  | "security.alertChannelForm.nameExample"
+  | "security.alertChannelForm.nameRequired"
+  | "security.alertChannelForm.newTitle"
+  | "security.alertChannelForm.rotate"
+  | "security.alertChannelForm.saved"
+  | "security.alertChannelForm.secretLabel"
+  | "security.alertChannelForm.secretUse"
+  | "security.alertChannelForm.sendTest"
+  | "security.alertChannelForm.sendsTo"
+  | "security.alertChannelForm.statusTitle"
+  | "security.alertChannelForm.testQueued"
+  | "security.alertChannelForm.type"
+  | "security.alertChannelForm.unknownUrl"
+  | "security.alertChannelForm.url"
+  | "security.alertChannelForm.urlExample"
+  | "security.alertChannelForm.urlNow"
+  | "security.alertChannels.actionsLabel"
+  | "security.alertChannels.channelHeader"
+  | "security.alertChannels.emptyDescription"
+  | "security.alertChannels.emptyTitle"
+  | "security.alertChannels.label"
+  | "security.alertChannels.loadFailed"
+  | "security.alertChannels.newChannel"
+  | "security.alertChannels.pagerLabel"
+  | "security.alertChannels.receivesFrom"
+  | "security.alertChannels.receivesHeader"
+  | "security.alertChannels.sendsToHeader"
+  | "security.alertChannels.typeHeader"
+  | "security.alertConditions.bansWhole"
+  | "security.alertConditions.daysWhole"
+  | "security.alertConditions.describeAgentSilent"
+  | "security.alertConditions.describeAgentWarning"
+  | "security.alertConditions.describeBanStorm"
+  | "security.alertConditions.describeBaseline"
+  | "security.alertConditions.describeRate"
+  | "security.alertConditions.describeSustained"
+  | "security.alertConditions.describeSustainedGrouped"
+  | "security.alertConditions.describeThreshold"
+  | "security.alertConditions.describeThresholdGrouped"
+  | "security.alertConditions.describeThresholdPrefixed"
+  | "security.alertConditions.factorPositive"
+  | "security.alertConditions.heartbeatPositive"
+  | "security.alertConditions.hours"
+  | "security.alertConditions.hoursMost"
+  | "security.alertConditions.hoursWhole"
+  | "security.alertConditions.kindsRequired"
+  | "security.alertConditions.metricDims"
+  | "security.alertConditions.metricRequired"
+  | "security.alertConditions.minimumWhole"
+  | "security.alertConditions.minutes"
+  | "security.alertConditions.notPair"
+  | "security.alertConditions.silencePositive"
+  | "security.alertConditions.totalMetricRequired"
+  | "security.alertConditions.typeAgentSilent"
+  | "security.alertConditions.typeAgentWarning"
+  | "security.alertConditions.typeBanStorm"
+  | "security.alertConditions.typeBaseline"
+  | "security.alertConditions.typeRate"
+  | "security.alertConditions.typeSustained"
+  | "security.alertConditions.typeThreshold"
+  | "security.alertConditions.valuePositive"
+  | "security.alertConditions.windowPositive"
+  | "security.alertLog.alertHeader"
+  | "security.alertLog.channel"
+  | "security.alertLog.channelExample"
+  | "security.alertLog.channelHeader"
+  | "security.alertLog.deadEmptyDescription"
+  | "security.alertLog.deadEmptyTitle"
+  | "security.alertLog.deadLabel"
+  | "security.alertLog.deadLoadFailed"
+  | "security.alertLog.deadPager"
+  | "security.alertLog.deliveriesEmptyDescription"
+  | "security.alertLog.deliveriesEmptyTitle"
+  | "security.alertLog.deliveriesLabel"
+  | "security.alertLog.deliveriesLoadFailed"
+  | "security.alertLog.deliveriesPager"
+  | "security.alertLog.diedHeader"
+  | "security.alertLog.filtersLabel"
+  | "security.alertLog.lastFailureHeader"
+  | "security.alertLog.outcomeDead"
+  | "security.alertLog.outcomeFailed"
+  | "security.alertLog.outcomeHeader"
+  | "security.alertLog.outcomeSent"
+  | "security.alertLog.replay"
+  | "security.alertLog.replayFailed"
+  | "security.alertLog.replayFailedWith"
+  | "security.alertLog.replayed"
+  | "security.alertLog.severityHeader"
+  | "security.alertLog.triesHeader"
+  | "security.alertLog.whenHeader"
+  | "security.alertLog.whyHeader"
+  | "security.alertRuleForm.back"
+  | "security.alertRuleForm.bans"
+  | "security.alertRuleForm.bansExample"
+  | "security.alertRuleForm.baselineDays"
+  | "security.alertRuleForm.baselineDaysExample"
+  | "security.alertRuleForm.channelChoice"
+  | "security.alertRuleForm.channels"
+  | "security.alertRuleForm.conflict"
+  | "security.alertRuleForm.deleteBody"
+  | "security.alertRuleForm.deleteTitle"
+  | "security.alertRuleForm.dims"
+  | "security.alertRuleForm.dimsExample"
+  | "security.alertRuleForm.enabled"
+  | "security.alertRuleForm.factor"
+  | "security.alertRuleForm.factorExample"
+  | "security.alertRuleForm.formLabel"
+  | "security.alertRuleForm.groupBy"
+  | "security.alertRuleForm.groupByExample"
+  | "security.alertRuleForm.hours"
+  | "security.alertRuleForm.hoursExample"
+  | "security.alertRuleForm.idExample"
+  | "security.alertRuleForm.idInvalid"
+  | "security.alertRuleForm.kinds"
+  | "security.alertRuleForm.kindsExample"
+  | "security.alertRuleForm.loadFailed"
+  | "security.alertRuleForm.loading"
+  | "security.alertRuleForm.make"
+  | "security.alertRuleForm.maxAge"
+  | "security.alertRuleForm.maxAgeExample"
+  | "security.alertRuleForm.metric"
+  | "security.alertRuleForm.metricExample"
+  | "security.alertRuleForm.minimum"
+  | "security.alertRuleForm.minimumExample"
+  | "security.alertRuleForm.newTitle"
+  | "security.alertRuleForm.noChannelChoice"
+  | "security.alertRuleForm.noChannels"
+  | "security.alertRuleForm.notSaved"
+  | "security.alertRuleForm.perMinute"
+  | "security.alertRuleForm.perMinuteExample"
+  | "security.alertRuleForm.prefix"
+  | "security.alertRuleForm.prefixExample"
+  | "security.alertRuleForm.saving"
+  | "security.alertRuleForm.scope"
+  | "security.alertRuleForm.scopeExample"
+  | "security.alertRuleForm.scopeInvalid"
+  | "security.alertRuleForm.severity"
+  | "security.alertRuleForm.silentFor"
+  | "security.alertRuleForm.silentForExample"
+  | "security.alertRuleForm.source"
+  | "security.alertRuleForm.sourceAuto"
+  | "security.alertRuleForm.sourceManual"
+  | "security.alertRuleForm.state"
+  | "security.alertRuleForm.statusTitle"
+  | "security.alertRuleForm.sustainedGroupByExample"
+  | "security.alertRuleForm.title"
+  | "security.alertRuleForm.titleExample"
+  | "security.alertRuleForm.titleRequired"
+  | "security.alertRuleForm.total"
+  | "security.alertRuleForm.totalDims"
+  | "security.alertRuleForm.totalDimsExample"
+  | "security.alertRuleForm.totalExample"
+  | "security.alertRuleForm.totalMetric"
+  | "security.alertRuleForm.totalMetricExample"
+  | "security.alertRuleForm.watches"
+  | "security.alertRuleForm.windowExample"
+  | "security.alertRuleForm.windowMinutes"
+  | "security.alertRules.actionsLabel"
+  | "security.alertRules.channelsHeader"
+  | "security.alertRules.emptyDescription"
+  | "security.alertRules.emptyTitle"
+  | "security.alertRules.label"
+  | "security.alertRules.loadFailed"
+  | "security.alertRules.newRule"
+  | "security.alertRules.pagerLabel"
+  | "security.alertRules.ruleHeader"
+  | "security.alertRules.scopeHeader"
+  | "security.alertRules.severityHeader"
+  | "security.alertRules.stateHeader"
+  | "security.alertRules.watchesHeader"
+  | "security.alerts.any"
+  | "security.alerts.channelType"
+  | "security.alerts.delete"
+  | "security.alerts.deleting"
+  | "security.alerts.digest"
+  | "security.alerts.idLabel"
+  | "security.alerts.none"
+  | "security.alerts.notConfigured"
+  | "security.alerts.off"
+  | "security.alerts.on"
+  | "security.alerts.save"
+  | "security.alerts.severity"
+  | "security.alerts.severityOption"
+  | "security.alerts.tabChannels"
+  | "security.alerts.tabDeadLetters"
+  | "security.alerts.tabDeliveries"
+  | "security.alerts.tabOpen"
+  | "security.alerts.tabRules"
+  | "security.alerts.tabsLabel"
+  | "security.alerts.title"
+  | "security.analytics.title"
+  | "security.analyticsAgents.agentColumn"
+  | "security.analyticsAgents.bundleColumn"
+  | "security.analyticsAgents.droppedColumn"
+  | "security.analyticsAgents.empty"
+  | "security.analyticsAgents.lastSeenColumn"
+  | "security.analyticsAgents.loading"
+  | "security.analyticsAgents.never"
+  | "security.analyticsAgents.none"
+  | "security.analyticsAgents.serviceColumn"
+  | "security.analyticsAgents.stateColumn"
+  | "security.analyticsAgents.storeColumn"
+  | "security.analyticsAgents.storeFallback"
+  | "security.analyticsAgents.storeOk"
+  | "security.analyticsAgents.tableLabel"
+  | "security.analyticsAgents.title"
+  | "security.analyticsBans.active"
+  | "security.analyticsBans.chartTitle"
+  | "security.analyticsBans.empty"
+  | "security.analyticsBans.liftedColumn"
+  | "security.analyticsBans.loading"
+  | "security.analyticsBans.madeColumn"
+  | "security.analyticsBans.sourceCount"
+  | "security.analyticsBans.summary"
+  | "security.analyticsBans.summarySources"
+  | "security.analyticsBans.timeColumn"
+  | "security.analyticsBans.title"
+  | "security.analyticsBans.truncated"
+  | "security.analyticsFeed.empty"
+  | "security.analyticsFeed.listLabel"
+  | "security.analyticsFeed.loading"
+  | "security.analyticsFeed.more"
+  | "security.analyticsFeed.newCount"
+  | "security.analyticsFeed.none"
+  | "security.analyticsFeed.title"
+  | "security.analyticsGeography.asnColumn"
+  | "security.analyticsGeography.blockedColumn"
+  | "security.analyticsGeography.byAsn"
+  | "security.analyticsGeography.byCountry"
+  | "security.analyticsGeography.countryColumn"
+  | "security.analyticsGeography.loading"
+  | "security.analyticsGeography.note"
+  | "security.analyticsGeography.requestsColumn"
+  | "security.analyticsGeography.title"
+  | "security.analyticsGeography.unknown"
+  | "security.analyticsHeadline.activeBans"
+  | "security.analyticsHeadline.addresses"
+  | "security.analyticsHeadline.addressesAtLeast"
+  | "security.analyticsHeadline.bansMade"
+  | "security.analyticsHeadline.challenges"
+  | "security.analyticsHeadline.challengesValue"
+  | "security.analyticsHeadline.loading"
+  | "security.analyticsHeadline.refusedAddresses"
+  | "security.analyticsHeadline.refusedRequests"
+  | "security.analyticsHeadline.ruleRefusals"
+  | "security.analyticsHeadline.title"
+  | "security.analyticsHeadline.torRefusals"
+  | "security.analyticsIntel.agentsColumn"
+  | "security.analyticsIntel.empty"
+  | "security.analyticsIntel.feedColumn"
+  | "security.analyticsIntel.lastFailureColumn"
+  | "security.analyticsIntel.lastRefreshColumn"
+  | "security.analyticsIntel.loading"
+  | "security.analyticsIntel.never"
+  | "security.analyticsIntel.none"
+  | "security.analyticsIntel.sizeColumn"
+  | "security.analyticsIntel.tableLabel"
+  | "security.analyticsIntel.title"
+  | "security.analyticsLogin.addressColumn"
+  | "security.analyticsLogin.failureRatio"
+  | "security.analyticsLogin.loading"
+  | "security.analyticsLogin.none"
+  | "security.analyticsLogin.peakColumn"
+  | "security.analyticsLogin.periodBefore"
+  | "security.analyticsLogin.sameHours"
+  | "security.analyticsLogin.successesAfterFailures"
+  | "security.analyticsLogin.tableLabel"
+  | "security.analyticsLogin.title"
+  | "security.analyticsOffenders.actionsColumn"
+  | "security.analyticsOffenders.allow"
+  | "security.analyticsOffenders.ban"
+  | "security.analyticsOffenders.banColumn"
+  | "security.analyticsOffenders.banned"
+  | "security.analyticsOffenders.byHourColumn"
+  | "security.analyticsOffenders.empty"
+  | "security.analyticsOffenders.kindLabel"
+  | "security.analyticsOffenders.loading"
+  | "security.analyticsOffenders.none"
+  | "security.analyticsOffenders.refusedColumn"
+  | "security.analyticsOffenders.scoreColumn"
+  | "security.analyticsOffenders.sparkLabel"
+  | "security.analyticsOffenders.title"
+  | "security.analyticsOutcomes.actionColumn"
+  | "security.analyticsOutcomes.byAction"
+  | "security.analyticsOutcomes.byClass"
+  | "security.analyticsOutcomes.classColumn"
+  | "security.analyticsOutcomes.loading"
+  | "security.analyticsOutcomes.noAnswers"
+  | "security.analyticsOutcomes.noRequests"
+  | "security.analyticsOutcomes.noValue"
+  | "security.analyticsOutcomes.share"
+  | "security.analyticsOutcomes.shareColumn"
+  | "security.analyticsOutcomes.summaryItem"
+  | "security.analyticsOutcomes.title"
+  | "security.analyticsPanel.absent"
+  | "security.analyticsPanel.loadFailed"
+  | "security.analyticsPanel.loading"
+  | "security.analyticsPatterns.addressColumn"
+  | "security.analyticsPatterns.addresses"
+  | "security.analyticsPatterns.empty"
+  | "security.analyticsPatterns.hitsColumn"
+  | "security.analyticsPatterns.lastHitColumn"
+  | "security.analyticsPatterns.loading"
+  | "security.analyticsPatterns.noPattern"
+  | "security.analyticsPatterns.none"
+  | "security.analyticsPatterns.patternColumn"
+  | "security.analyticsPatterns.tableLabel"
+  | "security.analyticsPatterns.title"
+  | "security.analyticsPatterns.trippedLabel"
+  | "security.analyticsRange.label"
+  | "security.analyticsRange.last15Minutes"
+  | "security.analyticsRange.last24Hours"
+  | "security.analyticsRange.last30Days"
+  | "security.analyticsRange.last6Hours"
+  | "security.analyticsRange.last7Days"
+  | "security.analyticsRange.lastHour"
+  | "security.analyticsRange.other"
+  | "security.analyticsRange.otherLabel"
+  | "security.analyticsRange.short1h"
+  | "security.analyticsRange.short24h"
+  | "security.analyticsRange.short30d"
+  | "security.analyticsRange.short7d"
+  | "security.analyticsRuleHits.blocksColumn"
+  | "security.analyticsRuleHits.empty"
+  | "security.analyticsRuleHits.falsePositivesColumn"
+  | "security.analyticsRuleHits.hitsColumn"
+  | "security.analyticsRuleHits.loading"
+  | "security.analyticsRuleHits.noRule"
+  | "security.analyticsRuleHits.ruleColumn"
+  | "security.analyticsRuleHits.title"
+  | "security.analyticsRuleHits.trendColumn"
+  | "security.analyticsRuleHits.trendLabel"
+  | "security.analyticsRuleHits.wouldBlockColumn"
+  | "security.analyticsSeries.allow"
+  | "security.analyticsSeries.block"
+  | "security.analyticsSeries.challenge"
+  | "security.analyticsSeries.delay"
+  | "security.analyticsSeries.dryRun"
+  | "security.analyticsSeries.log"
+  | "security.analyticsServices.blockedColumn"
+  | "security.analyticsServices.byService"
+  | "security.analyticsServices.choose"
+  | "security.analyticsServices.chooseLabel"
+  | "security.analyticsServices.chooseOption"
+  | "security.analyticsServices.latencyAtMost"
+  | "security.analyticsServices.latencyNone"
+  | "security.analyticsServices.latencyOver"
+  | "security.analyticsServices.loading"
+  | "security.analyticsServices.noRequests"
+  | "security.analyticsServices.requestsColumn"
+  | "security.analyticsServices.routeColumn"
+  | "security.analyticsServices.routesLabel"
+  | "security.analyticsServices.serviceColumn"
+  | "security.analyticsServices.serviceText"
+  | "security.analyticsServices.summaryItem"
+  | "security.analyticsServices.title"
+  | "security.analyticsServices.unknown"
+  | "security.analyticsTraffic.busiest"
+  | "security.analyticsTraffic.chartTitle"
+  | "security.analyticsTraffic.loading"
+  | "security.analyticsTraffic.summary"
+  | "security.analyticsTraffic.timeColumn"
+  | "security.analyticsTraffic.title"
   | "security.apiReference.failed"
   | "security.apiReference.loading"
   | "security.approvalDetail.againstNone"
@@ -744,6 +1223,71 @@ export type SecurityUiMessageKey =
   | "security.changes.before"
   | "security.changes.label"
   | "security.changes.where"
+  | "security.conditions.giveRange"
+  | "security.conditions.groupNeedsTest"
+  | "security.conditions.lengthNotNumber"
+  | "security.conditions.nameIt"
+  | "security.conditions.notNumber"
+  | "security.conditions.rawDoesNotParse"
+  | "security.conditions.regexRefused"
+  | "security.conditions.sayWhetherSent"
+  | "security.conditions.targetAnyHeader"
+  | "security.conditions.targetApiKey"
+  | "security.conditions.targetApiKeyHash"
+  | "security.conditions.targetAsn"
+  | "security.conditions.targetClass"
+  | "security.conditions.targetClient"
+  | "security.conditions.targetContentLength"
+  | "security.conditions.targetCookie"
+  | "security.conditions.targetCountry"
+  | "security.conditions.targetHeader"
+  | "security.conditions.targetHeaderCount"
+  | "security.conditions.targetMethod"
+  | "security.conditions.targetPath"
+  | "security.conditions.targetQuery"
+  | "security.conditions.targetQueryParam"
+  | "security.conditions.targetRawPath"
+  | "security.conditions.targetRouteKey"
+  | "security.conditions.targetSession"
+  | "security.conditions.targetTenant"
+  | "security.conditions.targetUser"
+  | "security.conditions.targetUserHash"
+  | "security.conditions.typePattern"
+  | "security.conditions.typeValue"
+  | "security.conditions.valuePerLine"
+  | "security.conditions.wholeNumberPerLine"
+  | "security.crawlers.agentsFailed"
+  | "security.crawlers.allowed"
+  | "security.crawlers.allowedHint"
+  | "security.crawlers.allowedHintCustom"
+  | "security.crawlers.allowedTitle"
+  | "security.crawlers.caption"
+  | "security.crawlers.conflictsTitle"
+  | "security.crawlers.crawler"
+  | "security.crawlers.empty"
+  | "security.crawlers.outcomeHoneypot"
+  | "security.crawlers.outcomeLimited"
+  | "security.crawlers.outcomeNotFound"
+  | "security.crawlers.outcomeProbe"
+  | "security.crawlers.outcomeRequest"
+  | "security.crawlers.outcomeSpoofed"
+  | "security.crawlers.readingAgents"
+  | "security.crawlers.readingSeries"
+  | "security.crawlers.seriesFailed"
+  | "security.crawlers.spoofed"
+  | "security.crawlers.trafficTitle"
+  | "security.draftEffect.failed"
+  | "security.draftEffect.limited"
+  | "security.draftEffect.loading"
+  | "security.draftEffect.more"
+  | "security.draftEffect.notCompared"
+  | "security.draftEffect.retry"
+  | "security.draftEffect.serviceBroken"
+  | "security.draftEffect.serviceChanges"
+  | "security.draftEffect.skipped"
+  | "security.draftEffect.skippedItem"
+  | "security.draftEffect.summary"
+  | "security.draftEffect.unchanged"
   | "security.eventDrawer.action"
   | "security.eventDrawer.actions"
   | "security.eventDrawer.answer"
@@ -848,6 +1392,40 @@ export type SecurityUiMessageKey =
   | "security.impact.noChange"
   | "security.impact.replayed"
   | "security.impact.transition"
+  | "security.keyedItems.actions"
+  | "security.keyedItems.apply"
+  | "security.keyedItems.cancel"
+  | "security.keyedItems.edit"
+  | "security.keyedItems.editCountedRule"
+  | "security.keyedItems.editLimit"
+  | "security.keyedItems.id"
+  | "security.keyedItems.mode"
+  | "security.keyedItems.newCountedRule"
+  | "security.keyedItems.newLimit"
+  | "security.keyedItems.noneCountedRule"
+  | "security.keyedItems.noneLimit"
+  | "security.keyedItems.overrides"
+  | "security.keyedItems.remove"
+  | "security.keyedItems.turnOff"
+  | "security.keyedItems.what"
+  | "security.keyedItems.whereFrom"
+  | "security.ladder.action"
+  | "security.ladder.actions"
+  | "security.ladder.addStep"
+  | "security.ladder.ban"
+  | "security.ladder.banLength"
+  | "security.ladder.banLengthExample"
+  | "security.ladder.challenge"
+  | "security.ladder.defaultSteps"
+  | "security.ladder.off"
+  | "security.ladder.remove"
+  | "security.ladder.score"
+  | "security.ladder.scoreExample"
+  | "security.ladder.stepAction"
+  | "security.ladder.stepBanLength"
+  | "security.ladder.stepScore"
+  | "security.ladder.steps"
+  | "security.ladder.title"
   | "security.layout.actingFor"
   | "security.layout.breakGlassTitle"
   | "security.layout.breakGlassUntil"
@@ -1075,12 +1653,418 @@ export type SecurityUiMessageKey =
   | "security.live.reconnecting"
   | "security.live.reconnectingTitle"
   | "security.live.refusedTitle"
+  | "security.loading.activityFeed"
+  | "security.loading.agentDetail"
+  | "security.loading.agentHealth"
+  | "security.loading.agentNew"
+  | "security.loading.agents"
+  | "security.loading.alerts"
+  | "security.loading.apiReference"
+  | "security.loading.approvalDetail"
+  | "security.loading.approvals"
+  | "security.loading.audit"
+  | "security.loading.auditEntry"
+  | "security.loading.autoBans"
+  | "security.loading.banDetail"
+  | "security.loading.banNew"
+  | "security.loading.banTimeline"
+  | "security.loading.bans"
+  | "security.loading.credentialStuffing"
+  | "security.loading.events"
+  | "security.loading.geography"
+  | "security.loading.groups"
+  | "security.loading.headline"
+  | "security.loading.intelSources"
+  | "security.loading.listEntryNew"
+  | "security.loading.lists"
+  | "security.loading.outcomeMix"
+  | "security.loading.patterns"
+  | "security.loading.policyEditor"
+  | "security.loading.ruleEdit"
+  | "security.loading.ruleHits"
+  | "security.loading.ruleTest"
+  | "security.loading.rules"
+  | "security.loading.serviceForm"
+  | "security.loading.services"
+  | "security.loading.servicesRoutes"
+  | "security.loading.sessions"
+  | "security.loading.topOffenders"
+  | "security.loading.traffic"
+  | "security.loading.versions"
+  | "security.matcher.addGroup"
+  | "security.matcher.addTest"
+  | "security.matcher.allOf"
+  | "security.matcher.andAnother"
+  | "security.matcher.anyOf"
+  | "security.matcher.comparison"
+  | "security.matcher.cookieNamePlaceholder"
+  | "security.matcher.group"
+  | "security.matcher.ignoreCase"
+  | "security.matcher.lengthComparison"
+  | "security.matcher.listPlaceholder"
+  | "security.matcher.nameLabel"
+  | "security.matcher.namePlaceholder"
+  | "security.matcher.negate"
+  | "security.matcher.no"
+  | "security.matcher.notLegend"
+  | "security.matcher.opCidr"
+  | "security.matcher.opContains"
+  | "security.matcher.opEquals"
+  | "security.matcher.opExists"
+  | "security.matcher.opGlob"
+  | "security.matcher.opGt"
+  | "security.matcher.opGte"
+  | "security.matcher.opIn"
+  | "security.matcher.opLength"
+  | "security.matcher.opLt"
+  | "security.matcher.opLte"
+  | "security.matcher.opPrefix"
+  | "security.matcher.opRegex"
+  | "security.matcher.opSuffix"
+  | "security.matcher.patternAccepted"
+  | "security.matcher.patternRefused"
+  | "security.matcher.present"
+  | "security.matcher.rawLegend"
+  | "security.matcher.rawPlaceholder"
+  | "security.matcher.remove"
+  | "security.matcher.target"
+  | "security.matcher.targetOnceRouted"
+  | "security.matcher.unnegate"
+  | "security.matcher.value"
+  | "security.matcher.valuePlaceholder"
+  | "security.matcher.values"
+  | "security.matcher.yes"
   | "security.meta.loading"
   | "security.noAccess.noScope"
   | "security.noAccess.notHere"
   | "security.noAccess.title"
   | "security.notFound.body"
   | "security.notFound.title"
+  | "security.openAlerts.emptyDescription"
+  | "security.openAlerts.emptyTitle"
+  | "security.openAlerts.intro"
+  | "security.openAlerts.label"
+  | "security.openAlerts.loadFailed"
+  | "security.openAlerts.ruleHeader"
+  | "security.openAlerts.scopeHeader"
+  | "security.openAlerts.sinceHeader"
+  | "security.policyChanges.added"
+  | "security.policyChanges.changed"
+  | "security.policyChanges.removed"
+  | "security.policyConflicts.ban"
+  | "security.policyConflicts.entry"
+  | "security.policyConflicts.noAgents"
+  | "security.policyConflicts.none"
+  | "security.policyConflicts.note"
+  | "security.policyConflicts.truncated"
+  | "security.policyEditor.approvalOpened"
+  | "security.policyEditor.backToForm"
+  | "security.policyEditor.changesFailed"
+  | "security.policyEditor.changesLoading"
+  | "security.policyEditor.changesNone"
+  | "security.policyEditor.changesTitle"
+  | "security.policyEditor.conflictDraft"
+  | "security.policyEditor.conflictHead"
+  | "security.policyEditor.discard"
+  | "security.policyEditor.discardDraft"
+  | "security.policyEditor.discardHead"
+  | "security.policyEditor.discardNoHead"
+  | "security.policyEditor.discardTitle"
+  | "security.policyEditor.discarded"
+  | "security.policyEditor.discarding"
+  | "security.policyEditor.dismiss"
+  | "security.policyEditor.dryRun"
+  | "security.policyEditor.editAsJson"
+  | "security.policyEditor.effectHeading"
+  | "security.policyEditor.effectiveValues"
+  | "security.policyEditor.forget"
+  | "security.policyEditor.jsonPlaceholder"
+  | "security.policyEditor.layers"
+  | "security.policyEditor.listsSummary"
+  | "security.policyEditor.loadFailed"
+  | "security.policyEditor.loading"
+  | "security.policyEditor.notObject"
+  | "security.policyEditor.notSaved"
+  | "security.policyEditor.outsideKeys"
+  | "security.policyEditor.publish"
+  | "security.policyEditor.publishSummary"
+  | "security.policyEditor.published"
+  | "security.policyEditor.reload"
+  | "security.policyEditor.saveDraft"
+  | "security.policyEditor.saved"
+  | "security.policyEditor.saving"
+  | "security.policyEditor.schemaFailed"
+  | "security.policyEditor.sourceDraftNoHead"
+  | "security.policyEditor.sourceDraftOverHead"
+  | "security.policyEditor.sourceHead"
+  | "security.policyEditor.sourceNone"
+  | "security.policyEditor.tabJson"
+  | "security.policyEditor.testRequest"
+  | "security.policyEditor.title"
+  | "security.policyEditor.unsaved"
+  | "security.policyEditor.unsavedNotListed"
+  | "security.policyEditor.versions"
+  | "security.policyEditor.wholePolicy"
+  | "security.policyFields.chooseValue"
+  | "security.policyFields.default"
+  | "security.policyFields.durationExample"
+  | "security.policyFields.example"
+  | "security.policyFields.exampleOf"
+  | "security.policyFields.inheritedFrom"
+  | "security.policyFields.jsonExample"
+  | "security.policyFields.linesExample"
+  | "security.policyFields.lockedBy"
+  | "security.policyFields.notSet"
+  | "security.policyFields.off"
+  | "security.policyFields.offLabel"
+  | "security.policyFields.on"
+  | "security.policyFields.overFrom"
+  | "security.policyFields.override"
+  | "security.policyFields.resetToDefault"
+  | "security.policyFields.resetToInherited"
+  | "security.policyFields.setHere"
+  | "security.policySchema.noComponent"
+  | "security.policySummaries.counted"
+  | "security.policySummaries.countedFor"
+  | "security.policySummaries.countedUntilLifted"
+  | "security.policySummaries.limit"
+  | "security.policySummaries.limitOn"
+  | "security.policyTabs.apikeys"
+  | "security.policyTabs.bots"
+  | "security.policyTabs.connections"
+  | "security.policyTabs.counted"
+  | "security.policyTabs.crawlers"
+  | "security.policyTabs.deception"
+  | "security.policyTabs.general"
+  | "security.policyTabs.identity"
+  | "security.policyTabs.json"
+  | "security.policyTabs.limits"
+  | "security.policyTabs.lists"
+  | "security.policyTabs.rules"
+  | "security.policyTabs.shape"
+  | "security.policyTabs.signin"
+  | "security.policyVersions.actions"
+  | "security.policyVersions.approvalOpened"
+  | "security.policyVersions.by"
+  | "security.policyVersions.compare"
+  | "security.policyVersions.compareFailed"
+  | "security.policyVersions.compareVersion"
+  | "security.policyVersions.compareWithPublished"
+  | "security.policyVersions.compared"
+  | "security.policyVersions.comparing"
+  | "security.policyVersions.conflict"
+  | "security.policyVersions.editorLink"
+  | "security.policyVersions.empty"
+  | "security.policyVersions.message"
+  | "security.policyVersions.pages"
+  | "security.policyVersions.published"
+  | "security.policyVersions.publishedBadge"
+  | "security.policyVersions.readFailed"
+  | "security.policyVersions.reload"
+  | "security.policyVersions.rollBack"
+  | "security.policyVersions.rollbackSummary"
+  | "security.policyVersions.rolledBack"
+  | "security.policyVersions.same"
+  | "security.policyVersions.table"
+  | "security.policyVersions.tickOneMore"
+  | "security.policyVersions.title"
+  | "security.policyVersions.version"
+  | "security.requestParse.badRequestLine"
+  | "security.requestParse.badTarget"
+  | "security.requestParse.badUrl"
+  | "security.requestParse.noUrl"
+  | "security.requestParse.notCurl"
+  | "security.requestParse.notHeader"
+  | "security.requestParse.openQuote"
+  | "security.requestRules.add"
+  | "security.requestRules.apply"
+  | "security.requestRules.cancel"
+  | "security.requestRules.edit"
+  | "security.requestRules.editRule"
+  | "security.requestRules.inherited"
+  | "security.requestRules.inheritedLine"
+  | "security.requestRules.newRule"
+  | "security.requestRules.none"
+  | "security.requestRules.ownLine"
+  | "security.requestRules.remove"
+  | "security.ruleEdit.back"
+  | "security.ruleEdit.conflict"
+  | "security.ruleEdit.editTitle"
+  | "security.ruleEdit.inherited"
+  | "security.ruleEdit.loadFailed"
+  | "security.ruleEdit.loading"
+  | "security.ruleEdit.newTitle"
+  | "security.ruleEdit.noSuchRule"
+  | "security.ruleEdit.notSaved"
+  | "security.ruleEdit.saved"
+  | "security.ruleEditor.action"
+  | "security.ruleEditor.actionBan"
+  | "security.ruleEditor.actionBlock"
+  | "security.ruleEditor.actionChallenge"
+  | "security.ruleEditor.actionDrop"
+  | "security.ruleEditor.actionLog"
+  | "security.ruleEditor.cancel"
+  | "security.ruleEditor.card"
+  | "security.ruleEditor.code"
+  | "security.ruleEditor.crawlers"
+  | "security.ruleEditor.crawlersApply"
+  | "security.ruleEditor.crawlersDefault"
+  | "security.ruleEditor.crawlersSkip"
+  | "security.ruleEditor.duration"
+  | "security.ruleEditor.durationPlaceholder"
+  | "security.ruleEditor.formLabel"
+  | "security.ruleEditor.id"
+  | "security.ruleEditor.idPlaceholder"
+  | "security.ruleEditor.locked"
+  | "security.ruleEditor.mode"
+  | "security.ruleEditor.modeDryRun"
+  | "security.ruleEditor.modeEnforce"
+  | "security.ruleEditor.modeOff"
+  | "security.ruleEditor.notSaved"
+  | "security.ruleEditor.save"
+  | "security.ruleEditor.saving"
+  | "security.ruleEditor.status"
+  | "security.ruleEditor.untilLifted"
+  | "security.ruleEditor.weight"
+  | "security.ruleEditor.when"
+  | "security.ruleModel.badId"
+  | "security.ruleModel.badStatus"
+  | "security.ruleModel.badWeight"
+  | "security.ruleModel.exists"
+  | "security.ruleTest.apiKey"
+  | "security.ruleTest.apiKeyPlaceholder"
+  | "security.ruleTest.asn"
+  | "security.ruleTest.asnPlaceholder"
+  | "security.ruleTest.assume"
+  | "security.ruleTest.back"
+  | "security.ruleTest.badAsn"
+  | "security.ruleTest.badHops"
+  | "security.ruleTest.badLimit"
+  | "security.ruleTest.badScore"
+  | "security.ruleTest.chooseService"
+  | "security.ruleTest.classes"
+  | "security.ruleTest.classesPlaceholder"
+  | "security.ruleTest.client"
+  | "security.ruleTest.clientIpHeader"
+  | "security.ruleTest.clientIpHeaderPlaceholder"
+  | "security.ruleTest.clientLine"
+  | "security.ruleTest.columnDid"
+  | "security.ruleTest.columnLayer"
+  | "security.ruleTest.columnRule"
+  | "security.ruleTest.columnWhy"
+  | "security.ruleTest.country"
+  | "security.ruleTest.countryPlaceholder"
+  | "security.ruleTest.crawler"
+  | "security.ruleTest.decision"
+  | "security.ruleTest.description"
+  | "security.ruleTest.didDryRun"
+  | "security.ruleTest.failed"
+  | "security.ruleTest.fillForm"
+  | "security.ruleTest.headers"
+  | "security.ruleTest.headersPlaceholder"
+  | "security.ruleTest.hits"
+  | "security.ruleTest.hop"
+  | "security.ruleTest.hops"
+  | "security.ruleTest.hopsPlaceholder"
+  | "security.ruleTest.keys"
+  | "security.ruleTest.limits"
+  | "security.ruleTest.limitsPlaceholder"
+  | "security.ruleTest.method"
+  | "security.ruleTest.methodPlaceholder"
+  | "security.ruleTest.noHits"
+  | "security.ruleTest.noRanges"
+  | "security.ruleTest.notEvaluated"
+  | "security.ruleTest.pasteCard"
+  | "security.ruleTest.pasteLabel"
+  | "security.ruleTest.pastePlaceholder"
+  | "security.ruleTest.pasteRefused"
+  | "security.ruleTest.path"
+  | "security.ruleTest.pathPlaceholder"
+  | "security.ruleTest.pathSlash"
+  | "security.ruleTest.peer"
+  | "security.ruleTest.peerPlaceholder"
+  | "security.ruleTest.policyLine"
+  | "security.ruleTest.profile"
+  | "security.ruleTest.profilePlaceholder"
+  | "security.ruleTest.ranges"
+  | "security.ruleTest.rangesPlaceholder"
+  | "security.ruleTest.request"
+  | "security.ruleTest.result"
+  | "security.ruleTest.route"
+  | "security.ruleTest.routePlaceholder"
+  | "security.ruleTest.run"
+  | "security.ruleTest.runsThrough"
+  | "security.ruleTest.score"
+  | "security.ruleTest.scorePlaceholder"
+  | "security.ruleTest.service"
+  | "security.ruleTest.servicePlaceholder"
+  | "security.ruleTest.session"
+  | "security.ruleTest.sessionPlaceholder"
+  | "security.ruleTest.step"
+  | "security.ruleTest.steps"
+  | "security.ruleTest.subjectKey"
+  | "security.ruleTest.tenant"
+  | "security.ruleTest.tenantPlaceholder"
+  | "security.ruleTest.testing"
+  | "security.ruleTest.title"
+  | "security.ruleTest.trust"
+  | "security.ruleTest.trustHops"
+  | "security.ruleTest.trustOff"
+  | "security.ruleTest.trustOn"
+  | "security.ruleTest.trustRanges"
+  | "security.ruleTest.useDraft"
+  | "security.ruleTest.user"
+  | "security.ruleTest.userPlaceholder"
+  | "security.ruleTest.whereFrom"
+  | "security.ruleTest.whoCalls"
+  | "security.rules.addedInDraft"
+  | "security.rules.approvalOpened"
+  | "security.rules.changedInDraft"
+  | "security.rules.columnAction"
+  | "security.rules.columnChange"
+  | "security.rules.columnDraft"
+  | "security.rules.columnFrom"
+  | "security.rules.columnHits"
+  | "security.rules.columnMode"
+  | "security.rules.columnRule"
+  | "security.rules.columnWouldBlock"
+  | "security.rules.discard"
+  | "security.rules.discardConfirm"
+  | "security.rules.discardDescription"
+  | "security.rules.discardTitle"
+  | "security.rules.discarded"
+  | "security.rules.draftOpen"
+  | "security.rules.edit"
+  | "security.rules.inherited"
+  | "security.rules.inheritedLabel"
+  | "security.rules.loadFailed"
+  | "security.rules.loading"
+  | "security.rules.locked"
+  | "security.rules.lockedBelow"
+  | "security.rules.managed"
+  | "security.rules.managedOff"
+  | "security.rules.managedShips"
+  | "security.rules.managedTitle"
+  | "security.rules.modeDryRun"
+  | "security.rules.modeEnforce"
+  | "security.rules.modeOff"
+  | "security.rules.newRule"
+  | "security.rules.notRemoved"
+  | "security.rules.own"
+  | "security.rules.ownEmpty"
+  | "security.rules.ownEmptyHint"
+  | "security.rules.publish"
+  | "security.rules.publishConflict"
+  | "security.rules.publishSummary"
+  | "security.rules.published"
+  | "security.rules.remove"
+  | "security.rules.removeConflict"
+  | "security.rules.removeDescription"
+  | "security.rules.removeTitle"
+  | "security.rules.removed"
+  | "security.rules.removing"
+  | "security.rules.testRequest"
+  | "security.rules.title"
   | "security.scope.choose"
   | "security.scope.filter"
   | "security.scope.global"
@@ -1090,6 +2074,142 @@ export type SecurityUiMessageKey =
   | "security.secretOnce.copyLabel"
   | "security.secretOnce.done"
   | "security.secretOnce.shown"
+  | "security.sections.agents"
+  | "security.sections.alerts"
+  | "security.sections.analytics"
+  | "security.sections.api"
+  | "security.sections.approvals"
+  | "security.sections.audit"
+  | "security.sections.bans"
+  | "security.sections.events"
+  | "security.sections.lists"
+  | "security.sections.policies"
+  | "security.sections.rules"
+  | "security.sections.services"
+  | "security.sections.sessions"
+  | "security.serviceFigures.modeDryRun"
+  | "security.serviceFigures.modeEnforced"
+  | "security.serviceFigures.modeEnforcedDry"
+  | "security.serviceFigures.modeOff"
+  | "security.serviceForm.breadcrumb"
+  | "security.serviceForm.card"
+  | "security.serviceForm.changedSince"
+  | "security.serviceForm.create"
+  | "security.serviceForm.created"
+  | "security.serviceForm.delete"
+  | "security.serviceForm.deleteConfirm"
+  | "security.serviceForm.deleteDescription"
+  | "security.serviceForm.deleteTitle"
+  | "security.serviceForm.deleteType"
+  | "security.serviceForm.deleted"
+  | "security.serviceForm.deleting"
+  | "security.serviceForm.environment"
+  | "security.serviceForm.environmentPlaceholder"
+  | "security.serviceForm.group"
+  | "security.serviceForm.groups"
+  | "security.serviceForm.groupsLoading"
+  | "security.serviceForm.groupsReadFailed"
+  | "security.serviceForm.hosts"
+  | "security.serviceForm.hostsHint"
+  | "security.serviceForm.hostsPlaceholder"
+  | "security.serviceForm.id"
+  | "security.serviceForm.idHint"
+  | "security.serviceForm.idPlaceholder"
+  | "security.serviceForm.idTaken"
+  | "security.serviceForm.itsPolicy"
+  | "security.serviceForm.labels"
+  | "security.serviceForm.labelsHint"
+  | "security.serviceForm.labelsInvalid"
+  | "security.serviceForm.labelsPlaceholder"
+  | "security.serviceForm.loading"
+  | "security.serviceForm.name"
+  | "security.serviceForm.namePlaceholder"
+  | "security.serviceForm.newTitle"
+  | "security.serviceForm.noGroup"
+  | "security.serviceForm.readFailed"
+  | "security.serviceForm.reload"
+  | "security.serviceForm.requireStepUp"
+  | "security.serviceForm.save"
+  | "security.serviceForm.saveFailed"
+  | "security.serviceForm.saved"
+  | "security.serviceForm.saving"
+  | "security.serviceForm.title"
+  | "security.serviceForm.topology"
+  | "security.serviceForm.topologyHint"
+  | "security.serviceGroups.cancel"
+  | "security.serviceGroups.changedSince"
+  | "security.serviceGroups.create"
+  | "security.serviceGroups.created"
+  | "security.serviceGroups.delete"
+  | "security.serviceGroups.deleteConfirm"
+  | "security.serviceGroups.deleteConflict"
+  | "security.serviceGroups.deleteDescription"
+  | "security.serviceGroups.deleteTitle"
+  | "security.serviceGroups.deleted"
+  | "security.serviceGroups.deleting"
+  | "security.serviceGroups.edit"
+  | "security.serviceGroups.editTitle"
+  | "security.serviceGroups.emptyDescription"
+  | "security.serviceGroups.emptyTitle"
+  | "security.serviceGroups.id"
+  | "security.serviceGroups.idHint"
+  | "security.serviceGroups.idPlaceholder"
+  | "security.serviceGroups.idTaken"
+  | "security.serviceGroups.labels"
+  | "security.serviceGroups.labelsHint"
+  | "security.serviceGroups.labelsInvalid"
+  | "security.serviceGroups.labelsPlaceholder"
+  | "security.serviceGroups.loading"
+  | "security.serviceGroups.name"
+  | "security.serviceGroups.namePlaceholder"
+  | "security.serviceGroups.newGroup"
+  | "security.serviceGroups.newTitle"
+  | "security.serviceGroups.noService"
+  | "security.serviceGroups.parent"
+  | "security.serviceGroups.parentHint"
+  | "security.serviceGroups.parentNone"
+  | "security.serviceGroups.parentOption"
+  | "security.serviceGroups.parentPlaceholder"
+  | "security.serviceGroups.policy"
+  | "security.serviceGroups.readFailed"
+  | "security.serviceGroups.reload"
+  | "security.serviceGroups.save"
+  | "security.serviceGroups.saveFailed"
+  | "security.serviceGroups.saved"
+  | "security.serviceGroups.saving"
+  | "security.serviceGroups.title"
+  | "security.services.agentsInState"
+  | "security.services.agentsLate"
+  | "security.services.agentsNeverSeen"
+  | "security.services.agentsOffline"
+  | "security.services.agentsOk"
+  | "security.services.agentsSignatureFailing"
+  | "security.services.agentsUnreadable"
+  | "security.services.bundleVersion"
+  | "security.services.bundles"
+  | "security.services.bundlesKeys"
+  | "security.services.bundlesOfLatest"
+  | "security.services.bundlesOfLatestKeys"
+  | "security.services.colAgents"
+  | "security.services.colBlocked"
+  | "security.services.colEnvironment"
+  | "security.services.colGroups"
+  | "security.services.colMode"
+  | "security.services.colRate"
+  | "security.services.colService"
+  | "security.services.colTopology"
+  | "security.services.doesNotCompile"
+  | "security.services.emptyDescription"
+  | "security.services.emptyTitle"
+  | "security.services.newService"
+  | "security.services.noAgent"
+  | "security.services.pagerLabel"
+  | "security.services.policy"
+  | "security.services.readFailed"
+  | "security.services.title"
+  | "security.servicesNav.groups"
+  | "security.servicesNav.label"
+  | "security.servicesNav.services"
   | "security.session.who"
   | "security.sessionForm.activityMissing"
   | "security.sessionForm.durationFormat"
@@ -1639,6 +2759,551 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.toolbar.filters": { args: [], tags: [] },
   "kit.toolbar.filtersActive": { args: ["count"], tags: [] },
   "security.actor.byRealActor": { args: ["operator", "realActor"], tags: [] },
+  "security.agentDetail.actions": { args: [], tags: [] },
+  "security.agentDetail.agentVersion": { args: [], tags: [] },
+  "security.agentDetail.back": { args: [], tags: [] },
+  "security.agentDetail.bans": { args: [], tags: [] },
+  "security.agentDetail.bansDropped": { args: [], tags: [] },
+  "security.agentDetail.bansDroppedNone": { args: [], tags: [] },
+  "security.agentDetail.bansDroppedSome": { args: ["count"], tags: [] },
+  "security.agentDetail.bansDroppedUnknown": { args: [], tags: [] },
+  "security.agentDetail.bansHeld": { args: ["count", "seq"], tags: [] },
+  "security.agentDetail.bundle": { args: [], tags: [] },
+  "security.agentDetail.bundleNone": { args: ["expired"], tags: [] },
+  "security.agentDetail.bundleVerified": {
+    args: ["expired", "key", "version"],
+    tags: [],
+  },
+  "security.agentDetail.colEntries": { args: [], tags: [] },
+  "security.agentDetail.colFailure": { args: [], tags: [] },
+  "security.agentDetail.colFeed": { args: [], tags: [] },
+  "security.agentDetail.colRefreshed": { args: [], tags: [] },
+  "security.agentDetail.colTried": { args: [], tags: [] },
+  "security.agentDetail.facts": { args: [], tags: [] },
+  "security.agentDetail.feeds": { args: [], tags: [] },
+  "security.agentDetail.feedsNone": { args: [], tags: [] },
+  "security.agentDetail.id": { args: [], tags: [] },
+  "security.agentDetail.keyMade": { args: [], tags: [] },
+  "security.agentDetail.lastError": { args: [], tags: [] },
+  "security.agentDetail.lastSeen": { args: [], tags: [] },
+  "security.agentDetail.loading": { args: [], tags: [] },
+  "security.agentDetail.madeBy": { args: ["at", "by"], tags: [] },
+  "security.agentDetail.noHeartbeat": { args: [], tags: [] },
+  "security.agentDetail.readFailed": { args: [], tags: [] },
+  "security.agentDetail.reported": { args: [], tags: [] },
+  "security.agentDetail.revoke": { args: [], tags: [] },
+  "security.agentDetail.revokeBody": { args: [], tags: [] },
+  "security.agentDetail.revokeConfirm": { args: [], tags: [] },
+  "security.agentDetail.revokeTitle": { args: ["id"], tags: [] },
+  "security.agentDetail.revoked": { args: [], tags: [] },
+  "security.agentDetail.revoking": { args: [], tags: [] },
+  "security.agentDetail.rotate": { args: [], tags: [] },
+  "security.agentDetail.rotateFailed": { args: [], tags: [] },
+  "security.agentDetail.rotateFailedReason": { args: ["reason"], tags: [] },
+  "security.agentDetail.rotated": { args: [], tags: [] },
+  "security.agentDetail.rotatedNever": { args: [], tags: [] },
+  "security.agentDetail.rotatedPrevious": {
+    args: ["rotated", "until"],
+    tags: [],
+  },
+  "security.agentDetail.secretLabel": { args: [], tags: [] },
+  "security.agentDetail.secretUse": { args: ["id"], tags: [] },
+  "security.agentDetail.secretUseUnreadable": { args: ["id"], tags: [] },
+  "security.agentDetail.service": { args: [], tags: [] },
+  "security.agentDetail.signatures": { args: [], tags: [] },
+  "security.agentDetail.signaturesFailing": { args: [], tags: [] },
+  "security.agentDetail.signaturesOk": { args: [], tags: [] },
+  "security.agentDetail.unreadableCanWrite": { args: [], tags: [] },
+  "security.agentDetail.unreadableCannot": { args: [], tags: [] },
+  "security.agentDetail.warning": { args: ["kind", "since"], tags: ["code"] },
+  "security.agentDetail.warningShare": {
+    args: ["kind", "share", "since"],
+    tags: ["code"],
+  },
+  "security.agentDetail.warnings": { args: [], tags: [] },
+  "security.agentDetail.warningsNone": { args: [], tags: [] },
+  "security.agentNew.breadcrumb": { args: [], tags: [] },
+  "security.agentNew.card": { args: [], tags: [] },
+  "security.agentNew.failed": { args: [], tags: [] },
+  "security.agentNew.id": { args: [], tags: [] },
+  "security.agentNew.idInvalid": { args: [], tags: [] },
+  "security.agentNew.idPlaceholder": { args: [], tags: [] },
+  "security.agentNew.make": { args: [], tags: [] },
+  "security.agentNew.making": { args: [], tags: [] },
+  "security.agentNew.name": { args: [], tags: [] },
+  "security.agentNew.namePlaceholder": { args: [], tags: [] },
+  "security.agentNew.open": { args: ["id"], tags: [] },
+  "security.agentNew.secretLabel": { args: [], tags: [] },
+  "security.agentNew.secretUse": { args: ["id"], tags: [] },
+  "security.agentNew.service": { args: [], tags: [] },
+  "security.agentNew.servicePlaceholder": { args: [], tags: [] },
+  "security.agentNew.serviceRequired": { args: [], tags: [] },
+  "security.agentNew.title": { args: [], tags: [] },
+  "security.agentStatus.late": { args: [], tags: [] },
+  "security.agentStatus.neverSeen": { args: [], tags: [] },
+  "security.agentStatus.offline": { args: [], tags: [] },
+  "security.agentStatus.ok": { args: [], tags: [] },
+  "security.agentStatus.revoked": { args: [], tags: [] },
+  "security.agentStatus.signatureFailing": { args: [], tags: [] },
+  "security.agentStatus.unreadable": { args: [], tags: [] },
+  "security.agents.agentId": { args: ["id"], tags: [] },
+  "security.agents.bundle": { args: ["key", "version"], tags: [] },
+  "security.agents.colAgent": { args: [], tags: [] },
+  "security.agents.colBans": { args: [], tags: [] },
+  "security.agents.colBundle": { args: [], tags: [] },
+  "security.agents.colLastSeen": { args: [], tags: [] },
+  "security.agents.colReported": { args: [], tags: [] },
+  "security.agents.colService": { args: [], tags: [] },
+  "security.agents.colState": { args: [], tags: [] },
+  "security.agents.dropped": { args: ["count"], tags: [] },
+  "security.agents.emptyDescription": { args: [], tags: [] },
+  "security.agents.emptyTitle": { args: [], tags: [] },
+  "security.agents.expired": { args: [], tags: [] },
+  "security.agents.newAgent": { args: [], tags: [] },
+  "security.agents.off": { args: [], tags: ["code"] },
+  "security.agents.pagerLabel": { args: [], tags: [] },
+  "security.agents.readFailed": { args: [], tags: [] },
+  "security.agents.title": { args: [], tags: [] },
+  "security.agents.warnings": { args: ["count"], tags: [] },
+  "security.agents.warningsAndDropped": {
+    args: ["dropped", "warnings"],
+    tags: [],
+  },
+  "security.alertChannelForm.addresses": { args: [], tags: [] },
+  "security.alertChannelForm.addressesExample": { args: [], tags: [] },
+  "security.alertChannelForm.back": { args: [], tags: [] },
+  "security.alertChannelForm.conflict": { args: [], tags: [] },
+  "security.alertChannelForm.deleteBody": { args: [], tags: [] },
+  "security.alertChannelForm.deleteTitle": { args: ["name"], tags: [] },
+  "security.alertChannelForm.failed": { args: ["action"], tags: [] },
+  "security.alertChannelForm.failedWith": {
+    args: ["action", "reason"],
+    tags: [],
+  },
+  "security.alertChannelForm.formLabel": { args: [], tags: [] },
+  "security.alertChannelForm.idExample": { args: [], tags: [] },
+  "security.alertChannelForm.idInvalid": { args: [], tags: [] },
+  "security.alertChannelForm.kinds": { args: [], tags: [] },
+  "security.alertChannelForm.kindsExample": { args: [], tags: [] },
+  "security.alertChannelForm.loadFailed": { args: [], tags: [] },
+  "security.alertChannelForm.loading": { args: [], tags: [] },
+  "security.alertChannelForm.make": { args: [], tags: [] },
+  "security.alertChannelForm.minSeverity": { args: [], tags: [] },
+  "security.alertChannelForm.name": { args: [], tags: [] },
+  "security.alertChannelForm.nameExample": { args: [], tags: [] },
+  "security.alertChannelForm.nameRequired": { args: [], tags: [] },
+  "security.alertChannelForm.newTitle": { args: [], tags: [] },
+  "security.alertChannelForm.rotate": { args: [], tags: [] },
+  "security.alertChannelForm.saved": { args: [], tags: [] },
+  "security.alertChannelForm.secretLabel": { args: [], tags: [] },
+  "security.alertChannelForm.secretUse": { args: [], tags: [] },
+  "security.alertChannelForm.sendTest": { args: [], tags: [] },
+  "security.alertChannelForm.sendsTo": { args: [], tags: [] },
+  "security.alertChannelForm.statusTitle": { args: [], tags: [] },
+  "security.alertChannelForm.testQueued": { args: [], tags: [] },
+  "security.alertChannelForm.type": { args: [], tags: [] },
+  "security.alertChannelForm.unknownUrl": { args: [], tags: [] },
+  "security.alertChannelForm.url": { args: [], tags: [] },
+  "security.alertChannelForm.urlExample": { args: [], tags: [] },
+  "security.alertChannelForm.urlNow": { args: ["url"], tags: [] },
+  "security.alertChannels.actionsLabel": { args: [], tags: [] },
+  "security.alertChannels.channelHeader": { args: [], tags: [] },
+  "security.alertChannels.emptyDescription": { args: [], tags: [] },
+  "security.alertChannels.emptyTitle": { args: [], tags: [] },
+  "security.alertChannels.label": { args: [], tags: [] },
+  "security.alertChannels.loadFailed": { args: [], tags: [] },
+  "security.alertChannels.newChannel": { args: [], tags: [] },
+  "security.alertChannels.pagerLabel": { args: [], tags: [] },
+  "security.alertChannels.receivesFrom": {
+    args: ["kinds", "severity"],
+    tags: [],
+  },
+  "security.alertChannels.receivesHeader": { args: [], tags: [] },
+  "security.alertChannels.sendsToHeader": { args: [], tags: [] },
+  "security.alertChannels.typeHeader": { args: [], tags: [] },
+  "security.alertConditions.bansWhole": { args: [], tags: [] },
+  "security.alertConditions.daysWhole": { args: [], tags: [] },
+  "security.alertConditions.describeAgentSilent": { args: ["after"], tags: [] },
+  "security.alertConditions.describeAgentWarning": {
+    args: ["kinds"],
+    tags: [],
+  },
+  "security.alertConditions.describeBanStorm": {
+    args: ["source", "value", "window"],
+    tags: [],
+  },
+  "security.alertConditions.describeBaseline": {
+    args: ["days", "factor", "metric", "minimum", "total", "window"],
+    tags: [],
+  },
+  "security.alertConditions.describeRate": {
+    args: ["metric", "value", "window"],
+    tags: [],
+  },
+  "security.alertConditions.describeSustained": {
+    args: ["hours", "metric"],
+    tags: [],
+  },
+  "security.alertConditions.describeSustainedGrouped": {
+    args: ["groupBy", "hours", "metric"],
+    tags: [],
+  },
+  "security.alertConditions.describeThreshold": {
+    args: ["metric", "value", "window"],
+    tags: [],
+  },
+  "security.alertConditions.describeThresholdGrouped": {
+    args: ["groupBy", "metric", "value", "window"],
+    tags: [],
+  },
+  "security.alertConditions.describeThresholdPrefixed": {
+    args: ["groupBy", "metric", "prefix", "value", "window"],
+    tags: [],
+  },
+  "security.alertConditions.factorPositive": { args: [], tags: [] },
+  "security.alertConditions.heartbeatPositive": { args: [], tags: [] },
+  "security.alertConditions.hours": { args: ["count"], tags: [] },
+  "security.alertConditions.hoursMost": { args: [], tags: [] },
+  "security.alertConditions.hoursWhole": { args: [], tags: [] },
+  "security.alertConditions.kindsRequired": { args: [], tags: [] },
+  "security.alertConditions.metricDims": { args: ["dims", "metric"], tags: [] },
+  "security.alertConditions.metricRequired": { args: [], tags: [] },
+  "security.alertConditions.minimumWhole": { args: [], tags: [] },
+  "security.alertConditions.minutes": { args: ["count"], tags: [] },
+  "security.alertConditions.notPair": { args: ["pair"], tags: [] },
+  "security.alertConditions.silencePositive": { args: [], tags: [] },
+  "security.alertConditions.totalMetricRequired": { args: [], tags: [] },
+  "security.alertConditions.typeAgentSilent": { args: [], tags: [] },
+  "security.alertConditions.typeAgentWarning": { args: [], tags: [] },
+  "security.alertConditions.typeBanStorm": { args: [], tags: [] },
+  "security.alertConditions.typeBaseline": { args: [], tags: [] },
+  "security.alertConditions.typeRate": { args: [], tags: [] },
+  "security.alertConditions.typeSustained": { args: [], tags: [] },
+  "security.alertConditions.typeThreshold": { args: [], tags: [] },
+  "security.alertConditions.valuePositive": { args: [], tags: [] },
+  "security.alertConditions.windowPositive": { args: [], tags: [] },
+  "security.alertLog.alertHeader": { args: [], tags: [] },
+  "security.alertLog.channel": { args: [], tags: [] },
+  "security.alertLog.channelExample": { args: [], tags: [] },
+  "security.alertLog.channelHeader": { args: [], tags: [] },
+  "security.alertLog.deadEmptyDescription": { args: [], tags: [] },
+  "security.alertLog.deadEmptyTitle": { args: [], tags: [] },
+  "security.alertLog.deadLabel": { args: [], tags: [] },
+  "security.alertLog.deadLoadFailed": { args: [], tags: [] },
+  "security.alertLog.deadPager": { args: [], tags: [] },
+  "security.alertLog.deliveriesEmptyDescription": { args: [], tags: [] },
+  "security.alertLog.deliveriesEmptyTitle": { args: [], tags: [] },
+  "security.alertLog.deliveriesLabel": { args: [], tags: [] },
+  "security.alertLog.deliveriesLoadFailed": { args: [], tags: [] },
+  "security.alertLog.deliveriesPager": { args: [], tags: [] },
+  "security.alertLog.diedHeader": { args: [], tags: [] },
+  "security.alertLog.filtersLabel": { args: [], tags: [] },
+  "security.alertLog.lastFailureHeader": { args: [], tags: [] },
+  "security.alertLog.outcomeDead": { args: [], tags: [] },
+  "security.alertLog.outcomeFailed": { args: [], tags: [] },
+  "security.alertLog.outcomeHeader": { args: [], tags: [] },
+  "security.alertLog.outcomeSent": { args: [], tags: [] },
+  "security.alertLog.replay": { args: [], tags: [] },
+  "security.alertLog.replayFailed": { args: [], tags: [] },
+  "security.alertLog.replayFailedWith": { args: ["reason"], tags: [] },
+  "security.alertLog.replayed": { args: ["id"], tags: [] },
+  "security.alertLog.severityHeader": { args: [], tags: [] },
+  "security.alertLog.triesHeader": { args: [], tags: [] },
+  "security.alertLog.whenHeader": { args: [], tags: [] },
+  "security.alertLog.whyHeader": { args: [], tags: [] },
+  "security.alertRuleForm.back": { args: [], tags: [] },
+  "security.alertRuleForm.bans": { args: [], tags: [] },
+  "security.alertRuleForm.bansExample": { args: [], tags: [] },
+  "security.alertRuleForm.baselineDays": { args: [], tags: [] },
+  "security.alertRuleForm.baselineDaysExample": { args: [], tags: [] },
+  "security.alertRuleForm.channelChoice": { args: ["name", "type"], tags: [] },
+  "security.alertRuleForm.channels": { args: [], tags: [] },
+  "security.alertRuleForm.conflict": { args: [], tags: [] },
+  "security.alertRuleForm.deleteBody": { args: [], tags: [] },
+  "security.alertRuleForm.deleteTitle": { args: ["title"], tags: [] },
+  "security.alertRuleForm.dims": { args: [], tags: [] },
+  "security.alertRuleForm.dimsExample": { args: [], tags: [] },
+  "security.alertRuleForm.enabled": { args: [], tags: [] },
+  "security.alertRuleForm.factor": { args: [], tags: [] },
+  "security.alertRuleForm.factorExample": { args: [], tags: [] },
+  "security.alertRuleForm.formLabel": { args: [], tags: [] },
+  "security.alertRuleForm.groupBy": { args: [], tags: [] },
+  "security.alertRuleForm.groupByExample": { args: [], tags: [] },
+  "security.alertRuleForm.hours": { args: [], tags: [] },
+  "security.alertRuleForm.hoursExample": { args: [], tags: [] },
+  "security.alertRuleForm.idExample": { args: [], tags: [] },
+  "security.alertRuleForm.idInvalid": { args: [], tags: [] },
+  "security.alertRuleForm.kinds": { args: [], tags: [] },
+  "security.alertRuleForm.kindsExample": { args: [], tags: [] },
+  "security.alertRuleForm.loadFailed": { args: [], tags: [] },
+  "security.alertRuleForm.loading": { args: [], tags: [] },
+  "security.alertRuleForm.make": { args: [], tags: [] },
+  "security.alertRuleForm.maxAge": { args: [], tags: [] },
+  "security.alertRuleForm.maxAgeExample": { args: [], tags: [] },
+  "security.alertRuleForm.metric": { args: [], tags: [] },
+  "security.alertRuleForm.metricExample": { args: [], tags: [] },
+  "security.alertRuleForm.minimum": { args: [], tags: [] },
+  "security.alertRuleForm.minimumExample": { args: [], tags: [] },
+  "security.alertRuleForm.newTitle": { args: [], tags: [] },
+  "security.alertRuleForm.noChannelChoice": { args: [], tags: [] },
+  "security.alertRuleForm.noChannels": { args: [], tags: [] },
+  "security.alertRuleForm.notSaved": { args: [], tags: [] },
+  "security.alertRuleForm.perMinute": { args: [], tags: [] },
+  "security.alertRuleForm.perMinuteExample": { args: [], tags: [] },
+  "security.alertRuleForm.prefix": { args: [], tags: [] },
+  "security.alertRuleForm.prefixExample": { args: [], tags: [] },
+  "security.alertRuleForm.saving": { args: [], tags: [] },
+  "security.alertRuleForm.scope": { args: [], tags: [] },
+  "security.alertRuleForm.scopeExample": { args: [], tags: [] },
+  "security.alertRuleForm.scopeInvalid": { args: [], tags: [] },
+  "security.alertRuleForm.severity": { args: [], tags: [] },
+  "security.alertRuleForm.silentFor": { args: [], tags: [] },
+  "security.alertRuleForm.silentForExample": { args: [], tags: [] },
+  "security.alertRuleForm.source": { args: [], tags: [] },
+  "security.alertRuleForm.sourceAuto": { args: [], tags: [] },
+  "security.alertRuleForm.sourceManual": { args: [], tags: [] },
+  "security.alertRuleForm.state": { args: [], tags: [] },
+  "security.alertRuleForm.statusTitle": { args: [], tags: [] },
+  "security.alertRuleForm.sustainedGroupByExample": { args: [], tags: [] },
+  "security.alertRuleForm.title": { args: [], tags: [] },
+  "security.alertRuleForm.titleExample": { args: [], tags: [] },
+  "security.alertRuleForm.titleRequired": { args: [], tags: [] },
+  "security.alertRuleForm.total": { args: [], tags: [] },
+  "security.alertRuleForm.totalDims": { args: [], tags: [] },
+  "security.alertRuleForm.totalDimsExample": { args: [], tags: [] },
+  "security.alertRuleForm.totalExample": { args: [], tags: [] },
+  "security.alertRuleForm.totalMetric": { args: [], tags: [] },
+  "security.alertRuleForm.totalMetricExample": { args: [], tags: [] },
+  "security.alertRuleForm.watches": { args: [], tags: [] },
+  "security.alertRuleForm.windowExample": { args: [], tags: [] },
+  "security.alertRuleForm.windowMinutes": { args: [], tags: [] },
+  "security.alertRules.actionsLabel": { args: [], tags: [] },
+  "security.alertRules.channelsHeader": { args: [], tags: [] },
+  "security.alertRules.emptyDescription": { args: [], tags: [] },
+  "security.alertRules.emptyTitle": { args: [], tags: [] },
+  "security.alertRules.label": { args: [], tags: [] },
+  "security.alertRules.loadFailed": { args: [], tags: [] },
+  "security.alertRules.newRule": { args: [], tags: [] },
+  "security.alertRules.pagerLabel": { args: [], tags: [] },
+  "security.alertRules.ruleHeader": { args: [], tags: [] },
+  "security.alertRules.scopeHeader": { args: [], tags: [] },
+  "security.alertRules.severityHeader": { args: [], tags: [] },
+  "security.alertRules.stateHeader": { args: [], tags: [] },
+  "security.alertRules.watchesHeader": { args: [], tags: [] },
+  "security.alerts.any": { args: [], tags: [] },
+  "security.alerts.channelType": { args: ["type"], tags: [] },
+  "security.alerts.delete": { args: [], tags: [] },
+  "security.alerts.deleting": { args: [], tags: [] },
+  "security.alerts.digest": { args: [], tags: [] },
+  "security.alerts.idLabel": { args: [], tags: [] },
+  "security.alerts.none": { args: [], tags: [] },
+  "security.alerts.notConfigured": { args: [], tags: ["code"] },
+  "security.alerts.off": { args: [], tags: [] },
+  "security.alerts.on": { args: [], tags: [] },
+  "security.alerts.save": { args: [], tags: [] },
+  "security.alerts.severity": { args: ["severity"], tags: [] },
+  "security.alerts.severityOption": { args: ["severity"], tags: [] },
+  "security.alerts.tabChannels": { args: [], tags: [] },
+  "security.alerts.tabDeadLetters": { args: [], tags: [] },
+  "security.alerts.tabDeliveries": { args: [], tags: [] },
+  "security.alerts.tabOpen": { args: [], tags: [] },
+  "security.alerts.tabRules": { args: [], tags: [] },
+  "security.alerts.tabsLabel": { args: [], tags: [] },
+  "security.alerts.title": { args: ["scope"], tags: [] },
+  "security.analytics.title": { args: ["scope"], tags: [] },
+  "security.analyticsAgents.agentColumn": { args: [], tags: [] },
+  "security.analyticsAgents.bundleColumn": { args: [], tags: [] },
+  "security.analyticsAgents.droppedColumn": { args: [], tags: [] },
+  "security.analyticsAgents.empty": { args: [], tags: [] },
+  "security.analyticsAgents.lastSeenColumn": { args: [], tags: [] },
+  "security.analyticsAgents.loading": { args: [], tags: [] },
+  "security.analyticsAgents.never": { args: [], tags: [] },
+  "security.analyticsAgents.none": { args: [], tags: [] },
+  "security.analyticsAgents.serviceColumn": { args: [], tags: [] },
+  "security.analyticsAgents.stateColumn": { args: [], tags: [] },
+  "security.analyticsAgents.storeColumn": { args: [], tags: [] },
+  "security.analyticsAgents.storeFallback": { args: [], tags: [] },
+  "security.analyticsAgents.storeOk": { args: [], tags: [] },
+  "security.analyticsAgents.tableLabel": { args: [], tags: [] },
+  "security.analyticsAgents.title": { args: [], tags: [] },
+  "security.analyticsBans.active": { args: ["count"], tags: [] },
+  "security.analyticsBans.chartTitle": { args: [], tags: [] },
+  "security.analyticsBans.empty": { args: [], tags: [] },
+  "security.analyticsBans.liftedColumn": { args: [], tags: [] },
+  "security.analyticsBans.loading": { args: [], tags: [] },
+  "security.analyticsBans.madeColumn": { args: [], tags: [] },
+  "security.analyticsBans.sourceCount": { args: ["count", "source"], tags: [] },
+  "security.analyticsBans.summary": { args: ["lifted", "made"], tags: [] },
+  "security.analyticsBans.summarySources": {
+    args: ["lifted", "made", "sources"],
+    tags: [],
+  },
+  "security.analyticsBans.timeColumn": { args: [], tags: [] },
+  "security.analyticsBans.title": { args: [], tags: [] },
+  "security.analyticsBans.truncated": { args: [], tags: [] },
+  "security.analyticsFeed.empty": { args: [], tags: [] },
+  "security.analyticsFeed.listLabel": { args: [], tags: [] },
+  "security.analyticsFeed.loading": { args: [], tags: [] },
+  "security.analyticsFeed.more": { args: ["count"], tags: [] },
+  "security.analyticsFeed.newCount": { args: ["count"], tags: [] },
+  "security.analyticsFeed.none": { args: [], tags: [] },
+  "security.analyticsFeed.title": { args: [], tags: [] },
+  "security.analyticsGeography.asnColumn": { args: [], tags: [] },
+  "security.analyticsGeography.blockedColumn": { args: [], tags: [] },
+  "security.analyticsGeography.byAsn": { args: [], tags: [] },
+  "security.analyticsGeography.byCountry": { args: [], tags: [] },
+  "security.analyticsGeography.countryColumn": { args: [], tags: [] },
+  "security.analyticsGeography.loading": { args: [], tags: [] },
+  "security.analyticsGeography.note": { args: [], tags: [] },
+  "security.analyticsGeography.requestsColumn": { args: [], tags: [] },
+  "security.analyticsGeography.title": { args: [], tags: [] },
+  "security.analyticsGeography.unknown": { args: [], tags: [] },
+  "security.analyticsHeadline.activeBans": { args: [], tags: [] },
+  "security.analyticsHeadline.addresses": { args: ["count"], tags: [] },
+  "security.analyticsHeadline.addressesAtLeast": { args: ["count"], tags: [] },
+  "security.analyticsHeadline.bansMade": { args: ["count"], tags: ["made"] },
+  "security.analyticsHeadline.challenges": { args: [], tags: [] },
+  "security.analyticsHeadline.challengesValue": {
+    args: ["failed", "passed"],
+    tags: ["failedFigure", "passedFigure"],
+  },
+  "security.analyticsHeadline.loading": { args: [], tags: [] },
+  "security.analyticsHeadline.refusedAddresses": { args: [], tags: [] },
+  "security.analyticsHeadline.refusedRequests": { args: [], tags: [] },
+  "security.analyticsHeadline.ruleRefusals": { args: [], tags: [] },
+  "security.analyticsHeadline.title": { args: [], tags: [] },
+  "security.analyticsHeadline.torRefusals": { args: [], tags: [] },
+  "security.analyticsIntel.agentsColumn": { args: [], tags: [] },
+  "security.analyticsIntel.empty": { args: [], tags: [] },
+  "security.analyticsIntel.feedColumn": { args: [], tags: [] },
+  "security.analyticsIntel.lastFailureColumn": { args: [], tags: [] },
+  "security.analyticsIntel.lastRefreshColumn": { args: [], tags: [] },
+  "security.analyticsIntel.loading": { args: [], tags: [] },
+  "security.analyticsIntel.never": { args: [], tags: [] },
+  "security.analyticsIntel.none": { args: [], tags: [] },
+  "security.analyticsIntel.sizeColumn": { args: [], tags: [] },
+  "security.analyticsIntel.tableLabel": { args: [], tags: [] },
+  "security.analyticsIntel.title": { args: [], tags: [] },
+  "security.analyticsLogin.addressColumn": { args: [], tags: [] },
+  "security.analyticsLogin.failureRatio": { args: [], tags: [] },
+  "security.analyticsLogin.loading": { args: [], tags: [] },
+  "security.analyticsLogin.none": { args: [], tags: [] },
+  "security.analyticsLogin.peakColumn": { args: [], tags: [] },
+  "security.analyticsLogin.periodBefore": { args: [], tags: [] },
+  "security.analyticsLogin.sameHours": { args: [], tags: [] },
+  "security.analyticsLogin.successesAfterFailures": { args: [], tags: [] },
+  "security.analyticsLogin.tableLabel": { args: [], tags: [] },
+  "security.analyticsLogin.title": { args: [], tags: [] },
+  "security.analyticsOffenders.actionsColumn": { args: [], tags: [] },
+  "security.analyticsOffenders.allow": { args: [], tags: [] },
+  "security.analyticsOffenders.ban": { args: [], tags: [] },
+  "security.analyticsOffenders.banColumn": { args: [], tags: [] },
+  "security.analyticsOffenders.banned": { args: [], tags: [] },
+  "security.analyticsOffenders.byHourColumn": { args: [], tags: [] },
+  "security.analyticsOffenders.empty": { args: [], tags: [] },
+  "security.analyticsOffenders.kindLabel": { args: [], tags: [] },
+  "security.analyticsOffenders.loading": { args: [], tags: [] },
+  "security.analyticsOffenders.none": { args: [], tags: [] },
+  "security.analyticsOffenders.refusedColumn": { args: [], tags: [] },
+  "security.analyticsOffenders.scoreColumn": { args: [], tags: [] },
+  "security.analyticsOffenders.sparkLabel": { args: ["subject"], tags: [] },
+  "security.analyticsOffenders.title": { args: [], tags: [] },
+  "security.analyticsOutcomes.actionColumn": { args: [], tags: [] },
+  "security.analyticsOutcomes.byAction": { args: [], tags: [] },
+  "security.analyticsOutcomes.byClass": { args: [], tags: [] },
+  "security.analyticsOutcomes.classColumn": { args: [], tags: [] },
+  "security.analyticsOutcomes.loading": { args: [], tags: [] },
+  "security.analyticsOutcomes.noAnswers": { args: [], tags: [] },
+  "security.analyticsOutcomes.noRequests": { args: [], tags: [] },
+  "security.analyticsOutcomes.noValue": { args: [], tags: [] },
+  "security.analyticsOutcomes.share": { args: ["count", "share"], tags: [] },
+  "security.analyticsOutcomes.shareColumn": { args: [], tags: [] },
+  "security.analyticsOutcomes.summaryItem": {
+    args: ["label", "share"],
+    tags: [],
+  },
+  "security.analyticsOutcomes.title": { args: [], tags: [] },
+  "security.analyticsPanel.absent": { args: [], tags: [] },
+  "security.analyticsPanel.loadFailed": { args: ["title"], tags: [] },
+  "security.analyticsPanel.loading": { args: ["title"], tags: [] },
+  "security.analyticsPatterns.addressColumn": { args: [], tags: [] },
+  "security.analyticsPatterns.addresses": { args: [], tags: [] },
+  "security.analyticsPatterns.empty": { args: [], tags: [] },
+  "security.analyticsPatterns.hitsColumn": { args: [], tags: [] },
+  "security.analyticsPatterns.lastHitColumn": { args: [], tags: [] },
+  "security.analyticsPatterns.loading": { args: [], tags: [] },
+  "security.analyticsPatterns.noPattern": { args: [], tags: [] },
+  "security.analyticsPatterns.none": { args: [], tags: [] },
+  "security.analyticsPatterns.patternColumn": { args: [], tags: [] },
+  "security.analyticsPatterns.tableLabel": { args: [], tags: [] },
+  "security.analyticsPatterns.title": { args: [], tags: [] },
+  "security.analyticsPatterns.trippedLabel": { args: ["pattern"], tags: [] },
+  "security.analyticsRange.label": { args: [], tags: [] },
+  "security.analyticsRange.last15Minutes": { args: [], tags: [] },
+  "security.analyticsRange.last24Hours": { args: [], tags: [] },
+  "security.analyticsRange.last30Days": { args: [], tags: [] },
+  "security.analyticsRange.last6Hours": { args: [], tags: [] },
+  "security.analyticsRange.last7Days": { args: [], tags: [] },
+  "security.analyticsRange.lastHour": { args: [], tags: [] },
+  "security.analyticsRange.other": { args: [], tags: [] },
+  "security.analyticsRange.otherLabel": { args: [], tags: [] },
+  "security.analyticsRange.short1h": { args: [], tags: [] },
+  "security.analyticsRange.short24h": { args: [], tags: [] },
+  "security.analyticsRange.short30d": { args: [], tags: [] },
+  "security.analyticsRange.short7d": { args: [], tags: [] },
+  "security.analyticsRuleHits.blocksColumn": { args: [], tags: [] },
+  "security.analyticsRuleHits.empty": { args: [], tags: [] },
+  "security.analyticsRuleHits.falsePositivesColumn": { args: [], tags: [] },
+  "security.analyticsRuleHits.hitsColumn": { args: [], tags: [] },
+  "security.analyticsRuleHits.loading": { args: [], tags: [] },
+  "security.analyticsRuleHits.noRule": { args: [], tags: [] },
+  "security.analyticsRuleHits.ruleColumn": { args: [], tags: [] },
+  "security.analyticsRuleHits.title": { args: [], tags: [] },
+  "security.analyticsRuleHits.trendColumn": { args: [], tags: [] },
+  "security.analyticsRuleHits.trendLabel": { args: ["rule"], tags: [] },
+  "security.analyticsRuleHits.wouldBlockColumn": { args: [], tags: [] },
+  "security.analyticsSeries.allow": { args: [], tags: [] },
+  "security.analyticsSeries.block": { args: [], tags: [] },
+  "security.analyticsSeries.challenge": { args: [], tags: [] },
+  "security.analyticsSeries.delay": { args: [], tags: [] },
+  "security.analyticsSeries.dryRun": { args: [], tags: [] },
+  "security.analyticsSeries.log": { args: [], tags: [] },
+  "security.analyticsServices.blockedColumn": { args: [], tags: [] },
+  "security.analyticsServices.byService": { args: [], tags: [] },
+  "security.analyticsServices.choose": { args: [], tags: [] },
+  "security.analyticsServices.chooseLabel": { args: [], tags: [] },
+  "security.analyticsServices.chooseOption": { args: [], tags: [] },
+  "security.analyticsServices.latencyAtMost": { args: ["edge"], tags: [] },
+  "security.analyticsServices.latencyNone": { args: [], tags: [] },
+  "security.analyticsServices.latencyOver": { args: [], tags: [] },
+  "security.analyticsServices.loading": { args: [], tags: [] },
+  "security.analyticsServices.noRequests": { args: [], tags: [] },
+  "security.analyticsServices.requestsColumn": { args: [], tags: [] },
+  "security.analyticsServices.routeColumn": { args: [], tags: [] },
+  "security.analyticsServices.routesLabel": { args: ["service"], tags: [] },
+  "security.analyticsServices.serviceColumn": { args: [], tags: [] },
+  "security.analyticsServices.serviceText": {
+    args: ["blocked", "p95", "requests"],
+    tags: [],
+  },
+  "security.analyticsServices.summaryItem": {
+    args: ["label", "text"],
+    tags: [],
+  },
+  "security.analyticsServices.title": { args: [], tags: [] },
+  "security.analyticsServices.unknown": { args: [], tags: [] },
+  "security.analyticsTraffic.busiest": {
+    args: ["count", "requests", "tier", "time"],
+    tags: [],
+  },
+  "security.analyticsTraffic.chartTitle": { args: [], tags: [] },
+  "security.analyticsTraffic.loading": { args: [], tags: [] },
+  "security.analyticsTraffic.summary": {
+    args: ["all", "allow", "block", "challenge", "delay", "dryRun", "log"],
+    tags: [],
+  },
+  "security.analyticsTraffic.timeColumn": { args: [], tags: [] },
+  "security.analyticsTraffic.title": { args: [], tags: [] },
   "security.apiReference.failed": { args: [], tags: [] },
   "security.apiReference.loading": { args: [], tags: [] },
   "security.approvalDetail.againstNone": { args: [], tags: [] },
@@ -1980,6 +3645,74 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.changes.before": { args: [], tags: [] },
   "security.changes.label": { args: [], tags: [] },
   "security.changes.where": { args: [], tags: [] },
+  "security.conditions.giveRange": { args: ["target"], tags: [] },
+  "security.conditions.groupNeedsTest": { args: ["kind"], tags: [] },
+  "security.conditions.lengthNotNumber": { args: ["target"], tags: [] },
+  "security.conditions.nameIt": { args: ["target"], tags: [] },
+  "security.conditions.notNumber": { args: ["target"], tags: [] },
+  "security.conditions.rawDoesNotParse": { args: [], tags: [] },
+  "security.conditions.regexRefused": { args: ["reason", "target"], tags: [] },
+  "security.conditions.sayWhetherSent": { args: ["target"], tags: [] },
+  "security.conditions.targetAnyHeader": { args: [], tags: [] },
+  "security.conditions.targetApiKey": { args: [], tags: [] },
+  "security.conditions.targetApiKeyHash": { args: [], tags: [] },
+  "security.conditions.targetAsn": { args: [], tags: [] },
+  "security.conditions.targetClass": { args: [], tags: [] },
+  "security.conditions.targetClient": { args: [], tags: [] },
+  "security.conditions.targetContentLength": { args: [], tags: [] },
+  "security.conditions.targetCookie": { args: [], tags: [] },
+  "security.conditions.targetCountry": { args: [], tags: [] },
+  "security.conditions.targetHeader": { args: [], tags: [] },
+  "security.conditions.targetHeaderCount": { args: [], tags: [] },
+  "security.conditions.targetMethod": { args: [], tags: [] },
+  "security.conditions.targetPath": { args: [], tags: [] },
+  "security.conditions.targetQuery": { args: [], tags: [] },
+  "security.conditions.targetQueryParam": { args: [], tags: [] },
+  "security.conditions.targetRawPath": { args: [], tags: [] },
+  "security.conditions.targetRouteKey": { args: [], tags: [] },
+  "security.conditions.targetSession": { args: [], tags: [] },
+  "security.conditions.targetTenant": { args: [], tags: [] },
+  "security.conditions.targetUser": { args: [], tags: [] },
+  "security.conditions.targetUserHash": { args: [], tags: [] },
+  "security.conditions.typePattern": { args: [], tags: [] },
+  "security.conditions.typeValue": { args: ["target"], tags: [] },
+  "security.conditions.valuePerLine": { args: ["target"], tags: [] },
+  "security.conditions.wholeNumberPerLine": { args: ["target"], tags: [] },
+  "security.crawlers.agentsFailed": { args: [], tags: [] },
+  "security.crawlers.allowed": { args: [], tags: [] },
+  "security.crawlers.allowedHint": { args: [], tags: [] },
+  "security.crawlers.allowedHintCustom": { args: [], tags: [] },
+  "security.crawlers.allowedTitle": { args: [], tags: [] },
+  "security.crawlers.caption": { args: [], tags: [] },
+  "security.crawlers.conflictsTitle": { args: [], tags: [] },
+  "security.crawlers.crawler": { args: [], tags: [] },
+  "security.crawlers.empty": { args: [], tags: [] },
+  "security.crawlers.outcomeHoneypot": { args: [], tags: [] },
+  "security.crawlers.outcomeLimited": { args: [], tags: [] },
+  "security.crawlers.outcomeNotFound": { args: [], tags: [] },
+  "security.crawlers.outcomeProbe": { args: [], tags: [] },
+  "security.crawlers.outcomeRequest": { args: [], tags: [] },
+  "security.crawlers.outcomeSpoofed": { args: [], tags: [] },
+  "security.crawlers.readingAgents": { args: [], tags: [] },
+  "security.crawlers.readingSeries": { args: [], tags: [] },
+  "security.crawlers.seriesFailed": { args: [], tags: [] },
+  "security.crawlers.spoofed": { args: ["count"], tags: [] },
+  "security.crawlers.trafficTitle": { args: [], tags: [] },
+  "security.draftEffect.failed": { args: [], tags: [] },
+  "security.draftEffect.limited": { args: [], tags: [] },
+  "security.draftEffect.loading": { args: [], tags: [] },
+  "security.draftEffect.more": { args: ["count"], tags: [] },
+  "security.draftEffect.notCompared": { args: ["count"], tags: [] },
+  "security.draftEffect.retry": { args: [], tags: [] },
+  "security.draftEffect.serviceBroken": { args: ["service"], tags: [] },
+  "security.draftEffect.serviceChanges": {
+    args: ["count", "service"],
+    tags: [],
+  },
+  "security.draftEffect.skipped": { args: ["services"], tags: [] },
+  "security.draftEffect.skippedItem": { args: ["reason", "service"], tags: [] },
+  "security.draftEffect.summary": { args: ["changed", "services"], tags: [] },
+  "security.draftEffect.unchanged": { args: ["services"], tags: [] },
   "security.eventDrawer.action": { args: [], tags: [] },
   "security.eventDrawer.actions": { args: [], tags: [] },
   "security.eventDrawer.answer": { args: [], tags: [] },
@@ -2084,6 +3817,40 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.impact.noChange": { args: [], tags: [] },
   "security.impact.replayed": { args: ["events", "services"], tags: [] },
   "security.impact.transition": { args: ["count", "from", "to"], tags: [] },
+  "security.keyedItems.actions": { args: [], tags: [] },
+  "security.keyedItems.apply": { args: [], tags: [] },
+  "security.keyedItems.cancel": { args: [], tags: [] },
+  "security.keyedItems.edit": { args: [], tags: [] },
+  "security.keyedItems.editCountedRule": { args: ["id"], tags: [] },
+  "security.keyedItems.editLimit": { args: ["id"], tags: [] },
+  "security.keyedItems.id": { args: [], tags: [] },
+  "security.keyedItems.mode": { args: [], tags: [] },
+  "security.keyedItems.newCountedRule": { args: [], tags: [] },
+  "security.keyedItems.newLimit": { args: [], tags: [] },
+  "security.keyedItems.noneCountedRule": { args: [], tags: [] },
+  "security.keyedItems.noneLimit": { args: [], tags: [] },
+  "security.keyedItems.overrides": { args: [], tags: ["scope"] },
+  "security.keyedItems.remove": { args: [], tags: [] },
+  "security.keyedItems.turnOff": { args: [], tags: [] },
+  "security.keyedItems.what": { args: [], tags: [] },
+  "security.keyedItems.whereFrom": { args: [], tags: [] },
+  "security.ladder.action": { args: [], tags: [] },
+  "security.ladder.actions": { args: [], tags: [] },
+  "security.ladder.addStep": { args: [], tags: [] },
+  "security.ladder.ban": { args: [], tags: [] },
+  "security.ladder.banLength": { args: [], tags: [] },
+  "security.ladder.banLengthExample": { args: [], tags: [] },
+  "security.ladder.challenge": { args: [], tags: [] },
+  "security.ladder.defaultSteps": { args: [], tags: [] },
+  "security.ladder.off": { args: [], tags: [] },
+  "security.ladder.remove": { args: [], tags: [] },
+  "security.ladder.score": { args: [], tags: [] },
+  "security.ladder.scoreExample": { args: [], tags: [] },
+  "security.ladder.stepAction": { args: ["n"], tags: [] },
+  "security.ladder.stepBanLength": { args: ["n"], tags: [] },
+  "security.ladder.stepScore": { args: ["n"], tags: [] },
+  "security.ladder.steps": { args: [], tags: [] },
+  "security.ladder.title": { args: [], tags: [] },
   "security.layout.actingFor": { args: ["operator", "realActor"], tags: [] },
   "security.layout.breakGlassTitle": { args: [], tags: [] },
   "security.layout.breakGlassUntil": { args: ["until"], tags: [] },
@@ -2341,6 +4108,87 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
     args: ["detail", "hasDetail", "seconds"],
     tags: [],
   },
+  "security.loading.activityFeed": { args: [], tags: [] },
+  "security.loading.agentDetail": { args: [], tags: [] },
+  "security.loading.agentHealth": { args: [], tags: [] },
+  "security.loading.agentNew": { args: [], tags: [] },
+  "security.loading.agents": { args: [], tags: [] },
+  "security.loading.alerts": { args: [], tags: [] },
+  "security.loading.apiReference": { args: [], tags: [] },
+  "security.loading.approvalDetail": { args: [], tags: [] },
+  "security.loading.approvals": { args: [], tags: [] },
+  "security.loading.audit": { args: [], tags: [] },
+  "security.loading.auditEntry": { args: [], tags: [] },
+  "security.loading.autoBans": { args: [], tags: [] },
+  "security.loading.banDetail": { args: [], tags: [] },
+  "security.loading.banNew": { args: [], tags: [] },
+  "security.loading.banTimeline": { args: [], tags: [] },
+  "security.loading.bans": { args: [], tags: [] },
+  "security.loading.credentialStuffing": { args: [], tags: [] },
+  "security.loading.events": { args: [], tags: [] },
+  "security.loading.geography": { args: [], tags: [] },
+  "security.loading.groups": { args: [], tags: [] },
+  "security.loading.headline": { args: [], tags: [] },
+  "security.loading.intelSources": { args: [], tags: [] },
+  "security.loading.listEntryNew": { args: [], tags: [] },
+  "security.loading.lists": { args: [], tags: [] },
+  "security.loading.outcomeMix": { args: [], tags: [] },
+  "security.loading.patterns": { args: [], tags: [] },
+  "security.loading.policyEditor": { args: [], tags: [] },
+  "security.loading.ruleEdit": { args: [], tags: [] },
+  "security.loading.ruleHits": { args: [], tags: [] },
+  "security.loading.ruleTest": { args: [], tags: [] },
+  "security.loading.rules": { args: [], tags: [] },
+  "security.loading.serviceForm": { args: [], tags: [] },
+  "security.loading.services": { args: [], tags: [] },
+  "security.loading.servicesRoutes": { args: [], tags: [] },
+  "security.loading.sessions": { args: [], tags: [] },
+  "security.loading.topOffenders": { args: [], tags: [] },
+  "security.loading.traffic": { args: [], tags: [] },
+  "security.loading.versions": { args: [], tags: [] },
+  "security.matcher.addGroup": { args: [], tags: [] },
+  "security.matcher.addTest": { args: [], tags: [] },
+  "security.matcher.allOf": { args: [], tags: [] },
+  "security.matcher.andAnother": { args: [], tags: [] },
+  "security.matcher.anyOf": { args: [], tags: [] },
+  "security.matcher.comparison": { args: [], tags: [] },
+  "security.matcher.cookieNamePlaceholder": { args: [], tags: [] },
+  "security.matcher.group": { args: [], tags: [] },
+  "security.matcher.ignoreCase": { args: [], tags: [] },
+  "security.matcher.lengthComparison": { args: [], tags: [] },
+  "security.matcher.listPlaceholder": { args: [], tags: [] },
+  "security.matcher.nameLabel": { args: ["target"], tags: [] },
+  "security.matcher.namePlaceholder": { args: [], tags: [] },
+  "security.matcher.negate": { args: [], tags: [] },
+  "security.matcher.no": { args: [], tags: [] },
+  "security.matcher.notLegend": { args: [], tags: [] },
+  "security.matcher.opCidr": { args: [], tags: [] },
+  "security.matcher.opContains": { args: [], tags: [] },
+  "security.matcher.opEquals": { args: [], tags: [] },
+  "security.matcher.opExists": { args: [], tags: [] },
+  "security.matcher.opGlob": { args: [], tags: [] },
+  "security.matcher.opGt": { args: [], tags: [] },
+  "security.matcher.opGte": { args: [], tags: [] },
+  "security.matcher.opIn": { args: [], tags: [] },
+  "security.matcher.opLength": { args: [], tags: [] },
+  "security.matcher.opLt": { args: [], tags: [] },
+  "security.matcher.opLte": { args: [], tags: [] },
+  "security.matcher.opPrefix": { args: [], tags: [] },
+  "security.matcher.opRegex": { args: [], tags: [] },
+  "security.matcher.opSuffix": { args: [], tags: [] },
+  "security.matcher.patternAccepted": { args: [], tags: [] },
+  "security.matcher.patternRefused": { args: ["reason"], tags: [] },
+  "security.matcher.present": { args: [], tags: [] },
+  "security.matcher.rawLegend": { args: [], tags: [] },
+  "security.matcher.rawPlaceholder": { args: [], tags: [] },
+  "security.matcher.remove": { args: [], tags: [] },
+  "security.matcher.target": { args: [], tags: [] },
+  "security.matcher.targetOnceRouted": { args: ["target"], tags: [] },
+  "security.matcher.unnegate": { args: [], tags: [] },
+  "security.matcher.value": { args: [], tags: [] },
+  "security.matcher.valuePlaceholder": { args: [], tags: [] },
+  "security.matcher.values": { args: [], tags: [] },
+  "security.matcher.yes": { args: [], tags: [] },
   "security.meta.loading": { args: [], tags: [] },
   "security.noAccess.noScope": { args: ["section"], tags: [] },
   "security.noAccess.notHere": {
@@ -2350,6 +4198,406 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.noAccess.title": { args: [], tags: [] },
   "security.notFound.body": { args: [], tags: ["link"] },
   "security.notFound.title": { args: [], tags: [] },
+  "security.openAlerts.emptyDescription": { args: [], tags: [] },
+  "security.openAlerts.emptyTitle": { args: [], tags: [] },
+  "security.openAlerts.intro": { args: [], tags: [] },
+  "security.openAlerts.label": { args: [], tags: [] },
+  "security.openAlerts.loadFailed": { args: [], tags: [] },
+  "security.openAlerts.ruleHeader": { args: [], tags: [] },
+  "security.openAlerts.scopeHeader": { args: [], tags: [] },
+  "security.openAlerts.sinceHeader": { args: [], tags: [] },
+  "security.policyChanges.added": { args: ["value"], tags: [] },
+  "security.policyChanges.changed": { args: ["after", "before"], tags: [] },
+  "security.policyChanges.removed": { args: ["value"], tags: [] },
+  "security.policyConflicts.ban": {
+    args: ["ban", "crawler", "range", "services"],
+    tags: ["code", "strong"],
+  },
+  "security.policyConflicts.entry": {
+    args: ["crawler", "entry", "range", "services"],
+    tags: ["code", "strong"],
+  },
+  "security.policyConflicts.noAgents": { args: [], tags: [] },
+  "security.policyConflicts.none": { args: ["count"], tags: [] },
+  "security.policyConflicts.note": { args: [], tags: [] },
+  "security.policyConflicts.truncated": { args: [], tags: [] },
+  "security.policyEditor.approvalOpened": {
+    args: ["id", "status"],
+    tags: ["strong"],
+  },
+  "security.policyEditor.backToForm": { args: [], tags: [] },
+  "security.policyEditor.changesFailed": { args: [], tags: [] },
+  "security.policyEditor.changesLoading": { args: [], tags: [] },
+  "security.policyEditor.changesNone": { args: [], tags: [] },
+  "security.policyEditor.changesTitle": { args: [], tags: [] },
+  "security.policyEditor.conflictDraft": { args: [], tags: [] },
+  "security.policyEditor.conflictHead": { args: [], tags: [] },
+  "security.policyEditor.discard": { args: [], tags: [] },
+  "security.policyEditor.discardDraft": { args: [], tags: [] },
+  "security.policyEditor.discardHead": { args: ["head"], tags: [] },
+  "security.policyEditor.discardNoHead": { args: [], tags: [] },
+  "security.policyEditor.discardTitle": { args: [], tags: [] },
+  "security.policyEditor.discarded": { args: [], tags: [] },
+  "security.policyEditor.discarding": { args: [], tags: [] },
+  "security.policyEditor.dismiss": { args: [], tags: [] },
+  "security.policyEditor.dryRun": { args: ["count"], tags: [] },
+  "security.policyEditor.editAsJson": { args: [], tags: [] },
+  "security.policyEditor.effectHeading": { args: [], tags: [] },
+  "security.policyEditor.effectiveValues": { args: [], tags: [] },
+  "security.policyEditor.forget": { args: [], tags: [] },
+  "security.policyEditor.jsonPlaceholder": { args: [], tags: [] },
+  "security.policyEditor.layers": { args: [], tags: [] },
+  "security.policyEditor.listsSummary": {
+    args: ["inherited", "own"],
+    tags: ["link"],
+  },
+  "security.policyEditor.loadFailed": { args: [], tags: [] },
+  "security.policyEditor.loading": { args: [], tags: [] },
+  "security.policyEditor.notObject": { args: [], tags: [] },
+  "security.policyEditor.notSaved": { args: [], tags: [] },
+  "security.policyEditor.outsideKeys": { args: ["keys", "outside"], tags: [] },
+  "security.policyEditor.publish": { args: [], tags: [] },
+  "security.policyEditor.publishSummary": { args: [], tags: [] },
+  "security.policyEditor.published": { args: ["number"], tags: [] },
+  "security.policyEditor.reload": { args: [], tags: [] },
+  "security.policyEditor.saveDraft": { args: [], tags: [] },
+  "security.policyEditor.saved": { args: [], tags: [] },
+  "security.policyEditor.saving": { args: [], tags: [] },
+  "security.policyEditor.schemaFailed": { args: [], tags: [] },
+  "security.policyEditor.sourceDraftNoHead": { args: ["revision"], tags: [] },
+  "security.policyEditor.sourceDraftOverHead": {
+    args: ["head", "revision"],
+    tags: [],
+  },
+  "security.policyEditor.sourceHead": { args: ["head"], tags: [] },
+  "security.policyEditor.sourceNone": { args: [], tags: [] },
+  "security.policyEditor.tabJson": { args: ["tab"], tags: [] },
+  "security.policyEditor.testRequest": { args: [], tags: ["link"] },
+  "security.policyEditor.title": { args: ["scope"], tags: [] },
+  "security.policyEditor.unsaved": { args: [], tags: [] },
+  "security.policyEditor.unsavedNotListed": { args: [], tags: [] },
+  "security.policyEditor.versions": { args: [], tags: [] },
+  "security.policyEditor.wholePolicy": { args: [], tags: [] },
+  "security.policyFields.chooseValue": { args: [], tags: [] },
+  "security.policyFields.default": { args: [], tags: [] },
+  "security.policyFields.durationExample": { args: [], tags: [] },
+  "security.policyFields.example": { args: ["example"], tags: [] },
+  "security.policyFields.exampleOf": { args: ["label"], tags: [] },
+  "security.policyFields.inheritedFrom": { args: [], tags: ["scope"] },
+  "security.policyFields.jsonExample": { args: [], tags: [] },
+  "security.policyFields.linesExample": { args: [], tags: [] },
+  "security.policyFields.lockedBy": { args: [], tags: ["scope"] },
+  "security.policyFields.notSet": { args: [], tags: [] },
+  "security.policyFields.off": { args: [], tags: [] },
+  "security.policyFields.offLabel": { args: ["label"], tags: [] },
+  "security.policyFields.on": { args: [], tags: [] },
+  "security.policyFields.overFrom": { args: ["scope", "value"], tags: [] },
+  "security.policyFields.override": { args: [], tags: [] },
+  "security.policyFields.resetToDefault": { args: [], tags: [] },
+  "security.policyFields.resetToInherited": { args: [], tags: [] },
+  "security.policyFields.setHere": { args: [], tags: [] },
+  "security.policySchema.noComponent": { args: ["component"], tags: [] },
+  "security.policySummaries.counted": {
+    args: ["action", "event", "threshold", "window"],
+    tags: [],
+  },
+  "security.policySummaries.countedFor": {
+    args: ["action", "duration", "event", "threshold", "window"],
+    tags: [],
+  },
+  "security.policySummaries.countedUntilLifted": {
+    args: ["action", "event", "threshold", "window"],
+    tags: [],
+  },
+  "security.policySummaries.limit": {
+    args: ["key", "limit", "window"],
+    tags: [],
+  },
+  "security.policySummaries.limitOn": {
+    args: ["key", "limit", "routes", "window"],
+    tags: [],
+  },
+  "security.policyTabs.apikeys": { args: [], tags: [] },
+  "security.policyTabs.bots": { args: [], tags: [] },
+  "security.policyTabs.connections": { args: [], tags: [] },
+  "security.policyTabs.counted": { args: [], tags: [] },
+  "security.policyTabs.crawlers": { args: [], tags: [] },
+  "security.policyTabs.deception": { args: [], tags: [] },
+  "security.policyTabs.general": { args: [], tags: [] },
+  "security.policyTabs.identity": { args: [], tags: [] },
+  "security.policyTabs.json": { args: [], tags: [] },
+  "security.policyTabs.limits": { args: [], tags: [] },
+  "security.policyTabs.lists": { args: [], tags: [] },
+  "security.policyTabs.rules": { args: [], tags: [] },
+  "security.policyTabs.shape": { args: [], tags: [] },
+  "security.policyTabs.signin": { args: [], tags: [] },
+  "security.policyVersions.actions": { args: [], tags: [] },
+  "security.policyVersions.approvalOpened": {
+    args: ["id", "status"],
+    tags: ["strong"],
+  },
+  "security.policyVersions.by": { args: [], tags: [] },
+  "security.policyVersions.compare": { args: [], tags: [] },
+  "security.policyVersions.compareFailed": { args: [], tags: [] },
+  "security.policyVersions.compareVersion": { args: ["number"], tags: [] },
+  "security.policyVersions.compareWithPublished": { args: [], tags: [] },
+  "security.policyVersions.compared": { args: [], tags: [] },
+  "security.policyVersions.comparing": { args: [], tags: [] },
+  "security.policyVersions.conflict": { args: [], tags: [] },
+  "security.policyVersions.editorLink": { args: [], tags: [] },
+  "security.policyVersions.empty": { args: [], tags: [] },
+  "security.policyVersions.message": { args: [], tags: [] },
+  "security.policyVersions.pages": { args: [], tags: [] },
+  "security.policyVersions.published": { args: [], tags: [] },
+  "security.policyVersions.publishedBadge": { args: [], tags: [] },
+  "security.policyVersions.readFailed": { args: [], tags: [] },
+  "security.policyVersions.reload": { args: [], tags: [] },
+  "security.policyVersions.rollBack": { args: [], tags: [] },
+  "security.policyVersions.rollbackSummary": { args: ["number"], tags: [] },
+  "security.policyVersions.rolledBack": { args: ["number"], tags: [] },
+  "security.policyVersions.same": { args: [], tags: [] },
+  "security.policyVersions.table": { args: [], tags: [] },
+  "security.policyVersions.tickOneMore": { args: [], tags: [] },
+  "security.policyVersions.title": { args: ["scope"], tags: [] },
+  "security.policyVersions.version": { args: [], tags: [] },
+  "security.requestParse.badRequestLine": { args: [], tags: [] },
+  "security.requestParse.badTarget": { args: [], tags: [] },
+  "security.requestParse.badUrl": { args: [], tags: [] },
+  "security.requestParse.noUrl": { args: [], tags: [] },
+  "security.requestParse.notCurl": { args: [], tags: [] },
+  "security.requestParse.notHeader": { args: ["line"], tags: [] },
+  "security.requestParse.openQuote": { args: [], tags: [] },
+  "security.requestRules.add": { args: [], tags: [] },
+  "security.requestRules.apply": { args: [], tags: [] },
+  "security.requestRules.cancel": { args: [], tags: [] },
+  "security.requestRules.edit": { args: [], tags: [] },
+  "security.requestRules.editRule": { args: [], tags: [] },
+  "security.requestRules.inherited": { args: [], tags: [] },
+  "security.requestRules.inheritedLine": {
+    args: ["action", "id", "locked", "scope", "when"],
+    tags: ["badge", "code"],
+  },
+  "security.requestRules.newRule": { args: [], tags: [] },
+  "security.requestRules.none": { args: [], tags: [] },
+  "security.requestRules.ownLine": {
+    args: ["action", "id", "locked", "mode", "when"],
+    tags: ["badge", "code", "dry", "off"],
+  },
+  "security.requestRules.remove": { args: [], tags: [] },
+  "security.ruleEdit.back": { args: [], tags: [] },
+  "security.ruleEdit.conflict": { args: [], tags: [] },
+  "security.ruleEdit.editTitle": { args: ["id", "scope"], tags: [] },
+  "security.ruleEdit.inherited": { args: ["id", "scope"], tags: [] },
+  "security.ruleEdit.loadFailed": { args: [], tags: [] },
+  "security.ruleEdit.loading": { args: [], tags: [] },
+  "security.ruleEdit.newTitle": { args: ["scope"], tags: [] },
+  "security.ruleEdit.noSuchRule": { args: ["id", "scope"], tags: [] },
+  "security.ruleEdit.notSaved": { args: [], tags: [] },
+  "security.ruleEdit.saved": { args: ["id"], tags: [] },
+  "security.ruleEditor.action": { args: [], tags: [] },
+  "security.ruleEditor.actionBan": { args: [], tags: [] },
+  "security.ruleEditor.actionBlock": { args: [], tags: [] },
+  "security.ruleEditor.actionChallenge": { args: [], tags: [] },
+  "security.ruleEditor.actionDrop": { args: [], tags: [] },
+  "security.ruleEditor.actionLog": { args: [], tags: [] },
+  "security.ruleEditor.cancel": { args: [], tags: [] },
+  "security.ruleEditor.card": { args: [], tags: [] },
+  "security.ruleEditor.code": { args: [], tags: [] },
+  "security.ruleEditor.crawlers": { args: [], tags: [] },
+  "security.ruleEditor.crawlersApply": { args: [], tags: [] },
+  "security.ruleEditor.crawlersDefault": { args: [], tags: [] },
+  "security.ruleEditor.crawlersSkip": { args: [], tags: [] },
+  "security.ruleEditor.duration": { args: [], tags: [] },
+  "security.ruleEditor.durationPlaceholder": { args: [], tags: [] },
+  "security.ruleEditor.formLabel": { args: [], tags: [] },
+  "security.ruleEditor.id": { args: [], tags: [] },
+  "security.ruleEditor.idPlaceholder": { args: [], tags: [] },
+  "security.ruleEditor.locked": { args: [], tags: [] },
+  "security.ruleEditor.mode": { args: [], tags: [] },
+  "security.ruleEditor.modeDryRun": { args: [], tags: [] },
+  "security.ruleEditor.modeEnforce": { args: [], tags: [] },
+  "security.ruleEditor.modeOff": { args: [], tags: [] },
+  "security.ruleEditor.notSaved": { args: [], tags: [] },
+  "security.ruleEditor.save": { args: [], tags: [] },
+  "security.ruleEditor.saving": { args: [], tags: [] },
+  "security.ruleEditor.status": { args: [], tags: [] },
+  "security.ruleEditor.untilLifted": { args: [], tags: [] },
+  "security.ruleEditor.weight": { args: [], tags: [] },
+  "security.ruleEditor.when": { args: [], tags: [] },
+  "security.ruleModel.badId": { args: [], tags: [] },
+  "security.ruleModel.badStatus": { args: [], tags: [] },
+  "security.ruleModel.badWeight": { args: [], tags: [] },
+  "security.ruleModel.exists": { args: ["id"], tags: [] },
+  "security.ruleTest.apiKey": { args: [], tags: [] },
+  "security.ruleTest.apiKeyPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.asn": { args: [], tags: [] },
+  "security.ruleTest.asnPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.assume": { args: [], tags: [] },
+  "security.ruleTest.back": { args: [], tags: [] },
+  "security.ruleTest.badAsn": { args: [], tags: [] },
+  "security.ruleTest.badHops": { args: [], tags: [] },
+  "security.ruleTest.badLimit": { args: ["line"], tags: [] },
+  "security.ruleTest.badScore": { args: [], tags: [] },
+  "security.ruleTest.chooseService": { args: [], tags: [] },
+  "security.ruleTest.classes": { args: [], tags: [] },
+  "security.ruleTest.classesPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.client": { args: [], tags: [] },
+  "security.ruleTest.clientIpHeader": { args: [], tags: [] },
+  "security.ruleTest.clientIpHeaderPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.clientLine": {
+    args: [
+      "address",
+      "hasAddress",
+      "hasKey",
+      "hasService",
+      "key",
+      "service",
+      "source",
+    ],
+    tags: [],
+  },
+  "security.ruleTest.columnDid": { args: [], tags: [] },
+  "security.ruleTest.columnLayer": { args: [], tags: [] },
+  "security.ruleTest.columnRule": { args: [], tags: [] },
+  "security.ruleTest.columnWhy": { args: [], tags: [] },
+  "security.ruleTest.country": { args: [], tags: [] },
+  "security.ruleTest.countryPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.crawler": { args: ["by", "id", "verdict"], tags: [] },
+  "security.ruleTest.decision": {
+    args: ["action", "code", "hasCode", "hasStatus", "status"],
+    tags: ["badge"],
+  },
+  "security.ruleTest.description": { args: [], tags: [] },
+  "security.ruleTest.didDryRun": {
+    args: ["action", "wouldHaveBeen"],
+    tags: [],
+  },
+  "security.ruleTest.failed": { args: [], tags: [] },
+  "security.ruleTest.fillForm": { args: [], tags: [] },
+  "security.ruleTest.headers": { args: [], tags: [] },
+  "security.ruleTest.headersPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.hits": { args: [], tags: [] },
+  "security.ruleTest.hop": { args: ["address", "source", "trusted"], tags: [] },
+  "security.ruleTest.hops": { args: [], tags: [] },
+  "security.ruleTest.hopsPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.keys": { args: [], tags: [] },
+  "security.ruleTest.limits": { args: [], tags: [] },
+  "security.ruleTest.limitsPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.method": { args: [], tags: [] },
+  "security.ruleTest.methodPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.noHits": { args: [], tags: [] },
+  "security.ruleTest.noRanges": { args: [], tags: [] },
+  "security.ruleTest.notEvaluated": { args: ["list"], tags: [] },
+  "security.ruleTest.pasteCard": { args: [], tags: [] },
+  "security.ruleTest.pasteLabel": { args: [], tags: [] },
+  "security.ruleTest.pastePlaceholder": { args: [], tags: [] },
+  "security.ruleTest.pasteRefused": { args: ["reason"], tags: [] },
+  "security.ruleTest.path": { args: [], tags: [] },
+  "security.ruleTest.pathPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.pathSlash": { args: [], tags: [] },
+  "security.ruleTest.peer": { args: [], tags: [] },
+  "security.ruleTest.peerPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.policyLine": {
+    args: [
+      "delayMs",
+      "draft",
+      "hasDelay",
+      "hasDraft",
+      "hasRetry",
+      "retryAfter",
+      "risk",
+      "service",
+      "versions",
+    ],
+    tags: [],
+  },
+  "security.ruleTest.profile": { args: [], tags: [] },
+  "security.ruleTest.profilePlaceholder": { args: [], tags: [] },
+  "security.ruleTest.ranges": { args: [], tags: [] },
+  "security.ruleTest.rangesPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.request": { args: [], tags: [] },
+  "security.ruleTest.result": { args: [], tags: [] },
+  "security.ruleTest.route": { args: [], tags: [] },
+  "security.ruleTest.routePlaceholder": { args: [], tags: [] },
+  "security.ruleTest.run": { args: [], tags: [] },
+  "security.ruleTest.runsThrough": { args: ["draft", "scope"], tags: [] },
+  "security.ruleTest.score": { args: [], tags: [] },
+  "security.ruleTest.scorePlaceholder": { args: [], tags: [] },
+  "security.ruleTest.service": { args: [], tags: [] },
+  "security.ruleTest.servicePlaceholder": { args: [], tags: [] },
+  "security.ruleTest.session": { args: [], tags: [] },
+  "security.ruleTest.sessionPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.step": {
+    args: ["check", "decided", "hasRule", "layer", "outcome", "rule"],
+    tags: [],
+  },
+  "security.ruleTest.steps": { args: [], tags: [] },
+  "security.ruleTest.subjectKey": { args: ["key", "kind"], tags: ["code"] },
+  "security.ruleTest.tenant": { args: [], tags: [] },
+  "security.ruleTest.tenantPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.testing": { args: [], tags: [] },
+  "security.ruleTest.title": { args: [], tags: [] },
+  "security.ruleTest.trust": { args: [], tags: [] },
+  "security.ruleTest.trustHops": { args: [], tags: [] },
+  "security.ruleTest.trustOff": { args: [], tags: [] },
+  "security.ruleTest.trustOn": { args: [], tags: [] },
+  "security.ruleTest.trustRanges": { args: [], tags: [] },
+  "security.ruleTest.useDraft": { args: ["scope"], tags: [] },
+  "security.ruleTest.user": { args: [], tags: [] },
+  "security.ruleTest.userPlaceholder": { args: [], tags: [] },
+  "security.ruleTest.whereFrom": { args: [], tags: [] },
+  "security.ruleTest.whoCalls": { args: [], tags: [] },
+  "security.rules.addedInDraft": { args: [], tags: [] },
+  "security.rules.approvalOpened": { args: [], tags: ["link"] },
+  "security.rules.changedInDraft": { args: [], tags: [] },
+  "security.rules.columnAction": { args: [], tags: [] },
+  "security.rules.columnChange": { args: [], tags: [] },
+  "security.rules.columnDraft": { args: [], tags: [] },
+  "security.rules.columnFrom": { args: [], tags: [] },
+  "security.rules.columnHits": { args: [], tags: [] },
+  "security.rules.columnMode": { args: [], tags: [] },
+  "security.rules.columnRule": { args: [], tags: [] },
+  "security.rules.columnWouldBlock": { args: [], tags: [] },
+  "security.rules.discard": { args: [], tags: [] },
+  "security.rules.discardConfirm": { args: [], tags: [] },
+  "security.rules.discardDescription": { args: [], tags: [] },
+  "security.rules.discardTitle": { args: [], tags: [] },
+  "security.rules.discarded": { args: [], tags: [] },
+  "security.rules.draftOpen": { args: ["count", "removed"], tags: [] },
+  "security.rules.edit": { args: [], tags: [] },
+  "security.rules.inherited": { args: [], tags: [] },
+  "security.rules.inheritedLabel": { args: [], tags: [] },
+  "security.rules.loadFailed": { args: [], tags: [] },
+  "security.rules.loading": { args: [], tags: [] },
+  "security.rules.locked": { args: [], tags: [] },
+  "security.rules.lockedBelow": { args: [], tags: [] },
+  "security.rules.managed": {
+    args: ["excluded", "excludedCount", "hasWeight", "mode", "weight"],
+    tags: [],
+  },
+  "security.rules.managedOff": { args: [], tags: [] },
+  "security.rules.managedShips": { args: ["version"], tags: ["code"] },
+  "security.rules.managedTitle": { args: [], tags: [] },
+  "security.rules.modeDryRun": { args: [], tags: [] },
+  "security.rules.modeEnforce": { args: [], tags: [] },
+  "security.rules.modeOff": { args: [], tags: [] },
+  "security.rules.newRule": { args: [], tags: [] },
+  "security.rules.notRemoved": { args: [], tags: [] },
+  "security.rules.own": { args: [], tags: [] },
+  "security.rules.ownEmpty": { args: [], tags: [] },
+  "security.rules.ownEmptyHint": { args: [], tags: [] },
+  "security.rules.publish": { args: [], tags: [] },
+  "security.rules.publishConflict": { args: [], tags: [] },
+  "security.rules.publishSummary": { args: [], tags: [] },
+  "security.rules.published": { args: ["number"], tags: [] },
+  "security.rules.remove": { args: [], tags: [] },
+  "security.rules.removeConflict": { args: [], tags: [] },
+  "security.rules.removeDescription": { args: [], tags: [] },
+  "security.rules.removeTitle": { args: ["id"], tags: [] },
+  "security.rules.removed": { args: ["id"], tags: [] },
+  "security.rules.removing": { args: [], tags: [] },
+  "security.rules.testRequest": { args: [], tags: [] },
+  "security.rules.title": { args: ["scope"], tags: [] },
   "security.scope.choose": { args: [], tags: [] },
   "security.scope.filter": { args: [], tags: [] },
   "security.scope.global": { args: [], tags: [] },
@@ -2359,6 +4607,148 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.secretOnce.copyLabel": { args: ["label"], tags: [] },
   "security.secretOnce.done": { args: [], tags: [] },
   "security.secretOnce.shown": { args: ["label", "use"], tags: ["strong"] },
+  "security.sections.agents": { args: [], tags: [] },
+  "security.sections.alerts": { args: [], tags: [] },
+  "security.sections.analytics": { args: [], tags: [] },
+  "security.sections.api": { args: [], tags: [] },
+  "security.sections.approvals": { args: [], tags: [] },
+  "security.sections.audit": { args: [], tags: [] },
+  "security.sections.bans": { args: [], tags: [] },
+  "security.sections.events": { args: [], tags: [] },
+  "security.sections.lists": { args: [], tags: [] },
+  "security.sections.policies": { args: [], tags: [] },
+  "security.sections.rules": { args: [], tags: [] },
+  "security.sections.services": { args: [], tags: [] },
+  "security.sections.sessions": { args: [], tags: [] },
+  "security.serviceFigures.modeDryRun": { args: [], tags: [] },
+  "security.serviceFigures.modeEnforced": { args: [], tags: [] },
+  "security.serviceFigures.modeEnforcedDry": { args: ["count"], tags: [] },
+  "security.serviceFigures.modeOff": { args: [], tags: [] },
+  "security.serviceForm.breadcrumb": { args: [], tags: [] },
+  "security.serviceForm.card": { args: [], tags: [] },
+  "security.serviceForm.changedSince": { args: [], tags: [] },
+  "security.serviceForm.create": { args: [], tags: [] },
+  "security.serviceForm.created": { args: [], tags: [] },
+  "security.serviceForm.delete": { args: [], tags: [] },
+  "security.serviceForm.deleteConfirm": { args: [], tags: [] },
+  "security.serviceForm.deleteDescription": { args: [], tags: [] },
+  "security.serviceForm.deleteTitle": { args: ["name"], tags: [] },
+  "security.serviceForm.deleteType": { args: ["id"], tags: ["code"] },
+  "security.serviceForm.deleted": { args: [], tags: [] },
+  "security.serviceForm.deleting": { args: [], tags: [] },
+  "security.serviceForm.environment": { args: [], tags: [] },
+  "security.serviceForm.environmentPlaceholder": { args: [], tags: [] },
+  "security.serviceForm.group": { args: ["id", "name"], tags: [] },
+  "security.serviceForm.groups": { args: [], tags: [] },
+  "security.serviceForm.groupsLoading": { args: [], tags: [] },
+  "security.serviceForm.groupsReadFailed": { args: [], tags: [] },
+  "security.serviceForm.hosts": { args: [], tags: [] },
+  "security.serviceForm.hostsHint": { args: [], tags: [] },
+  "security.serviceForm.hostsPlaceholder": { args: [], tags: [] },
+  "security.serviceForm.id": { args: [], tags: [] },
+  "security.serviceForm.idHint": { args: [], tags: [] },
+  "security.serviceForm.idPlaceholder": { args: [], tags: [] },
+  "security.serviceForm.idTaken": { args: [], tags: [] },
+  "security.serviceForm.itsPolicy": { args: [], tags: [] },
+  "security.serviceForm.labels": { args: [], tags: [] },
+  "security.serviceForm.labelsHint": { args: [], tags: [] },
+  "security.serviceForm.labelsInvalid": { args: [], tags: [] },
+  "security.serviceForm.labelsPlaceholder": { args: [], tags: [] },
+  "security.serviceForm.loading": { args: [], tags: [] },
+  "security.serviceForm.name": { args: [], tags: [] },
+  "security.serviceForm.namePlaceholder": { args: [], tags: [] },
+  "security.serviceForm.newTitle": { args: [], tags: [] },
+  "security.serviceForm.noGroup": { args: [], tags: [] },
+  "security.serviceForm.readFailed": { args: [], tags: [] },
+  "security.serviceForm.reload": { args: [], tags: [] },
+  "security.serviceForm.requireStepUp": { args: [], tags: [] },
+  "security.serviceForm.save": { args: [], tags: [] },
+  "security.serviceForm.saveFailed": { args: [], tags: [] },
+  "security.serviceForm.saved": { args: [], tags: [] },
+  "security.serviceForm.saving": { args: [], tags: [] },
+  "security.serviceForm.title": { args: ["name"], tags: [] },
+  "security.serviceForm.topology": { args: [], tags: [] },
+  "security.serviceForm.topologyHint": { args: [], tags: [] },
+  "security.serviceGroups.cancel": { args: [], tags: [] },
+  "security.serviceGroups.changedSince": { args: [], tags: [] },
+  "security.serviceGroups.create": { args: [], tags: [] },
+  "security.serviceGroups.created": { args: [], tags: [] },
+  "security.serviceGroups.delete": { args: [], tags: [] },
+  "security.serviceGroups.deleteConfirm": { args: [], tags: [] },
+  "security.serviceGroups.deleteConflict": { args: [], tags: [] },
+  "security.serviceGroups.deleteDescription": { args: [], tags: [] },
+  "security.serviceGroups.deleteTitle": { args: ["name"], tags: [] },
+  "security.serviceGroups.deleted": { args: [], tags: [] },
+  "security.serviceGroups.deleting": { args: [], tags: [] },
+  "security.serviceGroups.edit": { args: [], tags: [] },
+  "security.serviceGroups.editTitle": { args: ["name"], tags: [] },
+  "security.serviceGroups.emptyDescription": { args: [], tags: [] },
+  "security.serviceGroups.emptyTitle": { args: [], tags: [] },
+  "security.serviceGroups.id": { args: [], tags: [] },
+  "security.serviceGroups.idHint": { args: [], tags: [] },
+  "security.serviceGroups.idPlaceholder": { args: [], tags: [] },
+  "security.serviceGroups.idTaken": { args: [], tags: [] },
+  "security.serviceGroups.labels": { args: [], tags: [] },
+  "security.serviceGroups.labelsHint": { args: [], tags: [] },
+  "security.serviceGroups.labelsInvalid": { args: [], tags: [] },
+  "security.serviceGroups.labelsPlaceholder": { args: [], tags: [] },
+  "security.serviceGroups.loading": { args: [], tags: [] },
+  "security.serviceGroups.name": { args: [], tags: [] },
+  "security.serviceGroups.namePlaceholder": { args: [], tags: [] },
+  "security.serviceGroups.newGroup": { args: [], tags: [] },
+  "security.serviceGroups.newTitle": { args: [], tags: [] },
+  "security.serviceGroups.noService": { args: [], tags: [] },
+  "security.serviceGroups.parent": { args: [], tags: [] },
+  "security.serviceGroups.parentHint": { args: [], tags: [] },
+  "security.serviceGroups.parentNone": { args: [], tags: [] },
+  "security.serviceGroups.parentOption": { args: ["id", "name"], tags: [] },
+  "security.serviceGroups.parentPlaceholder": { args: [], tags: [] },
+  "security.serviceGroups.policy": { args: [], tags: [] },
+  "security.serviceGroups.readFailed": { args: [], tags: [] },
+  "security.serviceGroups.reload": { args: [], tags: [] },
+  "security.serviceGroups.save": { args: [], tags: [] },
+  "security.serviceGroups.saveFailed": { args: [], tags: [] },
+  "security.serviceGroups.saved": { args: [], tags: [] },
+  "security.serviceGroups.saving": { args: [], tags: [] },
+  "security.serviceGroups.title": { args: [], tags: [] },
+  "security.services.agentsInState": { args: ["count", "state"], tags: [] },
+  "security.services.agentsLate": { args: ["count"], tags: [] },
+  "security.services.agentsNeverSeen": { args: ["count"], tags: [] },
+  "security.services.agentsOffline": { args: ["count"], tags: [] },
+  "security.services.agentsOk": { args: ["count"], tags: [] },
+  "security.services.agentsSignatureFailing": { args: ["count"], tags: [] },
+  "security.services.agentsUnreadable": { args: ["count"], tags: [] },
+  "security.services.bundleVersion": { args: ["version"], tags: [] },
+  "security.services.bundles": { args: ["versions"], tags: [] },
+  "security.services.bundlesKeys": { args: ["keys", "versions"], tags: [] },
+  "security.services.bundlesOfLatest": {
+    args: ["latest", "versions"],
+    tags: [],
+  },
+  "security.services.bundlesOfLatestKeys": {
+    args: ["keys", "latest", "versions"],
+    tags: [],
+  },
+  "security.services.colAgents": { args: [], tags: [] },
+  "security.services.colBlocked": { args: [], tags: [] },
+  "security.services.colEnvironment": { args: [], tags: [] },
+  "security.services.colGroups": { args: [], tags: [] },
+  "security.services.colMode": { args: [], tags: [] },
+  "security.services.colRate": { args: [], tags: [] },
+  "security.services.colService": { args: [], tags: [] },
+  "security.services.colTopology": { args: [], tags: [] },
+  "security.services.doesNotCompile": { args: [], tags: [] },
+  "security.services.emptyDescription": { args: [], tags: [] },
+  "security.services.emptyTitle": { args: [], tags: [] },
+  "security.services.newService": { args: [], tags: [] },
+  "security.services.noAgent": { args: [], tags: [] },
+  "security.services.pagerLabel": { args: [], tags: [] },
+  "security.services.policy": { args: [], tags: [] },
+  "security.services.readFailed": { args: [], tags: [] },
+  "security.services.title": { args: [], tags: [] },
+  "security.servicesNav.groups": { args: [], tags: [] },
+  "security.servicesNav.label": { args: [], tags: [] },
+  "security.servicesNav.services": { args: [], tags: [] },
   "security.session.who": { args: ["id", "name"], tags: [] },
   "security.sessionForm.activityMissing": { args: [], tags: [] },
   "security.sessionForm.durationFormat": { args: ["example"], tags: [] },

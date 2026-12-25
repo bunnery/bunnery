@@ -28,3 +28,37 @@ export const LAYOUT_TEXT = defineMessages("security.layout", {
   breakGlassTitle:
     "Every action is recorded as the break-glass account's and alerted.",
 });
+
+/**
+ * Each section's name in the nav, keyed by the section's id: the English is
+ * `SECURITY_SECTIONS`' `label`, which stays the contract a host's side menu
+ * reads.
+ */
+export const SECTION_TEXT = defineMessages("security.sections", {
+  /** The analytics section: traffic, outcomes and offenders at a glance. */
+  analytics: "Analytics",
+  /** The services section: the services and groups the policy protects. */
+  services: "Services",
+  /** The policies section: the policy and its versions. */
+  policies: "Policies",
+  /** The rules section: the request rules. */
+  rules: "Rules",
+  /** The lists section: allow and deny lists. */
+  lists: "Lists",
+  /** The bans section: manual and automatic bans. */
+  bans: "Bans",
+  /** The events section: the decisions recorded. */
+  events: "Events",
+  /** The audit section: the log of every change. */
+  audit: "Audit",
+  /** The approvals section: changes waiting for a second operator. */
+  approvals: "Approvals",
+  /** The agents section: the services' agents. */
+  agents: "Agents",
+  /** The alerts section: alert rules and open alerts. */
+  alerts: "Alerts",
+  /** The sessions section: the idle timeout's setting. */
+  sessions: "Sessions",
+  /** The API reference section: the security API's own documentation. */
+  api: "API reference",
+});

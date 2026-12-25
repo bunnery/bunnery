@@ -9,6 +9,7 @@
  * without `services:write` on the service's own scope (a binding on a
  * group above covers it); creating one needs it on global.
  */
+import type { ReactNode } from "react";
 import type { ServiceDto } from "./queries";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -22,6 +23,7 @@ import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -32,7 +34,13 @@ import { SCOPE_PARAM } from "../../scope/scope";
 import { withStepUp } from "../../stepUp";
 import { isConflict } from "../lists/policy";
 import { servicesKeys, useAllGroups, useCanOn } from "./queries";
+import { SERVICE_FORM_TEXT } from "./serviceFormText";
 import { ServicesNav } from "./ServicesNav";
+
+/** The service's id in the delete confirmation, as code. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** The form's fields. */
 interface Draft {
@@ -70,6 +78,7 @@ function draftOf(service: ServiceDto | undefined): Draft {
 
 /** See the module's description. */
 export function ServiceForm() {
+  const t = useText(SERVICE_FORM_TEXT);
   const { id } = useParams<{ id?: string }>();
   const creating = id === undefined || id === "new";
   const { client } = useSecurityClient();
@@ -79,14 +88,13 @@ export function ServiceForm() {
     queryFn: ({ signal }) =>
       dataOf(client.get("/services/:id", { params: { id: id! }, signal })),
   });
-  if (!creating && service.isPending)
-    return <Spinner label="Loading the service" />;
+  if (!creating && service.isPending) return <Spinner label={t("loading")} />;
   if (!creating && service.isError)
     return (
       <div className="screen">
         <ErrorView
           error={service.error}
-          title="The service could not be read"
+          title={t("readFailed")}
           onRetry={() => void service.refetch()}
         />
       </div>
@@ -109,6 +117,7 @@ function ServiceFormView({
   service: ServiceDto | undefined;
   onReload: () => void;
 }) {
+  const t = useText(SERVICE_FORM_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -166,9 +175,7 @@ function ServiceFormView({
             ),
       );
       await queryClient.invalidateQueries({ queryKey: servicesKeys.all() });
-      toast.success(
-        service === undefined ? "Service created" : "Service saved",
-      );
+      toast.success(service === undefined ? t("created") : t("saved"));
       if (service === undefined)
         navigate(`/services/${encodeURIComponent(saved.id)}`);
     } catch (caught) {
@@ -190,11 +197,13 @@ function ServiceFormView({
             key="services"
             to="/services"
           >
-            Services
+            {t("breadcrumb")}
           </Link>,
         ]}
         title={
-          service === undefined ? "New service" : `Service ${service.name}`
+          service === undefined
+            ? t("newTitle")
+            : t("title", { name: service.name })
         }
         {...(service === undefined
           ? {}
@@ -204,7 +213,7 @@ function ServiceFormView({
                   className="btn btn-secondary btn-sm"
                   to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(`service:${service.id}`)}`}
                 >
-                  Its policy
+                  {t("itsPolicy")}
                 </Link>
               ),
             })}
@@ -216,17 +225,13 @@ function ServiceFormView({
           role="alert"
           data-testid="service-conflict"
         >
-          <p>
-            {service === undefined
-              ? "A service with this id exists already."
-              : "Someone changed this service since you read it: your changes were not saved."}
-          </p>
+          <p>{service === undefined ? t("idTaken") : t("changedSince")}</p>
           {service === undefined ? null : (
             <Button
               size="sm"
               onClick={onReload}
             >
-              Reload
+              {t("reload")}
             </Button>
           )}
         </div>
@@ -234,7 +239,7 @@ function ServiceFormView({
       {error === null ? null : (
         <ProblemBanner
           error={error}
-          title="The service was not saved"
+          title={t("saveFailed")}
           isApiError={isApiError}
           onDismiss={() => setError(null)}
         />
@@ -245,15 +250,15 @@ function ServiceFormView({
           void save();
         }}
       >
-        <Card title="The service">
+        <Card title={t("card")}>
           <div className="form-grid">
             {service === undefined ? (
               <Field
-                label="Id"
-                hint="Letters, digits, _, . and -; made up from the name when empty."
+                label={t("id")}
+                hint={t("idHint")}
               >
                 <TextInput
-                  placeholder="e.g. checkout-api"
+                  placeholder={t("idPlaceholder")}
                   data-testid="service-id"
                   disabled={!canWrite}
                   value={draft.id}
@@ -262,11 +267,11 @@ function ServiceFormView({
               </Field>
             ) : null}
             <Field
-              label="Name"
+              label={t("name")}
               required
             >
               <TextInput
-                placeholder="e.g. Checkout API"
+                placeholder={t("namePlaceholder")}
                 data-testid="service-name"
                 disabled={!canWrite}
                 value={draft.name}
@@ -277,28 +282,25 @@ function ServiceFormView({
               className="form-grid-wide services-groups"
               data-testid="service-groups"
             >
-              <legend>Groups</legend>
+              <legend>{t("groups")}</legend>
               {groups.isPending ? (
                 <Spinner
-                  label="Loading the groups"
+                  label={t("groupsLoading")}
                   showLabel
                 />
               ) : groups.isError ? (
                 <ErrorView
                   error={groups.error}
-                  title="The groups could not be read"
+                  title={t("groupsReadFailed")}
                   onRetry={() => void groups.refetch()}
                 />
               ) : allGroups.length === 0 ? (
-                <p className="field-hint">
-                  No group yet. Make one on the Groups screen to give several
-                  services a shared policy layer.
-                </p>
+                <p className="field-hint">{t("noGroup")}</p>
               ) : (
                 allGroups.map((group) => (
                   <Checkbox
                     key={group.id}
-                    label={`${group.name} (${group.id})`}
+                    label={t("group", { name: group.name, id: group.id })}
                     disabled={!canWrite}
                     checked={draft.groups.includes(group.id)}
                     onChange={(checked) =>
@@ -312,9 +314,9 @@ function ServiceFormView({
                 ))
               )}
             </fieldset>
-            <Field label="Environment">
+            <Field label={t("environment")}>
               <TextInput
-                placeholder="e.g. production"
+                placeholder={t("environmentPlaceholder")}
                 data-testid="service-environment"
                 disabled={!canWrite}
                 value={draft.environment}
@@ -322,13 +324,13 @@ function ServiceFormView({
               />
             </Field>
             <Field
-              label="Hosts"
-              hint="One per line."
+              label={t("hosts")}
+              hint={t("hostsHint")}
               className="form-grid-wide"
             >
               {(control) => (
                 <textarea
-                  placeholder={"checkout.example.com\napi.checkout.example.com"}
+                  placeholder={t("hostsPlaceholder")}
                   {...control}
                   className="input"
                   rows={3}
@@ -340,8 +342,8 @@ function ServiceFormView({
               )}
             </Field>
             <Field
-              label="Topology"
-              hint="a: one process; b: several processes sharing one store; c: several hosts, each with an agent."
+              label={t("topology")}
+              hint={t("topologyHint")}
             >
               <Select
                 alwaysSet
@@ -358,13 +360,13 @@ function ServiceFormView({
               />
             </Field>
             <Field
-              label="Labels"
-              hint="A JSON object of strings."
+              label={t("labels")}
+              hint={t("labelsHint")}
               className="form-grid-wide"
-              {...(labels === null ? { error: "must be a JSON object" } : {})}
+              {...(labels === null ? { error: t("labelsInvalid") } : {})}
             >
               <JsonEditor
-                placeholder='{ "team": "payments", "tier": "1" }'
+                placeholder={t("labelsPlaceholder")}
                 value={draft.labels}
                 rows={4}
                 readOnly={!canWrite}
@@ -373,7 +375,7 @@ function ServiceFormView({
             </Field>
             <Checkbox
               className="form-grid-wide"
-              label="Publishing asks for a step-up"
+              label={t("requireStepUp")}
               disabled={!canWrite}
               checked={draft.requireStepUp}
               onChange={(checked) => set({ requireStepUp: checked })}
@@ -389,7 +391,11 @@ function ServiceFormView({
                 data-testid="service-save"
                 disabled={saving || draft.name.trim() === "" || labels === null}
               >
-                {saving ? "Saving…" : service === undefined ? "Create" : "Save"}
+                {saving
+                  ? t("saving")
+                  : service === undefined
+                    ? t("create")
+                    : t("save")}
               </Button>
               {service === undefined ? null : (
                 <Button
@@ -397,7 +403,7 @@ function ServiceFormView({
                   data-testid="service-delete"
                   onClick={() => setDeleting(true)}
                 >
-                  Delete…
+                  {t("delete")}
                 </Button>
               )}
             </div>
@@ -408,17 +414,16 @@ function ServiceFormView({
         <ConfirmDialog
           open={deleting}
           onClose={() => setDeleting(false)}
-          title={`Delete service ${service.name}?`}
-          description="Its policy, versions and agents stop applying; its record is gone."
-          confirmLabel="Delete"
-          pendingLabel="Deleting…"
+          title={t("deleteTitle", { name: service.name })}
+          description={t("deleteDescription")}
+          confirmLabel={t("deleteConfirm")}
+          pendingLabel={t("deleting")}
           variant="danger"
           confirmText={service.id}
-          confirmTextLabel={
-            <>
-              Type <code>{service.id}</code> to delete it
-            </>
-          }
+          confirmTextLabel={t.rich("deleteType", {
+            id: service.id,
+            code: codeTag,
+          })}
           isApiError={isApiError}
           onConfirm={async () => {
             try {
@@ -441,7 +446,7 @@ function ServiceFormView({
             await queryClient.invalidateQueries({
               queryKey: servicesKeys.all(),
             });
-            toast.success("Service deleted");
+            toast.success(t("deleted"));
             navigate("/services");
           }}
         />

@@ -7,6 +7,7 @@ import { EmptyState } from "../../../kit/components/EmptyState";
 import { Table } from "../../../kit/components/Table";
 import { Toolbar } from "../../../kit/components/Toolbar";
 import { useQuery } from "@tanstack/react-query";
+import { useText } from "../../../kit/i18n";
 import { Badge } from "../../../kit/components/Badge";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
@@ -18,9 +19,12 @@ import { Link } from "../../router";
 import { scopeLabel } from "../../scope/scope";
 import { alertKeys, ruleCondition, SEVERITY_TONE } from "./alertQueries";
 import { describeCondition } from "./conditionForm";
+import { ALERT_RULES_TEXT, ALERTS_TEXT } from "./text";
 
 /** See the module's description. */
 export function AlertRules({ scope }: { scope: string }) {
+  const t = useText(ALERT_RULES_TEXT);
+  const ta = useText(ALERTS_TEXT);
   const { client } = useSecurityClient();
   const position = useUrlCursor(50);
   const canWrite = useCan("alerts:write");
@@ -42,19 +46,19 @@ export function AlertRules({ scope }: { scope: string }) {
   const scopeQuery = `scope=${encodeURIComponent(scope)}`;
   return (
     <section
-      aria-label="Alert rules"
+      aria-label={t("label")}
       data-testid="alerts-rules"
     >
       {canWrite ? (
         <Toolbar
-          label="Alert rule actions"
+          label={t("actionsLabel")}
           actions={
             <Link
               className="btn btn-primary btn-sm"
               to={`/alerts/rules/new?${scopeQuery}`}
               data-testid="new-alert-rule"
             >
-              New rule
+              {t("newRule")}
             </Link>
           }
         />
@@ -62,19 +66,19 @@ export function AlertRules({ scope }: { scope: string }) {
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The alert rules could not be read"
+          title={t("loadFailed")}
           onRetry={() => void page.refetch()}
         />
       ) : (
         <>
           <Table
-            label="Alert rules"
+            label={t("label")}
             empty={
               page.data !== undefined && page.data.items.length === 0 ? (
                 <div data-testid="alert-rules-empty">
                   <EmptyState
-                    title="No alert rule."
-                    description="An alert rule watches a figure and tells its channels when the figure crosses its line."
+                    title={t("emptyTitle")}
+                    description={t("emptyDescription")}
                   />
                 </div>
               ) : undefined
@@ -82,12 +86,12 @@ export function AlertRules({ scope }: { scope: string }) {
           >
             <thead>
               <tr>
-                <th scope="col">Rule</th>
-                <th scope="col">Scope</th>
-                <th scope="col">Severity</th>
-                <th scope="col">Watches</th>
-                <th scope="col">Channels</th>
-                <th scope="col">State</th>
+                <th scope="col">{t("ruleHeader")}</th>
+                <th scope="col">{t("scopeHeader")}</th>
+                <th scope="col">{t("severityHeader")}</th>
+                <th scope="col">{t("watchesHeader")}</th>
+                <th scope="col">{t("channelsHeader")}</th>
+                <th scope="col">{t("stateHeader")}</th>
               </tr>
             </thead>
             <tbody>
@@ -106,12 +110,12 @@ export function AlertRules({ scope }: { scope: string }) {
                   <td>{scopeLabel(rule.scope)}</td>
                   <td>
                     <Badge tone={SEVERITY_TONE[rule.severity]}>
-                      {rule.severity}
+                      {ta("severity", { severity: rule.severity })}
                     </Badge>
                   </td>
                   <td>{describeCondition(ruleCondition(rule))}</td>
-                  <td>{rule.channels.join(", ") || "—"}</td>
-                  <td>{rule.enabled ? "On" : "Off"}</td>
+                  <td>{rule.channels.join(", ") || ta("none")}</td>
+                  <td>{rule.enabled ? ta("on") : ta("off")}</td>
                 </tr>
               ))}
             </tbody>
@@ -119,7 +123,7 @@ export function AlertRules({ scope }: { scope: string }) {
           <UrlPager
             position={position}
             page={page.data}
-            label="Alert rule pages"
+            label={t("pagerLabel")}
           />
         </>
       )}

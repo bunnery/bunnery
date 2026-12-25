@@ -5,9 +5,11 @@
  */
 import { Table } from "../../../kit/components/Table";
 import { formatCount, formatTime } from "../../../kit/charts/chart";
+import { useFormat, useText } from "../../../kit/i18n";
 import { readAgents } from "../api";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
+import { INTEL_SOURCES_TEXT } from "./intelSourcesText";
 
 /** A feed across the agents. */
 interface Feed {
@@ -20,10 +22,13 @@ interface Feed {
 
 /** See the module's description. */
 export function IntelSources() {
+  const t = useText(INTEL_SOURCES_TEXT);
+  const f = useFormat();
   const agents = usePanelQuery("intel.agents", readAgents, { liveMs: 60_000 });
   return (
     <Panel
-      title="IP-intel sources"
+      title={t("title")}
+      loadingLabel={t("loading")}
       testId="panel-intel"
       states={[agents]}
     >
@@ -47,30 +52,32 @@ export function IntelSources() {
           }
         }
         if (feeds.size === 0)
-          return <p className="chart-empty">No agent reports an IP feed.</p>;
+          return <p className="chart-empty">{t("empty")}</p>;
         return (
-          <Table label="IP feeds">
+          <Table label={t("tableLabel")}>
             <thead>
               <tr>
-                <th scope="col">Feed</th>
-                <th scope="col">Size</th>
-                <th scope="col">Last refresh</th>
-                <th scope="col">Last failure</th>
-                <th scope="col">Agents</th>
+                <th scope="col">{t("feedColumn")}</th>
+                <th scope="col">{t("sizeColumn")}</th>
+                <th scope="col">{t("lastRefreshColumn")}</th>
+                <th scope="col">{t("lastFailureColumn")}</th>
+                <th scope="col">{t("agentsColumn")}</th>
               </tr>
             </thead>
             <tbody>
               {[...feeds].map(([id, feed]) => (
                 <tr key={id}>
                   <td className="mono">{id}</td>
-                  <td>{formatCount(feed.size)}</td>
+                  <td>{formatCount(feed.size, f.locale)}</td>
                   <td>
                     {feed.refreshedAt === null
-                      ? "never"
-                      : formatTime(feed.refreshedAt)}
+                      ? t("never")
+                      : formatTime(feed.refreshedAt, f.locale)}
                   </td>
-                  <td data-testid={`intel-error-${id}`}>{feed.error ?? "—"}</td>
-                  <td>{feed.agents}</td>
+                  <td data-testid={`intel-error-${id}`}>
+                    {feed.error ?? t("none")}
+                  </td>
+                  <td>{f.number(feed.agents)}</td>
                 </tr>
               ))}
             </tbody>
