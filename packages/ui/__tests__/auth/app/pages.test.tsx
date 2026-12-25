@@ -6,14 +6,18 @@
  * reset password, the confirmation link's landing, sign-out and the
  * problem page.
  */
-import type { AuthField } from "../../../lib/auth/browser/description";
 import type { BootResult } from "../../../app/auth/boot";
 import type { FakeApi, FakeHandler } from "./fakeApi";
 import type { AuthUiConfig } from "../../../lib/auth/browser/config";
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { act, fireEvent, page, setupDom, visit, waitFor } from "./dom";
 import { fakeApi, sessionOf } from "./fakeApi";
-import { fixtureConfig, fixtureDescription, writeShell } from "./fixtures";
+import {
+  appField,
+  fixtureConfig,
+  fixtureDescription,
+  writeShell,
+} from "./fixtures";
 
 setupDom();
 
@@ -87,44 +91,6 @@ function alertText(): string {
     .map((alert) => alert.textContent ?? "")
     .join(" ")
     .trim();
-}
-
-/** An app field of `type`, with the server's rules on. */
-function appField(overrides: Partial<AuthField> = {}): AuthField {
-  return {
-    name: "company",
-    type: "text",
-    label: "Company",
-    placeholder: null,
-    help: null,
-    required: true,
-    defaultValue: null,
-    options: null,
-    minLength: 2,
-    maxLength: 40,
-    pattern: null,
-    min: null,
-    max: null,
-    step: null,
-    unique: false,
-    signUp: true,
-    profile: "edit",
-    autocomplete: "organization",
-    inputMode: null,
-    enforced: true,
-    messages: {
-      required: "Enter your company.",
-      type: "Enter text.",
-      minLength: "Use at least 2 characters.",
-      maxLength: "Use at most 40 characters.",
-      pattern: "Use letters only.",
-      min: "Too small.",
-      max: "Too large.",
-      step: "Use a whole number.",
-      unique: "Taken.",
-    },
-    ...overrides,
-  };
 }
 
 describe("sign in", () => {

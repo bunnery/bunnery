@@ -86,6 +86,17 @@ export const errorText = defineMessages("auth.errors", {
   /** The passkey plugin's code when no passkey of the account matches the one the browser offered. */
   PASSKEY_NOT_FOUND:
     "That passkey isn't one this account has. Sign in another way, then add it.",
+  /** better-auth's code for a change that needs a recent sign-in. */
+  SESSION_NOT_FRESH: "For this change, sign in again first.",
+  /** Its code for a password change on an account that signs in without one. */
+  CREDENTIAL_ACCOUNT_NOT_FOUND: "This account signs in without a password.",
+  /** Its code when the app does not let the e-mail address change. */
+  EMAIL_CAN_NOT_BE_UPDATED: "The e-mail address can't be changed here.",
+  /** Its code for unlinking the only way left to sign in. */
+  FAILED_TO_UNLINK_LAST_ACCOUNT:
+    "That's the only way you sign in, so it stays linked.",
+  /** Its code for a service account that is linked already, here or to someone else. */
+  SOCIAL_ACCOUNT_ALREADY_LINKED: "That account is linked already.",
   /** Its code when the passkey sign-in could not be checked, or its challenge expired. */
   AUTHENTICATION_FAILED: "The passkey sign-in didn't go through. Try again.",
 });

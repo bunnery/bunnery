@@ -12,7 +12,14 @@ import { VerifyEmail } from "./pages/VerifyEmail";
 import { TwoFactor } from "./pages/TwoFactor";
 import { MagicLink } from "./pages/MagicLink";
 import { EmailCode } from "./pages/EmailCode";
-import { TwoFactorSetup } from "./lazy";
+import {
+  Invitation,
+  Organizations,
+  Profile,
+  Security,
+  Sessions,
+  TwoFactorSetup,
+} from "./lazy";
 import { PageLoading } from "./frame/PageLoading";
 import { Suspense } from "react";
 
@@ -29,6 +36,46 @@ export const AUTH_ROUTES: readonly RouteDef[] = [
   { path: "/two-factor", element: <TwoFactor /> },
   { path: "/sign-in/link", element: <MagicLink /> },
   { path: "/sign-in/code", element: <EmailCode /> },
+  {
+    path: "/account",
+    element: (
+      <Suspense fallback={<PageLoading />}>
+        <Profile />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/account/security",
+    element: (
+      <Suspense fallback={<PageLoading />}>
+        <Security />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/account/sessions",
+    element: (
+      <Suspense fallback={<PageLoading />}>
+        <Sessions />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/account/organizations",
+    element: (
+      <Suspense fallback={<PageLoading />}>
+        <Organizations />
+      </Suspense>
+    ),
+  },
+  {
+    path: "/accept-invitation/:id",
+    element: (
+      <Suspense fallback={<PageLoading />}>
+        <Invitation />
+      </Suspense>
+    ),
+  },
   {
     path: "/account/two-factor",
     element: (

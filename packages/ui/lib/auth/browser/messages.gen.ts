@@ -10,6 +10,17 @@ import { messagesProblems } from "../../kit/browser/i18n/check";
 
 /** Every key of the auth UI's text: what `messages` takes for each locale. */
 export type AuthUiMessageKey =
+  | "auth.account.checking"
+  | "auth.account.navLabel"
+  | "auth.account.organizations"
+  | "auth.account.profile"
+  | "auth.account.retry"
+  | "auth.account.security"
+  | "auth.account.sessionFailed"
+  | "auth.account.sessions"
+  | "auth.account.signIn"
+  | "auth.account.signInFirst"
+  | "auth.account.twoFactor"
   | "auth.checkEmail.backToSignIn"
   | "auth.checkEmail.general"
   | "auth.checkEmail.magicLink"
@@ -29,10 +40,13 @@ export type AuthUiMessageKey =
   | "auth.emailCode.submit"
   | "auth.emailCode.title"
   | "auth.errors.AUTHENTICATION_FAILED"
+  | "auth.errors.CREDENTIAL_ACCOUNT_NOT_FOUND"
   | "auth.errors.EMAIL_ALREADY_VERIFIED"
+  | "auth.errors.EMAIL_CAN_NOT_BE_UPDATED"
   | "auth.errors.EMAIL_NOT_VERIFIED"
   | "auth.errors.FAILED_TO_CREATE_SESSION"
   | "auth.errors.FAILED_TO_CREATE_USER"
+  | "auth.errors.FAILED_TO_UNLINK_LAST_ACCOUNT"
   | "auth.errors.INVALID_BACKUP_CODE"
   | "auth.errors.INVALID_CALLBACK_URL"
   | "auth.errors.INVALID_CODE"
@@ -48,6 +62,8 @@ export type AuthUiMessageKey =
   | "auth.errors.PASSWORD_TOO_LONG"
   | "auth.errors.PASSWORD_TOO_SHORT"
   | "auth.errors.SESSION_EXPIRED"
+  | "auth.errors.SESSION_NOT_FRESH"
+  | "auth.errors.SOCIAL_ACCOUNT_ALREADY_LINKED"
   | "auth.errors.TOKEN_EXPIRED"
   | "auth.errors.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"
   | "auth.errors.TOTP_ALREADY_ENABLED"
@@ -104,6 +120,21 @@ export type AuthUiMessageKey =
   | "auth.frame.notFoundBody"
   | "auth.frame.notFoundTitle"
   | "auth.frame.tryAgain"
+  | "auth.invitation.accept"
+  | "auth.invitation.acceptedTitle"
+  | "auth.invitation.continue"
+  | "auth.invitation.decline"
+  | "auth.invitation.declinedBody"
+  | "auth.invitation.declinedTitle"
+  | "auth.invitation.goneBody"
+  | "auth.invitation.goneTitle"
+  | "auth.invitation.intro"
+  | "auth.invitation.loading"
+  | "auth.invitation.loadingTitle"
+  | "auth.invitation.signIn"
+  | "auth.invitation.signInFirst"
+  | "auth.invitation.signUp"
+  | "auth.invitation.title"
   | "auth.magicLink.back"
   | "auth.magicLink.intro"
   | "auth.magicLink.submit"
@@ -115,6 +146,23 @@ export type AuthUiMessageKey =
   | "auth.methods.passkey"
   | "auth.methods.passkeyCancelled"
   | "auth.methods.passkeyUnsupported"
+  | "auth.organizations.accept"
+  | "auth.organizations.acceptNamed"
+  | "auth.organizations.accepted"
+  | "auth.organizations.active"
+  | "auth.organizations.decline"
+  | "auth.organizations.declineNamed"
+  | "auth.organizations.declined"
+  | "auth.organizations.failed"
+  | "auth.organizations.intro"
+  | "auth.organizations.invitation"
+  | "auth.organizations.invitationsHeading"
+  | "auth.organizations.loading"
+  | "auth.organizations.none"
+  | "auth.organizations.noneBody"
+  | "auth.organizations.switchTo"
+  | "auth.organizations.switched"
+  | "auth.organizations.title"
   | "auth.problem.account_not_linked"
   | "auth.problem.codeIs"
   | "auth.problem.email_doesnt_match"
@@ -125,12 +173,71 @@ export type AuthUiMessageKey =
   | "auth.problem.state_mismatch"
   | "auth.problem.title"
   | "auth.problem.unable_to_link_account"
+  | "auth.profile.intro"
+  | "auth.profile.save"
+  | "auth.profile.saved"
+  | "auth.profile.title"
   | "auth.reset.askAgain"
   | "auth.reset.done"
   | "auth.reset.noToken"
   | "auth.reset.signIn"
   | "auth.reset.submit"
   | "auth.reset.title"
+  | "auth.security.addPasskey"
+  | "auth.security.changeEmail"
+  | "auth.security.changePassword"
+  | "auth.security.currentPassword"
+  | "auth.security.emailCurrent"
+  | "auth.security.emailHeading"
+  | "auth.security.emailSame"
+  | "auth.security.emailSent"
+  | "auth.security.intro"
+  | "auth.security.link"
+  | "auth.security.linked"
+  | "auth.security.linkedFailed"
+  | "auth.security.linkedHeading"
+  | "auth.security.linkedIntro"
+  | "auth.security.linkedLoading"
+  | "auth.security.newEmail"
+  | "auth.security.newPassword"
+  | "auth.security.noPasskeys"
+  | "auth.security.noPasskeysBody"
+  | "auth.security.noPassword"
+  | "auth.security.passkeyAdded"
+  | "auth.security.passkeyAddedSaid"
+  | "auth.security.passkeyCancelled"
+  | "auth.security.passkeyRemoved"
+  | "auth.security.passkeysHeading"
+  | "auth.security.passkeysLoading"
+  | "auth.security.passwordChanged"
+  | "auth.security.passwordHeading"
+  | "auth.security.removePasskey"
+  | "auth.security.removePasskeyNamed"
+  | "auth.security.revokeOthers"
+  | "auth.security.signInAgain"
+  | "auth.security.title"
+  | "auth.security.unlink"
+  | "auth.security.unlinked"
+  | "auth.security.unnamedPasskey"
+  | "auth.sessions.device"
+  | "auth.sessions.failed"
+  | "auth.sessions.intro"
+  | "auth.sessions.lastActive"
+  | "auth.sessions.loading"
+  | "auth.sessions.onlyThis"
+  | "auth.sessions.onlyThisBody"
+  | "auth.sessions.othersRevoked"
+  | "auth.sessions.pager"
+  | "auth.sessions.place"
+  | "auth.sessions.revoke"
+  | "auth.sessions.revokeNamed"
+  | "auth.sessions.revokeOthers"
+  | "auth.sessions.revoked"
+  | "auth.sessions.signedIn"
+  | "auth.sessions.thisDevice"
+  | "auth.sessions.title"
+  | "auth.sessions.unknownDevice"
+  | "auth.sessions.unknownPlace"
   | "auth.signIn.another"
   | "auth.signIn.continue"
   | "auth.signIn.forgot"
@@ -220,6 +327,20 @@ export type AuthUiMessageKey =
   | "kit.dateTime.outOfRange"
   | "kit.dateTime.unreadable"
   | "kit.divider.or"
+  | "kit.pager.label"
+  | "kit.pager.next"
+  | "kit.pager.noRows"
+  | "kit.pager.noRowsOf"
+  | "kit.pager.of"
+  | "kit.pager.page"
+  | "kit.pager.pageCount"
+  | "kit.pager.pageLabel"
+  | "kit.pager.pagePlaceholder"
+  | "kit.pager.previous"
+  | "kit.pager.range"
+  | "kit.pager.rows"
+  | "kit.pager.rowsPerPage"
+  | "kit.pager.unnumberedHint"
   | "kit.password.hide"
   | "kit.password.hideLabel"
   | "kit.password.show"
@@ -236,6 +357,17 @@ export type AuthUiText = { readonly [K in AuthUiMessageKey]: string };
 
 /** Each key's arguments and tags: a host's message may use these and no others. */
 export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
+  "auth.account.checking": { args: [], tags: [] },
+  "auth.account.navLabel": { args: [], tags: [] },
+  "auth.account.organizations": { args: [], tags: [] },
+  "auth.account.profile": { args: [], tags: [] },
+  "auth.account.retry": { args: [], tags: [] },
+  "auth.account.security": { args: [], tags: [] },
+  "auth.account.sessionFailed": { args: [], tags: [] },
+  "auth.account.sessions": { args: [], tags: [] },
+  "auth.account.signIn": { args: [], tags: [] },
+  "auth.account.signInFirst": { args: [], tags: [] },
+  "auth.account.twoFactor": { args: [], tags: [] },
   "auth.checkEmail.backToSignIn": { args: [], tags: [] },
   "auth.checkEmail.general": { args: [], tags: [] },
   "auth.checkEmail.magicLink": { args: ["email"], tags: [] },
@@ -255,10 +387,13 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.emailCode.submit": { args: [], tags: [] },
   "auth.emailCode.title": { args: [], tags: [] },
   "auth.errors.AUTHENTICATION_FAILED": { args: [], tags: [] },
+  "auth.errors.CREDENTIAL_ACCOUNT_NOT_FOUND": { args: [], tags: [] },
   "auth.errors.EMAIL_ALREADY_VERIFIED": { args: [], tags: [] },
+  "auth.errors.EMAIL_CAN_NOT_BE_UPDATED": { args: [], tags: [] },
   "auth.errors.EMAIL_NOT_VERIFIED": { args: [], tags: [] },
   "auth.errors.FAILED_TO_CREATE_SESSION": { args: [], tags: [] },
   "auth.errors.FAILED_TO_CREATE_USER": { args: [], tags: [] },
+  "auth.errors.FAILED_TO_UNLINK_LAST_ACCOUNT": { args: [], tags: [] },
   "auth.errors.INVALID_BACKUP_CODE": { args: [], tags: [] },
   "auth.errors.INVALID_CALLBACK_URL": { args: [], tags: [] },
   "auth.errors.INVALID_CODE": { args: [], tags: [] },
@@ -274,6 +409,8 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.errors.PASSWORD_TOO_LONG": { args: [], tags: [] },
   "auth.errors.PASSWORD_TOO_SHORT": { args: [], tags: [] },
   "auth.errors.SESSION_EXPIRED": { args: [], tags: [] },
+  "auth.errors.SESSION_NOT_FRESH": { args: [], tags: [] },
+  "auth.errors.SOCIAL_ACCOUNT_ALREADY_LINKED": { args: [], tags: [] },
   "auth.errors.TOKEN_EXPIRED": { args: [], tags: [] },
   "auth.errors.TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": { args: [], tags: [] },
   "auth.errors.TOTP_ALREADY_ENABLED": { args: [], tags: [] },
@@ -330,6 +467,21 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.frame.notFoundBody": { args: [], tags: [] },
   "auth.frame.notFoundTitle": { args: [], tags: [] },
   "auth.frame.tryAgain": { args: [], tags: [] },
+  "auth.invitation.accept": { args: ["organization"], tags: [] },
+  "auth.invitation.acceptedTitle": { args: ["organization"], tags: [] },
+  "auth.invitation.continue": { args: [], tags: [] },
+  "auth.invitation.decline": { args: [], tags: [] },
+  "auth.invitation.declinedBody": { args: ["organization"], tags: [] },
+  "auth.invitation.declinedTitle": { args: [], tags: [] },
+  "auth.invitation.goneBody": { args: [], tags: [] },
+  "auth.invitation.goneTitle": { args: [], tags: [] },
+  "auth.invitation.intro": { args: ["inviter", "role"], tags: [] },
+  "auth.invitation.loading": { args: [], tags: [] },
+  "auth.invitation.loadingTitle": { args: [], tags: [] },
+  "auth.invitation.signIn": { args: [], tags: [] },
+  "auth.invitation.signInFirst": { args: [], tags: [] },
+  "auth.invitation.signUp": { args: [], tags: [] },
+  "auth.invitation.title": { args: ["organization"], tags: [] },
   "auth.magicLink.back": { args: [], tags: [] },
   "auth.magicLink.intro": { args: [], tags: [] },
   "auth.magicLink.submit": { args: [], tags: [] },
@@ -341,6 +493,23 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.methods.passkey": { args: [], tags: [] },
   "auth.methods.passkeyCancelled": { args: [], tags: [] },
   "auth.methods.passkeyUnsupported": { args: [], tags: [] },
+  "auth.organizations.accept": { args: [], tags: [] },
+  "auth.organizations.acceptNamed": { args: ["organization"], tags: [] },
+  "auth.organizations.accepted": { args: ["organization"], tags: [] },
+  "auth.organizations.active": { args: [], tags: [] },
+  "auth.organizations.decline": { args: [], tags: [] },
+  "auth.organizations.declineNamed": { args: ["organization"], tags: [] },
+  "auth.organizations.declined": { args: ["organization"], tags: [] },
+  "auth.organizations.failed": { args: [], tags: [] },
+  "auth.organizations.intro": { args: [], tags: [] },
+  "auth.organizations.invitation": { args: ["organization", "role"], tags: [] },
+  "auth.organizations.invitationsHeading": { args: [], tags: [] },
+  "auth.organizations.loading": { args: [], tags: [] },
+  "auth.organizations.none": { args: [], tags: [] },
+  "auth.organizations.noneBody": { args: [], tags: [] },
+  "auth.organizations.switchTo": { args: ["name"], tags: [] },
+  "auth.organizations.switched": { args: ["name"], tags: [] },
+  "auth.organizations.title": { args: [], tags: [] },
   "auth.problem.account_not_linked": { args: [], tags: [] },
   "auth.problem.codeIs": { args: ["code"], tags: [] },
   "auth.problem.email_doesnt_match": { args: [], tags: [] },
@@ -351,12 +520,71 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.problem.state_mismatch": { args: [], tags: [] },
   "auth.problem.title": { args: [], tags: [] },
   "auth.problem.unable_to_link_account": { args: [], tags: [] },
+  "auth.profile.intro": { args: [], tags: [] },
+  "auth.profile.save": { args: [], tags: [] },
+  "auth.profile.saved": { args: [], tags: [] },
+  "auth.profile.title": { args: [], tags: [] },
   "auth.reset.askAgain": { args: [], tags: [] },
   "auth.reset.done": { args: [], tags: [] },
   "auth.reset.noToken": { args: [], tags: [] },
   "auth.reset.signIn": { args: [], tags: [] },
   "auth.reset.submit": { args: [], tags: [] },
   "auth.reset.title": { args: [], tags: [] },
+  "auth.security.addPasskey": { args: [], tags: [] },
+  "auth.security.changeEmail": { args: [], tags: [] },
+  "auth.security.changePassword": { args: [], tags: [] },
+  "auth.security.currentPassword": { args: [], tags: [] },
+  "auth.security.emailCurrent": { args: ["email"], tags: [] },
+  "auth.security.emailHeading": { args: [], tags: [] },
+  "auth.security.emailSame": { args: [], tags: [] },
+  "auth.security.emailSent": { args: ["email"], tags: [] },
+  "auth.security.intro": { args: [], tags: [] },
+  "auth.security.link": { args: ["provider"], tags: [] },
+  "auth.security.linked": { args: [], tags: [] },
+  "auth.security.linkedFailed": { args: [], tags: [] },
+  "auth.security.linkedHeading": { args: [], tags: [] },
+  "auth.security.linkedIntro": { args: [], tags: [] },
+  "auth.security.linkedLoading": { args: [], tags: [] },
+  "auth.security.newEmail": { args: [], tags: [] },
+  "auth.security.newPassword": { args: [], tags: [] },
+  "auth.security.noPasskeys": { args: [], tags: [] },
+  "auth.security.noPasskeysBody": { args: [], tags: [] },
+  "auth.security.noPassword": { args: [], tags: [] },
+  "auth.security.passkeyAdded": { args: ["date"], tags: [] },
+  "auth.security.passkeyAddedSaid": { args: [], tags: [] },
+  "auth.security.passkeyCancelled": { args: [], tags: [] },
+  "auth.security.passkeyRemoved": { args: ["name"], tags: [] },
+  "auth.security.passkeysHeading": { args: [], tags: [] },
+  "auth.security.passkeysLoading": { args: [], tags: [] },
+  "auth.security.passwordChanged": { args: [], tags: [] },
+  "auth.security.passwordHeading": { args: [], tags: [] },
+  "auth.security.removePasskey": { args: [], tags: [] },
+  "auth.security.removePasskeyNamed": { args: ["name"], tags: [] },
+  "auth.security.revokeOthers": { args: [], tags: [] },
+  "auth.security.signInAgain": { args: [], tags: [] },
+  "auth.security.title": { args: [], tags: [] },
+  "auth.security.unlink": { args: ["provider"], tags: [] },
+  "auth.security.unlinked": { args: ["provider"], tags: [] },
+  "auth.security.unnamedPasskey": { args: [], tags: [] },
+  "auth.sessions.device": { args: ["browser", "system"], tags: [] },
+  "auth.sessions.failed": { args: [], tags: [] },
+  "auth.sessions.intro": { args: [], tags: [] },
+  "auth.sessions.lastActive": { args: ["date"], tags: [] },
+  "auth.sessions.loading": { args: [], tags: [] },
+  "auth.sessions.onlyThis": { args: [], tags: [] },
+  "auth.sessions.onlyThisBody": { args: [], tags: [] },
+  "auth.sessions.othersRevoked": { args: [], tags: [] },
+  "auth.sessions.pager": { args: [], tags: [] },
+  "auth.sessions.place": { args: ["address"], tags: [] },
+  "auth.sessions.revoke": { args: [], tags: [] },
+  "auth.sessions.revokeNamed": { args: ["device"], tags: [] },
+  "auth.sessions.revokeOthers": { args: [], tags: [] },
+  "auth.sessions.revoked": { args: ["device"], tags: [] },
+  "auth.sessions.signedIn": { args: ["date"], tags: [] },
+  "auth.sessions.thisDevice": { args: [], tags: [] },
+  "auth.sessions.title": { args: [], tags: [] },
+  "auth.sessions.unknownDevice": { args: [], tags: [] },
+  "auth.sessions.unknownPlace": { args: [], tags: [] },
   "auth.signIn.another": { args: [], tags: [] },
   "auth.signIn.continue": { args: [], tags: [] },
   "auth.signIn.forgot": { args: [], tags: [] },
@@ -446,6 +674,20 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.dateTime.outOfRange": { args: [], tags: [] },
   "kit.dateTime.unreadable": { args: [], tags: [] },
   "kit.divider.or": { args: [], tags: [] },
+  "kit.pager.label": { args: [], tags: [] },
+  "kit.pager.next": { args: [], tags: [] },
+  "kit.pager.noRows": { args: [], tags: [] },
+  "kit.pager.noRowsOf": { args: ["total"], tags: [] },
+  "kit.pager.of": { args: ["range", "total"], tags: [] },
+  "kit.pager.page": { args: ["page"], tags: [] },
+  "kit.pager.pageCount": { args: ["count"], tags: [] },
+  "kit.pager.pageLabel": { args: [], tags: [] },
+  "kit.pager.pagePlaceholder": { args: [], tags: [] },
+  "kit.pager.previous": { args: [], tags: [] },
+  "kit.pager.range": { args: ["from", "to"], tags: [] },
+  "kit.pager.rows": { args: ["count"], tags: [] },
+  "kit.pager.rowsPerPage": { args: [], tags: [] },
+  "kit.pager.unnumberedHint": { args: [], tags: [] },
   "kit.password.hide": { args: [], tags: [] },
   "kit.password.hideLabel": { args: [], tags: [] },
   "kit.password.show": { args: [], tags: [] },

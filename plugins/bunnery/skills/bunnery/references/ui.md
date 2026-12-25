@@ -267,6 +267,10 @@ The silent ones come first, then the loud ones.
     sign-in sends `errorCallbackURL` to the pages' `/error`, but better-auth
     must allow that address: set `trustedOrigins` when the pages are on
     another origin. (`app/auth/pages/SignInMethods.tsx`)
+23. **Sending an organisation invitation to an address the pages don't
+    serve.** The plugin's `sendInvitationEmail` builds the link itself: point
+    it at the pages' `/accept-invitation/<id>` under their base path, or the
+    invited person lands on nothing. (`app/auth/account/Invitation.tsx`)
 
 ## Testing
 
