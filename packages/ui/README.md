@@ -441,7 +441,7 @@ window, and a mount, which sits in your layout.
 | `basePath` | `string` | the UI's (`"/jobs"`, `"/security"`, `"/docs"`) | required | Where the UI's routes live. |
 | `title` | `string` | the UI's (`"Jobs"`, `"Security"`, `"API docs"`) | the same | The header's title; a served page's `<title>`. |
 | `brand` | `UiBrand` | none | none | [Your brand](#your-brand). |
-| `theme` | `UiThemeInput` | `"system"` | `"inherit"` | Served: a scheme or colours by token ([Colour themes](#colour-themes)). Mounted: a scheme, or `"inherit"` to follow your page. |
+| `theme` | `UiThemeInput` | `"system"` | `"inherit"` | Served: a scheme or colours by token ([Colour themes](#colour-themes)). Mounted: the same, with `"inherit"` to follow your page, as the string or the object's `mode`. |
 | `layout` | `UiLayoutOptions` | centred at 1400px, compact | no width limit, compact | [Layout](#layout). |
 | `shell` | `"full" \| "tabs" \| "none"` | `"full"` | `"none"` | [Frame and sections](#frame-and-sections). |
 | `sections` | each UI's ids | all on | all on | jobs and security; [Hiding sections](#hiding-sections). |
@@ -555,8 +555,53 @@ docsUi({ document: "/api/openapi.json", theme: { light: { accent: "#0f766e" } } 
   `theme.light: accentContrast #ffffff on accent #8ab4f8 is 2.11:1, below
   4.5:1 (primary buttons, accent badges)`. It warns rather than refuses:
   the palette is yours.
-- Not themed: the dialog backdrop and the card shadow (translucent black),
-  and the spacing, radius and type scale.
+- **Mounts, embeds and the idle timeout take it too**, with `"inherit"`
+  (the default) as one more `mode`:
+  `mountJobsUi(el, { …, theme: { mode: "inherit", light: { accent: "#0f766e" } } })`,
+  `<JobsConsole theme={{ light: { accent: "#0f766e" } }} … />`, and
+  `setTheme()` takes either form. An embed compares `theme` by value, so a
+  new object with the same colours changes nothing. The colours are set as custom
+  properties on the UI's own `<div data-bun-ui>`, never on your page, for
+  the scheme in effect, following the UI's toggle and the reader's
+  preference. A bad value throws a `TypeError`, and a pair below AA is
+  warned about in the browser's console, with the same message as above.
+- Not themed by `theme`: the dialog backdrop and the card shadow
+  (translucent black), and the spacing, radius and type scale.
+
+### The custom properties
+
+Every colour above is a CSS custom property, and these are stable: a
+stylesheet of yours may set them, on a mounted UI's root
+(`[data-bun-ui="jobs"] { --accent: #0f766e; }`) or on a served page
+through `stylesheet` ([Images and your stylesheet on a served
+page](#images-and-your-stylesheet-on-a-served-page)). The `theme` option is
+the simpler way to set the colours, with its contrast check; the
+properties are for a host that styles with its own CSS.
+
+- **Colours**, one per token, its name in kebab case: `--bg`, `--surface`,
+  `--surface-2`, `--border`, `--border-strong`, `--text`, `--text-muted`,
+  `--accent`, `--accent-contrast`, `--focus`, `--danger`,
+  `--danger-contrast`, `--warning-bg`, `--warning-text`, `--info-bg`,
+  `--info-text`, `--success-bg`, `--success-text`, `--danger-bg`,
+  `--danger-text`, `--neutral-bg`, `--neutral-text`, `--state-waiting`,
+  `--state-delayed`, `--state-active`, `--state-completed`,
+  `--state-failed`, `--state-dead`, `--state-waiting-children`.
+- **Type**: `--font-sans` (the text) and `--font-mono` (ids, JSON, code).
+- **Corners**: `--radius` (cards, fields, buttons) and `--radius-sm`
+  (badges, small controls).
+
+The dark scheme sets the colours again under its own selectors, so a
+colour of yours for both schemes goes in both:
+
+```css
+[data-bun-ui="jobs"] { --accent: #0f766e; }
+@media (prefers-color-scheme: dark) {
+  [data-bun-ui="jobs"]:not([data-theme="light"]) { --accent: #2dd4bf; }
+}
+[data-bun-ui="jobs"][data-theme="dark"] { --accent: #2dd4bf; }
+```
+
+Other custom properties and the kit's class names are not a public API.
 
 ## Layout
 
@@ -899,9 +944,10 @@ It is the UI's own page stylesheet, rewritten when the package is built:
 - **Not in a cascade layer**: the CSS spec ranks a host's unlayered rules
   above every layer, so a layered UI would lose to any global rule.
 
-**To restyle a mounted UI on purpose**, set the theme's custom properties on
-the root (`[data-bun-ui="jobs"] { --accent: #0f766e; }`, or the `theme`
-option's colours), or write a selector at least as specific as the UI's
+**To restyle a mounted UI on purpose**, set [the custom
+properties](#the-custom-properties) on the root
+(`[data-bun-ui="jobs"] { --accent: #0f766e; }`), or pass the `theme`
+option's colours, or write a selector at least as specific as the UI's
 (`[data-bun-ui="jobs"] .btn { … }`) in a stylesheet linked after it. The
 kit's class names are not a public API. The idle timeout's screens (the
 warning, the lock, the covered page) render inside the root too, a native
@@ -928,7 +974,7 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   basePath: "/admin/jobs",      // where your page routes the UI's paths
   // optional, all of them:
   shell: "none",                // "none" (default): your menu is the nav; "tabs"; "full"
-  theme: "inherit",             // (default) your page's; or "system", "light", "dark"
+  theme: "inherit",             // (default) your page's; or "system", "light", "dark", or { mode, light, dark }
   themeSource: () => (darkMode() ? "dark" : "light"),
   layout: { align: "left" },    // default left, no width cap: your area decides
   locale: "auto",               // (default) your page's language, then the browser's; or a tag
@@ -945,7 +991,7 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   encryptor,                    // createEncryptor() of @bunnery/encryption: every API request encrypted
 });
 ui.navigate("/queues/emails");  // when your router moves
-ui.setTheme("dark");
+ui.setTheme("dark");            // or { mode: "dark", dark: { accent: "#2dd4bf" } }
 ui.setLocale("fr");             // or "auto": read localeSource() again
 ui.unmount();                   // nothing is left behind
 ```
@@ -1169,7 +1215,7 @@ const idle = mountIdleTimeout(document.getElementById("app")!, {
   headers: () => ({ authorization: `Bearer ${token()}` }),
   fetch: tracedFetch,             // every call goes through it; default: the page's fetch
   encryptor,                      // createEncryptor() of @bunnery/encryption
-  theme: "inherit",
+  theme: "inherit",               // or { mode, light, dark }, as the mounts take it
   onCoveredChange: (out) => (out ? queries.pause() : queries.resume()),
   onSignedOut: () => router.go("/sign-in"),
   onSignIn: () => router.go("/sign-in"), // "Sign in again"; default: reload the page
@@ -1309,8 +1355,8 @@ jobsUi({
   one of them. Unset, images load from the page's origin and `data:` URLs
   only.
 - **`stylesheet`**: a path on the page's origin, linked after the UI's own
-  stylesheets so its rules win, for your overrides of the
-  [colour themes](#colour-themes)' custom properties. It carries no
+  stylesheets so its rules win, for your overrides of [the custom
+  properties](#the-custom-properties). It carries no
   `integrity`, so you may change the file without restarting the app. The
   CSP is unchanged: it already allows stylesheets from the page's origin.
 - **Checked when the UI is created**: a value that is not an origin, or a

@@ -14,12 +14,13 @@
  * No stylesheet is imported here. Nothing runs at load.
  */
 import type { ReactNode } from "react";
-import type { MountOptions, MountTheme } from "../../lib/kit/browser/mount.ts";
+import type { MountOptions } from "../../lib/kit/browser/mount.ts";
 import type { UiI18nConfig } from "../../lib/kit/browser/i18n/types.ts";
 import type { LocaleController, LocaleLoaders } from "./i18n/context";
-import type { MountRenderContext, MountSetup } from "./mount";
+import type { MountRenderContext, MountRootTheme, MountSetup } from "./mount";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MOUNT_ROOT_ATTRIBUTE } from "../../lib/kit/scopeCss.ts";
+import { resolveMountThemeInput } from "../../lib/kit/browser/themeColors.ts";
 import { UiRootContext } from "./frame";
 import { createLocaleController } from "./i18n/context";
 import { I18nProvider } from "./i18n/provider";
@@ -95,6 +96,10 @@ export function EmbeddedUi({
   const latest = useRef(options);
   latest.current = options;
   const [built] = useState<Built>(() => {
+    // Checked when it first renders, as a mount checks: a bad theme renders nothing.
+    resolveMountThemeInput(options.theme, (message) => {
+      return new TypeError(`${name}: ${message}`);
+    });
     const navigates = options.onNavigate !== undefined;
     const unauthorized = options.onUnauthorized !== undefined;
     const language = mountLanguage(name, options, locales);
@@ -142,23 +147,28 @@ export function EmbeddedUi({
     root: HTMLElement;
     node: ReactNode;
     dispose: (() => void) | undefined;
-    applyTheme: (theme: MountTheme) => void;
+    theme: MountRootTheme;
   } | null>(null);
   useLayoutEffect(() => {
     const root = element.current!;
-    const applyTheme = prepareMountRoot(root, latest.current);
+    const theme = prepareMountRoot(root, latest.current, name);
     const { node, dispose } = built.render({ root, ...context });
-    setApp({ root, node, dispose, applyTheme });
+    setApp({ root, node, dispose, theme });
     return () => {
       closeDialogs(root);
+      theme.stop();
       setApp(null);
     };
-  }, [built, context]);
+  }, [built, context, name]);
 
-  const theme = options.theme ?? "inherit";
+  // By value: a host's `theme={{ … }}` is a new object on every render.
+  const themeKey = JSON.stringify(options.theme ?? "inherit");
+  const shownTheme = useRef(themeKey);
   useLayoutEffect(() => {
-    app?.applyTheme(theme);
-  }, [app, theme]);
+    if (app === null || shownTheme.current === themeKey) return;
+    shownTheme.current = themeKey;
+    app.theme.set(latest.current.theme ?? "inherit", name);
+  }, [app, themeKey, name]);
 
   // A new `locale` after the first render does what a mount's `setLocale`
   // does; the first is the language config's.

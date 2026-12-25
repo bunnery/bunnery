@@ -264,6 +264,180 @@ describe("the reader's rem, the theme and the layout", () => {
   });
 });
 
+describe("the theme's object form", () => {
+  /** A media query list whose `matches` a test flips, with its listeners. */
+  function fakeDarkQuery(initial: boolean) {
+    const listeners = new Set<() => void>();
+    const query = {
+      matches: initial,
+      media: "(prefers-color-scheme: dark)",
+      addEventListener: (_type: string, listener: () => void) =>
+        listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) =>
+        listeners.delete(listener),
+    };
+    const spy = spyOn(window, "matchMedia").mockImplementation(
+      () => query as unknown as MediaQueryList,
+    );
+    return {
+      listeners,
+      set: (dark: boolean) => {
+        query.matches = dark;
+        for (const listener of listeners) listener();
+      },
+      restore: () => spy.mockRestore(),
+    };
+  }
+
+  const theme = {
+    mode: "light",
+    light: { accent: "#0f766e", bg: "#fafafa" },
+    dark: { accent: "#2dd4bf" },
+  } as const;
+
+  it("sets the scheme's colours on the root alone, and the other scheme's when it changes", () => {
+    serveApi();
+    const element = hostElement();
+    const ui = mount(element, { theme });
+    const root = rootOf(element);
+    expect(root.dataset.theme).toBe("light");
+    expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+    expect(root.style.getPropertyValue("--bg")).toBe("#fafafa");
+    expect(
+      document.documentElement.style.getPropertyValue("--accent"),
+      "<html>'s accent",
+    ).toBe("");
+    expect(element.style.getPropertyValue("--accent"), "the host's").toBe("");
+    act(() => ui.setTheme({ ...theme, mode: "dark" }));
+    expect(root.dataset.theme).toBe("dark");
+    expect(root.style.getPropertyValue("--accent")).toBe("#2dd4bf");
+    expect(root.style.getPropertyValue("--bg"), "dark sets no bg").toBe("");
+    // The string form drops the colours: the stylesheet's tokens again.
+    act(() => ui.setTheme("light"));
+    expect(root.style.getPropertyValue("--accent")).toBe("");
+    expect(
+      root.style.getPropertyValue("--bun-ui-rem"),
+      "the rem stays",
+    ).not.toBe(undefined);
+  });
+
+  it("follows the UI's own toggle (data-theme on the root)", async () => {
+    serveApi();
+    const element = hostElement();
+    mount(element, { theme });
+    const root = rootOf(element);
+    root.dataset.theme = "dark";
+    await waitFor(() =>
+      expect(root.style.getPropertyValue("--accent")).toBe("#2dd4bf"),
+    );
+    root.dataset.theme = "light";
+    await waitFor(() =>
+      expect(root.style.getPropertyValue("--accent")).toBe("#0f766e"),
+    );
+  });
+
+  it('follows prefers-color-scheme under "system", and stops on unmount', () => {
+    serveApi();
+    const query = fakeDarkQuery(false);
+    try {
+      const element = hostElement();
+      const ui = mount(element, { theme: { ...theme, mode: "system" } });
+      const root = rootOf(element);
+      expect(root.dataset.theme).toBeUndefined();
+      expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+      act(() => query.set(true));
+      expect(root.style.getPropertyValue("--accent")).toBe("#2dd4bf");
+      expect(query.listeners.size).toBe(1);
+      act(() => ui.unmount());
+      expect(query.listeners.size, "listeners after unmount").toBe(0);
+    } finally {
+      query.restore();
+    }
+  });
+
+  it('"inherit" as the object\'s mode reads themeSource, and is the default', () => {
+    serveApi();
+    const element = hostElement();
+    mount(element, {
+      theme: { dark: { accent: "#2dd4bf" } },
+      themeSource: () => "dark",
+    });
+    const root = rootOf(element);
+    expect(root.dataset.theme).toBe("dark");
+    expect(root.style.getPropertyValue("--accent")).toBe("#2dd4bf");
+  });
+
+  it("warns in the console about a pair below AA contrast, as the server logs (the check loaded on demand)", async () => {
+    serveApi();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const messages = () => warn.mock.calls.map(([message]) => String(message));
+    try {
+      const ui = mount(hostElement(), {
+        theme: { light: { accent: "#eeeeee" } },
+      });
+      await waitFor(() =>
+        expect(messages()).toContain(
+          "mounting the jobs UI: theme.light: accentContrast #ffffff on accent #eeeeee is 1.16:1, below 4.5:1 (primary buttons, accent badges)",
+        ),
+      );
+      warn.mockClear();
+      act(() => ui.setTheme({ dark: { accent: "#111111" } }));
+      await waitFor(() =>
+        expect(
+          messages().some((message) =>
+            message.startsWith("setTheme: theme.dark: "),
+          ),
+        ).toBe(true),
+      );
+      // Negative control: a readable accent warns about nothing, once the
+      // check has had the time it took above.
+      warn.mockClear();
+      mount(hostElement("readable"), {
+        theme: { light: { accent: "#0f766e" } },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("refuses a bad theme with a TypeError before mounting, and setTheme leaves the theme as it was", () => {
+    serveApi();
+    const element = hostElement();
+    expect(() =>
+      mountJobsApp(element, {
+        apiBase: "/jobs-api",
+        basePath: "/jobs",
+        theme: { light: { accent: "teal" } },
+      }),
+    ).toThrow(
+      new TypeError(
+        'mounting the jobs UI: theme.light.accent must be a colour as "#rgb" or "#rrggbb"',
+      ),
+    );
+    expect(element.children, "nothing mounted").toHaveLength(0);
+    expect(() =>
+      mountJobsApp(element, {
+        apiBase: "/jobs-api",
+        basePath: "/jobs",
+        theme: "blue" as never,
+      }),
+    ).toThrow(
+      'mounting the jobs UI: theme must be "inherit", "system", "light", "dark" or { mode?, light?, dark? }',
+    );
+    const ui = mount(element, { theme });
+    const root = rootOf(element);
+    expect(() => ui.setTheme({ mode: "blue" as never })).toThrow(
+      new TypeError(
+        'setTheme: theme.mode must be "inherit", "system", "light" or "dark"',
+      ),
+    );
+    expect(root.dataset.theme).toBe("light");
+    expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+  });
+});
+
 describe("requests from the host", () => {
   it("carry the host's headers (per request) and credentials beside the client's own", async () => {
     const api = serveApi();

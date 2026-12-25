@@ -63,6 +63,11 @@ changes. (`lib/kit/assets.ts`)
 hex colour tokens), `layout` (`{ align, maxWidth }`), `shell` (`"full"`,
 `"tabs"` or `"none"`), `authorize`, `unauthorized`, `middleware` and `logger`.
 Each is validated at startup with a `ConfigError`. (`lib/kit/options.ts`)
+Mounts and the idle timeout take the same `theme` object (with `"inherit"` as
+a `mode`), set as custom properties on their own root; a host's own CSS may set
+the stable properties listed under "The custom properties" (`--accent`,
+`--font-sans`, `--radius`, …) on `[data-bun-ui="<ui>"]`, never the kit's class
+names. (`lib/kit/browser/themeColors.ts`, `app/kit/themeColors.ts`)
 
 **Docs from @bunnery/common.** `docsRouter({ openapi, viewer: { openapi: "self-hosted" } })`
 serves this viewer from your own origin. Import `docsRouter` from
@@ -343,7 +348,7 @@ window, and a mount, which sits in your layout.
 | `basePath` | `string` | the UI's (`"/jobs"`, `"/security"`, `"/docs"`) | required | Where the UI's routes live. |
 | `title` | `string` | the UI's (`"Jobs"`, `"Security"`, `"API docs"`) | the same | The header's title; a served page's `<title>`. |
 | `brand` | `UiBrand` | none | none | [Your brand](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
-| `theme` | `UiThemeInput` | `"system"` | `"inherit"` | Served: a scheme or colours by token ([Colour themes](https://bunnery.kingsleyweb.net/ui/reference/look.md)). Mounted: a scheme, or `"inherit"` to follow your page. |
+| `theme` | `UiThemeInput` | `"system"` | `"inherit"` | Served: a scheme or colours by token ([Colour themes](https://bunnery.kingsleyweb.net/ui/reference/look.md)). Mounted: the same, with `"inherit"` to follow your page, as the string or the object's `mode`. |
 | `layout` | `UiLayoutOptions` | centred at 1400px, compact | no width limit, compact | [Layout](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `shell` | `"full" \| "tabs" \| "none"` | `"full"` | `"none"` | [Frame and sections](https://bunnery.kingsleyweb.net/ui/reference/look.md). |
 | `sections` | each UI's ids | all on | all on | jobs and security; [Hiding sections](https://bunnery.kingsleyweb.net/ui/reference/look.md). |

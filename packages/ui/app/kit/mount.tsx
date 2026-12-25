@@ -28,6 +28,8 @@ import type { UiLayout } from "../../lib/kit/browser/shared.ts";
 import { DEFAULT_UI_LAYOUT } from "../../lib/kit/browser/shared.ts";
 import { DEFAULT_UNAUTHORIZED_STATUSES } from "../../lib/kit/browser/unauthorized.ts";
 import { canonicalLocale } from "../../lib/kit/browser/i18n/locale.ts";
+import type { UiThemeOverrides } from "../../lib/kit/browser/themeColors.ts";
+import { resolveMountThemeInput } from "../../lib/kit/browser/themeColors.ts";
 import {
   MOUNT_REM_PROPERTY,
   MOUNT_ROOT_ATTRIBUTE,
@@ -39,6 +41,7 @@ import { I18nProvider } from "./i18n/provider";
 import { applyLayout } from "./layout";
 import { normalizeBasePath } from "./routing";
 import { applyTheme } from "./theme";
+import { followThemeColors, warnThemeContrast } from "./themeColors";
 import { createUnauthorizedCallback } from "./unauthorized";
 
 /** A `fetch` as the UIs' API clients take it. */
@@ -359,25 +362,64 @@ export interface MountRenderContext {
   shell: NonNullable<MountOptions["shell"]>;
 }
 
+/** What {@link prepareMountRoot} returns: the root's theme, for the mount and the embed. */
+export interface MountRootTheme {
+  /**
+   * Applies `theme` to the root again, its colours included; a bad one
+   * throws a `TypeError` starting with `what` and changes nothing.
+   */
+  set: (theme: MountTheme, what: string) => void;
+  /** Stops following the scheme and removes the colours from the root. */
+  stop: () => void;
+}
+
 /**
  * Prepares a UI's root element as a mount does, for the mount and the
- * host-React embed alike: the reader's `rem`, the theme and the layout.
- * Returns what applies a theme to it again (a mount's `setTheme`, an
- * embed's `theme` prop).
+ * host-React embed alike: the reader's `rem`, the theme (its colours
+ * included) and the layout. Returns what applies a theme to it again (a
+ * mount's `setTheme`, an embed's `theme` prop) and what removes the colours.
+ *
+ * @throws A `TypeError` starting with `label`, for a bad `theme`.
  */
 export function prepareMountRoot(
   root: HTMLElement,
   options: Pick<MountOptions, "theme" | "themeSource" | "layout">,
-): (theme: MountTheme) => void {
+  label: string,
+): MountRootTheme {
   const rem = readerFontSize(root);
   if (rem !== undefined) {
     root.style.setProperty(MOUNT_REM_PROPERTY, `${rem}px`);
   }
   const apply = (theme: MountTheme) =>
     applyTheme(resolveMountTheme(theme, options.themeSource), root);
-  apply(options.theme ?? "inherit");
+  // The colours of the theme's object form, as inline custom properties on
+  // the root, followed while the scheme changes; `undefined` without them.
+  let colors: UiThemeOverrides | undefined;
+  let stopColors = (): void => {};
+  const set = (theme: MountTheme, what: string): void => {
+    const next = resolveMountThemeInput(
+      theme,
+      (message) => new TypeError(`${what}: ${message}`),
+    ).colors;
+    apply(theme);
+    if (JSON.stringify(next) !== JSON.stringify(colors)) {
+      void warnThemeContrast(next, what);
+    }
+    colors = next;
+    // Again even with the same colours: the scheme may have changed, and
+    // the observer would only see it after this call returns.
+    stopColors();
+    stopColors = followThemeColors(root, colors);
+  };
+  set(options.theme ?? "inherit", label);
   applyLayout(resolveMountLayout(options.layout), root);
-  return apply;
+  return {
+    set,
+    stop: () => {
+      stopColors();
+      stopColors = () => {};
+    },
+  };
 }
 
 /**
@@ -471,17 +513,17 @@ export function mountUi(setup: MountSetup): MountedUi {
     throw new TypeError(`mounting the ${ui} UI needs an element to mount into`);
   }
   checkTransport(ui, options);
-  const language = mountLanguage(
-    `mounting the ${ui} UI`,
-    options,
-    setup.locales,
-  );
+  const label = `mounting the ${ui} UI`;
+  const language = mountLanguage(label, options, setup.locales);
+  // Checked before the root is made, so a bad theme mounts nothing.
+  resolveMountThemeInput(options.theme, (message) => {
+    return new TypeError(`${label}: ${message}`);
+  });
   const localeController = createLocaleController();
   const root = element.ownerDocument.createElement("div");
   root.setAttribute(MOUNT_ROOT_ATTRIBUTE, ui);
   element.append(root);
-  let theme: MountTheme = options.theme ?? "inherit";
-  const applyMountTheme = prepareMountRoot(root, options);
+  const rootTheme = prepareMountRoot(root, options, label);
 
   const context = mountContext(setup);
   const { history } = context;
@@ -508,8 +550,8 @@ export function mountUi(setup: MountSetup): MountedUi {
       if (mounted) history.show(hrefUnder(basePath, path));
     },
     setTheme: (next) => {
-      theme = next;
-      if (mounted) applyMountTheme(theme);
+      if (mounted) rootTheme.set(next, "setTheme");
+      else resolveMountThemeInput(next, (m) => new TypeError(`setTheme: ${m}`));
     },
     setLocale: (next) => {
       checkLocaleChange("setLocale", next);
@@ -522,6 +564,7 @@ export function mountUi(setup: MountSetup): MountedUi {
       reactRoot.unmount();
       dispose?.();
       history.dispose();
+      rootTheme.stop();
       root.remove();
     },
   };

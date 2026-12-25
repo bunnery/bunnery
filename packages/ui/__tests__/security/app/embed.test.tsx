@@ -173,6 +173,51 @@ describe("<SecurityConsole> in the host's tree", () => {
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
+  it("sets the theme object's colours on its own root, by value, and drops them on unmount", () => {
+    serveApi();
+    const theme = {
+      mode: "light",
+      light: { accent: "#0f766e" },
+      dark: { accent: "#2dd4bf" },
+    } as const;
+    const { container, rerender, unmount } = render(<HostPage theme={theme} />);
+    const root = rootIn(container);
+    expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+    expect(
+      document.documentElement.style.getPropertyValue("--accent"),
+      "<html>'s accent",
+    ).toBe("");
+    // A new object with the same colours changes nothing; a new scheme does.
+    rerender(<HostPage theme={{ ...theme }} />);
+    expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+    rerender(<HostPage theme={{ ...theme, mode: "dark" }} />);
+    expect(root.dataset.theme).toBe("dark");
+    expect(root.style.getPropertyValue("--accent")).toBe("#2dd4bf");
+    rerender(<HostPage theme="light" />);
+    expect(
+      root.style.getPropertyValue("--accent"),
+      "the string drops them",
+    ).toBe("");
+    rerender(<HostPage theme={theme} />);
+    expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+    unmount();
+    expect(root.style.getPropertyValue("--accent"), "after unmount").toBe("");
+  });
+
+  it("refuses a bad theme object with a TypeError naming the component", () => {
+    const quiet = spyOn(console, "error").mockImplementation(() => {});
+    undo.push(() => quiet.mockRestore());
+    expect(() =>
+      render(
+        <SecurityConsoleWith
+          apiBase="/security/api"
+          basePath="/security"
+          theme={{ light: { accent: "teal" } }}
+        />,
+      ),
+    ).toThrow(/^SecurityConsole: theme\.light\.accent /);
+  });
+
   it("refuses a bad idleText, apiBase or basePath with a TypeError naming it", () => {
     const quiet = spyOn(console, "error").mockImplementation(() => {});
     undo.push(() => quiet.mockRestore());

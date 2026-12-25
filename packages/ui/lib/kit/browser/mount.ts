@@ -13,6 +13,7 @@ import type {
   UiLayoutOptions,
   UiLayoutScope,
   UiTheme,
+  UiThemeColors,
 } from "./shared";
 import { MIN_UI_MAX_WIDTH } from "./shared";
 
@@ -43,16 +44,28 @@ export const DEFAULT_PAGE_SHELL: UiShell = "full";
 export const DEFAULT_MOUNT_SHELL: UiShell = "none";
 
 /**
- * A mounted UI's colour scheme: a {@link UiTheme}, or `"inherit"`, the
- * host's (its {@link MountOptions.themeSource}, else `prefers-color-scheme`).
+ * A mounted UI's look: a scheme, {@link UiTheme} or `"inherit"`, the host's
+ * (its {@link MountOptions.themeSource}, else `prefers-color-scheme`); or
+ * an object that also sets colours, as the server functions' `theme` does,
+ * applied as custom properties on the mount element alone.
  */
-export type MountTheme = UiTheme | "inherit";
+export type MountTheme =
+  | UiTheme
+  | "inherit"
+  | {
+      /** The scheme, as the string form. Default: `"inherit"`. */
+      mode?: UiTheme | "inherit";
+      /** Colours for the light scheme, each `#rgb` or `#rrggbb`. Default: the built-in ones. */
+      light?: UiThemeColors;
+      /** Colours for the dark scheme, each `#rgb` or `#rrggbb`. Default: the built-in ones. */
+      dark?: UiThemeColors;
+    };
 
 /** The scheme a host reports through {@link MountOptions.themeSource}. */
 export type HostColorScheme = "light" | "dark";
 
 /**
- * The scheme to apply for a mounted `theme`: a named one as it is;
+ * The scheme to apply for a mounted `theme` (its `mode` in the object form): a named one as it is;
  * `"inherit"` is what `themeSource` reports, or `"system"` (follow
  * `prefers-color-scheme`) without one or when it reports something else.
  */
@@ -60,7 +73,8 @@ export function resolveMountTheme(
   theme: MountTheme,
   themeSource?: () => unknown,
 ): UiTheme {
-  if (theme !== "inherit") return theme;
+  const mode = typeof theme === "object" ? (theme.mode ?? "inherit") : theme;
+  if (mode !== "inherit") return mode;
   const reported = themeSource?.();
   return reported === "light" || reported === "dark" ? reported : "system";
 }
@@ -185,7 +199,12 @@ export interface MountOptions extends UiLocaleOptions {
    * frame. A bad value throws a `TypeError`. Default: none.
    */
   brand?: UiBrand;
-  /** The colour scheme, applied to the mount element, never to `<html>`. Default: `"inherit"`. */
+  /**
+   * The scheme, or `{ mode?, light?, dark? }` with colours as the server
+   * functions take them, applied to the mount element, never to `<html>`.
+   * A pair of colours below WCAG AA contrast is warned about in the
+   * console; a bad value throws a `TypeError`. Default: `"inherit"`.
+   */
   theme?: MountTheme;
   /**
    * The host's scheme, read when `theme` is `"inherit"` (at mount and on
@@ -267,7 +286,7 @@ export interface MountElement {
 export interface MountedUi {
   /** Shows the screen at `path` (under the UI's `basePath`, `"/queues"`) without a page load. */
   navigate: (path: string) => void;
-  /** Applies a scheme to the mount element (`"inherit"` reads `themeSource` again). */
+  /** Applies a scheme or a theme object to the mount element (`"inherit"` reads `themeSource` again). A bad value throws a `TypeError`. */
   setTheme: (theme: MountTheme) => void;
   /**
    * Shows the UI in another language (a BCP 47 tag, matched against the
