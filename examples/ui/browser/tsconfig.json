@@ -9,5 +9,6 @@
     "types": []
   },
   "include": ["../**/*.tsx"],
-  "exclude": ["../**/node_modules"]
+  // The i18n embed page has a project of its own (with its stylesheet types).
+  "exclude": ["../**/node_modules", "../i18n/03-embed/browser/**"]
 }

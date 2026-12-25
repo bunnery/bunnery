@@ -1,0 +1,11 @@
+{
+  // The embed example's page, checked as a browser sees it: the DOM lib, and
+  // no Bun or Node types. `examples/ui/tsconfig.json` reads only `.ts` files,
+  // so it leaves this `.tsx` out; `scripts/typecheck.ts` lists this project.
+  "extends": "../../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": []
+  },
+  "include": ["./host-app.tsx", "./App.tsx", "./css.d.ts"]
+}

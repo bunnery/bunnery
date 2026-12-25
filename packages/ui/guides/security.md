@@ -762,6 +762,33 @@ the scope picker and the theme toggle at its top so the header stays one
 56 px row ([Frame and sections](../README.md#frame-and-sections)).
 `responsive.e2e.test.ts` checks every screen at nine widths, 320 to 2560 px.
 
+## Languages
+
+The UI takes the options every @bunnery/ui UI takes for its language
+(`locale`, `fallbackLocale`, `locales`, `messages`, `i18n`;
+[Language and direction](../README.md#language-and-direction)). What is the
+security UI's own:
+
+- **Its keys** are `security.*` beside the kit's `kit.*` and the docs
+  viewer's `docs.*`. `SecurityUiMessageKey` from
+  `@bunnery/ui/security/browser` lists them, and `checkMessages` checks a
+  translation against them. The idle timeout's words are `kit.idle.*`, and
+  `idleText` still sets them per language
+  ([The wording](#the-wording-idletext)).
+- **An API problem's heading** is worded by its code,
+  `security.problems.<code>`: the control plane's codes
+  (`security.problems.conflict`, `security.problems.step_up_required`,
+  `security.problems.forbidden`), `security.problems.NETWORK_ERROR` and
+  `security.problems.HTTP` for an HTTP error with no problem body. A
+  problem's detail and a field's message stay the API's English, marked
+  `lang="en"`.
+- **Checked in Chrome** (`__tests__/i18n/e2e/locales.e2e.test.ts`): every
+  word of the Overview, Lists and Rules screens in `en-XA` comes from a
+  message, nothing is cut off, and in `ar-XB` the menu is on the right, the
+  icons that point along the reading direction are mirrored, and the
+  checks of [Accessibility and layout](#accessibility-and-layout) pass in
+  both themes.
+
 ## Mounting it in your own page
 
 `mountSecurityUi()` from `@bunnery/ui/security/mount` shows the security UI in your

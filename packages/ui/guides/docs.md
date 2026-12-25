@@ -110,6 +110,20 @@ What redirects, for a status in `statuses`:
 The target is fixed by the option, never read from the request; the sign-in
 page must still check `returnTo` before sending the user back to it.
 
+## Languages
+
+The viewer takes the options every @bunnery/ui UI takes for its language
+(`locale`, `fallbackLocale`, `locales`, `messages`, `i18n`;
+[Language and direction](../README.md#language-and-direction)), and
+@bunnery/common's `docsRouter` passes them through to its `"self-hosted"`
+viewer. Its keys are `docs.*` beside the kit's `kit.*`
+(`DocsUiMessageKey` from `@bunnery/ui/docs/browser`). The document's own
+words (titles, summaries, descriptions, names) are shown as written.
+Loading the document can fail in three ways, each its own key:
+`docs.problems.NETWORK_ERROR`, `docs.problems.INVALID_RESPONSE` and
+`docs.problems.HTTP`. `__tests__/i18n/e2e/locales.e2e.test.ts` checks it
+in Chrome in `en-XA` and `ar-XB`.
+
 ## The bundle
 
 The published package includes the viewer's prebuilt bundle in `dist/docs/`:
