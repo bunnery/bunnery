@@ -88,7 +88,7 @@ bun run check:client   # exit 1 when it is stale
 
 | File | Shows |
 |---|---|
-| [`channel.ts`](./07-channels/channel.ts) | `encrypted: true` in a channel's contract, the `decryptor` of `handler()` and the `encryptor` of `channel()`; `publish()` to two pages; a page without an encryptor, refused in the types, at start-up and by the server |
+| [`channel.ts`](./07-channels/channel.ts) | `encrypted: true` in a channel's contract, the `decryptor` of `handler()` and the `encryptor` of `channel()`; `publish()` to two pages; a page without an encryptor, refused in the types, at start-up and by the server; the AsyncAPI document marking the encrypted channel alone with `x-bunnery-encryption`, and `bun-client generate` writing `encrypted: true` on its descriptor |
 | [`reconnect.ts`](./07-channels/reconnect.ts) | a lost connection: what waited is sent again in order, encrypted for the new one; a message that goes round the encryption, refused by the client |
 | [`refusals.ts`](./07-channels/refusals.ts) | what an encrypted channel refuses at start-up, word for word: a `decryptor`, an `encryptor` or a `fallback` in the declaration and a non-boolean `encrypted` (`TypeError`s); `handler()` without its `decryptor` and `channel()` without its `encryptor`, or either half on a channel that is not encrypted (`ConfigError`s); `typedDataChannel()` over an encrypted contract; reading `meta.envelope`, as a version that cannot encrypt does |
 

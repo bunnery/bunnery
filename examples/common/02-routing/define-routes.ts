@@ -14,9 +14,19 @@
  * - `RoutesOf<typeof registry>` is a pure type: the flat route map a typed
  *   client is built over. The registry exists *for* inference — generation
  *   (`generateOpenApi` over statement-style routes) remains the default.
+ * - **What a receiver gets of a streamed or opaque body** is in its
+ *   `receive`: a `chunks()` stream an `AsyncIterable` (of each NDJSON line's
+ *   JSON, or of the raw bytes), `opaque()` under a non-JSON media type a
+ *   `Blob`, and `opaque()` under a JSON media type `unknown`.
  */
 import type { RoutesOf } from "@bunnery/common";
-import { BunRouter, defineRoutes, validate } from "@bunnery/common";
+import {
+  BunRouter,
+  chunks,
+  defineRoutes,
+  opaque,
+  validate,
+} from "@bunnery/common";
 import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { z } from "zod";
 import { checkEqual, summary } from "../shared/check";
@@ -124,5 +134,92 @@ type _body = Api["POST /users/"]["body"]; // { name: string }
 type _query = Api["GET /users/"]["query"]; // { page: number }
 const paramsProbe: _params = { id: "42" };
 show("Api['GET /users/:id']['params'] accepts", paramsProbe);
+
+/* ------------------------------------------------------------------ */
+step("RoutesOf: what a streamed or opaque body is received as");
+
+const Row = z.object({ id: z.number() });
+const files = defineRoutes("/files", (r) => ({
+  // Each NDJSON line checked as a Row while it streams.
+  exportRows: r.get(
+    "/rows",
+    validate(
+      {},
+      {
+        responses: {
+          200: {
+            content: {
+              "application/x-ndjson": chunks(Row, { framing: "ndjson" }),
+            },
+          },
+        },
+      },
+    ),
+    (_req, res) => {
+      res.type("application/x-ndjson").send('{"id":1}\n{"id":2}\n');
+    },
+  ),
+  // The raw bytes, each chunk a Uint8Array.
+  download: r.get(
+    "/raw",
+    validate(
+      {},
+      {
+        responses: {
+          200: {
+            content: {
+              "application/octet-stream": chunks(z.instanceof(Uint8Array)),
+            },
+          },
+        },
+      },
+    ),
+    (_req, res) => {
+      res.type("application/octet-stream").send(new Uint8Array([1, 2, 3]));
+    },
+  ),
+  // Never read: an image, a JSON file passed through as it is.
+  logo: r.get(
+    "/logo",
+    validate({}, { responses: { 200: opaque("image/png") } }),
+    (_req, res) => {
+      res.type("image/png").send(new Uint8Array([137, 80, 78, 71]));
+    },
+  ),
+  manifest: r.get(
+    "/manifest",
+    validate({}, { responses: { 200: opaque("application/json") } }),
+    (_req, res) => {
+      res.type("application/json").send("{}");
+    },
+  ),
+}));
+type Files = RoutesOf<typeof files>;
+type _rows = Expect<
+  Equal<Files["GET /files/rows"]["receive"][200], AsyncIterable<{ id: number }>>
+>;
+type _raw = Expect<
+  Equal<Files["GET /files/raw"]["receive"][200], AsyncIterable<Uint8Array>>
+>;
+type _logo = Expect<Equal<Files["GET /files/logo"]["receive"][200], Blob>>;
+type _manifest = Expect<
+  Equal<Files["GET /files/manifest"]["receive"][200], unknown>
+>;
+const fileApp = new BunRouter();
+fileApp.use(files.mount, files.router);
+const streamed = await fileApp.fetch("/files/rows");
+checkEqual(
+  "the NDJSON route streams its rows",
+  [streamed.status, await streamed.text()],
+  [200, '{"id":1}\n{"id":2}\n'],
+);
+
+/** Compile-time equality, checked by the examples typecheck. */
+type Equal<X, Y> =
+  (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2
+    ? true
+    : false;
+/** Fails to compile unless `T` is `true`. */
+type Expect<T extends true> = T;
 
 summary();
