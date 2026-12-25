@@ -3,6 +3,25 @@ import { useState } from "react";
 import { cx } from "./classNames";
 import { safeStringify } from "./copy";
 import { CopyButton } from "./CopyButton";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** A JSON string's quote, drawn around a string value. */
+const QUOTE = '"';
+
+/** The view's own words; the JSON itself is shown as it is. */
+const JSON_VIEW_TEXT = defineMessages("kit.jsonView", {
+  /** The copy button's name, after what the JSON is. */
+  copyLabel: "Copy {label}",
+  /** In place of a value that contains itself. */
+  circular: "[Circular]",
+  /** The button under a long list or object, showing the next part. */
+  showMoreItems: "Show {count} more ({hidden} hidden)",
+  /** The button that shows the whole of a long string. */
+  showMoreChars: "Show more ({count} chars)",
+  /** The button that cuts a long string short again. */
+  showLess: "Show less",
+});
 
 /** Limits of a {@link JsonView}. */
 interface ViewLimits {
@@ -111,6 +130,7 @@ export function JsonView({
   copyable = true,
   className,
 }: JsonViewProps) {
+  const t = useText(JSON_VIEW_TEXT);
   const limits: ViewLimits = { expandDepth, maxStringLength, maxChildren };
   return (
     <div className={cx("json-view", className)}>
@@ -118,7 +138,7 @@ export function JsonView({
         <div className="json-view-toolbar">
           <CopyButton
             text={() => safeStringify(value, 2)}
-            ariaLabel={`Copy ${label}`}
+            ariaLabel={t("copyLabel", { label })}
           />
         </div>
       )}
@@ -154,6 +174,7 @@ interface JsonNodeProps {
 
 /** One key/value row, expandable when the value is a non-empty container. */
 function JsonNode({ name, value, depth, ancestors, limits }: JsonNodeProps) {
+  const t = useText(JSON_VIEW_TEXT);
   const kind = kindOf(value);
   const key = name === null ? null : <span className="json-key">{name}: </span>;
 
@@ -175,7 +196,7 @@ function JsonNode({ name, value, depth, ancestors, limits }: JsonNodeProps) {
     return (
       <li className="json-row">
         {key}
-        <span className="json-circular">[Circular]</span>
+        <span className="json-circular">{t("circular")}</span>
       </li>
     );
   }
@@ -216,6 +237,7 @@ function JsonContainer({
   ancestors,
   limits,
 }: JsonContainerProps) {
+  const t = useText(JSON_VIEW_TEXT);
   const [expanded, setExpanded] = useState(depth < limits.expandDepth);
   const [shown, setShown] = useState(limits.maxChildren);
   // Object.keys is O(n) but cheap next to rendering; children are only
@@ -286,8 +308,10 @@ function JsonContainer({
                     setShown((current) => current + limits.maxChildren)
                   }
                 >
-                  Show {Math.min(limits.maxChildren, size - shown)} more (
-                  {size - shown} hidden)
+                  {t("showMoreItems", {
+                    count: Math.min(limits.maxChildren, size - shown),
+                    hidden: size - shown,
+                  })}
                 </button>
               </li>
             )}
@@ -311,6 +335,7 @@ interface JsonScalarProps {
 
 /** A leaf value, colour-coded; long strings truncate with "show more". */
 function JsonScalar({ value, kind, maxLength }: JsonScalarProps) {
+  const t = useText(JSON_VIEW_TEXT);
   const [full, setFull] = useState(false);
   if (kind === "string") {
     const text = value as string;
@@ -318,8 +343,10 @@ function JsonScalar({ value, kind, maxLength }: JsonScalarProps) {
     return (
       <>
         <span className="json-string">
-          &quot;{cut ? text.slice(0, maxLength) : text}
-          {cut ? "…" : ""}&quot;
+          {QUOTE}
+          {cut ? text.slice(0, maxLength) : text}
+          {cut ? "…" : ""}
+          {QUOTE}
         </span>
         {text.length > maxLength && (
           <button
@@ -328,7 +355,7 @@ function JsonScalar({ value, kind, maxLength }: JsonScalarProps) {
             aria-expanded={full}
             onClick={() => setFull((current) => !current)}
           >
-            {full ? "Show less" : `Show more (${text.length} chars)`}
+            {full ? t("showLess") : t("showMoreChars", { count: text.length })}
           </button>
         )}
       </>

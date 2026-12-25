@@ -1,16 +1,50 @@
-import type { PageMove, PagerWalk, PageWindow } from "./pagerState";
-import { useId, useState } from "react";
+import type { PageMove, PagerWalk, PagerWords, PageWindow } from "./pagerState";
+import { useId, useMemo, useState } from "react";
+import { useFormat, useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
 import { Button } from "./Button";
 import { cx } from "./classNames";
 import {
   DEFAULT_PAGE_SIZES,
-  formatNumber,
   PAGE_SELECT_MAX,
   pageNumbers,
   pageOffset,
   pagerState,
   pageSizeOptions,
 } from "./pagerState";
+
+/** The pager's words. */
+const PAGER_TEXT = defineMessages("kit.pager", {
+  /** The pager's accessible name, unless the screen gives one. */
+  label: "Pagination",
+  /** The rows shown, numbered: "1–20". */
+  range: "{from}–{to}",
+  /** A range, or a count of rows, against the total: "1–20 of 345". */
+  of: "{range} of {total}",
+  /** The rows shown when nothing knows their numbers, only how many. */
+  rows: "{count, plural, one {# row} other {# rows}}",
+  /** An empty page with no total. */
+  noRows: "No rows",
+  /** An empty page against the total. */
+  noRowsOf: "No rows of {total}",
+  /** The tooltip on the range of a walked page that has no row numbers. */
+  unnumberedHint:
+    "This backend does not count the rows before a walked page, so the rows are counted rather than numbered.",
+  /** The page-size select's label. */
+  rowsPerPage: "Rows per page",
+  /** Where the list is, when there is no page count to pick from. */
+  page: "Page {page}",
+  /** The label of the page picker. */
+  pageLabel: "Page",
+  /** The page input's example, when there are too many pages for a select. */
+  pagePlaceholder: "e.g. 3",
+  /** After the page picker: how many pages there are. */
+  pageCount: "of {count}",
+  /** The button to the page before. */
+  previous: "Previous",
+  /** The button to the page after. */
+  next: "Next",
+});
 
 /** Props of {@link Pager}. */
 export interface PagerProps extends PageWindow {
@@ -37,7 +71,7 @@ export interface PagerProps extends PageWindow {
   pageSizes?: readonly number[];
   /** The API's largest `limit` (e.g. `/meta.limits`); sizes above it are not offered. */
   maxPageSize?: number;
-  /** Accessible name of the pager. Defaults to `"Pagination"`. */
+  /** Accessible name of the pager. Defaults to the `kit.pager.label` message, "Pagination" in English. */
   label?: string;
   /**
    * The largest page count still offered as a select of every page; above it
@@ -78,11 +112,24 @@ export function Pager({
   onChange,
   pageSizes = DEFAULT_PAGE_SIZES,
   maxPageSize,
-  label = "Pagination",
+  label,
   pageSelectMax = PAGE_SELECT_MAX,
   disabled = false,
   className,
 }: PagerProps) {
+  const t = useText(PAGER_TEXT);
+  const format = useFormat();
+  const words = useMemo<PagerWords>(
+    () => ({
+      number: (value) => format.number(value),
+      range: (from, to) => t("range", { from, to }),
+      of: (range, total) => t("of", { range, total }),
+      rows: (count) => t("rows", { count }),
+      noRows: t("noRows"),
+      noRowsOf: (total) => t("noRowsOf", { total }),
+    }),
+    [t, format],
+  );
   const sizeId = useId();
   const pageId = useId();
   const countId = useId();
@@ -93,6 +140,7 @@ export function Pager({
     itemCount,
     hasMore,
     unnumbered: walk?.unnumbered,
+    words,
   });
   /** Whether Previous walks back through the cursor trail rather than moving the offset. */
   const walksBack = walk?.canPrev === true;
@@ -132,21 +180,17 @@ export function Pager({
   return (
     <nav
       className={cx("pager", className)}
-      aria-label={label}
+      aria-label={label ?? t("label")}
     >
       <span
         className="pager-range"
         aria-live="polite"
-        title={
-          walk?.unnumbered === true
-            ? "This backend does not count the rows before a walked page, so the rows are counted rather than numbered."
-            : undefined
-        }
+        title={walk?.unnumbered === true ? t("unnumberedHint") : undefined}
       >
         {state.text}
       </span>
       <span className="pager-size">
-        <label htmlFor={sizeId}>Rows per page</label>
+        <label htmlFor={sizeId}>{t("rowsPerPage")}</label>
         <select
           data-always-set
           id={sizeId}
@@ -180,12 +224,12 @@ export function Pager({
         walk?.unnumbered !== true &&
         (state.hasPrev || state.hasNext) && (
           <span className="pager-page pager-page-static">
-            {`Page ${formatNumber(page)}`}
+            {t("page", { page: format.number(page) })}
           </span>
         )
       ) : (
         <span className="pager-page">
-          <label htmlFor={pageId}>Page</label>
+          <label htmlFor={pageId}>{t("pageLabel")}</label>
           {pageCount <= pageSelectMax ? (
             <select
               data-always-set
@@ -207,7 +251,7 @@ export function Pager({
             </select>
           ) : (
             <input
-              placeholder="e.g. 3"
+              placeholder={t("pagePlaceholder")}
               id={pageId}
               className="input pager-select pager-page-input"
               type="number"
@@ -234,7 +278,7 @@ export function Pager({
             className="pager-page-count"
             id={countId}
           >
-            {`of ${formatNumber(pageCount)}`}
+            {t("pageCount", { count: format.number(pageCount) })}
           </span>
         </span>
       )}
@@ -251,7 +295,7 @@ export function Pager({
             )
           }
         >
-          Previous
+          {t("previous")}
         </Button>
         <Button
           size="sm"
@@ -265,7 +309,7 @@ export function Pager({
             )
           }
         >
-          Next
+          {t("next")}
         </Button>
       </span>
     </nav>

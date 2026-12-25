@@ -11,10 +11,12 @@ export interface NavIconProps {
   path: string;
   /** Classes. Default: `"nav-icon"`. */
   className?: string;
+  /** Whether it points along the reading direction (a chevron, an arrow): flipped in a right-to-left page. Default `false`. */
+  mirror?: boolean;
 }
 
 /** See the module's description. */
-export function NavIcon({ path, className }: NavIconProps) {
+export function NavIcon({ path, className, mirror = false }: NavIconProps) {
   return (
     <svg
       className={className ?? "nav-icon"}
@@ -28,6 +30,7 @@ export function NavIcon({ path, className }: NavIconProps) {
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
+      data-mirror={mirror || undefined}
     >
       <path d={path} />
     </svg>

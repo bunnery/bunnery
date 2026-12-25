@@ -16,7 +16,19 @@
 import type { ReactNode } from "react";
 import type { NavDrawer } from "../hooks/useNavDrawer";
 import { useEffect, useRef, useState } from "react";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
 import { NavIcon } from "./NavIcon";
+
+/** The nav's own controls' names. */
+const NAV_TEXT = defineMessages("kit.nav", {
+  /** The header's menu button, which opens the nav on a phone. */
+  menu: "Menu",
+  /** The button that narrows the nav to its icons. */
+  collapse: "Collapse navigation",
+  /** The button that widens the nav to show its labels. */
+  expand: "Expand navigation",
+});
 
 /** The frame's own icons: the menu button's and the rail toggle's, as SVG path data in a 24 × 24 box. */
 const FRAME_ICONS = {
@@ -33,12 +45,13 @@ export interface MenuButtonProps {
 
 /** The header's menu button, shown below 768 px only (base styles). */
 export function MenuButton({ drawer }: MenuButtonProps) {
+  const t = useText(NAV_TEXT);
   return (
     <button
       ref={drawer.buttonRef}
       type="button"
       className="app-menu-button"
-      aria-label="Menu"
+      aria-label={t("menu")}
       aria-expanded={drawer.open}
       aria-controls={drawer.navId}
       data-testid="nav-menu"
@@ -72,6 +85,7 @@ export function AppNav({
   children,
 }: AppNavProps) {
   const ref = useRef<HTMLElement>(null);
+  const t = useText(NAV_TEXT);
   const [expanded, setExpanded] = useState(false);
   const { open, close, buttonRef } = drawer;
 
@@ -122,7 +136,7 @@ export function AppNav({
         <button
           type="button"
           className="app-nav-expand"
-          aria-label={expanded ? "Collapse navigation" : "Expand navigation"}
+          aria-label={expanded ? t("collapse") : t("expand")}
           aria-expanded={expanded}
           aria-controls={drawer.navId}
           data-testid="nav-expand"
@@ -130,6 +144,7 @@ export function AppNav({
         >
           <NavIcon
             path={expanded ? FRAME_ICONS.chevronLeft : FRAME_ICONS.chevronRight}
+            mirror
           />
         </button>
         {tools !== undefined && <div className="app-nav-tools">{tools}</div>}

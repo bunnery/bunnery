@@ -38,6 +38,8 @@ import { Button } from "../components/Button";
 import { Spinner } from "../components/Spinner";
 import { IDLE_FADE_MS, IdleContext, isIdleCovered } from "./context";
 import { IdleLock } from "./IdleLock";
+import { useText } from "../i18n/context";
+import { IDLE_TEXT } from "./text";
 import { IdleWarning } from "./IdleWarning";
 import type { ResolvedUiBrand } from "../../../lib/kit/browser/brand.ts";
 
@@ -66,23 +68,23 @@ export interface IdleGuardProps {
    * the UI.
    */
   placeScreens?: (screens: ReactNode) => ReactNode;
-  /** The UI's name in the lock screen's title: `"Security"` gives "Security is locked". Default `"This page"`. */
+  /** The UI's name in the lock screen's title: `"Security"` gives "Security is locked". Default: the `kit.idle.thisPage` message, "This page" in English. */
   appName?: string;
   /** The app's brand (the `brand` option): its logo above the lock screen's title. Default: none. */
   brand?: ResolvedUiBrand | null;
   /** Who is signed in, shown on the lock screen ("Ada Obi (ada@example.com)"). */
-  who?: ReactNode;
+  who?: string;
   /** Whether the guard is the page's main content: its screens are a `<main>`. `false` inside a host's page. Default `true`. */
   ownsPage?: boolean;
   /** Hide the address bar's query and hash while covered (they can hold an IP address), and put them back after. Only for a UI that owns the address bar. Default `false`. */
   hideQuery?: boolean;
-  /** The tab's title while covered. Default `"<appName> is locked"`. */
+  /** The tab's title while covered. Default: the `kit.idle.coveredTitle` message, "<appName> is locked" in English. */
   coveredTitle?: string;
-  /** The warning popup's heading. Default "Are you still there?". */
+  /** The warning popup's heading. Default: the `kit.idle.warningTitle` message, "Are you still there?" in English. */
   warningTitle?: string;
-  /** The lock screen's heading. Default `"<appName> is locked"`. */
+  /** The lock screen's heading. Default: the `kit.idle.lockTitle` message, "<appName> is locked" in English. */
   lockTitle?: string;
-  /** The sentence on the signed-out screen. Default "Your session ended. Sign in again to carry on." */
+  /** The sentence on the signed-out screen. Default: the `kit.idle.sessionEnded` message, "Your session ended. Sign in again to carry on." in English. */
   signedOutMessage?: ReactNode;
   /** "Sign in again" on the signed-out screen. Default: reload the page, which the host's sign-in takes over. */
   onSignIn?: () => void;
@@ -349,7 +351,7 @@ export function IdleGuard({
   children,
   stage,
   placeScreens,
-  appName = "This page",
+  appName: givenAppName,
   brand,
   who,
   ownsPage = true,
@@ -357,9 +359,11 @@ export function IdleGuard({
   coveredTitle,
   warningTitle,
   lockTitle,
-  signedOutMessage = "Your session ended. Sign in again to carry on.",
+  signedOutMessage,
   onSignIn,
 }: IdleGuardProps) {
+  const t = useText(IDLE_TEXT);
+  const appName = givenAppName ?? t("thisPage");
   const snapshot = useSyncExternalStore(
     tracker.subscribe,
     tracker.getSnapshot,
@@ -385,8 +389,8 @@ export function IdleGuard({
   generationRef.current = snapshot.generation;
   const title =
     snapshot.phase === "signedOut"
-      ? "Signed out"
-      : (coveredTitle ?? `${appName} is locked`);
+      ? t("signedOutTabTitle")
+      : (coveredTitle ?? t("coveredTitle", { app: appName }));
   useLayoutEffect(() => {
     if (!covered) return;
     const before = document.title;
@@ -446,19 +450,21 @@ export function IdleGuard({
   } else if (shown === "signedOut") {
     overlay = (
       <IdleStatus
-        title="You are signed out"
+        title={t("signedOutHeading")}
         ownsPage={ownsPage && !leaving}
         testId="idle-signed-out"
       >
         {snapshot.signedOutDone ? (
           <>
-            <p className="idle-card-text">{signedOutMessage}</p>
+            <p className="idle-card-text">
+              {signedOutMessage ?? t("sessionEnded")}
+            </p>
             <div className="idle-lock-actions">
               <Button
                 variant="primary"
                 onClick={onSignIn ?? (() => window.location.reload())}
               >
-                Sign in again
+                {t("signInAgain")}
               </Button>
             </div>
           </>
@@ -467,11 +473,11 @@ export function IdleGuard({
             className="idle-problem"
             role="status"
           >
-            Could not reach the server. Trying again.
+            {t("retrying")}
           </p>
         ) : (
           <Spinner
-            label="Signing you out…"
+            label={t("signingYouOut")}
             showLabel
           />
         )}
@@ -480,7 +486,7 @@ export function IdleGuard({
   } else if (shown === "checking") {
     overlay = (
       <IdleStatus
-        title={opening ? `Opening ${appName}` : "Checking your session"}
+        title={opening ? t("opening", { app: appName }) : t("checkingTitle")}
         ownsPage={ownsPage && !leaving}
         testId="idle-checking"
       >
@@ -489,11 +495,11 @@ export function IdleGuard({
             className="idle-problem"
             role="status"
           >
-            Could not reach the server. Trying again.
+            {t("retrying")}
           </p>
         ) : (
           <Spinner
-            label="Checking your session…"
+            label={t("checking")}
             showLabel
           />
         )}

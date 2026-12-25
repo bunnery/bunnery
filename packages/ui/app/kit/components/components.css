@@ -166,7 +166,7 @@
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--danger);
-  border-left-width: 3px;
+  border-inline-start-width: 3px;
   border-radius: var(--radius-sm);
   background: var(--danger-bg);
   color: var(--danger-text);
@@ -227,7 +227,7 @@
 /* ---- Toasts ---- */
 .toast-viewport {
   position: fixed;
-  right: var(--space-4);
+  inset-inline-end: var(--space-4);
   bottom: var(--space-4);
   z-index: 20;
   display: flex;
@@ -259,7 +259,7 @@ body:has(.action-bar) .toast-viewport {
   gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--toast-color, var(--border));
+  border-inline-start: 4px solid var(--toast-color, var(--border));
   border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
@@ -387,7 +387,7 @@ body:has(.action-bar) .toast-viewport {
 }
 
 .pager-range {
-  margin-right: auto;
+  margin-inline-end: auto;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -523,7 +523,7 @@ body:has(.action-bar) .toast-viewport {
 .json-view-toolbar {
   position: sticky;
   top: 0;
-  float: right;
+  float: inline-end;
   font-family: var(--font-sans);
 }
 
@@ -535,9 +535,9 @@ body:has(.action-bar) .toast-viewport {
 }
 
 .json-children {
-  padding-left: var(--space-4);
-  border-left: 1px dotted var(--border);
-  margin-left: 5px;
+  padding-inline-start: var(--space-4);
+  border-inline-start: 1px dotted var(--border);
+  margin-inline-start: 5px;
 }
 
 .json-row {
@@ -553,11 +553,11 @@ body:has(.action-bar) .toast-viewport {
   color: inherit;
   font: inherit;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
 }
 
 .json-more {
-  margin-left: var(--space-2);
+  margin-inline-start: var(--space-2);
   color: var(--accent);
   font-family: var(--font-sans);
   font-size: var(--text-xs);
@@ -568,10 +568,10 @@ body:has(.action-bar) .toast-viewport {
   display: inline-block;
   width: 0;
   height: 0;
-  margin-right: var(--space-1);
+  margin-inline-end: var(--space-1);
   border-top: 4px solid transparent;
   border-bottom: 4px solid transparent;
-  border-left: 6px solid var(--text-muted);
+  border-inline-start: 6px solid var(--text-muted);
   transition: transform 0.1s;
 }
 
@@ -827,7 +827,7 @@ kbd {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .page-header-description {
@@ -862,7 +862,7 @@ kbd {
 }
 
 .toolbar-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 .toolbar-panel {
@@ -1139,7 +1139,7 @@ kbd {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 /* ---- Language picker (app/kit/i18n/LocalePicker.tsx) ----

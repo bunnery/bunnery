@@ -12,20 +12,33 @@ export function formatCountdown(seconds: number): string {
     : `${minutes}:${ss}`;
 }
 
+/** How a duration's parts are written: each unit with its count, and the parts joined. */
+export interface DurationUnits {
+  /** `count` hours: "1 hour", "2 hours". */
+  hours: (count: number) => string;
+  /** `count` minutes. */
+  minutes: (count: number) => string;
+  /** `count` seconds. */
+  seconds: (count: number) => string;
+  /** The parts, largest first, as one phrase: "1 hour 30 minutes". */
+  join: (parts: readonly string[]) => string;
+}
+
+/** English, the default. */
+const ENGLISH_UNITS: DurationUnits = {
+  hours: (n) => `${n} hour${n === 1 ? "" : "s"}`,
+  minutes: (n) => `${n} minute${n === 1 ? "" : "s"}`,
+  seconds: (n) => `${n} second${n === 1 ? "" : "s"}`,
+  join: (parts) => parts.join(" "),
+};
+
 /** The time left as a sentence for screen readers: `47 seconds left.`, `1 minute left.`, `2 minutes 5 seconds left.` */
-export function spokenTimeLeft(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  const unit = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  if (total < 60) return `${unit(total, "second")} left.`;
-  const hours = Math.floor(total / 3_600);
-  const minutes = Math.floor((total % 3_600) / 60);
-  const rest = total % 60;
-  const parts = [
-    hours > 0 ? unit(hours, "hour") : "",
-    minutes > 0 ? unit(minutes, "minute") : "",
-    rest > 0 ? unit(rest, "second") : "",
-  ].filter(Boolean);
-  return `${parts.join(" ")} left.`;
+export function spokenTimeLeft(
+  seconds: number,
+  units: DurationUnits = ENGLISH_UNITS,
+  left: (time: string) => string = (time) => `${time} left.`,
+): string {
+  return left(durationWords(Math.max(0, Math.floor(seconds)) * 1_000, units));
 }
 
 /** The moments the popup announces the time again, seconds (plan §9.1). */
@@ -37,26 +50,32 @@ export const ANNOUNCE_AT: readonly number[] = [30, 10];
  * then that moment until the next. The text changes twice at most, so a
  * screen reader hears it at 30 and at 10 seconds, never every second.
  */
-export function announcement(openedAt: number, secondsLeft: number): string {
+export function announcement(
+  openedAt: number,
+  secondsLeft: number,
+  spoken: (seconds: number) => string = (seconds) => spokenTimeLeft(seconds),
+): string {
   const due = ANNOUNCE_AT.filter((at) => openedAt > at && secondsLeft <= at).at(
     -1,
   );
-  return due === undefined ? "" : `${due} seconds left.`;
+  return due === undefined ? "" : spoken(due);
 }
 
 /** A length of time in words, to the second: `15 minutes`, `1 hour 30 minutes`, `1 minute 30 seconds`. */
-export function durationWords(ms: number): string {
+export function durationWords(
+  ms: number,
+  units: DurationUnits = ENGLISH_UNITS,
+): string {
   const total = Math.max(0, Math.round(ms / 1_000));
   const hours = Math.floor(total / 3_600);
   const minutes = Math.floor((total % 3_600) / 60);
   const seconds = total % 60;
-  const unit = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   const parts = [
-    hours > 0 ? unit(hours, "hour") : "",
-    minutes > 0 ? unit(minutes, "minute") : "",
-    seconds > 0 ? unit(seconds, "second") : "",
+    hours > 0 ? units.hours(hours) : "",
+    minutes > 0 ? units.minutes(minutes) : "",
+    seconds > 0 ? units.seconds(seconds) : "",
   ].filter(Boolean);
-  return parts.length === 0 ? "0 seconds" : parts.join(" ");
+  return parts.length === 0 ? units.seconds(0) : units.join(parts);
 }
 
 /** What the placeholders stand for. */

@@ -8,12 +8,25 @@ import type {
 import { useEffect, useId, useRef, useState } from "react";
 import { cx } from "./classNames";
 import { joinIds, useField } from "./fieldContext";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
 import {
+  DATE_TIME_UNREADABLE,
   localTimeZone,
   parseNumberInput,
   readDateTimeLocal,
   toDateTimeLocal,
 } from "./inputValues";
+
+/** The date-and-time field's problems, as the field says them. */
+const DATE_TIME_TEXT = defineMessages("kit.dateTime", {
+  /** A value the browser could not read, or a malformed one. */
+  unreadable:
+    "Not a date and time this browser can read. Pick one again, or clear the field.",
+  /** A time outside what the API accepts. */
+  outOfRange:
+    "Pick a time from 1 January 1970 to 13 September 275760 (UTC): the API accepts no other.",
+});
 
 /**
  * The kit's form controls. Inside a {@link Field} each takes its id,
@@ -367,8 +380,12 @@ export function DateTimeInput({
   onBlur,
   ...rest
 }: DateTimeInputProps) {
+  const t = useText(DATE_TIME_TEXT);
   const zoneId = useId();
   const wiring = useWiring(rest);
+  /** A reading's problem in the locale shown. */
+  const said = (problem: string) =>
+    problem === DATE_TIME_UNREADABLE ? t("unreadable") : t("outOfRange");
   // What the user typed, kept on screen while it is unusable (the value is
   // then `undefined`, which would otherwise blank the field).
   const [draft, setDraft] = useState<string | null>(null);
@@ -405,7 +422,7 @@ export function DateTimeInput({
           if (reading.kind === "problem") {
             setDraft(event.target.value);
             onChange(undefined, event);
-            onProblem?.(reading.problem);
+            onProblem?.(said(reading.problem));
             return;
           }
           setDraft(null);
@@ -420,7 +437,9 @@ export function DateTimeInput({
             event.target.value,
             event.target.validity.badInput,
           );
-          onProblem?.(reading.kind === "problem" ? reading.problem : undefined);
+          onProblem?.(
+            reading.kind === "problem" ? said(reading.problem) : undefined,
+          );
         }}
       />
       {showTimeZone && (

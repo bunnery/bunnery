@@ -23,6 +23,18 @@ import {
   niceTicks,
 } from "./chart";
 import { useElementWidth } from "./useElementWidth";
+import { useFormat, useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** A bar's tooltip: its time, then each series' count. */
+const BARS_TEXT = defineMessages("kit.bars", {
+  /** The tooltip: `{time}`, then `{values}`, the series' counts. */
+  point: "{time}: {values}",
+  /** One series' count in the tooltip: "12 blocked". */
+  value: "{count} {label}",
+  /** The tooltip with the overlay's count after the series'. */
+  withOverlay: "{values}; {overlay}",
+});
 
 /** One bucket: its start and each series' value. */
 export interface StackedBarsPoint {
@@ -76,6 +88,8 @@ export function StackedBars({
   overlay,
   height = 200,
 }: StackedBarsProps) {
+  const t = useText(BARS_TEXT);
+  const { locale } = useFormat();
   const box = useRef<HTMLDivElement>(null);
   const width = useElementWidth(box, FALLBACK_WIDTH);
   const totals = points.map((point) =>
@@ -86,7 +100,7 @@ export function StackedBars({
     : [];
   const ticks = niceTicks(Math.max(0, ...totals, ...overlayValues));
   const top = ticks.at(-1)!;
-  const tickLabels = ticks.map((tick) => formatAxisCount(tick, top));
+  const tickLabels = ticks.map((tick) => formatAxisCount(tick, top, locale));
   const left = Math.max(...tickLabels.map((label) => label.length)) * 7 + 10;
   const plotW = Math.max(1, width - left - RIGHT);
   const plotH = Math.max(1, height - TOP - BOTTOM);
@@ -107,7 +121,10 @@ export function StackedBars({
   const longest =
     points.length === 0
       ? 0
-      : Math.max(formatAxisTime(points[0].at, bucketMs).length, 4);
+      : Math.max(
+          formatAxisTime(points[0].at, bucketMs, undefined, locale).length,
+          4,
+        );
   const timeLabels: {
     index: number;
     x: number;
@@ -120,7 +137,7 @@ export function StackedBars({
     points.length,
     Math.max(1, Math.floor(plotW / (longest * CHAR + LABEL_GAP))),
   )) {
-    const text = formatAxisTime(points[index].at, bucketMs, previousAt);
+    const text = formatAxisTime(points[index].at, bucketMs, previousAt, locale);
     const x = center(index);
     const w = text.length * CHAR;
     const anchor =
@@ -148,6 +165,28 @@ export function StackedBars({
   const busiestX = center(busiest);
   const anchor =
     busiestX < left + 24 ? "start" : busiestX > width - 24 ? "end" : "middle";
+  const list = new Intl.ListFormat(locale, { type: "unit", style: "short" });
+  const valueOf = (count: number, label: string) =>
+    t("value", {
+      count: formatCount(count, locale),
+      label: label.toLocaleLowerCase(locale),
+    });
+  /** A bar's tooltip. */
+  const pointTitle = (point: (typeof points)[number]) => {
+    const values = list.format(
+      series.map((item) => valueOf(point.values[item.key] ?? 0, item.label)),
+    );
+    return t("point", {
+      time: formatTime(point.at, locale),
+      values:
+        overlay === undefined
+          ? values
+          : t("withOverlay", {
+              values,
+              overlay: valueOf(point.values[overlay.key] ?? 0, overlay.label),
+            }),
+    });
+  };
   return (
     <div
       ref={box}
@@ -243,7 +282,7 @@ export function StackedBars({
             y={y(totals[busiest]) - 5}
             textAnchor={anchor}
           >
-            {formatCount(totals[busiest])}
+            {formatCount(totals[busiest], locale)}
           </text>
         ) : null}
         {timeLabels.map((label) => (
@@ -266,9 +305,7 @@ export function StackedBars({
             width={slot}
             height={plotH}
           >
-            <title>
-              {`${formatTime(point.at)}: ${series.map((item) => `${formatCount(point.values[item.key] ?? 0)} ${item.label.toLowerCase()}`).join(", ")}${overlay === undefined ? "" : `; ${formatCount(point.values[overlay.key] ?? 0)} ${overlay.label.toLowerCase()}`}`}
-            </title>
+            <title>{pointTitle(point)}</title>
           </rect>
         ))}
       </svg>

@@ -61,7 +61,7 @@ code {
    embedded UI's root, over the host's page: clipped, it shows nowhere. */
 .skip-link {
   position: absolute;
-  left: var(--space-2);
+  inset-inline-start: var(--space-2);
   top: -40px;
   clip-path: inset(50%);
   padding: var(--space-2) var(--space-3);
@@ -105,7 +105,7 @@ code {
   flex: none;
   width: 44px;
   height: 44px;
-  margin-left: calc(-1 * var(--space-2));
+  margin-inline-start: calc(-1 * var(--space-2));
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -217,7 +217,7 @@ a.app-brand-mark:hover {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
+  margin-inline-start: auto;
   min-width: 0;
 }
 
@@ -234,7 +234,7 @@ a.app-brand-mark:hover {
   gap: var(--space-3);
   min-width: 0;
   padding: var(--space-4) var(--space-2);
-  border-right: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border);
   background: var(--surface);
 }
 
@@ -310,7 +310,7 @@ a.app-brand-mark:hover {
 
 .app-nav .app-nav-sub {
   margin-top: var(--space-1);
-  padding-left: var(--space-3);
+  padding-inline-start: var(--space-3);
 }
 
 .app-nav-sub .app-nav-link {
@@ -391,7 +391,7 @@ a.app-brand-mark:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  margin-left: auto;
+  margin-inline-start: auto;
   min-width: 0;
 }
 
@@ -756,7 +756,7 @@ a.app-brand-mark:hover {
   height: var(--row-height);
   padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--border);
-  text-align: left;
+  text-align: start;
   vertical-align: middle;
   white-space: nowrap;
 }
@@ -774,7 +774,7 @@ a.app-brand-mark:hover {
 }
 
 .table .num {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
@@ -843,7 +843,7 @@ a.app-brand-mark:hover {
     border: 0;
     white-space: normal;
     overflow-wrap: anywhere;
-    text-align: left;
+    text-align: start;
   }
 
   .table-wrap[data-cards] tbody :is(td, th)::before {
@@ -884,7 +884,7 @@ a.app-brand-mark:hover {
 }
 
 .queue-paused {
-  margin-left: var(--space-2);
+  margin-inline-start: var(--space-2);
 }
 
 .empty-state {
@@ -933,7 +933,7 @@ a.app-brand-mark:hover {
 
 .error-view-issues {
   margin: 0;
-  padding-left: var(--space-4);
+  padding-inline-start: var(--space-4);
 }
 
 .notice {
@@ -1339,24 +1339,30 @@ a.app-brand-mark:hover {
     position: fixed;
     top: 0;
     bottom: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 20;
     width: min(300px, 85vw);
     padding: var(--space-4) var(--space-3);
     overflow-y: auto;
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     box-shadow: var(--shadow);
-    transform: translateX(-100%);
+    /* Off the screen on the side it opens from: the start, the right in a
+       right-to-left page. */
+    translate: -100%;
     visibility: hidden;
     transition:
-      transform 160ms ease-out,
+      translate 160ms ease-out,
       visibility 0s linear 160ms;
   }
 
+  .app-nav:dir(rtl) {
+    translate: 100%;
+  }
+
   .app-nav[data-open="true"] {
-    transform: none;
+    translate: none;
     visibility: visible;
-    transition: transform 160ms ease-out;
+    transition: translate 160ms ease-out;
   }
 
   .app-nav-link {
@@ -1397,6 +1403,12 @@ a.app-brand-mark:hover {
   }
 }
 
+/* An icon that points along the reading direction (`data-mirror`: a
+   chevron, an arrow) points the other way in a right-to-left page. */
+[data-mirror]:dir(rtl) {
+  scale: -1 1;
+}
+
 /* ---- Narrow screens ---- */
 @media (max-width: 720px) {
   .live-status {
@@ -1419,14 +1431,14 @@ a.app-brand-mark:hover {
   flex-direction: column;
   align-items: flex-end;
   gap: var(--space-2);
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
 /* Narrow: the control drops under the heading and fills the width. */
 @media (max-width: 720px) {
   .overview-range {
     align-items: stretch;
-    margin-left: 0;
+    margin-inline-start: 0;
     width: 100%;
   }
 }

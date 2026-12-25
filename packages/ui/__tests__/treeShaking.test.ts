@@ -67,8 +67,13 @@ const EFFECTFUL = ["**/*.css", "./app/*/main.tsx", "./app/docs/embed.ts"];
 /** The most the one-export app's JavaScript may weigh (measured: 645 bytes; 2,135 without `sideEffects`). */
 const BOUND = 1024;
 
-/** Text from modules `isApiError` does not need: a React context, an `Intl` formatter. */
-const UNRELATED = ["react.context", "compact"];
+/**
+ * Text from modules `isApiError` does not need: a React context. (The tabs'
+ * compact count formatter, a second marker until the kit's formatters moved
+ * onto the language provider, is no longer made at load, so a build without
+ * `sideEffects` drops it too.)
+ */
+const UNRELATED = ["react.context"];
 
 /** The one-export app. */
 const APP = `import { isApiError } from "${MANIFEST.name}/docs/embed";\nexport const isError = (error: unknown) => isApiError(error);\n`;

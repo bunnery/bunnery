@@ -11,7 +11,10 @@ import type { ResolvedUiBrand } from "../../lib/kit/browser/brand.ts";
 import type { IdleSessionSetup } from "./session";
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { durationWords, fillIdleText } from "../kit/idle/format";
+import { fillIdleText } from "../kit/idle/format";
+import { useText } from "../kit/i18n/context";
+import { IDLE_TEXT } from "../kit/idle/text";
+import { useIdleWords } from "../kit/idle/words";
 import { IdleGuard } from "../kit/idle/IdleGuard";
 
 /** The wording and screens' options both entries take. */
@@ -64,22 +67,23 @@ export function IdleMount({
     () => tracker.getSnapshot().phase,
     () => "checking" as const,
   );
-  const [appName] = useState(
-    options.appName ?? options.brand?.name ?? "This page",
-  );
+  const t = useText(IDLE_TEXT);
+  const words = useIdleWords();
+  const [givenName] = useState(options.appName ?? options.brand?.name);
+  const appName = givenName ?? t("thisPage");
   const timeoutMs = calls.timeoutMs();
   const fill = (template: string) =>
     fillIdleText(template, {
       app: appName,
-      duration: timeoutMs === null ? "a while" : durationWords(timeoutMs),
+      duration: timeoutMs === null ? t("aWhile") : words.duration(timeoutMs),
     });
   const signedOutMessage = byPerson()
-    ? "You signed out. Sign in again to carry on."
+    ? t("signedOutByPerson")
     : idleText.signedOut !== undefined
       ? fill(idleText.signedOut)
       : timeoutMs === null
-        ? "You were signed out because there was no activity. Sign in again to carry on."
-        : `You were signed out after ${durationWords(timeoutMs)} without activity. Sign in again to carry on.`;
+        ? t("signedOutNoActivity")
+        : t("signedOut", { duration: words.duration(timeoutMs) });
   return (
     <IdleGuard
       tracker={tracker}

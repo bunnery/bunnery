@@ -5,6 +5,7 @@
  */
 import type { ChartTone } from "./chart";
 import { formatCount } from "./chart";
+import { useFormat } from "../i18n/context";
 
 /** One bar. */
 export interface BarItem {
@@ -32,6 +33,7 @@ const WIDTH = 200;
 
 /** See the module's description. */
 export function BarList({ items }: BarListProps) {
+  const { locale } = useFormat();
   const max = Math.max(
     1,
     ...items.map((item) =>
@@ -69,7 +71,9 @@ export function BarList({ items }: BarListProps) {
                 return rect;
               })}
             </svg>
-            <span className="bar-value">{item.text ?? formatCount(total)}</span>
+            <span className="bar-value">
+              {item.text ?? formatCount(total, locale)}
+            </span>
           </li>
         );
       })}

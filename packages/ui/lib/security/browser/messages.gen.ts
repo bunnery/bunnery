@@ -10,20 +10,244 @@ import { messagesProblems } from "../../kit/browser/i18n/check";
 
 /** Every key of the security UI's text: what `messages` takes for each locale. */
 export type SecurityUiMessageKey =
+  | "kit.bars.point"
+  | "kit.bars.value"
+  | "kit.bars.withOverlay"
+  | "kit.chart.empty"
+  | "kit.chart.showChart"
+  | "kit.chart.showTable"
+  | "kit.chart.tableLabel"
+  | "kit.copy.copied"
+  | "kit.copy.copy"
+  | "kit.copy.failed"
+  | "kit.dateTime.outOfRange"
+  | "kit.dateTime.unreadable"
+  | "kit.dialog.close"
+  | "kit.error.context"
+  | "kit.error.dismiss"
+  | "kit.error.retry"
+  | "kit.error.status"
+  | "kit.error.title"
+  | "kit.frame.sections"
+  | "kit.idle.aWhile"
+  | "kit.idle.checking"
+  | "kit.idle.checkingTitle"
+  | "kit.idle.code"
+  | "kit.idle.codeFormat"
+  | "kit.idle.codeMissing"
+  | "kit.idle.coveredTitle"
+  | "kit.idle.hours"
+  | "kit.idle.keptAsLeft"
+  | "kit.idle.lockTitle"
+  | "kit.idle.lockWhenUp"
+  | "kit.idle.minutes"
+  | "kit.idle.opening"
+  | "kit.idle.password"
+  | "kit.idle.passwordMissing"
+  | "kit.idle.passwordPlaceholder"
+  | "kit.idle.passwordTooLong"
+  | "kit.idle.retrying"
+  | "kit.idle.seconds"
+  | "kit.idle.sessionEnded"
+  | "kit.idle.signInAgain"
+  | "kit.idle.signOutInstead"
+  | "kit.idle.signOutNow"
+  | "kit.idle.signOutWhenUp"
+  | "kit.idle.signedInAs"
+  | "kit.idle.signedOut"
+  | "kit.idle.signedOutByPerson"
+  | "kit.idle.signedOutHeading"
+  | "kit.idle.signedOutNoActivity"
+  | "kit.idle.signedOutTabTitle"
+  | "kit.idle.signingOut"
+  | "kit.idle.signingYouOut"
+  | "kit.idle.staySignedIn"
+  | "kit.idle.thisPage"
+  | "kit.idle.timeLeft"
+  | "kit.idle.triesLeft"
+  | "kit.idle.unlock"
+  | "kit.idle.unlocking"
+  | "kit.idle.unreachable"
+  | "kit.idle.warningTitle"
+  | "kit.jsonEditor.errorAt"
+  | "kit.jsonEditor.format"
+  | "kit.jsonEditor.minify"
+  | "kit.jsonEditor.overLimit"
+  | "kit.jsonEditor.size"
+  | "kit.jsonEditor.valid"
+  | "kit.jsonView.circular"
+  | "kit.jsonView.copyLabel"
+  | "kit.jsonView.showLess"
+  | "kit.jsonView.showMoreChars"
+  | "kit.jsonView.showMoreItems"
+  | "kit.live.announce"
   | "kit.locale.label"
+  | "kit.nav.collapse"
+  | "kit.nav.expand"
+  | "kit.nav.menu"
+  | "kit.pageHeader.breadcrumb"
+  | "kit.pager.label"
+  | "kit.pager.next"
+  | "kit.pager.noRows"
+  | "kit.pager.noRowsOf"
+  | "kit.pager.of"
+  | "kit.pager.page"
+  | "kit.pager.pageCount"
+  | "kit.pager.pageLabel"
+  | "kit.pager.pagePlaceholder"
+  | "kit.pager.previous"
+  | "kit.pager.range"
+  | "kit.pager.rows"
+  | "kit.pager.rowsPerPage"
+  | "kit.pager.unnumberedHint"
+  | "kit.range.aSecond"
+  | "kit.range.apply"
+  | "kit.range.bothNeeded"
+  | "kit.range.custom"
+  | "kit.range.days"
+  | "kit.range.from"
+  | "kit.range.hours"
+  | "kit.range.long"
+  | "kit.range.minutes"
+  | "kit.range.order"
+  | "kit.range.range"
+  | "kit.range.seconds"
+  | "kit.range.short"
+  | "kit.range.to"
+  | "kit.screenError.description"
+  | "kit.screenError.reload"
+  | "kit.screenError.title"
+  | "kit.screenError.unknown"
   | "kit.section.unavailable.action"
   | "kit.section.unavailable.description"
-  | "kit.section.unavailable.title";
+  | "kit.section.unavailable.title"
+  | "kit.toast.dismiss"
+  | "kit.toast.errors"
+  | "kit.toast.notifications"
+  | "kit.toolbar.filters"
+  | "kit.toolbar.filtersActive";
 
 /** The security UI's text, one message per key, in ICU MessageFormat. */
 export type SecurityUiText = { readonly [K in SecurityUiMessageKey]: string };
 
 /** Each key's arguments and tags: a host's message may use these and no others. */
 export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
+  "kit.bars.point": { args: ["time", "values"], tags: [] },
+  "kit.bars.value": { args: ["count", "label"], tags: [] },
+  "kit.bars.withOverlay": { args: ["overlay", "values"], tags: [] },
+  "kit.chart.empty": { args: [], tags: [] },
+  "kit.chart.showChart": { args: [], tags: [] },
+  "kit.chart.showTable": { args: [], tags: [] },
+  "kit.chart.tableLabel": { args: ["title"], tags: [] },
+  "kit.copy.copied": { args: [], tags: [] },
+  "kit.copy.copy": { args: [], tags: [] },
+  "kit.copy.failed": { args: [], tags: [] },
+  "kit.dateTime.outOfRange": { args: [], tags: [] },
+  "kit.dateTime.unreadable": { args: [], tags: [] },
+  "kit.dialog.close": { args: [], tags: [] },
+  "kit.error.context": { args: [], tags: [] },
+  "kit.error.dismiss": { args: [], tags: [] },
+  "kit.error.retry": { args: [], tags: [] },
+  "kit.error.status": { args: ["status"], tags: [] },
+  "kit.error.title": { args: [], tags: [] },
+  "kit.frame.sections": { args: [], tags: [] },
+  "kit.idle.aWhile": { args: [], tags: [] },
+  "kit.idle.checking": { args: [], tags: [] },
+  "kit.idle.checkingTitle": { args: [], tags: [] },
+  "kit.idle.code": { args: [], tags: [] },
+  "kit.idle.codeFormat": { args: [], tags: [] },
+  "kit.idle.codeMissing": { args: [], tags: [] },
+  "kit.idle.coveredTitle": { args: ["app"], tags: [] },
+  "kit.idle.hours": { args: ["count"], tags: [] },
+  "kit.idle.keptAsLeft": { args: [], tags: [] },
+  "kit.idle.lockTitle": { args: ["app"], tags: [] },
+  "kit.idle.lockWhenUp": { args: [], tags: [] },
+  "kit.idle.minutes": { args: ["count"], tags: [] },
+  "kit.idle.opening": { args: ["app"], tags: [] },
+  "kit.idle.password": { args: [], tags: [] },
+  "kit.idle.passwordMissing": { args: [], tags: [] },
+  "kit.idle.passwordPlaceholder": { args: [], tags: [] },
+  "kit.idle.passwordTooLong": { args: ["max"], tags: [] },
+  "kit.idle.retrying": { args: [], tags: [] },
+  "kit.idle.seconds": { args: ["count"], tags: [] },
+  "kit.idle.sessionEnded": { args: [], tags: [] },
+  "kit.idle.signInAgain": { args: [], tags: [] },
+  "kit.idle.signOutInstead": { args: [], tags: [] },
+  "kit.idle.signOutNow": { args: [], tags: [] },
+  "kit.idle.signOutWhenUp": { args: [], tags: [] },
+  "kit.idle.signedInAs": { args: ["who"], tags: [] },
+  "kit.idle.signedOut": { args: ["duration"], tags: [] },
+  "kit.idle.signedOutByPerson": { args: [], tags: [] },
+  "kit.idle.signedOutHeading": { args: [], tags: [] },
+  "kit.idle.signedOutNoActivity": { args: [], tags: [] },
+  "kit.idle.signedOutTabTitle": { args: [], tags: [] },
+  "kit.idle.signingOut": { args: [], tags: [] },
+  "kit.idle.signingYouOut": { args: [], tags: [] },
+  "kit.idle.staySignedIn": { args: [], tags: [] },
+  "kit.idle.thisPage": { args: [], tags: [] },
+  "kit.idle.timeLeft": { args: ["time"], tags: [] },
+  "kit.idle.triesLeft": { args: ["count"], tags: [] },
+  "kit.idle.unlock": { args: [], tags: [] },
+  "kit.idle.unlocking": { args: [], tags: [] },
+  "kit.idle.unreachable": { args: [], tags: [] },
+  "kit.idle.warningTitle": { args: [], tags: [] },
+  "kit.jsonEditor.errorAt": { args: ["column", "line", "message"], tags: [] },
+  "kit.jsonEditor.format": { args: [], tags: [] },
+  "kit.jsonEditor.minify": { args: [], tags: [] },
+  "kit.jsonEditor.overLimit": { args: ["limit", "over", "size"], tags: [] },
+  "kit.jsonEditor.size": { args: ["limit", "size"], tags: [] },
+  "kit.jsonEditor.valid": { args: [], tags: [] },
+  "kit.jsonView.circular": { args: [], tags: [] },
+  "kit.jsonView.copyLabel": { args: ["label"], tags: [] },
+  "kit.jsonView.showLess": { args: [], tags: [] },
+  "kit.jsonView.showMoreChars": { args: ["count"], tags: [] },
+  "kit.jsonView.showMoreItems": { args: ["count", "hidden"], tags: [] },
+  "kit.live.announce": { args: ["state"], tags: [] },
   "kit.locale.label": { args: [], tags: [] },
+  "kit.nav.collapse": { args: [], tags: [] },
+  "kit.nav.expand": { args: [], tags: [] },
+  "kit.nav.menu": { args: [], tags: [] },
+  "kit.pageHeader.breadcrumb": { args: [], tags: [] },
+  "kit.pager.label": { args: [], tags: [] },
+  "kit.pager.next": { args: [], tags: [] },
+  "kit.pager.noRows": { args: [], tags: [] },
+  "kit.pager.noRowsOf": { args: ["total"], tags: [] },
+  "kit.pager.of": { args: ["range", "total"], tags: [] },
+  "kit.pager.page": { args: ["page"], tags: [] },
+  "kit.pager.pageCount": { args: ["count"], tags: [] },
+  "kit.pager.pageLabel": { args: [], tags: [] },
+  "kit.pager.pagePlaceholder": { args: [], tags: [] },
+  "kit.pager.previous": { args: [], tags: [] },
+  "kit.pager.range": { args: ["from", "to"], tags: [] },
+  "kit.pager.rows": { args: ["count"], tags: [] },
+  "kit.pager.rowsPerPage": { args: [], tags: [] },
+  "kit.pager.unnumberedHint": { args: [], tags: [] },
+  "kit.range.aSecond": { args: [], tags: [] },
+  "kit.range.apply": { args: [], tags: [] },
+  "kit.range.bothNeeded": { args: [], tags: [] },
+  "kit.range.custom": { args: [], tags: [] },
+  "kit.range.days": { args: ["count"], tags: [] },
+  "kit.range.from": { args: [], tags: [] },
+  "kit.range.hours": { args: ["count"], tags: [] },
+  "kit.range.long": { args: ["span"], tags: [] },
+  "kit.range.minutes": { args: ["count"], tags: [] },
+  "kit.range.order": { args: [], tags: [] },
+  "kit.range.range": { args: [], tags: [] },
+  "kit.range.seconds": { args: ["count"], tags: [] },
+  "kit.range.short": { args: ["span"], tags: [] },
+  "kit.range.to": { args: [], tags: [] },
+  "kit.screenError.description": { args: [], tags: [] },
+  "kit.screenError.reload": { args: [], tags: [] },
+  "kit.screenError.title": { args: [], tags: [] },
+  "kit.screenError.unknown": { args: [], tags: [] },
   "kit.section.unavailable.action": { args: [], tags: [] },
   "kit.section.unavailable.description": { args: ["section"], tags: [] },
   "kit.section.unavailable.title": { args: [], tags: [] },
+  "kit.toast.dismiss": { args: [], tags: [] },
+  "kit.toast.errors": { args: [], tags: [] },
+  "kit.toast.notifications": { args: [], tags: [] },
+  "kit.toolbar.filters": { args: [], tags: [] },
+  "kit.toolbar.filtersActive": { args: ["count"], tags: [] },
 });
 
 /** The languages the security UI has built in besides English (the pseudo-locales aside). */

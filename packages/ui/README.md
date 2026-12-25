@@ -754,8 +754,20 @@ jobsUi({ api, messages: { fr: frMessages } });         // your own French text
   loads first, the old text stays meanwhile, and the switch is one render
   with a short fade (none when the reader asks for reduced motion).
 
-The UIs' screens move onto these messages in steps; until a screen has, it
-shows its English text whatever the language.
+- **The shared parts are keys too.** What every UI draws the same way
+  takes its words from keys under `kit.`: the pager (`kit.pager.next`,
+  `kit.pager.of`), the error and problem views (`kit.error.retry`), the
+  JSON viewer and editor, the copy button, the time-range picker, the
+  charts' tables, the toasts, the date and time field's problems, and the
+  idle timeout's popup, lock screen and signed-out screen
+  (`kit.idle.warningTitle`, `kit.idle.timeLeft`, `kit.idle.triesLeft`).
+  They are in each UI's `messages` type and `checkMessages`, and their
+  numbers, dates and durations follow the language. In a right-to-left
+  language the layout mirrors (the side menu opens from the right, a
+  chevron points the other way), while a play or refresh icon does not.
+
+The UIs' own screens move onto these messages in steps; until a screen
+has, it shows its English text whatever the language.
 
 The messages, their ICU parser and the formatters are
 @bunnery/i18n's, a dependency of @bunnery/ui: an app that

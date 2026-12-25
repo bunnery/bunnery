@@ -18,7 +18,10 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/Button";
 import { cx } from "../components/classNames";
 import { focusableIn } from "../components/focusable";
-import { announcement, formatCountdown, spokenTimeLeft } from "./format";
+import { useText } from "../i18n/context";
+import { announcement, formatCountdown } from "./format";
+import { IDLE_TEXT } from "./text";
+import { useIdleWords } from "./words";
 
 /** The last seconds, shown with more urgency. */
 const URGENT_SECONDS = 10;
@@ -41,7 +44,7 @@ export interface IdleWarningProps {
   onStay: () => void;
   /** "Sign out now". */
   onSignOut: () => void;
-  /** The heading. Default "Are you still there?". */
+  /** The heading. Default: the `kit.idle.warningTitle` message, "Are you still there?" in English. */
   title?: string;
 }
 
@@ -55,8 +58,10 @@ export function IdleWarning({
   signingOut,
   onStay,
   onSignOut,
-  title = "Are you still there?",
+  title,
 }: IdleWarningProps) {
+  const t = useText(IDLE_TEXT);
+  const words = useIdleWords();
   const ref = useRef<HTMLDialogElement>(null);
   const stayRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -125,10 +130,7 @@ export function IdleWarning({
 
   const seconds = secondsLeft ?? openedAt ?? 0;
   const urgent = open && seconds <= URGENT_SECONDS;
-  const sentence =
-    onExpire === "lock"
-      ? "This screen will lock when the time is up. Your unsaved changes are kept."
-      : "You will be signed out when the time is up, because there has been no activity.";
+  const sentence = onExpire === "lock" ? t("lockWhenUp") : t("signOutWhenUp");
 
   return (
     <dialog
@@ -149,7 +151,7 @@ export function IdleWarning({
           id={titleId}
           className="dialog-title"
         >
-          {title}
+          {title ?? t("warningTitle")}
         </h2>
         <div className="idle-warning-clock">
           <p
@@ -170,7 +172,7 @@ export function IdleWarning({
             id={openingId}
             className="visually-hidden"
           >
-            {openedAt === null ? "" : spokenTimeLeft(openedAt)}
+            {openedAt === null ? "" : words.timeLeft(openedAt)}
           </span>
         </div>
         <p
@@ -179,13 +181,15 @@ export function IdleWarning({
           aria-atomic="true"
           data-testid="idle-announcement"
         >
-          {open && openedAt !== null ? announcement(openedAt, seconds) : ""}
+          {open && openedAt !== null
+            ? announcement(openedAt, seconds, words.timeLeft)
+            : ""}
         </p>
         <p
           role="status"
           className="idle-problem"
         >
-          {unreachable ? "Could not reach the server. Trying again." : ""}
+          {unreachable ? t("retrying") : ""}
         </p>
         <div className="dialog-footer idle-warning-actions">
           <Button
@@ -193,7 +197,7 @@ export function IdleWarning({
             disabled={signingOut}
             aria-busy={signingOut || undefined}
           >
-            {signingOut ? "Signing out…" : "Sign out now"}
+            {signingOut ? t("signingOut") : t("signOutNow")}
           </Button>
           <Button
             ref={stayRef}
@@ -202,7 +206,7 @@ export function IdleWarning({
             aria-busy={confirming || undefined}
             aria-disabled={confirming || undefined}
           >
-            Stay signed in
+            {t("staySignedIn")}
           </Button>
         </div>
       </div>

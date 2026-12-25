@@ -9,6 +9,14 @@
 import type { BadgeTone } from "./Badge";
 import { useState } from "react";
 import { Badge } from "./Badge";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** The badge's own words; the state's text is the UI's. */
+const LIVE_TEXT = defineMessages("kit.live", {
+  /** What a screen reader hears when the state changes: `{state}` is the badge's text. */
+  announce: "Live updates: {state}",
+});
 
 /** What the badge says. */
 export interface LiveStatusBadgeInfo {
@@ -33,9 +41,10 @@ export function LiveStatusBadge({ state, info }: LiveStatusBadgeProps) {
   // What the region says, and the state it was last updated for. Adjusted
   // while rendering (not in an effect), so the announcement lands in the
   // same commit as the badge.
+  const t = useText(LIVE_TEXT);
   const [spoken, setSpoken] = useState({ state, text: "" });
   if (spoken.state !== state) {
-    setSpoken({ state, text: `Live updates: ${info.text}` });
+    setSpoken({ state, text: t("announce", { state: info.text }) });
   }
   return (
     <>

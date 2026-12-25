@@ -3,7 +3,19 @@ import type { ToastApi, ToastKind, ToastOptions, ToastRecord } from "./toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "./Button";
 import { cx } from "./classNames";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
 import { MAX_TOASTS, TOAST_DURATION_MS, ToastContext } from "./toast";
+
+/** The toasts' own words. */
+const TOAST_TEXT = defineMessages("kit.toast", {
+  /** The region holding the passing notifications. */
+  notifications: "Notifications",
+  /** The region holding the errors, announced at once. */
+  errors: "Errors",
+  /** The close button of one notification. */
+  dismiss: "Dismiss notification",
+});
 
 /** Props of {@link ToastProvider}. */
 export interface ToastProviderProps {
@@ -24,6 +36,7 @@ export function ToastProvider({
   children,
   max = MAX_TOASTS,
 }: ToastProviderProps) {
+  const t = useText(TOAST_TEXT);
   const [toasts, setToasts] = useState<ToastRecord[]>([]);
   const counterRef = useRef(0);
 
@@ -59,7 +72,7 @@ export function ToastProvider({
       <div className="toast-viewport">
         <ol
           className="toast-list"
-          aria-label="Notifications"
+          aria-label={t("notifications")}
           aria-live="polite"
           aria-atomic="false"
         >
@@ -73,7 +86,7 @@ export function ToastProvider({
         </ol>
         <ol
           className="toast-list"
-          aria-label="Errors"
+          aria-label={t("errors")}
           aria-live="assertive"
           aria-atomic="false"
         >
@@ -100,6 +113,7 @@ interface ToastItemProps {
 
 /** One toast; its timer pauses while hovered or focused, so it is not pulled from under the reader. */
 function ToastItem({ toast, onDismiss }: ToastItemProps) {
+  const t = useText(TOAST_TEXT);
   const [paused, setPaused] = useState(false);
   const duration = toast.duration ?? TOAST_DURATION_MS[toast.kind];
 
@@ -142,7 +156,7 @@ function ToastItem({ toast, onDismiss }: ToastItemProps) {
         size="sm"
         variant="ghost"
         className="toast-dismiss"
-        aria-label="Dismiss notification"
+        aria-label={t("dismiss")}
         onClick={() => onDismiss(toast.id)}
       >
         <span aria-hidden="true">×</span>

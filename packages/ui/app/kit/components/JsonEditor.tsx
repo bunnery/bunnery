@@ -3,7 +3,25 @@ import { useId, useMemo } from "react";
 import { Button } from "./Button";
 import { cx } from "./classNames";
 import { joinIds, useField } from "./fieldContext";
-import { formatBytes, jsonEditorState } from "./jsonParse";
+import { jsonEditorState } from "./jsonParse";
+import { useFormat, useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** The editor's own words; the parse error's own text is the browser's. */
+const JSON_EDITOR_TEXT = defineMessages("kit.jsonEditor", {
+  /** Where the text stops parsing, before the parser's message. */
+  errorAt: "Line {line}, column {column}: {message}",
+  /** Said while the text parses. */
+  valid: "Valid JSON",
+  /** The size against the limit. */
+  size: "{size} of {limit}",
+  /** The size against the limit, once past it. */
+  overLimit: "{size} of {limit}: over the limit by {over}",
+  /** The button that indents the JSON. */
+  format: "Format",
+  /** The button that writes the JSON on one line. */
+  minify: "Minify",
+});
 
 /** Props of {@link JsonEditor}. */
 export interface JsonEditorProps extends JsonEditorStateOptions {
@@ -45,6 +63,8 @@ export function JsonEditor({
   placeholder,
   className,
 }: JsonEditorProps) {
+  const t = useText(JSON_EDITOR_TEXT);
+  const { bytes } = useFormat();
   const field = useField();
   const generatedId = useId();
   const inputId = id ?? field?.id ?? generatedId;
@@ -99,11 +119,14 @@ export function JsonEditor({
             id={errorId}
             className="json-editor-error"
           >
-            Line {state.error.line}, column {state.error.column}:{" "}
-            {state.error.message}
+            {t("errorAt", {
+              line: state.error.line,
+              column: state.error.column,
+              message: state.error.message,
+            })}
           </p>
         ) : (
-          <p className="json-editor-ok muted">Valid JSON</p>
+          <p className="json-editor-ok muted">{t("valid")}</p>
         )}
         <span
           id={sizeId}
@@ -122,10 +145,14 @@ export function JsonEditor({
             />
           )}
           {maxBytes === undefined
-            ? formatBytes(state.bytes)
+            ? bytes(state.bytes)
             : state.overLimit
-              ? `${formatBytes(state.bytes)} of ${formatBytes(maxBytes)}: over the limit by ${formatBytes(state.bytes - maxBytes)}`
-              : `${formatBytes(state.bytes)} of ${formatBytes(maxBytes)}`}
+              ? t("overLimit", {
+                  size: bytes(state.bytes),
+                  limit: bytes(maxBytes),
+                  over: bytes(state.bytes - maxBytes),
+                })
+              : t("size", { size: bytes(state.bytes), limit: bytes(maxBytes) })}
         </span>
         {!readOnly && (
           <span className="json-editor-actions">
@@ -134,14 +161,14 @@ export function JsonEditor({
               disabled={!canFormat}
               onClick={() => reformat(2)}
             >
-              Format
+              {t("format")}
             </Button>
             <Button
               size="sm"
               disabled={!canFormat}
               onClick={() => reformat(undefined)}
             >
-              Minify
+              {t("minify")}
             </Button>
           </span>
         )}

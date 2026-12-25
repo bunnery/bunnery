@@ -8,7 +8,15 @@
  */
 import type { ReactNode } from "react";
 import type { ResolvedUiBrand } from "../../../lib/kit/browser/brand.ts";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
 import { BrandMark } from "./BrandMark";
+
+/** The bar's own words. */
+const FRAME_TEXT = defineMessages("kit.frame", {
+  /** The name of the nav holding the section tabs. */
+  sections: "Sections",
+});
 
 /** Props of {@link FrameBar}. */
 export interface FrameBarProps {
@@ -22,6 +30,7 @@ export interface FrameBarProps {
 
 /** See the module's description. Renders nothing when given neither tabs nor controls. */
 export function FrameBar({ tabs, controls, brand }: FrameBarProps) {
+  const t = useText(FRAME_TEXT);
   if (!tabs && !controls && !brand) return null;
   return (
     <div
@@ -32,7 +41,7 @@ export function FrameBar({ tabs, controls, brand }: FrameBarProps) {
       {tabs ? (
         <nav
           className="app-tabs"
-          aria-label="Sections"
+          aria-label={t("sections")}
           data-testid="section-tabs"
         >
           <ul>{tabs}</ul>

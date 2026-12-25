@@ -3,6 +3,7 @@ import { useCallback, useId, useRef } from "react";
 import { useUrlTab } from "../hooks/useUrlTab";
 import { useRouter } from "../routing";
 import { cx } from "./classNames";
+import { useFormat } from "../i18n/context";
 
 /** One tab of {@link Tabs}. */
 export interface TabItem<V extends string> {
@@ -36,9 +37,6 @@ export interface TabsProps<V extends string> {
   className?: string;
 }
 
-/** Formats a tab count compactly: `1234` → `1.2K`. */
-const countFormat = new Intl.NumberFormat(undefined, { notation: "compact" });
-
 /**
  * Controlled tabs following the WAI-ARIA tabs pattern: `tablist`/`tab`/
  * `tabpanel`, one tab in the tab order (roving `tabIndex`), Left/Right to
@@ -53,6 +51,7 @@ export function Tabs<V extends string>({
   activation = "auto",
   className,
 }: TabsProps<V>) {
+  const format = useFormat();
   const baseId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const tabId = (index: number) => `${baseId}-tab-${index}`;
@@ -130,7 +129,7 @@ export function Tabs<V extends string>({
                   className="tab-count"
                   title={String(tab.count)}
                 >
-                  {countFormat.format(tab.count)}
+                  {format.number(tab.count, { notation: "compact" })}
                 </span>
               )}
             </button>
