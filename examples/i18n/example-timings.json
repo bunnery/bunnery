@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "files": {
+    "05-command-line/commands.ts": 436,
+    "02-server/middleware.ts": 264,
+    "06-react/provider.ts": 195,
+    "04-machine/translator.ts": 192,
+    "04-machine/deepl.ts": 160,
+    "03-sources/loading.ts": 75,
+    "01-messages/checks.ts": 67,
+    "01-messages/basics.ts": 58
+  }
+}

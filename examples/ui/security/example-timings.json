@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "files": {
+    "02-mount/beside-the-api.ts": 3316,
+    "02-mount/step-up-page.ts": 2484,
+    "03-idle/idle-timeout.ts": 2470,
+    "02-mount/mount-tags.ts": 1988,
+    "01-screens/permissions.ts": 1604
+  }
+}

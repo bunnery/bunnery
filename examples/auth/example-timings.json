@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "files": {
+    "06-sql/adapter.ts": 1585,
+    "04-security/sign-in-profiles.ts": 1232,
+    "05-authorize/jobs-by-role.ts": 972,
+    "08-password/legacy-rehash.ts": 821,
+    "04-security/rate-limit-storage.ts": 744,
+    "04-security/step-up.ts": 735,
+    "04-security/impersonation.ts": 700,
+    "04-security/idle-timeout.ts": 683,
+    "04-security/control-plane.ts": 635,
+    "03-nest/auth-module.ts": 530,
+    "07-client/typed-client.ts": 522,
+    "03-nest/auth-module-async.ts": 504,
+    "01-serve/with-auth.ts": 379,
+    "02-common/mount-auth.ts": 349
+  }
+}
