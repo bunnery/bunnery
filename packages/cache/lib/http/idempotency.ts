@@ -782,6 +782,7 @@ export function idempotency(
       waiters.set(storage, wake);
     }
     const mine = wake;
+    const woken = mine.promise;
     try {
       for (;;) {
         const left = deadline - performance.now();
@@ -790,7 +791,7 @@ export function idempotency(
         }
         let timer: ReturnType<typeof setTimeout> | undefined;
         await Promise.race([
-          mine.promise,
+          woken,
           new Promise<void>((resolve) => {
             timer = setTimeout(resolve, Math.min(WAIT_POLL_MS, left));
           }),
@@ -1005,7 +1006,7 @@ export function idempotency(
     req: BunRequest,
     res: BunResponse,
     next: NextFunction,
-  ): void {
+  ): Promise<void> | undefined {
     if (!methods.has(req.method)) {
       next();
       return;
@@ -1024,7 +1025,11 @@ export function idempotency(
       answerProblem(res, "idempotency-key-invalid");
       return;
     }
-    run(req, res, next, key).catch((error: unknown) => next(error as Error));
+    // Answered so a caller that is not a router (a Nest interceptor) can
+    // tell when the middleware has answered without handing on.
+    return run(req, res, next, key).catch((error: unknown) => {
+      next(error as Error);
+    });
   };
   // How a generated OpenAPI document shows the routes it covers: the key's
   // header, its problems, and the `x-bunnery-idempotency` extension a typed

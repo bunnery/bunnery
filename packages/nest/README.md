@@ -4543,6 +4543,49 @@ metadata this interceptor reads (`cache_module:cache_key`,
 `cache_module:cache_ttl`) when ours are absent, so a controller moving from
 its `CacheInterceptor` keeps them; `@CacheTTL()` is in ms in both.
 
+### Idempotency keys
+
+`BunIdempotencyInterceptor` and `@Idempotent()` make a route safe to retry:
+a request carrying an `Idempotency-Key` header runs once, and a retry with
+the same key gets the first response back, marked `Idempotent-Replayed:
+true`, without running the handler. It is @bunnery/cache's `idempotency()`
+middleware, run from inside Nest's pipeline, so every rule, option and
+problem answer is the one its
+[README](https://www.npmjs.com/package/@bunnery/cache#idempotency-keys)
+describes.
+
+```ts
+import { BunIdempotencyInterceptor, Idempotent } from "@bunnery/nest/cache";
+
+@Controller("payments")
+@UseGuards(AuthGuard)
+@UseInterceptors(BunIdempotencyInterceptor)
+export class PaymentsController {
+  @Post()
+  @Idempotent({ scope: (req) => (req as AuthedRequest).user.id, required: true })
+  create(@Body() dto: CreatePaymentDto) { … }
+}
+```
+
+- **`@Idempotent(options)`** takes `idempotency()`'s options, plus `cache`,
+  a cache's `name` from `BunCacheModule.forRoot` (the default cache when
+  omitted). `scope` is required: whose keys these are, a function of the
+  request (a user or account id), or `"global"`. A request for which it
+  answers `undefined` gets `401`. On a handler or a controller; the
+  handler's wins.
+- **It runs after Nest's guards**, unlike a router middleware, so `scope` can
+  read the user a guard authenticated.
+- **The interceptor applies only where `@Idempotent()` is**, so it can be
+  global (`APP_INTERCEPTOR`); any other route, and any context but HTTP,
+  passes through.
+- **What is kept** is the answer as it goes out: the handler's value, or an
+  exception filter's answer. A 4xx is kept and replayed, a 5xx is released
+  so a retry runs again.
+- **The cache must lock** (memory, file, SQLite, Redis, SQL, MongoDB, …), and
+  be shared between instances when the app runs several.
+- A missing cache throws `CacheNotReadyError` on the route's first request.
+  The other options are checked there too, by `idempotency()`.
+
 ### Installing @bunnery/cache is what makes the subpath compile
 
 `@bunnery/cache` is an *optional* peer, and only the `./cache`
@@ -5581,7 +5624,7 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 
 | Group | Exports |
 |---|---|
-| Cache module (subpath only) | `BunCacheModule`, `InjectCache`, `getCacheToken`, `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `Cacheable`, `CachePut`, `CacheEvict`, `CacheNotReadyError`, `BunCacheInterceptor`, `CacheKey`, `CacheTTL`, `CacheTags`, `NoCache`; types `BunCacheInterceptorOptions`, `BunCacheModuleOptions`, `BunCacheModuleAsyncOptions`, `CacheableOptions`, `CachePutOptions`, `CacheEvictOptions`, and @bunnery/cache's `Cache`, `CreateCacheOptions`, `GetOrSetOptions`, `SetOptions` re-exported; `cacheThrottleStore` (types `CacheThrottleStore`, `CacheThrottleStoreOptions`), @bunnery/cache's throttle store, for [Throttling](#throttling); `cacheLiveBus`, `DEFAULT_LIVE_NAMESPACE` (type `CacheLiveBusOptions`), @bunnery/cache's live bus, for [`@Invalidates`](#invalidates-live-invalidation) across instances |
+| Cache module (subpath only) | `BunCacheModule`, `InjectCache`, `getCacheToken`, `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `Cacheable`, `CachePut`, `CacheEvict`, `CacheNotReadyError`, `BunCacheInterceptor`, `CacheKey`, `CacheTTL`, `CacheTags`, `NoCache`, `BunIdempotencyInterceptor`, `Idempotent`; types `BunCacheInterceptorOptions`, `BunCacheModuleOptions`, `BunCacheModuleAsyncOptions`, `CacheableOptions`, `CachePutOptions`, `CacheEvictOptions`, and @bunnery/cache's `Cache`, `CreateCacheOptions`, `GetOrSetOptions`, `SetOptions` re-exported; `cacheThrottleStore` (types `CacheThrottleStore`, `CacheThrottleStoreOptions`), @bunnery/cache's throttle store, for [Throttling](#throttling); `cacheLiveBus`, `DEFAULT_LIVE_NAMESPACE` (type `CacheLiveBusOptions`), @bunnery/cache's live bus, for [`@Invalidates`](#invalidates-live-invalidation) across instances |
 | Jobs module (subpath only) | `BunJobsModule`, `InjectQueue`, `InjectBunJobs`, `InjectWorker`, `QueueToken`, `Processor`, `Process`, `DefineJob`, `Cron`, `Every`, `InjectRunner`, `getRunnerToken`, `runSummonedApplication`, `createProcessorContext`, `InjectSummonController`, `getSummonControllerToken`, `RemoteHandler`, `BunRemoteExecutorModule`, `OnWorkerEvent`, `OnQueueEvent`, `OnJobsEvent`, `OnRunnerEvent`, `InjectJobsNotifier`, `getJobsNotifierToken`, `JobsHost`, `WorkerRef`, `BunJobsLifecycle`, `isBunJob`, `BunJobsExecutionContext`, `isBunJobsContext`, `JobData`, `JobId`, `JobName`, `CurrentJob`, `JobContext`, `JobSignal`, `JobProgress`, `JobLogger`, `JobAttempt`, `JobForbiddenError`, `UnrecoverableOn`, `BaseJobExceptionFilter`, `JobLoggingInterceptor`, `getBunJobsToken`, `getQueueToken`, `getWorkerToken`; types `RunSummonedApplicationOptions`, `RemoteHandlerOptions`, `BunRemoteExecutorModuleOptions`, `BunRemoteExecutorModuleAsyncOptions`, `CronOptions`, `EveryOptions`, `ScheduleOptions`, `RegisterRunnerOptions`, `JobsEventKind`, `JobsEventOf`, `OnEventOptions`, `OnJobsEventOptions`, `TypedListenerDecorator`, `BunJobsContextType`, `JobDataOptions`, `JobPipe`, `JobProgressFn`, `OnDenied`, `OnInvalid`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `TypedProcessDecorator`, `BunJobsModuleOptions`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsContextOptions`, `BunJobsBuildOptions`, `BunJobsBorrowOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsWorkerOptions`, `RegisterQueueOptions`, `RegisterQueueAsyncOptions`, `RegisterWorkerOptions`, `ProcessorOptions`, `ProcessOptions`, `DefineJobOptions`, `QueueTokenClass`, and @bunnery/jobs's `BunJobsOptions`, `BunQueueOptions`, `BunQueueWorker`, `Job`, `JobDefinitionOptions`, `NameLimits`, `ProcessorContext`, `BunQueueEvents`, `BunQueueWorkerEvents`, `BunRunnerEvents`, `DriverEvent`, `JobsNotifier`, `JobsNotifierOptions`, `BunRunner`, `BunRunnerOptions`, `RunSummonedOptions`, `SummonController`, `SummonedExit`, `SummonPolicy` |
 | Jobs health (`./jobs/terminus` only) | `BunJobsHealthIndicator`, `BunJobsHealthModule`; type `BunJobsHealthOptions` |
 | Jobs testing (`./jobs/testing` only) | `BunJobsTestingModule`, `runJob`, `drainJobs`; types `BunJobsTestingModuleOptions`, `RunJobOptions`, `RunJobOutcome`, `DrainJobsOptions` |

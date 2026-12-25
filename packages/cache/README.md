@@ -3256,6 +3256,10 @@ key's header parameter (required when `required` is), its `400`, `409` and
 `bun-client generate` writes into the typed client's manifest. A `GET` it
 covers is documented as it was.
 
+**In NestJS**, @bunnery/nest's `./cache` entry runs this middleware after
+Nest's guards: `@Idempotent(options)` on a route, with
+`BunIdempotencyInterceptor`.
+
 **Scope is required.** Without one, a caller who learns or guesses another
 caller's key gets that caller's response. The fingerprint is a second line:
 a key reused with a different request is a 422, never a replay.
