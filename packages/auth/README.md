@@ -42,6 +42,7 @@ fitting between better-auth and bunnery:
 - [A typed client](#a-typed-client)
 - [Describing the instance for a UI](#describing-the-instance-for-a-ui)
 - [Custom sign-up fields](#custom-sign-up-fields)
+- [DPoP proofs: one replay store](#dpop-proofs-one-replay-store)
 - [Warnings](#warnings)
 - [Errors](#errors)
 - [Telemetry](#telemetry)
@@ -81,7 +82,7 @@ its `consumer-check.json`).
 
 | Entry | What |
 |---|---|
-| `@bunnery/auth` | `mountAuth`, `authHandler`, `sessionMiddleware`, `requireSession`, `getAuthSession`, `DEFAULT_CLIENT_IP_HEADER`; the types `AuthInstance`, `AuthSession`, `AuthRequest`, `BunAuthOptions`, `RequireSessionOptions` |
+| `@bunnery/auth` | `mountAuth`, `authHandler`, `sessionMiddleware`, `requireSession`, `getAuthSession`, `DEFAULT_CLIENT_IP_HEADER`, `dpopReplayStore`; the types `AuthInstance`, `AuthSession`, `AuthRequest`, `BunAuthOptions`, `RequireSessionOptions` |
 | `@bunnery/auth/serve` | `withAuth` for a plain `Bun.serve`; the type `ServeServer` |
 | `@bunnery/auth/password` | `bunPassword`, better-auth's password hashing on `Bun.password`, and `isBunPasswordHash`; the types `BunPasswordOptions`, `BunPasswordAlgorithm`, `BunPasswordHooks`, `LegacyHashEvent` |
 | `@bunnery/auth/authorize` | `authorizeJobsApi`, `authorizeUi`, `authorizeSecurityApi`, `roleRules`, and their types (`AuthRule`, …): every helper below, so its types name both @bunnery/jobs and @bunnery/security |
@@ -977,6 +978,54 @@ export const auth = betterAuth({
   (`namespace` changes it); `expiryMargin` is `cacheThrottleStore`'s.
 - A failed increment throws, and better-auth answers the request with its
   error.
+
+## DPoP proofs: one replay store
+
+A DPoP proof (RFC 9449) is good for one request: the server keeps each
+proof's id once it has accepted it, and refuses a copy. better-auth checks
+proofs itself (`verifyDpopProof` and `enforceDpopBinding` in
+`@better-auth/core/oauth2`), with a `replayStore` of its own shape.
+`dpopReplayStore(store)` makes that store out of @bunnery/signatures'
+replay stores, so a better-auth resource server and your own signature and
+DPoP checks keep used proofs in one place:
+
+```ts
+import { createCache, redisDriver } from "@bunnery/cache";
+import { dpopReplayStore } from "@bunnery/auth";
+import { replayStore } from "@bunnery/signatures/server";
+import { verifyDpopProof } from "@better-auth/core/oauth2";
+
+const cache = createCache({ driver: redisDriver({ url: process.env.REDIS_URL }) });
+const replay = replayStore(cache);             // your own checks claim ids here too
+
+const proof = await verifyDpopProof({
+  proofJwt: request.headers.get("dpop") ?? "",
+  method: request.method,
+  url: request.url,
+  replayStore: dpopReplayStore(replay),
+});
+```
+
+- **Any store with `claim(id, ttlMs)`** works: @bunnery/signatures'
+  `replayStore(cache)`, shared by every process on the same @bunnery/cache
+  backend, or `memoryReplayStore()` for one process; @bunnery/encryption's
+  stores have the same shape. Anything else is a `TypeError`.
+- **Each proof is claimed once**, under `dpop:better-auth:` and better-auth's
+  key for it (a hash of the proof's key thumbprint, method, URL and `jti`),
+  until the proof's expiry as better-auth works it out, measured on
+  better-auth's own clock. A copy is refused with better-auth's
+  `invalid_dpop_proof` error. A proof whose window has already closed is
+  held for one second.
+- **Your own checks' ids never meet better-auth's**: they use their own
+  kinds (`dpop:<client>:…`, `sig:…`), and better-auth's keys all start with
+  `dpop:better-auth:`.
+- **A store that fails** (its backend down, a full memory store) makes
+  better-auth's check reject with the store's error: the proof is refused,
+  never let through unchecked. Answer that as a server error the client
+  may retry, not as a bad proof.
+
+It needs `@bunnery/signatures` only for the store you pass, and imports
+nothing of it.
 
 ## Warnings
 

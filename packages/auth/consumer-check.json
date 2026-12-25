@@ -21,7 +21,8 @@
         "sessionMiddleware",
         "requireSession",
         "getAuthSession",
-        "DEFAULT_CLIENT_IP_HEADER"
+        "DEFAULT_CLIENT_IP_HEADER",
+        "dpopReplayStore"
       ],
       "types": [
         "AuthInstance",
