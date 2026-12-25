@@ -26,12 +26,10 @@ interface Passed {
 
 /** One WebSocket connection through the proxy. */
 interface Connection {
-  /** The address of the server's socket. */
-  target: string;
-  /** The proxy's socket to the server, once it is being opened. */
-  upstream?: WebSocket;
-  /** What the client sent before that socket was open. */
-  waiting: (string | Uint8Array<ArrayBuffer>)[];
+  /** The proxy's socket to the server, open before the client's is accepted. */
+  upstream: WebSocket;
+  /** What the server sent before the client's socket was open. */
+  early: (string | ArrayBuffer)[];
 }
 
 /** Options for {@link startProxy}. */
@@ -56,6 +54,8 @@ export interface Proxy {
   resend: () => Promise<Response>;
   /** Drops every WebSocket, as a lost network does. */
   cut: () => void;
+  /** Changes one bit of the next binary WebSocket message going `to`, as somebody on the way could. */
+  tamperNext: (to: Passed["to"]) => void;
   /** Stops the proxy. */
   close: () => Promise<void>;
 }
@@ -90,6 +90,17 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
   const passed: Passed[] = [];
   const sockets = new Set<ServerWebSocket<Connection>>();
   let last: (() => Request) | undefined;
+  /** Which way the next binary WebSocket message is changed, if any. */
+  let tamper: Passed["to"] | undefined;
+
+  /** The message as it goes on: changed once, when asked. */
+  const onward = (to: Passed["to"], bytes: Uint8Array): Uint8Array => {
+    if (tamper !== to) return bytes;
+    tamper = undefined;
+    const changed = bytes.slice();
+    changed[changed.length - 1] ^= 1;
+    return changed;
+  };
 
   /** Keeps a message, and answers it so that a stream can add to it. */
   const keep = (
@@ -115,13 +126,42 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
 
       if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
         keep("server", head);
-        const data: Connection = {
-          target: target.replace(/^http/, "ws"),
-          waiting: [],
-        };
-        return self.upgrade(request, { data })
-          ? undefined
-          : new Response(null, { status: 400 });
+        const offered = request.headers.get("sec-websocket-protocol");
+        const protocols = offered
+          ? offered.split(",").map((one) => one.trim())
+          : [];
+        // As a reverse proxy does, the server's socket is opened first, with
+        // the client's subprotocols, and the client's upgrade is accepted
+        // only once the server accepted it: a refused upgrade stays refused.
+        // The request's own headers go on too (a token, a cookie), but for
+        // those of the handshake, which the proxy's socket makes anew.
+        const forwarded = Object.fromEntries(
+          [...request.headers].filter(
+            ([name]) =>
+              !/^(?:host|upgrade|connection|sec-websocket-.*)$/i.test(name),
+          ),
+        );
+        const upstream = new WebSocket(target.replace(/^http/, "ws"), {
+          protocols,
+          headers: forwarded,
+        });
+        upstream.binaryType = "arraybuffer";
+        const early: Connection["early"] = [];
+        upstream.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) =>
+          void early.push(data);
+        const opened = await new Promise<boolean>((resolve) => {
+          upstream.onopen = () => resolve(true);
+          upstream.onclose = () => resolve(false);
+        });
+        if (!opened) return new Response(null, { status: 502 });
+        const headers = upstream.protocol
+          ? { "sec-websocket-protocol": upstream.protocol }
+          : undefined;
+        const data: Connection = { upstream, early };
+        if (self.upgrade(request, { data, ...(headers ? { headers } : {}) }))
+          return undefined;
+        upstream.close();
+        return new Response(null, { status: 400 });
       }
 
       const body = await request.bytes();
@@ -156,19 +196,17 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
       perMessageDeflate: false,
       open(ws) {
         sockets.add(ws);
-        const upstream = new WebSocket(ws.data.target);
-        upstream.binaryType = "arraybuffer";
-        ws.data.upstream = upstream;
-        upstream.onopen = () => {
-          for (const data of ws.data.waiting.splice(0)) upstream.send(data);
-        };
-        upstream.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
+        const { upstream } = ws.data;
+        const toClient = (data: string | ArrayBuffer) => {
           const bytes =
             typeof data === "string" ? Buffer.from(data) : new Uint8Array(data);
           keep("client", "", bytes);
           if (ws.readyState === 1)
-            ws.send(typeof data === "string" ? data : bytes);
+            ws.send(typeof data === "string" ? data : onward("client", bytes));
         };
+        for (const data of ws.data.early.splice(0)) toClient(data);
+        upstream.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) =>
+          toClient(data);
         upstream.onclose = ({ code, reason }) => {
           // 1006 means "cut off": it cannot be sent, only done.
           if (code === 1006) ws.terminate();
@@ -178,17 +216,14 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
       message(ws, data) {
         const kept = new Uint8Array(Buffer.from(data as string));
         keep("server", "", kept);
-        const { upstream, waiting } = ws.data;
-        const sent = typeof data === "string" ? data : kept;
-        if (upstream?.readyState === 1) upstream.send(sent);
-        else waiting.push(sent);
+        const sent = typeof data === "string" ? data : onward("server", kept);
+        if (ws.data.upstream.readyState === 1) ws.data.upstream.send(sent);
       },
       close(ws, code, reason) {
         sockets.delete(ws);
         // A browser may send 1000 and 3000 to 4999 only.
-        if (code === 1000 || code >= 3000)
-          ws.data.upstream?.close(code, reason);
-        else ws.data.upstream?.close();
+        if (code === 1000 || code >= 3000) ws.data.upstream.close(code, reason);
+        else ws.data.upstream.close();
       },
     },
   });
@@ -220,10 +255,11 @@ export function startProxy(server: string, options: ProxyOptions = {}): Proxy {
     },
     cut: () => {
       for (const ws of sockets) {
-        ws.data.upstream?.terminate();
+        ws.data.upstream.terminate();
         ws.terminate();
       }
     },
+    tamperNext: (to) => void (tamper = to),
     close: () => proxy.stop(true),
   };
 }

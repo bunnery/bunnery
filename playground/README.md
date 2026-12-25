@@ -27,6 +27,7 @@ PLAYGROUND_LAYOUT="right page 1100" bun playground/index.ts  # every UI's layout
 PLAYGROUND_I18N=off bun playground/index.ts          # the jobs and security UIs in English alone (default: en, fr, de, ar, i18n.ts)
 bun playground/nest-jobs.ts                              # bun-jobs under Nest, on its own port (PORT_NEST_JOBS, 4002; see below)
 bun playground/nest-jobs-smoke.ts                        # its smoke check
+bun playground/live-tail.ts --cookie "<Cookie header>"  # tail the live jobs events from a terminal (see "Tailing the live events")
 bun playground/nest-gateway.ts                           # the validated Nest gateway (V9), on its own port (PORT_NEST, default 4001)
 bun playground/cache-smoke.ts                            # the cache lab's smoke check (see "The cache lab")
 bun playground/encryption-smoke.ts                       # the encryption page's smoke check, in headless Chrome (see "The encryption page")
@@ -896,3 +897,22 @@ Chrome: both forms, their errors, the three widths and reduced motion.
 - `bun playground/nest-gateway.ts` beside the playground, then send it `{"type":2,"namespace":"/","data":["say",{"text":"hi"}],"id":1}`: a `said` event and the ack come back checked; `"data":["say",{"text":42}]` earns an `exception` frame, no ack.
 
 Ctrl+C stops it cleanly (it waits up to 2 s for a running report).
+
+## Tailing the live events
+
+`live-tail.ts` is an ops command on `connectJobsLive()` of
+`@bunnery/jobs/api/contract`, the client the jobs UI itself uses. It prints
+one line per event, one per change of the connection's state with its reason
+(`reconnecting: going-away` when the playground restarts), and one per gap.
+
+```bash
+bun playground/live-tail.ts --cookie "<Cookie header>" --queue emails --events failed,completed
+bun playground/live-tail.ts --api https://ops.example.com/admin/jobs-api --token <bearer> --public-key bxk1.…
+```
+
+The playground's API is closed until you sign in: sign in at
+`http://localhost:4000/auth/sign-in`, then copy the `Cookie` request header of
+any `/jobs-api` call from the browser's developer tools. Another jobs API
+takes `--token` (sent as `authorization: Bearer …`), and `--public-key` when
+its socket is encrypted (`websocket.encryption`). `--url` names the socket
+when `/meta` cannot be read. Ctrl-C closes it.
