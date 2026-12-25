@@ -2,10 +2,11 @@ import type {
   JobsApiClientMessage,
   JobsApiServerMessage,
 } from "../../../../app/jobs/api/types";
-import type { LiveSocket, LiveTimers } from "../../../../app/jobs/live/client";
+import type { JobsLiveSocket as LiveSocket } from "@bunnery/jobs/api/contract";
+import type { LiveTimers } from "../../../../app/jobs/live";
 
 /**
- * A fake WebSocket and fake timers for driving `LiveClient` frame by frame:
+ * A fake WebSocket and fake timers for driving the live connection frame by frame:
  * the test plays the server, sending the frames `lib/api/ws/session.ts` sends.
  */
 

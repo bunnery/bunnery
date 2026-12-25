@@ -1132,7 +1132,7 @@ function mountLive(children: ReactNode) {
 function LeakyHold() {
   const live = use(LiveContext);
   useEffect(() => {
-    live?.client?.hold({ channels: ["queue/leak"] });
+    live?.client?.subscribe(["queue/leak"]);
   }, [live]);
   return null;
 }
@@ -1141,8 +1141,8 @@ function LeakyHold() {
 function GoodHold() {
   const live = use(LiveContext);
   useEffect(() => {
-    const hold = live?.client?.hold({ channels: ["queue/good"] });
-    return () => hold?.release();
+    const held = live?.client?.subscribe(["queue/good"]);
+    return () => held?.unsubscribe();
   }, [live]);
   return null;
 }

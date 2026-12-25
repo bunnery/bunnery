@@ -525,8 +525,11 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // 126 to 127 KiB, the maintainer's decision, 2026-12-25; 127.1 KiB
     // (43.1 KiB gzipped) with the side menu on messages and server problems
     // marked in their language, measured the same day on the same Bun: raised
-    // to 128 / 44 KiB, the maintainer's decision, 2026-12-25.
-    chunkBytes: 128 * 1024,
+    // to 128 / 44 KiB, the maintainer's decision, 2026-12-25; 128.55 KiB
+    // (43.38 KiB gzipped) with the console's live socket on connectJobsLive,
+    // measured the same day on Bun 1.5.0+9749a871a: raised to 130 / 44 KiB,
+    // the maintainer's decision, 2026-12-25.
+    chunkBytes: 130 * 1024,
     chunkGzipBytes: 44 * 1024,
     lazy: true,
   },

@@ -66,3 +66,28 @@ export const options = connectJobsLive({
 
 // @ts-expect-error reconnect is false or an object
 connectJobsLive({ url: "ws://h/ws", reconnect: true });
+
+/** An encryptor typed by another package's view of the socket, whose handlers take any event, fits too. */
+interface OtherViewSocket {
+  readonly readyState: number;
+  readonly bufferedAmount: number;
+  readonly send: (data: string) => void;
+  readonly close: (code?: number, reason?: string) => void;
+  onopen: ((event: never) => unknown) | null;
+  onmessage: ((event: never) => unknown) | null;
+  onclose: ((event: never) => unknown) | null;
+}
+declare const otherView: {
+  readonly "~channel": () => Promise<
+    (url: string, protocols: readonly string[]) => OtherViewSocket
+  >;
+};
+export const otherFits: JobsLiveEncryptor = otherView;
+
+declare const noSend: {
+  readonly "~channel": () => Promise<
+    (url: string, protocols: readonly string[]) => Omit<OtherViewSocket, "send">
+  >;
+};
+// @ts-expect-error a socket that cannot send is not one
+export const noSendFits: JobsLiveEncryptor = noSend;

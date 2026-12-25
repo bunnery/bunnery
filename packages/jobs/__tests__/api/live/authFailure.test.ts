@@ -1,12 +1,12 @@
 /**
- * `LiveClient`'s `onAuthFailure`: every 401/403 the socket reports reaches
+ * The live client's `onAuthFailure`: every 401/403 the socket reports reaches
  * it, after the client has handled the failure as it always did; nothing
  * else does.
  */
-import type { LiveClientOptions } from "../../../../app/jobs/live/client";
-import { JOBS_API_WS_CLOSE } from "@bunnery/jobs/api/contract";
+import type { LiveClientOptions } from "../../../lib/api/contract/live/client";
+import { JOBS_API_WS_CLOSE } from "../../../lib/api/contract";
 import { beforeEach, describe, expect, it } from "bun:test";
-import { LiveClient } from "../../../../app/jobs/live/client";
+import { LiveClient } from "../../../lib/api/contract/live/client";
 import { FakeSocket, FakeTimers, hello, settle } from "./fakes";
 
 let timers: FakeTimers;
@@ -21,7 +21,7 @@ async function connected(options: Partial<LiveClientOptions> = {}) {
   const failures: number[] = [];
   const client = new LiveClient({
     url: "ws://localhost/jobs-api/ws",
-    WebSocket: FakeSocket,
+    createSocket: (url, protocols) => new FakeSocket(url, protocols),
     timers,
     random: () => 0,
     onAuthFailure: (status) => failures.push(status),
@@ -89,7 +89,7 @@ describe("LiveClient onAuthFailure", () => {
     const failures: number[] = [];
     const client = new LiveClient({
       url: "ws://localhost/jobs-api/ws",
-      WebSocket: FakeSocket,
+      createSocket: (url, protocols) => new FakeSocket(url, protocols),
       timers,
       random: () => 0,
       maxRefusedRetries: 0,

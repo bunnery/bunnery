@@ -1,11 +1,17 @@
+import type { JobsLive } from "@bunnery/jobs/api/contract";
 import type { ReactNode } from "react";
 import type { LiveContextValue, LiveOptions } from "./context";
-import { use, useEffect, useMemo } from "react";
+import { jobsLiveUrl } from "@bunnery/jobs/api/contract";
+import { use, useEffect, useMemo, useState } from "react";
 import { useUiConfig } from "../context";
 import { useUnauthorizedRedirect } from "@bunnery/ui/docs/embed/unauthorized";
 import { useCan, useMeta } from "../meta/hooks";
-import { LiveClient, liveSocketUrl } from "./client";
-import { LiveContext, LiveOptionsContext, LOCAL_EVENTS_NOTE } from "./context";
+import {
+  jobsLiveOptions,
+  LiveContext,
+  LiveOptionsContext,
+  LOCAL_EVENTS_NOTE,
+} from "./context";
 
 /** Props of {@link LiveProvider}. */
 export interface LiveProviderProps {
@@ -24,17 +30,19 @@ export interface LiveProviderProps {
  * a console that encrypts never connects in plain text), the caller may
  * connect (`events.connect`), and nothing rules events out
  * (`events: "local"` with `publishing: false`); otherwise the status is `"off"`
- * with the reason. The client is built during render (it has no side
- * effects) and started and stopped in an effect, so StrictMode's
- * mount–unmount–mount stops it and starts it again.
+ * with the reason. The connection (`connectJobsLive()`, which connects at
+ * once) is made in an effect and closed in its cleanup, so StrictMode's
+ * mount–unmount–mount closes one and makes another; until it exists the
+ * status is `"connecting"`. The client's code is loaded then, on demand
+ * (`./connect`), so the page's first script carries none of it.
  *
  * A page the browser hides (`pagehide`) stops the client at once, so a page
  * kept in the back/forward cache does not hold one of the API's connections
- * until the browser evicts it (#959). Stopping keeps the holders and where
- * the stream was, so the same page restored from that cache (a `pageshow`
- * with `persisted`) starts it again, re-subscribing the held channels and
- * resuming after the last event it saw. A client already stopped or refused
- * when the page was hidden is left as it was.
+ * until the browser evicts it (#959). Closing keeps the subscriptions and
+ * where the stream was, so the same page restored from that cache (a
+ * `pageshow` with `persisted`) opens it again, re-subscribing the held
+ * channels and resuming after the last event it saw. A connection already
+ * closed or refused when the page was hidden is left as it was.
  */
 export function LiveProvider({ children, options }: LiveProviderProps) {
   const meta = useMeta();
@@ -65,70 +73,97 @@ export function LiveProvider({ children, options }: LiveProviderProps) {
 
   const url =
     websocket && offDetail === null
-      ? liveSocketUrl(
+      ? jobsLiveUrl(
           { path: websocket.path, port: websocket.port ?? null },
           config.apiBase,
           globalThis.location?.href ?? "http://localhost/",
         )
       : null;
   const heartbeatMs = websocket?.heartbeatMs;
-
-  const client = useMemo(() => {
-    if (url === null) {
-      return null;
-    }
-    const { disabled: _disabled, ...overrides } = source ?? {};
-    return new LiveClient({
-      ...(heartbeatMs === undefined ? {} : { heartbeatMs }),
-      ...(unauthorized.enabled
-        ? { onAuthFailure: (status) => unauthorized.report(status) }
-        : {}),
-      ...overrides,
-      url,
-    });
-  }, [url, heartbeatMs, source, unauthorized]);
+  const [client, setClient] = useState<JobsLive | null>(null);
 
   useEffect(() => {
-    if (!client) {
+    if (url === null) {
       return;
     }
-    client.start();
-    // Stopped by `pagehide`, so `pageshow` starts it again; stopped
+    const { disabled: _disabled, ...overrides } = source ?? {};
+    const options = jobsLiveOptions(
+      url,
+      {
+        ...(heartbeatMs === undefined ? {} : { heartbeatMs }),
+        ...overrides,
+      },
+      unauthorized.enabled
+        ? (status) => unauthorized.report(status)
+        : undefined,
+    );
+    // The client is loaded on demand (`./connect`), then connects at once.
+    let live: JobsLive | undefined;
+    let connect: (() => void) | undefined;
+    let ended = false;
+    // Closed by `pagehide`, so `pageshow` opens it again; closed
     // synchronously, since the page may be frozen before React renders again.
     let hidden = false;
     const hide = () => {
-      const { state } = client.getSnapshot();
-      if (state === "off" || state === "refused") {
+      if (live === undefined) {
+        // Not loaded yet: it connects when the page is shown again.
+        hidden = true;
+        return;
+      }
+      const { state } = live.snapshot();
+      if (state === "closed" || state === "refused") {
         return;
       }
       hidden = true;
-      client.stop();
+      live.close();
     };
     const show = (event: PageTransitionEvent) => {
       if (!event.persisted || !hidden) {
         return;
       }
       hidden = false;
-      client.start();
+      if (live) {
+        live.open();
+      } else {
+        connect?.();
+      }
     };
+    void import("./connect").then(({ connectJobsLive }) => {
+      if (ended) {
+        return;
+      }
+      connect = () => {
+        live = connectJobsLive(options);
+        setClient(live);
+      };
+      if (!hidden) {
+        connect();
+      }
+    });
     addEventListener("pagehide", hide);
     addEventListener("pageshow", show);
     return () => {
       removeEventListener("pagehide", hide);
       removeEventListener("pageshow", show);
-      client.stop();
+      ended = true;
+      const made = live;
+      made?.close();
+      setClient((current) => (current === made ? null : current));
     };
-  }, [client]);
+  }, [url, heartbeatMs, source, unauthorized]);
+
+  // A connection of an earlier `url` is not this one's.
+  const current = url === null ? null : client;
 
   const value = useMemo(
     (): LiveContextValue => ({
-      client,
-      offDetail: client ? null : offDetail,
+      client: current,
+      offDetail: current ? null : offDetail,
       liveNote: meta.events === "local" ? LOCAL_EVENTS_NOTE : null,
       events: meta.events,
       publishing: meta.publishing,
     }),
-    [client, offDetail, meta.events, meta.publishing],
+    [current, offDetail, meta.events, meta.publishing],
   );
 
   return <LiveContext value={value}>{children}</LiveContext>;
