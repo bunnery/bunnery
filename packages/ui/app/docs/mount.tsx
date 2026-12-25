@@ -5,12 +5,13 @@
  */
 import type { DocsMountOptions } from "../../lib/docs/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
+import type { DocsSection } from "../../lib/docs/browser/sections";
 import { mountDocsApp } from "./mountApp";
 
 /** See `lib/docs/mount.ts`. */
 export function mountDocsUi(
   element: MountElement,
   options: DocsMountOptions,
-): MountedUi {
+): MountedUi<DocsSection["id"]> {
   return mountDocsApp(element, options);
 }

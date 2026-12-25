@@ -21,12 +21,16 @@ import type { MountRenderContext, MountRootTheme, MountSetup } from "./mount";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MOUNT_ROOT_ATTRIBUTE } from "../../lib/kit/scopeCss.ts";
 import { resolveMountThemeInput } from "../../lib/kit/browser/themeColors.ts";
+import type { SectionLabelsSource } from "./hostReportStore";
 import { UiRootContext } from "./frame";
+import { HostReportSlot } from "./hostReportSlot";
+import { createSectionLabelsStore } from "./hostReportStore";
 import { createLocaleController } from "./i18n/context";
 import { I18nProvider } from "./i18n/provider";
 import {
   checkLocaleChange,
   closeDialogs,
+  hostCallbacks,
   mountContext,
   mountLanguage,
   prepareMountRoot,
@@ -53,6 +57,8 @@ export interface EmbeddedUiProps {
   unauthorizedStatuses?: readonly number[];
   /** The UI's built-in translations, a chunk per locale. Default: none (English only). */
   locales?: LocaleLoaders;
+  /** The UI's section names, for the host's `onSectionLabels`. Default: none (a UI without sections). */
+  sectionLabels?: SectionLabelsSource;
   /** Builds the app once (the same function the UI's mount renders); `dispose` runs when the component unmounts. */
   render: MountSetup["render"];
 }
@@ -90,6 +96,7 @@ export function EmbeddedUi({
   options,
   unauthorizedStatuses,
   locales,
+  sectionLabels,
   render,
 }: EmbeddedUiProps): ReactNode {
   // The callbacks as of the last render, for a context made once.
@@ -139,6 +146,12 @@ export function EmbeddedUi({
   });
   const { context } = built;
   const { history } = context;
+  // The host's callbacks as of the last render; an embed has no `sectionLabels()`.
+  const [report] = useState(() => ({
+    callbacks: () => hostCallbacks(latest.current),
+    store: createSectionLabelsStore(sectionLabels),
+    source: sectionLabels,
+  }));
 
   // The root is the element this component renders; the app renders into
   // it once it is prepared, before the browser paints.
@@ -205,6 +218,11 @@ export function EmbeddedUi({
             controller={built.localeController}
           >
             {app.node}
+            <HostReportSlot
+              source={report.source}
+              callbacks={report.callbacks}
+              store={report.store}
+            />
           </I18nProvider>
           <DisposeAfter dispose={app.dispose} />
         </UiRootContext>

@@ -7,6 +7,7 @@
  */
 import type { MountedUi } from "../../../lib/kit/browser/mount";
 import type { mountDocsUi as DeclaredDocs } from "../../../lib/docs/mount";
+import { docsSectionLabels } from "../../../lib/docs/browser/sections";
 import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { HandleLedger, nativeSleep } from "../../harness/handleLedger";
 import { LOADED } from "../../harness/dom";
@@ -255,5 +256,48 @@ describe("the published declaration", () => {
     // @ts-expect-error the declaration takes (element, options) and returns MountedUi
     const wrong: typeof DeclaredDocs = (element: string) => element;
     expect(typeof wrong).toBe("function");
+  });
+});
+
+describe("the host's side menu", () => {
+  const FR = { "docs.sections.http": "API HTTP" };
+
+  it("is told each section's name in the language shown, as the tabs bar shows it", async () => {
+    serve();
+    const element = hostElement();
+    const told: Readonly<Record<string, string>>[] = [];
+    const locales: string[] = [];
+    let ui: ReturnType<typeof mountDocsApp> | undefined;
+    await act(async () => {
+      ui = mountDocsApp(
+        element,
+        {
+          documentUrl: "/docs/document.json",
+          basePath: "/docs",
+          shell: "tabs",
+          locale: "fr",
+          messages: { fr: FR },
+          onSectionLabels: (labels) => told.push(labels),
+          onLocaleChange: (locale) => locales.push(locale),
+        },
+        { retry: false },
+      );
+    });
+    const root = element.querySelector<HTMLElement>('[data-bun-ui="docs"]')!;
+    await within(root).findAllByText(
+      "List the orders",
+      { exact: false },
+      LOADED,
+    );
+    await waitFor(() => expect(told).toHaveLength(1));
+    expect(told[0]).toEqual(docsSectionLabels(FR));
+    expect(told[0]).toEqual({ http: "API HTTP", ws: "WebSocket API" });
+    expect(ui!.sectionLabels()).toEqual(told[0]!);
+    expect(locales).toEqual(["fr"]);
+    // The tabs bar names the document's section in the language shown too.
+    await waitFor(() =>
+      expect(root.querySelector(".app-tab")?.textContent).toBe("API HTTP"),
+    );
+    act(() => ui!.unmount());
   });
 });

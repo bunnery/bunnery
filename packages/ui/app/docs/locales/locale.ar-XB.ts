@@ -184,6 +184,8 @@ export default {
   "docs.schema.root": "‮schema‬",
   "docs.schema.unresolved": "‮unresolved $ref‬",
   "docs.schema.yes": "‮yes‬",
+  "docs.sections.http": "‮HTTP API‬",
+  "docs.sections.ws": "‮WebSocket API‬",
   "docs.viewer.backHome": "‮Back to the documentation‬",
   "docs.viewer.loadFailed": "‮Could not load the API document‬",
   "docs.viewer.loading": "‮Loading the API document‬",

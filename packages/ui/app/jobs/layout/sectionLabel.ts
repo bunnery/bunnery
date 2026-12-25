@@ -6,8 +6,11 @@
  * mount's shared chunk, and importing `text.ts` would carry the layout's
  * whole catalogue into it.
  */
+import type { JobsSectionId } from "../../../lib/jobs/browser/sections";
+import type { SectionLabelsSource } from "../../kit/hostReportStore";
 import type { NavId } from "./nav";
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import { JOBS_SECTIONS } from "../../../lib/jobs/browser/sections";
 import { defineMessages, useText } from "../../kit/i18n";
 
 /**
@@ -58,3 +61,27 @@ export function useSectionLabel(): (id: NavId) => string {
   // Stable while the locale is, so a memo keyed on it (the nav) holds.
   return useCallback((id) => t(KEY_OF[id]), [t]);
 }
+
+/** Every section's name in the locale shown, by its id: what a host's side menu is told. */
+function useSectionLabels(): Readonly<Record<JobsSectionId, string>> {
+  const label = useSectionLabel();
+  return useMemo(
+    () =>
+      Object.freeze(
+        Object.fromEntries(
+          JOBS_SECTIONS.map((section) => [section.id, label(section.id)]),
+        ) as Record<JobsSectionId, string>,
+      ),
+    [label],
+  );
+}
+
+/** The jobs UI's section names, for a mount's `sectionLabels()` and the host's `onSectionLabels`. */
+export const JOBS_SECTION_LABELS: SectionLabelsSource = {
+  english: Object.freeze(
+    Object.fromEntries(
+      JOBS_SECTIONS.map((section) => [section.id, section.label]),
+    ),
+  ),
+  use: useSectionLabels,
+};

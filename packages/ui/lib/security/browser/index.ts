@@ -42,7 +42,7 @@ export type {
   SecuritySectionPermission,
   SecurityUiSectionId,
 } from "./sections";
-export { SECURITY_SECTIONS } from "./sections";
+export { SECURITY_SECTIONS, securitySectionLabels } from "./sections";
 export { securityStepUpUrl } from "../stepUpUrl";
 export type { SecurityUiMessageKey, SecurityUiText } from "./messages.gen";
 export { checkMessages } from "./messages.gen";

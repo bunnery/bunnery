@@ -164,6 +164,8 @@ export type DocsUiMessageKey =
   | "docs.schema.root"
   | "docs.schema.unresolved"
   | "docs.schema.yes"
+  | "docs.sections.http"
+  | "docs.sections.ws"
   | "docs.viewer.backHome"
   | "docs.viewer.loadFailed"
   | "docs.viewer.loading"
@@ -515,6 +517,8 @@ export const DOCS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "docs.schema.root": { args: [], tags: [] },
   "docs.schema.unresolved": { args: [], tags: [] },
   "docs.schema.yes": { args: [], tags: [] },
+  "docs.sections.http": { args: [], tags: [] },
+  "docs.sections.ws": { args: [], tags: [] },
   "docs.viewer.backHome": { args: [], tags: [] },
   "docs.viewer.loadFailed": { args: [], tags: [] },
   "docs.viewer.loading": { args: [], tags: [] },

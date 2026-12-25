@@ -195,6 +195,8 @@ export default {
   "docs.schema.root": "⟦šċĥéɱá ···⟧",
   "docs.schema.unresolved": "⟦ûñŕéšöļṽéď $ŕéƒ ······⟧",
   "docs.schema.yes": "⟦ýéš ··⟧",
+  "docs.sections.http": "⟦ĤŢŢƤ ÁƤÎ ····⟧",
+  "docs.sections.ws": "⟦ŴéƀŠöċķéţ ÁƤÎ ······⟧",
   "docs.viewer.backHome": "⟦Ɓáċķ ţö ţĥé ďöċûɱéñţáţîöñ ··········⟧",
   "docs.viewer.loadFailed": "⟦Ċöûļď ñöţ ļöáď ţĥé ÁƤÎ ďöċûɱéñţ ·············⟧",
   "docs.viewer.loading": "⟦Ļöáďîñĝ ţĥé ÁƤÎ ďöċûɱéñţ ··········⟧",

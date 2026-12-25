@@ -549,9 +549,14 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // 1.5.0+9749a871a: raised to 54 / 20 KiB, the maintainer's decision,
   // 2026-12-25.
   auth: {
-    // The mount module: 281.7 KiB (88.8 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
+    // The mount module: 281.7 KiB (88.8 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a;
+    // 282.5 KiB (89.1 KiB gzipped) with every mount telling its host the
+    // locale shown and its sections' names (`onLocaleChange`,
+    // `onSectionLabels`, `sectionLabels()`; the report itself a chunk loaded
+    // only when asked for), measured the same day on the same Bun: gzip
+    // raised from 89 to 90 KiB, the maintainer's decision, 2026-12-25.
     entryBytes: 283 * 1024,
-    entryGzipBytes: 89 * 1024,
+    entryGzipBytes: 90 * 1024,
     chunkBytes: 54 * 1024,
     chunkGzipBytes: 20 * 1024,
     lazy: true,

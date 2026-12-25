@@ -7,6 +7,7 @@
 import type { DocsUiConfig } from "../../lib/docs/browser/config.ts";
 import type { DocsMountOptions } from "../../lib/docs/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
+import type { DocsSection } from "../../lib/docs/browser/sections";
 import { DEFAULT_EXTENSION_PREFIXES } from "../../lib/docs/browser/config.ts";
 import {
   resolveMountCsrfHeader,
@@ -16,6 +17,7 @@ import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedChec
 import { resolveMountBrand } from "../../lib/kit/browser/brand.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { configLayout, mountUi, requireString } from "../kit/mount";
+import { DOCS_SECTION_LABELS } from "./layout/sectionLabel";
 import { LOCALE_LOADERS } from "./locales.gen";
 import { normalizeBasePath } from "../kit/routing";
 import { App } from "./App";
@@ -56,7 +58,7 @@ export function mountDocsApp(
   element: MountElement,
   options: DocsMountOptions,
   internals: DocsMountInternals = {},
-): MountedUi {
+): MountedUi<DocsSection["id"]> {
   const basePath = normalizeBasePath(
     requireString(options, "basePath", "mountDocsUi"),
   );
@@ -68,7 +70,8 @@ export function mountDocsApp(
     options.unauthorized,
     "mountDocsUi",
   );
-  return mountUi({
+  return mountUi<DocsSection["id"]>({
+    sectionLabels: DOCS_SECTION_LABELS,
     ui: "docs",
     locales: LOCALE_LOADERS,
     element,

@@ -866,6 +866,10 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   `ui.setLocale("auto")` to read `localeSource()` again. The language
   loads first, the old text stays meanwhile, and the switch is one render
   with a short fade (none when the reader asks for reduced motion).
+  `onLocaleChange(locale)` tells your page the language shown, once the UI
+  has first rendered and after each switch, and `onSectionLabels(labels)`
+  the sections' names in it, for your own menu ([Frame and
+  sections](#frame-and-sections)).
 
 - **The shared parts are keys too.** What every UI draws the same way
   takes its words from keys under `kit.`: the pager (`kit.pager.next`,
@@ -1063,6 +1067,45 @@ const menu = sectionsFor(JOBS_SECTIONS, (action) => permissions.actions[action] 
 - The docs viewer's two sections need nothing; it shows only the one
   matching its document.
 
+**Their names in your reader's language**: `label` is the English. Each
+section's name is the message `<ui>.sections.<id>` (`jobs.sections.queues`,
+`security.sections.bans`, `docs.sections.http`), which `messages` replaces
+per language like any other, and the UI's own nav and tabs show it.
+
+- **Without mounting**, `jobsSectionLabels(messages?)`,
+  `securitySectionLabels(messages?)` and `docsSectionLabels(messages?)`
+  (each from its UI's browser entry) name every section by id from one
+  locale's messages, the object you give the UI under `messages[locale]`,
+  formatted as the UI formats it (`''` is one apostrophe). A section without
+  a message keeps its English, and a message that does not fit (it names an
+  argument or a tag) is skipped with one console warning, as the UI skips
+  it. They carry the UI's message formatter: an app importing one alone
+  bundles about 10 KiB (4 KiB gzipped).
+
+  ```ts
+  import { jobsSectionLabels, jobsSectionsFor } from "@bunnery/ui/jobs/browser";
+
+  const names = jobsSectionLabels(messages.fr); // { queues: "Files d'attente", … }
+  const menu = jobsSectionsFor(meta, can).map((s) => ({ href: s.path, text: names[s.id] }));
+  ```
+- **Beside a mounted or embedded UI**, the names it shows are its to tell:
+  the host's messages, a built-in translation, what a source loaded and what
+  a machine translator answered later. `onSectionLabels(labels)` is called
+  with every section's name once the UI has first rendered, and again
+  whenever one changes (a new locale, a message arriving); `onLocaleChange(locale)`
+  with the locale shown, at first and after each change; a mount's
+  `ui.sectionLabels()` answers the names at any time (their English until
+  it first renders). The sign-in pages have no sections, and their mount's
+  `sectionLabels()` answers `{}`.
+
+  ```ts
+  const ui = mountJobsUi(element, {
+    apiBase, basePath, locales: ["en", "fr"], messages,
+    onSectionLabels: (names) => renderMenu(names),
+    onLocaleChange: (locale) => (document.documentElement.lang = locale),
+  });
+  ```
+
 ## Forms
 
 Every text field in every UI shows a concrete example of what to type
@@ -1145,12 +1188,15 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   unauthorized: { redirectTo: "/login" }, // as jobsUi()'s: returnTo and [401] by default
   onNavigate: (path, { replace }) => router.go(path, { replace }), // your router owns history
   onUnauthorized: (status) => signIn(),
+  onLocaleChange: (locale) => menu.setLang(locale), // the language shown, at first and on each change
+  onSectionLabels: (names) => menu.setNames(names), // each section's name, at first and on each change
   fetch: tracedFetch,           // every API request goes through it; default: the page's fetch
   encryptor,                    // createEncryptor() of @bunnery/encryption: every API request encrypted
 });
 ui.navigate("/queues/emails");  // when your router moves
 ui.setTheme("dark");            // or { mode: "dark", dark: { accent: "#2dd4bf" } }
 ui.setLocale("fr");             // or "auto": read localeSource() again
+ui.sectionLabels();             // { overview: "Vue d'ensemble", queues: "Files d'attente", … }
 ui.unmount();                   // nothing is left behind
 ```
 
@@ -1171,7 +1217,8 @@ the UI's own page needs are accepted and ignored.
   full path, and whether it replaces the entry) and shows the screen at
   once; call `navigate()` when your own route changes. A URL outside
   `basePath` renders nothing: that page is yours.
-- **Its sections** for your menu are `JOBS_SECTIONS` and the rest
+- **Its sections** for your menu are `JOBS_SECTIONS` and the rest, named
+  in the language the UI shows by `onSectionLabels` and `sectionLabels()`
   ([Frame and sections](#frame-and-sections)).
 - **Text size** follows the reader's browser default, whatever your
   `<html>` font size: the module measures it once.
@@ -1327,7 +1374,9 @@ bun add @bunnery/jobs        # for <JobsConsole>; @bunnery/security for <Securit
   `encryptor`, `csrfHeader`), `shell`, `layout`, `queryClient` and the rest
   of the configuration are read when it mounts (give it a new `key` to change
   them). `theme`, `themeSource`, `location` and the callbacks
-  (`localeSource` among them) are read on every render.
+  (`localeSource`, `onLocaleChange` and `onSectionLabels` among them) are
+  read on every render; the last two tell your menu the language and the
+  sections' names, as a mount's do.
 - **Language**: it takes the mount's language options (`locale`,
   `fallbackLocale`, `locales`, `messages`, `i18n`, `localeSource`) and
   renders inside the kit's language provider, `lang` and `dir` on its root.

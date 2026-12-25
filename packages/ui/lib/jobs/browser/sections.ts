@@ -13,7 +13,9 @@
  * the very filter the UI's own nav uses (#881).
  */
 import type { JobsUiSections } from "./config";
+import type { JobsUiMessageKey } from "./messages.gen";
 import type { SectionPermission, UiSection } from "../../kit/browser/sections";
+import { sectionLabelsOf } from "../../kit/browser/sectionLabels";
 import { sectionsFor } from "../../kit/browser/sections";
 
 /** The jobs UI's sections, in nav order. */
@@ -123,5 +125,28 @@ export function jobsSectionsFor(
   };
   return sectionsFor(JOBS_SECTIONS, can).filter(
     (section) => served[section.id],
+  );
+}
+
+/**
+ * Each section's name in a language a host shows, by its id, for a side menu
+ * of its own beside a mounted UI: the message at `jobs.sections.<id>` in
+ * `messages` (one locale's, as given under the `messages` option's
+ * `[locale]`), formatted as the UI formats it, or the section's English
+ * `label` where `messages` has none or the message does not fit (skipped
+ * with one console warning, as the UI skips it). A mounted UI's
+ * `sectionLabels()` and `onSectionLabels` give the names it shows, its
+ * built-in, loaded and machine-translated text included.
+ *
+ * @param messages One locale's messages for the jobs UI. Default: none, the English.
+ */
+export function jobsSectionLabels(messages?: {
+  readonly [K in JobsUiMessageKey]?: string;
+}): Readonly<Record<JobsSectionId, string>> {
+  return sectionLabelsOf(
+    "jobsSectionLabels",
+    JOBS_SECTIONS,
+    "jobs.sections",
+    messages,
   );
 }

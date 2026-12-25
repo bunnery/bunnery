@@ -16,6 +16,7 @@ import type {
   UnauthorizedOptions,
 } from "../kit/browser/unauthorized";
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
+import type { JobsSectionId } from "./browser/sections";
 
 /**
  * What {@link mountJobsUi} takes: where the API and the UI live, and the
@@ -29,6 +30,16 @@ export interface JobsMountOptions
     Partial<
       Pick<JobsUiConfig, "version" | "assetsPath" | "websocket" | "docs">
     > {
+  /**
+   * Called with each section's name as the jobs UI shows it, by its id
+   * (`{ queues: "Files d'attente", … }`), for a host's own side menu:
+   * once the UI has first rendered, and again whenever one changes (a new
+   * locale, or a message for one arriving later from a source or a machine
+   * translator). The mounted UI's `sectionLabels()` answers the same at any
+   * time; `jobsSectionLabels()` of `/jobs/browser` gives them from a host's own messages
+   * without mounting. Default: none.
+   */
+  onSectionLabels?: (labels: Readonly<Record<JobsSectionId, string>>) => void;
   /** The management API's base URL, no trailing slash needed: a same-origin path (`"/admin/jobs-api"`) or an origin-qualified URL. */
   apiBase: string;
   /** Where the host routes the UI's paths (`"/admin/jobs"`): its links and history live under it. */
@@ -70,7 +81,7 @@ export interface JobsMountOptions
 export declare function mountJobsUi(
   element: MountElement,
   options: JobsMountOptions,
-): MountedUi;
+): MountedUi<JobsSectionId>;
 
 export type {
   MountedUi,

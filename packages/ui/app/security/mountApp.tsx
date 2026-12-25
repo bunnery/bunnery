@@ -14,6 +14,7 @@ import type {
 } from "../../lib/security/browser/config.ts";
 import type { SecurityMountOptions } from "../../lib/security/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
+import type { SecurityUiSectionId } from "../../lib/security/browser/sections";
 import type { LiveOptions } from "./live/context";
 import { DEFAULT_SECURITY_CSRF_HEADER } from "@bunnery/security/control/contract";
 import {
@@ -28,6 +29,7 @@ import {
   resolveIdleText,
 } from "../../lib/security/idleText";
 import { configLayout, mountUi, requireString } from "../kit/mount";
+import { SECURITY_SECTION_LABELS } from "./layout/sectionLabel";
 import { LOCALE_LOADERS } from "./locales.gen";
 import { normalizeBasePath } from "../kit/routing";
 import { createSecurityClient } from "./api/client";
@@ -195,13 +197,14 @@ export function mountSecurityApp(
   element: MountElement,
   options: SecurityMountOptions,
   internals: SecurityMountInternals = {},
-): MountedUi {
+): MountedUi<SecurityUiSectionId> {
   const basePath = checkSecurityOptions(options, "mountSecurityUi");
   const redirect = resolveMountUnauthorized(
     options.unauthorized,
     "mountSecurityUi",
   );
-  return mountUi({
+  return mountUi<SecurityUiSectionId>({
+    sectionLabels: SECURITY_SECTION_LABELS,
     ui: "security",
     locales: LOCALE_LOADERS,
     element,

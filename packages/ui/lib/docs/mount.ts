@@ -16,6 +16,7 @@ import type {
   UnauthorizedOptions,
 } from "../kit/browser/unauthorized";
 import type { DocsUiConfig } from "./browser/config";
+import type { DocsSection } from "./browser/sections";
 
 /**
  * What {@link mountDocsUi} takes: the document, where the viewer lives, and
@@ -24,6 +25,18 @@ import type { DocsUiConfig } from "./browser/config";
  */
 export interface DocsMountOptions
   extends MountOptions, Partial<Pick<DocsUiConfig, "version" | "assetsPath">> {
+  /**
+   * Called with each section's name as the docs viewer shows it, by its id
+   * (`{ http: "API HTTP", … }`), for a host's own side menu:
+   * once the UI has first rendered, and again whenever one changes (a new
+   * locale, or a message for one arriving later from a source or a machine
+   * translator). The mounted UI's `sectionLabels()` answers the same at any
+   * time; `docsSectionLabels()` of `/docs/browser` gives them from a host's own messages
+   * without mounting. Default: none.
+   */
+  onSectionLabels?: (
+    labels: Readonly<Record<DocsSection["id"], string>>,
+  ) => void;
   /** The OpenAPI 3.1 or AsyncAPI 3.0 document's URL: same-origin, or one its server lets this page fetch. */
   documentUrl: string;
   /** Where the host routes the viewer's paths (`"/admin/api-docs"`). */
@@ -60,7 +73,7 @@ export interface DocsMountOptions
 export declare function mountDocsUi(
   element: MountElement,
   options: DocsMountOptions,
-): MountedUi;
+): MountedUi<DocsSection["id"]>;
 
 export type {
   MountedUi,

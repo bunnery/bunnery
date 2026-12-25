@@ -99,7 +99,7 @@ The options every UI shares, with their served and mounted defaults side by side
 | `middleware` | `RouterHandler[]` | `[]` | Runs before `authorize` on the `GET`/`HEAD` requests the UI answers. An error it raises goes to the host's error handling. |
 | `theme` | `"system" \| "light" \| "dark" \| { mode?, light?, dark? }` | `"system"` | The initial colour scheme, or an object that also sets colours by token: `{ mode: "system", light: { accent: "#0f766e" }, dark: { accent: "#2dd4bf" } }`. Values are `#rgb` or `#rrggbb`; a pair below WCAG AA is a startup warning. See [Colour themes](../README.md#colour-themes). |
 | `layout` | `{ align?, scope?, maxWidth?, density? }` | centred, `"content"`, 1400, `"compact"` | Where the content sits on a screen wider than `maxWidth`: `align` `"center"`, `"left"` (the layout before 3.3.0) or `"right"`; `scope` `"content"` (the screen moves, the side nav stays at the edge) or `"page"` (the nav and the screen move together); `maxWidth` in CSS pixels, at least 320; `density` `"compact"` (32px table rows) or `"comfortable"` (40px). See [Layout](../README.md#layout). |
-| `shell` | `"full" \| "tabs" \| "none"` | `"full"` | How much of its own frame the UI draws: `"full"` the header and side nav (a rail from 768 to 1279px, a drawer behind a menu button below 768px); `"tabs"` a compact bar of the sections and the live status; `"none"` the screen alone, for a page whose own menu is the nav (built from `JOBS_SECTIONS`). The keyboard shortcuts work in every mode. See [Frame and sections](../README.md#frame-and-sections). |
+| `shell` | `"full" \| "tabs" \| "none"` | `"full"` | How much of its own frame the UI draws: `"full"` the header and side nav (a rail from 768 to 1279px, a drawer behind a menu button below 768px); `"tabs"` a compact bar of the sections and the live status; `"none"` the screen alone, for a page whose own menu is the nav (built from `JOBS_SECTIONS`, named in the reader's language by `jobsSectionLabels()` or a mount's `onSectionLabels`). The keyboard shortcuts work in every mode. See [Frame and sections](../README.md#frame-and-sections). |
 | `dev` | `boolean` | unset | Unset: serve `dist/jobs/` if it is there, otherwise build in memory on the first request (once per process, logged once). `true`: always build from `app/jobs/` (in the repo only: the package does not ship it). `false`: require `dist/jobs/`, or `jobsUi()` throws. |
 | `logger` | `LoggerLike` | console | Anything that @bunnery/common's `resolveLogger` accepts. |
 
@@ -1040,8 +1040,7 @@ jobs UI's own:
   `ui.setLocale(tag)` switches it.
 - **Checked in Chrome** (`__tests__/i18n/e2e/locales.e2e.test.ts`): every
   word of the Overview, Queues and HTTP API screens in `en-XA` comes from a
-  message, apart from the side menu's section names, which are still
-  English; nothing is cut off; and in `ar-XB` the menu is on the right, the
+  message, the side menu's section names included; nothing is cut off; and in `ar-XB` the menu is on the right, the
   icons that point along the reading direction are mirrored, and the
   accessibility checks pass in both themes.
 

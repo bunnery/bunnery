@@ -153,6 +153,8 @@
   "docs.schema.root": "The name of the root node in its toggle.",
   "docs.schema.unresolved": "Beside a reference that resolves to nothing; `$ref` is kept as it is.",
   "docs.schema.yes": "A yes-or-no constraint that holds (nullable, deprecated, read only, write only).",
+  "docs.sections.http": "The HTTP reference: an OpenAPI document's operations.",
+  "docs.sections.ws": "The WebSocket reference: an AsyncAPI document's channels and messages.",
   "docs.viewer.backHome": "The 404's link to the documentation's first page.",
   "docs.viewer.loadFailed": "The heading when the document fails to load.",
   "docs.viewer.loading": "The spinner's label while the document loads.",

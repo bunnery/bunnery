@@ -29,6 +29,18 @@ export interface SecurityMountOptions
     Partial<
       Pick<SecurityUiConfig, "version" | "assetsPath" | "docs" | "live">
     > {
+  /**
+   * Called with each section's name as the security UI shows it, by its id
+   * (`{ bans: "Bannissements", … }`), for a host's own side menu:
+   * once the UI has first rendered, and again whenever one changes (a new
+   * locale, or a message for one arriving later from a source or a machine
+   * translator). The mounted UI's `sectionLabels()` answers the same at any
+   * time; `securitySectionLabels()` of `/security/browser` gives them from a host's own messages
+   * without mounting. Default: none.
+   */
+  onSectionLabels?: (
+    labels: Readonly<Record<SecurityUiSectionId, string>>,
+  ) => void;
   /** The control plane API's base URL (`createSecurityApi`'s `basePath`, or an origin-qualified URL). */
   apiBase: string;
   /**
@@ -79,7 +91,7 @@ export interface SecurityMountOptions
 export declare function mountSecurityUi(
   element: MountElement,
   options: SecurityMountOptions,
-): MountedUi;
+): MountedUi<SecurityUiSectionId>;
 
 export type {
   MountedUi,
