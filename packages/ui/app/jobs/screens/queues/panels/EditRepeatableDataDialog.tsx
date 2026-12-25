@@ -1,7 +1,7 @@
 import type { FormEvent } from "react";
 import type { RepeatableDto } from "../../../api/types";
 import type { JsonEditorState } from "../../../../kit/components/jsonParse";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { isApiError } from "../../../api/errors";
 import { mutationInvalidations, updateRepeatable } from "../../../api/queues";
 import { Button } from "../../../../kit/components/Button";
@@ -77,13 +77,22 @@ function OpenEditRepeatableDataDialog({
   // The body is only `data`, so every body issue belongs beside the editor: a
   // schema's issues arrive at their paths inside it (`data.to`), each shown
   // with the part of the payload it is about.
-  const serverMessages = Object.entries(save.fieldErrors).map(
-    ([path, message]) =>
-      path.startsWith("data.") ? `${path.slice(5)}: ${message}` : message,
-  );
+  const serverMessages = Object.entries(save.fieldErrors);
+  // Each issue's message as the UI's describe worded it (the API's own
+  // words marked as English), after its path within the data.
   const dataError =
     clientError ??
-    (serverMessages.length > 0 ? serverMessages.join(" ") : undefined);
+    (serverMessages.length > 0 ? (
+      <>
+        {serverMessages.map(([path, message], index) => (
+          <Fragment key={path}>
+            {index > 0 && " "}
+            {path.startsWith("data.") && `${path.slice(5)}: `}
+            {message}
+          </Fragment>
+        ))}
+      </>
+    ) : undefined);
   // A problem that is not a per-field VALIDATION issue is shown as a banner,
   // as is one with an issue no field shows.
   const bannerError =

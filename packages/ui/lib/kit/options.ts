@@ -337,7 +337,7 @@ export function resolveUiLanguage(
       ? "auto"
       : tag(
           options.locale,
-          `locale must be "auto" or a BCP 47 language tag ("fr", "pt-BR")`,
+          `locale must be "auto" or a BCP 47 language tag ("fr", "pt-BR"), not ${JSON.stringify(options.locale)}`,
         );
   const fallbackLocale =
     internals !== undefined
@@ -346,7 +346,7 @@ export function resolveUiLanguage(
         ? DEFAULT_FALLBACK_LOCALE
         : tag(
             options.fallbackLocale,
-            `fallbackLocale must be a BCP 47 language tag ("en")`,
+            `fallbackLocale must be a BCP 47 language tag ("en"), not ${JSON.stringify(options.fallbackLocale)}`,
           );
   let given: string[] | undefined =
     internals === undefined ? undefined : [...internals.locales];

@@ -64,7 +64,9 @@ export function resolveMountLocale(
   const tag = (value: unknown, what: string, or = ""): string => {
     const canonical = canonicalLocale(value);
     if (canonical === undefined) {
-      throw new TypeError(`${fn}: ${what} must be ${or}a BCP 47 language tag`);
+      throw new TypeError(
+        `${fn}: ${what} must be ${or}a BCP 47 language tag, not ${JSON.stringify(value) ?? String(value)}`,
+      );
     }
     return canonical;
   };

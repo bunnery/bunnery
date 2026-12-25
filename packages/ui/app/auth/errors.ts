@@ -148,8 +148,7 @@ export function problemOf(result: {
     code === "VALIDATION_ERROR" && typeof body.message === "string"
       ? body.message
       : null;
-  let key = keyOf(code === "VALIDATION_ERROR" ? null : code, result.status);
-  if (code === "VALIDATION_ERROR") key = "unknown";
+  let key = keyOf(code, result.status);
   const retryAfter = retryAfterOf(result.headers);
   if (key === "tooMany" && retryAfter !== null && retryAfter > 0) {
     key = "tooManyIn";

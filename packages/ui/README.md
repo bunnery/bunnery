@@ -899,12 +899,13 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   value (`jobs.problemDetails.RUNNER_NOT_FOUND`, from `context.runner`).
   The API's own title and detail are kept wherever the UI has no words of
   its own: in English, for a code newer than the UI, and for a detail or a
-  validation issue's message. That text carries `lang="en"` and
+  validation issue's message, in a banner or beside the form field it
+  names. That text carries `lang="en"` and
   `data-untranslated`, so a screen reader reads it as English. Give the
   key in `messages` to change a problem's words, in English too:
   `messages: { en: { "jobs.problems.QUEUE_NOT_FOUND": "No such queue" } }`.
   The sign-in pages word better-auth's error codes the same way, under
-  `auth.errors.`.
+  `auth.errors.`: every one of better-auth's own codes has its message.
 
 The jobs and security UIs' own screens move onto these messages in steps;
 until a screen has, it shows its English text whatever the language.

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { JobDefaultKey } from "../../../../api/contract";
 import type { JobDefaultsDto } from "../../../../api/types";
 import type {
@@ -307,7 +308,7 @@ interface KeyEditorProps {
   /** Called with the new form value. */
   onChange: (value: DraftOf<JobDefaultKey>) => void;
   /** Why the value cannot be saved, if it cannot. */
-  error: string | undefined;
+  error: ReactNode;
 }
 
 /** The inputs of one key, by its kind. */
@@ -363,7 +364,7 @@ interface BackoffEditorProps {
   /** Called with the new backoff. */
   onChange: (value: BackoffDraft) => void;
   /** Why it cannot be saved, if it cannot. */
-  error: string | undefined;
+  error: ReactNode;
 }
 
 /** Strategy, delay, longest delay and jitter. */
@@ -445,7 +446,7 @@ interface RetentionEditorProps {
   /** Called with the new retention. */
   onChange: (value: RetentionDraft) => void;
   /** Why it cannot be saved, if it cannot. */
-  error: string | undefined;
+  error: ReactNode;
 }
 
 /** Keep forever, remove at once, or keep a count and/or an age. */

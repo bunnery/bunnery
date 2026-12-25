@@ -94,7 +94,7 @@ function OpenAddJobDialog({ queue, onClose }: AddJobDialogProps) {
     apiError?.code === "NAME_NOT_ADDABLE" || apiError?.code === "SERIALIZATION"
       ? apiError.code
       : null;
-  const fieldError = (key: AddJobField): string | undefined =>
+  const fieldError = (key: AddJobField): ReactNode =>
     (key === "opts.runAt" ? times.problems["opts.runAt"] : undefined) ??
     clientErrors[key] ??
     serverErrors[key] ??

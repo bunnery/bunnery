@@ -39,14 +39,26 @@ export default {
   "auth.emailCode.sent": "‮Enter the 6-digit code we sent to ‬{email}‮.‬",
   "auth.emailCode.submit": "‮Sign in‬",
   "auth.emailCode.title": "‮Sign in with a code‬",
+  "auth.errors.ACCOUNT_NOT_FOUND":
+    "‮That way of signing in isn''t linked to your account.‬",
+  "auth.errors.ASYNC_VALIDATION_NOT_SUPPORTED":
+    "‮What you entered couldn''t be checked. Contact the app''s support.‬",
   "auth.errors.AUTHENTICATION_FAILED":
     "‮The passkey sign-in didn''t go through. Try again.‬",
+  "auth.errors.BODY_MUST_BE_AN_OBJECT":
+    "‮The page sent something the sign-in service couldn''t read. Reload the page and try again.‬",
+  "auth.errors.CALLBACK_URL_REQUIRED":
+    "‮The address to go back to is missing. Open this page from the app again.‬",
+  "auth.errors.CHANGE_EMAIL_DISABLED":
+    "‮Changing the e-mail address is turned off in this app.‬",
   "auth.errors.CREDENTIAL_ACCOUNT_NOT_FOUND":
     "‮This account signs in without a password.‬",
   "auth.errors.EMAIL_ALREADY_VERIFIED":
     "‮This e-mail address is already confirmed.‬",
   "auth.errors.EMAIL_CAN_NOT_BE_UPDATED":
     "‮The e-mail address can''t be changed here.‬",
+  "auth.errors.EMAIL_MISMATCH":
+    "‮That e-mail address isn''t this account''s. Check it and try again.‬",
   "auth.errors.EMAIL_NOT_VERIFIED":
     "‮Confirm your e-mail address first: open the link we sent you, or send a new one.‬",
   "auth.errors.EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION":
@@ -55,8 +67,20 @@ export default {
     "‮You couldn''t be signed in. Try again.‬",
   "auth.errors.FAILED_TO_CREATE_USER":
     "‮The account couldn''t be created. Try again.‬",
+  "auth.errors.FAILED_TO_CREATE_VERIFICATION":
+    "‮The confirmation couldn''t be started. Try again.‬",
+  "auth.errors.FAILED_TO_GET_SESSION":
+    "‮Your session couldn''t be read. Sign in again.‬",
+  "auth.errors.FAILED_TO_GET_USER_INFO":
+    "‮The service you signed in with didn''t share your details. Try again, or sign in another way.‬",
   "auth.errors.FAILED_TO_UNLINK_LAST_ACCOUNT":
     "‮That''s the only way you sign in, so it stays linked.‬",
+  "auth.errors.FAILED_TO_UPDATE_USER":
+    "‮Your account couldn''t be updated. Try again.‬",
+  "auth.errors.FIELD_NOT_ALLOWED":
+    "‮One of the details sent can''t be set here. Reload the page and try again.‬",
+  "auth.errors.ID_TOKEN_NOT_SUPPORTED":
+    "‮That service''s sign-in can''t be used this way. Choose another way to sign in.‬",
   "auth.errors.INVALID_BACKUP_CODE":
     "‮That backup code isn''t right, or it was used already.‬",
   "auth.errors.INVALID_CALLBACK_URL":
@@ -72,15 +96,25 @@ export default {
     "‮This link isn''t valid any more. It may have been used already. Ask for a new one.‬",
   "auth.errors.INVALID_TWO_FACTOR_COOKIE":
     "‮This step took too long. Sign in again.‬",
+  "auth.errors.INVALID_USER":
+    "‮This account''s details can''t be used here. Sign in again, or contact the app''s support.‬",
   "auth.errors.INVALID_USERNAME_OR_PASSWORD":
     "‮That username and password don''t match. Try again or reset your password.‬",
+  "auth.errors.METHOD_NOT_ALLOWED_DEFER_SESSION_REQUIRED":
+    "‮The sign-in service isn''t set up for this request. Contact the app''s support.‬",
+  "auth.errors.MISSING_FIELD":
+    "‮A required detail is missing. Fill in every field and try again.‬",
   "auth.errors.OTP_HAS_EXPIRED": "‮That code has expired. Send a new one.‬",
   "auth.errors.OTP_NOT_ENABLED":
     "‮This way of confirming isn''t available. Choose another.‬",
   "auth.errors.PASSKEY_NOT_FOUND":
     "‮That passkey isn''t one this account has. Sign in another way, then add it.‬",
+  "auth.errors.PASSWORD_ALREADY_SET":
+    "‮This account has a password already. Change it instead.‬",
   "auth.errors.PASSWORD_TOO_LONG": "‮Use a shorter password.‬",
   "auth.errors.PASSWORD_TOO_SHORT": "‮Use a longer password.‬",
+  "auth.errors.PROVIDER_NOT_FOUND":
+    "‮That way of signing in isn''t available. Choose another.‬",
   "auth.errors.SESSION_EXPIRED":
     "‮You''ve been signed out. Sign in again to go on.‬",
   "auth.errors.SESSION_NOT_FRESH": "‮For this change, sign in again first.‬",
@@ -95,6 +129,14 @@ export default {
     "‮Two-factor sign-in isn''t on for this account.‬",
   "auth.errors.USER_ALREADY_EXISTS":
     "‮An account already uses this e-mail. Sign in or reset the password.‬",
+  "auth.errors.USER_ALREADY_HAS_PASSWORD":
+    "‮This account has a password. Enter it to delete the account.‬",
+  "auth.errors.USER_EMAIL_NOT_FOUND":
+    "‮The service you signed in with didn''t share an e-mail address. Sign in another way.‬",
+  "auth.errors.USER_NOT_FOUND":
+    "‮That account wasn''t found. Check what you entered and try again.‬",
+  "auth.errors.VALIDATION_ERROR":
+    "‮Some of what you entered isn''t accepted. Check the fields and try again.‬",
   "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED":
     "‮This app doesn''t send confirmation e-mails.‬",
   "auth.errors.blocked":

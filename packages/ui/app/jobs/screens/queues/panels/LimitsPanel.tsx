@@ -1,3 +1,4 @@
+import type { FieldErrors } from "../../../hooks/useApiMutation";
 import type { FormEvent } from "react";
 import type { QueueLimitsBody, QueueLimitsDto } from "../../../api/types";
 import type { LimitsDraftRow } from "./limitsDraft";
@@ -92,7 +93,7 @@ interface LimitsRowFieldsProps {
   /** The field-error key prefix, e.g. `""` or `"names.email."`. */
   prefix: string;
   /** Field errors from the last save. */
-  errors: Record<string, string>;
+  errors: FieldErrors;
   /** Label prefix, e.g. "Queue" or the job name. */
   label: string;
   /**

@@ -1,5 +1,8 @@
 import type { RunnerScheduleDto, ScheduleRunnerBody } from "../../../api/types";
 import { isApiError } from "../../../api/errors";
+import type { ReactNode } from "react";
+import type { DescribeProblem } from "../../../../kit/components/apiProblem";
+import type { FieldErrors } from "../../../hooks/useApiMutation";
 import { issuesToFieldErrors } from "../../../hooks/useApiMutation";
 import { getText } from "../../../../kit/i18n";
 import { RUNNER_SCHEDULE_TEXT } from "./text";
@@ -23,6 +26,9 @@ export type ScheduleField = "cron" | "tz" | "every" | "anchor" | "at";
 
 /** Errors per field. */
 export type ScheduleErrors = Partial<Record<ScheduleField, string>>;
+
+/** The API's problems with each field, as {@link scheduleFieldErrors} places them (the API's own words marked). */
+export type ScheduleServerErrors = Partial<Record<ScheduleField, ReactNode>>;
 
 /** The editor's state. Every mode's inputs are kept, so switching modes loses nothing. */
 export interface ScheduleForm {
@@ -271,9 +277,10 @@ export function mainField(mode: ScheduleMode): ScheduleField | null {
  */
 export function invalidScheduleErrors(
   error: unknown,
-): Readonly<Record<string, string>> {
+  describe: DescribeProblem,
+): FieldErrors {
   return isApiError(error) && error.code === "INVALID_SCHEDULE"
-    ? issuesToFieldErrors(error.issues)
+    ? issuesToFieldErrors(error, describe)
     : {};
 }
 
@@ -284,11 +291,11 @@ export function invalidScheduleErrors(
  * field; with no field to show it on (mode none), it is returned as `other`.
  */
 export function scheduleFieldErrors(
-  fieldErrors: Readonly<Record<string, string>>,
+  fieldErrors: FieldErrors,
   mode: ScheduleMode,
-): { fields: ScheduleErrors; other: string | undefined } {
-  const fields: ScheduleErrors = {};
-  let other: string | undefined;
+): { fields: ScheduleServerErrors; other: ReactNode } {
+  const fields: ScheduleServerErrors = {};
+  let other: ReactNode;
   for (const [path, message] of Object.entries(fieldErrors)) {
     const leaf = /^schedule\.(cron|tz|every|anchor|at)\b/.exec(path)?.[1] as
       ScheduleField | undefined;

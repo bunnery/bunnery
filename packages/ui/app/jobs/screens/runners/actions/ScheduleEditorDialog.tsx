@@ -28,6 +28,7 @@ import { useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { useFieldProblems } from "../../../hooks/useFieldProblems";
+import { useDescribeJobsProblems } from "../../../problemWords";
 import { useNow } from "../../../hooks/useNow";
 import { explained } from "./explain";
 import {
@@ -116,14 +117,15 @@ export function ScheduleEditorDialog({ runner, onClose }: RunnerDialogProps) {
     toastErrors: false,
   });
 
+  const describe = useDescribeJobsProblems();
   const clientErrors: ScheduleErrors = submitted
     ? validateScheduleForm(form, zones)
     : {};
   const server = scheduleFieldErrors(
-    { ...save.fieldErrors, ...invalidScheduleErrors(save.error) },
+    { ...save.fieldErrors, ...invalidScheduleErrors(save.error, describe) },
     form.mode,
   );
-  const fieldError = (field: ScheduleField): string | undefined =>
+  const fieldError = (field: ScheduleField): ReactNode =>
     (field === "anchor" || field === "at"
       ? times.problems[field]
       : undefined) ??

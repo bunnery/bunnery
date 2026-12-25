@@ -1,4 +1,9 @@
-import type { UseApiMutationResult } from "../../../../app/jobs/hooks/useApiMutation";
+import type { DescribeProblem } from "../../../../app/kit/components/apiProblem";
+import type {
+  FieldErrors,
+  UseApiMutationResult,
+} from "../../../../app/jobs/hooks/useApiMutation";
+import { isValidElement } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, spyOn } from "bun:test";
 import { ApiError } from "../../../../app/jobs/api/errors";
@@ -97,9 +102,10 @@ describe("useApiMutation", () => {
       holder.current!.mutate({ queue: "emails" });
     });
     await waitFor(() => expect(holder.current!.isError).toBe(true));
-    expect(holder.current!.fieldErrors).toEqual({
-      "opts.delay": "Must be >= 0",
-      body: "Body required",
+    // The API's words, marked as its English.
+    expect(shown(holder.current!.fieldErrors)).toEqual({
+      "opts.delay": "en: Must be >= 0",
+      body: "en: Body required",
     });
     expect(holder.current!.unplacedIssues).toEqual([]);
     expect(toastText()).toEqual({ polite: "", assertive: "" });
@@ -148,8 +154,8 @@ describe("useApiMutation", () => {
       holder.current!.mutate({ queue: "emails" });
     });
     await waitFor(() => expect(holder.current!.isError).toBe(true));
-    expect(holder.current!.fieldErrors).toEqual({
-      "opts.delay": "Must be >= 0",
+    expect(shown(holder.current!.fieldErrors)).toEqual({
+      "opts.delay": "en: Must be >= 0",
     });
     expect(holder.current!.unplacedIssues).toEqual([headers, params, query]);
     const { assertive } = toastText();
@@ -218,13 +224,54 @@ describe("useApiMutation", () => {
   });
 });
 
+/** Each field error as `<lang>: <text>`, the language its element marks (`-` for plain text). */
+function shown(errors: FieldErrors): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(errors).map(([key, value]) => {
+      if (!isValidElement(value)) return [key, `-: ${String(value)}`];
+      const props = value.props as { lang?: string; children?: unknown };
+      return [key, `${props.lang ?? "-"}: ${String(props.children)}`];
+    }),
+  );
+}
+
+/** A `describe` that words each issue as the server did, unmarked: plain strings to compare. */
+const plainWords: DescribeProblem = (problem) => ({
+  title: { text: problem.title },
+  issues: problem.issues.map((issue) => ({
+    target: issue.target,
+    path: issue.path,
+    message: { text: issue.message },
+  })),
+});
+
 describe("issuesToFieldErrors", () => {
-  it("strips the target and keeps the first message per path", () => {
+  const failure = new ApiError({
+    kind: "problem",
+    status: 400,
+    code: "VALIDATION",
+    title: "Validation failed",
+    issues: [
+      { target: "body", path: "data.to", message: "Required" },
+      { target: "body", path: "data.to", message: "Second" },
+      { target: "params", path: "", message: "Bad params" },
+    ],
+  });
+
+  it("strips the target and keeps the first message per path, in describe's words", () => {
+    expect(issuesToFieldErrors(failure, plainWords)).toEqual({
+      "data.to": "Required",
+      params: "Bad params",
+    });
+  });
+
+  it("places only the issues accept takes", () => {
     expect(
-      issuesToFieldErrors([
-        { target: "body", path: "data.to", message: "Required" },
-        { target: "params", path: "", message: "Bad params" },
-      ]),
-    ).toEqual({ "data.to": "Required", params: "Bad params" });
+      issuesToFieldErrors(
+        failure,
+        plainWords,
+        (issue) => issue.target === "body",
+      ),
+    ).toEqual({ "data.to": "Required" });
   });
 });

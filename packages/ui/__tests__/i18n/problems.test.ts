@@ -6,8 +6,8 @@
  * The jobs UI's English equals the API's own titles, which is what makes
  * showing the API's title in English the same as the UI's. The catalogues
  * are read by the message tooling but never bundled. The sign-in UI's
- * errors are held to better-auth's codes: each is worded, or listed here as
- * deliberately generic.
+ * errors are held to better-auth's codes: each is worded, by its own
+ * message or one it shares.
  */
 import type { BASE_ERROR_CODES as BaseErrorCodes } from "@better-auth/core/error";
 import { BASE_ERROR_CODES } from "@better-auth/core/error";
@@ -117,75 +117,18 @@ describe("the problem catalogues", () => {
   }
 });
 
-/** A better-auth code's place in the sign-in UI: its own words, or the generic "Something went wrong". */
-type Worded = "worded" | "generic";
-
-/**
- * Every better-auth base code: a code better-auth adds fails the typecheck
- * here until it is placed. The generic ones are failures of the server, of
- * its configuration or of a request the pages never make, which the reader
- * cannot act on.
- */
-const BETTER_AUTH_CODES = {
-  USER_NOT_FOUND: "generic",
-  FAILED_TO_CREATE_USER: "worded",
-  FAILED_TO_CREATE_SESSION: "worded",
-  FAILED_TO_UPDATE_USER: "generic",
-  FAILED_TO_GET_SESSION: "generic",
-  INVALID_PASSWORD: "worded",
-  INVALID_EMAIL: "worded",
-  INVALID_EMAIL_OR_PASSWORD: "worded",
-  INVALID_USER: "generic",
-  SOCIAL_ACCOUNT_ALREADY_LINKED: "worded",
-  PROVIDER_NOT_FOUND: "generic",
-  INVALID_TOKEN: "worded",
-  TOKEN_EXPIRED: "worded",
-  ID_TOKEN_NOT_SUPPORTED: "generic",
-  FAILED_TO_GET_USER_INFO: "generic",
-  USER_EMAIL_NOT_FOUND: "generic",
-  EMAIL_NOT_VERIFIED: "worded",
-  PASSWORD_TOO_SHORT: "worded",
-  PASSWORD_TOO_LONG: "worded",
-  USER_ALREADY_EXISTS: "worded",
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "worded",
-  EMAIL_CAN_NOT_BE_UPDATED: "worded",
-  CHANGE_EMAIL_DISABLED: "generic",
-  CREDENTIAL_ACCOUNT_NOT_FOUND: "worded",
-  ACCOUNT_NOT_FOUND: "generic",
-  SESSION_EXPIRED: "worded",
-  FAILED_TO_UNLINK_LAST_ACCOUNT: "worded",
-  USER_ALREADY_HAS_PASSWORD: "generic",
-  CROSS_SITE_NAVIGATION_LOGIN_BLOCKED: "worded",
-  VERIFICATION_EMAIL_NOT_ENABLED: "worded",
-  EMAIL_ALREADY_VERIFIED: "worded",
-  EMAIL_MISMATCH: "generic",
-  SESSION_NOT_FRESH: "worded",
-  LINKED_ACCOUNT_ALREADY_EXISTS: "worded",
-  INVALID_ORIGIN: "worded",
-  INVALID_CALLBACK_URL: "worded",
-  INVALID_REDIRECT_URL: "worded",
-  INVALID_ERROR_CALLBACK_URL: "worded",
-  INVALID_NEW_USER_CALLBACK_URL: "worded",
-  MISSING_OR_NULL_ORIGIN: "worded",
-  CALLBACK_URL_REQUIRED: "generic",
-  FAILED_TO_CREATE_VERIFICATION: "generic",
-  FIELD_NOT_ALLOWED: "generic",
-  ASYNC_VALIDATION_NOT_SUPPORTED: "generic",
-  VALIDATION_ERROR: "generic",
-  MISSING_FIELD: "generic",
-  METHOD_NOT_ALLOWED_DEFER_SESSION_REQUIRED: "generic",
-  BODY_MUST_BE_AN_OBJECT: "generic",
-  PASSWORD_ALREADY_SET: "generic",
-} as const satisfies Record<keyof typeof BaseErrorCodes, Worded>;
-
 describe("the sign-in UI's error words", () => {
-  it("place every better-auth base code: worded, or deliberately generic", () => {
-    expect(Object.keys(BETTER_AUTH_CODES).toSorted()).toEqual(
-      Object.keys(BASE_ERROR_CODES).toSorted(),
-    );
-    for (const [code, place] of Object.entries(BETTER_AUTH_CODES)) {
+  it("word every better-auth base code: its own message, or one it shares", () => {
+    const generic: string[] = [];
+    for (const code of Object.keys(
+      BASE_ERROR_CODES,
+    ) as (keyof typeof BaseErrorCodes)[]) {
       const { key } = problemOf({ status: 400, error: { code } });
-      expect(key === "unknown" ? "generic" : "worded", code).toBe(place);
+      if (key === "unknown") generic.push(code);
     }
+    expect(
+      generic,
+      'better-auth codes the pages answer with "Something went wrong"',
+    ).toEqual([]);
   });
 });

@@ -223,6 +223,14 @@ describe("the update dialog", () => {
       expect(errorOf(dialog, "Priority")).toBe("Expected a finite number"),
     );
     expect(errorOf(dialog, "Run at")).toBe("Expected a date-time");
+    // The API's own words, marked as its English for a page in another
+    // language, as the problem banner marks them.
+    const marked = within(dialog)
+      .getByLabelText("Priority")
+      .closest(".field")
+      ?.querySelector(".field-error [data-untranslated]");
+    expect(marked?.getAttribute("lang"), "the issue's language").toBe("en");
+    expect(marked?.textContent).toBe("Expected a finite number");
     expect(page().getByRole("dialog", { name: "Edit job" })).toBeTruthy();
   });
 

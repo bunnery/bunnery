@@ -160,7 +160,7 @@ describe("an embedded UI's language", () => {
   it.each([
     [
       { locale: "not a tag" },
-      'FixtureConsole: locale must be "auto" or a BCP 47 language tag',
+      'FixtureConsole: locale must be "auto" or a BCP 47 language tag, not "not a tag"',
     ],
     [
       { messages: { fr: 42 } },

@@ -102,4 +102,63 @@ export const errorText = defineMessages("auth.errors", {
   SOCIAL_ACCOUNT_ALREADY_LINKED: "That account is linked already.",
   /** Its code when the passkey sign-in could not be checked, or its challenge expired. */
   AUTHENTICATION_FAILED: "The passkey sign-in didn't go through. Try again.",
+  /** better-auth's code when no account matches the request. */
+  USER_NOT_FOUND:
+    "That account wasn't found. Check what you entered and try again.",
+  /** Its code when a change to the account could not be stored. */
+  FAILED_TO_UPDATE_USER: "Your account couldn't be updated. Try again.",
+  /** Its code when the session could not be read. */
+  FAILED_TO_GET_SESSION: "Your session couldn't be read. Sign in again.",
+  /** Its code for an account whose stored details it cannot use. */
+  INVALID_USER:
+    "This account's details can't be used here. Sign in again, or contact the app's support.",
+  /** Its code for a sign-in service the app has not set up. */
+  PROVIDER_NOT_FOUND: "That way of signing in isn't available. Choose another.",
+  /** Its code for a service's sign-in that cannot be used this way (an ID token it does not take). */
+  ID_TOKEN_NOT_SUPPORTED:
+    "That service's sign-in can't be used this way. Choose another way to sign in.",
+  /** Its code when the service signed in with did not give the person's details. */
+  FAILED_TO_GET_USER_INFO:
+    "The service you signed in with didn't share your details. Try again, or sign in another way.",
+  /** Its code when the service signed in with did not give an e-mail address. */
+  USER_EMAIL_NOT_FOUND:
+    "The service you signed in with didn't share an e-mail address. Sign in another way.",
+  /** Its code when the app has turned changing the e-mail address off. */
+  CHANGE_EMAIL_DISABLED:
+    "Changing the e-mail address is turned off in this app.",
+  /** Its code for a linked sign-in (a service's account) the account does not have. */
+  ACCOUNT_NOT_FOUND: "That way of signing in isn't linked to your account.",
+  /** Its code for deleting an account that has a password without giving it. */
+  USER_ALREADY_HAS_PASSWORD:
+    "This account has a password. Enter it to delete the account.",
+  /** Its code for an e-mail address that is not the account's. */
+  EMAIL_MISMATCH:
+    "That e-mail address isn't this account's. Check it and try again.",
+  /** Its code when the address to go back to is missing. */
+  CALLBACK_URL_REQUIRED:
+    "The address to go back to is missing. Open this page from the app again.",
+  /** Its code when a confirmation (a link or a code) could not be stored. */
+  FAILED_TO_CREATE_VERIFICATION:
+    "The confirmation couldn't be started. Try again.",
+  /** Its code for a detail the page may not set. */
+  FIELD_NOT_ALLOWED:
+    "One of the details sent can't be set here. Reload the page and try again.",
+  /** Its code when the app's own check of a field cannot run. */
+  ASYNC_VALIDATION_NOT_SUPPORTED:
+    "What you entered couldn't be checked. Contact the app's support.",
+  /** Its code for details it does not accept, shown when its answer names no rule of the app's. */
+  VALIDATION_ERROR:
+    "Some of what you entered isn't accepted. Check the fields and try again.",
+  /** Its code for a required detail that is missing. */
+  MISSING_FIELD:
+    "A required detail is missing. Fill in every field and try again.",
+  /** Its code for a request the app's sign-in service is not set up for. */
+  METHOD_NOT_ALLOWED_DEFER_SESSION_REQUIRED:
+    "The sign-in service isn't set up for this request. Contact the app's support.",
+  /** Its code for a request it could not read. */
+  BODY_MUST_BE_AN_OBJECT:
+    "The page sent something the sign-in service couldn't read. Reload the page and try again.",
+  /** Its code for setting a password on an account that has one. */
+  PASSWORD_ALREADY_SET:
+    "This account has a password already. Change it instead.",
 });
