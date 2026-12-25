@@ -29,9 +29,12 @@ import { BunJobs } from "../../lib/index";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
+  exchangeTransport,
   ProviderError,
   toStandardSchema,
 } from "../../lib/provider/index";
+import { registeredProvider } from "../../lib/provider/configure";
+import { httpsExecute } from "../../lib/providers/https";
 import {
   configuredProvider,
   configuredProviders,
@@ -311,6 +314,7 @@ describe("the registry and GET /providers", () => {
         homepage: "https://acme.example/docs",
         apiVersion: { core: "0.1", summon: "0.1" },
       },
+      facets: ["summon"],
       readiness: "ready",
       // `hostname` too: `exposeHosts` is on by default, and a hostname is
       // not a secret. Everything else describe() returned is dropped.
@@ -324,6 +328,58 @@ describe("the registry and GET /providers", () => {
     const hidden = api({ serialize: { exposeHosts: false } });
     expect(await listed(hidden, id)).toMatchObject({
       facts: { region: "eu-west-1" },
+    });
+  });
+
+  it("lists each provider's facets: an execute-only one is not a summoner", async () => {
+    const https = httpsExecute({ url: "https://worker.example.com/jobs" });
+    const both = defineComputeProvider({
+      name: `bun-jobs-provider-both-${++unique}`,
+      version: "1.0.0",
+      kind: "both",
+      apiVersion: { core: "0.1", summon: "0.2", execute: "0.1" },
+      summon: () => ({
+        capabilities: {
+          style: "launch",
+          dedupe: { kind: "none" },
+          passes: "argv",
+          bootBudgetMs: 1_000,
+          shutdown: { signal: "SIGTERM", graceMs: 1_000 },
+          maxLifetimeMs: null,
+          enforcesLifetime: false,
+        },
+        summon: async () => ({ status: "started", handles: [] }),
+      }),
+      execute: () =>
+        exchangeTransport({
+          binding: "both",
+          maxDurationMs: 1_000,
+          maxMessageBytes: 1_000,
+          send: async () => new Response(null, { status: 500 }),
+        }),
+    })();
+    const h = api();
+    const httpsEntry = await listed(
+      h,
+      registeredProvider(https)?.id ?? "missing",
+    );
+    expect(httpsEntry).toMatchObject({
+      provider: {
+        name: "@bunnery/jobs:https",
+        kind: "https",
+        apiVersion: { core: "0.1", execute: "0.1" },
+      },
+      facets: ["execute"],
+      readiness: "ready",
+      facts: { scheme: "https", host: "worker.example.com" },
+    });
+    const bothEntry = await listed(
+      h,
+      registeredProvider(both)?.id ?? "missing",
+    );
+    expect(bothEntry).toMatchObject({
+      facets: ["summon", "execute"],
+      provider: { apiVersion: { core: "0.1", summon: "0.2", execute: "0.1" } },
     });
   });
 

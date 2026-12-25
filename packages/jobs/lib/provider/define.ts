@@ -5,6 +5,7 @@ import type {
   SummonResult,
 } from "../summon/types";
 import type { ProviderCallContext, ProviderSetupContext } from "./context";
+import type { ExecuteFacet } from "./execute";
 import { ConfigError } from "../shared/errors";
 import { configure } from "./configure";
 import { checkApiVersions, markHostBuilt } from "./version";
@@ -15,8 +16,9 @@ import { checkApiVersions, markHostBuilt } from "./version";
  *
  * A provider is a factory: `defineComputeProvider(definition)` returns a
  * function that takes the user's config and answers a configured provider,
- * whose `summon` facet was built from the validated config. A configured
- * provider with a `summon` facet is what `SummonPolicy.summoner` accepts.
+ * whose facets were built from the validated config. A configured provider
+ * with a `summon` facet is what `SummonPolicy.summoner` accepts; one with an
+ * `execute` facet is what a remote worker's `provider` accepts.
  */
 
 /**
@@ -42,6 +44,8 @@ export interface ProviderApiVersions {
   core: string;
   /** The summon facet version, when the provider has a `summon` facet. */
   summon?: string;
+  /** The execute facet version, when the provider has an `execute` facet. */
+  execute?: string;
 }
 
 /** Who a provider is. Shown in logs, events, the status route and the UI. */
@@ -203,9 +207,6 @@ export interface ProviderCheck {
 /**
  * Everything a plugin author writes. `TConfig` is the validated config the
  * facets receive; `TInput` is what a user passes.
- *
- * This build has no execute facet: a definition with an `execute` key is a
- * `ConfigError`, not silently ignored.
  */
 export interface ComputeProviderDefinition<
   TConfig,
@@ -257,9 +258,23 @@ export interface ComputeProviderDefinition<
     config: TConfig,
     context: ProviderSetupContext,
   ) => SummonFacet;
+  /**
+   * The execute facet: how a remote worker's signed requests reach the
+   * platform its executor runs on. Called once, when the provider is
+   * configured, with the validated config; what it returns is checked then
+   * (an exchange needs `send`).
+   */
+  readonly execute?: (
+    config: TConfig,
+    context: ProviderSetupContext,
+  ) => ExecuteFacet;
 }
 
-/** A provider plus a validated config: what `SummonPolicy.summoner` accepts, when it has a summon facet. */
+/**
+ * A provider plus a validated config: what `SummonPolicy.summoner` accepts,
+ * when it has a summon facet, and what a remote worker's `provider` accepts,
+ * when it has an execute facet.
+ */
 export interface ConfiguredProvider<TConfig = unknown> {
   /** The provider's identity. */
   readonly provider: ProviderIdentity;
@@ -286,6 +301,13 @@ export interface ConfiguredProvider<TConfig = unknown> {
    */
   readonly summon?: SummonFacet;
   /**
+   * The execute facet, built from the config, when the provider has one.
+   * With an asynchronous schema it is a stand-in until `ready` resolves:
+   * its calls wait for the config, and reading its `capabilities` before
+   * then throws a `ConfigError`.
+   */
+  readonly execute?: ExecuteFacet;
+  /**
    * Secret-free facts, from the definition's `describe()`, less any fact
    * holding a declared secret's value. `{}` until the config is validated.
    */
@@ -303,12 +325,15 @@ export interface ConfiguredProvider<TConfig = unknown> {
  * A provider as a user receives it: call it with config to get a configured
  * instance. Also carries the definition, for tooling. `THasSummon` is `true`
  * when the definition has a summon facet, which makes the configured
- * instance usable as `SummonPolicy.summoner`.
+ * instance usable as `SummonPolicy.summoner`; `THasExecute` is `true` when
+ * it has an execute facet, which makes it usable as a remote worker's
+ * `provider`.
  */
 export interface ComputeProvider<
   TInput,
   TConfig = TInput,
   THasSummon extends boolean = boolean,
+  THasExecute extends boolean = boolean,
 > {
   /**
    * Configures the provider. Validates at once; an invalid config throws a
@@ -316,12 +341,19 @@ export interface ComputeProvider<
    */
   (
     ...config: undefined extends TInput ? [config?: TInput] : [config: TInput]
-  ): THasSummon extends true
-    ? ConfiguredProvider<TConfig> & {
-        /** The summon facet, built from the config. */
-        readonly summon: SummonFacet;
-      }
-    : ConfiguredProvider<TConfig>;
+  ): ConfiguredProvider<TConfig> &
+    (THasSummon extends true
+      ? {
+          /** The summon facet, built from the config. */
+          readonly summon: SummonFacet;
+        }
+      : unknown) &
+    (THasExecute extends true
+      ? {
+          /** The execute facet, built from the config. */
+          readonly execute: ExecuteFacet;
+        }
+      : unknown);
   /** The definition it was made from. Read-only; for the conformance kit and tooling. */
   readonly definition: ComputeProviderDefinition<TConfig, TInput>;
   /** Brand, so @bunnery/jobs never has to guess what an object is. */
@@ -389,9 +421,10 @@ export function defineProvider<TConfig, TInput>(
   }
   checkApiVersions(name, definition.apiVersion, {
     summon: definition.summon !== undefined,
-    execute: "execute" in definition,
+    execute: definition.execute !== undefined,
   });
   optionalFunction(name, "summon", definition.summon);
+  optionalFunction(name, "execute", definition.execute);
   optionalFunction(name, "describe", definition.describe);
   optionalFunction(name, "validate", definition.validate);
   if (
@@ -430,6 +463,9 @@ export function defineProvider<TConfig, TInput>(
     apiVersion: Object.freeze({
       core: apiVersion.core,
       ...(apiVersion.summon === undefined ? {} : { summon: apiVersion.summon }),
+      ...(apiVersion.execute === undefined
+        ? {}
+        : { execute: apiVersion.execute }),
     }),
   });
   if (hostBuilt) {
@@ -475,8 +511,9 @@ export function defineProvider<TConfig, TInput>(
  * @throws {ConfigError} on a malformed definition: a `kind` outside
  *   `[a-z0-9-]{1,24}`, an `apiVersion` whose major differs from
  *   {@link COMPUTE_PROVIDER_API}'s, a facet without its version (or the
- *   reverse), an `execute` facet (this build has none), or a `config` that
- *   is not a Standard Schema.
+ *   reverse), or a `config` that is not a Standard Schema. A malformed
+ *   facet (an execute facet without `send`, say) is refused when the
+ *   provider is configured.
  */
 export function defineComputeProvider<TConfig, TInput = TConfig>(
   definition: ComputeProviderDefinition<TConfig, TInput> & {
@@ -485,11 +522,34 @@ export function defineComputeProvider<TConfig, TInput = TConfig>(
       config: TConfig,
       context: ProviderSetupContext,
     ) => SummonFacet;
+    /** The execute facet: how a remote worker's requests reach the platform. */
+    readonly execute: (
+      config: TConfig,
+      context: ProviderSetupContext,
+    ) => ExecuteFacet;
   },
-): ComputeProvider<TInput, TConfig, true>;
+): ComputeProvider<TInput, TConfig, true, true>;
+export function defineComputeProvider<TConfig, TInput = TConfig>(
+  definition: ComputeProviderDefinition<TConfig, TInput> & {
+    /** The summon facet: how to start compute. */
+    readonly summon: (
+      config: TConfig,
+      context: ProviderSetupContext,
+    ) => SummonFacet;
+  },
+): ComputeProvider<TInput, TConfig, true, false>;
+export function defineComputeProvider<TConfig, TInput = TConfig>(
+  definition: ComputeProviderDefinition<TConfig, TInput> & {
+    /** The execute facet: how a remote worker's requests reach the platform. */
+    readonly execute: (
+      config: TConfig,
+      context: ProviderSetupContext,
+    ) => ExecuteFacet;
+  },
+): ComputeProvider<TInput, TConfig, false, true>;
 export function defineComputeProvider<TConfig, TInput = TConfig>(
   definition: ComputeProviderDefinition<TConfig, TInput>,
-): ComputeProvider<TInput, TConfig, false>;
+): ComputeProvider<TInput, TConfig, false, false>;
 export function defineComputeProvider<TConfig, TInput = TConfig>(
   definition: ComputeProviderDefinition<TConfig, TInput>,
 ): ComputeProvider<TInput, TConfig> {

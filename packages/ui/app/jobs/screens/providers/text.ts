@@ -20,12 +20,30 @@ export const PROVIDERS_TEXT = defineMessages("jobs.providers", {
     "Compute providers appear here once the API's process configures one, e.g. for a queue's summoning.",
   /**
    * The line above the list: `core` is the provider API's version, `summon`
-   * the summon facet's version, both as the API reports them.
+   * the summon facet's version and `execute` the execute facet's, all as the
+   * API reports them.
    */
   apiVersions:
-    "Provider API {core}, summon facet {summon}. Ids are stable for this process's life only.",
+    "Provider API {core}, summon facet {summon}, execute facet {execute}. Ids are stable for this process's life only.",
   /** A provider card's row label: its readiness. */
   readiness: "Readiness",
+  /** A provider card's row label: its facets, what it does for the app. */
+  facets: "Facets",
+  /** What the facets row means. */
+  facetsHint:
+    "What it does for this app: summon starts compute for a queue, execute carries a remote worker's requests.",
+  /** The facets row when the provider carries none. */
+  facetsNone: "None",
+  /** A facet: the provider starts compute on a platform. */
+  facetSummonLabel: "Summon",
+  /** What the summon facet means. */
+  facetSummonHint: "Starts compute on a platform when a queue has work.",
+  /** A facet: the provider carries a remote worker's requests. */
+  facetExecuteLabel: "Execute",
+  /** What the execute facet means. */
+  facetExecuteHint: "Carries a remote worker's requests to its executor.",
+  /** What a facet this version of the UI does not know means (the facet itself shows as the API sent it). */
+  facetUnknownHint: "A facet this version of the UI does not know.",
   /** A provider card's row label: its id. */
   id: "Id",
   /** A provider card's row label: its package name and version. */
@@ -43,17 +61,17 @@ export const PROVIDERS_TEXT = defineMessages("jobs.providers", {
   /** A readiness: the provider is ready. */
   readyLabel: "Ready",
   /** What the ready readiness means. */
-  readyHint: "Its config is validated and it can summon.",
+  readyHint: "Its config is validated and its facets are built.",
   /** A readiness: the provider's config is still being validated. */
   pendingLabel: "Pending",
   /** What the pending readiness means. */
   pendingHint:
-    "Its config is still being validated. It can't summon yet, and what it declares appears once it's ready.",
+    "Its config is still being validated. It can't be used yet, and what it declares appears once it's ready.",
   /** A readiness: the provider's config was rejected. */
   failedLabel: "Failed",
   /** What the failed readiness means. */
   failedHint:
-    "Its config was rejected, or building it threw. It can't summon until it's reconfigured; Test connection says why, where the provider has one.",
+    "Its config was rejected, or building it threw. It can't be used until it's reconfigured; Test connection says why, where the provider has one.",
   /** What a readiness this version of the UI does not know means (the readiness itself shows as the API sent it). */
   unknownHint: "A readiness this version of the UI does not know.",
 });

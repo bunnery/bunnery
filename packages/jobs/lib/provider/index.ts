@@ -1,10 +1,11 @@
 /**
  * The compute provider plugin API: how a package teaches @bunnery/jobs to start
- * compute on a platform.
+ * compute on a platform, and how to reach a remote executor on one.
  *
  * `defineComputeProvider(definition)` makes a provider; calling it with a
- * config validates the config and builds its `summon` facet, and the result
- * is what `SummonPolicy.summoner` accepts. `defineSummoner` (from
+ * config validates the config and builds its facets. One with a `summon`
+ * facet is what `SummonPolicy.summoner` accepts; one with an `execute` facet
+ * is what a remote worker's `provider` accepts. `defineSummoner` (from
  * `./summon`) is the same thing without the ceremony, for one-off code.
  *
  * A plugin imports from this entry alone: the summon request and result
@@ -42,6 +43,14 @@ export {
   type UnitStatus,
 } from "./define";
 export { ProviderError, type ProviderErrorKind } from "./errors";
+export {
+  type ExchangeTransportOptions,
+  exchangeTransport,
+  type ExecuteCallContext,
+  type ExecuteEndpoint,
+  type ExecuteFacet,
+  type TransportCapabilities,
+} from "./execute";
 export { COMPUTE_PROVIDER_API } from "./version";
 export {
   type Logger,

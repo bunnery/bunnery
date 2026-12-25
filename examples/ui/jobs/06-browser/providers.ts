@@ -651,11 +651,11 @@ async function cardView(
 
 /** The readiness hints, verbatim, from the app's `providerText.ts`. */
 const HINT = {
-  Ready: "Its config is validated and it can summon.",
+  Ready: "Its config is validated and its facets are built.",
   Pending:
-    "Its config is still being validated. It can't summon yet, and what it declares appears once it's ready.",
+    "Its config is still being validated. It can't be used yet, and what it declares appears once it's ready.",
   Failed:
-    "Its config was rejected, or building it threw. It can't summon until it's reconfigured; Test connection says why, where the provider has one.",
+    "Its config was rejected, or building it threw. It can't be used until it's reconfigured; Test connection says why, where the provider has one.",
 };
 
 try {
@@ -726,18 +726,19 @@ try {
         `document.querySelector('[data-testid="providers-api"]')?.textContent.trim() || null`,
       ),
     ),
-    `Provider API ${COMPUTE_PROVIDER_API.core}, summon facet ${COMPUTE_PROVIDER_API.summon}. Ids are stable for this process's life only.`,
+    `Provider API ${COMPUTE_PROVIDER_API.core}, summon facet ${COMPUTE_PROVIDER_API.summon}, execute facet ${COMPUTE_PROVIDER_API.execute}. Ids are stable for this process's life only.`,
   );
 
   const ready = await cardView(ID.passing);
   checkEqual(
-    "a ready card: Ready (its meaning in the title), the id, the package and version, and its facts",
+    "a ready card: Ready (its meaning in the title), its facet, the id, the package and version, and its facts",
     ready,
     {
       readiness: "Ready",
       hint: HINT.Ready,
       rows: {
         Readiness: "Ready",
+        Facets: "Summon",
         Id: ID.passing,
         Package: "bun-jobs-provider-stratus 1.0.0",
         region: "eu-west-1",
@@ -751,13 +752,13 @@ try {
   checkEqual(
     "the rejected region: Failed, and no facts, since its config is not known",
     [failed.readiness, failed.hint, Object.keys(failed.rows)],
-    ["Failed", HINT.Failed, ["Readiness", "Id", "Package"]],
+    ["Failed", HINT.Failed, ["Readiness", "Facets", "Id", "Package"]],
   );
   const pending = await cardView(ID.heldCard);
   checkEqual(
     "a config still validating (its secret store has not answered): Pending, and no facts yet",
     [pending.readiness, pending.hint, Object.keys(pending.rows)],
-    ["Pending", HINT.Pending, ["Readiness", "Id", "Package"]],
+    ["Pending", HINT.Pending, ["Readiness", "Facets", "Id", "Package"]],
   );
 
   /* ---------------------------------------------------------------- */

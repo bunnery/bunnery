@@ -248,7 +248,10 @@ describe("a synchronous config failure is redacted before provider(config) throw
       name: "throwing",
       version: "1.0.0",
       kind: "throwing",
-      apiVersion: { ...COMPUTE_PROVIDER_API },
+      apiVersion: {
+        core: COMPUTE_PROVIDER_API.core,
+        summon: COMPUTE_PROVIDER_API.summon,
+      },
       config: toStandardSchema<{ apiToken: string }, { apiToken: string }>(
         (input) => {
           const config = input as { apiToken: string };
@@ -328,7 +331,10 @@ describe("an asynchronous config failure: ready rejects with the same redacted c
       name: "rejecting",
       version: "1.0.0",
       kind: "rejecting",
-      apiVersion: { ...COMPUTE_PROVIDER_API },
+      apiVersion: {
+        core: COMPUTE_PROVIDER_API.core,
+        summon: COMPUTE_PROVIDER_API.summon,
+      },
       config: toStandardSchema<{ apiToken: string }, { apiToken: string }>(
         async (input) => {
           const config = input as { apiToken: string };

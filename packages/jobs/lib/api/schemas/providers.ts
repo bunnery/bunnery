@@ -48,6 +48,10 @@ const ProviderSchema = s.object({
       "The instance's id, `name@version~<n>`: the nth instance of that `name@version` configured in the API's process. Stable for that process's life, meaningless in another.",
   }),
   provider: SummonProviderSchema,
+  facets: s.array(s.enum(["summon", "execute"]), {
+    description:
+      "The facets it has, in this order: `summon` (it can start compute for a queue's summoning) and `execute` (it carries a remote worker's requests to its executor). A client shows a value it does not know as its raw string.",
+  }),
   readiness: ProviderReadinessSchema(
     "How far its config has got: `ready` (validated, facets built), `pending` (an asynchronous schema is still validating it), `failed` (the latest validation rejected, or building its facets threw). About the config alone: a controller refusing a ready provider for its policy shows on that queue's summon status, not here.",
   ),
@@ -75,6 +79,9 @@ export const ProviderListSchema = s.named(
         }),
         summon: s.string({
           description: "The summon facet version, `major.minor`.",
+        }),
+        execute: s.string({
+          description: "The execute facet version, `major.minor`.",
         }),
       }),
       providers: s.array(ProviderSchema, {

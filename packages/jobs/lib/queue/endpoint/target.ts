@@ -1,6 +1,7 @@
 /**
  * The `"endpoint"` target: a worker whose attempts run on a remote executor,
- * one signed HTTP request per attempt (the `http` binding).
+ * one signed request per attempt, carried by an execute facet: the built-in
+ * `https` one for a plain `url` (the `http` binding), or a provider's.
  *
  * The worker keeps the claim and the lease: it claims the job, renews the
  * lease on its own timer for the whole call, and records the outcome with
@@ -12,6 +13,8 @@
  */
 
 import type { JobRecord } from "../../drivers/index";
+import type { ConfiguredProvider } from "../../provider/define";
+import type { ExecuteFacet } from "../../provider/execute";
 import type {
   HandshakeEnvelope,
   InvokeEnvelope,
@@ -26,6 +29,7 @@ import type {
   WorkerTargetAttempt,
   WorkerTargetExecutor,
 } from "../workerTarget";
+import type { TransportFailure } from "./transport";
 import type { SerializedError } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { deserializeError } from "@bunnery/common";
@@ -33,6 +37,8 @@ import {
   REMOTE_HEADERS,
   WORKER_PROTOCOL_VERSION,
 } from "../../remote/constants";
+import { executeReadiness } from "../../provider/configure";
+import { CONFIGURED_PROVIDER } from "../../provider/define";
 import { nodeHmacSha256 } from "../../remote/host/mac";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
@@ -48,10 +54,12 @@ import {
   RemoteMessageTooLargeError,
   UnrecoverableJobError,
 } from "../../shared/errors";
+import { EndpointTransport, TransportFailed } from "./transport";
 
 /**
- * A remote executor, reached over HTTP: each attempt is one signed `POST`
- * to `url`, answered by the executor's outcome for the job.
+ * A remote executor: each attempt is one signed request to it, answered by
+ * the executor's outcome for the job. Reached over HTTPS at `url`, or
+ * through a `provider`'s execute facet.
  *
  * Built by `jobs.remoteWorker(queue, endpoint)` or `new RemoteWorker(…)`,
  * which need no processor: the executor's handlers run the jobs. Serve one
@@ -66,8 +74,22 @@ export interface RemoteEndpointTarget {
    * a loopback address (`localhost`, `127.0.0.1`, `[::1]`), for tests and a
    * sidecar on the same machine. No credentials in the URL: put a platform's
    * own authentication in `headers`.
+   *
+   * Required unless `provider` finds the endpoint itself (its facet has
+   * `locate()`); then it must not be given.
    */
-  url: string;
+  url?: string;
+  /**
+   * A configured provider with an execute facet, which carries every request
+   * to the executor: `httpsExecute({ url })` from
+   * `@bunnery/jobs/providers/https`, or a plugin's. The worker still signs
+   * each request and verifies each answer; the provider only moves them.
+   * Unset, `url` is reached over HTTPS.
+   */
+  provider?: ConfiguredProvider & {
+    /** The execute facet that carries the requests. */
+    readonly execute: ExecuteFacet;
+  };
   /**
    * The shared secret every request is signed with and every answer verified
    * against, the same value the executor is given. Read it from the
@@ -165,10 +187,17 @@ export interface RemoteHeartbeatOptions {
 
 /** An `"endpoint"` target after validation, with its defaults. Internal. */
 export interface ResolvedEndpointTarget {
-  /** The executor's URL, parsed. */
-  url: URL;
-  /** The origin alone, as the record shows it. */
-  origin: string;
+  /** The executor's URL, parsed, when the target gave one. */
+  url: URL | undefined;
+  /** The origin alone, as the record shows it, when the target gave a URL. */
+  origin: string | undefined;
+  /** The provider carrying the requests, when the target gave one. */
+  provider:
+    | (ConfiguredProvider & {
+        /** Its execute facet. */
+        readonly execute: ExecuteFacet;
+      })
+    | undefined;
   /** The secret, as a rotation list. */
   secret: readonly string[];
   /** The invoke timeout, or `undefined` for the executor's `maxDurationMs`. */
@@ -205,6 +234,7 @@ export const REMOTE_PROCESSOR = (): never => {
 /** The keys an `"endpoint"` target takes, beside `kind`. */
 const ENDPOINT_KEYS: ReadonlySet<string> = new Set([
   "url",
+  "provider",
   "secret",
   "timeout",
   "maxInFlight",
@@ -254,23 +284,9 @@ function bounded(value: number, key: string, max: number): number {
   return value;
 }
 
-/**
- * Validates an `"endpoint"` target and fills its defaults. Throws a
- * `ConfigError` for a bad value, before the worker has any side effects.
- */
-export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
-  const target = value as Partial<RemoteEndpointTarget> &
-    Record<string, unknown>;
-  for (const [key, entry] of Object.entries(target)) {
-    if (key !== "kind" && entry !== undefined && !ENDPOINT_KEYS.has(key)) {
-      throw new ConfigError(
-        `target { kind: "endpoint" } does not take ${key}: it takes ${[...ENDPOINT_KEYS].join(", ")}`,
-        { target: "endpoint", key },
-      );
-    }
-  }
-
-  if (typeof target.url !== "string" || target.url.length === 0) {
+/** A target's `url`, parsed and checked, without its fragment. */
+function endpointUrl(value: unknown): URL {
+  if (typeof value !== "string" || value.length === 0) {
     throw new ConfigError(
       'target { kind: "endpoint" } needs a url: the remote executor\'s address, e.g. "https://worker.example.com/jobs"',
       { target: "endpoint" },
@@ -278,10 +294,10 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
   }
   let url: URL;
   try {
-    url = new URL(target.url);
+    url = new URL(value);
   } catch {
     throw new ConfigError(
-      `target { kind: "endpoint" } url is not a URL: ${JSON.stringify(target.url)}`,
+      `target { kind: "endpoint" } url is not a URL: ${JSON.stringify(value)}`,
       { target: "endpoint" },
     );
   }
@@ -304,6 +320,65 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     );
   }
   url.hash = "";
+  return url;
+}
+
+/**
+ * Validates an `"endpoint"` target and fills its defaults. Throws a
+ * `ConfigError` for a bad value, before the worker has any side effects.
+ */
+export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
+  const target = value as Partial<RemoteEndpointTarget> &
+    Record<string, unknown>;
+  for (const [key, entry] of Object.entries(target)) {
+    if (key !== "kind" && entry !== undefined && !ENDPOINT_KEYS.has(key)) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } does not take ${key}: it takes ${[...ENDPOINT_KEYS].join(", ")}`,
+        { target: "endpoint", key },
+      );
+    }
+  }
+
+  const provider = target.provider;
+  if (
+    provider !== undefined &&
+    (typeof provider !== "object" ||
+      provider === null ||
+      (provider as { [CONFIGURED_PROVIDER]?: unknown })[CONFIGURED_PROVIDER] !==
+        true ||
+      typeof provider.execute !== "object" ||
+      provider.execute === null)
+  ) {
+    throw new ConfigError(
+      'target { kind: "endpoint" } provider must be a configured provider with an execute facet, e.g. httpsExecute({ url }) from "@bunnery/jobs/providers/https"',
+      { target: "endpoint" },
+    );
+  }
+  // Known now unless the provider's config is still validating; then the
+  // first attempt checks the same, and opens the breaker on a mismatch.
+  const settled =
+    provider === undefined
+      ? undefined
+      : executeReadiness(provider.execute).settled();
+  const locates = settled?.locate !== undefined;
+  if (provider !== undefined && locates && target.url !== undefined) {
+    throw new ConfigError(
+      `target { kind: "endpoint" } takes a url or a provider that finds the endpoint itself, not both: ${provider.provider.name} locates it`,
+      { target: "endpoint", provider: provider.provider.name },
+    );
+  }
+  if (
+    target.url === undefined &&
+    (provider === undefined || (settled !== undefined && !locates))
+  ) {
+    throw new ConfigError(
+      provider === undefined
+        ? 'target { kind: "endpoint" } needs a url: the remote executor\'s address, e.g. "https://worker.example.com/jobs"'
+        : `target { kind: "endpoint" } needs a url: its provider ${provider.provider.name} does not find the endpoint itself`,
+      { target: "endpoint" },
+    );
+  }
+  const url = target.url === undefined ? undefined : endpointUrl(target.url);
 
   const secrets =
     typeof target.secret === "string"
@@ -402,7 +477,8 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
 
   return {
     url,
-    origin: url.origin,
+    origin: url?.origin,
+    provider,
     secret: secrets,
     timeout:
       target.timeout === undefined
@@ -765,6 +841,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
   #override: EndpointConfigValues = {};
   /** Aborted by `close()`, so nothing waits on a closed worker. */
   readonly #closed = new AbortController();
+  /** The execute facet the requests go through, and the endpoint they go to. */
+  readonly #transport: EndpointTransport;
 
   constructor(
     /** The validated target. */
@@ -774,6 +852,21 @@ export class RemoteTarget implements WorkerTargetExecutor {
   ) {
     this.#target = target;
     this.#worker = worker;
+    this.#transport = new EndpointTransport(
+      target.url,
+      target.provider,
+      worker.logger,
+    );
+  }
+
+  /** The endpoint as messages name it: its label or origin, once known. */
+  get #origin(): string {
+    return this.#transport.name();
+  }
+
+  /** The record's `endpoint`: the label or origin once known. */
+  endpoint(): string | undefined {
+    return this.#transport.label();
   }
 
   /** The record's `remote` block: absent until the executor has answered once. */
@@ -784,7 +877,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
     const names = this.#target.names ?? handshake.names;
     return {
-      binding: "http",
+      binding: this.#transport.binding(),
       ...(handshake.name === undefined ? {} : { name: handshake.name }),
       protocol: handshake.protocol,
       ...(handshake.runtime === undefined
@@ -871,7 +964,10 @@ export class RemoteTarget implements WorkerTargetExecutor {
 
   /** The in-flight bound in force, or `undefined` for none beyond the worker's. */
   #maxInFlight(): number | undefined {
-    return this.#override.endpointMaxInFlight ?? this.#target.maxInFlight;
+    const max = this.#override.endpointMaxInFlight ?? this.#target.maxInFlight;
+    // Held under the platform's cap when its transport declares one.
+    const cap = this.#transport.maxConcurrency();
+    return cap === undefined ? max : Math.min(max ?? cap, cap);
   }
 
   /** The invoke timeout in force, or `undefined` for the executor's `maxDurationMs`. */
@@ -916,8 +1012,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
     if (!this.#runs(handshake, record.name)) {
       throw new HandlerNotFoundError(
         record.name,
-        `The remote executor at ${this.#target.origin} has no handler for "${record.name}"`,
-        { endpoint: this.#target.origin },
+        `The remote executor at ${this.#origin} has no handler for "${record.name}"`,
+        { endpoint: this.#origin },
       );
     }
     const jobTimeout = record.opts.timeout;
@@ -927,9 +1023,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
       jobTimeout > handshake.maxDurationMs
     ) {
       throw new UnrecoverableJobError(
-        `Job ${record.id} ("${record.name}") has a ${jobTimeout}ms timeout, longer than the ${handshake.maxDurationMs}ms the remote executor at ${this.#target.origin} lets one invoke run`,
+        `Job ${record.id} ("${record.name}") has a ${jobTimeout}ms timeout, longer than the ${handshake.maxDurationMs}ms the remote executor at ${this.#origin} lets one invoke run`,
         {
-          endpoint: this.#target.origin,
+          endpoint: this.#origin,
           timeout: jobTimeout,
           maxDurationMs: handshake.maxDurationMs,
         },
@@ -998,9 +1094,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
         }
         if (sent.state === "unknown" && accepted) {
           throw new RemoteAttemptLostError(
-            `The remote executor at ${this.#target.origin} lost attempt ${record.attemptsMade} of job ${record.id} ("${record.name}"): it had started it, and now has no record of it`,
+            `The remote executor at ${this.#origin} lost attempt ${record.attemptsMade} of job ${record.id} ("${record.name}"): it had started it, and now has no record of it`,
             {
-              endpoint: this.#target.origin,
+              endpoint: this.#origin,
               job: record.id,
               attempt: record.attemptsMade,
             },
@@ -1039,15 +1135,15 @@ export class RemoteTarget implements WorkerTargetExecutor {
       }
       throw new RemoteEndpointError(
         last === undefined
-          ? `The remote executor at ${this.#target.origin} did not answer within ${budget}ms`
-          : `The remote executor at ${this.#target.origin} could not run the attempt: ${last.reason}`,
+          ? `The remote executor at ${this.#origin} did not answer within ${budget}ms`
+          : `The remote executor at ${this.#origin} could not run the attempt: ${last.reason}`,
         last === undefined
           ? { status: null }
           : {
               status: last.status,
               ...(last.problem === undefined ? {} : { problem: last.problem }),
             },
-        { endpoint: this.#target.origin, delivery },
+        { endpoint: this.#origin, delivery },
         last?.kind === "retry" && last.cause !== undefined
           ? { cause: last.cause }
           : undefined,
@@ -1064,15 +1160,15 @@ export class RemoteTarget implements WorkerTargetExecutor {
   #refusedJob(record: JobRecord, code: string, handshake: Handshake): void {
     if (code === "TOO_LARGE") {
       throw new RemoteMessageTooLargeError(null, handshake.maxBodyBytes, {
-        endpoint: this.#target.origin,
+        endpoint: this.#origin,
         job: record.id,
       });
     }
     if (code === "STALE_FENCE") {
       throw new RemoteEndpointError(
-        `The remote executor at ${this.#target.origin} refused attempt ${record.attemptsMade} of job ${record.id} as stale (STALE_FENCE): a newer claim of the job has reached it`,
+        `The remote executor at ${this.#origin} refused attempt ${record.attemptsMade} of job ${record.id} as stale (STALE_FENCE): a newer claim of the job has reached it`,
         { status: 200, problem: code },
-        { endpoint: this.#target.origin },
+        { endpoint: this.#origin },
       );
     }
   }
@@ -1234,7 +1330,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
       }
       deliveries[0].fail(
         new RemoteMessageTooLargeError(size, handshake.maxBodyBytes, {
-          endpoint: this.#target.origin,
+          endpoint: this.#origin,
           job: deliveries[0].attempt.record.id,
         }),
       );
@@ -1261,9 +1357,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
     let response: Response;
     let text: string;
     try {
-      response = await fetch(this.#target.url, {
+      response = await this.#transport.exchange("invoke", {
         method: "POST",
-        redirect: "manual",
         signal: fetchSignal,
         headers: {
           ...this.#target.headers,
@@ -1286,6 +1381,23 @@ export class RemoteTarget implements WorkerTargetExecutor {
         // sent again after it went unconfirmed.
         return;
       }
+      if (error instanceof TransportFailed && !deadline.aborted) {
+        // The provider says how it failed: refused opens the breaker, busy
+        // waits uncounted, anything else may have reached the executor.
+        const failure = tryFailureOf(error.failure);
+        if (failure.kind === "refused") {
+          this.#trip(failure.reason, failure.status, failure.problem);
+        } else if (failure.kind === "retry" && failure.busy !== true) {
+          // Counted, as a 502 is, then asked about before sending again.
+          this.#failed(failure.reason, failure.status, failure.problem);
+          await this.#lost(deliveries, failure, false);
+          return;
+        }
+        for (const entry of deliveries) {
+          entry.finish(failure);
+        }
+        return;
+      }
       await this.#lost(
         deliveries,
         error instanceof RemoteMessageTooLargeError
@@ -1301,7 +1413,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
               reason: deadline.aborted
                 ? `no answer within ${remaining}ms`
                 : `the request failed: ${messageOf(error)}`,
-              cause: error,
+              cause:
+                error instanceof TransportFailed ? error.failure.cause : error,
             },
       );
       return;
@@ -1535,9 +1648,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
     };
     const body = JSON.stringify(envelope);
     try {
-      const response = await fetch(this.#target.url, {
+      const response = await this.#transport.exchange("status", {
         method: "POST",
-        redirect: "manual",
         signal: AbortSignal.any([
           this.#closed.signal,
           AbortSignal.timeout(SIDE_TIMEOUT),
@@ -1630,8 +1742,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
     }
     if (status === 400 && problem === "VALIDATION") {
       throw new UnrecoverableJobError(
-        `The remote executor at ${this.#target.origin} refused the job's message as malformed: ${text.slice(0, 500)}`,
-        { endpoint: this.#target.origin, status, problem },
+        `The remote executor at ${this.#origin} refused the job's message as malformed: ${text.slice(0, 500)}`,
+        { endpoint: this.#origin, status, problem },
       );
     }
     if (status === 413) {
@@ -1639,7 +1751,7 @@ export class RemoteTarget implements WorkerTargetExecutor {
         null,
         this.#handshake?.maxBodyBytes ?? 1024 * 1024,
         {
-          endpoint: this.#target.origin,
+          endpoint: this.#origin,
           status,
         },
       );
@@ -1706,14 +1818,14 @@ export class RemoteTarget implements WorkerTargetExecutor {
       this.#handshake = undefined;
       throw new HandlerNotFoundError(
         attempt.record.name,
-        `The remote executor at ${this.#target.origin} has no handler for "${attempt.record.name}"`,
-        { endpoint: this.#target.origin },
+        `The remote executor at ${this.#origin} has no handler for "${attempt.record.name}"`,
+        { endpoint: this.#origin },
       );
     }
     if (outcome.status === "failed-fatal") {
       throw new UnrecoverableJobError(
         error.message,
-        { endpoint: this.#target.origin, remoteError: error.name },
+        { endpoint: this.#origin, remoteError: error.name },
         { cause: error },
       );
     }
@@ -1751,22 +1863,23 @@ export class RemoteTarget implements WorkerTargetExecutor {
               : "cancelled",
     });
     try {
-      await fetch(this.#target.url, {
-        method: "POST",
-        redirect: "manual",
-        signal: AbortSignal.timeout(SIDE_TIMEOUT),
-        headers: {
-          ...this.#target.headers,
-          "content-type": "application/json",
-          [REMOTE_HEADERS.protocol]: String(handshake.protocol),
-          [REMOTE_HEADERS.signature]: await signEnvelopeWith(
-            nodeHmacSha256,
-            body,
-            { direction: "request", secret: this.#target.secret },
-          ),
-        },
-        body,
-      }).then((response) => response.body?.cancel());
+      await this.#transport
+        .exchange("cancel", {
+          method: "POST",
+          signal: AbortSignal.timeout(SIDE_TIMEOUT),
+          headers: {
+            ...this.#target.headers,
+            "content-type": "application/json",
+            [REMOTE_HEADERS.protocol]: String(handshake.protocol),
+            [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+              nodeHmacSha256,
+              body,
+              { direction: "request", secret: this.#target.secret },
+            ),
+          },
+          body,
+        })
+        .then((response) => response.body?.cancel());
     } catch {
       // Best effort: the executor's own deadline ends the handler anyway.
     }
@@ -1862,9 +1975,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
     let response: Response;
     let text: string;
     try {
-      response = await fetch(this.#target.url, {
+      response = await this.#transport.exchange("handshake", {
         method: "GET",
-        redirect: "manual",
         signal: AbortSignal.any([
           this.#closed.signal,
           AbortSignal.timeout(this.#timeout() ?? 10_000),
@@ -1882,6 +1994,19 @@ export class RemoteTarget implements WorkerTargetExecutor {
       });
       text = await readAnswer(response);
     } catch (error) {
+      if (error instanceof TransportFailed) {
+        const failure = error.failure;
+        if (failure.kind === "refused") {
+          this.#trip(failure.reason, failure.status, failure.problem);
+        } else if (failure.busy !== true) {
+          this.#failed(
+            `the handshake failed: ${failure.reason}`,
+            failure.status,
+            failure.problem,
+          );
+        }
+        throw new TransientHandshake(failure.reason);
+      }
       this.#failed(`the handshake failed: ${messageOf(error)}`, null);
       throw new TransientHandshake(messageOf(error));
     }
@@ -1932,14 +2057,19 @@ export class RemoteTarget implements WorkerTargetExecutor {
       this.#trip(reason, 200, "UNSUPPORTED_PROTOCOL");
       throw new TransientHandshake(reason);
     }
+    // The smaller of each limit, the executor's and its transport's.
+    const limits = this.#transport.reconcile({
+      maxDurationMs: document.maxDurationMs,
+      maxBodyBytes: document.maxBodyBytes ?? 1024 * 1024,
+    });
     const handshake: Handshake = {
       protocol,
       name: document.name,
       runtime: document.runtime,
       names: document.names,
       maxBatch: document.maxBatch,
-      maxDurationMs: document.maxDurationMs,
-      maxBodyBytes: document.maxBodyBytes ?? 1024 * 1024,
+      maxDurationMs: limits.maxDurationMs,
+      maxBodyBytes: limits.maxBodyBytes,
       cancel: document.features?.cancel !== undefined,
       status: document.features?.["attempt-status"] !== undefined,
       at: Date.now(),
@@ -1959,8 +2089,8 @@ export class RemoteTarget implements WorkerTargetExecutor {
     if (outage !== undefined) {
       this.#outage = undefined;
       this.#worker.logger.info(
-        `The remote executor at ${this.#target.origin} answers again: attempts resume`,
-        { endpoint: this.#target.origin, was: outage.reason },
+        `The remote executor at ${this.#origin} answers again: attempts resume`,
+        { endpoint: this.#origin, was: outage.reason },
       );
     }
   }
@@ -1995,9 +2125,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
     this.#outage = { reason: outage?.reason ?? reason, cooldown };
     if (outage !== undefined) {
       this.#worker.logger.debug(
-        `The remote executor at ${this.#target.origin} still cannot be used: ${reason}. Next try in ${cooldown}ms`,
+        `The remote executor at ${this.#origin} still cannot be used: ${reason}. Next try in ${cooldown}ms`,
         {
-          endpoint: this.#target.origin,
+          endpoint: this.#origin,
           status,
           ...(problem === undefined ? {} : { problem }),
         },
@@ -2005,9 +2135,9 @@ export class RemoteTarget implements WorkerTargetExecutor {
       return;
     }
     this.#worker.logger.error(
-      `The remote executor at ${this.#target.origin} cannot be used: ${reason}. Attempts wait in their claims, and are not failed, until it answers again`,
+      `The remote executor at ${this.#origin} cannot be used: ${reason}. Attempts wait in their claims, and are not failed, until it answers again`,
       {
-        endpoint: this.#target.origin,
+        endpoint: this.#origin,
         status,
         ...(problem === undefined ? {} : { problem }),
       },
@@ -2065,6 +2195,28 @@ export class RemoteTarget implements WorkerTargetExecutor {
       this.#slots.shift()?.();
     }
   }
+}
+
+/** A provider's delivery failure, as one try's failure. */
+function tryFailureOf(failure: TransportFailure): TryFailure {
+  return failure.kind === "refused"
+    ? {
+        kind: "refused",
+        status: failure.status,
+        problem: failure.problem,
+        reason: failure.reason,
+      }
+    : {
+        kind: "retry",
+        status: failure.status,
+        problem: failure.problem,
+        reason: failure.reason,
+        cause: failure.cause,
+        ...(failure.busy === true ? { busy: true } : {}),
+        ...(failure.retryAfterMs === undefined
+          ? {}
+          : { retryAfterMs: failure.retryAfterMs }),
+      };
 }
 
 /** A handshake that did not succeed this time; the breaker decides what next. */

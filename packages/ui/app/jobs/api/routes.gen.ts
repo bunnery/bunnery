@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: f9cff7ace8c3137b
+ * typesHash: b8fbe7331ce9e15b
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "f9cff7ace8c3137b";
+export const typesHash = "b8fbe7331ce9e15b";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -737,6 +737,8 @@ export interface ProviderList {
     core: string;
     /** The summon facet version, `major.minor`. */
     summon: string;
+    /** The execute facet version, `major.minor`. */
+    execute: string;
   };
   /** The compute providers configured in the API's process, oldest first; empty when none is. */
   providers: {
@@ -758,8 +760,12 @@ export interface ProviderList {
         core: string;
         /** The summon facet version. */
         summon?: string;
+        /** The execute facet version. */
+        execute?: string;
       };
     };
+    /** The facets it has, in this order: `summon` (it can start compute for a queue's summoning) and `execute` (it carries a remote worker's requests to its executor). A client shows a value it does not know as its raw string. */
+    facets: ("summon" | "execute")[];
     /** How far its config has got: `ready` (validated, facets built), `pending` (an asynchronous schema is still validating it), `failed` (the latest validation rejected, or building its facets threw). About the config alone: a controller refusing a ready provider for its policy shows on that queue's summon status, not here. */
     readiness: "ready" | "pending" | "failed";
     /** Secret-free facts from its `describe()`, `{}` until its config is known or when `describe()` throws. Dropped whatever the provider says: a fact whose key has, or ends with, a credential word (`token`, `secret`, `key`, `password`, `passwd`, `pwd`, `credential`, `auth`, `authorization`, `bearer`, `private`, `cookie`, `session`: `apiKey`, `apikey`, `sessiontoken` and `secretArn` go, `keyspace` stays), one whose value holds a URL with userinfo (`://user:pass@`) or another credential shape (`Bearer …`, a JWT, or a `word:value` / `word=value` pair whose word contains a sensitive word such as `token`, `secret`, `auth` or `session` — which also drops `session-workers:prod`, `max_tokens=4096`, an ARN with `auth-api:prod` in it), and a `host` or `hostname` fact unless `serialize.exposeHosts` is on. */
@@ -1505,6 +1511,8 @@ export interface SummonStatus {
         core: string;
         /** The summon facet version. */
         summon?: string;
+        /** The execute facet version. */
+        execute?: string;
       };
     };
     /** The configured provider's id in the API's process, `name@version~<n>`: what `POST /providers/{id}/validate` ("Test connection") and `GET /providers/{id}/schema` take, percent-encoded. Stable for that process's life. Absent only for a summoner nothing can trace to a configured instance. */

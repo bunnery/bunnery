@@ -23,7 +23,7 @@ import { usePollInterval } from "../../live";
 import { useCan } from "../../meta/hooks";
 import { POLL_INTERVAL_MS } from "../../queryClient";
 import { useCanMutate } from "../queues/gating";
-import { providerReadiness } from "./providerText";
+import { providerFacet, providerReadiness } from "./providerText";
 import { PROVIDERS_TEXT } from "./text";
 import { TestConnection } from "./TestConnection";
 
@@ -89,6 +89,7 @@ export function ProvidersScreen() {
             {t("apiVersions", {
               core: displayText(list.data.api.core),
               summon: displayText(list.data.api.summon),
+              execute: displayText(list.data.api.execute),
             })}
           </p>
           <div className="providers-list">
@@ -140,6 +141,28 @@ function ProviderCard({ provider, canValidate }: ProviderCardProps) {
                 </Badge>
               ),
               hint: readiness.hint,
+            },
+            {
+              key: "facets",
+              label: t("facets"),
+              value:
+                provider.facets.length === 0 ? (
+                  <span className="muted">{t("facetsNone")}</span>
+                ) : (
+                  <span>
+                    {provider.facets.map((facet) => (
+                      <Badge
+                        key={facet}
+                        tone="neutral"
+                        title={providerFacet(facet).hint}
+                        testId={`provider-facet-${facet}`}
+                      >
+                        {providerFacet(facet).label}
+                      </Badge>
+                    ))}
+                  </span>
+                ),
+              hint: t("facetsHint"),
             },
             {
               key: "id",

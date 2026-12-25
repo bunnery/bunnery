@@ -893,6 +893,7 @@ export function providerRoutes(): AnyRouteDef[] {
           api: {
             core: COMPUTE_PROVIDER_API.core,
             summon: COMPUTE_PROVIDER_API.summon,
+            execute: COMPUTE_PROVIDER_API.execute,
           },
           providers: (await visibleProviders(services, req)).map((entry) =>
             toProviderDto(

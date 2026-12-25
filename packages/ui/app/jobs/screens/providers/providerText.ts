@@ -65,6 +65,36 @@ export function providerReadiness(readiness: ProviderReadiness): ReadinessText {
   };
 }
 
+/** A facet a provider carries. */
+export type ProviderFacet = ProviderDto["facets"][number];
+
+/** Each facet's messages. */
+const FACETS = {
+  summon: { label: "facetSummonLabel", hint: "facetSummonHint" },
+  execute: { label: "facetExecuteLabel", hint: "facetExecuteHint" },
+} as const satisfies Readonly<
+  Record<
+    ProviderFacet,
+    {
+      label: keyof typeof PROVIDERS_TEXT.messages;
+      hint: keyof typeof PROVIDERS_TEXT.messages;
+    }
+  >
+>;
+
+/** A facet in plain words, with its meaning; a raw string for one this build does not know. */
+export function providerFacet(facet: ProviderFacet): {
+  label: string;
+  hint: string;
+} {
+  const t = getText(PROVIDERS_TEXT);
+  if (typeof facet === "string" && Object.hasOwn(FACETS, facet)) {
+    const known = FACETS[facet];
+    return { label: t(known.label), hint: t(known.hint) };
+  }
+  return { label: displayText(facet), hint: t("facetUnknownHint") };
+}
+
 /**
  * Whose problem a failed preflight is: the config's or credentials' to fix,
  * the platform's for now, or the provider's own bug.

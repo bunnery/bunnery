@@ -306,7 +306,13 @@ The silent ones come first, then the loud ones.
     the executor answers. The one sign is a single `error` log line, "The
     remote executor at … cannot be used: …". Check that line, the url and the
     secret before the handler. A name the executor has no handler for fails
-    at once with `HandlerNotFoundError`. (`lib/queue/endpoint/target.ts`)
+    at once with `HandlerNotFoundError`. Through a `provider` (an execute
+    facet such as `httpsExecute` from `@bunnery/jobs/providers/https`), the
+    line names the provider and its `PROVIDER_AUTH` or
+    `PROVIDER_MISCONFIGURED` code: the platform's credentials or endpoint,
+    not the executor's. Give `url` only to a provider without `locate()`:
+    `httpsExecute` takes its own. (`lib/queue/endpoint/target.ts`,
+    `lib/queue/endpoint/transport.ts`)
 19. **A remote job runs twice behind a load balancer.** After a lost answer
     the worker asks the executor what became of the attempt (`status`) before
     sending it again, and a later instance that never saw the attempt answers
@@ -646,15 +652,21 @@ Types: `BunRunnerEvents`, `BunRunnerManagerOptions`, `BunRunnerOptions`, `ChildT
 
 ### `@bunnery/jobs/provider`
 
-Values: `CHILD_BASE_ENV`, `COMPUTE_PROVIDER`, `COMPUTE_PROVIDER_API`, `CONFIGURED_PROVIDER`, `ConfigError`, `JobsError`, `ProviderError`, `defineComputeProvider`, `localCompute`, `removeCgroupTree`, `toStandardSchema`
+Values: `CHILD_BASE_ENV`, `COMPUTE_PROVIDER`, `COMPUTE_PROVIDER_API`, `CONFIGURED_PROVIDER`, `ConfigError`, `JobsError`, `ProviderError`, `defineComputeProvider`, `exchangeTransport`, `localCompute`, `removeCgroupTree`, `toStandardSchema`
 
-Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `LocalComputeConfig`, `LocalComputeOptions`, `LocalComputeOutput`, `LogLevel`, `Logger`, `LoggerLike`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderCheck`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderSetupContext`, `QueueDemand`, `StandardSchemaV1`, `SummonCapabilities`, `SummonDedupe`, `SummonFacet`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResult`, `UnitStatus`
+Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `ExchangeTransportOptions`, `ExecuteCallContext`, `ExecuteEndpoint`, `ExecuteFacet`, `LocalComputeConfig`, `LocalComputeOptions`, `LocalComputeOutput`, `LogLevel`, `Logger`, `LoggerLike`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderCheck`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderSetupContext`, `QueueDemand`, `StandardSchemaV1`, `SummonCapabilities`, `SummonDedupe`, `SummonFacet`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResult`, `TransportCapabilities`, `UnitStatus`
 
 ### `@bunnery/jobs/provider/testing`
 
 Values: `CONFORMANCE_WORKER`, `assertConformance`, `fakePlatform`, `runProviderConformance`
 
 Types: `ConformanceCheck`, `ConformanceOptions`, `ConformanceReport`, `FakeFault`, `FakePlatform`, `FakePlatformOptions`, `FakePlatformState`, `FakeRoute`, `FakeUnit`, `FakeUnitStart`
+
+### `@bunnery/jobs/providers/https`
+
+Values: `httpsExecute`
+
+Types: `HttpsExecuteConfig`
 
 ### `@bunnery/jobs/remote`
 

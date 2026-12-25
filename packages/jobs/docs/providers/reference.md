@@ -33,12 +33,14 @@ config and builds the facets.
 It throws a `ConfigError` on a malformed definition: a `kind` outside
 `[a-z0-9-]{1,24}`, an empty `name` or `version`, an `apiVersion` whose major
 differs from `COMPUTE_PROVIDER_API`'s (the message says which side to
-upgrade), a facet without its version or a version without its facet, an
-`execute` facet (this version has none), a `config` that is not a Standard
-Schema, or `secrets` that are not an array of dotted paths.
+upgrade), a facet without its version or a version without its facet, a
+facet that is not a function, a `config` that is not a Standard Schema, or
+`secrets` that are not an array of dotted paths.
 
 With a `summon` facet it returns a `ComputeProvider<TInput, TConfig, true>`,
-whose configured instances are usable as `SummonPolicy.summoner`.
+whose configured instances are usable as `SummonPolicy.summoner`. With an
+`execute` facet the fourth type argument is `true`, and its configured
+instances are usable as a remote worker's `provider`.
 
 ### `ComputeProviderDefinition`
 
@@ -66,6 +68,10 @@ validated config the facets receive; `TInput` is what a user passes.
   not start compute or spend money. Called by `ConfiguredProvider.validate()`.
 - `summon`: optional. `(config, setup) => SummonFacet`: builds the summon
   facet from the validated config, once, when the provider is configured.
+- `execute`: optional. `(config, setup) => ExecuteFacet`: builds the
+  [execute facet](#executefacet) from the validated config, once, when the
+  provider is configured. Checked then: see
+  [`TransportCapabilities`](#transportcapabilities).
 
 ### `ProviderIdentity`
 
@@ -92,11 +98,14 @@ is the host's, and copying it would make the check meaningless.
 - `core`: the core version. Required.
 - `summon`: optional. The summon facet's version, required exactly when the
   provider has a `summon` facet.
+- `execute`: optional. The execute facet's version, required exactly when
+  the provider has an `execute` facet.
 
 ### `COMPUTE_PROVIDER_API`
 
 The plugin API versions this build of @bunnery/jobs speaks: `{ core: "0.1",
-summon: "0.2" }`. Summon `0.2` added `SummonRequest.queues`, `.group` and
+summon: "0.2", execute: "0.1" }`. Execute `0.1` is the exchange shape: one
+signed request, one response. Summon `0.2` added `SummonRequest.queues`, `.group` and
 `.demands` and `SummonReleaseRequest.queues` and `.group`, all additive: a provider
 written for `0.1` runs unchanged, negotiated at `0.1`. At definition, a different major is a `ConfigError`. At
 registration (when a controller is handed a provider), a newer minor, the
@@ -107,7 +116,7 @@ summoner.
 ### `ComputeProvider`
 
 A provider as a user receives it, `ComputeProvider<TInput, TConfig,
-THasSummon>`: call it with a config to get a
+THasSummon, THasExecute>`: call it with a config to get a
 [`ConfiguredProvider`](#configuredprovider). The config argument is optional
 when `TInput` admits `undefined`. Calling it validates at once, and throws a
 `ConfigError` for an invalid config when the schema answers synchronously.
@@ -140,6 +149,9 @@ accepts.
 - `summon`: optional. The summon facet. With an asynchronous schema it is a
   stand-in until `ready` resolves: its calls wait for the config, and
   reading its `capabilities` before then throws a `ConfigError`.
+- `execute`: optional. The [execute facet](#executefacet), a stand-in the
+  same way under an asynchronous schema: a remote worker waits for the
+  config before its first request.
 - `describe`: `() => facts`: the definition's facts, less any holding a
   declared secret's value. `{}` until the config is validated.
 - `validate`: `(options?) => Promise<ProviderCheck[]>`: runs the definition's
@@ -174,8 +186,9 @@ What a facet factory receives once, when the provider is configured.
 
 What every facet call receives.
 
-- `signal`: aborted when the call's timeout (`summonTimeout`) passes. Pass it
-  to every platform call.
+- `signal`: aborted when the call's timeout passes: a summon's
+  `summonTimeout`, an execute call's remaining attempt time. Pass it to every
+  platform call.
 - `logger`: a logger bound to the queue and the attempt, redacting the
   declared secrets and the usual credential shapes.
 - `fetch`: the `fetch` to use for every platform call. The global one, except
@@ -378,6 +391,156 @@ One unit, as the platform reports it to `status()`.
 - `detail`: optional. A short, secret-free platform reason
   (`"CannotPullContainerError"`, `"OOMKilled"`): the lost attempt's detail.
   Redacted and cut to 128 characters, and served to API clients.
+
+### `ExecuteFacet`
+
+How a provider carries a remote worker's requests to its executor. The
+worker builds each request, signs it and verifies each answer; the facet
+only moves the bytes, so it can fail to deliver an outcome but never change
+one. Usually made with [`exchangeTransport`](#exchangetransport).
+
+- `capabilities`: a [`TransportCapabilities`](#transportcapabilities),
+  checked when the provider is configured.
+- `send`: optional, required for the exchange shape. `(request, ctx) =>
+  Promise<Response>`: sends one request, **already signed**, and returns the
+  response. Its body and its `bun-jobs-*` headers must reach the executor
+  unchanged; add the platform's own headers. Return the executor's non-2xx
+  answers as they are; throw a [`ProviderError`](#providererror) only when
+  the *platform* did not answer normally. Its kind decides what the worker
+  does: `auth` and `misconfigured` open the worker's circuit breaker at
+  once (and `misconfigured` calls `locate()` again on the next try),
+  `transient` and `quota` are a transport failure counted toward it,
+  `throttled` is waited out (`retryAfterMs`) without counting, and
+  `conflict` is counted and logged as a provider bug. Anything else thrown
+  counts as `transient`, with one `warn` per process.
+- `locate`: optional. `(ctx) => Promise<ExecuteEndpoint>`: finds the
+  endpoint when the config names one rather than giving a URL. Called
+  before the first request and after a `misconfigured` error. With it, the
+  remote worker's target takes no `url`.
+- `runtime`: optional. The package entry the executor side uses, for the
+  docs and the UI. Never imported by the host.
+
+### `TransportCapabilities`
+
+What a transport declares, read instead of knowing transports by name. The
+worker takes the smaller of each limit and the executor's own, logging one
+`warn` per endpoint when the transport's is more than 10% below the
+executor's, and refuses what cannot fit before sending it.
+
+- `binding`: the binding it implements, `"http"` or a plugin's own id: 1-32
+  lowercase letters, digits and dashes. The worker record's
+  `remote.binding`.
+- `shape`: `"exchange"` (one request, one response, through `send`) or
+  `"session"`. This version carries only `"exchange"`: a `"session"` facet
+  is refused when the provider is configured.
+- `direction`: `"forward"` (the worker dials), `"reverse"` or `"brokered"`.
+  An exchange is `"forward"`.
+- `streaming`: whether the executor can send while an attempt runs.
+- `duplex`: whether the worker can send mid-attempt on the same channel.
+  `false` for an exchange.
+- `ordered`: whether messages arrive in the order sent.
+- `reliable`: whether every message arrives exactly once or the call fails.
+- `flowControl`: whether the transport has flow control of its own.
+- `maxFrameBytes`: the largest frame, in bytes; an exchange's
+  `maxMessageBytes`.
+- `maxMessageBytes`: the largest request, in bytes. A larger one fails with
+  `RemoteMessageTooLargeError` before it is sent.
+- `encoding`: `"text"` or `"binary"`.
+- `confidential`: whether the path is encrypted and integrity-protected
+  itself (TLS end to end, loopback). Requests are signed either way; declare
+  `false` when in doubt.
+- `resumable`: whether a dropped channel can be resumed. `false` for an
+  exchange.
+- `maxDurationMs`: the longest one attempt may take on this path, in ms.
+- `maxConcurrency`: optional. The platform's in-flight cap: the worker keeps
+  its attempts in flight under it.
+- `idleTimeoutMs`: optional. The shortest idle timeout known on the path, in
+  ms.
+
+### `ExecuteEndpoint`
+
+Where requests go, from the target's `url` or `locate()`.
+
+- `url`: the URL to reach. `http:` and `ws:` only to a loopback address, and
+  never with credentials in it.
+- `label`: optional. A secret-free name for the Workers page and logs, e.g.
+  `"lambda:reports@eu-west-1"`. Defaults to the URL's origin.
+
+### `ExecuteCallContext`
+
+What `send` receives: a [`ProviderCallContext`](#providercallcontext) plus
+these.
+
+- `kind`: `"job"`: a job attempt, sent by a remote worker.
+- `endpoint`: the [`ExecuteEndpoint`](#executeendpoint) the request is
+  addressed to.
+- `op`: the protocol operation (`"handshake"`, `"invoke"`, `"cancel"`, and
+  others as the protocol grows), for logs and routing. Never branch on it to
+  change what is sent.
+
+### `exchangeTransport`
+
+`exchangeTransport(options)` makes an exchange-shaped
+[`ExecuteFacet`](#executefacet), filling the fields every request/response
+transport shares: forward, ordered, reliable, with flow control, text,
+neither duplex nor resumable, `maxFrameBytes` equal to `maxMessageBytes`.
+It throws a `ConfigError` for a `send` that is not a function, a malformed
+binding or a limit that is not a positive whole number.
+
+```ts
+import {
+  defineComputeProvider,
+  exchangeTransport,
+  toStandardSchema,
+} from "@bunnery/jobs/provider";
+
+interface AcmeConfig {
+  url: string;
+  token: string;
+}
+
+export const acmeInvoke = defineComputeProvider({
+  name: "@acme/bun-jobs-provider-acme-invoke",
+  version: "1.0.0",
+  kind: "acme-invoke",
+  apiVersion: { core: "0.1", execute: "0.1" },
+  config: toStandardSchema<AcmeConfig>((input) => ({
+    value: input as AcmeConfig,
+  })),
+  secrets: ["token"],
+  execute: (config) =>
+    exchangeTransport({
+      binding: "acme-invoke",
+      maxDurationMs: 15 * 60_000,
+      maxMessageBytes: 6 * 1024 * 1024,
+      confidential: true,
+      locate: async () => ({ url: config.url }),
+      send: async (request, ctx) => {
+        request.headers.set("authorization", `Bearer ${config.token}`);
+        return await ctx.fetch(request, {
+          redirect: "manual",
+          signal: ctx.signal,
+        });
+      },
+    }),
+});
+```
+
+### `ExchangeTransportOptions`
+
+What [`exchangeTransport`](#exchangetransport) takes.
+
+- `send`: sends one already-signed request. See
+  [`ExecuteFacet`](#executefacet).
+- `binding`: the binding id.
+- `maxDurationMs`: the longest one attempt may take, in ms.
+- `maxMessageBytes`: the largest request, in bytes.
+- `streaming`: optional, default `false`.
+- `confidential`: optional, default `false`.
+- `maxConcurrency`: optional. The platform's in-flight cap.
+- `idleTimeoutMs`: optional. The shortest idle timeout on the path, in ms.
+- `locate`: optional. Finds the endpoint.
+- `runtime`: optional. The executor side's package entry, informative.
 
 ### `ProviderCheck`
 

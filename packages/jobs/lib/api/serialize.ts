@@ -935,6 +935,9 @@ function toSummonProviderDto(provider: ProviderIdentity): SummonProviderDto {
       ...(provider.apiVersion.summon === undefined
         ? {}
         : { summon: provider.apiVersion.summon }),
+      ...(provider.apiVersion.execute === undefined
+        ? {}
+        : { execute: provider.apiVersion.execute }),
     },
   };
 }
@@ -954,6 +957,10 @@ export function toProviderDto(
   return {
     id: entry.id,
     provider: toSummonProviderDto(entry.identity),
+    facets: [
+      ...(typeof definition.summon === "function" ? ["summon" as const] : []),
+      ...(typeof definition.execute === "function" ? ["execute" as const] : []),
+    ],
     readiness: entry.readiness(),
     facts: servableFacts(facts, options.exposeHosts),
     preflight: typeof definition.validate === "function",

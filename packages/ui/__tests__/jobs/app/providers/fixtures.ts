@@ -18,6 +18,7 @@ export function providerFixture(
       displayName: "Amazon ECS",
       apiVersion: { core: "0.1", summon: "0.1" },
     },
+    facets: ["summon"],
     readiness: "ready",
     facts: { cluster: "jobs-prod", region: "eu-west-1" },
     preflight: true,
@@ -28,5 +29,5 @@ export function providerFixture(
 
 /** `GET /providers` answering these providers. */
 export function providerList(providers: ProviderDto[]): ProviderListDto {
-  return { api: { core: "0.1", summon: "0.1" }, providers };
+  return { api: { core: "0.1", summon: "0.2", execute: "0.1" }, providers };
 }
