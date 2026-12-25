@@ -1697,6 +1697,8 @@ export type SecurityUiMessageKey =
   | "security.loading.banNew"
   | "security.loading.banTimeline"
   | "security.loading.bans"
+  | "security.loading.captchaFigures"
+  | "security.loading.captchaRules"
   | "security.loading.credentialStuffing"
   | "security.loading.events"
   | "security.loading.geography"
@@ -1706,6 +1708,10 @@ export type SecurityUiMessageKey =
   | "security.loading.listEntryNew"
   | "security.loading.lists"
   | "security.loading.outcomeMix"
+  | "security.loading.partnerDetail"
+  | "security.loading.partnerForm"
+  | "security.loading.partnerSettings"
+  | "security.loading.partners"
   | "security.loading.patterns"
   | "security.loading.policyEditor"
   | "security.loading.ruleEdit"
@@ -1716,6 +1722,7 @@ export type SecurityUiMessageKey =
   | "security.loading.services"
   | "security.loading.servicesRoutes"
   | "security.loading.sessions"
+  | "security.loading.signatureBase"
   | "security.loading.topOffenders"
   | "security.loading.traffic"
   | "security.loading.versions"
@@ -4458,6 +4465,8 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.loading.banNew": { args: [], tags: [] },
   "security.loading.banTimeline": { args: [], tags: [] },
   "security.loading.bans": { args: [], tags: [] },
+  "security.loading.captchaFigures": { args: [], tags: [] },
+  "security.loading.captchaRules": { args: [], tags: [] },
   "security.loading.credentialStuffing": { args: [], tags: [] },
   "security.loading.events": { args: [], tags: [] },
   "security.loading.geography": { args: [], tags: [] },
@@ -4467,6 +4476,10 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.loading.listEntryNew": { args: [], tags: [] },
   "security.loading.lists": { args: [], tags: [] },
   "security.loading.outcomeMix": { args: [], tags: [] },
+  "security.loading.partnerDetail": { args: [], tags: [] },
+  "security.loading.partnerForm": { args: [], tags: [] },
+  "security.loading.partnerSettings": { args: [], tags: [] },
+  "security.loading.partners": { args: [], tags: [] },
   "security.loading.patterns": { args: [], tags: [] },
   "security.loading.policyEditor": { args: [], tags: [] },
   "security.loading.ruleEdit": { args: [], tags: [] },
@@ -4477,6 +4490,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.loading.services": { args: [], tags: [] },
   "security.loading.servicesRoutes": { args: [], tags: [] },
   "security.loading.sessions": { args: [], tags: [] },
+  "security.loading.signatureBase": { args: [], tags: [] },
   "security.loading.topOffenders": { args: [], tags: [] },
   "security.loading.traffic": { args: [], tags: [] },
   "security.loading.versions": { args: [], tags: [] },
