@@ -4,6 +4,7 @@
  * the step-up hook or approvals, the bundle signer, CSRF.
  */
 import type { AlertingOptions } from "./alerts/alerting";
+import type { PartnerRegistry } from "../partners/types";
 import type { AgentEventsOptions } from "./agentEvents";
 import type {
   BunRequest,
@@ -295,10 +296,37 @@ export interface SecurityApiOptions {
    * every control-plane alert).
    */
   readonly alerts?: AlertingOptions;
+  /**
+   * The partner clients and gateway settings to manage under `/partners/*`:
+   * the app's `partnerRegistry({ store })` over this API's store. Absent:
+   * no `/partners/*` routes.
+   */
+  readonly partners?: PartnerRegistry;
   /** Where errors are logged. Default a console logger named `bun-security`. */
   readonly logger?: LoggerLike;
   /** The clock, epoch milliseconds. Default `Date.now`. */
   readonly now?: () => number;
+}
+
+/** Checks `partners`: a registry, as `partnerRegistry()` makes. */
+function resolvePartners(
+  partners: PartnerRegistry | undefined,
+): PartnerRegistry | undefined {
+  if (partners === undefined) return undefined;
+  if (
+    typeof partners !== "object" ||
+    partners === null ||
+    typeof partners.clients !== "function" ||
+    typeof partners.put !== "function" ||
+    typeof partners.remove !== "function" ||
+    typeof partners.putSettings !== "function" ||
+    typeof partners.unreadable !== "function"
+  ) {
+    throw new ConfigError(
+      "createSecurityApi(): partners must be the registry partnerRegistry({ store }) made",
+    );
+  }
+  return partners;
 }
 
 /** The options, checked and defaulted. */
@@ -336,6 +364,8 @@ export interface ResolvedSecurityApiOptions {
     | undefined;
   /** What an operator with a `realActor` may do. */
   readonly onBehalfOf: "allow" | "read-only" | "refuse";
+  /** As given; `undefined` without. */
+  readonly partners: PartnerRegistry | undefined;
   /** The signer. */
   readonly signer: ResolvedSigner;
   /** In milliseconds. */
@@ -555,6 +585,7 @@ export function resolveOptions(
     guard,
     approvals,
     onBehalfOf,
+    partners: resolvePartners(options.partners),
     sessions: resolveSessions(options.sessions),
     approvalTtlMs: toDurationMs(
       options.approvalTtl ?? "24h",

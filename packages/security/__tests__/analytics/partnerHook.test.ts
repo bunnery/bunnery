@@ -1,7 +1,7 @@
 /**
  * `analyticsPartnerHook`: each partner refusal counted under
  * `partners.refused { client, code }`, each verified call under
- * `partners.requests { client }`, each new address under
+ * `partners.requests { client, key }`, each new address under
  * `partners.new-address`; refusals and new addresses kept as events in
  * the ring, under the ring's caps. From a real `partnerVerification()`,
  * five refusals in ten minutes open one `partnerFailures` alert, and a
@@ -61,6 +61,15 @@ describe("analyticsPartnerHook", () => {
       event({ type: "partner.request", code: undefined, status: undefined }),
     );
     record(
+      event({
+        type: "partner.request",
+        code: undefined,
+        status: undefined,
+        keyId: "k2",
+        endpoint: "token",
+      }),
+    );
+    record(
       event({ type: "partner.newAddress", code: undefined, status: undefined }),
     );
     const rows = recorder
@@ -75,7 +84,8 @@ describe("analyticsPartnerHook", () => {
           2,
         ],
         ["partners.refused", { client: "(none)", code: "token-missing" }, 1],
-        ["partners.requests", { client: "acme-orders" }, 1],
+        ["partners.requests", { client: "acme-orders", key: "(none)" }, 1],
+        ["partners.requests", { client: "acme-orders", key: "k2" }, 1],
         [
           "partners.new-address",
           { client: "acme-orders", kind: "ip", subject: PARTNER_IP },
@@ -83,7 +93,7 @@ describe("analyticsPartnerHook", () => {
         ],
       ]),
     );
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(5);
   });
 
   it("keeps refusals and new addresses as events, never a verified call; redacts the path", () => {

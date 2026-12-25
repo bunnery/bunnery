@@ -52,6 +52,8 @@ export interface ProblemDto {
   readonly dangerous?: readonly string[];
   /** How many more tries unlock the session, for `unlock_failed`; the last wrong one signs the operator out. */
   readonly attemptsLeft?: number;
+  /** The partner clients that rely on what a change would remove (at most 20), for `partner_certificate_source_in_use`. */
+  readonly clients?: readonly string[];
 }
 
 /** A service. */
@@ -352,7 +354,8 @@ export interface ApprovalDto {
     | "serviceIdentity.put"
     | "serviceIdentity.delete"
     | "bans.lift"
-    | "sessionPolicy.update";
+    | "sessionPolicy.update"
+    | "partnerSettings.update";
   /** The scope it acts on. */
   readonly scope: PolicyScopeId;
   /** `pending`; `review` after an emergency publish; then `approved`, `rejected`, `expired` or `stale`. */
@@ -468,6 +471,8 @@ export interface SecurityApiMetaDto {
   readonly breakGlass: boolean;
   /** Whether an idle timeout can be turned on: the host can end a session (`sessions`). */
   readonly sessions: boolean;
+  /** Whether partner clients are managed here (`/partners/*` is served). */
+  readonly partners: boolean;
   /** The store's name and whether it is durable. */
   readonly store: { readonly name: string; readonly durable: boolean };
 }

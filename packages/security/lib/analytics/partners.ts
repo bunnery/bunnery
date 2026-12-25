@@ -30,8 +30,10 @@ const NO_CLIENT = "(none)";
 
 /**
  * `partnerVerification({ record })`'s analytics: each refusal counted
- * under `partners.refused { client, code }`, each verified call under
- * `partners.requests { client }`, each new address under
+ * under `partners.refused { client, code }`, each verified call and
+ * each client the token endpoint authenticated under
+ * `partners.requests { client, key }` (the key id of the credential that
+ * matched, `(none)` for an unsigned call), each new address under
  * `partners.new-address { client, kind: "ip", subject }`; refusals and new
  * addresses also offered to the event ring.
  *
@@ -51,7 +53,7 @@ export function analyticsPartnerHook(
     if (event.type === "partner.request") {
       recorder.count(
         ANALYTICS_METRICS.partnersRequests,
-        { client },
+        { client, key: event.keyId ?? NO_CLIENT },
         1,
         event.at,
       );

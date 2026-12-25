@@ -111,6 +111,7 @@ export function metaFixture(
     builtInRbac: true,
     breakGlass: false,
     sessions: false,
+    partners: false,
     store: { name: "memory", durable: false },
     ...overrides,
   };

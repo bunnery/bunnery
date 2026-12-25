@@ -174,6 +174,7 @@ export const Problem: Schema<ProblemDto> = s.object({
   current: s.optional(s.json("the current state of what the request raced")),
   dangerous: s.optional(s.array(s.string())),
   attemptsLeft: s.optional(s.int({ min: 0 })),
+  clients: s.optional(s.array(s.string(), 20)),
 });
 
 /** A service. */
@@ -355,6 +356,7 @@ export const Approval: Schema<ApprovalDto> = s.object({
     "serviceIdentity.delete",
     "bans.lift",
     "sessionPolicy.update",
+    "partnerSettings.update",
   ]),
   scope: Scope,
   status: s.enum([
@@ -474,6 +476,7 @@ export const Meta: Schema<SecurityApiMetaDto> = s.object({
   builtInRbac: s.boolean(),
   breakGlass: s.boolean(),
   sessions: s.boolean(),
+  partners: s.boolean(),
   store: s.object({ name: s.string(), durable: s.boolean() }),
 });
 

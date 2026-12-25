@@ -268,6 +268,30 @@ export const s = {
     );
   },
 
+  /** One of a few whole numbers (the days of an overlap). */
+  intEnum<const T extends number>(
+    values: readonly T[],
+    description?: string,
+  ): Schema<T> {
+    return make<T>(
+      {
+        type: "integer",
+        enum: [...values],
+        ...(description === undefined ? {} : { description }),
+      },
+      (value, path, issues) => {
+        if (!values.includes(value as T)) {
+          issues.push({
+            message: `must be one of ${values.join(", ")}; got ${describe(value)}`,
+            path,
+          });
+        }
+        return value as T;
+      },
+      { coerce: "number" },
+    );
+  },
+
   /** An array of `item`, at most `max` long. */
   array<T>(item: Schema<T>, max = 1_000): Schema<T[]> {
     return make<T[]>(
@@ -406,6 +430,38 @@ export const s = {
       }
       return inner.check(coerced, path, issues);
     });
+  },
+
+  /**
+   * One of `variants`, chosen by the value of their member `key` (a
+   * discriminated union), documented as a `oneOf`.
+   */
+  oneOf<const V extends Readonly<Record<string, Schema<unknown>>>>(
+    key: string,
+    variants: V,
+  ): Schema<Infer<V[keyof V]>> {
+    const names = Object.keys(variants);
+    return make<Infer<V[keyof V]>>(
+      { oneOf: Object.values(variants).map((variant) => variant.json) },
+      (value, path, issues) => {
+        const tag =
+          typeof value === "object" && value !== null && !Array.isArray(value)
+            ? (value as Record<string, unknown>)[key]
+            : undefined;
+        const variant =
+          typeof tag === "string" && Object.hasOwn(variants, tag)
+            ? variants[tag]
+            : undefined;
+        if (variant === undefined) {
+          issues.push({
+            message: `${key} must be one of ${names.join(", ")}`,
+            path: [...path, key],
+          });
+          return value as Infer<V[keyof V]>;
+        }
+        return variant.check(value, path, issues) as Infer<V[keyof V]>;
+      },
+    );
   },
 
   /** `schema`, or absent from its object. */

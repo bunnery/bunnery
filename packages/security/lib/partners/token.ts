@@ -537,6 +537,14 @@ export function createAuthenticator(context: AuthenticatorContext): {
         outcome.status,
         outcome.description,
       );
+    else
+      recording.verified(
+        req,
+        "token",
+        outcome.client,
+        outcome.address,
+        outcome.keyId,
+      );
     return outcome;
   };
 

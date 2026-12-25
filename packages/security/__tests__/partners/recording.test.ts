@@ -144,6 +144,38 @@ describe("partner.refused and partner.request", () => {
     expect(JSON.stringify(events)).not.toContain(issued.secret);
   });
 
+  it("a token-endpoint authentication is recorded as partner.request under endpoint token, with the key id", async () => {
+    const events: PartnerEvent[] = [];
+    const issued = issueClientSecret({ keyId: "s1" });
+    const c = client({
+      clientAuth: { method: "client_secret", secrets: [issued.credential] },
+    });
+    const { router } = app(only(c), {}, { record: (e) => events.push(e) });
+    const response = await router.fetch(
+      new Request(`${INTERNAL}/oauth/token`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "client_credentials",
+          client_id: "acme-orders",
+          client_secret: issued.secret,
+        }).toString(),
+      }),
+      { remoteAddress: PARTNER_IP },
+    );
+    expect(response.status).toBe(200);
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: "partner.request",
+        endpoint: "token",
+        client: "acme-orders",
+        keyId: "s1",
+        address: PARTNER_IP,
+      }),
+    ]);
+    expect(JSON.stringify(events)).not.toContain(issued.secret);
+  });
+
   it("a record that throws is logged, and the call goes on", async () => {
     const { router, events } = app(only(client()), TOKENS, {
       record: () => {

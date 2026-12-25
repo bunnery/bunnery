@@ -5,6 +5,7 @@ import type {
   LoggerLike,
   NextFunction,
 } from "@bunnery/common";
+import type { ForwardedCertificatePreset } from "@bunnery/common/mtls";
 import type { ReplayStore } from "@bunnery/signatures";
 import type { Security } from "../engine/security";
 import type { SecurityStoreDriver } from "../store/types";
@@ -276,10 +277,10 @@ export interface PartnerVerificationOptions {
 export interface PartnerEvent {
   /**
    * `partner.refused`: a call or a token request was refused;
-   * `partner.request`: a call was verified (a token request issued nothing
-   * yet, so it is not one); `partner.newAddress`: a verified call came from
-   * an address its client had not called from in 90 days, and it was not
-   * the client's first.
+   * `partner.request`: a call was verified, or the token endpoint
+   * authenticated a client (`endpoint: "token"`); `partner.newAddress`: a
+   * verified call or token request came from an address its client had not
+   * called from in 90 days, and it was not the client's first.
    */
   readonly type: "partner.refused" | "partner.request" | "partner.newAddress";
   /** When, in milliseconds since the epoch. */
@@ -441,6 +442,25 @@ export interface PartnerSettings {
   readonly proxies?: readonly string[];
   /** When the floor is enforced: `"production"`, `"always"` or `"off"`. Default: `"production"`. */
   readonly floor?: "production" | "always" | "off";
+  /**
+   * Where the client certificate comes from: the trusted proxy's header that
+   * @bunnery/common's `forwardedClientCertificate({ from, proxies })` reads
+   * before `requests()` and the token endpoint, as a preset (`"envoy"`,
+   * `"nginx"`, `"rfc9440"`, …) or a header of your own. Default: none, and
+   * the control plane refuses to remove it while a client relies on a
+   * client certificate.
+   */
+  readonly certificate?: {
+    /** The proxy's convention, or the header the certificate travels in. */
+    readonly from:
+      | ForwardedCertificatePreset
+      | {
+          /** The header's name, lower-case. */
+          readonly header: string;
+          /** Whether it carries the certificate's SHA-256 thumbprint rather than the certificate. Default: the certificate. */
+          readonly thumbprint?: true;
+        };
+  };
 }
 
 /** Who changes a partner document, and why: kept with it. */

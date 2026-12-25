@@ -19,6 +19,8 @@ export const APPROVAL_LABELS_TEXT = defineMessages("security.approvalsLabels", {
   bansLift: "Lift matching bans",
   /** A change to the idle timeout's settings. */
   sessionPolicyUpdate: "Change the idle timeout",
+  /** A change to the partner gateway settings. */
+  partnerSettingsUpdate: "Change the partner gateway settings",
   /** An approval waiting for a second operator. */
   statusPending: "Pending",
   /** A change published in an emergency, waiting for a second operator's review. */

@@ -437,10 +437,59 @@ describe("partnerRegistry: settings", () => {
       ],
       [{ ...base, floor: "never" }, 'floor must be "production"'],
       [{ ...base, replay: {} }, "replay is not a setting"],
+      [{ ...base, certificate: "envoy" }, "certificate must be { from }"],
+      [
+        { ...base, certificate: { from: "envoy", verify: true } },
+        "certificate must be { from }",
+      ],
+      [
+        { ...base, certificate: { from: "haproxy" } },
+        "certificate.from must be one of rfc9440, envoy",
+      ],
+      [
+        { ...base, certificate: { from: { header: "X-Client-Cert" } } },
+        "the header's name in lower case",
+      ],
+      [
+        {
+          ...base,
+          certificate: { from: { header: "x-client-cert", thumbprint: false } },
+        },
+        "certificate.from must be a preset or { header, thumbprint? }",
+      ],
+      [
+        {
+          ...base,
+          certificate: { from: { header: "x-client-cert", parse: "pem" } },
+        },
+        "certificate.from must be a preset or { header, thumbprint? }",
+      ],
     ] as const)
       await expect(
         registry.putSettings(settings as never, CHANGE),
       ).rejects.toThrow(message);
+  });
+
+  it("takes a certificate source: a preset, or a header with or without thumbprint", async () => {
+    const registry = registryOver(kept(memoryStore()));
+    let revision: number | null = null;
+    for (const certificate of [
+      { from: "envoy" as const },
+      { from: { header: "x-client-cert" } },
+      { from: { header: "x-client-thumbprint", thumbprint: true as const } },
+    ]) {
+      const settings = {
+        publicOrigin: "https://api.example.test",
+        certificate,
+      };
+      const written = await registry.putSettings(settings, {
+        ...CHANGE,
+        ifRevision: revision,
+      });
+      expect(written.ok).toBe(true);
+      revision = written.revision ?? null;
+      expect(await registry.settings()).toEqual(settings);
+    }
   });
 });
 

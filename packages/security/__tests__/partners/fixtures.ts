@@ -9,7 +9,10 @@ import type { BunRequest, LogEvent } from "@bunnery/common";
 import { createDpopProof, signRequest } from "@bunnery/signatures";
 import type { ReplayStore } from "@bunnery/signatures";
 import { memoryReplayStore } from "@bunnery/signatures/server";
-import { setCallCertificate } from "../../lib/partners/certificate";
+import {
+  fromThumbprint,
+  setClientCertificate,
+} from "@bunnery/common/lib/mtls/certificate";
 import { partnerOf, partnerVerification } from "../../lib/partners/index";
 import type {
   Ed25519PublicJwk,
@@ -109,13 +112,17 @@ export function app(
   const router = new BunRouter(routerOptions);
   router.setLogger(logger);
   // Stands in for `./mtls`' sources: a test names the certificate a
-  // verified source would have decided.
+  // verified source would have decided ("listener": the handshake's, which
+  // cannot say which certificate it was).
   router.use((req: BunRequest, _res, next) => {
     const thumbprint = req.getHeader("x-test-certificate");
     if (thumbprint !== null)
-      setCallCertificate(req, {
-        thumbprint: thumbprint === "listener" ? undefined : thumbprint,
-      });
+      setClientCertificate(
+        req,
+        thumbprint === "listener"
+          ? { ...fromThumbprint("", "listener"), thumbprint: undefined }
+          : fromThumbprint(thumbprint, "proxy"),
+      );
     next();
   });
   const partners = partnerVerification({

@@ -501,6 +501,22 @@ The silent ones come first, then the loud ones.
     listed until acknowledged (`POST /alerts/open/:id/acknowledge`,
     `alerts:acknowledge`, an operator and up); an item with `closedAt` has
     closed. A closed one nobody acknowledges goes after 30 days.
+42. **No `/partners` routes, or a partner secret you cannot read back.**
+    `createSecurityApi({ partners: partnerRegistry({ store }) })` serves
+    them; without `partners` they are 404 and `/meta` says
+    `partners: false`. Secrets are made by the server and shown once, in
+    the answer that made them (`issued`, or `POST …/secrets`): no route
+    answers one again, so pass it to the partner then. Making one needs a
+    step-up (`stepUp`), and is a `403` under two-person approvals without a
+    hook. A client whose signing secret does not open is read-only (`409`)
+    until that secret is revoked.
+43. **A `409 partner_certificate_source_in_use` on `PUT /partners/settings`.**
+    The settings drop `certificate` while a `tls_client_auth` or
+    certificate-bound client relies on it; the answer's `clients` names
+    them. The registry keeps the source as a setting only: the app still
+    mounts `forwardedClientCertificate({ from, proxies })` from
+    `@bunnery/common/mtls` before `partners.requests()` and the token
+    endpoint.
 
 ## Testing
 
@@ -902,7 +918,7 @@ Types: `AdminListener`, `AdminMount`, `AgentEventsOptions`, `AgentIdentity`, `Ag
 
 Values: `ALERT_API_LIMITS`, `ALERT_SEVERITIES`, `ANALYTICS_READ_LIMITS`, `AUDIT_INCOMPLETE_HEADER`, `BREAK_GLASS_HEADER`, `BUNDLE_FORMAT`, `DEFAULT_API_PAGE_LIMIT`, `DEFAULT_SECURITY_CSRF_HEADER`, `DRAFT_EFFECT_LIMITS`, `LIVE_CLOSE_CODES`, `LIVE_LIMITS`, `LIVE_TOPIC_KINDS`, `MAX_API_PAGE_LIMIT`, `MAX_GROUP_DEPTH`, `MAX_REGEX_LENGTH`, `MAX_REGEX_REPEAT`, `ROLE_PERMISSIONS`, `RULE_TEST_LIMITS`, `SECURITY_ALERT_KINDS`, `SECURITY_API_ERROR_CODES`, `SECURITY_API_PERMISSIONS`, `SECURITY_API_PROTOCOL_VERSION`, `SECURITY_LIVE_EVENTS`, `SECURITY_ROLES`, `regexRefusal`
 
-Types: `AgentCreateInput`, `AgentDto`, `AgentSecretDto`, `AgentStatus`, `AlertChannelCreateInput`, `AlertChannelDto`, `AlertChannelReceives`, `AlertChannelSecretDto`, `AlertChannelUpdateInput`, `AlertCondition`, `AlertDeadLetterDto`, `AlertDeliveryLogDto`, `AlertMetric`, `AlertRuleDto`, `AlertRuleInput`, `AlertSeverity`, `AnalyticsPointDto`, `AnalyticsScope`, `AnalyticsTopRowDto`, `ApprovalDecisionInput`, `ApprovalDto`, `AuditActorDto`, `AuditCheckpointDto`, `AuditEntryDto`, `AuditProblemDto`, `AuditTargetDto`, `AuditVerifyDto`, `BanCreateInput`, `BanDto`, `BanTimelineDto`, `BreakGlassLoginInput`, `BreakGlassSessionDto`, `CompiledBundleDto`, `DraftEffectDto`, `DraftServiceEffectDto`, `EffectivePolicyDto`, `EnteredListEntryDto`, `GroupDto`, `GroupInput`, `ImpactRuleDto`, `ImpactTransitionDto`, `LiveBanMessageDto`, `LiveControlMessageDto`, `LiveCursorDto`, `LiveEventMessageDto`, `LiveGapDto`, `LiveMoreDto`, `LiveOverviewDto`, `LiveSubscribedDto`, `LiveTopicKind`, `OpenAlertDto`, `OperatorDto`, `PageDto`, `PolicyChangeDto`, `PolicyDiffDto`, `PolicyDraftDto`, `PolicyDraftInput`, `PolicyDto`, `PolicyScopeId`, `PolicyVersionDto`, `ProblemDto`, `PublishInput`, `PublishResultDto`, `RoleBindingDto`, `RoleBindingInput`, `RollbackInput`, `RuleEvaluability`, `RuleImpactDto`, `RuleImpactInput`, `RuleLabelDto`, `RuleTestAction`, `RuleTestHitDto`, `RuleTestHopDto`, `RuleTestInput`, `RuleTestResultDto`, `RuleTestStepDto`, `SecurityAlertDto`, `SecurityAlertKind`, `SecurityApiErrorCode`, `SecurityApiMetaDto`, `SecurityApiPermission`, `SecurityApiPermissionsDto`, `SecurityEventViewDto`, `SecurityLiveEventDto`, `SecurityLiveEventName`, `SecurityRole`, `ServiceDto`, `ServiceIdentityDto`, `ServiceIdentityInput`, `ServiceInput`, `SessionActivityKind`, `SessionPolicy`, `SessionStateDto`, `UnlockFactor`, `UnlockWith`
+Types: `AgentCreateInput`, `AgentDto`, `AgentSecretDto`, `AgentStatus`, `AlertChannelCreateInput`, `AlertChannelDto`, `AlertChannelReceives`, `AlertChannelSecretDto`, `AlertChannelUpdateInput`, `AlertCondition`, `AlertDeadLetterDto`, `AlertDeliveryLogDto`, `AlertMetric`, `AlertRuleDto`, `AlertRuleInput`, `AlertSeverity`, `AnalyticsPointDto`, `AnalyticsScope`, `AnalyticsTopRowDto`, `ApprovalDecisionInput`, `ApprovalDto`, `AuditActorDto`, `AuditCheckpointDto`, `AuditEntryDto`, `AuditProblemDto`, `AuditTargetDto`, `AuditVerifyDto`, `BanCreateInput`, `BanDto`, `BanTimelineDto`, `BreakGlassLoginInput`, `BreakGlassSessionDto`, `CompiledBundleDto`, `DraftEffectDto`, `DraftServiceEffectDto`, `EffectivePolicyDto`, `EnteredListEntryDto`, `GroupDto`, `GroupInput`, `ImpactRuleDto`, `ImpactTransitionDto`, `IssuedPartnerSecretDto`, `LiveBanMessageDto`, `LiveControlMessageDto`, `LiveCursorDto`, `LiveEventMessageDto`, `LiveGapDto`, `LiveMoreDto`, `LiveOverviewDto`, `LiveSubscribedDto`, `LiveTopicKind`, `OpenAlertDto`, `OperatorDto`, `PageDto`, `PartnerCertificateInfoDto`, `PartnerClientDto`, `PartnerSettingsDto`, `PolicyChangeDto`, `PolicyDiffDto`, `PolicyDraftDto`, `PolicyDraftInput`, `PolicyDto`, `PolicyScopeId`, `PolicyVersionDto`, `ProblemDto`, `PublishInput`, `PublishResultDto`, `RoleBindingDto`, `RoleBindingInput`, `RollbackInput`, `RuleEvaluability`, `RuleImpactDto`, `RuleImpactInput`, `RuleLabelDto`, `RuleTestAction`, `RuleTestHitDto`, `RuleTestHopDto`, `RuleTestInput`, `RuleTestResultDto`, `RuleTestStepDto`, `SecurityAlertDto`, `SecurityAlertKind`, `SecurityApiErrorCode`, `SecurityApiMetaDto`, `SecurityApiPermission`, `SecurityApiPermissionsDto`, `SecurityEventViewDto`, `SecurityLiveEventDto`, `SecurityLiveEventName`, `SecurityRole`, `ServiceDto`, `ServiceIdentityDto`, `ServiceIdentityInput`, `ServiceInput`, `SessionActivityKind`, `SessionPolicy`, `SessionStateDto`, `SignatureBaseResultDto`, `UnlockFactor`, `UnlockWith`
 
 ### `@bunnery/security/http`
 

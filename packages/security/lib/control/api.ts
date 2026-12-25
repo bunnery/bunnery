@@ -30,6 +30,7 @@ import { sha256Of } from "./artefacts";
 import type { SecurityApiLive } from "./live/transports";
 import { LiveHub } from "./live/hub";
 import { Alerting } from "./alerts/alerting";
+import { attachPartners } from "./partnerSettings";
 import { setLiveHooks } from "./liveHooks";
 import { createLive, isUpgrade, liveDocsRouter } from "./live/transports";
 
@@ -179,6 +180,7 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
     createLogger({ name: "bun-security" }),
   );
   const plane = new ControlPlane(resolved, logger);
+  if (resolved.partners !== undefined) attachPartners(plane, resolved.partners);
   const sessions = new OperatorSessions(plane, resolved);
   setSessions(plane, sessions);
   const router = new BunRouter();

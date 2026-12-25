@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 3406224c355c8f12
+ * typesHash: b82434673571f518
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,12 +23,27 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "3406224c355c8f12";
+export const typesHash = "b82434673571f518";
 
 export interface Schema1 {
   id: string;
   name?: string;
 }
+
+export type Schema110 = string;
+
+export type Schema111 =
+  | "allow"
+  | "log"
+  | "tag"
+  | "delay"
+  | "captcha"
+  | "challenge"
+  | "block"
+  | "ban"
+  | "drop";
+
+export type Schema112 = "allow" | "captcha" | "challenge" | "refuse";
 
 /** letters, digits, _, . and - */
 export type Schema12 = string;
@@ -69,25 +84,64 @@ export interface Schema14 {
 
 export type Schema15 = string;
 
-export type Schema16 = string;
+export interface Schema16 {
+  keyId: Schema22;
+  notBefore?: Schema3;
+  notAfter?: Schema3;
+  lastUsedAt?: Schema3;
+  unreadable?: Schema4;
+}
 
-export type Schema17 =
-  | "allow"
-  | "log"
-  | "tag"
-  | "delay"
-  | "captcha"
-  | "challenge"
-  | "block"
-  | "ban"
-  | "drop";
+export interface Schema17 {
+  keyId?: Schema22;
+  jwk: {
+    kty: "OKP";
+    crv: "Ed25519";
+    x: string;
+  };
+  notBefore?: Schema3;
+  notAfter?: Schema3;
+}
 
-export type Schema18 = "allow" | "captcha" | "challenge" | "refuse";
+/** letters, digits, _, . and - */
+export type Schema18 = string;
+
+export type Schema19 = number;
 
 export interface Schema2 {
   id: string;
   name?: string;
 }
+
+/** letters, digits, _, . and - */
+export type Schema22 = string;
+
+export interface Schema23 {
+  keyId: Schema18;
+  notBefore?: Schema3;
+  notAfter?: Schema3;
+  lastUsedAt?: Schema3;
+  unreadable?: Schema4;
+}
+
+export type Schema3 = number;
+
+/** a sealed signing secret that does not open */
+export type Schema4 = true;
+
+export type Schema42 = string;
+
+export interface Schema5 {
+  kty: "OKP";
+  crv: "Ed25519";
+  x: string;
+}
+
+export type Schema52 = string[];
+
+export type Schema6 = string;
+
+export type Schema7 = string[];
 
 /** A @bunnery/security policy (see the @bunnery/security README's The policy section): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest. */
 export interface SecurityPolicy {
@@ -1334,6 +1388,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1345,6 +1400,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -1374,6 +1430,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1385,6 +1442,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -1414,6 +1472,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1425,6 +1484,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -1454,6 +1514,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1465,6 +1526,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -1572,6 +1634,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1583,6 +1646,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -1612,6 +1676,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1623,6 +1688,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -1652,6 +1718,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1663,6 +1730,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -1692,6 +1760,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1703,6 +1772,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -1732,6 +1802,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1743,6 +1814,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -1772,6 +1844,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1783,6 +1856,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -1882,6 +1956,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1893,6 +1968,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -1922,6 +1998,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1933,6 +2010,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -1962,6 +2040,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -1973,6 +2052,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -2002,6 +2082,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2013,6 +2094,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -2042,6 +2124,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2053,6 +2136,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -2155,6 +2239,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2166,6 +2251,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -2195,6 +2281,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2206,6 +2293,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -2235,6 +2323,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2246,6 +2335,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -2275,6 +2365,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2286,6 +2377,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -2315,6 +2407,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2326,6 +2419,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -2355,6 +2449,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2366,6 +2461,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -2472,6 +2568,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2483,6 +2580,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -2512,6 +2610,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2523,6 +2622,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -2552,6 +2652,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2563,6 +2664,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -2592,6 +2694,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2603,6 +2706,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -2632,6 +2736,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2643,6 +2748,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -2672,6 +2778,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2683,6 +2790,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -2747,6 +2855,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2758,6 +2867,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -2787,6 +2897,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2798,6 +2909,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -2827,6 +2939,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2838,6 +2951,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -2867,6 +2981,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2878,6 +2993,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -2947,6 +3063,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2958,6 +3075,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -2987,6 +3105,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -2998,6 +3117,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -3027,6 +3147,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3038,6 +3159,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -3067,6 +3189,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3078,6 +3201,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -3107,6 +3231,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3118,6 +3243,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -3174,6 +3300,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3185,6 +3312,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -3214,6 +3342,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3225,6 +3354,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -3254,6 +3384,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3265,6 +3396,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -3294,6 +3426,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3305,6 +3438,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -3334,6 +3468,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3345,6 +3480,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -3412,6 +3548,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3423,6 +3560,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -3452,6 +3590,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3463,6 +3602,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -3492,6 +3632,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3503,6 +3644,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -3532,6 +3674,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3543,6 +3686,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -3572,6 +3716,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3583,6 +3728,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -3612,6 +3758,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3623,6 +3770,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -3669,6 +3817,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3680,6 +3829,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -3709,6 +3859,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3720,6 +3871,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -3749,6 +3901,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3760,6 +3913,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -3789,6 +3943,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3800,6 +3955,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -3829,6 +3985,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3840,6 +3997,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -3869,6 +4027,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3880,6 +4039,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -3943,6 +4103,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3954,6 +4115,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -3983,6 +4145,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -3994,6 +4157,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -4023,6 +4187,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4034,6 +4199,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -4063,6 +4229,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4074,6 +4241,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -4103,6 +4271,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4114,6 +4283,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -4143,6 +4313,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4154,6 +4325,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -4197,6 +4369,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4208,6 +4381,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -4237,6 +4411,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4248,6 +4423,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -4277,6 +4453,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4288,6 +4465,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -4317,6 +4495,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4328,6 +4507,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -4357,6 +4537,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4368,6 +4549,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -4428,6 +4610,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4439,6 +4622,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -4468,6 +4652,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4479,6 +4664,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -4508,6 +4694,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4519,6 +4706,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -4548,6 +4736,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4559,6 +4748,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -4601,6 +4791,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4612,6 +4803,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -4641,6 +4833,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4652,6 +4845,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -4681,6 +4875,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4692,6 +4887,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -4721,6 +4917,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4732,6 +4929,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -4761,6 +4959,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4772,6 +4971,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -4832,6 +5032,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4843,6 +5044,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -4872,6 +5074,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4883,6 +5086,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -4912,6 +5116,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4923,6 +5128,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -4952,6 +5158,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -4963,6 +5170,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -5014,6 +5222,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5025,6 +5234,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -5054,6 +5264,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5065,6 +5276,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -5094,6 +5306,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5105,6 +5318,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -5134,6 +5348,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5145,6 +5360,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -5199,6 +5415,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5210,6 +5427,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -5239,6 +5457,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5250,6 +5469,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -5279,6 +5499,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5290,6 +5511,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -5319,6 +5541,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5330,6 +5553,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -5359,6 +5583,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5370,6 +5595,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -5432,6 +5658,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5443,6 +5670,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -5472,6 +5700,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5483,6 +5712,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -5512,6 +5742,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5523,6 +5754,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -5552,6 +5784,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5563,6 +5796,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -5617,6 +5851,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5628,6 +5863,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -5657,6 +5893,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5668,6 +5905,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -5697,6 +5935,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5708,6 +5947,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -5737,6 +5977,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5748,6 +5989,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -5777,6 +6019,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5788,6 +6031,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -5864,6 +6108,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5875,6 +6120,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -5904,6 +6150,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5915,6 +6162,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -5944,6 +6192,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5955,6 +6204,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -5984,6 +6234,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -5995,6 +6246,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -6024,6 +6276,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6035,6 +6288,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -6064,6 +6318,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6075,6 +6330,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -6121,6 +6377,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6132,6 +6389,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -6161,6 +6419,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6172,6 +6431,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -6201,6 +6461,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6212,6 +6473,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -6241,6 +6503,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6252,6 +6515,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -6281,6 +6545,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6292,6 +6557,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -6321,6 +6587,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6332,6 +6599,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -6390,6 +6658,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6401,6 +6670,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -6430,6 +6700,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6441,6 +6712,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -6470,6 +6742,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6481,6 +6754,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -6510,6 +6784,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6521,6 +6796,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -6592,6 +6868,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6603,6 +6880,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -6632,6 +6910,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6643,6 +6922,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -6672,6 +6952,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6683,6 +6964,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -6712,6 +6994,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6723,6 +7006,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -6752,6 +7036,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6763,6 +7048,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -6856,6 +7142,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6867,6 +7154,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -6896,6 +7184,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6907,6 +7196,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -6936,6 +7226,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6947,6 +7238,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -6976,6 +7268,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -6987,6 +7280,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -7016,6 +7310,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7027,6 +7322,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -7095,6 +7391,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7106,6 +7403,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -7135,6 +7433,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7146,6 +7445,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -7175,6 +7475,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7186,6 +7487,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -7215,6 +7517,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7226,6 +7529,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -7255,6 +7559,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7266,6 +7571,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -7322,6 +7628,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7333,6 +7640,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -7362,6 +7670,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7373,6 +7682,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -7402,6 +7712,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7413,6 +7724,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -7442,6 +7754,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7453,6 +7766,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -7482,6 +7796,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7493,6 +7808,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -7572,6 +7888,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7583,6 +7900,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -7612,6 +7930,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7623,6 +7942,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -7652,6 +7972,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7663,6 +7984,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -7692,6 +8014,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7703,6 +8026,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -7732,6 +8056,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7743,6 +8068,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -7818,6 +8144,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7829,6 +8156,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -7858,6 +8186,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7869,6 +8198,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -7898,6 +8228,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7909,6 +8240,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -7938,6 +8270,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7949,6 +8282,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -7978,6 +8312,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -7989,6 +8324,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -8016,7 +8352,8 @@ export interface Routes {
             | "serviceIdentity.put"
             | "serviceIdentity.delete"
             | "bans.lift"
-            | "sessionPolicy.update";
+            | "sessionPolicy.update"
+            | "partnerSettings.update";
           /** global, group:<id> or service:<id> */
           scope: string;
           status:
@@ -8070,6 +8407,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8081,6 +8419,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -8110,6 +8449,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8121,6 +8461,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -8150,6 +8491,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8161,6 +8503,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -8190,6 +8533,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8201,6 +8545,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -8225,7 +8570,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -8271,6 +8617,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8282,6 +8629,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -8311,6 +8659,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8322,6 +8671,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -8351,6 +8701,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8362,6 +8713,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -8391,6 +8743,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8402,6 +8755,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -8431,6 +8785,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8442,6 +8797,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -8470,7 +8826,8 @@ export interface Routes {
             | "serviceIdentity.put"
             | "serviceIdentity.delete"
             | "bans.lift"
-            | "sessionPolicy.update";
+            | "sessionPolicy.update"
+            | "partnerSettings.update";
           /** global, group:<id> or service:<id> */
           scope: string;
           status:
@@ -8524,6 +8881,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8535,6 +8893,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -8564,6 +8923,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8575,6 +8935,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -8604,6 +8965,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8615,6 +8977,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -8644,6 +9007,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8655,6 +9019,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -8684,6 +9049,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8695,6 +9061,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -8724,6 +9091,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8735,6 +9103,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -8788,6 +9157,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8799,6 +9169,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -8828,6 +9199,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8839,6 +9211,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -8868,6 +9241,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8879,6 +9253,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -8908,6 +9283,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8919,6 +9295,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -8948,6 +9325,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -8959,6 +9337,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -9000,8 +9379,8 @@ export interface Routes {
           rates: number[];
         };
         transitions: {
-          from: Schema18;
-          to: Schema18;
+          from: Schema112;
+          to: Schema112;
           count: number;
         }[];
         rules: {
@@ -9049,6 +9428,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9060,6 +9440,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -9089,6 +9470,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9100,6 +9482,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -9129,6 +9512,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9140,6 +9524,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -9169,6 +9554,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9180,6 +9566,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       429: {
         type: string;
@@ -9209,6 +9596,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9220,6 +9608,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -9249,6 +9638,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9260,6 +9650,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -9288,7 +9679,8 @@ export interface Routes {
             | "serviceIdentity.put"
             | "serviceIdentity.delete"
             | "bans.lift"
-            | "sessionPolicy.update";
+            | "sessionPolicy.update"
+            | "partnerSettings.update";
           /** global, group:<id> or service:<id> */
           scope: string;
           status:
@@ -9342,6 +9734,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9353,6 +9746,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -9382,6 +9776,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9393,6 +9788,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -9422,6 +9818,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9433,6 +9830,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -9462,6 +9860,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9473,6 +9872,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -9502,6 +9902,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9513,6 +9914,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -9542,6 +9944,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9553,6 +9956,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -9638,6 +10042,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9649,6 +10054,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -9678,6 +10084,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9689,6 +10096,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -9718,6 +10126,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9729,6 +10138,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -9758,6 +10168,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9769,6 +10180,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -9824,6 +10236,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9835,6 +10248,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -9864,6 +10278,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9875,6 +10290,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -9904,6 +10320,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9915,6 +10332,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -9944,6 +10362,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9955,6 +10374,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -9984,6 +10404,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -9995,6 +10416,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -10050,6 +10472,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10061,6 +10484,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -10090,6 +10514,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10101,6 +10526,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -10130,6 +10556,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10141,6 +10568,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -10170,6 +10598,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10181,6 +10610,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -10226,6 +10656,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10237,6 +10668,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -10266,6 +10698,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10277,6 +10710,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -10306,6 +10740,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10317,6 +10752,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -10346,6 +10782,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10357,6 +10794,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -10426,6 +10864,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10437,6 +10876,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -10466,6 +10906,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10477,6 +10918,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -10506,6 +10948,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10517,6 +10960,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -10546,6 +10990,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10557,6 +11002,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -10648,6 +11094,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10659,6 +11106,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -10688,6 +11136,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10699,6 +11148,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -10728,6 +11178,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10739,6 +11190,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -10768,6 +11220,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10779,6 +11232,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -10862,6 +11316,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10873,6 +11328,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -10902,6 +11358,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10913,6 +11370,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -10942,6 +11400,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10953,6 +11412,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -10982,6 +11442,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -10993,6 +11454,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -11022,6 +11484,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11033,6 +11496,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -11123,6 +11587,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11134,6 +11599,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -11163,6 +11629,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11174,6 +11641,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -11203,6 +11671,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11214,6 +11683,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -11243,6 +11713,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11254,6 +11725,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -11283,6 +11755,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11294,6 +11767,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -11368,6 +11842,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11379,6 +11854,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -11408,6 +11884,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11419,6 +11896,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -11448,6 +11926,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11459,6 +11938,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -11488,6 +11968,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11499,6 +11980,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -11528,6 +12010,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11539,6 +12022,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -11568,6 +12052,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11579,6 +12064,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -11651,6 +12137,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11662,6 +12149,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -11691,6 +12179,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11702,6 +12191,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -11731,6 +12221,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11742,6 +12233,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -11771,6 +12263,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11782,6 +12275,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -11811,6 +12305,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11822,6 +12317,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -11851,6 +12347,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11862,6 +12359,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -11934,6 +12432,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11945,6 +12444,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -11974,6 +12474,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -11985,6 +12486,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -12014,6 +12516,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12025,6 +12528,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -12054,6 +12558,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12065,6 +12570,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -12094,6 +12600,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12105,6 +12612,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -12134,6 +12642,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12145,6 +12654,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -12184,7 +12694,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -12230,6 +12741,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12241,6 +12753,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -12270,6 +12783,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12281,6 +12795,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -12310,6 +12825,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12321,6 +12837,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -12350,6 +12867,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12361,6 +12879,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -12390,6 +12909,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12401,6 +12921,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -12451,6 +12972,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12462,6 +12984,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -12491,6 +13014,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12502,6 +13026,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -12531,6 +13056,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12542,6 +13068,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       429: {
         type: string;
@@ -12571,6 +13098,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12582,6 +13110,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -12611,6 +13140,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12622,6 +13152,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -12668,6 +13199,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12679,6 +13211,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -12708,6 +13241,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12719,6 +13253,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -12748,6 +13283,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12759,6 +13295,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -12788,6 +13325,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12799,6 +13337,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -12828,6 +13367,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12839,6 +13379,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -12895,6 +13436,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12906,6 +13448,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -12935,6 +13478,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12946,6 +13490,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -12975,6 +13520,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -12986,6 +13532,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -13015,6 +13562,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13026,6 +13574,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -13079,6 +13628,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13090,6 +13640,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -13119,6 +13670,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13130,6 +13682,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -13159,6 +13712,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13170,6 +13724,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -13199,6 +13754,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13210,6 +13766,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -13239,6 +13796,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13250,6 +13808,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -13279,6 +13838,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13290,6 +13850,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -13319,6 +13880,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13330,6 +13892,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -13380,6 +13943,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13391,6 +13955,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -13420,6 +13985,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13431,6 +13997,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -13460,6 +14027,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13471,6 +14039,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -13500,6 +14069,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13511,6 +14081,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -13540,6 +14111,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13551,6 +14123,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -13607,6 +14180,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13618,6 +14192,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -13647,6 +14222,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13658,6 +14234,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -13687,6 +14264,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13698,6 +14276,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -13727,6 +14306,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13738,6 +14318,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -13767,6 +14348,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13778,6 +14360,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -13807,6 +14390,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13818,6 +14402,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -13847,6 +14432,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13858,6 +14444,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -13904,6 +14491,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13915,6 +14503,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -13944,6 +14533,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13955,6 +14545,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -13984,6 +14575,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -13995,6 +14587,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -14024,6 +14617,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14035,6 +14629,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -14064,6 +14659,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14075,6 +14671,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -14104,6 +14701,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14115,6 +14713,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -14169,6 +14768,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14180,6 +14780,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -14209,6 +14810,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14220,6 +14822,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -14249,6 +14852,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14260,6 +14864,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -14289,6 +14894,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14300,6 +14906,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -14329,6 +14936,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14340,6 +14948,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -14369,6 +14978,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14380,6 +14990,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -14424,6 +15035,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14435,6 +15047,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -14464,6 +15077,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14475,6 +15089,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -14504,6 +15119,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14515,6 +15131,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       429: {
         type: string;
@@ -14544,6 +15161,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14555,6 +15173,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -14584,6 +15203,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14595,6 +15215,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
     stream: "sse";
@@ -14814,6 +15435,7 @@ export interface Routes {
         builtInRbac: boolean;
         breakGlass: boolean;
         sessions: boolean;
+        partners: boolean;
         store: {
           name: string;
           durable: boolean;
@@ -14847,6 +15469,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14858,6 +15481,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -14887,6 +15511,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14898,6 +15523,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -14927,6 +15553,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14938,6 +15565,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -14967,6 +15595,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -14978,6 +15607,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -15022,6 +15652,8 @@ export interface Routes {
           "alerts:write": boolean;
           "rules:test": boolean;
           "sessions:write": boolean;
+          "partners:read": boolean;
+          "partners:write": boolean;
         };
       };
       400: {
@@ -15052,6 +15684,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15063,6 +15696,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -15092,6 +15726,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15103,6 +15738,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -15132,6 +15768,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15143,6 +15780,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -15172,6 +15810,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15183,6 +15822,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -15212,6 +15852,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15223,6 +15864,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -15287,6 +15929,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15298,6 +15941,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -15327,6 +15971,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15338,6 +15983,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -15367,6 +16013,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15378,6 +16025,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -15407,6 +16055,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15418,6 +16067,3943 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** A certificate's thumbprint, subject, issuer and validity, to check before registering it; nothing is stored */
+  "POST /partners/certificates/thumbprint": {
+    operationId: "postPartnersCertificatesThumbprint";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      /** PEM text */
+      pem: string;
+    };
+    responses: {
+      200: {
+        thumbprint: string;
+        subject: string;
+        issuer: string;
+        notBefore: Schema19;
+        notAfter: Schema19;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** The partner clients, a page at a time: credentials by key id and dates, never a secret */
+  "GET /partners/clients": {
+    operationId: "getPartnersClients";
+    params: Record<never, never>;
+    query: {
+      limit?: number;
+      cursor?: string;
+    };
+    headers: Record<never, never>;
+    body: undefined;
+    responses: {
+      200: {
+        items: {
+          /** the OAuth client_id: printable ASCII, no spaces */
+          id: string;
+          partner?: string;
+          active: boolean;
+          clientAuth:
+            | {
+                method: "client_secret";
+                secrets: Schema16[];
+              }
+            | {
+                method: "private_key_jwt";
+                keys: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  jwk: Schema5;
+                }[];
+              }
+            | {
+                method: "tls_client_auth";
+                thumbprints: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  thumbprint: string;
+                }[];
+              };
+          requestSigning:
+            | {
+                alg: "off";
+              }
+            | {
+                alg: "hmac-sha256";
+                secrets: Schema16[];
+                tag?: Schema6;
+                components?: Schema7;
+              }
+            | {
+                alg: "ed25519";
+                keys: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  jwk: Schema5;
+                }[];
+                tag?: Schema6;
+                components?: Schema7;
+              };
+          tokenBinding: {
+            mode: "none" | "certificate" | "dpop";
+            since?: Schema3;
+          };
+          ipAllowlist: string[];
+          changedBy?: string;
+          changeReason?: string;
+          revision: number;
+        }[];
+        next?: string;
+        totalEstimate?: number;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** One partner client, with when each credential was last used */
+  "GET /partners/clients/:id": {
+    operationId: "getPartnersClientsById";
+    params: {
+      /** the OAuth client_id: printable ASCII, no spaces */
+      id: string;
+    };
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: undefined;
+    responses: {
+      200: {
+        /** the OAuth client_id: printable ASCII, no spaces */
+        id: string;
+        partner?: string;
+        active: boolean;
+        clientAuth:
+          | {
+              method: "client_secret";
+              secrets: Schema16[];
+            }
+          | {
+              method: "private_key_jwt";
+              keys: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                jwk: Schema5;
+              }[];
+            }
+          | {
+              method: "tls_client_auth";
+              thumbprints: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                thumbprint: string;
+              }[];
+            };
+        requestSigning:
+          | {
+              alg: "off";
+            }
+          | {
+              alg: "hmac-sha256";
+              secrets: Schema16[];
+              tag?: Schema6;
+              components?: Schema7;
+            }
+          | {
+              alg: "ed25519";
+              keys: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                jwk: Schema5;
+              }[];
+              tag?: Schema6;
+              components?: Schema7;
+            };
+        tokenBinding: {
+          mode: "none" | "certificate" | "dpop";
+          since?: Schema3;
+        };
+        ipAllowlist: string[];
+        changedBy?: string;
+        changeReason?: string;
+        revision: number;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      404: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** Makes a partner client (revision null) or changes it at the revision read; a secret it needs is made and shown once */
+  "PUT /partners/clients/:id": {
+    operationId: "putPartnersClientsById";
+    params: {
+      /** the OAuth client_id: printable ASCII, no spaces */
+      id: string;
+    };
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      client: {
+        partner?: string;
+        active: boolean;
+        clientAuth:
+          | {
+              method: "client_secret";
+            }
+          | {
+              method: "private_key_jwt";
+              keys: Schema17[];
+            }
+          | {
+              method: "tls_client_auth";
+              thumbprints: {
+                keyId?: Schema22;
+                thumbprint: string;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+              }[];
+            };
+        requestSigning:
+          | {
+              alg: "off";
+            }
+          | {
+              alg: "hmac-sha256";
+              tag?: Schema42;
+              components?: Schema52;
+            }
+          | {
+              alg: "ed25519";
+              keys: Schema17[];
+              tag?: Schema42;
+              components?: Schema52;
+            };
+        tokenBinding: {
+          mode: "none" | "certificate" | "dpop";
+          since?: Schema3;
+        };
+        ipAllowlist: string[];
+      };
+      revision: number | null;
+      /** why, for the audit log */
+      reason: string;
+    };
+    responses: {
+      200: {
+        client: {
+          /** the OAuth client_id: printable ASCII, no spaces */
+          id: string;
+          partner?: string;
+          active: boolean;
+          clientAuth:
+            | {
+                method: "client_secret";
+                secrets: Schema16[];
+              }
+            | {
+                method: "private_key_jwt";
+                keys: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  jwk: Schema5;
+                }[];
+              }
+            | {
+                method: "tls_client_auth";
+                thumbprints: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  thumbprint: string;
+                }[];
+              };
+          requestSigning:
+            | {
+                alg: "off";
+              }
+            | {
+                alg: "hmac-sha256";
+                secrets: Schema16[];
+                tag?: Schema6;
+                components?: Schema7;
+              }
+            | {
+                alg: "ed25519";
+                keys: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  jwk: Schema5;
+                }[];
+                tag?: Schema6;
+                components?: Schema7;
+              };
+          tokenBinding: {
+            mode: "none" | "certificate" | "dpop";
+            since?: Schema3;
+          };
+          ipAllowlist: string[];
+          changedBy?: string;
+          changeReason?: string;
+          revision: number;
+        };
+        issued: {
+          keyId: Schema22;
+          /** base64url: shown this once */
+          secret: string;
+          use: "client" | "signing";
+        }[];
+      };
+      201: {
+        client: {
+          /** the OAuth client_id: printable ASCII, no spaces */
+          id: string;
+          partner?: string;
+          active: boolean;
+          clientAuth:
+            | {
+                method: "client_secret";
+                secrets: Schema16[];
+              }
+            | {
+                method: "private_key_jwt";
+                keys: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  jwk: Schema5;
+                }[];
+              }
+            | {
+                method: "tls_client_auth";
+                thumbprints: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  thumbprint: string;
+                }[];
+              };
+          requestSigning:
+            | {
+                alg: "off";
+              }
+            | {
+                alg: "hmac-sha256";
+                secrets: Schema16[];
+                tag?: Schema6;
+                components?: Schema7;
+              }
+            | {
+                alg: "ed25519";
+                keys: {
+                  keyId: Schema22;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  jwk: Schema5;
+                }[];
+                tag?: Schema6;
+                components?: Schema7;
+              };
+          tokenBinding: {
+            mode: "none" | "certificate" | "dpop";
+            since?: Schema3;
+          };
+          ipAllowlist: string[];
+          changedBy?: string;
+          changeReason?: string;
+          revision: number;
+        };
+        issued: {
+          keyId: Schema22;
+          /** base64url: shown this once */
+          secret: string;
+          use: "client" | "signing";
+        }[];
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      404: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      409: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      422: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** Deletes a partner client at the revision read: its calls are refused at once */
+  "DELETE /partners/clients/:id": {
+    operationId: "deletePartnersClientsById";
+    params: {
+      /** the OAuth client_id: printable ASCII, no spaces */
+      id: string;
+    };
+    query: {
+      revision: number;
+      reason: string;
+    };
+    headers: Record<never, never>;
+    body: undefined;
+    responses: {
+      204: undefined;
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      404: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      409: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** Registers a client certificate (a PEM) for tls_client_auth by its thumbprint; the live ones it replaces end after the overlap */
+  "POST /partners/clients/:id/certificates": {
+    operationId: "postPartnersClientsByIdCertificates";
+    params: {
+      /** the OAuth client_id: printable ASCII, no spaces */
+      id: string;
+    };
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      /** PEM text */
+      pem: string;
+      /** letters, digits, _, . and - */
+      keyId?: string;
+      /** how long the credentials it replaces stay live, in days */
+      overlapDays?: 1 | 7 | 30;
+      /** why, for the audit log */
+      reason: string;
+    };
+    responses: {
+      201: {
+        /** the OAuth client_id: printable ASCII, no spaces */
+        id: string;
+        partner?: string;
+        active: boolean;
+        clientAuth:
+          | {
+              method: "client_secret";
+              secrets: Schema16[];
+            }
+          | {
+              method: "private_key_jwt";
+              keys: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                jwk: Schema5;
+              }[];
+            }
+          | {
+              method: "tls_client_auth";
+              thumbprints: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                thumbprint: string;
+              }[];
+            };
+        requestSigning:
+          | {
+              alg: "off";
+            }
+          | {
+              alg: "hmac-sha256";
+              secrets: Schema16[];
+              tag?: Schema6;
+              components?: Schema7;
+            }
+          | {
+              alg: "ed25519";
+              keys: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                jwk: Schema5;
+              }[];
+              tag?: Schema6;
+              components?: Schema7;
+            };
+        tokenBinding: {
+          mode: "none" | "certificate" | "dpop";
+          since?: Schema3;
+        };
+        ipAllowlist: string[];
+        changedBy?: string;
+        changeReason?: string;
+        revision: number;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      404: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      409: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      422: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** Registers a partner's Ed25519 public key (a JWK or a PEM) for client assertions or request signing; the live ones it replaces end after the overlap */
+  "POST /partners/clients/:id/keys": {
+    operationId: "postPartnersClientsByIdKeys";
+    params: {
+      /** the OAuth client_id: printable ASCII, no spaces */
+      id: string;
+    };
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      use: "assertion" | "signing";
+      jwk?: {
+        kty: "OKP";
+        crv: "Ed25519";
+        x: string;
+      };
+      /** PEM text */
+      pem?: string;
+      /** letters, digits, _, . and - */
+      keyId?: string;
+      /** how long the credentials it replaces stay live, in days */
+      overlapDays?: 1 | 7 | 30;
+      /** why, for the audit log */
+      reason: string;
+    };
+    responses: {
+      201: {
+        /** the OAuth client_id: printable ASCII, no spaces */
+        id: string;
+        partner?: string;
+        active: boolean;
+        clientAuth:
+          | {
+              method: "client_secret";
+              secrets: Schema16[];
+            }
+          | {
+              method: "private_key_jwt";
+              keys: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                jwk: Schema5;
+              }[];
+            }
+          | {
+              method: "tls_client_auth";
+              thumbprints: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                thumbprint: string;
+              }[];
+            };
+        requestSigning:
+          | {
+              alg: "off";
+            }
+          | {
+              alg: "hmac-sha256";
+              secrets: Schema16[];
+              tag?: Schema6;
+              components?: Schema7;
+            }
+          | {
+              alg: "ed25519";
+              keys: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                jwk: Schema5;
+              }[];
+              tag?: Schema6;
+              components?: Schema7;
+            };
+        tokenBinding: {
+          mode: "none" | "certificate" | "dpop";
+          since?: Schema3;
+        };
+        ipAllowlist: string[];
+        changedBy?: string;
+        changeReason?: string;
+        revision: number;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      404: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      409: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      422: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** Issues a client secret or an HMAC signing secret, shown this once; the live ones it replaces end after the overlap */
+  "POST /partners/clients/:id/secrets": {
+    operationId: "postPartnersClientsByIdSecrets";
+    params: {
+      /** the OAuth client_id: printable ASCII, no spaces */
+      id: string;
+    };
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      use: "client" | "signing";
+      /** how long the credentials it replaces stay live, in days */
+      overlapDays?: 1 | 7 | 30;
+      /** why, for the audit log */
+      reason: string;
+    };
+    responses: {
+      201: {
+        keyId: Schema18;
+        /** base64url: shown this once */
+        secret: string;
+        use: "client" | "signing";
+        client: {
+          /** the OAuth client_id: printable ASCII, no spaces */
+          id: string;
+          partner?: string;
+          active: boolean;
+          clientAuth:
+            | {
+                method: "client_secret";
+                secrets: Schema23[];
+              }
+            | {
+                method: "private_key_jwt";
+                keys: {
+                  keyId: Schema18;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  jwk: Schema5;
+                }[];
+              }
+            | {
+                method: "tls_client_auth";
+                thumbprints: {
+                  keyId: Schema18;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  thumbprint: string;
+                }[];
+              };
+          requestSigning:
+            | {
+                alg: "off";
+              }
+            | {
+                alg: "hmac-sha256";
+                secrets: Schema23[];
+                tag?: Schema6;
+                components?: Schema7;
+              }
+            | {
+                alg: "ed25519";
+                keys: {
+                  keyId: Schema18;
+                  notBefore?: Schema3;
+                  notAfter?: Schema3;
+                  lastUsedAt?: Schema3;
+                  unreadable?: Schema4;
+                  jwk: Schema5;
+                }[];
+                tag?: Schema6;
+                components?: Schema7;
+              };
+          tokenBinding: {
+            mode: "none" | "certificate" | "dpop";
+            since?: Schema3;
+          };
+          ipAllowlist: string[];
+          changedBy?: string;
+          changeReason?: string;
+          revision: number;
+        };
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      404: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      409: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      422: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** Revokes a credential of the client at once: a secret, a key or a certificate (one that does not open included) */
+  "POST /partners/clients/:id/secrets/:keyId/revoke": {
+    operationId: "postPartnersClientsByIdSecretsByKeyIdRevoke";
+    params: {
+      /** the OAuth client_id: printable ASCII, no spaces */
+      id: string;
+      /** letters, digits, _, . and - */
+      keyId: string;
+    };
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      /** why, for the audit log */
+      reason: string;
+    };
+    responses: {
+      200: {
+        /** the OAuth client_id: printable ASCII, no spaces */
+        id: string;
+        partner?: string;
+        active: boolean;
+        clientAuth:
+          | {
+              method: "client_secret";
+              secrets: Schema16[];
+            }
+          | {
+              method: "private_key_jwt";
+              keys: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                jwk: Schema5;
+              }[];
+            }
+          | {
+              method: "tls_client_auth";
+              thumbprints: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                thumbprint: string;
+              }[];
+            };
+        requestSigning:
+          | {
+              alg: "off";
+            }
+          | {
+              alg: "hmac-sha256";
+              secrets: Schema16[];
+              tag?: Schema6;
+              components?: Schema7;
+            }
+          | {
+              alg: "ed25519";
+              keys: {
+                keyId: Schema22;
+                notBefore?: Schema3;
+                notAfter?: Schema3;
+                lastUsedAt?: Schema3;
+                unreadable?: Schema4;
+                jwk: Schema5;
+              }[];
+              tag?: Schema6;
+              components?: Schema7;
+            };
+        tokenBinding: {
+          mode: "none" | "certificate" | "dpop";
+          since?: Schema3;
+        };
+        ipAllowlist: string[];
+        changedBy?: string;
+        changeReason?: string;
+        revision: number;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      404: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      409: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      422: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** The gateway's partner settings: the public origin, the token endpoint, the proxies, the floor and the certificate source */
+  "GET /partners/settings": {
+    operationId: "getPartnersSettings";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: undefined;
+    responses: {
+      200: {
+        publicOrigin: string;
+        tokenEndpoint?: string;
+        proxies?: string[];
+        floor?: "production" | "always" | "off";
+        certificate?: {
+          from:
+            | "rfc9440"
+            | "envoy"
+            | "aws-alb"
+            | "gcp"
+            | "nginx"
+            | "cloudflare"
+            | "traefik"
+            | {
+                /** the header's name, lower-case */
+                header: string;
+                thumbprint?: true;
+              };
+        };
+        changedBy?: string;
+        changeReason?: string;
+        revision: number | null;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** Changes the gateway's partner settings at the revision read (under two-person approvals, an approval) */
+  "PUT /partners/settings": {
+    operationId: "putPartnersSettings";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      settings: {
+        publicOrigin: string;
+        tokenEndpoint?: string;
+        proxies?: string[];
+        floor?: "production" | "always" | "off";
+        certificate?: {
+          from:
+            | "rfc9440"
+            | "envoy"
+            | "aws-alb"
+            | "gcp"
+            | "nginx"
+            | "cloudflare"
+            | "traefik"
+            | {
+                /** the header's name, lower-case */
+                header: string;
+                thumbprint?: true;
+              };
+        };
+      };
+      revision: number | null;
+      /** why, for the audit log */
+      reason: string;
+    };
+    responses: {
+      200: {
+        publicOrigin: string;
+        tokenEndpoint?: string;
+        proxies?: string[];
+        floor?: "production" | "always" | "off";
+        certificate?: {
+          from:
+            | "rfc9440"
+            | "envoy"
+            | "aws-alb"
+            | "gcp"
+            | "nginx"
+            | "cloudflare"
+            | "traefik"
+            | {
+                /** the header's name, lower-case */
+                header: string;
+                thumbprint?: true;
+              };
+        };
+        changedBy?: string;
+        changeReason?: string;
+        revision: number | null;
+      };
+      202: {
+        id: string;
+        action:
+          | "policy.publish"
+          | "policy.rollback"
+          | "roleBinding.create"
+          | "roleBinding.delete"
+          | "serviceIdentity.put"
+          | "serviceIdentity.delete"
+          | "bans.lift"
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
+        /** global, group:<id> or service:<id> */
+        scope: string;
+        status:
+          "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
+        author: string;
+        authorRealActor: Schema1 | null;
+        createdAt: number;
+        expiresAt: number;
+        decidedBy: string | null;
+        decidedByRealActor: Schema1 | null;
+        decidedAt: number | null;
+        reason: string | null;
+        dangerous: string[];
+        /** what the change does */
+        summary: Record<string, unknown>;
+        revision: number;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      409: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      422: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** The signature base the server builds for a signed request (RFC 9421), to compare with the partner's; nothing is verified or stored */
+  "POST /partners/signature-base": {
+    operationId: "postPartnersSignatureBase";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      method: string;
+      /** the URL the partner signed: the public one */
+      url: string;
+      headers: Record<string, string>;
+      label?: string;
+    };
+    responses: {
+      200: {
+        ok: boolean;
+        base?: string;
+        label?: string;
+        components?: string[];
+        error?: string;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+    };
+  };
+  /** The partner signing secrets whose sealed value did not open: they are never live until revoked or the sealing key is back */
+  "GET /partners/unreadable": {
+    operationId: "getPartnersUnreadable";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: undefined;
+    responses: {
+      200: {
+        items: {
+          /** the OAuth client_id: printable ASCII, no spaces */
+          clientId: string;
+          /** letters, digits, _, . and - */
+          keyId: string;
+          reason: "unknown-key" | "auth";
+          sealingKeyId?: string;
+          since: number;
+        }[];
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -15482,6 +20068,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15493,6 +20080,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -15522,6 +20110,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15533,6 +20122,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -15562,6 +20152,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15573,6 +20164,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -15602,6 +20194,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15613,6 +20206,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -15642,6 +20236,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15653,6 +20248,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -15711,6 +20307,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15722,6 +20319,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -15751,6 +20349,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15762,6 +20361,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -15791,6 +20391,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15802,6 +20403,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -15831,6 +20433,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15842,6 +20445,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -15871,6 +20475,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15882,6 +20487,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -15941,6 +20547,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15952,6 +20559,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -15981,6 +20589,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -15992,6 +20601,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -16021,6 +20631,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16032,6 +20643,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -16061,6 +20673,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16072,6 +20685,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -16101,6 +20715,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16112,6 +20727,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -16141,6 +20757,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16152,6 +20769,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -16181,6 +20799,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16192,6 +20811,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -16238,6 +20858,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16249,6 +20870,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -16278,6 +20900,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16289,6 +20912,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -16318,6 +20942,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16329,6 +20954,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -16358,6 +20984,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16369,6 +20996,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -16398,6 +21026,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16409,6 +21038,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -16438,6 +21068,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16449,6 +21080,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -16514,6 +21146,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16525,6 +21158,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -16554,6 +21188,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16565,6 +21200,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -16594,6 +21230,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16605,6 +21242,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -16634,6 +21272,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16645,6 +21284,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       429: {
         type: string;
@@ -16674,6 +21314,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16685,6 +21326,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -16714,6 +21356,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16725,6 +21368,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -16766,8 +21410,8 @@ export interface Routes {
           rates: number[];
         };
         transitions: {
-          from: Schema18;
-          to: Schema18;
+          from: Schema112;
+          to: Schema112;
           count: number;
         }[];
         rules: {
@@ -16815,6 +21459,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16826,6 +21471,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -16855,6 +21501,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16866,6 +21513,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -16895,6 +21543,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16906,6 +21555,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -16935,6 +21585,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16946,6 +21597,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       429: {
         type: string;
@@ -16975,6 +21627,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -16986,6 +21639,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -17015,6 +21669,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17026,6 +21681,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -17071,7 +21727,8 @@ export interface Routes {
             | "serviceIdentity.put"
             | "serviceIdentity.delete"
             | "bans.lift"
-            | "sessionPolicy.update";
+            | "sessionPolicy.update"
+            | "partnerSettings.update";
           scope: Schema13;
           status:
             | "pending"
@@ -17104,7 +21761,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -17150,6 +21808,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17161,6 +21820,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -17190,6 +21850,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17201,6 +21862,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -17230,6 +21892,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17241,6 +21904,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -17270,6 +21934,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17281,6 +21946,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -17310,6 +21976,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17321,6 +21988,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -17350,6 +22018,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17361,6 +22030,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       428: {
         type: string;
@@ -17390,6 +22060,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17401,6 +22072,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -17430,6 +22102,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17441,6 +22114,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -17487,7 +22161,8 @@ export interface Routes {
             | "serviceIdentity.put"
             | "serviceIdentity.delete"
             | "bans.lift"
-            | "sessionPolicy.update";
+            | "sessionPolicy.update"
+            | "partnerSettings.update";
           scope: Schema13;
           status:
             | "pending"
@@ -17520,7 +22195,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -17566,6 +22242,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17577,6 +22254,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -17606,6 +22284,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17617,6 +22296,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -17646,6 +22326,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17657,6 +22338,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -17686,6 +22368,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17697,6 +22380,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -17726,6 +22410,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17737,6 +22422,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -17766,6 +22452,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17777,6 +22464,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       428: {
         type: string;
@@ -17806,6 +22494,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17817,6 +22506,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -17846,6 +22536,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17857,6 +22548,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -17919,6 +22611,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17930,6 +22623,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -17959,6 +22653,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -17970,6 +22665,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -17999,6 +22695,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18010,6 +22707,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -18039,6 +22737,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18050,6 +22749,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -18079,6 +22779,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18090,6 +22791,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -18144,6 +22846,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18155,6 +22858,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -18184,6 +22888,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18195,6 +22900,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -18224,6 +22930,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18235,6 +22942,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -18264,6 +22972,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18275,6 +22984,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -18304,6 +23014,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18315,6 +23026,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -18373,6 +23085,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18384,6 +23097,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -18413,6 +23127,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18424,6 +23139,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -18453,6 +23169,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18464,6 +23181,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -18493,6 +23211,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18504,6 +23223,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -18540,7 +23260,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -18586,6 +23307,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18597,6 +23319,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -18626,6 +23349,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18637,6 +23361,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -18666,6 +23391,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18677,6 +23403,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -18706,6 +23433,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18717,6 +23445,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -18746,6 +23475,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18757,6 +23487,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -18784,7 +23515,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -18831,6 +23563,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18842,6 +23575,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -18871,6 +23605,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18882,6 +23617,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -18911,6 +23647,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18922,6 +23659,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -18951,6 +23689,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -18962,6 +23701,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -18991,6 +23731,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19002,6 +23743,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -19031,6 +23773,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19042,6 +23785,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -19066,14 +23810,14 @@ export interface Routes {
       trustProxy?: unknown;
       clientIpHeader?: string;
       identity?: {
-        user?: Schema16;
-        session?: Schema16;
-        tenant?: Schema16;
-        apiKey?: Schema16;
+        user?: Schema110;
+        session?: Schema110;
+        tenant?: Schema110;
+        apiKey?: Schema110;
         apiKeyPlan?: string;
         scopes?: string[];
-        username?: Schema16;
-        destination?: Schema16;
+        username?: Schema110;
+        destination?: Schema110;
       };
       routeKey?: string;
       profile?: string;
@@ -19096,7 +23840,7 @@ export interface Routes {
         };
         at: number;
         decision: {
-          action: Schema17;
+          action: Schema111;
           status?: number;
           code?: string;
           delayMs?: number;
@@ -19104,8 +23848,8 @@ export interface Routes {
           hits: {
             layer: string;
             rule: string;
-            action: Schema17;
-            wouldHaveBeen?: Schema17;
+            action: Schema111;
+            wouldHaveBeen?: Schema111;
             reason?: string;
           }[];
           tags: string[];
@@ -19171,6 +23915,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19182,6 +23927,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -19211,6 +23957,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19222,6 +23969,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -19251,6 +23999,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19262,6 +24011,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -19291,6 +24041,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19302,6 +24053,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -19331,6 +24083,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19342,6 +24095,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       429: {
         type: string;
@@ -19371,6 +24125,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19382,6 +24137,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -19411,6 +24167,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19422,6 +24179,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -19481,6 +24239,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19492,6 +24251,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -19521,6 +24281,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19532,6 +24293,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -19561,6 +24323,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19572,6 +24335,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -19601,6 +24365,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19612,6 +24377,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -19653,7 +24419,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -19699,6 +24466,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19710,6 +24478,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -19739,6 +24508,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19750,6 +24520,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -19779,6 +24550,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19790,6 +24562,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -19819,6 +24592,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19830,6 +24604,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -19859,6 +24634,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19870,6 +24646,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -19899,6 +24676,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19910,6 +24688,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -19963,6 +24742,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -19974,6 +24754,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -20003,6 +24784,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20014,6 +24796,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -20043,6 +24826,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20054,6 +24838,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -20083,6 +24868,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20094,6 +24880,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -20123,6 +24910,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20134,6 +24922,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -20178,7 +24967,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -20224,6 +25014,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20235,6 +25026,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -20264,6 +25056,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20275,6 +25068,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -20304,6 +25098,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20315,6 +25110,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -20344,6 +25140,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20355,6 +25152,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -20384,6 +25182,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20395,6 +25194,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -20424,6 +25224,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20435,6 +25236,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -20464,6 +25266,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20475,6 +25278,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -20502,7 +25306,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -20549,6 +25354,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20560,6 +25366,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -20589,6 +25396,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20600,6 +25408,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -20629,6 +25438,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20640,6 +25450,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -20669,6 +25480,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20680,6 +25492,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -20709,6 +25522,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20720,6 +25534,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -20749,6 +25564,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20760,6 +25576,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -20820,6 +25637,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20831,6 +25649,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -20860,6 +25679,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20871,6 +25691,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -20900,6 +25721,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20911,6 +25733,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -20940,6 +25763,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -20951,6 +25775,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -21012,6 +25837,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21023,6 +25849,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -21052,6 +25879,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21063,6 +25891,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -21092,6 +25921,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21103,6 +25933,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -21132,6 +25963,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21143,6 +25975,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -21172,6 +26005,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21183,6 +26017,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -21212,6 +26047,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21223,6 +26059,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -21252,6 +26089,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21263,6 +26101,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -21317,6 +26156,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21328,6 +26168,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -21357,6 +26198,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21368,6 +26210,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -21397,6 +26240,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21408,6 +26252,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -21437,6 +26282,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21448,6 +26294,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -21477,6 +26324,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21488,6 +26336,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -21552,6 +26401,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21563,6 +26413,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -21592,6 +26443,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21603,6 +26455,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -21632,6 +26485,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21643,6 +26497,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -21672,6 +26527,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21683,6 +26539,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -21712,6 +26569,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21723,6 +26581,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -21752,6 +26611,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21763,6 +26623,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -21792,6 +26653,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21803,6 +26665,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -21849,6 +26712,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21860,6 +26724,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -21889,6 +26754,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21900,6 +26766,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -21929,6 +26796,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21940,6 +26808,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -21969,6 +26838,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -21980,6 +26850,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -22009,6 +26880,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22020,6 +26892,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -22049,6 +26922,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22060,6 +26934,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -22104,6 +26979,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22115,6 +26991,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -22144,6 +27021,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22155,6 +27033,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -22184,6 +27063,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22195,6 +27075,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -22224,6 +27105,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22235,6 +27117,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -22264,6 +27147,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22275,6 +27159,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -22329,6 +27214,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22340,6 +27226,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -22369,6 +27256,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22380,6 +27268,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -22409,6 +27298,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22420,6 +27310,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -22449,6 +27340,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22460,6 +27352,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -22489,6 +27382,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22500,6 +27394,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -22529,6 +27424,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22540,6 +27436,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -22593,6 +27490,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22604,6 +27502,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -22633,6 +27532,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22644,6 +27544,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -22673,6 +27574,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22684,6 +27586,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -22713,6 +27616,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22724,6 +27628,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -22778,6 +27683,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22789,6 +27695,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -22818,6 +27725,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22829,6 +27737,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -22858,6 +27767,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22869,6 +27779,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -22898,6 +27809,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -22909,6 +27821,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -22957,7 +27870,8 @@ export interface Routes {
           | "serviceIdentity.put"
           | "serviceIdentity.delete"
           | "bans.lift"
-          | "sessionPolicy.update";
+          | "sessionPolicy.update"
+          | "partnerSettings.update";
         /** global, group:<id> or service:<id> */
         scope: string;
         status:
@@ -23003,6 +27917,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23014,6 +27929,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -23043,6 +27959,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23054,6 +27971,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -23083,6 +28001,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23094,6 +28013,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       409: {
         type: string;
@@ -23123,6 +28043,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23134,6 +28055,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -23163,6 +28085,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23174,6 +28097,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -23203,6 +28127,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23214,6 +28139,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -23271,6 +28197,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23282,6 +28209,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -23311,6 +28239,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23322,6 +28251,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -23351,6 +28281,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23362,6 +28293,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -23391,6 +28323,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23402,6 +28335,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -23442,6 +28376,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23453,6 +28388,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -23482,6 +28418,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23493,6 +28430,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -23522,6 +28460,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23533,6 +28472,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       404: {
         type: string;
@@ -23562,6 +28502,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23573,6 +28514,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -23602,6 +28544,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23613,6 +28556,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -23671,6 +28615,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23682,6 +28627,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       401: {
         type: string;
@@ -23711,6 +28657,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23722,6 +28669,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       403: {
         type: string;
@@ -23751,6 +28699,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23762,6 +28711,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       422: {
         type: string;
@@ -23791,6 +28741,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23802,6 +28753,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
       500: {
         type: string;
@@ -23831,6 +28783,7 @@ export interface Routes {
           | "too_large"
           | "unsupported_encoding"
           | "rate_limited"
+          | "partner_certificate_source_in_use"
           | "internal";
         detail?: string;
         issues?: {
@@ -23842,6 +28795,7 @@ export interface Routes {
         current?: unknown;
         dangerous?: string[];
         attemptsLeft?: number;
+        clients?: string[];
       };
     };
   };
@@ -24082,6 +29036,58 @@ export const manifest = {
   "GET /openapi.json": { operationId: "getOpenapiJson" },
   "GET /operators/me": {
     operationId: "getOperatorsMe",
+    statuses: [200, 400, 401, 403, 500],
+  },
+  "POST /partners/certificates/thumbprint": {
+    operationId: "postPartnersCertificatesThumbprint",
+    statuses: [200, 400, 401, 403, 500],
+  },
+  "GET /partners/clients": {
+    operationId: "getPartnersClients",
+    statuses: [200, 400, 401, 403, 500],
+  },
+  "GET /partners/clients/:id": {
+    operationId: "getPartnersClientsById",
+    statuses: [200, 400, 401, 403, 404, 500],
+  },
+  "PUT /partners/clients/:id": {
+    operationId: "putPartnersClientsById",
+    statuses: [200, 201, 400, 401, 403, 404, 409, 422, 500],
+  },
+  "DELETE /partners/clients/:id": {
+    operationId: "deletePartnersClientsById",
+    statuses: [204, 400, 401, 403, 404, 409, 500],
+  },
+  "POST /partners/clients/:id/certificates": {
+    operationId: "postPartnersClientsByIdCertificates",
+    statuses: [201, 400, 401, 403, 404, 409, 422, 500],
+  },
+  "POST /partners/clients/:id/keys": {
+    operationId: "postPartnersClientsByIdKeys",
+    statuses: [201, 400, 401, 403, 404, 409, 422, 500],
+  },
+  "POST /partners/clients/:id/secrets": {
+    operationId: "postPartnersClientsByIdSecrets",
+    statuses: [201, 400, 401, 403, 404, 409, 422, 500],
+  },
+  "POST /partners/clients/:id/secrets/:keyId/revoke": {
+    operationId: "postPartnersClientsByIdSecretsByKeyIdRevoke",
+    statuses: [200, 400, 401, 403, 404, 409, 422, 500],
+  },
+  "GET /partners/settings": {
+    operationId: "getPartnersSettings",
+    statuses: [200, 400, 401, 403, 500],
+  },
+  "PUT /partners/settings": {
+    operationId: "putPartnersSettings",
+    statuses: [200, 202, 400, 401, 403, 409, 422, 500],
+  },
+  "POST /partners/signature-base": {
+    operationId: "postPartnersSignatureBase",
+    statuses: [200, 400, 401, 403, 500],
+  },
+  "GET /partners/unreadable": {
+    operationId: "getPartnersUnreadable",
     statuses: [200, 400, 401, 403, 500],
   },
   "GET /policies/:scope": {

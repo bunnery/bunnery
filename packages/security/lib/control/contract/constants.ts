@@ -52,6 +52,8 @@ export const SECURITY_API_PERMISSIONS = /* @__PURE__ */ Object.freeze([
   "alerts:write",
   "rules:test",
   "sessions:write",
+  "partners:read",
+  "partners:write",
 ] as const);
 
 /** A permission's name. */
@@ -93,6 +95,7 @@ export const ROLE_PERMISSIONS: Readonly<
     "events:read",
     "alerts:read",
     "rules:test",
+    "partners:read",
   ] as const),
   operator: /* @__PURE__ */ Object.freeze([
     "policy:draft",
@@ -108,6 +111,7 @@ export const ROLE_PERMISSIONS: Readonly<
     "agents:write",
     "alerts:write",
     "sessions:write",
+    "partners:write",
   ] as const),
   owner: /* @__PURE__ */ Object.freeze(["roles:read", "roles:write"] as const),
 });
@@ -137,6 +141,7 @@ export const SECURITY_API_ERROR_CODES = /* @__PURE__ */ Object.freeze([
   "too_large",
   "unsupported_encoding",
   "rate_limited",
+  "partner_certificate_source_in_use",
   "internal",
 ] as const);
 

@@ -1760,16 +1760,19 @@ Standard Schema, for a form or a save.
 - Allowlist entries are addresses or ranges; `0.0.0.0/0` and `::/0` are
   refused (leave the list empty to allow any address).
 
-Certificate binding reads the client certificate a verifying source (a
-listener or a trusted proxy's header) vouched for. Until @bunnery/common
-provides one, no call has a certificate, and a client that binds its tokens
-to one is refused with `certificate-missing`.
+`tls_client_auth` and certificate binding read the client certificate
+that @bunnery/common's `./mtls` decided for the call (`clientCertificate(req)`):
+verified by the `Bun.serve` handshake, by `serveMtls()`, or by a trusted
+proxy through `forwardedClientCertificate()` mounted before
+`partners.requests()` and the token endpoint. A call with none, or one the
+handshake verified without saying which certificate it was, is refused with
+`certificate-missing`; so is every certificate client when no source runs.
 
 ### Recording partner calls
 
 `record` is called with every refusal, from `requests()` and from the
-token endpoint (`partner.refused`), every verified call
-(`partner.request`), and the first verified call of a client from an
+token endpoint (`partner.refused`), every verified call and every client
+the token endpoint authenticated (`partner.request`), and the first verified call of a client from an
 address it has not called from in 90 days, when it is not the client's
 first address (`partner.newAddress`). Each event is a `PartnerEvent`:
 its `type`, `at`, `endpoint` (`"requests"` or `"token"`), the `client` and
@@ -1795,8 +1798,11 @@ const partners = partnerVerification({
 ```
 
 - **Counters**: `partners.refused { client, code }` (the client `(none)`
-  before it is known), `partners.requests { client }` (the "last seen" of a
-  client) and `partners.new-address { client, kind: "ip", subject }`.
+  before it is known), `partners.requests { client, key }` (each verified
+  call and each client the token endpoint authenticated, under the key id
+  of the credential that matched, `(none)` for an unsigned call: the
+  control plane's "last used" of a credential) and
+  `partners.new-address { client, kind: "ip", subject }`.
 - **Events**, with `ring`: each refusal as a `block` under the rule
   `partner:<code>`, each new address as a `log` under
   `partner:new-address`, filed under the address key, with the client,
@@ -1858,8 +1864,17 @@ await registry.putSettings(
   deletes one.
 - **Settings** are the options of `partnerVerification()` that belong to
   the deployment (`publicOrigin`, `tokenEndpoint`, `proxies`, `floor`),
-  checked as it checks them. It reads its options once, so a change to the
-  settings applies when the app builds it again.
+  checked as it checks them, and the gateway's certificate source,
+  `certificate: { from }`: a preset of `forwardedClientCertificate()`
+  (`"rfc9440"`, `"envoy"`, `"aws-alb"`, `"gcp"`, `"nginx"`, `"cloudflare"`,
+  `"traefik"`) or `{ header, thumbprint?: true }`, absent when the
+  handshake's own certificate is used or none is. `partnerVerification()`
+  does not take `certificate`: the app passes it to
+  `forwardedClientCertificate()` with the same `proxies`. It reads its
+  options once, so a change to the settings applies when the app builds it
+  again.
+- **The control plane** manages the registry for you: see
+  [Partners in the control plane](#partners-in-the-control-plane).
 - **HMAC signing secrets** are stored as base64url text, which a store
   built with [`sealedFields()`](#sealing-secrets-at-rest) seals by default
   (`partnerClient.requestSigning.secrets.*.secret`).
@@ -2998,6 +3013,85 @@ const api = createSecurityApi({
   store (each send is claimed there); the open-alert list and its
   acknowledgements, digests, in-process queue and log belong to one
   instance.
+
+### Partners in the control plane
+
+Given the registry, `createSecurityApi()` serves `/partners/*`, the routes
+the security UI's Partners screens call (`GET /meta` says
+`partners: true`; without it they are not served):
+
+```ts
+import { partnerRegistry } from "@bunnery/security/partners";
+
+const registry = partnerRegistry({ store, security });
+const api = createSecurityApi({ store, /* … */ partners: registry });
+```
+
+- **Clients.** `GET /partners/clients` (a cursor page) and
+  `GET /partners/clients/:id` answer each client with its credentials as
+  key ids and dates only, never a secret, a hash or a sealed value; one
+  client also says when each credential was last used (`lastUsedAt`, from
+  the `partners.requests` counter's `key`, to the minute for the last 6
+  hours, the hour for 14 days and the day for 90) and marks a signing
+  secret that does not open (`unreadable: true`).
+  `PUT /partners/clients/:id` makes one (`revision: null`, `201`) or
+  changes it at the revision read (`200`; a stale one is a `409` with the
+  current client), with a `reason`. A secret it needs is made by the server
+  (a client secret for `client_secret`, an HMAC secret for `hmac-sha256`)
+  and shown once in `issued`; a change that keeps the method keeps its
+  secrets, which the body never carries. A key's id defaults to its RFC 7638 thumbprint, a
+  certificate's to its own thumbprint. A client the rules refuse is a `422`
+  with its `issues`. `DELETE /partners/clients/:id?revision&reason`
+  removes it.
+- **Credentials.** `POST /partners/clients/:id/secrets` with `use:
+  "client"` or `"signing"` issues a secret, shown once; the live ones of
+  that kind end after `overlapDays` (1, 7 or 30; 7 by default), those
+  already ended are dropped, and a client holds three at most (a `409`:
+  revoke one first). `POST /partners/clients/:id/keys` registers an
+  Ed25519 public key (`jwk`, or `pem` as `-----BEGIN PUBLIC KEY-----`) for
+  client assertions (`use: "assertion"`) or request signing (`use:
+  "signing"`), and `POST /partners/clients/:id/certificates` a client
+  certificate (`pem`) by its thumbprint, each rotating the same way.
+  `POST /partners/certificates/thumbprint` shows a certificate's
+  thumbprint, subject, issuer and validity, storing nothing.
+  `POST /partners/clients/:id/secrets/:keyId/revoke` removes any credential
+  by key id at once: a secret, a key or a certificate; the last one of a
+  kind stays (a `422`).
+- **Secrets that do not open.** While a client has a signing secret whose
+  sealed value does not open (`GET /partners/unreadable` lists them), a
+  change to it is a `409`; revoking such a secret is the way out, and drops
+  all of that client's at once.
+- **Settings.** `GET /partners/settings` (`revision: null` while none are
+  stored) and `PUT /partners/settings` with `{ settings, revision, reason }`,
+  checked as `putSettings()` checks them. Removing `certificate` while a
+  client authenticates with a certificate (`tls_client_auth`) or binds its
+  tokens to one is a `409` `partner_certificate_source_in_use` naming them
+  (`clients`, at most 20). Under `approvals: "two-person"` a change is an
+  approval (`202`, the action `partnerSettings.update`), carried out by a
+  second operator and checked again then.
+- **The signature-base tool.** `POST /partners/signature-base` with a
+  request's `method`, `url` and `headers` (its `Signature-Input` among
+  them, and `label` to pick one) answers the RFC 9421 signature base the
+  server builds for it, to compare with the partner's, or why it cannot
+  (`{ ok: false, error }`). It verifies and stores nothing.
+- **Who may do what.** `partners:read` (an analyst) reads, previews and
+  uses the tool; `partners:write` (an admin) changes. Making a secret
+  needs a fresh step-up, since the answer shows it; under two-person
+  approvals with no step-up hook it is refused (`403`). Every change is audited
+  with its reason (`partner.client.put`, `partner.client.remove`,
+  `partner.secret.issue`, `partner.secret.revoke`, `partner.key.register`,
+  `partner.certificate.register`, `partner.settings.update`), and no secret
+  is ever in the log.
+- **The certificate source in the app.** The gateway mounts the source the
+  settings name before `partners.requests()` and the token endpoint:
+
+  ```ts
+  import { forwardedClientCertificate } from "@bunnery/common/mtls";
+
+  const settings = await registry.settings();
+  if (settings?.certificate !== undefined)
+    app.use(forwardedClientCertificate({ from: settings.certificate.from, proxies: settings.proxies ?? [] }));
+  ```
 
 ### Testing a request and a draft's impact
 
