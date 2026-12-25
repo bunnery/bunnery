@@ -2,6 +2,7 @@
 import type { ErrorViewProps as KitErrorViewProps } from "../../kit/components/ErrorView";
 import { ErrorView as KitErrorView } from "../../kit/components/ErrorView";
 import { isApiError } from "../api/errors";
+import { useDescribeSecurityProblems } from "../problemWords";
 
 /** Props of {@link ErrorView}. */
 export type ErrorViewProps = Omit<KitErrorViewProps, "isApiError">;
@@ -12,6 +13,7 @@ export function ErrorView(props: ErrorViewProps) {
     <KitErrorView
       {...props}
       isApiError={isApiError}
+      describe={useDescribeSecurityProblems()}
     />
   );
 }

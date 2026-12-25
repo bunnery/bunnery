@@ -889,6 +889,23 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   too. @bunnery/common's `docsRouter` passes the four options through to
   its `"self-hosted"` viewer.
 
+- **An API's problems are worded by their code.** The APIs answer in
+  English, with a stable `code`, and each UI has one key per code:
+  `jobs.problems.QUEUE_NOT_FOUND`, `security.problems.conflict`,
+  `docs.problems.NETWORK_ERROR`, with `jobs.problems.HTTP` (and the
+  others' `HTTP`) for an HTTP error nobody explained. In a language the UI
+  is translated into, an error view's heading is the UI's message for the
+  code, and the jobs UI words a detail itself when the problem carries its
+  value (`jobs.problemDetails.RUNNER_NOT_FOUND`, from `context.runner`).
+  The API's own title and detail are kept wherever the UI has no words of
+  its own: in English, for a code newer than the UI, and for a detail or a
+  validation issue's message. That text carries `lang="en"` and
+  `data-untranslated`, so a screen reader reads it as English. Give the
+  key in `messages` to change a problem's words, in English too:
+  `messages: { en: { "jobs.problems.QUEUE_NOT_FOUND": "No such queue" } }`.
+  The sign-in pages word better-auth's error codes the same way, under
+  `auth.errors.`.
+
 The jobs and security UIs' own screens move onto these messages in steps;
 until a screen has, it shows its English text whatever the language.
 

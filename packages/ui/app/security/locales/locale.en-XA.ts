@@ -2728,6 +2728,40 @@ export default {
     "⟦Ţîċķ öñé ɱöŕé ṽéŕšîöñ ţö ċöɱƥáŕé. ··············⟧",
   "security.policyVersions.title": "⟦Ṽéŕšîöñš: {scope} ····⟧",
   "security.policyVersions.version": "⟦Ṽéŕšîöñ ···⟧",
+  "security.problems.HTTP": "⟦Ţĥé ŕéʠûéšţ ƒáîļéď ········⟧",
+  "security.problems.NETWORK_ERROR":
+    "⟦Ţĥé šéċûŕîţý ÁƤÎ ċöûļď ñöţ ƀé ŕéáċĥéď ···············⟧",
+  "security.problems.acting_on_behalf":
+    "⟦Ñöţ áļļöŵéď öñ šöɱéöñé éļšé''š ƀéĥáļƒ ···············⟧",
+  "security.problems.approval_closed": "⟦Ţĥîš áƥƥŕöṽáļ îš ċļöšéď ··········⟧",
+  "security.problems.approval_required": "⟦Áƥƥŕöṽáļ ñééďéď ······⟧",
+  "security.problems.audit_unavailable":
+    "⟦Ţĥé áûďîţ ļöĝ îš ûñáṽáîļáƀļé ············⟧",
+  "security.problems.break_glass_locked":
+    "⟦Ɓŕéáķ-ĝļášš áċċéšš îš ļöċķéď ············⟧",
+  "security.problems.confirmation_required": "⟦Ċöñƒîŕɱáţîöñ ñééďéď ········⟧",
+  "security.problems.conflict": "⟦Ċĥáñĝéď šîñċé ýöû öƥéñéď îţ ···········⟧",
+  "security.problems.csrf": "⟦Ċŕöšš-šîţé ŕéʠûéšţ ŕéƒûšéď ···········⟧",
+  "security.problems.forbidden": "⟦Ñöţ áļļöŵéď ·····⟧",
+  "security.problems.internal": "⟦Ţĥé šéċûŕîţý ÁƤÎ ƒáîļéď ··········⟧",
+  "security.problems.invalid_policy": "⟦Ţĥé ƥöļîċý îš ñöţ ṽáļîď ··········⟧",
+  "security.problems.invalid_request": "⟦Ţĥé ŕéʠûéšţ ŵáš ñöţ ṽáļîď ··········⟧",
+  "security.problems.locked": "⟦Ļöċķéď ···⟧",
+  "security.problems.not_found": "⟦Ñöţ ƒöûñď ····⟧",
+  "security.problems.not_modified": "⟦Ñöţĥîñĝ ċĥáñĝéď ······⟧",
+  "security.problems.partner_certificate_source_in_use":
+    "⟦Ƥáŕţñéŕš šţîļļ ûšé ţĥîš ċéŕţîƒîċáţé šöûŕċé ·················⟧",
+  "security.problems.rate_limited": "⟦Ţöö ɱáñý ŕéʠûéšţš ·······⟧",
+  "security.problems.self_approval":
+    "⟦Ýöû ċáñ''ţ áƥƥŕöṽé ýöûŕ öŵñ ċĥáñĝé ··············⟧",
+  "security.problems.session_expired": "⟦Ýöûŕ šéššîöñ ĥáš éñďéď ·········⟧",
+  "security.problems.session_locked": "⟦Ýöûŕ šéššîöñ îš ļöċķéď ·········⟧",
+  "security.problems.step_up_required": "⟦Ċöñƒîŕɱ îţ''š ýöû ·······⟧",
+  "security.problems.too_large": "⟦Ţĥé ŕéʠûéšţ îš ţöö ļáŕĝé ··········⟧",
+  "security.problems.unauthenticated": "⟦Šîĝñ-îñ ŕéʠûîŕéď ·······⟧",
+  "security.problems.unlock_failed":
+    "⟦Ţĥáţ ďîďñ''ţ ûñļöċķ ţĥé šéššîöñ ············⟧",
+  "security.problems.unsupported_encoding": "⟦Ûñšûƥƥöŕţéď éñċöďîñĝ ········⟧",
   "security.requestParse.badRequestLine":
     "⟦Ţĥé ƒîŕšţ ļîñé îš ñöţ ṀÉŢĤÖĎ /ƥáţĥ ĤŢŢƤ/1.1 ··················⟧",
   "security.requestParse.badTarget":

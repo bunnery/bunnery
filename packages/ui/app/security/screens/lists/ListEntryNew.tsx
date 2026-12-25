@@ -20,7 +20,7 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import {
   Checkbox,
@@ -31,7 +31,6 @@ import {
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useText } from "../../../kit/i18n";
-import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
 import { useCan } from "../../meta/hooks";
 import { Link } from "../../router";
@@ -423,7 +422,6 @@ function EntryForm({ scope }: ListEntryNewProps) {
         title={t("confirmTitle", { scope: scopeLabel(scope) })}
         confirmLabel={t("submit")}
         pendingLabel={t("saving")}
-        isApiError={isApiError}
         onConfirm={async () => {
           try {
             const answer = await save(

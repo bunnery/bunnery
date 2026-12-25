@@ -12,19 +12,18 @@ import type { GroupDto, ServiceDto } from "./queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Dialog } from "../../../kit/components/Dialog";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { Field } from "../../../kit/components/Field";
 import { Select, TextInput } from "../../../kit/components/inputs";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
 import { PageHeader } from "../../../kit/components/PageHeader";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
-import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
 import { useSecurityClient } from "../../context";
 import { useGlobalCanFn } from "../../meta/hooks";
@@ -178,7 +177,6 @@ function GroupDialog({ editing, groups, onClose }: GroupDialogProps) {
         <ProblemBanner
           error={error}
           title={t("saveFailed")}
-          isApiError={isApiError}
           onDismiss={() => setError(null)}
         />
       )}
@@ -439,7 +437,6 @@ export function GroupsScreen() {
         confirmLabel={t("deleteConfirm")}
         pendingLabel={t("deleting")}
         variant="danger"
-        isApiError={isApiError}
         onConfirm={async () => {
           const group = deleting!;
           try {

@@ -13,10 +13,9 @@ import { CopyButton } from "../../../kit/components/CopyButton";
 import { Field } from "../../../kit/components/Field";
 import { TextInput } from "../../../kit/components/inputs";
 import { PageHeader } from "../../../kit/components/PageHeader";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { useText } from "../../../kit/i18n/context";
 import { dataOf } from "../../api/client";
-import { isApiError } from "../../api/errors";
 import { useSecurityClient } from "../../context";
 import { Link } from "../../router";
 import {
@@ -201,12 +200,7 @@ export function SignatureBaseTool({ scope }: SignatureBaseToolProps) {
             </div>
           </div>
         </Card>
-        {failure !== null ? (
-          <ProblemBanner
-            error={failure}
-            isApiError={isApiError}
-          />
-        ) : null}
+        {failure !== null ? <ProblemBanner error={failure} /> : null}
         <Card
           title={t("result")}
           {...(result?.base === undefined

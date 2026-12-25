@@ -1,6 +1,7 @@
 import type { ErrorViewProps } from "../../kit/components/ErrorView";
 import { ErrorView as KitErrorView } from "../../kit/components/ErrorView";
 import { isApiError } from "../api/errors";
+import { useDescribeJobsProblems } from "../problemWords";
 
 export type { ErrorViewProps };
 
@@ -13,6 +14,7 @@ export function ErrorView(props: ErrorViewProps) {
     <KitErrorView
       {...props}
       isApiError={isApiError}
+      describe={useDescribeJobsProblems()}
     />
   );
 }

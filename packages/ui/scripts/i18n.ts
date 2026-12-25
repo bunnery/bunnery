@@ -76,7 +76,10 @@ export { cataloguesIn, reachable, translationProblems };
 
 /** A UI's messages: every catalogue its page and mount reach, by key. */
 export function uiMessages(ui: string): Map<string, CatalogueMessage> {
-  const entries = ["main.tsx", "mount.tsx"]
+  // `problems.ts` holds a UI's words for its API's error codes: translated
+  // like any message, but never bundled, since in English the API's own
+  // words are shown (`app/kit/problems.ts`).
+  const entries = ["main.tsx", "mount.tsx", "problems.ts"]
     .map((name) => join(PACKAGE_DIR, "app", ui, name))
     .filter((file) => existsSync(file));
   return scanMessages(entries, PACKAGE_DIR, (file) =>

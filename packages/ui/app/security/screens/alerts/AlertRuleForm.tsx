@@ -13,7 +13,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useText } from "../../../kit/i18n";
@@ -495,7 +495,6 @@ function RuleEditor({
         <ConfirmDialog
           open={deleting}
           onClose={() => setDeleting(false)}
-          isApiError={isApiError}
           variant="danger"
           title={t("deleteTitle", { title: rule.title })}
           confirmLabel={ta("delete")}

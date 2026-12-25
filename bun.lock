@@ -484,6 +484,7 @@
         "@bunnery/i18n": "workspace:^",
       },
       "devDependencies": {
+        "@better-auth/core": "1.7.27",
         "@better-auth/passkey": "1.7.27",
         "@bunnery/auth": "workspace:^",
         "@bunnery/client": "workspace:^",

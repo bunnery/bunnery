@@ -15,17 +15,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
 import { PageHeader } from "../../../kit/components/PageHeader";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
-import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
 import { useSecurityClient } from "../../context";
 import { Link } from "../../router";
@@ -243,7 +242,6 @@ function ServiceFormView({
         <ProblemBanner
           error={error}
           title={t("saveFailed")}
-          isApiError={isApiError}
           onDismiss={() => setError(null)}
         />
       )}
@@ -430,7 +428,6 @@ function ServiceFormView({
             id: service.id,
             code: codeTag,
           })}
-          isApiError={isApiError}
           onConfirm={async () => {
             try {
               await withStepUp(() =>

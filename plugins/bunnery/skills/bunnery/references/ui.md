@@ -314,6 +314,15 @@ The silent ones come first, then the loud ones.
     they show ids, as they do while the names load. An older
     @bunnery/security answers no such field, so nothing is asked.
     (`app/security/components/operatorNames.ts`)
+36. **Translating an API's error messages by their text.** The APIs answer
+    in English; a UI words a problem by its `code`, under
+    `<ui>.problems.<CODE>` (`jobs.problems.QUEUE_NOT_FOUND`,
+    `security.problems.conflict`, and `HTTP` for an HTTP error with no
+    problem body). Give those keys in `messages`, in English too, to change
+    the words. Text the UI did not word (the API's English detail, a
+    validation issue's message, a code newer than the UI) is shown with
+    `lang="en"` and `data-untranslated`; don't match on it in a test of
+    another language.
 
 ## Testing
 

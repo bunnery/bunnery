@@ -6,7 +6,7 @@
 import type { BanFilters } from "./banQueries";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
@@ -73,7 +73,6 @@ export function BulkLiftDialog({
     <ConfirmDialog
       open={open}
       onClose={onClose}
-      isApiError={isApiError}
       variant="danger"
       title={t("title")}
       confirmLabel={

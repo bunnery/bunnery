@@ -15,13 +15,12 @@ import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { Checkbox } from "../../../kit/components/inputs";
 import { PageHeader } from "../../../kit/components/PageHeader";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
-import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
 import { UrlPager } from "../../components/UrlPager";
 import { useUrlCursor } from "../../components/urlCursor";
@@ -73,7 +72,6 @@ function VersionDiff({
       <ProblemBanner
         error={diff.error}
         title={t("compareFailed")}
-        isApiError={isApiError}
       />
     );
   if (diff.data === undefined) return <Spinner label={t("comparing")} />;

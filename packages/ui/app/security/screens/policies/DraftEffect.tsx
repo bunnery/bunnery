@@ -11,7 +11,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "../../../kit/components/Button";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
@@ -74,7 +74,6 @@ export function DraftEffect({ scope, revision }: DraftEffectProps) {
       <ProblemBanner
         error={effect.error}
         title={t("failed")}
-        isApiError={isApiError}
       />
     );
   if (effect.data === undefined) return <Spinner label={t("loading")} />;

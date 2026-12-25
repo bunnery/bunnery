@@ -1048,6 +1048,67 @@ export type JobsUiMessageKey =
   | "jobs.overviewSections.workers"
   | "jobs.overviewSections.workersError"
   | "jobs.overviewSections.workersTruncated"
+  | "jobs.problemDetails.PAYLOAD_TOO_LARGE"
+  | "jobs.problemDetails.RUNNER_NOT_FOUND"
+  | "jobs.problems.ARGS_NOT_ALLOWED"
+  | "jobs.problems.BULK_LIMIT"
+  | "jobs.problems.CONFIG_NOT_ALLOWED"
+  | "jobs.problems.CONNECTION_LIMIT"
+  | "jobs.problems.CONTROL_CONTENDED"
+  | "jobs.problems.CSRF_REJECTED"
+  | "jobs.problems.DEFAULTS_CHANGED"
+  | "jobs.problems.DRIVER_ERROR"
+  | "jobs.problems.FORBIDDEN"
+  | "jobs.problems.HTTP"
+  | "jobs.problems.INTERNAL"
+  | "jobs.problems.INVALID_ARGUMENT"
+  | "jobs.problems.INVALID_JSON"
+  | "jobs.problems.INVALID_NAME"
+  | "jobs.problems.INVALID_RESPONSE"
+  | "jobs.problems.INVALID_SCHEDULE"
+  | "jobs.problems.JOBS_CLOSED"
+  | "jobs.problems.JOB_ACTIVE"
+  | "jobs.problems.JOB_NOT_FOUND"
+  | "jobs.problems.JOB_STATE_CONFLICT"
+  | "jobs.problems.LIMITS_CONTENDED"
+  | "jobs.problems.LOCK_LOST"
+  | "jobs.problems.LOCK_UNAVAILABLE"
+  | "jobs.problems.LOGS_NOT_RETAINED"
+  | "jobs.problems.NAME_NOT_ADDABLE"
+  | "jobs.problems.NETWORK_ERROR"
+  | "jobs.problems.NOT_FOUND"
+  | "jobs.problems.NOT_SUPPORTED"
+  | "jobs.problems.OPERATION_IN_PROGRESS"
+  | "jobs.problems.ORIGIN_REJECTED"
+  | "jobs.problems.PAYLOAD_TOO_LARGE"
+  | "jobs.problems.PROVIDER_NOT_FOUND"
+  | "jobs.problems.PROVIDER_SCHEMA_NOT_FOUND"
+  | "jobs.problems.QUEUE_CLOSED"
+  | "jobs.problems.QUEUE_FULL"
+  | "jobs.problems.QUEUE_NOT_FOUND"
+  | "jobs.problems.RANGE_NOT_RETAINED"
+  | "jobs.problems.RATE_LIMITED"
+  | "jobs.problems.REPEATABLE_NOT_FOUND"
+  | "jobs.problems.ROUTE_NOT_FOUND"
+  | "jobs.problems.RUNNER_NOT_CONFIGURABLE"
+  | "jobs.problems.RUNNER_NOT_FOUND"
+  | "jobs.problems.RUNNER_NOT_LOCAL"
+  | "jobs.problems.RUNNER_STOPPED"
+  | "jobs.problems.RUN_NOT_FOUND"
+  | "jobs.problems.SERIALIZATION"
+  | "jobs.problems.SUMMON_MARKER_CONTENDED"
+  | "jobs.problems.SUMMON_NOT_CONFIGURED"
+  | "jobs.problems.UNAUTHORIZED"
+  | "jobs.problems.UNEXPECTED_RESPONSE"
+  | "jobs.problems.UNSUPPORTED_MEDIA_TYPE"
+  | "jobs.problems.UNSUPPORTED_SUBPROTOCOL"
+  | "jobs.problems.VALIDATION"
+  | "jobs.problems.WORKER_CLOSED"
+  | "jobs.problems.WORKER_GONE"
+  | "jobs.problems.WORKER_NOT_CONTROLLABLE"
+  | "jobs.problems.WORKER_NOT_FOUND"
+  | "jobs.problems.WORKER_PERSISTENCE_NOT_ALLOWED"
+  | "jobs.problems.WORKER_STATE_CONFLICT"
   | "jobs.providers.apiVersions"
   | "jobs.providers.emptyDescription"
   | "jobs.providers.emptyTitle"
@@ -3338,6 +3399,67 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
     args: ["count", "total"],
     tags: [],
   },
+  "jobs.problemDetails.PAYLOAD_TOO_LARGE": { args: ["limit"], tags: [] },
+  "jobs.problemDetails.RUNNER_NOT_FOUND": { args: ["runner"], tags: [] },
+  "jobs.problems.ARGS_NOT_ALLOWED": { args: [], tags: [] },
+  "jobs.problems.BULK_LIMIT": { args: [], tags: [] },
+  "jobs.problems.CONFIG_NOT_ALLOWED": { args: [], tags: [] },
+  "jobs.problems.CONNECTION_LIMIT": { args: [], tags: [] },
+  "jobs.problems.CONTROL_CONTENDED": { args: [], tags: [] },
+  "jobs.problems.CSRF_REJECTED": { args: [], tags: [] },
+  "jobs.problems.DEFAULTS_CHANGED": { args: [], tags: [] },
+  "jobs.problems.DRIVER_ERROR": { args: [], tags: [] },
+  "jobs.problems.FORBIDDEN": { args: [], tags: [] },
+  "jobs.problems.HTTP": { args: [], tags: [] },
+  "jobs.problems.INTERNAL": { args: [], tags: [] },
+  "jobs.problems.INVALID_ARGUMENT": { args: [], tags: [] },
+  "jobs.problems.INVALID_JSON": { args: [], tags: [] },
+  "jobs.problems.INVALID_NAME": { args: [], tags: [] },
+  "jobs.problems.INVALID_RESPONSE": { args: [], tags: [] },
+  "jobs.problems.INVALID_SCHEDULE": { args: [], tags: [] },
+  "jobs.problems.JOBS_CLOSED": { args: [], tags: [] },
+  "jobs.problems.JOB_ACTIVE": { args: [], tags: [] },
+  "jobs.problems.JOB_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.JOB_STATE_CONFLICT": { args: [], tags: [] },
+  "jobs.problems.LIMITS_CONTENDED": { args: [], tags: [] },
+  "jobs.problems.LOCK_LOST": { args: [], tags: [] },
+  "jobs.problems.LOCK_UNAVAILABLE": { args: [], tags: [] },
+  "jobs.problems.LOGS_NOT_RETAINED": { args: [], tags: [] },
+  "jobs.problems.NAME_NOT_ADDABLE": { args: [], tags: [] },
+  "jobs.problems.NETWORK_ERROR": { args: [], tags: [] },
+  "jobs.problems.NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.NOT_SUPPORTED": { args: [], tags: [] },
+  "jobs.problems.OPERATION_IN_PROGRESS": { args: [], tags: [] },
+  "jobs.problems.ORIGIN_REJECTED": { args: [], tags: [] },
+  "jobs.problems.PAYLOAD_TOO_LARGE": { args: [], tags: [] },
+  "jobs.problems.PROVIDER_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.PROVIDER_SCHEMA_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.QUEUE_CLOSED": { args: [], tags: [] },
+  "jobs.problems.QUEUE_FULL": { args: [], tags: [] },
+  "jobs.problems.QUEUE_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.RANGE_NOT_RETAINED": { args: [], tags: [] },
+  "jobs.problems.RATE_LIMITED": { args: [], tags: [] },
+  "jobs.problems.REPEATABLE_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.ROUTE_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.RUNNER_NOT_CONFIGURABLE": { args: [], tags: [] },
+  "jobs.problems.RUNNER_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.RUNNER_NOT_LOCAL": { args: [], tags: [] },
+  "jobs.problems.RUNNER_STOPPED": { args: [], tags: [] },
+  "jobs.problems.RUN_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.SERIALIZATION": { args: [], tags: [] },
+  "jobs.problems.SUMMON_MARKER_CONTENDED": { args: [], tags: [] },
+  "jobs.problems.SUMMON_NOT_CONFIGURED": { args: [], tags: [] },
+  "jobs.problems.UNAUTHORIZED": { args: [], tags: [] },
+  "jobs.problems.UNEXPECTED_RESPONSE": { args: [], tags: [] },
+  "jobs.problems.UNSUPPORTED_MEDIA_TYPE": { args: [], tags: [] },
+  "jobs.problems.UNSUPPORTED_SUBPROTOCOL": { args: [], tags: [] },
+  "jobs.problems.VALIDATION": { args: [], tags: [] },
+  "jobs.problems.WORKER_CLOSED": { args: [], tags: [] },
+  "jobs.problems.WORKER_GONE": { args: [], tags: [] },
+  "jobs.problems.WORKER_NOT_CONTROLLABLE": { args: [], tags: [] },
+  "jobs.problems.WORKER_NOT_FOUND": { args: [], tags: [] },
+  "jobs.problems.WORKER_PERSISTENCE_NOT_ALLOWED": { args: [], tags: [] },
+  "jobs.problems.WORKER_STATE_CONFLICT": { args: [], tags: [] },
   "jobs.providers.apiVersions": { args: ["core", "summon"], tags: [] },
   "jobs.providers.emptyDescription": { args: [], tags: [] },
   "jobs.providers.emptyTitle": { args: [], tags: [] },

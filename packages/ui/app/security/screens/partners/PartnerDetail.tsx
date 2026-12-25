@@ -14,7 +14,7 @@ import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import { TextInput } from "../../../kit/components/inputs";
 import { KeyValue } from "../../../kit/components/KeyValue";
@@ -23,7 +23,6 @@ import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n/context";
 import { dataOf } from "../../api/client";
-import { isApiError } from "../../api/errors";
 import { OperatorName } from "../../components/OperatorName";
 import { ErrorView } from "../../components/ErrorView";
 import { SecretOnce } from "../../components/SecretOnce";
@@ -323,7 +322,6 @@ export function PartnerDetail({ scope }: PartnerDetailProps) {
           <ConfirmDialog
             open={revoking !== null}
             onClose={() => setRevoking(null)}
-            isApiError={isApiError}
             variant="danger"
             title={t("revokeTitle", { keyId: revoking ?? "" })}
             confirmLabel={t("revoke")}
@@ -348,7 +346,6 @@ export function PartnerDetail({ scope }: PartnerDetailProps) {
           <ConfirmDialog
             open={removing}
             onClose={() => setRemoving(false)}
-            isApiError={isApiError}
             variant="danger"
             title={t("removeTitle", { id: data.id })}
             confirmLabel={t("remove")}

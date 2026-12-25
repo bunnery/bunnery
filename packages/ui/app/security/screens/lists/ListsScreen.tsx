@@ -17,20 +17,19 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Toolbar } from "../../../kit/components/Toolbar";
 import { Field } from "../../../kit/components/Field";
 import { Select, TextInput } from "../../../kit/components/inputs";
 import { Pager } from "../../../kit/components/Pager";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
 import { useToast } from "../../../kit/components/toast";
 import { clientWindow } from "../../../kit/components/useClientPage";
 import { useText } from "../../../kit/i18n";
-import { isApiError } from "../../api/errors";
 import { download } from "../../components/download";
 import { ErrorView } from "../../components/ErrorView";
 import { useCan } from "../../meta/hooks";
@@ -462,7 +461,6 @@ function ListsView({ scope }: ListsScreenProps) {
         <ProblemBanner
           error={saveError}
           title={t("saveFailed")}
-          isApiError={isApiError}
           onDismiss={() => setSaveError(null)}
         />
       )}
@@ -507,7 +505,6 @@ function ListsView({ scope }: ListsScreenProps) {
         <ProblemBanner
           error={data.inheritedError}
           title={t("inheritedFailed")}
-          isApiError={isApiError}
         />
       )}
 
@@ -734,7 +731,6 @@ function ListsView({ scope }: ListsScreenProps) {
         }
         confirmLabel={t("discardDraft")}
         variant="danger"
-        isApiError={isApiError}
         onConfirm={async () => {
           if (draft !== null) await discard(draft.revision);
           toast.success(t("draftDiscarded"));

@@ -144,6 +144,11 @@ export default {
   "docs.http.tryIt.title": "⟦Ţŕý îţ ···⟧",
   "docs.http.tryIt.undocumented":
     "⟦Ñöţ á ďöċûɱéñţéď šţáţûš. Ďöċûɱéñţéď šûċċéšš: {statuses}. ···················⟧",
+  "docs.problems.HTTP": "⟦Ţĥé ŕéʠûéšţ ƒáîļéď ········⟧",
+  "docs.problems.INVALID_RESPONSE":
+    "⟦Ţĥé šéŕṽéŕ áñšŵéŕéď šöɱéţĥîñĝ öţĥéŕ ţĥáñ ĴŠÖÑ ··················⟧",
+  "docs.problems.NETWORK_ERROR":
+    "⟦Ţĥé šéŕṽéŕ ċöûļď ñöţ ƀé ŕéáċĥéď ·············⟧",
   "docs.schema.additional": "⟦áñý öţĥéŕ ƒîéļď ······⟧",
   "docs.schema.allOf": "⟦Áļļ öƒ ···⟧",
   "docs.schema.anyOf": "⟦Áñý öƒ ···⟧",
