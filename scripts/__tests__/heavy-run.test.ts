@@ -29,7 +29,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { availableParallelism, loadavg, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "bun:test";
 import {
@@ -55,6 +55,20 @@ function legacyWrapperText(): string {
     "bun-node-heavy",
   );
 }
+
+/**
+ * How much slower than an idle machine the cases may run: the 1-minute load
+ * per core when the file starts, at least 1 and at most 8. The cases start
+ * bash scripts that fork `ps`, `flock` and `lslocks` many times, and at a
+ * load of 60 on 16 cores one `heavy-queue.sh` took 14 s, so fixed bounds
+ * timed cases out that had done nothing wrong. Only the bounds on waiting
+ * for a condition scale; a check that something happens promptly (a
+ * deadline passed to `until`, a CPU figure) keeps its own number.
+ */
+const LOAD_FACTOR = Math.min(
+  8,
+  Math.max(1, Math.ceil(loadavg()[0]! / availableParallelism())),
+);
 
 /** A case that takes a few seconds; the bound is far above what it needs. */
 const SLOW = 60_000;
@@ -103,7 +117,7 @@ const sleep = (ms: number) => Bun.sleep(ms);
 async function until(
   what: string,
   check: () => boolean | Promise<boolean>,
-  timeoutMs = 10_000,
+  timeoutMs = 10_000 * LOAD_FACTOR,
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (!(await check())) {
@@ -447,7 +461,7 @@ function scenario(
         await box.cleanup();
       }
     },
-    timeout,
+    timeout * LOAD_FACTOR,
   );
 }
 
@@ -1212,9 +1226,12 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
       expect(loadEnd).toBeGreaterThanOrEqual(0);
       expect(burnt.slice(8)).toEqual([job.slot, "auto"]);
 
+      // A sleep's own CPU is bash starting and forking `date` and `sleep`:
+      // a few hundredths of a second idle, 0.11 s measured at a load of 50,
+      // and still a long way under the busy job's 2.
       const slept = of("job.sh nap 1");
-      expect(Number(slept[4])).toBeLessThan(0.1);
-      expect(Number(slept[5])).toBeLessThan(0.1);
+      expect(Number(slept[4])).toBeLessThan(0.25);
+      expect(Number(slept[5])).toBeLessThan(0.25);
     },
     SLOW,
   );
