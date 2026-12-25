@@ -1,6 +1,11 @@
 import type { EventName } from "../constants";
 import type { EventWire, JobsApiAckRejection, JobsApiGapMessage } from "../ws";
-import type { JobsLiveSnapshot, LiveHold, LiveHolderSpec } from "./client";
+import type {
+  JobsLivePosition,
+  JobsLiveSnapshot,
+  LiveHold,
+  LiveHolderSpec,
+} from "./client";
 
 /** One item of `JobsLive.events()`: an event, or a gap where events may be missing. */
 export type JobsLiveItem<E extends EventName = EventName> =
@@ -13,7 +18,11 @@ export type JobsLiveItem<E extends EventName = EventName> =
   | {
       /** Events on the channels may have been missed: read the state again over HTTP. */
       readonly kind: "gap";
-      /** Which, and why. `"slow-consumer"` with `fromSeq` `0` is the loop itself falling `maxBuffered` items behind. */
+      /**
+       * Which, and why. A `"slow-consumer"` gap the client adds itself, for
+       * the loop falling `maxBuffered` items behind, spans the events it
+       * dropped, `fromSeq` to `toSeq`.
+       */
       readonly gap: JobsApiGapMessage;
     };
 
@@ -41,7 +50,7 @@ export interface LiveEventsSource {
   /** Calls `listener` after each change of the snapshot. */
   readonly onChange: (listener: () => void) => () => void;
   /** The epoch and highest `seq` seen. */
-  readonly position: () => { epoch: string; seq: number } | undefined;
+  readonly position: () => JobsLivePosition | undefined;
 }
 
 /** States after which the iteration ends. */
@@ -58,6 +67,20 @@ export function liveEvents<E extends EventName>(
 ): AsyncIterableIterator<JobsLiveItem<E>> {
   const maxBuffered = options.maxBuffered ?? 1000;
   const waiting: JobsLiveItem<E>[] = [];
+  /**
+   * Where each waiting event stands, by item: an event's own position, an
+   * overflow gap's first dropped event's. `position()` stays before the
+   * oldest, so a saved position never passes an event the loop has not read.
+   */
+  const marks = new WeakMap<JobsLiveItem<E>, JobsLivePosition>();
+  /** The position of the oldest waiting item that has one. */
+  const behind = (): JobsLivePosition | undefined => {
+    for (const item of waiting) {
+      const mark = marks.get(item);
+      if (mark) return mark;
+    }
+    return undefined;
+  };
   const readers: ((result: IteratorResult<JobsLiveItem<E>>) => void)[] = [];
   /** The `"slow-consumer"` gap at the head of `waiting`, while it is there. */
   let overflow: { kind: "gap"; gap: JobsApiGapMessage } | undefined;
@@ -92,16 +115,18 @@ export function liveEvents<E extends EventName>(
     if (waiting.length === 0) finish();
   };
 
-  const push = (item: JobsLiveItem<E>): void => {
+  const push = (item: JobsLiveItem<E>, at?: JobsLivePosition): void => {
     if (done || ending) return;
     const read = readers.shift();
     if (read) {
       read({ done: false, value: item });
       return;
     }
+    if (at) marks.set(item, at);
     if (waiting.length >= maxBuffered) {
       // The oldest waiting items give way to one gap that says so.
-      if (waiting[0] === overflow) waiting.shift();
+      let first: JobsLivePosition | undefined;
+      if (waiting[0] === overflow) first = marks.get(waiting.shift()!);
       else
         overflow = {
           kind: "gap",
@@ -114,14 +139,27 @@ export function liveEvents<E extends EventName>(
             channels: [...channels],
           },
         };
-      while (waiting.length > 0 && waiting.length + 2 > maxBuffered)
-        waiting.shift();
-      const position = source.position();
-      overflow.gap.epoch = position?.epoch ?? "";
-      overflow.gap.toSeq = position?.seq ?? 0;
-      waiting.unshift(overflow);
+      let last: JobsLivePosition | undefined;
+      while (waiting.length > 0 && waiting.length + 2 > maxBuffered) {
+        const dropped = marks.get(waiting.shift()!);
+        first ??= dropped;
+        last = dropped ?? last;
+      }
       // With room for the gap alone, the gap stands for this item too.
-      if (waiting.length >= maxBuffered) return;
+      const alone = waiting.length + 2 > maxBuffered;
+      if (alone) {
+        first ??= at;
+        last = at ?? last;
+      }
+      if (first) {
+        marks.set(overflow, first);
+        overflow.gap.fromSeq = first.seq;
+      }
+      const end = last ?? first;
+      overflow.gap.epoch = end?.epoch ?? source.position()?.epoch ?? "";
+      if (end) overflow.gap.toSeq = end.seq;
+      waiting.unshift(overflow);
+      if (alone) return;
     }
     waiting.push(item);
   };
@@ -138,11 +176,15 @@ export function liveEvents<E extends EventName>(
     hold = source.hold({
       channels,
       events: options.events,
-      onEvent: (event) =>
-        push({
-          kind: "event",
-          event: event as Extract<EventWire, { type: E }>,
-        }),
+      onEvent: (event, at) =>
+        push(
+          {
+            kind: "event",
+            event: event as Extract<EventWire, { type: E }>,
+          },
+          at,
+        ),
+      behind,
       onGap: (gap) => push({ kind: "gap", gap }),
       onRejected: rejected,
     });

@@ -8,6 +8,7 @@ import type {
   JobsLiveEncryptor,
   JobsLiveEventsOptions,
   JobsLiveItem,
+  JobsLivePosition,
   JobsLiveReason,
   JobsLiveSnapshot,
   JobsLiveSocket,
@@ -136,3 +137,12 @@ export const badBuffer: JobsLiveEventsOptions = { maxBuffered: "10" };
 
 /** An item for one type only. */
 export const failedOnly: JobsLiveItem<"failed">["kind"] = "gap";
+
+/** `position()` is undefined before the first hello; `resumeFrom` takes what it gives. */
+const position: JobsLivePosition | undefined = live.position();
+// @ts-expect-error may be undefined
+export const seq: number = live.position().seq;
+if (position) connectJobsLive({ url: "ws://h/ws", resumeFrom: position });
+connectJobsLive({ url: "ws://h/ws", resumeFrom: { epoch: "e1", seq: 4 } });
+// @ts-expect-error seq is a number
+connectJobsLive({ url: "ws://h/ws", resumeFrom: { epoch: "e1", seq: "4" } });

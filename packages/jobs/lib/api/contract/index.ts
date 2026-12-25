@@ -16,6 +16,7 @@
 export * from "./constants";
 export { jobsLiveChannels } from "./live/channels";
 export type {
+  JobsLivePosition,
   JobsLiveReason,
   JobsLiveSnapshot,
   JobsLiveSocket,

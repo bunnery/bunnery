@@ -163,12 +163,30 @@ export interface LiveHolderSpec {
   channels: readonly string[];
   /** Only these event types. Omitted: every type. */
   events?: readonly EventName[];
-  /** Called for each event on these channels, once per event. */
-  onEvent?: (event: EventWire) => void;
+  /** Called for each event on these channels, once per event, with where it stands. */
+  onEvent?: (event: EventWire, at: JobsLivePosition) => void;
+  /**
+   * The position of the oldest event it was handed and has not passed on
+   * yet (an iterator's waiting events), so `position()` stays before it;
+   * `undefined` when none waits.
+   */
+  behind?: () => JobsLivePosition | undefined;
   /** Called when events on these channels may have been missed: refetch. */
   onGap?: (gap: JobsApiGapMessage) => void;
   /** Called with this holder's current rejections whenever they change. */
   onRejected?: (rejected: readonly JobsApiAckRejection[]) => void;
+}
+
+/**
+ * Where a live connection stands in the server's event stream: an `epoch`
+ * (one server instance's run) and the highest `seq` of it. Saved by an app,
+ * it is `resumeFrom` of the next `connectJobsLive()`.
+ */
+export interface JobsLivePosition {
+  /** The server instance's epoch, from its `hello`. */
+  readonly epoch: string;
+  /** The highest `seq` in that epoch that every handler and loop has been handed. */
+  readonly seq: number;
 }
 
 /** A hold on some channels, until released. */
@@ -225,6 +243,8 @@ export interface LiveClientOptions {
   rateLimitPauseMs?: number;
   /** Most seen `seq`s remembered for de-duplication. Defaults to 2 048. */
   seenLimit?: number;
+  /** A position from an earlier `position()`: the first connection resumes after it. */
+  resumeFrom?: JobsLivePosition;
   /** Largest subscribe frame, in characters, below the server's 16 KiB default. Defaults to 12 000. */
   maxFrameChars?: number;
   /**
@@ -402,7 +422,10 @@ function policyDetail(code: number): string {
 export class LiveClient {
   /** Options, defaults applied. */
   readonly #options: Required<
-    Omit<LiveClientOptions, "url" | "createSocket" | "encryptor" | "sealedPath">
+    Omit<
+      LiveClientOptions,
+      "url" | "createSocket" | "encryptor" | "sealedPath" | "resumeFrom"
+    >
   > & {
     url: LiveClientOptions["url"];
     createSocket: JobsLiveSocketFactory | undefined;
@@ -534,6 +557,11 @@ export class LiveClient {
             sealedPath: options.sealedPath,
             createSocket: options.createSocket,
           });
+    if (options.resumeFrom) {
+      // The first hello then resumes (same epoch) or reports epoch-changed.
+      this.#epoch = options.resumeFrom.epoch;
+      this.#lastSeq = options.resumeFrom.seq;
+    }
     this.#heartbeatMs = this.#options.heartbeatMs;
     this.#tokens = this.#options.messagesPerSecond * 2;
     this.#refilledAt = this.#options.timers.now();
@@ -554,11 +582,24 @@ export class LiveClient {
   /** The current status; the same object until something changes. */
   getSnapshot = (): JobsLiveSnapshot => this.#snapshot;
 
-  /** The epoch and the highest `seq` seen in it; `undefined` before the first `hello`. */
-  position = (): { epoch: string; seq: number } | undefined =>
-    this.#epoch === undefined
-      ? undefined
-      : { epoch: this.#epoch, seq: this.#lastSeq };
+  /**
+   * The epoch and the highest `seq` every holder has been handed: before
+   * the oldest event a holder still holds back, and in that event's epoch
+   * when it is an older one. `undefined` before the first `hello` (or
+   * `resumeFrom`).
+   */
+  position = (): JobsLivePosition | undefined => {
+    if (this.#epoch === undefined) return undefined;
+    let seq = this.#lastSeq;
+    for (const holder of this.#holders) {
+      const behind = holder.spec.behind?.();
+      if (behind === undefined) continue;
+      if (behind.epoch !== this.#epoch)
+        return { epoch: behind.epoch, seq: Math.max(0, behind.seq - 1) };
+      seq = Math.min(seq, behind.seq - 1);
+    }
+    return { epoch: this.#epoch, seq: Math.max(0, seq) };
+  };
 
   /** The `hello`'s session id, while connected. */
   sessionId: string | undefined;
@@ -1522,6 +1563,7 @@ export class LiveClient {
       }
     }
     const { event } = message;
+    const at: JobsLivePosition = { epoch: message.epoch, seq: message.seq };
     for (const holder of this.#holdersOf(message.subscriptions)) {
       if (delivered.has(holder)) {
         continue;
@@ -1530,7 +1572,7 @@ export class LiveClient {
         continue;
       }
       delivered.add(holder);
-      this.#call(() => holder.spec.onEvent?.(event));
+      this.#call(() => holder.spec.onEvent?.(event, at));
     }
   }
 
