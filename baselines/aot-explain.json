@@ -2087,91 +2087,60 @@
     "@bunnery/cache/http": {
       "pkg": "cache",
       "file": "lib/http/index.ts",
-      "recordedAt": "2026-12-18T05:46:58.251Z",
-      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "recordedAt": "2026-12-24T16:05:30.491Z",
+      "bunRevision": "1.5.0+9749a871a",
       "exit": 0,
       "ownCode": {
-        "percent": 52.2,
-        "fullSpeed": 415,
-        "total": 795
+        "percent": 92.1,
+        "fullSpeed": 35,
+        "total": 38
       },
       "packages": {
-        "percent": 18.8,
-        "fullSpeed": 13,
-        "total": 69
+        "percent": 53.6,
+        "fullSpeed": 22,
+        "total": 41
       },
-      "warnings": [
-        {
-          "where": "packages/cache/lib/http/frame.ts:182",
-          "cause": "builtin-result",
-          "runs": "in-loop",
-          "accesses": 54
-        }
-      ],
-      "notes": 215,
+      "warnings": [],
+      "notes": 21,
       "causes": {
         "(unranked)": {
-          "places": 14,
+          "places": 1,
           "accesses": 1
         },
         "builtin-property": {
-          "places": 9,
-          "accesses": 9
+          "places": 3,
+          "accesses": 3
         },
         "builtin-result": {
-          "places": 21,
-          "accesses": 82
+          "places": 2,
+          "accesses": 2
         },
         "call-result": {
-          "places": 13,
-          "accesses": 13
-        },
-        "changed-shape": {
           "places": 1,
           "accesses": 1
         },
-        "checked-element": {
-          "places": 4,
-          "accesses": 4
-        },
-        "checked-keys": {
-          "places": 6,
-          "accesses": 6
-        },
-        "checked-result": {
-          "places": 1,
-          "accesses": 2
-        },
         "computed-name": {
-          "places": 7,
-          "accesses": 7
-        },
-        "exposed-object": {
-          "places": 52,
-          "accesses": 94
+          "places": 3,
+          "accesses": 3
         },
         "exposed-variable": {
-          "places": 18,
-          "accesses": 9
-        },
-        "many-functions": {
-          "places": 3,
-          "accesses": 0
-        },
-        "other-value": {
           "places": 9,
-          "accesses": 9
+          "accesses": 5
         },
-        "outside-caller": {
-          "places": 16,
-          "accesses": 332
+        "missing-field": {
+          "places": 1,
+          "accesses": 1
         },
         "property-read": {
-          "places": 42,
-          "accesses": 96
+          "places": 1,
+          "accesses": 0
         }
       },
       "diagnostics": {
+        "TS100058": [
+          "packages/contract/lib/issues.ts:99",
+          "packages/contract/lib/issues.ts:125"
+        ],
         "TS100096": [
           "packages/common/lib/views.ts:184"
         ]

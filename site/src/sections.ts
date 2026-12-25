@@ -332,6 +332,7 @@ export const sections: Section[] = [
           "tags",
           "storage",
           "http-caching",
+          "idempotency",
           "tiers",
           "encryption",
         ],

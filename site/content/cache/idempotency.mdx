@@ -1,0 +1,161 @@
+---
+title: Make a retried request run once in Bun
+navTitle: Idempotency keys
+description: Stop a retried POST from charging twice with @bunnery/cache's idempotency middleware and the Idempotency-Key header, and read its 409 and 422 answers.
+---
+
+A client that sends a payment and loses the connection before the answer cannot tell whether the payment went through. If it sends the request again, the customer may pay twice. An **idempotency key** fixes that: the client puts a unique value in an `Idempotency-Key` header, and sends the same value when it retries. The server runs the first request, keeps its answer, and gives that answer to every retry without running anything again.
+
+Think of a cloakroom ticket. Hand in the same ticket twice and you get the same coat back, not a second coat.
+
+## When you need it
+
+- **A request changes something and must not happen twice**: a payment, an order, a message sent.
+- **Clients retry**: after a timeout, a dropped connection, or a phone moving between networks.
+
+Reads (`GET`) need none: running them twice changes nothing.
+
+## Run a payment once
+
+Install @bunnery/common, which runs the server, beside @bunnery/cache:
+
+```sh title="Terminal"
+bun add @bunnery/common @bunnery/cache
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/cache/idempotency/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { idempotency } from "@bunnery/cache/http";
+
+const cache = createCache({
+  driver: sqliteDriver({ path: "idempotency.sqlite" }),
+  namespace: "idempotency",
+});
+const once = idempotency(cache, {
+  // Whose keys these are. In your app: the signed-in user's id.
+  scope: (req) => req.headersObj.get("x-user") ?? undefined,
+});
+
+let payments = 0;
+const app = new BunHttpAdapter();
+
+app.post("/payments", once, async (req, res) => {
+  payments++;
+  console.log(`Charging payment ${payments}...`);
+  await Bun.sleep(300); // the payment provider
+  const { amount } = req.body as { amount: number };
+  res.status(201).json({ id: payments, amount });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Leave it running. Create `try.ts`, which pays, retries, reuses the key for another amount, and then sends one new payment twice at the same moment:
+
+```ts title="try.ts" from="examples/docs/cache/idempotency/try.ts"
+const url = "http://localhost:3000/payments";
+
+async function pay(label: string, key: string, amount: number) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "idempotency-key": key,
+      "x-user": "ada",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ amount }),
+  });
+  const replayed = response.headers.get("idempotent-replayed") === "true";
+  const body = (await response.json()) as { code?: string };
+  const shown = body.code ?? JSON.stringify(body);
+  console.log(
+    `${label}: ${response.status}${replayed ? " replayed" : ""} ${shown}`,
+  );
+}
+
+await pay("1", "order-41", 1500);
+await pay("2", "order-41", 1500); // a retry of 1
+await pay("3", "order-41", 9900); // the same key, another amount
+
+// Two at once with a new key: the second arrives while the first runs.
+await Promise.all([pay("4", "order-42", 700), pay("5", "order-42", 700)]);
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+1: 201 {"id":1,"amount":1500}
+2: 201 replayed {"id":1,"amount":1500}
+3: 422 idempotency-key-reused
+5: 409 idempotency-key-in-flight
+4: 201 {"id":2,"amount":700}
+```
+
+The server's terminal says `Charging payment` twice: for request 1, and for request 4.
+
+## What happened
+
+- **`idempotency(cache, { scope })`** makes the middleware. Placed before the handler, it claims each new key, lets the handler run, and keeps the answer for a day.
+- **Request 2** used the same key and the same body, so it got request 1's answer back, with `Idempotent-Replayed: true`. Nothing was charged.
+- **Request 3** used the same key with another amount. That is a mistake in the client, so the answer is `422`, not request 1's answer.
+- **Requests 4 and 5** arrived together. The first claimed the key; the second was told `409` while the first was still running. A client retries a `409` after a moment, and then gets the kept answer.
+- **`scope`** says whose keys these are, so one user's key can never return another user's answer. It is required. In a real app, return the signed-in user's id: a request with no user gets `401`.
+- **`sqliteDriver`** keeps the answers in a file, so they survive a restart. Behind several servers, use a shared driver such as Redis or Postgres: the claim then holds across all of them.
+
+## Where to put it
+
+- **After sign-in**, so `scope` knows the user.
+- **Before validation** and the handler. A request refused by validation is then kept like any other answer, and a retry with the same body gets the same `400`.
+
+## The answers
+
+Each error is a JSON problem (`application/problem+json`) with a `code` the client can act on.
+
+### `idempotency-key-missing`
+
+`400`: the route needs a key (`required: true`) and the request had none. Send a new unique key with each operation.
+
+### `idempotency-key-invalid`
+
+`400`: the key is empty, longer than the server allows (255 characters by default), or holds something other than visible ASCII. Send a key like a UUID, bare or in quotes.
+
+### `idempotency-key-reused`
+
+`422`: the key was already used for a different request: another body, URL, method or content type. Use a new key for a new operation.
+
+### `idempotency-key-in-flight`
+
+`409`: a request with this key is still running. Wait for the `Retry-After` seconds and send it again with the same key.
+
+### `idempotency-response-unreplayable`
+
+`409`: the operation for this key finished, but its answer was a stream that cannot be sent again. Look the result up, or use a new key for a new operation.
+
+## What it cannot promise
+
+The key makes a request run once while its answer is kept, which is a day by default. Two cases stay with your code:
+
+- **A server that dies** after doing the work and before keeping the answer leaves nothing to send again, so a retry runs the work again.
+- **Effects outside the answer**, such as an email or a queued job, are not undone or repeated by the middleware. Make them part of the same database transaction as the work, or check for them before doing them again.
+
+## Next
+
+For every option, read [HTTP response caching options](/cache/reference/http/).
