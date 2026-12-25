@@ -228,7 +228,7 @@ export class CardsService {
 
 ## Things to know
 
-- **The address, the headers and the cookies stay readable**, and so does the reply's status. Put what is private in the body. [What can still be seen](/encryption/how-to/encrypt-a-whole-request/#what-can-still-be-seen) says more.
+- **The address, the headers and the cookies stay readable**, and so do the reply's status and its headers, except the content type and a downloaded file's name, which are encrypted with the reply. Put what is private in the body. [What can still be seen](/encryption/how-to/encrypt-a-whole-request/#what-can-still-be-seen) says more.
 - **A refused request does not reach your exception filters.** It gets a plain reply with a `code`, such as `ENCRYPTION_REQUIRED`, because the page acts on that code.
 - **On a WebSocket gateway, `@Encrypted()` covers every message.** [Encrypt a NestJS WebSocket gateway on Bun](/nest/how-to/encrypt-a-gateway/) builds one.
 - **Only on @bunnery/nest.** `@Encrypted()` needs `BunHttpAdapter`.
