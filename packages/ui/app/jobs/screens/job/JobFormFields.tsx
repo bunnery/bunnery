@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { AddJobField, AddJobForm, AddJobTiming } from "./addJobForm";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -48,7 +49,7 @@ export interface JobNameFieldProps {
   /** Called with a new name. */
   onChange: (name: string) => void;
   /** The error to show under it. */
-  error: string | undefined;
+  error: ReactNode;
   /** `MetaDto.addableNames`: `null` for any name. */
   addableNames: string[] | null;
 }
@@ -160,7 +161,7 @@ export interface JobDataFieldProps {
   /** Called with the editor's new state. */
   onChange: (data: AddJobForm["data"]) => void;
   /** The error to show under it. */
-  error: string | undefined;
+  error: ReactNode;
   /** `limits.maxJobDataBytes`, metered as the data is typed. */
   maxBytes: number;
   /** Visible rows. Defaults to 8. */
@@ -201,7 +202,7 @@ export interface JobOptionsFieldsProps {
   /** Called with the fields that changed. */
   patch: (next: Partial<AddJobForm>) => void;
   /** The error to show under a field, if any. */
-  fieldError: (field: AddJobField) => string | undefined;
+  fieldError: (field: AddJobField) => ReactNode;
   /** The run-time input's own problem (out of range, unparseable), or `undefined` once it has none. */
   onRunAtProblem: (problem: string | undefined) => void;
 }

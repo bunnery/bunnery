@@ -73,11 +73,11 @@ describe("resolveMountLocale", () => {
   it.each([
     [
       { locale: "not a tag" },
-      'mountJobsUi: locale must be "auto" or a BCP 47 language tag',
+      'mountJobsUi: locale must be "auto" or a BCP 47 language tag, not "not a tag"',
     ],
     [
       { fallbackLocale: 3 },
-      "mountJobsUi: fallbackLocale must be a BCP 47 language tag",
+      "mountJobsUi: fallbackLocale must be a BCP 47 language tag, not 3",
     ],
     [
       { locales: [] },
@@ -85,7 +85,7 @@ describe("resolveMountLocale", () => {
     ],
     [
       { locales: ["fr", "??"] },
-      "mountJobsUi: each of locales must be a BCP 47 language tag",
+      'mountJobsUi: each of locales must be a BCP 47 language tag, not "??"',
     ],
     [
       { messages: [] },
@@ -148,11 +148,11 @@ describe("resolveI18n", () => {
   it.each([
     [
       { locale: "??" },
-      'locale must be "auto" or a BCP 47 language tag ("fr", "pt-BR")',
+      'locale must be "auto" or a BCP 47 language tag ("fr", "pt-BR"), not "??"',
     ],
     [
       { fallbackLocale: "" },
-      'fallbackLocale must be a BCP 47 language tag ("en")',
+      'fallbackLocale must be a BCP 47 language tag ("en"), not ""',
     ],
     [
       { locales: "fr" },

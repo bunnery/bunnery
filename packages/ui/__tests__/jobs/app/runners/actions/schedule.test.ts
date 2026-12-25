@@ -1,3 +1,4 @@
+import type { DescribeProblem } from "../../../../../app/kit/components/apiProblem";
 import { describe, expect, it } from "bun:test";
 import { ApiError } from "../../../../../app/jobs/api/errors";
 import {
@@ -177,6 +178,16 @@ describe("validateScheduleForm", () => {
   });
 });
 
+/** A `describe` that words each issue as the server did, unmarked: plain strings to compare. */
+const plainWords: DescribeProblem = (problem) => ({
+  title: { text: problem.title },
+  issues: problem.issues.map((issue) => ({
+    target: issue.target,
+    path: issue.path,
+    message: { text: issue.message },
+  })),
+});
+
 describe("server errors onto fields", () => {
   it("reads INVALID_SCHEDULE's issues as field errors, by path", () => {
     const error = new ApiError({
@@ -189,11 +200,12 @@ describe("server errors onto fields", () => {
         { target: "body", path: "schedule.tz", message: "unknown time zone" },
       ],
     });
-    expect(invalidScheduleErrors(error)).toEqual({
+    expect(invalidScheduleErrors(error, plainWords)).toEqual({
       "schedule.tz": "unknown time zone",
     });
     expect(
-      scheduleFieldErrors(invalidScheduleErrors(error), "cron").fields,
+      scheduleFieldErrors(invalidScheduleErrors(error, plainWords), "cron")
+        .fields,
     ).toEqual({ tz: "unknown time zone" });
   });
 
@@ -205,8 +217,8 @@ describe("server errors onto fields", () => {
       title: "Invalid schedule",
       detail: "Bun.cron: unknown time zone 'Mars/Base'",
     });
-    expect(invalidScheduleErrors(bare)).toEqual({});
-    expect(invalidScheduleErrors(new Error("boom"))).toEqual({});
+    expect(invalidScheduleErrors(bare, plainWords)).toEqual({});
+    expect(invalidScheduleErrors(new Error("boom"), plainWords)).toEqual({});
     const other = new ApiError({
       kind: "problem",
       status: 400,
@@ -214,7 +226,7 @@ describe("server errors onto fields", () => {
       title: "Validation failed",
       issues: [{ target: "body", path: "schedule.tz", message: "x" }],
     });
-    expect(invalidScheduleErrors(other)).toEqual({});
+    expect(invalidScheduleErrors(other, plainWords)).toEqual({});
   });
 
   it("maps VALIDATION paths onto fields, a bare path onto the mode's field", () => {

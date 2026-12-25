@@ -254,7 +254,7 @@ describe("a mounted UI's language", () => {
   it.each([
     [
       { locale: "not a tag" },
-      'mounting the fixture UI: locale must be "auto" or a BCP 47 language tag',
+      'mounting the fixture UI: locale must be "auto" or a BCP 47 language tag, not "not a tag"',
     ],
     [
       { locales: [] },

@@ -41,15 +41,27 @@ export type AuthUiMessageKey =
   | "auth.emailCode.sent"
   | "auth.emailCode.submit"
   | "auth.emailCode.title"
+  | "auth.errors.ACCOUNT_NOT_FOUND"
+  | "auth.errors.ASYNC_VALIDATION_NOT_SUPPORTED"
   | "auth.errors.AUTHENTICATION_FAILED"
+  | "auth.errors.BODY_MUST_BE_AN_OBJECT"
+  | "auth.errors.CALLBACK_URL_REQUIRED"
+  | "auth.errors.CHANGE_EMAIL_DISABLED"
   | "auth.errors.CREDENTIAL_ACCOUNT_NOT_FOUND"
   | "auth.errors.EMAIL_ALREADY_VERIFIED"
   | "auth.errors.EMAIL_CAN_NOT_BE_UPDATED"
+  | "auth.errors.EMAIL_MISMATCH"
   | "auth.errors.EMAIL_NOT_VERIFIED"
   | "auth.errors.EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION"
   | "auth.errors.FAILED_TO_CREATE_SESSION"
   | "auth.errors.FAILED_TO_CREATE_USER"
+  | "auth.errors.FAILED_TO_CREATE_VERIFICATION"
+  | "auth.errors.FAILED_TO_GET_SESSION"
+  | "auth.errors.FAILED_TO_GET_USER_INFO"
   | "auth.errors.FAILED_TO_UNLINK_LAST_ACCOUNT"
+  | "auth.errors.FAILED_TO_UPDATE_USER"
+  | "auth.errors.FIELD_NOT_ALLOWED"
+  | "auth.errors.ID_TOKEN_NOT_SUPPORTED"
   | "auth.errors.INVALID_BACKUP_CODE"
   | "auth.errors.INVALID_CALLBACK_URL"
   | "auth.errors.INVALID_CODE"
@@ -58,12 +70,17 @@ export type AuthUiMessageKey =
   | "auth.errors.INVALID_PASSWORD"
   | "auth.errors.INVALID_TOKEN"
   | "auth.errors.INVALID_TWO_FACTOR_COOKIE"
+  | "auth.errors.INVALID_USER"
   | "auth.errors.INVALID_USERNAME_OR_PASSWORD"
+  | "auth.errors.METHOD_NOT_ALLOWED_DEFER_SESSION_REQUIRED"
+  | "auth.errors.MISSING_FIELD"
   | "auth.errors.OTP_HAS_EXPIRED"
   | "auth.errors.OTP_NOT_ENABLED"
   | "auth.errors.PASSKEY_NOT_FOUND"
+  | "auth.errors.PASSWORD_ALREADY_SET"
   | "auth.errors.PASSWORD_TOO_LONG"
   | "auth.errors.PASSWORD_TOO_SHORT"
+  | "auth.errors.PROVIDER_NOT_FOUND"
   | "auth.errors.SESSION_EXPIRED"
   | "auth.errors.SESSION_NOT_FRESH"
   | "auth.errors.SOCIAL_ACCOUNT_ALREADY_LINKED"
@@ -72,6 +89,10 @@ export type AuthUiMessageKey =
   | "auth.errors.TOTP_ALREADY_ENABLED"
   | "auth.errors.TWO_FACTOR_NOT_ENABLED"
   | "auth.errors.USER_ALREADY_EXISTS"
+  | "auth.errors.USER_ALREADY_HAS_PASSWORD"
+  | "auth.errors.USER_EMAIL_NOT_FOUND"
+  | "auth.errors.USER_NOT_FOUND"
+  | "auth.errors.VALIDATION_ERROR"
   | "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED"
   | "auth.errors.blocked"
   | "auth.errors.captcha"
@@ -400,10 +421,16 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.emailCode.sent": { args: ["email"], tags: [] },
   "auth.emailCode.submit": { args: [], tags: [] },
   "auth.emailCode.title": { args: [], tags: [] },
+  "auth.errors.ACCOUNT_NOT_FOUND": { args: [], tags: [] },
+  "auth.errors.ASYNC_VALIDATION_NOT_SUPPORTED": { args: [], tags: [] },
   "auth.errors.AUTHENTICATION_FAILED": { args: [], tags: [] },
+  "auth.errors.BODY_MUST_BE_AN_OBJECT": { args: [], tags: [] },
+  "auth.errors.CALLBACK_URL_REQUIRED": { args: [], tags: [] },
+  "auth.errors.CHANGE_EMAIL_DISABLED": { args: [], tags: [] },
   "auth.errors.CREDENTIAL_ACCOUNT_NOT_FOUND": { args: [], tags: [] },
   "auth.errors.EMAIL_ALREADY_VERIFIED": { args: [], tags: [] },
   "auth.errors.EMAIL_CAN_NOT_BE_UPDATED": { args: [], tags: [] },
+  "auth.errors.EMAIL_MISMATCH": { args: [], tags: [] },
   "auth.errors.EMAIL_NOT_VERIFIED": { args: [], tags: [] },
   "auth.errors.EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION": {
     args: [],
@@ -411,7 +438,13 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   },
   "auth.errors.FAILED_TO_CREATE_SESSION": { args: [], tags: [] },
   "auth.errors.FAILED_TO_CREATE_USER": { args: [], tags: [] },
+  "auth.errors.FAILED_TO_CREATE_VERIFICATION": { args: [], tags: [] },
+  "auth.errors.FAILED_TO_GET_SESSION": { args: [], tags: [] },
+  "auth.errors.FAILED_TO_GET_USER_INFO": { args: [], tags: [] },
   "auth.errors.FAILED_TO_UNLINK_LAST_ACCOUNT": { args: [], tags: [] },
+  "auth.errors.FAILED_TO_UPDATE_USER": { args: [], tags: [] },
+  "auth.errors.FIELD_NOT_ALLOWED": { args: [], tags: [] },
+  "auth.errors.ID_TOKEN_NOT_SUPPORTED": { args: [], tags: [] },
   "auth.errors.INVALID_BACKUP_CODE": { args: [], tags: [] },
   "auth.errors.INVALID_CALLBACK_URL": { args: [], tags: [] },
   "auth.errors.INVALID_CODE": { args: [], tags: [] },
@@ -420,12 +453,20 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.errors.INVALID_PASSWORD": { args: [], tags: [] },
   "auth.errors.INVALID_TOKEN": { args: [], tags: [] },
   "auth.errors.INVALID_TWO_FACTOR_COOKIE": { args: [], tags: [] },
+  "auth.errors.INVALID_USER": { args: [], tags: [] },
   "auth.errors.INVALID_USERNAME_OR_PASSWORD": { args: [], tags: [] },
+  "auth.errors.METHOD_NOT_ALLOWED_DEFER_SESSION_REQUIRED": {
+    args: [],
+    tags: [],
+  },
+  "auth.errors.MISSING_FIELD": { args: [], tags: [] },
   "auth.errors.OTP_HAS_EXPIRED": { args: [], tags: [] },
   "auth.errors.OTP_NOT_ENABLED": { args: [], tags: [] },
   "auth.errors.PASSKEY_NOT_FOUND": { args: [], tags: [] },
+  "auth.errors.PASSWORD_ALREADY_SET": { args: [], tags: [] },
   "auth.errors.PASSWORD_TOO_LONG": { args: [], tags: [] },
   "auth.errors.PASSWORD_TOO_SHORT": { args: [], tags: [] },
+  "auth.errors.PROVIDER_NOT_FOUND": { args: [], tags: [] },
   "auth.errors.SESSION_EXPIRED": { args: [], tags: [] },
   "auth.errors.SESSION_NOT_FRESH": { args: [], tags: [] },
   "auth.errors.SOCIAL_ACCOUNT_ALREADY_LINKED": { args: [], tags: [] },
@@ -434,6 +475,10 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.errors.TOTP_ALREADY_ENABLED": { args: [], tags: [] },
   "auth.errors.TWO_FACTOR_NOT_ENABLED": { args: [], tags: [] },
   "auth.errors.USER_ALREADY_EXISTS": { args: [], tags: [] },
+  "auth.errors.USER_ALREADY_HAS_PASSWORD": { args: [], tags: [] },
+  "auth.errors.USER_EMAIL_NOT_FOUND": { args: [], tags: [] },
+  "auth.errors.USER_NOT_FOUND": { args: [], tags: [] },
+  "auth.errors.VALIDATION_ERROR": { args: [], tags: [] },
   "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED": { args: [], tags: [] },
   "auth.errors.blocked": { args: [], tags: [] },
   "auth.errors.captcha": { args: [], tags: [] },

@@ -210,18 +210,23 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // but with their English in the entry. The CAPTCHA's gate and the forms'
   // slot for its widget took it to 315.6 KiB (100.1 KiB gzipped), raised
   // deliberately; the widgets and their solving load only when a request
-  // needs a token, each provider a chunk of its own.
+  // needs a token, each provider a chunk of its own. A message for each of
+  // better-auth's error codes took it to 318.0 KiB (100.9 KiB gzipped),
+  // measured 2026-12-25 on Bun 1.5.0+9749a871a: raised to 320 / 102 KiB,
+  // the maintainer's decision, 2026-12-25.
   auth: {
-    entryBytes: 318 * 1024,
-    entryGzipBytes: 101 * 1024,
+    entryBytes: 320 * 1024,
+    entryGzipBytes: 102 * 1024,
     chunkBytes: 23 * 1024,
     chunkGzipBytes: 9 * 1024,
     lazy: true,
     // Its own language row, off the shared one (40 / 7.5 KiB): en-XA
     // 40.3 KiB (7.6 KiB gzipped), measured 2026-12-25 on Bun
-    // 1.5.0+9749a871a.
-    localeChunkBytes: 42 * 1024,
-    localeChunkGzipBytes: 8 * 1024,
+    // 1.5.0+9749a871a; 44.8 KiB (8.3 KiB gzipped) with a message for each
+    // of better-auth's error codes, the same day on the same Bun: raised to
+    // 46 / 9 KiB, the maintainer's decision, 2026-12-25.
+    localeChunkBytes: 46 * 1024,
+    localeChunkGzipBytes: 9 * 1024,
   },
 };
 
@@ -506,9 +511,12 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // The mount's shared chunk: 124.8 KiB (42.1 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a;
     // 126.4 KiB (42.8 KiB gzipped) with problems worded by code (the kit's
     // `describeProblems`), measured the same day on the same Bun: raised from
-    // 126 to 127 KiB, the maintainer's decision, 2026-12-25.
-    chunkBytes: 127 * 1024,
-    chunkGzipBytes: 43 * 1024,
+    // 126 to 127 KiB, the maintainer's decision, 2026-12-25; 127.1 KiB
+    // (43.1 KiB gzipped) with the side menu on messages and server problems
+    // marked in their language, measured the same day on the same Bun: raised
+    // to 128 / 44 KiB, the maintainer's decision, 2026-12-25.
+    chunkBytes: 128 * 1024,
+    chunkGzipBytes: 44 * 1024,
     lazy: true,
   },
   security: {
@@ -533,13 +541,16 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   },
   // The sign-in pages' mount: its shared chunk measured 47.9 KiB (17.4 KiB
   // gzipped), and 50.0 KiB (18.4 KiB gzipped) with the CAPTCHA's gate,
-  // raised deliberately.
+  // raised deliberately; 52.3 KiB (19.1 KiB gzipped) with a message for
+  // each of better-auth's error codes, measured 2026-12-25 on Bun
+  // 1.5.0+9749a871a: raised to 54 / 20 KiB, the maintainer's decision,
+  // 2026-12-25.
   auth: {
     // The mount module: 281.7 KiB (88.8 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
     entryBytes: 283 * 1024,
     entryGzipBytes: 89 * 1024,
-    chunkBytes: 52 * 1024,
-    chunkGzipBytes: 19 * 1024,
+    chunkBytes: 54 * 1024,
+    chunkGzipBytes: 20 * 1024,
     lazy: true,
   },
   idle: {

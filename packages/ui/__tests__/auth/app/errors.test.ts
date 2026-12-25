@@ -108,6 +108,23 @@ describe("problemOf", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("words a field refusal that names no rule of the app's, and better-auth's other codes, by their code", () => {
+    expect(
+      problemSentence(t, problemOf(failed(400, { code: "VALIDATION_ERROR" }))),
+    ).toBe(
+      "Some of what you entered isn't accepted. Check the fields and try again.",
+    );
+    expect(
+      problemSentence(
+        t,
+        problemOf(
+          failed(400, { code: "MISSING_FIELD", message: "Field is required" }),
+        ),
+      ),
+    ).toBe("A required detail is missing. Fill in every field and try again.");
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("shows an unknown code as something went wrong, logged once by code and never its body", () => {
     const body = { code: "SOMETHING_NEW", message: "secret detail" };
     expect(problemSentence(t, problemOf(failed(400, body)))).toBe(

@@ -364,8 +364,11 @@ describe("a mount module in a browser bundle", () => {
     expect(js).toContain("/sign-in/email");
     for (const other of others) expect(js).not.toContain(other);
     // 332,114 bytes measured 2026-12-25 on Bun 1.5.0+9749a871a, with the
-    // kit's translations and theme options grown across batch 2.
-    expect(js.length).toBeLessThan(335_000);
+    // kit's translations and theme options grown across batch 2; 339,693
+    // with a message for each of better-auth's error codes (counted three
+    // times: English and the two pseudo-locales), measured the same day on
+    // the same Bun: raised to 345,000, the maintainer's decision, 2026-12-25.
+    expect(js.length).toBeLessThan(345_000);
     expect(css).toBe("");
     // The control: the whole UI makes every one of those calls.
     const whole = await bundle(

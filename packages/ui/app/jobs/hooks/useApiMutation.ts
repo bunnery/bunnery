@@ -3,32 +3,44 @@ import type {
   UseMutationOptions,
   UseMutationResult,
 } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import type { ProblemIssueDto } from "../api/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import type { DescribeProblem } from "../../kit/components/apiProblem";
+import type { ApiError } from "../api/errors";
 import { isApiError } from "../api/errors";
 import { useToast } from "../../kit/components/toast";
-
-/** Field errors of a failed form submit: issue path (target stripped) → first message. */
-export type FieldErrors = Record<string, string>;
+import { fieldProblemsFrom } from "../../kit/hooks/useFieldProblems";
+import { useDescribeJobsProblems } from "../problemWords";
 
 /**
- * Turns `VALIDATION` issues into a field → message map. The key is the
- * issue's path within its target, so `body.opts.delay` is `"opts.delay"`
- * and a root-level `body` issue (empty path) is `"body"`. The first issue
- * per key wins.
+ * Field errors of a failed form submit: issue path (target stripped) →
+ * first message, in the words the UI's `describe` gave it (the API's own
+ * words marked as English on a page in another language).
+ */
+export type FieldErrors = Partial<Record<string, ReactNode>>;
+
+/** An issue's field key: its path within its target, or the target for the target itself. */
+function fieldKey(issue: { target: string; path: string }): string {
+  return issue.path === "" ? issue.target : issue.path;
+}
+
+/**
+ * A failure's issues as a field → message map, each in the words `describe`
+ * gave it (`fieldProblemsFrom`). The key is the issue's path within its
+ * target, so `body.opts.delay` is `"opts.delay"` and a root-level `body`
+ * issue (empty path) is `"body"`; only the issues `accept` takes are
+ * placed. The first issue per key wins.
  */
 export function issuesToFieldErrors(
-  issues: readonly ProblemIssueDto[],
+  error: ApiError,
+  describe: DescribeProblem,
+  accept: (issue: { target: string }) => boolean = () => true,
 ): FieldErrors {
-  const errors: FieldErrors = {};
-  for (const issue of issues) {
-    const key = issue.path === "" ? issue.target : issue.path;
-    if (!(key in errors)) {
-      errors[key] = issue.message;
-    }
-  }
-  return errors;
+  return fieldProblemsFrom(describe(error), (issue) =>
+    accept(issue) ? fieldKey(issue) : undefined,
+  ).fields;
 }
 
 /**
@@ -38,7 +50,7 @@ export function issuesToFieldErrors(
  * (the one mutation with a query, `expectedSeq`, is not a field), so they are
  * {@link UseApiMutationResult.unplacedIssues} instead.
  */
-function isFieldIssue(issue: ProblemIssueDto): boolean {
+function isFieldIssue(issue: { target: string }): boolean {
   return issue.target === "body";
 }
 
@@ -177,12 +189,16 @@ export function useApiMutation<
     },
   });
   const { error } = mutation;
+  const describe = useDescribeJobsProblems();
   const { fieldErrors, unplacedIssues } = useMemo(() => {
     const issues = validationIssues(error);
     return {
-      fieldErrors: issuesToFieldErrors(issues.filter(isFieldIssue)),
+      fieldErrors:
+        issues.length > 0 && isApiError(error)
+          ? issuesToFieldErrors(error, describe, isFieldIssue)
+          : {},
       unplacedIssues: issues.filter((issue) => !isFieldIssue(issue)),
     };
-  }, [error]);
+  }, [error, describe]);
   return { ...mutation, fieldErrors, unplacedIssues };
 }
