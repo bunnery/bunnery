@@ -249,6 +249,12 @@ The silent ones come first, then the loud ones.
     service page has no providers card; with no agent connected the tab
     says so and still saves a rule, which a service without that provider
     refuses when it takes the policy.
+20. **Linking to the sign-in pages' `/sign-out` and expecting it to sign
+    out.** The page asks first ("Sign out of this device?"), so a link or an
+    image no one meant to follow signs nobody out. Sign out from code with
+    better-auth's own `POST /sign-out`. Point better-auth's
+    `onAPIError.errorURL` at `authUiLinks().error`, so its failures land on
+    the pages' `/error`. (`app/auth/pages/SignOut.tsx`)
 
 ## Testing
 

@@ -167,3 +167,76 @@
     margin-inline: calc(-1 * var(--space-4));
   }
 }
+
+/* "Keep me signed in" and "Forgot password?" on one line, wrapping on a narrow phone. */
+.auth-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-5);
+}
+
+.auth-row a,
+.auth-below a {
+  font-weight: 600;
+}
+
+.auth-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* An action inside a form-level problem ("Send the confirmation link again"). */
+.auth-inline-action {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-inline-action:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.auth-choices {
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+
+.auth-choices .checkbox + .checkbox {
+  margin-block-start: var(--space-2);
+}
+
+/* A loading state in the shape of what comes (the sign-out button while
+   the page checks the session): a quiet pulse, none under reduced motion. */
+.auth-skeleton {
+  display: block;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  animation: auth-pulse 1.4s ease-in-out infinite;
+}
+
+.auth-skeleton-button {
+  width: 100%;
+  min-height: 44px;
+}
+
+@keyframes auth-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-skeleton {
+    animation: none;
+  }
+}

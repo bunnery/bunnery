@@ -379,6 +379,22 @@ option:
 The card is 440px wide on a tablet or wider and the whole width of a phone.
 Its colours, corners and font are `theme`'s ([Colour themes](#colour-themes)).
 
+The pages, under `basePath`:
+
+| Path | What it does |
+|---|---|
+| `/sign-in` | E-mail (or username, when the instance has them) and password, "Keep me signed in", links to sign-up and the reset. A visitor already signed in goes on to `afterSignIn`; one who came with an address to return to is asked to continue or use another account. |
+| `/sign-up` | Name, e-mail, password and your own sign-up fields, each checked with the server's rules first. |
+| `/check-email` | "Check your e-mail", worded alike whether or not an account uses the address, with "Send again" (once a minute) for a confirmation link. |
+| `/forgot-password`, `/reset-password` | Asks for a reset link, and sets the new password from it. |
+| `/verify-email` | Where better-auth's confirmation link lands: confirmed, or a new link for one that expired. |
+| `/sign-out` | Signs out of this device once asked, then `afterSignOut`; a visitor who is not signed in is told so, and offered sign-in. |
+| `/error` | better-auth's `onAPIError.errorURL`: what went wrong, in words, and the way back. |
+
+A `429` counts down on the form's button, read from `x-retry-after` or
+`Retry-After`. The return address (`returnParam`) is kept from page to page
+and into the links better-auth e-mails, and is checked before it is used.
+
 The pages take no `authorize`: they are for people who are not signed in
 yet. Every write they make goes to better-auth, so the router answers only
 `GET` and `HEAD`. Beside the shell and the bundle it serves the pages'

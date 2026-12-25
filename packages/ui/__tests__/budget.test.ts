@@ -178,13 +178,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     localeChunkBytes: 35 * 1024,
     localeChunkGzipBytes: 8 * 1024,
   },
-  // The sign-in pages' frame, measured at 253.1 KiB (80.5 KiB gzipped) for
-  // the entry and 20.6 KiB (7.4 KiB gzipped) for the largest chunk; the
-  // limits are those plus 10%. No TanStack Query: the pages call
-  // better-auth through the typed client alone.
+  // The sign-in pages with the core password pages, measured at 286.3 KiB
+  // (90.5 KiB gzipped) for the entry and 20.6 KiB (7.4 KiB gzipped) for
+  // the largest chunk; the limits are those plus 10%. No TanStack Query:
+  // the pages call better-auth through the typed client alone.
   auth: {
-    entryBytes: 278 * 1024,
-    entryGzipBytes: 89 * 1024,
+    entryBytes: 315 * 1024,
+    entryGzipBytes: 100 * 1024,
     chunkBytes: 23 * 1024,
     chunkGzipBytes: 9 * 1024,
     lazy: false,
@@ -202,7 +202,9 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
  * raised. Raised 2026-12-24 (Bun 1.5.0+9749a871a) for the security UI's
  * CAPTCHA screens, the first of its screens on messages (about 150): its
  * `en-XA` chunk measured 20.3 KiB (4.4 KiB gzipped), `ar-XB` 12.5 KiB
- * (3.3 KiB), so 22 / 5 KiB.
+ * (3.3 KiB), so 22 / 5 KiB. The sign-in pages, the first UI whose screens
+ * are all on messages, fit it: their en-XA chunk measured 16.1 KiB (3.5 KiB
+ * gzipped) with the core password pages.
  */
 const LOCALE_CHUNK_BUDGET = {
   /** A chunk, minified. */

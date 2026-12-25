@@ -10,6 +10,71 @@ import { messagesProblems } from "../../kit/browser/i18n/check";
 
 /** Every key of the auth UI's text: what `messages` takes for each locale. */
 export type AuthUiMessageKey =
+  | "auth.checkEmail.backToSignIn"
+  | "auth.checkEmail.general"
+  | "auth.checkEmail.notArrived"
+  | "auth.checkEmail.reset"
+  | "auth.checkEmail.signUp"
+  | "auth.checkEmail.title"
+  | "auth.checkEmail.verify"
+  | "auth.errors.EMAIL_ALREADY_VERIFIED"
+  | "auth.errors.EMAIL_NOT_VERIFIED"
+  | "auth.errors.FAILED_TO_CREATE_SESSION"
+  | "auth.errors.FAILED_TO_CREATE_USER"
+  | "auth.errors.INVALID_CALLBACK_URL"
+  | "auth.errors.INVALID_EMAIL"
+  | "auth.errors.INVALID_EMAIL_OR_PASSWORD"
+  | "auth.errors.INVALID_PASSWORD"
+  | "auth.errors.INVALID_TOKEN"
+  | "auth.errors.INVALID_USERNAME_OR_PASSWORD"
+  | "auth.errors.PASSWORD_TOO_LONG"
+  | "auth.errors.PASSWORD_TOO_SHORT"
+  | "auth.errors.SESSION_EXPIRED"
+  | "auth.errors.TOKEN_EXPIRED"
+  | "auth.errors.USER_ALREADY_EXISTS"
+  | "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED"
+  | "auth.errors.blocked"
+  | "auth.errors.captcha"
+  | "auth.errors.locked"
+  | "auth.errors.network"
+  | "auth.errors.originRefused"
+  | "auth.errors.tooMany"
+  | "auth.errors.tooManyIn"
+  | "auth.errors.unavailable"
+  | "auth.errors.unknown"
+  | "auth.fields.choose"
+  | "auth.fields.confirmLabel"
+  | "auth.fields.confirmMismatch"
+  | "auth.fields.confirmPlaceholder"
+  | "auth.fields.confirmRequired"
+  | "auth.fields.emailInvalid"
+  | "auth.fields.emailLabel"
+  | "auth.fields.emailPlaceholder"
+  | "auth.fields.emailRequired"
+  | "auth.fields.identifierLabel"
+  | "auth.fields.identifierPlaceholder"
+  | "auth.fields.identifierRequired"
+  | "auth.fields.nameLabel"
+  | "auth.fields.namePlaceholder"
+  | "auth.fields.nameRequired"
+  | "auth.fields.newPasswordHint"
+  | "auth.fields.newPasswordLabel"
+  | "auth.fields.newPasswordPlaceholder"
+  | "auth.fields.passwordLabel"
+  | "auth.fields.passwordPlaceholder"
+  | "auth.fields.passwordRequired"
+  | "auth.fields.passwordTooLong"
+  | "auth.fields.passwordTooShort"
+  | "auth.forgot.backToSignIn"
+  | "auth.forgot.intro"
+  | "auth.forgot.submit"
+  | "auth.forgot.title"
+  | "auth.forgot.unavailableBody"
+  | "auth.forgot.unavailableTitle"
+  | "auth.form.sendAgain"
+  | "auth.form.sentAgain"
+  | "auth.form.wait"
+  | "auth.form.working"
   | "auth.frame.crashBody"
   | "auth.frame.crashTitle"
   | "auth.frame.goToSignIn"
@@ -18,6 +83,65 @@ export type AuthUiMessageKey =
   | "auth.frame.notFoundBody"
   | "auth.frame.notFoundTitle"
   | "auth.frame.tryAgain"
+  | "auth.problem.account_not_linked"
+  | "auth.problem.codeIs"
+  | "auth.problem.email_doesnt_match"
+  | "auth.problem.internal_server_error"
+  | "auth.problem.intro"
+  | "auth.problem.please_restart_the_process"
+  | "auth.problem.signIn"
+  | "auth.problem.state_mismatch"
+  | "auth.problem.title"
+  | "auth.problem.unable_to_link_account"
+  | "auth.reset.askAgain"
+  | "auth.reset.done"
+  | "auth.reset.noToken"
+  | "auth.reset.signIn"
+  | "auth.reset.submit"
+  | "auth.reset.title"
+  | "auth.signIn.another"
+  | "auth.signIn.continue"
+  | "auth.signIn.forgot"
+  | "auth.signIn.goingOn"
+  | "auth.signIn.noAccount"
+  | "auth.signIn.notVerified"
+  | "auth.signIn.remember"
+  | "auth.signIn.signedInAs"
+  | "auth.signIn.signedInBody"
+  | "auth.signIn.submit"
+  | "auth.signIn.title"
+  | "auth.signOut.checking"
+  | "auth.signOut.done"
+  | "auth.signOut.intro"
+  | "auth.signOut.notSignedIn"
+  | "auth.signOut.signIn"
+  | "auth.signOut.submit"
+  | "auth.signOut.title"
+  | "auth.signUp.haveAccount"
+  | "auth.signUp.signIn"
+  | "auth.signUp.submit"
+  | "auth.signUp.title"
+  | "auth.signUp.unavailableBody"
+  | "auth.signUp.unavailableTitle"
+  | "auth.signUp.usernameLabel"
+  | "auth.signUp.usernamePlaceholder"
+  | "auth.signUp.usernameRequired"
+  | "auth.signUp.usernameTaken"
+  | "auth.verify.confirmed"
+  | "auth.verify.continue"
+  | "auth.verify.failedIntro"
+  | "auth.verify.signIn"
+  | "auth.verify.submit"
+  | "auth.verify.title"
+  | "kit.dateTime.outOfRange"
+  | "kit.dateTime.unreadable"
+  | "kit.divider.or"
+  | "kit.password.hide"
+  | "kit.password.hideLabel"
+  | "kit.password.show"
+  | "kit.password.showLabel"
+  | "kit.provider.continueWith"
+  | "kit.provider.lastUsed"
   | "kit.screenError.description"
   | "kit.screenError.reload"
   | "kit.screenError.title"
@@ -28,6 +152,71 @@ export type AuthUiText = { readonly [K in AuthUiMessageKey]: string };
 
 /** Each key's arguments and tags: a host's message may use these and no others. */
 export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
+  "auth.checkEmail.backToSignIn": { args: [], tags: [] },
+  "auth.checkEmail.general": { args: [], tags: [] },
+  "auth.checkEmail.notArrived": { args: [], tags: [] },
+  "auth.checkEmail.reset": { args: ["email"], tags: [] },
+  "auth.checkEmail.signUp": { args: ["email"], tags: [] },
+  "auth.checkEmail.title": { args: [], tags: [] },
+  "auth.checkEmail.verify": { args: ["email"], tags: [] },
+  "auth.errors.EMAIL_ALREADY_VERIFIED": { args: [], tags: [] },
+  "auth.errors.EMAIL_NOT_VERIFIED": { args: [], tags: [] },
+  "auth.errors.FAILED_TO_CREATE_SESSION": { args: [], tags: [] },
+  "auth.errors.FAILED_TO_CREATE_USER": { args: [], tags: [] },
+  "auth.errors.INVALID_CALLBACK_URL": { args: [], tags: [] },
+  "auth.errors.INVALID_EMAIL": { args: [], tags: [] },
+  "auth.errors.INVALID_EMAIL_OR_PASSWORD": { args: [], tags: [] },
+  "auth.errors.INVALID_PASSWORD": { args: [], tags: [] },
+  "auth.errors.INVALID_TOKEN": { args: [], tags: [] },
+  "auth.errors.INVALID_USERNAME_OR_PASSWORD": { args: [], tags: [] },
+  "auth.errors.PASSWORD_TOO_LONG": { args: [], tags: [] },
+  "auth.errors.PASSWORD_TOO_SHORT": { args: [], tags: [] },
+  "auth.errors.SESSION_EXPIRED": { args: [], tags: [] },
+  "auth.errors.TOKEN_EXPIRED": { args: [], tags: [] },
+  "auth.errors.USER_ALREADY_EXISTS": { args: [], tags: [] },
+  "auth.errors.VERIFICATION_EMAIL_NOT_ENABLED": { args: [], tags: [] },
+  "auth.errors.blocked": { args: [], tags: [] },
+  "auth.errors.captcha": { args: [], tags: [] },
+  "auth.errors.locked": { args: [], tags: [] },
+  "auth.errors.network": { args: [], tags: [] },
+  "auth.errors.originRefused": { args: [], tags: [] },
+  "auth.errors.tooMany": { args: [], tags: [] },
+  "auth.errors.tooManyIn": { args: ["seconds"], tags: [] },
+  "auth.errors.unavailable": { args: [], tags: [] },
+  "auth.errors.unknown": { args: [], tags: [] },
+  "auth.fields.choose": { args: [], tags: [] },
+  "auth.fields.confirmLabel": { args: [], tags: [] },
+  "auth.fields.confirmMismatch": { args: [], tags: [] },
+  "auth.fields.confirmPlaceholder": { args: [], tags: [] },
+  "auth.fields.confirmRequired": { args: [], tags: [] },
+  "auth.fields.emailInvalid": { args: [], tags: [] },
+  "auth.fields.emailLabel": { args: [], tags: [] },
+  "auth.fields.emailPlaceholder": { args: [], tags: [] },
+  "auth.fields.emailRequired": { args: [], tags: [] },
+  "auth.fields.identifierLabel": { args: [], tags: [] },
+  "auth.fields.identifierPlaceholder": { args: [], tags: [] },
+  "auth.fields.identifierRequired": { args: [], tags: [] },
+  "auth.fields.nameLabel": { args: [], tags: [] },
+  "auth.fields.namePlaceholder": { args: [], tags: [] },
+  "auth.fields.nameRequired": { args: [], tags: [] },
+  "auth.fields.newPasswordHint": { args: ["min"], tags: [] },
+  "auth.fields.newPasswordLabel": { args: [], tags: [] },
+  "auth.fields.newPasswordPlaceholder": { args: ["min"], tags: [] },
+  "auth.fields.passwordLabel": { args: [], tags: [] },
+  "auth.fields.passwordPlaceholder": { args: [], tags: [] },
+  "auth.fields.passwordRequired": { args: [], tags: [] },
+  "auth.fields.passwordTooLong": { args: ["max"], tags: [] },
+  "auth.fields.passwordTooShort": { args: ["min"], tags: [] },
+  "auth.forgot.backToSignIn": { args: [], tags: ["link"] },
+  "auth.forgot.intro": { args: [], tags: [] },
+  "auth.forgot.submit": { args: [], tags: [] },
+  "auth.forgot.title": { args: [], tags: [] },
+  "auth.forgot.unavailableBody": { args: [], tags: [] },
+  "auth.forgot.unavailableTitle": { args: [], tags: [] },
+  "auth.form.sendAgain": { args: [], tags: [] },
+  "auth.form.sentAgain": { args: [], tags: [] },
+  "auth.form.wait": { args: ["seconds"], tags: [] },
+  "auth.form.working": { args: [], tags: [] },
   "auth.frame.crashBody": { args: [], tags: [] },
   "auth.frame.crashTitle": { args: [], tags: [] },
   "auth.frame.goToSignIn": { args: [], tags: [] },
@@ -36,6 +225,65 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.frame.notFoundBody": { args: [], tags: [] },
   "auth.frame.notFoundTitle": { args: [], tags: [] },
   "auth.frame.tryAgain": { args: [], tags: [] },
+  "auth.problem.account_not_linked": { args: [], tags: [] },
+  "auth.problem.codeIs": { args: ["code"], tags: [] },
+  "auth.problem.email_doesnt_match": { args: [], tags: [] },
+  "auth.problem.internal_server_error": { args: [], tags: [] },
+  "auth.problem.intro": { args: [], tags: [] },
+  "auth.problem.please_restart_the_process": { args: [], tags: [] },
+  "auth.problem.signIn": { args: [], tags: [] },
+  "auth.problem.state_mismatch": { args: [], tags: [] },
+  "auth.problem.title": { args: [], tags: [] },
+  "auth.problem.unable_to_link_account": { args: [], tags: [] },
+  "auth.reset.askAgain": { args: [], tags: [] },
+  "auth.reset.done": { args: [], tags: [] },
+  "auth.reset.noToken": { args: [], tags: [] },
+  "auth.reset.signIn": { args: [], tags: [] },
+  "auth.reset.submit": { args: [], tags: [] },
+  "auth.reset.title": { args: [], tags: [] },
+  "auth.signIn.another": { args: [], tags: [] },
+  "auth.signIn.continue": { args: [], tags: [] },
+  "auth.signIn.forgot": { args: [], tags: [] },
+  "auth.signIn.goingOn": { args: [], tags: [] },
+  "auth.signIn.noAccount": { args: [], tags: ["link"] },
+  "auth.signIn.notVerified": { args: [], tags: [] },
+  "auth.signIn.remember": { args: [], tags: [] },
+  "auth.signIn.signedInAs": { args: ["email"], tags: [] },
+  "auth.signIn.signedInBody": { args: [], tags: [] },
+  "auth.signIn.submit": { args: [], tags: [] },
+  "auth.signIn.title": { args: [], tags: [] },
+  "auth.signOut.checking": { args: [], tags: [] },
+  "auth.signOut.done": { args: [], tags: [] },
+  "auth.signOut.intro": { args: [], tags: [] },
+  "auth.signOut.notSignedIn": { args: [], tags: [] },
+  "auth.signOut.signIn": { args: [], tags: [] },
+  "auth.signOut.submit": { args: [], tags: [] },
+  "auth.signOut.title": { args: [], tags: [] },
+  "auth.signUp.haveAccount": { args: [], tags: ["link"] },
+  "auth.signUp.signIn": { args: [], tags: [] },
+  "auth.signUp.submit": { args: [], tags: [] },
+  "auth.signUp.title": { args: [], tags: [] },
+  "auth.signUp.unavailableBody": { args: [], tags: [] },
+  "auth.signUp.unavailableTitle": { args: [], tags: [] },
+  "auth.signUp.usernameLabel": { args: [], tags: [] },
+  "auth.signUp.usernamePlaceholder": { args: [], tags: [] },
+  "auth.signUp.usernameRequired": { args: [], tags: [] },
+  "auth.signUp.usernameTaken": { args: [], tags: [] },
+  "auth.verify.confirmed": { args: [], tags: [] },
+  "auth.verify.continue": { args: [], tags: [] },
+  "auth.verify.failedIntro": { args: [], tags: [] },
+  "auth.verify.signIn": { args: [], tags: [] },
+  "auth.verify.submit": { args: [], tags: [] },
+  "auth.verify.title": { args: [], tags: [] },
+  "kit.dateTime.outOfRange": { args: [], tags: [] },
+  "kit.dateTime.unreadable": { args: [], tags: [] },
+  "kit.divider.or": { args: [], tags: [] },
+  "kit.password.hide": { args: [], tags: [] },
+  "kit.password.hideLabel": { args: [], tags: [] },
+  "kit.password.show": { args: [], tags: [] },
+  "kit.password.showLabel": { args: [], tags: [] },
+  "kit.provider.continueWith": { args: ["provider"], tags: [] },
+  "kit.provider.lastUsed": { args: [], tags: [] },
   "kit.screenError.description": { args: [], tags: [] },
   "kit.screenError.reload": { args: [], tags: [] },
   "kit.screenError.title": { args: [], tags: [] },
