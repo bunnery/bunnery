@@ -24,6 +24,7 @@ export const EVENT_ACTIONS = [
   "log",
   "tag",
   "delay",
+  "captcha",
   "challenge",
   "block",
   "ban",

@@ -29,12 +29,17 @@ export function validSubject(field: SubjectField, value: string): boolean {
   return text.length > 0 && text.length <= 512;
 }
 
+/** The pre-filled action: `challenge` or `captcha` when the URL names one, else `ban`. */
+function actionOf(value: string | null): "ban" | "challenge" | "captcha" {
+  return value === "challenge" || value === "captcha" ? value : "ban";
+}
+
 /** What the URL pre-fills: the subject field and value (flagged when bad), and the rest. */
 export function prefillOf(search: string): {
   field: SubjectField;
   value: string;
   flagged: boolean;
-  action: "ban" | "challenge";
+  action: "ban" | "challenge" | "captcha";
   duration: (typeof DURATIONS)[number];
   reason: string;
 } {
@@ -50,7 +55,7 @@ export function prefillOf(search: string): {
     field,
     value: flagged ? "" : raw,
     flagged,
-    action: params.get("action") === "challenge" ? "challenge" : "ban",
+    action: actionOf(params.get("action")),
     duration: (DURATIONS as readonly string[]).includes(duration ?? "")
       ? (duration as (typeof DURATIONS)[number])
       : "24h",

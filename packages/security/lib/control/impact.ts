@@ -63,13 +63,14 @@ export interface ImpactRun {
 }
 
 /** A decision's class. */
-type DecisionClass = "allow" | "challenge" | "refuse";
+type DecisionClass = "allow" | "captcha" | "challenge" | "refuse";
 
 /** The class of an action. */
 function classOf(action: string): DecisionClass {
   if (action === "block" || action === "ban" || action === "drop")
     return "refuse";
   if (action === "challenge") return "challenge";
+  if (action === "captcha") return "captcha";
   return "allow";
 }
 

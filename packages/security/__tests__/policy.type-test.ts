@@ -61,7 +61,15 @@ export const typo: SecurityPolicy = { list: [] };
 assertType<
   Equal<
     Decision["action"],
-    "allow" | "log" | "tag" | "delay" | "challenge" | "block" | "ban" | "drop"
+    | "allow"
+    | "log"
+    | "tag"
+    | "delay"
+    | "captcha"
+    | "challenge"
+    | "block"
+    | "ban"
+    | "drop"
   >
 >();
 assertType<Equal<SecurityAction, Decision["action"]>>();

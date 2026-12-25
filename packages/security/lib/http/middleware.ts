@@ -33,7 +33,7 @@ import {
 import { dropResponse, refusalResponse } from "../serve/respond";
 import { captchaResponse } from "../captcha/gate";
 import type { CaptchaCheck } from "../captcha/gate";
-import { tokenReader } from "../serve/captcha";
+import { admittedWith, tokenReader } from "../serve/captcha";
 import { csrf, csrfDecision } from "./csrf";
 import type { CsrfGuard, CsrfOptions } from "./csrf";
 import { profileOf } from "./profile";
@@ -333,6 +333,7 @@ export function createRouteStage(
         req.request.headers,
         req.hasDeferredBody ? undefined : req.body,
       ),
+      admittedWith(state.early, state.route),
     );
     return isThenable(check)
       ? Promise.resolve(check).then((c) => afterCaptcha(res, next, state, c))

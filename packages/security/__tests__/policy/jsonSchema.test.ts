@@ -253,6 +253,19 @@ const EVERYTHING = {
         profile: "signup",
         provider: ["turnstile", "pow"],
         onUnavailable: "open",
+        require: "onRisk",
+        riskAt: 2,
+      },
+      {
+        id: "login-after-failures",
+        profile: "login",
+        provider: "turnstile",
+        require: {
+          afterFailures: 3,
+          window: "15m",
+          by: ["username", "address"],
+          for: "15m",
+        },
       },
     ],
     token: {

@@ -338,7 +338,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
           key: KEY,
           routes: ROUTES,
           action: oneOf(
-            ["ban", "challenge", "ladder"],
+            ["ban", "challenge", "captcha", "ladder"],
             'what the tripped key gets; default "ban"',
           ),
           duration: {
@@ -490,7 +490,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
                 "the condition: a matcher, or all / any / not of conditions (see the @bunnery/security README's Request rules section; checked by the validator)",
             },
             action: str(
-              "what a match does (block, challenge, tag, log, ban, drop, delay)",
+              "what a match does (block, challenge, captcha, tag, log, ban, drop, delay)",
             ),
             weight: num("the offence weight a match adds", 0),
             mode: MODE,
@@ -602,7 +602,50 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
               below: num("the score under which a pass is escalated", 0, 1),
               to: str("the provider asked for instead"),
             }),
-            require: oneOf(["always"], "when a token is asked for"),
+            require: {
+              description:
+                "when a token is asked for; default always (see the @bunnery/security README's CAPTCHA rules section)",
+              anyOf: [
+                oneOf(
+                  ["always", "onRisk", "onChallenge"],
+                  "always, when the request's risk reaches riskAt, or instead of a challenge",
+                ),
+                closed("after failed sign-ins: a CAPTCHA ban for the key", {
+                  afterFailures: int(
+                    "the failures that ask for a token, 1 to 1000",
+                    1,
+                    1000,
+                  ),
+                  window: {
+                    ...DURATION,
+                    description: "the window the failures are counted in",
+                  },
+                  by: {
+                    description:
+                      "who the failures count against: username, address, or both (each counted on its own)",
+                    anyOf: [
+                      oneOf(["username", "address"], "one key"),
+                      {
+                        ...list(
+                          oneOf(["username", "address"], "a key"),
+                          "keys",
+                        ),
+                        minItems: 1,
+                        maxItems: 2,
+                      },
+                    ],
+                  },
+                  for: {
+                    ...DURATION,
+                    description: "how long the key's requests need a token",
+                  },
+                }),
+              ],
+            },
+            riskAt: num(
+              'with require "onRisk": the request risk that asks for a token, above 0',
+              0,
+            ),
             remember: {
               ...DURATION,
               description: "how long a pass is remembered for the client",
@@ -903,7 +946,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
         }),
         asn: int("an autonomous system number", 0),
         action: oneOf(
-          ["allow", "block", "challenge", "drop"],
+          ["allow", "block", "challenge", "captcha", "drop"],
           "what a match does (required in the effective policy)",
         ),
         override: bool(

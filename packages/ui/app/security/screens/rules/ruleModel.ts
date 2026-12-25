@@ -14,6 +14,7 @@ export type RuleJson = Readonly<Record<string, unknown>>;
 export const RULE_ACTIONS = [
   "block",
   "challenge",
+  "captcha",
   "ban",
   "drop",
   "log",

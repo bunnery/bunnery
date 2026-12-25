@@ -129,7 +129,8 @@ export type RuleCondition =
   | { readonly not: RuleCondition };
 
 /** What a rule does when its condition holds. */
-export type RequestRuleAction = "log" | "block" | "challenge" | "ban" | "drop";
+export type RequestRuleAction =
+  "log" | "block" | "challenge" | "captcha" | "ban" | "drop";
 
 /** A request rule. */
 export interface RequestRule {
@@ -139,7 +140,9 @@ export interface RequestRule {
   readonly when: RuleCondition;
   /**
    * What a hit does: `log` (recorded only), `block` (refused), `challenge`
-   * (a challenge; `block` without a challenge flow), `ban` (refused,
+   * (a challenge; `block` without a challenge flow), `captcha` (the request
+   * goes on only with a good CAPTCHA token; a challenge without CAPTCHA
+   * providers), `ban` (refused,
    * and the client address banned for {@link duration}), `drop` (the
    * connection closed with no answer). Default `block`.
    */

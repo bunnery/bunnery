@@ -49,7 +49,9 @@ export function BanNew({ scope }: BanNewProps) {
   const [initial] = useState(() => prefillOf(search));
   const [field, setField] = useState<SubjectField>(initial.field);
   const [value, setValue] = useState(initial.value);
-  const [action, setAction] = useState<"ban" | "challenge">(initial.action);
+  const [action, setAction] = useState<"ban" | "challenge" | "captcha">(
+    initial.action,
+  );
   const [duration, setDuration] = useState(initial.duration);
   const [reason, setReason] = useState(initial.reason);
   const [busy, setBusy] = useState(false);
@@ -231,11 +233,12 @@ export function BanNew({ scope }: BanNewProps) {
                 value={action}
                 data-testid="ban-action"
                 onChange={(e) =>
-                  setAction(e.target.value as "ban" | "challenge")
+                  setAction(e.target.value as "ban" | "challenge" | "captcha")
                 }
               >
                 <option value="ban">Ban</option>
                 <option value="challenge">Challenge</option>
+                <option value="captcha">Ask for a CAPTCHA token</option>
               </select>
             )}
           </Field>

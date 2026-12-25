@@ -24,6 +24,7 @@ import { Link } from "../../router";
 import { actionGroup } from "../actions";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
+import { actionText } from "../../actionText";
 
 /** An event as the feed shows it. */
 type FeedEvent = LiveEventMessageDto["event"];
@@ -162,7 +163,7 @@ export function ActivityFeed() {
                       {formatTime(event.at)}
                     </Link>
                     <Badge tone={ACTION_TONE[actionGroup(event.action)]}>
-                      {event.action}
+                      {actionText(event.action)}
                     </Badge>
                   </div>
                   <div className="feed-item-subject">

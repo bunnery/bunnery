@@ -24,6 +24,7 @@ import type {
   ChallengeContext,
   ChallengeDescriptor,
 } from "../challenge/types";
+import type { Decision } from "../engine/decision";
 import type { RequestFacts } from "../engine/facts";
 import type { CompiledPolicy } from "../policy/compile";
 import { compileRuleCondition, RuleInput } from "../rules/compile";
@@ -49,6 +50,9 @@ export const CAPTCHA_ESCALATED_EVENT = "captcha.escalated";
 
 /** The header a client names its token's provider in, among a rule's alternatives. */
 export const CAPTCHA_PROVIDER_HEADER = "x-captcha-provider";
+
+/** The rule id a request decided `captcha` that no CAPTCHA rule covers is checked under. */
+export const FALLBACK_RULE_ID = "captcha";
 
 /** How often a provider that refuses our own request is logged. */
 const MISCONFIGURED_LOG_INTERVAL = 60_000;
@@ -178,6 +182,17 @@ interface CompiledRule {
   readonly escalateTo: Choice | undefined;
   /** The score under which a pass is escalated. */
   readonly escalateBelow: number;
+  /**
+   * When it asks: `always`; `onRisk` (the decision's risk reaches
+   * {@link riskAt}); `decided`, only for a request the engine decided
+   * `captcha` (`require: { afterFailures }`, whose CAPTCHA bans decide it,
+   * and `"onChallenge"`, whose challenges the engine turns into it).
+   */
+  readonly require: "always" | "onRisk" | "decided";
+  /** Whether a challenge it covers is answered with a token instead (`require: "onChallenge"`). */
+  readonly inline: boolean;
+  /** With `onRisk`, the risk that asks. */
+  readonly riskAt: number;
 }
 
 /** A policy's `captcha` section, compiled. */
@@ -280,6 +295,12 @@ export class CaptchaGate {
   readonly #breakers = new Map<string, ProviderBreaker>();
   /** When each provider's misconfiguration was last logged. */
   readonly #misconfiguredAt = new Map<string, number>();
+  /**
+   * What asks a request the engine decided `captcha` that no rule covers
+   * (a list entry's, a request rule's, a counted rule's): the first
+   * provider registered, with no action or score.
+   */
+  #fallbackRule: CompiledRule | undefined;
 
   constructor(
     /** The engine's options for the gate. */
@@ -422,6 +443,14 @@ export class CaptchaGate {
           fallback,
           escalateTo,
           escalateBelow: rule.escalate?.below ?? 0,
+          require:
+            rule.require === undefined || rule.require === "always"
+              ? "always"
+              : rule.require === "onRisk"
+                ? "onRisk"
+                : "decided",
+          inline: rule.require === "onChallenge",
+          riskAt: rule.riskAt ?? Number.POSITIVE_INFINITY,
         }),
       );
     });
@@ -458,13 +487,28 @@ export class CaptchaGate {
     return compiled;
   }
 
-  /** The first rule that covers `facts`, or `undefined`. */
+  /**
+   * The first rule that covers `facts` and asks, or `undefined`. For a
+   * request the engine decided `captcha`, the first that covers it,
+   * whatever its `require`, else {@link #fallback}; otherwise the first
+   * `always` rule, or `onRisk` one whose risk the decision reaches.
+   */
   #ruleFor(
     compiled: CompiledCaptcha,
     facts: RequestFacts,
+    decision: Decision | undefined,
   ): CompiledRule | undefined {
+    const decided = decision?.action === "captcha";
+    const risk = decision?.risk ?? 0;
     let input: RuleInput | undefined;
     for (const rule of compiled.rules) {
+      if (
+        !decided &&
+        (rule.require === "decided" ||
+          (rule.require === "onRisk" && risk < rule.riskAt))
+      ) {
+        continue;
+      }
       if (rule.profile !== undefined && rule.profile !== facts.profile)
         continue;
       if (rule.test !== undefined) {
@@ -473,13 +517,66 @@ export class CaptchaGate {
       }
       return rule;
     }
-    return undefined;
+    return decided ? this.#fallback() : undefined;
+  }
+
+  /** The rule for a request decided `captcha` that no rule covers, built once. */
+  #fallback(): CompiledRule | undefined {
+    if (this.#fallbackRule !== undefined) return this.#fallbackRule;
+    const { providers, testMode, breaker } = this.options.providers;
+    const [name, provider] = providers.entries().next().value ?? [];
+    if (name === undefined || provider === undefined) return undefined;
+    const choice: Choice = Object.freeze({
+      name,
+      provider,
+      action: undefined,
+      field: provider.field,
+      expect: Object.freeze(testMode === undefined ? {} : { testMode }),
+      breaker: this.#breakers.get(name) ?? new ProviderBreaker(name, breaker),
+    });
+    this.#fallbackRule = Object.freeze({
+      id: FALLBACK_RULE_ID,
+      choices: Object.freeze([choice]),
+      test: undefined,
+      profile: undefined,
+      rememberMs: 0,
+      dryRun: false,
+      onUnavailable: "closed",
+      fallback: undefined,
+      escalateTo: undefined,
+      escalateBelow: 0,
+      require: "decided",
+      inline: false,
+      riskAt: Number.POSITIVE_INFINITY,
+    });
+    return this.#fallbackRule;
+  }
+
+  /**
+   * Whether a rule of `policy` with `require: "onChallenge"` covers
+   * `facts`: the engine then decides `captcha` where it would challenge.
+   */
+  inline(policy: CompiledPolicy, facts: RequestFacts): boolean {
+    const compiled = this.#of(policy);
+    let input: RuleInput | undefined;
+    for (const rule of compiled.rules) {
+      if (!rule.inline) continue;
+      if (rule.profile !== undefined && rule.profile !== facts.profile)
+        continue;
+      if (rule.test !== undefined) {
+        input ??= new RuleInput(facts);
+        if (!rule.test(input)) continue;
+      }
+      return true;
+    }
+    return false;
   }
 
   /** The rule of `policy` that covers `facts` (its id, first provider and mode), for `explain()`. */
   covering(
     policy: CompiledPolicy,
     facts: RequestFacts,
+    decision?: Decision,
   ):
     | {
         readonly id: string;
@@ -487,7 +584,7 @@ export class CaptchaGate {
         readonly dryRun: boolean;
       }
     | undefined {
-    const rule = this.#ruleFor(this.#of(policy), facts);
+    const rule = this.#ruleFor(this.#of(policy), facts, decision);
     return rule === undefined
       ? undefined
       : {
@@ -500,18 +597,23 @@ export class CaptchaGate {
   /**
    * Checks an admitted request against `policy`'s rules: {@link NO_CAPTCHA}
    * at once when none covers it, otherwise the token verified (or a
-   * remembered pass read) and the outcome signalled. Never rejects: a
-   * provider that throws is `unavailable`, logged.
+   * remembered pass read) and the outcome signalled. `decision`, the one
+   * the request was admitted with, lets the rules that ask only when it
+   * says so (`captcha`, its risk) ask. Never rejects: a provider that
+   * throws is `unavailable`, logged.
    */
   check(
     policy: CompiledPolicy,
     facts: RequestFacts,
     request: Request,
     tokens: CaptchaTokenReader,
+    decision?: Decision,
   ): CaptchaCheck | Promise<CaptchaCheck> {
     const compiled = this.#of(policy);
-    if (compiled.rules.length === 0) return NO_CAPTCHA;
-    const rule = this.#ruleFor(compiled, facts);
+    if (compiled.rules.length === 0 && decision?.action !== "captcha") {
+      return NO_CAPTCHA;
+    }
+    const rule = this.#ruleFor(compiled, facts, decision);
     if (rule === undefined) return NO_CAPTCHA;
     const first = rule.choices[0];
     if (rule.rememberMs > 0 && this.#remembered(rule, facts)) {

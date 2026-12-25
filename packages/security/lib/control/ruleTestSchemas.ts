@@ -33,6 +33,7 @@ const Action = s.enum([
   "log",
   "tag",
   "delay",
+  "captcha",
   "challenge",
   "block",
   "ban",
@@ -182,7 +183,12 @@ export const RuleImpactBody = s.object({
 });
 
 /** A class of decision. */
-const DecisionClass = s.enum(["allow", "challenge", "refuse"] as const);
+const DecisionClass = s.enum([
+  "allow",
+  "captcha",
+  "challenge",
+  "refuse",
+] as const);
 
 /** `POST /policies/:scope/impact`'s answer. */
 export const RuleImpact: Schema<RuleImpactDto> = s.object({

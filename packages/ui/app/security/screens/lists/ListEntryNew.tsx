@@ -46,6 +46,7 @@ import {
   INPUT_KINDS,
   MAX_REASON,
 } from "./validate";
+import { actionText } from "../../actionText";
 
 /** Props of {@link ListEntryNew}. */
 export interface ListEntryNewProps {
@@ -294,7 +295,7 @@ function EntryForm({ scope }: ListEntryNewProps) {
               hint={
                 kind === "country"
                   ? "A whole country cannot be allowed (the policy refuses it): allow its addresses or ASNs instead."
-                  : "challenge falls back to block until a challenge provider is configured; drop closes the connection with no answer."
+                  : "captcha asks for a CAPTCHA token on the request (a challenge until CAPTCHA providers are configured); challenge falls back to block until a challenge provider is configured; drop closes the connection with no answer."
               }
               required
             >
@@ -429,7 +430,8 @@ function EntryForm({ scope }: ListEntryNewProps) {
       >
         {entry === null ? null : (
           <p data-testid="lists-new-summary">
-            <EntrySubject entry={entry} />: <strong>{entry.action}</strong>
+            <EntrySubject entry={entry} />:{" "}
+            <strong>{actionText(entry.action)}</strong>
             {entry.paths === undefined ? "" : ` on ${entry.paths.join(", ")}`}
             {entry.expiresAt === undefined ? "" : `, until ${entry.expiresAt}`}
           </p>

@@ -343,6 +343,7 @@ export function withSecurity<
         facts,
         request,
         tokenReader(request.headers, fields),
+        decision,
       );
       return isThenable(check)
         ? Promise.resolve(check).then((c) =>

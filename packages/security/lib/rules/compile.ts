@@ -139,7 +139,7 @@ export interface CompiledRequestRule {
    */
   readonly event: "rule.hit" | "probe.hit";
   /** What a hit does. */
-  readonly action: "log" | "block" | "challenge" | "ban" | "drop";
+  readonly action: "log" | "block" | "challenge" | "captcha" | "ban" | "drop";
   /** The offence weight a hit adds to the address's score. */
   readonly weight: number;
   /** `enforce` or `dryRun` (`off` rules are not compiled). */

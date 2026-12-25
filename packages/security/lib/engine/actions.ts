@@ -6,7 +6,9 @@ import type { SecurityAction } from "../policy/types";
 
 /**
  * Each action's severity, least severe first: `allow` < `log` < `tag` <
- * `delay` < `challenge` < `block` < `ban` < `drop`.
+ * `delay` < `captcha` < `challenge` < `block` < `ban` < `drop`. `captcha`
+ * sits between `delay` and `challenge` (3.5), so the others keep their
+ * values.
  */
 export const ACTION_SEVERITY: Readonly<Record<SecurityAction, number>> =
   Object.freeze({
@@ -14,6 +16,7 @@ export const ACTION_SEVERITY: Readonly<Record<SecurityAction, number>> =
     log: 1,
     tag: 2,
     delay: 3,
+    captcha: 3.5,
     challenge: 4,
     block: 5,
     ban: 6,

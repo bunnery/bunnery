@@ -26,6 +26,7 @@ import {
 } from "./schema";
 import type { PolicyBounds } from "./schema";
 import type {
+  CountedRule,
   CountedRuleAction,
   LimitAlgorithm,
   ListAction,
@@ -38,6 +39,7 @@ import type {
   StoreErrorMode,
   SubjectKeyPart,
 } from "./types";
+import type { CaptchaPolicy } from "../captcha/types";
 
 /** A key as the engine reads it. */
 export interface CompiledKey {
@@ -116,6 +118,42 @@ export interface CompiledCountedRule {
   readonly onStoreError: "local" | "open";
   /** Only occurrences on routes with this profile count; every route when undefined. */
   readonly profile: string | undefined;
+}
+
+/** The failure event a CAPTCHA rule's `require: { afterFailures }` counts. */
+export const CAPTCHA_FAILURE_EVENT = "auth.failure";
+
+/**
+ * The counted rules a policy's CAPTCHA rules with `require: { afterFailures
+ * }` stand for: one per key they count by, `auth.failure` on the rule's
+ * profile, tripping to a `captcha` ban for `for`. Their ids,
+ * `captcha:<rule>:<key>`, cannot clash with a counted rule's own.
+ */
+export function captchaCountedRules(
+  captcha: CaptchaPolicy | undefined,
+): CountedRule[] {
+  const rules: CountedRule[] = [];
+  for (const rule of captcha?.rules ?? []) {
+    const require = rule.require;
+    if (typeof require !== "object" || rule.mode === "off") continue;
+    const by = require.by ?? "address";
+    for (const key of typeof by === "string" ? [by] : by) {
+      rules.push({
+        id: `captcha:${rule.id}:${key}`,
+        event: CAPTCHA_FAILURE_EVENT,
+        threshold: require.afterFailures,
+        window: require.window,
+        key: key === "address" ? "ip" : "username",
+        action: "captcha",
+        duration: require.for,
+        // Asking for a CAPTCHA is not an offence of its own: no ladder score.
+        weight: 0,
+        ...(rule.mode === undefined ? {} : { mode: rule.mode }),
+        ...(rule.profile === undefined ? {} : { profile: rule.profile }),
+      });
+    }
+  }
+  return rules;
 }
 
 /** WebSocket message limits, compiled. */
@@ -804,7 +842,10 @@ export function compilePolicy(
 
   const countedRules: CompiledCountedRule[] = [];
   const countedByEvent = new Map<string, CompiledCountedRule[]>();
-  for (const rule of effective.countedRules) {
+  for (const rule of [
+    ...effective.countedRules,
+    ...captchaCountedRules(source.captcha),
+  ]) {
     const ruleMode = rule.mode ?? "enforce";
     if (ruleMode === "off") continue;
     const compiledRule: CompiledCountedRule = Object.freeze({

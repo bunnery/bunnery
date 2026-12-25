@@ -127,7 +127,7 @@ Unlike a limit, a request rule also applies to your own computer. That is why th
 | The HTTP method                | `{ method: { in: ["PUT", "DELETE"] } }`          |
 | Several conditions together    | `{ all: [ … ] }`, `{ any: [ … ] }`, `{ not: … }` |
 
-The `action` can be `"block"` (the default), `"ban"` with a `duration`, `"drop"` (close the connection without an answer), `"challenge"` (ask for proof of a person, see [Challenges](/security/challenges/)) or `"log"` (only record it).
+The `action` can be `"block"` (the default), `"ban"` with a `duration`, `"drop"` (close the connection without an answer), `"challenge"` (ask for proof of a person, see [Challenges](/security/challenges/)), `"captcha"` (let the request in only with a good CAPTCHA token on it) or `"log"` (only record it).
 
 A regular expression (`regex`, a pattern language for text) is checked before it is used. A pattern that could take seconds to run on a crafted request is refused, and the policy with it.
 

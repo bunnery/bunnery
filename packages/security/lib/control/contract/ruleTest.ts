@@ -11,7 +11,15 @@ import type { PolicyScopeId } from "./types";
 
 /** An action a decision or a hit takes (the engine's `SecurityAction`). */
 export type RuleTestAction =
-  "allow" | "log" | "tag" | "delay" | "challenge" | "block" | "ban" | "drop";
+  | "allow"
+  | "log"
+  | "tag"
+  | "delay"
+  | "captcha"
+  | "challenge"
+  | "block"
+  | "ban"
+  | "drop";
 
 /** One rule that matched. */
 export interface RuleTestHitDto {
@@ -237,10 +245,10 @@ export interface RuleImpactInput {
 
 /** How a decision class changed between the published policy and the draft. */
 export interface ImpactTransitionDto {
-  /** Before: `allow` (allow, log, tag, delay), `challenge` or `refuse` (block, ban, drop). */
-  readonly from: "allow" | "challenge" | "refuse";
+  /** Before: `allow` (allow, log, tag, delay), `captcha` (admitted with a CAPTCHA token), `challenge` or `refuse` (block, ban, drop). */
+  readonly from: "allow" | "captcha" | "challenge" | "refuse";
   /** After, the same classes. */
-  readonly to: "allow" | "challenge" | "refuse";
+  readonly to: "allow" | "captcha" | "challenge" | "refuse";
   /** Events so changed. */
   readonly count: number;
 }

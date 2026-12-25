@@ -5,6 +5,7 @@
  * change, with its count.
  */
 import type { Routes } from "../api/routes.gen";
+import { actionText } from "../actionText";
 
 /** The impact estimate's answer. */
 export type ImpactDto =
@@ -45,7 +46,8 @@ export function ImpactSummary({
         <ul>
           {changed.map((item) => (
             <li key={`${item.from}-${item.to}`}>
-              {item.count.toLocaleString("en")}: {item.from} → {item.to}
+              {item.count.toLocaleString("en")}: {actionText(item.from)} →{" "}
+              {actionText(item.to)}
             </li>
           ))}
         </ul>

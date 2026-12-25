@@ -760,7 +760,7 @@ export const Ban: Schema<BanDto> = s.object({
     type: s.enum(["ip", "cidr", "user", "apiKey"]),
     value: s.string(),
   }),
-  action: s.enum(["ban", "challenge"]),
+  action: s.enum(["ban", "challenge", "captcha"]),
   reason: s.string(),
   source: s.enum(["auto", "manual"]),
   createdAt: s.int({ min: 0 }),
@@ -818,7 +818,7 @@ export const BanCreateBody: Schema<BanCreateInput> = s.object({
       description: "an API key's key as the API reports it, used as it is",
     }),
   ),
-  action: s.optional(s.enum(["ban", "challenge"])),
+  action: s.optional(s.enum(["ban", "challenge", "captcha"])),
   reason: s.string({ min: 1, max: 500 }),
   duration: s.optional(
     s.nullable(

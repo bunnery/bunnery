@@ -9,6 +9,7 @@ import type { ReactNode } from "react";
 import type { SubjectKind } from "../../components/Subject";
 import type { EventDto } from "./eventFilters";
 import { Badge } from "../../../kit/components/Badge";
+import { actionText } from "../../actionText";
 import { Table } from "../../../kit/components/Table";
 import { Subject } from "../../components/Subject";
 import { Link } from "../../router";
@@ -26,6 +27,7 @@ function toneOf(action: string) {
     case "tag":
       return "neutral";
     case "delay":
+    case "captcha":
     case "challenge":
       return "warning";
     default:
@@ -144,7 +146,9 @@ export function EventsTable({
             <td>{event.service}</td>
             <td>{event.route ?? <span className="muted">—</span>}</td>
             <td>
-              <Badge tone={toneOf(event.action)}>{event.action}</Badge>
+              <Badge tone={toneOf(event.action)}>
+                {actionText(event.action)}
+              </Badge>
             </td>
             <td>
               {event.rule === undefined ? (

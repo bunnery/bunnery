@@ -28,7 +28,7 @@
  *   refilled from this process's table.
  */
 import type { Logger } from "@bunnery/common";
-import { mergeBans } from "./bans";
+import { mergeBans, readBanAction } from "./bans";
 import type { Ban } from "./bans";
 import type { SharedStateStore } from "./shared";
 
@@ -167,7 +167,7 @@ export function readBan(value: unknown): Ban | undefined {
     subjectValue.length === 0 ||
     subjectValue.length > 2048 ||
     value.id !== `${type}:${subjectValue}` ||
-    (value.action !== "ban" && value.action !== "challenge") ||
+    readBanAction(value.action) === undefined ||
     typeof value.reason !== "string" ||
     value.reason.length > 1024 ||
     (value.source !== "auto" && value.source !== "manual") ||
@@ -191,7 +191,8 @@ export function readBan(value: unknown): Ban | undefined {
   return Object.freeze({
     id: value.id,
     subject: Object.freeze({ type, value: subjectValue }),
-    action: value.action,
+    // A later version's action reads as `challenge`, the closest safe answer.
+    action: readBanAction(value.action) ?? "challenge",
     reason: value.reason,
     ...(value.rule === undefined ? {} : { rule: value.rule as string }),
     source: value.source,

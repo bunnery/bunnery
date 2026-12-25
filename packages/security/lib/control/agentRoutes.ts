@@ -42,6 +42,7 @@ import { EventBatchError, ingestEventBatch } from "../analytics/batch";
 import type { AgentEventBatch } from "../analytics/batch";
 import { liveHooksOf } from "./liveHooks";
 import { MAX_PAGE_LIMIT } from "../store/types";
+import { readBanAction } from "../engine/bans";
 import {
   AGENT_HEADER,
   AGENT_REQUEST_ID_HEADER,
@@ -666,7 +667,8 @@ export function isBanReportBatch(
         ) &&
         ["ip", "cidr", "user", "apiKey"].includes(subject.type as string) &&
         text(subject.value, 64) &&
-        (r.action === "ban" || r.action === "challenge") &&
+        // A later version's action is read as `challenge` (readBanAction).
+        readBanAction(r.action) !== undefined &&
         text(r.reason, 500) &&
         (r.rule === undefined || text(r.rule, 200)) &&
         (r.code === undefined || text(r.code, 200)) &&
@@ -752,6 +754,7 @@ export async function banBatchFor(
   since: bigint,
   full: boolean,
   request: string,
+  captcha = false,
 ): Promise<BanBatch> {
   const scopes = await plane.scopesAbove(service);
   const store = plane.store;
@@ -787,6 +790,15 @@ export async function banBatchFor(
     }
     seq = changes.at(-1)?.seq ?? since;
   }
+  // An agent that did not ask for `captcha` bans (an older one, which
+  // cannot apply them) gets each as `challenge`, the closest safe answer.
+  const sent = captcha
+    ? bans
+    : bans.map((ban) =>
+        ban.action === "captcha"
+          ? { ...ban, action: "challenge" as const }
+          : ban,
+      );
   const unsigned: Omit<BanBatch, "signature"> = {
     format: BAN_BATCH_FORMAT,
     service,
@@ -795,7 +807,7 @@ export async function banBatchFor(
     seq: String(seq),
     full: whole,
     issuedAt: plane.now(),
-    bans,
+    bans: sent,
   };
   const value = await plane.signer.sign(banBatchSigningBytes(unsigned));
   return {
@@ -1061,6 +1073,7 @@ export function addAgentRoutes(
         BigInt(sinceText),
         full,
         request.requestId!,
+        query.get("captcha") === "1",
       );
       await sendSigned(
         res,

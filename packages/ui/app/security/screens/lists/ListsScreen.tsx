@@ -65,6 +65,7 @@ import {
   useSaveDraft,
 } from "./policy";
 import { PublishDialog } from "./PublishDialog";
+import { actionText } from "../../actionText";
 
 /** Props of {@link ListsScreen}. */
 export interface ListsScreenProps {
@@ -735,12 +736,12 @@ function EntryRow({ row, now, canDraft, onRemove }: EntryRowProps) {
           tone={
             entry.action === "allow"
               ? "success"
-              : entry.action === "challenge"
+              : entry.action === "challenge" || entry.action === "captcha"
                 ? "warning"
                 : "danger"
           }
         >
-          {entry.action}
+          {actionText(entry.action)}
         </Badge>
       </td>
       <td>{entry.override === true ? "Yes" : ""}</td>

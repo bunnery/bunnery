@@ -318,8 +318,8 @@ export interface BanInputRecord {
   readonly scope: string;
   /** What it refuses. */
   readonly subject: StoredBanSubject;
-  /** `ban` refuses; `challenge` challenges. */
-  readonly action: "ban" | "challenge";
+  /** `ban` refuses; `challenge` challenges; `captcha` asks the subject's requests for a CAPTCHA token. */
+  readonly action: "ban" | "challenge" | "captcha";
   /** Why, for operators (1 to 500 characters); never sent to a client. */
   readonly reason: string;
   /** `manual` (an operator) or `auto` (a rule on an EP). */
