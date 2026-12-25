@@ -12,7 +12,7 @@ import { useText } from "../../kit/i18n/context";
 import { useNavigate, useSearchParams } from "../../kit/routing";
 import { useAuth } from "../context";
 import { problemOf, problemSentence } from "../errors";
-import { leaveFor, useFlow } from "../flow";
+import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
 import { useRequest, useWait } from "../request";
 import { focusFirstWrong, isEmail } from "../form-helpers";
@@ -55,7 +55,7 @@ export function VerifyEmail() {
         <Button
           variant="primary"
           className="auth-submit"
-          onClick={() => leaveFor(flow.target)}
+          onClick={() => flow.leave(flow.target)}
         >
           {t("continue")}
         </Button>

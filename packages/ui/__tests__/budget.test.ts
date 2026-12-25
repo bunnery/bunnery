@@ -462,6 +462,14 @@ describe("the budget rows", () => {
  * own, 28.3 KiB) the bundler moved shared code out of the entry, 295.8 →
  * 282.5 KiB, into its largest chunk, 88.6 → 103.0 KiB (29.3 → 34.4 KiB
  * gzipped): the two together grew 1.1 KiB.
+ *
+ * Added 2026-12-25 (Bun 1.5.0+9749a871a): **auth**, the sign-in pages over a
+ * host's page (`@bunnery/ui/auth/mount`): the module measured 276.0 KiB
+ * (86.7 KiB gzipped), smaller than the page's since React and the kit went
+ * to a shared chunk of 47.9 KiB (17.4 KiB gzipped), the largest; the
+ * account pages and the authenticator setup are chunks of their own as on
+ * the page. The limits are 280 / 89 KiB and 50 / 19 KiB, about the headroom
+ * of the other mounts' rows (the maintainer's decision, 2026-12-25).
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -484,6 +492,13 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
     lazy: false,
+  },
+  auth: {
+    entryBytes: 280 * 1024,
+    entryGzipBytes: 89 * 1024,
+    chunkBytes: 50 * 1024,
+    chunkGzipBytes: 19 * 1024,
+    lazy: true,
   },
   idle: {
     entryBytes: 268 * 1024,
@@ -559,7 +574,7 @@ describe("the mount budget rows", () => {
       // The kit's `mount.tsx` is what every UI's builds on, not a UI.
       .filter((ui) => ui !== "kit")
       .sort();
-    expect(uis).toEqual(["docs", "idle", "jobs", "security"]);
+    expect(uis).toEqual(["auth", "docs", "idle", "jobs", "security"]);
     expect(Object.keys(MOUNT_BUDGETS).sort()).toEqual(uis);
   });
 });

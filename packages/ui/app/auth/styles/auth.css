@@ -74,6 +74,12 @@
   max-width: var(--auth-card-width);
 }
 
+/* One page inside a host's own layout: the card at the host's width, no page frame. */
+.auth-single {
+  width: 100%;
+  max-width: var(--auth-card-width);
+}
+
 .auth-swap {
   position: relative;
 }

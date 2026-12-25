@@ -5,6 +5,7 @@
  * pages for it.
  */
 import type { AuthUiConfig } from "../../lib/auth/browser/config";
+import type { LeaveReason } from "./context";
 import { useMemo } from "react";
 import { safeReturnTo } from "../../lib/auth/browser/returnTo";
 import { useSearchParams } from "../kit/routing";
@@ -20,6 +21,8 @@ export interface Flow {
   readonly withReturn: (path: string, extra?: Record<string, string>) => string;
   /** The absolute URL of an app path, for better-auth's `callbackURL` and `redirectTo`. */
   readonly absolute: (path: string) => string;
+  /** Leaves the pages for `target`, the person being signed in (see {@link useLeave}). */
+  readonly leave: (target: string) => void;
 }
 
 /** The checked target `value` names, or `null`. */
@@ -40,7 +43,7 @@ export function keptTarget(
 
 /** The flow of the page shown. */
 export function useFlow(): Flow {
-  const { config } = useAuth();
+  const { config, leave } = useAuth();
   const params = useSearchParams();
   const raw = params.get(config.returnParam);
   return useMemo(() => {
@@ -57,11 +60,19 @@ export function useFlow(): Flow {
       withReturn,
       absolute: (path: string) =>
         new URL(`${config.basePath}${path}`, location.origin).href,
+      leave: (target: string) =>
+        leave === undefined ? leaveFor(target) : leave(target, "signed-in"),
     };
-  }, [config, raw]);
+  }, [config, raw, leave]);
 }
 
 /** Leaves the pages for `target` (a path or an allowed URL), as a full page load. */
 export function leaveFor(target: string): void {
   location.assign(target);
+}
+
+/** How the pages leave: the host's `leave` when a mount or embed gave one, else {@link leaveFor}. */
+export function useLeave(): (target: string, reason: LeaveReason) => void {
+  const { leave } = useAuth();
+  return leave ?? leaveFor;
 }

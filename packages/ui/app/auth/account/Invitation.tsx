@@ -11,8 +11,8 @@ import { revealOnLeave } from "../../kit/components/reveal";
 import { useText } from "../../kit/i18n/context";
 import { useLocation, useParams } from "../../kit/routing";
 import { useAuth } from "../context";
-import { leaveFor } from "../flow";
 import { codeOf, UNVERIFIED_FOR_INVITATIONS } from "../errors";
+import { useLeave } from "../flow";
 import { FormAlert } from "../form";
 import { Page } from "../frame/Page";
 import { NotFound } from "../pages/NotFound";
@@ -99,6 +99,7 @@ function Loading() {
 /** The invitation read, and the two answers. */
 function Answer() {
   const { config, api } = useAuth();
+  const leave = useLeave();
   const t = useText(invitationText);
   const { id = "" } = useParams<{ id: string }>();
   const [answered, setAnswered] = useState<"accepted" | "declined" | null>(
@@ -188,7 +189,7 @@ function Answer() {
         <Button
           variant="primary"
           className="auth-submit"
-          onClick={() => leaveFor(config.afterSignIn)}
+          onClick={() => leave(config.afterSignIn, "signed-in")}
         >
           {t("continue")}
         </Button>

@@ -102,6 +102,8 @@
   "auth.form.sentAgain": "Announced once it was sent again.",
   "auth.form.wait": "A submit button's words while a rate limit runs out; `seconds` counts down.",
   "auth.form.working": "A submit button's words while its request runs.",
+  "auth.frame.configFailedBody": "The sentence under it, saying what to do next.",
+  "auth.frame.configFailedTitle": "The heading shown inside a host's page when the pages' settings could not be read.",
   "auth.frame.crashBody": "The sentence under that heading, saying what to do next.",
   "auth.frame.crashTitle": "The heading shown when a page failed while it was drawn.",
   "auth.frame.goToSignIn": "The link from the not-found page to the sign-in page.",

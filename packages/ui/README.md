@@ -1282,6 +1282,101 @@ bun add @bunnery/jobs        # for <JobsConsole>; @bunnery/security for <Securit
   UI's own package (`@bunnery/jobs`, `@bunnery/security`) are optional
   peers of these entries alone: the app's source imports them.
 
+### The sign-in pages: `/auth/mount` and `/auth/embed`
+
+The sign-in pages mount the same way, in your page's layout. They read the
+configuration `authUi()` serves at `<basePath>/config.json` (pass
+`configUrl`), or take it as an object you already have (`config`); give one
+of the two. Until it arrives they show a loading card, and a retry if it
+does not.
+
+```ts
+import { mountAuthUi } from "@bunnery/ui/auth/mount";
+import "@bunnery/ui/auth/mount.css";
+
+const ui = mountAuthUi(document.getElementById("content")!, {
+  configUrl: "/auth/config.json",  // authUi()'s configuration
+  basePath: "/account",            // where your page routes the pages (default: authUi()'s)
+  onSignedIn: ({ target }) => router.push(target),
+  onSignedOut: ({ target }) => router.push(target),
+  onNavigate: (path) => router.push(path),
+});
+```
+
+| Option | What it does |
+|---|---|
+| `config` / `configUrl` | `authUi()`'s configuration, or where to read it. Exactly one; neither or both is a `TypeError`. |
+| `basePath` | Where your page routes the pages' paths. Default: the configuration's, or with `configUrl` the folder it is read from (`/auth` for `/auth/config.json`). |
+| `authBase` | better-auth's base URL in place of the configuration's. |
+| `onSignedIn({ target })` | Called once a person is signed in, with the checked `returnTo` or `afterSignIn`, instead of a page load to it. |
+| `onSignedOut({ target })` | Called once a person is signed out, with `afterSignOut`, instead of a page load. |
+
+The kit's other mount options apply (`theme`, `layout`, `headers`,
+`credentials`, `fetch`, `encryptor`, `onNavigate`, the language options). A
+React 19 app renders the same pages with its own React through
+`<AuthUi>` from `@bunnery/ui/auth/embed`, which takes these options as
+props plus `location`, as `<JobsConsole>` does; link `mount.css` for it too.
+`react`, `react-dom` and `@bunnery/client` are optional peers that
+`/auth/embed` alone needs.
+
+```tsx
+import { AuthUi } from "@bunnery/ui/auth/embed";
+import "@bunnery/ui/auth/mount.css";
+
+<AuthUi
+  configUrl="/auth/config.json"
+  basePath="/account"
+  location={location.pathname + location.search}
+  onNavigate={(path) => navigate(path)}
+  onSignedIn={({ target }) => navigate(target)}
+/>;
+```
+
+To put one page inside your own layout instead (your header, your
+heading, the form in a column), wrap the layout in `<AuthUiProvider>`,
+which takes the same options plus `hrefs`, and place the page's component
+in it. It reads the configuration once and the session, and draws
+nothing itself.
+
+```tsx
+import { AuthUiProvider, SignInForm, useAuthUi } from "@bunnery/ui/auth/embed";
+import "@bunnery/ui/auth/mount.css";
+
+<AuthUiProvider
+  configUrl="/auth/config.json"
+  hrefs={{ signUp: "/register", forgotPassword: "/forgot" }}
+  onNavigate={(path) => navigate(path)}
+>
+  <MarketingHeader />
+  <h1>Welcome back</h1>
+  <SignInForm onSignedIn={({ target }) => navigate(target)} />
+</AuthUiProvider>;
+```
+
+- **The pages:** `SignInForm`, `SignUpForm`, `ForgotPasswordForm`,
+  `ResetPasswordForm`, `VerifyEmail`, `TwoFactorForm`, `TwoFactorSetup`,
+  `MagicLinkForm`, `AccountProfile`, `AccountSecurity`, `AccountSessions`,
+  `Organizations` and `AcceptInvitation` (which takes `invitationId`). Each
+  is the full UI's page, in its own `<div data-bun-ui="auth">`, titled with
+  an `h2` under your heading, and it leaves the tab's title alone. Each
+  imports its own page only, so a bundle with `SignInForm` alone has none
+  of the others.
+- **Its links** (its "Create one", the next step of a sign-in) go to your
+  `hrefs` entry for that page, by name (`signIn`, `signUp`, `checkEmail`,
+  `forgotPassword`, `resetPassword`, `verifyEmail`, `signOut`,
+  `twoFactor`, `twoFactorSetup`, `magicLink`, `emailCode`, `account`,
+  `accountSecurity`, `accountSessions`, `organizations`), with the query
+  they carry (`returnTo`, a token). A page with no entry is `authUi()`'s
+  own under `basePath`. They go through `onNavigate`, or with a page load
+  without it. A page reads its query (a reset link's `token`) from your
+  page's address.
+- **Signing in** calls the page's `onSignedIn`, else the provider's, else
+  loads `target`.
+- **`useAuthUi()`** gives your own header `status` (`"loading"`, `"ready"`,
+  `"failed"`), `session` (`{ user, session }` or `null`, read again after
+  every sign-in and sign-out), `description` (the sign-in methods), and
+  `refresh()` and `signOut()`.
+
 ## The idle timeout over your own app: `/idle/mount`
 
 `@bunnery/security`'s idle timeout (`createSecurityApi`'s session policy:

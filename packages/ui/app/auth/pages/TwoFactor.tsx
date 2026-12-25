@@ -16,7 +16,7 @@ import { Checkbox, TextInput } from "../../kit/components/inputs";
 import { useText } from "../../kit/i18n/context";
 import { useSearchParams } from "../../kit/routing";
 import { useAuth } from "../context";
-import { leaveFor, useFlow } from "../flow";
+import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
 import { focusFirstWrong } from "../form-helpers";
 import { Page } from "../frame/Page";
@@ -92,7 +92,7 @@ export function TwoFactor() {
       return;
     }
     setConfirmed(true);
-    leaveFor(flow.target);
+    flow.leave(flow.target);
   };
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
