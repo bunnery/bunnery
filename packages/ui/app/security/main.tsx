@@ -16,6 +16,7 @@ import "./screens/lists/lists.css";
 import "./screens/services/services.css";
 import "./screens/policies/policies.css";
 import "./screens/sessions/sessions.css";
+import "./screens/partners/partners.css";
 import "../kit/charts/charts.css";
 import "./analytics/analytics.css";
 import "../kit/styles/tokens.css";

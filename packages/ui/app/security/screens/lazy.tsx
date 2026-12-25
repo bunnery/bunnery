@@ -116,6 +116,36 @@ export const AgentDetailScreen = onDemand<ScopeProps>(
   loading("agentDetail"),
 );
 
+/** `/partners`, on demand. */
+export const PartnersScreen = onDemand<ScopeProps>(
+  async () => (await import("./partners/PartnersScreen")).PartnersScreen,
+  "Loading the partner clients",
+);
+
+/** `/partners/new` and `/partners/clients/:id/edit`, on demand. */
+export const PartnerFormScreen = onDemand<ScopeProps>(
+  async () => (await import("./partners/PartnerForm")).PartnerForm,
+  "Loading the partner client form",
+);
+
+/** `/partners/clients/:id`, on demand. */
+export const PartnerDetailScreen = onDemand<ScopeProps>(
+  async () => (await import("./partners/PartnerDetail")).PartnerDetail,
+  "Loading the partner client",
+);
+
+/** `/partners/settings`, on demand. */
+export const PartnerSettingsScreen = onDemand<ScopeProps>(
+  async () => (await import("./partners/PartnerSettings")).PartnerSettings,
+  "Loading the gateway settings",
+);
+
+/** `/partners/signature-base`, on demand. */
+export const SignatureBaseScreen = onDemand<ScopeProps>(
+  async () => (await import("./partners/SignatureBaseTool")).SignatureBaseTool,
+  "Loading the signature base tool",
+);
+
 /** `/alerts` and its tabs, on demand. */
 export const AlertsScreen = onDemand<ScopeProps>(
   async () => (await import("./alerts/AlertsScreen")).AlertsScreen,

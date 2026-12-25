@@ -292,6 +292,31 @@ form scrolls.
   key at once. An agent whose key no longer opens (the store's sealing key
   changed or was lost) says so on its page; **Rotate** replaces its secret,
   with no old one kept.
+- **Partners** (`/partners`, `/partners/new`, `/partners/clients/:id`,
+  `/partners/clients/:id/edit`, `/partners/settings`,
+  `/partners/signature-base`), when the control plane has a partner
+  registry (`createSecurityApi({ partners })`; without one the section says
+  so): the partner clients a page at a time (how each signs in, signs its
+  calls and binds its tokens, when it was last used, on or off), with a
+  banner naming every sealed signing secret that does not open. A client's
+  page shows its rules and its credentials on a timeline (each one's dates,
+  last use and state, today marked), so a rotation's overlap reads at a
+  glance. **Issue a new secret** (a step-up) shows it once; **Register a
+  key** takes a JWK or a PEM; **Register a certificate** reads it first
+  (thumbprint, subject, issuer, dates); each keeps the current credentials
+  live for 1, 7 or 30 days. **Revoke** ends one of several at once;
+  **Delete** asks for the client's id. Every change asks for a reason, kept
+  in the audit log. The form checks what the API checks (a client id, an
+  Ed25519 public JWK and never a private one, a 43-character thumbprint,
+  the extra signed components, binding tokens to the certificate only with
+  the certificate method, the address list), and an edit keeps the
+  client's credentials. **Gateway settings** holds the API's public origin,
+  its token endpoint, its proxies, when weak clients are refused and where
+  a client certificate is read (a known proxy's header, one of your own, or
+  nowhere); a save asks for a step-up, waits for a second operator under
+  two-person approvals, and is refused while clients still sign in with a
+  certificate, naming them. **Check a signature** shows the signature base
+  the gateway builds from a pasted signed call, and stores nothing.
 - **Alerts** (`/alerts` and its tabs): the alerts open now (read-only: one
   closes when its rule's condition stops holding); the rules (what each
   watches, its channels; made and changed in a form by kind: a metric's
@@ -430,6 +455,10 @@ made without the UI is answered as before.
 | Agents (nav and route), the list, an agent | `agents:read` on the scope (the API reads it on `global`) |
 | Agents: New agent | `agents:write` on the scope (the API checks the service's; a step-up) |
 | An agent: Rotate, Revoke | `agents:write` on its service |
+| Partners (nav and route), the clients, a client, the gateway settings, Check a signature | `partners:read` on the scope (the API reads it on `global`) |
+| Partners: New client; a client's Edit, Delete, Revoke, Register a key, Register a certificate | `partners:write` on the scope (the API checks it on `global`) |
+| A partner client: Issue a new secret | `partners:write` on the scope (the API checks it on `global`; a step-up) |
+| Partners: the gateway settings' Save | `partners:write` on the scope (the API checks it on `global`; a step-up, or an approval under two-person approvals) |
 | Alerts (nav and route), open alerts, the rules | `alerts:read` on the scope (each rule shown on its own scope's) |
 | Alerts: New rule | `alerts:write` on the scope |
 | An alert rule: Save, Delete | `alerts:write` on its scope |

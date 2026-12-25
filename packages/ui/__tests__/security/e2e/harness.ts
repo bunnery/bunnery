@@ -20,6 +20,7 @@
  *   handler's HTTP contract with no better-auth and sets the same `stepped`
  *   cookie once confirmed. The API names it as its challenge when the host
  *   is started with `challenge: "ui"`.
+ * - **Partners** are served from a registry on the API's own store.
  * - **Agents** are served (an ephemeral store is allowed), and **alerts**
  *   deliver in process; `/hook` is a loopback webhook that records what it
  *   receives.
@@ -41,6 +42,8 @@ import { DEFAULT_ENTRY } from "../../../lib/security/assets";
 import { createSecurityUi } from "../../../lib/security/securityUi";
 import { chromeProfile } from "../../jobs/e2e/profile";
 import type { FakeStepUp } from "./fakeStepUp";
+import { partnerRegistry } from "@bunnery/security/partners";
+import { memoryStore } from "@bunnery/security/store";
 import { memorySecurityApi } from "../server/helpers";
 import { mountFakeStepUp } from "./fakeStepUp";
 
@@ -230,7 +233,12 @@ export async function startHost(
   const artefacts = mkdtempSync(join(tmpdir(), "bun-ui-sec-e2e-art-"));
   let offset = 0;
   const ended: string[] = [];
+  // The partner clients share the API's store, so the Partners screens show.
+  const store = memoryStore();
+  const partners = partnerRegistry({ store });
   const api = await memorySecurityApi({
+    store,
+    partners,
     basePath: "/sec-api",
     owners: ["alice", "bob"],
     allowWithoutStepUp: undefined,
@@ -505,6 +513,7 @@ export async function startHost(
       for (const profile of profiles) await profile.remove();
       await app.close();
       api.close();
+      await partners.close();
       rmSync(artefacts, { recursive: true, force: true });
     },
   };

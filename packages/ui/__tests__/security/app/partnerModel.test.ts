@@ -1,0 +1,260 @@
+/**
+ * The Partners screens' checks against the API's own rules: the client
+ * form (ids, keys, thumbprints, components, the certificate binding, the
+ * allowlist), the body it sends (an edit keeping its credentials and its
+ * binding's start), the gateway settings (the origin as the API reads it,
+ * the token endpoint, proxies, a custom header), the tool's headers, and
+ * each credential's place on the timeline.
+ */
+import type { PartnerClientDto } from "../../../app/security/screens/partners/partnerModel";
+import { describe, expect, it } from "bun:test";
+import {
+  bodyOf,
+  checkClient,
+  checkSettings,
+  draftOf,
+  EMPTY_CLIENT,
+  headersOf,
+  isOrigin,
+  parseJwk,
+  settingsBodyOf,
+  settingsDraftOf,
+  stateOf,
+  timelineOf,
+} from "../../../app/security/screens/partners/partnerModel";
+
+/** An Ed25519 public JWK. */
+const JWK = {
+  kty: "OKP",
+  crv: "Ed25519",
+  x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+} as const;
+
+/** A whole new client draft. */
+const DRAFT = {
+  ...EMPTY_CLIENT,
+  id: "acme-orders",
+  method: "client_secret",
+  reason: "Onboarding",
+} as const;
+
+describe("the client form's checks", () => {
+  it("accepts a whole draft", () => {
+    expect(checkClient(DRAFT, undefined)).toEqual({});
+  });
+
+  it("refuses what the API refuses", () => {
+    const problems = checkClient(
+      {
+        ...DRAFT,
+        id: "has space",
+        method: "private_key_jwt",
+        assertionJwk: JSON.stringify({ ...JWK, d: "x" }),
+        alg: "hmac-sha256",
+        tag: "t".repeat(65),
+        components: "@authority, Content-Type",
+        binding: "certificate",
+        allowlist: "203.0.113.0/24\nnot-an-address",
+        reason: " ",
+      },
+      undefined,
+    );
+    expect(problems).toEqual({
+      id: { key: "idInvalid" },
+      assertionJwk: { key: "jwkPrivate" },
+      tag: { key: "tagInvalid" },
+      components: { key: "componentsInvalid" },
+      binding: { key: "bindingNeedsCertificate" },
+      allowlist: { key: "allowlistInvalid", line: 2 },
+      reason: { key: "reasonRequired" },
+    });
+  });
+
+  it("refuses a whole address family, and more than 16 components", () => {
+    expect(
+      checkClient({ ...DRAFT, allowlist: "::/0" }, undefined).allowlist,
+    ).toEqual({ key: "allowlistWhole", line: 1 });
+    expect(
+      checkClient(
+        {
+          ...DRAFT,
+          alg: "hmac-sha256",
+          components: Array.from({ length: 17 }, (_, i) => `x-${i}`).join(","),
+        },
+        undefined,
+      ).components,
+    ).toEqual({ key: "componentsInvalid" });
+  });
+
+  it("asks for a thumbprint of 43 base64url characters for a new certificate client", () => {
+    const tls = { ...DRAFT, method: "tls_client_auth" } as const;
+    expect(
+      checkClient({ ...tls, thumbprint: "a".repeat(42) }, undefined),
+    ).toEqual({ thumbprint: { key: "thumbprintInvalid" } });
+    expect(
+      checkClient(
+        { ...tls, thumbprint: "a".repeat(43), binding: "certificate" },
+        undefined,
+      ),
+    ).toEqual({});
+  });
+
+  it("reads a JWK, and refuses another key type", () => {
+    expect(parseJwk(JSON.stringify(JWK))).toEqual(JWK);
+    expect(parseJwk(JSON.stringify({ ...JWK, crv: "X25519" }))).toBe("invalid");
+    expect(parseJwk("{")).toBe("invalid");
+  });
+});
+
+describe("the client form's body", () => {
+  it("keeps an edited client's keys and its binding's start", () => {
+    const before = {
+      id: "acme-signer",
+      active: true,
+      clientAuth: {
+        method: "private_key_jwt",
+        keys: [
+          {
+            keyId: "k1",
+            jwk: JWK,
+            notAfter: 10,
+            lastUsedAt: 5,
+            unreadable: true,
+          },
+        ],
+      },
+      requestSigning: { alg: "ed25519", keys: [{ keyId: "s1", jwk: JWK }] },
+      tokenBinding: { mode: "dpop", since: 77 },
+      ipAllowlist: [],
+      revision: 4,
+    } as unknown as PartnerClientDto;
+    const draft = { ...draftOf(before), reason: "Edit" };
+    expect(checkClient(draft, before)).toEqual({});
+    expect(bodyOf(draft, before)).toEqual({
+      client: {
+        active: true,
+        clientAuth: {
+          method: "private_key_jwt",
+          keys: [{ keyId: "k1", jwk: JWK, notAfter: 10 }],
+        },
+        requestSigning: {
+          alg: "ed25519",
+          keys: [{ keyId: "s1", jwk: JWK }],
+        },
+        tokenBinding: { mode: "dpop", since: 77 },
+        ipAllowlist: [],
+      },
+      revision: 4,
+      reason: "Edit",
+    });
+    // A changed binding starts afresh.
+    expect(
+      bodyOf({ ...draft, binding: "none" }, before).client.tokenBinding,
+    ).toEqual({ mode: "none" });
+  });
+});
+
+describe("the gateway settings", () => {
+  it("takes an origin as the API reads it", () => {
+    expect(isOrigin("https://api.example.com")).toBe(true);
+    expect(isOrigin("https://api.example.com:8443")).toBe(true);
+    expect(isOrigin("https://api.example.com/")).toBe(true);
+    expect(isOrigin("https://api.example.com/v1")).toBe(false);
+    expect(isOrigin("https://API.example.com")).toBe(false);
+    expect(isOrigin("ftp://api.example.com")).toBe(false);
+  });
+
+  it("checks the endpoint, the proxies and a custom header, and builds the body", () => {
+    const draft = {
+      ...settingsDraftOf({
+        publicOrigin: "https://api.example.com",
+        revision: null,
+      }),
+      reason: "Set up",
+    };
+    expect(checkSettings(draft)).toEqual({});
+    expect(
+      checkSettings({
+        ...draft,
+        tokenEndpoint: "https://api.example.com/token?x=1",
+        proxies: "10.0.0.0/8\n10.0.0.300",
+        source: "header",
+        header: "X-Cert",
+      }),
+    ).toEqual({
+      tokenEndpoint: { key: "tokenEndpointInvalid" },
+      proxies: { key: "proxiesInvalid", line: 2 },
+      header: { key: "headerInvalid" },
+    });
+    expect(
+      settingsBodyOf(
+        {
+          ...draft,
+          publicOrigin: "https://api.example.com/",
+          source: "header",
+          header: "x-cert",
+          headerThumbprint: true,
+        },
+        null,
+      ),
+    ).toEqual({
+      settings: {
+        publicOrigin: "https://api.example.com",
+        floor: "production",
+        certificate: { from: { header: "x-cert", thumbprint: true } },
+      },
+      revision: null,
+      reason: "Set up",
+    });
+  });
+});
+
+describe("the tool's headers", () => {
+  it("reads them by lower-case name, joining repeats, and needs Signature-Input", () => {
+    expect(headersOf("Signature-Input: sig1=()\nAccept: a\naccept: b")).toEqual(
+      {
+        ok: true,
+        headers: { "signature-input": "sig1=()", accept: "a, b" },
+      },
+    );
+    expect(headersOf("Accept: a")).toEqual({
+      ok: false,
+      problem: { key: "headersNoInput" },
+    });
+    expect(headersOf("Signature-Input: x\nno colon")).toEqual({
+      ok: false,
+      problem: { key: "headersInvalid", line: 2 },
+    });
+  });
+});
+
+describe("the credential timeline", () => {
+  it("places each credential and today, and names its state", () => {
+    const now = 100 * 86_400_000;
+    const old = { keyId: "old", notAfter: now + 86_400_000, unreadable: false };
+    const next = {
+      keyId: "next",
+      notBefore: now - 86_400_000,
+      unreadable: false,
+    };
+    const later = {
+      keyId: "later",
+      notBefore: now + 2 * 86_400_000,
+      unreadable: false,
+    };
+    const timeline = timelineOf([old, next, later], now);
+    expect(timeline.now).toBeCloseTo(0.5, 2);
+    expect(timeline.start).toBe(now - 30 * 86_400_000);
+    expect(timeline.end).toBe(now + 30 * 86_400_000);
+    expect(timeline.bars.map((bar) => bar.state)).toEqual([
+      "live",
+      "live",
+      "upcoming",
+    ]);
+    expect(timeline.bars[0]!.from).toBe(0);
+    expect(timeline.bars[1]!.open).toBe(true);
+    expect(timeline.bars[1]!.to).toBe(1);
+    expect(stateOf({ ...old, notAfter: now }, now)).toBe("ended");
+    expect(stateOf({ ...old, unreadable: true }, now)).toBe("unreadable");
+  });
+});

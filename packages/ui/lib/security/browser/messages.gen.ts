@@ -808,6 +808,7 @@ export type SecurityUiMessageKey =
   | "security.approvals.readFailed"
   | "security.approvals.title"
   | "security.approvalsLabels.bansLift"
+  | "security.approvalsLabels.partnerSettingsUpdate"
   | "security.approvalsLabels.policyPublish"
   | "security.approvalsLabels.policyRollback"
   | "security.approvalsLabels.roleBindingCreate"
@@ -1599,6 +1600,246 @@ export type SecurityUiMessageKey =
   | "security.openAlerts.ruleHeader"
   | "security.openAlerts.scopeHeader"
   | "security.openAlerts.sinceHeader"
+  | "security.partners.client.allowlist"
+  | "security.partners.client.always"
+  | "security.partners.client.anyAddress"
+  | "security.partners.client.binding"
+  | "security.partners.client.bindingSince"
+  | "security.partners.client.cancel"
+  | "security.partners.client.certificateConfirm"
+  | "security.partners.client.certificateField"
+  | "security.partners.client.certificateHint"
+  | "security.partners.client.changedBy"
+  | "security.partners.client.colKey"
+  | "security.partners.client.colLastUsed"
+  | "security.partners.client.colLive"
+  | "security.partners.client.colState"
+  | "security.partners.client.components"
+  | "security.partners.client.edit"
+  | "security.partners.client.ended"
+  | "security.partners.client.error"
+  | "security.partners.client.failed"
+  | "security.partners.client.from"
+  | "security.partners.client.issueBody"
+  | "security.partners.client.issueConfirm"
+  | "security.partners.client.issueSecret"
+  | "security.partners.client.issueTitle"
+  | "security.partners.client.issuedLabel"
+  | "security.partners.client.issuedUse"
+  | "security.partners.client.issuer"
+  | "security.partners.client.issuing"
+  | "security.partners.client.keyConfirm"
+  | "security.partners.client.keyField"
+  | "security.partners.client.keyHint"
+  | "security.partners.client.keyId"
+  | "security.partners.client.keyIdHint"
+  | "security.partners.client.keyIdInvalid"
+  | "security.partners.client.keyIdPlaceholder"
+  | "security.partners.client.keyTitle"
+  | "security.partners.client.live"
+  | "security.partners.client.loading"
+  | "security.partners.client.none"
+  | "security.partners.client.now"
+  | "security.partners.client.overlap"
+  | "security.partners.client.overlapChoose"
+  | "security.partners.client.overlapDays"
+  | "security.partners.client.overlapHint"
+  | "security.partners.client.partner"
+  | "security.partners.client.pemRequired"
+  | "security.partners.client.pemTooLong"
+  | "security.partners.client.preview"
+  | "security.partners.client.previewing"
+  | "security.partners.client.range"
+  | "security.partners.client.reason"
+  | "security.partners.client.reasonHint"
+  | "security.partners.client.reasonPlaceholder"
+  | "security.partners.client.reasonRequired"
+  | "security.partners.client.registerCertificate"
+  | "security.partners.client.registerKey"
+  | "security.partners.client.registered"
+  | "security.partners.client.registering"
+  | "security.partners.client.remove"
+  | "security.partners.client.removeBody"
+  | "security.partners.client.removeConfirmLabel"
+  | "security.partners.client.removeTitle"
+  | "security.partners.client.removed"
+  | "security.partners.client.removing"
+  | "security.partners.client.revoke"
+  | "security.partners.client.revokeBody"
+  | "security.partners.client.revokeTitle"
+  | "security.partners.client.revoked"
+  | "security.partners.client.revoking"
+  | "security.partners.client.rules"
+  | "security.partners.client.scaleToday"
+  | "security.partners.client.signIn"
+  | "security.partners.client.signInCredentials"
+  | "security.partners.client.signing"
+  | "security.partners.client.signingCredentials"
+  | "security.partners.client.subject"
+  | "security.partners.client.tag"
+  | "security.partners.client.thumbprint"
+  | "security.partners.client.timeline"
+  | "security.partners.client.unreadable"
+  | "security.partners.client.until"
+  | "security.partners.client.upcoming"
+  | "security.partners.client.validity"
+  | "security.partners.form.active"
+  | "security.partners.form.alg"
+  | "security.partners.form.allowlist"
+  | "security.partners.form.allowlistHint"
+  | "security.partners.form.allowlistInvalid"
+  | "security.partners.form.allowlistTooMany"
+  | "security.partners.form.allowlistWhole"
+  | "security.partners.form.assertionKey"
+  | "security.partners.form.binding"
+  | "security.partners.form.bindingNeedsCertificate"
+  | "security.partners.form.cancel"
+  | "security.partners.form.components"
+  | "security.partners.form.componentsHint"
+  | "security.partners.form.componentsInvalid"
+  | "security.partners.form.componentsPlaceholder"
+  | "security.partners.form.conflict"
+  | "security.partners.form.create"
+  | "security.partners.form.editTitle"
+  | "security.partners.form.formLabel"
+  | "security.partners.form.hmacNote"
+  | "security.partners.form.id"
+  | "security.partners.form.idHint"
+  | "security.partners.form.idInvalid"
+  | "security.partners.form.idPlaceholder"
+  | "security.partners.form.identity"
+  | "security.partners.form.issuedLabel"
+  | "security.partners.form.issuedUse"
+  | "security.partners.form.jwkHint"
+  | "security.partners.form.jwkInvalid"
+  | "security.partners.form.jwkPrivate"
+  | "security.partners.form.kept"
+  | "security.partners.form.loading"
+  | "security.partners.form.method"
+  | "security.partners.form.methodChoose"
+  | "security.partners.form.methodRequired"
+  | "security.partners.form.newTitle"
+  | "security.partners.form.open"
+  | "security.partners.form.partner"
+  | "security.partners.form.partnerPlaceholder"
+  | "security.partners.form.partnerTooLong"
+  | "security.partners.form.reasonRequired"
+  | "security.partners.form.reload"
+  | "security.partners.form.save"
+  | "security.partners.form.saved"
+  | "security.partners.form.saving"
+  | "security.partners.form.secretNote"
+  | "security.partners.form.signIn"
+  | "security.partners.form.signingCard"
+  | "security.partners.form.signingKey"
+  | "security.partners.form.tag"
+  | "security.partners.form.tagInvalid"
+  | "security.partners.form.tagPlaceholder"
+  | "security.partners.form.thumbprint"
+  | "security.partners.form.thumbprintHint"
+  | "security.partners.form.thumbprintInvalid"
+  | "security.partners.form.tokens"
+  | "security.partners.list.active"
+  | "security.partners.list.binding_certificate"
+  | "security.partners.list.binding_dpop"
+  | "security.partners.list.binding_none"
+  | "security.partners.list.colBinding"
+  | "security.partners.list.colClient"
+  | "security.partners.list.colLastUsed"
+  | "security.partners.list.colSignIn"
+  | "security.partners.list.colSigning"
+  | "security.partners.list.colState"
+  | "security.partners.list.description"
+  | "security.partners.list.emptyDescription"
+  | "security.partners.list.emptyTitle"
+  | "security.partners.list.error"
+  | "security.partners.list.inactive"
+  | "security.partners.list.loading"
+  | "security.partners.list.method_client_secret"
+  | "security.partners.list.method_private_key_jwt"
+  | "security.partners.list.method_tls_client_auth"
+  | "security.partners.list.never"
+  | "security.partners.list.newClient"
+  | "security.partners.list.off"
+  | "security.partners.list.pagerLabel"
+  | "security.partners.list.settings"
+  | "security.partners.list.signing_ed25519"
+  | "security.partners.list.signing_hmac"
+  | "security.partners.list.signing_off"
+  | "security.partners.list.tableLabel"
+  | "security.partners.list.title"
+  | "security.partners.list.tool"
+  | "security.partners.list.unreadableBody"
+  | "security.partners.list.unreadableItem"
+  | "security.partners.list.unreadableTitle"
+  | "security.partners.settings.address"
+  | "security.partners.settings.approval"
+  | "security.partners.settings.certificate"
+  | "security.partners.settings.conflict"
+  | "security.partners.settings.description"
+  | "security.partners.settings.error"
+  | "security.partners.settings.floor"
+  | "security.partners.settings.floorChoose"
+  | "security.partners.settings.floorHint"
+  | "security.partners.settings.floor_always"
+  | "security.partners.settings.floor_off"
+  | "security.partners.settings.floor_production"
+  | "security.partners.settings.formLabel"
+  | "security.partners.settings.header"
+  | "security.partners.settings.headerHint"
+  | "security.partners.settings.headerInvalid"
+  | "security.partners.settings.headerPlaceholder"
+  | "security.partners.settings.headerThumbprint"
+  | "security.partners.settings.inUse"
+  | "security.partners.settings.loading"
+  | "security.partners.settings.network"
+  | "security.partners.settings.openApproval"
+  | "security.partners.settings.proxies"
+  | "security.partners.settings.proxiesHint"
+  | "security.partners.settings.proxiesInvalid"
+  | "security.partners.settings.proxiesTooMany"
+  | "security.partners.settings.publicOrigin"
+  | "security.partners.settings.publicOriginHint"
+  | "security.partners.settings.publicOriginInvalid"
+  | "security.partners.settings.reason"
+  | "security.partners.settings.reasonPlaceholder"
+  | "security.partners.settings.reasonRequired"
+  | "security.partners.settings.reload"
+  | "security.partners.settings.save"
+  | "security.partners.settings.saved"
+  | "security.partners.settings.saving"
+  | "security.partners.settings.source"
+  | "security.partners.settings.sourceChoose"
+  | "security.partners.settings.source_header"
+  | "security.partners.settings.source_none"
+  | "security.partners.settings.title"
+  | "security.partners.settings.tokenEndpoint"
+  | "security.partners.settings.tokenEndpointHint"
+  | "security.partners.settings.tokenEndpointInvalid"
+  | "security.partners.settings.unset"
+  | "security.partners.tool.building"
+  | "security.partners.tool.covered"
+  | "security.partners.tool.description"
+  | "security.partners.tool.failedTitle"
+  | "security.partners.tool.formLabel"
+  | "security.partners.tool.headers"
+  | "security.partners.tool.headersHint"
+  | "security.partners.tool.headersInvalid"
+  | "security.partners.tool.headersNoInput"
+  | "security.partners.tool.headersTooMany"
+  | "security.partners.tool.idle"
+  | "security.partners.tool.label"
+  | "security.partners.tool.labelHint"
+  | "security.partners.tool.labelInvalid"
+  | "security.partners.tool.labelPlaceholder"
+  | "security.partners.tool.method"
+  | "security.partners.tool.methodInvalid"
+  | "security.partners.tool.result"
+  | "security.partners.tool.submit"
+  | "security.partners.tool.title"
+  | "security.partners.tool.url"
+  | "security.partners.tool.urlHint"
+  | "security.partners.tool.urlInvalid"
   | "security.policyChanges.added"
   | "security.policyChanges.changed"
   | "security.policyChanges.removed"
@@ -1935,6 +2176,7 @@ export type SecurityUiMessageKey =
   | "security.sections.bans"
   | "security.sections.events"
   | "security.sections.lists"
+  | "security.sections.partners"
   | "security.sections.policies"
   | "security.sections.rules"
   | "security.sections.services"
@@ -3058,6 +3300,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.approvals.readFailed": { args: [], tags: [] },
   "security.approvals.title": { args: [], tags: [] },
   "security.approvalsLabels.bansLift": { args: [], tags: [] },
+  "security.approvalsLabels.partnerSettingsUpdate": { args: [], tags: [] },
   "security.approvalsLabels.policyPublish": { args: [], tags: [] },
   "security.approvalsLabels.policyRollback": { args: [], tags: [] },
   "security.approvalsLabels.roleBindingCreate": { args: [], tags: [] },
@@ -3906,6 +4149,249 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.openAlerts.ruleHeader": { args: [], tags: [] },
   "security.openAlerts.scopeHeader": { args: [], tags: [] },
   "security.openAlerts.sinceHeader": { args: [], tags: [] },
+  "security.partners.client.allowlist": { args: [], tags: [] },
+  "security.partners.client.always": { args: [], tags: [] },
+  "security.partners.client.anyAddress": { args: [], tags: [] },
+  "security.partners.client.binding": { args: [], tags: [] },
+  "security.partners.client.bindingSince": { args: [], tags: [] },
+  "security.partners.client.cancel": { args: [], tags: [] },
+  "security.partners.client.certificateConfirm": { args: [], tags: [] },
+  "security.partners.client.certificateField": { args: [], tags: [] },
+  "security.partners.client.certificateHint": { args: [], tags: [] },
+  "security.partners.client.changedBy": { args: [], tags: [] },
+  "security.partners.client.colKey": { args: [], tags: [] },
+  "security.partners.client.colLastUsed": { args: [], tags: [] },
+  "security.partners.client.colLive": { args: [], tags: [] },
+  "security.partners.client.colState": { args: [], tags: [] },
+  "security.partners.client.components": { args: [], tags: [] },
+  "security.partners.client.edit": { args: [], tags: [] },
+  "security.partners.client.ended": { args: [], tags: [] },
+  "security.partners.client.error": { args: [], tags: [] },
+  "security.partners.client.failed": { args: ["reason"], tags: [] },
+  "security.partners.client.from": { args: ["from"], tags: [] },
+  "security.partners.client.issueBody": { args: [], tags: [] },
+  "security.partners.client.issueConfirm": { args: [], tags: [] },
+  "security.partners.client.issueSecret": { args: [], tags: [] },
+  "security.partners.client.issueTitle": { args: ["use"], tags: [] },
+  "security.partners.client.issuedLabel": { args: ["use"], tags: [] },
+  "security.partners.client.issuedUse": { args: [], tags: [] },
+  "security.partners.client.issuer": { args: [], tags: [] },
+  "security.partners.client.issuing": { args: [], tags: [] },
+  "security.partners.client.keyConfirm": { args: [], tags: [] },
+  "security.partners.client.keyField": { args: [], tags: [] },
+  "security.partners.client.keyHint": { args: [], tags: [] },
+  "security.partners.client.keyId": { args: [], tags: [] },
+  "security.partners.client.keyIdHint": { args: [], tags: [] },
+  "security.partners.client.keyIdInvalid": { args: [], tags: [] },
+  "security.partners.client.keyIdPlaceholder": { args: [], tags: [] },
+  "security.partners.client.keyTitle": { args: ["use"], tags: [] },
+  "security.partners.client.live": { args: [], tags: [] },
+  "security.partners.client.loading": { args: [], tags: [] },
+  "security.partners.client.none": { args: [], tags: [] },
+  "security.partners.client.now": { args: [], tags: [] },
+  "security.partners.client.overlap": { args: [], tags: [] },
+  "security.partners.client.overlapChoose": { args: [], tags: [] },
+  "security.partners.client.overlapDays": { args: ["days"], tags: [] },
+  "security.partners.client.overlapHint": { args: [], tags: [] },
+  "security.partners.client.partner": { args: [], tags: [] },
+  "security.partners.client.pemRequired": { args: [], tags: [] },
+  "security.partners.client.pemTooLong": { args: ["max"], tags: [] },
+  "security.partners.client.preview": { args: [], tags: [] },
+  "security.partners.client.previewing": { args: [], tags: [] },
+  "security.partners.client.range": { args: ["from", "to"], tags: [] },
+  "security.partners.client.reason": { args: [], tags: [] },
+  "security.partners.client.reasonHint": { args: [], tags: [] },
+  "security.partners.client.reasonPlaceholder": { args: [], tags: [] },
+  "security.partners.client.reasonRequired": { args: [], tags: [] },
+  "security.partners.client.registerCertificate": { args: [], tags: [] },
+  "security.partners.client.registerKey": { args: [], tags: [] },
+  "security.partners.client.registered": { args: ["keyId"], tags: [] },
+  "security.partners.client.registering": { args: [], tags: [] },
+  "security.partners.client.remove": { args: [], tags: [] },
+  "security.partners.client.removeBody": { args: [], tags: [] },
+  "security.partners.client.removeConfirmLabel": { args: [], tags: [] },
+  "security.partners.client.removeTitle": { args: ["id"], tags: [] },
+  "security.partners.client.removed": { args: ["id"], tags: [] },
+  "security.partners.client.removing": { args: [], tags: [] },
+  "security.partners.client.revoke": { args: [], tags: [] },
+  "security.partners.client.revokeBody": { args: [], tags: [] },
+  "security.partners.client.revokeTitle": { args: ["keyId"], tags: [] },
+  "security.partners.client.revoked": { args: ["keyId"], tags: [] },
+  "security.partners.client.revoking": { args: [], tags: [] },
+  "security.partners.client.rules": { args: [], tags: [] },
+  "security.partners.client.scaleToday": { args: [], tags: [] },
+  "security.partners.client.signIn": { args: [], tags: [] },
+  "security.partners.client.signInCredentials": { args: [], tags: [] },
+  "security.partners.client.signing": { args: [], tags: [] },
+  "security.partners.client.signingCredentials": { args: [], tags: [] },
+  "security.partners.client.subject": { args: [], tags: [] },
+  "security.partners.client.tag": { args: [], tags: [] },
+  "security.partners.client.thumbprint": { args: [], tags: [] },
+  "security.partners.client.timeline": { args: [], tags: [] },
+  "security.partners.client.unreadable": { args: [], tags: [] },
+  "security.partners.client.until": { args: ["to"], tags: [] },
+  "security.partners.client.upcoming": { args: [], tags: [] },
+  "security.partners.client.validity": { args: [], tags: [] },
+  "security.partners.form.active": { args: [], tags: [] },
+  "security.partners.form.alg": { args: [], tags: [] },
+  "security.partners.form.allowlist": { args: [], tags: [] },
+  "security.partners.form.allowlistHint": { args: [], tags: [] },
+  "security.partners.form.allowlistInvalid": { args: ["line"], tags: [] },
+  "security.partners.form.allowlistTooMany": { args: [], tags: [] },
+  "security.partners.form.allowlistWhole": { args: ["line"], tags: [] },
+  "security.partners.form.assertionKey": { args: [], tags: [] },
+  "security.partners.form.binding": { args: [], tags: [] },
+  "security.partners.form.bindingNeedsCertificate": { args: [], tags: [] },
+  "security.partners.form.cancel": { args: [], tags: [] },
+  "security.partners.form.components": { args: [], tags: [] },
+  "security.partners.form.componentsHint": { args: [], tags: [] },
+  "security.partners.form.componentsInvalid": { args: [], tags: [] },
+  "security.partners.form.componentsPlaceholder": { args: [], tags: [] },
+  "security.partners.form.conflict": { args: [], tags: [] },
+  "security.partners.form.create": { args: [], tags: [] },
+  "security.partners.form.editTitle": { args: ["id"], tags: [] },
+  "security.partners.form.formLabel": { args: [], tags: [] },
+  "security.partners.form.hmacNote": { args: [], tags: [] },
+  "security.partners.form.id": { args: [], tags: [] },
+  "security.partners.form.idHint": { args: [], tags: [] },
+  "security.partners.form.idInvalid": { args: [], tags: [] },
+  "security.partners.form.idPlaceholder": { args: [], tags: [] },
+  "security.partners.form.identity": { args: [], tags: [] },
+  "security.partners.form.issuedLabel": { args: ["use"], tags: [] },
+  "security.partners.form.issuedUse": { args: [], tags: [] },
+  "security.partners.form.jwkHint": { args: [], tags: [] },
+  "security.partners.form.jwkInvalid": { args: [], tags: [] },
+  "security.partners.form.jwkPrivate": { args: [], tags: [] },
+  "security.partners.form.kept": { args: ["count"], tags: [] },
+  "security.partners.form.loading": { args: [], tags: [] },
+  "security.partners.form.method": { args: [], tags: [] },
+  "security.partners.form.methodChoose": { args: [], tags: [] },
+  "security.partners.form.methodRequired": { args: [], tags: [] },
+  "security.partners.form.newTitle": { args: [], tags: [] },
+  "security.partners.form.open": { args: ["id"], tags: [] },
+  "security.partners.form.partner": { args: [], tags: [] },
+  "security.partners.form.partnerPlaceholder": { args: [], tags: [] },
+  "security.partners.form.partnerTooLong": { args: [], tags: [] },
+  "security.partners.form.reasonRequired": { args: [], tags: [] },
+  "security.partners.form.reload": { args: [], tags: [] },
+  "security.partners.form.save": { args: [], tags: [] },
+  "security.partners.form.saved": { args: ["id"], tags: [] },
+  "security.partners.form.saving": { args: [], tags: [] },
+  "security.partners.form.secretNote": { args: [], tags: [] },
+  "security.partners.form.signIn": { args: [], tags: [] },
+  "security.partners.form.signingCard": { args: [], tags: [] },
+  "security.partners.form.signingKey": { args: [], tags: [] },
+  "security.partners.form.tag": { args: [], tags: [] },
+  "security.partners.form.tagInvalid": { args: [], tags: [] },
+  "security.partners.form.tagPlaceholder": { args: [], tags: [] },
+  "security.partners.form.thumbprint": { args: [], tags: [] },
+  "security.partners.form.thumbprintHint": { args: [], tags: [] },
+  "security.partners.form.thumbprintInvalid": { args: [], tags: [] },
+  "security.partners.form.tokens": { args: [], tags: [] },
+  "security.partners.list.active": { args: [], tags: [] },
+  "security.partners.list.binding_certificate": { args: [], tags: [] },
+  "security.partners.list.binding_dpop": { args: [], tags: [] },
+  "security.partners.list.binding_none": { args: [], tags: [] },
+  "security.partners.list.colBinding": { args: [], tags: [] },
+  "security.partners.list.colClient": { args: [], tags: [] },
+  "security.partners.list.colLastUsed": { args: [], tags: [] },
+  "security.partners.list.colSignIn": { args: [], tags: [] },
+  "security.partners.list.colSigning": { args: [], tags: [] },
+  "security.partners.list.colState": { args: [], tags: [] },
+  "security.partners.list.description": { args: [], tags: [] },
+  "security.partners.list.emptyDescription": { args: [], tags: [] },
+  "security.partners.list.emptyTitle": { args: [], tags: [] },
+  "security.partners.list.error": { args: [], tags: [] },
+  "security.partners.list.inactive": { args: [], tags: [] },
+  "security.partners.list.loading": { args: [], tags: [] },
+  "security.partners.list.method_client_secret": { args: [], tags: [] },
+  "security.partners.list.method_private_key_jwt": { args: [], tags: [] },
+  "security.partners.list.method_tls_client_auth": { args: [], tags: [] },
+  "security.partners.list.never": { args: [], tags: [] },
+  "security.partners.list.newClient": { args: [], tags: [] },
+  "security.partners.list.off": { args: [], tags: ["code"] },
+  "security.partners.list.pagerLabel": { args: [], tags: [] },
+  "security.partners.list.settings": { args: [], tags: [] },
+  "security.partners.list.signing_ed25519": { args: [], tags: [] },
+  "security.partners.list.signing_hmac": { args: [], tags: [] },
+  "security.partners.list.signing_off": { args: [], tags: [] },
+  "security.partners.list.tableLabel": { args: [], tags: [] },
+  "security.partners.list.title": { args: [], tags: [] },
+  "security.partners.list.tool": { args: [], tags: [] },
+  "security.partners.list.unreadableBody": { args: [], tags: [] },
+  "security.partners.list.unreadableItem": {
+    args: ["client", "keyId", "since"],
+    tags: [],
+  },
+  "security.partners.list.unreadableTitle": { args: ["count"], tags: [] },
+  "security.partners.settings.address": { args: [], tags: [] },
+  "security.partners.settings.approval": { args: [], tags: [] },
+  "security.partners.settings.certificate": { args: [], tags: [] },
+  "security.partners.settings.conflict": { args: [], tags: [] },
+  "security.partners.settings.description": { args: [], tags: [] },
+  "security.partners.settings.error": { args: [], tags: [] },
+  "security.partners.settings.floor": { args: [], tags: [] },
+  "security.partners.settings.floorChoose": { args: [], tags: [] },
+  "security.partners.settings.floorHint": { args: [], tags: [] },
+  "security.partners.settings.floor_always": { args: [], tags: [] },
+  "security.partners.settings.floor_off": { args: [], tags: [] },
+  "security.partners.settings.floor_production": { args: [], tags: [] },
+  "security.partners.settings.formLabel": { args: [], tags: [] },
+  "security.partners.settings.header": { args: [], tags: [] },
+  "security.partners.settings.headerHint": { args: [], tags: [] },
+  "security.partners.settings.headerInvalid": { args: [], tags: [] },
+  "security.partners.settings.headerPlaceholder": { args: [], tags: [] },
+  "security.partners.settings.headerThumbprint": { args: [], tags: [] },
+  "security.partners.settings.inUse": { args: ["clients"], tags: [] },
+  "security.partners.settings.loading": { args: [], tags: [] },
+  "security.partners.settings.network": { args: [], tags: [] },
+  "security.partners.settings.openApproval": { args: [], tags: [] },
+  "security.partners.settings.proxies": { args: [], tags: [] },
+  "security.partners.settings.proxiesHint": { args: [], tags: [] },
+  "security.partners.settings.proxiesInvalid": { args: ["line"], tags: [] },
+  "security.partners.settings.proxiesTooMany": { args: [], tags: [] },
+  "security.partners.settings.publicOrigin": { args: [], tags: [] },
+  "security.partners.settings.publicOriginHint": { args: [], tags: [] },
+  "security.partners.settings.publicOriginInvalid": { args: [], tags: [] },
+  "security.partners.settings.reason": { args: [], tags: [] },
+  "security.partners.settings.reasonPlaceholder": { args: [], tags: [] },
+  "security.partners.settings.reasonRequired": { args: [], tags: [] },
+  "security.partners.settings.reload": { args: [], tags: [] },
+  "security.partners.settings.save": { args: [], tags: [] },
+  "security.partners.settings.saved": { args: [], tags: [] },
+  "security.partners.settings.saving": { args: [], tags: [] },
+  "security.partners.settings.source": { args: [], tags: [] },
+  "security.partners.settings.sourceChoose": { args: [], tags: [] },
+  "security.partners.settings.source_header": { args: [], tags: [] },
+  "security.partners.settings.source_none": { args: [], tags: [] },
+  "security.partners.settings.title": { args: [], tags: [] },
+  "security.partners.settings.tokenEndpoint": { args: [], tags: [] },
+  "security.partners.settings.tokenEndpointHint": { args: [], tags: [] },
+  "security.partners.settings.tokenEndpointInvalid": { args: [], tags: [] },
+  "security.partners.settings.unset": { args: [], tags: [] },
+  "security.partners.tool.building": { args: [], tags: [] },
+  "security.partners.tool.covered": { args: [], tags: [] },
+  "security.partners.tool.description": { args: [], tags: [] },
+  "security.partners.tool.failedTitle": { args: [], tags: [] },
+  "security.partners.tool.formLabel": { args: [], tags: [] },
+  "security.partners.tool.headers": { args: [], tags: [] },
+  "security.partners.tool.headersHint": { args: [], tags: [] },
+  "security.partners.tool.headersInvalid": { args: ["line"], tags: [] },
+  "security.partners.tool.headersNoInput": { args: [], tags: [] },
+  "security.partners.tool.headersTooMany": { args: [], tags: [] },
+  "security.partners.tool.idle": { args: [], tags: [] },
+  "security.partners.tool.label": { args: [], tags: [] },
+  "security.partners.tool.labelHint": { args: [], tags: [] },
+  "security.partners.tool.labelInvalid": { args: [], tags: [] },
+  "security.partners.tool.labelPlaceholder": { args: [], tags: [] },
+  "security.partners.tool.method": { args: [], tags: [] },
+  "security.partners.tool.methodInvalid": { args: [], tags: [] },
+  "security.partners.tool.result": { args: [], tags: [] },
+  "security.partners.tool.submit": { args: [], tags: [] },
+  "security.partners.tool.title": { args: [], tags: [] },
+  "security.partners.tool.url": { args: [], tags: [] },
+  "security.partners.tool.urlHint": { args: [], tags: [] },
+  "security.partners.tool.urlInvalid": { args: [], tags: [] },
   "security.policyChanges.added": { args: ["value"], tags: [] },
   "security.policyChanges.changed": { args: ["after", "before"], tags: [] },
   "security.policyChanges.removed": { args: ["value"], tags: [] },
@@ -4317,6 +4803,7 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.sections.bans": { args: [], tags: [] },
   "security.sections.events": { args: [], tags: [] },
   "security.sections.lists": { args: [], tags: [] },
+  "security.sections.partners": { args: [], tags: [] },
   "security.sections.policies": { args: [], tags: [] },
   "security.sections.rules": { args: [], tags: [] },
   "security.sections.services": { args: [], tags: [] },

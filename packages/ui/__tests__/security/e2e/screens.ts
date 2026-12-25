@@ -2,8 +2,8 @@
  * The security UI's screens for the e2e checks that visit every one
  * (`a11y.e2e.test.ts`, `responsive.e2e.test.ts`): the list, the seed that
  * gives each something to show (services, a group, a published policy and
- * a draft, a ban, an approval, an agent, an alert rule and channel, an
- * event), and how a screen is opened and left to settle.
+ * a draft, a ban, an approval, an agent, a partner client and the gateway
+ * settings, an alert rule and channel, an event), and how a screen is opened and left to settle.
  */
 import type { Host } from "./harness";
 import { ok } from "./harness";
@@ -33,6 +33,12 @@ export const SCREENS = [
   "/agents",
   "/agents/new",
   "/agents/checkout-1",
+  "/partners",
+  "/partners/new",
+  "/partners/clients/acme-orders",
+  "/partners/clients/acme-orders/edit",
+  "/partners/settings",
+  "/partners/signature-base",
   "/alerts",
   "/alerts/rules",
   "/alerts/rules/:rule",
@@ -174,6 +180,41 @@ export async function seedScreens(host: Host): Promise<ScreenIds> {
     "seed 11",
   );
   ids.rule = "storm";
+  ok(
+    await call(
+      "PUT",
+      "/partners/settings",
+      {
+        settings: { publicOrigin: "https://api.example.com" },
+        revision: null,
+        reason: "seed",
+      },
+      "alice",
+      true,
+    ),
+    "seed 12",
+  );
+  ok(
+    await call(
+      "PUT",
+      "/partners/clients/acme-orders",
+      {
+        client: {
+          partner: "Acme Ltd",
+          active: true,
+          clientAuth: { method: "client_secret" },
+          requestSigning: { alg: "hmac-sha256", components: ["@authority"] },
+          tokenBinding: { mode: "dpop" },
+          ipAllowlist: ["203.0.113.0/24"],
+        },
+        revision: null,
+        reason: "seed",
+      },
+      "alice",
+      true,
+    ),
+    "seed 13",
+  );
   await host.api.plane.store.appendEvents!("seed", [
     {
       id: "ev1",

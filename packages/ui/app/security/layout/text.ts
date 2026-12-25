@@ -55,6 +55,8 @@ export const SECTION_TEXT = defineMessages("security.sections", {
   approvals: "Approvals",
   /** The agents section: the services' agents. */
   agents: "Agents",
+  /** The partners section: the partner registry's clients, credentials and gateway settings. */
+  partners: "Partners",
   /** The alerts section: alert rules and open alerts. */
   alerts: "Alerts",
   /** The sessions section: the idle timeout's setting. */
