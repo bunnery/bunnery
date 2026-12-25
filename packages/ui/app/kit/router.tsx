@@ -26,7 +26,7 @@ export interface RouterProviderProps {
   /**
    * Where the URL is read and moved. Defaults to the page's own history; a
    * mounted UI whose host owns history passes one that hands navigations to
-   * it (embedding.md §5).
+   * it (the mount's `onNavigate` option).
    */
   history?: RouterHistory;
 }

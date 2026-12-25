@@ -179,7 +179,10 @@ The silent ones come first, then the loud ones.
     source: install `react`, `react-dom`, `@tanstack/react-query`,
     `@bunnery/client` and the UI's package (`@bunnery/jobs` or
     `@bunnery/security`), and link `mount.css`; the entries import no
-    stylesheet.
+    stylesheet. The docs viewer's `/docs/embed` entries need `react`,
+    `react-dom` and `@tanstack/react-query`, and import their own
+    stylesheets; they ship declarations, so a host's `tsconfig.json` needs
+    no `*.css` declaration and no `allowImportingTsExtensions` for them.
 14. **Expecting an embed to find your `QueryClientProvider`.** It never
     reads the host's provider: without the `queryClient` prop it keeps a
     query cache of its own. Pass `queryClient={useQueryClient()}` to keep
@@ -379,7 +382,7 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs/browser` | the docs viewer's browser-safe config contract and the `unauthorized` helpers | nothing |
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](https://bunnery.kingsleyweb.net/ui/reference/mounting.md)) | nothing |
 | `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
-| `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
+| `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react`, `react-dom` and `@tanstack/react-query` |
 | `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md#sign-in-pages-auth)). [Guide](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/auth.md) | `@bunnery/auth` and `better-auth` |
 | `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo`, and their text's keys (`AuthUiMessageKey`, `AuthUiText`, `checkMessages`) | nothing |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
@@ -510,6 +513,8 @@ bundler keeps the stylesheets `/docs/embed` imports. `/jobs/embed` and
 - [examples/ui/auth](https://github.com/bunnery/bunnery/tree/develop/examples/ui/auth):
   the sign-in pages' table checked against better-auth, your own sign-up
   fields, and the pages in a host's own bundle.
+- [examples/ui/docs](https://github.com/bunnery/bunnery/tree/develop/examples/ui/docs):
+  the docs viewer's screens in a host's own React bundle.
 - [examples/common/13-api-docs](https://github.com/bunnery/bunnery/tree/develop/examples/common/13-api-docs):
   `docsRouter`, including the self-hosted viewer.
 

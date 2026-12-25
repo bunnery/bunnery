@@ -1597,10 +1597,16 @@ the host's) comply. A new UI ships both from the start.
 
 **Two build outputs, both gitignored, both built on `prepack`:** `dist/<ui>/`
 is a UI's browser bundle (`bun scripts/build.ts`), `dts/` the declarations of
-`lib/` alone (`bun run build:types`). `app/**` and the tests never reach
-`dts/`, so no TanStack type does either. React types reach it only through
-an embed's facade (`lib/idle/embed.ts`), behind the optional `react` peer
-that the entry alone declares (`checkPeerScopes`, the consumer check).
+`lib/` (`bun run build:types`). `app/**` and the tests never reach `dts/`,
+with one exception (the user's decision, 2026-12-25, #1297): the docs
+embed's entries (`./docs/embed`, `./docs/embed/*`), whose declarations
+`scripts/build-declarations-embed.ts` generates from their `app/` source with
+TypeScript 7 into `dts/app/` (CSS imports removed, specifiers explicit, `lib/`
+named at its `dts/` mirror), after running the shared
+`build-declarations.ts`. React and TanStack types reach `dts/` only through
+an embed's facade (`lib/idle/embed.ts`) or those generated declarations,
+behind the optional peers the entries alone declare (`checkPeerScopes`, the
+consumer check).
 
 **DOM tests — rules learned the hard way.** `bun test` shares globals and
 modules across files, so order leaks are real, and every UI's tests share one
@@ -1747,15 +1753,19 @@ peer (@bunnery/common's `ConfigError`). Its other entries:
   is an **optional peer of @bunnery/common**, and @bunnery/common is @bunnery/ui's runtime
   dependency, so the two name each other without a publish-order cycle.
 - **`/docs/embed`, `/docs/embed/*`** — the viewer's screens as **TSX source**
-  (`types` and `default` both point into `app/docs/` or `app/kit/`), for a
-  host app that bundles them. The jobs app's docs section takes its types
+  (`default` points into `app/docs/` or `app/kit/`; `types` at the
+  declarations generated from it under `dts/app/`, above), for a host app
+  that bundles them, with `react`, `react-dom` and `@tanstack/react-query`
+  as optional peers those entries alone list. The jobs app's docs section takes its types
   and the `/context` and `/errors` subpaths **by this name**
   (`@bunnery/ui/docs/embed`), a package self-reference, and the screens
   from their own modules, never from the barrel, which imports the screens'
   stylesheets (`__tests__/embedStyles.test.ts`). The self-reference is
   measured to resolve under `Bun.build`, `bun test` and `bun check`, with or
-  without the workspace symlink. The consumer check leaves them out (a
-  bundler-only surface); `entryIsolation.test.ts` walks them.
+  without the workspace symlink. The consumer check checks them as browser
+  entries under TypeScript 6.0 (before #1297 a host's checker read their
+  source and failed with TS2882, TS5097 and TS2307);
+  `entryIsolation.test.ts` walks them.
 - **`/docs/browser`** — `DocsUiConfig`, the element id, the extension
   prefixes and the `unauthorized` helpers (`lib/kit/browser/unauthorized.ts`).
 

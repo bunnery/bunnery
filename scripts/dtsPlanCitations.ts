@@ -152,6 +152,18 @@ export async function scanProject(
   const outDir = await mkdtemp(join(tmpdir(), "dts-plan-citations-"));
   try {
     await emitDeclarations(projectDir, outDir);
+    // @bunnery/ui also ships declarations generated from `app/` for its docs
+    // embed, whose JSDoc a host's editor shows as well.
+    const embed = join(projectDir, "scripts", "build-declarations-embed.ts");
+    if (await Bun.file(embed).exists()) {
+      const { emitEmbedDeclarations } = (await import(embed)) as {
+        emitEmbedDeclarations: (
+          outDir: string,
+          options?: { maps?: boolean },
+        ) => Promise<unknown>;
+      };
+      await emitEmbedDeclarations(outDir, { maps: false });
+    }
     return {
       files: (await declarationFiles(outDir)).length,
       citations: await citationsIn(outDir),

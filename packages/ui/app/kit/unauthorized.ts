@@ -184,7 +184,7 @@ export function createUnauthorizedRedirect(
 
 /**
  * A mounted UI's {@link UnauthorizedRedirect} when its host passed
- * `onUnauthorized` (embedding.md §7): the first failure with one of
+ * `onUnauthorized` (a mount option): the first failure with one of
  * `statuses` calls `onUnauthorized(status)` instead of navigating (the host
  * signs the user in), once per mount, as the redirect navigates once per
  * page; later reports return `true` without calling again. Its probe asks

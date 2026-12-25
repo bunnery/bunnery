@@ -28,7 +28,7 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs/browser` | the docs viewer's browser-safe config contract and the `unauthorized` helpers | nothing |
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
 | `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
-| `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
+| `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react`, `react-dom` and `@tanstack/react-query` |
 | `@bunnery/ui/auth` | `authUi()`: sign-in pages for your own better-auth instance, and `authUiLinks()`, their addresses ([Sign-in pages](#sign-in-pages-auth)). [Guide](guides/auth.md) | `@bunnery/auth` and `better-auth` |
 | `@bunnery/ui/auth/browser` | the sign-in pages' browser-safe contract: `AuthUiConfig`, `isAuthUiDescription`, `checkField`, `safeReturnTo`, and their text's keys (`AuthUiMessageKey`, `AuthUiText`, `checkMessages`) | nothing |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
@@ -308,17 +308,20 @@ and the asset types): an app rarely imports it directly.
 different: they export the viewer's screens (`HttpReference`,
 `WsReference`, the schema renderer, the models) as **TSX source**, for a
 React app that renders them inside its own UI and bundles them with its own
-copies of React and TanStack Query, which you install:
+copies of React and TanStack Query. They are optional peers of this
+package, which those entries alone need, so install them:
 
 ```bash
-bun add react@^19.2.0 @tanstack/react-query@^5.90.0
+bun add react@^19.2.0 react-dom@^19.2.0 @tanstack/react-query@^5.90.0
 bun add -d @types/react@^19.2.0   # for TypeScript
 ```
 
 The entry imports the screens' `.css` files, so your bundler must handle
-CSS (`Bun.build` does). Because they are source, your `tsconfig.json` checks
-them and needs `"allowImportingTsExtensions": true` and a
-`declare module "*.css";` in a `.d.ts` it includes. An embedding app passes
+CSS (`Bun.build` does). Your type checker reads declarations, not the
+source: the package ships them for every `/docs/embed` entry, so a project
+type-checks them with its own `tsconfig.json`, `skipLibCheck` on or off,
+with no `.css` module declaration and no `allowImportingTsExtensions`. An
+embedding app passes
 `unauthorized: null` in the `DocsUiConfig` it provides and handles sign-in
 itself, with `/docs/embed/unauthorized`'s `createUnauthorizedRedirect` and
 `watchAuthFailures`. The screens run on your app's own
@@ -1764,8 +1767,9 @@ bundler keeps the stylesheets `/docs/embed` imports. `/jobs/embed` and
   the socket on the API's own port in that setup.
 - **`docsRouter` says the `"self-hosted"` viewer needs `@bunnery/ui`**:
   install it beside @bunnery/common.
-- **TypeScript errors inside `/docs/embed`**: set
-  `allowImportingTsExtensions` and declare `*.css` modules
+- **TypeScript cannot find `react` or `@tanstack/react-query` in
+  `/docs/embed`'s declarations**: install them; they are optional peers that
+  only the embed entries need
   ([Embedding the docs screens](#embedding-the-docs-screens-docsembed)).
 
 ## Guides and examples
@@ -1786,5 +1790,7 @@ bundler keeps the stylesheets `/docs/embed` imports. `/jobs/embed` and
 - [examples/ui/auth](https://github.com/bunnery/bunnery/tree/develop/examples/ui/auth):
   the sign-in pages' table checked against better-auth, your own sign-up
   fields, and the pages in a host's own bundle.
+- [examples/ui/docs](https://github.com/bunnery/bunnery/tree/develop/examples/ui/docs):
+  the docs viewer's screens in a host's own React bundle.
 - [examples/common/13-api-docs](https://github.com/bunnery/bunnery/tree/develop/examples/common/13-api-docs):
   `docsRouter`, including the self-hosted viewer.

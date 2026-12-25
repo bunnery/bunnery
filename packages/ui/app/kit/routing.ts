@@ -123,7 +123,7 @@ export function readLocation(basePath: string): AppLocation {
 /**
  * Where the router reads and moves the URL. The default,
  * {@link windowHistory}, is the page's own history; a mounted UI whose host
- * owns history (`onNavigate`, embedding.md §5) passes one that hands each
+ * owns history (the mount's `onNavigate` option) passes one that hands each
  * navigation to the host instead (`app/kit/mount.tsx`).
  */
 export interface RouterHistory {

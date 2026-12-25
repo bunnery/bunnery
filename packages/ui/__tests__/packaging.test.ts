@@ -11,13 +11,21 @@ import type { CheckConfig, Manifest } from "../scripts/build-declarations";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import process from "node:process";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "bun:test";
 import {
   checkPeerScopes,
+  emitter,
   rewrite,
   typesTarget,
 } from "../scripts/build-declarations";
+import {
+  declarationOf,
+  embedEntries,
+  emitEmbedDeclarations,
+  verifyEmbed,
+} from "../scripts/build-declarations-embed";
 
 const ROOT = resolve(import.meta.dir, "..");
 
@@ -110,11 +118,12 @@ describe("package.json exports", () => {
   it("maps every types target to the dts/ mirror of its lib/ source", () => {
     for (const [key, { types, default: source }] of conditional) {
       // `./docs/embed` and its subpaths are the viewer's screens for a host
-      // app: TS source (the types ARE the source), no dts mirror. See
-      // consumer-check.json's $comment.
+      // app: TSX source at run time, typed by the declarations
+      // `scripts/build-declarations-embed.ts` generates from that source
+      // under `dts/app/` (#1297). See consumer-check.json's $comment.
       if (key === "./docs/embed" || key.startsWith("./docs/embed/")) {
-        expect(types).toBe(source);
-        expect(types).toMatch(/^\.\/app\/(?:docs|kit)\//);
+        expect(source).toMatch(/^\.\/app\/(?:docs|kit)\//);
+        expect(types).toBe(declarationOf(source));
         continue;
       }
       // `./idle/embed` (#1219) is source too, for the host's bundler and
@@ -326,6 +335,11 @@ describe("this package's peers and the browser bundle", () => {
       const hostReact = /^@bunnery\/ui\/([a-z]+)\/embed$/.exec(
         entry.spelling,
       )?.[1];
+      // The docs viewer's screens, as source for a host's React, import
+      // TanStack Query too, on every one of their subpaths (#1297).
+      const docsEmbed = /^@bunnery\/ui\/docs\/embed(?:\/|$)/.test(
+        entry.spelling,
+      );
       const appPeers = (domain: string) =>
         [
           "@bunnery/client",
@@ -345,22 +359,24 @@ describe("this package's peers and the browser bundle", () => {
             ? ["@bunnery/security"]
             : authServer
               ? ["@bunnery/auth", "better-auth"]
-              : hostReact === "jobs"
-                ? appPeers("@bunnery/jobs")
-                : hostReact === "security"
-                  ? appPeers("@bunnery/security")
-                  : hostReact === "auth"
-                    ? // @bunnery/security for a CAPTCHA: the host imports it
-                      // (the `captcha` prop), and the props are typed in it.
-                      [
-                        "@bunnery/client",
-                        "@bunnery/security",
-                        "react",
-                        "react-dom",
-                      ]
-                    : hostReact !== undefined
-                      ? ["react", "react-dom"]
-                      : [],
+              : docsEmbed
+                ? ["@tanstack/react-query", "react", "react-dom"]
+                : hostReact === "jobs"
+                  ? appPeers("@bunnery/jobs")
+                  : hostReact === "security"
+                    ? appPeers("@bunnery/security")
+                    : hostReact === "auth"
+                      ? // @bunnery/security for a CAPTCHA: the host imports it
+                        // (the `captcha` prop), and the props are typed in it.
+                        [
+                          "@bunnery/client",
+                          "@bunnery/security",
+                          "react",
+                          "react-dom",
+                        ]
+                      : hostReact !== undefined
+                        ? ["react", "react-dom"]
+                        : [],
       });
     }
   });
@@ -403,9 +419,10 @@ describe("this package's peers and the browser bundle", () => {
       browser?: boolean;
     }[];
     // The mount entries are browser modules too (embedding.md §3), and so
-    // are the host-React embeds (#1219).
+    // are the host-React embeds (#1219), the docs embed's subpaths among
+    // them (#1297).
     const browserSafe = (spelling: string) =>
-      /\/(?:browser(?:\/|$)|mount$|embed$)/.test(spelling) ||
+      /\/(?:browser(?:\/|$)|mount$|embed(?:\/|$))/.test(spelling) ||
       spelling === "@bunnery/ui" ||
       spelling === "@bunnery/ui/lib/index";
     for (const entry of entries) {
@@ -436,20 +453,117 @@ describe("this package's peers and the browser bundle", () => {
       expect.arrayContaining(["dist", "dts", "lib"]),
     );
     expect(manifest.scripts.prepack).toContain("scripts/build.ts");
-    expect(manifest.scripts.prepack).toContain("scripts/build-declarations.ts");
+    // The shared `build-declarations.ts` builds `dts/` from `lib/`, and
+    // `build-declarations-embed.ts` runs it, then adds the docs embed's
+    // declarations and verifies the whole tree (#1297).
+    expect(manifest.scripts.prepack).toContain(
+      "scripts/build-declarations-embed.ts",
+    );
     // `build:types` stands alone: it writes the mount stylesheets the
     // `./<ui>/mount.css` exports name first, since the verify step needs
     // every export target to exist (embedding.md §4).
     expect(manifest.scripts["build:types"]).toBe(
-      "bun scripts/build.ts --exports && bun scripts/build-declarations.ts",
+      "bun scripts/build.ts --exports && bun scripts/build-declarations-embed.ts",
     );
   });
 
   // `app/` is the browser program and `__tests__/` the tests: neither is
-  // public, and the app's React/TanStack imports must never reach `dts/`.
+  // public, and the app's React/TanStack imports reach `dts/` only through
+  // the docs embed's generated declarations (`dts/app/`, below), behind the
+  // peers its entries list.
   it("builds declarations from lib/ only", async () => {
     const text = await readFile(join(ROOT, "tsconfig.build.json"), "utf8");
     expect(text).toMatch(/"rootDir"\s*:\s*"\.\/lib"/);
     expect(text).toMatch(/"include"\s*:\s*\[\s*"\.\/lib\/\*\*\/\*"\s*\]/);
+  });
+});
+
+// #1297: the docs embed's entries run as TSX source, and their types are
+// declarations generated from it, so a host's own checker never reads
+// @bunnery/ui's source (TS2882 on the screens' CSS imports, TS5097 on `.ts`
+// specifiers, under TypeScript 6.0). The consumer check proves them against
+// a packed tarball; these hold the generator to its rules on every run.
+describe("the docs embed's generated declarations", () => {
+  it("generates every embed entry's declaration, free of CSS and source specifiers", async () => {
+    const out = await mkdtemp(join(tmpdir(), "ui-embed-test-"));
+    try {
+      // `lib/` first, as `tsconfig.build.json` emits it, then the embed.
+      const lib = Bun.spawnSync({
+        cmd: [
+          process.execPath,
+          emitter().tsc,
+          "-p",
+          join(ROOT, "tsconfig.build.json"),
+          "--outDir",
+          out,
+          "--declarationMap",
+          "false",
+          "--pretty",
+          "false",
+        ],
+        cwd: ROOT,
+      });
+      expect(lib.exitCode, lib.stdout.toString()).toBe(0);
+      await rewrite(out);
+      const { files } = await emitEmbedDeclarations(out);
+      const entries = await embedEntries();
+      expect(entries.size).toBe(8);
+      for (const source of entries.values()) {
+        expect(files).toContain(
+          join(out, declarationOf(source).replace(/^\.\/dts\//, "")),
+        );
+      }
+      for (const file of files) {
+        expect(file.startsWith(join(out, "app"))).toBe(true);
+        expect(existsSync(`${file}.map`)).toBe(true);
+      }
+      expect(await verifyEmbed(out)).toEqual([]);
+      const embed = await readFile(join(out, "app/docs/embed.d.ts"), "utf8");
+      expect(embed).not.toContain(".css");
+      expect(embed).toContain(
+        'export { HttpReference } from "./screens/docs/http/index.js";',
+      );
+      // A `lib/` module is named at its `dts/` mirror, never copied.
+      const unauthorized = await readFile(
+        join(out, "app/kit/unauthorized.d.ts"),
+        "utf8",
+      );
+      expect(unauthorized).toContain(
+        'from "../../kit/browser/unauthorized.js"',
+      );
+      expect(existsSync(join(out, "app/lib"))).toBe(false);
+    } finally {
+      await rm(out, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  // Negative controls: what the generator removes or rewrites, planted back.
+  it("refuses a CSS import, a source specifier and a missing declaration", async () => {
+    const out = await mkdtemp(join(tmpdir(), "ui-embed-control-"));
+    try {
+      await mkdir(join(out, "app/docs"), { recursive: true });
+      await writeFile(
+        join(out, "app/docs/embed.d.ts"),
+        'import "./screens/docs/http/http.css";\nexport type { X } from "../../lib/docs/browser/config.ts";\n',
+      );
+      const problems = await verifyEmbed(out);
+      expect(
+        problems.some((p) =>
+          p.includes('imports "./screens/docs/http/http.css"'),
+        ),
+      ).toBe(true);
+      expect(
+        problems.some((p) => p.includes("names a source, not a declaration")),
+      ).toBe(true);
+      expect(
+        problems.some((p) =>
+          p.includes(
+            'exports["./docs/embed/router"].types -> ./dts/app/docs/router.d.ts was not generated',
+          ),
+        ),
+      ).toBe(true);
+    } finally {
+      await rm(out, { recursive: true, force: true });
+    }
   });
 });

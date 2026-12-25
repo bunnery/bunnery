@@ -175,11 +175,12 @@ after it. See [The mount stylesheet](../README.md#the-mount-stylesheet).
 bundled into `dist/docs/`. The `./docs/embed` entries are different. They export the
 viewer's screens as source, from `app/docs/` and `app/kit/`, for a React app that renders them
 inside its own UI (the package's own jobs UI does, by this name), and that app's bundler
-builds them with its own copies of React and TanStack Query. This package
-does not declare them, so install them yourself:
+builds them with its own copies of React and TanStack Query. They are
+optional peers of this package, needed by these entries alone, so install
+them yourself:
 
 ```bash
-bun add react@^19.2.0 @tanstack/react-query@^5.90.0
+bun add react@^19.2.0 react-dom@^19.2.0 @tanstack/react-query@^5.90.0
 bun add -d @types/react@^19.2.0   # for TypeScript
 ```
 
@@ -199,15 +200,7 @@ to sign in through its own app, once: `./docs/embed/unauthorized`'s
 `createUnauthorizedRedirect` and `watchAuthFailures` over the host's query
 client, as the jobs UI does.
 
-Because the entries are source, your TypeScript checks them with your
-`tsconfig.json`, which needs two things (`skipLibCheck` does not cover `.ts`
-files):
-
-- `"allowImportingTsExtensions": true` (two modules import a `.ts` path;
-  `bun init`'s config already sets it), and
-- a declaration for the stylesheets, in any `.d.ts` your project includes,
-  since TypeScript 6 checks side-effect imports:
-
-  ```ts
-  declare module "*.css";
-  ```
+The entries run as source, but your TypeScript reads declarations: the
+package ships them for every `./docs/embed` entry, generated from that
+source, so your `tsconfig.json` needs nothing for them (no `.css` module
+declaration, no `allowImportingTsExtensions`), with `skipLibCheck` on or off.
