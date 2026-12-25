@@ -1,9 +1,11 @@
 /**
  * The `unauthorized` option: where to send the browser when the caller turns
- * out not to be signed in. Shared by `docsUi()` and `jobsUi()`,
+ * out not to be signed in. Shared by every UI's server function and mount,
  * on both sides of each: the server (the shell's 303) and the app (an API
  * 401). Types, defaults and pure functions only, with no runtime imports: the
- * apps bundle this file for the browser.
+ * apps bundle this file for the browser. The option's checks are
+ * `./unauthorizedCheck.ts`, apart, so only the code that checks an option
+ * (a server function, a mount's entry) carries them, not every screen.
  */
 
 /** A status that can trigger the redirect: 401 (not signed in) or 403 (not allowed). */
@@ -59,6 +61,22 @@ export const DEFAULT_UNAUTHORIZED_STATUSES: readonly UiUnauthorizedStatus[] =
   Object.freeze([401]);
 
 /**
+ * Builds the error a refused option throws: each caller passes its own
+ * (`docsUi()` @bunnery/common's `ConfigError`, `jobsUi()` @bunnery/jobs', a
+ * mount a `TypeError`), so a refusal is the class that caller's users
+ * already catch.
+ */
+export type UnauthorizedConfigError = (
+  /** What is wrong, starting with the option's name. */
+  message: string,
+  /** The offending values, for the error's context. */
+  context: Record<string, unknown>,
+) => Error;
+
+/** Any origin, used to parse a path target as a URL and print it back as a path. */
+const PATH_ORIGIN = "http://unauthorized.invalid";
+
+/**
  * Whether a value read back from a page's config has the shape of a
  * {@link UiUnauthorized}: enough that a stale or hand-edited shell fails with
  * a message instead of a broken redirect. The server validated the values.
@@ -76,9 +94,6 @@ export function isUiUnauthorized(value: unknown): value is UiUnauthorized {
   );
 }
 
-/** Any origin, used to parse a path target as a URL and print it back as a path. */
-const PATH_ORIGIN = "http://unauthorized.invalid";
-
 /**
  * Makes an in-app location safe to hand back as a relative URL: it starts
  * with exactly one `/` (never `//` or `/\`, which a browser reads as another
@@ -94,9 +109,10 @@ export function relativeReturnPath(location: string): string {
 /**
  * The URL to send the browser to: `redirectTo`, with `returnParam` set to
  * `returnPath` (made relative by {@link relativeReturnPath}) when both are
- * given. A path target stays a path; an absolute target stays absolute. A
- * `returnParam` already in `redirectTo`'s query is replaced, and its
- * fragment is kept.
+ * given; a `returnParam` left out is {@link DEFAULT_RETURN_PARAM}, as the
+ * option's own default. A path target stays a path; an absolute target
+ * stays absolute. A `returnParam` already in `redirectTo`'s query is
+ * replaced, and its fragment is kept.
  */
 export function unauthorizedRedirectUrl(
   redirect: Pick<UiUnauthorized, "redirectTo" | "returnParam">,
@@ -105,10 +121,15 @@ export function unauthorizedRedirectUrl(
   if (redirect.returnParam === null || returnPath === undefined) {
     return redirect.redirectTo;
   }
+  // A value no check saw (plain JavaScript) may leave `returnParam` out:
+  // it means the default, as it does to the server functions.
+  const returnParam: unknown = redirect.returnParam;
+  const param =
+    typeof returnParam === "string" ? returnParam : DEFAULT_RETURN_PARAM;
   const isPath = redirect.redirectTo.startsWith("/");
   const url = isPath
     ? new URL(redirect.redirectTo, PATH_ORIGIN)
     : new URL(redirect.redirectTo);
-  url.searchParams.set(redirect.returnParam, relativeReturnPath(returnPath));
+  url.searchParams.set(param, relativeReturnPath(returnPath));
   return isPath ? `${url.pathname}${url.search}${url.hash}` : url.href;
 }

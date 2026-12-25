@@ -26,7 +26,8 @@ import { defaultRoutes, mockApi, problem } from "./mockApi";
 setupDom();
 
 /** Loaded after the DOM exists: react-dom decides at evaluation whether one does. */
-const { mountSecurityApp } = await import("../../../app/security/mountApp");
+const { mountConfig, mountSecurityApp } =
+  await import("../../../app/security/mountApp");
 const { mountSecurityUi } = await import("../../../app/security/mount");
 
 beforeAll(() => {
@@ -504,6 +505,45 @@ describe("the published declaration", () => {
     ).toThrow(TypeError);
     expect(element.children.length).toBe(0);
     element.remove();
+  });
+
+  it("refuses csrfHeader false, since the security API always checks one, and a bad unauthorized, mounting nothing", () => {
+    const element = document.createElement("div");
+    document.body.append(element);
+    const base = { apiBase: "/security/api", basePath: "/host" };
+    expect(() =>
+      mountSecurityUi(element, { ...base, csrfHeader: false }),
+    ).toThrow(
+      new TypeError(
+        "mountSecurityUi: csrfHeader cannot be false: the security API checks a CSRF header on every change, so the UI always sends one",
+      ),
+    );
+    expect(() =>
+      mountSecurityUi(element, {
+        ...base,
+        unauthorized: { redirectTo: "/login", statuses: [] },
+      }),
+    ).toThrow(TypeError);
+    expect(element.children.length).toBe(0);
+    element.remove();
+  });
+
+  it("resolves unauthorized with the server's defaults, and lower-cases csrfHeader", () => {
+    const config = mountConfig(
+      {
+        apiBase: "/security/api",
+        basePath: "/host",
+        csrfHeader: "X-Csrf",
+        unauthorized: { redirectTo: "/login" },
+      },
+      "none",
+    );
+    expect(config.csrfHeader).toBe("x-csrf");
+    expect(config.unauthorized).toEqual({
+      redirectTo: "/login",
+      returnParam: "returnTo",
+      statuses: [401],
+    });
   });
 
   it("is the entry's own type (lib/security/mount.ts)", () => {

@@ -48,7 +48,7 @@ export interface IdleTimeoutHandle {
  * which `mount.css` styles. While the page is covered, `children` are kept
  * rendered but out of the document. It asks `GET /session` when it mounts.
  *
- * @throws A `TypeError` when it first renders, for a missing `apiBase`, a bad `fetch` or `encryptor`, or a bad `idleText`.
+ * @throws A `TypeError` when it first renders, for a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, or a bad `idleText`.
  */
 export declare function IdleTimeout(props: IdleTimeoutProps): ReactNode;
 

@@ -306,6 +306,74 @@ describe("requests from the host", () => {
   });
 });
 
+describe("unauthorized and csrfHeader in the server function's shape", () => {
+  it("redirects a 401 to redirectTo?returnTo=, for { redirectTo } alone (#1244)", async () => {
+    serveApi({
+      "GET /meta": {
+        status: 401,
+        body: {
+          code: "UNAUTHORIZED",
+          status: 401,
+          title: "Unauthorized",
+          type: "urn:x",
+        },
+      },
+    });
+    const assign = spyOn(window.location, "assign").mockImplementation(
+      () => {},
+    );
+    try {
+      // What a page written in plain JavaScript passes: no returnParam, no statuses.
+      mount(hostElement(), {
+        unauthorized: JSON.parse('{ "redirectTo": "/login" }') as never,
+      });
+      await waitFor(() => expect(assign).toHaveBeenCalledTimes(1), LOADED);
+      expect(assign).toHaveBeenCalledWith("/login?returnTo=%2Fjobs");
+    } finally {
+      assign.mockRestore();
+    }
+  });
+
+  it("puts the resolved option and header in the config; false is no header", () => {
+    const config = mountConfig(
+      {
+        apiBase: "/jobs-api",
+        basePath: "/jobs",
+        csrfHeader: false,
+        unauthorized: { redirectTo: "/login", returnParam: false },
+      },
+      "none",
+    );
+    expect(config.csrfHeader).toBeNull();
+    expect(config.unauthorized).toEqual({
+      redirectTo: "/login",
+      returnParam: null,
+      statuses: [401],
+    });
+  });
+
+  it("refuses a bad unauthorized or csrfHeader with a TypeError, mounting nothing", () => {
+    const element = hostElement();
+    const base = { apiBase: "/jobs-api", basePath: "/jobs" };
+    expect(() =>
+      mountJobsUi(element, {
+        ...base,
+        unauthorized: { redirectTo: "javascript:alert(1)" },
+      }),
+    ).toThrow(
+      new TypeError(
+        `mountJobsUi: unauthorized.redirectTo must be a path starting with "/" or an absolute http: or https: URL`,
+      ),
+    );
+    expect(() =>
+      mountJobsUi(element, { ...base, csrfHeader: "x csrf" }),
+    ).toThrow(
+      new TypeError("mountJobsUi: csrfHeader must be a header name or false"),
+    );
+    expect(element.children, "nothing mounted").toHaveLength(0);
+  });
+});
+
 /** A `fetch` as the clients call it. */
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 

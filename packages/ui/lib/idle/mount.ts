@@ -39,8 +39,13 @@ export interface IdleMountOptions extends Pick<
    * runs on. Required.
    */
   apiBase: string;
-  /** The header every `POST` carries. Default: @bunnery/security's, `"x-bun-security-csrf"`. */
-  csrfHeader?: string;
+  /**
+   * The header every `POST` carries. Default: @bunnery/security's,
+   * `"x-bun-security-csrf"`. The type is every UI's (`string | false`), but
+   * the control plane checks one on every change, so `false` throws a
+   * `TypeError`, as a value that is not a header name does.
+   */
+  csrfHeader?: string | false;
   /** The app's name in the screens: `"Back office"` gives "Back office is locked". Default `"This page"`. */
   appName?: string;
   /** Who is signed in, shown on the lock screen (`"Ada Obi (ada@example.com)"`). Default: nobody named. */
@@ -97,7 +102,7 @@ export interface IdleTimeout {
  * `@bunnery/ui/idle/mount.css` too. It asks `GET /session` at once, so the
  * server knows this page can show a lock screen.
  *
- * @throws A `TypeError` for a `stage` that is not an element, a missing `apiBase`, a bad `fetch` or `encryptor`, or a bad `idleText`.
+ * @throws A `TypeError` for a `stage` that is not an element, a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, or a bad `idleText`.
  */
 export declare function mountIdleTimeout(
   stage: MountElement,

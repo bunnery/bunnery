@@ -189,11 +189,16 @@ The silent ones come first, then the loud ones.
     unknown key or a foreign argument at start. With `locale: "auto"` a
     served page varies by `Accept-Language` (it sends `Vary`), and its
     `<basePath>/i18n/<locale>.json` route runs behind the UI's `authorize`.
-12. **Installing a second message library for the app's own text next to a
+18. **Installing a second message library for the app's own text next to a
     UI.** The UIs' messages, their ICU parser and formatters are
     `@bunnery/i18n`'s, a dependency of `@bunnery/ui`: write the app's own
     text with its `createI18n` and `defineMessages`, and one copy of the
     parser serves both.
+19. **A mount's `unauthorized` or `csrfHeader` written for the server is
+    fine.** The mounts and embeds take the server functions' shapes
+    (`{ redirectTo }` gets `returnParam: "returnTo"` and `statuses: [401]`;
+    `csrfHeader: false` is none). The security UI and the idle timeout
+    refuse `csrfHeader: false`, since the security API always checks one.
 
 ## Testing
 

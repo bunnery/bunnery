@@ -8,7 +8,11 @@ import type { DocsUiConfig } from "../../lib/docs/browser/config.ts";
 import type { DocsMountOptions } from "../../lib/docs/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
 import { DEFAULT_EXTENSION_PREFIXES } from "../../lib/docs/browser/config.ts";
-import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
+import {
+  resolveMountCsrfHeader,
+  resolveMountTheme,
+} from "../../lib/kit/browser/mount.ts";
+import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedCheck.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { configLayout, mountUi, requireString } from "../kit/mount";
 import { LOCALE_LOADERS } from "./locales.gen";
@@ -36,12 +40,12 @@ export function mountConfig(
     basePath,
     assetsPath: options.assetsPath ?? `${basePath}/assets`,
     documentUrl: requireString(options, "documentUrl", "mountDocsUi"),
-    csrfHeader: options.csrfHeader ?? null,
+    csrfHeader: resolveMountCsrfHeader(options.csrfHeader, "mountDocsUi"),
     extensions: options.extensions ?? DEFAULT_EXTENSION_PREFIXES,
     theme: resolveMountTheme(options.theme ?? "inherit", options.themeSource),
     layout: configLayout(options),
     shell,
-    unauthorized: options.unauthorized ?? null,
+    unauthorized: resolveMountUnauthorized(options.unauthorized, "mountDocsUi"),
   };
 }
 
@@ -55,13 +59,19 @@ export function mountDocsApp(
     requireString(options, "basePath", "mountDocsUi"),
   );
   requireString(options, "documentUrl", "mountDocsUi");
+  // Checked before anything is mounted (`mountConfig` reads them again).
+  resolveMountCsrfHeader(options.csrfHeader, "mountDocsUi");
+  const redirect = resolveMountUnauthorized(
+    options.unauthorized,
+    "mountDocsUi",
+  );
   return mountUi({
     ui: "docs",
     locales: LOCALE_LOADERS,
     element,
     basePath,
     options,
-    unauthorizedStatuses: options.unauthorized?.statuses,
+    unauthorizedStatuses: redirect?.statuses,
     render: ({ fetch, history, unauthorized, shell }) => {
       const queryClient = createQueryClient({ retry: internals.retry });
       return {

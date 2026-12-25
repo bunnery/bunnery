@@ -440,7 +440,7 @@ describe("mountIdleTimeout: the handle", () => {
 
 describe("mountIdleTimeout: the options checked", () => {
   fakeTimers();
-  it("throws a TypeError for a stage that is not an element, no apiBase, a bad fetch, a bad idleText, or a container inside the stage", () => {
+  it("throws a TypeError for a stage that is not an element, no apiBase, a bad fetch, a bad idleText, a container inside the stage, or csrfHeader false or not a header name", () => {
     const { app } = hostPage();
     const inside = app.querySelector("h1")!;
     const cases: [unknown, Partial<IdleMountOptions>, RegExp][] = [
@@ -465,6 +465,16 @@ describe("mountIdleTimeout: the options checked", () => {
         app,
         { apiBase: BASE, container: inside },
         /container must not be the stage or inside it/,
+      ],
+      [
+        app,
+        { apiBase: BASE, csrfHeader: false },
+        /mountIdleTimeout: csrfHeader cannot be false: the security API checks a CSRF header on every change/,
+      ],
+      [
+        app,
+        { apiBase: BASE, csrfHeader: "x csrf" },
+        /mountIdleTimeout: csrfHeader must be a header name/,
       ],
     ];
     for (const [stage, options, message] of cases) {

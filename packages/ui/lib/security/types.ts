@@ -52,9 +52,10 @@ export interface SecurityUiBaseOptions extends UiLocaleOptions<SecurityUiMessage
   /**
    * The header every mutation carries, as the API's `csrf.header`. Default
    * the API's default, `x-bun-security-csrf`; `/meta` reports the real one
-   * once signed in.
+   * once signed in. The type is every UI's (`string | false`), but the
+   * security API checks one on every change, so `false` is a `ConfigError`.
    */
-  csrfHeader?: string;
+  csrfHeader?: string | false;
   /** Guards the shell and the bundle. Omitted: everyone may load the page. */
   authorize?: SecurityUiAuthorize;
   /** Sends the browser to a sign-in page on an authorization failure (the kit's option). */

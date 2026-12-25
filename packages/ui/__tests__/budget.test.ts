@@ -321,18 +321,29 @@ describe("the budget rows", () => {
  * The message checks, now @bunnery/i18n's, then also checked that a host's
  * translation has the plural categories its language uses (+0.4 KiB, 86
  * bytes gzipped), inside the same row.
+ *
+ * Raised again 2026-12-24 (Bun 1.5.0+9749a871a), **jobs** and **security**, for
+ * the options every UI shares: a mount checks `unauthorized` and
+ * `csrfHeader` as the servers do, draws the `brand` (its logo, its dark
+ * logo, its link) in the `"full"` and `"tabs"` shells and on the idle lock
+ * screen, and hides the sections `sections` turns off with a "not available
+ * here" screen. Each is drawn or checked before the first screen, so none
+ * can be a lazy chunk. Measured against develop 699191b4: jobs 258.8 to
+ * 262.4 KiB (83.9 to 85.2 KiB gzipped), security 295.1 to 302.1 KiB (96.5
+ * to 99.0 KiB gzipped), past 260 / 85 and 300 / 97 KiB. The limits are set
+ * a little above (jobs 268 / 88 KiB, security 308 / 102 KiB).
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
-    entryBytes: 260 * 1024,
-    entryGzipBytes: 85 * 1024,
+    entryBytes: 268 * 1024,
+    entryGzipBytes: 88 * 1024,
     chunkBytes: 108 * 1024,
     chunkGzipBytes: 37 * 1024,
     lazy: true,
   },
   security: {
-    entryBytes: 300 * 1024,
-    entryGzipBytes: 97 * 1024,
+    entryBytes: 308 * 1024,
+    entryGzipBytes: 102 * 1024,
     chunkBytes: 90 * 1024,
     chunkGzipBytes: 30 * 1024,
     lazy: true,

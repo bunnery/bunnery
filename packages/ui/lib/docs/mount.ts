@@ -11,7 +11,10 @@ import type {
   MountElement,
   MountOptions,
 } from "../kit/browser/mount";
-import type { UiUnauthorized } from "../kit/browser/unauthorized";
+import type {
+  UiUnauthorized,
+  UnauthorizedOptions,
+} from "../kit/browser/unauthorized";
 import type { DocsUiConfig } from "./browser/config";
 
 /**
@@ -25,14 +28,26 @@ export interface DocsMountOptions
   documentUrl: string;
   /** Where the host routes the viewer's paths (`"/admin/api-docs"`). */
   basePath: string;
-  /** A header the try-it panel adds on every mutation, or `null` for none. Default: none. */
-  csrfHeader?: string | null;
+  /**
+   * A header the try-it panel adds on every mutation, or `false` (or
+   * `null`) for none. Default: none. A value that is not a header name
+   * throws a `TypeError`.
+   */
+  csrfHeader?: string | false | null;
   /** The specification-extension prefixes the viewer reads. Default: `["x-bun-common", "x-bun-jobs"]`. */
   extensions?: readonly string[];
   /** The viewer's title. Default: `"API docs"`. */
   title?: string;
-  /** Where an authorization failure on the document sends the browser when `onUnauthorized` is not given. Default: none. */
-  unauthorized?: UiUnauthorized | null;
+  /**
+   * Where an authorization failure on the document sends the browser when `onUnauthorized`
+   * is not given; its `statuses` are the ones `onUnauthorized` is called
+   * for. The server function's option: `{ redirectTo, returnParam?,
+   * statuses? }`, checked by the same rules with the same defaults
+   * (`returnParam` `"returnTo"`, `statuses` `[401]`; a bad value throws a
+   * `TypeError`), so `ui.config.unauthorized` works as it is too. `null` is
+   * none. Default: none.
+   */
+  unauthorized?: UnauthorizedOptions | UiUnauthorized | null;
 }
 
 /**
@@ -40,7 +55,7 @@ export interface DocsMountOptions
  * it creates there, and returns the handle the host drives it with. Link
  * `@bunnery/ui/docs/mount.css` (or the router's `/mount.css`) too.
  *
- * @throws A `TypeError` for an element that is not one, or a missing `documentUrl` or `basePath`.
+ * @throws A `TypeError` for an element that is not one, a missing `documentUrl` or `basePath`, or a bad `csrfHeader` or `unauthorized`.
  */
 export declare function mountDocsUi(
   element: MountElement,

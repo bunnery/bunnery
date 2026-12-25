@@ -147,6 +147,13 @@ describe("the config", () => {
     );
   });
 
+  it("csrfHeader takes every UI's type, but false is refused: the security API always checks one", () => {
+    expectConfigError(
+      () => fixtureSecurityUi({ csrfHeader: false }),
+      /^csrfHeader cannot be false: the security API checks a CSRF header on every change, so the UI always sends one$/,
+    );
+  });
+
   it("breakGlass follows the API's account, or the apiUrl option", async () => {
     expect(
       fixtureSecurityUi({ api: await memorySecurityApi() }).config.breakGlass,

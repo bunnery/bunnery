@@ -273,3 +273,50 @@ export interface MountedUi {
   /** Tears the UI down: no element, listener, timer or stream outlives it. A second call does nothing. */
   unmount: () => void;
 }
+
+/** A header name (an RFC 9110 token), as the server functions' `csrfHeader` takes it. */
+const MOUNT_HEADER_NAME = /^[!#$%&'*+.^`|~\w-]+$/;
+
+/**
+ * A mount's `csrfHeader`, checked as the server functions check theirs: a
+ * header name, or `false` (or `null`) for none, the default.
+ *
+ * @param fn The mount function, named in the error (`"mountJobsUi"`).
+ * @throws A `TypeError` for anything else.
+ */
+export function resolveMountCsrfHeader(
+  value: unknown,
+  fn: string,
+): string | null {
+  if (value === undefined || value === null || value === false) return null;
+  if (typeof value !== "string" || !MOUNT_HEADER_NAME.test(value)) {
+    throw new TypeError(`${fn}: csrfHeader must be a header name or false`);
+  }
+  return value;
+}
+
+/**
+ * `csrfHeader` where the API always checks one (the security UI's control
+ * plane, which the idle timeout calls too): a header name, lower-cased, or
+ * `fallback` when unset (or `null`). `false` is refused with the reason.
+ *
+ * @param fn The mount function or component, named in the error.
+ * @param fallback The API's own header name.
+ * @throws A `TypeError` for `false` or anything but a header name.
+ */
+export function requireMountCsrfHeader(
+  value: unknown,
+  fn: string,
+  fallback: string,
+): string {
+  if (value === undefined || value === null) return fallback;
+  if (value === false) {
+    throw new TypeError(
+      `${fn}: csrfHeader cannot be false: the security API checks a CSRF header on every change, so the UI always sends one`,
+    );
+  }
+  if (typeof value !== "string" || !MOUNT_HEADER_NAME.test(value)) {
+    throw new TypeError(`${fn}: csrfHeader must be a header name`);
+  }
+  return value.toLowerCase();
+}

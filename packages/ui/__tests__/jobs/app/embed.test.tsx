@@ -254,6 +254,31 @@ describe("<JobsConsole> in the host's tree", () => {
         "JobsConsole: queryClient must be a TanStack Query QueryClient",
       ),
     );
+    // The options every UI shares, checked as the mount checks them.
+    expect(() =>
+      render(
+        <JobsConsoleWith
+          apiBase="/jobs-api"
+          basePath="/jobs"
+          csrfHeader={"bad header" as never}
+        />,
+      ),
+    ).toThrow(
+      new TypeError("JobsConsole: csrfHeader must be a header name or false"),
+    );
+    expect(() =>
+      render(
+        <JobsConsoleWith
+          apiBase="/jobs-api"
+          basePath="/jobs"
+          unauthorized={{ redirectTo: "login" }}
+        />,
+      ),
+    ).toThrow(
+      new TypeError(
+        'JobsConsole: unauthorized.redirectTo must be a path starting with "/" or an absolute http: or https: URL',
+      ),
+    );
   });
 });
 
