@@ -8,7 +8,7 @@
  * A wrong try says how many are left, without saying which field was wrong.
  * Both fields are emptied after a wrong try (a code works once).
  */
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import type { IdleUnlockInput, IdleUnlockWith } from "./types";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../components/Button";
@@ -16,6 +16,9 @@ import { Field } from "../components/Field";
 import { TextInput } from "../components/inputs";
 import type { ResolvedUiBrand } from "../../../lib/kit/browser/brand.ts";
 import { BrandLogo } from "../components/BrandMark";
+import type { Text } from "../i18n/context";
+import { useFormat, useText } from "../i18n/context";
+import { IDLE_TEXT } from "./text";
 
 /** The API's limit on a password's length. */
 const PASSWORD_MAX = 1_000;
@@ -29,10 +32,10 @@ export interface IdleLockProps {
   appName: string;
   /** The app's brand: its logo above the title. Default: none. */
   brand?: ResolvedUiBrand | null;
-  /** The heading, instead of "<appName> is locked". */
+  /** The heading, instead of the `kit.idle.lockTitle` message ("<appName> is locked" in English). */
   title?: string;
   /** Who is signed in, under the title; nothing when omitted. */
-  who?: ReactNode;
+  who?: string;
   /** What unlocks it. */
   unlockWith: IdleUnlockWith;
   /** Tries left after a wrong one; `null` before one. */
@@ -64,19 +67,19 @@ function check(
   unlockWith: IdleUnlockWith,
   password: string,
   code: string,
+  t: Text<typeof IDLE_TEXT.messages>,
+  number: (value: number) => string,
 ): Problems {
   const problems: Problems = {};
   if (unlockWith !== "totp") {
-    if (password === "") problems.password = "Enter your password.";
+    if (password === "") problems.password = t("passwordMissing");
     else if (password.length > PASSWORD_MAX)
-      problems.password = `A password is at most ${PASSWORD_MAX.toLocaleString("en")} characters.`;
+      problems.password = t("passwordTooLong", { max: number(PASSWORD_MAX) });
   }
   if (unlockWith !== "password") {
     const trimmed = code.replaceAll(/\s/g, "");
-    if (trimmed === "")
-      problems.code = "Enter the code your authenticator app shows.";
-    else if (!CODE_PATTERN.test(trimmed))
-      problems.code = "The code is 6 to 8 digits, such as 123456.";
+    if (trimmed === "") problems.code = t("codeMissing");
+    else if (!CODE_PATTERN.test(trimmed)) problems.code = t("codeFormat");
   }
   return problems;
 }
@@ -96,6 +99,8 @@ export function IdleLock({
   onUnlock,
   onSignOut,
 }: IdleLockProps) {
+  const t = useText(IDLE_TEXT);
+  const { number } = useFormat();
   const titleId = useId();
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -103,7 +108,7 @@ export function IdleLock({
   const firstRef = useRef<HTMLInputElement>(null);
   const asksPassword = unlockWith !== "totp";
   const asksCode = unlockWith !== "password";
-  const problems = tried ? check(unlockWith, password, code) : {};
+  const problems = tried ? check(unlockWith, password, code, t, number) : {};
 
   // The first field takes focus as the lock appears.
   useEffect(() => {
@@ -128,7 +133,7 @@ export function IdleLock({
     event.preventDefault();
     if (unlocking) return;
     setTried(true);
-    const found = check(unlockWith, password, code);
+    const found = check(unlockWith, password, code, t, number);
     if (found.password !== undefined || found.code !== undefined) {
       const form = event.currentTarget;
       form.querySelector<HTMLInputElement>("[aria-invalid=true]")?.focus();
@@ -141,12 +146,10 @@ export function IdleLock({
   };
 
   const failure = unreachable
-    ? "Could not reach the server. Check your connection and try again."
+    ? t("unreachable")
     : attemptsLeft === null
       ? null
-      : attemptsLeft === 1
-        ? "That did not match. 1 try left: one more wrong try signs you out."
-        : `That did not match. ${attemptsLeft} tries left.`;
+      : t("triesLeft", { count: attemptsLeft });
 
   const body = (
     <div className="idle-card">
@@ -170,12 +173,12 @@ export function IdleLock({
         id={titleId}
         className="screen-title idle-card-title"
       >
-        {title ?? `${appName} is locked`}
+        {title ?? t("lockTitle", { app: appName })}
       </h1>
-      {who !== undefined && <p className="idle-card-who">Signed in as {who}</p>}
-      <p className="idle-card-text">
-        The page is kept as you left it. Unlock to carry on.
-      </p>
+      {who !== undefined && (
+        <p className="idle-card-who">{t("signedInAs", { who })}</p>
+      )}
+      <p className="idle-card-text">{t("keptAsLeft")}</p>
       <form
         className="idle-lock-form"
         noValidate
@@ -184,7 +187,7 @@ export function IdleLock({
       >
         {asksPassword && (
           <Field
-            label="Password"
+            label={t("password")}
             required
             error={problems.password}
           >
@@ -193,7 +196,7 @@ export function IdleLock({
               type="password"
               name="password"
               autoComplete="current-password"
-              placeholder="The password you sign in with"
+              placeholder={t("passwordPlaceholder")}
               maxLength={PASSWORD_MAX}
               value={password}
               onChange={setPassword}
@@ -202,7 +205,7 @@ export function IdleLock({
         )}
         {asksCode && (
           <Field
-            label="Authenticator code"
+            label={t("code")}
             required
             error={problems.code}
           >
@@ -235,7 +238,7 @@ export function IdleLock({
             aria-disabled={unlocking || undefined}
             disabled={signingOut}
           >
-            {unlocking ? "Unlocking…" : "Unlock"}
+            {unlocking ? t("unlocking") : t("unlock")}
           </Button>
           <Button
             variant="ghost"
@@ -243,7 +246,7 @@ export function IdleLock({
             disabled={signingOut}
             aria-busy={signingOut || undefined}
           >
-            {signingOut ? "Signing out…" : "Sign out instead"}
+            {signingOut ? t("signingOut") : t("signOutInstead")}
           </Button>
         </div>
       </form>

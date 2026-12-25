@@ -1,5 +1,7 @@
 import type { IsApiError } from "./apiProblem";
 import { Button } from "./Button";
+import { useText } from "../i18n/context";
+import { ERROR_TEXT } from "./errorText";
 
 /** Props of {@link ErrorView}. */
 export interface ErrorViewProps {
@@ -34,9 +36,10 @@ export function ErrorView({
   headingLevel,
   isApiError,
 }: KitErrorViewProps) {
+  const t = useText(ERROR_TEXT);
   const Title = headingLevel ? (`h${headingLevel}` as const) : "p";
   const api = isApiError(error) ? error : null;
-  const heading = title ?? api?.title ?? "Something went wrong";
+  const heading = title ?? api?.title ?? t("title");
   const detail =
     api?.detail ?? (error instanceof Error ? error.message : String(error));
   return (
@@ -51,7 +54,9 @@ export function ErrorView({
       {api && (
         <p className="error-view-meta">
           <code>{api.code}</code>
-          {api.status > 0 && <span> · HTTP {api.status}</span>}
+          {api.status > 0 && (
+            <span> · {t("status", { status: api.status })}</span>
+          )}
         </p>
       )}
       {api && api.issues.length > 0 && (
@@ -72,7 +77,7 @@ export function ErrorView({
           variant="secondary"
           onClick={onRetry}
         >
-          Retry
+          {t("retry")}
         </Button>
       )}
     </div>

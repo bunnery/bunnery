@@ -87,6 +87,24 @@ export interface PagerStateInput extends PageWindow {
    * and there is no page count. Defaults to `false`.
    */
   unnumbered?: boolean;
+  /** The words of the range, in the locale shown; English with the browser's grouping when omitted. */
+  words?: PagerWords;
+}
+
+/** The range's words: what {@link pagerState} writes its `text` with. */
+export interface PagerWords {
+  /** A row number or count, with the locale's grouping. */
+  number: (value: number) => string;
+  /** The rows shown, numbered: `"1–20"`. */
+  range: (from: string, to: string) => string;
+  /** A range, or a count, against the total: `"1–20 of 345"`. */
+  of: (range: string, total: string) => string;
+  /** The rows shown, counted: `"20 rows"`. */
+  rows: (count: number) => string;
+  /** An empty page with no total. */
+  noRows: string;
+  /** An empty page against the total: `"No rows of 345"`. */
+  noRowsOf: (total: string) => string;
 }
 
 /** What {@link pagerState} works out. */
@@ -123,6 +141,16 @@ export function formatNumber(value: number): string {
   return numberFormat.format(value);
 }
 
+/** The English words, the default. */
+const ENGLISH_WORDS: PagerWords = {
+  number: formatNumber,
+  range: (from, to) => `${from}–${to}`,
+  of: (range, total) => `${range} of ${total}`,
+  rows: (count) => `${formatNumber(count)} ${count === 1 ? "row" : "rows"}`,
+  noRows: "No rows",
+  noRowsOf: (total) => `No rows of ${total}`,
+};
+
 /**
  * The pager's arithmetic, pure: the shown range and whether prev/next exist.
  * Without a total, "next" exists when `hasMore` says so, or (when `hasMore`
@@ -139,21 +167,22 @@ export function pagerState({
   itemCount,
   hasMore,
   unnumbered,
+  words = ENGLISH_WORDS,
 }: PagerStateInput): PagerState {
   const known = typeof total === "number";
   if (unnumbered === true) {
     const shown = Math.max(0, itemCount ?? limit);
-    const rows = `${numberFormat.format(shown)} ${shown === 1 ? "row" : "rows"}`;
+    const rows = words.rows(shown);
     return {
       from: 0,
       to: 0,
       text:
         shown === 0
           ? known
-            ? `No rows of ${numberFormat.format(total)}`
-            : "No rows"
+            ? words.noRowsOf(words.number(total))
+            : words.noRows
           : known
-            ? `${rows} of ${numberFormat.format(total)}`
+            ? words.of(rows, words.number(total))
             : rows,
       // Where the page sits is unknown, so an offset step back is not a move
       // anything here can work out: only the walk can go back.
@@ -171,11 +200,11 @@ export function pagerState({
   const to = count > 0 ? offset + count : 0;
   const range =
     count > 0
-      ? `${numberFormat.format(from)}–${numberFormat.format(to)}`
+      ? words.range(words.number(from), words.number(to))
       : known
-        ? "0"
-        : "No rows";
-  const text = known ? `${range} of ${numberFormat.format(total)}` : range;
+        ? words.number(0)
+        : words.noRows;
+  const text = known ? words.of(range, words.number(total)) : range;
   const hasNext = known
     ? offset + limit < total
     : (hasMore ?? (itemCount === undefined ? false : itemCount >= limit));

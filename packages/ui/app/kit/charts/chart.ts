@@ -31,19 +31,26 @@ export interface ChartSeries {
   readonly tone: ChartTone;
 }
 
-/** A count as it reads: `1,234`. */
-export function formatCount(value: number): string {
-  return Math.round(value).toLocaleString();
+/** A count as it reads: `1,234`; in `locale`, the browser's when omitted. */
+export function formatCount(value: number, locale?: string): string {
+  return Math.round(value).toLocaleString(locale);
 }
 
-/** A share as it reads: `12.5%`. */
-export function formatShare(value: number): string {
-  return `${(value * 100).toFixed(value >= 0.1 || value === 0 ? 0 : 1)}%`;
+/** A share as it reads: `12.5%`; in `locale` when given (its digits and its percent sign). */
+export function formatShare(value: number, locale?: string): string {
+  const digits = value >= 0.1 || value === 0 ? 0 : 1;
+  return locale === undefined
+    ? `${(value * 100).toFixed(digits)}%`
+    : new Intl.NumberFormat(locale, {
+        style: "percent",
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(value);
 }
 
-/** An instant as a chart's table reads it. */
-export function formatTime(at: number): string {
-  return new Date(at).toLocaleString(undefined, {
+/** An instant as a chart's table reads it; in `locale`, the browser's when omitted. */
+export function formatTime(at: number, locale?: string): string {
+  return new Date(at).toLocaleString(locale, {
     dateStyle: "short",
     timeStyle: "short",
   });
@@ -103,10 +110,14 @@ export function niceTicks(max: number, count = 4): number[] {
  * 10,000 (`2,500`), compact on an axis that reaches it (`25K`), so one
  * axis has one style. `top` is the axis's last tick.
  */
-export function formatAxisCount(value: number, top: number): string {
+export function formatAxisCount(
+  value: number,
+  top: number,
+  locale?: string,
+): string {
   return top < 10_000
-    ? formatCount(value)
-    : new Intl.NumberFormat(undefined, {
+    ? formatCount(value, locale)
+    : new Intl.NumberFormat(locale, {
         notation: "compact",
         maximumFractionDigits: 1,
       }).format(value);
@@ -123,15 +134,16 @@ export function formatAxisTime(
   at: number,
   bucketMs: number,
   previous?: number,
+  locale?: string,
 ): string {
   const date = new Date(at);
-  const day = date.toLocaleDateString(undefined, {
+  const day = date.toLocaleDateString(locale, {
     month: "short",
     day: "numeric",
   });
   if (bucketMs >= 86_400_000) return day;
   const time = date.toLocaleTimeString(
-    undefined,
+    locale,
     bucketMs >= 3_600_000
       ? { hour: "numeric" }
       : { hour: "numeric", minute: "2-digit" },

@@ -90,21 +90,53 @@ export function rangeLength(range: TimeRange, now = Date.now()): number {
   return to - from;
 }
 
-/** How a span reads in a message: "24 hours", "31 days", "90 minutes". */
-export function describeSpan(ms: number): string {
-  const units: [number, string][] = [
+/** A span's largest whole unit and how many of it: 24 hours, not 1 day and 0 hours. */
+export interface SpanParts {
+  /** The unit. */
+  unit: "day" | "hour" | "minute" | "second";
+  /** How many. */
+  count: number;
+}
+
+/** A span in its largest unit that divides it; else whole seconds. */
+export function spanParts(ms: number): SpanParts {
+  const units: [number, SpanParts["unit"]][] = [
     [24 * 60 * 60 * 1_000, "day"],
     [60 * 60 * 1_000, "hour"],
     [60 * 1_000, "minute"],
     [1_000, "second"],
   ];
-  for (const [size, name] of units) {
-    if (ms >= size && ms % size === 0) {
-      const count = ms / size;
-      return `${count} ${name}${count === 1 ? "" : "s"}`;
-    }
+  for (const [size, unit] of units) {
+    if (ms >= size && ms % size === 0) return { unit, count: ms / size };
   }
-  return `${Math.round(ms / 1_000)} seconds`;
+  return { unit: "second", count: Math.round(ms / 1_000) };
+}
+
+/** How a span reads in a message: "24 hours", "31 days", "90 minutes". */
+export function describeSpan(ms: number): string {
+  const { unit, count } = spanParts(ms);
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
+/** Why a custom range is not usable: the kind, and the span a limit names. */
+export type CustomRangeIssue =
+  | { readonly kind: "missing" | "order" }
+  | { readonly kind: "short" | "long"; readonly span: number };
+
+/** What is wrong with a custom range, or `null`; `maxSpan` `null` sets no longest span. */
+export function customRangeIssue(
+  from: number,
+  to: number,
+  minSpanMs: number,
+  maxSpan: number | null,
+): CustomRangeIssue | null {
+  if (!Number.isFinite(from) || !Number.isFinite(to))
+    return { kind: "missing" };
+  if (to <= from) return { kind: "order" };
+  if (to - from < minSpanMs) return { kind: "short", span: minSpanMs };
+  if (maxSpan !== null && to - from > maxSpan)
+    return { kind: "long", span: maxSpan };
+  return null;
 }
 
 /** A UI's range model; see the module's description. */
@@ -121,19 +153,18 @@ export function createRangeModel<P extends number>(
     to: number,
     maxSpan: number | null = maxSpanMs,
   ): string | null => {
-    if (!Number.isFinite(from) || !Number.isFinite(to)) {
-      return "Give both a start and an end.";
+    const issue = customRangeIssue(from, to, minSpanMs, maxSpan);
+    if (issue === null) return null;
+    switch (issue.kind) {
+      case "missing":
+        return "Give both a start and an end.";
+      case "order":
+        return "The end must be after the start.";
+      case "short":
+        return `That range is shorter than ${issue.span === 1_000 ? "a second" : describeSpan(issue.span)}.`;
+      case "long":
+        return `That range is longer than ${describeSpan(issue.span)}, which is as far back as this API keeps.`;
     }
-    if (to <= from) return "The end must be after the start.";
-    if (to - from < minSpanMs) {
-      const shortest =
-        minSpanMs === 1_000 ? "a second" : describeSpan(minSpanMs);
-      return `That range is shorter than ${shortest}.`;
-    }
-    if (maxSpan !== null && to - from > maxSpan) {
-      return `That range is longer than ${describeSpan(maxSpan)}, which is as far back as this API keeps.`;
-    }
-    return null;
   };
   return Object.freeze({
     presets,

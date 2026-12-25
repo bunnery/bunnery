@@ -17,6 +17,14 @@ import { Button } from "./Button";
 import { DIALOG_EXIT_CAP_MS } from "./dialogTiming";
 import { cx } from "./classNames";
 import { focusableIn } from "./focusable";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** The dialog's own words. */
+const DIALOG_TEXT = defineMessages("kit.dialog", {
+  /** The close button's name (it shows a ×). */
+  close: "Close",
+});
 
 /** Props of {@link Dialog}. */
 export interface DialogProps {
@@ -185,6 +193,7 @@ function OpenDialog({
   role = "dialog",
   className,
 }: OpenDialogProps) {
+  const t = useText(DIALOG_TEXT);
   const ref = useRef<HTMLDialogElement>(null);
   /** Whatever had focus when it opened; `null` once focus went back to it. */
   const openerRef = useRef<HTMLElement | null>(null);
@@ -350,7 +359,7 @@ function OpenDialog({
               variant="ghost"
               size="sm"
               className="dialog-close"
-              aria-label="Close"
+              aria-label={t("close")}
               data-dialog-close="true"
               onClick={onClose}
             >

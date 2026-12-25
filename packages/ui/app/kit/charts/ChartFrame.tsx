@@ -9,6 +9,20 @@ import type { ChartSeries } from "./chart";
 import { useId, useState } from "react";
 import { Button } from "../components/Button";
 import { Table } from "../components/Table";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** The frame's own words. */
+const CHART_TEXT = defineMessages("kit.chart", {
+  /** The toggle back to the drawn chart. */
+  showChart: "Chart",
+  /** The toggle to the same data as a table. */
+  showTable: "Table",
+  /** The table's accessible name, after the chart's title. */
+  tableLabel: "{title}: data",
+  /** What an empty chart says, unless the screen gives its own. */
+  empty: "Nothing in this range.",
+});
 
 /** Props of {@link ChartFrame}. */
 export interface ChartFrameProps {
@@ -40,10 +54,11 @@ export function ChartFrame({
   columns,
   rows,
   empty = false,
-  emptyText = "Nothing in this range.",
+  emptyText,
   children,
   testId,
 }: ChartFrameProps) {
+  const t = useText(CHART_TEXT);
   const [table, setTable] = useState(false);
   const summaryId = useId();
   return (
@@ -59,14 +74,14 @@ export function ChartFrame({
             aria-pressed={table}
             onClick={() => setTable((shown) => !shown)}
           >
-            {table ? "Chart" : "Table"}
+            {table ? t("showChart") : t("showTable")}
           </Button>
         )}
       </figcaption>
       {empty ? (
-        <p className="chart-empty">{emptyText}</p>
+        <p className="chart-empty">{emptyText ?? t("empty")}</p>
       ) : table ? (
-        <Table label={`${title}: data`}>
+        <Table label={t("tableLabel", { title })}>
           <thead>
             <tr>
               {columns.map((column) => (

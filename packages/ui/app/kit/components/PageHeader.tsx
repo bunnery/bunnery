@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
 import { Fragment } from "react";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** The header's own words. */
+const HEADER_TEXT = defineMessages("kit.pageHeader", {
+  /** The name of the nav holding the way back up. */
+  breadcrumb: "Breadcrumb",
+});
 
 /** Props of {@link PageHeader}. */
 export interface PageHeaderProps {
@@ -34,6 +42,7 @@ export function PageHeader({
   actions,
   testId,
 }: PageHeaderProps) {
+  const t = useText(HEADER_TEXT);
   return (
     <div
       className="page-header"
@@ -41,7 +50,7 @@ export function PageHeader({
     >
       {breadcrumb !== undefined && breadcrumb.length > 0 && (
         <nav
-          aria-label="Breadcrumb"
+          aria-label={t("breadcrumb")}
           className="page-header-breadcrumb"
         >
           {breadcrumb.map((crumb, index) => (

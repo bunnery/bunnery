@@ -31,7 +31,9 @@ import { dataOf } from "../api/client";
 import { queryKeys } from "../api/keys";
 import { useSecurityClient, useUiConfig } from "../context";
 import { useLocation } from "../routing";
-import { durationWords } from "./duration";
+import { useText } from "../../kit/i18n/context";
+import { IDLE_TEXT } from "../../kit/idle/text";
+import { useIdleWords } from "../../kit/idle/words";
 import { fillIdleText } from "./idleText";
 import { idleChannelName } from "./idleState";
 import { securityIdleCalls } from "./idleCalls";
@@ -117,20 +119,22 @@ export function SecurityIdle({ children, embedded }: SecurityIdleProps) {
         : `${me.data.name} (${me.data.id})`;
 
   const timeoutMs = calls.timeoutMs();
-  // The host's wording (`idleText`), placeholders filled; the defaults else.
+  // The host's wording (`idleText`), placeholders filled; the messages else.
+  const t = useText(IDLE_TEXT);
+  const words = useIdleWords();
   const text = config.idleText;
   const fill = (template: string) =>
     fillIdleText(template, {
       app: config.title,
-      duration: timeoutMs === null ? "a while" : durationWords(timeoutMs),
+      duration: timeoutMs === null ? t("aWhile") : words.duration(timeoutMs),
     });
   const signedOutMessage = byPerson
-    ? "You signed out. Sign in again to carry on."
+    ? t("signedOutByPerson")
     : text.signedOut !== undefined
       ? fill(text.signedOut)
       : timeoutMs === null
-        ? "You were signed out because there was no activity. Sign in again to carry on."
-        : `You were signed out after ${durationWords(timeoutMs)} without activity. Sign in again to carry on.`;
+        ? t("signedOutNoActivity")
+        : t("signedOut", { duration: words.duration(timeoutMs) });
 
   return (
     <IdleGuard

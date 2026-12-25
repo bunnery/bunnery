@@ -1,6 +1,8 @@
 import type { IsApiError } from "./apiProblem";
 import { Button } from "./Button";
 import { cx } from "./classNames";
+import { useText } from "../i18n/context";
+import { ERROR_TEXT } from "./errorText";
 
 /** Props of {@link ProblemBanner}. */
 export interface ProblemBannerProps {
@@ -47,8 +49,9 @@ export function ProblemBanner({
   className,
   isApiError,
 }: KitProblemBannerProps) {
+  const t = useText(ERROR_TEXT);
   const api = isApiError(error) ? error : null;
-  const heading = title ?? api?.title ?? "Something went wrong";
+  const heading = title ?? api?.title ?? t("title");
   const detail =
     api?.detail ?? (error instanceof Error ? error.message : String(error));
   const context = api ? Object.entries(api.context) : [];
@@ -73,7 +76,7 @@ export function ProblemBanner({
         {context.length > 0 && (
           <ul
             className="problem-banner-context"
-            aria-label="Context"
+            aria-label={t("context")}
           >
             {context.map(([key, value]) => (
               <li key={key}>
@@ -104,7 +107,7 @@ export function ProblemBanner({
               size="sm"
               onClick={onRetry}
             >
-              Retry
+              {t("retry")}
             </Button>
           )}
           {onDismiss && (
@@ -113,7 +116,7 @@ export function ProblemBanner({
               variant="ghost"
               onClick={onDismiss}
             >
-              Dismiss
+              {t("dismiss")}
             </Button>
           )}
         </div>

@@ -1,10 +1,44 @@
 import type { RangeModel, TimeRange } from "../range";
 import { useState } from "react";
 import { useFieldProblems } from "../hooks/useFieldProblems";
-import { rangeBounds } from "../range";
+import { customRangeIssue, rangeBounds, spanParts } from "../range";
 import { Button } from "./Button";
 import { Field } from "./Field";
 import { DateTimeInput, Select } from "./inputs";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** The picker's own words; the presets' names come from the UI's range model. */
+const RANGE_TEXT = defineMessages("kit.range", {
+  /** The preset select's label. */
+  range: "Range",
+  /** The option that opens the two custom fields. */
+  custom: "Custom range…",
+  /** The custom range's start field. */
+  from: "From",
+  /** The custom range's end field. */
+  to: "To",
+  /** The button that applies the custom range. */
+  apply: "Apply",
+  /** Said when one of the two custom instants is missing. */
+  bothNeeded: "Give both a start and an end.",
+  /** Said when the end is not after the start. */
+  order: "The end must be after the start.",
+  /** Said when the range is shorter than the API reads; `{span}` is the shortest. */
+  short: "That range is shorter than {span}.",
+  /** `{span}` when the shortest range is one second. */
+  aSecond: "a second",
+  /** Said when the range is longer than the API keeps; `{span}` is the longest. */
+  long: "That range is longer than {span}, which is as far back as this API keeps.",
+  /** A number of days, in a span. */
+  days: "{count, plural, one {# day} other {# days}}",
+  /** A number of hours, in a span. */
+  hours: "{count, plural, one {# hour} other {# hours}}",
+  /** A number of minutes, in a span. */
+  minutes: "{count, plural, one {# minute} other {# minutes}}",
+  /** A number of seconds, in a span. */
+  seconds: "{count, plural, one {# second} other {# seconds}}",
+});
 
 /** The `<select>` value standing for the custom range, which no preset uses. */
 const CUSTOM = "custom";
@@ -46,6 +80,7 @@ export function RangePicker<P extends number>({
   label,
   maxSpan = model.maxSpanMs,
 }: RangePickerProps<P>) {
+  const t = useText(RANGE_TEXT);
   const bounds = rangeBounds(range);
   const [custom, setCustom] = useState<{
     from: number | undefined;
@@ -54,10 +89,29 @@ export function RangePicker<P extends number>({
   const [showCustom, setShowCustom] = useState(range.kind === "custom");
   const problems = useFieldProblems<"from" | "to">();
 
-  const invalid =
+  const span = (ms: number) => {
+    const { unit, count } = spanParts(ms);
+    return t(`${unit}s`, { count });
+  };
+  const issue =
     custom.from === undefined || custom.to === undefined
-      ? "Give both a start and an end."
-      : model.rangeProblem(custom.from, custom.to, maxSpan);
+      ? ({ kind: "missing" } as const)
+      : customRangeIssue(custom.from, custom.to, model.minSpanMs, maxSpan);
+  const invalid = ((): string | null => {
+    if (issue === null) return null;
+    switch (issue.kind) {
+      case "missing":
+        return t("bothNeeded");
+      case "order":
+        return t("order");
+      case "short":
+        return t("short", {
+          span: issue.span === 1_000 ? t("aSecond") : span(issue.span),
+        });
+      case "long":
+        return t("long", { span: span(issue.span) });
+    }
+  })();
 
   return (
     <div
@@ -65,7 +119,7 @@ export function RangePicker<P extends number>({
       role="group"
       aria-label={label}
     >
-      <Field label="Range">
+      <Field label={t("range")}>
         <Select
           alwaysSet
           value={
@@ -98,14 +152,14 @@ export function RangePicker<P extends number>({
                 value: String(seconds),
                 label: model.labels[seconds],
               })),
-            { value: CUSTOM, label: "Custom range…" },
+            { value: CUSTOM, label: t("custom") },
           ]}
         />
       </Field>
       {showCustom && (
         <>
           <Field
-            label="From"
+            label={t("from")}
             error={problems.problems.from}
           >
             <DateTimeInput
@@ -119,7 +173,7 @@ export function RangePicker<P extends number>({
             />
           </Field>
           <Field
-            label="To"
+            label={t("to")}
             error={problems.problems.to}
             hint={invalid === null || problems.blocked ? undefined : invalid}
           >
@@ -145,7 +199,7 @@ export function RangePicker<P extends number>({
               }
             }}
           >
-            Apply
+            {t("apply")}
           </Button>
         </>
       )}

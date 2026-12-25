@@ -9,13 +9,70 @@ import type { UiMessages } from "../../kit/browser/i18n/types";
 import { messagesProblems } from "../../kit/browser/i18n/check";
 
 /** Every key of the docs UI's text: what `messages` takes for each locale. */
-export type DocsUiMessageKey = never;
+export type DocsUiMessageKey =
+  | "kit.copy.copied"
+  | "kit.copy.copy"
+  | "kit.copy.failed"
+  | "kit.dateTime.outOfRange"
+  | "kit.dateTime.unreadable"
+  | "kit.dialog.close"
+  | "kit.error.context"
+  | "kit.error.dismiss"
+  | "kit.error.retry"
+  | "kit.error.status"
+  | "kit.error.title"
+  | "kit.frame.sections"
+  | "kit.jsonEditor.errorAt"
+  | "kit.jsonEditor.format"
+  | "kit.jsonEditor.minify"
+  | "kit.jsonEditor.overLimit"
+  | "kit.jsonEditor.size"
+  | "kit.jsonEditor.valid"
+  | "kit.jsonView.circular"
+  | "kit.jsonView.copyLabel"
+  | "kit.jsonView.showLess"
+  | "kit.jsonView.showMoreChars"
+  | "kit.jsonView.showMoreItems"
+  | "kit.pageHeader.breadcrumb"
+  | "kit.screenError.description"
+  | "kit.screenError.reload"
+  | "kit.screenError.title"
+  | "kit.screenError.unknown";
 
 /** The docs UI's text, one message per key, in ICU MessageFormat. */
 export type DocsUiText = { readonly [K in DocsUiMessageKey]: string };
 
 /** Each key's arguments and tags: a host's message may use these and no others. */
-export const DOCS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({});
+export const DOCS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
+  "kit.copy.copied": { args: [], tags: [] },
+  "kit.copy.copy": { args: [], tags: [] },
+  "kit.copy.failed": { args: [], tags: [] },
+  "kit.dateTime.outOfRange": { args: [], tags: [] },
+  "kit.dateTime.unreadable": { args: [], tags: [] },
+  "kit.dialog.close": { args: [], tags: [] },
+  "kit.error.context": { args: [], tags: [] },
+  "kit.error.dismiss": { args: [], tags: [] },
+  "kit.error.retry": { args: [], tags: [] },
+  "kit.error.status": { args: ["status"], tags: [] },
+  "kit.error.title": { args: [], tags: [] },
+  "kit.frame.sections": { args: [], tags: [] },
+  "kit.jsonEditor.errorAt": { args: ["column", "line", "message"], tags: [] },
+  "kit.jsonEditor.format": { args: [], tags: [] },
+  "kit.jsonEditor.minify": { args: [], tags: [] },
+  "kit.jsonEditor.overLimit": { args: ["limit", "over", "size"], tags: [] },
+  "kit.jsonEditor.size": { args: ["limit", "size"], tags: [] },
+  "kit.jsonEditor.valid": { args: [], tags: [] },
+  "kit.jsonView.circular": { args: [], tags: [] },
+  "kit.jsonView.copyLabel": { args: ["label"], tags: [] },
+  "kit.jsonView.showLess": { args: [], tags: [] },
+  "kit.jsonView.showMoreChars": { args: ["count"], tags: [] },
+  "kit.jsonView.showMoreItems": { args: ["count", "hidden"], tags: [] },
+  "kit.pageHeader.breadcrumb": { args: [], tags: [] },
+  "kit.screenError.description": { args: [], tags: [] },
+  "kit.screenError.reload": { args: [], tags: [] },
+  "kit.screenError.title": { args: [], tags: [] },
+  "kit.screenError.unknown": { args: [], tags: [] },
+});
 
 /** The languages the docs UI has built in besides English (the pseudo-locales aside). */
 export const DOCS_UI_BUILT_IN_LOCALES: readonly string[] = Object.freeze([]);

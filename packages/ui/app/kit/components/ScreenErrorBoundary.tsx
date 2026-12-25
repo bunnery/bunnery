@@ -3,6 +3,59 @@ import type { ErrorInfo, ReactNode } from "react";
 import { QueryClientContext } from "@tanstack/react-query";
 import { Component } from "react";
 import { Button } from "./Button";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** What a screen that threw while drawing says. */
+const SCREEN_ERROR_TEXT = defineMessages("kit.screenError", {
+  /** The heading. */
+  title: "This screen failed to show",
+  /** What happened, and what still works. */
+  description:
+    "Something went wrong while drawing it. The rest of the app still works: reload the screen, or pick another one.",
+  /** In place of the error's message, when it has none. */
+  unknown: "Unknown error",
+  /** The button that draws the screen again. */
+  reload: "Reload this screen",
+});
+
+/** Props of {@link ScreenFailed}. */
+interface ScreenFailedProps {
+  /** What the screen threw. */
+  error: unknown;
+  /** Draws the screen again. */
+  onReload: () => void;
+}
+
+/** The boundary's failure view: a function component, so it reads the locale's text. */
+function ScreenFailed({ error, onReload }: ScreenFailedProps) {
+  const t = useText(SCREEN_ERROR_TEXT);
+  const message =
+    error instanceof Error ? error.message : String(error ?? t("unknown"));
+  return (
+    <div
+      className="screen screen-error"
+      data-testid="screen-error"
+    >
+      <div
+        className="error-view"
+        role="alert"
+      >
+        <h1 className="error-view-title">{t("title")}</h1>
+        <p className="error-view-detail">{t("description")}</p>
+        <p className="error-view-meta">
+          <code>{message}</code>
+        </p>
+        <Button
+          variant="primary"
+          onClick={onReload}
+        >
+          {t("reload")}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /** Props of {@link ScreenErrorBoundary}. */
 export interface ScreenErrorBoundaryProps {
@@ -113,33 +166,11 @@ export class ScreenErrorBoundary extends Component<
     if (!failed) {
       return <ScreenAttempt key={attempt}>{this.props.children}</ScreenAttempt>;
     }
-    const message =
-      error instanceof Error ? error.message : String(error ?? "Unknown error");
     return (
-      <div
-        className="screen screen-error"
-        data-testid="screen-error"
-      >
-        <div
-          className="error-view"
-          role="alert"
-        >
-          <h1 className="error-view-title">This screen failed to show</h1>
-          <p className="error-view-detail">
-            Something went wrong while drawing it. The rest of the app still
-            works: reload the screen, or pick another one.
-          </p>
-          <p className="error-view-meta">
-            <code>{message}</code>
-          </p>
-          <Button
-            variant="primary"
-            onClick={this.reload}
-          >
-            Reload this screen
-          </Button>
-        </div>
-      </div>
+      <ScreenFailed
+        error={error}
+        onReload={this.reload}
+      />
     );
   }
 }

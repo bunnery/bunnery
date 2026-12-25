@@ -1,6 +1,16 @@
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
 import { PHONE_FRAME_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
+import { useText } from "../i18n/context";
+import { defineMessages } from "../i18n/define";
+
+/** The toolbar's own words. */
+const TOOLBAR_TEXT = defineMessages("kit.toolbar", {
+  /** The button that shows the filters folded away. */
+  filters: "Filters",
+  /** The same, with how many of them are set. */
+  filtersActive: "Filters ({count})",
+});
 
 /** Props of {@link Toolbar}. */
 export interface ToolbarProps {
@@ -41,6 +51,7 @@ export function Toolbar({
   onSubmit,
   testId,
 }: ToolbarProps) {
+  const t = useText(TOOLBAR_TEXT);
   const phone = useMediaQuery(PHONE_FRAME_QUERY);
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -70,7 +81,9 @@ export function Toolbar({
             data-testid="toolbar-more"
             onClick={() => setOpen((was) => !was)}
           >
-            {activeCount > 0 ? `Filters (${activeCount})` : "Filters"}
+            {activeCount > 0
+              ? t("filtersActive", { count: activeCount })
+              : t("filters")}
           </button>
         )}
         {actions !== undefined && (
