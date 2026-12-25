@@ -113,6 +113,8 @@ export type AuthUiMessageKey =
   | "auth.form.sentAgain"
   | "auth.form.wait"
   | "auth.form.working"
+  | "auth.frame.configFailedBody"
+  | "auth.frame.configFailedTitle"
   | "auth.frame.crashBody"
   | "auth.frame.crashTitle"
   | "auth.frame.goToSignIn"
@@ -475,6 +477,8 @@ export const AUTH_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "auth.form.sentAgain": { args: [], tags: [] },
   "auth.form.wait": { args: ["seconds"], tags: [] },
   "auth.form.working": { args: [], tags: [] },
+  "auth.frame.configFailedBody": { args: [], tags: [] },
+  "auth.frame.configFailedTitle": { args: [], tags: [] },
   "auth.frame.crashBody": { args: [], tags: [] },
   "auth.frame.crashTitle": { args: [], tags: [] },
   "auth.frame.goToSignIn": { args: [], tags: [] },

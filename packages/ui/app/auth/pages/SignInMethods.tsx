@@ -18,7 +18,7 @@ import {
   requestOptionsFromJSON,
 } from "../../kit/webauthn";
 import { useAuth } from "../context";
-import { leaveFor, useFlow } from "../flow";
+import { useFlow } from "../flow";
 import { FormAlert } from "../form";
 import { readLastMethod } from "../lastMethod";
 import { Link } from "../router";
@@ -96,7 +96,7 @@ export function SignInMethods({ divided }: SignInMethodsProps) {
         unknown
       >,
     );
-    if (answer !== undefined) leaveFor(flow.target);
+    if (answer !== undefined) flow.leave(flow.target);
   };
 
   const busy = social.busy || options.busy || verify.busy || leaving !== null;

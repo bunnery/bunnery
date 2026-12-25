@@ -12,7 +12,7 @@ import { Checkbox, TextInput } from "../../kit/components/inputs";
 import { PasswordInput } from "../../kit/components/PasswordInput";
 import { useText } from "../../kit/i18n/context";
 import { useAuth } from "../context";
-import { leaveFor, useFlow } from "../flow";
+import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
 import { useRequest, useWait } from "../request";
 import { focusFirstWrong, isEmail } from "../form-helpers";
@@ -76,7 +76,7 @@ export function SignIn() {
       ? (session.state.data?.user ?? null)
       : null;
   useEffect(() => {
-    if (user !== null && flow.kept === null) leaveFor(flow.target);
+    if (user !== null && flow.kept === null) flow.leave(flow.target);
   }, [user, flow]);
 
   if (user !== null) {
@@ -97,7 +97,7 @@ export function SignIn() {
           <Button
             variant="primary"
             className="auth-submit"
-            onClick={() => leaveFor(flow.target)}
+            onClick={() => flow.leave(flow.target)}
           >
             {t("continue")}
           </Button>
@@ -146,7 +146,7 @@ export function SignIn() {
       );
       return;
     }
-    leaveFor(flow.target);
+    flow.leave(flow.target);
   };
 
   const notVerified = signIn.problem?.code === "EMAIL_NOT_VERIFIED";

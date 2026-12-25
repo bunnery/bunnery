@@ -18,6 +18,11 @@ export const frameText = defineMessages("auth.frame", {
     "Something went wrong while showing it. Try again, or reload the page.",
   /** The button that draws the failed page again. */
   tryAgain: "Try again",
+  /** The heading shown inside a host's page when the pages' settings could not be read. */
+  configFailedTitle: "The sign-in pages couldn't load",
+  /** The sentence under it, saying what to do next. */
+  configFailedBody:
+    "Their settings didn't arrive. Check your connection and try again.",
   /** Read by a screen reader while a page loads; never shown. */
   loading: "Loading",
 });

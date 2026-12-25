@@ -60,11 +60,11 @@ const UIS = ["jobs", "docs", "security", "auth", "idle"] as const;
 const MOUNT_ONLY: ReadonlySet<string> = new Set(["idle"]);
 
 /**
- * The UIs with pages and no mount yet (no `app/<name>/mount.tsx`): the
- * sign-in pages, whose mount and embed come later. Their bundle is the page
- * alone, and `--exports` has nothing to write for them.
+ * The UIs with pages and no mount yet (no `app/<name>/mount.tsx`): none
+ * today, since every UI ships a mount. A UI listed here has its page bundle
+ * alone, and `--exports` has nothing to write for it.
  */
-const NO_MOUNT: ReadonlySet<string> = new Set(["auth"]);
+const NO_MOUNT: ReadonlySet<string> = new Set<string>();
 
 const { values } = parseArgs({
   args: Bun.argv.slice(2),

@@ -309,6 +309,7 @@ const MOUNT_ROWS = [
   ["security", "mountSecurityUi", "bun-security-ui:break-glass", "Summoning"],
   ["docs", "mountDocsUi", "WebSocket API", "Summoning"],
   ["idle", "mountIdleTimeout", "Stay signed in", "Summoning"],
+  ["auth", "mountAuthUi", "Create your account", "Summoning"],
 ] as const;
 
 /** A copy of the package's `app/` and `lib/` with its manifest's `sideEffects` set to `sideEffects` (absent for `undefined`); its root. */
@@ -343,6 +344,36 @@ describe("a mount module in a browser bundle", () => {
       expect(js).not.toContain(other);
     });
   }
+
+  // Measured 2026-12-25 (Bun 1.5.0+9749a871a): 317,067 bytes, React and
+  // react-dom included, against 437,427 for the whole `AuthUi`. The other
+  // pages are told apart by the better-auth calls only they make: their
+  // words are in the language chunks, which this build (no splitting)
+  // inlines for every page.
+  it("auth: SignInForm alone brings its own page and none of the others", async () => {
+    const others = [
+      "/sign-up/email",
+      "/passkey/update-passkey",
+      "/revoke-other-sessions",
+      "/organization/get-invitation",
+    ];
+    const { js, css } = await bundle(
+      WORK,
+      `import { SignInForm } from "${MANIFEST.name}/auth/embed";\nexport const Form = SignInForm;\n`,
+    );
+    expect(js).toContain("/sign-in/email");
+    for (const other of others) expect(js).not.toContain(other);
+    // 332,114 bytes measured 2026-12-25 on Bun 1.5.0+9749a871a, with the
+    // kit's translations and theme options grown across batch 2.
+    expect(js.length).toBeLessThan(335_000);
+    expect(css).toBe("");
+    // The control: the whole UI makes every one of those calls.
+    const whole = await bundle(
+      WORK,
+      `import { AuthUi } from "${MANIFEST.name}/auth/embed";\nexport const Ui = AuthUi;\n`,
+    );
+    for (const other of others) expect(whole.js).toContain(other);
+  });
 
   it("negative control: without sideEffects, importing one for nothing keeps its app", async () => {
     const copy = copySources(undefined);
@@ -402,8 +433,8 @@ describe("the idle embed in a browser bundle", () => {
 });
 
 /**
- * The jobs and security UIs' host-React embeds (`./jobs/embed`,
- * `./security/embed`, #1225): imported for nothing they run nothing
+ * The jobs, security and sign-in UIs' host-React embeds (`./jobs/embed`,
+ * `./security/embed`, #1225, and `./auth/embed`): imported for nothing they run nothing
  * (measured: 0 bytes, 2026-12-24, Bun 1.5.0); the component brings its own
  * app, not the other UI's, and no stylesheet at all, the docs screens'
  * included, since a host links the scoped `mount.css` and the unscoped
@@ -415,6 +446,7 @@ describe("the idle embed in a browser bundle", () => {
 const EMBED_ROWS = [
   ["jobs", "JobsConsole", "Summoning", "bun-security-ui:break-glass"],
   ["security", "SecurityConsole", "bun-security-ui:break-glass", "Summoning"],
+  ["auth", "AuthUi", "Create your account", "Summoning"],
 ] as const;
 
 describe("a UI's host-React embed in a browser bundle", () => {

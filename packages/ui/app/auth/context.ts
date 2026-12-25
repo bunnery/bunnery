@@ -9,7 +9,22 @@ export interface AuthContextValue {
   readonly config: AuthUiConfig;
   /** The typed better-auth client. */
   readonly api: AuthApi;
+  /**
+   * How the pages leave for where the person goes next: once signed in, or
+   * once signed out. Unset, a full page load (`location.assign`); a mount
+   * or embed hands it to the host.
+   */
+  readonly leave?: (target: string, reason: LeaveReason) => void;
+  /**
+   * One page inside a host's own layout (`<SignInForm>` and the others):
+   * the page leaves the tab's title alone and titles itself with an `h2`,
+   * under the host's own heading.
+   */
+  readonly single?: boolean;
 }
+
+/** Why the pages leave: someone signed in (or went on from a signed-in page), or signed out. */
+export type LeaveReason = "signed-in" | "signed-out";
 
 /** Carries {@link AuthContextValue}. */
 export const AuthContext = createContext<AuthContextValue | null>(null);

@@ -9,7 +9,7 @@ import { Button } from "../../kit/components/Button";
 import { revealOnLeave } from "../../kit/components/reveal";
 import { useText } from "../../kit/i18n/context";
 import { useAuth } from "../context";
-import { leaveFor } from "../flow";
+import { useLeave } from "../flow";
 import { FormAlert } from "../form";
 import { useRequest } from "../request";
 import { useSession } from "../session";
@@ -20,6 +20,7 @@ import { signOutText } from "../text/pages";
 /** See the module comment. */
 export function SignOut() {
   const { config, api } = useAuth();
+  const leave = useLeave();
   const t = useText(signOutText);
   const [done, setDone] = useState(false);
   const session = useSession();
@@ -73,7 +74,7 @@ export function SignOut() {
           const answer = await signOut.send();
           if (answer === undefined) return;
           if (config.afterSignOut === null) setDone(true);
-          else leaveFor(config.afterSignOut);
+          else leave(config.afterSignOut, "signed-out");
         }}
       >
         {t("submit")}

@@ -16,7 +16,7 @@ import { useNavigate } from "../../kit/routing";
 import { AppFieldInput } from "../AppFields";
 import { checkFields, fieldBody, initialValues, shownFields } from "../fields";
 import { useAuth } from "../context";
-import { leaveFor, useFlow } from "../flow";
+import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
 import { useRequest, useWait } from "../request";
 import { focusFirstWrong, isEmail, passwordLength } from "../form-helpers";
@@ -128,7 +128,7 @@ export function SignUp() {
       );
       return;
     }
-    leaveFor(flow.target);
+    flow.leave(flow.target);
   };
 
   const setValue = (field: string, value: AuthFieldValue | undefined) =>

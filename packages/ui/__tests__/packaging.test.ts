@@ -69,6 +69,7 @@ const MOUNT_KEYS = [
   "./security/mount",
   "./docs/mount",
   "./idle/mount",
+  "./auth/mount",
 ];
 
 describe("package.json exports", () => {
@@ -121,7 +122,7 @@ describe("package.json exports", () => {
       // the consumer check proves its React peer is scoped to it.
       // So are `./jobs/embed` and `./security/embed` (#1225), each typed by
       // its facade `lib/<ui>/embed.ts`.
-      const embed = /^\.\/(idle|jobs|security)\/embed$/.exec(key);
+      const embed = /^\.\/(idle|jobs|security|auth)\/embed$/.exec(key);
       if (embed !== null) {
         const ui = embed[1]!;
         expect(source).toBe(`./app/${ui}/embed.ts`);
@@ -348,9 +349,11 @@ describe("this package's peers and the browser bundle", () => {
                 ? appPeers("@bunnery/jobs")
                 : hostReact === "security"
                   ? appPeers("@bunnery/security")
-                  : hostReact !== undefined
-                    ? ["react", "react-dom"]
-                    : [],
+                  : hostReact === "auth"
+                    ? ["@bunnery/client", "react", "react-dom"]
+                    : hostReact !== undefined
+                      ? ["react", "react-dom"]
+                      : [],
       });
     }
   });

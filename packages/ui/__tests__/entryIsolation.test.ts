@@ -121,6 +121,10 @@ const ALLOWED: Record<string, readonly string[]> = {
     "@bunnery/security",
     "@bunnery/ui",
   ],
+  // The sign-in pages' mount and host-React embed: the pages' source, which
+  // calls better-auth through @bunnery/client alone (no domain package).
+  "./auth/mount": ["@bunnery/client", "@bunnery/i18n", "@bunnery/ui"],
+  "./auth/embed": ["@bunnery/client", "@bunnery/i18n", "@bunnery/ui"],
 };
 
 /**
@@ -132,6 +136,7 @@ const MOUNT_SOURCES: Record<string, string> = {
   "./security/mount": "app/security/mount.tsx",
   "./docs/mount": "app/docs/mount.tsx",
   "./idle/mount": "app/idle/mount.tsx",
+  "./auth/mount": "app/auth/mount.tsx",
 };
 
 /** Entries a browser bundle may import: no Node or Bun built-in either. */

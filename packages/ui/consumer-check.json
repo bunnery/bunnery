@@ -541,6 +541,38 @@
       "snippet": "const stepUpPage: string = m.securityStepUpUrl(\"/admin/security\");\nexport type _stepUpPage = Expect<IsAny<typeof stepUpPage>>;\nconst _stepUpUrl: Equal<typeof m.securityStepUpUrl, (basePath: string) => string> = true;"
     },
     {
+      "spelling": "@bunnery/ui/auth/mount",
+      "values": ["mountAuthUi"],
+      "types": [
+        "AuthMountOptions",
+        "AuthLeaveDetail",
+        "AuthUiConfig",
+        "MountOptions",
+        "MountedUi",
+        "MountElement"
+      ],
+      "snippet": "declare const element: t.MountElement;\nconst ui = m.mountAuthUi(element, { configUrl: \"/auth/config.json\", onSignedIn: ({ target }) => void target });\nconst _navigate: Equal<typeof ui.navigate, (path: string) => void> = true;\nconst _target: Equal<t.AuthLeaveDetail[\"target\"], string> = true;\nconst _configUrl: Equal<t.AuthMountOptions[\"configUrl\"], string | undefined> = true;",
+      "browser": true
+    },
+    {
+      "spelling": "@bunnery/ui/auth/embed",
+      "peers": ["@bunnery/client", "react", "react-dom"],
+      "values": ["AuthUi"],
+      "types": [
+        "AuthUiProps",
+        "AuthMountOptions",
+        "AuthLeaveDetail",
+        "AuthUiConfig",
+        "MountOptions",
+        "MountTheme",
+        "MountLayoutOptions",
+        "HostColorScheme",
+        "UiShell"
+      ],
+      "snippet": "import { createElement, type ReactNode } from \"react\";\nconst node: ReactNode = createElement(m.AuthUi, { configUrl: \"/auth/config.json\", onNavigate: (path: string) => void path, location: \"/auth/sign-in\" });\nexport type _node = Expect<IsAny<typeof node>>;\nconst _location: Equal<t.AuthUiProps[\"location\"], string | undefined> = true;\nconst _props: t.AuthUiProps = { configUrl: \"/auth/config.json\" };",
+      "browser": true
+    },
+    {
       "spelling": "@bunnery/ui/security/mount",
       "values": ["mountSecurityUi"],
       "types": [

@@ -66,6 +66,8 @@ export interface AuthHostOptions {
    * the relying party). The server listens on 127.0.0.1 either way.
    */
   hostname?: "127.0.0.1" | "localhost";
+  /** The test's own routes (fixture pages), registered before the host's catch-all page. */
+  routes?: (app: BunHttpAdapter) => void;
 }
 
 /** The host's better-auth: e-mail and password with verification and reset, the sink as its mailer. */
@@ -144,6 +146,7 @@ export async function startAuthHost(
   });
   app.use(ui.basePath, ui.router);
   mountAuth(app, auth, { warn: false });
+  options.routes?.(app);
   // The app's own pages, where the sign-in pages send people (`afterSignIn`,
   // a return address): a page that says where it is, so a browser lands on
   // a real page rather than its own error page.

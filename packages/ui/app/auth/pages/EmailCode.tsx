@@ -12,7 +12,7 @@ import { Field } from "../../kit/components/Field";
 import { TextInput } from "../../kit/components/inputs";
 import { useText } from "../../kit/i18n/context";
 import { useAuth } from "../context";
-import { leaveFor, useFlow } from "../flow";
+import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
 import { focusFirstWrong, isEmail } from "../form-helpers";
 import { Page } from "../frame/Page";
@@ -86,7 +86,7 @@ export function EmailCode() {
       setCode("");
       return;
     }
-    leaveFor(flow.target);
+    flow.leave(flow.target);
   };
 
   if (sentTo === null) {

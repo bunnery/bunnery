@@ -158,6 +158,17 @@
       "types": "./dts/auth/browser/index.d.ts",
       "default": "./lib/auth/browser/index.ts"
     },
+    "./auth/mount.css": "./dist/auth/mount.css",
+    "./auth/mount": {
+      "@bunnery/source": "./lib/auth/mount.ts",
+      "types": "./dts/auth/mount.d.ts",
+      "default": "./dist/auth/mount/index.js"
+    },
+    "./auth/embed": {
+      "@bunnery/source": "./app/auth/embed.ts",
+      "types": "./dts/auth/embed.d.ts",
+      "default": "./app/auth/embed.ts"
+    },
     "./lib": {
       "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
@@ -232,6 +243,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "files": [
+    "app/auth",
     "app/docs",
     "app/idle",
     "app/jobs",

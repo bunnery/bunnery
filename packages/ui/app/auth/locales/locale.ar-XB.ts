@@ -151,6 +151,9 @@ export default {
   "auth.form.wait":
     "‮Wait ‬{seconds, plural, one {#‮ second‬} other {#‮ seconds‬}}",
   "auth.form.working": "‮Working…‬",
+  "auth.frame.configFailedBody":
+    "‮Their settings didn''t arrive. Check your connection and try again.‬",
+  "auth.frame.configFailedTitle": "‮The sign-in pages couldn''t load‬",
   "auth.frame.crashBody":
     "‮Something went wrong while showing it. Try again, or reload the page.‬",
   "auth.frame.crashTitle": "‮This page stopped working‬",

@@ -276,6 +276,17 @@ The silent ones come first, then the loud ones.
     the pages at `http://localhost:<port>`, with better-auth's `baseURL` and
     the `passkey()` plugin's `rpID` set to `localhost`.
     (`app/auth/account/Security.tsx`)
+25. **Mounting the sign-in pages without `onSignedIn` in a single-page
+    app.** Without it, signing in ends with a full page load to the target,
+    which reloads your app. Pass `onSignedIn({ target })` (and
+    `onSignedOut`) to move with your router instead, and give exactly one
+    of `config` and `configUrl`. (`app/auth/mountOptions.ts`)
+26. **A single sign-in page whose links lead out of your app.** `<SignInForm>`
+    and the other single pages send their links ("Create one", the next
+    step of a sign-in) to `authUi()`'s own pages under `basePath` unless
+    `<AuthUiProvider hrefs>` names your route for that page
+    (`{ signUp: "/register" }`). Name every page you host yourself.
+    (`app/auth/single/core.tsx`)
 
 ## Testing
 
@@ -469,6 +480,22 @@ Types: `AuthUi`, `AuthUiOptions`
 Values: `checkField`, `checkMessages`, `isAuthUiDescription`, `safeReturnTo`
 
 Types: `AuthUiConfig`, `AuthUiMessageKey`, `AuthUiText`, `UiLocaleOptions`, `UiMessages`
+
+### `@bunnery/ui/auth/embed`
+
+Values: `AcceptInvitation`, `AccountProfile`, `AccountSecurity`, `AccountSessions`, `AuthUi`, `AuthUiProvider`, `ForgotPasswordForm`, `MagicLinkForm`, `Organizations`, `ResetPasswordForm`, `SignInForm`, `SignUpForm`, `TwoFactorForm`, `TwoFactorSetup`, `VerifyEmail`, `useAuthUi`
+
+Types: `AcceptInvitationProps`, `AuthLeaveDetail`, `AuthMountOptions`, `AuthPageName`, `AuthPageProps`, `AuthUiConfig`, `AuthUiHrefs`, `AuthUiProps`, `AuthUiProviderProps`, `AuthUiSession`, `AuthUiState`, `HostColorScheme`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `UiShell`
+
+### `@bunnery/ui/auth/mount`
+
+Values: `mountAuthUi`
+
+Types: `AuthLeaveDetail`, `AuthMountOptions`, `AuthUiConfig`, `MountElement`, `MountOptions`, `MountedUi`
+
+### `@bunnery/ui/auth/mount.css`
+
+A stylesheet (`./dist/auth/mount.css`); it exports no names.
 
 ### `@bunnery/ui/docs`
 

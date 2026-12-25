@@ -20,7 +20,7 @@ import { QrCode } from "../../kit/components/QrCode";
 import { revealOnLeave } from "../../kit/components/reveal";
 import { useText } from "../../kit/i18n/context";
 import { useAuth } from "../context";
-import { leaveFor, useFlow } from "../flow";
+import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
 import { focusFirstWrong } from "../form-helpers";
 import { Page } from "../frame/Page";
@@ -184,7 +184,7 @@ export function TwoFactorSetup() {
       return;
     }
     if (step.codes.length === 0 || !config.description.twoFactor.backupCodes) {
-      leaveFor(flow.target);
+      flow.leave(flow.target);
       return;
     }
     setSaved(false);
@@ -352,7 +352,7 @@ export function TwoFactorSetup() {
           variant="primary"
           className="auth-submit"
           disabled={!saved}
-          onClick={() => leaveFor(flow.target)}
+          onClick={() => flow.leave(flow.target)}
         >
           {t("done")}
         </Button>

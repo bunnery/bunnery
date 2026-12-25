@@ -5,6 +5,7 @@
  */
 import type { RouterHistory } from "../kit/routing";
 import type { AuthContextValue } from "./context";
+import { InsideBasePath } from "../kit/InsideBasePath";
 import { useLocation } from "../kit/routing";
 import { AuthContext } from "./context";
 import { Brand } from "./frame/Brand";
@@ -20,6 +21,8 @@ export interface AppProps {
   value: AuthContextValue;
   /** Where the URL is read and moved; the page's own history by default. */
   history?: RouterHistory;
+  /** Inside a host's page (a mount or embed): nothing is drawn while the URL is outside the base path. */
+  embedded?: boolean;
 }
 
 /** The card frame around the matched page. */
@@ -44,14 +47,20 @@ function Frame() {
 }
 
 /** The app. */
-export function App({ value, history }: AppProps) {
+export function App({ value, history, embedded = false }: AppProps) {
   return (
     <AuthContext value={value}>
       <RouterProvider
         basePath={value.config.basePath}
         {...(history === undefined ? {} : { history })}
       >
-        <Frame />
+        {embedded ? (
+          <InsideBasePath>
+            <Frame />
+          </InsideBasePath>
+        ) : (
+          <Frame />
+        )}
       </RouterProvider>
     </AuthContext>
   );
