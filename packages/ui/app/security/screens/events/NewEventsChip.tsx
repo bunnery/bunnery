@@ -4,6 +4,8 @@
  */
 import type { NewEvents } from "./useNewEvents";
 import { Button } from "../../../kit/components/Button";
+import { useText } from "../../../kit/i18n";
+import { NEW_EVENTS_TEXT } from "./listText";
 
 /** Props of {@link NewEventsChip}. */
 export interface NewEventsChipProps {
@@ -18,6 +20,7 @@ export function NewEventsChip({
   news,
   testId = "events-new",
 }: NewEventsChipProps) {
+  const t = useText(NEW_EVENTS_TEXT);
   if (news.count === 0 && !news.gap) return null;
   return (
     <Button
@@ -26,8 +29,8 @@ export function NewEventsChip({
       onClick={news.show}
     >
       {news.count === 0
-        ? "New events may have arrived — show"
-        : `${news.count.toLocaleString()} new${news.gap ? " or more" : ""} — show`}
+        ? t("mayHaveArrived")
+        : t(news.gap ? "countOrMore" : "count", { count: news.count })}
     </Button>
   );
 }

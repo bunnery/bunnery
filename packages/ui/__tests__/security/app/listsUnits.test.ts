@@ -92,7 +92,7 @@ describe("the CSV import", () => {
       problems: [
         {
           line: 1,
-          message: "Missing column(s): action; unknown column(s): colour",
+          message: "Missing column: action; unknown column: colour",
         },
       ],
     });

@@ -15,8 +15,7 @@ import { StrictMode } from "react";
 import { stepUpClient } from "../../../app/security/screens/stepUp/handler";
 import { StepUpPage } from "../../../app/security/screens/stepUp/StepUpPage";
 import {
-  STEP_UP_TITLE,
-  STEP_UP_WORDS,
+  STEP_UP_TEXT,
   tooManyRequests,
 } from "../../../app/security/screens/stepUp/words";
 import { STEP_UP_MESSAGE_TYPE } from "../../../app/security/stepUp";
@@ -32,6 +31,12 @@ import {
 } from "./dom";
 
 setupDom();
+
+/** The page's English, by key. */
+const STEP_UP_WORDS = STEP_UP_TEXT.messages;
+
+/** The page's heading. */
+const STEP_UP_TITLE = STEP_UP_TEXT.messages.title;
 
 /** The handler's base path in these tests. */
 const ENDPOINT = "/api/auth-step-up";

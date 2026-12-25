@@ -11,7 +11,9 @@ import { Button } from "../../kit/components/Button";
 import { isApiError } from "../api/errors";
 import { ErrorView } from "../components/ErrorView";
 import { useUiConfig } from "../context";
+import { useText } from "../../kit/i18n";
 import { BreakGlassForm } from "./BreakGlassForm";
+import { SIGN_IN_TEXT } from "./text";
 
 /** Props of {@link SignInRequired}. */
 export interface SignInRequiredProps {
@@ -26,13 +28,10 @@ export function SignInRequired({ error, onRetry }: SignInRequiredProps) {
   const config = useUiConfig();
   const queryClient = useQueryClient();
   const [breakGlass, setBreakGlass] = useState(false);
+  const t = useText(SIGN_IN_TEXT);
   const status = isApiError(error) ? error.status : 0;
   const title =
-    status === 401
-      ? "Sign in required"
-      : status === 403
-        ? "Access denied"
-        : "The security API could not be loaded";
+    status === 401 ? t("required") : status === 403 ? t("denied") : t("failed");
   return (
     <main
       className="bootstrap-screen"
@@ -50,7 +49,7 @@ export function SignInRequired({ error, onRetry }: SignInRequiredProps) {
             href={config.unauthorized.redirectTo}
             data-testid="sign-in-link"
           >
-            Sign in
+            {t("signIn")}
           </a>
         </p>
       ) : null}
@@ -68,7 +67,7 @@ export function SignInRequired({ error, onRetry }: SignInRequiredProps) {
             data-testid="break-glass-link"
             onClick={() => setBreakGlass(true)}
           >
-            Break-glass sign-in
+            {t("breakGlass")}
           </Button>
         )
       ) : null}

@@ -11,6 +11,7 @@
 import type { BanDto, BanFilters } from "./banQueries";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useFormat, useText } from "../../../kit/i18n";
 import { Button } from "../../../kit/components/Button";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { PageHeader } from "../../../kit/components/PageHeader";
@@ -28,6 +29,7 @@ import { Link } from "../../router";
 import { useRouter } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
 import { banKeys, filtersOf, listQuery, when } from "./banQueries";
+import { BANS_TEXT } from "./bansText";
 import { BulkLiftDialog } from "./BulkLiftDialog";
 import { actionText } from "../../actionText";
 
@@ -37,15 +39,17 @@ export interface BansScreenProps {
   scope: string;
 }
 
-/** A ban's state, for people. */
-function stateOf(ban: BanDto): string {
+/** A ban's state, for people: its message's key. */
+function stateOf(ban: BanDto): keyof typeof BANS_TEXT.messages {
   if (ban.active)
-    return ban.expiresAt === null ? "In force, permanent" : "In force";
-  return ban.liftedAt === null ? "Expired" : "Lifted";
+    return ban.expiresAt === null ? "inForcePermanent" : "inForce";
+  return ban.liftedAt === null ? "expired" : "lifted";
 }
 
 /** See the module's description. */
 export function BansScreen({ scope }: BansScreenProps) {
+  const t = useText(BANS_TEXT);
+  const f = useFormat();
   const { client } = useSecurityClient();
   const { location, navigate } = useRouter();
   const position = useUrlCursor(50);
@@ -106,7 +110,7 @@ export function BansScreen({ scope }: BansScreenProps) {
       data-testid="bans"
     >
       <PageHeader
-        title={`Bans: ${scopeLabel(scope)}`}
+        title={t("title", { scope: scopeLabel(scope) })}
         actions={
           <>
             {canAnalytics ? (
@@ -114,7 +118,7 @@ export function BansScreen({ scope }: BansScreenProps) {
                 className="btn btn-secondary btn-sm"
                 to={`/bans/auto?${scopeQuery}`}
               >
-                Automatic bans
+                {t("automatic")}
               </Link>
             ) : null}
             {canWrite ? (
@@ -125,14 +129,14 @@ export function BansScreen({ scope }: BansScreenProps) {
                   data-testid="bulk-lift-open"
                   onClick={() => setLifting(true)}
                 >
-                  Lift matching…
+                  {t("liftMatching")}
                 </Button>
                 <Link
                   className="btn btn-primary btn-sm"
                   to={`/bans/new?${scopeQuery}`}
                   data-testid="new-ban"
                 >
-                  New ban
+                  {t("newBan")}
                 </Link>
               </>
             ) : null}
@@ -140,15 +144,15 @@ export function BansScreen({ scope }: BansScreenProps) {
         }
       />
       <Toolbar
-        label="Filters"
+        label={t("filters")}
         search={
           <>
             <label>
-              Search{" "}
+              {t("search")}{" "}
               <input
                 className="input"
                 type="search"
-                placeholder="Address, range or account key"
+                placeholder={t("searchPlaceholder")}
                 defaultValue={filters.search}
                 data-testid="filter-search"
                 onKeyDown={(e) => {
@@ -162,7 +166,7 @@ export function BansScreen({ scope }: BansScreenProps) {
         filters={
           <>
             <label>
-              State{" "}
+              {t("state")}{" "}
               <select
                 data-always-set
                 className="input"
@@ -170,23 +174,23 @@ export function BansScreen({ scope }: BansScreenProps) {
                 onChange={(e) => setFilter("state", e.target.value)}
                 data-testid="filter-state"
               >
-                <option value="active">In force</option>
-                <option value="past">Lifted or expired</option>
-                <option value="all">All</option>
+                <option value="active">{t("stateActive")}</option>
+                <option value="past">{t("statePast")}</option>
+                <option value="all">{t("stateAll")}</option>
               </select>
             </label>
             <label>
-              Source{" "}
+              {t("source")}{" "}
               <select
                 className="input"
                 value={filters.source}
                 onChange={(e) => setFilter("source", e.target.value)}
                 data-testid="filter-source"
               >
-                <option value="">Any</option>
-                <option value="manual">Manual</option>
+                <option value="">{t("any")}</option>
+                <option value="manual">{t("sourceManual")}</option>
                 {autoExists.data === true || filters.source === "auto" ? (
-                  <option value="auto">Automatic</option>
+                  <option value="auto">{t("sourceAuto")}</option>
                 ) : null}
               </select>
             </label>
@@ -195,24 +199,24 @@ export function BansScreen({ scope }: BansScreenProps) {
         more={
           <>
             <label>
-              Subject{" "}
+              {t("subject")}{" "}
               <select
                 className="input"
                 value={filters.kind}
                 onChange={(e) => setFilter("kind", e.target.value)}
                 data-testid="filter-kind"
               >
-                <option value="">Any</option>
-                <option value="ip">Address</option>
-                <option value="cidr">Range</option>
-                <option value="user">User key</option>
-                <option value="apiKey">API key key</option>
+                <option value="">{t("any")}</option>
+                <option value="ip">{t("kindIp")}</option>
+                <option value="cidr">{t("kindCidr")}</option>
+                <option value="user">{t("kindUser")}</option>
+                <option value="apiKey">{t("kindApiKey")}</option>
               </select>
             </label>
             <label>
-              Rule{" "}
+              {t("rule")}{" "}
               <input
-                placeholder="e.g. ladder or counted:login"
+                placeholder={t("rulePlaceholder")}
                 className="input"
                 defaultValue={filters.rule}
                 data-testid="filter-rule"
@@ -220,7 +224,7 @@ export function BansScreen({ scope }: BansScreenProps) {
               />
             </label>
             <label>
-              Order{" "}
+              {t("order")}{" "}
               <select
                 data-always-set
                 className="input"
@@ -238,10 +242,10 @@ export function BansScreen({ scope }: BansScreenProps) {
                   navigate(`${location.path ?? "/bans"}?${params.toString()}`);
                 }}
               >
-                <option value="created:desc">Newest first</option>
-                <option value="created:asc">Oldest first</option>
-                <option value="expires:asc">Ending soonest</option>
-                <option value="expires:desc">Ending latest</option>
+                <option value="created:desc">{t("newestFirst")}</option>
+                <option value="created:asc">{t("oldestFirst")}</option>
+                <option value="expires:asc">{t("endingSoonest")}</option>
+                <option value="expires:desc">{t("endingLatest")}</option>
               </select>
             </label>
           </>
@@ -263,29 +267,29 @@ export function BansScreen({ scope }: BansScreenProps) {
             } else void page.refetch();
           }}
         >
-          {fresh.count} new — show
+          {t("fresh", { count: fresh.count })}
         </Button>
       ) : null}
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The bans could not be read"
+          title={t("readError")}
           onRetry={() => void page.refetch()}
         />
       ) : (
         <>
           <Table
-            label="Bans"
+            label={t("table")}
             testId="bans-table"
             empty={
               page.data !== undefined && page.data.items.length === 0 ? (
                 <div data-testid="bans-empty">
                   <EmptyState
-                    title="No ban matches."
+                    title={t("emptyTitle")}
                     description={
                       filters.state === "active"
-                        ? "Nothing is banned in force here with these filters."
-                        : "No ban, lifted or not, matches these filters."
+                        ? t("emptyActive")
+                        : t("emptyAny")
                     }
                     {...(canWrite
                       ? {
@@ -294,7 +298,7 @@ export function BansScreen({ scope }: BansScreenProps) {
                               className="btn btn-secondary btn-sm"
                               to={`/bans/new?${scopeQuery}`}
                             >
-                              New ban
+                              {t("newBan")}
                             </Link>
                           ),
                         }
@@ -306,33 +310,33 @@ export function BansScreen({ scope }: BansScreenProps) {
           >
             <thead>
               <tr>
-                <th scope="col">Subject</th>
-                <th scope="col">Action</th>
+                <th scope="col">{t("subject")}</th>
+                <th scope="col">{t("action")}</th>
                 <th
                   scope="col"
                   data-priority="2"
                 >
-                  Reason
+                  {t("reason")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Source
+                  {t("source")}
                 </th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Started
+                  {t("started")}
                 </th>
-                <th scope="col">Ends</th>
-                <th scope="col">State</th>
+                <th scope="col">{t("ends")}</th>
+                <th scope="col">{t("stateColumn")}</th>
                 <th
                   scope="col"
                   data-priority="3"
                 >
-                  Writes
+                  {t("writes")}
                 </th>
               </tr>
             </thead>
@@ -363,17 +367,23 @@ export function BansScreen({ scope }: BansScreenProps) {
                     {ban.rule === undefined ? null : (
                       <span className="muted">
                         {" "}
-                        ({ban.rule}
-                        {ban.step === undefined ? "" : `, step ${ban.step}`})
+                        {ban.step === undefined
+                          ? t("sourceRule", { rule: ban.rule })
+                          : t("sourceRuleStep", {
+                              rule: ban.rule,
+                              step: ban.step,
+                            })}
                       </span>
                     )}
                   </td>
                   <td>{when(ban.createdAt)}</td>
                   <td>
-                    {ban.expiresAt === null ? "Permanent" : when(ban.expiresAt)}
+                    {ban.expiresAt === null
+                      ? t("permanent")
+                      : when(ban.expiresAt)}
                   </td>
-                  <td>{stateOf(ban)}</td>
-                  <td>{ban.count}</td>
+                  <td>{t(stateOf(ban))}</td>
+                  <td>{f.number(ban.count)}</td>
                 </tr>
               ))}
             </tbody>
@@ -381,7 +391,7 @@ export function BansScreen({ scope }: BansScreenProps) {
           <UrlPager
             position={position}
             page={page.data}
-            label="Bans pages"
+            label={t("pages")}
           />
         </>
       )}

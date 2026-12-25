@@ -4,6 +4,8 @@
  * so a link shares exactly what the sender saw.
  */
 import type { OperatorDto } from "@bunnery/security/control/contract";
+import { getText } from "../../kit/i18n";
+import { SCOPE_TEXT } from "./text";
 
 /** The URL parameter naming the scope. */
 export const SCOPE_PARAM = "scope";
@@ -18,9 +20,10 @@ export function isScope(text: string): boolean {
 
 /** A scope's label for people: `Global`, `Group payments`, `Service checkout`. */
 export function scopeLabel(scope: string): string {
-  if (scope === "global") return "Global";
+  const t = getText(SCOPE_TEXT);
+  if (scope === "global") return t("global");
   const [kind, id] = scope.split(":") as [string, string];
-  return `${kind === "group" ? "Group" : "Service"} ${id}`;
+  return t(kind === "group" ? "group" : "service", { id });
 }
 
 /**

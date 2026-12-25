@@ -1,6 +1,8 @@
 /** The audit screens' types, query keys and filters (URL parameters). */
 import type { Routes } from "../../api/routes.gen";
+import { getText } from "../../../kit/i18n";
 import { numberParam } from "../../components/urlParams";
+import { AUDIT_PHASE_TEXT } from "./phaseText";
 
 /** An audit entry as the API returns it. */
 export type AuditEntryDto =
@@ -86,16 +88,17 @@ export const auditKeys = {
 
 /** An entry's phase and reconciled status, for people. */
 export function phaseOf(entry: AuditEntryDto): string {
-  if (entry.phase === "event") return "Event";
-  if (entry.phase === "done") return "Done";
+  const t = getText(AUDIT_PHASE_TEXT);
+  if (entry.phase === "event") return t("event");
+  if (entry.phase === "done") return t("done");
   switch (entry.status) {
     case "done":
-      return "Intent, done";
+      return t("intentDone");
     case "completed-unconfirmed":
-      return "Intent, applied (no done entry)";
+      return t("intentApplied");
     case "not-applied":
-      return "Intent, not applied";
+      return t("intentNotApplied");
     default:
-      return "Intent";
+      return t("intent");
   }
 }

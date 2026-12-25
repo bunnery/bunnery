@@ -19,8 +19,10 @@ import {
   TextInput,
 } from "../../../kit/components/inputs";
 import { Toolbar } from "../../../kit/components/Toolbar";
+import { useText } from "../../../kit/i18n";
 import { Link } from "../../router";
 import { EVENT_ACTIONS } from "./eventFilters";
+import { EVENT_FILTERS_TEXT } from "./listText";
 
 /** Props of {@link EventFiltersForm}. */
 export interface EventFiltersFormProps {
@@ -50,6 +52,7 @@ export function EventFiltersForm({
   onApply,
   clearTo,
 }: EventFiltersFormProps) {
+  const t = useText(EVENT_FILTERS_TEXT);
   const [draft, setDraft] = useState<EventFilters>(filters);
   const [timeProblems, setTimeProblems] = useState<{
     from?: string;
@@ -82,7 +85,7 @@ export function EventFiltersForm({
     });
   };
   const actionOptions = [
-    { value: "", label: "Any" },
+    { value: "", label: t("anyAction") },
     ...EVENT_ACTIONS.map((action) => ({ value: action })),
     // A value the URL holds that this build does not know stays choosable.
     ...(draft.action === "" ||
@@ -93,7 +96,7 @@ export function EventFiltersForm({
   const timeField = offered.has("time") ? (
     <>
       <Field
-        label="From"
+        label={t("from")}
         error={timeProblems.from}
       >
         <DateTimeInput
@@ -106,11 +109,8 @@ export function EventFiltersForm({
         />
       </Field>
       <Field
-        label="To"
-        error={
-          timeProblems.to ??
-          (rangeWrong ? "The end must be after the start" : undefined)
-        }
+        label={t("to")}
+        error={timeProblems.to ?? (rangeWrong ? t("rangeWrong") : undefined)}
       >
         <DateTimeInput
           value={draft.to}
@@ -124,9 +124,9 @@ export function EventFiltersForm({
     </>
   ) : null;
   const actionField = offered.has("action") ? (
-    <Field label="Action">
+    <Field label={t("action")}>
       <Select
-        placeholder="Choose an action"
+        placeholder={t("chooseAction")}
         options={actionOptions}
         value={draft.action}
         onChange={(value) => set("action", value)}
@@ -135,9 +135,9 @@ export function EventFiltersForm({
     </Field>
   ) : null;
   const ruleField = offered.has("rule") ? (
-    <Field label="Rule">
+    <Field label={t("rule")}>
       <TextInput
-        placeholder="e.g. rule:no-admin"
+        placeholder={t("ruleExample")}
         value={draft.rule}
         onChange={(value) => set("rule", value)}
         data-testid="filter-rule"
@@ -145,19 +145,19 @@ export function EventFiltersForm({
     </Field>
   ) : null;
   const routeField = offered.has("route") ? (
-    <Field label="Route">
+    <Field label={t("route")}>
       <TextInput
         value={draft.route}
         onChange={(value) => set("route", value)}
-        placeholder="POST /login"
+        placeholder={t("routeExample")}
         data-testid="filter-route"
       />
     </Field>
   ) : null;
   const ipField = offered.has("ip") ? (
-    <Field label="Address">
+    <Field label={t("address")}>
       <TextInput
-        placeholder="e.g. 203.0.113.7 or 198.51.100.0/24"
+        placeholder={t("addressExample")}
         value={draft.ip}
         onChange={(value) => set("ip", value)}
         data-testid="filter-ip"
@@ -165,20 +165,20 @@ export function EventFiltersForm({
     </Field>
   ) : null;
   const countryField = offered.has("country") ? (
-    <Field label="Country">
+    <Field label={t("country")}>
       <TextInput
         value={draft.country}
         onChange={(value) => set("country", value)}
-        placeholder="NG"
+        placeholder={t("countryExample")}
         maxLength={2}
         data-testid="filter-country"
       />
     </Field>
   ) : null;
   const asnField = offered.has("asn") ? (
-    <Field label="ASN">
+    <Field label={t("asn")}>
       <NumberInput
-        placeholder="e.g. 64500"
+        placeholder={t("asnExample")}
         value={draft.asn}
         onChange={(value) =>
           set(
@@ -194,13 +194,13 @@ export function EventFiltersForm({
     </Field>
   ) : null;
   const dryRunField = offered.has("dryRun") ? (
-    <Field label="Dry run">
+    <Field label={t("dryRun")}>
       <Select<DryRunChoice>
-        placeholder="Choose dry run or enforced"
+        placeholder={t("chooseDryRun")}
         options={[
-          { value: "", label: "Both" },
-          { value: "true", label: "Dry run only" },
-          { value: "false", label: "Enforced only" },
+          { value: "", label: t("both") },
+          { value: "true", label: t("dryRunOnly") },
+          { value: "false", label: t("enforcedOnly") },
         ]}
         value={
           draft.dryRun === undefined ? "" : draft.dryRun ? "true" : "false"
@@ -215,25 +215,25 @@ export function EventFiltersForm({
   const accountsField =
     offered.has("accounts") && canFilterAccounts ? (
       <>
-        <Field label="User key">
+        <Field label={t("userKey")}>
           <TextInput
-            placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
+            placeholder={t("keyExample")}
             value={draft.user}
             onChange={(value) => set("user", value)}
             data-testid="filter-user"
           />
         </Field>
-        <Field label="API key key">
+        <Field label={t("apiKeyKey")}>
           <TextInput
-            placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
+            placeholder={t("keyExample")}
             value={draft.apiKey}
             onChange={(value) => set("apiKey", value)}
             data-testid="filter-apiKey"
           />
         </Field>
-        <Field label="Username key">
+        <Field label={t("usernameKey")}>
           <TextInput
-            placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
+            placeholder={t("keyExample")}
             value={draft.username}
             onChange={(value) => set("username", value)}
             data-testid="filter-username"
@@ -275,7 +275,7 @@ export function EventFiltersForm({
   const inlineMore = offeredMore <= 1;
   return (
     <Toolbar
-      label="Filters"
+      label={t("label")}
       testId="events-filters"
       onSubmit={submit}
       {...(ipField === null ? {} : { search: ipField })}
@@ -296,14 +296,14 @@ export function EventFiltersForm({
             disabled={blocked}
             data-testid="filters-apply"
           >
-            Apply
+            {t("apply")}
           </Button>
           {clearTo === undefined ? null : (
             <Link
               to={clearTo}
               data-testid="filters-clear"
             >
-              Clear filters
+              {t("clear")}
             </Link>
           )}
         </>

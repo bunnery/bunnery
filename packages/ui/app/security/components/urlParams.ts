@@ -5,6 +5,8 @@
  */
 import { useRouter } from "../routing";
 import { PAGE_PARAM } from "./urlCursor";
+import { getText } from "../../kit/i18n";
+import { TIME_TEXT } from "./timeText";
 
 /** The URL's parameters, and how to change one. */
 export interface UrlParams {
@@ -33,9 +35,8 @@ export function useUrlParams(): UrlParams {
 
 /** A time as people read it; `never` for none. */
 export function when(at: number | null | undefined): string {
-  return at === null || at === undefined
-    ? "never"
-    : new Date(at).toLocaleString();
+  const t = getText(TIME_TEXT);
+  return at === null || at === undefined ? t("never") : t("at", { at });
 }
 
 /** An epoch-ms time as a `datetime-local` value (local time), or empty. */

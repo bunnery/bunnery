@@ -1,42 +1,49 @@
 /** What the header's live badge says for each state. */
 import type { LiveStatusBadgeInfo } from "../../kit/components/LiveStatusBadge";
+import type { Text } from "../../kit/i18n";
 import type { LiveStatus } from "./context";
 import { POLL_INTERVAL_MS } from "../queryClient";
+import type { LIVE_TEXT } from "./text";
 
-/** The badge's text, title and tone for `status`. */
-export function liveStatusInfo(status: LiveStatus): LiveStatusBadgeInfo {
+/** The badge's text, title and tone for `status`, in the words of `t` (the badge's `useText(LIVE_TEXT)`). */
+export function liveStatusInfo(
+  status: LiveStatus,
+  t: Text<typeof LIVE_TEXT.messages>,
+): LiveStatusBadgeInfo {
   const seconds = Math.round(POLL_INTERVAL_MS / 1000);
-  const detail = status.detail === null ? "" : ` (${status.detail})`;
+  const detail = {
+    hasDetail: status.detail === null ? "no" : "yes",
+    detail: status.detail ?? "",
+  };
   switch (status.state) {
     case "live":
       return {
-        text: "Live",
-        title:
-          "Live updates are on: bans and policy changes refresh the screen as they happen.",
+        text: t("live"),
+        title: t("liveTitle"),
         tone: "success",
       };
     case "connecting":
       return {
-        text: "Connecting…",
-        title: `Connecting to live updates; until then the screen refreshes every ${seconds} seconds.`,
+        text: t("connecting"),
+        title: t("connectingTitle", { seconds }),
         tone: "info",
       };
     case "reconnecting":
       return {
-        text: "Reconnecting…",
-        title: `Live updates dropped and will reconnect; meanwhile the screen refreshes every ${seconds} seconds${detail}.`,
+        text: t("reconnecting"),
+        title: t("reconnectingTitle", { seconds, ...detail }),
         tone: "warning",
       };
     case "refused":
       return {
-        text: `Polling ${seconds}s`,
-        title: `The API refused live updates${detail}; the screen refreshes every ${seconds} seconds.`,
+        text: t("polling", { seconds }),
+        title: t("refusedTitle", { seconds, ...detail }),
         tone: "warning",
       };
     case "off":
       return {
-        text: `Polling ${seconds}s`,
-        title: `Live updates are off; the screen refreshes every ${seconds} seconds.`,
+        text: t("polling", { seconds }),
+        title: t("offTitle", { seconds }),
         tone: "neutral",
       };
   }

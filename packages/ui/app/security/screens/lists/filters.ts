@@ -10,7 +10,7 @@ import { cidrContains, isAddress, parseCidr } from "../../components/cidr";
 import {
   entryKind,
   isExpired,
-  KIND_LABELS,
+  KIND_KEYS,
   LIST_ACTIONS,
   shownValue,
 } from "./entries";
@@ -62,7 +62,7 @@ export function readFilters(search: string): ListFilters {
   const expiry = params.get("expiry") ?? "";
   const origin = params.get("origin") ?? "";
   return {
-    kind: kind in KIND_LABELS ? (kind as EntryKind) : "",
+    kind: kind in KIND_KEYS ? (kind as EntryKind) : "",
     action: (LIST_ACTIONS as readonly string[]).includes(action)
       ? (action as ListAction)
       : "",

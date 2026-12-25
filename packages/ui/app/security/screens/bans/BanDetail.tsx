@@ -18,6 +18,7 @@ import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
+import { useFormat, useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { queryKeys } from "../../api/keys";
@@ -28,6 +29,7 @@ import { canPerform } from "../../meta/hooks";
 import { Link } from "../../router";
 import { useNavigate, useParams } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
+import { BAN_DETAIL_TEXT } from "./banDetailText";
 import { banKeys, when } from "./banQueries";
 import { actionText } from "../../actionText";
 
@@ -40,8 +42,21 @@ export interface BanDetailProps {
 /** The ways to extend a ban. */
 const EXTENSIONS = ["24h", "7d", "30d", "90d"] as const;
 
+/** Each extension's label: its message's key. */
+const EXTENSION_KEYS = {
+  "24h": "extend24h",
+  "7d": "extend7d",
+  "30d": "extend30d",
+  "90d": "extend90d",
+} as const satisfies Record<
+  (typeof EXTENSIONS)[number],
+  keyof typeof BAN_DETAIL_TEXT.messages
+>;
+
 /** See the module's description. */
 export function BanDetail({ scope }: BanDetailProps) {
+  const t = useText(BAN_DETAIL_TEXT);
+  const f = useFormat();
   const { id = "" } = useParams<{ id: string }>();
   const { client } = useSecurityClient();
   const navigate = useNavigate();
@@ -71,7 +86,7 @@ export function BanDetail({ scope }: BanDetailProps) {
   if (detail.isPending)
     return (
       <Spinner
-        label="Loading the ban"
+        label={t("loading")}
         showLabel
       />
     );
@@ -81,7 +96,7 @@ export function BanDetail({ scope }: BanDetailProps) {
         <ErrorView
           headingLevel={1}
           error={detail.error}
-          title="The ban could not be read"
+          title={t("readError")}
           onRetry={() => void detail.refetch()}
         />
       </div>
@@ -113,7 +128,7 @@ export function BanDetail({ scope }: BanDetailProps) {
       setMessage(
         isApiError(failure)
           ? (failure.detail ?? failure.title)
-          : "The action failed.",
+          : t("actionFailed"),
       );
     } finally {
       setBusy(false);
@@ -136,7 +151,7 @@ export function BanDetail({ scope }: BanDetailProps) {
             key="bans"
             to={`/bans?${scopeQuery}`}
           >
-            Bans
+            {t("bans")}
           </Link>,
         ]}
         title={
@@ -150,10 +165,10 @@ export function BanDetail({ scope }: BanDetailProps) {
         badges={
           <Badge tone={ban.active ? "danger" : "neutral"}>
             {ban.active
-              ? "In force"
+              ? t("inForce")
               : ban.liftedAt === null
-                ? "Expired"
-                : "Lifted"}
+                ? t("expired")
+                : t("lifted")}
           </Badge>
         }
       />
@@ -174,13 +189,13 @@ export function BanDetail({ scope }: BanDetailProps) {
                     </p>
                   )}
                   {canWrite && ban.active ? (
-                    <Card title="Actions">
+                    <Card title={t("actions")}>
                       <div
                         className="ban-actions"
                         data-testid="ban-actions"
                       >
                         <label>
-                          Extend to{" "}
+                          {t("extendTo")}{" "}
                           <select
                             data-always-set
                             className="input"
@@ -197,7 +212,7 @@ export function BanDetail({ scope }: BanDetailProps) {
                                 key={option}
                                 value={option}
                               >
-                                {option} from now
+                                {t(EXTENSION_KEYS[option])}
                               </option>
                             ))}
                           </select>
@@ -215,11 +230,11 @@ export function BanDetail({ scope }: BanDetailProps) {
                                     body: { duration: extension },
                                   }),
                                 ),
-                              "Extended.",
+                              t("extended"),
                             )
                           }
                         >
-                          Extend
+                          {t("extend")}
                         </Button>{" "}
                         {ban.expiresAt === null ? null : (
                           <Button
@@ -235,11 +250,11 @@ export function BanDetail({ scope }: BanDetailProps) {
                                       body: { duration: null },
                                     }),
                                   ),
-                                "Made permanent.",
+                                t("madePermanent"),
                               )
                             }
                           >
-                            Make permanent
+                            {t("makePermanent")}
                           </Button>
                         )}{" "}
                         {ban.subject.type === "ip" ? (
@@ -257,11 +272,14 @@ export function BanDetail({ scope }: BanDetailProps) {
                                 navigate(
                                   `/bans/${encodeURIComponent(range.id)}?${scopeQuery}`,
                                 );
-                              }, "Widened.")
+                              }, t("widened"))
                             }
                           >
-                            Widen to the{" "}
-                            {ban.subject.value.includes(":") ? "/64" : "/24"}
+                            {t("widen", {
+                              prefix: ban.subject.value.includes(":")
+                                ? "/64"
+                                : "/24",
+                            })}
                           </Button>
                         ) : null}{" "}
                         <Button
@@ -277,25 +295,29 @@ export function BanDetail({ scope }: BanDetailProps) {
                                     params: { id },
                                   }),
                                 ),
-                              "Lifted.",
+                              t("liftedDone"),
                             )
                           }
                         >
-                          Lift
+                          {t("lift")}
                         </Button>
                       </div>
                     </Card>
                   ) : null}
                   {otherBans.length === 0 ? null : (
-                    <Card title="Bans in other scopes">
+                    <Card title={t("otherScopes")}>
                       <ul data-testid="ban-others">
                         {otherBans.map((other) => (
                           <li key={other.id}>
                             <Link
                               to={`/bans/${encodeURIComponent(other.id)}?${scopeQuery}`}
                             >
-                              {scopeLabel(other.scope)}:{" "}
-                              {other.active ? "in force" : "not in force"}
+                              {t(
+                                other.active ? "otherActive" : "otherInactive",
+                                {
+                                  scope: scopeLabel(other.scope),
+                                },
+                              )}
                             </Link>
                           </li>
                         ))}
@@ -306,74 +328,84 @@ export function BanDetail({ scope }: BanDetailProps) {
               ),
             })}
       >
-        <Card title="Facts">
+        <Card title={t("facts")}>
           <dl
             className="kv kv-grid"
             data-testid="ban-facts"
           >
-            <dt>Scope</dt>
+            <dt>{t("scope")}</dt>
             <dd>{scopeLabel(ban.scope)}</dd>
-            <dt>State</dt>
+            <dt>{t("state")}</dt>
             <dd data-testid="ban-state">
               {ban.active
-                ? "In force"
+                ? t("inForce")
                 : ban.liftedAt === null
-                  ? "Expired"
-                  : "Lifted"}
+                  ? t("expired")
+                  : t("lifted")}
             </dd>
-            <dt>Action</dt>
+            <dt>{t("action")}</dt>
             <dd>{actionText(ban.action)}</dd>
-            <dt>Reason</dt>
+            <dt>{t("reason")}</dt>
             <dd>{ban.reason}</dd>
-            <dt>Source</dt>
+            <dt>{t("source")}</dt>
             <dd>
-              {ban.source}
-              {ban.rule === undefined ? "" : ` (rule ${ban.rule})`}
+              {ban.rule === undefined
+                ? ban.source
+                : t("sourceWithRule", { source: ban.source, rule: ban.rule })}
             </dd>
-            <dt>Started</dt>
+            <dt>{t("started")}</dt>
             <dd>
-              {when(ban.createdAt)}
-              {ban.createdBy === undefined ? "" : ` by ${ban.createdBy}`}
+              {ban.createdBy === undefined
+                ? when(ban.createdAt)
+                : t("atBy", {
+                    at: when(ban.createdAt),
+                    actor: ban.createdBy,
+                  })}
             </dd>
-            <dt>Ends</dt>
+            <dt>{t("ends")}</dt>
             <dd data-testid="ban-ends">
-              {ban.expiresAt === null ? "Permanent" : when(ban.expiresAt)}
+              {ban.expiresAt === null ? t("permanent") : when(ban.expiresAt)}
             </dd>
             {ban.liftedAt === null ? null : (
               <>
-                <dt>Lifted</dt>
+                <dt>{t("liftedAt")}</dt>
                 <dd>
-                  {when(ban.liftedAt)}
-                  {ban.liftedBy === undefined ? "" : ` by ${ban.liftedBy}`}
+                  {ban.liftedBy === undefined
+                    ? when(ban.liftedAt)
+                    : t("atBy", {
+                        at: when(ban.liftedAt),
+                        actor: ban.liftedBy,
+                      })}
                 </dd>
               </>
             )}
-            <dt>Writes</dt>
-            <dd>{ban.count}</dd>
+            <dt>{t("writes")}</dt>
+            <dd>{f.number(ban.count)}</dd>
             {ladderStep === undefined ? null : (
               <>
-                <dt>Ladder step</dt>
+                <dt>{t("ladderStep")}</dt>
                 <dd data-testid="ban-ladder">{ladderStep}</dd>
               </>
             )}
             {hitsSince === undefined ? null : (
               <>
-                <dt>Hits since</dt>
+                <dt>{t("hitsSince")}</dt>
                 <dd data-testid="ban-hits">
-                  {hitsSince.toLocaleString()}
-                  {hitsSinceCapped === true ? "+" : ""}
+                  {hitsSinceCapped === true
+                    ? t("hitsCapped", { count: hitsSince })
+                    : f.number(hitsSince)}
                 </dd>
               </>
             )}
           </dl>
         </Card>
-        <Card title="History">
+        <Card title={t("history")}>
           {history.length === 0 ? (
             <p
               className="muted"
               data-testid="ban-history"
             >
-              No changes yet.
+              {t("noChanges")}
             </p>
           ) : (
             <ol
@@ -382,31 +414,37 @@ export function BanDetail({ scope }: BanDetailProps) {
             >
               {history.map((entry) => (
                 <li key={entry.n}>
-                  {when(entry.at)}: {entry.action} by {entry.actor}
-                  {entry.status === undefined ? "" : ` (${entry.status})`}
+                  {entry.status === undefined
+                    ? t("historyEntry", {
+                        at: when(entry.at),
+                        action: entry.action,
+                        actor: entry.actor,
+                      })
+                    : t("historyEntryStatus", {
+                        at: when(entry.at),
+                        action: entry.action,
+                        actor: entry.actor,
+                        status: entry.status,
+                      })}
                 </li>
               ))}
             </ol>
           )}
           {historyTruncated ? (
-            <p className="muted">Older entries are in the audit log.</p>
+            <p className="muted">{t("historyTruncated")}</p>
           ) : null}
         </Card>
         {events === undefined ? null : (
           <Card
-            title="What led to it"
+            title={t("ledToIt")}
             {...(eventsLink === undefined
               ? {}
               : {
-                  actions: (
-                    <Link to={eventsLink}>
-                      All the subject's events before it
-                    </Link>
-                  ),
+                  actions: <Link to={eventsLink}>{t("allEvents")}</Link>,
                 })}
           >
             <Table
-              label="What led to it"
+              label={t("ledToIt")}
               testId="ban-events"
               empty={
                 events.length === 0 ? (
@@ -414,27 +452,27 @@ export function BanDetail({ scope }: BanDetailProps) {
                     className="muted"
                     data-testid="ban-events"
                   >
-                    No stored event of the subject before it.
+                    {t("noEvents")}
                   </p>
                 ) : undefined
               }
             >
               <thead>
                 <tr>
-                  <th scope="col">When</th>
-                  <th scope="col">Service</th>
-                  <th scope="col">Action</th>
+                  <th scope="col">{t("when")}</th>
+                  <th scope="col">{t("service")}</th>
+                  <th scope="col">{t("action")}</th>
                   <th
                     scope="col"
                     data-priority="2"
                   >
-                    Route
+                    {t("route")}
                   </th>
                   <th
                     scope="col"
                     data-priority="3"
                   >
-                    Rule
+                    {t("rule")}
                   </th>
                 </tr>
               </thead>

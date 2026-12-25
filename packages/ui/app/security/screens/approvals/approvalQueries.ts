@@ -3,6 +3,10 @@ import type { SecurityApiPermission } from "@bunnery/security/control/contract";
 import type { BadgeTone } from "../../../kit/components/Badge";
 import type { Routes } from "../../api/routes.gen";
 import type { RealActor } from "../../components/actor";
+import type { APPROVAL_LABELS_TEXT } from "./labelsText";
+
+/** A message of {@link APPROVAL_LABELS_TEXT}. */
+type LabelKey = keyof typeof APPROVAL_LABELS_TEXT.messages;
 
 /** An approval as the API returns it. */
 export type ApprovalDto =
@@ -19,29 +23,29 @@ export const approvalKeys = {
   diff: (id: string) => ["approvals", "diff", id] as const,
 };
 
-/** What an approval would do, for people. */
-export const ACTIONS: Record<ApprovalDto["action"], string> = {
-  "policy.publish": "Publish a policy",
-  "policy.rollback": "Roll a policy back",
-  "roleBinding.create": "Bind a role",
-  "roleBinding.delete": "Remove a role binding",
-  "serviceIdentity.put": "Change a service identity",
-  "serviceIdentity.delete": "Remove a service identity",
-  "bans.lift": "Lift matching bans",
-  "sessionPolicy.update": "Change the idle timeout",
+/** What an approval would do, for people: its message in {@link APPROVAL_LABELS_TEXT}. */
+export const ACTIONS: Record<ApprovalDto["action"], LabelKey> = {
+  "policy.publish": "policyPublish",
+  "policy.rollback": "policyRollback",
+  "roleBinding.create": "roleBindingCreate",
+  "roleBinding.delete": "roleBindingDelete",
+  "serviceIdentity.put": "serviceIdentityPut",
+  "serviceIdentity.delete": "serviceIdentityDelete",
+  "bans.lift": "bansLift",
+  "sessionPolicy.update": "sessionPolicyUpdate",
 };
 
-/** A status, for people, and its badge's tone. */
+/** A status, for people (its message in {@link APPROVAL_LABELS_TEXT}), and its badge's tone. */
 export const STATUSES: Record<
   ApprovalDto["status"],
-  { readonly label: string; readonly tone: BadgeTone }
+  { readonly label: LabelKey; readonly tone: BadgeTone }
 > = {
-  pending: { label: "Pending", tone: "warning" },
-  review: { label: "Review (published in an emergency)", tone: "warning" },
-  approved: { label: "Approved", tone: "success" },
-  rejected: { label: "Rejected", tone: "danger" },
-  expired: { label: "Expired", tone: "neutral" },
-  stale: { label: "Stale (the policy moved on)", tone: "neutral" },
+  pending: { label: "statusPending", tone: "warning" },
+  review: { label: "statusReview", tone: "warning" },
+  approved: { label: "statusApproved", tone: "success" },
+  rejected: { label: "statusRejected", tone: "danger" },
+  expired: { label: "statusExpired", tone: "neutral" },
+  stale: { label: "statusStale", tone: "neutral" },
 };
 
 /** Whether an approval changes a policy (so it has a diff and an impact estimate). */

@@ -8,8 +8,12 @@ import { StrictMode } from "react";
 import type { StepUpFetch } from "./handler";
 import { stepUpClient } from "./handler";
 import { StepUpPage } from "./StepUpPage";
-import { STEP_UP_TITLE } from "./words";
+import { STEP_UP_TEXT } from "./words";
 import { brandedTitle } from "../../../../lib/kit/browser/brand.ts";
+import { getText } from "../../../kit/i18n";
+import { I18nProvider } from "../../../kit/i18n/provider";
+import { LOCALE_LOADERS } from "../../locales.gen";
+import { LOCALE_STORAGE_KEY } from "../../theme";
 
 /** Renders the page into `root` over the handler at `stepUp.endpoint`. */
 export function renderStepUpPage(
@@ -19,10 +23,19 @@ export function renderStepUpPage(
   doc: Document,
   fetchImpl?: StepUpFetch,
 ): void {
-  doc.title = brandedTitle(`${STEP_UP_TITLE} · ${config.title}`, config.brand);
+  doc.title = brandedTitle(
+    `${getText(STEP_UP_TEXT)("title")} · ${config.title}`,
+    config.brand,
+  );
   root.render(
     <StrictMode>
-      <StepUpPage client={stepUpClient(stepUp.endpoint, fetchImpl)} />
+      <I18nProvider
+        config={config.i18n}
+        builtIn={LOCALE_LOADERS}
+        storageKey={LOCALE_STORAGE_KEY}
+      >
+        <StepUpPage client={stepUpClient(stepUp.endpoint, fetchImpl)} />
+      </I18nProvider>
     </StrictMode>,
   );
 }

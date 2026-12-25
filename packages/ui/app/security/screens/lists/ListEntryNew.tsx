@@ -16,6 +16,7 @@ import type { ListAction, ListMode } from "./entries";
 import type { Problems } from "./prefill";
 import type { EntryField, EntryInput, InputKind } from "./validate";
 import type { EnteredAccount } from "./policy";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
@@ -29,6 +30,7 @@ import {
 } from "../../../kit/components/inputs";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
 import { useCan } from "../../meta/hooks";
@@ -37,16 +39,28 @@ import { useLocation } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
 import { NoAccess } from "../NoAccess";
 import { entryKey, LIST_ACTIONS, LIST_MODES } from "./entries";
+import { LIST_ENTRY_NEW_TEXT } from "./entryNewText";
 import { prefill } from "./prefill";
 import { EnteredEcho, EntrySubject } from "./parts";
 import { enteredOf, isConflict, usePolicyLists, useSaveDraft } from "./policy";
+import { LISTS_VALIDATE_TEXT } from "./text";
 import {
   checkEntry,
-  INPUT_KIND_LABELS,
+  INPUT_KIND_KEYS,
   INPUT_KINDS,
   MAX_REASON,
 } from "./validate";
 import { actionText } from "../../actionText";
+
+/** A `<strong>` tag: the message's tagged words in bold. */
+function strongTag(children: ReactNode): ReactNode {
+  return <strong>{children}</strong>;
+}
+
+/** A tag that renders `node` in its place, whatever the message tags. */
+function nodeTag(node: ReactNode): () => ReactNode {
+  return () => node;
+}
 
 /** Props of {@link ListEntryNew}. */
 export interface ListEntryNewProps {
@@ -56,11 +70,12 @@ export interface ListEntryNewProps {
 
 /** See the module's description. */
 export function ListEntryNew({ scope }: ListEntryNewProps) {
+  const t = useText(LIST_ENTRY_NEW_TEXT);
   const canDraft = useCan("policy:draft");
   if (!canDraft) {
     return (
       <NoAccess
-        section="adding a list entry"
+        section={t("noAccessSection")}
         scope={scope}
         needs="policy:draft"
       />
@@ -82,6 +97,8 @@ type Setter = <K extends keyof EntryInput>(
 
 /** The form for one scope. */
 function EntryForm({ scope }: ListEntryNewProps) {
+  const t = useText(LIST_ENTRY_NEW_TEXT);
+  const tv = useText(LISTS_VALIDATE_TEXT);
   const { search } = useLocation();
   const [start] = useState(() => prefill(search));
   const [input, setInput] = useState<EntryInput>(start.input);
@@ -108,13 +125,13 @@ function EntryForm({ scope }: ListEntryNewProps) {
     });
   };
 
-  if (data.pending) return <Spinner label="Loading the policy" />;
+  if (data.pending) return <Spinner label={t("loading")} />;
   if (data.error !== null && data.error !== undefined) {
     return (
       <div className="screen">
         <ErrorView
           error={data.error}
-          title="Could not read the policy"
+          title={t("loadFailed")}
           onRetry={() => void data.reload()}
         />
       </div>
@@ -132,12 +149,12 @@ function EntryForm({ scope }: ListEntryNewProps) {
     const found: Problems = checked.ok ? {} : { ...checked.errors };
     if (expiryProblem !== undefined) found.expiresAt = expiryProblem;
     else if (expiresMs !== undefined && expiresMs <= Date.now())
-      found.expiresAt = "Already past";
+      found.expiresAt = t("alreadyPast");
     if (
       entry !== null &&
       data.lists.some((item) => entryKey(item) === entryKey(entry))
     )
-      found.value = "Already listed in this scope";
+      found.value = tv("alreadyListed");
     setProblems(found);
     if (Object.keys(found).length === 0) setConfirming(true);
   };
@@ -154,15 +171,12 @@ function EntryForm({ scope }: ListEntryNewProps) {
               key="lists"
               to={listsHref}
             >
-              Lists
+              {t("lists")}
             </Link>,
           ]}
-          title="Entry added to the draft"
+          title={t("savedTitle")}
         />
-        <p>
-          The entry is in the draft of {scopeLabel(scope)}. It applies once the
-          draft is published.
-        </p>
+        <p>{t("savedBody", { scope: scopeLabel(scope) })}</p>
         {saved.length === 0 ? null : (
           <EnteredEcho
             accounts={saved}
@@ -174,7 +188,7 @@ function EntryForm({ scope }: ListEntryNewProps) {
             className="btn btn-primary"
             to={listsHref}
           >
-            Back to the lists
+            {t("backToLists")}
           </Link>
         </div>
       </div>
@@ -196,11 +210,11 @@ function EntryForm({ scope }: ListEntryNewProps) {
             key="lists"
             to={listsHref}
           >
-            Lists
+            {t("lists")}
           </Link>,
         ]}
-        title={`Add a list entry: ${scopeLabel(scope)}`}
-        description="The entry goes into the scope's draft; nothing applies until the draft is published."
+        title={t("title", { scope: scopeLabel(scope) })}
+        description={t("description")}
       />
       {conflict ? (
         <div
@@ -210,12 +224,9 @@ function EntryForm({ scope }: ListEntryNewProps) {
         >
           <div className="problem-banner-main">
             <p className="problem-banner-title">
-              <strong>The draft changed since you read it.</strong>
+              <strong>{t("conflictTitle")}</strong>
             </p>
-            <p className="problem-banner-detail">
-              Reload it, then add the entry again: the form keeps what you
-              wrote.
-            </p>
+            <p className="problem-banner-detail">{t("conflictDetail")}</p>
           </div>
           <div className="problem-banner-actions">
             <Button
@@ -226,7 +237,7 @@ function EntryForm({ scope }: ListEntryNewProps) {
                 void data.reload();
               }}
             >
-              Reload
+              {t("reload")}
             </Button>
           </div>
         </div>
@@ -238,23 +249,23 @@ function EntryForm({ scope }: ListEntryNewProps) {
           submit();
         }}
       >
-        <Card title="The entry">
+        <Card title={t("entryCard")}>
           <div className="form-grid">
             <Field
-              label="Kind"
+              label={t("kind")}
               error={problems.kind}
               required
             >
               <Select<InputKind | "">
-                placeholder="Choose a kind"
+                placeholder={t("chooseKind")}
                 value={kind}
                 options={[
                   ...(kind === ""
-                    ? [{ value: "" as const, label: "Choose…" }]
+                    ? [{ value: "" as const, label: t("choose") }]
                     : []),
                   ...INPUT_KINDS.map((value) => ({
                     value,
-                    label: INPUT_KIND_LABELS[value],
+                    label: t(INPUT_KIND_KEYS[value]),
                   })),
                 ]}
                 onChange={(value) => set("kind", value)}
@@ -263,23 +274,23 @@ function EntryForm({ scope }: ListEntryNewProps) {
               />
             </Field>
             <Field
-              label="Value"
+              label={t("value")}
               error={problems.value}
               hint={
                 kind === "user" || kind === "apiKey"
-                  ? "The control plane stores only its key, and shows this id back once, when the draft is saved."
+                  ? t("valueHintAccount")
                   : kind === "userHash" || kind === "apiKeyHash"
-                    ? "32 lower-case hex characters, as the events and bans show it."
+                    ? t("valueHintKey")
                     : kind === "country"
-                      ? "ISO 3166-1 alpha-2, upper case (KP)."
+                      ? t("valueHintCountry")
                       : kind === "asn"
-                        ? "An autonomous system number (13335)."
-                        : "An IPv4 or IPv6 address, or a CIDR range."
+                        ? t("valueHintAsn")
+                        : t("valueHintIp")
               }
               required
             >
               <TextInput
-                placeholder="e.g. 203.0.113.0/24"
+                placeholder={t("valuePlaceholder")}
                 value={input.value}
                 autoComplete="off"
                 spellCheck={false}
@@ -290,21 +301,19 @@ function EntryForm({ scope }: ListEntryNewProps) {
               />
             </Field>
             <Field
-              label="Action"
+              label={t("action")}
               error={problems.action}
               hint={
-                kind === "country"
-                  ? "A whole country cannot be allowed (the policy refuses it): allow its addresses or ASNs instead."
-                  : "captcha asks for a CAPTCHA token on the request (a challenge until CAPTCHA providers are configured); challenge falls back to block until a challenge provider is configured; drop closes the connection with no answer."
+                kind === "country" ? t("actionHintCountry") : t("actionHint")
               }
               required
             >
               <Select<ListAction | "">
-                placeholder="Choose an action"
+                placeholder={t("chooseAction")}
                 value={input.action}
                 options={[
                   ...(input.action === ""
-                    ? [{ value: "" as const, label: "Choose…" }]
+                    ? [{ value: "" as const, label: t("choose") }]
                     : []),
                   ...actions.map((value) => ({ value })),
                 ]}
@@ -317,34 +326,34 @@ function EntryForm({ scope }: ListEntryNewProps) {
               <Checkbox
                 checked={input.override}
                 onChange={(value) => set("override", value)}
-                label="Override"
-                hint="Win over a block in the same scope."
+                label={t("override")}
+                hint={t("overrideHint")}
                 data-testid="lists-new-override"
               />
             ) : null}
             <Checkbox
               checked={input.locked}
               onChange={(value) => set("locked", value)}
-              label="Locked"
-              hint="Lower scopes cannot override it."
+              label={t("locked")}
+              hint={t("lockedHint")}
               data-testid="lists-new-locked"
             />
             <Field
-              label="Paths"
+              label={t("paths")}
               error={problems.paths}
-              hint="Route prefixes it applies to, separated by commas; every path when empty."
+              hint={t("pathsHint")}
             >
               <TextInput
                 value={input.paths}
-                placeholder="/login, /api/auth"
+                placeholder={t("pathsPlaceholder")}
                 onChange={(value) => set("paths", value)}
                 data-testid="lists-new-paths"
               />
             </Field>
             <Field
-              label="Expires"
+              label={t("expires")}
               error={problems.expiresAt}
-              hint="Never when empty."
+              hint={t("expiresHint")}
             >
               <DateTimeInput
                 value={expiresMs}
@@ -357,12 +366,12 @@ function EntryForm({ scope }: ListEntryNewProps) {
               />
             </Field>
             <Field
-              label="Reason"
+              label={t("reason")}
               error={problems.reason}
-              hint="For operators; never sent to the client."
+              hint={t("reasonHint")}
             >
               <TextInput
-                placeholder="e.g. Partner's office range"
+                placeholder={t("reasonPlaceholder")}
                 value={input.reason}
                 maxLength={MAX_REASON}
                 onChange={(value) => set("reason", value)}
@@ -370,15 +379,15 @@ function EntryForm({ scope }: ListEntryNewProps) {
               />
             </Field>
             <Field
-              label="Mode"
+              label={t("mode")}
               error={problems.mode}
-              hint="dryRun records what it would do; off disables it."
+              hint={t("modeHint")}
             >
               <Select<ListMode | "">
-                placeholder="Choose a mode"
+                placeholder={t("chooseMode")}
                 value={input.mode}
                 options={[
-                  { value: "", label: "enforce (default)" },
+                  { value: "", label: t("modeDefault") },
                   ...LIST_MODES.filter((mode) => mode !== "enforce").map(
                     (value) => ({ value }),
                   ),
@@ -396,14 +405,14 @@ function EntryForm({ scope }: ListEntryNewProps) {
               className="btn btn-secondary"
               to={listsHref}
             >
-              Cancel
+              {t("cancel")}
             </Link>
             <Button
               type="submit"
               variant="primary"
               data-testid="lists-new-submit"
             >
-              Add to the draft
+              {t("submit")}
             </Button>
           </div>
         </div>
@@ -411,9 +420,9 @@ function EntryForm({ scope }: ListEntryNewProps) {
       <ConfirmDialog
         open={confirming && entry !== null}
         onClose={() => setConfirming(false)}
-        title={`Add this entry to the draft of ${scopeLabel(scope)}?`}
-        confirmLabel="Add to the draft"
-        pendingLabel="Saving…"
+        title={t("confirmTitle", { scope: scopeLabel(scope) })}
+        confirmLabel={t("submit")}
+        pendingLabel={t("saving")}
         isApiError={isApiError}
         onConfirm={async () => {
           try {
@@ -430,10 +439,15 @@ function EntryForm({ scope }: ListEntryNewProps) {
       >
         {entry === null ? null : (
           <p data-testid="lists-new-summary">
-            <EntrySubject entry={entry} />:{" "}
-            <strong>{actionText(entry.action)}</strong>
-            {entry.paths === undefined ? "" : ` on ${entry.paths.join(", ")}`}
-            {entry.expiresAt === undefined ? "" : `, until ${entry.expiresAt}`}
+            {t.rich("summary", {
+              subject: nodeTag(<EntrySubject entry={entry} />),
+              action: actionText(entry.action),
+              strong: strongTag,
+              hasPaths: entry.paths === undefined ? "no" : "yes",
+              paths: entry.paths?.join(", ") ?? "",
+              hasExpiry: entry.expiresAt === undefined ? "no" : "yes",
+              expires: entry.expiresAt ?? "",
+            })}
           </p>
         )}
       </ConfirmDialog>

@@ -5,6 +5,8 @@
  */
 import { scopeLabel } from "../scope/scope";
 import { PageHeader } from "../../kit/components/PageHeader";
+import { useText } from "../../kit/i18n";
+import { NO_ACCESS_TEXT } from "./text";
 
 /** Props of {@link NoAccess}. */
 export interface NoAccessProps {
@@ -18,16 +20,17 @@ export interface NoAccessProps {
 
 /** See the module's description. */
 export function NoAccess({ section, scope, needs }: NoAccessProps) {
+  const t = useText(NO_ACCESS_TEXT);
   return (
     <div
       className="screen"
       data-testid="no-access"
     >
-      <PageHeader title="No access" />
+      <PageHeader title={t("title")} />
       <p>
         {scope === null
-          ? `You may not read any scope, so ${section} has nothing to show. Ask an owner for a role.`
-          : `You may not see ${section} in ${scopeLabel(scope)}: it needs the ${needs} permission there. Choose another scope, or ask an owner for a role.`}
+          ? t("noScope", { section })
+          : t("notHere", { section, scope: scopeLabel(scope), needs })}
       </p>
     </div>
   );

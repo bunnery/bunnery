@@ -4,7 +4,15 @@
  * shown again; the caller forgets it when the operator dismisses it.
  */
 import { Button } from "../../kit/components/Button";
+import type { ReactNode } from "react";
 import { CopyButton } from "../../kit/components/CopyButton";
+import { useText } from "../../kit/i18n";
+import { SECRET_ONCE_TEXT } from "./secretOnceText";
+
+/** What the secret is, in bold. */
+function strongTag(children: ReactNode): ReactNode {
+  return <strong>{children}</strong>;
+}
 
 /** Props of {@link SecretOnce}. */
 export interface SecretOnceProps {
@@ -20,6 +28,7 @@ export interface SecretOnceProps {
 
 /** See the module's description. */
 export function SecretOnce({ label, secret, use, onDone }: SecretOnceProps) {
+  const t = useText(SECRET_ONCE_TEXT);
   return (
     <section
       className="card"
@@ -28,15 +37,12 @@ export function SecretOnce({ label, secret, use, onDone }: SecretOnceProps) {
       data-testid="secret-once"
     >
       <div className="card-body">
-        <p>
-          <strong>{label}</strong>: {use}. It is shown this once: copy it now.
-        </p>
+        <p>{t.rich("shown", { label, use, strong: strongTag })}</p>
         <p className="secret-once">
           <code data-testid="secret-value">{secret}</code>
           <CopyButton
             text={secret}
-            label="Copy"
-            ariaLabel={`Copy ${label.toLowerCase()}`}
+            ariaLabel={t("copyLabel", { label: label.toLowerCase() })}
           />
         </p>
         <Button
@@ -44,7 +50,7 @@ export function SecretOnce({ label, secret, use, onDone }: SecretOnceProps) {
           data-testid="secret-done"
           onClick={onDone}
         >
-          I have stored it
+          {t("done")}
         </Button>
       </div>
     </section>

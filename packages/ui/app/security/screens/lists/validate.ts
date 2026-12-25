@@ -7,6 +7,8 @@
  * id typed in the wrong field.
  */
 import type { ListAction, ListEntryDto, ListMode } from "./entries";
+import type { LIST_ENTRY_NEW_TEXT } from "./entryNewText";
+import { getText } from "../../../kit/i18n";
 import { parseCidr, WIDEST_ALLOW } from "../../components/cidr";
 import {
   ACCOUNT_ID_RE,
@@ -15,6 +17,7 @@ import {
   LIST_MODES,
   TIMESTAMP_RE,
 } from "./entries";
+import { LISTS_VALIDATE_TEXT } from "./text";
 
 /** The subject kinds an entry may be written as. */
 export type InputKind =
@@ -31,16 +34,18 @@ export const INPUT_KINDS: readonly InputKind[] = [
   "asn",
 ];
 
-/** Each input kind's label. */
-export const INPUT_KIND_LABELS: Readonly<Record<InputKind, string>> = {
-  ip: "IP address or CIDR range",
-  userHash: "User key",
-  user: "User id (keyed when saved)",
-  apiKeyHash: "API key's key",
-  apiKey: "API key id (keyed when saved)",
-  country: "Country",
-  asn: "ASN",
-};
+/** Each input kind's label, by its message key in the new-entry form's text. */
+export const INPUT_KIND_KEYS = {
+  ip: "kindIp",
+  userHash: "kindUserHash",
+  user: "kindUser",
+  apiKeyHash: "kindApiKeyHash",
+  apiKey: "kindApiKey",
+  country: "kindCountry",
+  asn: "kindAsn",
+} as const satisfies Readonly<
+  Record<InputKind, keyof typeof LIST_ENTRY_NEW_TEXT.messages>
+>;
 
 /** An entry as written. */
 export interface EntryInput {
@@ -91,36 +96,34 @@ export function valueProblem(
   kind: InputKind,
   value: string,
 ): string | undefined {
+  const t = getText(LISTS_VALIDATE_TEXT);
   const text = value.trim();
-  if (text === "") return "Required";
+  if (text === "") return t("required");
   switch (kind) {
     case "ip": {
       const cidr = parseCidr(text);
-      if (cidr === null) return "Not an IP address or CIDR range";
-      if (cidr.bits === 0)
-        return "A /0 range covers every address of its family; use a request rule instead";
+      if (cidr === null) return t("notIp");
+      if (cidr.bits === 0) return t("zeroRange");
       return undefined;
     }
     case "userHash":
     case "apiKeyHash":
       return ACCOUNT_KEY_RE.test(text)
         ? undefined
-        : `Not ${kind === "userHash" ? "a user's" : "an API key's"} key: 32 lower-case hex characters`;
+        : t(kind === "userHash" ? "notUserKey" : "notApiKeyKey");
     case "user":
     case "apiKey":
       return ACCOUNT_ID_RE.test(text)
         ? undefined
-        : `Not ${kind === "user" ? "a user id" : "an API key id"} (1-256 characters, no spaces)`;
+        : t(kind === "user" ? "notUserId" : "notApiKeyId");
     case "country":
-      return /^[A-Z]{2}$/.test(text)
-        ? undefined
-        : "Not an ISO 3166-1 alpha-2 country code in upper case (KP)";
+      return /^[A-Z]{2}$/.test(text) ? undefined : t("notCountry");
     case "asn": {
       const digits = text.replace(/^AS/i, "");
       const asn = Number(digits);
       return /^\d{1,10}$/.test(digits) && asn <= 4_294_967_295
         ? undefined
-        : "Not an autonomous system number (0 to 4294967295)";
+        : t("notAsn");
     }
   }
 }
@@ -135,43 +138,43 @@ export function splitPaths(text: string): string[] {
 
 /** Checks `input`; see the module's description. */
 export function checkEntry(input: EntryInput): CheckedEntry {
+  const t = getText(LISTS_VALIDATE_TEXT);
   const errors: Partial<Record<EntryField, string>> = {};
   const value = input.value.trim();
-  if (input.kind === "") errors.kind = "Required";
+  if (input.kind === "") errors.kind = t("required");
   else {
     const problem = valueProblem(input.kind, value);
     if (problem !== undefined) errors.value = problem;
   }
   if (input.action === "" || !LIST_ACTIONS.includes(input.action))
-    errors.action = "Required";
+    errors.action = t("required");
   else if (input.action === "allow") {
-    if (input.kind === "country")
-      errors.action =
-        "A whole country cannot be allowed (the policy refuses it): allow its addresses or ASNs instead";
+    if (input.kind === "country") errors.action = t("countryAllow");
     if (input.kind === "ip" && errors.value === undefined) {
       const cidr = parseCidr(value)!;
       if (cidr.bits < WIDEST_ALLOW[cidr.family])
-        errors.value = `An allow entry wider than /${WIDEST_ALLOW[cidr.family]} is refused`;
+        errors.value = t("allowTooWide", {
+          bits: WIDEST_ALLOW[cidr.family],
+        });
     }
   }
   if (input.override && input.action !== "allow")
-    errors.override = "Only an allow entry can override";
+    errors.override = t("overrideAllowOnly");
   const paths = splitPaths(input.paths);
-  if (paths.length > 64) errors.paths = "At most 64 route prefixes";
+  if (paths.length > 64) errors.paths = t("tooManyPaths");
   else if (paths.some((path) => !path.startsWith("/") || path.length > 1024))
-    errors.paths = 'Each route prefix starts with "/"';
+    errors.paths = t("pathSlash");
   const expiresAt = input.expiresAt.trim();
   if (
     expiresAt !== "" &&
     !(TIMESTAMP_RE.test(expiresAt) && Number.isFinite(Date.parse(expiresAt)))
   ) {
-    errors.expiresAt =
-      'Not an ISO 8601 timestamp with its time zone ("2026-12-01T00:00:00Z")';
+    errors.expiresAt = t("notTimestamp");
   }
   if (input.reason.length > MAX_REASON)
-    errors.reason = `At most ${MAX_REASON} characters`;
+    errors.reason = t("reasonTooLong", { max: MAX_REASON });
   if (input.mode !== "" && !LIST_MODES.includes(input.mode))
-    errors.mode = `One of ${LIST_MODES.join(", ")}`;
+    errors.mode = t("modeOneOf", { modes: LIST_MODES.join(", ") });
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   const kind = input.kind as InputKind;
   const subject =

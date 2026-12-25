@@ -19,6 +19,8 @@
  * popup that ends without `ok` fails at once, as before.
  */
 import { ApiError, isApiError } from "./api/errors";
+import { getText } from "../kit/i18n";
+import { STEP_UP_NOTICE_TEXT } from "./components/stepUpNoticeText";
 
 /** The message the host's step-up page posts to the opener. */
 export const STEP_UP_MESSAGE_TYPE = "bun-security:step-up";
@@ -249,13 +251,12 @@ async function sharedStepUp(
  * but the API still asked for a step-up.
  */
 export function notConfirmed(error: ApiError, retried: boolean): ApiError {
+  const t = getText(STEP_UP_NOTICE_TEXT);
   return new ApiError({
     status: error.status,
     code: error.code,
-    title: "Not confirmed",
-    detail: retried
-      ? "Your confirmation didn't go through, so nothing was changed. Try again."
-      : "This action needs you to confirm it's you, and it wasn't confirmed, so nothing was changed.",
+    title: t("notConfirmed"),
+    detail: retried ? t("notConfirmedRetried") : t("notConfirmedDetail"),
   });
 }
 

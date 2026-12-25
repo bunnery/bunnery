@@ -321,7 +321,7 @@ describe("the impact estimate", () => {
       LOADED,
     );
     expect(impact.textContent).toBe(
-      "Replayed 120 stored events on 1 service(s).7: allow → refuse",
+      "Replayed 120 stored events on 1 service.7: allow → refuse",
     );
     expect(
       api.calls.filter((call) => call.path.endsWith("/impact")).length,

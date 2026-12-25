@@ -18,7 +18,10 @@
  */
 import type { ListEntryDto } from "./entries";
 import type { EntryField, EntryInput, InputKind } from "./validate";
+import { getText } from "../../../kit/i18n";
 import { entryKey, MAX_IMPORT_ROWS } from "./entries";
+import { LISTS_CSV_TEXT } from "./listsText";
+import { LISTS_VALIDATE_TEXT } from "./text";
 import { checkEntry, INPUT_KINDS } from "./validate";
 
 /** The columns, in order. */
@@ -101,7 +104,11 @@ export function parseCsv(text: string): CsvRecord[] | ImportProblem {
     } else cell += char;
     i += 1;
   }
-  if (quoted) return { line: start, message: "A quoted cell is never closed" };
+  if (quoted)
+    return {
+      line: start,
+      message: getText(LISTS_CSV_TEXT)("unclosedQuote"),
+    };
   endRecord();
   return records;
 }
@@ -139,11 +146,12 @@ export function importCsv(
   text: string,
   existing: ReadonlySet<string> = new Set(),
 ): ImportResult {
+  const t = getText(LISTS_CSV_TEXT);
   const parsed = parseCsv(text);
   if (!Array.isArray(parsed)) return { ok: false, problems: [parsed] };
   const [header, ...rows] = parsed;
   if (header === undefined)
-    return { ok: false, problems: [{ line: 1, message: "The file is empty" }] };
+    return { ok: false, problems: [{ line: 1, message: t("empty") }] };
   const names = header.cells.map((name) => name.trim());
   const at = new Map(names.map((name, index) => [name, index]));
   const missing = ["kind", "value", "action"].filter((name) => !at.has(name));
@@ -156,30 +164,42 @@ export function importCsv(
       problems: [
         {
           line: header.line,
-          message: [
-            missing.length > 0
-              ? `missing column(s): ${missing.join(", ")}`
-              : "",
-            unknown.length > 0
-              ? `unknown column(s): ${unknown.join(", ")}`
-              : "",
-          ]
-            .filter(Boolean)
-            .join("; ")
-            .replace(/^./, (first) => first.toUpperCase()),
+          message:
+            unknown.length === 0
+              ? t("missingColumns", {
+                  count: missing.length,
+                  names: missing.join(", "),
+                })
+              : missing.length === 0
+                ? t("unknownColumns", {
+                    count: unknown.length,
+                    names: unknown.join(", "),
+                  })
+                : t("missingAndUnknownColumns", {
+                    missing: missing.length,
+                    missingNames: missing.join(", "),
+                    unknown: unknown.length,
+                    unknownNames: unknown.join(", "),
+                  }),
         },
       ],
     };
   }
   if (rows.length === 0)
-    return { ok: false, problems: [{ line: header.line, message: "No rows" }] };
+    return {
+      ok: false,
+      problems: [{ line: header.line, message: t("noRows") }],
+    };
   if (rows.length > MAX_IMPORT_ROWS) {
     return {
       ok: false,
       problems: [
         {
           line: header.line,
-          message: `The file holds ${rows.length.toLocaleString("en")} rows; one import takes at most ${MAX_IMPORT_ROWS.toLocaleString("en")}`,
+          message: t("tooManyRows", {
+            rows: rows.length,
+            max: MAX_IMPORT_ROWS,
+          }),
         },
       ],
     };
@@ -195,7 +215,10 @@ export function importCsv(
     if (row.cells.length > names.length) {
       problems.push({
         line: row.line,
-        message: `${row.cells.length} cells; the header names ${names.length}`,
+        message: t("tooManyCells", {
+          cells: row.cells.length,
+          names: names.length,
+        }),
       });
       continue;
     }
@@ -203,7 +226,10 @@ export function importCsv(
     if (!(INPUT_KINDS as readonly string[]).includes(kind)) {
       problems.push({
         line: row.line,
-        message: `kind: one of ${INPUT_KINDS.join(", ")}`,
+        message: t("columnProblem", {
+          column: "kind",
+          problem: t("kindOneOf", { kinds: INPUT_KINDS.join(", ") }),
+        }),
       });
       continue;
     }
@@ -212,7 +238,10 @@ export function importCsv(
     if (override === undefined || locked === undefined) {
       problems.push({
         line: row.line,
-        message: `${override === undefined ? "override" : "locked"}: true or false`,
+        message: t("columnProblem", {
+          column: override === undefined ? "override" : "locked",
+          problem: t("trueOrFalse"),
+        }),
       });
       continue;
     }
@@ -234,7 +263,10 @@ export function importCsv(
       for (const [field, message] of Object.entries(checked.errors)) {
         problems.push({
           line: row.line,
-          message: `${FIELD_COLUMNS[field as EntryField]}: ${message}`,
+          message: t("columnProblem", {
+            column: FIELD_COLUMNS[field as EntryField],
+            problem: message,
+          }),
         });
       }
       continue;
@@ -244,12 +276,12 @@ export function importCsv(
     if (existing.has(key)) {
       problems.push({
         line: row.line,
-        message: "Already listed in this scope",
+        message: getText(LISTS_VALIDATE_TEXT)("alreadyListed"),
       });
     } else if (first !== undefined) {
       problems.push({
         line: row.line,
-        message: `Repeats line ${first}`,
+        message: t("repeats", { line: first }),
       });
     } else {
       seen.set(key, row.line);

@@ -12,6 +12,8 @@ import { TextInput } from "../../kit/components/inputs";
 import { dataOf } from "../api/client";
 import { isApiError } from "../api/errors";
 import { useSecurityClient } from "../context";
+import { useText } from "../../kit/i18n";
+import { BREAK_GLASS_TEXT } from "./text";
 
 /** Props of {@link BreakGlassForm}. */
 export interface BreakGlassFormProps {
@@ -22,6 +24,7 @@ export interface BreakGlassFormProps {
 /** See the module's description. */
 export function BreakGlassForm({ onSignedIn }: BreakGlassFormProps) {
   const api = useSecurityClient();
+  const t = useText(BREAK_GLASS_TEXT);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -44,10 +47,10 @@ export function BreakGlassForm({ onSignedIn }: BreakGlassFormProps) {
     } catch (failure) {
       setError(
         isApiError(failure) && failure.status === 429
-          ? "The break-glass account is locked after too many failed attempts. Try again in 15 minutes."
+          ? t("locked")
           : isApiError(failure) && failure.status === 401
-            ? "The password or the code is wrong."
-            : "The break-glass sign-in failed.",
+            ? t("wrong")
+            : t("failed"),
       );
     } finally {
       setBusy(false);
@@ -62,17 +65,14 @@ export function BreakGlassForm({ onSignedIn }: BreakGlassFormProps) {
         void submit();
       }}
     >
-      <h2>Break-glass sign-in</h2>
-      <p>
-        For when the identity provider is down during an incident. Every use is
-        recorded and alerted, and the session ends after 15 minutes.
-      </p>
+      <h2>{t("title")}</h2>
+      <p>{t("intro")}</p>
       <Field
-        label="Password"
+        label={t("password")}
         required
       >
         <TextInput
-          placeholder="The break-glass password"
+          placeholder={t("passwordPlaceholder")}
           type="password"
           value={password}
           onChange={setPassword}
@@ -80,11 +80,11 @@ export function BreakGlassForm({ onSignedIn }: BreakGlassFormProps) {
         />
       </Field>
       <Field
-        label="Authenticator code"
+        label={t("code")}
         required
       >
         <TextInput
-          placeholder="e.g. 492039"
+          placeholder={t("codePlaceholder")}
           value={code}
           onChange={setCode}
           inputMode="numeric"
@@ -106,7 +106,7 @@ export function BreakGlassForm({ onSignedIn }: BreakGlassFormProps) {
         variant="primary"
         disabled={busy || password === "" || code.length !== 6}
       >
-        Sign in with break-glass
+        {t("submit")}
       </Button>
     </form>
   );

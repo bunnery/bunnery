@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useFormat, useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
 import { UrlPager } from "../../components/UrlPager";
@@ -40,6 +41,7 @@ import { NewEventsChip } from "../events/NewEventsChip";
 import { useNewEvents } from "../events/useNewEvents";
 import { bannableSubjects, banFormPath } from "../events/prefill";
 import { NoAccess } from "../NoAccess";
+import { AUTO_BANS_TEXT } from "./autoBansText";
 
 /** Props of {@link AutoBans}. */
 export interface AutoBansProps {
@@ -57,15 +59,16 @@ function autoFilters(filters: EventFilters): EventFilters {
   };
 }
 
-/** Which subject a fleet-ban link takes, when an event has several. */
+/** Which subject a fleet-ban link takes, when an event has several: its message's key. */
 const FLEET_KINDS = {
-  ip: "address",
-  user: "user key",
-  apiKey: "API key key",
-} as const;
+  ip: "fleetBanIp",
+  user: "fleetBanUser",
+  apiKey: "fleetBanApiKey",
+} as const satisfies Record<string, keyof typeof AUTO_BANS_TEXT.messages>;
 
 /** An event's fleet-ban links: one per subject the ban form takes. */
 function FleetBanLinks({ event, scope }: { event: EventDto; scope: string }) {
+  const t = useText(AUTO_BANS_TEXT);
   const subjects = bannableSubjects(event);
   if (subjects.length === 0) return <span className="muted">—</span>;
   return (
@@ -76,8 +79,9 @@ function FleetBanLinks({ event, scope }: { event: EventDto; scope: string }) {
             to={banFormPath(scope, subject)}
             data-testid={`auto-ban-fleet-${subject.kind}`}
           >
-            Make a fleet ban
-            {subjects.length === 1 ? null : ` (${FLEET_KINDS[subject.kind]})`}
+            {subjects.length === 1
+              ? t("fleetBan")
+              : t(FLEET_KINDS[subject.kind])}
           </Link>
         </li>
       ))}
@@ -87,6 +91,8 @@ function FleetBanLinks({ event, scope }: { event: EventDto; scope: string }) {
 
 /** The screen, once the operator may read the events. */
 function AutoBansList({ scope }: AutoBansProps) {
+  const t = useText(AUTO_BANS_TEXT);
+  const f = useFormat();
   const { client } = useSecurityClient();
   const { location, navigate } = useRouter();
   const position = useUrlCursor(50);
@@ -132,8 +138,8 @@ function AutoBansList({ scope }: AutoBansProps) {
       data-testid="auto-bans"
     >
       <PageHeader
-        title={`Automatic bans: ${scopeLabel(scope)}`}
-        description="The bans the engines made by themselves, as their events report them."
+        title={t("title", { scope: scopeLabel(scope) })}
+        description={t("description")}
       />
       <EventFiltersForm
         key={searchWith("", filters)}
@@ -158,19 +164,15 @@ function AutoBansList({ scope }: AutoBansProps) {
       {page.isError ? (
         <ErrorView
           error={page.error}
-          title="The automatic bans could not be read"
+          title={t("readError")}
           onRetry={() => void page.refetch()}
         />
       ) : page.isPending ? (
-        <Spinner label="Loading the automatic bans" />
+        <Spinner label={t("loading")} />
       ) : page.data.items.length === 0 ? (
         <EmptyState
-          title="No automatic bans"
-          description={
-            anyFilter(filters)
-              ? "No ban event matches these filters."
-              : "No engine has reported a ban for this scope."
-          }
+          title={t("emptyTitle")}
+          description={anyFilter(filters) ? t("emptyFiltered") : t("emptyNone")}
         />
       ) : (
         <>
@@ -179,7 +181,7 @@ function AutoBansList({ scope }: AutoBansProps) {
             aria-labelledby="auto-bans-rules-title"
             data-testid="auto-bans-rules"
           >
-            <h2 id="auto-bans-rules-title">By rule, on this page</h2>
+            <h2 id="auto-bans-rules-title">{t("byRule")}</h2>
             <ol>
               {groups.map((group) => (
                 <li
@@ -188,25 +190,27 @@ function AutoBansList({ scope }: AutoBansProps) {
                   data-rule={group.rule}
                 >
                   {group.rule === NO_RULE ? (
-                    <span className="muted">{group.rule}</span>
+                    <span className="muted">{t("noRule")}</span>
                   ) : (
                     <Link
                       to={`/bans/auto${searchWith(location.search, {
                         ...filters,
                         rule: group.rule,
                       })}`}
-                      title={`Only the bans by ${group.rule}`}
+                      title={t("onlyRule", { rule: group.rule })}
                     >
                       <code>{group.rule}</code>
                     </Link>
                   )}{" "}
-                  <span data-testid="auto-bans-rule-count">{group.count}</span>
+                  <span data-testid="auto-bans-rule-count">
+                    {f.number(group.count)}
+                  </span>
                 </li>
               ))}
             </ol>
           </section>
           <EventsTable
-            label="Automatic bans"
+            label={t("table")}
             items={page.data.items}
             detailPath={(event) =>
               `/events/${encodeURIComponent(event.id)}?${scopeQuery}`
@@ -214,7 +218,7 @@ function AutoBansList({ scope }: AutoBansProps) {
             {...(canBan
               ? {
                   extra: {
-                    header: "Fleet ban",
+                    header: t("fleetColumn"),
                     renderCell: (event: EventDto) => (
                       <FleetBanLinks
                         event={event}
@@ -231,7 +235,7 @@ function AutoBansList({ scope }: AutoBansProps) {
         <UrlPager
           position={position}
           page={page.data}
-          label="Automatic bans pages"
+          label={t("pages")}
         />
       )}
     </div>
@@ -240,13 +244,14 @@ function AutoBansList({ scope }: AutoBansProps) {
 
 /** See the module's description. */
 export function AutoBans({ scope }: AutoBansProps) {
+  const t = useText(AUTO_BANS_TEXT);
   const canRead = useCan("analytics:read");
   const settled = usePermissionsSettled();
-  if (!settled) return <Spinner label="Loading the permissions" />;
+  if (!settled) return <Spinner label={t("loadingPermissions")} />;
   if (!canRead) {
     return (
       <NoAccess
-        section="Automatic bans"
+        section={t("table")}
         scope={scope}
         needs="analytics:read"
       />

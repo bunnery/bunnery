@@ -25,6 +25,8 @@ import { BreakGlassBadge } from "./BreakGlassBadge";
 import { OperatorBadge } from "./OperatorBadge";
 import { LocalePicker } from "../../kit/i18n/LocalePicker";
 import { ThemeToggle } from "./ThemeToggle";
+import { useText } from "../../kit/i18n";
+import { LAYOUT_TEXT } from "./text";
 
 /** Props of {@link Layout}. */
 export interface LayoutProps {
@@ -38,6 +40,7 @@ export interface LayoutProps {
 
 /** The skip link to the main landmark. */
 function SkipLink() {
+  const t = useText(LAYOUT_TEXT);
   return (
     <a
       className="skip-link"
@@ -50,7 +53,7 @@ function SkipLink() {
         }
       }}
     >
-      Skip to content
+      {t("skip")}
     </a>
   );
 }
@@ -135,6 +138,7 @@ const SECTION_ICONS: Record<Section["id"], string> = {
 function FullShell({ nav, query, children }: LayoutProps) {
   const config = useUiConfig();
   const drawer = useNavDrawer();
+  const t = useText(LAYOUT_TEXT);
   // On a phone the scope and the theme move into the drawer; the header
   // keeps the brand, the operator and the live status on one row.
   const tools = (
@@ -172,7 +176,7 @@ function FullShell({ nav, query, children }: LayoutProps) {
       <div className="app-body">
         <AppNav
           drawer={drawer}
-          label="Sections"
+          label={t("sections")}
           testId="nav"
           tools={drawer.phone ? tools : undefined}
         >

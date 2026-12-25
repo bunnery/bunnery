@@ -1,4 +1,5 @@
 /** The bans screens' query keys and filters (URL parameters). */
+import { when as sharedWhen } from "../../components/urlParams";
 import type { Routes } from "../../api/routes.gen";
 
 /** A ban as the API returns it. */
@@ -93,7 +94,7 @@ export const banKeys = {
   detail: (id: string) => ["bans", "detail", id] as const,
 };
 
-/** A time as people read it. */
-export function when(at: number | null): string {
-  return at === null ? "never" : new Date(at).toLocaleString();
+/** A time as people read it, in the locale shown, as the other screens show one. */
+export function when(at: number): string {
+  return sharedWhen(at);
 }

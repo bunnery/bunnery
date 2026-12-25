@@ -5,13 +5,17 @@ import { Button } from "../../kit/components/Button";
 import { useUiConfig } from "../context";
 import { applyTheme, initialTheme, nextTheme, storeTheme } from "../theme";
 import { useUiRoot } from "../../kit/frame";
+import { useText } from "../../kit/i18n";
+import { LAYOUT_TEXT } from "./text";
 
-/** The themes' labels. */
-const LABELS: Readonly<Record<UiTheme, string>> = {
-  system: "System",
-  light: "Light",
-  dark: "Dark",
-};
+/** Each theme's message key. */
+const THEME_KEYS = {
+  system: "themeSystem",
+  light: "themeLight",
+  dark: "themeDark",
+} as const satisfies Readonly<
+  Record<UiTheme, keyof typeof LAYOUT_TEXT.messages>
+>;
 
 /** See the module's description. */
 export function ThemeToggle() {
@@ -19,19 +23,21 @@ export function ThemeToggle() {
   const root = useUiRoot();
   const [theme, setTheme] = useState<UiTheme>(() => initialTheme(config.theme));
   const next = nextTheme(theme);
+  const t = useText(LAYOUT_TEXT);
+  const name = t(THEME_KEYS[theme]);
   return (
     <Button
       variant="ghost"
       size="sm"
       className="theme-toggle"
-      aria-label={`Theme: ${LABELS[theme]}. Switch to ${LABELS[next]}.`}
+      aria-label={t("themeLabel", { theme: name, next: t(THEME_KEYS[next]) })}
       onClick={() => {
         setTheme(next);
         storeTheme(next);
         applyTheme(next, root);
       }}
     >
-      <span aria-hidden="true">Theme:</span> {LABELS[theme]}
+      <span aria-hidden="true">{t("themePrefix")}</span> {name}
     </Button>
   );
 }

@@ -15,11 +15,14 @@ import { errorFromResponse } from "../api/errors";
 import { queryKeys } from "../api/keys";
 import { ErrorView } from "../components/ErrorView";
 import { useSecurityClient, useUiConfig } from "../context";
+import { useText } from "../../kit/i18n";
+import { API_REFERENCE_TEXT } from "./apiReferenceText";
 
 /** See the module's description. */
 export function ApiReference() {
   const api = useSecurityClient();
   const config = useUiConfig();
+  const t = useText(API_REFERENCE_TEXT);
   const spec = useQuery({
     queryKey: queryKeys.openapi(),
     staleTime: Number.POSITIVE_INFINITY,
@@ -49,7 +52,7 @@ export function ApiReference() {
     return (
       <div className="screen">
         <Spinner
-          label="Loading the OpenAPI document"
+          label={t("loading")}
           showLabel
         />
       </div>
@@ -61,7 +64,7 @@ export function ApiReference() {
         <ErrorView
           headingLevel={1}
           error={spec.error}
-          title="Could not load the OpenAPI document"
+          title={t("failed")}
           onRetry={() => void spec.refetch()}
         />
       </div>

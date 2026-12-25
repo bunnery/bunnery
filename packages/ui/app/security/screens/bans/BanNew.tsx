@@ -11,6 +11,7 @@
  * subject parameter; a bad value opens the form with that field empty and
  * flagged; nothing is sent until the operator confirms.
  */
+import type { ReactNode } from "react";
 import type { BanDto } from "./banQueries";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -19,6 +20,7 @@ import { Card } from "../../../kit/components/Card";
 import { Field } from "../../../kit/components/Field";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { TextInput } from "../../../kit/components/inputs";
+import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { covers } from "../../components/addresses";
@@ -31,7 +33,14 @@ import { useLocation } from "../../routing";
 import { scopeLabel } from "../../scope/scope";
 import { NoAccess } from "../NoAccess";
 import type { SubjectField } from "./banForm";
-import { DURATIONS, FIELD_LABELS, prefillOf, validSubject } from "./banForm";
+import {
+  DURATIONS,
+  FIELD_LABELS,
+  FIELD_PLACEHOLDERS,
+  prefillOf,
+  validSubject,
+} from "./banForm";
+import { BAN_FORM_TEXT, BAN_NEW_TEXT } from "./banNewText";
 
 /** Props of {@link BanNew}. */
 export interface BanNewProps {
@@ -39,8 +48,32 @@ export interface BanNewProps {
   scope: string;
 }
 
+/** Each duration's label: its message's key. */
+const DURATION_KEYS = {
+  "1h": "duration1h",
+  "24h": "duration24h",
+  "7d": "duration7d",
+  "30d": "duration30d",
+  permanent: "durationPermanent",
+} as const satisfies Record<
+  (typeof DURATIONS)[number],
+  keyof typeof BAN_NEW_TEXT.messages
+>;
+
+/** A value in a sentence, as code. */
+function codeTag(children: ReactNode): ReactNode {
+  return <code>{children}</code>;
+}
+
+/** A tag that renders `node` in its place, whatever the message tags. */
+function nodeTag(node: ReactNode): () => ReactNode {
+  return () => node;
+}
+
 /** See the module's description. */
 export function BanNew({ scope }: BanNewProps) {
+  const t = useText(BAN_NEW_TEXT);
+  const fieldText = useText(BAN_FORM_TEXT);
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const me = useMe();
@@ -56,15 +89,13 @@ export function BanNew({ scope }: BanNewProps) {
   const [reason, setReason] = useState(initial.reason);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(
-    initial.flagged
-      ? "The linked subject was not valid: enter it again."
-      : null,
+    initial.flagged ? t("linkedInvalid") : null,
   );
   const [created, setCreated] = useState<BanDto | null>(null);
   if (!canWrite)
     return (
       <NoAccess
-        section="New ban"
+        section={t("section")}
         scope={scope}
         needs="bans:write"
       />
@@ -97,7 +128,7 @@ export function BanNew({ scope }: BanNewProps) {
       setError(
         isApiError(failure)
           ? (failure.detail ?? failure.title)
-          : "The ban was not written.",
+          : t("notWritten"),
       );
     } finally {
       setBusy(false);
@@ -116,36 +147,43 @@ export function BanNew({ scope }: BanNewProps) {
               key="bans"
               to={`/bans?scope=${encodeURIComponent(scope)}`}
             >
-              Bans
+              {t("bans")}
             </Link>,
           ]}
-          title="Ban written"
+          title={t("written")}
         />
         <p>
-          <Subject
-            kind={created.subject.type}
-            value={created.subject.value}
-          />{" "}
-          is banned on {scopeLabel(created.scope)}.
+          {t.rich("bannedOn", {
+            subject: nodeTag(
+              <Subject
+                kind={created.subject.type}
+                value={created.subject.value}
+              />,
+            ),
+            scope: scopeLabel(created.scope),
+          })}
         </p>
         {typed === undefined ? null : (
           <p
             role="note"
             data-testid="ban-entered"
           >
-            You typed <code>{typed}</code>: it is shown here once. The control
-            plane keeps only its key, <code>{created.subject.value}</code>.
+            {t.rich("entered", {
+              typed,
+              key: created.subject.value,
+              code: codeTag,
+            })}
           </p>
         )}
         <p>
           <Link
             to={`/bans/${encodeURIComponent(created.id)}?scope=${encodeURIComponent(scope)}`}
           >
-            Open the ban
+            {t("open")}
           </Link>
           {" · "}
           <Link to={`/bans?scope=${encodeURIComponent(scope)}`}>
-            Back to the bans
+            {t("back")}
           </Link>
         </p>
       </div>
@@ -167,14 +205,14 @@ export function BanNew({ scope }: BanNewProps) {
             key="bans"
             to={`/bans?scope=${encodeURIComponent(scope)}`}
           >
-            Bans
+            {t("bans")}
           </Link>,
         ]}
-        title={`New ban on ${scopeLabel(scope)}`}
+        title={t("title", { scope: scopeLabel(scope) })}
       />
-      <Card title="The ban">
+      <Card title={t("card")}>
         <div className="form-grid">
-          <Field label="Subject">
+          <Field label={t("subject")}>
             {(control) => (
               <select
                 data-always-set
@@ -192,23 +230,23 @@ export function BanNew({ scope }: BanNewProps) {
                     key={name}
                     value={name}
                   >
-                    {FIELD_LABELS[name]}
+                    {fieldText(FIELD_LABELS[name])}
                   </option>
                 ))}
               </select>
             )}
           </Field>
           <Field
-            label={FIELD_LABELS[field]}
+            label={fieldText(FIELD_LABELS[field])}
             required
             error={
               value !== "" && !validSubject(field, value)
-                ? "Not valid."
+                ? t("invalid")
                 : undefined
             }
           >
             <TextInput
-              placeholder="e.g. 203.0.113.7 or 198.51.100.0/24"
+              placeholder={fieldText(FIELD_PLACEHOLDERS[field])}
               value={value}
               onChange={setValue}
               data-testid="ban-value"
@@ -220,11 +258,13 @@ export function BanNew({ scope }: BanNewProps) {
               className="warning form-grid-wide"
               data-testid="ban-own-address"
             >
-              This covers your own address ({myAddress}): banning it may lock
-              you out of the services under {scopeLabel(scope)}.
+              {t("ownAddress", {
+                address: myAddress ?? "",
+                scope: scopeLabel(scope),
+              })}
             </p>
           ) : null}
-          <Field label="Action">
+          <Field label={t("action")}>
             {(control) => (
               <select
                 data-always-set
@@ -236,13 +276,13 @@ export function BanNew({ scope }: BanNewProps) {
                   setAction(e.target.value as "ban" | "challenge" | "captcha")
                 }
               >
-                <option value="ban">Ban</option>
-                <option value="challenge">Challenge</option>
-                <option value="captcha">Ask for a CAPTCHA token</option>
+                <option value="ban">{t("ban")}</option>
+                <option value="challenge">{t("challenge")}</option>
+                <option value="captcha">{t("captcha")}</option>
               </select>
             )}
           </Field>
-          <Field label="How long">
+          <Field label={t("howLong")}>
             {(control) => (
               <select
                 data-always-set
@@ -259,19 +299,19 @@ export function BanNew({ scope }: BanNewProps) {
                     key={option}
                     value={option}
                   >
-                    {option === "permanent" ? "Until lifted" : option}
+                    {t(DURATION_KEYS[option])}
                   </option>
                 ))}
               </select>
             )}
           </Field>
           <Field
-            label="Reason (operators only)"
+            label={t("reason")}
             required
             className="form-grid-wide"
           >
             <TextInput
-              placeholder="e.g. Credential stuffing from this range"
+              placeholder={t("reasonPlaceholder")}
               value={reason}
               onChange={setReason}
               data-testid="ban-reason"
@@ -296,7 +336,7 @@ export function BanNew({ scope }: BanNewProps) {
             disabled={!valid || busy}
             data-testid="ban-submit"
           >
-            Ban
+            {t("submit")}
           </Button>
         </div>
       </div>

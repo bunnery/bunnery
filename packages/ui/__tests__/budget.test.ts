@@ -194,8 +194,13 @@ function kib(bytes: number): string {
 for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
   const assets = await buildAssets({ entry: uiEntry(ui) });
   const entry = assets.files.get(assets.entry.js)!;
+  // The language chunks have a row of their own, below.
+  const localeFiles = new Set(Object.values(assets.locales ?? {}));
   const chunks = [...assets.files.values()].filter(
-    (file) => file.name.endsWith(".js") && file.name !== assets.entry.js,
+    (file) =>
+      file.name.endsWith(".js") &&
+      file.name !== assets.entry.js &&
+      !localeFiles.has(file.name),
   );
 
   describe(`the ${ui} bundle budget`, () => {
@@ -439,8 +444,10 @@ function overBudget(
   budget: BundleBudget,
 ): string[] {
   const over: string[] = [];
+  // The language chunks are the page's, held to its language-chunk row.
+  const localeFiles = new Set(Object.values(assets.locales ?? {}));
   for (const file of assets.files.values()) {
-    if (!file.name.endsWith(".js")) continue;
+    if (!file.name.endsWith(".js") || localeFiles.has(file.name)) continue;
     const gzip = Bun.gzipSync(file.body).byteLength;
     const entry = file.name === assets.entry.js;
     const [bytes, gzipBytes] = entry

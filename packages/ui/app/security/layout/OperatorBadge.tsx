@@ -13,11 +13,14 @@ import { Badge } from "../../kit/components/Badge";
 import { actorLabel, personName } from "../components/actor";
 import { useSecurityClient } from "../context";
 import { useMe } from "../meta/me";
+import { useText } from "../../kit/i18n";
+import { LAYOUT_TEXT } from "./text";
 
 /** See the module's description. */
 export function OperatorBadge() {
   const me = useMe();
   const api = useSecurityClient();
+  const t = useText(LAYOUT_TEXT);
   // Read on each render: ending the session resets the queries, so this
   // renders again with the operator who is signed in then.
   if (api.breakGlass.current() !== null) return null;
@@ -33,8 +36,8 @@ export function OperatorBadge() {
         tone={realActor === null ? "neutral" : "warning"}
         title={
           realActor === null
-            ? `Signed in as ${label}`
-            : `You are ${personName(realActor)}, acting for ${operator}: every change is recorded with both of you, and another operator decides what either of you asked.`
+            ? t("signedInAs", { operator: label })
+            : t("actingFor", { realActor: personName(realActor), operator })
         }
       >
         <span className="operator-badge-text">{label}</span>

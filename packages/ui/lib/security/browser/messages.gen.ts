@@ -425,7 +425,791 @@ export type SecurityUiMessageKey =
   | "kit.toast.errors"
   | "kit.toast.notifications"
   | "kit.toolbar.filters"
-  | "kit.toolbar.filtersActive";
+  | "kit.toolbar.filtersActive"
+  | "security.actor.byRealActor"
+  | "security.apiReference.failed"
+  | "security.apiReference.loading"
+  | "security.approvalDetail.againstNone"
+  | "security.approvalDetail.againstVersion"
+  | "security.approvalDetail.approvals"
+  | "security.approvalDetail.approve"
+  | "security.approvalDetail.asked"
+  | "security.approvalDetail.askedBy"
+  | "security.approvalDetail.askedByYou"
+  | "security.approvalDetail.change"
+  | "security.approvalDetail.changeReadFailed"
+  | "security.approvalDetail.closeReview"
+  | "security.approvalDetail.dangerous"
+  | "security.approvalDetail.decide"
+  | "security.approvalDetail.decided"
+  | "security.approvalDetail.decidedBy"
+  | "security.approvalDetail.decidedByReason"
+  | "security.approvalDetail.decision"
+  | "security.approvalDetail.estimate"
+  | "security.approvalDetail.estimateFailed"
+  | "security.approvalDetail.estimating"
+  | "security.approvalDetail.expires"
+  | "security.approvalDetail.facts"
+  | "security.approvalDetail.loading"
+  | "security.approvalDetail.noChange"
+  | "security.approvalDetail.outcomeApproved"
+  | "security.approvalDetail.outcomeConflict"
+  | "security.approvalDetail.outcomeFailed"
+  | "security.approvalDetail.outcomeFailedDetail"
+  | "security.approvalDetail.outcomeRejected"
+  | "security.approvalDetail.outcomeStale"
+  | "security.approvalDetail.overlap"
+  | "security.approvalDetail.readFailed"
+  | "security.approvalDetail.readingChange"
+  | "security.approvalDetail.reason"
+  | "security.approvalDetail.reasonExample"
+  | "security.approvalDetail.reject"
+  | "security.approvalDetail.summary"
+  | "security.approvalDetail.title"
+  | "security.approvals.columnAsked"
+  | "security.approvals.columnAskedBy"
+  | "security.approvals.columnChange"
+  | "security.approvals.columnExpires"
+  | "security.approvals.columnScope"
+  | "security.approvals.columnState"
+  | "security.approvals.description"
+  | "security.approvals.emptyDescription"
+  | "security.approvals.emptyTitle"
+  | "security.approvals.pages"
+  | "security.approvals.readFailed"
+  | "security.approvals.title"
+  | "security.approvalsLabels.bansLift"
+  | "security.approvalsLabels.policyPublish"
+  | "security.approvalsLabels.policyRollback"
+  | "security.approvalsLabels.roleBindingCreate"
+  | "security.approvalsLabels.roleBindingDelete"
+  | "security.approvalsLabels.serviceIdentityDelete"
+  | "security.approvalsLabels.serviceIdentityPut"
+  | "security.approvalsLabels.sessionPolicyUpdate"
+  | "security.approvalsLabels.statusApproved"
+  | "security.approvalsLabels.statusExpired"
+  | "security.approvalsLabels.statusPending"
+  | "security.approvalsLabels.statusRejected"
+  | "security.approvalsLabels.statusReview"
+  | "security.approvalsLabels.statusStale"
+  | "security.audit.action"
+  | "security.audit.actionExample"
+  | "security.audit.actor"
+  | "security.audit.actorExample"
+  | "security.audit.columnAction"
+  | "security.audit.columnActor"
+  | "security.audit.columnNumber"
+  | "security.audit.columnPhase"
+  | "security.audit.columnScope"
+  | "security.audit.columnWhen"
+  | "security.audit.emptyDescription"
+  | "security.audit.emptyTitle"
+  | "security.audit.export"
+  | "security.audit.exportFailed"
+  | "security.audit.exportFailedDetail"
+  | "security.audit.exported"
+  | "security.audit.exporting"
+  | "security.audit.filters"
+  | "security.audit.from"
+  | "security.audit.newestFirst"
+  | "security.audit.oldestFirst"
+  | "security.audit.order"
+  | "security.audit.pages"
+  | "security.audit.readFailed"
+  | "security.audit.realActor"
+  | "security.audit.realActorExample"
+  | "security.audit.realActorHint"
+  | "security.audit.table"
+  | "security.audit.title"
+  | "security.audit.titleEvery"
+  | "security.audit.to"
+  | "security.auditEntry.actor"
+  | "security.auditEntry.after"
+  | "security.auditEntry.asHashed"
+  | "security.auditEntry.audit"
+  | "security.auditEntry.before"
+  | "security.auditEntry.beforeAfter"
+  | "security.auditEntry.changes"
+  | "security.auditEntry.entry"
+  | "security.auditEntry.facts"
+  | "security.auditEntry.hash"
+  | "security.auditEntry.loading"
+  | "security.auditEntry.noEntry"
+  | "security.auditEntry.phase"
+  | "security.auditEntry.previousHash"
+  | "security.auditEntry.readFailed"
+  | "security.auditEntry.scope"
+  | "security.auditEntry.title"
+  | "security.auditEntry.when"
+  | "security.auditPhase.done"
+  | "security.auditPhase.event"
+  | "security.auditPhase.intent"
+  | "security.auditPhase.intentApplied"
+  | "security.auditPhase.intentDone"
+  | "security.auditPhase.intentNotApplied"
+  | "security.auditVerify.broken"
+  | "security.auditVerify.chain"
+  | "security.auditVerify.checked"
+  | "security.auditVerify.checkedRange"
+  | "security.auditVerify.checkpoint"
+  | "security.auditVerify.externalChecked"
+  | "security.auditVerify.externalNone"
+  | "security.auditVerify.externalWriteOnly"
+  | "security.auditVerify.intact"
+  | "security.auditVerify.noCheckpoint"
+  | "security.auditVerify.problem"
+  | "security.auditVerify.problemFrom"
+  | "security.auditVerify.readingCheckpoint"
+  | "security.auditVerify.unconfirmedNotApplied"
+  | "security.auditVerify.unconfirmedThere"
+  | "security.auditVerify.unconfirmedTitle"
+  | "security.auditVerify.verify"
+  | "security.auditVerify.verifyFailed"
+  | "security.auditVerify.verifying"
+  | "security.autoBans.byRule"
+  | "security.autoBans.description"
+  | "security.autoBans.emptyFiltered"
+  | "security.autoBans.emptyNone"
+  | "security.autoBans.emptyTitle"
+  | "security.autoBans.fleetBan"
+  | "security.autoBans.fleetBanApiKey"
+  | "security.autoBans.fleetBanIp"
+  | "security.autoBans.fleetBanUser"
+  | "security.autoBans.fleetColumn"
+  | "security.autoBans.loading"
+  | "security.autoBans.loadingPermissions"
+  | "security.autoBans.noRule"
+  | "security.autoBans.onlyRule"
+  | "security.autoBans.pages"
+  | "security.autoBans.readError"
+  | "security.autoBans.table"
+  | "security.autoBans.title"
+  | "security.banDetail.action"
+  | "security.banDetail.actionFailed"
+  | "security.banDetail.actions"
+  | "security.banDetail.allEvents"
+  | "security.banDetail.atBy"
+  | "security.banDetail.bans"
+  | "security.banDetail.ends"
+  | "security.banDetail.expired"
+  | "security.banDetail.extend"
+  | "security.banDetail.extend24h"
+  | "security.banDetail.extend30d"
+  | "security.banDetail.extend7d"
+  | "security.banDetail.extend90d"
+  | "security.banDetail.extendTo"
+  | "security.banDetail.extended"
+  | "security.banDetail.facts"
+  | "security.banDetail.history"
+  | "security.banDetail.historyEntry"
+  | "security.banDetail.historyEntryStatus"
+  | "security.banDetail.historyTruncated"
+  | "security.banDetail.hitsCapped"
+  | "security.banDetail.hitsSince"
+  | "security.banDetail.inForce"
+  | "security.banDetail.ladderStep"
+  | "security.banDetail.ledToIt"
+  | "security.banDetail.lift"
+  | "security.banDetail.lifted"
+  | "security.banDetail.liftedAt"
+  | "security.banDetail.liftedDone"
+  | "security.banDetail.loading"
+  | "security.banDetail.madePermanent"
+  | "security.banDetail.makePermanent"
+  | "security.banDetail.noChanges"
+  | "security.banDetail.noEvents"
+  | "security.banDetail.otherActive"
+  | "security.banDetail.otherInactive"
+  | "security.banDetail.otherScopes"
+  | "security.banDetail.permanent"
+  | "security.banDetail.readError"
+  | "security.banDetail.reason"
+  | "security.banDetail.route"
+  | "security.banDetail.rule"
+  | "security.banDetail.scope"
+  | "security.banDetail.service"
+  | "security.banDetail.source"
+  | "security.banDetail.sourceWithRule"
+  | "security.banDetail.started"
+  | "security.banDetail.state"
+  | "security.banDetail.when"
+  | "security.banDetail.widen"
+  | "security.banDetail.widened"
+  | "security.banDetail.writes"
+  | "security.banForm.apiKey"
+  | "security.banForm.apiKeyHash"
+  | "security.banForm.apiKeyPlaceholder"
+  | "security.banForm.hashPlaceholder"
+  | "security.banForm.ip"
+  | "security.banForm.ipPlaceholder"
+  | "security.banForm.user"
+  | "security.banForm.userHash"
+  | "security.banForm.userPlaceholder"
+  | "security.banNew.action"
+  | "security.banNew.back"
+  | "security.banNew.ban"
+  | "security.banNew.bannedOn"
+  | "security.banNew.bans"
+  | "security.banNew.card"
+  | "security.banNew.challenge"
+  | "security.banNew.duration1h"
+  | "security.banNew.duration24h"
+  | "security.banNew.duration30d"
+  | "security.banNew.duration7d"
+  | "security.banNew.durationPermanent"
+  | "security.banNew.entered"
+  | "security.banNew.howLong"
+  | "security.banNew.invalid"
+  | "security.banNew.linkedInvalid"
+  | "security.banNew.notWritten"
+  | "security.banNew.open"
+  | "security.banNew.ownAddress"
+  | "security.banNew.reason"
+  | "security.banNew.reasonPlaceholder"
+  | "security.banNew.section"
+  | "security.banNew.subject"
+  | "security.banNew.submit"
+  | "security.banNew.title"
+  | "security.banNew.written"
+  | "security.bans.action"
+  | "security.bans.any"
+  | "security.bans.automatic"
+  | "security.bans.emptyActive"
+  | "security.bans.emptyAny"
+  | "security.bans.emptyTitle"
+  | "security.bans.endingLatest"
+  | "security.bans.endingSoonest"
+  | "security.bans.ends"
+  | "security.bans.expired"
+  | "security.bans.filters"
+  | "security.bans.fresh"
+  | "security.bans.inForce"
+  | "security.bans.inForcePermanent"
+  | "security.bans.kindApiKey"
+  | "security.bans.kindCidr"
+  | "security.bans.kindIp"
+  | "security.bans.kindUser"
+  | "security.bans.liftMatching"
+  | "security.bans.lifted"
+  | "security.bans.newBan"
+  | "security.bans.newestFirst"
+  | "security.bans.oldestFirst"
+  | "security.bans.order"
+  | "security.bans.pages"
+  | "security.bans.permanent"
+  | "security.bans.readError"
+  | "security.bans.reason"
+  | "security.bans.rule"
+  | "security.bans.rulePlaceholder"
+  | "security.bans.search"
+  | "security.bans.searchPlaceholder"
+  | "security.bans.source"
+  | "security.bans.sourceAuto"
+  | "security.bans.sourceManual"
+  | "security.bans.sourceRule"
+  | "security.bans.sourceRuleStep"
+  | "security.bans.started"
+  | "security.bans.state"
+  | "security.bans.stateActive"
+  | "security.bans.stateAll"
+  | "security.bans.stateColumn"
+  | "security.bans.statePast"
+  | "security.bans.subject"
+  | "security.bans.table"
+  | "security.bans.title"
+  | "security.bans.writes"
+  | "security.boot.failed"
+  | "security.boot.stepUpFailed"
+  | "security.breakGlass.code"
+  | "security.breakGlass.codePlaceholder"
+  | "security.breakGlass.failed"
+  | "security.breakGlass.intro"
+  | "security.breakGlass.locked"
+  | "security.breakGlass.password"
+  | "security.breakGlass.passwordPlaceholder"
+  | "security.breakGlass.submit"
+  | "security.breakGlass.title"
+  | "security.breakGlass.wrong"
+  | "security.bulkLift.approval"
+  | "security.bulkLift.countFailed"
+  | "security.bulkLift.counting"
+  | "security.bulkLift.lift"
+  | "security.bulkLift.liftCount"
+  | "security.bulkLift.lifted"
+  | "security.bulkLift.lifting"
+  | "security.bulkLift.matched"
+  | "security.bulkLift.none"
+  | "security.bulkLift.title"
+  | "security.changes.after"
+  | "security.changes.before"
+  | "security.changes.label"
+  | "security.changes.where"
+  | "security.eventDrawer.action"
+  | "security.eventDrawer.actions"
+  | "security.eventDrawer.answer"
+  | "security.eventDrawer.answerHeaders"
+  | "security.eventDrawer.asn"
+  | "security.eventDrawer.back"
+  | "security.eventDrawer.banApiKey"
+  | "security.eventDrawer.banIp"
+  | "security.eventDrawer.banUser"
+  | "security.eventDrawer.body"
+  | "security.eventDrawer.country"
+  | "security.eventDrawer.cut"
+  | "security.eventDrawer.cutYes"
+  | "security.eventDrawer.dryRun"
+  | "security.eventDrawer.headers"
+  | "security.eventDrawer.id"
+  | "security.eventDrawer.latency"
+  | "security.eventDrawer.latencyMs"
+  | "security.eventDrawer.length"
+  | "security.eventDrawer.lengthBytes"
+  | "security.eventDrawer.listIp"
+  | "security.eventDrawer.loading"
+  | "security.eventDrawer.no"
+  | "security.eventDrawer.noAccess"
+  | "security.eventDrawer.noAccessTitle"
+  | "security.eventDrawer.noSample"
+  | "security.eventDrawer.notFound"
+  | "security.eventDrawer.notFoundTitle"
+  | "security.eventDrawer.query"
+  | "security.eventDrawer.readFailed"
+  | "security.eventDrawer.recordedSample"
+  | "security.eventDrawer.redactedRequest"
+  | "security.eventDrawer.request"
+  | "security.eventDrawer.requestBody"
+  | "security.eventDrawer.requestHeaders"
+  | "security.eventDrawer.requestQuery"
+  | "security.eventDrawer.route"
+  | "security.eventDrawer.rule"
+  | "security.eventDrawer.rulesHit"
+  | "security.eventDrawer.sampleRate"
+  | "security.eventDrawer.sampleRateValue"
+  | "security.eventDrawer.service"
+  | "security.eventDrawer.status"
+  | "security.eventDrawer.subjects"
+  | "security.eventDrawer.time"
+  | "security.eventDrawer.title"
+  | "security.eventDrawer.type"
+  | "security.eventDrawer.yes"
+  | "security.eventFilters.action"
+  | "security.eventFilters.address"
+  | "security.eventFilters.addressExample"
+  | "security.eventFilters.anyAction"
+  | "security.eventFilters.apiKeyKey"
+  | "security.eventFilters.apply"
+  | "security.eventFilters.asn"
+  | "security.eventFilters.asnExample"
+  | "security.eventFilters.both"
+  | "security.eventFilters.chooseAction"
+  | "security.eventFilters.chooseDryRun"
+  | "security.eventFilters.clear"
+  | "security.eventFilters.country"
+  | "security.eventFilters.countryExample"
+  | "security.eventFilters.dryRun"
+  | "security.eventFilters.dryRunOnly"
+  | "security.eventFilters.enforcedOnly"
+  | "security.eventFilters.from"
+  | "security.eventFilters.keyExample"
+  | "security.eventFilters.label"
+  | "security.eventFilters.rangeWrong"
+  | "security.eventFilters.route"
+  | "security.eventFilters.routeExample"
+  | "security.eventFilters.rule"
+  | "security.eventFilters.ruleExample"
+  | "security.eventFilters.to"
+  | "security.eventFilters.userKey"
+  | "security.eventFilters.usernameKey"
+  | "security.events.emptyFiltered"
+  | "security.events.emptyNone"
+  | "security.events.emptyTitle"
+  | "security.events.loading"
+  | "security.events.pages"
+  | "security.events.readFailed"
+  | "security.events.table"
+  | "security.events.title"
+  | "security.eventsNew.count"
+  | "security.eventsNew.countOrMore"
+  | "security.eventsNew.mayHaveArrived"
+  | "security.eventsTable.columnAction"
+  | "security.eventsTable.columnCountryAsn"
+  | "security.eventsTable.columnDryRun"
+  | "security.eventsTable.columnLatency"
+  | "security.eventsTable.columnRoute"
+  | "security.eventsTable.columnRule"
+  | "security.eventsTable.columnService"
+  | "security.eventsTable.columnStatus"
+  | "security.eventsTable.columnSubjects"
+  | "security.eventsTable.columnTime"
+  | "security.eventsTable.latency"
+  | "security.eventsTable.no"
+  | "security.eventsTable.open"
+  | "security.eventsTable.yes"
+  | "security.impact.noChange"
+  | "security.impact.replayed"
+  | "security.impact.transition"
+  | "security.layout.actingFor"
+  | "security.layout.breakGlassTitle"
+  | "security.layout.breakGlassUntil"
+  | "security.layout.sections"
+  | "security.layout.signedInAs"
+  | "security.layout.skip"
+  | "security.layout.themeDark"
+  | "security.layout.themeLabel"
+  | "security.layout.themeLight"
+  | "security.layout.themePrefix"
+  | "security.layout.themeSystem"
+  | "security.listEntryNew.action"
+  | "security.listEntryNew.actionHint"
+  | "security.listEntryNew.actionHintCountry"
+  | "security.listEntryNew.alreadyPast"
+  | "security.listEntryNew.backToLists"
+  | "security.listEntryNew.cancel"
+  | "security.listEntryNew.choose"
+  | "security.listEntryNew.chooseAction"
+  | "security.listEntryNew.chooseKind"
+  | "security.listEntryNew.chooseMode"
+  | "security.listEntryNew.confirmTitle"
+  | "security.listEntryNew.conflictDetail"
+  | "security.listEntryNew.conflictTitle"
+  | "security.listEntryNew.description"
+  | "security.listEntryNew.entryCard"
+  | "security.listEntryNew.expires"
+  | "security.listEntryNew.expiresHint"
+  | "security.listEntryNew.kind"
+  | "security.listEntryNew.kindApiKey"
+  | "security.listEntryNew.kindApiKeyHash"
+  | "security.listEntryNew.kindAsn"
+  | "security.listEntryNew.kindCountry"
+  | "security.listEntryNew.kindIp"
+  | "security.listEntryNew.kindUser"
+  | "security.listEntryNew.kindUserHash"
+  | "security.listEntryNew.lists"
+  | "security.listEntryNew.loadFailed"
+  | "security.listEntryNew.loading"
+  | "security.listEntryNew.locked"
+  | "security.listEntryNew.lockedHint"
+  | "security.listEntryNew.mode"
+  | "security.listEntryNew.modeDefault"
+  | "security.listEntryNew.modeHint"
+  | "security.listEntryNew.noAccessSection"
+  | "security.listEntryNew.override"
+  | "security.listEntryNew.overrideHint"
+  | "security.listEntryNew.paths"
+  | "security.listEntryNew.pathsHint"
+  | "security.listEntryNew.pathsPlaceholder"
+  | "security.listEntryNew.reason"
+  | "security.listEntryNew.reasonHint"
+  | "security.listEntryNew.reasonPlaceholder"
+  | "security.listEntryNew.reload"
+  | "security.listEntryNew.savedBody"
+  | "security.listEntryNew.savedTitle"
+  | "security.listEntryNew.saving"
+  | "security.listEntryNew.submit"
+  | "security.listEntryNew.summary"
+  | "security.listEntryNew.title"
+  | "security.listEntryNew.value"
+  | "security.listEntryNew.valueHintAccount"
+  | "security.listEntryNew.valueHintAsn"
+  | "security.listEntryNew.valueHintCountry"
+  | "security.listEntryNew.valueHintIp"
+  | "security.listEntryNew.valueHintKey"
+  | "security.listEntryNew.valuePlaceholder"
+  | "security.lists.action"
+  | "security.lists.addEntry"
+  | "security.lists.allPaths"
+  | "security.lists.anyAction"
+  | "security.lists.anyExpiry"
+  | "security.lists.anyKind"
+  | "security.lists.anyScope"
+  | "security.lists.approvalDangerous"
+  | "security.lists.approvalOpened"
+  | "security.lists.chooseAction"
+  | "security.lists.chooseExpiry"
+  | "security.lists.chooseKind"
+  | "security.lists.chooseOrigin"
+  | "security.lists.colActions"
+  | "security.lists.colExpires"
+  | "security.lists.colLocked"
+  | "security.lists.colMode"
+  | "security.lists.colOverride"
+  | "security.lists.colPaths"
+  | "security.lists.colReason"
+  | "security.lists.colSubject"
+  | "security.lists.diff"
+  | "security.lists.discardBody"
+  | "security.lists.discardChanges"
+  | "security.lists.discardDraft"
+  | "security.lists.discardTitle"
+  | "security.lists.discardUnpublished"
+  | "security.lists.dismiss"
+  | "security.lists.draft"
+  | "security.lists.draftConflictDetail"
+  | "security.lists.draftConflictTitle"
+  | "security.lists.draftDiscarded"
+  | "security.lists.draftSaved"
+  | "security.lists.empty"
+  | "security.lists.emptyDetail"
+  | "security.lists.expired"
+  | "security.lists.expiring"
+  | "security.lists.expiry"
+  | "security.lists.exportCsv"
+  | "security.lists.filters"
+  | "security.lists.headConflictDetail"
+  | "security.lists.headConflictTitle"
+  | "security.lists.importCsv"
+  | "security.lists.inherited"
+  | "security.lists.inheritedFailed"
+  | "security.lists.kind"
+  | "security.lists.kindApiKey"
+  | "security.lists.kindAsn"
+  | "security.lists.kindCountry"
+  | "security.lists.kindIp"
+  | "security.lists.kindUser"
+  | "security.lists.loadFailed"
+  | "security.lists.loading"
+  | "security.lists.lockedReadOnly"
+  | "security.lists.never"
+  | "security.lists.noDiff"
+  | "security.lists.noMatch"
+  | "security.lists.noMatchDetail"
+  | "security.lists.notExported"
+  | "security.lists.nothingPublished"
+  | "security.lists.origin"
+  | "security.lists.pages"
+  | "security.lists.permanent"
+  | "security.lists.publish"
+  | "security.lists.published"
+  | "security.lists.readOnly"
+  | "security.lists.reload"
+  | "security.lists.remove"
+  | "security.lists.saveDraft"
+  | "security.lists.saveFailed"
+  | "security.lists.savedDraft"
+  | "security.lists.savedDraftUnpublished"
+  | "security.lists.saving"
+  | "security.lists.search"
+  | "security.lists.searchPlaceholder"
+  | "security.lists.showingPublished"
+  | "security.lists.table"
+  | "security.lists.thisScope"
+  | "security.lists.title"
+  | "security.lists.undo"
+  | "security.lists.unsaved"
+  | "security.lists.unsavedBadge"
+  | "security.lists.yes"
+  | "security.listsCsv.columnProblem"
+  | "security.listsCsv.empty"
+  | "security.listsCsv.kindOneOf"
+  | "security.listsCsv.missingAndUnknownColumns"
+  | "security.listsCsv.missingColumns"
+  | "security.listsCsv.noRows"
+  | "security.listsCsv.repeats"
+  | "security.listsCsv.tooManyCells"
+  | "security.listsCsv.tooManyRows"
+  | "security.listsCsv.trueOrFalse"
+  | "security.listsCsv.unclosedQuote"
+  | "security.listsCsv.unknownColumns"
+  | "security.listsImport.add"
+  | "security.listsImport.addCount"
+  | "security.listsImport.cancel"
+  | "security.listsImport.check"
+  | "security.listsImport.description"
+  | "security.listsImport.file"
+  | "security.listsImport.hint"
+  | "security.listsImport.more"
+  | "security.listsImport.paste"
+  | "security.listsImport.pastePlaceholder"
+  | "security.listsImport.problem"
+  | "security.listsImport.ready"
+  | "security.listsImport.refused"
+  | "security.listsImport.title"
+  | "security.listsParts.accountKind"
+  | "security.listsParts.dismiss"
+  | "security.listsParts.enteredItem"
+  | "security.listsParts.keyedWhenSaved"
+  | "security.listsParts.savedAsKeys"
+  | "security.listsPrefill.badAction"
+  | "security.listsPrefill.badValue"
+  | "security.listsPrefill.countryAllow"
+  | "security.listsPrefill.manySubjects"
+  | "security.listsPublish.description"
+  | "security.listsPublish.estimate"
+  | "security.listsPublish.estimateFailed"
+  | "security.listsPublish.estimating"
+  | "security.listsPublish.message"
+  | "security.listsPublish.messageHint"
+  | "security.listsPublish.messagePlaceholder"
+  | "security.listsPublish.publish"
+  | "security.listsPublish.publishTitle"
+  | "security.listsPublish.publishing"
+  | "security.listsPublish.rollback"
+  | "security.listsPublish.rollbackTitle"
+  | "security.listsPublish.rollingBack"
+  | "security.listsPublish.typeToConfirm"
+  | "security.listsValidate.allowTooWide"
+  | "security.listsValidate.alreadyListed"
+  | "security.listsValidate.countryAllow"
+  | "security.listsValidate.modeOneOf"
+  | "security.listsValidate.notApiKeyId"
+  | "security.listsValidate.notApiKeyKey"
+  | "security.listsValidate.notAsn"
+  | "security.listsValidate.notCountry"
+  | "security.listsValidate.notIp"
+  | "security.listsValidate.notTimestamp"
+  | "security.listsValidate.notUserId"
+  | "security.listsValidate.notUserKey"
+  | "security.listsValidate.overrideAllowOnly"
+  | "security.listsValidate.pathSlash"
+  | "security.listsValidate.reasonTooLong"
+  | "security.listsValidate.required"
+  | "security.listsValidate.tooManyPaths"
+  | "security.listsValidate.zeroRange"
+  | "security.live.answered"
+  | "security.live.connecting"
+  | "security.live.connectingTitle"
+  | "security.live.live"
+  | "security.live.liveTitle"
+  | "security.live.offTitle"
+  | "security.live.polling"
+  | "security.live.reconnecting"
+  | "security.live.reconnectingTitle"
+  | "security.live.refusedTitle"
+  | "security.meta.loading"
+  | "security.noAccess.noScope"
+  | "security.noAccess.notHere"
+  | "security.noAccess.title"
+  | "security.notFound.body"
+  | "security.notFound.title"
+  | "security.scope.choose"
+  | "security.scope.filter"
+  | "security.scope.global"
+  | "security.scope.group"
+  | "security.scope.label"
+  | "security.scope.service"
+  | "security.secretOnce.copyLabel"
+  | "security.secretOnce.done"
+  | "security.secretOnce.shown"
+  | "security.session.who"
+  | "security.sessionForm.activityMissing"
+  | "security.sessionForm.durationFormat"
+  | "security.sessionForm.durationLength"
+  | "security.sessionForm.durationMissing"
+  | "security.sessionForm.keyboard"
+  | "security.sessionForm.keyboardHint"
+  | "security.sessionForm.navigation"
+  | "security.sessionForm.navigationHint"
+  | "security.sessionForm.pointer"
+  | "security.sessionForm.pointerHint"
+  | "security.sessionForm.read"
+  | "security.sessionForm.readHint"
+  | "security.sessionForm.required"
+  | "security.sessionForm.scroll"
+  | "security.sessionForm.scrollHint"
+  | "security.sessionForm.timeoutCeiling"
+  | "security.sessionForm.timeoutRange"
+  | "security.sessionForm.unlockBoth"
+  | "security.sessionForm.unlockEither"
+  | "security.sessionForm.unlockPassword"
+  | "security.sessionForm.unlockTotp"
+  | "security.sessionForm.warnLong"
+  | "security.sessionForm.warnShort"
+  | "security.sessionForm.write"
+  | "security.sessionForm.writeHint"
+  | "security.sessions.activity"
+  | "security.sessions.activityHint"
+  | "security.sessions.after"
+  | "security.sessions.afterCeiling"
+  | "security.sessions.afterHint"
+  | "security.sessions.afterPlaceholder"
+  | "security.sessions.approval"
+  | "security.sessions.card"
+  | "security.sessions.changed"
+  | "security.sessions.conflict"
+  | "security.sessions.description"
+  | "security.sessions.discard"
+  | "security.sessions.enabled"
+  | "security.sessions.enabledCeiling"
+  | "security.sessions.enabledHint"
+  | "security.sessions.loading"
+  | "security.sessions.lock"
+  | "security.sessions.lockHint"
+  | "security.sessions.logout"
+  | "security.sessions.logoutHint"
+  | "security.sessions.noHook"
+  | "security.sessions.onExpire"
+  | "security.sessions.readError"
+  | "security.sessions.reload"
+  | "security.sessions.save"
+  | "security.sessions.saveError"
+  | "security.sessions.saved"
+  | "security.sessions.saving"
+  | "security.sessions.seeApproval"
+  | "security.sessions.stepUp"
+  | "security.sessions.title"
+  | "security.sessions.unchanged"
+  | "security.sessions.unlockHint"
+  | "security.sessions.unlockWith"
+  | "security.sessions.warn"
+  | "security.sessions.warnHint"
+  | "security.sessions.warnPlaceholder"
+  | "security.signIn.breakGlass"
+  | "security.signIn.denied"
+  | "security.signIn.failed"
+  | "security.signIn.required"
+  | "security.signIn.signIn"
+  | "security.stepUp.cancel"
+  | "security.stepUp.checking"
+  | "security.stepUp.close"
+  | "security.stepUp.code"
+  | "security.stepUp.codePrompt"
+  | "security.stepUp.confirm"
+  | "security.stepUp.confirmed"
+  | "security.stepUp.confirmedNoOpener"
+  | "security.stepUp.continue"
+  | "security.stepUp.differentUser"
+  | "security.stepUp.intro"
+  | "security.stepUp.introPasswordOnly"
+  | "security.stepUp.locked"
+  | "security.stepUp.noSecondFactor"
+  | "security.stepUp.noSession"
+  | "security.stepUp.password"
+  | "security.stepUp.passwordPlaceholder"
+  | "security.stepUp.refused"
+  | "security.stepUp.serverError"
+  | "security.stepUp.signedInAs"
+  | "security.stepUp.startAgain"
+  | "security.stepUp.startAgainButton"
+  | "security.stepUp.title"
+  | "security.stepUp.tooManyMinutes"
+  | "security.stepUp.tooManySeconds"
+  | "security.stepUp.tryAgain"
+  | "security.stepUp.unreachable"
+  | "security.stepUp.wrongCode"
+  | "security.stepUp.wrongPassword"
+  | "security.stepUpNotice.blocked"
+  | "security.stepUpNotice.breakGlass"
+  | "security.stepUpNotice.cancel"
+  | "security.stepUpNotice.closed"
+  | "security.stepUpNotice.endBreakGlass"
+  | "security.stepUpNotice.notConfirmed"
+  | "security.stepUpNotice.notConfirmedDetail"
+  | "security.stepUpNotice.notConfirmedRetried"
+  | "security.stepUpNotice.open"
+  | "security.stepUpNotice.refused"
+  | "security.stepUpNotice.reopen"
+  | "security.stepUpNotice.title"
+  | "security.stepUpNotice.tryAgain"
+  | "security.stepUpNotice.waiting"
+  | "security.subject.apiKey"
+  | "security.subject.asn"
+  | "security.subject.cidr"
+  | "security.subject.country"
+  | "security.subject.ip"
+  | "security.subject.user"
+  | "security.subject.username"
+  | "security.time.at"
+  | "security.time.never";
 
 /** The security UI's text, one message per key, in ICU MessageFormat. */
 export type SecurityUiText = { readonly [K in SecurityUiMessageKey]: string };
@@ -854,6 +1638,850 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.toast.notifications": { args: [], tags: [] },
   "kit.toolbar.filters": { args: [], tags: [] },
   "kit.toolbar.filtersActive": { args: ["count"], tags: [] },
+  "security.actor.byRealActor": { args: ["operator", "realActor"], tags: [] },
+  "security.apiReference.failed": { args: [], tags: [] },
+  "security.apiReference.loading": { args: [], tags: [] },
+  "security.approvalDetail.againstNone": { args: [], tags: [] },
+  "security.approvalDetail.againstVersion": { args: ["version"], tags: [] },
+  "security.approvalDetail.approvals": { args: [], tags: [] },
+  "security.approvalDetail.approve": { args: [], tags: [] },
+  "security.approvalDetail.asked": { args: [], tags: [] },
+  "security.approvalDetail.askedBy": { args: [], tags: [] },
+  "security.approvalDetail.askedByYou": { args: ["actor"], tags: [] },
+  "security.approvalDetail.change": { args: [], tags: [] },
+  "security.approvalDetail.changeReadFailed": { args: [], tags: [] },
+  "security.approvalDetail.closeReview": { args: [], tags: [] },
+  "security.approvalDetail.dangerous": { args: [], tags: [] },
+  "security.approvalDetail.decide": { args: [], tags: [] },
+  "security.approvalDetail.decided": { args: [], tags: [] },
+  "security.approvalDetail.decidedBy": { args: ["actor", "at"], tags: [] },
+  "security.approvalDetail.decidedByReason": {
+    args: ["actor", "at", "reason"],
+    tags: [],
+  },
+  "security.approvalDetail.decision": { args: [], tags: [] },
+  "security.approvalDetail.estimate": { args: [], tags: [] },
+  "security.approvalDetail.estimateFailed": { args: [], tags: [] },
+  "security.approvalDetail.estimating": { args: [], tags: [] },
+  "security.approvalDetail.expires": { args: [], tags: [] },
+  "security.approvalDetail.facts": { args: [], tags: [] },
+  "security.approvalDetail.loading": { args: [], tags: [] },
+  "security.approvalDetail.noChange": { args: [], tags: [] },
+  "security.approvalDetail.outcomeApproved": { args: [], tags: [] },
+  "security.approvalDetail.outcomeConflict": { args: [], tags: [] },
+  "security.approvalDetail.outcomeFailed": { args: [], tags: [] },
+  "security.approvalDetail.outcomeFailedDetail": { args: ["detail"], tags: [] },
+  "security.approvalDetail.outcomeRejected": { args: [], tags: [] },
+  "security.approvalDetail.outcomeStale": { args: [], tags: [] },
+  "security.approvalDetail.overlap": { args: ["person"], tags: [] },
+  "security.approvalDetail.readFailed": { args: [], tags: [] },
+  "security.approvalDetail.readingChange": { args: [], tags: [] },
+  "security.approvalDetail.reason": { args: [], tags: [] },
+  "security.approvalDetail.reasonExample": { args: [], tags: [] },
+  "security.approvalDetail.reject": { args: [], tags: [] },
+  "security.approvalDetail.summary": { args: [], tags: [] },
+  "security.approvalDetail.title": { args: ["change", "scope"], tags: [] },
+  "security.approvals.columnAsked": { args: [], tags: [] },
+  "security.approvals.columnAskedBy": { args: [], tags: [] },
+  "security.approvals.columnChange": { args: [], tags: [] },
+  "security.approvals.columnExpires": { args: [], tags: [] },
+  "security.approvals.columnScope": { args: [], tags: [] },
+  "security.approvals.columnState": { args: [], tags: [] },
+  "security.approvals.description": { args: [], tags: [] },
+  "security.approvals.emptyDescription": { args: [], tags: [] },
+  "security.approvals.emptyTitle": { args: [], tags: [] },
+  "security.approvals.pages": { args: [], tags: [] },
+  "security.approvals.readFailed": { args: [], tags: [] },
+  "security.approvals.title": { args: [], tags: [] },
+  "security.approvalsLabels.bansLift": { args: [], tags: [] },
+  "security.approvalsLabels.policyPublish": { args: [], tags: [] },
+  "security.approvalsLabels.policyRollback": { args: [], tags: [] },
+  "security.approvalsLabels.roleBindingCreate": { args: [], tags: [] },
+  "security.approvalsLabels.roleBindingDelete": { args: [], tags: [] },
+  "security.approvalsLabels.serviceIdentityDelete": { args: [], tags: [] },
+  "security.approvalsLabels.serviceIdentityPut": { args: [], tags: [] },
+  "security.approvalsLabels.sessionPolicyUpdate": { args: [], tags: [] },
+  "security.approvalsLabels.statusApproved": { args: [], tags: [] },
+  "security.approvalsLabels.statusExpired": { args: [], tags: [] },
+  "security.approvalsLabels.statusPending": { args: [], tags: [] },
+  "security.approvalsLabels.statusRejected": { args: [], tags: [] },
+  "security.approvalsLabels.statusReview": { args: [], tags: [] },
+  "security.approvalsLabels.statusStale": { args: [], tags: [] },
+  "security.audit.action": { args: [], tags: [] },
+  "security.audit.actionExample": { args: [], tags: [] },
+  "security.audit.actor": { args: [], tags: [] },
+  "security.audit.actorExample": { args: [], tags: [] },
+  "security.audit.columnAction": { args: [], tags: [] },
+  "security.audit.columnActor": { args: [], tags: [] },
+  "security.audit.columnNumber": { args: [], tags: [] },
+  "security.audit.columnPhase": { args: [], tags: [] },
+  "security.audit.columnScope": { args: [], tags: [] },
+  "security.audit.columnWhen": { args: [], tags: [] },
+  "security.audit.emptyDescription": { args: [], tags: [] },
+  "security.audit.emptyTitle": { args: [], tags: [] },
+  "security.audit.export": { args: [], tags: [] },
+  "security.audit.exportFailed": { args: [], tags: [] },
+  "security.audit.exportFailedDetail": { args: ["detail"], tags: [] },
+  "security.audit.exported": { args: ["count"], tags: [] },
+  "security.audit.exporting": { args: [], tags: [] },
+  "security.audit.filters": { args: [], tags: [] },
+  "security.audit.from": { args: [], tags: [] },
+  "security.audit.newestFirst": { args: [], tags: [] },
+  "security.audit.oldestFirst": { args: [], tags: [] },
+  "security.audit.order": { args: [], tags: [] },
+  "security.audit.pages": { args: [], tags: [] },
+  "security.audit.readFailed": { args: [], tags: [] },
+  "security.audit.realActor": { args: [], tags: [] },
+  "security.audit.realActorExample": { args: [], tags: [] },
+  "security.audit.realActorHint": { args: [], tags: [] },
+  "security.audit.table": { args: [], tags: [] },
+  "security.audit.title": { args: ["scope"], tags: [] },
+  "security.audit.titleEvery": { args: [], tags: [] },
+  "security.audit.to": { args: [], tags: [] },
+  "security.auditEntry.actor": { args: [], tags: [] },
+  "security.auditEntry.after": { args: [], tags: [] },
+  "security.auditEntry.asHashed": { args: [], tags: [] },
+  "security.auditEntry.audit": { args: [], tags: [] },
+  "security.auditEntry.before": { args: [], tags: [] },
+  "security.auditEntry.beforeAfter": { args: [], tags: [] },
+  "security.auditEntry.changes": { args: [], tags: [] },
+  "security.auditEntry.entry": { args: [], tags: [] },
+  "security.auditEntry.facts": { args: [], tags: [] },
+  "security.auditEntry.hash": { args: [], tags: [] },
+  "security.auditEntry.loading": { args: [], tags: [] },
+  "security.auditEntry.noEntry": { args: ["n"], tags: [] },
+  "security.auditEntry.phase": { args: [], tags: [] },
+  "security.auditEntry.previousHash": { args: [], tags: [] },
+  "security.auditEntry.readFailed": { args: ["n"], tags: [] },
+  "security.auditEntry.scope": { args: [], tags: [] },
+  "security.auditEntry.title": { args: ["action", "n"], tags: [] },
+  "security.auditEntry.when": { args: [], tags: [] },
+  "security.auditPhase.done": { args: [], tags: [] },
+  "security.auditPhase.event": { args: [], tags: [] },
+  "security.auditPhase.intent": { args: [], tags: [] },
+  "security.auditPhase.intentApplied": { args: [], tags: [] },
+  "security.auditPhase.intentDone": { args: [], tags: [] },
+  "security.auditPhase.intentNotApplied": { args: [], tags: [] },
+  "security.auditVerify.broken": { args: [], tags: [] },
+  "security.auditVerify.chain": { args: [], tags: [] },
+  "security.auditVerify.checked": {
+    args: ["checkpoints", "entries"],
+    tags: [],
+  },
+  "security.auditVerify.checkedRange": {
+    args: ["checkpoints", "entries", "first", "last"],
+    tags: [],
+  },
+  "security.auditVerify.checkpoint": { args: ["at", "keyId", "n"], tags: [] },
+  "security.auditVerify.externalChecked": { args: [], tags: [] },
+  "security.auditVerify.externalNone": { args: [], tags: [] },
+  "security.auditVerify.externalWriteOnly": { args: [], tags: [] },
+  "security.auditVerify.intact": { args: [], tags: [] },
+  "security.auditVerify.noCheckpoint": { args: [], tags: [] },
+  "security.auditVerify.problem": { args: ["detail", "n", "reason"], tags: [] },
+  "security.auditVerify.problemFrom": {
+    args: ["detail", "n", "reason", "source"],
+    tags: [],
+  },
+  "security.auditVerify.readingCheckpoint": { args: [], tags: [] },
+  "security.auditVerify.unconfirmedNotApplied": {
+    args: ["action", "n", "scope"],
+    tags: [],
+  },
+  "security.auditVerify.unconfirmedThere": {
+    args: ["action", "n", "scope"],
+    tags: [],
+  },
+  "security.auditVerify.unconfirmedTitle": { args: [], tags: [] },
+  "security.auditVerify.verify": { args: [], tags: [] },
+  "security.auditVerify.verifyFailed": { args: [], tags: [] },
+  "security.auditVerify.verifying": { args: [], tags: [] },
+  "security.autoBans.byRule": { args: [], tags: [] },
+  "security.autoBans.description": { args: [], tags: [] },
+  "security.autoBans.emptyFiltered": { args: [], tags: [] },
+  "security.autoBans.emptyNone": { args: [], tags: [] },
+  "security.autoBans.emptyTitle": { args: [], tags: [] },
+  "security.autoBans.fleetBan": { args: [], tags: [] },
+  "security.autoBans.fleetBanApiKey": { args: [], tags: [] },
+  "security.autoBans.fleetBanIp": { args: [], tags: [] },
+  "security.autoBans.fleetBanUser": { args: [], tags: [] },
+  "security.autoBans.fleetColumn": { args: [], tags: [] },
+  "security.autoBans.loading": { args: [], tags: [] },
+  "security.autoBans.loadingPermissions": { args: [], tags: [] },
+  "security.autoBans.noRule": { args: [], tags: [] },
+  "security.autoBans.onlyRule": { args: ["rule"], tags: [] },
+  "security.autoBans.pages": { args: [], tags: [] },
+  "security.autoBans.readError": { args: [], tags: [] },
+  "security.autoBans.table": { args: [], tags: [] },
+  "security.autoBans.title": { args: ["scope"], tags: [] },
+  "security.banDetail.action": { args: [], tags: [] },
+  "security.banDetail.actionFailed": { args: [], tags: [] },
+  "security.banDetail.actions": { args: [], tags: [] },
+  "security.banDetail.allEvents": { args: [], tags: [] },
+  "security.banDetail.atBy": { args: ["actor", "at"], tags: [] },
+  "security.banDetail.bans": { args: [], tags: [] },
+  "security.banDetail.ends": { args: [], tags: [] },
+  "security.banDetail.expired": { args: [], tags: [] },
+  "security.banDetail.extend": { args: [], tags: [] },
+  "security.banDetail.extend24h": { args: [], tags: [] },
+  "security.banDetail.extend30d": { args: [], tags: [] },
+  "security.banDetail.extend7d": { args: [], tags: [] },
+  "security.banDetail.extend90d": { args: [], tags: [] },
+  "security.banDetail.extendTo": { args: [], tags: [] },
+  "security.banDetail.extended": { args: [], tags: [] },
+  "security.banDetail.facts": { args: [], tags: [] },
+  "security.banDetail.history": { args: [], tags: [] },
+  "security.banDetail.historyEntry": {
+    args: ["action", "actor", "at"],
+    tags: [],
+  },
+  "security.banDetail.historyEntryStatus": {
+    args: ["action", "actor", "at", "status"],
+    tags: [],
+  },
+  "security.banDetail.historyTruncated": { args: [], tags: [] },
+  "security.banDetail.hitsCapped": { args: ["count"], tags: [] },
+  "security.banDetail.hitsSince": { args: [], tags: [] },
+  "security.banDetail.inForce": { args: [], tags: [] },
+  "security.banDetail.ladderStep": { args: [], tags: [] },
+  "security.banDetail.ledToIt": { args: [], tags: [] },
+  "security.banDetail.lift": { args: [], tags: [] },
+  "security.banDetail.lifted": { args: [], tags: [] },
+  "security.banDetail.liftedAt": { args: [], tags: [] },
+  "security.banDetail.liftedDone": { args: [], tags: [] },
+  "security.banDetail.loading": { args: [], tags: [] },
+  "security.banDetail.madePermanent": { args: [], tags: [] },
+  "security.banDetail.makePermanent": { args: [], tags: [] },
+  "security.banDetail.noChanges": { args: [], tags: [] },
+  "security.banDetail.noEvents": { args: [], tags: [] },
+  "security.banDetail.otherActive": { args: ["scope"], tags: [] },
+  "security.banDetail.otherInactive": { args: ["scope"], tags: [] },
+  "security.banDetail.otherScopes": { args: [], tags: [] },
+  "security.banDetail.permanent": { args: [], tags: [] },
+  "security.banDetail.readError": { args: [], tags: [] },
+  "security.banDetail.reason": { args: [], tags: [] },
+  "security.banDetail.route": { args: [], tags: [] },
+  "security.banDetail.rule": { args: [], tags: [] },
+  "security.banDetail.scope": { args: [], tags: [] },
+  "security.banDetail.service": { args: [], tags: [] },
+  "security.banDetail.source": { args: [], tags: [] },
+  "security.banDetail.sourceWithRule": { args: ["rule", "source"], tags: [] },
+  "security.banDetail.started": { args: [], tags: [] },
+  "security.banDetail.state": { args: [], tags: [] },
+  "security.banDetail.when": { args: [], tags: [] },
+  "security.banDetail.widen": { args: ["prefix"], tags: [] },
+  "security.banDetail.widened": { args: [], tags: [] },
+  "security.banDetail.writes": { args: [], tags: [] },
+  "security.banForm.apiKey": { args: [], tags: [] },
+  "security.banForm.apiKeyHash": { args: [], tags: [] },
+  "security.banForm.apiKeyPlaceholder": { args: [], tags: [] },
+  "security.banForm.hashPlaceholder": { args: [], tags: [] },
+  "security.banForm.ip": { args: [], tags: [] },
+  "security.banForm.ipPlaceholder": { args: [], tags: [] },
+  "security.banForm.user": { args: [], tags: [] },
+  "security.banForm.userHash": { args: [], tags: [] },
+  "security.banForm.userPlaceholder": { args: [], tags: [] },
+  "security.banNew.action": { args: [], tags: [] },
+  "security.banNew.back": { args: [], tags: [] },
+  "security.banNew.ban": { args: [], tags: [] },
+  "security.banNew.bannedOn": { args: ["scope"], tags: ["subject"] },
+  "security.banNew.bans": { args: [], tags: [] },
+  "security.banNew.card": { args: [], tags: [] },
+  "security.banNew.challenge": { args: [], tags: [] },
+  "security.banNew.duration1h": { args: [], tags: [] },
+  "security.banNew.duration24h": { args: [], tags: [] },
+  "security.banNew.duration30d": { args: [], tags: [] },
+  "security.banNew.duration7d": { args: [], tags: [] },
+  "security.banNew.durationPermanent": { args: [], tags: [] },
+  "security.banNew.entered": { args: ["key", "typed"], tags: ["code"] },
+  "security.banNew.howLong": { args: [], tags: [] },
+  "security.banNew.invalid": { args: [], tags: [] },
+  "security.banNew.linkedInvalid": { args: [], tags: [] },
+  "security.banNew.notWritten": { args: [], tags: [] },
+  "security.banNew.open": { args: [], tags: [] },
+  "security.banNew.ownAddress": { args: ["address", "scope"], tags: [] },
+  "security.banNew.reason": { args: [], tags: [] },
+  "security.banNew.reasonPlaceholder": { args: [], tags: [] },
+  "security.banNew.section": { args: [], tags: [] },
+  "security.banNew.subject": { args: [], tags: [] },
+  "security.banNew.submit": { args: [], tags: [] },
+  "security.banNew.title": { args: ["scope"], tags: [] },
+  "security.banNew.written": { args: [], tags: [] },
+  "security.bans.action": { args: [], tags: [] },
+  "security.bans.any": { args: [], tags: [] },
+  "security.bans.automatic": { args: [], tags: [] },
+  "security.bans.emptyActive": { args: [], tags: [] },
+  "security.bans.emptyAny": { args: [], tags: [] },
+  "security.bans.emptyTitle": { args: [], tags: [] },
+  "security.bans.endingLatest": { args: [], tags: [] },
+  "security.bans.endingSoonest": { args: [], tags: [] },
+  "security.bans.ends": { args: [], tags: [] },
+  "security.bans.expired": { args: [], tags: [] },
+  "security.bans.filters": { args: [], tags: [] },
+  "security.bans.fresh": { args: ["count"], tags: [] },
+  "security.bans.inForce": { args: [], tags: [] },
+  "security.bans.inForcePermanent": { args: [], tags: [] },
+  "security.bans.kindApiKey": { args: [], tags: [] },
+  "security.bans.kindCidr": { args: [], tags: [] },
+  "security.bans.kindIp": { args: [], tags: [] },
+  "security.bans.kindUser": { args: [], tags: [] },
+  "security.bans.liftMatching": { args: [], tags: [] },
+  "security.bans.lifted": { args: [], tags: [] },
+  "security.bans.newBan": { args: [], tags: [] },
+  "security.bans.newestFirst": { args: [], tags: [] },
+  "security.bans.oldestFirst": { args: [], tags: [] },
+  "security.bans.order": { args: [], tags: [] },
+  "security.bans.pages": { args: [], tags: [] },
+  "security.bans.permanent": { args: [], tags: [] },
+  "security.bans.readError": { args: [], tags: [] },
+  "security.bans.reason": { args: [], tags: [] },
+  "security.bans.rule": { args: [], tags: [] },
+  "security.bans.rulePlaceholder": { args: [], tags: [] },
+  "security.bans.search": { args: [], tags: [] },
+  "security.bans.searchPlaceholder": { args: [], tags: [] },
+  "security.bans.source": { args: [], tags: [] },
+  "security.bans.sourceAuto": { args: [], tags: [] },
+  "security.bans.sourceManual": { args: [], tags: [] },
+  "security.bans.sourceRule": { args: ["rule"], tags: [] },
+  "security.bans.sourceRuleStep": { args: ["rule", "step"], tags: [] },
+  "security.bans.started": { args: [], tags: [] },
+  "security.bans.state": { args: [], tags: [] },
+  "security.bans.stateActive": { args: [], tags: [] },
+  "security.bans.stateAll": { args: [], tags: [] },
+  "security.bans.stateColumn": { args: [], tags: [] },
+  "security.bans.statePast": { args: [], tags: [] },
+  "security.bans.subject": { args: [], tags: [] },
+  "security.bans.table": { args: [], tags: [] },
+  "security.bans.title": { args: ["scope"], tags: [] },
+  "security.bans.writes": { args: [], tags: [] },
+  "security.boot.failed": { args: ["error"], tags: [] },
+  "security.boot.stepUpFailed": { args: ["error"], tags: [] },
+  "security.breakGlass.code": { args: [], tags: [] },
+  "security.breakGlass.codePlaceholder": { args: [], tags: [] },
+  "security.breakGlass.failed": { args: [], tags: [] },
+  "security.breakGlass.intro": { args: [], tags: [] },
+  "security.breakGlass.locked": { args: [], tags: [] },
+  "security.breakGlass.password": { args: [], tags: [] },
+  "security.breakGlass.passwordPlaceholder": { args: [], tags: [] },
+  "security.breakGlass.submit": { args: [], tags: [] },
+  "security.breakGlass.title": { args: [], tags: [] },
+  "security.breakGlass.wrong": { args: [], tags: [] },
+  "security.bulkLift.approval": { args: [], tags: [] },
+  "security.bulkLift.countFailed": { args: [], tags: [] },
+  "security.bulkLift.counting": { args: [], tags: [] },
+  "security.bulkLift.lift": { args: [], tags: [] },
+  "security.bulkLift.liftCount": { args: ["count"], tags: [] },
+  "security.bulkLift.lifted": { args: ["count"], tags: [] },
+  "security.bulkLift.lifting": { args: [], tags: [] },
+  "security.bulkLift.matched": { args: ["count"], tags: [] },
+  "security.bulkLift.none": { args: [], tags: [] },
+  "security.bulkLift.title": { args: [], tags: [] },
+  "security.changes.after": { args: [], tags: [] },
+  "security.changes.before": { args: [], tags: [] },
+  "security.changes.label": { args: [], tags: [] },
+  "security.changes.where": { args: [], tags: [] },
+  "security.eventDrawer.action": { args: [], tags: [] },
+  "security.eventDrawer.actions": { args: [], tags: [] },
+  "security.eventDrawer.answer": { args: [], tags: [] },
+  "security.eventDrawer.answerHeaders": { args: [], tags: [] },
+  "security.eventDrawer.asn": { args: [], tags: [] },
+  "security.eventDrawer.back": { args: [], tags: [] },
+  "security.eventDrawer.banApiKey": { args: [], tags: [] },
+  "security.eventDrawer.banIp": { args: [], tags: [] },
+  "security.eventDrawer.banUser": { args: [], tags: [] },
+  "security.eventDrawer.body": { args: [], tags: [] },
+  "security.eventDrawer.country": { args: [], tags: [] },
+  "security.eventDrawer.cut": { args: [], tags: [] },
+  "security.eventDrawer.cutYes": { args: [], tags: [] },
+  "security.eventDrawer.dryRun": { args: [], tags: [] },
+  "security.eventDrawer.headers": { args: [], tags: [] },
+  "security.eventDrawer.id": { args: [], tags: [] },
+  "security.eventDrawer.latency": { args: [], tags: [] },
+  "security.eventDrawer.latencyMs": { args: ["ms"], tags: [] },
+  "security.eventDrawer.length": { args: [], tags: [] },
+  "security.eventDrawer.lengthBytes": { args: ["length"], tags: [] },
+  "security.eventDrawer.listIp": { args: [], tags: [] },
+  "security.eventDrawer.loading": { args: [], tags: [] },
+  "security.eventDrawer.no": { args: [], tags: [] },
+  "security.eventDrawer.noAccess": { args: [], tags: [] },
+  "security.eventDrawer.noAccessTitle": { args: [], tags: [] },
+  "security.eventDrawer.noSample": { args: [], tags: [] },
+  "security.eventDrawer.notFound": { args: ["id"], tags: [] },
+  "security.eventDrawer.notFoundTitle": { args: [], tags: [] },
+  "security.eventDrawer.query": { args: [], tags: [] },
+  "security.eventDrawer.readFailed": { args: [], tags: [] },
+  "security.eventDrawer.recordedSample": { args: [], tags: [] },
+  "security.eventDrawer.redactedRequest": { args: [], tags: [] },
+  "security.eventDrawer.request": { args: [], tags: [] },
+  "security.eventDrawer.requestBody": { args: [], tags: [] },
+  "security.eventDrawer.requestHeaders": { args: [], tags: [] },
+  "security.eventDrawer.requestQuery": { args: [], tags: [] },
+  "security.eventDrawer.route": { args: [], tags: [] },
+  "security.eventDrawer.rule": { args: [], tags: [] },
+  "security.eventDrawer.rulesHit": { args: [], tags: [] },
+  "security.eventDrawer.sampleRate": { args: [], tags: [] },
+  "security.eventDrawer.sampleRateValue": { args: ["every"], tags: [] },
+  "security.eventDrawer.service": { args: [], tags: [] },
+  "security.eventDrawer.status": { args: [], tags: [] },
+  "security.eventDrawer.subjects": { args: [], tags: [] },
+  "security.eventDrawer.time": { args: [], tags: [] },
+  "security.eventDrawer.title": { args: [], tags: [] },
+  "security.eventDrawer.type": { args: [], tags: [] },
+  "security.eventDrawer.yes": { args: [], tags: [] },
+  "security.eventFilters.action": { args: [], tags: [] },
+  "security.eventFilters.address": { args: [], tags: [] },
+  "security.eventFilters.addressExample": { args: [], tags: [] },
+  "security.eventFilters.anyAction": { args: [], tags: [] },
+  "security.eventFilters.apiKeyKey": { args: [], tags: [] },
+  "security.eventFilters.apply": { args: [], tags: [] },
+  "security.eventFilters.asn": { args: [], tags: [] },
+  "security.eventFilters.asnExample": { args: [], tags: [] },
+  "security.eventFilters.both": { args: [], tags: [] },
+  "security.eventFilters.chooseAction": { args: [], tags: [] },
+  "security.eventFilters.chooseDryRun": { args: [], tags: [] },
+  "security.eventFilters.clear": { args: [], tags: [] },
+  "security.eventFilters.country": { args: [], tags: [] },
+  "security.eventFilters.countryExample": { args: [], tags: [] },
+  "security.eventFilters.dryRun": { args: [], tags: [] },
+  "security.eventFilters.dryRunOnly": { args: [], tags: [] },
+  "security.eventFilters.enforcedOnly": { args: [], tags: [] },
+  "security.eventFilters.from": { args: [], tags: [] },
+  "security.eventFilters.keyExample": { args: [], tags: [] },
+  "security.eventFilters.label": { args: [], tags: [] },
+  "security.eventFilters.rangeWrong": { args: [], tags: [] },
+  "security.eventFilters.route": { args: [], tags: [] },
+  "security.eventFilters.routeExample": { args: [], tags: [] },
+  "security.eventFilters.rule": { args: [], tags: [] },
+  "security.eventFilters.ruleExample": { args: [], tags: [] },
+  "security.eventFilters.to": { args: [], tags: [] },
+  "security.eventFilters.userKey": { args: [], tags: [] },
+  "security.eventFilters.usernameKey": { args: [], tags: [] },
+  "security.events.emptyFiltered": { args: [], tags: [] },
+  "security.events.emptyNone": { args: [], tags: [] },
+  "security.events.emptyTitle": { args: [], tags: [] },
+  "security.events.loading": { args: [], tags: [] },
+  "security.events.pages": { args: [], tags: [] },
+  "security.events.readFailed": { args: [], tags: [] },
+  "security.events.table": { args: [], tags: [] },
+  "security.events.title": { args: ["scope"], tags: [] },
+  "security.eventsNew.count": { args: ["count"], tags: [] },
+  "security.eventsNew.countOrMore": { args: ["count"], tags: [] },
+  "security.eventsNew.mayHaveArrived": { args: [], tags: [] },
+  "security.eventsTable.columnAction": { args: [], tags: [] },
+  "security.eventsTable.columnCountryAsn": { args: [], tags: [] },
+  "security.eventsTable.columnDryRun": { args: [], tags: [] },
+  "security.eventsTable.columnLatency": { args: [], tags: [] },
+  "security.eventsTable.columnRoute": { args: [], tags: [] },
+  "security.eventsTable.columnRule": { args: [], tags: [] },
+  "security.eventsTable.columnService": { args: [], tags: [] },
+  "security.eventsTable.columnStatus": { args: [], tags: [] },
+  "security.eventsTable.columnSubjects": { args: [], tags: [] },
+  "security.eventsTable.columnTime": { args: [], tags: [] },
+  "security.eventsTable.latency": { args: ["ms"], tags: [] },
+  "security.eventsTable.no": { args: [], tags: [] },
+  "security.eventsTable.open": { args: ["id"], tags: [] },
+  "security.eventsTable.yes": { args: [], tags: [] },
+  "security.impact.noChange": { args: [], tags: [] },
+  "security.impact.replayed": { args: ["events", "services"], tags: [] },
+  "security.impact.transition": { args: ["count", "from", "to"], tags: [] },
+  "security.layout.actingFor": { args: ["operator", "realActor"], tags: [] },
+  "security.layout.breakGlassTitle": { args: [], tags: [] },
+  "security.layout.breakGlassUntil": { args: ["until"], tags: [] },
+  "security.layout.sections": { args: [], tags: [] },
+  "security.layout.signedInAs": { args: ["operator"], tags: [] },
+  "security.layout.skip": { args: [], tags: [] },
+  "security.layout.themeDark": { args: [], tags: [] },
+  "security.layout.themeLabel": { args: ["next", "theme"], tags: [] },
+  "security.layout.themeLight": { args: [], tags: [] },
+  "security.layout.themePrefix": { args: [], tags: [] },
+  "security.layout.themeSystem": { args: [], tags: [] },
+  "security.listEntryNew.action": { args: [], tags: [] },
+  "security.listEntryNew.actionHint": { args: [], tags: [] },
+  "security.listEntryNew.actionHintCountry": { args: [], tags: [] },
+  "security.listEntryNew.alreadyPast": { args: [], tags: [] },
+  "security.listEntryNew.backToLists": { args: [], tags: [] },
+  "security.listEntryNew.cancel": { args: [], tags: [] },
+  "security.listEntryNew.choose": { args: [], tags: [] },
+  "security.listEntryNew.chooseAction": { args: [], tags: [] },
+  "security.listEntryNew.chooseKind": { args: [], tags: [] },
+  "security.listEntryNew.chooseMode": { args: [], tags: [] },
+  "security.listEntryNew.confirmTitle": { args: ["scope"], tags: [] },
+  "security.listEntryNew.conflictDetail": { args: [], tags: [] },
+  "security.listEntryNew.conflictTitle": { args: [], tags: [] },
+  "security.listEntryNew.description": { args: [], tags: [] },
+  "security.listEntryNew.entryCard": { args: [], tags: [] },
+  "security.listEntryNew.expires": { args: [], tags: [] },
+  "security.listEntryNew.expiresHint": { args: [], tags: [] },
+  "security.listEntryNew.kind": { args: [], tags: [] },
+  "security.listEntryNew.kindApiKey": { args: [], tags: [] },
+  "security.listEntryNew.kindApiKeyHash": { args: [], tags: [] },
+  "security.listEntryNew.kindAsn": { args: [], tags: [] },
+  "security.listEntryNew.kindCountry": { args: [], tags: [] },
+  "security.listEntryNew.kindIp": { args: [], tags: [] },
+  "security.listEntryNew.kindUser": { args: [], tags: [] },
+  "security.listEntryNew.kindUserHash": { args: [], tags: [] },
+  "security.listEntryNew.lists": { args: [], tags: [] },
+  "security.listEntryNew.loadFailed": { args: [], tags: [] },
+  "security.listEntryNew.loading": { args: [], tags: [] },
+  "security.listEntryNew.locked": { args: [], tags: [] },
+  "security.listEntryNew.lockedHint": { args: [], tags: [] },
+  "security.listEntryNew.mode": { args: [], tags: [] },
+  "security.listEntryNew.modeDefault": { args: [], tags: [] },
+  "security.listEntryNew.modeHint": { args: [], tags: [] },
+  "security.listEntryNew.noAccessSection": { args: [], tags: [] },
+  "security.listEntryNew.override": { args: [], tags: [] },
+  "security.listEntryNew.overrideHint": { args: [], tags: [] },
+  "security.listEntryNew.paths": { args: [], tags: [] },
+  "security.listEntryNew.pathsHint": { args: [], tags: [] },
+  "security.listEntryNew.pathsPlaceholder": { args: [], tags: [] },
+  "security.listEntryNew.reason": { args: [], tags: [] },
+  "security.listEntryNew.reasonHint": { args: [], tags: [] },
+  "security.listEntryNew.reasonPlaceholder": { args: [], tags: [] },
+  "security.listEntryNew.reload": { args: [], tags: [] },
+  "security.listEntryNew.savedBody": { args: ["scope"], tags: [] },
+  "security.listEntryNew.savedTitle": { args: [], tags: [] },
+  "security.listEntryNew.saving": { args: [], tags: [] },
+  "security.listEntryNew.submit": { args: [], tags: [] },
+  "security.listEntryNew.summary": {
+    args: ["action", "expires", "hasExpiry", "hasPaths", "paths"],
+    tags: ["strong", "subject"],
+  },
+  "security.listEntryNew.title": { args: ["scope"], tags: [] },
+  "security.listEntryNew.value": { args: [], tags: [] },
+  "security.listEntryNew.valueHintAccount": { args: [], tags: [] },
+  "security.listEntryNew.valueHintAsn": { args: [], tags: [] },
+  "security.listEntryNew.valueHintCountry": { args: [], tags: [] },
+  "security.listEntryNew.valueHintIp": { args: [], tags: [] },
+  "security.listEntryNew.valueHintKey": { args: [], tags: [] },
+  "security.listEntryNew.valuePlaceholder": { args: [], tags: [] },
+  "security.lists.action": { args: [], tags: [] },
+  "security.lists.addEntry": { args: [], tags: [] },
+  "security.lists.allPaths": { args: [], tags: [] },
+  "security.lists.anyAction": { args: [], tags: [] },
+  "security.lists.anyExpiry": { args: [], tags: [] },
+  "security.lists.anyKind": { args: [], tags: [] },
+  "security.lists.anyScope": { args: [], tags: [] },
+  "security.lists.approvalDangerous": { args: ["items"], tags: [] },
+  "security.lists.approvalOpened": {
+    args: ["expires", "id", "status"],
+    tags: ["strong"],
+  },
+  "security.lists.chooseAction": { args: [], tags: [] },
+  "security.lists.chooseExpiry": { args: [], tags: [] },
+  "security.lists.chooseKind": { args: [], tags: [] },
+  "security.lists.chooseOrigin": { args: [], tags: [] },
+  "security.lists.colActions": { args: [], tags: [] },
+  "security.lists.colExpires": { args: [], tags: [] },
+  "security.lists.colLocked": { args: [], tags: [] },
+  "security.lists.colMode": { args: [], tags: [] },
+  "security.lists.colOverride": { args: [], tags: [] },
+  "security.lists.colPaths": { args: [], tags: [] },
+  "security.lists.colReason": { args: [], tags: [] },
+  "security.lists.colSubject": { args: [], tags: [] },
+  "security.lists.diff": {
+    args: ["added", "changed", "others", "removed"],
+    tags: [],
+  },
+  "security.lists.discardBody": { args: ["number"], tags: [] },
+  "security.lists.discardChanges": { args: [], tags: [] },
+  "security.lists.discardDraft": { args: [], tags: [] },
+  "security.lists.discardTitle": { args: [], tags: [] },
+  "security.lists.discardUnpublished": { args: [], tags: [] },
+  "security.lists.dismiss": { args: [], tags: [] },
+  "security.lists.draft": { args: [], tags: [] },
+  "security.lists.draftConflictDetail": { args: [], tags: [] },
+  "security.lists.draftConflictTitle": { args: [], tags: [] },
+  "security.lists.draftDiscarded": { args: [], tags: [] },
+  "security.lists.draftSaved": { args: [], tags: [] },
+  "security.lists.empty": { args: [], tags: [] },
+  "security.lists.emptyDetail": { args: [], tags: [] },
+  "security.lists.expired": { args: [], tags: [] },
+  "security.lists.expiring": { args: [], tags: [] },
+  "security.lists.expiry": { args: [], tags: [] },
+  "security.lists.exportCsv": { args: [], tags: [] },
+  "security.lists.filters": { args: [], tags: [] },
+  "security.lists.headConflictDetail": { args: [], tags: [] },
+  "security.lists.headConflictTitle": { args: [], tags: [] },
+  "security.lists.importCsv": { args: [], tags: [] },
+  "security.lists.inherited": { args: [], tags: [] },
+  "security.lists.inheritedFailed": { args: [], tags: [] },
+  "security.lists.kind": { args: [], tags: [] },
+  "security.lists.kindApiKey": { args: [], tags: [] },
+  "security.lists.kindAsn": { args: [], tags: [] },
+  "security.lists.kindCountry": { args: [], tags: [] },
+  "security.lists.kindIp": { args: [], tags: [] },
+  "security.lists.kindUser": { args: [], tags: [] },
+  "security.lists.loadFailed": { args: [], tags: [] },
+  "security.lists.loading": { args: [], tags: [] },
+  "security.lists.lockedReadOnly": { args: [], tags: [] },
+  "security.lists.never": { args: [], tags: [] },
+  "security.lists.noDiff": { args: [], tags: [] },
+  "security.lists.noMatch": { args: [], tags: [] },
+  "security.lists.noMatchDetail": { args: [], tags: [] },
+  "security.lists.notExported": { args: ["count"], tags: [] },
+  "security.lists.nothingPublished": { args: [], tags: [] },
+  "security.lists.origin": { args: [], tags: [] },
+  "security.lists.pages": { args: [], tags: [] },
+  "security.lists.permanent": { args: [], tags: [] },
+  "security.lists.publish": { args: [], tags: [] },
+  "security.lists.published": { args: ["number"], tags: [] },
+  "security.lists.readOnly": { args: [], tags: [] },
+  "security.lists.reload": { args: [], tags: [] },
+  "security.lists.remove": { args: [], tags: [] },
+  "security.lists.saveDraft": { args: [], tags: [] },
+  "security.lists.saveFailed": { args: [], tags: [] },
+  "security.lists.savedDraft": {
+    args: ["by", "number", "revision", "summary"],
+    tags: ["diff", "strong"],
+  },
+  "security.lists.savedDraftUnpublished": {
+    args: ["by", "revision", "summary"],
+    tags: ["diff", "strong"],
+  },
+  "security.lists.saving": { args: [], tags: [] },
+  "security.lists.search": { args: [], tags: [] },
+  "security.lists.searchPlaceholder": { args: [], tags: [] },
+  "security.lists.showingPublished": { args: ["number"], tags: [] },
+  "security.lists.table": { args: ["scope"], tags: [] },
+  "security.lists.thisScope": { args: [], tags: [] },
+  "security.lists.title": { args: ["scope"], tags: [] },
+  "security.lists.undo": { args: [], tags: [] },
+  "security.lists.unsaved": { args: ["added", "removed"], tags: ["strong"] },
+  "security.lists.unsavedBadge": { args: [], tags: [] },
+  "security.lists.yes": { args: [], tags: [] },
+  "security.listsCsv.columnProblem": { args: ["column", "problem"], tags: [] },
+  "security.listsCsv.empty": { args: [], tags: [] },
+  "security.listsCsv.kindOneOf": { args: ["kinds"], tags: [] },
+  "security.listsCsv.missingAndUnknownColumns": {
+    args: ["missing", "missingNames", "unknown", "unknownNames"],
+    tags: [],
+  },
+  "security.listsCsv.missingColumns": { args: ["count", "names"], tags: [] },
+  "security.listsCsv.noRows": { args: [], tags: [] },
+  "security.listsCsv.repeats": { args: ["line"], tags: [] },
+  "security.listsCsv.tooManyCells": { args: ["cells", "names"], tags: [] },
+  "security.listsCsv.tooManyRows": { args: ["max", "rows"], tags: [] },
+  "security.listsCsv.trueOrFalse": { args: [], tags: [] },
+  "security.listsCsv.unclosedQuote": { args: [], tags: [] },
+  "security.listsCsv.unknownColumns": { args: ["count", "names"], tags: [] },
+  "security.listsImport.add": { args: [], tags: [] },
+  "security.listsImport.addCount": { args: ["count"], tags: [] },
+  "security.listsImport.cancel": { args: [], tags: [] },
+  "security.listsImport.check": { args: [], tags: [] },
+  "security.listsImport.description": { args: ["max"], tags: [] },
+  "security.listsImport.file": { args: [], tags: [] },
+  "security.listsImport.hint": { args: ["columns"], tags: ["code"] },
+  "security.listsImport.more": { args: ["count"], tags: [] },
+  "security.listsImport.paste": { args: [], tags: [] },
+  "security.listsImport.pastePlaceholder": { args: [], tags: [] },
+  "security.listsImport.problem": { args: ["line", "message"], tags: [] },
+  "security.listsImport.ready": { args: ["count"], tags: [] },
+  "security.listsImport.refused": { args: ["count"], tags: [] },
+  "security.listsImport.title": { args: [], tags: [] },
+  "security.listsParts.accountKind": { args: ["kind"], tags: [] },
+  "security.listsParts.dismiss": { args: [], tags: [] },
+  "security.listsParts.enteredItem": {
+    args: ["key", "kind", "typed"],
+    tags: ["code"],
+  },
+  "security.listsParts.keyedWhenSaved": { args: [], tags: [] },
+  "security.listsParts.savedAsKeys": { args: [], tags: ["strong"] },
+  "security.listsPrefill.badAction": { args: [], tags: [] },
+  "security.listsPrefill.badValue": { args: ["kind"], tags: [] },
+  "security.listsPrefill.countryAllow": { args: [], tags: [] },
+  "security.listsPrefill.manySubjects": { args: ["names"], tags: [] },
+  "security.listsPublish.description": { args: ["scope", "summary"], tags: [] },
+  "security.listsPublish.estimate": { args: [], tags: [] },
+  "security.listsPublish.estimateFailed": { args: [], tags: [] },
+  "security.listsPublish.estimating": { args: [], tags: [] },
+  "security.listsPublish.message": { args: [], tags: [] },
+  "security.listsPublish.messageHint": { args: [], tags: [] },
+  "security.listsPublish.messagePlaceholder": { args: [], tags: [] },
+  "security.listsPublish.publish": { args: [], tags: [] },
+  "security.listsPublish.publishTitle": { args: ["scope"], tags: [] },
+  "security.listsPublish.publishing": { args: [], tags: [] },
+  "security.listsPublish.rollback": { args: [], tags: [] },
+  "security.listsPublish.rollbackTitle": {
+    args: ["number", "scope"],
+    tags: [],
+  },
+  "security.listsPublish.rollingBack": { args: [], tags: [] },
+  "security.listsPublish.typeToConfirm": { args: ["scope"], tags: ["code"] },
+  "security.listsValidate.allowTooWide": { args: ["bits"], tags: [] },
+  "security.listsValidate.alreadyListed": { args: [], tags: [] },
+  "security.listsValidate.countryAllow": { args: [], tags: [] },
+  "security.listsValidate.modeOneOf": { args: ["modes"], tags: [] },
+  "security.listsValidate.notApiKeyId": { args: [], tags: [] },
+  "security.listsValidate.notApiKeyKey": { args: [], tags: [] },
+  "security.listsValidate.notAsn": { args: [], tags: [] },
+  "security.listsValidate.notCountry": { args: [], tags: [] },
+  "security.listsValidate.notIp": { args: [], tags: [] },
+  "security.listsValidate.notTimestamp": { args: [], tags: [] },
+  "security.listsValidate.notUserId": { args: [], tags: [] },
+  "security.listsValidate.notUserKey": { args: [], tags: [] },
+  "security.listsValidate.overrideAllowOnly": { args: [], tags: [] },
+  "security.listsValidate.pathSlash": { args: [], tags: [] },
+  "security.listsValidate.reasonTooLong": { args: ["max"], tags: [] },
+  "security.listsValidate.required": { args: [], tags: [] },
+  "security.listsValidate.tooManyPaths": { args: [], tags: [] },
+  "security.listsValidate.zeroRange": { args: [], tags: [] },
+  "security.live.answered": { args: ["status"], tags: [] },
+  "security.live.connecting": { args: [], tags: [] },
+  "security.live.connectingTitle": { args: ["seconds"], tags: [] },
+  "security.live.live": { args: [], tags: [] },
+  "security.live.liveTitle": { args: [], tags: [] },
+  "security.live.offTitle": { args: ["seconds"], tags: [] },
+  "security.live.polling": { args: ["seconds"], tags: [] },
+  "security.live.reconnecting": { args: [], tags: [] },
+  "security.live.reconnectingTitle": {
+    args: ["detail", "hasDetail", "seconds"],
+    tags: [],
+  },
+  "security.live.refusedTitle": {
+    args: ["detail", "hasDetail", "seconds"],
+    tags: [],
+  },
+  "security.meta.loading": { args: [], tags: [] },
+  "security.noAccess.noScope": { args: ["section"], tags: [] },
+  "security.noAccess.notHere": {
+    args: ["needs", "scope", "section"],
+    tags: [],
+  },
+  "security.noAccess.title": { args: [], tags: [] },
+  "security.notFound.body": { args: [], tags: ["link"] },
+  "security.notFound.title": { args: [], tags: [] },
+  "security.scope.choose": { args: [], tags: [] },
+  "security.scope.filter": { args: [], tags: [] },
+  "security.scope.global": { args: [], tags: [] },
+  "security.scope.group": { args: ["id"], tags: [] },
+  "security.scope.label": { args: [], tags: [] },
+  "security.scope.service": { args: ["id"], tags: [] },
+  "security.secretOnce.copyLabel": { args: ["label"], tags: [] },
+  "security.secretOnce.done": { args: [], tags: [] },
+  "security.secretOnce.shown": { args: ["label", "use"], tags: ["strong"] },
+  "security.session.who": { args: ["id", "name"], tags: [] },
+  "security.sessionForm.activityMissing": { args: [], tags: [] },
+  "security.sessionForm.durationFormat": { args: ["example"], tags: [] },
+  "security.sessionForm.durationLength": {
+    args: ["example", "max", "min"],
+    tags: [],
+  },
+  "security.sessionForm.durationMissing": { args: ["example"], tags: [] },
+  "security.sessionForm.keyboard": { args: [], tags: [] },
+  "security.sessionForm.keyboardHint": { args: [], tags: [] },
+  "security.sessionForm.navigation": { args: [], tags: [] },
+  "security.sessionForm.navigationHint": { args: [], tags: [] },
+  "security.sessionForm.pointer": { args: [], tags: [] },
+  "security.sessionForm.pointerHint": { args: [], tags: [] },
+  "security.sessionForm.read": { args: [], tags: [] },
+  "security.sessionForm.readHint": { args: [], tags: [] },
+  "security.sessionForm.required": { args: ["max"], tags: [] },
+  "security.sessionForm.scroll": { args: [], tags: [] },
+  "security.sessionForm.scrollHint": { args: [], tags: [] },
+  "security.sessionForm.timeoutCeiling": { args: ["max"], tags: [] },
+  "security.sessionForm.timeoutRange": { args: [], tags: [] },
+  "security.sessionForm.unlockBoth": { args: [], tags: [] },
+  "security.sessionForm.unlockEither": { args: [], tags: [] },
+  "security.sessionForm.unlockPassword": { args: [], tags: [] },
+  "security.sessionForm.unlockTotp": { args: [], tags: [] },
+  "security.sessionForm.warnLong": { args: ["duration"], tags: [] },
+  "security.sessionForm.warnShort": { args: [], tags: [] },
+  "security.sessionForm.write": { args: [], tags: [] },
+  "security.sessionForm.writeHint": { args: [], tags: [] },
+  "security.sessions.activity": { args: [], tags: [] },
+  "security.sessions.activityHint": { args: [], tags: [] },
+  "security.sessions.after": { args: [], tags: [] },
+  "security.sessions.afterCeiling": { args: ["ceiling"], tags: [] },
+  "security.sessions.afterHint": { args: [], tags: [] },
+  "security.sessions.afterPlaceholder": { args: [], tags: [] },
+  "security.sessions.approval": { args: [], tags: [] },
+  "security.sessions.card": { args: [], tags: [] },
+  "security.sessions.changed": { args: [], tags: [] },
+  "security.sessions.conflict": { args: [], tags: [] },
+  "security.sessions.description": { args: [], tags: [] },
+  "security.sessions.discard": { args: [], tags: [] },
+  "security.sessions.enabled": { args: [], tags: [] },
+  "security.sessions.enabledCeiling": { args: ["ceiling"], tags: [] },
+  "security.sessions.enabledHint": { args: [], tags: [] },
+  "security.sessions.loading": { args: [], tags: [] },
+  "security.sessions.lock": { args: [], tags: [] },
+  "security.sessions.lockHint": { args: [], tags: [] },
+  "security.sessions.logout": { args: [], tags: [] },
+  "security.sessions.logoutHint": { args: [], tags: [] },
+  "security.sessions.noHook": { args: [], tags: ["code"] },
+  "security.sessions.onExpire": { args: [], tags: [] },
+  "security.sessions.readError": { args: [], tags: [] },
+  "security.sessions.reload": { args: [], tags: [] },
+  "security.sessions.save": { args: [], tags: [] },
+  "security.sessions.saveError": { args: [], tags: [] },
+  "security.sessions.saved": { args: [], tags: [] },
+  "security.sessions.saving": { args: [], tags: [] },
+  "security.sessions.seeApproval": { args: [], tags: [] },
+  "security.sessions.stepUp": { args: [], tags: [] },
+  "security.sessions.title": { args: [], tags: [] },
+  "security.sessions.unchanged": { args: [], tags: [] },
+  "security.sessions.unlockHint": { args: [], tags: [] },
+  "security.sessions.unlockWith": { args: [], tags: [] },
+  "security.sessions.warn": { args: [], tags: [] },
+  "security.sessions.warnHint": { args: [], tags: [] },
+  "security.sessions.warnPlaceholder": { args: [], tags: [] },
+  "security.signIn.breakGlass": { args: [], tags: [] },
+  "security.signIn.denied": { args: [], tags: [] },
+  "security.signIn.failed": { args: [], tags: [] },
+  "security.signIn.required": { args: [], tags: [] },
+  "security.signIn.signIn": { args: [], tags: [] },
+  "security.stepUp.cancel": { args: [], tags: [] },
+  "security.stepUp.checking": { args: [], tags: [] },
+  "security.stepUp.close": { args: [], tags: [] },
+  "security.stepUp.code": { args: [], tags: [] },
+  "security.stepUp.codePrompt": { args: [], tags: [] },
+  "security.stepUp.confirm": { args: [], tags: [] },
+  "security.stepUp.confirmed": { args: [], tags: [] },
+  "security.stepUp.confirmedNoOpener": { args: [], tags: [] },
+  "security.stepUp.continue": { args: [], tags: [] },
+  "security.stepUp.differentUser": { args: [], tags: [] },
+  "security.stepUp.intro": { args: [], tags: [] },
+  "security.stepUp.introPasswordOnly": { args: [], tags: [] },
+  "security.stepUp.locked": { args: [], tags: [] },
+  "security.stepUp.noSecondFactor": { args: [], tags: [] },
+  "security.stepUp.noSession": { args: [], tags: [] },
+  "security.stepUp.password": { args: [], tags: [] },
+  "security.stepUp.passwordPlaceholder": { args: [], tags: [] },
+  "security.stepUp.refused": { args: ["code", "hasCode", "status"], tags: [] },
+  "security.stepUp.serverError": { args: [], tags: [] },
+  "security.stepUp.signedInAs": { args: ["email"], tags: ["strong"] },
+  "security.stepUp.startAgain": { args: [], tags: [] },
+  "security.stepUp.startAgainButton": { args: [], tags: [] },
+  "security.stepUp.title": { args: [], tags: [] },
+  "security.stepUp.tooManyMinutes": { args: ["minutes"], tags: [] },
+  "security.stepUp.tooManySeconds": { args: ["seconds"], tags: [] },
+  "security.stepUp.tryAgain": { args: [], tags: [] },
+  "security.stepUp.unreachable": { args: [], tags: [] },
+  "security.stepUp.wrongCode": { args: [], tags: [] },
+  "security.stepUp.wrongPassword": { args: [], tags: [] },
+  "security.stepUpNotice.blocked": { args: [], tags: [] },
+  "security.stepUpNotice.breakGlass": { args: [], tags: [] },
+  "security.stepUpNotice.cancel": { args: [], tags: [] },
+  "security.stepUpNotice.closed": { args: [], tags: [] },
+  "security.stepUpNotice.endBreakGlass": { args: [], tags: [] },
+  "security.stepUpNotice.notConfirmed": { args: [], tags: [] },
+  "security.stepUpNotice.notConfirmedDetail": { args: [], tags: [] },
+  "security.stepUpNotice.notConfirmedRetried": { args: [], tags: [] },
+  "security.stepUpNotice.open": { args: [], tags: [] },
+  "security.stepUpNotice.refused": { args: [], tags: [] },
+  "security.stepUpNotice.reopen": { args: [], tags: [] },
+  "security.stepUpNotice.title": { args: [], tags: [] },
+  "security.stepUpNotice.tryAgain": { args: [], tags: [] },
+  "security.stepUpNotice.waiting": { args: [], tags: [] },
+  "security.subject.apiKey": { args: [], tags: [] },
+  "security.subject.asn": { args: [], tags: [] },
+  "security.subject.cidr": { args: [], tags: [] },
+  "security.subject.country": { args: [], tags: [] },
+  "security.subject.ip": { args: [], tags: [] },
+  "security.subject.user": { args: [], tags: [] },
+  "security.subject.username": { args: [], tags: [] },
+  "security.time.at": { args: ["at"], tags: [] },
+  "security.time.never": { args: [], tags: [] },
 });
 
 /** The languages the security UI has built in besides English (the pseudo-locales aside). */

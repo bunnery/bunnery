@@ -21,6 +21,8 @@ import { breakGlassStore } from "./session/breakGlass";
 import { applyTheme, initialTheme, LOCALE_STORAGE_KEY } from "./theme";
 import { brandedTitle } from "../../lib/kit/browser/brand.ts";
 import { servedEncryptor, servedFetch } from "../kit/servedEncryptor";
+import { getText } from "../kit/i18n";
+import { BOOT_TEXT } from "./bootText";
 
 /** Options of {@link boot} (tests inject these). */
 export interface BootOptions {
@@ -68,7 +70,9 @@ export function boot(options: BootOptions = {}): BootResult {
   try {
     config = readUiConfig(doc);
   } catch (error) {
-    container.textContent = `The security UI could not start: ${error instanceof Error ? error.message : String(error)}`;
+    container.textContent = getText(BOOT_TEXT)("failed", {
+      error: error instanceof Error ? error.message : String(error),
+    });
     throw error;
   }
   applyTheme(initialTheme(config.theme), doc.documentElement);
@@ -94,7 +98,9 @@ export function boot(options: BootOptions = {}): BootResult {
         renderStepUpPage(root, config, stepUp, doc, clientOptions?.fetch);
       })
       .catch((error: unknown) => {
-        container.textContent = `The step-up page could not load: ${error instanceof Error ? error.message : String(error)}`;
+        container.textContent = getText(BOOT_TEXT)("stepUpFailed", {
+          error: error instanceof Error ? error.message : String(error),
+        });
       });
     return { config, root };
   }
