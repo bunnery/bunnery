@@ -488,6 +488,10 @@ blindly.
   frontend encrypts a request body, a single value or any data with a public
   key, and the API decrypts it with the private key (HPKE, RFC 9180); replies,
   uploads, NestJS and WebSocket messages included.
+  - Sub-plan: [`jobs-live-client.md`](encryption/jobs-live-client.md) — a
+    public client for @bunnery/jobs' live socket, plain and encrypted
+    (`connectJobsLive` in `@bunnery/jobs/api/contract`, #1299), with the
+    jobs console moved onto it; approved 2026-12-25, being built for 4.4.0.
   - Evidence: [`encryption/evidence/`](encryption/evidence/README.md) —
     prototypes on Bun 1.5.0-canary.1 at `a3eb13914`: HPKE on WebCrypto and on
     `node:crypto`, timed and against the RFC's value; the round trip through
