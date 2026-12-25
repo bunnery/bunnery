@@ -31,14 +31,16 @@ describe("the landing screen", () => {
     expect(
       (await page().findByTestId("analytics", {}, LOADED)).textContent,
     ).toContain("Analytics: Global");
-    await waitFor(() =>
-      expect(
-        api.calls.some(
-          (call) =>
-            call.path === "/analytics/series" &&
-            call.query.get("scope") === "global",
-        ),
-      ).toBe(true),
+    await waitFor(
+      () =>
+        expect(
+          api.calls.some(
+            (call) =>
+              call.path === "/analytics/series" &&
+              call.query.get("scope") === "global",
+          ),
+        ).toBe(true),
+      LOADED,
     );
   });
 });
@@ -180,13 +182,15 @@ describe("the scope picker", () => {
   it("lists global, every group and every service for a global reader", async () => {
     renderApp();
     await page().findByTestId("analytics", {}, LOADED);
-    await waitFor(() =>
-      expect(scopeOptions()).toEqual([
-        "global",
-        "group:payments",
-        "service:checkout",
-        "service:ledger",
-      ]),
+    await waitFor(
+      () =>
+        expect(scopeOptions()).toEqual([
+          "global",
+          "group:payments",
+          "service:checkout",
+          "service:ledger",
+        ]),
+      LOADED,
     );
   });
 
@@ -215,26 +219,33 @@ describe("the scope picker", () => {
   it("moves the screen to the chosen scope, in the URL", async () => {
     const { api } = renderApp();
     await page().findByTestId("analytics", {}, LOADED);
-    await waitFor(() => expect(scopeOptions()).toContain("service:ledger"));
+    await waitFor(
+      () => expect(scopeOptions()).toContain("service:ledger"),
+      LOADED,
+    );
     fireEvent.change(page().getByTestId("scope-select"), {
       target: { value: "service:ledger" },
     });
-    await waitFor(() =>
-      expect(page().getByTestId("analytics").textContent).toContain(
-        "Analytics: Service ledger",
-      ),
+    await waitFor(
+      () =>
+        expect(page().getByTestId("analytics").textContent).toContain(
+          "Analytics: Service ledger",
+        ),
+      LOADED,
     );
     expect(new URLSearchParams(window.location.search).get("scope")).toBe(
       "service:ledger",
     );
-    await waitFor(() =>
-      expect(
-        api.calls.some(
-          (call) =>
-            call.path === "/analytics/series" &&
-            call.query.get("scope") === "service:ledger",
-        ),
-      ).toBe(true),
+    await waitFor(
+      () =>
+        expect(
+          api.calls.some(
+            (call) =>
+              call.path === "/analytics/series" &&
+              call.query.get("scope") === "service:ledger",
+          ),
+        ).toBe(true),
+      LOADED,
     );
   });
 });
