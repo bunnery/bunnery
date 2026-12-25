@@ -1413,8 +1413,9 @@ const security = createSecurity({
 
 `./partners` checks the calls a partner (a company, a system) makes to your
 API through its OAuth clients. Each client has four settings, read from your
-callback on every call, so a revoked client or a new key applies on the next
-call:
+callback on every call (or from a security store, with
+[the store-backed registry](#the-store-backed-registry)), so a revoked client
+or a new key applies on the next call:
 
 1. **Client authentication** at the token endpoint: a secret the server
    made (`client_secret`), a signed JWT (`private_key_jwt`, RFC 7523), or a
@@ -1605,6 +1606,76 @@ Certificate binding reads the client certificate a verifying source (a
 listener or a trusted proxy's header) vouched for. Until @bunnery/common
 provides one, no call has a certificate, and a client that binds its tokens
 to one is refused with `certificate-missing`.
+
+### The store-backed registry
+
+`partnerRegistry({ store })` keeps the clients, and the gateway's settings,
+in a [security store](#the-store), and its `clients` is the callback
+`partnerVerification()` takes:
+
+```ts
+import { partnerRegistry, partnerVerification } from "@bunnery/security/partners";
+
+const registry = partnerRegistry({ store }); // sqliteStore(), postgresStore(), …
+const partners = partnerVerification({
+  ...(await registry.settings()), // publicOrigin, tokenEndpoint, proxies, floor
+  clients: registry.clients,
+  token: (req) => verifyAccessToken(req),
+  replay: replayStore(cache),
+});
+
+await registry.put(client, { ifRevision: null, by: "ops@example.com", reason: "onboarding" });
+await registry.putSettings(
+  { publicOrigin: "https://api.example.com", proxies: ["10.0.0.0/8"] },
+  { ifRevision: null, by: "ops@example.com", reason: "gateway" },
+);
+```
+
+- **Fresh on the next call.** A client is read once and kept; the store's
+  change feed (pushed, or polled every `pollIntervalMs`, 250 by default)
+  drops the one a write names, in this process or another sharing the
+  store, and everything kept is dropped every 60 seconds whatever the feed
+  said. While the feed fails, every call reads the store, and the failure
+  is logged as an error.
+- **Writes** are compare-and-set: `put(client, { ifRevision, by, reason })`
+  writes only over the stored revision (`null` for a new client) and
+  answers `{ ok, revision }`; the store's revision becomes the client's
+  `revision`. Who changed it and why are kept with it. The client is checked
+  by [the rules](#the-rules-of-a-client) first, and a key id it ever had
+  keeps its kind for good: a key id that was an Ed25519 signing key is
+  refused for an HMAC secret revisions later. `remove(id, ifRevision)`
+  deletes one.
+- **Settings** are the options of `partnerVerification()` that belong to
+  the deployment (`publicOrigin`, `tokenEndpoint`, `proxies`, `floor`),
+  checked as it checks them. It reads its options once, so a change to the
+  settings applies when the app builds it again.
+- **HMAC signing secrets** are stored as base64url text, which a store
+  built with [`sealedFields()`](#sealing-secrets-at-rest) seals by default
+  (`partnerClient.requestSigning.secrets.*.secret`).
+- **A sealed secret that no longer opens** (its sealing key left the ring,
+  or the value was changed or copied from another document) is answered as
+  a credential that is never live: a call signed with it is refused as
+  `signature-unknown-key`, and the client's other settings still apply. It
+  is logged once per client and key id, as an error naming both (with
+  `warning: "partners.sealedUnreadable"`) and never a value, and
+  `registry.unreadable()` lists it. Issue the client a new secret to
+  recover.
+
+**Rotation.** `rotateCredentials(list, next, overlapDays)` adds the new
+credential, drops those that already ended, and ends every other one 1, 7
+or 30 days from now, so both work through the overlap:
+
+```ts
+const { secret, credential } = issueClientSecret(); // show `secret` to the partner once
+const secrets = rotateCredentials(current.clientAuth.secrets, credential, 7);
+await registry.put(
+  { ...current, clientAuth: { method: "client_secret", secrets } },
+  { ifRevision: Number(current.revision), by: "ops@example.com", reason: "yearly rotation" },
+);
+```
+
+Revoking a credential is leaving it out of the list; switching a client off
+is `active: false`.
 
 ## Presets
 
@@ -1949,7 +2020,8 @@ const store = postgresStore({ url: process.env.SECURITY_STORE_URL!, codec });
   `{ "$sealed": "<base64url>" }`.
 - **What is sealed by default** (`DEFAULT_SEALED_FIELDS`): `agentKey.secret`,
   `serviceIdentity.secret`, `alertChannel.url` and `alertChannel.secret`,
-  `operator.totpSeed`. Policies and bundles are not: they hold no secret (a
+  `operator.totpSeed`, and a partner client's HMAC signing secrets
+  (`partnerClient.requestSigning.secrets.*.secret`). Policies and bundles are not: they hold no secret (a
   service identity's `verifier` is its token's SHA-256, and the bundle
   signing key never reaches the store), and the control plane diffs and
   reviews them. `fields: { doc: { <kind>: ["path", "list.*.field"] }, policy:

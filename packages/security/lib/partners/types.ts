@@ -1,6 +1,12 @@
 /** `./partners`' public types, in one module. */
-import type { BunRequest, BunResponse, NextFunction } from "@bunnery/common";
+import type {
+  BunRequest,
+  BunResponse,
+  LoggerLike,
+  NextFunction,
+} from "@bunnery/common";
 import type { ReplayStore } from "@bunnery/signatures";
+import type { SecurityStoreDriver } from "../store/types";
 
 /** An Ed25519 public key as a JWK (RFC 8037): no private member. */
 export interface Ed25519PublicJwk {
@@ -357,4 +363,115 @@ export interface PartnerVerification {
       req: BunRequest,
     ) => Record<string, unknown> | Promise<Record<string, unknown>>,
   ) => (req: BunRequest, res: BunResponse, next: NextFunction) => Promise<void>;
+}
+
+/**
+ * The gateway's partner settings, kept in the security store beside the
+ * clients (`partnerRegistry().putSettings()`): the options of
+ * `partnerVerification()` that belong to the deployment rather than to a
+ * client, so `partnerVerification({ ...settings, clients, token, replay })`
+ * takes them as they are.
+ */
+export interface PartnerSettings {
+  /** The origin partners address and sign, such as `"https://api.example.com"`. */
+  readonly publicOrigin: string;
+  /** The token endpoint's URL as partners call it, such as `"https://api.example.com/oauth/token"`. Default: none. */
+  readonly tokenEndpoint?: string;
+  /** The proxies whose `X-Forwarded-For` counts: at most 20 addresses and ranges. Default: none. */
+  readonly proxies?: readonly string[];
+  /** When the floor is enforced: `"production"`, `"always"` or `"off"`. Default: `"production"`. */
+  readonly floor?: "production" | "always" | "off";
+}
+
+/** Who changes a partner document, and why: kept with it. */
+export interface PartnerChange {
+  /** Write only over this store revision; `null` writes only a document that does not exist yet. */
+  readonly ifRevision: number | null;
+  /** Who made the change: an operator, a service or a script, 1 to 200 characters. */
+  readonly by: string;
+  /** Why, 1 to 500 characters. */
+  readonly reason: string;
+}
+
+/** What a write to the registry answers. */
+export type PartnerWrite =
+  | {
+      /** Written. */
+      readonly ok: true;
+      /** The document's new store revision: the client's `revision` from now on. */
+      readonly revision: number;
+    }
+  | {
+      /** Refused: the stored revision is not `ifRevision`. */
+      readonly ok: false;
+      /** The revision stored now; `undefined` when the document does not exist. */
+      readonly revision: number | undefined;
+    };
+
+/**
+ * A partner client's sealed signing secret that did not open, so it is
+ * answered as a credential that is never live and a call signed with it
+ * is refused as `signature-unknown-key`.
+ */
+export interface UnreadablePartnerSecret {
+  /** The client. */
+  readonly clientId: string;
+  /** The secret's key id, as the partner names it. */
+  readonly keyId: string;
+  /** Why: `"unknown-key"`, the store's sealing key is not in its ring; `"auth"`, the value was changed or sealed for another place. */
+  readonly reason: "unknown-key" | "auth";
+  /** The id of the sealing key the value names, when it names one. */
+  readonly sealingKeyId: string | undefined;
+  /** When it was first seen, in milliseconds since the epoch. */
+  readonly since: number;
+}
+
+/** Options of `partnerRegistry()`. */
+export interface PartnerRegistryOptions {
+  /**
+   * The security store the clients and settings are kept in (`./store`).
+   * A store built with `sealedFields()` keeps every HMAC signing secret
+   * sealed at rest.
+   */
+  readonly store: SecurityStoreDriver;
+  /** How often the change feed is read when the store does not push it, in milliseconds. Default 250. */
+  readonly pollIntervalMs?: number;
+  /** Where to log: any logger @bunnery/common's `resolveLogger` takes. Default: @bunnery/common's logger. */
+  readonly logger?: LoggerLike;
+}
+
+/** The partner clients and settings kept in a security store. */
+export interface PartnerRegistry {
+  /**
+   * The client `clientId`, or `undefined`: what `partnerVerification({
+   * clients })` takes. Answered from memory, read from the store again
+   * once the change feed names the client.
+   */
+  readonly clients: (clientId: string) => Promise<PartnerClient | undefined>;
+  /** The gateway's settings, or `undefined` when none are stored. */
+  readonly settings: () => Promise<PartnerSettings | undefined>;
+  /**
+   * Stores a client after checking its rules, and that none of its key ids
+   * was ever the id of another kind of credential of the client. Its
+   * `revision` is ignored: the store's revision becomes it. Throws a
+   * `ConfigError` for a client or a change it refuses.
+   */
+  readonly put: (
+    client: Omit<PartnerClient, "revision"> & {
+      /** Ignored: the store's revision becomes the client's. */
+      readonly revision?: number | string;
+    },
+    change: PartnerChange,
+  ) => Promise<PartnerWrite>;
+  /** Deletes the client `clientId` if its store revision is `ifRevision`; whether it did. */
+  readonly remove: (clientId: string, ifRevision: number) => Promise<boolean>;
+  /** Stores the gateway's settings after checking them. Throws a `ConfigError` for settings it refuses. */
+  readonly putSettings: (
+    settings: PartnerSettings,
+    change: PartnerChange,
+  ) => Promise<PartnerWrite>;
+  /** The sealed signing secrets that did not open when last read, each logged once. */
+  readonly unreadable: () => readonly UnreadablePartnerSecret[];
+  /** Stops following the change feed. Idempotent; `clients` and `settings` then throw. */
+  readonly close: () => void;
 }

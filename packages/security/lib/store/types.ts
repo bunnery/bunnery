@@ -36,7 +36,9 @@ export type DocKind =
   | "approval"
   | "policyDraft"
   | "sessionPolicy"
-  | "operatorSession";
+  | "operatorSession"
+  | "partnerClient"
+  | "partnerSettings";
 
 /** Every {@link DocKind}, in a fixed order. */
 export const DOC_KINDS: readonly DocKind[] = Object.freeze([
@@ -55,6 +57,8 @@ export const DOC_KINDS: readonly DocKind[] = Object.freeze([
   "policyDraft",
   "sessionPolicy",
   "operatorSession",
+  "partnerClient",
+  "partnerSettings",
 ] as const);
 
 /** What a driver can do; the engine and the CP refuse a driver whose capabilities do not fit. */

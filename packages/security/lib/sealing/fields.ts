@@ -73,7 +73,9 @@ export interface SealedFieldPaths {
  * - `alertChannel.url` and `alertChannel.secret`: a webhook's URL (a
  *   Slack-compatible one carries its token in the path) and its signing
  *   secret;
- * - `operator.totpSeed`: the break-glass account's TOTP seed.
+ * - `operator.totpSeed`: the break-glass account's TOTP seed;
+ * - `partnerClient.requestSigning.secrets.*.secret`: a partner client's HMAC
+ *   request-signing secrets (`./partners`).
  */
 export const DEFAULT_SEALED_FIELDS: SealedFieldPaths = {
   doc: {
@@ -81,6 +83,7 @@ export const DEFAULT_SEALED_FIELDS: SealedFieldPaths = {
     serviceIdentity: ["secret"],
     alertChannel: ["url", "secret"],
     operator: ["totpSeed"],
+    partnerClient: ["requestSigning.secrets.*.secret"],
   },
 };
 

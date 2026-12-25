@@ -794,6 +794,7 @@ describe("validation", () => {
         serviceIdentity: ["secret"],
         alertChannel: ["url", "secret"],
         operator: ["totpSeed"],
+        partnerClient: ["requestSigning.secrets.*.secret"],
       },
     });
   });

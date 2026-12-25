@@ -97,7 +97,7 @@ export type Tokens = Record<string, PartnerToken>;
 
 /** An app with `requests()` on `/partner`, and what each call verified. */
 export function app(
-  clients: (id: string) => PartnerClient | undefined,
+  clients: PartnerVerificationOptions["clients"],
   tokens: Tokens,
   options: Partial<PartnerVerificationOptions> = {},
   routerOptions: ConstructorParameters<typeof BunRouter>[0] = {},
