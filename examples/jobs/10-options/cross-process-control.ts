@@ -202,6 +202,9 @@ checkEqual(
     "maxStalledCount",
     "reportInterval",
     "drainDelay",
+    "endpointMaxInFlight",
+    "endpointBatch",
+    "endpointTimeout",
   ],
 );
 checkEqual(

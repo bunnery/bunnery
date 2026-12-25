@@ -1,7 +1,8 @@
-import type { WorkerConfigKey } from "../../shared/workers";
+import type { EndpointConfigKey, WorkerConfigKey } from "../../shared/workers";
 import type { Optional, Schema } from "../schema/builder";
 import { WORKER_STOP_TIMEOUT_MAX } from "../../queue/workerControl";
 import {
+  isEndpointConfigKey,
   WORKER_CONFIG_BOUNDS,
   WORKER_CONFIG_KEYS,
   WORKER_CONTROL_ACTIONS,
@@ -16,7 +17,7 @@ import { s } from "../schema/builder";
  * stored for its stable key, and the two request bodies.
  *
  * Every table here is built from `lib/shared/workers.ts` — the states, the
- * nine settings and their bounds — rather than restated, so a setting added
+ * settings and their bounds — rather than restated, so a setting added
  * there appears in the API, in the documents and in the validator without a
  * line changing here. The one rule the shape cannot hold is the cross-field
  * one (`heartbeatInterval` at most half of `lockDuration`), which the route
@@ -49,8 +50,16 @@ export const WorkerStopPersistenceSchema = s.named(
 function boundNote(key: WorkerConfigKey): string {
   const { min, max } = WORKER_CONFIG_BOUNDS[key];
   const unit =
-    key === "concurrency" || key === "maxStalledCount" ? "" : ", in ms";
-  return `${min} … ${max}${unit}.`;
+    key === "concurrency" ||
+    key === "maxStalledCount" ||
+    key === "endpointMaxInFlight" ||
+    key === "endpointBatch"
+      ? ""
+      : ", in ms";
+  const only = isEndpointConfigKey(key)
+    ? " Reported only by a worker on a remote executor."
+    : "";
+  return `${min} … ${max}${unit}.${only}`;
 }
 
 /**
@@ -67,12 +76,23 @@ const reportedValues = () =>
     ]),
   ) as { [K in WorkerConfigKey]: Schema<number> };
 
+/** The reported settings, the endpoint ones optional: only an endpoint worker has them. */
+const reportedConfig = () =>
+  Object.fromEntries(
+    Object.entries(reportedValues()).map(([key, schema]) => [
+      key,
+      isEndpointConfigKey(key) ? s.optional(schema) : schema,
+    ]),
+  ) as {
+    [K in Exclude<WorkerConfigKey, EndpointConfigKey>]: Schema<number>;
+  } & { [K in EndpointConfigKey]: Optional<Schema<number>> };
+
 /** Every editable worker setting and its value. Mirrors `WorkerConfigValues`. */
 export const WorkerConfigValuesSchema = s.named(
   "WorkerConfigValues",
-  s.object(reportedValues(), {
+  s.object(reportedConfig(), {
     description:
-      "Every editable worker setting: milliseconds except `concurrency` and `maxStalledCount`, which are counts.",
+      "Every editable worker setting: milliseconds except `concurrency`, `maxStalledCount`, `endpointMaxInFlight` and `endpointBatch`, which are counts. The three `endpoint…` settings are present only for a worker whose attempts run on a remote executor.",
   }),
 );
 

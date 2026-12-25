@@ -2658,7 +2658,13 @@ export default {
   "jobs.workerConfig.code": "⟦Ċöďé ··⟧",
   "jobs.workerConfig.codeAsks": "⟦Îţš ċöďé ášķš ƒöŕ {code}. ········⟧",
   "jobs.workerConfig.codeAsksFor": "⟦Ċöďé ášķš ƒöŕ ······⟧",
+  "jobs.workerConfig.codeExecutorLimit":
+    "⟦Îţš ċöďé ļéáṽéš îţ ţö ţĥé éẋéċûţöŕ''š öŵñ ļîɱîţ. ···················⟧",
   "jobs.workerConfig.derived": "⟦(ďéŕîṽéď) ····⟧",
+  "jobs.workerConfig.derivedEndpointMaxInFlight":
+    "⟦Ďéŕîṽéď ŕáţĥéŕ ţĥáñ ĝîṽéñ: ţĥé ŵöŕķéŕ''š ċöñċûŕŕéñċý. ·····················⟧",
+  "jobs.workerConfig.derivedEndpointTimeout":
+    "⟦Ďéŕîṽéď ŕáţĥéŕ ţĥáñ ĝîṽéñ: ţĥé ŕéɱöţé éẋéċûţöŕ''š öŵñ ļîɱîţ öñ öñé ċáļļ. ·····························⟧",
   "jobs.workerConfig.derivedHint":
     "⟦Ďéŕîṽéď ŕáţĥéŕ ţĥáñ ĝîṽéñ: á ţĥîŕď öƒ ļöċķĎûŕáţîöñ. ·····················⟧",
   "jobs.workerConfig.dialogDescription":
@@ -2668,10 +2674,17 @@ export default {
     "⟦Ñöţ éṽéŕý îñšţáñċé ŕûñš ŵîţĥ ţĥéšé ṽáļûéš (ţĥéý áŕé <code>{id}</code>’š): á ċĥáñĝé îš šţîļļ ƀéîñĝ ţáķéñ ûƥ, öŕ ţĥé îñšţáñċéš’ ċöďé ďîƒƒéŕš. Éáċĥ îñšţáñċé’š Šéţţîñĝš… šĥöŵš îţš öŵñ. ··································································⟧",
   "jobs.workerConfig.edit": "⟦Éďîţ šéţţîñĝš… ······⟧",
   "jobs.workerConfig.example": "⟦é.ĝ. 4 ···⟧",
+  "jobs.workerConfig.executorLimit": "⟦Ţĥé éẋéċûţöŕ''š ļîɱîţ ········⟧",
   "jobs.workerConfig.hintConcurrency":
     "⟦Ĥöŵ ɱáñý ĵöƀš ţĥîš ŵöŕķéŕ ŕûñš áţ öñċé. ················⟧",
   "jobs.workerConfig.hintDrainDelay":
     "⟦Ĥöŵ ļöñĝ îţ ŵáîţš ƀéƒöŕé ďéċļáŕîñĝ ţĥé ʠûéûé ďŕáîñéď, îñ ɱš. ························⟧",
+  "jobs.workerConfig.hintEndpointBatch":
+    "⟦Ĥöŵ ɱáñý ĵöƀš ĝö ţö ţĥé ŕéɱöţé éẋéċûţöŕ îñ öñé ċáļļ, ûƥ ţö ŵĥáţ îţ áċċéƥţš. ······························⟧",
+  "jobs.workerConfig.hintEndpointMaxInFlight":
+    "⟦Ĥöŵ ɱáñý ĵöƀš ɱáý ƀé îñ ƒļîĝĥţ ţö ţĥé ŕéɱöţé éẋéċûţöŕ áţ öñċé. ·························⟧",
+  "jobs.workerConfig.hintEndpointTimeout":
+    "⟦Ĥöŵ ļöñĝ öñé ċáļļ ţö ţĥé ŕéɱöţé éẋéċûţöŕ ɱáý ţáķé, îñ ɱš. ·······················⟧",
   "jobs.workerConfig.hintHeartbeatInterval":
     "⟦Ĥöŵ öƒţéñ á ĥéļď ļöċķ îš ŕéñéŵéď, îñ ɱš. Ṁûšţ ƀé áţ ɱöšţ ĥáļƒ ţĥé ļöċķ ďûŕáţîöñ. ································⟧",
   "jobs.workerConfig.hintLockDuration":
@@ -2700,6 +2713,8 @@ export default {
   "jobs.workerConfig.overridden": "⟦Öṽéŕŕîďďéñ ····⟧",
   "jobs.workerConfig.overriddenCode":
     "⟦Öṽéŕŕîďďéñ; îţš ċöďé ášķš ƒöŕ {code}. ·············⟧",
+  "jobs.workerConfig.overriddenExecutorLimit":
+    "⟦Öṽéŕŕîďďéñ; îţš ċöďé ļéáṽéš îţ ţö ţĥé éẋéċûţöŕ''š öŵñ ļîɱîţ. ························⟧",
   "jobs.workerConfig.overriddenHint":
     "⟦Ŕéƥļáċéď ƀý ţĥé öṽéŕŕîďé šţöŕéď ƒöŕ ţĥîš ķéý. ··················⟧",
   "jobs.workerConfig.override":

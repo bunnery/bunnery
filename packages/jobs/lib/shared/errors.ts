@@ -741,3 +741,34 @@ export class RemoteEndpointError extends JobsError {
     this.problem = answer.problem;
   }
 }
+
+/**
+ * A remote executor lost an attempt it had started: it confirmed the attempt
+ * was running, and later had no record of it (an executor restarted mid-run,
+ * say). The work may have been partly done.
+ *
+ * It is an ordinary, retryable failure that counts as one of the job's
+ * attempts, as a crashed child process's attempt does: the job is retried per
+ * its `attempts` and `backoff`, with a new claim, so the lost run can no
+ * longer settle it. An attempt the executor never confirmed is not lost: it
+ * is sent again inside the same attempt.
+ */
+export class RemoteAttemptLostError extends JobsError {
+  /** The job's id, its attempt and the executor's origin, plus any detail the throwing site added. */
+  declare readonly context: {
+    endpoint: string;
+    job: string;
+    attempt: number;
+  } & Record<string, unknown>;
+
+  constructor(
+    /** What happened, as a sentence. */
+    message: string,
+    /** The executor's origin, the job's id and the attempt that was lost. */
+    lost: { endpoint: string; job: string; attempt: number },
+    /** Extra detail, safe to log. May not set `endpoint`, `job` or `attempt`. */
+    context?: ErrorContext<"endpoint" | "job" | "attempt">,
+  ) {
+    super(message, "REMOTE_ATTEMPT_LOST", { ...context, ...lost });
+  }
+}

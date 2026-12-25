@@ -1,4 +1,5 @@
 import type { LogEvent } from "@bunnery/common";
+import type { RemoteEndpointTarget } from "../../lib/index";
 import type { RemoteJobHandler } from "../../lib/remote";
 import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
@@ -12,7 +13,8 @@ import {
   RemoteWorker,
   UnrecoverableJobError,
 } from "../../lib/index";
-import { createRemoteExecutor } from "../../lib/remote";
+import { writeWorkerConfig } from "../../lib/queue/workerControl";
+import { createRemoteExecutor, signEnvelope } from "../../lib/remote";
 import { testNamespace, waitFor } from "../helpers";
 import { SECRET, WRONG_SECRET } from "../helpers/remoteExecutor";
 
@@ -32,6 +34,8 @@ interface Seen {
   method: string;
   op?: string;
   delivery?: number;
+  /** The job ids a POST names. */
+  jobs?: string[];
 }
 
 /** What each test starts, so `afterEach` ends it. */
@@ -53,15 +57,18 @@ afterEach(async () => {
  */
 function executor(
   handlers: Record<string, RemoteJobHandler>,
-  options: { maxDurationMs?: number } = {},
+  options: {
+    maxDurationMs?: number;
+    maxBatch?: number;
+    maxConcurrency?: number;
+    idempotencyTtl?: number;
+  } = {},
 ) {
   const handle = createRemoteExecutor({
     handlers,
     secret: SECRET,
     name: "test-executor",
-    ...(options.maxDurationMs === undefined
-      ? {}
-      : { maxDurationMs: options.maxDurationMs }),
+    ...options,
   });
   const seen: Seen[] = [];
   let answer: Answer | undefined;
@@ -74,10 +81,11 @@ function executor(
         try {
           const body = (await request.clone().json()) as {
             op?: string;
-            jobs?: { delivery?: number }[];
+            jobs?: { delivery?: number; id?: string; job?: string }[];
           };
           entry.op = body.op;
           entry.delivery = body.jobs?.[0]?.delivery;
+          entry.jobs = body.jobs?.map((job) => job.id ?? job.job ?? "");
         } catch {
           // Not JSON: the proxy only records it.
         }
@@ -92,6 +100,7 @@ function executor(
     url: `http://127.0.0.1:${server.port}/jobs`,
     seen,
     invokes: () => seen.filter((entry) => entry.op === "invoke"),
+    statuses: () => seen.filter((entry) => entry.op === "status"),
     setAnswer: (next: Answer | undefined) => {
       answer = next;
     },
@@ -111,11 +120,17 @@ function context(logger = noopLogger) {
 }
 
 /** A fast-polling remote worker of `media`, running. */
-function remote(jobs: BunJobs, url: string, secret: string = SECRET) {
+function remote(
+  jobs: BunJobs,
+  url: string,
+  secret: string = SECRET,
+  extra: Partial<RemoteEndpointTarget> = {},
+  options: { concurrency?: number; control?: boolean } = {},
+) {
   const worker = jobs.remoteWorker(
     "media",
-    { url, secret, transportRetry: { attempts: 3, maxDelay: 20 } },
-    { pollInterval: 5, maxBlock: 10, lockDuration: 2_000 },
+    { url, secret, transportRetry: { attempts: 3, maxDelay: 20 }, ...extra },
+    { pollInterval: 5, maxBlock: 10, lockDuration: 2_000, ...options },
   );
   void worker.run();
   return worker;
@@ -253,8 +268,13 @@ describe("RemoteWorker over http", () => {
         return undefined;
       }
       const body = (await request.clone().json()) as {
+        op: string;
         jobs: { idempotencyKey: string }[];
       };
+      if (body.op !== "invoke") {
+        // The worker asks what became of the attempt after each 502.
+        return undefined;
+      }
       keys.push(body.jobs[0].idempotencyKey);
       if (failures < 2) {
         failures += 1;
@@ -459,7 +479,7 @@ describe("an endpoint target's configuration", () => {
       jobs.remoteWorker("media", {
         url: "https://worker.example.com/jobs",
         secret: SECRET,
-        batch: 5,
+        stream: true,
       } as never),
     ).toThrow(ConfigError);
   });
@@ -517,5 +537,499 @@ describe("the unrecoverable check, across a boundary", () => {
     expect(error).toBeInstanceOf(UnrecoverableJobError);
     expect(error.name).toBe("HandlerNotFoundError");
     expect(error.jobName).toBe("x");
+  });
+});
+
+/** A signed `invoke-result` answering `request` with `outcomes`, as an executor would sign it. */
+async function forged(
+  request: Request,
+  outcomes: (jobs: { id: string; attempt: number }[]) => unknown[],
+): Promise<Response> {
+  const body = (await request.clone().json()) as {
+    id: string;
+    jobs: { id: string; attempt: number }[];
+  };
+  const text = JSON.stringify({
+    v: 1,
+    op: "invoke-result",
+    id: body.id,
+    now: Date.now(),
+    outcomes: outcomes(body.jobs),
+  });
+  return new Response(text, {
+    headers: {
+      "content-type": "application/json",
+      "bun-jobs-signature": await signEnvelope(text, {
+        direction: "response",
+        secret: SECRET,
+      }),
+    },
+  });
+}
+
+describe("batches", () => {
+  it("sends the attempts ready together in one invoke, one outcome per job", async () => {
+    const remoteExecutor = executor(
+      { resize: async (job) => `done ${job.id}` },
+      { maxBatch: 10 },
+    );
+    const jobs = context();
+    const queue = jobs.queue("media");
+    // Added before the worker runs, so one claim finds all three.
+    const added = await Promise.all(
+      [1, 2, 3].map(async (n) => await queue.add("resize", { n })),
+    );
+    remote(
+      jobs,
+      remoteExecutor.url,
+      SECRET,
+      { batch: 3, batchWindow: 200 },
+      { concurrency: 3 },
+    );
+    for (const job of added) {
+      const record = await settles(jobs, job.id, "completed");
+      expect(record.returnValue).toBe(`done ${job.id}`);
+      expect(record.attemptsMade).toBe(1);
+    }
+    const invokes = remoteExecutor.invokes();
+    expect(invokes).toHaveLength(1);
+    expect(invokes[0]?.jobs?.toSorted()).toEqual(
+      added.map((job) => job.id).toSorted(),
+    );
+  });
+
+  it("sends one job per invoke without batch (the control)", async () => {
+    const remoteExecutor = executor(
+      { resize: async () => "ok" },
+      { maxBatch: 10 },
+    );
+    const jobs = context();
+    const queue = jobs.queue("media");
+    const added = await Promise.all(
+      [1, 2, 3].map(async (n) => await queue.add("resize", { n })),
+    );
+    remote(jobs, remoteExecutor.url, SECRET, {}, { concurrency: 3 });
+    for (const job of added) {
+      await settles(jobs, job.id, "completed");
+    }
+    expect(remoteExecutor.invokes()).toHaveLength(3);
+  });
+
+  it("caps a batch at the executor's maxBatch", async () => {
+    const remoteExecutor = executor(
+      { resize: async () => "ok" },
+      { maxBatch: 2 },
+    );
+    const jobs = context();
+    const queue = jobs.queue("media");
+    const added = await Promise.all(
+      [1, 2, 3, 4].map(async (n) => await queue.add("resize", { n })),
+    );
+    remote(
+      jobs,
+      remoteExecutor.url,
+      SECRET,
+      { batch: 10, batchWindow: 200 },
+      { concurrency: 4 },
+    );
+    for (const job of added) {
+      await settles(jobs, job.id, "completed");
+    }
+    const sizes = remoteExecutor.invokes().map((entry) => entry.jobs?.length);
+    expect(Math.max(...sizes.map((size) => size ?? 0))).toBe(2);
+    expect(sizes.reduce((sum, size) => (sum ?? 0) + (size ?? 0), 0)).toBe(4);
+  });
+
+  it("settles each job of a batch by its own outcome", async () => {
+    const remoteExecutor = executor(
+      {
+        pick: async (job) => {
+          if ((job.data as { fail: boolean }).fail) {
+            throw new Error("this one fails");
+          }
+          return "fine";
+        },
+      },
+      { maxBatch: 10 },
+    );
+    const jobs = context();
+    const queue = jobs.queue("media");
+    const good = await queue.add("pick", { fail: false });
+    const bad = await queue.add("pick", { fail: true }, { attempts: 1 });
+    remote(
+      jobs,
+      remoteExecutor.url,
+      SECRET,
+      { batch: 2, batchWindow: 200 },
+      { concurrency: 2 },
+    );
+    expect((await settles(jobs, good.id, "completed")).returnValue).toBe(
+      "fine",
+    );
+    expect((await settles(jobs, bad.id, "dead")).failedReason?.message).toBe(
+      "this one fails",
+    );
+    expect(remoteExecutor.invokes()).toHaveLength(1);
+  });
+});
+
+describe("the attempt state machine", () => {
+  it("waits on a busy executor inside the claim, using no transport try", async () => {
+    // Turned away BUSY five times, more than its three transport tries.
+    const remoteExecutor = executor({ resize: async () => "ok" });
+    let busy = 0;
+    remoteExecutor.setAnswer(async (request) => {
+      if (request.method !== "POST" || busy >= 5) {
+        return undefined;
+      }
+      const op = ((await request.clone().json()) as { op: string }).op;
+      if (op !== "invoke") {
+        return undefined;
+      }
+      busy += 1;
+      return await forged(request, (sent) =>
+        sent.map((job) => ({
+          op: "rejected",
+          job: job.id,
+          attempt: job.attempt,
+          code: "BUSY",
+          retryAfterMs: 5,
+        })),
+      );
+    });
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    const record = await settles(jobs, job.id, "completed");
+    expect(record.attemptsMade).toBe(1);
+    expect(remoteExecutor.invokes()).toHaveLength(6);
+  });
+
+  it("ends the attempt at once on a stale fence", async () => {
+    const remoteExecutor = executor({ resize: async () => "ok" });
+    remoteExecutor.setAnswer((request) =>
+      request.method === "POST"
+        ? forged(request, (sent) =>
+            sent.map((job) => ({
+              op: "rejected",
+              job: job.id,
+              attempt: job.attempt,
+              code: "STALE_FENCE",
+            })),
+          )
+        : undefined,
+    );
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    const record = await settles(jobs, job.id, "dead");
+    expect(record.failedReason?.name).toBe("RemoteEndpointError");
+    expect(record.failedReason?.message).toContain("STALE_FENCE");
+    expect(remoteExecutor.invokes()).toHaveLength(1);
+  });
+
+  it("settles a lost answer from the executor's record, without running the job again", async () => {
+    let runs = 0;
+    const remoteExecutor = executor({
+      resize: async () => {
+        runs += 1;
+        return { runs };
+      },
+    });
+    let cut = true;
+    remoteExecutor.setAnswer(async (request) => {
+      const op =
+        request.method === "POST"
+          ? ((await request.clone().json()) as { op: string }).op
+          : undefined;
+      if (op === "invoke" && cut) {
+        cut = false;
+        // The executor runs it and keeps the outcome; the answer is lost.
+        await remoteExecutor.handle(request);
+        return new Response("bad gateway", { status: 502 });
+      }
+      return undefined;
+    });
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    const record = await settles(jobs, job.id, "completed");
+    expect(record.returnValue).toEqual({ runs: 1 });
+    expect(runs).toBe(1);
+    expect(remoteExecutor.invokes()).toHaveLength(1);
+    expect(remoteExecutor.statuses()).toHaveLength(1);
+  });
+
+  it("sends a lost answer again when the executor keeps no record (the control)", async () => {
+    let runs = 0;
+    const remoteExecutor = executor(
+      {
+        resize: async () => {
+          runs += 1;
+          return { runs };
+        },
+      },
+      { idempotencyTtl: 0 },
+    );
+    let cut = true;
+    remoteExecutor.setAnswer(async (request) => {
+      if (request.method === "POST" && cut) {
+        cut = false;
+        await remoteExecutor.handle(request);
+        return new Response("bad gateway", { status: 502 });
+      }
+      return undefined;
+    });
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    const record = await settles(jobs, job.id, "completed");
+    // No store, no status: the handler ran twice, which the README says.
+    expect(runs).toBe(2);
+    expect(remoteExecutor.statuses()).toHaveLength(0);
+    expect(remoteExecutor.invokes().map((entry) => entry.delivery)).toEqual([
+      1, 2,
+    ]);
+    expect(record.attemptsMade).toBe(1);
+  });
+
+  it("joins an attempt still running after its answer was lost", async () => {
+    let runs = 0;
+    const remoteExecutor = executor({
+      resize: async () => {
+        runs += 1;
+        await Bun.sleep(400);
+        return "ok";
+      },
+    });
+    let cut = true;
+    const background: Promise<Response>[] = [];
+    remoteExecutor.setAnswer(async (request) => {
+      if (request.method === "POST" && cut) {
+        cut = false;
+        // The executor starts it; the connection is cut at once.
+        background.push(remoteExecutor.handle(request));
+        await Bun.sleep(50);
+        return new Response("bad gateway", { status: 502 });
+      }
+      return undefined;
+    });
+    const jobs = context();
+    remote(jobs, remoteExecutor.url);
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    const record = await settles(jobs, job.id, "completed");
+    await Promise.all(background);
+    expect(runs).toBe(1);
+    expect(record.attemptsMade).toBe(1);
+    expect(remoteExecutor.invokes().map((entry) => entry.delivery)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("fails an attempt the executor started and then lost with RemoteAttemptLostError", async () => {
+    // Two executors behind one proxy: the first starts the attempt and says
+    // so; the second, which never saw it, answers the next question, as a
+    // restarted instance would.
+    const first = executor({
+      resize: async () => {
+        await Bun.sleep(2_000);
+        return "too late";
+      },
+    });
+    const restarted = createRemoteExecutor({
+      handlers: { resize: async () => "ok" },
+      secret: SECRET,
+      name: "test-executor",
+    });
+    let invokes = 0;
+    let statuses = 0;
+    const background: Promise<Response>[] = [];
+    first.setAnswer(async (request) => {
+      if (request.method !== "POST") {
+        return undefined;
+      }
+      const op = ((await request.clone().json()) as { op: string }).op;
+      if (op === "invoke") {
+        invokes += 1;
+        if (invokes === 1) {
+          background.push(first.handle(request));
+          await Bun.sleep(50);
+        }
+        return new Response("bad gateway", { status: 502 });
+      }
+      if (op === "status") {
+        statuses += 1;
+        return statuses === 1 ? undefined : await restarted(request);
+      }
+      return undefined;
+    });
+    const jobs = context();
+    remote(jobs, first.url);
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    const record = await settles(jobs, job.id, "dead");
+    expect(record.failedReason?.name).toBe("RemoteAttemptLostError");
+    expect(record.failedReason?.message).toContain("now has no record of it");
+    expect(record.attemptsMade).toBe(1);
+    expect(statuses).toBe(2);
+    await Promise.allSettled(background);
+  });
+
+  it("abandons a request the executor has not started within acceptTimeoutMs, and sends it again", async () => {
+    const remoteExecutor = executor({ resize: async () => "ok" });
+    let held = true;
+    remoteExecutor.setAnswer(async (request) => {
+      if (request.method !== "POST") {
+        return undefined;
+      }
+      const op = ((await request.clone().json()) as { op: string }).op;
+      if (op === "invoke" && held) {
+        held = false;
+        // A queue in front of the executor that never lets it through.
+        await new Promise((resolve) => {
+          request.signal.addEventListener("abort", resolve, { once: true });
+        });
+        return new Response("gone", { status: 504 });
+      }
+      return undefined;
+    });
+    const jobs = context();
+    remote(jobs, remoteExecutor.url, SECRET, {
+      heartbeat: { acceptTimeoutMs: 200 },
+      timeout: 4_000,
+    });
+    const started = Date.now();
+    const job = await jobs.queue("media").add("resize", {}, { attempts: 1 });
+    const record = await settles(jobs, job.id, "completed");
+    expect(record.attemptsMade).toBe(1);
+    expect(Date.now() - started).toBeLessThan(3_000);
+    expect(remoteExecutor.statuses().length).toBeGreaterThanOrEqual(1);
+    expect(remoteExecutor.invokes().map((entry) => entry.delivery)).toEqual([
+      1, 2,
+    ]);
+  });
+
+  it("keeps waiting for an attempt the executor confirms it is running", async () => {
+    const remoteExecutor = executor({
+      slow: async () => {
+        await Bun.sleep(700);
+        return "ok";
+      },
+    });
+    const jobs = context();
+    remote(jobs, remoteExecutor.url, SECRET, {
+      heartbeat: { acceptTimeoutMs: 150 },
+    });
+    const job = await jobs.queue("media").add("slow", {}, { attempts: 1 });
+    await settles(jobs, job.id, "completed");
+    expect(remoteExecutor.statuses()).toHaveLength(1);
+    expect(remoteExecutor.invokes()).toHaveLength(1);
+  });
+});
+
+describe("the endpoint settings", () => {
+  it("reports them for a remote worker, and applies an override in place", async () => {
+    const driver = new MemoryDriver();
+    const remoteExecutor = executor(
+      { resize: async () => "ok" },
+      { maxBatch: 4 },
+    );
+    const jobs = new BunJobs({
+      namespace: testNamespace("rwc"),
+      driver,
+      logger: noopLogger,
+    });
+    open.jobs.push(jobs);
+    const worker = remote(
+      jobs,
+      remoteExecutor.url,
+      SECRET,
+      { maxInFlight: 2 },
+      { concurrency: 3, control: true },
+    );
+    await waitFor(() => worker.isRunning, { message: "never started" });
+    expect(worker.config.code).toMatchObject({
+      endpointMaxInFlight: 2,
+      endpointBatch: 1,
+    });
+    // No timeout in the code, and no handshake yet: the executor's limit.
+    expect(worker.config.code.endpointTimeout).toBeUndefined();
+    expect(worker.config.derived).toContain("endpointTimeout");
+
+    await jobs.queue("media").add("resize", {});
+    await waitFor(() => remoteExecutor.invokes().length === 1, {
+      timeout: 5_000,
+    });
+    // Once the executor has answered, its limit is the code value.
+    expect(worker.config.code.endpointTimeout).toBe(
+      worker.config.effective.endpointTimeout,
+    );
+
+    await writeWorkerConfig(
+      driver,
+      { ns: jobs.namespace, queue: "media" },
+      worker.key,
+      { endpointBatch: 3, endpointTimeout: 9_000, endpointMaxInFlight: 5 },
+    );
+    await worker.syncControl();
+    expect(worker.config.effective).toMatchObject({
+      endpointBatch: 3,
+      endpointTimeout: 9_000,
+      endpointMaxInFlight: 5,
+    });
+    expect(worker.config.overridden).toEqual([
+      "endpointMaxInFlight",
+      "endpointBatch",
+      "endpointTimeout",
+    ]);
+    expect(worker.control.lastError).toBeUndefined();
+  });
+
+  it("are absent from a local worker, which drops an override of one", async () => {
+    const driver = new MemoryDriver();
+    const jobs = new BunJobs({
+      namespace: testNamespace("rwl"),
+      driver,
+      logger: noopLogger,
+    });
+    open.jobs.push(jobs);
+    const worker = jobs.worker("media", async () => "ok", {
+      pollInterval: 5,
+      control: true,
+    });
+    void worker.run();
+    await waitFor(() => worker.isRunning, { message: "never started" });
+    expect(Object.keys(worker.config.effective)).not.toContain("endpointBatch");
+    await writeWorkerConfig(
+      driver,
+      { ns: jobs.namespace, queue: "media" },
+      worker.key,
+      { endpointBatch: 3, concurrency: 2 },
+    );
+    await worker.syncControl();
+    expect(worker.config.effective.concurrency).toBe(2);
+    expect(worker.config.effective.endpointBatch).toBeUndefined();
+    expect(worker.config.overridden).toEqual(["concurrency"]);
+    expect(worker.control.lastError?.message).toContain(
+      "endpointBatch applies only to a worker whose attempts run on a remote executor",
+    );
+  });
+
+  it("refuses a bad batch, batchWindow or heartbeat", () => {
+    const jobs = context();
+    for (const extra of [
+      { batch: 0 },
+      { batch: 1_001 },
+      { batchWindow: -1 },
+      { heartbeat: { acceptTimeoutMs: 0 } },
+      { heartbeat: { keepaliveMs: 5 } },
+    ] as Partial<RemoteEndpointTarget>[]) {
+      expect(() =>
+        jobs.remoteWorker("media", {
+          url: "http://127.0.0.1:1/jobs",
+          secret: SECRET,
+          ...extra,
+        }),
+      ).toThrow(ConfigError);
+    }
   });
 });

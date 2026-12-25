@@ -1992,15 +1992,22 @@ export type JobsUiMessageKey =
   | "jobs.workerConfig.code"
   | "jobs.workerConfig.codeAsks"
   | "jobs.workerConfig.codeAsksFor"
+  | "jobs.workerConfig.codeExecutorLimit"
   | "jobs.workerConfig.derived"
+  | "jobs.workerConfig.derivedEndpointMaxInFlight"
+  | "jobs.workerConfig.derivedEndpointTimeout"
   | "jobs.workerConfig.derivedHint"
   | "jobs.workerConfig.dialogDescription"
   | "jobs.workerConfig.dialogTitle"
   | "jobs.workerConfig.differs"
   | "jobs.workerConfig.edit"
   | "jobs.workerConfig.example"
+  | "jobs.workerConfig.executorLimit"
   | "jobs.workerConfig.hintConcurrency"
   | "jobs.workerConfig.hintDrainDelay"
+  | "jobs.workerConfig.hintEndpointBatch"
+  | "jobs.workerConfig.hintEndpointMaxInFlight"
+  | "jobs.workerConfig.hintEndpointTimeout"
   | "jobs.workerConfig.hintHeartbeatInterval"
   | "jobs.workerConfig.hintLockDuration"
   | "jobs.workerConfig.hintMaxBlock"
@@ -2016,6 +2023,7 @@ export type JobsUiMessageKey =
   | "jobs.workerConfig.offline"
   | "jobs.workerConfig.overridden"
   | "jobs.workerConfig.overriddenCode"
+  | "jobs.workerConfig.overriddenExecutorLimit"
   | "jobs.workerConfig.overriddenHint"
   | "jobs.workerConfig.override"
   | "jobs.workerConfig.overrideWritten"
@@ -4348,15 +4356,22 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerConfig.code": { args: [], tags: [] },
   "jobs.workerConfig.codeAsks": { args: ["code"], tags: [] },
   "jobs.workerConfig.codeAsksFor": { args: [], tags: [] },
+  "jobs.workerConfig.codeExecutorLimit": { args: [], tags: [] },
   "jobs.workerConfig.derived": { args: [], tags: [] },
+  "jobs.workerConfig.derivedEndpointMaxInFlight": { args: [], tags: [] },
+  "jobs.workerConfig.derivedEndpointTimeout": { args: [], tags: [] },
   "jobs.workerConfig.derivedHint": { args: [], tags: [] },
   "jobs.workerConfig.dialogDescription": { args: ["key"], tags: ["code"] },
   "jobs.workerConfig.dialogTitle": { args: ["key"], tags: [] },
   "jobs.workerConfig.differs": { args: ["id"], tags: ["code"] },
   "jobs.workerConfig.edit": { args: [], tags: [] },
   "jobs.workerConfig.example": { args: [], tags: [] },
+  "jobs.workerConfig.executorLimit": { args: [], tags: [] },
   "jobs.workerConfig.hintConcurrency": { args: [], tags: [] },
   "jobs.workerConfig.hintDrainDelay": { args: [], tags: [] },
+  "jobs.workerConfig.hintEndpointBatch": { args: [], tags: [] },
+  "jobs.workerConfig.hintEndpointMaxInFlight": { args: [], tags: [] },
+  "jobs.workerConfig.hintEndpointTimeout": { args: [], tags: [] },
   "jobs.workerConfig.hintHeartbeatInterval": { args: [], tags: [] },
   "jobs.workerConfig.hintLockDuration": { args: [], tags: [] },
   "jobs.workerConfig.hintMaxBlock": { args: [], tags: [] },
@@ -4372,6 +4387,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerConfig.offline": { args: [], tags: [] },
   "jobs.workerConfig.overridden": { args: [], tags: [] },
   "jobs.workerConfig.overriddenCode": { args: ["code"], tags: [] },
+  "jobs.workerConfig.overriddenExecutorLimit": { args: [], tags: [] },
   "jobs.workerConfig.overriddenHint": { args: [], tags: [] },
   "jobs.workerConfig.override": { args: ["count", "seq", "total"], tags: [] },
   "jobs.workerConfig.overrideWritten": {

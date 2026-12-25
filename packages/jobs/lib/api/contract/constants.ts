@@ -635,6 +635,11 @@ export type WorkerTargetKind = (typeof WORKER_TARGET_KINDS)[number];
  * Every worker setting a config override may replace, in the order a form
  * should show them. Build the UI's form from this list, never a hand-written
  * one, so a setting added here appears without a UI change.
+ *
+ * The last three (`endpointMaxInFlight`, `endpointBatch`, `endpointTimeout`)
+ * belong to a worker whose attempts run on a remote executor: only such a
+ * worker reports them, so a form shows a setting only when the worker's
+ * config has a value for it.
  */
 export const WORKER_CONFIG_KEYS = [
   "concurrency",
@@ -646,6 +651,9 @@ export const WORKER_CONFIG_KEYS = [
   "maxStalledCount",
   "reportInterval",
   "drainDelay",
+  "endpointMaxInFlight",
+  "endpointBatch",
+  "endpointTimeout",
 ] as const;
 
 /** One overridable worker setting. */
@@ -653,7 +661,8 @@ export type WorkerConfigKey = (typeof WORKER_CONFIG_KEYS)[number];
 
 /**
  * The inclusive bounds a worker config override is validated against —
- * milliseconds except `concurrency` and `maxStalledCount`, which are counts.
+ * milliseconds except `concurrency`, `maxStalledCount`, `endpointMaxInFlight`
+ * and `endpointBatch`, which are counts.
  * Exported so a UI builds its inputs from the very numbers the server
  * enforces, and cannot drift from them.
  *
@@ -679,6 +688,9 @@ export const WORKER_CONFIG_BOUNDS: Readonly<
   maxStalledCount: { min: 0, max: 100 },
   reportInterval: { min: 1_000, max: 600_000 },
   drainDelay: { min: 0, max: 86_400_000 },
+  endpointMaxInFlight: { min: 1, max: 1_000 },
+  endpointBatch: { min: 1, max: 1_000 },
+  endpointTimeout: { min: 1_000, max: 86_400_000 },
 };
 
 /**
