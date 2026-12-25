@@ -1,5 +1,6 @@
 import type { BunJobs, Job } from "@bunnery/jobs";
 import { startScheduling } from "./scheduling";
+import { startRemote } from "./remote";
 import { startTargets } from "./targets";
 
 /**
@@ -17,13 +18,15 @@ import { startTargets } from "./targets";
  * a job every `intervalMs`; the returned `stop` ends the producer and the
  * workers.
  *
- * Two more worlds hang off this one, each in its own file because each is
+ * Three more worlds hang off this one, each in its own file because each is
  * about one thing:
  *
  * - `targets.ts` — `checksums`, `previews` and `imports`, whose workers run
  *   a processor **file** in a child process or a `Worker`.
  * - `scheduling.ts` — `notifications` and `dead-letters`, where every way of
  *   saying *when*, *how often* and *what if it fails* is seeded once.
+ * - `remote.ts` — `transcodes`, whose worker sends each attempt to a remote
+ *   executor's handlers over signed HTTP.
  *
  * They are started here, and their workers close with these.
  */
@@ -134,6 +137,7 @@ export async function startSimulation(
   // and seeds itself; their workers join the list this module closes.
   const offThread = await startTargets(jobs);
   const scheduled = await startScheduling(jobs);
+  const remote = await startRemote(jobs);
 
   const workersMap = [
     emailWorker,
@@ -141,6 +145,7 @@ export async function startSimulation(
     webhookWorker,
     ...offThread.workers,
     ...scheduled.workers,
+    ...remote.workers,
   ];
   for (const worker of [emailWorker, reportWorker, webhookWorker]) {
     void worker.run();
@@ -229,7 +234,9 @@ export async function startSimulation(
                     ? scheduled.addNotification()
                     : roll < 0.96
                       ? offThread.addPreview()
-                      : offThread.addChecksum();
+                      : roll < 0.98
+                        ? offThread.addChecksum()
+                        : remote.addTranscode();
           add.catch((error: unknown) => {
             console.error("playground producer:", error);
           });
@@ -242,6 +249,7 @@ export async function startSimulation(
       await Promise.all(
         workersMap.map((worker) => worker.close({ timeout: 2_000 })),
       );
+      await remote.close();
     },
   };
 }

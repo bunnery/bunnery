@@ -25,8 +25,9 @@
  *   queue `define`/`now` add to, `"jobs"` unless `registryQueue` names
  *   another.
  * - A name the producer defines but the deployed file does not is a job no
- *   retry can save: it fails with `UnrecoverableJobError`, at its first
- *   attempt, however many it was given (step 2).
+ *   retry can save: it fails with `HandlerNotFoundError` (an
+ *   `UnrecoverableJobError`), at its first attempt, however many it was
+ *   given (step 2).
  */
 import type { Notify, RanIn, Resize, Transcode } from "./processors/media-jobs";
 import process from "node:process";
@@ -160,14 +161,14 @@ for (const target of targets) {
     failedReason: deadJob?.failedReason?.message,
   });
   checkEqual(
-    "dead at its first of 3 attempts, an UnrecoverableJobError",
+    "dead at its first of 3 attempts, a HandlerNotFoundError",
     [
       deadJob?.state,
       deadJob?.attemptsMade,
       deadJob?.maxAttempts,
       deadJob?.failedReason?.name,
     ],
-    ["dead", 1, 3, "UnrecoverableJobError"],
+    ["dead", 1, 3, "HandlerNotFoundError"],
   );
   checkEqual(
     "its message names the job",

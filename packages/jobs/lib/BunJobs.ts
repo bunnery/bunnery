@@ -6,6 +6,8 @@ import type {
   WorkerInfo,
 } from "./drivers/index";
 import type { JobsNotifierOptions } from "./notifier";
+import type { RemoteEndpointTarget } from "./queue/endpoint/target";
+import type { RemoteWorkerOptions } from "./queue/RemoteWorker";
 import type { BackoffStrategy } from "./queue/backoff";
 import type { JobDefinition, JobDefinitionOptions } from "./queue/definitions";
 import type {
@@ -60,6 +62,7 @@ import { JobDefinitions } from "./queue/definitions";
 import {
   BunQueue,
   BunQueueWorker,
+  RemoteWorker,
   WorkerControllerManager,
 } from "./queue/index";
 import { JobBuilder } from "./queue/JobBuilder";
@@ -982,10 +985,63 @@ export class BunJobs<
       WorkerValidationOptions<TData, TResult>,
   ): BunQueueWorker<TData, TResult> {
     this.#assertOpen("work", "worker()");
+    return this.#adopt(
+      name,
+      new BunQueueWorker<TData, TResult>(
+        name,
+        processor,
+        this.#workerOptions(name, options) as BunQueueWorkerOptions &
+          WorkerValidationOptions<TData, TResult>,
+      ),
+    );
+  }
+
+  /**
+   * Creates a worker in this namespace whose attempts run on a remote
+   * executor: a {@link RemoteWorker}. It claims each job, renews its lease
+   * for the whole call and records the outcome; the executor's handler runs
+   * the job.
+   *
+   * ```ts
+   * const worker = jobs.remoteWorker("media", {
+   *   url: "https://media.example.com/jobs",
+   *   secret: process.env.MEDIA_EXECUTOR_SECRET!,
+   * });
+   * ```
+   *
+   * @throws {JobsClosedError} once `close()` has reached the workers.
+   */
+  remoteWorker<TData = unknown, TResult = unknown>(
+    name: string,
+    endpoint: Omit<RemoteEndpointTarget, "kind"> & { kind?: "endpoint" },
+    options?: Omit<RemoteWorkerOptions<TData, TResult>, "namespace" | "driver">,
+  ): RemoteWorker<TData, TResult> {
+    this.#assertOpen("work", "remoteWorker()");
+    return this.#adopt(
+      name,
+      new RemoteWorker<TData, TResult>(
+        name,
+        endpoint,
+        this.#workerOptions(name, options) as RemoteWorkerOptions<
+          TData,
+          TResult
+        >,
+      ),
+    );
+  }
+
+  /**
+   * A worker's options with this context's under them and its own over them,
+   * and its key's ordinal. The caller's options carry its schemas too, which
+   * this passes through untouched.
+   */
+  #workerOptions(
+    name: string,
+    options: Omit<BunQueueWorkerOptions, "namespace" | "driver"> | undefined,
+  ): BunQueueWorkerOptions {
     const ordinal = (this.#workerOrdinals.get(name) ?? 0) + 1;
     this.#workerOrdinals.set(name, ordinal);
-
-    const worker = new BunQueueWorker<TData, TResult>(name, processor, {
+    return {
       ...(this.#publishEvents ? { publish: true } : {}),
       publishGate: this.#publishGate,
       ...(this.service === undefined ? {} : { service: this.service }),
@@ -997,8 +1053,15 @@ export class BunJobs<
       driver: this.driver,
       logger: options?.logger ?? this.#loggerOption,
       backoffStrategies: options?.backoffStrategies ?? this.#backoffs,
-    });
+    };
+  }
 
+  /** Registers a new worker with this context: checks, the close list, notifiers. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- any worker, whatever its job types: the set below holds them all
+  #adopt<TWorker extends BunQueueWorker<any, any>>(
+    name: string,
+    worker: TWorker,
+  ): TWorker {
     // A worker of the registry queue checks defined names' data and results,
     // once any has a schema: in this process, those definitions are its own.
     if (name === this.#registryQueue && this.#checks.size > 0) {

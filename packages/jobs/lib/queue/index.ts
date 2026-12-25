@@ -19,6 +19,7 @@ export {
   incarnationTag,
   MAX_TIMER_MS,
 } from "./BunQueueWorker";
+export { RemoteWorker, type RemoteWorkerOptions } from "./RemoteWorker";
 /**
  * The queue: producers, consumers and the job they exchange.
  */
@@ -212,6 +213,7 @@ export {
 export {
   type ChildProcessTarget,
   type ContainerTarget,
+  type RemoteEndpointTarget,
   defineProcessor,
   defineProcessors,
   type InProcessTarget,

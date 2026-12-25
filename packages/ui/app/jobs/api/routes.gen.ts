@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: a030d7ff3ee539e5
+ * typesHash: 06536c73638334c8
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "a030d7ff3ee539e5";
+export const typesHash = "06536c73638334c8";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -1872,11 +1872,16 @@ export interface WorkerSummonProvenance {
 
 /** Where a worker's attempts run, and whether it runs a function or a file — the worker record's `target`. Absent on an older worker, and absent is **not** `"in-process"`: it means too old to say, so show it as unknown, never as the default. Unrelated to the `target` of a worker event's envelope, which is the queue name. */
 export interface WorkerTargetInfo {
-  /** Where the attempts run: `"in-process"`, `"worker-thread"`, `"child-process"`, `"container"`, or `"custom"` (a target the application supplied). Show a kind you do not know as the raw string: a later server may add one. */
+  /** Where the attempts run: `"in-process"`, `"worker-thread"`, `"child-process"`, `"container"`, `"endpoint"` (a remote executor), or `"custom"` (a target the application supplied). Show a kind you do not know as the raw string: a later server may add one. */
   kind:
-    "in-process" | "worker-thread" | "child-process" | "container" | "custom";
-  /** Whether the attempts run a function or a processor file. The pairs that occur: `"in-process"` with `"function"` or `"file"`; `"worker-thread"`, `"child-process"` and `"container"` with `"file"` only (a function cannot be sent to a thread, a process or a container); `"custom"` with `"function"` or `"file"`. */
-  processor: "function" | "file";
+    | "in-process"
+    | "worker-thread"
+    | "child-process"
+    | "container"
+    | "endpoint"
+    | "custom";
+  /** Whether the attempts run a function, a processor file, or a remote executor's handlers. The pairs that occur: `"in-process"` with `"function"` or `"file"`; `"worker-thread"`, `"child-process"` and `"container"` with `"file"` only (a function cannot be sent to a thread, a process or a container); `"endpoint"` with `"remote"`; `"custom"` with `"function"` or `"file"`. */
+  processor: "function" | "file" | "remote";
   /** For `"custom"`: the target's own name. Absent for every other kind. */
   name?: string;
   /** For `"container"`: the image each attempt runs in and the runtime it asked for. Never the container's environment. Absent for every other kind. */
@@ -1888,6 +1893,25 @@ export interface WorkerTargetInfo {
   };
   /** For a file processor: the absolute path it resolved to. Omitted unless `serialize.exposeProcessorFiles` is on. */
   file?: string;
+  /** For `"endpoint"`: where the remote executor is, the origin alone (`https://media.example.run.app`). Omitted unless `serialize.exposeEndpoints` is on. */
+  endpoint?: string;
+  /** For `"endpoint"`: what the remote executor said about itself, and how it has been answering. Absent until the worker has had one verified answer from it. */
+  remote?: {
+    /** The binding in use: `"http"`. Show a binding you do not know as the raw string: a later server may add one. */
+    binding: string;
+    /** The executor's declared name, when it gave one. */
+    name?: string;
+    /** The protocol version the two sides agreed on. */
+    protocol: number;
+    /** The runtime the executor reported, when it gave one. */
+    runtime?: string;
+    /** The job names the executor runs; `["*"]` for any. */
+    names?: string[];
+    /** When the last verified answer arrived, epoch ms. */
+    lastSeenAt: number;
+    /** Transport failures in a row; `0` while the executor is answering. */
+    failures: number;
+  };
 }
 
 export interface WorkersAnalytics {

@@ -824,6 +824,7 @@ describe("the summon event", () => {
       exposeStacks: false,
       exposeRunnerFiles: false,
       exposeProcessorFiles: false,
+      exposeEndpoints: false,
       exposeHosts: true,
     };
     const hidden = toEventDto(event, undefined as never, {

@@ -197,6 +197,21 @@ inside the child**. It dies on its first attempt although it has four, because
 `fail()` is unrecoverable — and a letter about it turns up in `dead-letters`,
 filed by the workers' `deadLetterQueue`.
 
+### A worker on a remote executor (`remote.ts`)
+
+`transcodes` is consumed by a `RemoteWorker`, `api.transcodes.remote`: it
+claims each job and renews its lease, and sends the attempt to a
+`createRemoteExecutor()` over signed HTTP, which runs the handler for the job's
+name. Here the executor is a `Bun.serve` on a loopback port of this process; in
+a deployment it would be a serverless function or a container service with no
+access to the store. The Workers page badges the worker "Remote executor", and
+its page's Target card says it runs "Remote handlers".
+
+A transcode reports its progress in four steps and logs one line, both written
+by the worker from the executor's answer. `subtitle-keynote` is a name the
+executor has no handler for: it dies at its first attempt, although it has
+three, with a `HandlerNotFoundError`.
+
 ### Scheduling, every way (`scheduling.ts`)
 
 `notifications` has one worker running one job at a time, so the order the

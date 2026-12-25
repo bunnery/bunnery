@@ -15,6 +15,7 @@ import type {
   BunQueueWorker,
   BunQueueWorkerOptions,
   ContainerTarget,
+  RemoteEndpointTarget,
   JobDefinition,
   LocalWorkerTarget,
   WORKER_TARGET_KINDS,
@@ -47,10 +48,15 @@ assertTrue<
 >();
 assertTrue<Equals<LocalWorkerTarget["kind"], WorkerTargetMode>>();
 assertTrue<
-  Equals<WorkerTargetKind, WorkerTargetMode | "container" | "custom">
+  Equals<
+    WorkerTargetKind,
+    WorkerTargetMode | "container" | "endpoint" | "custom"
+  >
 >();
 assertTrue<Equals<(typeof WORKER_TARGET_KINDS)[number], WorkerTargetKind>>();
-assertTrue<Equals<WorkerTargetInfo["processor"], "function" | "file">>();
+assertTrue<
+  Equals<WorkerTargetInfo["processor"], "function" | "file" | "remote">
+>();
 
 export const modes: BunQueueWorkerOptions[] = [
   { ...base, target: "in-process" },
@@ -145,7 +151,11 @@ export const withFactory: BunQueueWorkerOptions = { ...base, target: factory };
 assertTrue<
   Equals<
     WorkerTarget,
-    WorkerTargetMode | LocalWorkerTarget | ContainerTarget | WorkerTargetFactory
+    | WorkerTargetMode
+    | LocalWorkerTarget
+    | ContainerTarget
+    | RemoteEndpointTarget
+    | WorkerTargetFactory
   >
 >();
 

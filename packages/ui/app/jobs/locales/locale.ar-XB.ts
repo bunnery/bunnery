@@ -2704,6 +2704,8 @@ export default {
     "‮Each attempt runs in a fresh container: no network, none of the worker''s environment, a read-only filesystem.‬",
   "jobs.workerTarget.hintCustom":
     "‮Its attempts run on a target the application supplied.‬",
+  "jobs.workerTarget.hintEndpoint":
+    "‮Its attempts run on a remote executor''s handlers, one signed request per attempt; the worker keeps the claim and records the outcome.‬",
   "jobs.workerTarget.hintInProcess":
     "‮Its attempts run in the worker''s own process, on the thread that claims them.‬",
   "jobs.workerTarget.hintWorkerThread":
@@ -2714,6 +2716,7 @@ export default {
   "jobs.workerTarget.kindChildProcess": "‮Child process‬",
   "jobs.workerTarget.kindContainer": "‮Container‬",
   "jobs.workerTarget.kindCustom": "‮Custom‬",
+  "jobs.workerTarget.kindEndpoint": "‮Remote executor‬",
   "jobs.workerTarget.kindInProcess": "‮In process‬",
   "jobs.workerTarget.kindWorkerThread": "‮Worker thread‬",
   "jobs.workerTarget.more": "‮and ‬{count, plural, other {#‮ more‬}}",
@@ -2726,6 +2729,7 @@ export default {
   "jobs.workerTarget.processor": "‮Processor‬",
   "jobs.workerTarget.processorFile": "‮File‬",
   "jobs.workerTarget.processorFunction": "‮Function‬",
+  "jobs.workerTarget.processorRemote": "‮Remote handlers‬",
   "jobs.workerTarget.runsIn": "‮Runs in‬",
   "jobs.workerTarget.table": "‮Targets of ‬{key}",
   "jobs.workerTarget.unknownKind":

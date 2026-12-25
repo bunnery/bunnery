@@ -43,6 +43,7 @@ const defaults: ResolvedJobsApiSerializers = {
   exposeStacks: false,
   exposeRunnerFiles: false,
   exposeProcessorFiles: false,
+  exposeEndpoints: false,
   exposeSummonHandles: false,
   exposeHosts: true,
 };

@@ -50,6 +50,7 @@ import type {
 } from "./types";
 import type { WorkerControlEntry } from "./workerControl";
 import type { WorkerTargetExecutor } from "./workerTarget";
+import { RemoteTarget } from "./endpoint/target";
 import process from "node:process";
 import {
   createDeferred,
@@ -154,6 +155,20 @@ import {
   FileTargetExecutor,
   resolveWorkerTarget,
 } from "./workerTarget";
+
+/**
+ * The names of the errors that end a job's retries. By name as well as by
+ * class: an error from a worker-thread, child-process, remote or custom
+ * target is rebuilt from a serialized form, and is no longer an instance of
+ * its class. `HandlerNotFoundError` and `RemoteMessageTooLargeError` are
+ * here because the same name finds no handler, and the same bytes are as
+ * large, on the next attempt.
+ */
+const UNRECOVERABLE_NAMES: ReadonlySet<string> = new Set([
+  "UnrecoverableJobError",
+  "HandlerNotFoundError",
+  "RemoteMessageTooLargeError",
+]);
 
 /**
  * The queue-state entry naming the one worker that runs the queue's
@@ -1647,8 +1662,19 @@ export class BunQueueWorker<
    * included: this is the configuring application asking in-process, and
    * `serialize.exposeProcessorFiles` governs only what the management API
    * serves.
+   *
+   * For an `"endpoint"` target it is built afresh on each read, since its
+   * `remote` block follows the executor's answers: what the executor said in
+   * its handshake, when it last answered, and the transport failures in a
+   * row. Each read is frozen too.
    */
   get target(): Readonly<WorkerTargetInfo> {
+    if (this.#target instanceof RemoteTarget) {
+      const remote = this.#target.info();
+      return remote === undefined
+        ? this.#targetInfo
+        : Object.freeze({ ...this.#targetInfo, remote });
+    }
     return this.#targetInfo;
   }
 
@@ -4281,7 +4307,7 @@ export class BunQueueWorker<
       // of the class.
       !(
         error instanceof UnrecoverableJobError ||
-        (error instanceof Error && error.name === "UnrecoverableJobError")
+        (error instanceof Error && UNRECOVERABLE_NAMES.has(error.name))
       );
     // `false` when the job's own strategy says to stop, attempts left or not.
     const delay = retryable
@@ -5500,7 +5526,7 @@ export class BunQueueWorker<
           // The same rule: derived from the target the worker dispatches to,
           // and always written, so absent means "a worker too old to say" —
           // never "in-process".
-          target: this.#targetInfo,
+          target: this.target,
           // Only when the worker was summoned: absent means "not summoned, or
           // too old to say", and is never defaulted.
           // And only once it holds the attempt id (claim-once): a second

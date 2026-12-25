@@ -19,6 +19,10 @@ import type {
 } from "./container/target";
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- JobDefinition is used by a JSDoc {@link} below
 import type { JobDefinition, JobDefinitions } from "./definitions";
+import type {
+  RemoteEndpointTarget,
+  ResolvedEndpointTarget,
+} from "./endpoint/target";
 import type { Job } from "./Job";
 import type { JobProcessor, ProcessorContext } from "./types";
 import process from "node:process";
@@ -37,7 +41,7 @@ import {
   DEFAULT_KILL_TIMEOUT,
   DEFAULT_START_TIMEOUT,
 } from "../shared/constants";
-import { ConfigError, UnrecoverableJobError } from "../shared/errors";
+import { ConfigError, HandlerNotFoundError } from "../shared/errors";
 import { resolveLogger } from "../shared/logger";
 import {
   ContainerExecutor,
@@ -45,6 +49,11 @@ import {
   containerOutputCutNotice,
 } from "./container/executor";
 import { AttemptLogWriter } from "./container/logWriter";
+import {
+  REMOTE_PROCESSOR,
+  RemoteTarget,
+  resolveEndpointTarget,
+} from "./endpoint/target";
 import {
   checkMountedSockets,
   resolveContainerTarget,
@@ -98,13 +107,19 @@ export type WorkerTargetMode = "in-process" | "worker-thread" | "child-process";
 /**
  * Where a worker's attempts run: one of the three {@link WorkerTargetMode}s, a
  * {@link LocalWorkerTarget} (the same, with its tuning), a
- * {@link ContainerTarget} (a fresh container per attempt), or a
+ * {@link ContainerTarget} (a fresh container per attempt), a
+ * {@link RemoteEndpointTarget} (a remote executor, over HTTP), or a
  * {@link WorkerTargetFactory} for a target this package does not ship.
  */
 export type WorkerTarget =
-  WorkerTargetMode | LocalWorkerTarget | ContainerTarget | WorkerTargetFactory;
+  | WorkerTargetMode
+  | LocalWorkerTarget
+  | ContainerTarget
+  | RemoteEndpointTarget
+  | WorkerTargetFactory;
 
 export type { ContainerTarget } from "./container/target";
+export type { RemoteEndpointTarget } from "./endpoint/target";
 
 /**
  * A local target with its tuning. The string `"child-process"` is exactly
@@ -356,9 +371,9 @@ interface ProcessorDefinition {
  * export default defineProcessors([sendEmail, resize]);
  * ```
  *
- * A job whose name has no definition fails with an
- * {@link UnrecoverableJobError}: no number of retries will find a handler that
- * was not deployed. A name given twice keeps the later handler, as a second
+ * A job whose name has no definition fails with a
+ * {@link HandlerNotFoundError}, an {@link UnrecoverableJobError}: no number of
+ * retries will find a handler that was not deployed. A name given twice keeps the later handler, as a second
  * `define()` does.
  */
 export function defineProcessors(
@@ -392,9 +407,10 @@ export function defineProcessors(
   return async (job, context) => {
     const handler = byName.get(job.name);
     if (!handler) {
-      throw new UnrecoverableJobError(
+      throw new HandlerNotFoundError(
+        job.name,
         `No processor is defined for "${job.name}" in this processor file`,
-        { name: job.name, defined: [...byName.keys()] },
+        { defined: [...byName.keys()] },
       );
     }
     return await handler(job, context);
@@ -429,6 +445,8 @@ export interface ResolvedWorkerTarget {
   local?: LocalWorkerTarget;
   /** The container target, checked and with its defaults; for `"container"`. */
   container?: ResolvedContainerTarget;
+  /** The endpoint target, checked and with its defaults; for `"endpoint"`. */
+  endpoint?: ResolvedEndpointTarget;
   /** The factory, for `"custom"`. */
   factory?: WorkerTargetFactory;
   /** The processor file's absolute path, when the processor is a file. */
@@ -524,6 +542,23 @@ export function resolveWorkerTarget(
       // the same path in the image.
       file: container.processor ?? resolveProcessorFile(processor),
     };
+  }
+
+  if (
+    target &&
+    typeof target === "object" &&
+    (target as { kind?: unknown }).kind === "endpoint"
+  ) {
+    const endpoint = resolveEndpointTarget(target);
+    // The remote executor's handlers run the jobs: a processor here would
+    // never be called, and silently ignoring one hides a mistake.
+    if (processor !== REMOTE_PROCESSOR) {
+      throw new ConfigError(
+        'target { kind: "endpoint" } runs the jobs on the remote executor\'s handlers, so the worker takes no processor: build it with jobs.remoteWorker(queue, endpoint) or new RemoteWorker(queue, endpoint, options)',
+        { target: "endpoint" },
+      );
+    }
+    return { kind: "endpoint", endpoint };
   }
 
   const local = toLocalTarget(target);
@@ -1343,6 +1378,16 @@ export function buildTargetExecutor(
     return executor as WorkerTargetExecutor;
   }
 
+  if (resolved.endpoint) {
+    return new RemoteTarget(resolved.endpoint, {
+      namespace: worker.namespace,
+      queue: worker.queue,
+      workerId: worker.workerId,
+      workerKey: worker.workerKey ?? worker.workerId,
+      logger: worker.logger,
+    });
+  }
+
   if (resolved.file === undefined) {
     return undefined;
   }
@@ -1364,6 +1409,16 @@ export function describeTarget(
   /** The executor built for it, for a custom target's name. */
   executor: WorkerTargetExecutor | undefined,
 ): WorkerTargetInfo {
+  if (resolved.endpoint) {
+    const remote =
+      executor instanceof RemoteTarget ? executor.info() : undefined;
+    return {
+      kind: "endpoint",
+      processor: "remote",
+      endpoint: resolved.endpoint.origin,
+      ...(remote === undefined ? {} : { remote }),
+    };
+  }
   return {
     kind: resolved.kind,
     processor: resolved.file === undefined ? "function" : "file",

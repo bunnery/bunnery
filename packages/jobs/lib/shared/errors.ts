@@ -666,3 +666,78 @@ export class RemoteMessageTooLargeError extends JobsError {
     this.max = max;
   }
 }
+
+/**
+ * No handler for a job's name where the job was sent: a remote executor that
+ * does not run that name, or a processor file whose `defineProcessors` table
+ * lacks it.
+ *
+ * An {@link UnrecoverableJobError}, so the job goes to the dead set at once:
+ * the same name finds no handler on the next attempt either. The worker
+ * recognises it by name as well as by class, so one rebuilt from a wire
+ * format or another process still ends the job's retries.
+ */
+export class HandlerNotFoundError extends UnrecoverableJobError {
+  /** The job's name that has no handler. */
+  readonly jobName: string;
+
+  constructor(
+    /** The job's name. */
+    jobName: string,
+    /** Why there is none, as a sentence. */
+    message: string,
+    /** Extra detail, safe to log. */
+    context?: Record<string, unknown>,
+  ) {
+    super(message, { ...context, name: jobName });
+    this.jobName = jobName;
+  }
+}
+
+/**
+ * A remote executor could not be used for an attempt: it could not be
+ * reached, it kept answering with a server error, or what it answered could
+ * not be trusted (a missing or wrong signature, a malformed message).
+ *
+ * Thrown by an `"endpoint"` target when an attempt's transport tries are used
+ * up while the endpoint is not refused outright. It is an ordinary, retryable
+ * failure: the job is retried per its `attempts` and `backoff`. A refusal that
+ * no retry can fix (a wrong key, a missing route, an unsupported protocol)
+ * does not fail the attempt at all: the target stops sending and the attempt
+ * waits, its lease renewed, until the endpoint answers again.
+ */
+export class RemoteEndpointError extends JobsError {
+  /** The HTTP status of the last answer, or `null` when none arrived (a connect error, a timeout). */
+  readonly status: number | null;
+  /** The protocol's problem code of the last answer, when it carried one, e.g. `"BUSY"`. */
+  readonly problem: string | undefined;
+  /** What went wrong, plus the endpoint's origin and any detail the throwing site added. */
+  declare readonly context: {
+    status: number | null;
+    problem?: string;
+  } & Record<string, unknown>;
+
+  constructor(
+    /** What went wrong, as a sentence. */
+    message: string,
+    /** The last answer's status and problem code. */
+    answer: { status: number | null; problem?: string },
+    /** Extra detail, safe to log. May not set `status` or `problem`. */
+    context?: ErrorContext<"status" | "problem">,
+    /** Standard error options: `cause` is the last transport error, if any. */
+    options?: { cause?: unknown },
+  ) {
+    super(
+      message,
+      "REMOTE_ENDPOINT",
+      {
+        ...context,
+        status: answer.status,
+        ...(answer.problem === undefined ? {} : { problem: answer.problem }),
+      },
+      options,
+    );
+    this.status = answer.status;
+    this.problem = answer.problem;
+  }
+}

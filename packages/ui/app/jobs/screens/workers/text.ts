@@ -411,6 +411,11 @@ export const WORKER_TARGET_TEXT = defineMessages("jobs.workerTarget", {
   /** What the container kind means. */
   hintContainer:
     "Each attempt runs in a fresh container: no network, none of the worker's environment, a read-only filesystem.",
+  /** A target kind's name: a remote executor reached over signed HTTP. */
+  kindEndpoint: "Remote executor",
+  /** What the remote-executor kind means. */
+  hintEndpoint:
+    "Its attempts run on a remote executor's handlers, one signed request per attempt; the worker keeps the claim and records the outcome.",
   /** A target kind's name: one the application supplied. */
   kindCustom: "Custom",
   /** What the custom kind means. */
@@ -419,6 +424,8 @@ export const WORKER_TARGET_TEXT = defineMessages("jobs.workerTarget", {
   processorFunction: "Function",
   /** A processor form's name: a processor file. */
   processorFile: "File",
+  /** A processor form's name: a remote executor's handlers. */
+  processorRemote: "Remote handlers",
   /** Said of every target: it comes from the code, so no dialog changes it. */
   fixedNote:
     "Set in the worker's code when it was built; changing it is a redeploy, not a setting.",
@@ -464,6 +471,7 @@ export const TARGET_KIND_KEYS = {
   "worker-thread": { label: "kindWorkerThread", hint: "hintWorkerThread" },
   "child-process": { label: "kindChildProcess", hint: "hintChildProcess" },
   container: { label: "kindContainer", hint: "hintContainer" },
+  endpoint: { label: "kindEndpoint", hint: "hintEndpoint" },
   custom: { label: "kindCustom", hint: "hintCustom" },
 } as const satisfies Record<WorkerTargetKind, { label: string; hint: string }>;
 
@@ -471,6 +479,7 @@ export const TARGET_KIND_KEYS = {
 export const PROCESSOR_KEYS = {
   function: "processorFunction",
   file: "processorFile",
+  remote: "processorRemote",
 } as const satisfies Record<WorkerTargetInfoDto["processor"], string>;
 
 /** What a queue's Workers panel says when nobody sweeps it. */

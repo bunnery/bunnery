@@ -2840,6 +2840,8 @@ export default {
     "⟦Éáċĥ áţţéɱƥţ ŕûñš îñ á ƒŕéšĥ ċöñţáîñéŕ: ñö ñéţŵöŕķ, ñöñé öƒ ţĥé ŵöŕķéŕ''š éñṽîŕöñɱéñţ, á ŕéáď-öñļý ƒîļéšýšţéɱ. ············································⟧",
   "jobs.workerTarget.hintCustom":
     "⟦Îţš áţţéɱƥţš ŕûñ öñ á ţáŕĝéţ ţĥé áƥƥļîċáţîöñ šûƥƥļîéď. ······················⟧",
+  "jobs.workerTarget.hintEndpoint":
+    "⟦Îţš áţţéɱƥţš ŕûñ öñ á ŕéɱöţé éẋéċûţöŕ''š ĥáñďļéŕš, öñé šîĝñéď ŕéʠûéšţ ƥéŕ áţţéɱƥţ; ţĥé ŵöŕķéŕ ķééƥš ţĥé ċļáîɱ áñď ŕéċöŕďš ţĥé öûţċöɱé. ······················································⟧",
   "jobs.workerTarget.hintInProcess":
     "⟦Îţš áţţéɱƥţš ŕûñ îñ ţĥé ŵöŕķéŕ''š öŵñ ƥŕöċéšš, öñ ţĥé ţĥŕéáď ţĥáţ ċļáîɱš ţĥéɱ. ·······························⟧",
   "jobs.workerTarget.hintWorkerThread":
@@ -2850,6 +2852,7 @@ export default {
   "jobs.workerTarget.kindChildProcess": "⟦Ċĥîļď ƥŕöċéšš ······⟧",
   "jobs.workerTarget.kindContainer": "⟦Ċöñţáîñéŕ ····⟧",
   "jobs.workerTarget.kindCustom": "⟦Ċûšţöɱ ···⟧",
+  "jobs.workerTarget.kindEndpoint": "⟦Ŕéɱöţé éẋéċûţöŕ ······⟧",
   "jobs.workerTarget.kindInProcess": "⟦Îñ ƥŕöċéšš ····⟧",
   "jobs.workerTarget.kindWorkerThread": "⟦Ŵöŕķéŕ ţĥŕéáď ······⟧",
   "jobs.workerTarget.more": "⟦áñď {count, plural, other {# ɱöŕé}} ····⟧",
@@ -2863,6 +2866,7 @@ export default {
   "jobs.workerTarget.processor": "⟦Ƥŕöċéššöŕ ····⟧",
   "jobs.workerTarget.processorFile": "⟦Ƒîļé ··⟧",
   "jobs.workerTarget.processorFunction": "⟦Ƒûñċţîöñ ····⟧",
+  "jobs.workerTarget.processorRemote": "⟦Ŕéɱöţé ĥáñďļéŕš ······⟧",
   "jobs.workerTarget.runsIn": "⟦Ŕûñš îñ ···⟧",
   "jobs.workerTarget.table": "⟦Ţáŕĝéţš öƒ {key} ·····⟧",
   "jobs.workerTarget.unknownKind":

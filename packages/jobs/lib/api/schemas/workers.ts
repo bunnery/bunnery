@@ -151,11 +151,11 @@ export const WorkerTargetInfoSchema = s.named(
     {
       kind: s.enum(WORKER_TARGET_KINDS, {
         description:
-          'Where the attempts run: `"in-process"`, `"worker-thread"`, `"child-process"`, `"container"`, or `"custom"` (a target the application supplied). Show a kind you do not know as the raw string: a later server may add one.',
+          'Where the attempts run: `"in-process"`, `"worker-thread"`, `"child-process"`, `"container"`, `"endpoint"` (a remote executor), or `"custom"` (a target the application supplied). Show a kind you do not know as the raw string: a later server may add one.',
       }),
-      processor: s.enum(["function", "file"] as const, {
+      processor: s.enum(["function", "file", "remote"] as const, {
         description:
-          'Whether the attempts run a function or a processor file. The pairs that occur: `"in-process"` with `"function"` or `"file"`; `"worker-thread"`, `"child-process"` and `"container"` with `"file"` only (a function cannot be sent to a thread, a process or a container); `"custom"` with `"function"` or `"file"`.',
+          'Whether the attempts run a function, a processor file, or a remote executor\'s handlers. The pairs that occur: `"in-process"` with `"function"` or `"file"`; `"worker-thread"`, `"child-process"` and `"container"` with `"file"` only (a function cannot be sent to a thread, a process or a container); `"endpoint"` with `"remote"`; `"custom"` with `"function"` or `"file"`.',
       }),
       name: s.optional(
         s.string({
@@ -188,6 +188,56 @@ export const WorkerTargetInfoSchema = s.named(
           description:
             "For a file processor: the absolute path it resolved to. Omitted unless `serialize.exposeProcessorFiles` is on.",
         }),
+      ),
+      endpoint: s.optional(
+        s.string({
+          description:
+            'For `"endpoint"`: where the remote executor is, the origin alone (`https://media.example.run.app`). Omitted unless `serialize.exposeEndpoints` is on.',
+        }),
+      ),
+      remote: s.optional(
+        s.object(
+          {
+            binding: s.string({
+              description:
+                'The binding in use: `"http"`. Show a binding you do not know as the raw string: a later server may add one.',
+            }),
+            name: s.optional(
+              s.string({
+                description: "The executor's declared name, when it gave one.",
+              }),
+            ),
+            protocol: s.integer({
+              minimum: 1,
+              description: "The protocol version the two sides agreed on.",
+            }),
+            runtime: s.optional(
+              s.string({
+                description:
+                  "The runtime the executor reported, when it gave one.",
+              }),
+            ),
+            names: s.optional(
+              s.array(s.string(), {
+                description:
+                  'The job names the executor runs; `["*"]` for any.',
+              }),
+            ),
+            lastSeenAt: s.integer({
+              minimum: 0,
+              description: "When the last verified answer arrived, epoch ms.",
+            }),
+            failures: s.integer({
+              minimum: 0,
+              description:
+                "Transport failures in a row; `0` while the executor is answering.",
+            }),
+          },
+          {
+            description:
+              'For `"endpoint"`: what the remote executor said about itself, and how it has been answering. Absent until the worker has had one verified answer from it.',
+          },
+        ),
       ),
     },
     {
