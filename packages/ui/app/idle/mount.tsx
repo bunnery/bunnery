@@ -52,6 +52,7 @@ export function mountIdleTimeout(
     container,
     options.theme ?? "inherit",
     options.themeSource,
+    "mountIdleTimeout",
   );
   const session = createIdleSession(options);
   const unwatch = session.watchOut((out) => options.onCoveredChange?.(out));

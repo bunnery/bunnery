@@ -230,6 +230,51 @@ describe("<JobsConsole> in the host's tree", () => {
     expect(mark.textContent).toBe("Acme");
   });
 
+  it("sets the theme object's colours on its own root, by value, and drops them on unmount", () => {
+    serveApi();
+    const theme = {
+      mode: "light",
+      light: { accent: "#0f766e" },
+      dark: { accent: "#2dd4bf" },
+    } as const;
+    const { container, rerender, unmount } = render(<HostPage theme={theme} />);
+    const root = rootIn(container);
+    expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+    expect(
+      document.documentElement.style.getPropertyValue("--accent"),
+      "<html>'s accent",
+    ).toBe("");
+    // A new object with the same colours changes nothing; a new scheme does.
+    rerender(<HostPage theme={{ ...theme }} />);
+    expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+    rerender(<HostPage theme={{ ...theme, mode: "dark" }} />);
+    expect(root.dataset.theme).toBe("dark");
+    expect(root.style.getPropertyValue("--accent")).toBe("#2dd4bf");
+    rerender(<HostPage theme="light" />);
+    expect(
+      root.style.getPropertyValue("--accent"),
+      "the string drops them",
+    ).toBe("");
+    rerender(<HostPage theme={theme} />);
+    expect(root.style.getPropertyValue("--accent")).toBe("#0f766e");
+    unmount();
+    expect(root.style.getPropertyValue("--accent"), "after unmount").toBe("");
+  });
+
+  it("refuses a bad theme object with a TypeError naming the component", () => {
+    const quiet = spyOn(console, "error").mockImplementation(() => {});
+    undo.push(() => quiet.mockRestore());
+    expect(() =>
+      render(
+        <JobsConsoleWith
+          apiBase="/jobs-api"
+          basePath="/jobs"
+          theme={{ light: { accent: "teal" } }}
+        />,
+      ),
+    ).toThrow(/^JobsConsole: theme\.light\.accent /);
+  });
+
   it("refuses a bad brand with a TypeError naming the component", () => {
     const quiet = spyOn(console, "error").mockImplementation(() => {});
     undo.push(() => quiet.mockRestore());

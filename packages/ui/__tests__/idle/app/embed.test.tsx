@@ -25,6 +25,7 @@ import {
   expect,
   it,
   jest,
+  spyOn,
 } from "bun:test";
 import { useState } from "react";
 import { settle } from "../../kit/app/idleServer";
@@ -350,6 +351,41 @@ describe("<IdleTimeout>: useIdleTimeout() and the props", () => {
     expect(seen).toEqual(["new true"]);
   });
 
+  it("a theme object sets its colours on the screens' root, compared by value across renders", async () => {
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    undo.push(() => warn.mockRestore());
+    const rendered = renderEmbed(
+      { onExpire: "lock" },
+      { theme: { mode: "light", light: { accent: "#eeeeee" } } },
+    );
+    await flush();
+    expect(root()?.dataset.theme).toBe("light");
+    expect(root()?.style.getPropertyValue("--accent")).toBe("#eeeeee");
+    expect(
+      document.documentElement.style.getPropertyValue("--accent"),
+      "<html>'s accent",
+    ).toBe("");
+    await import("../../../lib/kit/browser/themeContrast");
+    await flush();
+    const warned = warn.mock.calls.length;
+    expect(warned, "the pale accent's contrast warnings").toBeGreaterThan(0);
+    expect(String(warn.mock.calls[0][0])).toStartWith(
+      "IdleTimeout: theme.light: ",
+    );
+    // The same theme as a new object: no second round of warnings.
+    rendered.rerender({
+      theme: { mode: "light", light: { accent: "#eeeeee" } },
+    });
+    await flush();
+    expect(warn.mock.calls.length).toBe(warned);
+    rendered.rerender({
+      theme: { mode: "dark", dark: { accent: "#2dd4bf" } },
+    });
+    await flush();
+    expect(root()?.dataset.theme).toBe("dark");
+    expect(root()?.style.getPropertyValue("--accent")).toBe("#2dd4bf");
+  });
+
   it("unmounting removes its root and leaves no handle", async () => {
     const { unmount } = renderEmbed({ onExpire: "lock" });
     await flush();
@@ -379,6 +415,10 @@ describe("<IdleTimeout>: the options checked", () => {
       [{ fetch: "no" as never }, /fetch must be a function/],
       [{ idleText: { lockTitle: "{who}" } }, /unknown placeholder \{who\}/],
       [{ container: {} as never }, /container must be an element/],
+      [
+        { theme: { light: { accent: "teal" } } },
+        /^IdleTimeout: theme\.light\.accent must be a colour as "#rgb" or "#rrggbb"$/,
+      ],
     ];
     for (const [props, message] of cases) {
       expect(() =>

@@ -43,6 +43,7 @@ export function IdleTimeout(props: IdleTimeoutProps) {
         : document.body,
       latest.current.theme ?? "inherit",
       () => latest.current.themeSource?.(),
+      "IdleTimeout",
     );
     setRoot(made);
     return () => {
@@ -50,10 +51,11 @@ export function IdleTimeout(props: IdleTimeoutProps) {
       setRoot(null);
     };
   }, []);
-  const theme = props.theme ?? "inherit";
+  // By value: a theme object written inline is a new object on each render.
+  const themeKey = JSON.stringify(props.theme ?? "inherit");
   useLayoutEffect(() => {
-    root?.setTheme(theme);
-  }, [root, theme]);
+    root?.setTheme(latest.current.theme ?? "inherit");
+  }, [root, themeKey]);
 
   useEffect(
     () => session.watchOut((out) => latest.current.onCoveredChange?.(out)),

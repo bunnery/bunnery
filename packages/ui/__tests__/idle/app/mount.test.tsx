@@ -441,6 +441,22 @@ describe("mountIdleTimeout: the handle", () => {
     act(() => idle.unmount());
   });
 
+  it("setTheme() takes a theme object: its colours on the screens' root, a bad one refused", async () => {
+    const { idle } = mount({ onExpire: "lock" });
+    await flush();
+    act(() => idle.setTheme({ mode: "dark", dark: { accent: "#2dd4bf" } }));
+    expect(root()?.dataset.theme).toBe("dark");
+    expect(root()?.style.getPropertyValue("--accent")).toBe("#2dd4bf");
+    expect(() => idle.setTheme({ light: { accent: "red" } })).toThrow(
+      new TypeError(
+        'setTheme: theme.light.accent must be a colour as "#rgb" or "#rrggbb"',
+      ),
+    );
+    expect(root()?.style.getPropertyValue("--accent")).toBe("#2dd4bf");
+    act(() => idle.setTheme("light"));
+    expect(root()?.style.getPropertyValue("--accent")).toBe("");
+  });
+
   it("sends through the global fetch when the host passes none", async () => {
     const plane = new FakeControlPlane(BASE);
     const original = globalThis.fetch;
@@ -521,6 +537,11 @@ describe("mountIdleTimeout: the options checked", () => {
           brand: { name: "A", logo: "https://cdn.example/a.svg" },
         },
         /mountIdleTimeout: brand\.logo must be a path on this origin/,
+      ],
+      [
+        app,
+        { apiBase: BASE, theme: { dark: { accnt: "#000000" } } as never },
+        /^mountIdleTimeout: theme\.dark\.accnt is not a colour token/,
       ],
     ];
     for (const [stage, options, message] of cases) {

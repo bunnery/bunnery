@@ -14,6 +14,10 @@ import {
   resolveMountTheme,
   UI_SHELLS,
 } from "../../../lib/kit/browser/mount";
+import {
+  resolveMountThemeInput,
+  resolveThemeInput,
+} from "../../../lib/kit/browser/themeColors";
 
 describe("shell", () => {
   it("is full, tabs or none; the shell draws full, a mount none", () => {
@@ -31,6 +35,57 @@ describe("shell", () => {
   });
 });
 
+describe("resolveMountThemeInput", () => {
+  const fail = (message: string) => new TypeError(message);
+
+  it('takes every scheme, "inherit" the default, and colours by token, lowercased', () => {
+    expect(resolveMountThemeInput(undefined, fail)).toEqual({
+      mode: "inherit",
+      colors: undefined,
+    });
+    for (const mode of ["inherit", "system", "light", "dark"] as const) {
+      expect(resolveMountThemeInput(mode, fail).mode).toBe(mode);
+      expect(resolveMountThemeInput({ mode }, fail)).toEqual({
+        mode,
+        colors: undefined,
+      });
+    }
+    expect(
+      resolveMountThemeInput({ light: { accent: "#0F766E" } }, fail),
+    ).toEqual({
+      mode: "inherit",
+      colors: { light: { accent: "#0f766e" }, dark: {} },
+    });
+  });
+
+  it('refuses what the server functions refuse, naming "inherit" among the schemes', () => {
+    const thrown = (value: unknown) => {
+      try {
+        resolveMountThemeInput(value, fail);
+      } catch (error) {
+        return (error as Error).message;
+      }
+      return "no error";
+    };
+    expect(thrown("blue")).toBe(
+      'theme must be "inherit", "system", "light", "dark" or { mode?, light?, dark? }',
+    );
+    expect(thrown({ mode: "auto" })).toBe(
+      'theme.mode must be "inherit", "system", "light" or "dark"',
+    );
+    expect(thrown({ light: { accent: "teal" } })).toBe(
+      'theme.light.accent must be a colour as "#rgb" or "#rrggbb"',
+    );
+    expect(thrown({ font: "serif" })).toBe(
+      'theme: unknown key "font" (known: mode, light, dark)',
+    );
+    // Negative control: the server's check still refuses "inherit".
+    expect(() => resolveThemeInput("inherit", fail)).toThrow(
+      'theme must be "system", "light", "dark" or { mode?, light?, dark? }',
+    );
+  });
+});
+
 describe("resolveMountTheme", () => {
   it("keeps a named theme, whatever the host reports", () => {
     expect(resolveMountTheme("dark", () => "light")).toBe("dark");
@@ -43,6 +98,14 @@ describe("resolveMountTheme", () => {
     expect(resolveMountTheme("inherit", () => "light")).toBe("light");
     expect(resolveMountTheme("inherit")).toBe("system");
     expect(resolveMountTheme("inherit", () => undefined)).toBe("system");
+  });
+
+  it('reads the object form\'s mode, "inherit" when it has none', () => {
+    expect(resolveMountTheme({ mode: "dark", light: {} })).toBe("dark");
+    expect(resolveMountTheme({ dark: { accent: "#000" } }, () => "dark")).toBe(
+      "dark",
+    );
+    expect(resolveMountTheme({ mode: "inherit" })).toBe("system");
   });
 
   it("negative control: a host reporting something else follows the OS", () => {

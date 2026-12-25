@@ -96,7 +96,7 @@ export interface IdleTimeout {
   signOut: () => void;
   /** Whether the host's page is out of the document now (before the first answer, locked or signed out). */
   covered: () => boolean;
-  /** Applies a scheme to the screens' root (`"inherit"` reads `themeSource` again). */
+  /** Applies a scheme or a theme object to the screens' root (`"inherit"` reads `themeSource` again). A bad value throws a `TypeError`. */
   setTheme: (theme: MountTheme) => void;
   /** Stops the timeout and removes its screens, putting the stage back if it was out. A second call does nothing. */
   unmount: () => void;

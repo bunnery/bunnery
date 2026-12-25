@@ -31,6 +31,8 @@ import {
 import { createIdleTracker } from "../kit/idle/tracker";
 import { checkTransport, mountFetch, readerFontSize } from "../kit/mount";
 import { applyTheme } from "../kit/theme";
+import { followThemeColors, warnThemeContrast } from "../kit/themeColors";
+import { resolveMountThemeInput } from "../../lib/kit/browser/themeColors.ts";
 
 /** The name the screens' root carries (`data-bun-ui`), which `mount.css` is scoped to. */
 export const IDLE_UI = "idle";
@@ -70,7 +72,7 @@ export interface IdleTransportOptions {
  */
 export function checkIdleOptions(
   who: string,
-  options: IdleTransportOptions,
+  options: IdleTransportOptions & { theme?: MountTheme },
 ): { idleText: UiIdleText; brand: ResolvedUiBrand | null } {
   if (typeof options?.apiBase !== "string" || options.apiBase.trim() === "") {
     throw new TypeError(
@@ -80,6 +82,10 @@ export function checkIdleOptions(
   checkTransport(IDLE_UI, options);
   requireMountCsrfHeader(options.csrfHeader, who, DEFAULT_SESSION_CSRF_HEADER);
   const brand = resolveMountBrand(options.brand, who);
+  resolveMountThemeInput(
+    options.theme,
+    (message) => new TypeError(`${who}: ${message}`),
+  );
   const idleText = resolveIdleText(
     options.idleText,
     (message) => new TypeError(`${who}: ${message}`),
@@ -169,7 +175,14 @@ export function createIdleRoot(
   container: Element,
   theme: MountTheme,
   themeSource: MountOptions["themeSource"],
+  who: string,
 ): IdleRoot {
+  const check = (value: MountTheme, label: string) =>
+    resolveMountThemeInput(
+      value,
+      (message) => new TypeError(`${label}: ${message}`),
+    ).colors;
+  let colors = check(theme, who);
   const element = container.ownerDocument.createElement("div");
   element.setAttribute(MOUNT_ROOT_ATTRIBUTE, IDLE_UI);
   container.append(element);
@@ -180,13 +193,24 @@ export function createIdleRoot(
   const apply = () =>
     applyTheme(resolveMountTheme(current, themeSource), element);
   apply();
+  void warnThemeContrast(colors, who);
+  let stopColors = followThemeColors(element, colors);
   return {
     element,
     setTheme: (next) => {
+      const nextColors = check(next, "setTheme");
       current = next;
       apply();
+      if (JSON.stringify(nextColors) !== JSON.stringify(colors)) {
+        void warnThemeContrast(nextColors, "setTheme");
+      }
+      colors = nextColors;
+      // Again even with the same colours: the scheme may have changed.
+      stopColors();
+      stopColors = followThemeColors(element, colors);
     },
     remove: () => {
+      stopColors();
       for (const dialog of element.querySelectorAll("dialog")) {
         if (dialog.open) dialog.close();
       }

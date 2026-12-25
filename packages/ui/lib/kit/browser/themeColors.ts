@@ -1,0 +1,199 @@
+/**
+ * The colour half of the `theme` option, shared by the servers and the
+ * mounts: the tokens and the option's check. Pure, with no DOM and no server
+ * module, so a mount can check a theme in the browser as the server does at
+ * start-up. The contrast check is `./themeContrast.ts`, which a mount loads
+ * only when it is given colours.
+ */
+import type { ConfigFail } from "./mountPath";
+import type { UiColorToken, UiTheme, UiThemeColors } from "./shared";
+
+/** Every colour token, in `tokens.css`'s order. */
+export const UI_COLOR_TOKENS: readonly UiColorToken[] = [
+  "bg",
+  "surface",
+  "surface2",
+  "border",
+  "borderStrong",
+  "text",
+  "textMuted",
+  "accent",
+  "accentContrast",
+  "focus",
+  "danger",
+  "dangerContrast",
+  "warningBg",
+  "warningText",
+  "infoBg",
+  "infoText",
+  "successBg",
+  "successText",
+  "dangerBg",
+  "dangerText",
+  "neutralBg",
+  "neutralText",
+  "stateWaiting",
+  "stateDelayed",
+  "stateActive",
+  "stateCompleted",
+  "stateFailed",
+  "stateDead",
+  "stateWaitingChildren",
+];
+
+/** A token's CSS custom property name, without `--`: `surface2` → `surface-2`. */
+export function cssTokenName(token: UiColorToken): string {
+  return token
+    .replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
+    .replace(/\d+/g, (digits) => `-${digits}`);
+}
+
+/** The only colour syntax a theme takes: checkable, and nothing else can reach the CSS. */
+const HEX_COLOUR = /^#(?:[\da-f]{3}|[\da-f]{6})$/i;
+
+/** The schemes a theme's object may set. */
+export const SCHEMES = ["light", "dark"] as const;
+
+/** A theme's overrides, checked: each scheme's colours, lowercased. */
+export interface UiThemeOverrides {
+  /** The light scheme's overrides (possibly none). */
+  readonly light: UiThemeColors;
+  /** The dark scheme's overrides (possibly none). */
+  readonly dark: UiThemeColors;
+}
+
+/** The `theme` option, checked. */
+export interface ResolvedUiTheme {
+  /** The scheme the UI starts in. */
+  readonly mode: UiTheme;
+  /** The colour overrides; `undefined` when the option sets none. */
+  readonly colors: UiThemeOverrides | undefined;
+}
+
+/** The schemes a served page's `theme` names. */
+const PAGE_MODES: readonly UiTheme[] = ["system", "light", "dark"];
+
+/** The schemes a mount's `theme` names: the page's, and the host's. */
+const MOUNT_MODES: readonly (UiTheme | "inherit")[] = [
+  "inherit",
+  ...PAGE_MODES,
+];
+
+/** Whether `value` is a plain object. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `"a", "b" or "c"`, or with `and` as the last separator `"a", "b", "c"`. */
+function quoted(modes: readonly string[], last: string): string {
+  const all = modes.map((mode) => `"${mode}"`);
+  return `${all.slice(0, -1).join(", ")}${last}${all[all.length - 1]}`;
+}
+
+/** {@link resolveThemeInput}'s check, for the schemes `modes` (the first the default). */
+function checkTheme<Mode extends string>(
+  value: unknown,
+  fail: ConfigFail,
+  what: string,
+  modes: readonly Mode[],
+): { mode: Mode; colors: UiThemeOverrides | undefined } {
+  const isMode = (candidate: unknown): candidate is Mode =>
+    modes.includes(candidate as Mode);
+  if (value === undefined) return { mode: modes[0], colors: undefined };
+  if (isMode(value)) return { mode: value, colors: undefined };
+  if (!isRecord(value)) {
+    throw fail(
+      `${what} must be ${quoted(modes, ", ")} or { mode?, light?, dark? }`,
+      { value },
+    );
+  }
+  const unknown = Object.keys(value).filter(
+    (key) => key !== "mode" && key !== "light" && key !== "dark",
+  );
+  if (unknown.length > 0) {
+    throw fail(
+      `${what}: unknown key${unknown.length === 1 ? "" : "s"} ${unknown.map((key) => `"${key}"`).join(", ")} (known: mode, light, dark)`,
+      { keys: unknown },
+    );
+  }
+  const mode = value.mode ?? modes[0];
+  if (!isMode(mode)) {
+    throw fail(`${what}.mode must be ${quoted(modes, " or ")}`, {
+      value: value.mode,
+    });
+  }
+  const colors: Record<"light" | "dark", UiThemeColors> = {
+    light: {},
+    dark: {},
+  };
+  for (const scheme of SCHEMES) {
+    const given = value[scheme];
+    if (given === undefined) continue;
+    if (!isRecord(given)) {
+      throw fail(
+        `${what}.${scheme} must be an object of colour tokens (e.g. { accent: "#2957c7" })`,
+        { value: given },
+      );
+    }
+    const out: Partial<Record<UiColorToken, string>> = {};
+    for (const [key, colour] of Object.entries(given)) {
+      if (!UI_COLOR_TOKENS.includes(key as UiColorToken)) {
+        throw fail(
+          `${what}.${scheme}.${key} is not a colour token (known: ${UI_COLOR_TOKENS.join(", ")})`,
+          { key },
+        );
+      }
+      if (typeof colour !== "string" || !HEX_COLOUR.test(colour)) {
+        throw fail(
+          `${what}.${scheme}.${key} must be a colour as "#rgb" or "#rrggbb"`,
+          { value: colour },
+        );
+      }
+      out[key as UiColorToken] = colour.toLowerCase();
+    }
+    colors[scheme] = out;
+  }
+  const none =
+    Object.keys(colors.light).length === 0 &&
+    Object.keys(colors.dark).length === 0;
+  return { mode, colors: none ? undefined : colors };
+}
+
+/**
+ * Checks the `theme` option: a scheme (`"system"`, the default, `"light"`,
+ * `"dark"`), or `{ mode?, light?, dark? }` whose colour maps name tokens
+ * ({@link UI_COLOR_TOKENS}) and give `#rgb` or `#rrggbb`. Throws the
+ * caller's error ({@link ConfigFail}) naming what is wrong.
+ *
+ * @param value The option as passed.
+ * @param fail The UI's error factory.
+ * @param what The option's name in messages. Default: `"theme"`.
+ */
+export function resolveThemeInput(
+  value: unknown,
+  fail: ConfigFail,
+  what = "theme",
+): ResolvedUiTheme {
+  return checkTheme(value, fail, what, PAGE_MODES);
+}
+
+/** A mount's `theme`, checked. */
+export interface ResolvedMountTheme {
+  /** The scheme it names; `"inherit"` follows the host. */
+  readonly mode: UiTheme | "inherit";
+  /** The colour overrides; `undefined` when it sets none. */
+  readonly colors: UiThemeOverrides | undefined;
+}
+
+/**
+ * Checks a mount's or an embed's `theme`: {@link resolveThemeInput}'s forms
+ * with `"inherit"` (the default) as one more scheme, in the string form and
+ * as the object's `mode`.
+ */
+export function resolveMountThemeInput(
+  value: unknown,
+  fail: ConfigFail,
+  what = "theme",
+): ResolvedMountTheme {
+  return checkTheme(value, fail, what, MOUNT_MODES);
+}
