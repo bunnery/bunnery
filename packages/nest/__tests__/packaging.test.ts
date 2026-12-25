@@ -296,6 +296,23 @@ describe("this package's optional peers", () => {
     );
   });
 
+  it("scopes @bunnery/i18n to the i18n subpath, never the root or the constants", () => {
+    const peersOf = (spelling: string) =>
+      checkConfig.entries?.find((e) => e.spelling === spelling)?.peers;
+    expect(optional.has("@bunnery/i18n")).toBe(true);
+    for (const entry of checkConfig.entries ?? [])
+      expect(entry.peers?.includes("@bunnery/i18n") ?? false).toBe(
+        ["@bunnery/nest/i18n", "@bunnery/nest/lib/i18n"].includes(
+          entry.spelling,
+        ),
+      );
+    expect(peersOf("@bunnery/nest/i18n")).toEqual(["@bunnery/i18n"]);
+    // The constant imports nothing, so it is checked without it.
+    expect(checkConfig.entries?.map(({ spelling }) => spelling)).toContain(
+      "@bunnery/nest/lib/i18n/i18n.constants",
+    );
+  });
+
   it("scopes @bunnery/cache to the cache subpath, never the root or the tokens", () => {
     const peersOf = (spelling: string) =>
       checkConfig.entries?.find((e) => e.spelling === spelling)?.peers ?? [];

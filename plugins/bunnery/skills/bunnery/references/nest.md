@@ -132,6 +132,12 @@ run **below** Nest: no guards, interceptors, global prefix or Swagger.
     before `init()`, or `mtls()` as the adapter's `server.tls`.
     `rotateListener(adapter, tls)` works on this adapter with
     `server: { reusePort: true }`.
+- **`@bunnery/nest/i18n`** (`lib/i18n/index.ts`):
+  - `I18nModule.forRoot({ i18n, cookie?, problems? })` installs
+    @bunnery/i18n's `i18nMiddleware()` (and, with `problems`,
+    `translateProblems()`) on `BunHttpAdapter`; `forRootAsync()` takes them from
+    providers. `@Locale()` and `@Text()` give a handler the request's tag and
+    `LocaleText`; `@InjectI18n()` (token `I18N`) the instance.
 - **Throttling, in the root** (`lib/throttler/module.ts`, `lib/throttler/guard.ts`):
   - Use `BunThrottlerModule.forRoot({ throttlers: [{ limit: 10, ttl: "1m" }] })`
     plus `BunThrottlerGuard` as `APP_GUARD`. `ttl` is never a bare number.
@@ -368,6 +374,7 @@ bun add @nestjs/websockets      # only for WebSocket gateways
 bun add @bunnery/jobs   # only for @bunnery/nest/jobs
 bun add @bunnery/cache  # only for @bunnery/nest/cache
 bun add @bunnery/encryption # only for @bunnery/nest/encryption
+bun add @bunnery/i18n   # only for @bunnery/nest/i18n
 bun add @bunnery/common # only to import its values (validate, DiskStorage, …)
 bun add -d @types/bun           # optional peer, >= 1.4.2
 ```
@@ -394,6 +401,7 @@ The other peers are **optional**, each needed only by what uses it:
 | `@bunnery/jobs` | `@bunnery/nest/jobs`, `./jobs/testing` and `./jobs/terminus`: [`BunJobsModule`](https://bunnery.kingsleyweb.net/nest/reference/jobs.md) and [the jobs API module](https://bunnery.kingsleyweb.net/nest/reference/jobs-api.md). See [the note there](https://bunnery.kingsleyweb.net/nest/reference/jobs-api.md) for what `tsc` reports without it |
 | `@bunnery/cache` | `@bunnery/nest/cache`: [the cache module](https://bunnery.kingsleyweb.net/nest/reference/cache.md) and `cacheThrottleStore` |
 | `@bunnery/encryption` | `@bunnery/nest/encryption`: [encrypted requests](https://bunnery.kingsleyweb.net/nest/reference/encryption.md) |
+| `@bunnery/i18n` | `@bunnery/nest/i18n`: [languages](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#languages-i18nmodule) |
 | `@nestjs/terminus` (`^11.1.1 \|\| ^12.0.0`) | `@bunnery/nest/jobs/terminus`: [the health indicator](https://bunnery.kingsleyweb.net/nest/reference/jobs.md) |
 | `@nestjs/microservices` | `ValidationExceptionFilter`'s answer to an rpc call, loaded only there ([`ValidationExceptionFilter`](https://bunnery.kingsleyweb.net/nest/reference/validation.md)) |
 | `@types/bun` (`>=1.4.2`) | your type checker; a lower version warns at install |
@@ -556,6 +564,12 @@ Types: `BunCacheInterceptorOptions`, `BunCacheModuleAsyncOptions`, `BunCacheModu
 Values: `DECRYPTOR`, `Encrypted`, `EncryptionModule`, `InjectDecryptor`
 
 Types: `DecryptorSource`, `EncryptedOptions`, `EncryptionModuleAsyncOptions`, `EncryptionModuleOptions`, `EncryptionModuleSettings`
+
+### `@bunnery/nest/i18n`
+
+Values: `I18N`, `I18nModule`, `InjectI18n`, `Locale`, `Text`
+
+Types: `I18nModuleAsyncOptions`, `I18nModuleOptions`
 
 ### `@bunnery/nest/jobs`
 

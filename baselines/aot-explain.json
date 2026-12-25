@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-24T16:05:16.052Z",
+  "recordedAt": "2026-12-24T17:22:55.573Z",
   "bunRevision": "1.5.0+9749a871a",
   "entries": {
     "@bunnery/common": {
@@ -3454,6 +3454,210 @@
       "notes": 0,
       "causes": {},
       "diagnostics": {}
+    },
+    "@bunnery/nest/i18n": {
+      "pkg": "nest",
+      "file": "lib/i18n/index.ts",
+      "recordedAt": "2026-12-24T17:22:55.573Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 58.5,
+        "fullSpeed": 5970,
+        "total": 10196
+      },
+      "packages": {
+        "percent": 35,
+        "fullSpeed": 7541,
+        "total": 21531
+      },
+      "warnings": [
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 132
+        },
+        {
+          "where": "packages/common/lib/compression.ts:1298",
+          "cause": "exposed-object",
+          "runs": "in-loop",
+          "accesses": 33
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 33
+        },
+        {
+          "where": "packages/nest/lib/gatewayEncryption.ts:332",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 24
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:655",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/compression.ts:1199",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/utils/native.ts:3775",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:655",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/common/lib/compression.ts:1199",
+          "cause": "exposed-variable",
+          "runs": "in-loop",
+          "accesses": 0
+        },
+        {
+          "where": "packages/common/lib/utils/native.ts:1187",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunRequest.ts:4638",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/common/lib/BunResponse.ts:4710",
+          "cause": "missing-field",
+          "runs": "in-loop",
+          "accesses": 1
+        },
+        {
+          "where": "packages/nest/lib/BunWebSocketAdapter.ts:1111",
+          "cause": "other-value",
+          "runs": "in-loop",
+          "accesses": 158
+        },
+        {
+          "where": "packages/common/lib/BunRequest.ts:4310",
+          "cause": "caught-exception",
+          "runs": "in-loop",
+          "accesses": 4
+        }
+      ],
+      "notes": 2299,
+      "causes": {
+        "(unranked)": {
+          "places": 203,
+          "accesses": 97
+        },
+        "builtin-property": {
+          "places": 237,
+          "accesses": 237
+        },
+        "builtin-result": {
+          "places": 41,
+          "accesses": 63
+        },
+        "call-result": {
+          "places": 154,
+          "accesses": 960
+        },
+        "caught-exception": {
+          "places": 28,
+          "accesses": 45
+        },
+        "changed-shape": {
+          "places": 22,
+          "accesses": 279
+        },
+        "checked-element": {
+          "places": 218,
+          "accesses": 218
+        },
+        "checked-keys": {
+          "places": 40,
+          "accesses": 40
+        },
+        "checked-result": {
+          "places": 30,
+          "accesses": 17
+        },
+        "computed-name": {
+          "places": 42,
+          "accesses": 42
+        },
+        "exposed-object": {
+          "places": 77,
+          "accesses": 296
+        },
+        "exposed-variable": {
+          "places": 103,
+          "accesses": 58
+        },
+        "many-functions": {
+          "places": 92,
+          "accesses": 0
+        },
+        "many-shapes": {
+          "places": 41,
+          "accesses": 41
+        },
+        "missing-field": {
+          "places": 5,
+          "accesses": 5
+        },
+        "other-function": {
+          "places": 1,
+          "accesses": 0
+        },
+        "other-value": {
+          "places": 15,
+          "accesses": 174
+        },
+        "outside-caller": {
+          "places": 180,
+          "accesses": 1896
+        },
+        "property-read": {
+          "places": 783,
+          "accesses": 1436
+        },
+        "static-field": {
+          "places": 1,
+          "accesses": 1
+        }
+      },
+      "diagnostics": {
+        "TS100058": [
+          "packages/common/lib/utils/expressPath.ts:655",
+          "packages/common/lib/utils/routejsPath.ts:465",
+          "packages/contract/lib/issues.ts:99",
+          "packages/contract/lib/issues.ts:125"
+        ],
+        "TS100064": [
+          "packages/common/lib/views.ts:184",
+          "packages/common/lib/views.ts:187"
+        ],
+        "TS100096": [
+          "packages/common/lib/views.ts:184"
+        ],
+        "TS100150": [
+          "packages/nest/lib/BunHttpAdapter.ts:219"
+        ]
+      }
     }
   }
 }

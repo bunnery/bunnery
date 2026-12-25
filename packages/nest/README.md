@@ -167,6 +167,9 @@ Underneath, routing is
   - [Behind a proxy: `forwardedClientCertificate()`](#behind-a-proxy-forwardedclientcertificate)
   - [Directly on the adapter's listener: `mtls()`](#directly-on-the-adapters-listener-mtls)
   - [Testing with client certificates](#testing-with-client-certificates)
+- [Languages: `I18nModule`](#languages-i18nmodule)
+  - [Error answers in the reader's language](#error-answers-in-the-readers-language)
+  - [Options from providers: `forRootAsync()`](#options-from-providers-forrootasync)
 - [Exported API](#exported-api)
 - [Examples](#examples)
   - [@bunnery/nest examples](#bunnerynest-examples)
@@ -181,6 +184,7 @@ bun add @nestjs/websockets      # only for WebSocket gateways
 bun add @bunnery/jobs   # only for @bunnery/nest/jobs
 bun add @bunnery/cache  # only for @bunnery/nest/cache
 bun add @bunnery/encryption # only for @bunnery/nest/encryption
+bun add @bunnery/i18n   # only for @bunnery/nest/i18n
 bun add @bunnery/common # only to import its values (validate, DiskStorage, …)
 bun add -d @types/bun           # optional peer, >= 1.4.2
 ```
@@ -207,6 +211,7 @@ The other peers are **optional**, each needed only by what uses it:
 | `@bunnery/jobs` | `@bunnery/nest/jobs`, `./jobs/testing` and `./jobs/terminus`: [`BunJobsModule`](#jobs-bunjobsmodule) and [the jobs API module](#the-jobs-api-module). See [the note there](#installing-bunneryjobs-is-what-makes-the-subpath-compile) for what `tsc` reports without it |
 | `@bunnery/cache` | `@bunnery/nest/cache`: [the cache module](#the-cache-module) and `cacheThrottleStore` |
 | `@bunnery/encryption` | `@bunnery/nest/encryption`: [encrypted requests](#encrypted-requests-encryptionmodule) |
+| `@bunnery/i18n` | `@bunnery/nest/i18n`: [languages](#languages-i18nmodule) |
 | `@nestjs/terminus` (`^11.1.1 \|\| ^12.0.0`) | `@bunnery/nest/jobs/terminus`: [the health indicator](#health-jobsterminus) |
 | `@nestjs/microservices` | `ValidationExceptionFilter`'s answer to an rpc call, loaded only there ([`ValidationExceptionFilter`](#validationexceptionfilter)) |
 | `@types/bun` (`>=1.4.2`) | your type checker; a lower version warns at install |
@@ -5461,6 +5466,99 @@ await adapter.fetch("/partner/orders", {
 For real handshakes, `testCa()` from `@bunnery/common/mtls/testing` makes a
 throwaway CA and its server and client certificates.
 
+## Languages: `I18nModule`
+
+`@bunnery/nest/i18n` puts [`@bunnery/i18n`](../i18n/README.md) on a Nest
+application served by `BunHttpAdapter`: each request gets its reader's
+language, chosen from a cookie and the `Accept-Language` header, and a handler
+takes it with `@Locale()` and its text with `@Text()`. It is @bunnery/i18n's
+own `i18nMiddleware()`, so the answers carry `Content-Language` and `Vary` the
+same way. @bunnery/i18n is an optional peer: install it to use this subpath.
+
+```ts
+import { createI18n, defineMessages, type LocaleText } from "@bunnery/i18n";
+import { I18nModule, Locale, Text } from "@bunnery/nest/i18n";
+
+const BASKET = defineMessages("basket", {
+  items: "{count, plural, one {# item} other {# items}}",
+});
+const i18n = createI18n({
+  catalogues: [BASKET],
+  locales: ["en", "fr"],
+  messages: { fr: { "basket.items": "{count, plural, one {# article} other {# articles}}" } },
+});
+
+@Controller("basket")
+export class BasketController {
+  @Get()
+  show(@Locale() locale: string, @Text() text: LocaleText) {
+    return { locale, items: text.t(BASKET.items, { count: 2 }) }; // "2 articles" for a French reader
+  }
+}
+
+@Module({
+  imports: [I18nModule.forRoot({ i18n, cookie: "lang" })],
+  controllers: [BasketController],
+})
+export class AppModule {}
+```
+
+| Option | What it does |
+|---|---|
+| `i18n` | The `createI18n()` instance. Required. |
+| `cookie` | The cookie holding the reader's stored choice, read before the header. Default: none. |
+| `problems` | A catalogue of error texts by `code`: see below. Default: error answers are left as they are. |
+| `global` | Whether `@InjectI18n()` works in every module without importing this one. Default `true`. |
+
+`@InjectI18n()` (the token `I18N`) gives the instance to your own code, for
+text outside a request, such as an e-mail or a job, which waits for the
+language with `await i18n.ready(locale)` before `i18n.forLocale(locale)`.
+
+`@Locale()` and `@Text()` on a request the module did not see (no
+`I18nModule` in the application) throw a `TypeError`, a `500`.
+
+### Error answers in the reader's language
+
+With `problems`, the module also translates JSON error answers by their
+`code`, as @bunnery/i18n's
+[`translateProblems()`](../i18n/README.md#translated-error-answers) does: the
+message `<code>` becomes the answer's `title` (or `error`, when it has no
+`title`), `<code>_detail` its `detail`, and the answer's own members are the
+message's arguments. It works on the answer as sent, so it covers whatever
+wrote it: an exception that Nest's filter turned into an answer, or your own
+filter. An answer whose `code` the catalogue lacks is left as it is.
+
+```ts
+const PROBLEMS = defineMessages("problems", {
+  NOT_FOUND: "Not found",
+  NOT_FOUND_detail: "No basket {basket}",
+});
+
+I18nModule.forRoot({ i18n, problems: PROBLEMS }); // PROBLEMS is one of i18n's catalogues
+
+throw new NotFoundException({ statusCode: 404, code: "NOT_FOUND", error: "Not found", basket: "b-7" });
+// French reader: { "statusCode": 404, "code": "NOT_FOUND", "error": "Introuvable", "basket": "b-7" }
+```
+
+### Options from providers: `forRootAsync()`
+
+```ts
+I18nModule.forRootAsync({
+  imports: [ConfigModule],
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) => ({
+    i18n,
+    cookie: config.get<string>("LANGUAGE_COOKIE"),
+  }),
+});
+```
+
+`inject` lists singletons: a request-scoped provider is refused while the
+application starts. Each of these throws a `ConfigError` then too: an
+instance `createI18n()` did not make, an empty `cookie`, a `problems` catalogue
+that is not one of the instance's, and an application not served by
+`BunHttpAdapter`.
+
 ## Exported API
 
 Everything below is exported from the package root; see
@@ -5477,6 +5575,8 @@ Everything below is exported from the package root; see
 `@bunnery/nest/encryption` (equivalently `@bunnery/nest/lib/encryption`), and
 [the client-certificate decorator and guard](#client-certificates-bunnerynestmtls),
 **only** from `@bunnery/nest/mtls` (equivalently `@bunnery/nest/lib/mtls`).
+[`I18nModule`](#languages-i18nmodule), **only** from `@bunnery/nest/i18n`
+(equivalently `@bunnery/nest/lib/i18n`).
 Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 
 | Group | Exports |
@@ -5497,6 +5597,7 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 | [Authentication](#authentication-authmodule) (subpath only) | `AuthModule`, `AuthGuard`, `Session`, `CurrentUser`, `AllowAnonymous`, `RequireRoles`, `InjectAuth`, `AUTH`; types `AuthModuleOptions`, `AuthModuleAsyncOptions` |
 | [Encrypted requests](#encrypted-requests-encryptionmodule) (subpath only) | `EncryptionModule`, `Encrypted`, `InjectDecryptor`, `DECRYPTOR`; types `EncryptionModuleOptions`, `EncryptionModuleAsyncOptions`, `EncryptionModuleSettings`, `EncryptedOptions`, `DecryptorSource` |
 | [Client certificates](#client-certificates-bunnerynestmtls) (subpath only) | `ClientCertificate` (the parameter decorator, and its type), `ClientCertificateGuard`; type `ClientCertificateGuardOptions` |
+| [Languages](#languages-i18nmodule) (subpath only) | `I18nModule`, `Locale`, `Text`, `InjectI18n`, `I18N`; types `I18nModuleOptions`, `I18nModuleAsyncOptions` |
 | [Throttling](#throttling) | `BunThrottlerModule`, `BunThrottlerGuard`, `BunThrottlerService`, `BUN_THROTTLER_OPTIONS`, `Throttle`, `SkipThrottle`, `ThrottlerException`, `throttlerMessage`, `seconds`, `minutes`, `hours`, `days`, `weeks`; types `BunThrottlerModuleOptions`, `BunThrottlerModuleConfig`, `BunThrottlerModuleAsyncOptions`, `BunThrottlerOptions`, `BunThrottlerOptionsFactory`, `BunThrottlerLimitDetail`, `BunThrottlerGetTracker`, `BunThrottlerGenerateKey`, `ThrottleDecoratorOptions`, `Resolvable` |
 | [Validation](#validation) | `StandardSchemaPipe`, `SchemaDto`, `StandardValidationPipe`, `ValidationExceptionFilter`, `StandardValidationModule`, `StandardValidationException`, `Validate`, `Validated`, `ValidBody`, `ValidQuery`, `ValidParams`, `ValidHeaders`, `ValidCookies`, `ValidSignedCookies`, `reply`, `ResponseValidationInterceptor`; types `StandardValidationPipeOptions`, `ValidateSchemas` |
 | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket) | `ValidateMessage`, `Emits`; types `TypedSocket`, `EmitsEventMap`, `EmitsSchemas` |

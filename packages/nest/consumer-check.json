@@ -8,7 +8,8 @@
     "packages/security",
     "packages/sql",
     "packages/auth",
-    "packages/encryption"
+    "packages/encryption",
+    "packages/i18n"
   ],
   "consumerDependencies": [
     "@nestjs/terminus@^12.1.0",
@@ -387,7 +388,7 @@
       "types": ["SecurityModuleOptions"]
     },
     {
-      "$comment": "better-auth on a Nest application (bun-auth plan §6). Needs bun-auth, an optional peer, and the app's own better-auth.",
+      "$comment": "better-auth on a Nest application (bun-auth plan \u00a76). Needs bun-auth, an optional peer, and the app's own better-auth.",
       "spelling": "@bunnery/nest/auth",
       "peers": ["@bunnery/auth"],
       "consumerLib": ["DOM"],
@@ -451,6 +452,24 @@
     {
       "spelling": "@bunnery/nest/lib/encryption/encryption.constants",
       "values": ["DECRYPTOR", "ENCRYPTED_METADATA"]
+    },
+    {
+      "$comment": "Needs @bunnery/i18n, an optional peer of this entry alone.",
+      "spelling": "@bunnery/nest/i18n",
+      "peers": ["@bunnery/i18n"],
+      "values": ["I18nModule", "Locale", "Text", "InjectI18n", "I18N"],
+      "types": ["I18nModuleOptions", "I18nModuleAsyncOptions"],
+      "snippet": "import { createI18n, defineMessages, type LocaleText } from \"@bunnery/i18n\";\nexport type _forRoot = Expect<IsAny<ReturnType<typeof m.I18nModule.forRoot>>>;\nexport type _i18nNotAny = Expect<IsAny<t.I18nModuleOptions[\"i18n\"]>>;\nconst PROBLEMS = defineMessages(\"problems\", { NOT_FOUND: \"Not found\" });\nconst i18n = createI18n({ catalogues: [PROBLEMS], locales: [\"en\", \"fr\"] });\nexport const _a = [m.I18nModule.forRoot({ i18n, cookie: \"lang\", problems: PROBLEMS }), m.I18nModule.forRoot({ i18n, global: false }), m.I18nModule.forRootAsync({ useFactory: async () => ({ i18n }) })];\nexport const _locale: ParameterDecorator = m.Locale();\nexport const _text: ParameterDecorator = m.Text();\nexport const _inject: ParameterDecorator = m.InjectI18n();\nexport const _token: symbol = m.I18N;\nexport const _async: t.I18nModuleAsyncOptions = { inject: [], useFactory: () => ({ i18n }) };\nexport type _textType = LocaleText;\n// @ts-expect-error the instance is required\nm.I18nModule.forRoot({ cookie: \"lang\" });\n// @ts-expect-error cookie is a string\nm.I18nModule.forRoot({ i18n, cookie: 1 });"
+    },
+    {
+      "spelling": "@bunnery/nest/lib/i18n",
+      "peers": ["@bunnery/i18n"],
+      "values": ["I18nModule", "Locale"],
+      "types": ["I18nModuleOptions"]
+    },
+    {
+      "spelling": "@bunnery/nest/lib/i18n/i18n.constants",
+      "values": ["I18N"]
     },
     {
       "spelling": "@bunnery/nest/lib/security/security.constants",

@@ -57,6 +57,11 @@
       "types": "./dts/mtls/index.d.ts",
       "default": "./lib/mtls/index.ts"
     },
+    "./i18n": {
+      "@bunnery/source": "./lib/i18n/index.ts",
+      "types": "./dts/i18n/index.d.ts",
+      "default": "./lib/i18n/index.ts"
+    },
     "./jobs": {
       "@bunnery/source": "./lib/jobs/index.ts",
       "types": "./dts/jobs/index.d.ts",
@@ -101,6 +106,11 @@
       "@bunnery/source": "./lib/mtls/index.ts",
       "types": "./dts/mtls/index.d.ts",
       "default": "./lib/mtls/index.ts"
+    },
+    "./lib/i18n": {
+      "@bunnery/source": "./lib/i18n/index.ts",
+      "types": "./dts/i18n/index.d.ts",
+      "default": "./lib/i18n/index.ts"
     },
     "./lib/jobs": {
       "@bunnery/source": "./lib/jobs/index.ts",
@@ -168,6 +178,7 @@
     "@bunnery/auth": "workspace:^",
     "@bunnery/cache": "workspace:^",
     "@bunnery/encryption": "workspace:^",
+    "@bunnery/i18n": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
     "@nestjs/common": "^11.1.20 || ^12.0.0",
@@ -187,6 +198,9 @@
       "optional": true
     },
     "@bunnery/encryption": {
+      "optional": true
+    },
+    "@bunnery/i18n": {
       "optional": true
     },
     "@bunnery/jobs": {
@@ -220,6 +234,7 @@
     "@bunnery/cache": "workspace:^",
     "@bunnery/client": "workspace:^",
     "@bunnery/encryption": "workspace:^",
+    "@bunnery/i18n": "workspace:^",
     "@bunnery/jobs": "workspace:^",
     "@bunnery/security": "workspace:^",
     "@nestjs/common": "catalog:",
