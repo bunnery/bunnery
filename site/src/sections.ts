@@ -593,6 +593,34 @@ export const sections: Section[] = [
     ],
   },
   {
+    slug: "signatures",
+    package: "@bunnery/signatures",
+    job: "Know who called, and that nothing changed",
+    about:
+      "Guides to @bunnery/signatures, which lets a caller sign each request with a private key, so your Bun server can check who sent it, that it arrived unchanged and that it is new.",
+    area: "door",
+    gives: [
+      "Signed requests, checked on your server",
+      "Tokens bound to a key with DPoP",
+      "Clients that authenticate with a key, not a secret",
+    ],
+    menu: [
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "Reference",
+        pages: [
+          "reference/install",
+          "reference/verifying",
+          "reference/dpop-and-assertions",
+          "reference/client",
+          "reference/building-blocks",
+          "reference/exports",
+        ],
+      },
+    ],
+  },
+  {
     slug: "contract",
     package: "@bunnery/contract",
     job: "Check every message it gets",

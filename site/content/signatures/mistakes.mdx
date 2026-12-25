@@ -1,0 +1,51 @@
+---
+title: "@bunnery/signatures refusals and how to fix them"
+navTitle: Common mistakes
+description: Each code verifyRequestSignature, verifyDpopProof and verifyClientAssertion answer with, what it means for the caller and the server, and the fix.
+---
+
+Each heading below is a code or a message you may see, word for word, from @bunnery/signatures. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+
+## `signature-invalid`
+
+The signature does not match what the server rebuilt. Almost always, the two sides signed different text: another URL, a query in another order, or a header changed after signing. On the server, print `result.base` in development and compare it, line by line, with the base the caller signed (`signatureBase()` prints it on the caller's side). The second line, `"@target-uri"`, differs when the server checks against an internal URL: build it from your public address and the path the request came with.
+
+## `signature-digest`
+
+The body that arrived is not the body that was signed. Something changed it on the way, or the server hashed a parsed copy instead of the bytes received. Pass the raw body's bytes to `verifyRequestSignature`.
+
+## `signature-components`
+
+The signature does not cover something the server requires: `@method`, `@target-uri` and, with a body, `content-digest` and `content-type`. `signRequest()` covers all four; a caller signing with another library must list them.
+
+## `signature-window`
+
+The signature was made in the future or has expired, allowing 30 seconds either way. Check both clocks. A signature may live at most 300 seconds.
+
+## `signature-malformed`
+
+A header does not parse, the request carries several signatures and the server named no `tag` to choose one, or a required parameter (`created`, `expires`, `nonce`, `keyid`) is missing.
+
+## `signature-unknown-key`
+
+The `keyid` the caller signed with is not one the server's `keys()` knows, or the key is of another algorithm. Check the id the caller sends against the one registered.
+
+## `signature-replay`
+
+The server has seen this nonce before: the request was sent twice. A retry must be signed again; `signRequests()` for @bunnery/client does that on every attempt.
+
+## `the replay store is full`
+
+`memoryReplayStore()` holds at most `max` nonces (100,000 by default) and refuses rather than forget a live one. Answer 503 and let the caller retry, raise `max`, or put a rate limit in front.
+
+## `the DPoP proof is refused: its htu is not …`
+
+The proof names another URL than the one the server checks against. As with `@target-uri`, pass the public URL the caller used. Query and fragment do not count.
+
+## `dpop-key-mismatch`
+
+The proof is valid, but made with another key than the one the access token is bound to. The caller changed its DPoP key: it must keep the same key pair for as long as its tokens live, or get a new token.
+
+## `the client assertion is refused: its aud is not this server`
+
+The assertion names another audience. Its `aud` must be your token endpoint's URL, or one of the audiences you pass.
