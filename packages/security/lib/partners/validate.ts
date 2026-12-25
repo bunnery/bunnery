@@ -166,6 +166,12 @@ function checkCredentials(
         message: "must be milliseconds since the epoch",
       });
     }
+    if (entry.registeredAt !== undefined && !isTime(entry.registeredAt)) {
+      issues.push({
+        path: [...at, "registeredAt"],
+        message: "must be milliseconds since the epoch",
+      });
+    }
     if (
       isTime(entry.notBefore) &&
       isTime(entry.notAfter) &&

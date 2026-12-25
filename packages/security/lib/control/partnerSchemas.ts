@@ -65,6 +65,7 @@ const credential = {
   keyId: KeyId,
   notBefore: s.optional(Time),
   notAfter: s.optional(Time),
+  registeredAt: s.optional(Time),
   lastUsedAt: s.optional(Time),
   unreadable: s.optional(
     s.documented(s.boolean(), {

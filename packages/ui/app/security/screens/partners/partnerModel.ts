@@ -484,6 +484,8 @@ export interface CredentialView {
   readonly notBefore?: number;
   /** When it ends; `undefined` for no end. */
   readonly notAfter?: number;
+  /** When it was first stored; `undefined` for one stored before the API recorded it. */
+  readonly registeredAt?: number;
   /** When it was last used. */
   readonly lastUsedAt?: number;
   /** A sealed secret that does not open. */
@@ -520,12 +522,16 @@ function viewOf(entry: {
   readonly keyId: string;
   readonly notBefore?: number;
   readonly notAfter?: number;
+  readonly registeredAt?: number;
   readonly lastUsedAt?: number;
   readonly unreadable?: boolean;
 }): CredentialView {
   return {
     keyId: entry.keyId,
     ...dates(entry),
+    ...(entry.registeredAt === undefined
+      ? {}
+      : { registeredAt: entry.registeredAt }),
     ...(entry.lastUsedAt === undefined ? {} : { lastUsedAt: entry.lastUsedAt }),
     unreadable: entry.unreadable === true,
   };
@@ -570,20 +576,24 @@ export function lastUsedOf(client: PartnerClientDto): number | undefined {
 export interface TimelineBar {
   /** Its key id. */
   readonly keyId: string;
-  /** Where it starts: its `notBefore`, or the window's start when it has none. */
+  /**
+   * Where it starts: its `notBefore`, else when it was registered
+   * (`registeredAt`, cut to the window's start), else the window's start.
+   */
   readonly from: number;
   /**
    * Where it is known to be live from: `from` for a credential with a
-   * `notBefore`; for one without (live "from its registration", a time the
-   * API does not record), its last use or today, whichever is earlier, cut
-   * to the window and to its end. Before it, the bar is drawn faint.
+   * `notBefore` or a `registeredAt`; for one with neither (stored before the
+   * API recorded registrations), its last use or today, whichever is
+   * earlier, cut to the window and to its end. Before it, the bar is drawn
+   * faint.
    */
   readonly knownFrom: number;
   /** Where it ends. */
   readonly to: number;
   /** Whether it runs past the window's end (no end, or a later one). */
   readonly open: boolean;
-  /** Whether its start is unknown (no `notBefore`). */
+  /** Whether its start is unknown (neither `notBefore` nor `registeredAt`). */
   readonly openStart: boolean;
   /** Where it stands now. */
   readonly state: CredentialState;
@@ -627,8 +637,13 @@ export function timelineOf(
     bars: credentials.map((credential) => {
       const to =
         credential.notAfter === undefined ? 1 : at(credential.notAfter);
-      if (credential.notBefore !== undefined) {
-        const from = at(credential.notBefore);
+      const begins = credential.notBefore ?? credential.registeredAt;
+      if (begins !== undefined) {
+        // A notBefore widens the window; a registration is cut to it.
+        const from =
+          credential.notBefore === undefined
+            ? Math.min(to, Math.max(0, at(begins)))
+            : at(begins);
         return {
           keyId: credential.keyId,
           from,

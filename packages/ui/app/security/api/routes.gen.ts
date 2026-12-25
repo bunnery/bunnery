@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: b82434673571f518
+ * typesHash: c7103a0251bc7bdd
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "b82434673571f518";
+export const typesHash = "c7103a0251bc7bdd";
 
 export interface Schema1 {
   id: string;
@@ -88,6 +88,7 @@ export interface Schema16 {
   keyId: Schema22;
   notBefore?: Schema3;
   notAfter?: Schema3;
+  registeredAt?: Schema3;
   lastUsedAt?: Schema3;
   unreadable?: Schema4;
 }
@@ -120,6 +121,7 @@ export interface Schema23 {
   keyId: Schema18;
   notBefore?: Schema3;
   notAfter?: Schema3;
+  registeredAt?: Schema3;
   lastUsedAt?: Schema3;
   unreadable?: Schema4;
 }
@@ -16287,6 +16289,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   jwk: Schema5;
@@ -16298,6 +16301,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   thumbprint: string;
@@ -16319,6 +16323,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   jwk: Schema5;
@@ -16535,6 +16540,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 jwk: Schema5;
@@ -16546,6 +16552,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 thumbprint: string;
@@ -16567,6 +16574,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 jwk: Schema5;
@@ -16868,6 +16876,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   jwk: Schema5;
@@ -16879,6 +16888,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   thumbprint: string;
@@ -16900,6 +16910,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   jwk: Schema5;
@@ -16940,6 +16951,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   jwk: Schema5;
@@ -16951,6 +16963,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   thumbprint: string;
@@ -16972,6 +16985,7 @@ export interface Routes {
                   keyId: Schema22;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   jwk: Schema5;
@@ -17596,6 +17610,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 jwk: Schema5;
@@ -17607,6 +17622,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 thumbprint: string;
@@ -17628,6 +17644,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 jwk: Schema5;
@@ -17982,6 +17999,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 jwk: Schema5;
@@ -17993,6 +18011,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 thumbprint: string;
@@ -18014,6 +18033,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 jwk: Schema5;
@@ -18364,6 +18384,7 @@ export interface Routes {
                   keyId: Schema18;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   jwk: Schema5;
@@ -18375,6 +18396,7 @@ export interface Routes {
                   keyId: Schema18;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   thumbprint: string;
@@ -18396,6 +18418,7 @@ export interface Routes {
                   keyId: Schema18;
                   notBefore?: Schema3;
                   notAfter?: Schema3;
+                  registeredAt?: Schema3;
                   lastUsedAt?: Schema3;
                   unreadable?: Schema4;
                   jwk: Schema5;
@@ -18741,6 +18764,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 jwk: Schema5;
@@ -18752,6 +18776,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 thumbprint: string;
@@ -18773,6 +18798,7 @@ export interface Routes {
                 keyId: Schema22;
                 notBefore?: Schema3;
                 notAfter?: Schema3;
+                registeredAt?: Schema3;
                 lastUsedAt?: Schema3;
                 unreadable?: Schema4;
                 jwk: Schema5;

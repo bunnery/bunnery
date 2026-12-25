@@ -133,6 +133,95 @@ function credentialKinds(client: unknown): Map<string, CredentialKind> {
   return kinds;
 }
 
+/** Each credential list of a client (sign-in and signing), whatever its kind. */
+function credentialLists(client: unknown): unknown[][] {
+  if (!isObject(client)) return [];
+  const lists: unknown[][] = [];
+  const auth = client.clientAuth;
+  if (isObject(auth)) {
+    const list =
+      auth.method === "client_secret"
+        ? auth.secrets
+        : auth.method === "private_key_jwt"
+          ? auth.keys
+          : auth.method === "tls_client_auth"
+            ? auth.thumbprints
+            : undefined;
+    if (Array.isArray(list)) lists.push(list as unknown[]);
+  }
+  const signing = client.requestSigning;
+  if (isObject(signing)) {
+    const list =
+      signing.alg === "hmac-sha256"
+        ? signing.secrets
+        : signing.alg === "ed25519"
+          ? signing.keys
+          : undefined;
+    if (Array.isArray(list)) lists.push(list as unknown[]);
+  }
+  return lists;
+}
+
+/**
+ * When each credential a stored client holds was first stored, by key id:
+ * `undefined` for one stored before that was recorded.
+ */
+function registrationsOf(stored: unknown): Map<string, number | undefined> {
+  const out = new Map<string, number | undefined>();
+  for (const list of credentialLists(stored))
+    for (const entry of list)
+      if (isObject(entry) && typeof entry.keyId === "string")
+        out.set(
+          entry.keyId,
+          typeof entry.registeredAt === "number"
+            ? entry.registeredAt
+            : undefined,
+        );
+  return out;
+}
+
+/**
+ * `list` with each credential's `registeredAt`: the stored one for a
+ * credential the client already holds (none when it was stored before that
+ * was recorded, and never the value given), the one given or `at` for a new one.
+ */
+function registered<
+  T extends { readonly keyId: string; readonly registeredAt?: number },
+>(
+  list: readonly T[],
+  before: ReadonlyMap<string, number | undefined>,
+  at: number,
+): T[] {
+  return list.map((entry) => {
+    if (!before.has(entry.keyId))
+      return { ...entry, registeredAt: entry.registeredAt ?? at };
+    const { registeredAt: _given, ...rest } = entry;
+    const was = before.get(entry.keyId);
+    return (was === undefined ? rest : { ...rest, registeredAt: was }) as T;
+  });
+}
+
+/** `client` with every credential's `registeredAt` (see {@link registered}). */
+function withRegistrations<
+  C extends Pick<PartnerClient, "clientAuth" | "requestSigning">,
+>(client: C, before: ReadonlyMap<string, number | undefined>, at: number): C {
+  const auth = client.clientAuth;
+  const clientAuth: PartnerClient["clientAuth"] =
+    auth.method === "client_secret"
+      ? { ...auth, secrets: registered(auth.secrets, before, at) }
+      : auth.method === "private_key_jwt"
+        ? { ...auth, keys: registered(auth.keys, before, at) }
+        : { ...auth, thumbprints: registered(auth.thumbprints, before, at) };
+  const signing = client.requestSigning;
+  const requestSigning: PartnerClient["requestSigning"] =
+    signing.alg === "hmac-sha256"
+      ? { ...signing, secrets: registered(signing.secrets, before, at) }
+      : signing.alg === "ed25519"
+        ? { ...signing, keys: registered(signing.keys, before, at) }
+        : signing;
+  return { ...client, clientAuth, requestSigning };
+}
+
 /** Checks a change's `ifRevision`, `by` and `reason`; throws a `ConfigError`. */
 function checkChange(change: PartnerChange, what: string): void {
   if (!isObject(change))
@@ -680,8 +769,14 @@ export function partnerRegistry(
     }
     while (history.size > KEY_ID_HISTORY_MAX)
       history.delete(history.keys().next().value as string);
-    const { revision: _revision, ...rest } = client;
-    const signing = client.requestSigning;
+    // When each credential was first stored, kept from the client's last save.
+    const stamped = withRegistrations(
+      client,
+      registrationsOf(before?.doc),
+      Date.now(),
+    );
+    const { revision: _revision, ...rest } = stamped;
+    const signing = stamped.requestSigning;
     const stored: StoredClient = {
       ...rest,
       requestSigning:

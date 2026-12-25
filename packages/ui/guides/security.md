@@ -301,7 +301,9 @@ form scrolls.
   banner naming every sealed signing secret that does not open. A client's
   page shows its rules and its credentials on a timeline (each one's dates,
   last use and state, today marked), so a rotation's overlap reads at a
-  glance. **Issue a new secret** (a step-up) shows it once; **Register a
+  glance. A bar starts at the credential's `notBefore`, else at its
+  registration; one stored before registrations were recorded is solid
+  only from its last use or today, and faint before it. **Issue a new secret** (a step-up) shows it once; **Register a
   key** takes a JWK or a PEM; **Register a certificate** reads it first
   (thumbprint, subject, issuer, dates); each keeps the current credentials
   live for 1, 7 or 30 days. **Revoke** ends one of several at once;

@@ -289,4 +289,40 @@ describe("the credential timeline", () => {
     expect(dated!.from).toBeCloseTo(at(now - 2 * day), 6);
     expect(dated!.knownFrom).toBe(dated!.from);
   });
+
+  it("starts a credential with no notBefore at its registration, cut to the window", () => {
+    const day = 86_400_000;
+    const now = 100 * day;
+    const timeline = timelineOf(
+      [
+        // Registered five days ago, and used since: the registration counts.
+        {
+          keyId: "fresh",
+          registeredAt: now - 5 * day,
+          lastUsedAt: now - day,
+          unreadable: false,
+        },
+        // Registered before the window: cut to its start, not widening it.
+        { keyId: "old", registeredAt: now - 400 * day, unreadable: false },
+        // A notBefore wins over the registration.
+        {
+          keyId: "dated",
+          notBefore: now + day,
+          registeredAt: now - 2 * day,
+          unreadable: false,
+        },
+      ],
+      now,
+    );
+    const at = (time: number) =>
+      (time - timeline.start) / (timeline.end - timeline.start);
+    expect(timeline.start).toBe(now - 30 * day);
+    const [fresh, old, dated] = timeline.bars;
+    expect(fresh!.openStart).toBe(false);
+    expect(fresh!.from).toBeCloseTo(at(now - 5 * day), 6);
+    expect(fresh!.knownFrom).toBe(fresh!.from);
+    expect(old!.from).toBe(0);
+    expect(old!.openStart).toBe(false);
+    expect(dated!.from).toBeCloseTo(at(now + day), 6);
+  });
 });

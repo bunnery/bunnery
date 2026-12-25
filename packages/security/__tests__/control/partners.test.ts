@@ -9,7 +9,7 @@
  * for a second operator. The signature-base tool builds the server's base.
  * Each refusal has its control.
  */
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { createPublicKey, generateKeyPairSync } from "node:crypto";
 import { BunRouter } from "@bunnery/common";
 import { forwardedClientCertificate, thumbprintOf } from "@bunnery/common/mtls";
@@ -27,6 +27,7 @@ import { testApi } from "./helpers";
 
 const closers: (() => void)[] = [];
 afterEach(() => {
+  setSystemTime();
   for (const close of closers.splice(0)) close();
 });
 
@@ -152,7 +153,9 @@ describe("clients and secrets", () => {
     expect(text).not.toContain('"sha256":');
     expect(read.body.clientAuth).toEqual({
       method: "client_secret",
-      secrets: [{ keyId: clientSecret.keyId }],
+      secrets: [
+        { keyId: clientSecret.keyId, registeredAt: expect.any(Number) },
+      ],
     });
     // Nor does the audit log.
     const audit = await t.call("GET", "/audit?limit=50");
@@ -258,8 +261,12 @@ describe("clients and secrets", () => {
     expect(rotated.body.secret).toMatch(/^[\w-]{43}$/);
     const secrets = rotated.body.client.clientAuth.secrets;
     expect(secrets).toEqual([
-      { keyId: first, notAfter: t.clock.now() + DAY },
-      { keyId: rotated.body.keyId },
+      {
+        keyId: first,
+        notAfter: t.clock.now() + DAY,
+        registeredAt: expect.any(Number),
+      },
+      { keyId: rotated.body.keyId, registeredAt: expect.any(Number) },
     ]);
     await t.call(
       "POST",
@@ -416,6 +423,39 @@ describe("clients and secrets", () => {
     expect(read.body.clientAuth.secrets[0].lastUsedAt).toBe(at - (at % 60_000));
     // The control: the signing secret was never counted.
     expect(read.body.requestSigning.secrets[0].lastUsedAt).toBeUndefined();
+  });
+
+  it("answers when each credential was first stored, and keeps it through a rotation", async () => {
+    const t = await setup();
+    const first = new Date("2026-12-01T10:00:00Z").getTime();
+    setSystemTime(first);
+    const made = await makeClient(t);
+    expect(made.status).toBe(201);
+    expect(made.body.client.clientAuth.secrets[0].registeredAt).toBe(first);
+    expect(made.body.client.requestSigning.secrets[0].registeredAt).toBe(first);
+    const later = first + 2 * DAY;
+    setSystemTime(later);
+    const issued = await t.call(
+      "POST",
+      "/partners/clients/acme-orders/secrets",
+      { use: "client", reason: "rotation" },
+      "ada",
+    );
+    expect(issued.status).toBe(201);
+    const read = await t.call(
+      "GET",
+      "/partners/clients/acme-orders",
+      undefined,
+      "mia",
+    );
+    const secrets = read.body.clientAuth.secrets as {
+      keyId: string;
+      registeredAt?: number;
+    }[];
+    expect(secrets.map((entry) => entry.registeredAt)).toEqual([first, later]);
+    expect(secrets[1]!.keyId).toBe(issued.body.keyId);
+    // The control: the signing secret, untouched, keeps its first value.
+    expect(read.body.requestSigning.secrets[0].registeredAt).toBe(first);
   });
 
   it("the list says each credential's last use too, as the client's own page does", async () => {
@@ -639,6 +679,7 @@ describe("keys and certificates", () => {
     expect(added.body.clientAuth.thumbprints[1]).toEqual({
       keyId: preview.body.thumbprint,
       thumbprint: preview.body.thumbprint,
+      registeredAt: expect.any(Number),
     });
   });
 });
