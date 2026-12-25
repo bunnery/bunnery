@@ -30,6 +30,10 @@
  *   `hashNames` on, shown as the store holds it beside what the cache
  *   answers, with a plain cache's copy for contrast. It has its own two
  *   caches over an in-memory SQLite database; the switch does not touch it.
+ * - **Idempotency keys** (`cache-idempotency.ts`): `idempotency()` in front
+ *   of a 400 ms payment, over HTTP and a GraphQL mutation, under
+ *   `/playground/cache/idempotency`, with scenarios @bunnery/client drives
+ *   (a lost answer recovered by a keyed retry). Its own cache too.
  *
  * Everything lives in the namespace `playground-cache`, under a prefix of
  * this process's own (`cache-drivers.ts`), removed by `stop()`.
@@ -53,6 +57,7 @@ import {
   removeLabData,
 } from "./cache-drivers";
 import { mountAtRestDemo } from "./cache-at-rest";
+import { mountIdempotencyDemo } from "./cache-idempotency";
 import { cachePage } from "./cache-page";
 
 /** The lab's mount point. */
@@ -185,6 +190,8 @@ export async function mountCacheDemo(app: BunHttpAdapter): Promise<CacheDemo> {
   const builds = new Map<string, number>();
   /** The at-rest item, on caches of its own. */
   const atRest = await mountAtRestDemo(app, CACHE_BASE);
+  /** The idempotency item, on a cache of its own. */
+  const idempotent = mountIdempotencyDemo(app, CACHE_BASE);
 
   /** A response that took {@link BUILD_MS} to build. */
   const build = async (route: string): Promise<Record<string, unknown>> => {
@@ -578,6 +585,7 @@ export async function mountCacheDemo(app: BunHttpAdapter): Promise<CacheDemo> {
       await switching;
       await retire(cache, opened);
       await atRest.stop();
+      await idempotent.stop();
       removeCacheDirs("mine");
     },
   };

@@ -3,7 +3,9 @@
  * a little inline script that calls the lab's routes with `fetch` and shows
  * each answer's `X-Cache`, `Age` and time, the live `cache.stats()`, and the
  * driver, compression and L1 switch, and the at-rest item (`cache-at-rest.ts`):
- * one value as the store holds it beside what the cache answers. Like the
+ * one value as the store holds it beside what the cache answers, and the
+ * idempotency item (`cache-idempotency.ts`): keyed payments and their
+ * replays, 409s and 422s, with @bunnery/client's keyed retries. Like the
  * compute page, it is a string: nothing to build.
  */
 
@@ -25,6 +27,19 @@ pre{margin:4px 0;white-space:pre-wrap;word-break:break-word}.grid{display:grid;g
 .grid div{border-bottom:1px solid var(--line);padding:2px 0}.grid b{float:right;font-variant-numeric:tabular-nums}
 .pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:8px 16px}.pair pre{border:1px solid var(--line);padding:8px;max-height:28em;overflow:auto;font-size:12px}
 .ok{color:var(--hit)}.bad{color:var(--unc)}
+.idem-fields{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-start;margin:8px 0}.idem-fields .field{display:grid;gap:4px}
+.idem input,.idem button{box-sizing:border-box}.idem-fields .row{display:flex;gap:4px}.idem-pager[hidden]{display:none}.idem-fields .row button{margin:0}.idem button{white-space:nowrap}#idem-charges td[data-label=Key]{white-space:normal;word-break:break-all;min-width:10em}.idem-fields input{min-height:36px;padding:6px 8px;font:inherit;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--fg)}
+.idem-fields input[aria-invalid=true]{border-color:var(--unc)}.idem-fields input:focus-visible,.idem button:focus-visible{outline:2px solid var(--stale);outline-offset:1px}
+.idem button{min-height:36px;padding:4px 12px}.idem button:disabled{opacity:.6;cursor:progress}.idem-fields .field-error{min-height:1.2em;font-size:12px}
+#idem-amount{width:8em}.idem-pager{display:flex;align-items:center;gap:8px;margin:6px 0}
+.skeleton{display:inline-block;height:.9em;width:9em;border-radius:3px;background:var(--line);animation:idem-pulse 1.2s ease-in-out infinite}
+@keyframes idem-pulse{50%{opacity:.4}}@keyframes idem-in{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+.idem-fresh{animation:idem-in 180ms ease-out}
+@media (max-width:600px){.idem button,.idem-fields input{min-height:44px}.idem-fields,.idem-fields .field,.idem-fields input{width:100%;max-width:none}.idem-fields .row input{flex:1;min-width:0}#idem-amount{width:100%}.idem-fields .spacer{display:none}
+#idem-charges,#idem-charges tbody,#idem-charges tr,#idem-charges td{display:block;white-space:normal}#idem-charges tr.head{display:none}
+#idem-charges tr{border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin:6px 0}#idem-charges td{border:0;padding:2px 0;word-break:break-all}
+#idem-charges td[data-label]::before{content:attr(data-label) ": ";color:var(--muted)}}
+@media (prefers-reduced-motion:reduce){.skeleton{animation:none}.idem-fresh{animation:idem-fade 120ms linear}@keyframes idem-fade{from{opacity:.5}}}
 </style></head><body>
 <h1>Playground cache</h1>
 <p><code>@bunnery/cache</code> on the playground's adapter: routes behind
@@ -84,6 +99,34 @@ bun-cache's code), and <code>describeKey</code> links the stored names to the pl
 <div><h3>Encrypted: what the cache answers</h3><pre id="at-rest-sealed-cache"></pre></div>
 <div><h3>Plain: what the store holds</h3><pre id="at-rest-plain-store"></pre></div>
 <div><h3>Plain: what the cache answers</h3><pre id="at-rest-plain-cache"></pre></div>
+</div>
+
+<h2>Idempotency keys</h2>
+<p><code>idempotency()</code> (<code>@bunnery/cache/http</code>) in front of a payment that takes 400 ms, a key required:
+a repeat replays the first answer (<code>Idempotent-Replayed: true</code>), the same key for another amount is a 422, a
+duplicate while the first runs a 409, no key a 400. The account header is the key space. JSON:
+<a href="${base}/idempotency/state">${base}/idempotency/state</a>.</p>
+<div class="idem">
+<form id="idem-form" class="idem-fields" novalidate>
+<div class="field"><label for="idem-key">Idempotency key</label>
+<div class="row"><input type="text" id="idem-key" name="key" placeholder="order-1042" maxlength="255" autocomplete="off" required aria-describedby="idem-key-error"><button type="button" id="idem-new">new key</button></div>
+<span class="bad field-error" id="idem-key-error" role="alert"></span></div>
+<div class="field"><label for="idem-amount">Amount</label>
+<input type="number" id="idem-amount" name="amount" placeholder="100" min="1" max="1000000" step="1" inputmode="numeric" value="100" required aria-describedby="idem-amount-error">
+<span class="bad field-error" id="idem-amount-error" role="alert"></span></div>
+<div class="field"><label for="idem-account">Account <span class="muted">(optional, default acct-1)</span></label>
+<input type="text" id="idem-account" name="account" placeholder="acct-1" maxlength="64" autocomplete="off" aria-describedby="idem-account-error">
+<span class="bad field-error" id="idem-account-error" role="alert"></span></div>
+<div class="field"><span class="spacer" aria-hidden="true">&nbsp;</span><button type="submit" id="idem-send">POST pay</button></div>
+</form>
+<p>Scenarios, run on the server:
+<button data-idem="replay">same key twice</button><button data-idem="reused">key reused, other amount</button><button data-idem="concurrent">two at once</button><button data-idem="missing">no key</button><button data-idem="accounts">one key, two accounts</button><button data-idem="lost-http">lost answer, client retries</button><button data-idem="lost-graphql">lost answer, GraphQL mutation</button></p>
+<pre id="out-idem" aria-live="polite"><span class="muted">Send a payment or run a scenario: each attempt's status, replay header and problem code appear here.</span></pre>
+<h3>Charges made</h3>
+<div id="idem-charges-box" aria-live="polite">
+<table id="idem-charges"><tr><td><span class="skeleton"></span> <span class="skeleton"></span> <span class="skeleton"></span></td></tr></table>
+<div class="idem-pager" id="idem-pager" hidden><button type="button" id="idem-prev">previous</button><span id="idem-where" class="muted"></span><button type="button" id="idem-next">next</button></div>
+</div>
 </div>
 
 <h2>History</h2>
@@ -198,6 +241,89 @@ $("at-rest-write").onclick = async () => {
   showAtRest(await (await fetch(base + "/at-rest" + query, { method: "POST" })).json());
 };
 fetch(base + "/at-rest").then((r) => r.json()).then(showAtRest);
+const idemKey = () => "order-" + Math.random().toString(36).slice(2, 10);
+$("idem-key").value = idemKey();
+$("idem-new").onclick = () => { $("idem-key").value = idemKey(); idemMark("idem-key", ""); };
+function idemMark(id, problem) {
+  $(id + "-error").textContent = problem;
+  $(id).setAttribute("aria-invalid", problem ? "true" : "false");
+}
+let idemPage = 0;
+let idemList = null;
+const IDEM_PAGE = 10;
+const idemFresh = (el) => { el.classList.remove("idem-fresh"); void el.offsetWidth; el.classList.add("idem-fresh"); };
+function idemShow() {
+  const list = idemList ?? [];
+  const pages = Math.max(1, Math.ceil(list.length / IDEM_PAGE));
+  idemPage = Math.min(idemPage, pages - 1);
+  const rows = list.slice(idemPage * IDEM_PAGE, idemPage * IDEM_PAGE + IDEM_PAGE);
+  $("idem-charges").innerHTML = list.length === 0
+    ? '<tr><td class="muted">No charges yet: a payment that runs appears here, a replay does not. Press POST pay or a scenario.</td></tr>'
+    : '<tr class="head"><th>Charge</th><th>Amount</th><th>Account</th><th>Key</th><th>Via</th><th>At</th></tr>' + rows.map((c) =>
+      '<tr><td data-label="Charge">' + c.charge + '</td><td data-label="Amount">' + c.amount + '</td><td data-label="Account">' + esc(c.account) + '</td><td data-label="Key">' + esc(c.key) + '</td><td data-label="Via">' + c.via + '</td><td data-label="At">' + esc(c.at) + "</td></tr>").join("");
+  $("idem-pager").hidden = list.length <= IDEM_PAGE;
+  $("idem-where").textContent = (idemPage * IDEM_PAGE + 1) + "–" + (idemPage * IDEM_PAGE + rows.length) + " of " + list.length;
+  $("idem-prev").disabled = idemPage === 0;
+  $("idem-next").disabled = idemPage >= pages - 1;
+}
+async function idemCharges() {
+  try {
+    const response = await fetch(base + "/idempotency/state");
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const state = await response.json();
+    const changed = idemList === null || state.charges.length !== idemList.length;
+    idemList = state.charges;
+    idemShow();
+    if (changed) idemFresh($("idem-charges"));
+  } catch (error) {
+    $("idem-charges").innerHTML = '<tr><td class="bad">Could not load the charges (' + esc(String(error)) + '). <button type="button" id="idem-retry">try again</button></td></tr>';
+    $("idem-retry").onclick = () => idemCharges();
+  }
+}
+$("idem-prev").onclick = () => { idemPage--; idemShow(); idemFresh($("idem-charges")); };
+$("idem-next").onclick = () => { idemPage++; idemShow(); idemFresh($("idem-charges")); };
+const idemLine = (a) => a.status + (a.replayed ? " replayed" : "") + (a.code ? " " + a.code : "") + "  " + a.sent;
+$("idem-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const key = $("idem-key").value, amount = Number($("idem-amount").value), account = $("idem-account").value.trim();
+  const problems = {
+    "idem-key": !key ? "Enter a key, or press new key." : key.length > 255 || !/^[\\x20\\x21\\x23-\\x5B\\x5D-\\x7E]+$/.test(key) ? "A key is 1 to 255 visible ASCII characters, without \\" or \\\\." : "",
+    "idem-amount": !Number.isInteger(amount) || amount < 1 || amount > 1000000 ? "Enter a whole number from 1 to 1,000,000." : "",
+    "idem-account": account.length > 64 ? "An account is at most 64 characters." : "",
+  };
+  for (const [id, problem] of Object.entries(problems)) idemMark(id, problem);
+  const first = Object.keys(problems).find((id) => problems[id]);
+  if (first) { $(first).focus(); return; }
+  $("idem-send").disabled = true; $("idem-send").textContent = "paying…";
+  try {
+    const response = await fetch(base + "/idempotency/pay", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key, ...(account ? { "x-playground-account": account } : {}) }, body: JSON.stringify({ amount }) });
+    const body = await response.text();
+    $("out-idem").textContent = response.status + (response.headers.get("idempotent-replayed") ? " replayed" : "") + "  key " + key + ", amount " + amount + "\\n" + body;
+    idemFresh($("out-idem"));
+  } catch (error) {
+    $("out-idem").textContent = "The request failed: " + error + ". Press POST pay to try again.";
+  } finally {
+    $("idem-send").disabled = false; $("idem-send").textContent = "POST pay";
+  }
+  idemCharges();
+};
+for (const button of document.querySelectorAll("[data-idem]")) {
+  button.onclick = async () => {
+    button.disabled = true;
+    $("out-idem").textContent = "running " + button.dataset.idem + "…";
+    try {
+      const view = await (await fetch(base + "/idempotency/scenario/" + button.dataset.idem, { method: "POST" })).json();
+      $("out-idem").textContent = view.shows + " (charged " + view.charged + ")\\n" + view.attempts.map(idemLine).join("\\n") + "\\n\\n" + JSON.stringify(view.attempts, null, 2);
+      idemFresh($("out-idem"));
+    } catch (error) {
+      $("out-idem").textContent = "The scenario failed: " + error + ". Press its button to try again.";
+    } finally {
+      button.disabled = false;
+    }
+    idemCharges();
+  };
+}
+idemCharges();
 refresh();
 setInterval(refresh, 1000);
 </script>

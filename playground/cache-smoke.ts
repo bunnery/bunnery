@@ -25,6 +25,10 @@
  *   names recompute by hand, `describeKey` matches the stored row, and the
  *   cache answers the value with the ring's key id. A `POST` writes a new
  *   value, and a bad one is refused.
+ * - The idempotency item (`cache-idempotency.ts`): each scenario answers
+ *   the statuses `idempotency()` promises (a replay, 422, 409 then 201, 400,
+ *   two accounts charged apart), and @bunnery/client's keyed retries, over
+ *   HTTP and a GraphQL mutation, recover a lost answer with one charge.
  * - The playground runs with `PLAYGROUND_INTERVAL_MS=0` (no simulated jobs)
  *   on its default backend. Linux only (`/proc`).
  */
@@ -502,6 +506,59 @@ try {
   );
 
   /* -------------------------------------------------------------- */
+  console.log("idempotency: replays, refusals and keyed retries");
+  /** Runs a scenario: its attempts as `status[ replayed][ code]`, and its charges. */
+  const scenario = async (
+    name: string,
+  ): Promise<{ seen: string[]; charged: number }> => {
+    const answer = await call("POST", `/idempotency/scenario/${name}`);
+    const attempts = (answer.body.attempts ?? []) as {
+      status: number;
+      replayed: boolean;
+      code?: string;
+    }[];
+    return {
+      seen: attempts.map(
+        (a) =>
+          `${a.status}${a.replayed ? " replayed" : ""}${a.code ? ` ${a.code}` : ""}`,
+      ),
+      charged: answer.body.charged as number,
+    };
+  };
+  const expected: Record<string, { seen: string[]; charged: number }> = {
+    replay: { seen: ["201", "201 replayed"], charged: 1 },
+    reused: { seen: ["201", "422 idempotency-key-reused"], charged: 1 },
+    concurrent: { seen: ["409 idempotency-key-in-flight", "201"], charged: 1 },
+    missing: { seen: ["400 idempotency-key-missing"], charged: 0 },
+    accounts: { seen: ["201", "201"], charged: 2 },
+    "lost-http": { seen: ["201", "201 replayed"], charged: 1 },
+    "lost-graphql": { seen: ["200", "200 replayed"], charged: 1 },
+  };
+  for (const [name, want] of Object.entries(expected)) {
+    const got = await scenario(name);
+    check(
+      `idempotency ${name}: ${want.seen.join(", ")}; charged ${want.charged}`,
+      JSON.stringify(got) === JSON.stringify(want),
+      JSON.stringify(got),
+    );
+  }
+  check(
+    "idempotency: an unknown scenario is a 404",
+    (await call("POST", "/idempotency/scenario/nope")).status === 404,
+  );
+  const idempotencyState = await call("GET", "/idempotency/state");
+  check(
+    "idempotency: the state lists every charge made (7)",
+    idempotencyState.body.made === 7,
+    JSON.stringify(idempotencyState.body.made),
+  );
+  check(
+    "the page has the idempotency section",
+    html.includes('id="idem-form"') &&
+      html.includes('data-idem="lost-graphql"'),
+  );
+
+  /* -------------------------------------------------------------- */
   console.log("memory: the full sequences, L1, evictions, compression");
   await sequences("memory");
   check(
@@ -593,6 +650,8 @@ try {
   check(`${ownDir} is gone`, !existsSync(ownDir));
   const tempDb = join(here, ".data", `temp-${child.pid}.db`);
   check(`${tempDb} is gone`, !existsSync(tempDb));
+  const idempotencyDb = join(here, ".data", `idempotency-${child.pid}.sqlite`);
+  check(`${idempotencyDb} is gone`, !existsSync(idempotencyDb));
 } catch (error) {
   failures++;
   console.log("  FAIL the smoke check threw:", error);
