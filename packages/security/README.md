@@ -1616,7 +1616,7 @@ in a [security store](#the-store), and its `clients` is the callback
 ```ts
 import { partnerRegistry, partnerVerification } from "@bunnery/security/partners";
 
-const registry = partnerRegistry({ store }); // sqliteStore(), postgresStore(), …
+const registry = partnerRegistry({ store, security }); // security: createSecurity()'s engine, optional
 const partners = partnerVerification({
   ...(await registry.settings()), // publicOrigin, tokenEndpoint, proxies, floor
   clients: registry.clients,
@@ -1657,9 +1657,20 @@ await registry.putSettings(
   a credential that is never live: a call signed with it is refused as
   `signature-unknown-key`, and the client's other settings still apply. It
   is logged once per client and key id, as an error naming both (with
-  `warning: "partners.sealedUnreadable"`) and never a value, and
+  `warning: "partners.sealed-unreadable"`) and never a value, and
   `registry.unreadable()` lists it. Issue the client a new secret to
   recover.
+- **The `partners.sealed-unreadable` warning.** Given the engine
+  (`security`), the registry also raises it there, through
+  `security.reportWarning()`, when such a secret is found and each minute
+  while any is unreadable: it is in `status().warnings` and `onWarning`,
+  and an agent's heartbeat carries it to the control plane, where an
+  `agentWarning` alert rule can watch it (`kinds:
+  ["partners.sealed-unreadable"]`). The warning names how many secrets and
+  since when; the client and key ids stay in the host's log. It is in force
+  for 5 minutes after it was last raised, so it clears within 5 minutes of
+  the secret being issued again. `security.reportWarning(kind, message,
+  since?)` takes this kind alone, and throws a `TypeError` for any other.
 
 **Rotation.** `rotateCredentials(list, next, overlapDays)` adds the new
 credential, drops those that already ended, and ends every other one 1, 7

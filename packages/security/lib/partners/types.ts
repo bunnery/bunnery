@@ -6,6 +6,7 @@ import type {
   NextFunction,
 } from "@bunnery/common";
 import type { ReplayStore } from "@bunnery/signatures";
+import type { Security } from "../engine/security";
 import type { SecurityStoreDriver } from "../store/types";
 
 /** An Ed25519 public key as a JWK (RFC 8037): no private member. */
@@ -438,6 +439,14 @@ export interface PartnerRegistryOptions {
   readonly pollIntervalMs?: number;
   /** Where to log: any logger @bunnery/common's `resolveLogger` takes. Default: @bunnery/common's logger. */
   readonly logger?: LoggerLike;
+  /**
+   * The engine (`createSecurity()`) that raises the
+   * `partners.sealed-unreadable` warning while a sealed signing secret does
+   * not open: in its `status().warnings`, so in the agent's heartbeat, and
+   * raised again each minute while any is unreadable. Without it, the
+   * secret is only logged.
+   */
+  readonly security?: Pick<Security, "reportWarning">;
 }
 
 /** The partner clients and settings kept in a security store. */

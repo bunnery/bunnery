@@ -1,20 +1,23 @@
 # Partner and client verification: a built-in middleware
 
-**Status: approved by the maintainer on 2026-12-24 (the 32 proposals, and the
-type names and behaviours of P1–P3); being built for 4.4.0, each PR its own,
-merged when gated.** PR-P1 (the `@bunnery/signatures` scaffold, the Structured
-Fields subset, the signature base, `Content-Digest`, JWK thumbprints and the
-RFC vectors), PR-P2 (signing, verifying, DPoP, client assertions, the replay
-stores), PR-P3 (`./client`), the package's site section, PR-P4
-(@bunnery/security's `./partners`: the client policy and its rules, the floor,
+**Status: approved by the maintainer on 2026-12-24 (the 32 proposals, the type
+names and behaviours of P1–P3, those P4–P6 added, and the engine warning hook
+for 4.4.0); being built for 4.4.0, each PR its own, merged when gated.** PR-P1
+(the `@bunnery/signatures` scaffold, the Structured Fields subset, the
+signature base, `Content-Digest`, JWK thumbprints and the RFC vectors), PR-P2
+(signing, verifying, DPoP, client assertions, the replay stores), PR-P3
+(`./client`), the package's site section, PR-P4 (@bunnery/security's
+`./partners`: the client policy and its rules, the floor,
 `partnerVerification().requests()` in the §7.2 order, its problems and
 challenges; certificate binding behind a stub of `./mtls` until that lands),
 PR-P5 (the token endpoint: `authenticateClient`, `tokenEndpoint(issue)`, the
-three methods, DPoP at issuance, `issueClientSecret`) and PR-P6 (the
-store-backed registry: `partnerRegistry`, the `partnerClient` and
-`partnerSettings` documents, sealed HMAC secrets, following the change feed,
-`rotateCredentials`, the unreadable-secret handling) are built. A sub-plan of
-the [mTLS plan](README.md): it builds on that plan's `./mtls` subpath of
+three methods, DPoP at issuance, `issueClientSecret`), PR-P6 (the store-backed
+registry: `partnerRegistry`, the `partnerClient` and `partnerSettings`
+documents, sealed HMAC secrets, following the change feed,
+`rotateCredentials`, the unreadable-secret handling) and PR-P6b (the engine's
+`reportWarning()` and the `partners.sealed-unreadable` warning, which the
+registry raises and an agent's heartbeat carries) are built. A sub-plan of the
+[mTLS plan](README.md): it builds on that plan's `./mtls` subpath of
 @bunnery/common, and it is where that plan's follow-up, RFC 9421 message
 signing, gets planned (its §10 Q15). Its probes are [`evidence/20-*.ts` to
 `evidence/26-*.ts`](evidence/README.md#partner-verification-probes-2026-12-24),

@@ -441,8 +441,11 @@ The silent ones come first, then the loud ones.
     a sealing key change.** `partnerRegistry()` answers a signing secret
     whose sealed value no longer opens (its key left the `sealedFields()`
     ring, or the value was changed) as a credential that is never live, and
-    logs it once as an error with `warning: "partners.sealedUnreadable"`;
-    `registry.unreadable()` lists it. Keep every sealing key until
+    logs it once as an error with `warning: "partners.sealed-unreadable"`;
+    `registry.unreadable()` lists it; given the engine
+    (`partnerRegistry({ store, security })`), it also raises the
+    `partners.sealed-unreadable` warning there, which an agent's heartbeat
+    carries to the control plane. Keep every sealing key until
     `resealStore()` reports nothing left, or issue the client a new secret.
     A key id keeps its credential kind for good: `registry.put()` refuses a
     key id that once named another kind of credential of the client.
