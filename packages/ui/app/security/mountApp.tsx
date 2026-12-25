@@ -16,7 +16,11 @@ import type { SecurityMountOptions } from "../../lib/security/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
 import type { LiveOptions } from "./live/context";
 import { DEFAULT_SECURITY_CSRF_HEADER } from "@bunnery/security/control/contract";
-import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
+import {
+  requireMountCsrfHeader,
+  resolveMountTheme,
+} from "../../lib/kit/browser/mount.ts";
+import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedCheck.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { resolveIdleText } from "../../lib/security/idleText";
 import { configLayout, mountUi, requireString } from "../kit/mount";
@@ -72,7 +76,10 @@ export function checkSecurityOptions(
 ): string {
   const basePath = normalizeBasePath(requireString(options, "basePath", fn));
   requireString(options, "apiBase", fn);
+  // Checked before anything is mounted (`mountConfig` reads them again).
   idleTextOf(options, fn);
+  requireMountCsrfHeader(options.csrfHeader, fn, DEFAULT_SECURITY_CSRF_HEADER);
+  resolveMountUnauthorized(options.unauthorized, fn);
   return basePath;
 }
 
@@ -90,9 +97,11 @@ export function mountConfig(
     basePath,
     assetsPath: options.assetsPath ?? `${basePath}/assets`,
     apiBase,
-    csrfHeader: (
-      options.csrfHeader ?? DEFAULT_SECURITY_CSRF_HEADER
-    ).toLowerCase(),
+    csrfHeader: requireMountCsrfHeader(
+      options.csrfHeader,
+      fn,
+      DEFAULT_SECURITY_CSRF_HEADER,
+    ),
     breakGlass: options.breakGlass === true,
     docs: options.docs ?? {
       openapi: `${apiBase}/openapi.json`,
@@ -102,7 +111,7 @@ export function mountConfig(
     theme: resolveMountTheme(options.theme ?? "inherit", options.themeSource),
     layout: configLayout(options),
     shell,
-    unauthorized: options.unauthorized ?? null,
+    unauthorized: resolveMountUnauthorized(options.unauthorized, fn),
     // The step-up page is served by `securityUi()`'s router, not mounted.
     stepUp: null,
     idleText: idleTextOf(options, fn),
@@ -167,13 +176,17 @@ export function mountSecurityApp(
   internals: SecurityMountInternals = {},
 ): MountedUi {
   const basePath = checkSecurityOptions(options, "mountSecurityUi");
+  const redirect = resolveMountUnauthorized(
+    options.unauthorized,
+    "mountSecurityUi",
+  );
   return mountUi({
     ui: "security",
     locales: LOCALE_LOADERS,
     element,
     basePath,
     options,
-    unauthorizedStatuses: options.unauthorized?.statuses,
+    unauthorizedStatuses: redirect?.statuses,
     render: securityAppRender(options, internals),
   });
 }

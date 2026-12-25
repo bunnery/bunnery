@@ -11,7 +11,10 @@ import type {
   MountElement,
   MountOptions,
 } from "../kit/browser/mount";
-import type { UiUnauthorized } from "../kit/browser/unauthorized";
+import type {
+  UiUnauthorized,
+  UnauthorizedOptions,
+} from "../kit/browser/unauthorized";
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
 
 /**
@@ -30,14 +33,26 @@ export interface JobsMountOptions
   apiBase: string;
   /** Where the host routes the UI's paths (`"/admin/jobs"`): its links and history live under it. */
   basePath: string;
-  /** The header every mutation carries (the API's `csrf.header`), or `null` for none. Default: none. */
-  csrfHeader?: string | null;
+  /**
+   * The header every mutation carries (the API's `csrf.header`), or `false`
+   * (or `null`) for none. Default: none. A value that is not a header name
+   * throws a `TypeError`.
+   */
+  csrfHeader?: string | false | null;
   /** Switch a part of the UI off (`{ summoning: false }`). Default: all on. */
   sections?: Partial<JobsUiSections>;
   /** The brand text the `"full"` shell shows. Default: `"Jobs"`. The page's title is the host's. */
   title?: string;
-  /** Where an authorization failure sends the browser when `onUnauthorized` is not given; its `statuses` are the ones `onUnauthorized` is called for. Default: none. */
-  unauthorized?: UiUnauthorized | null;
+  /**
+   * Where an authorization failure sends the browser when `onUnauthorized`
+   * is not given; its `statuses` are the ones `onUnauthorized` is called
+   * for. The server function's option: `{ redirectTo, returnParam?,
+   * statuses? }`, checked by the same rules with the same defaults
+   * (`returnParam` `"returnTo"`, `statuses` `[401]`; a bad value throws a
+   * `TypeError`), so `ui.config.unauthorized` works as it is too. `null` is
+   * none. Default: none.
+   */
+  unauthorized?: UnauthorizedOptions | UiUnauthorized | null;
 }
 
 /**
@@ -46,7 +61,7 @@ export interface JobsMountOptions
  * `@bunnery/ui/jobs/mount.css` (or the router's `/mount.css`) on
  * the page too.
  *
- * @throws A `TypeError` for an element that is not one, or a missing `apiBase` or `basePath`.
+ * @throws A `TypeError` for an element that is not one, a missing `apiBase` or `basePath`, or a bad `csrfHeader` or `unauthorized`.
  */
 export declare function mountJobsUi(
   element: MountElement,

@@ -14,7 +14,11 @@ import type { JobsUiConfig } from "../../lib/jobs/browser/config.ts";
 import type { JobsMountOptions } from "../../lib/jobs/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
 import type { LiveOptions } from "./live";
-import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
+import {
+  resolveMountCsrfHeader,
+  resolveMountTheme,
+} from "../../lib/kit/browser/mount.ts";
+import { resolveMountUnauthorized } from "../../lib/kit/browser/unauthorizedCheck.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { configLayout, mountUi, requireString } from "../kit/mount";
 import { LOCALE_LOADERS } from "./locales.gen";
@@ -46,6 +50,9 @@ export function checkJobsOptions(
 ): string {
   const basePath = normalizeBasePath(requireString(options, "basePath", fn));
   requireString(options, "apiBase", fn);
+  // Checked before anything is mounted (`mountConfig` reads them again).
+  resolveMountCsrfHeader(options.csrfHeader, fn);
+  resolveMountUnauthorized(options.unauthorized, fn);
   return basePath;
 }
 
@@ -62,7 +69,7 @@ export function mountConfig(
     basePath,
     assetsPath: options.assetsPath ?? `${basePath}/assets`,
     apiBase: requireString(options, "apiBase", fn).replace(/\/+$/, ""),
-    csrfHeader: options.csrfHeader ?? null,
+    csrfHeader: resolveMountCsrfHeader(options.csrfHeader, fn),
     websocket: options.websocket ?? null,
     docs: options.docs ?? null,
     // Key by key: a host's `{ manage: undefined }` is the default, not off.
@@ -74,7 +81,7 @@ export function mountConfig(
     theme: resolveMountTheme(options.theme ?? "inherit", options.themeSource),
     layout: configLayout(options),
     shell,
-    unauthorized: options.unauthorized ?? null,
+    unauthorized: resolveMountUnauthorized(options.unauthorized, fn),
   };
 }
 
@@ -135,13 +142,17 @@ export function mountJobsApp(
   internals: JobsMountInternals = {},
 ): MountedUi {
   const basePath = checkJobsOptions(options, "mountJobsUi");
+  const redirect = resolveMountUnauthorized(
+    options.unauthorized,
+    "mountJobsUi",
+  );
   return mountUi({
     ui: "jobs",
     locales: LOCALE_LOADERS,
     element,
     basePath,
     options,
-    unauthorizedStatuses: options.unauthorized?.statuses,
+    unauthorizedStatuses: redirect?.statuses,
     render: jobsAppRender(options, internals),
   });
 }

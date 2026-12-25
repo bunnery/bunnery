@@ -15,7 +15,8 @@ import { act, cleanup, render, setupDom, waitFor, within } from "./dom";
 setupDom();
 
 /** Loaded after the DOM exists: react-dom decides at evaluation whether one does. */
-const { mountDocsApp } = await import("../../../app/docs/mountApp");
+const { mountConfig, mountDocsApp } =
+  await import("../../../app/docs/mountApp");
 const { mountDocsUi } = await import("../../../app/docs/mount");
 
 beforeAll(() => {
@@ -218,6 +219,35 @@ describe("mountDocsUi", () => {
 });
 
 describe("the published declaration", () => {
+  it("resolves unauthorized with the server's defaults; csrfHeader false is none, a bad one a TypeError", () => {
+    const config = mountConfig(
+      {
+        documentUrl: "/docs/document.json",
+        basePath: "/docs",
+        csrfHeader: false,
+        unauthorized: { redirectTo: "/login", statuses: [403] },
+      },
+      "none",
+    );
+    expect(config.csrfHeader).toBeNull();
+    expect(config.unauthorized).toEqual({
+      redirectTo: "/login",
+      returnParam: "returnTo",
+      statuses: [403],
+    });
+    const element = hostElement();
+    expect(() =>
+      mountDocsUi(element, {
+        documentUrl: "/docs/document.json",
+        basePath: "/docs",
+        csrfHeader: "",
+      }),
+    ).toThrow(
+      new TypeError("mountDocsUi: csrfHeader must be a header name or false"),
+    );
+    expect(element.children.length).toBe(0);
+  });
+
   it("is the entry's own type (lib/docs/mount.ts)", () => {
     const declared: typeof DeclaredDocs = mountDocsUi;
     expect(declared).toBe(mountDocsUi);

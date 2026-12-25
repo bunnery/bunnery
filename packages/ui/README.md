@@ -446,6 +446,12 @@ keep the problem answer.
 | `returnParam` | `"returnTo"` | The query parameter carrying the page the user was on, always a relative path; `false` for none. |
 | `statuses` | `[401]` | Which failures redirect: `401`, `403` or both. |
 
+A mounted UI and an embed take the same object, checked by the same rules
+with the same defaults (a bad value is a `TypeError` there), and also
+`ui.config.unauthorized` as it is: `mountJobsUi(el, { ...ui.config })`
+keeps the server's choice. A target inside the UI is not refused on a
+mount, which does not know the page's origin; the browser never follows one.
+
 The target is fixed by the option, never read from the request, but the
 sign-in page must still check `returnTo` before sending the user back to it.
 Details: [jobs](guides/jobs.md#sending-the-browser-to-sign-in),
@@ -807,7 +813,8 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   sections: { summoning: false }, // mountJobsUi only: leave a section out (default: all shown)
   headers: () => ({ authorization: `Bearer ${token()}` }), // per request
   credentials: "include",       // default "same-origin"
-  csrfHeader: "x-jobs-csrf",
+  csrfHeader: "x-jobs-csrf",   // the API's CSRF header; false for none (the default)
+  unauthorized: { redirectTo: "/login" }, // as jobsUi()'s: returnTo and [401] by default
   onNavigate: (path, { replace }) => router.go(path, { replace }), // your router owns history
   onUnauthorized: (status) => signIn(),
   fetch: tracedFetch,           // every API request goes through it; default: the page's fetch
@@ -821,7 +828,10 @@ ui.unmount();                   // nothing is left behind
 
 `mountSecurityUi` (`/security/mount`, with `apiBase`, `basePath`) and
 `mountDocsUi` (`/docs/mount`, with `documentUrl`, `basePath`) take the same
-options. A page that already serves the UI with `jobsUi()` can pass its
+options. `csrfHeader` is a header name or `false` everywhere, on the server
+functions, the mounts, the embeds and the idle timeout; the security API
+checks one on every change, so the security UI and the idle timeout refuse
+`false` and send `x-bun-security-csrf` when it is unset. A page that already serves the UI with `jobsUi()` can pass its
 `ui.config` as it is (`mountJobsUi(el, { ...ui.config })`): the fields only
 the UI's own page needs are accepted and ignored.
 
@@ -1000,10 +1010,11 @@ bun add @bunnery/jobs        # for <JobsConsole>; @bunnery/security for <Securit
   renders its own `<main>` landmark and its screen's `<h1>`.
 - **Unmounting it** closes every timer, listener, socket and request it
   opened.
-- A missing `apiBase` or `basePath`, a bad `fetch`, `encryptor` or
-  `queryClient`, or (for
+- A missing `apiBase` or `basePath`, a bad `fetch`, `encryptor`,
+  `queryClient`, `csrfHeader` or `unauthorized`, or (for
   `<SecurityConsole>`) a bad `idleText` throws a `TypeError` when it first
-  renders, naming the component.
+  renders, naming the component. `csrfHeader` and `unauthorized` are
+  checked by the mount's rules.
 - `react`, `react-dom`, `@tanstack/react-query`, `@bunnery/client` and the
   UI's own package (`@bunnery/jobs`, `@bunnery/security`) are optional
   peers of these entries alone: the app's source imports them.

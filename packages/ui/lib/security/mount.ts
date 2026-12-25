@@ -10,7 +10,10 @@ import type {
   MountElement,
   MountOptions,
 } from "../kit/browser/mount";
-import type { UiUnauthorized } from "../kit/browser/unauthorized";
+import type {
+  UiUnauthorized,
+  UnauthorizedOptions,
+} from "../kit/browser/unauthorized";
 import type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 
 /**
@@ -29,8 +32,13 @@ export interface SecurityMountOptions
   apiBase: string;
   /** Where the host routes the UI's paths (`"/admin/security"`). */
   basePath: string;
-  /** The header every mutation carries. Default: @bunnery/security's, `"x-bun-security-csrf"`. */
-  csrfHeader?: string;
+  /**
+   * The header every mutation carries. Default: @bunnery/security's,
+   * `"x-bun-security-csrf"`. The type is every UI's (`string | false`), but
+   * the security API checks one on every change, so `false` throws a
+   * `TypeError`, as a value that is not a header name does.
+   */
+  csrfHeader?: string | false;
   /** Whether the API's break-glass account is configured, so its sign-in is offered. Default: `false`. */
   breakGlass?: boolean;
   /** The brand text the `"full"` shell shows. Default: `"Security"`. */
@@ -41,8 +49,16 @@ export interface SecurityMountOptions
    * Default: every default wording.
    */
   idleText?: SecurityIdleText;
-  /** Where an authorization failure sends the browser when `onUnauthorized` is not given; its `statuses` are the ones `onUnauthorized` is called for. Default: none. */
-  unauthorized?: UiUnauthorized | null;
+  /**
+   * Where an authorization failure sends the browser when `onUnauthorized`
+   * is not given; its `statuses` are the ones `onUnauthorized` is called
+   * for. The server function's option: `{ redirectTo, returnParam?,
+   * statuses? }`, checked by the same rules with the same defaults
+   * (`returnParam` `"returnTo"`, `statuses` `[401]`; a bad value throws a
+   * `TypeError`), so `ui.config.unauthorized` works as it is too. `null` is
+   * none. Default: none.
+   */
+  unauthorized?: UnauthorizedOptions | UiUnauthorized | null;
 }
 
 /**
@@ -50,7 +66,7 @@ export interface SecurityMountOptions
  * it creates there, and returns the handle the host drives it with. Link
  * `@bunnery/ui/security/mount.css` (or the router's `/mount.css`) too.
  *
- * @throws A `TypeError` for an element that is not one, a missing `apiBase` or `basePath`, or a bad `idleText`.
+ * @throws A `TypeError` for an element that is not one, a missing `apiBase` or `basePath`, or a bad `idleText`, `csrfHeader` or `unauthorized`.
  */
 export declare function mountSecurityUi(
   element: MountElement,

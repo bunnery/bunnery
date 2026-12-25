@@ -11,7 +11,10 @@ import type { MountOptions, MountTheme } from "../../lib/kit/browser/mount.ts";
 import type { ControlPlaneSessionCalls } from "../kit/idle/sessionCalls";
 import type { IdleTracker } from "../kit/idle/tracker";
 import { resolveIdleText } from "../../lib/kit/browser/idleText.ts";
-import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
+import {
+  requireMountCsrfHeader,
+  resolveMountTheme,
+} from "../../lib/kit/browser/mount.ts";
 import {
   MOUNT_REM_PROPERTY,
   MOUNT_ROOT_ATTRIBUTE,
@@ -19,6 +22,7 @@ import {
 import { isIdleCovered } from "../kit/idle/context";
 import {
   controlPlaneSessionCalls,
+  DEFAULT_SESSION_CSRF_HEADER,
   idleChannelName,
 } from "../kit/idle/sessionCalls";
 import { createIdleTracker } from "../kit/idle/tracker";
@@ -32,8 +36,8 @@ export const IDLE_UI = "idle";
 export interface IdleTransportOptions {
   /** The control plane API's base URL. */
   apiBase: string;
-  /** The header every `POST` carries. */
-  csrfHeader?: string;
+  /** The header every `POST` carries; `false` is refused. */
+  csrfHeader?: string | false;
   /** Headers added to every call, per call. */
   headers?: MountOptions["headers"];
   /** The calls' `credentials`. */
@@ -52,7 +56,8 @@ export interface IdleTransportOptions {
 
 /**
  * Checks what both entries take: `apiBase` a non-blank string, `fetch` and
- * `encryptor` usable, `idleText` as `securityUi()` checks it.
+ * `encryptor` usable, `csrfHeader` a header name, `idleText` as
+ * `securityUi()` checks it.
  *
  * @param who The function or component named in the error.
  * @returns `idleText`, checked.
@@ -68,6 +73,7 @@ export function checkIdleOptions(
     );
   }
   checkTransport(IDLE_UI, options);
+  requireMountCsrfHeader(options.csrfHeader, who, DEFAULT_SESSION_CSRF_HEADER);
   return resolveIdleText(
     options.idleText,
     (message) => new TypeError(`${who}: ${message}`),
@@ -95,9 +101,11 @@ export function createIdleSession(
   const calls = controlPlaneSessionCalls({
     apiBase: options.apiBase,
     fetch: mountFetch(options),
-    ...(options.csrfHeader === undefined
-      ? {}
-      : { csrfHeader: options.csrfHeader }),
+    csrfHeader: requireMountCsrfHeader(
+      options.csrfHeader,
+      IDLE_UI,
+      DEFAULT_SESSION_CSRF_HEADER,
+    ),
   });
   let byPerson = false;
   const inner = createIdleTracker(calls, {

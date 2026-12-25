@@ -222,6 +222,31 @@ describe("<SecurityConsole> in the host's tree", () => {
         "SecurityConsole: queryClient must be a TanStack Query QueryClient",
       ),
     );
+    // The options every UI shares, checked as the mount checks them.
+    expect(() =>
+      render(
+        <SecurityConsoleWith
+          apiBase="/security/api"
+          basePath="/security"
+          csrfHeader={"bad header" as never}
+        />,
+      ),
+    ).toThrow(
+      new TypeError("SecurityConsole: csrfHeader must be a header name"),
+    );
+    expect(() =>
+      render(
+        <SecurityConsoleWith
+          apiBase="/security/api"
+          basePath="/security"
+          unauthorized={{ redirectTo: "login" }}
+        />,
+      ),
+    ).toThrow(
+      new TypeError(
+        'SecurityConsole: unauthorized.redirectTo must be a path starting with "/" or an absolute http: or https: URL',
+      ),
+    );
   });
 });
 

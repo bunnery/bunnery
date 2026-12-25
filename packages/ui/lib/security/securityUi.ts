@@ -173,6 +173,12 @@ export function createSecurityUi(
     DEFAULT_TITLE,
     fail,
   );
+  if (options.csrfHeader === false) {
+    throw fail(
+      "csrfHeader cannot be false: the security API checks a CSRF header on every change, so the UI always sends one",
+      { csrfHeader: false },
+    );
+  }
   const csrfHeader = options.csrfHeader ?? DEFAULT_SECURITY_CSRF_HEADER;
   if (
     typeof csrfHeader !== "string" ||
