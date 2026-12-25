@@ -1,5 +1,24 @@
 /** The pages, by path under the base path. */
 import type { RouteDef } from "../kit/routing";
+import { Navigate } from "./router";
+import { CheckEmail } from "./pages/CheckEmail";
+import { ForgotPassword } from "./pages/ForgotPassword";
+import { Problem } from "./pages/Problem";
+import { ResetPassword } from "./pages/ResetPassword";
+import { SignIn } from "./pages/SignIn";
+import { SignOut } from "./pages/SignOut";
+import { SignUp } from "./pages/SignUp";
+import { VerifyEmail } from "./pages/VerifyEmail";
 
-/** Every page the app serves, in match order: none yet, so every path is the frame's "not found". */
-export const AUTH_ROUTES: readonly RouteDef[] = [];
+/** Every page the app serves, in match order. */
+export const AUTH_ROUTES: readonly RouteDef[] = [
+  { path: "/", element: <Navigate to="/sign-in" /> },
+  { path: "/sign-in", element: <SignIn /> },
+  { path: "/sign-up", element: <SignUp /> },
+  { path: "/check-email", element: <CheckEmail /> },
+  { path: "/forgot-password", element: <ForgotPassword /> },
+  { path: "/reset-password", element: <ResetPassword /> },
+  { path: "/verify-email", element: <VerifyEmail /> },
+  { path: "/sign-out", element: <SignOut /> },
+  { path: "/error", element: <Problem /> },
+];
