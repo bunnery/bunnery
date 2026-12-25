@@ -109,6 +109,30 @@ export function pemText(input: unknown): string | undefined {
   return undefined;
 }
 
+/** One PEM CRL block: `-----BEGIN X509 CRL-----` to its end line. */
+const PEM_CRL = /-----BEGIN X509 CRL-----[\s\S]*?-----END X509 CRL-----/g;
+
+/**
+ * The CRLs in `pem`, one string each, as `Bun.serve` and `node:https` need
+ * them: given one string holding several, OpenSSL reads only the first, and
+ * every client of the other CAs is refused for having no CRL. Each block ends
+ * in a newline, as a PEM file does; text with no PEM CRL block is passed as
+ * it is, for OpenSSL to refuse.
+ */
+export function crlList(pem: string): string[] {
+  const blocks = pem.match(PEM_CRL);
+  return blocks === null ? [pem] : blocks.map((block) => `${block}\n`);
+}
+
+/**
+ * `crl` with each CRL in a string of its own. An input that cannot be read
+ * is passed as it is, for `Bun.serve` to report.
+ */
+function crlInput(crl: PemInput): PemInput {
+  const text = pemText(crl);
+  return text === undefined ? crl : crlList(text);
+}
+
 /** One certificate's identity and expiry, from {@link certificateExpiry}. */
 export interface CertificateExpiry {
   /** The subject, as `X509Certificate.subject` prints it. */
@@ -319,7 +343,7 @@ export function mtls(options: MtlsOptions): MtlsTls {
     ...(options.passphrase === undefined
       ? {}
       : { passphrase: options.passphrase }),
-    ...(options.crl === undefined ? {} : { crl: options.crl }),
+    ...(options.crl === undefined ? {} : { crl: crlInput(options.crl) }),
     ...(options.serverName === undefined
       ? {}
       : { serverName: options.serverName }),

@@ -133,8 +133,46 @@ describe("mtls() refuses what verifies nothing", () => {
       ca: ca.cert,
       requestCert: true,
       rejectUnauthorized: true,
-      crl,
+      crl: [crl],
     });
+  });
+
+  // Bun.serve, like node:https, reads only the first CRL of one string: so
+  // mtls() hands each over in a string of its own.
+  it("checks every CA's CRL, given as a list or as one PEM text", async () => {
+    const revokedThere = foreign.client("revoked-there");
+    const crlThere = foreign.revoke(revokedThere);
+    for (const given of [[crl, crlThere], `${crl}\n${crlThere}`]) {
+      const tls = mtls({
+        ...base(),
+        clientCa: [ca.cert, foreign.cert],
+        crl: given,
+      });
+      expect(tls.crl).toEqual([crl, crlThere]);
+      const { adapter, url } = await listening(tls);
+      try {
+        expect(await tlsFetch(url, ca, client)).toMatchObject({ status: 200 });
+        expect(await tlsFetch(url, ca, rogue)).toMatchObject({ status: 200 });
+        expect(refused(await tlsFetch(url, ca, revokedClient))).toBe(true);
+        expect(refused(await tlsFetch(url, ca, revokedThere))).toBe(true);
+      } finally {
+        await adapter.close();
+      }
+    }
+  });
+
+  // OpenSSL's rule with a CRL set: a client whose CA has no CRL in the list
+  // is refused, however valid its certificate (the README says so).
+  it("control: a CA with no CRL in the list has its clients refused", async () => {
+    const { adapter, url } = await listening(
+      mtls({ ...base(), clientCa: [ca.cert, foreign.cert], crl }),
+    );
+    try {
+      expect(await tlsFetch(url, ca, client)).toMatchObject({ status: 200 });
+      expect(refused(await tlsFetch(url, ca, rogue))).toBe(true);
+    } finally {
+      await adapter.close();
+    }
   });
 
   it("refuses a missing clientCa, rejectUnauthorized: false, ca instead of clientCa, and a per-SNI array", () => {

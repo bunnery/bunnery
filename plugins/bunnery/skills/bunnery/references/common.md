@@ -338,7 +338,9 @@ The silent ones come first, then the loud ones.
     at the handshake but does not hand it to the handler. To tell clients
     apart, put a proxy in front (`forwardedClientCertificate`) or use
     `serveMtls()` (Bun 1.5.0 or later). And `fetch(url, { tls: { ca } })`
-    with a bare `ca` replaces the public roots: use `withRoots(ca)`.
+    with a bare `ca` replaces the public roots: use `withRoots(ca)`. With
+    `crl` set, every client CA needs its CRL in the list, or its clients are
+    refused at the handshake.
     (`lib/mtls/tls.ts`, `lib/mtls/front.ts`, `lib/mtls/roots.ts`)
 22. **Trusting a certificate header from anyone.** `forwardedClientCertificate`
     needs `proxies`, matched against the socket peer, never `X-Forwarded-For`,
