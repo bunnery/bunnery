@@ -3649,13 +3649,14 @@ export default defineProcessors([resize, sendEmail]);
 ```
 
 ```ts
-jobs.worker("default", new URL("./processors/all.ts", import.meta.url), { target: "child-process" });
+jobs.worker("jobs", new URL("./processors/all.ts", import.meta.url), { target: "child-process" });
 ```
 
 A job whose name nothing defines fails with `UnrecoverableJobError` — no retry
 will find a handler that was not deployed. `jobs.start()` takes a function, so
 the way to run a registry off-thread is a `defineProcessors` file given to
-`jobs.worker(...)`.
+`jobs.worker(...)` on the registry queue (`"jobs"`, unless `registryQueue`
+names another).
 
 ### A custom target
 
