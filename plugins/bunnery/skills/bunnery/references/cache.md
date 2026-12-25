@@ -201,6 +201,8 @@ The silent ones come first, then the loud ones.
    it once at module scope.
 6. **Mutating a cached object.** It is shared with other callers, and with L1
    with later hits. Copy it before changing it, or use `l1: { clone: true }`.
+   The `"raw"` codec's bytes are copied on every read, an L1 hit's included;
+   only callers joined to one load share them.
 7. **`codec: "json"` turns a `Date` into a string.** Keep the default unless
    non-Bun readers share the store.
 8. **Values over 4 MiB are silently not stored.** Cache a reference instead.

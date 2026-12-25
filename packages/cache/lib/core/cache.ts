@@ -169,6 +169,8 @@ interface DecodedValue {
   counter?: boolean;
   /** The stored payload was not compressed: a rewrite (the fail-safe backoff) keeps it so, honouring a per-call `compress: false`. */
   uncompressed?: boolean;
+  /** The value is the `"raw"` codec's bytes: an L1 hit answers a copy of them, whatever `l1.clone` says. */
+  rawBytes: boolean;
   /** The ring key id that sealed the entry, on an encrypted cache's built-in cipher (the `hit` event's `keyId`). */
   keyId?: string;
   /** When a soft purge (a stale stamp) made the entry stale, epoch ms; absent when none applies. Its `freshUntil` is already capped at it. */
@@ -225,6 +227,8 @@ interface Decoded {
   header: EntryHeader;
   /** The decoded payload's size, in bytes (after decompression). */
   size: number;
+  /** The value is the `"raw"` codec's bytes (a `Uint8Array`), which each read answers a copy of. */
+  rawBytes: boolean;
 }
 
 /** How one value is written: everything the write pipeline needs beyond the key and the value. */
@@ -857,7 +861,13 @@ class CacheImpl<
   /** Decodes an entry's uncompressed payload with the codec its header names. */
   #decodePayload(header: EntryHeader, payload: Uint8Array): Decoded {
     if ((header.flags & ENTRY_FLAGS.negative) !== 0) {
-      return { value: undefined, negative: true, header, size: 0 };
+      return {
+        value: undefined,
+        negative: true,
+        header,
+        size: 0,
+        rawBytes: false,
+      };
     }
     const codec = codecById(header.codecId, this.#state.customCodec);
     if (codec === undefined) {
@@ -866,17 +876,24 @@ class CacheImpl<
       );
     }
     let value = codec.decode(payload);
+    let rawBytes = false;
     if (codec.id === CODEC_IDS.raw) {
       // `payload` may be a view of the driver's own stored bytes (the memory
       // driver keeps them in process): each read answers bytes of its own,
       // so changing them never changes what is stored. One copy, as an
       // out-of-process driver's read already makes.
-      value =
-        (header.flags & ENTRY_FLAGS.rawString) !== 0
-          ? new TextDecoder().decode(value as Uint8Array)
-          : (value as Uint8Array).slice();
+      rawBytes = (header.flags & ENTRY_FLAGS.rawString) === 0;
+      value = rawBytes
+        ? (value as Uint8Array).slice()
+        : new TextDecoder().decode(value as Uint8Array);
     }
-    return { value, negative: false, header, size: payload.byteLength };
+    return {
+      value,
+      negative: false,
+      header,
+      size: payload.byteLength,
+      rawBytes,
+    };
   }
 
   /* ---------------------------------------------------------------- */
@@ -1080,6 +1097,7 @@ class CacheImpl<
         storedTags: [],
         bytes: 0,
         size: 0,
+        rawBytes: false,
         counter: true,
       },
     };
@@ -1257,6 +1275,7 @@ class CacheImpl<
       bytes: raw.value.byteLength,
       size: decoded.size,
       uncompressed: header.compressor === COMPRESSOR_IDS.none,
+      rawBytes: decoded.rawBytes,
     };
     if (unsealed.keyId !== undefined) {
       entry.keyId = unsealed.keyId;
@@ -1768,6 +1787,7 @@ class CacheImpl<
           bytes: entry.value.byteLength,
           size: decoded.size,
           uncompressed: header.compressor === COMPRESSOR_IDS.none,
+          rawBytes: decoded.rawBytes,
           keyId: envelopeKeyId(entry.value),
         },
         decoded.size,

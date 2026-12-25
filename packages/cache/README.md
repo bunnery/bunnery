@@ -476,7 +476,7 @@ additions).
 |---|---|
 | `"structured"` (default) | `Date`, `Map`, `Set`, `Uint8Array`, `BigInt`, `undefined` fields, `NaN`, `RegExp`, `Error`, cycles. Class instances become plain objects |
 | `"json"` | JSON values only: a `Date` reads back as a string, `Map`/`Set` as objects; `BigInt` throws on write |
-| `"raw"` | `Uint8Array` and `string`, unchanged; each read answers a `Uint8Array` of its own |
+| `"raw"` | `Uint8Array` and `string`, unchanged; each read answers a `Uint8Array` of its own, an L1 hit's included, except callers joined to one load, who share it |
 | a `Codec` | `{ id: 128–255, encode(v): Uint8Array, decode(b): unknown }` |
 
 The codec id is stored in each entry's header, so changing `codec` needs no
@@ -1221,6 +1221,9 @@ nor the decode. `l1: true` takes the defaults below.
   in that process returns (and not what L2 holds). `clone: true` costs a
   `structuredClone` per hit and per copy. Mutating a cached value is a bug
   with or without L1.
+- **The `"raw"` codec's bytes are the exception**: an L1 hit answers its own
+  copy of them (a native `slice`), with `clone` or without, as a read from
+  the driver does.
 - **A write holds what an L2 read would return**: the value is decoded from
   the bytes just written. With `codec: "json"`, a `Date` set in reads back as
   a string from L1 too, and a later change to the object passed to `set` is
