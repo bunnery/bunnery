@@ -12,6 +12,12 @@ dependency, and nothing runs when it is imported.
 - [Installation](#installation)
 - [Messages](#messages)
 - [Checking translations](#checking-translations)
+- [Loading messages](#loading-messages)
+- [Machine translation](#machine-translation)
+- [Limits](#limits)
+- [Caching](#caching)
+- [Waiting for a language](#waiting-for-a-language)
+- [Testing](#testing)
 - [Choosing a language](#choosing-a-language)
 - [What it exports](#what-it-exports)
 - [Browser safety and tree-shaking](#browser-safety-and-tree-shaking)
@@ -109,6 +115,157 @@ expect(checkMessages([CHECKOUT], { fr })).toEqual([]);
 would refuse, one sentence each, naming the locale and the key, so an app's
 own test can hold its translation files to the English.
 
+## Loading messages
+
+`messages[locale]` may also be a function that loads the locale's messages:
+from a file, an HTTP service, a database.
+
+```ts
+const i18n = createI18n({
+  catalogues: [CHECKOUT],
+  messages: {
+    fr: frMessages,                                   // an object, in code
+    de: await Bun.file("locales/de.json").text(),     // JSON text
+    es: async (lang, { signal, etag }) =>             // loaded
+      fetch(`https://translations.example.com/${lang}.json`, {
+        signal,
+        headers: etag === undefined ? {} : { "if-none-match": etag },
+      }),
+  },
+});
+```
+
+- **It is called the first time the locale is needed**, one load at a time
+  per locale, and again when its copy is older than `cache.ttl` (10 minutes):
+  the stale copy is shown while one reload runs. `i18n.refresh(locale?)`
+  reloads now, and `cache.refreshInterval` on a timer.
+- **It answers** an object, JSON text, a `fetch` `Response` (its ETag is
+  kept and handed back as `etag`, and a `304` keeps the copy), or
+  `{ notModified: true }` to keep the copy it has.
+- **Until it has loaded, the text falls back** along the lookup order, so no
+  request waits on it. `i18n.subscribe(listener)` is told each locale whose
+  text changed.
+- **What it loads is checked** as the messages in code are, and a message
+  that fails is left out, with one warning naming the locale, the key and
+  the problem; the rest are used. A load that fails, times out
+  (`cache.timeoutMs`, 10 seconds) or answers something that is not an object
+  of messages keeps the last good copy, with one warning; a first load that
+  fails is tried again after `limits.cooldownMs`.
+- **The messages in code win** over what a source loads.
+- `i18n.close()` stops the timers and aborts the loads in flight.
+
+## Machine translation
+
+```ts
+const i18n = createI18n({
+  catalogues: [CHECKOUT],
+  locales: ["en", "fr", "de"],
+  translate: async ({ lang, message, enValue, note, signal }) =>
+    myService.translate(enValue, lang, { signal }),
+  limits: { charactersPerDay: 500_000 },
+});
+```
+
+- **`translate`** is called for a key that the reader's locale (and its
+  less specific tags) has no message for; never for English. `message` is
+  the key, `enValue` its English, `note` what a translator should know,
+  `signal` aborts on the timeout or `close()`. It may be a function, or an
+  adapter object `{ name, translate, translateMany }` whose `translateMany`
+  takes a batch and answers the texts in order.
+- **At render, nothing waits for it.** A key met without a translation shows
+  its fallback at once; the keys met within `limits.collectMs` (50 ms) are
+  sent together, one request per distinct English, and once translated the
+  text changes underneath (`subscribe()` listeners run).
+- **Every translation is checked** before it is used or cached: it parses,
+  uses no argument or tag its English lacks, and has the plural categories
+  its language uses. One that fails is dropped, with one warning, is not
+  cached, and is asked again after `limits.cooldownMs`. A translation is
+  text: only the English's tags can become elements.
+- **A human translation always wins**: one in `messages` (or a source) is
+  never sent for translation.
+- **`i18n.provenance(locale, key)`** says when a key's text is a machine
+  translation: `{ value, source: "machine", translator, at }`, where
+  `translator` is the adapter's `name` (or the function's).
+- **A whole language at once**: a source function can fill its locale from
+  a stream of English with its helpers' `translate`. The stream is the
+  catalogues' English (`english()`), or NDJSON bytes, one
+  `{ "key": …, "message": …, "note"?: … }` a line, read one line at a time, so
+  a large catalogue is never held whole:
+
+  ```ts
+  messages: {
+    pt: async (lang, { translate }) =>
+      translate(Bun.file("locales/en.ndjson").stream(), lang),
+  },
+  ```
+
+  Measured with 1,000,000 entries (an 88 MB file) and a fake translator, the
+  process's peak memory was 1.3 to 1.5 times that of the translations alone;
+  reading the file whole first, 2.3 times.
+
+## Limits
+
+Calls to `translate` go through `limits`; every field is optional.
+
+| Option | Default | |
+|---|---|---|
+| `concurrency` | 4 | requests in flight |
+| `batchSize`, `batchCharacters` | 50, 10,000 | one `translateMany` batch, cut at whichever comes first |
+| `perMinute` | none | requests a minute |
+| `charactersPerDay` | none | characters of English sent a day (UTC); past it the text falls back until tomorrow, with one warning |
+| `retries` | 3 | a failed request is tried again after an exponential backoff with jitter, or after the `retryAfterMs` (a number) its error carries |
+| `timeoutMs` | 10,000 | one request; past it, it is aborted and counted as a failure |
+| `cooldownMs` | 60,000 | once a request has spent its retries, no call for this long (the text falls back, one warning); also how long a refused translation waits |
+| `collectMs` | 50 | how long keys met at render are collected before they are sent |
+
+## Caching
+
+| What | Kept for | Store key |
+|---|---|---|
+| a source's messages | `cache.ttl`, 10 minutes, then served stale while one reload runs | `i18n:src:<locale>` |
+| a machine translation | `cache.machineTtl`, 30 days | `i18n:mt:<locale>:<first 16 hex digits of the SHA-256 of the English>` |
+| messages in code | the instance's life | none |
+
+- **Memory always**, per instance. **`cache.store`** is optional: anything
+  with `get(key)` and `set(key, value, { ttl })`, such as a `@bunnery/cache`
+  cache, so translations survive a restart and are shared between
+  instances.
+- **Keyed by the English**: editing an English message translates it
+  again, and a deploy that leaves it alone reuses the translation.
+- The machine translations made in bulk are kept in memory only up to
+  10,000 a locale; the store keeps them all.
+- The hash costs about 13 µs a message on Bun 1.5.0 (`crypto.subtle`),
+  once per English message.
+
+## Waiting for a language
+
+Text sent once, such as an e-mail or a job's output, cannot show a fallback
+and change later, so it waits:
+
+```ts
+await i18n.ready("fr"); // its sources loaded, its keys translated (or given up on)
+const text = i18n.forLocale("fr");
+await mailer.send({ subject: text.t(MAIL.subject) });
+```
+
+`ready(locale, { catalogues, timeoutMs })` waits for the given catalogues'
+keys (default: all of them). It never rejects because the translator
+failed (the text falls back), only when `timeoutMs` (default
+`cache.timeoutMs`) passes.
+
+## Testing
+
+`@bunnery/i18n/testing` runs on Bun:
+
+- **`fakeTranslator(translate?)`** makes no request: each translation is the
+  English with `"<lang>: "` before it, or what `translate` returns.
+- **`memoryStore()`** is a store in memory with each value's time to live.
+- **`runTranslatorConformance(translator, lang = "fr")`** registers
+  `bun:test` tests that a translator adapter keeps plain text, an argument,
+  a plural and a tag usable, answers a batch whole and in order, and rejects
+  an aborted request. Run it against a recorded or fake service; against
+  the real one only on purpose, since each run is billed.
+
 ## Choosing a language
 
 ```ts
@@ -131,12 +288,13 @@ localeDirection("ar"); // "rtl"
 
 | Entry | Runs in | What |
 |---|---|---|
-| `@bunnery/i18n` | a browser, Bun | `createI18n`, `defineMessages`, `checkMessages`, `canonicalLocale`, `parseAcceptLanguage`, `localeDirection`; the types `I18n`, `I18nOptions`, `LocaleText`, `MessageCatalogue`, `EnglishEntry`, `MessagesSource` |
+| `@bunnery/i18n` | a browser, Bun | `createI18n`, `defineMessages`, `checkMessages`, `canonicalLocale`, `parseAcceptLanguage`, `localeDirection`; the types `I18n`, `I18nOptions`, `LocaleText`, `MessageCatalogue`, `EnglishEntry`, `EnglishStream`, `MessagesSource`, `SourceHelpers`, `MachineTranslator`, `TranslateRequest`, `I18nStore` |
+| `@bunnery/i18n/testing` | Bun | `fakeTranslator`, `memoryStore`, `runTranslatorConformance` |
 
 ## Browser safety and tree-shaking
 
 The root entry reaches no `node:*` or `bun` module and no other package.
 `package.json` declares `"sideEffects": false`, and a test holds it true: an
 app that only negotiates a language bundles to under 1 KB, without the
-message parser, and one that makes an instance to under 16 KB (6.5 KB
-gzipped).
+message parser, and one that makes an instance to under 32 KB (12 KB
+gzipped), with no test helper.

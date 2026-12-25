@@ -138,8 +138,20 @@ export function translationProblem(
   } catch (error) {
     return (error as Error).message;
   }
-  const ours = messageShape(parsed(english));
-  const shape = messageShape(theirs);
+  return shapeProblem(parsed(english), theirs);
+}
+
+/**
+ * Why the parsed `translation` cannot stand for the parsed `english`, or
+ * `undefined` when it can: it uses no argument or tag the English does not
+ * have. Caches nothing, for a check of many messages shown once.
+ */
+export function shapeProblem(
+  english: readonly MessagePart[],
+  translation: readonly MessagePart[],
+): string | undefined {
+  const ours = messageShape(english);
+  const shape = messageShape(translation);
   for (const name of shape.args.keys()) {
     if (!ours.args.has(name)) {
       return `it names {${name}}, which the English message does not have`;

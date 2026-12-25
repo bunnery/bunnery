@@ -1,9 +1,22 @@
 {
   "version": 1,
   "files": {
-    "__tests__/messages.test.ts": 259,
-    "__tests__/treeShaking.test.ts": 30,
-    "__tests__/browserSafety.test.ts": 14,
-    "__tests__/packaging.test.ts": 11
+    "__tests__/n2/streamMemory.test.ts": 35556,
+    "__tests__/n2/machine.test.ts": 2229,
+    "__tests__/n2/testing.test.ts": 691,
+    "__tests__/messages.test.ts": 643,
+    "__tests__/core/differential.test.ts": 529,
+    "__tests__/n2/sources.test.ts": 451,
+    "__tests__/treeShaking.test.ts": 207,
+    "__tests__/n2/stream.test.ts": 174,
+    "__tests__/i18n.test.ts": 155,
+    "__tests__/core/pseudo.test.ts": 120,
+    "__tests__/packaging.test.ts": 116,
+    "__tests__/core/parse.test.ts": 96,
+    "__tests__/core/check.test.ts": 88,
+    "__tests__/core/formats.test.ts": 87,
+    "__tests__/core/locale.test.ts": 66,
+    "__tests__/browserSafety.test.ts": 51,
+    "__tests__/core/formatter.test.ts": 46
   }
 }

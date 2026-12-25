@@ -1,5 +1,5 @@
 {
-  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry. The lib/core spellings are what @bunnery/ui imports. It has no dependency, so it needs no workspaceDependencies.",
+  "$comment": "Import spellings a consumer of @bunnery/i18n writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/i18n` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is browser-safe, so it is also checked as a browser entry; ./testing runs on Bun (a bun:test suite). The lib/core spellings are what @bunnery/ui imports. It has no dependency, so it needs no workspaceDependencies.",
   "entries": [
     {
       "spelling": "@bunnery/i18n",
@@ -13,14 +13,24 @@
       ],
       "types": [
         "EnglishEntry",
+        "EnglishStream",
         "I18n",
         "I18nOptions",
+        "I18nStore",
         "LocaleText",
+        "MachineTranslator",
         "MessageCatalogue",
-        "MessagesSource"
+        "MessagesSource",
+        "SourceHelpers",
+        "TranslateRequest"
       ],
       "browser": true,
       "snippet": "const C = m.defineMessages(\"checkout\", { items: \"{count, plural, one {# item} other {# items}}\" });\nconst i18n = m.createI18n({ catalogues: [C], messages: { fr: { \"checkout.items\": \"{count, plural, one {# article} other {# articles}}\" } } });\nexport const _text: string = i18n.forLocale(i18n.negotiate(\"fr\")).t(C.items, { count: 2 });\n// @ts-expect-error a count is a number\ni18n.forLocale(\"fr\").t(C.items, { count: \"2\" });\nexport const _key: Equal<typeof C.items.key, \"checkout.items\"> = true;\nexport const _problems: string[] = m.checkMessages([C], {});\nexport const _tags: string[] = m.parseAcceptLanguage(\"fr-CH, fr;q=0.9\");\nexport const _dir: \"ltr\" | \"rtl\" = m.localeDirection(\"ar\");\nexport type _textNotAny = Expect<IsAny<t.LocaleText[\"t\"]>>;"
+    },
+    {
+      "spelling": "@bunnery/i18n/testing",
+      "values": ["fakeTranslator", "memoryStore", "runTranslatorConformance"],
+      "snippet": "import type { I18nStore, MachineTranslator } from \"@bunnery/i18n\";\nexport const _store: I18nStore = m.memoryStore();\nexport const _fake: MachineTranslator = m.fakeTranslator((r) => `${r.lang}: ${r.enValue}`);"
     },
     {
       "spelling": "@bunnery/i18n/lib/core/locale",

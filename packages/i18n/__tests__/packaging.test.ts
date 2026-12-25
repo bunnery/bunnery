@@ -150,7 +150,9 @@ describe("no dependency", () => {
           PEERS.some((peer) => path === peer || path.startsWith(`${peer}/`)) ||
           // The command line runs on Bun alone.
           (file.startsWith("cli/") &&
-            (path.startsWith("node:") || path === "bun"));
+            (path.startsWith("node:") || path === "bun")) ||
+          // The test helpers are a `bun:test` suite.
+          (file.startsWith("testing/") && path === "bun:test");
         if (!allowed) found.push(`${file}: ${path}`);
       }
     }

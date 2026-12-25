@@ -43,12 +43,22 @@ const UNRELATED = "getTextInfo";
 const PARSER = "Unexpected text";
 
 /**
- * The most an app that makes an instance may weigh, minified and gzipped:
- * the parser, the formatter, the `Intl` formatters, negotiation and the
- * checks of messages against their English (measured: 15,565 bytes, 6,023
- * gzipped, on Bun 1.5.0). Raised only deliberately, with its reason.
+ * The most an app that makes an instance may weigh, minified and gzipped.
+ * Raised only deliberately, with its reason:
+ * - 15,565 bytes, 6,023 gzipped (Bun 1.5.0): the parser, the formatter, the
+ *   `Intl` formatters, negotiation and the checks of messages against their
+ *   English, with static messages only.
+ * - 31,005 bytes, 11,615 gzipped (Bun 1.5.0): source functions, machine
+ *   translation (the queue, batching, the limits and circuit, the checks on
+ *   what arrives, the hash-keyed cache and store), the English stream,
+ *   `ready()`, `refresh()` and `subscribe()`. They live in `createI18n`, so
+ *   an app that uses static messages alone carries them too; a test of their
+ *   own keeps them from growing unseen.
  */
-const CORE_BUDGET = { bytes: 16 * 1024, gzip: 6.5 * 1024 };
+const CORE_BUDGET = { bytes: 32 * 1024, gzip: 12 * 1024 };
+
+/** Text only the test helpers have, which an instance does not need. */
+const TESTING_ONLY = "conformance";
 
 /** Text only the pseudo-locales have, which an instance does not need. */
 const PSEUDO_ONLY = "\u27E6";
@@ -144,12 +154,13 @@ describe("a browser bundle", () => {
     expect(code).toContain("getCanonicalLocales");
   });
 
-  it("of an instance stays in its budget, without the pseudo-locales", async () => {
+  it("of an instance stays in its budget, without the pseudo-locales or the test helpers", async () => {
     const code = await bundle(WORK, CORE_APP);
     expect(code).toContain(PARSER);
     expect(code.length).toBeLessThan(CORE_BUDGET.bytes);
     expect(Bun.gzipSync(code).byteLength).toBeLessThan(CORE_BUDGET.gzip);
     expect(code).not.toContain(PSEUDO_ONLY);
+    expect(code).not.toContain(TESTING_ONLY);
   });
 
   it("is the same from a copy of the package as published", async () => {

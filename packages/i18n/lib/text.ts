@@ -84,13 +84,18 @@ export interface LocaleTextHandle {
   readonly swap: (formatter: Translator) => void;
 }
 
+/** Told each key a text formats, with its English: how a missing translation is noticed. */
+export type UseHook = (key: string, english: string) => void;
+
 /**
  * A {@link LocaleText} over `formatter`, reading a key's English from
- * `english` when it is given as a string.
+ * `english` when it is given as a string, and telling `onUse` each key it
+ * formats, when given.
  */
 export function createLocaleText(
   formatter: Translator,
   english: ReadonlyMap<string, string>,
+  onUse?: UseHook,
 ): LocaleTextHandle {
   let current = formatter;
   const t = ((
@@ -100,15 +105,18 @@ export function createLocaleText(
     if (typeof message === "string") {
       const source = english.get(message);
       if (source === undefined) return message;
+      onUse?.(message, source);
       return current.text(message, source, args);
     }
+    onUse?.(message.key, message.message);
     return current.text(message.key, message.message, args);
   }) as TextFunction;
   const rich = <Node>(
     message: EnglishEntry,
     args: Readonly<Record<string, unknown>>,
-  ): (string | Node)[] =>
-    current.rich<string | Node>(message.key, message.message, args, {
+  ): (string | Node)[] => {
+    onUse?.(message.key, message.message);
+    return current.rich<string | Node>(message.key, message.message, args, {
       tag: (name, children) => {
         const render = args[name];
         return typeof render === "function"
@@ -117,6 +125,7 @@ export function createLocaleText(
       },
       isolate: ISOLATE,
     }) as (string | Node)[];
+  };
   const text: LocaleText = {
     get locale() {
       return current.locale;
