@@ -5,6 +5,7 @@
     "packages/common",
     "packages/sql",
     "packages/jobs",
+    "packages/signatures",
     "packages/security",
     "packages/client"
   ],

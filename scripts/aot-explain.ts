@@ -186,6 +186,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
   },
   {
     pkg: "signatures",
+    subpath: "client",
+    file: "lib/client/index.ts",
+    why: "signRequests, dpop, withContentDigest: sign, prove or digest each request a @bunnery/client sends",
+  },
+  {
+    pkg: "signatures",
     subpath: "server",
     file: "lib/server/index.ts",
     why: "verifyRequestSignature, verifyDpopProof, verifyClientAssertion: check every signed request, proof and assertion a server receives",

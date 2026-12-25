@@ -7,6 +7,7 @@
     "packages/client",
     "packages/jobs",
     "packages/sql",
+    "packages/signatures",
     "packages/security",
     "packages/auth"
   ],

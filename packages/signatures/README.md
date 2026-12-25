@@ -1,8 +1,7 @@
 # @bunnery/signatures
 
 > **Being built.** This package is new in 4.4.0, and its parts land one by
-> one. This README describes what has landed. A middleware for
-> `@bunnery/client` that signs each request follows.
+> one. This README describes what has landed.
 
 Signed HTTP requests and proof of possession, for a Bun server and a
 browser alike. A client signs a request (RFC 9421, HTTP Message
@@ -22,6 +21,7 @@ when it is imported.
 - [Replay stores](#replay-stores)
 - [DPoP proofs](#dpop-proofs)
 - [Client assertions](#client-assertions)
+- [With @bunnery/client](#with-bunneryclient)
 - [The signature base](#the-signature-base)
 - [Reading and writing Signature-Input](#reading-and-writing-signature-input)
 - [Content-Digest](#content-digest)
@@ -37,6 +37,8 @@ when it is imported.
   Ed25519 for `"ed25519"` and `EdDSA` (every current browser; use ECDSA
   P-256 for DPoP where it is missing).
 - **TypeScript 5.9, 6.0 or 7.0**, if you type-check.
+- **`@bunnery/client`**, only for `@bunnery/signatures/client`: an optional
+  peer, which nothing else needs.
 
 ## Installation
 
@@ -220,6 +222,40 @@ const assertion = await createClientAssertion({
   `{ ok: true, keyId, jti, exp }` or `{ ok: false, reason }`. Claim the
   `jti` until `exp` plus the skew.
 
+## With @bunnery/client
+
+`@bunnery/signatures/client` holds three middleware for a
+`@bunnery/client` client. Each runs on every
+attempt, so a retry is signed and proved afresh.
+
+```ts
+import { createClient } from "@bunnery/client";
+import { dpop, signRequests } from "@bunnery/signatures/client";
+
+const api = createClient<Routes>({
+  baseUrl: "https://api.example.com",
+  auth: { token: () => accessToken },
+  middleware: [
+    dpop({ key: dpopKeys }),
+    signRequests({ alg: "ed25519", key: signingKey, keyId: "k1", tag: "partner" }),
+  ],
+});
+```
+
+- **`signRequests(options)`** signs each request with `signRequest()`;
+  its options, less `nonce` and `now`, which every attempt makes anew.
+  **Put it last**: a middleware after it that changes a covered header or
+  the URL breaks the signature.
+- **`dpop({ key })`** sends a DPoP proof made with the key pair. A request
+  with `Authorization: Bearer <token>` goes out as `Authorization: DPoP
+  <token>`, its proof bound to the token; one without a token carries the
+  proof alone, as a token request does. `@bunnery/client`'s `auth` sets the
+  token before any middleware runs. Keep the key pair as long as the tokens
+  bound to it live.
+- **`withContentDigest({ algorithm? })`** adds a `Content-Digest`
+  (`"sha-256"` by default) to each request with a body and none yet, for a
+  client that does not sign; `signRequests()` adds one itself.
+
 ## The signature base
 
 A signature covers a list of a request's **components**: derived ones such as
@@ -354,11 +390,14 @@ await jwkThumbprint(await crypto.subtle.exportKey("jwk", keyPair.publicKey));
 | Entry | Runs in | What |
 |---|---|---|
 | `@bunnery/signatures` | a browser, Bun | `signRequest`, `createDpopProof`, `createClientAssertion`, `signatureBase`, `parseSignatureInput`, `serializeSignatureInput`, `contentDigest`, `jwkThumbprint`; the types `SignRequestOptions`, `DpopProofOptions`, `ClientAssertionOptions`, `ReplayStore`, `SignatureInput`, `SignatureParams`, `SignedMessage` |
+| `@bunnery/signatures/client` | a browser, Bun | `signRequests`, `dpop`, `withContentDigest`; the types `SignRequestsOptions`, `DpopOptions`, `WithContentDigestOptions` |
 | `@bunnery/signatures/server` | Bun | `verifyRequestSignature`, `verifyContentDigest`, `verifyDpopProof`, `verifyClientAssertion`, `memoryReplayStore`, `replayStore`; the types `VerifyRequestSignatureOptions`, `SignatureVerification`, `SignatureProblem`, `VerifyDpopProofOptions`, `DpopVerification`, `VerifyClientAssertionOptions`, `AssertionVerification`, `MemoryReplayStoreOptions`, `CounterCache` |
 
 ## Browser safety and tree-shaking
 
 The root entry reaches no `node:*` or `bun` module and no other package, and
-runs on WebCrypto. `./server` runs on `node:crypto`, synchronously, and
-imports no other package. `package.json` declares `"sideEffects": false`, and a test
-holds it true: an app that only digests a body bundles to under 1 KB.
+runs on WebCrypto. `./client` is browser-safe too, and imports only
+`@bunnery/client`'s types. `./server` runs on `node:crypto`, synchronously,
+and imports no other package. `package.json` declares `"sideEffects": false`, and a test
+holds it true: an app that only digests a body bundles to under 1 KB, and
+one that only adds a digest to a client's requests to under 2 KB.

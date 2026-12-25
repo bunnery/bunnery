@@ -22,7 +22,7 @@ there is no build step. Every package needs **Bun 1.4.2 or later**.
 | `@bunnery/contract` | Dependency-free Standard Schema contracts and guards, shared by servers and browsers. |
 | `@bunnery/encryption` | Public-key encryption of values from a frontend to its API: `createEncryptor` in the browser, `createDecryptor` and the `encrypted()` schema on the server; `encryptedFetch` and `encryptedRoute` for whole requests and their replies, `encryptRoutes` for a @bunnery/client; the two halves of a `@bunnery/common` channel declared `encrypted: true`. No dependency. |
 | `@bunnery/i18n` | Messages in many languages, for a server and a browser: `Accept-Language` negotiation, canonical tags and writing direction. Being built in 4.4.0. No dependency. |
-| `@bunnery/signatures` | Signed HTTP requests (RFC 9421) and proof of possession: `signRequest`, DPoP proofs, `private_key_jwt` client assertions in the browser-safe root; their synchronous verifiers and replay stores in `./server`; `Content-Digest`, JWK thumbprints. Being built in 4.4.0. No dependency. |
+| `@bunnery/signatures` | Signed HTTP requests (RFC 9421) and proof of possession: `signRequest`, DPoP proofs, `private_key_jwt` client assertions in the browser-safe root; `@bunnery/client` middleware in `./client`; their synchronous verifiers and replay stores in `./server`; `Content-Digest`, JWK thumbprints. Being built in 4.4.0. No dependency. |
 | `@bunnery/sql` | The shared SQL layer: dialects, schema definitions and a safe schema sync, keyset cursors, connections. |
 | `@bunnery/ui` | Prebuilt admin UIs mounted as routers: `jobsUi`, `securityUi`, `docsUi`. |
 
