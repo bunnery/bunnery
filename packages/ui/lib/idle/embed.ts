@@ -20,12 +20,21 @@ import type { IdleHostActivity, IdleMountOptions, IdleRefusal } from "./mount";
  * `apiBase`, the transport (`fetch`, `headers`, `credentials`,
  * `encryptor`, `csrfHeader`), `brand`, `idleText` and `container` are read once,
  * when it mounts (give it a new `key` to change them); `theme`,
- * `themeSource`, `who`, `hideQuery` and every callback are read on each
- * render.
+ * `themeSource`, `who`, `hideQuery`, `queryClient` and every callback are
+ * read on each render.
  */
 export interface IdleTimeoutProps extends IdleMountOptions {
   /** The app the timeout covers: rendered from the first answer that shows it, and kept (out of the document) while locked. */
   children?: ReactNode;
+  /**
+   * Your app's TanStack Query client (the one in its `QueryClientProvider`).
+   * Its queries are reset (`resetQueries()`: the cached data dropped, the
+   * shown ones asked afresh) after signing out and when another person
+   * signed in meanwhile, so nothing cached for the last person is shown to
+   * the next. Read on each render. Cancelling and refetching while the page
+   * is covered stays `onCoveredChange`'s. Default: none.
+   */
+  queryClient?: { resetQueries: () => Promise<unknown> };
 }
 
 /** What {@link useIdleTimeout} gives a component inside {@link IdleTimeout}. */
@@ -48,7 +57,7 @@ export interface IdleTimeoutHandle {
  * which `mount.css` styles. While the page is covered, `children` are kept
  * rendered but out of the document. It asks `GET /session` when it mounts.
  *
- * @throws A `TypeError` when it first renders, for a missing `apiBase`, a bad `fetch`, `encryptor` or `csrfHeader`, or a bad `brand` or `idleText`.
+ * @throws A `TypeError` when it first renders, for a missing `apiBase`, a bad `fetch`, `encryptor`, `csrfHeader` or `queryClient`, or a bad `brand` or `idleText`.
  */
 export declare function IdleTimeout(props: IdleTimeoutProps): ReactNode;
 

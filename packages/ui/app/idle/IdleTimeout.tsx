@@ -15,6 +15,26 @@ import { IdleTimeoutContext } from "./context";
 import { IdleMount } from "./IdleMount";
 import { checkIdleOptions, createIdleRoot, createIdleSession } from "./session";
 
+/**
+ * Throws unless `value` is undefined or has a `resetQueries` function: all
+ * the timeout calls, so TanStack Query is never imported here.
+ */
+function checkQueryClient(
+  value: unknown,
+): asserts value is IdleTimeoutProps["queryClient"] {
+  if (value === undefined) return;
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("resetQueries" in value) ||
+    typeof value.resetQueries !== "function"
+  ) {
+    throw new TypeError(
+      "IdleTimeout: queryClient must be a TanStack Query QueryClient",
+    );
+  }
+}
+
 /** See `lib/idle/embed.ts`. */
 export function IdleTimeout(props: IdleTimeoutProps) {
   // The callbacks as of the last render, for a session made once.
@@ -24,10 +44,23 @@ export function IdleTimeout(props: IdleTimeoutProps) {
     const { idleText, brand } = checkIdleOptions("IdleTimeout", props);
     if (props.container !== undefined && !(props.container instanceof Element))
       throw new TypeError("IdleTimeout: container must be an element");
+    checkQueryClient(props.queryClient);
+    // The host's cache held the last person's data: dropped before the next sees it.
+    const reset = () => {
+      const client = latest.current.queryClient;
+      checkQueryClient(client);
+      void client?.resetQueries();
+    };
     const session = createIdleSession({
       ...props,
-      onSignedOut: () => latest.current.onSignedOut?.(),
-      onIdentityChange: () => latest.current.onIdentityChange?.(),
+      onSignedOut: () => {
+        reset();
+        latest.current.onSignedOut?.();
+      },
+      onIdentityChange: () => {
+        reset();
+        latest.current.onIdentityChange?.();
+      },
     });
     return { idleText, brand, session };
   });

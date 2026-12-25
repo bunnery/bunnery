@@ -386,6 +386,54 @@ describe("<IdleTimeout>: useIdleTimeout() and the props", () => {
     expect(root()?.style.getPropertyValue("--accent")).toBe("#2dd4bf");
   });
 
+  it("resets the host's queryClient after signing out, and only then", async () => {
+    let resets = 0;
+    const queryClient = {
+      resetQueries: () => {
+        resets += 1;
+        return Promise.resolve();
+      },
+    };
+    const rendered = renderEmbed({ onExpire: "lock" }, { queryClient });
+    await flush();
+    await toZero();
+    expect(resets, "covered is not a reset").toBe(0);
+    fireEvent.click(page().getByRole("button", { name: "Sign out instead" }));
+    await flush();
+    expect(rendered.signedOut).toBe(1);
+    expect(resets).toBe(1);
+  });
+
+  it("resets the latest queryClient when another person signed in meanwhile, not on the same person's unlock", async () => {
+    let first = 0;
+    let latest = 0;
+    let changed = 0;
+    const rendered = renderEmbed(
+      { onExpire: "lock" },
+      {
+        queryClient: { resetQueries: async () => void (first += 1) },
+        onIdentityChange: () => (changed += 1),
+      },
+    );
+    await flush();
+    rendered.rerender({
+      queryClient: { resetQueries: async () => void (latest += 1) },
+    });
+    await toZero();
+    type(page().getByLabelText(/Password/), "correct horse");
+    fireEvent.click(page().getByRole("button", { name: "Unlock" }));
+    await advance(400, 100);
+    expect(latest, "the same person's unlock").toBe(0);
+    await toZero();
+    rendered.plane.server.operatorId = "op-bob";
+    type(page().getByLabelText(/Password/), "correct horse");
+    fireEvent.click(page().getByRole("button", { name: "Unlock" }));
+    await advance(1_000, 100);
+    expect(changed).toBe(1);
+    expect(latest).toBe(1);
+    expect(first, "the first render's client").toBe(0);
+  });
+
   it("unmounting removes its root and leaves no handle", async () => {
     const { unmount } = renderEmbed({ onExpire: "lock" });
     await flush();
@@ -404,7 +452,7 @@ describe("<IdleTimeout>: useIdleTimeout() and the props", () => {
 describe("<IdleTimeout>: the options checked", () => {
   fakeTimers();
 
-  it("throws a TypeError for no apiBase, a bad fetch, a bad idleText or a container that is not an element", () => {
+  it("throws a TypeError for no apiBase, a bad fetch, a bad idleText, a container that is not an element, a bad theme or queryClient", () => {
     const quiet = console.error;
     console.error = () => {};
     undo.push(() => {
@@ -418,6 +466,10 @@ describe("<IdleTimeout>: the options checked", () => {
       [
         { theme: { light: { accent: "teal" } } },
         /^IdleTimeout: theme\.light\.accent must be a colour as "#rgb" or "#rrggbb"$/,
+      ],
+      [
+        { queryClient: {} as never },
+        /^IdleTimeout: queryClient must be a TanStack Query QueryClient$/,
       ],
     ];
     for (const [props, message] of cases) {
