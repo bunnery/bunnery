@@ -294,6 +294,12 @@ The silent ones come first, then the loud ones.
     `maxConcurrentMessages` the adapter stops reading from that client. Bun
     1.4.2 and 1.4.3 cannot pause, so there a client whose waiting messages pass
     `maxSendBufferSize` bytes is closed. Run Bun 1.4.4 or later, or raise it.
+22. **`@Idempotent()` without `BunIdempotencyInterceptor`, or the reverse.**
+    The decorator only records options; the interceptor does the work, and
+    passes every route without the decorator through. Both are needed (the
+    interceptor may be global). `scope` reads the request after the guards,
+    so a guard's user is there; a key reused across routes is a `422`, since
+    the path is part of the request a key belongs to.
 
 22. **A thumbprint rule behind `mtls()` on the adapter.** `Bun.serve` verifies
     the certificate but does not say which one, so `@ClientCertificate()` has
@@ -555,7 +561,7 @@ Types: `AuthModuleAsyncOptions`, `AuthModuleOptions`
 
 ### `@bunnery/nest/cache`
 
-Values: `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `BunCacheInterceptor`, `BunCacheModule`, `CacheEvict`, `CacheKey`, `CacheNotReadyError`, `CachePut`, `CacheTTL`, `CacheTags`, `Cacheable`, `DEFAULT_LIVE_NAMESPACE`, `InjectCache`, `NoCache`, `cacheLiveBus`, `cacheThrottleStore`, `getCacheToken`
+Values: `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `BunCacheInterceptor`, `BunCacheModule`, `BunIdempotencyInterceptor`, `CacheEvict`, `CacheKey`, `CacheNotReadyError`, `CachePut`, `CacheTTL`, `CacheTags`, `Cacheable`, `DEFAULT_LIVE_NAMESPACE`, `Idempotent`, `InjectCache`, `NoCache`, `cacheLiveBus`, `cacheThrottleStore`, `getCacheToken`
 
 Types: `BunCacheInterceptorOptions`, `BunCacheModuleAsyncOptions`, `BunCacheModuleOptions`, `Cache`, `CacheEvictOptions`, `CacheLiveBusOptions`, `CachePutOptions`, `CacheThrottleStore`, `CacheThrottleStoreOptions`, `CacheableOptions`, `CreateCacheOptions`, `GetOrSetOptions`, `SetOptions`
 

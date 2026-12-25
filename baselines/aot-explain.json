@@ -2087,7 +2087,7 @@
     "@bunnery/cache/http": {
       "pkg": "cache",
       "file": "lib/http/index.ts",
-      "recordedAt": "2026-12-24T16:05:30.491Z",
+      "recordedAt": "2026-12-24T17:25:22.812Z",
       "bunRevision": "1.5.0+9749a871a",
       "exit": 0,
       "ownCode": {
@@ -2627,40 +2627,40 @@
     "@bunnery/nest/cache": {
       "pkg": "nest",
       "file": "lib/cache/index.ts",
-      "recordedAt": "2026-12-18T05:46:58.251Z",
-      "bunRevision": "1.5.0-canary.1+a3eb13914",
+      "recordedAt": "2026-12-24T17:29:02.576Z",
+      "bunRevision": "1.5.0+9749a871a",
       "exit": 0,
       "ownCode": {
-        "percent": 52.2,
-        "fullSpeed": 1910,
-        "total": 3658
+        "percent": 52.5,
+        "fullSpeed": 1986,
+        "total": 3780
       },
       "packages": {
-        "percent": 34.6,
-        "fullSpeed": 7094,
-        "total": 20473
+        "percent": 33.9,
+        "fullSpeed": 6995,
+        "total": 20611
       },
       "warnings": [
+        {
+          "where": "packages/cache/lib/http/capture.ts:54",
+          "cause": "changed-shape",
+          "runs": "in-loop",
+          "accesses": 65
+        },
         {
           "where": "packages/nest/lib/cache/BunCacheModule.ts:138",
           "cause": "changed-shape",
           "runs": "in-loop",
-          "accesses": 397
+          "accesses": 105
         },
         {
-          "where": "packages/cache/lib/core/cache.ts:3748",
-          "cause": "exposed-object",
-          "runs": "in-loop",
-          "accesses": 96
-        },
-        {
-          "where": "packages/cache/lib/core/encrypt.ts:148",
+          "where": "packages/cache/lib/http/key.ts:61",
           "cause": "property-read",
           "runs": "in-loop",
-          "accesses": 18
+          "accesses": 0
         },
         {
-          "where": "packages/cache/lib/http/key.ts:60",
+          "where": "packages/cache/lib/http/idempotency.ts:788",
           "cause": "property-read",
           "runs": "in-loop",
           "accesses": 0
@@ -2684,87 +2684,87 @@
           "accesses": 0
         },
         {
-          "where": "packages/cache/lib/http/capture.ts:54",
+          "where": "packages/nest/lib/cache/interceptor.ts:607",
           "cause": "changed-shape",
           "runs": "in-loop",
-          "accesses": 31
+          "accesses": 46
         },
         {
           "where": "packages/cache/lib/core/cache.ts:139",
           "cause": "other-value",
           "runs": "in-loop",
-          "accesses": 81
+          "accesses": 90
         }
       ],
-      "notes": 979,
+      "notes": 1060,
       "causes": {
         "(unranked)": {
-          "places": 25,
-          "accesses": 0
+          "places": 50,
+          "accesses": 14
         },
         "builtin-property": {
-          "places": 120,
-          "accesses": 120
+          "places": 138,
+          "accesses": 138
         },
         "builtin-result": {
-          "places": 30,
-          "accesses": 149
+          "places": 36,
+          "accesses": 152
         },
         "call-result": {
-          "places": 55,
-          "accesses": 62
+          "places": 52,
+          "accesses": 103
         },
         "caught-exception": {
-          "places": 5,
-          "accesses": 28
+          "places": 6,
+          "accesses": 17
         },
         "changed-shape": {
-          "places": 9,
-          "accesses": 488
+          "places": 11,
+          "accesses": 237
         },
         "checked-element": {
           "places": 13,
           "accesses": 13
         },
         "checked-keys": {
-          "places": 10,
-          "accesses": 10
+          "places": 8,
+          "accesses": 8
         },
         "checked-result": {
-          "places": 5,
-          "accesses": 2
+          "places": 8,
+          "accesses": 4
         },
         "computed-name": {
-          "places": 10,
-          "accesses": 10
+          "places": 15,
+          "accesses": 15
         },
         "exposed-object": {
-          "places": 52,
-          "accesses": 600
+          "places": 29,
+          "accesses": 114
         },
         "exposed-variable": {
-          "places": 42,
-          "accesses": 24
+          "places": 43,
+          "accesses": 25
         },
         "many-functions": {
-          "places": 48,
+          "places": 63,
           "accesses": 0
         },
         "many-shapes": {
-          "places": 53,
-          "accesses": 53
+          "places": 69,
+          "accesses": 69
         },
         "other-value": {
-          "places": 26,
-          "accesses": 110
+          "places": 21,
+          "accesses": 114
         },
         "outside-caller": {
-          "places": 75,
-          "accesses": 691
+          "places": 48,
+          "accesses": 679
         },
         "property-read": {
-          "places": 410,
-          "accesses": 601
+          "places": 459,
+          "accesses": 1473
         }
       },
       "diagnostics": {

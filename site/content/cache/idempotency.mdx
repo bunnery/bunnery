@@ -124,6 +124,7 @@ The server's terminal says `Charging payment` twice: for request 1, and for requ
 
 - **After sign-in**, so `scope` knows the user.
 - **Before validation** and the handler. A request refused by validation is then kept like any other answer, and a retry with the same body gets the same `400`.
+- **In NestJS**, put `@Idempotent({ scope })` on the route and `BunIdempotencyInterceptor` on the route or controller, from `@bunnery/nest/cache`. It runs after your guards, so `scope` can read the signed-in user. Read [NestJS cache module and @Cacheable](/nest/reference/cache/).
 
 ## The answers
 

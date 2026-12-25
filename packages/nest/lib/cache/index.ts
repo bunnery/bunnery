@@ -42,6 +42,8 @@ export {
   type CachePutOptions,
 } from "./decorators";
 export { CacheNotReadyError } from "./errors";
+export { BunIdempotencyInterceptor } from "./idempotency.interceptor";
+export { Idempotent } from "./idempotent.decorator";
 export {
   BunCacheInterceptor,
   type BunCacheInterceptorOptions,
