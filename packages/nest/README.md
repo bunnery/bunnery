@@ -4370,6 +4370,79 @@ below it, the socket's included, so the two overlap:
 - **Or avoid the overlap entirely** with `websocket: { port }`, which serves
   the socket on a server of its own.
 
+### Watching a jobs API's live events: `BunJobsLiveModule`
+
+Another service, a worker app or an ops tool can watch a jobs API's live
+events with `connectJobsLive()` of `@bunnery/jobs/api/contract`, the client
+the jobs console uses. `BunJobsLiveModule` makes it a module, and
+`@OnJobsLiveEvent()` turns provider methods into its subscriptions:
+
+```ts
+import type { EventWire } from "@bunnery/jobs/api/contract";
+import { jobsLiveChannels } from "@bunnery/jobs/api/contract";
+import { BunJobsLiveModule, InjectJobsLive, OnJobsLiveEvent } from "@bunnery/nest/jobs";
+
+@Injectable()
+class FailureAlerts {
+  @OnJobsLiveEvent([jobsLiveChannels.queue("emails")], { events: ["failed"] })
+  failed(event: Extract<EventWire, { type: "failed" }>) {
+    this.pager.send(`${event.id} failed: ${event.payload.error.message}`);
+  }
+}
+
+@Module({
+  imports: [
+    BunJobsLiveModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        url: config.getOrThrow("JOBS_LIVE_URL"),
+        createSocket: (url, protocols) =>
+          new WebSocket(url, { protocols, headers: { authorization: `Bearer ${config.getOrThrow("JOBS_TOKEN")}` } }),
+      }),
+    }),
+  ],
+  providers: [FailureAlerts],
+})
+export class AppModule {}
+```
+
+- **`forRoot(options)` / `forRootAsync({ imports, inject, useFactory, global })`**
+  take `connectJobsLive()`'s options (`url`, `encryptor`, `createSocket`,
+  `resumeFrom`, …), and `global: true` provides the client to every module.
+- **`@InjectJobsLive()`** injects the `JobsLive` client, for `snapshot()`,
+  `position()`, `subscribe()` or an `events()` loop of your own.
+- **It connects at `onApplicationBootstrap`**, after subscribing every
+  decorated method, so the subscriptions go out with the first connection
+  and a `resumeFrom` covers them. Until then the client reads `closed` with
+  no `reason`. It closes in `beforeApplicationShutdown`.
+- **`@OnJobsLiveEvent(channels, { events })`** belongs on a singleton
+  provider: on a controller, or a request-scoped or transient provider, the
+  boot fails naming it. `events` narrows the method's event.
+- **A method that throws or rejects is logged** (`BunJobsLiveModule`'s
+  logger, at `error`), and the other methods and the socket go on. A gap
+  (events that may be missing) and a channel the server refused are only
+  logged, as warnings, for a decorated method. A provider that must refetch
+  after a gap subscribes itself, through `@InjectJobsLive()`, with `onGap`:
+
+  ```ts
+  @Injectable()
+  class FailureCounts implements OnModuleInit {
+    constructor(@InjectJobsLive() private readonly live: JobsLive) {}
+
+    onModuleInit() {
+      this.live.subscribe([jobsLiveChannels.queue("emails")], {
+        events: ["failed"],
+        onEvent: () => this.count++,
+        onGap: () => void this.refetch(), // read the failed jobs over HTTP
+      });
+    }
+  }
+  ```
+
+  Subscribed before bootstrap, it goes out with the decorated methods'
+  subscriptions on the first connection; its `ready` settles once the
+  server holds it.
+
 ### Installing @bunnery/jobs is what makes the subpath compile
 
 `@bunnery/jobs` is an *optional* peer, and only the `./jobs` subpath's

@@ -170,7 +170,13 @@ export function liveEvents<E extends EventName>(
       end();
   };
 
-  if (options.signal?.aborted || ENDED_STATES.has(source.snapshot().state)) {
+  // A client not started yet (`deferStart`) reads closed with no reason: it
+  // is about to connect, so only a real close or refusal ends a new loop.
+  const now = source.snapshot();
+  if (
+    options.signal?.aborted ||
+    (ENDED_STATES.has(now.state) && now.reason !== null)
+  ) {
     done = true;
   } else {
     hold = source.hold({
