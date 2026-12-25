@@ -204,13 +204,17 @@ form scrolls.
   two-person approvals, by opening an approval. The source filter offers
   **Automatic** once the control plane holds automatic bans: the bans the
   services' engines write themselves, which their agents report; an
-  automatic ban shows its rule and, for the ladder's, its step. Lifting one
-  lifts it on the service's engines too.
+  automatic ban shows its rule and, for the ladder's, its step; a CAPTCHA
+  ban that asks only on some route profiles (one a CAPTCHA rule naming a
+  profile wrote) says so after its action ("only on the login profile").
+  Lifting one lifts it on the service's engines too.
 - **A ban** (`/bans/:id`): its subject (with its country and ASN when
   known), state and writes; its history (the audit entries on it, or "No
   changes yet."); the subject's events that led to it, as a table, and its
   hits since; its bans in other
-  scopes; the escalation ladder's step for a ladder ban; and, with
+  scopes; the escalation ladder's step for a ladder ban; for a CAPTCHA
+  ban, which requests it asks on (every request, or the routes with its
+  profiles); and, with
   `bans:write` on its scope, **Extend**, **Make
   permanent**, **Widen to the /24** (or /64) and **Lift**. Extending works
   on an account's key: no raw id is asked for.

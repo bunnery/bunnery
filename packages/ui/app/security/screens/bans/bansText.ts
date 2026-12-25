@@ -81,6 +81,9 @@ export const BANS_TEXT = defineMessages("security.bans", {
   stateColumn: "State",
   /** The table's column of how many times each ban was written. */
   writes: "Writes",
+  /** After a CAPTCHA ban's action, the route profiles it asks on; `profiles` is their names joined as a list (`login or otp`), `count` how many. */
+  onlyOnProfiles:
+    "{count, plural, one {only on the {profiles} profile} other {only on the {profiles} profiles}}",
   /** After a ban's source, the rule that made it; `rule` is the rule's name. */
   sourceRule: "({rule})",
   /** After a ban's source, the rule that made it and its step on the escalation ladder; `rule` is the rule's name, `step` the step's number. */

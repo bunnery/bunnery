@@ -29,5 +29,11 @@ export function widgetsFrom(
       ].find((loader) => loader.accepts(descriptor));
     },
     problem: async () => (await loaded()).isCaptchaProblem,
+    warm: () => {
+      loaded().catch(() => {
+        // Loaded again when a refusal needs it.
+        module = undefined;
+      });
+    },
   };
 }

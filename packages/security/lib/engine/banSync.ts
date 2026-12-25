@@ -28,6 +28,7 @@
  *   refilled from this process's table.
  */
 import type { Logger } from "@bunnery/common";
+import { isBanProfiles, normalBanProfiles } from "./banProfiles";
 import { mergeBans, readBanAction } from "./bans";
 import type { Ban } from "./bans";
 import type { SharedStateStore } from "./shared";
@@ -184,10 +185,14 @@ export function readBan(value: unknown): Ban | undefined {
     !optionalText(value.createdBy) ||
     !optionalText(value.code, 64) ||
     !optionalText(value.service, 256) ||
-    (value.scope !== undefined && value.scope !== "service")
+    (value.scope !== undefined && value.scope !== "service") ||
+    (value.profiles !== undefined && !isBanProfiles(value.profiles))
   ) {
     return undefined;
   }
+  const profiles = normalBanProfiles(
+    value.profiles as readonly string[] | undefined,
+  );
   return Object.freeze({
     id: value.id,
     subject: Object.freeze({ type, value: subjectValue }),
@@ -207,6 +212,7 @@ export function readBan(value: unknown): Ban | undefined {
       ? {}
       : { service: value.service as string }),
     ...(value.scope === "service" ? { scope: "service" as const } : {}),
+    ...(profiles === undefined ? {} : { profiles }),
   });
 }
 

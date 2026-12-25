@@ -400,6 +400,7 @@ export async function runRuleTest(
           reason: ban.reason,
           by: ban.createdBy ?? "control plane",
           ...(ban.code === undefined ? {} : { code: ban.code }),
+          ...(ban.profiles === undefined ? {} : { profiles: ban.profiles }),
         });
       }
       cursor = page.next;

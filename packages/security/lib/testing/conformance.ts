@@ -37,7 +37,7 @@ import process from "node:process";
 import { describe, expect, test } from "bun:test";
 import { AUDIT_GENESIS_HASH, banId } from "../store/shared";
 import { analyticsConformance } from "./analyticsConformance";
-import { raceStore } from "./race";
+import { raceBans, raceStore } from "./race";
 import type { StoreCrossProcessResult } from "./race";
 
 /** What the factory answers. */
@@ -125,9 +125,11 @@ async function walk(
 }
 
 /** Spawns the worker for one side of the two-process race; resolves once it is ready. */
-async function startWorker(job: Record<string, unknown>): Promise<{
+async function startWorker<T = StoreCrossProcessResult>(
+  job: Record<string, unknown>,
+): Promise<{
   go: () => void;
-  result: Promise<StoreCrossProcessResult>;
+  result: Promise<T>;
 }> {
   const worker = new URL("./crossprocess-worker.ts", import.meta.url).pathname;
   const child = Bun.spawn({
@@ -179,7 +181,7 @@ async function startWorker(job: Record<string, unknown>): Promise<{
       const line = await nextLine();
       const code = await child.exited;
       if (code !== 0 || line === undefined) return await failed();
-      return JSON.parse(line) as StoreCrossProcessResult;
+      return JSON.parse(line) as T;
     })(),
   };
 }
@@ -1119,6 +1121,125 @@ export async function runSecurityStoreConformance(
         });
       });
 
+      test("keeps the route profiles a CAPTCHA ban asks on: read back sorted, the union on a merge, none once a record names none", async () => {
+        await withStore(factory, async (store) => {
+          const later = Date.now() + 3_600_000;
+          const captcha = (profiles?: readonly string[]) =>
+            banInput("192.0.2.62", {
+              action: "captcha",
+              rule: "counted:captcha:login:address",
+              expiresAt: later,
+              ...(profiles === undefined ? {} : { profiles }),
+            });
+          const first = await store.upsertBan(
+            captcha(["otp", "login", "login"]),
+          );
+          expect(first.profiles).toEqual(["login", "otp"]);
+          expect((await store.getBan(first.id))?.profiles).toEqual([
+            "login",
+            "otp",
+          ]);
+          const listed = await store.listBans({ limit: 10 });
+          expect(
+            listed.items.find((ban) => ban.id === first.id)?.profiles,
+          ).toEqual(["login", "otp"]);
+          // A merge keeps the union, sorted.
+          expect((await store.upsertBan(captcha(["reset"]))).profiles).toEqual([
+            "login",
+            "otp",
+            "reset",
+          ]);
+          // A record naming none asks on every request, and absorbs later ones.
+          const everywhere = await store.upsertBan(captcha());
+          expect(everywhere.profiles).toBeUndefined();
+          expect(
+            (await store.upsertBan(captcha(["login"]))).profiles,
+          ).toBeUndefined();
+          expect((await store.getBan(first.id))?.profiles).toBeUndefined();
+          // Once lifted, a new ban starts with its own.
+          await store.liftBan(first.id, "alice", Date.now());
+          expect((await store.upsertBan(captcha(["login"]))).profiles).toEqual([
+            "login",
+          ]);
+          for (const profiles of [
+            [],
+            [""],
+            ["x".repeat(201)],
+            Array.from({ length: 17 }, (_, at) => `p${at}`),
+            "login",
+            [1],
+          ]) {
+            expect(
+              await rejects(() =>
+                store.upsertBan(
+                  banInput("192.0.2.63", {
+                    action: "captcha",
+                    profiles: profiles as readonly string[],
+                  }),
+                ),
+              ),
+            ).toBe(true);
+          }
+        });
+      });
+
+      test("merges a CAPTCHA ban's profiles the same in any order", async () => {
+        await withStore(factory, async (store) => {
+          const later = Date.now() + 3_600_000;
+          const records: readonly Partial<BanInputRecord>[] = [
+            { action: "captcha", profiles: ["login"], reason: "a" },
+            { action: "captcha", profiles: ["otp", "reset"], reason: "b" },
+            { action: "captcha", profiles: ["login", "signup"], reason: "c" },
+          ];
+          const orders = [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+          ];
+          const ends: (readonly string[] | undefined)[] = [];
+          const reasons: string[] = [];
+          for (const [n, order] of orders.entries()) {
+            let last: Awaited<ReturnType<typeof store.upsertBan>> | undefined;
+            for (const at of order) {
+              last = await store.upsertBan(
+                banInput(`192.0.2.${80 + n}`, {
+                  ...records[at],
+                  expiresAt: later,
+                }),
+              );
+            }
+            ends.push(last?.profiles);
+            reasons.push(last?.reason ?? "");
+          }
+          for (const end of ends) {
+            expect(end).toEqual(["login", "otp", "reset", "signup"]);
+          }
+          // The profiles never decide which record's description wins.
+          expect(new Set(reasons).size).toBe(1);
+          // With a record naming none among them, every order names none.
+          for (const [n, order] of orders.entries()) {
+            const withNone = [
+              records[0],
+              { action: "captcha" as const, reason: "d" },
+              records[2],
+            ];
+            let last: Awaited<ReturnType<typeof store.upsertBan>> | undefined;
+            for (const at of order) {
+              last = await store.upsertBan(
+                banInput(`192.0.2.${90 + n}`, {
+                  ...withNone[at],
+                  expiresAt: later,
+                }),
+              );
+            }
+            expect(last?.profiles).toBeUndefined();
+          }
+        });
+      });
+
       test("purges the bans of a source that ended before a time, oldest end first, each a deleted change", async () => {
         await withStore(factory, async (store) => {
           const now = Date.now();
@@ -1946,6 +2067,46 @@ export async function runSecurityStoreConformance(
               previous = entry.hash;
             }
             expect((await store.getAuditHead())?.hash).toBe(previous);
+          });
+        },
+        CROSS_PROCESS_TIMEOUT_MS,
+      );
+
+      test(
+        "two processes writing CAPTCHA bans of the same subjects: each keeps both processes' profiles",
+        async () => {
+          const harness = options.crossProcess;
+          if (harness === undefined) {
+            throw new Error(
+              `${name} advertises multiProcess but the kit was given no crossProcess harness, so the claim is untested`,
+            );
+          }
+          await withStore(factory, async (store) => {
+            const subjects = ["192.0.2.100", "192.0.2.101", "192.0.2.102"];
+            const rounds = Math.max(1, Math.ceil(raceSize / 4));
+            const worker = await startWorker<{ written: number }>({
+              module: harness.module,
+              export: harness.export,
+              options: harness.options(store),
+              docId: "xp-bans",
+              policyId: "xp-bans",
+              count: 0,
+              side: "child",
+              bans: { subjects, profile: "otp", rounds },
+            });
+            worker.go();
+            const [mine, theirs] = await Promise.all([
+              raceBans(store, { subjects, profile: "login", rounds }),
+              worker.result,
+            ]);
+            expect(mine + theirs.written).toBe(2 * subjects.length * rounds);
+            for (const ip of subjects) {
+              const ban = await store.getBan(
+                banId("global", { type: "ip", value: ip }),
+              );
+              expect(ban?.profiles, ip).toEqual(["login", "otp"]);
+              expect(ban?.count, ip).toBe(2 * rounds);
+            }
           });
         },
         CROSS_PROCESS_TIMEOUT_MS,

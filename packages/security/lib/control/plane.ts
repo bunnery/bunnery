@@ -2118,7 +2118,7 @@ export class ControlPlane {
   /**
    * Stores the bans an agent of `service` reports its engine wrote itself
    * (`POST /agent/ban-reports`): each on the service's scope as an
-   * automatic ban (its rule, service and ladder step), merged with the
+   * automatic ban (its rule, service, ladder step and profiles), merged with the
    * scope's record of the subject, and pushed to the service's agents.
    * A report of a ban that started before an operator lifted it is not
    * re-created (the lift is remembered); one started after is a new ban.
@@ -2156,6 +2156,7 @@ export class ControlPlane {
         ...(report.rule === undefined ? {} : { rule: report.rule }),
         ...(report.code === undefined ? {} : { code: report.code }),
         ...(report.step === undefined ? {} : { step: report.step }),
+        ...(report.profiles === undefined ? {} : { profiles: report.profiles }),
       });
       stored++;
       this.#emit("ban.changed", scope, { id, op: "ban" });
@@ -2223,6 +2224,7 @@ export class ControlPlane {
       ...(ban.country === undefined ? {} : { country: ban.country }),
       ...(ban.asn === undefined ? {} : { asn: ban.asn }),
       ...(ban.step === undefined ? {} : { step: ban.step }),
+      ...(ban.profiles === undefined ? {} : { profiles: ban.profiles }),
     };
   }
 

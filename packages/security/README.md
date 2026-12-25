@@ -328,7 +328,8 @@ countedRules: [
 - At the threshold the counter is cleared (one burst, one trip) and the key is
   banned (see [Bans](#bans)): `action: "ban"` (the default), `"challenge"`
   (see [Challenges](#challenges)) or `"captcha"` (a CAPTCHA ban: the key's
-  requests need a good CAPTCHA token, see [CAPTCHA rules](#captcha-rules))
+  requests need a good CAPTCHA token, see [CAPTCHA rules](#captcha-rules);
+  from a rule with a `profile`, only its requests on that profile's routes)
   for `duration`, or with
   `duration: null` until lifted (`security.unban()`, or the rule removed or
   turned off); `action: "ladder"` bans for the ladder's escalating length and
@@ -501,11 +502,19 @@ security.bans(); // the bans in force
   list still applies, and `unban("user:<id>")` lifts it too.
 - **Merging**: a new ban on a subject already banned extends it (the later end
   wins, "until lifted" beats any date), `ban` beats `challenge`, which beats
-  `captcha`, and a manual ban replaces an automatic one's reason.
+  `captcha`, and a manual ban replaces an automatic one's reason. The route
+  profiles a CAPTCHA ban asks on (`profiles`) are the union of both
+  records', and none (every request) when either has none.
 - **A CAPTCHA ban** (`security.ban({ ip, action: "captcha", duration: "15m" })`,
   or a counted rule's) admits its subject's requests on condition of a good
   CAPTCHA token (see [CAPTCHA rules](#captcha-rules)), where a `challenge`
-  ban sends them to the challenge page.
+  ban sends them to the challenge page. With `profiles` (`ban({ ip,
+  action: "captcha", profiles: ["login"] })`, and what a CAPTCHA rule or a
+  `captcha` counted rule naming a profile writes) it asks only on requests
+  to routes with one of those profiles; in two stages (`installSecurity`)
+  the route stage enforces it, since only routing knows the profile. A
+  `ban` or `challenge` applies to every request whatever its `profiles`
+  say.
 - An address ban never refuses an internal client (a user or API-key ban
   does); an allow entry is never refused; a verified service exempt from bans
   is refused only by bans of counted rules with `appliesToServices`.
@@ -1190,8 +1199,12 @@ const security = createSecurity({
     "auth.failure")`, on the rule's profile when it names one) within
     `window` for one key; then that key's requests need one for `for` (a
     CAPTCHA ban, listed by `bans()` with the rule
-    `counted:captcha:<id>:<key>`). `by` is `"address"` (the default),
-    `"username"` or both, each counted on its own.
+    `counted:captcha:<id>:<key>`). A ban from a rule that names a profile
+    asks only on that profile's requests (its `profiles` is `["login"]`),
+    so the key's other requests (the app's pages, the sign-in page's own
+    script, the session check) go on unasked; a ban from a rule without
+    one asks on every request of the key. `by` is `"address"` (the
+    default), `"username"` or both, each counted on its own.
   - `"onRisk"` with `riskAt`: a request whose risk (its bot signals and
     intelligence, `decision.risk`) reaches `riskAt`.
   - `"onChallenge"`: a request the engine would challenge (or block, with no
@@ -2874,7 +2887,10 @@ await agent.ready; // the last known good is in, before the control plane is ask
   `agent.banReportsDropped`. A CAPTCHA ban reaches an agent of an earlier
   version, which cannot apply one, as a `challenge`; one such an agent's
   control plane refuses is reported again as a `challenge`. Either side
-  takes a ban action it does not know as a `challenge`. `ban()`'s bans are never reported, so the
+  takes a ban action it does not know as a `challenge`. A CAPTCHA ban's
+  `profiles` travel with it both ways, so the control plane's record that
+  an agent applies asks on the same profiles as the engine's own (a
+  `challenge` sent in its place carries none). `ban()`'s bans are never reported, so the
   control plane's own bans the agent applies never come back. A ban an
   operator lifts is lifted on the fleet, and a report of that ban (one that
   started before the lift) does not re-create it. Ended automatic bans are

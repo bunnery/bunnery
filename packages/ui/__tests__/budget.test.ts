@@ -196,9 +196,12 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // en-XA 268.0 KiB (49.9 KiB gzipped) with the screens' loading labels
     // on messages (`app/security/loadingText.ts`), measured 2026-12-25 on
     // Bun 1.5.0+9749a871a: raised from 268 to 270 KiB, gzip kept at 50, the
-    // maintainer's decision, 2026-12-25.
+    // maintainer's decision, 2026-12-25. en-XA 268.7 KiB (50.05 KiB
+    // gzipped) with a CAPTCHA ban's route profiles on messages, measured
+    // 2026-12-25 on Bun 1.5.0+9749a871a: gzip raised from 50 to 51 KiB,
+    // bytes kept at 270, the maintainer's decision, 2026-12-25.
     localeChunkBytes: 270 * 1024,
-    localeChunkGzipBytes: 50 * 1024,
+    localeChunkGzipBytes: 51 * 1024,
   },
   docs: {
     entryBytes: 381 * 1024,

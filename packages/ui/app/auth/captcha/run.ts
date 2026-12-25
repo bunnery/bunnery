@@ -5,6 +5,7 @@
  * sending the request again once, with the token.
  */
 import type {
+  CaptchaProblem,
   CaptchaProblemProvider,
   CaptchaWidget,
 } from "@bunnery/security/challenge/browser";
@@ -243,7 +244,14 @@ export async function answerRefusal(
     .clone()
     .json()
     .catch(() => undefined);
-  const isProblem = await widgets.problem();
+  let isProblem: (body: unknown) => body is CaptchaProblem;
+  try {
+    isProblem = await widgets.problem();
+  } catch (error) {
+    // The refusal goes to the form, which asks for the check.
+    console.warn("@bunnery/ui/auth: the CAPTCHA could not load", error);
+    return response;
+  }
   if (!isProblem(body) || body.code === "captcha_unavailable") return response;
   const slot = slotOf(gate);
   for (const descriptor of body.captcha.providers) {

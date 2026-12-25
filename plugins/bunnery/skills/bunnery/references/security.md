@@ -391,7 +391,13 @@ The silent ones come first, then the loud ones.
 23. **`require: { afterFailures }` counts `auth.failure` signals.** Nothing
     is asked until the app calls `security.signal(facts, "auth.failure")`
     on each failed sign-in; the CAPTCHA ban it writes is listed by `bans()`
-    and lifted by `unban()`.
+    and lifted by `unban()`. A rule with a `profile` writes the ban with
+    `profiles: [profile]`, asking only on that profile's requests (the
+    app's pages and scripts go on unasked); a rule without one asks on
+    every request of the key. A counted rule with `action: "captcha"` and a
+    `profile` writes the same scoped ban; a `ban` or `challenge` applies
+    everywhere. Merged with a ban that names none (a manual one, the
+    ladder's), it asks everywhere.
 24. **`recaptchaEnterprise()` takes no `secret`.** It needs `project` and
     exactly one of `apiKey` and `token` (an access-token source, called on
     every verification: cache it). A migrated key's legacy secret works only

@@ -25,4 +25,10 @@ export const BUILT_IN_WIDGETS: CaptchaWidgets = {
     return loader.accepts(descriptor) ? loader : undefined;
   },
   problem: async () => (await import("./providers/problem")).isCaptchaProblem,
+  // The problem reader and the proof of work, the provider this server
+  // answers itself; a hosted provider's widget loads from its own servers.
+  warm: () => {
+    import("./providers/problem").catch(() => undefined);
+    import("./providers/pow").catch(() => undefined);
+  },
 };

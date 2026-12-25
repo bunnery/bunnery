@@ -360,7 +360,22 @@ export function BansScreen({ scope }: BansScreenProps) {
                       />
                     </Link>
                   </td>
-                  <td>{actionText(ban.action)}</td>
+                  <td>
+                    {actionText(ban.action)}
+                    {ban.action !== "captcha" ||
+                    ban.profiles === undefined ? null : (
+                      <span
+                        className="muted"
+                        data-testid="ban-profiles"
+                      >
+                        {" "}
+                        {t("onlyOnProfiles", {
+                          profiles: f.list(ban.profiles, "disjunction"),
+                          count: ban.profiles.length,
+                        })}
+                      </span>
+                    )}
+                  </td>
                   <td>{ban.reason}</td>
                   <td>
                     {ban.source}

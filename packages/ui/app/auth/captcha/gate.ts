@@ -31,6 +31,11 @@ export interface CaptchaWidgets {
   ) => Promise<CaptchaLoader | undefined>;
   /** Whether a refusal's body is a CAPTCHA problem. */
   readonly problem: () => Promise<(body: unknown) => body is CaptchaProblem>;
+  /**
+   * Starts loading what answering a refusal needs (the problem reader, the
+   * proof of work), so it is at hand when a refusal comes. Never throws.
+   */
+  readonly warm?: () => void;
 }
 
 /** One form's place for a widget, above its button. */
@@ -57,7 +62,16 @@ export interface CaptchaGate {
   active: CaptchaSlotHandle | null;
   /** The plugin's widget drawn in each slot, kept for the form's next request. */
   readonly drawn: Map<CaptchaSlotHandle, CaptchaWidget>;
+  /**
+   * Starts loading what answering a refusal needs, once: a defence that
+   * asks for a CAPTCHA may refuse the page's own later requests too, its
+   * chunks among them, so they are fetched before the first form is sent.
+   */
+  readonly warm: () => void;
 }
+
+/** What answering a refusal runs, loaded when first needed. */
+export type RunModule = typeof import("./run");
 
 /** The fetch the client sends with. */
 type Send = (request: Request) => Promise<Response>;
@@ -93,15 +107,28 @@ async function mayBeRefusal(response: Response): Promise<boolean> {
  * The gate for `config`'s CAPTCHA, sending with `send` (default the
  * global `fetch`). Without `widgets` it sends requests unchanged, and says
  * once on the console when better-auth's plugin needs a widget it cannot
- * draw.
+ * draw. `load` loads `./run` (a test's seam). When it cannot be loaded, a
+ * refusal goes back to the form as it came, so the form asks for the check
+ * rather than saying the service could not be reached.
  */
 export function createCaptchaGate(
   config: Pick<AuthUiConfig, "captcha" | "description">,
   widgets: CaptchaWidgets | undefined,
   send?: Send,
+  load: () => Promise<RunModule> = () => import("./run"),
 ): CaptchaGate {
   const base: Send = send ?? ((request) => globalThis.fetch(request));
   const captcha = config.captcha ?? null;
+  let run: Promise<RunModule> | undefined;
+  /** `./run`, loaded once; a failed load is tried again on the next use. */
+  const runModule = (): Promise<RunModule> => {
+    run ??= load().catch((error: unknown) => {
+      run = undefined;
+      throw error;
+    });
+    return run;
+  };
+  let warmed = false;
   if (widgets === undefined && captcha?.widget != null) {
     console.warn(
       '@bunnery/ui/auth: better-auth asks for a CAPTCHA on some forms; pass captcha={() => import("@bunnery/security/challenge/browser")} so the pages can draw it',
@@ -114,17 +141,38 @@ export function createCaptchaGate(
     slots: [],
     active: null,
     drawn: new Map(),
+    warm: () => {
+      if (warmed || widgets === undefined) return;
+      warmed = true;
+      runModule().catch(() => undefined);
+      widgets.warm?.();
+    },
     fetch: async (request) => {
       if (widgets === undefined) return base(request);
       if (captcha?.widget != null) {
-        const { sendWithCaptcha } = await import("./run");
-        return sendWithCaptcha(gate, widgets, base, request);
+        let module: RunModule;
+        try {
+          module = await runModule();
+        } catch (error) {
+          // Sent without a token: the refusal it gets reaches the form.
+          console.warn("@bunnery/ui/auth: the CAPTCHA could not load", error);
+          return base(request);
+        }
+        return module.sendWithCaptcha(gate, widgets, base, request);
       }
       const copy = request.clone();
       const response = await base(request);
       if (!(await mayBeRefusal(response))) return response;
-      const { answerRefusal } = await import("./run");
-      return answerRefusal(gate, widgets, base, copy, response);
+      let module: RunModule;
+      try {
+        module = await runModule();
+      } catch (error) {
+        // The refusal itself goes to the form, which asks for the check,
+        // rather than a failed load read as the service being unreachable.
+        console.warn("@bunnery/ui/auth: the CAPTCHA could not load", error);
+        return response;
+      }
+      return module.answerRefusal(gate, widgets, base, copy, response);
     },
   };
   return gate;

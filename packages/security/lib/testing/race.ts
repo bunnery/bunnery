@@ -74,3 +74,44 @@ export async function raceStore(
   }
   return { revisions, versions, audit };
 }
+
+/** The ban race of the two-process pass: each side writes CAPTCHA bans of the same subjects, each naming its own profile. */
+export interface StoreBanRace {
+  /** The addresses both sides ban. */
+  readonly subjects: readonly string[];
+  /** The route profile this side's bans ask on. */
+  readonly profile: string;
+  /** How many times each subject is written. */
+  readonly rounds: number;
+}
+
+/**
+ * Writes `race.rounds` CAPTCHA bans of each of `race.subjects`, asking on
+ * `race.profile`: run by both sides at once, a store that merges under its
+ * write lock ends with both profiles on every subject. Answers how many it
+ * wrote.
+ */
+export async function raceBans(
+  store: SecurityStoreDriver,
+  race: StoreBanRace,
+): Promise<number> {
+  const expiresAt = Date.now() + 3_600_000;
+  let written = 0;
+  for (let round = 0; round < race.rounds; round++) {
+    for (const ip of race.subjects) {
+      await store.upsertBan({
+        scope: "global",
+        subject: { type: "ip", value: ip },
+        action: "captcha",
+        reason: "too many failed sign-ins",
+        source: "auto",
+        expiresAt,
+        rule: "counted:captcha:login:address",
+        profiles: [race.profile],
+      });
+      written++;
+      await Bun.sleep(0);
+    }
+  }
+  return written;
+}

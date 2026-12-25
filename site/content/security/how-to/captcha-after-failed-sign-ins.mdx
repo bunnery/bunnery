@@ -154,8 +154,8 @@ The first two wrong passwords reach your code, which answers `401`. After the se
 
 - **`require: { afterFailures: 2, window: "15m", for: "15m" }`** asks for nothing until two failures within fifteen minutes, then asks that address for fifteen minutes. Add `by: ["username", "address"]` to count each account as well, so guessing one account from many addresses is caught too (give `createSecurity` an `identify` that reads the username).
 - **`security.signal(facts, "auth.failure")`** is how a failure is counted. Only your code knows a password was wrong, so it says so.
-- **`profile`** marks `/login` as a sign-in, and the rule's `profile: "login"` covers it.
-- **The ban is listed.** While an address must solve a CAPTCHA, `security.bans()` lists it with the action `captcha`, and `security.unban()` lifts it early.
+- **`profile`** marks `/login` as a sign-in, and the rule's `profile: "login"` covers it. The CAPTCHA ban asks only on sign-ins too, so the address's other requests (your pages, their scripts) are not asked. A rule without a profile asks on every request of the address.
+- **The ban is listed.** While an address must solve a CAPTCHA, `security.bans()` lists it with the action `captcha` and the profiles it asks on (`profiles: ["login"]`), and `security.unban()` lifts it early.
 
 ## Next
 

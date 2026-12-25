@@ -93,6 +93,7 @@ export interface AgentEngine {
     readonly reason?: string;
     readonly by?: string;
     readonly code?: string;
+    readonly profiles?: readonly string[];
   }) => { readonly id: string };
   /** Lifts a ban by id. */
   readonly unban: (id: string, options?: { readonly by?: string }) => unknown;
@@ -770,6 +771,8 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       reason: record.reason,
       by: record.createdBy ?? "control plane",
       ...(record.code === undefined ? {} : { code: record.code }),
+      // A CAPTCHA rule's ban asks on its profile's requests alone, here too.
+      ...(record.profiles === undefined ? {} : { profiles: record.profiles }),
     }).id;
   };
 
@@ -1030,11 +1033,12 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
         sentAt: now(),
         bans: reportCaptcha
           ? bans
-          : bans.map((ban) =>
-              ban.action === "captcha"
-                ? { ...ban, action: "challenge" as const }
-                : ban,
-            ),
+          : bans.map((ban) => {
+              if (ban.action !== "captcha") return ban;
+              // An older control plane knows neither the action nor its profiles.
+              const { profiles: _profiles, ...rest } = ban;
+              return { ...rest, action: "challenge" as const };
+            }),
       };
       let answer;
       try {

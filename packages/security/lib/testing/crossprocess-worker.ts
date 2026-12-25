@@ -5,14 +5,17 @@
  * and options — connects it, prints `{"ready":true}`, and waits at the start
  * barrier (its stdin closing), so its side and the kit's start together.
  * Then it races the kit for the same document and the same policy's head,
- * retrying each refused write, and prints what it won as one JSON line.
+ * retrying each refused write, and prints what it won as one JSON line; or,
+ * for a job with `bans`, writes CAPTCHA bans of the subjects the kit writes
+ * too, each asking on its own profile, and prints how many.
  *
  * Not a public API: it runs at load, which is why `package.json`'s
  * `sideEffects` lists it.
  */
 import type { SecurityStoreDriver } from "../store/types";
 import process from "node:process";
-import { raceStore } from "./race";
+import { raceBans, raceStore } from "./race";
+import type { StoreBanRace } from "./race";
 
 /** The job the kit passes on the command line. */
 export interface StoreCrossProcessJob {
@@ -30,6 +33,8 @@ export interface StoreCrossProcessJob {
   readonly count: number;
   /** This side's label, in the version ids it appends. */
   readonly side: string;
+  /** When given, this side runs the ban race instead (see {@link raceBans}). */
+  readonly bans?: StoreBanRace;
 }
 
 /** Prints one JSON line on stdout, flushed before it resolves. */
@@ -49,7 +54,11 @@ async function main(): Promise<void> {
     await store.connect();
     await emit({ ready: true });
     await Bun.stdin.text();
-    await emit(await raceStore(store, job));
+    await emit(
+      job.bans === undefined
+        ? await raceStore(store, job)
+        : { written: await raceBans(store, job.bans) },
+    );
   } finally {
     await store.close();
   }

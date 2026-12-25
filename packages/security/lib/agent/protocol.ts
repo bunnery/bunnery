@@ -214,7 +214,8 @@ export const MAX_BAN_REPORTS = 500;
  * How an agent reports its engine's bans (the user's defaults, 2026-11-18):
  * a batch every `intervalMs`, at most {@link MAX_BAN_REPORTS} each; one
  * report per subject per `dedupeMs` unless the ban escalates (a later end,
- * permanent, or a higher ladder step); at most `perMinute` reports a
+ * permanent, a higher ladder step, a stronger action, or more route profiles
+ * asked on); at most `perMinute` reports a
  * minute, the rest dropped and counted (`bansDropped`); at most `queue`
  * waiting while the control plane is unreachable.
  */
@@ -246,6 +247,8 @@ export interface AgentBanReport {
   readonly step?: number;
   /** The problem code it answers with. */
   readonly code?: string;
+  /** The route profiles a `captcha` ban asks on (1 to 16, sorted); every request when absent. */
+  readonly profiles?: readonly string[];
 }
 
 /** A batch of ban reports: the bans an agent's engine wrote since the last one. */

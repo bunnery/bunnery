@@ -43,6 +43,7 @@ import { EventBatchError, ingestEventBatch } from "../analytics/batch";
 import type { AgentEventBatch } from "../analytics/batch";
 import { liveHooksOf } from "./liveHooks";
 import { MAX_PAGE_LIMIT } from "../store/types";
+import { isBanProfiles } from "../engine/banProfiles";
 import { readBanAction } from "../engine/bans";
 import {
   AGENT_HEADER,
@@ -726,6 +727,7 @@ export function isBanReportBatch(
             "expiresAt",
             "step",
             "code",
+            "profiles",
           ].includes(key),
         ) &&
         typeof subject === "object" &&
@@ -748,7 +750,8 @@ export function isBanReportBatch(
         (r.step === undefined ||
           (Number.isSafeInteger(r.step) &&
             (r.step as number) >= 1 &&
-            (r.step as number) <= 100))
+            (r.step as number) <= 100)) &&
+        (r.profiles === undefined || isBanProfiles(r.profiles))
       );
     })
   );
@@ -859,14 +862,15 @@ export async function banBatchFor(
     seq = changes.at(-1)?.seq ?? since;
   }
   // An agent that did not ask for `captcha` bans (an older one, which
-  // cannot apply them) gets each as `challenge`, the closest safe answer.
+  // cannot apply them) gets each as `challenge`, the closest safe answer,
+  // without the profiles only a `captcha` ban asks on.
   const sent = captcha
     ? bans
-    : bans.map((ban) =>
-        ban.action === "captcha"
-          ? { ...ban, action: "challenge" as const }
-          : ban,
-      );
+    : bans.map((ban) => {
+        if (ban.action !== "captcha") return ban;
+        const { profiles: _profiles, ...rest } = ban;
+        return { ...rest, action: "challenge" as const };
+      });
   const unsigned: Omit<BanBatch, "signature"> = {
     format: BAN_BATCH_FORMAT,
     service,

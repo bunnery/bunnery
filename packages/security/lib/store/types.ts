@@ -344,6 +344,14 @@ export interface BanInputRecord {
   readonly asn?: number;
   /** The escalation ladder's step that wrote an automatic ban (1 for the lowest), as its agent reported it; the highest reported when merged. */
   readonly step?: number;
+  /**
+   * The route profiles a `captcha` ban asks on (1 to 16 names of 1 to 200
+   * characters, kept sorted and without repeats), as a CAPTCHA rule naming
+   * a profile writes it; absent, every request of the subject. A merge keeps
+   * the union while both records name some, and none when either names
+   * none; a `ban` or `challenge` applies everywhere whatever it says.
+   */
+  readonly profiles?: readonly string[];
 }
 
 /** A stored ban. */

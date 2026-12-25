@@ -417,8 +417,14 @@ The pages, under `basePath`:
 
 ### CAPTCHA on the sign-in pages
 
-The pages draw a CAPTCHA above a form's button when a request needs one, and
-load no CAPTCHA code until then. Two things can ask for one:
+The pages draw a CAPTCHA above a form's button when a request needs one.
+They load what answers a CAPTCHA refusal (about 3 KiB gzipped, with the
+proof of work) when a form is first touched, before it is sent: a rule
+that asks after failed sign-ins and names a profile asks only on that
+profile's routes, but one without a profile asks on every request of the
+address, the page's own scripts among them. A refusal whose code could not
+be loaded still reaches the form as "Complete the check…", never as the
+service being unreachable. Two things can ask for one:
 
 - **better-auth's `captcha()` plugin**, with the `cloudflare-turnstile`,
   `hcaptcha` or `google-recaptcha` provider. The pages read the provider,
