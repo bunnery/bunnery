@@ -179,6 +179,81 @@ describe("determinism", () => {
     ]);
   });
 
+  it("marks a route that honours an idempotency key in the manifest, and leaves its types as they are", () => {
+    const warnings: string[] = [];
+    const routeTypes = new Set<string>();
+    const manifestLine = (marker: object): string => {
+      const result = generateRoutes({
+        openapi: "3.1.0",
+        info: { title: "t", version: "1" },
+        paths: {
+          "/payments": {
+            post: {
+              operationId: "pay",
+              ...marker,
+              responses: { 204: { description: "paid" } },
+            },
+          },
+        },
+      });
+      warnings.push(...result.warnings.map(({ message }) => message));
+      const [types, manifest] = result.code
+        .replaceAll(result.hash, "")
+        .split("export const manifest = ");
+      routeTypes.add(types);
+      // The printer wraps a long entry: read it as one line.
+      return /"POST \/payments": (.*), \} as const/
+        .exec(manifest.replaceAll(/\s+/g, " "))![1]
+        .replace(/, \}$/, " }");
+    };
+    const name = "x-bunnery-idempotency";
+    const plain = '{ operationId: "pay", statuses: [204] }';
+    // What idempotency() writes.
+    expect(
+      manifestLine({
+        [name]: {
+          header: "Idempotency-Key",
+          required: false,
+          methods: ["POST", "PATCH"],
+        },
+      }),
+    ).toBe(
+      '{ operationId: "pay", statuses: [204], idempotency: { header: "Idempotency-Key", required: false } }',
+    );
+    expect(manifestLine({ [name]: { header: "X-Key", required: true } })).toBe(
+      '{ operationId: "pay", statuses: [204], idempotency: { header: "X-Key", required: true } }',
+    );
+    // Controls.
+    expect(manifestLine({})).toBe(plain);
+    expect(warnings).toEqual([]);
+    expect(routeTypes.size).toBe(1);
+    // A mark without a header is no mark: a POST is not made retryable on a guess.
+    expect(manifestLine({ [name]: true })).toBe(plain);
+    expect(warnings).toEqual([
+      "`x-bunnery-idempotency` has no header name; ignored, so the client sends no idempotency key to this route",
+    ]);
+  });
+
+  it("carries idempotency() from an app's routes through its document into the manifest", async () => {
+    const { createCache, memoryDriver } = await import("@bunnery/cache");
+    const { idempotency } = await import("@bunnery/cache/http");
+    const router = new BunRouter();
+    router.post(
+      "/payments",
+      idempotency(createCache({ driver: memoryDriver(), sweepInterval: 0 }), {
+        scope: "global",
+      }),
+      (_req, res) => {
+        res.status(201).json({});
+      },
+    );
+    const { document } = generateOpenApi(router, { title: "t", version: "1" });
+    const { code } = generateRoutes(document);
+    expect(code).toContain(
+      'idempotency: { header: "Idempotency-Key", required: false }',
+    );
+  });
+
   it("does not mutate the document", async () => {
     const document = await corpus();
     const before = JSON.stringify(document);

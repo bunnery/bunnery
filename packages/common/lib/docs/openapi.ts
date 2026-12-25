@@ -1404,6 +1404,25 @@ export function generateOpenApi(
       if (headersJson !== undefined) {
         parameters.push(...parametersFrom(headersJson, "header", undefined));
       }
+      const idempotency = idempotencyMarkOf(route);
+      if (
+        idempotency !== undefined &&
+        !parameters.some(
+          (parameter) =>
+            parameter.in === "header" &&
+            typeof parameter.name === "string" &&
+            parameter.name.toLowerCase() === idempotency.header.toLowerCase(),
+        )
+      ) {
+        parameters.push({
+          name: idempotency.header,
+          in: "header",
+          required: idempotency.required,
+          description:
+            "A unique key for this operation, sent again unchanged on each retry of it: a retry gets the first response instead of running again.",
+          schema: { type: "string", minLength: 1 },
+        });
+      }
       const cookiesJson =
         overrideFor("cookies", rowFor("cookies")) ??
         (rowFor("cookies")?.schema != null
@@ -1714,6 +1733,69 @@ const CACHE_EXTENSION = "x-bun-cache";
 const THROTTLE_EXTENSION = "x-bun-throttle";
 
 /**
+ * The extension @bunnery/cache's `idempotency()` documents the routes it
+ * covers with: `{ header, required, methods }`, the request header holding
+ * the key, whether a request without one is refused, and the methods it
+ * honours a key on.
+ */
+const IDEMPOTENCY_EXTENSION = "x-bunnery-idempotency";
+
+/** What {@link IDEMPOTENCY_EXTENSION} says about one operation. */
+interface IdempotencyMark {
+  /** The request header holding the key, as the middleware names it. */
+  readonly header: string;
+  /** Whether a request without a key is answered 400. */
+  readonly required: boolean;
+}
+
+/**
+ * The idempotency mark of `route`'s operation: `undefined` without one, or
+ * when its method is not one the middleware honours a key on (a `use()`
+ * covering a `GET` too), so that operation is documented as untouched.
+ */
+function idempotencyMarkOf(route: ListedRoute): IdempotencyMark | undefined {
+  const value = route.extensions?.[IDEMPOTENCY_EXTENSION];
+  if (!isPlainObject(value)) return undefined;
+  const { header, required, methods } = value;
+  if (
+    typeof header !== "string" ||
+    !Array.isArray(methods) ||
+    !methods.includes(route.method)
+  )
+    return undefined;
+  return { header, required: required === true };
+}
+
+/** An RFC 9457 problem whose `code` is one of `codes`, as `idempotency()` answers. */
+function idempotencyProblem(
+  description: string,
+  codes: readonly string[],
+): Record<string, unknown> {
+  return {
+    description,
+    content: {
+      "application/problem+json": {
+        schema: {
+          type: "object",
+          required: ["type", "title", "status", "code"],
+          properties: {
+            type: {
+              type: "string",
+              format: "uri",
+              description: "A link to the documentation of the code.",
+            },
+            title: { type: "string" },
+            status: { type: "integer" },
+            code: { type: "string", enum: [...codes] },
+            detail: { type: "string" },
+          },
+        },
+      },
+    },
+  };
+}
+
+/**
  * The `429` a throttled route answers (`throttle()`'s default
  * `onLimited`), documented unless the route declares its own `429`.
  */
@@ -1874,7 +1956,10 @@ function placeTagGroups(
  * - `x-bun-cache`, from `.describe({ cache })`: `{ tags?, invalidates? }`,
  *   each template checked against the route's own params.
  * - whatever the middleware covering the route documents itself with
- *   (`ListedRoute.extensions`), verbatim: `x-bunnery-encryption`.
+ *   (`ListedRoute.extensions`), verbatim: `x-bunnery-encryption`, and
+ *   `x-bunnery-idempotency` on the operations whose method
+ *   @bunnery/cache's `idempotency()` honours a key on (with the key's header
+ *   parameter and its 400, 409 and 422 problems).
  *
  * The typed fields win over a hand-written extension of the same name, with
  * a warning when the two differ; a hand-written one alone passes through
@@ -1972,6 +2057,11 @@ function bunExtensionsFor(
   }
 
   for (const [name, value] of Object.entries(route.extensions ?? {})) {
+    if (
+      name === IDEMPOTENCY_EXTENSION &&
+      idempotencyMarkOf(route) === undefined
+    )
+      continue;
     agree(name, value, "the route's middleware");
     out[name] = value;
   }
@@ -2359,6 +2449,37 @@ function buildResponses(
    * never hides a route that declares nothing). */
   if (route.throttle !== undefined && !Object.hasOwn(responses, "429")) {
     responses["429"] = throttledResponse();
+  }
+  /* A route behind `idempotency()` answers its problems, unless it declares
+   * those statuses itself. */
+  const idempotency = idempotencyMarkOf(route);
+  if (idempotency !== undefined) {
+    if (!Object.hasOwn(responses, "400"))
+      responses["400"] = idempotencyProblem(
+        "Bad Request: the idempotency key is missing or invalid.",
+        idempotency.required
+          ? ["idempotency-key-missing", "idempotency-key-invalid"]
+          : ["idempotency-key-invalid"],
+      );
+    if (!Object.hasOwn(responses, "409"))
+      responses["409"] = {
+        ...idempotencyProblem(
+          "Conflict: a request with this idempotency key is still running (retry after Retry-After), or its completed response cannot be replayed.",
+          ["idempotency-key-in-flight", "idempotency-response-unreplayable"],
+        ),
+        headers: {
+          "Retry-After": {
+            description:
+              "Seconds to wait before retrying, on idempotency-key-in-flight.",
+            schema: { type: "integer", minimum: 1 },
+          },
+        },
+      };
+    if (!Object.hasOwn(responses, "422"))
+      responses["422"] = idempotencyProblem(
+        "Unprocessable Content: the idempotency key was used for a different request.",
+        ["idempotency-key-reused"],
+      );
   }
   return Object.fromEntries(
     Object.entries(responses).sort(([a], [b]) => {

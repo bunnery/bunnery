@@ -519,6 +519,10 @@ export function generateRoutes(
     if (built.sseData !== undefined)
       facts.push(`sseData: ${quote(built.sseData)}`);
     if (built.encrypted) facts.push("encrypted: true");
+    if (built.idempotency !== undefined)
+      facts.push(
+        `idempotency: { header: ${quote(built.idempotency.header)}, required: ${String(built.idempotency.required)} }`,
+      );
     if (built.chunks !== undefined)
       facts.push([
         "chunks: ",
@@ -786,6 +790,11 @@ interface BuiltEntry {
   };
   /** Whether the route takes encrypted requests (`x-bunnery-encryption`), for the manifest. */
   readonly encrypted: boolean;
+  /** Its idempotency key's header and whether it is required (`x-bunnery-idempotency`), for the manifest; `undefined` when it takes none. */
+  readonly idempotency?: {
+    readonly header: string;
+    readonly required: boolean;
+  };
   /** How a plain-object body is sent, when not as JSON. */
   readonly bodyType?: "multipart" | "urlencoded";
   /** The streamed statuses, by framing. */
@@ -971,6 +980,28 @@ function buildEntry(
       "`x-bunnery-encryption` is neither an object nor a boolean; read as `true`, so the client encrypts this route",
     );
 
+  /* idempotency (x-bunnery-idempotency): which header carries the key, a
+   * fact of the manifest. A value it cannot read is no mark: a key sent to a
+   * route that ignores it does no harm, but a retried POST would. */
+  const marked = operation["x-bunnery-idempotency"];
+  let idempotency: { header: string; required: boolean } | undefined;
+  if (marked !== undefined) {
+    if (
+      isRecord(marked) &&
+      typeof marked.header === "string" &&
+      marked.header !== ""
+    )
+      idempotency = {
+        header: marked.header,
+        required: marked.required === true,
+      };
+    else
+      warn(
+        key,
+        "`x-bunnery-idempotency` has no header name; ignored, so the client sends no idempotency key to this route",
+      );
+  }
+
   if (responses.stream) {
     members.push({
       name: "stream",
@@ -1004,6 +1035,7 @@ function buildEntry(
       : { statuses: responses.statuses }),
     ...(Object.keys(cacheLists).length === 0 ? {} : { cache: cacheLists }),
     encrypted,
+    ...(idempotency === undefined ? {} : { idempotency }),
     ...(requestBody.bodyType === undefined
       ? {}
       : { bodyType: requestBody.bodyType }),

@@ -1001,7 +1001,7 @@ export function idempotency(
     next();
   };
 
-  return function idempotencyMiddleware(
+  const middleware = function idempotencyMiddleware(
     req: BunRequest,
     res: BunResponse,
     next: NextFunction,
@@ -1026,4 +1026,16 @@ export function idempotency(
     }
     run(req, res, next, key).catch((error: unknown) => next(error as Error));
   };
+  // How a generated OpenAPI document shows the routes it covers: the key's
+  // header, its problems, and the `x-bunnery-idempotency` extension a typed
+  // client reads. @bunnery/common reads it by this symbol, by value.
+  return Object.assign(middleware, {
+    [Symbol.for("@bunnery/common.operationExtensions")]: {
+      "x-bunnery-idempotency": {
+        header: options.header ?? "Idempotency-Key",
+        required,
+        methods: [...methods],
+      },
+    },
+  });
 }

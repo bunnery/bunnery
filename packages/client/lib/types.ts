@@ -736,6 +736,19 @@ export type RouteManifest<R> = {
      */
     readonly encrypted?: boolean;
     /**
+     * Whether the route honours an idempotency key (`x-bunnery-idempotency`,
+     * @bunnery/cache's `idempotency()`): the request header it reads the key
+     * from, and whether a request without one is refused. With the client's
+     * `idempotency: true`, a call to it sends a key, the same on every
+     * attempt, and may be retried. Default: none.
+     */
+    readonly idempotency?: {
+      /** The request header holding the key, such as `"Idempotency-Key"`. */
+      readonly header: string;
+      /** Whether the route answers a request without a key 400. */
+      readonly required: boolean;
+    };
+    /**
      * The statuses whose body streams, by how
      * it is cut, as @bunnery/common's `chunks()` says: `"ndjson"`, one JSON value
      * per line, each checked as the status's response schema; `"raw"`, the
