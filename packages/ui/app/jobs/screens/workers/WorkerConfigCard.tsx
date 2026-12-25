@@ -16,7 +16,11 @@ import type { Text } from "../../../kit/i18n";
 import { useFormat, useText } from "../../../kit/i18n";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useCanControlWorkers, workerActionGates } from "./actions/gating";
-import { SETTING_HINT_KEYS } from "./actions/settingHints";
+import {
+  derivedHintKey,
+  SETTING_HINT_KEYS,
+  settingsOf,
+} from "./actions/settingHints";
 import { WORKER_CONFIG_TEXT } from "./actions/text";
 import { WorkerConfigDialog } from "./actions/WorkerConfigDialog";
 
@@ -27,18 +31,24 @@ import { WorkerConfigDialog } from "./actions/WorkerConfigDialog";
 const COUNT_SETTINGS: ReadonlySet<WorkerConfigKey> = new Set([
   "concurrency",
   "maxStalledCount",
+  "endpointMaxInFlight",
+  "endpointBatch",
 ]);
 
 /** A whole number's format, as the settings are shown. */
 const WHOLE: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
 
-/** A setting's value with its unit. */
+/**
+ * A setting's value with its unit. Only a remote executor's call timeout can
+ * be missing: until the executor first answers, its own limit is not known.
+ */
 function formatSetting(
   setting: WorkerConfigKey,
-  value: number,
+  value: number | undefined,
   t: Text<(typeof WORKER_CONFIG_TEXT)["messages"]>,
   f: ReturnType<typeof useFormat>,
 ): string {
+  if (value === undefined) return t("executorLimit");
   const number = f.number(value, WHOLE);
   return COUNT_SETTINGS.has(setting) ? number : t("ms", { value: number });
 }
@@ -170,12 +180,12 @@ export function WorkerConfigCard({
                   ? t("override", {
                       seq: String(config.seq),
                       count: config.overridden.length,
-                      total: WORKER_CONFIG_KEYS.length,
+                      total: settingsOf(source).length,
                     })
                   : t.rich("overrideWritten", {
                       seq: String(config.seq),
                       count: config.overridden.length,
-                      total: WORKER_CONFIG_KEYS.length,
+                      total: settingsOf(source).length,
                       written: plainTag,
                       time: () => written,
                     })}
@@ -212,7 +222,7 @@ export function WorkerConfigCard({
                 </tr>
               </thead>
               <tbody>
-                {WORKER_CONFIG_KEYS.map((setting) => {
+                {settingsOf(source).map((setting) => {
                   const overridden = config.overridden.includes(setting);
                   const derived = config.derived?.includes(setting) === true;
                   return (
@@ -239,7 +249,7 @@ export function WorkerConfigCard({
                         {derived && (
                           <span
                             className="muted"
-                            title={t("derivedHint")}
+                            title={t(derivedHintKey(setting))}
                           >
                             {" "}
                             {t("derived")}

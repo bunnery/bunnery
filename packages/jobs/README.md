@@ -1136,11 +1136,14 @@ compare its `control.appliedSeq` (lifecycle) or `control.configSeq`
 
 An override may set the settings in `WORKER_CONFIG_KEYS`: `concurrency`,
 `pollInterval`, `maxBlock`, `lockDuration`, `heartbeatInterval`,
-`stalledInterval`, `maxStalledCount`, `reportInterval` and `drainDelay`, each
-within `WORKER_CONFIG_BOUNDS`. A worker applies it in place, without a
-restart. `setConfig()` refuses a value outside those bounds. The worker still
-drops any stored field it cannot accept (a `heartbeatInterval` over half its
-effective `lockDuration`, or an entry written by hand or by a newer version),
+`stalledInterval`, `maxStalledCount`, `reportInterval` and `drainDelay`, and,
+for a [remote worker](#a-remote-executor-per-attempt-remoteworker) alone,
+`endpointMaxInFlight`, `endpointBatch` and `endpointTimeout`, each within
+`WORKER_CONFIG_BOUNDS`. A worker applies it in place, without a restart.
+`setConfig()` refuses a value outside those bounds. The worker still drops any
+stored field it cannot accept (a `heartbeatInterval` over half its effective
+`lockDuration`, an `endpoint…` setting on a worker that is not a remote one,
+or an entry written by hand or by a newer version),
 keeps its own value for that field, and reports why in `control.lastError`. An override never stops a worker from
 running.
 
@@ -3712,6 +3715,9 @@ Bun.serve({
 | `introspectTtl` | `60000` | How long the executor's handshake is trusted before it is asked again. |
 | `headers` | none | Extra request headers, such as a platform's own authorisation. The protocol's `bun-jobs-*`, `content-type` and `content-length` cannot be set. |
 | `transportRetry` | `{ attempts: 3, maxDelay: 5000 }` | Tries of one attempt's request when the answer is lost (a connection error, a timeout, a 5xx), each with the same idempotency key, with a backoff capped at `maxDelay`. |
+| `batch` | `1` | Most attempts sent in one call to the executor, 1 to 1,000, capped by the executor's own `maxBatch`. Each job still has its own outcome. |
+| `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
+| `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status). |
 
 How each answer is handled:
 
@@ -3720,12 +3726,27 @@ How each answer is handled:
   thrown error fails the attempt and retries per the job's `attempts`; an
   `UnrecoverableJobError` ends it. A name the executor has no handler for
   fails with `HandlerNotFoundError`, unretried.
-- **A lost answer is sent again, and costs no attempt.** Each try carries the
-  same idempotency key and fence, so an executor that kept the first outcome
-  answers from it rather than running the job twice. Once `transportRetry`'s
-  tries are used up, the attempt fails with `RemoteEndpointError` (`status`,
-  `problem`), and retries per the job's `attempts`. A handler must still be
-  idempotent: an executor that lost its record runs the job again.
+- **A lost answer is asked about before it is sent again, and costs no
+  attempt.** When the executor keeps outcomes, the worker first asks it what
+  became of the attempt: a finished one settles from the executor's record,
+  without running again; one still running is joined; one it does not know is
+  sent again. Each try carries the same idempotency key and fence, so an
+  executor that kept the first outcome answers from it rather than running the
+  job twice. Once `transportRetry`'s tries are used up, the attempt fails with
+  `RemoteEndpointError` (`status`, `problem`), and retries per the job's
+  `attempts`. A handler must still be idempotent: an executor that lost its
+  record runs the job again.
+- **An attempt the executor started and then lost fails, and counts.** When
+  the executor had confirmed it was running a job and later has no record of
+  it (it restarted mid-run, say), the attempt fails with
+  `RemoteAttemptLostError` and retries per the job's `attempts`, as a crashed
+  child process's would.
+- **Behind a load balancer, the executors need a shared store.** The
+  worker's questions about an attempt (its status, a re-sent try) can reach
+  another instance than the one running it. Give every instance the same
+  `store` (see [Remote executors](#remote-executors-createremoteexecutor)), or
+  an instance that never saw the attempt answers that it does not know it, and
+  the job runs again.
 - **A misconfigured executor fails no job.** A 401 or 403, a 404, a 405, a
   redirect, a protocol the two sides do not share, or an answer whose
   signature does not verify opens the worker's circuit breaker at once, as do
@@ -3734,9 +3755,13 @@ How each answer is handled:
   executor's handshake after 1 s, then after twice as long each time, up to
   30 s. The outage is logged once at `error`, and its end at `info` once an
   attempt is answered again.
-- **A busy executor is waited for.** A 429, a 503 with `BUSY` or
-  `DRAINING`, or a job it rejected are tried again, honouring `retry-after`,
-  without counting toward the breaker.
+- **A busy executor is waited for inside the claim.** A 429, a 503 with
+  `BUSY` or `DRAINING`, or a job it turned away as `BUSY`, `DRAINING` or
+  `DUPLICATE_RUNNING` is tried again after its `retry-after` (else a
+  backoff), without using a transport try or counting toward the breaker.
+- **A stale claim ends the attempt at once.** A job the executor turns away
+  as `STALE_FENCE` (a newer claim of it has reached the executor) fails with
+  `RemoteEndpointError` (`problem: "STALE_FENCE"`) without another try.
 - **What cannot fit is refused up front.** A job whose `timeout` is longer
   than the executor lets one invoke run, and a request larger than it
   accepts (`RemoteMessageTooLargeError`), fail at once, unretried.
@@ -3751,6 +3776,15 @@ answered, `remote` with what it said about itself (its `name`, `protocol`,
 `runtime` and `names`), when it last answered (`lastSeenAt`) and how many
 transport failures in a row it has had (`failures`). The management API
 serves `endpoint` only with `serialize.exposeEndpoints`.
+
+Three of its settings can be changed while it runs, through a config
+override like any other (see [Controlling workers from another process](#controlling-workers-from-another-process)):
+`endpointMaxInFlight` (`maxInFlight`, 1 to 1,000), `endpointBatch`
+(`batch`, 1 to 1,000) and `endpointTimeout` (`timeout`, 1 s to 24 h). Only a
+remote worker reports them in its `config`; `endpointTimeout` is absent from
+`code` until the executor has said what its own limit is. A worker that runs
+its jobs anywhere else drops them from an override, keeps running, and says
+so in its `control.lastError`.
 
 ### A custom target
 
@@ -9156,6 +9190,7 @@ so a caller can add to them but never overwrite them.
 | `SerializationError` | `SERIALIZATION` | A value (job data, a result) is not JSON-serialisable. |
 | `WorkerStateConflictError` | `WORKER_STATE_CONFLICT` | `WorkerController.pause()` or `resume()` addressed a worker that is `stopped` or `stopping` (`action`, and `workers`: each refused worker's `id` and `state`). Nothing was written. The management API answers 409 `WORKER_STATE_CONFLICT`. |
 | `RemoteMessageTooLargeError` | `TOO_LARGE` | A [remote executor](#remote-executors-createremoteexecutor) message is larger than its receiver accepts (`bytes`, `max`). Not retryable. |
+| `RemoteAttemptLostError` | `REMOTE_ATTEMPT_LOST` | A [remote worker](#a-remote-executor-per-attempt-remoteworker)'s executor had started an attempt and then had no record of it (it restarted mid-run, for example). Retryable, and it counts as one of the job's attempts (`endpoint`, `job`, `attempt` in its context). |
 | `RemoteEndpointError` | `REMOTE_ENDPOINT` | A [remote worker](#a-remote-executor-per-attempt-remoteworker) could not get an answer from its executor within its transport tries (`status`, `null` when none arrived, and `problem`, the executor's code). Retryable per the job's `attempts`. |
 | `ProviderError` | `PROVIDER_<KIND>` | Thrown by a [compute provider](#when-the-summoner-fails-provider-errors) when its platform did not answer normally; `kind` is `transient`, `throttled`, `quota`, `auth`, `misconfigured` or `conflict`. From `@bunnery/jobs/provider`. |
 | `ApiError` | an `ApiErrorCode` | Thrown inside the [management API](#management-api) and answered as the problem it names (`status`, `code`); see its [error codes](#errors). |

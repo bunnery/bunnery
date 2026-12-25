@@ -2184,7 +2184,10 @@
                 "stalledInterval",
                 "maxStalledCount",
                 "reportInterval",
-                "drainDelay"
+                "drainDelay",
+                "endpointMaxInFlight",
+                "endpointBatch",
+                "endpointTimeout"
               ]
             },
             "description": "Which settings the override replaces, after any refusal."

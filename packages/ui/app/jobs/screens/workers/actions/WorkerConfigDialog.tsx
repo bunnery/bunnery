@@ -20,7 +20,7 @@ import { ProblemBanner } from "../../../components/ProblemBanner";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { explained } from "./explain";
-import { SETTING_HINT_KEYS } from "./settingHints";
+import { SETTING_HINT_KEYS, settingsOf } from "./settingHints";
 import { WORKER_CONFIG_TEXT } from "./text";
 
 /** Renders a message's `<code>` tag. */
@@ -169,7 +169,7 @@ export function WorkerConfigDialog({
         <p className="worker-config-note">{t("notReported")}</p>
       ) : (
         <div className="worker-config-form">
-          {WORKER_CONFIG_KEYS.map((setting) => {
+          {settingsOf(worker).map((setting) => {
             const bounds = WORKER_CONFIG_BOUNDS[setting];
             const overridden = config.overridden.includes(setting);
             const code = config.code[setting];
@@ -187,9 +187,15 @@ export function WorkerConfigDialog({
                         min: String(bounds.min),
                         max: String(bounds.max),
                       })}{" "}
-                      {t(overridden ? "overriddenCode" : "codeAsks", {
-                        code: String(code),
-                      })}
+                      {code === undefined
+                        ? t(
+                            overridden
+                              ? "overriddenExecutorLimit"
+                              : "codeExecutorLimit",
+                          )
+                        : t(overridden ? "overriddenCode" : "codeAsks", {
+                            code: String(code),
+                          })}
                     </>
                   }
                 >

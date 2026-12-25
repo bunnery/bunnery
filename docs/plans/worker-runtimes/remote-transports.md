@@ -2469,9 +2469,11 @@ is narrow (§1.3).
   per-attempt SSE with re-attachment, which 2a already has.
 - **Q-T10** Should the URL scheme choose the binding (§8.1), or should
   `binding` always be explicit?
-- **Q-T11** A lost attempt counts as an attempt (T8). The alternative is to
+- ~~**Q-T11** A lost attempt counts as an attempt (T8). The alternative is to
   treat it as a stall (`maxStalledCount`), which does not consume a retry.
-  This plan prefers "counts", for parity with a crashed child process.
+  This plan prefers "counts", for parity with a crashed child process.~~
+  **Decided 2026-12-25 by the user: it counts.** `RemoteAttemptLostError`
+  (code `REMOTE_ATTEMPT_LOST`) is retryable and counts as an attempt (PR-2a5).
 - ~~**Q-T12** Drop WR §4.2.8's rule that a target `timeout` above
   `lockDuration` is a `ConfigError`?~~ **Decided 2026-09-25 by the user: the
   rule is removed.** Its premise, "the lease would lapse mid-call", is false:

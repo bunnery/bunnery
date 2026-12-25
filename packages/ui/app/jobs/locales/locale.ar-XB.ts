@@ -2527,7 +2527,13 @@ export default {
   "jobs.workerConfig.code": "‮Code‬",
   "jobs.workerConfig.codeAsks": "‮Its code asks for ‬{code}‮.‬",
   "jobs.workerConfig.codeAsksFor": "‮Code asks for‬",
+  "jobs.workerConfig.codeExecutorLimit":
+    "‮Its code leaves it to the executor''s own limit.‬",
   "jobs.workerConfig.derived": "‮(derived)‬",
+  "jobs.workerConfig.derivedEndpointMaxInFlight":
+    "‮Derived rather than given: the worker''s concurrency.‬",
+  "jobs.workerConfig.derivedEndpointTimeout":
+    "‮Derived rather than given: the remote executor''s own limit on one call.‬",
   "jobs.workerConfig.derivedHint":
     "‮Derived rather than given: a third of lockDuration.‬",
   "jobs.workerConfig.dialogDescription":
@@ -2537,10 +2543,17 @@ export default {
     "‮Not every instance runs with these values (they are ‬<code>{id}</code>‮’s): a change is still being taken up, or the instances’ code differs. Each instance’s Settings… shows its own.‬",
   "jobs.workerConfig.edit": "‮Edit settings…‬",
   "jobs.workerConfig.example": "‮e.g. 4‬",
+  "jobs.workerConfig.executorLimit": "‮The executor''s limit‬",
   "jobs.workerConfig.hintConcurrency":
     "‮How many jobs this worker runs at once.‬",
   "jobs.workerConfig.hintDrainDelay":
     "‮How long it waits before declaring the queue drained, in ms.‬",
+  "jobs.workerConfig.hintEndpointBatch":
+    "‮How many jobs go to the remote executor in one call, up to what it accepts.‬",
+  "jobs.workerConfig.hintEndpointMaxInFlight":
+    "‮How many jobs may be in flight to the remote executor at once.‬",
+  "jobs.workerConfig.hintEndpointTimeout":
+    "‮How long one call to the remote executor may take, in ms.‬",
   "jobs.workerConfig.hintHeartbeatInterval":
     "‮How often a held lock is renewed, in ms. Must be at most half the lock duration.‬",
   "jobs.workerConfig.hintLockDuration":
@@ -2568,6 +2581,8 @@ export default {
   "jobs.workerConfig.overridden": "‮Overridden‬",
   "jobs.workerConfig.overriddenCode":
     "‮Overridden; its code asks for ‬{code}‮.‬",
+  "jobs.workerConfig.overriddenExecutorLimit":
+    "‮Overridden; its code leaves it to the executor''s own limit.‬",
   "jobs.workerConfig.overriddenHint":
     "‮Replaced by the override stored for this key.‬",
   "jobs.workerConfig.override":

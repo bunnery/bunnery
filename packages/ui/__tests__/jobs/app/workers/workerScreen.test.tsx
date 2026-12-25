@@ -26,6 +26,39 @@ import { configResult, instancesFixture, workerFixture } from "./fixtures";
 
 setupDom();
 
+/** The settings only a worker on a remote executor has. */
+const ENDPOINT_SETTINGS: readonly string[] = [
+  "endpointMaxInFlight",
+  "endpointBatch",
+  "endpointTimeout",
+];
+
+/** A worker of `api.emails` whose jobs run on a remote executor. */
+function remoteWorkerFixture(): WorkerDto {
+  const base = workerFixture({ id: "api.emails.r1" });
+  const config = base.config!;
+  return {
+    ...base,
+    target: {
+      kind: "endpoint",
+      processor: "remote",
+      endpoint: "https://media.example.com",
+    },
+    config: {
+      ...config,
+      effective: {
+        ...config.effective,
+        endpointMaxInFlight: 3,
+        endpointBatch: 8,
+        endpointTimeout: 60_000,
+      },
+      code: { ...config.code, endpointMaxInFlight: 2, endpointBatch: 4 },
+      overridden: ["concurrency", "endpointBatch"],
+      derived: ["endpointMaxInFlight", "endpointTimeout"],
+    },
+  };
+}
+
 /** Two live instances of `api.emails`, on two hosts. */
 const INSTANCES: WorkerDto[] = instancesFixture();
 
@@ -229,11 +262,23 @@ describe("the worker page", () => {
   it("shows every setting: what it runs with, what the code asks for, and which are overridden", async () => {
     open();
     const config = await page().findByTestId("worker-config", {}, LOADED);
-    for (const setting of WORKER_CONFIG_KEYS) {
+    for (const setting of WORKER_CONFIG_KEYS.filter(
+      (key) => !ENDPOINT_SETTINGS.includes(key),
+    )) {
       expect(
         within(config).getByTestId(`worker-setting-${setting}`),
       ).toBeTruthy();
     }
+    // A worker that runs its jobs here has none of a remote executor's.
+    for (const setting of ENDPOINT_SETTINGS) {
+      expect(
+        within(config).queryByTestId(`worker-setting-${setting}`),
+        setting,
+      ).toBeNull();
+    }
+    expect(
+      within(config).getByTestId("worker-config-summary").textContent,
+    ).toContain("of the 9 settings");
     const concurrency = within(config).getByTestId(
       "worker-setting-concurrency",
     );
@@ -247,6 +292,50 @@ describe("the worker page", () => {
     expect(
       within(config).getByTestId("worker-config-summary").textContent,
     ).toContain("version 4");
+  });
+
+  it("shows a remote executor's three settings for a worker that runs on one", async () => {
+    open({
+      items: [remoteWorkerFixture()],
+      grant: { "workers.configure": true },
+    });
+    const config = await page().findByTestId("worker-config", {}, LOADED);
+    const row = (setting: string) =>
+      Array.from(
+        within(config).getByTestId(`worker-setting-${setting}`).children,
+        (cell) => cell.textContent,
+      );
+    expect(row("endpointBatch")).toEqual([
+      "endpointBatch",
+      "8",
+      "4",
+      "Overridden",
+    ]);
+    expect(row("endpointMaxInFlight")).toEqual([
+      "endpointMaxInFlight",
+      "3",
+      "2 (derived)",
+      "Code",
+    ]);
+    // No timeout in the code, and none from the executor yet.
+    expect(row("endpointTimeout")).toEqual([
+      "endpointTimeout",
+      "60,000 ms",
+      "The executor's limit (derived)",
+      "Code",
+    ]);
+    expect(
+      within(config).getByTestId("worker-config-summary").textContent,
+    ).toContain("of the 12 settings");
+
+    fireEvent.click(
+      await page().findByRole("button", { name: "Edit settings…" }, LOADED),
+    );
+    const dialog = await page().findByRole("dialog", {}, LOADED);
+    expect(within(dialog).getByLabelText("endpointBatch")).toBeTruthy();
+    expect(dialog.textContent).toContain(
+      "Its code leaves it to the executor's own limit.",
+    );
   });
 
   it("offers no Edit settings… without workers.configure (opt-in)", async () => {

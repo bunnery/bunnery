@@ -3,8 +3,8 @@
  *
  * The one place these values are written down. The worker, the control
  * storage, the driver's {@link WorkerInfo} record and the management API's
- * browser-safe contract all describe the same five states and the same nine
- * settings, and they drift the moment any of them keeps its own copy. This
+ * browser-safe contract all describe the same five states and the same
+ * twelve settings, and they drift the moment any of them keeps its own copy. This
  * module is pure data — no imports, no side effects — so anything may depend
  * on it, including a module that must stay free of runtime imports and
  * restates these values rather than importing them.
@@ -38,8 +38,14 @@ export type WorkerState = (typeof WORKER_STATES)[number];
  * show them.
  *
  * Every one of them can be applied to a running worker in place, which is why
- * the list is exactly these nine: an option that could only take effect by
+ * the list is exactly these: an option that could only take effect by
  * rebuilding the worker does not belong here.
+ *
+ * The last three, {@link ENDPOINT_CONFIG_KEYS}, belong to a worker whose
+ * attempts run on a remote executor (`target: { kind: "endpoint" }`): only
+ * such a worker reports them, and any other drops an override of one. Where
+ * the executor is (its URL) is deliberately not among them: changing where
+ * jobs run from a dashboard would make it a remote-code-execution control.
  */
 export const WORKER_CONFIG_KEYS = [
   "concurrency",
@@ -51,13 +57,38 @@ export const WORKER_CONFIG_KEYS = [
   "maxStalledCount",
   "reportInterval",
   "drainDelay",
+  "endpointMaxInFlight",
+  "endpointBatch",
+  "endpointTimeout",
 ] as const;
 
 /** One of {@link WORKER_CONFIG_KEYS}. */
 export type WorkerConfigKey = (typeof WORKER_CONFIG_KEYS)[number];
 
-/** Every editable worker setting, in milliseconds except the two counts. */
-export type WorkerConfigValues = Record<WorkerConfigKey, number>;
+/**
+ * The settings only a worker on a remote executor has. Internal: a reader
+ * tells them apart by their presence in a worker's config.
+ */
+export const ENDPOINT_CONFIG_KEYS = [
+  "endpointMaxInFlight",
+  "endpointBatch",
+  "endpointTimeout",
+] as const satisfies readonly WorkerConfigKey[];
+
+/** One of {@link ENDPOINT_CONFIG_KEYS}. */
+export type EndpointConfigKey = (typeof ENDPOINT_CONFIG_KEYS)[number];
+
+/**
+ * Every editable worker setting, in milliseconds except the counts. The
+ * endpoint settings are present only for a worker on a remote executor, and
+ * `endpointTimeout` only once its code or the executor's handshake has given
+ * one.
+ */
+export type WorkerConfigValues = Record<
+  Exclude<WorkerConfigKey, EndpointConfigKey>,
+  number
+> &
+  Partial<Record<EndpointConfigKey, number>>;
 
 /** An override: the settings it replaces, and nothing else. */
 export type WorkerConfigPatch = Partial<WorkerConfigValues>;
@@ -94,13 +125,23 @@ export const WORKER_CONFIG_BOUNDS: Readonly<
   maxStalledCount: { min: 0, max: 100 },
   reportInterval: { min: 1_000, max: 600_000 },
   drainDelay: { min: 0, max: 86_400_000 },
+  endpointMaxInFlight: { min: 1, max: 1_000 },
+  endpointBatch: { min: 1, max: 1_000 },
+  endpointTimeout: { min: 1_000, max: 86_400_000 },
 });
 
 /** The settings that must be whole numbers; the rest are milliseconds. */
 const WORKER_CONFIG_INTEGERS: ReadonlySet<WorkerConfigKey> = new Set([
   "concurrency",
   "maxStalledCount",
+  "endpointMaxInFlight",
+  "endpointBatch",
 ]);
+
+/** Whether `key` is one of {@link ENDPOINT_CONFIG_KEYS}. */
+export function isEndpointConfigKey(key: string): key is EndpointConfigKey {
+  return (ENDPOINT_CONFIG_KEYS as readonly string[]).includes(key);
+}
 
 /** Whether `value` is one of {@link WORKER_CONFIG_KEYS}. */
 export function isWorkerConfigKey(value: string): value is WorkerConfigKey {

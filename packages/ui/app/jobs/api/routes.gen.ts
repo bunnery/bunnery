@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 06536c73638334c8
+ * typesHash: f9cff7ace8c3137b
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "06536c73638334c8";
+export const typesHash = "f9cff7ace8c3137b";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -1687,6 +1687,9 @@ export interface WorkerConfig {
     | "maxStalledCount"
     | "reportInterval"
     | "drainDelay"
+    | "endpointMaxInFlight"
+    | "endpointBatch"
+    | "endpointTimeout"
   )[];
   /** Setting names, in `WORKER_CONFIG_KEYS` order. */
   derived?: (
@@ -1699,6 +1702,9 @@ export interface WorkerConfig {
     | "maxStalledCount"
     | "reportInterval"
     | "drainDelay"
+    | "endpointMaxInFlight"
+    | "endpointBatch"
+    | "endpointTimeout"
   )[];
   seq: number;
   updatedAt?: number;
@@ -1714,6 +1720,9 @@ export interface WorkerConfigBody {
   maxStalledCount?: number | null;
   reportInterval?: number | null;
   drainDelay?: number | null;
+  endpointMaxInFlight?: number | null;
+  endpointBatch?: number | null;
+  endpointTimeout?: number | null;
   /** The `seq` last read. Answered 409 CONTROL_CONTENDED when it no longer matches. Omit it for a last-writer-wins write. */
   expectedSeq?: number;
 }
@@ -1751,6 +1760,12 @@ export interface WorkerConfigPatch {
   reportInterval?: number;
   /** 0 … 86400000, in ms. */
   drainDelay?: number;
+  /** 1 … 1000. Reported only by a worker on a remote executor. */
+  endpointMaxInFlight?: number;
+  /** 1 … 1000. Reported only by a worker on a remote executor. */
+  endpointBatch?: number;
+  /** 1000 … 86400000, in ms. Reported only by a worker on a remote executor. */
+  endpointTimeout?: number;
 }
 
 export interface WorkerConfigResult {
@@ -1766,7 +1781,7 @@ export interface WorkerConfigResult {
   }[];
 }
 
-/** Every editable worker setting: milliseconds except `concurrency` and `maxStalledCount`, which are counts. */
+/** Every editable worker setting: milliseconds except `concurrency`, `maxStalledCount`, `endpointMaxInFlight` and `endpointBatch`, which are counts. The three `endpoint…` settings are present only for a worker whose attempts run on a remote executor. */
 export interface WorkerConfigValues {
   /** 1 … 1000. */
   concurrency: number;
@@ -1786,6 +1801,12 @@ export interface WorkerConfigValues {
   reportInterval: number;
   /** 0 … 86400000, in ms. */
   drainDelay: number;
+  /** 1 … 1000. Reported only by a worker on a remote executor. */
+  endpointMaxInFlight?: number;
+  /** 1 … 1000. Reported only by a worker on a remote executor. */
+  endpointBatch?: number;
+  /** 1000 … 86400000, in ms. Reported only by a worker on a remote executor. */
+  endpointTimeout?: number;
 }
 
 export interface WorkerControl {

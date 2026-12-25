@@ -2894,10 +2894,28 @@ export interface MetaAnalyticsDto {
 
 /**
  * Every editable worker setting and its value: milliseconds except
- * `concurrency` and `maxStalledCount`, which are counts.
- * `WORKER_CONFIG_BOUNDS` holds the range each one is validated against.
+ * `concurrency`, `maxStalledCount`, `endpointMaxInFlight` and
+ * `endpointBatch`, which are counts. `WORKER_CONFIG_BOUNDS` holds the range
+ * each one is validated against.
+ *
+ * The three `endpoint…` settings are present only for a worker whose attempts
+ * run on a remote executor, and `endpointTimeout` only once its code or the
+ * executor's handshake has given one.
  */
-export type WorkerConfigValues = Record<WorkerConfigKey, number>;
+export type WorkerConfigValues = Record<
+  Exclude<
+    WorkerConfigKey,
+    "endpointMaxInFlight" | "endpointBatch" | "endpointTimeout"
+  >,
+  number
+> & {
+  /** How many attempts may be in flight to the remote executor at once. */
+  endpointMaxInFlight?: number;
+  /** How many attempts one invoke carries, before the executor's own `maxBatch`. */
+  endpointBatch?: number;
+  /** How long one invoke may take, in ms. */
+  endpointTimeout?: number;
+};
 
 /**
  * A worker's settings: what it runs with, what its own code asked for, and
@@ -3284,6 +3302,12 @@ export interface WorkerConfigBody {
   reportInterval?: number | null;
   /** How long `drain` waits for work to appear, ms: 0 … 86 400 000. */
   drainDelay?: number | null;
+  /** A remote worker's attempts in flight to its executor at once: 1 … 1 000. A worker not on a remote executor drops it, saying so in `control.lastError`. */
+  endpointMaxInFlight?: number | null;
+  /** A remote worker's attempts per invoke: 1 … 1 000, capped by the executor's own `maxBatch`. A worker not on a remote executor drops it. */
+  endpointBatch?: number | null;
+  /** How long one invoke of a remote worker may take, ms: 1 000 … 86 400 000. Not bounded by `lockDuration`: the lease is renewed for the whole call. A worker not on a remote executor drops it. */
+  endpointTimeout?: number | null;
   /** The `seq` last read. Answered 409 `CONTROL_CONTENDED` when it no longer matches. Optional: omit it for a last-writer-wins write. */
   expectedSeq?: number;
 }

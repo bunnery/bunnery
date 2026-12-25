@@ -96,6 +96,7 @@ import { assertNamespace, assertSegment } from "../shared/keys";
 import { createJobsLogger } from "../shared/logger";
 import { Pulse, waitForAny } from "../shared/wait";
 import {
+  isEndpointConfigKey,
   WORKER_CONFIG_KEYS,
   workerConfigCrossFieldIssue,
   workerConfigIssue,
@@ -1594,15 +1595,22 @@ export class BunQueueWorker<
 
   /** Every setting in force, and what this worker's own code asked for. */
   get config(): WorkerConfigInfo {
+    const remote =
+      this.#target instanceof RemoteTarget ? this.#target : undefined;
+    const derived = [
+      ...this.#derivedConfig,
+      ...(remote?.derivedConfig() ?? []),
+    ];
     return {
       effective: this.#liveConfig(),
-      code: { ...this.#codeConfig },
+      code: {
+        ...this.#codeConfig,
+        ...remote?.codeConfig(this.#codeConfig.concurrency),
+      },
       overridden: WORKER_CONFIG_KEYS.filter(
         (key) => this.#override[key] !== undefined,
       ),
-      ...(this.#derivedConfig.length > 0
-        ? { derived: [...this.#derivedConfig] }
-        : {}),
+      ...(derived.length > 0 ? { derived } : {}),
       seq: this.#configSeq,
       ...(this.#configUpdatedAt === undefined
         ? {}
@@ -1638,6 +1646,9 @@ export class BunQueueWorker<
       maxStalledCount: this.#options.maxStalledCount,
       reportInterval: this.#reportInterval,
       drainDelay: this.#options.drainDelay,
+      ...(this.#target instanceof RemoteTarget
+        ? this.#target.liveConfig(this.#concurrency)
+        : {}),
     };
   }
 
@@ -5078,6 +5089,11 @@ export class BunQueueWorker<
         continue;
       }
 
+      if (isEndpointConfigKey(key) && !(this.#target instanceof RemoteTarget)) {
+        refusal ??= `${key} applies only to a worker whose attempts run on a remote executor (target { kind: "endpoint" })`;
+        continue;
+      }
+
       const issue = workerConfigIssue(key, value);
 
       if (issue === null) {
@@ -5107,6 +5123,13 @@ export class BunQueueWorker<
     }
 
     this.#override = accepted;
+    if (this.#target instanceof RemoteTarget) {
+      this.#target.configure({
+        endpointMaxInFlight: accepted.endpointMaxInFlight,
+        endpointBatch: accepted.endpointBatch,
+        endpointTimeout: accepted.endpointTimeout,
+      });
+    }
     this.#controlError =
       refusal === undefined
         ? undefined
@@ -5128,7 +5151,7 @@ export class BunQueueWorker<
    * Puts a set of settings into force on a running worker, without dropping a
    * claim or a job.
    *
-   * Every one of the nine can be applied in place, which is why there is no
+   * Every one of them can be applied in place, which is why there is no
    * drain-and-rebuild here: on a queue with ten-minute jobs, restarting to
    * change `concurrency` would stop claiming for ten minutes on every replica
    * at once. The subtle one is the pair of lock settings — a lock renewed at

@@ -292,7 +292,8 @@ stands:
   both facets?
 - **Q7 (RT Q-T11):** does a lost remote attempt count as an attempt? The
   recommendation is "counts", and PR-2a5 is sliced that way
-  (`RemoteAttemptLostError`, retryable and counted).
+  (`RemoteAttemptLostError`, retryable and counted). **Decided 2026-12-25 by
+  the user: it counts.**
 - **Q-2.8:** `RemoteRunner`'s shape. A one-page spec opens PR-2a10 for
   approval.
 - **Q-T12's `timeout` default:** the endpoint's reconciled `maxDurationMs`,
@@ -4216,7 +4217,8 @@ demand actually is.**
    that touches this plan most: whether a lost remote attempt counts as an
    attempt or as a stall (Q-T11). *(2026-10-11: still open. The slicing wrote
    PR-2a5 to the recommendation, "counts", as `RemoteAttemptLostError`,
-   retryable and counted, so it needs an answer before PR-2a5.)*
+   retryable and counted, so it needs an answer before PR-2a5.)* *(2026-12-25:
+   decided by the user, "counts".)*
 
 ### 10.12 Multiple transports (added 2026-09-25)
 

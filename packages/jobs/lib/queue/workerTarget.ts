@@ -119,7 +119,10 @@ export type WorkerTarget =
   | WorkerTargetFactory;
 
 export type { ContainerTarget } from "./container/target";
-export type { RemoteEndpointTarget } from "./endpoint/target";
+export type {
+  RemoteEndpointTarget,
+  RemoteHeartbeatOptions,
+} from "./endpoint/target";
 
 /**
  * A local target with its tuning. The string `"child-process"` is exactly

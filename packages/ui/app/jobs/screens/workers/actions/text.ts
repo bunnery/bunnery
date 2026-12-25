@@ -129,6 +129,15 @@ export const WORKER_CONFIG_TEXT = defineMessages("jobs.workerConfig", {
   /** What `drainDelay` is. */
   hintDrainDelay:
     "How long it waits before declaring the queue drained, in ms.",
+  /** What `endpointMaxInFlight` is (a worker on a remote executor). */
+  hintEndpointMaxInFlight:
+    "How many jobs may be in flight to the remote executor at once.",
+  /** What `endpointBatch` is (a worker on a remote executor). */
+  hintEndpointBatch:
+    "How many jobs go to the remote executor in one call, up to what it accepts.",
+  /** What `endpointTimeout` is (a worker on a remote executor). */
+  hintEndpointTimeout:
+    "How long one call to the remote executor may take, in ms.",
   /** A setting's value in milliseconds; `value` is the formatted number. */
   ms: "{value} ms",
   /** The dialog's title; `key` is the worker key. */
@@ -164,6 +173,13 @@ export const WORKER_CONFIG_TEXT = defineMessages("jobs.workerConfig", {
   overriddenCode: "Overridden; its code asks for {code}.",
   /** A setting's note; `code` is the value its code asks for. */
   codeAsks: "Its code asks for {code}.",
+  /** An overridden setting's note when its code leaves it to the remote executor's own limit. */
+  overriddenExecutorLimit:
+    "Overridden; its code leaves it to the executor's own limit.",
+  /** A setting's note when its code leaves it to the remote executor's own limit. */
+  codeExecutorLimit: "Its code leaves it to the executor's own limit.",
+  /** A setting's value when the code leaves it to the remote executor, before the executor first answers. */
+  executorLimit: "The executor's limit",
   /** A setting box's placeholder: an example value. */
   example: "e.g. 4",
   /** A button putting the code's value in the box. */
@@ -201,8 +217,14 @@ export const WORKER_CONFIG_TEXT = defineMessages("jobs.workerConfig", {
   codeAsksFor: "Code asks for",
   /** A column header: where the value comes from. */
   source: "Source",
-  /** The derived note's tooltip. */
+  /** The derived note's tooltip on heartbeatInterval. */
   derivedHint: "Derived rather than given: a third of lockDuration.",
+  /** The derived note's tooltip on endpointMaxInFlight. */
+  derivedEndpointMaxInFlight:
+    "Derived rather than given: the worker's concurrency.",
+  /** The derived note's tooltip on endpointTimeout. */
+  derivedEndpointTimeout:
+    "Derived rather than given: the remote executor's own limit on one call.",
   /** After a derived value. */
   derived: "(derived)",
   /** The overridden badge's tooltip. */
