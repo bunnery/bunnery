@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useState } from "react";
 import { Dialog } from "../../kit/components/Dialog";
 import { isUiEvent, useMountRoot } from "../../kit/frame";
+import { useText } from "../../kit/i18n";
 import { findSearchBox, SHORTCUT_HELP, shortcutFor } from "./shortcuts";
+import { LAYOUT_TEXT } from "./text";
 
 /**
  * Listens for the app's shortcuts on the document: `/` focuses the current
@@ -14,6 +16,7 @@ import { findSearchBox, SHORTCUT_HELP, shortcutFor } from "./shortcuts";
 export function KeyboardShortcuts() {
   const [helpOpen, setHelpOpen] = useState(false);
   const root = useMountRoot();
+  const t = useText(LAYOUT_TEXT);
 
   useEffect(() => {
     const scope: ParentNode = root ?? document;
@@ -47,8 +50,8 @@ export function KeyboardShortcuts() {
     <Dialog
       open={helpOpen}
       onClose={() => setHelpOpen(false)}
-      title="Keyboard shortcuts"
-      description="Shortcuts do nothing while you type in a field."
+      title={t("shortcutsTitle")}
+      description={t("shortcutsDescription")}
       size="sm"
     >
       <dl
@@ -68,7 +71,7 @@ export function KeyboardShortcuts() {
                 </Fragment>
               ))}
             </dt>
-            <dd>{entry.description}</dd>
+            <dd>{t(entry.description)}</dd>
           </div>
         ))}
       </dl>

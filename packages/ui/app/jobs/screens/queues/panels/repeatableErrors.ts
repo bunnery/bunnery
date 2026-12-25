@@ -1,5 +1,7 @@
 import type { JsonEditorState } from "../../../../kit/components/jsonParse";
+import { getText } from "../../../../kit/i18n";
 import { ApiError, isApiError } from "../../../api/errors";
+import { REPEATABLES_TEXT } from "./text";
 
 /**
  * A failed change to one repeat series (disable, enable, edit), with a 404
@@ -15,7 +17,7 @@ export function explainSeriesError(error: unknown, key: string): unknown {
     status: error.status,
     code: error.code,
     title: error.title,
-    detail: `The repeat series “${key}” no longer exists: somebody removed it, or it ended. Refresh to see the series there are now.`,
+    detail: getText(REPEATABLES_TEXT)("seriesGone", { key }),
     type: error.type,
     issues: error.issues,
     context: error.context,
@@ -31,14 +33,15 @@ export function explainSeriesError(error: unknown, key: string): unknown {
 export function repeatableDataProblem(
   data: JsonEditorState,
 ): string | undefined {
+  const t = getText(REPEATABLES_TEXT);
   if (data.error) {
-    return "The data is not valid JSON.";
+    return t("dataInvalid");
   }
   if (data.overLimit) {
-    return "The data is larger than the API accepts.";
+    return t("dataTooLarge");
   }
   if (data.value === undefined) {
-    return "Enter the new data as JSON (null is allowed).";
+    return t("dataMissing");
   }
   return undefined;
 }

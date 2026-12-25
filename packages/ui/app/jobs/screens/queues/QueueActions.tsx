@@ -20,13 +20,15 @@ import {
   TextInput,
 } from "../../../kit/components/inputs";
 import { useToast } from "../../../kit/components/toast";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { formatNumber, plural, STATE_LABELS } from "../../format";
+import { STATE_LABELS } from "../../format";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useMeta } from "../../meta/hooks";
 import { toMs } from "./duration";
 import { useCanMutate } from "./gating";
 import { listIds } from "./queueFormat";
+import { QUEUE_ACTIONS_TEXT } from "./text";
 
 /** The states `clean` accepts. */
 const CLEAN_STATES: readonly CleanQueueBody["state"][] = [
@@ -45,12 +47,22 @@ const RETRY_ALL_STATES: readonly RetryAllBody["state"][] = [
   "completed",
 ];
 
-/** Units offered for the clean age. */
-const UNIT_OPTIONS: readonly { value: DurationUnit; label: string }[] = [
-  { value: "minutes", label: "minutes" },
-  { value: "hours", label: "hours" },
-  { value: "days", label: "days" },
-];
+/** Units offered for the clean age, in order. */
+const UNITS: readonly DurationUnit[] = ["minutes", "hours", "days"];
+
+/** Each unit's message. */
+const UNIT_KEYS = {
+  minutes: "unitMinutes",
+  hours: "unitHours",
+  days: "unitDays",
+} as const satisfies Record<DurationUnit, string>;
+
+/** The retry-all dialog's title per state. */
+const RETRY_ALL_TITLE_KEYS = {
+  failed: "retryAllTitleFailed",
+  dead: "retryAllTitleDead",
+  completed: "retryAllTitleCompleted",
+} as const satisfies Record<RetryAllBody["state"], string>;
 
 /** Which dialog is open. */
 type OpenDialog = "drain" | "clean" | "retryAll" | null;
@@ -70,6 +82,7 @@ export interface QueueActionsProps {
  */
 export function QueueActions({ queue, paused }: QueueActionsProps) {
   const api = useApiClient();
+  const t = useText(QUEUE_ACTIONS_TEXT);
   const canMutate = useCanMutate();
   const [open, setOpen] = useState<OpenDialog>(null);
   const close = () => setOpen(null);
@@ -77,14 +90,14 @@ export function QueueActions({ queue, paused }: QueueActionsProps) {
 
   const pause = useApiMutation({
     mutationFn: () => pauseQueue(api, queue),
-    successMessage: `Paused ${queue}`,
-    errorTitle: `Could not pause ${queue}`,
+    successMessage: t("paused", { queue }),
+    errorTitle: t("pauseError", { queue }),
     invalidate,
   });
   const resume = useApiMutation({
     mutationFn: () => resumeQueue(api, queue),
-    successMessage: `Resumed ${queue}`,
-    errorTitle: `Could not resume ${queue}`,
+    successMessage: t("resumed", { queue }),
+    errorTitle: t("resumeError", { queue }),
     invalidate,
   });
 
@@ -101,7 +114,7 @@ export function QueueActions({ queue, paused }: QueueActionsProps) {
     <div
       className="queue-actions"
       role="group"
-      aria-label="Queue actions"
+      aria-label={t("group")}
     >
       {showPause && (
         <Button
@@ -109,7 +122,7 @@ export function QueueActions({ queue, paused }: QueueActionsProps) {
           disabled={pause.isPending}
           aria-busy={pause.isPending || undefined}
         >
-          Pause
+          {t("pause")}
         </Button>
       )}
       {showResume && (
@@ -119,18 +132,18 @@ export function QueueActions({ queue, paused }: QueueActionsProps) {
           disabled={resume.isPending}
           aria-busy={resume.isPending || undefined}
         >
-          Resume
+          {t("resume")}
         </Button>
       )}
       {showRetryAll && (
-        <Button onClick={() => setOpen("retryAll")}>Retry all…</Button>
+        <Button onClick={() => setOpen("retryAll")}>{t("retryAll")}</Button>
       )}
       {showClean && (
         <Button
           variant="danger"
           onClick={() => setOpen("clean")}
         >
-          Clean…
+          {t("clean")}
         </Button>
       )}
       {showDrain && (
@@ -138,7 +151,7 @@ export function QueueActions({ queue, paused }: QueueActionsProps) {
           variant="danger"
           onClick={() => setOpen("drain")}
         >
-          Drain…
+          {t("drain")}
         </Button>
       )}
       {open === "drain" && (
@@ -174,11 +187,11 @@ interface ActionDialogProps {
 /** `POST /queues/:queue/drain`, with the `delayed` option. */
 function DrainDialog({ queue, onClose }: ActionDialogProps) {
   const api = useApiClient();
+  const t = useText(QUEUE_ACTIONS_TEXT);
   const [delayed, setDelayed] = useState(false);
   const drain = useApiMutation({
     mutationFn: (withDelayed: boolean) => drainQueue(api, queue, withDelayed),
-    successMessage: (result) =>
-      `Drained ${plural(result.count, "job")} from ${queue}`,
+    successMessage: (result) => t("drained", { count: result.count, queue }),
     invalidate: mutationInvalidations(queue),
     toastErrors: false,
   });
@@ -186,18 +199,18 @@ function DrainDialog({ queue, onClose }: ActionDialogProps) {
     <ConfirmDialog
       open
       onClose={onClose}
-      title={`Drain ${queue}?`}
-      description="Removes every waiting job (and, if chosen, every delayed one). Running jobs are not touched. This cannot be undone."
+      title={t("drainTitle", { queue })}
+      description={t("drainDescription")}
       variant="danger"
-      confirmLabel="Drain"
-      pendingLabel="Draining…"
+      confirmLabel={t("drainConfirm")}
+      pendingLabel={t("drainPending")}
       confirmText={queue}
       onConfirm={() => drain.mutateAsync(delayed)}
     >
       <Checkbox
         checked={delayed}
         onChange={setDelayed}
-        label="Also remove delayed jobs"
+        label={t("drainDelayed")}
       />
     </ConfirmDialog>
   );
@@ -208,6 +221,7 @@ function CleanDialog({ queue, onClose }: ActionDialogProps) {
   const api = useApiClient();
   const { limits } = useMeta();
   const toast = useToast();
+  const t = useText(QUEUE_ACTIONS_TEXT);
   const [state, setState] = useState<CleanQueueBody["state"]>("completed");
   const [age, setAge] = useState<number | undefined>(1);
   const [unit, setUnit] = useState<DurationUnit>("days");
@@ -215,9 +229,11 @@ function CleanDialog({ queue, onClose }: ActionDialogProps) {
   const clean = useApiMutation({
     mutationFn: (body: CleanQueueBody) => cleanQueue(api, queue, body),
     onSuccess: (result) => {
-      toast.success(`Cleaned ${plural(result.count, "job")} from ${queue}`, {
+      toast.success(t("cleaned", { count: result.count, queue }), {
         description:
-          result.ids.length > 0 ? `Removed: ${listIds(result.ids)}` : undefined,
+          result.ids.length > 0
+            ? t("cleanRemoved", { ids: listIds(result.ids) })
+            : undefined,
       });
     },
     invalidate: mutationInvalidations(queue),
@@ -234,11 +250,11 @@ function CleanDialog({ queue, onClose }: ActionDialogProps) {
     <ConfirmDialog
       open
       onClose={onClose}
-      title={`Clean ${queue}?`}
-      description="Removes jobs in one state that are older than the age you give, up to the limit. This cannot be undone."
+      title={t("cleanTitle", { queue })}
+      description={t("cleanDescription")}
       variant="danger"
-      confirmLabel="Clean"
-      pendingLabel="Cleaning…"
+      confirmLabel={t("cleanConfirm")}
+      pendingLabel={t("cleanPending")}
       confirmText={queue}
       confirmDisabled={olderThan === undefined || !limitValid}
       onConfirm={() =>
@@ -246,7 +262,7 @@ function CleanDialog({ queue, onClose }: ActionDialogProps) {
       }
     >
       <Field
-        label="State"
+        label={t("state")}
         error={fieldError("state")}
       >
         <Select
@@ -261,39 +277,40 @@ function CleanDialog({ queue, onClose }: ActionDialogProps) {
       </Field>
       <div className="field-row">
         <Field
-          label="Older than"
+          label={t("olderThan")}
           error={fieldError("olderThan")}
           required
         >
           <NumberInput
-            placeholder="e.g. 7"
+            placeholder={t("olderThanPlaceholder")}
             value={age}
             onChange={setAge}
             min={0}
             step="any"
           />
         </Field>
-        <Field label="Unit">
+        <Field label={t("unit")}>
           <Select
             alwaysSet
-            options={UNIT_OPTIONS}
+            options={UNITS.map((value) => ({
+              value,
+              label: t(UNIT_KEYS[value]),
+            }))}
             value={unit}
             onChange={setUnit}
           />
         </Field>
       </div>
       <Field
-        label="Limit"
-        hint={`At most ${formatNumber(limits.maxClean)}.`}
+        label={t("limit")}
+        hint={t("limitHint", { max: limits.maxClean })}
         error={
           fieldError("limit") ??
-          (limitValid
-            ? undefined
-            : `Between 1 and ${formatNumber(limits.maxClean)}.`)
+          (limitValid ? undefined : t("limitRange", { max: limits.maxClean }))
         }
       >
         <NumberInput
-          placeholder="e.g. 1000"
+          placeholder={t("limitPlaceholder")}
           value={limit}
           onChange={setLimit}
           min={1}
@@ -309,6 +326,7 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
   const api = useApiClient();
   const { limits } = useMeta();
   const toast = useToast();
+  const t = useText(QUEUE_ACTIONS_TEXT);
   const [state, setState] = useState<RetryAllBody["state"]>("failed");
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
@@ -317,11 +335,16 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
   const retryAll = useApiMutation({
     mutationFn: (body: RetryAllBody) => retryAllJobs(api, queue, body),
     onSuccess: (result) => {
-      toast.success(`Retried ${plural(result.count, "job")} in ${queue}`, {
+      toast.success(t("retried", { count: result.count, queue }), {
         description:
           result.ids.length === 0
             ? undefined
-            : `${listIds(result.ids)}${result.truncated ? ` (ids of the first ${limits.maxRetryAllIds} only)` : ""}`,
+            : result.truncated
+              ? t("retriedTruncated", {
+                  ids: listIds(result.ids),
+                  max: limits.maxRetryAllIds,
+                })
+              : listIds(result.ids),
       });
     },
     invalidate: mutationInvalidations(queue),
@@ -340,10 +363,10 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
     <ConfirmDialog
       open
       onClose={onClose}
-      title={`Retry every ${STATE_LABELS[state].toLowerCase()} job in ${queue}?`}
-      description="Moves matching jobs back to waiting. It runs to completion before answering, which can take a while on a large queue."
-      confirmLabel="Retry all"
-      pendingLabel="Retrying… this can take a while"
+      title={t(RETRY_ALL_TITLE_KEYS[state], { queue })}
+      description={t("retryAllDescription")}
+      confirmLabel={t("retryAllConfirm")}
+      pendingLabel={t("retryAllPending")}
       confirmText={queue}
       confirmDisabled={!limitValid}
       onConfirm={() =>
@@ -357,7 +380,7 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
       }
     >
       <Field
-        label="State"
+        label={t("state")}
         error={fieldError("state")}
       >
         <Select
@@ -371,41 +394,41 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
         />
       </Field>
       <Field
-        label="Job name"
-        hint="Optional: only jobs with exactly this name."
+        label={t("jobName")}
+        hint={t("jobNameHint")}
         error={fieldError("name")}
       >
         <TextInput
-          placeholder="e.g. send-welcome-email"
+          placeholder={t("jobNamePlaceholder")}
           value={name}
           onChange={setName}
           maxLength={200}
         />
       </Field>
       <Field
-        label="Failure reason contains"
-        hint="Optional: a plain substring of “ErrorName: message”."
+        label={t("reason")}
+        hint={t("reasonHint")}
         error={fieldError("reason")}
       >
         <TextInput
-          placeholder="e.g. TimeoutError"
+          placeholder={t("reasonPlaceholder")}
           value={reason}
           onChange={setReason}
           maxLength={500}
         />
       </Field>
       <Field
-        label="Limit"
-        hint={`At most ${formatNumber(limits.maxRetryAll)}.`}
+        label={t("limit")}
+        hint={t("limitHint", { max: limits.maxRetryAll })}
         error={
           fieldError("limit") ??
           (limitValid
             ? undefined
-            : `Between 1 and ${formatNumber(limits.maxRetryAll)}.`)
+            : t("limitRange", { max: limits.maxRetryAll }))
         }
       >
         <NumberInput
-          placeholder="e.g. 1000"
+          placeholder={t("limitPlaceholder")}
           value={limit}
           onChange={setLimit}
           min={1}
@@ -415,7 +438,7 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
       <Checkbox
         checked={resetAttempts}
         onChange={setResetAttempts}
-        label="Reset attempts"
+        label={t("resetAttempts")}
       />
       {inProgress && (
         <p
@@ -423,8 +446,7 @@ function RetryAllDialog({ queue, onClose }: ActionDialogProps) {
           role="note"
           data-testid="retry-all-in-progress"
         >
-          A retry-all is already running on this queue. Only one runs per queue
-          at a time; wait for it to finish, then try again.
+          {t("inProgress")}
         </p>
       )}
     </ConfirmDialog>

@@ -1,32 +1,31 @@
+import type { UiFormats } from "../../lib/kit/browser/i18n/formats.ts";
+import { createFormats } from "../../lib/kit/browser/i18n/formats.ts";
 import type { JobState } from "./api/contract";
 
-/** One shared integer formatter in the browser's locale. */
-const integerFormat = new Intl.NumberFormat(undefined, {
-  maximumFractionDigits: 0,
-});
+/**
+ * The kit's formatters in the browser's locale, made on the first call
+ * (nothing runs at load). For code that formats outside a screen's
+ * `useFormat()`: a screen formats with the locale it shows instead.
+ */
+let browserFormats: UiFormats | undefined;
 
-/** Formats a count, e.g. `12,345`. */
+/** {@link browserFormats}, made once. */
+function formats(): UiFormats {
+  browserFormats ??= createFormats(
+    new Intl.NumberFormat().resolvedOptions().locale,
+  );
+  return browserFormats;
+}
+
+/** Formats a count, e.g. `12,345`: rounded to a whole number, half away from zero. */
 export function formatNumber(value: number): string {
-  return integerFormat.format(value);
+  return formats().number(value < 0 ? -Math.round(-value) : Math.round(value));
 }
 
 /**
- * The units {@link formatBytes} steps through, each 1024× the one before —
- * the binary units the rest of the app already prints (`jsonParse`, the
- * socket docs), since a memory figure is a 1024-based one.
- */
-const BYTE_UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] as const;
-
-/** One shared formatter for a size above a kilobyte: always exactly one decimal, so a column lines up. */
-const byteFormat = new Intl.NumberFormat(undefined, {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-
-/**
- * Formats a size in bytes in the browser's locale: `0 B`, `912 B`,
- * `1.5 KiB`, `412.3 MiB`, `2.0 GiB` — whole bytes below a kilobyte, then one
- * decimal in the largest unit that fits.
+ * Formats a size in bytes in the browser's locale, in binary units: `0 B`,
+ * `912 B`, `1.5 KiB`, `412.3 MiB`, `2.0 GiB` — whole bytes below a
+ * kilobyte, then one decimal in the largest unit that fits.
  *
  * **A missing size is not `0 B`.** `undefined`, `null` and anything not a
  * finite, non-negative number (an older worker reports no memory at all) give
@@ -36,19 +35,7 @@ export function formatBytes(
   value: number | null | undefined,
   fallback = "—",
 ): string {
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    return fallback;
-  }
-  let size = value;
-  let index = 0;
-  while (size >= 1024 && index < BYTE_UNITS.length - 1) {
-    size /= 1024;
-    index += 1;
-  }
-  const unit = BYTE_UNITS[index] ?? "B";
-  return index === 0
-    ? `${formatNumber(size)} ${unit}`
-    : `${byteFormat.format(size)} ${unit}`;
+  return formats().bytes(value, fallback);
 }
 
 /**
@@ -78,7 +65,10 @@ export const STATE_HINTS: Readonly<Partial<Record<JobState, string>>> = {
     "Failed an attempt, waiting to retry (the API calls this state failed). Jobs that gave up are under Dead.",
 };
 
-/** `1 queue`, `2 queues`. */
+/**
+ * `1 queue`, `2 queues`: English only. For the screens whose text is not
+ * yet in messages; a message's `{count, plural, …}` replaces it.
+ */
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${formatNumber(count)} ${count === 1 ? one : many}`;
 }

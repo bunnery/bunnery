@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { AddJobBody, AddJobResultDto } from "../../api/types";
 import type { AddJobField, AddJobForm } from "./addJobForm";
 import { useId, useState } from "react";
@@ -9,6 +9,7 @@ import { Dialog, DialogPresence } from "../../../kit/components/Dialog";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { useToast } from "../../../kit/components/toast";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useFieldProblems } from "../../hooks/useFieldProblems";
@@ -17,6 +18,12 @@ import { useNavigate } from "../../routing";
 import { addBody, emptyAddForm, validateAddForm } from "./addJobForm";
 import { explainJobError } from "./jobErrors";
 import { JobDataField, JobNameField, JobOptionsFields } from "./JobFormFields";
+import { ADD_JOB_TEXT, JOB_FORM_TEXT } from "./text";
+
+/** The queue's name in the title, as code. */
+function code(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** Props of {@link AddJobDialog}. This interface is the contract between the two screens: keep it. */
 export interface AddJobDialogProps {
@@ -39,6 +46,8 @@ export function AddJobDialog(props: AddJobDialogProps) {
 
 /** The mounted dialog; its state lives exactly as long as one opening. */
 function OpenAddJobDialog({ queue, onClose }: AddJobDialogProps) {
+  const t = useText(ADD_JOB_TEXT);
+  const field = useText(JOB_FORM_TEXT);
   const api = useApiClient();
   const meta = useMeta();
   const toast = useToast();
@@ -59,17 +68,17 @@ function OpenAddJobDialog({ queue, onClose }: AddJobDialogProps) {
     toastErrors: false,
     onSuccess: (result: AddJobResultDto) => {
       const view = {
-        label: "View job",
+        label: t("view"),
         onClick: () => navigate(jobScreenPath(queue, result.job.id)),
       };
       if (result.added) {
-        toast.success(`Job added to ${queue}`, {
-          description: `Id ${result.job.id}`,
+        toast.success(t("added", { queue }), {
+          description: t("addedId", { id: result.job.id }),
           action: view,
         });
       } else {
-        toast.info("A job with this id already exists", {
-          description: `Nothing was added; ${result.job.id} is the existing job.`,
+        toast.info(t("exists"), {
+          description: t("existsDescription", { id: result.job.id }),
           action: view,
         });
       }
@@ -129,11 +138,7 @@ function OpenAddJobDialog({ queue, onClose }: AddJobDialogProps) {
     <Dialog
       open
       onClose={close}
-      title={
-        <>
-          Add a job to <code>{queue}</code>
-        </>
-      }
+      title={t.rich("title", { queue, code })}
       size="lg"
       closeOnEscape={!add.isPending}
       closeOnBackdrop={!add.isPending}
@@ -143,7 +148,7 @@ function OpenAddJobDialog({ queue, onClose }: AddJobDialogProps) {
             onClick={close}
             disabled={add.isPending}
           >
-            Cancel
+            {field("cancel")}
           </Button>
           <Button
             variant="primary"
@@ -152,15 +157,15 @@ function OpenAddJobDialog({ queue, onClose }: AddJobDialogProps) {
             disabled={add.isPending || nothingAddable || times.blocked}
             aria-busy={add.isPending || undefined}
           >
-            {add.isPending ? "Adding…" : "Add job"}
+            {add.isPending ? field("adding") : t("submit")}
           </Button>
         </>
       }
     >
       {nothingAddable ? (
         <EmptyState
-          title="No job can be added here"
-          description="This API accepts no job names: adding jobs is switched off (the jobs.add action is not enabled, or the API is read-only), or no name is allowed. Ask whoever runs it to list the names in addableNames."
+          title={t("nothingTitle")}
+          description={field("nothingDescription")}
         />
       ) : (
         <form

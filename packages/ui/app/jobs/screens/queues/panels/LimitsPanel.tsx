@@ -12,11 +12,13 @@ import { Button } from "../../../../kit/components/Button";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { Field } from "../../../../kit/components/Field";
 import { NumberInput, TextInput } from "../../../../kit/components/inputs";
+import { useText } from "../../../../kit/i18n";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { formatMs } from "../duration";
 import { draftFromLimits, limitsBodyFromDraft } from "./limitsDraft";
+import { LIMITS_TEXT } from "./text";
 
 /** Props of {@link LimitsPanel}. */
 export interface LimitsPanelProps {
@@ -45,22 +47,31 @@ export function LimitsPanel({ queue, limits, editable }: LimitsPanelProps) {
 
 /** The stored limits as text. */
 function LimitsSummary({ limits }: { limits: QueueLimitsDto | null }) {
+  const t = useText(LIMITS_TEXT);
   if (!limits || Object.keys(limits).length === 0) {
-    return <p className="muted">No limits are set on this queue.</p>;
+    return <p className="muted">{t("none")}</p>;
   }
   const describe = (row: {
     rate?: { max: number; duration: number };
     concurrency?: number;
-  }) =>
-    [
-      row.rate && `${row.rate.max} per ${formatMs(row.rate.duration)}`,
-      row.concurrency !== undefined && `${row.concurrency} at once`,
-    ]
-      .filter(Boolean)
-      .join(", ") || "none";
+  }) => {
+    const rate = row.rate && {
+      max: row.rate.max,
+      window: formatMs(row.rate.duration),
+    };
+    if (rate && row.concurrency !== undefined) {
+      return t("summaryBoth", { ...rate, count: row.concurrency });
+    }
+    if (rate) {
+      return t("summaryRate", rate);
+    }
+    return row.concurrency === undefined
+      ? t("summaryNone")
+      : t("summaryConcurrency", { count: row.concurrency });
+  };
   return (
     <dl className="limits-summary">
-      <dt>Queue</dt>
+      <dt>{t("queue")}</dt>
       <dd>{describe(limits)}</dd>
       {Object.entries(limits.names ?? {}).map(([name, row]) => (
         <div key={name}>
@@ -105,46 +116,45 @@ function LimitsRowFields({
   label,
   scope,
 }: LimitsRowFieldsProps) {
+  const t = useText(LIMITS_TEXT);
   const error = (key: string) => errors[`${prefix}${key}`];
-  const which =
-    scope.kind === "queue"
-      ? "jobs on this queue"
-      : scope.name
-        ? `jobs named “${scope.name}”`
-        : "jobs with this name";
+  const which = {
+    scope: scope.kind === "queue" ? "queue" : scope.name ? "named" : "unnamed",
+    name: scope.kind === "name" ? scope.name : "",
+  };
   return (
     <div className="field-row limits-row">
       <Field
-        label={`${label}: rate max`}
-        hint={`The most ${which} that may START in one rate window, across every worker. Set it with the window beside it; leave both empty for no rate limit.`}
+        label={t("rateMaxLabel", { label })}
+        hint={t("rateMaxHint", which)}
         error={error("rate.max") ?? error("rate")}
       >
         <NumberInput
-          placeholder="e.g. 100"
+          placeholder={t("rateMaxPlaceholder")}
           value={row.rateMax}
           onChange={(rateMax) => onChange({ ...row, rateMax })}
           min={1}
         />
       </Field>
       <Field
-        label={`${label}: rate window`}
-        hint="The length of the rate window: milliseconds (60000), or a duration such as “1 minute” or “30 seconds”. Starts are counted over this window."
+        label={t("rateWindowLabel", { label })}
+        hint={t("rateWindowHint")}
         error={error("rate.duration")}
       >
         <TextInput
-          placeholder="e.g. 1 minute"
+          placeholder={t("rateWindowPlaceholder")}
           value={row.rateDuration}
           onChange={(rateDuration) => onChange({ ...row, rateDuration })}
           maxLength={100}
         />
       </Field>
       <Field
-        label={`${label}: concurrency`}
-        hint={`The most ${which} that may RUN at once, counted across every worker — on top of each worker's own concurrency, which still applies. A worker that dies holds its share until its lock expires. Empty means no limit.`}
+        label={t("concurrencyLabel", { label })}
+        hint={t("concurrencyHint", which)}
         error={error("concurrency")}
       >
         <NumberInput
-          placeholder="e.g. 10"
+          placeholder={t("concurrencyPlaceholder")}
           value={row.concurrency}
           onChange={(concurrency) => onChange({ ...row, concurrency })}
           min={1}
@@ -163,6 +173,7 @@ function LimitsEditor({
   limits: QueueLimitsDto | null;
 }) {
   const api = useApiClient();
+  const t = useText(LIMITS_TEXT);
   const [draft, setDraft] = useState(() => draftFromLimits(limits));
   const [confirmRemove, setConfirmRemove] = useState(false);
   const save = useApiMutation({
@@ -171,9 +182,7 @@ function LimitsEditor({
         ? removeQueueLimits(api, queue)
         : setQueueLimits(api, queue, body),
     successMessage: (_result, body) =>
-      body === null
-        ? `Removed the limits of ${queue}`
-        : `Saved the limits of ${queue}`,
+      body === null ? t("removed", { queue }) : t("saved", { queue }),
     invalidate: mutationInvalidations(queue),
     toastErrors: false,
   });
@@ -198,7 +207,7 @@ function LimitsEditor({
     <>
       <form
         className="limits-editor"
-        aria-label="Queue limits"
+        aria-label={t("formLabel")}
         onSubmit={submit}
       >
         <LimitsRowFields
@@ -206,23 +215,25 @@ function LimitsEditor({
           onChange={(row) => setDraft({ ...draft, queue: row })}
           prefix=""
           errors={save.fieldErrors}
-          label="Queue"
+          label={t("queue")}
           scope={{ kind: "queue" }}
         />
         <fieldset className="limits-names">
-          <legend>Per-name limits</legend>
-          {draft.names.length === 0 && <p className="muted">None.</p>}
+          <legend>{t("perName")}</legend>
+          {draft.names.length === 0 && (
+            <p className="muted">{t("perNameNone")}</p>
+          )}
           {draft.names.map((row, index) => (
             <div
               key={row.key}
               className="limits-name"
             >
               <Field
-                label={`Name ${index + 1}`}
-                hint="The job name these limits apply to, exactly as jobs are added with it (e.g. “send-email”). They apply on top of the queue's own. A name at its limit is skipped, not waited behind, so other names keep running."
+                label={t("nameLabel", { index: index + 1 })}
+                hint={t("nameHint")}
               >
                 <TextInput
-                  placeholder="e.g. send-email"
+                  placeholder={t("namePlaceholder")}
                   value={row.name}
                   onChange={(name) =>
                     setDraft({
@@ -247,7 +258,7 @@ function LimitsEditor({
                 }
                 prefix={`names.${row.name.trim()}.`}
                 errors={save.fieldErrors}
-                label={row.name.trim() || `Name ${index + 1}`}
+                label={row.name.trim() || t("nameLabel", { index: index + 1 })}
                 scope={{ kind: "name", name: row.name.trim() }}
               />
               <Button
@@ -260,7 +271,9 @@ function LimitsEditor({
                   })
                 }
               >
-                Remove {row.name.trim() || `name ${index + 1}`}
+                {row.name.trim()
+                  ? t("removeNamed", { name: row.name.trim() })
+                  : t("removeUnnamed", { index: index + 1 })}
               </Button>
             </div>
           ))}
@@ -282,17 +295,13 @@ function LimitsEditor({
               })
             }
           >
-            Add a name
+            {t("addName")}
           </Button>
         </fieldset>
         {bannerError !== null && (
           <ProblemBanner
             error={bannerError}
-            title={
-              contended
-                ? "The limits changed while saving. Retry to save again."
-                : "Could not save the limits"
-            }
+            title={contended ? t("contended") : t("saveFailed")}
             onRetry={contended ? () => submit() : undefined}
           />
         )}
@@ -303,7 +312,7 @@ function LimitsEditor({
             disabled={save.isPending}
             aria-busy={save.isPending || undefined}
           >
-            {save.isPending ? "Saving…" : "Save limits"}
+            {save.isPending ? t("saving") : t("save")}
           </Button>
           {limits !== null && (
             <Button
@@ -311,7 +320,7 @@ function LimitsEditor({
               onClick={() => setConfirmRemove(true)}
               disabled={save.isPending}
             >
-              Remove all limits…
+              {t("removeAll")}
             </Button>
           )}
         </div>
@@ -319,10 +328,10 @@ function LimitsEditor({
       <ConfirmDialog
         open={confirmRemove}
         onClose={() => setConfirmRemove(false)}
-        title={`Remove every limit on ${queue}?`}
-        description="Workers stop rate-limiting and capping this queue once they refresh their limits."
+        title={t("confirmTitle", { queue })}
+        description={t("confirmDescription")}
         variant="danger"
-        confirmLabel="Remove limits"
+        confirmLabel={t("confirmLabel")}
         onConfirm={() => save.mutateAsync(null)}
       />
     </>

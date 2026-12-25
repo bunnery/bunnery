@@ -1,15 +1,15 @@
 import type { LogsWindow } from "../../api/jobs";
 import type { JobState, SortOrder } from "../../api/types";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { getJobLogs, jobKeys } from "../../api/jobs";
 import { Card } from "../../../kit/components/Card";
 import { Select } from "../../../kit/components/inputs";
 import { Pager } from "../../../kit/components/Pager";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { formatNumber } from "../../format";
 import { useMeta } from "../../meta/hooks";
 import { LogLines } from "../logs/LogLines";
 import { ClearLogsButton } from "./ClearLogsButton";
@@ -20,12 +20,16 @@ import {
   logsFollow,
   logsRefetchInterval,
 } from "./polling";
+import { JOB_LOGS_TEXT } from "./text";
 
-/** The order choices. */
+/** The order choices, each with the key of its label in {@link JOB_LOGS_TEXT}. */
 const ORDER_OPTIONS = [
-  { value: "asc", label: "Oldest first" },
-  { value: "desc", label: "Newest first" },
-] as const satisfies readonly { value: SortOrder; label: string }[];
+  { value: "asc", label: "orderAsc" },
+  { value: "desc", label: "orderDesc" },
+] as const satisfies readonly {
+  value: SortOrder;
+  label: keyof typeof JOB_LOGS_TEXT.messages;
+}[];
 
 /** Props of {@link JobLogs}. */
 export interface JobLogsProps {
@@ -43,6 +47,15 @@ export interface JobLogsProps {
  * "Clear logs…" sits beside the order when `jobs.clearLogs` is granted.
  */
 export function JobLogs({ queue, id, state }: JobLogsProps) {
+  const t = useText(JOB_LOGS_TEXT);
+  const orderOptions = useMemo(
+    () =>
+      ORDER_OPTIONS.map((option) => ({
+        value: option.value,
+        label: t(option.label),
+      })),
+    [t],
+  );
   const api = useApiClient();
   const { limits } = useMeta();
   const orderId = useId();
@@ -67,15 +80,15 @@ export function JobLogs({ queue, id, state }: JobLogsProps) {
 
   return (
     <Card
-      title="Logs"
+      title={t("title")}
       actions={
         <span className="job-logs-controls">
           <span className="job-logs-order">
-            <label htmlFor={orderId}>Order</label>
+            <label htmlFor={orderId}>{t("order")}</label>
             <Select
               alwaysSet
               id={orderId}
-              options={ORDER_OPTIONS}
+              options={orderOptions}
               value={view.order}
               onChange={(order) =>
                 setView((current) => ({ ...current, order, offset: 0 }))
@@ -97,19 +110,19 @@ export function JobLogs({ queue, id, state }: JobLogsProps) {
           className="muted job-logs-follow"
           data-testid="logs-follow"
         >
-          Refreshing every {LOG_POLL_MS / 1000} s while the job is {state}.
+          {t("follow", { seconds: LOG_POLL_MS / 1000, state })}
         </p>
       )}
       {!data ? (
         logs.isError ? (
           <ProblemBanner
             error={logs.error}
-            title="Could not load the logs"
+            title={t("loadFailed")}
             onRetry={() => void logs.refetch()}
           />
         ) : (
           <Spinner
-            label="Loading the logs"
+            label={t("loading")}
             showLabel
           />
         )
@@ -118,17 +131,15 @@ export function JobLogs({ queue, id, state }: JobLogsProps) {
           {logs.isError && (
             <ProblemBanner
               error={logs.error}
-              title="Could not refresh the logs"
+              title={t("refreshFailed")}
               onRetry={() => void logs.refetch()}
             />
           )}
           {data.items.length === 0 ? (
-            <p className="muted">
-              {total === 0 ? "No log lines yet." : "No lines on this page."}
-            </p>
+            <p className="muted">{total === 0 ? t("empty") : t("emptyPage")}</p>
           ) : (
             <LogLines
-              label="Log lines"
+              label={t("lines")}
               items={data.items.map((line, index) => ({
                 // Lines are positional; the number is their identity.
                 id: lineNumber(index),
@@ -138,7 +149,7 @@ export function JobLogs({ queue, id, state }: JobLogsProps) {
             />
           )}
           <Pager
-            label="Log pages"
+            label={t("pages")}
             offset={view.offset}
             limit={view.limit}
             total={total}
@@ -148,9 +159,7 @@ export function JobLogs({ queue, id, state }: JobLogsProps) {
             maxPageSize={limits.maxLogPage}
             onChange={(next) => setView((current) => ({ ...current, ...next }))}
           />
-          <p className="muted job-logs-total">
-            {formatNumber(total)} {total === 1 ? "line" : "lines"} in all
-          </p>
+          <p className="muted job-logs-total">{t("total", { count: total })}</p>
         </>
       )}
     </Card>

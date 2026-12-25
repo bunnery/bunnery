@@ -8,11 +8,12 @@ import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { StateBadge } from "../../components/StateBadge";
 import { Table } from "../../../kit/components/Table";
+import { useFormat, useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { formatNumber, plural } from "../../format";
 import { Link } from "../../router";
 import { ErrorDetails } from "./ErrorDetails";
 import { jobRefetchInterval } from "./polling";
+import { JOB_FLOW_TEXT } from "./text";
 
 /** A link to another job's screen, showing `queue / id`. */
 function JobRefLink({ queue, id }: { queue: string; id: string }) {
@@ -28,11 +29,12 @@ function JobRefLink({ queue, id }: { queue: string; id: string }) {
 
 /** A child's outcome: its recorded value, its ignored failure, or nothing yet. */
 function ChildOutcome({ child }: { child: ChildDto }) {
+  const t = useText(JOB_FLOW_TEXT);
   if (child.failure) {
     return (
       <ErrorDetails
         error={child.failure}
-        label={`Failure of ${child.id}`}
+        label={t("failureOf", { id: child.id })}
       />
     );
   }
@@ -40,7 +42,7 @@ function ChildOutcome({ child }: { child: ChildDto }) {
     return (
       <JsonView
         value={child.value}
-        label={`Value of ${child.id}`}
+        label={t("valueOf", { id: child.id })}
         expandDepth={1}
       />
     );
@@ -50,6 +52,7 @@ function ChildOutcome({ child }: { child: ChildDto }) {
 
 /** The children table, from `GET …/children`. */
 function FlowChildren({ job }: { job: JobDto }) {
+  const t = useText(JOB_FLOW_TEXT);
   const api = useApiClient();
   const children = useQuery({
     queryKey: jobKeys.children(job.queue, job.id),
@@ -59,7 +62,7 @@ function FlowChildren({ job }: { job: JobDto }) {
   if (children.isPending) {
     return (
       <Spinner
-        label="Loading the children"
+        label={t("loading")}
         showLabel
       />
     );
@@ -68,7 +71,7 @@ function FlowChildren({ job }: { job: JobDto }) {
     return (
       <ProblemBanner
         error={children.error}
-        title="Could not load the children"
+        title={t("loadFailed")}
         onRetry={() => void children.refetch()}
       />
     );
@@ -76,12 +79,12 @@ function FlowChildren({ job }: { job: JobDto }) {
   const data = children.data;
   return (
     <>
-      <Table label="Children">
+      <Table label={t("children")}>
         <thead>
           <tr>
-            <th scope="col">Child</th>
-            <th scope="col">State</th>
-            <th scope="col">Outcome</th>
+            <th scope="col">{t("child")}</th>
+            <th scope="col">{t("state")}</th>
+            <th scope="col">{t("outcome")}</th>
           </tr>
         </thead>
         <tbody>
@@ -102,9 +105,9 @@ function FlowChildren({ job }: { job: JobDto }) {
                 ) : (
                   <Badge
                     tone="warning"
-                    title="The child is gone, or in a queue this API cannot reach"
+                    title={t("unreachableHint")}
                   >
-                    unreachable
+                    {t("unreachable")}
                   </Badge>
                 )}
               </td>
@@ -121,8 +124,7 @@ function FlowChildren({ job }: { job: JobDto }) {
           role="note"
           data-testid="flow-truncated"
         >
-          Showing the first {plural(data.children.length, "child", "children")}:
-          this job has more than the API lists at once.
+          {t("truncated", { count: data.children.length })}
         </p>
       )}
     </>
@@ -131,15 +133,17 @@ function FlowChildren({ job }: { job: JobDto }) {
 
 /** A job's place in a flow: its parent, pending count and children. */
 export function JobFlow({ job }: { job: JobDto }) {
+  const t = useText(JOB_FLOW_TEXT);
+  const f = useFormat();
   const flow = job.flow;
   if (!flow) {
     return null;
   }
   return (
-    <Card title="Flow">
+    <Card title={t("title")}>
       <dl className="kv kv-grid job-flow-summary">
         <div className="kv-row">
-          <dt className="kv-label">Parent</dt>
+          <dt className="kv-label">{t("parent")}</dt>
           <dd className="kv-value">
             {flow.parent ? (
               <JobRefLink
@@ -147,19 +151,21 @@ export function JobFlow({ job }: { job: JobDto }) {
                 id={flow.parent.id}
               />
             ) : (
-              <span className="muted">None: this is the root</span>
+              <span className="muted">{t("root")}</span>
             )}
           </dd>
         </div>
         <div className="kv-row">
-          <dt className="kv-label">Pending children</dt>
-          <dd className="kv-value">{formatNumber(flow.pending)}</dd>
+          <dt className="kv-label">{t("pending")}</dt>
+          <dd className="kv-value">
+            {f.number(flow.pending, { maximumFractionDigits: 0 })}
+          </dd>
         </div>
       </dl>
       {flow.children.length > 0 ? (
         <FlowChildren job={job} />
       ) : (
-        <p className="muted">This job has no children.</p>
+        <p className="muted">{t("noChildren")}</p>
       )}
     </Card>
   );

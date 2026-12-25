@@ -1,3 +1,4 @@
+import { LAYOUT_TEXT } from "../../../../app/jobs/layout/text";
 import type { ShortcutKeyEvent } from "../../../../app/jobs/layout/shortcuts";
 import { describe, expect, it } from "bun:test";
 import { arrowTarget } from "../../../../app/kit/components/listKeys";
@@ -167,7 +168,9 @@ describe("the ? shortcut", () => {
     );
     const list = within(dialog).getByTestId("shortcut-list");
     for (const entry of SHORTCUT_HELP) {
-      expect(list.textContent).toContain(entry.description);
+      expect(list.textContent).toContain(
+        LAYOUT_TEXT.messages[entry.description],
+      );
     }
     expect(within(list).getAllByText("/")[0].tagName).toBe("KBD");
 

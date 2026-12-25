@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { AddFlowResultDto } from "../../api/types";
 import type {
   FlowField,
@@ -18,6 +18,8 @@ import { EmptyState } from "../../../kit/components/EmptyState";
 import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { ProblemBanner } from "../../components/ProblemBanner";
+import type { Text } from "../../../kit/i18n";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useFieldProblems } from "../../hooks/useFieldProblems";
@@ -39,9 +41,26 @@ import {
   updateFlowNode,
   validateFlow,
 } from "./addFlowForm";
+import { ADD_FLOW_TEXT } from "./addFlowText";
 import { emptyAddForm } from "./addJobForm";
 import { friendlyJobError } from "./jobErrors";
 import { JobDataField, JobNameField, JobOptionsFields } from "./JobFormFields";
+import { JOB_FORM_TEXT } from "./text";
+
+/** A queue's name or a job's id in a sentence, as code. */
+function code(children: ReactNode) {
+  return <code>{children}</code>;
+}
+
+/** A sentence's link to `to`, around the words the message puts in it. */
+function linkTo(to: string) {
+  return (children: ReactNode) => <Link to={to}>{children}</Link>;
+}
+
+/** The words that name a node to screen readers alone. */
+function hidden(children: ReactNode) {
+  return <span className="visually-hidden">{children}</span>;
+}
 
 /** Props of {@link AddFlowDialog}: the same contract as `AddJobDialogProps`. */
 export interface AddFlowDialogProps {
@@ -109,10 +128,13 @@ interface FlowEditor {
 }
 
 /** A node's label: "Top job", or "Child 1.2" for the second child of the first child. */
-function nodeLabel(indices: readonly number[]): string {
+function nodeLabel(
+  t: Text<typeof ADD_FLOW_TEXT.messages>,
+  indices: readonly number[],
+): string {
   return indices.length === 0
-    ? "Top job"
-    : `Child ${indices.map((index) => index + 1).join(".")}`;
+    ? t("topJob")
+    : t("child", { path: indices.map((index) => index + 1).join(".") });
 }
 
 /**
@@ -130,6 +152,8 @@ export function AddFlowDialog(props: AddFlowDialogProps) {
 
 /** The mounted dialog; its state lives exactly as long as one opening. */
 function OpenAddFlowDialog({ queue, onClose }: AddFlowDialogProps) {
+  const t = useText(ADD_FLOW_TEXT);
+  const field = useText(JOB_FORM_TEXT);
   const api = useApiClient();
   const meta = useMeta();
   const canListQueues = useCan("queues.list");
@@ -278,12 +302,8 @@ function OpenAddFlowDialog({ queue, onClose }: AddFlowDialogProps) {
     <Dialog
       open
       onClose={close}
-      title={
-        <>
-          Add a flow to <code>{queue}</code>
-        </>
-      }
-      description="A flow is a job and the jobs it waits on: they are added first, and it runs once they have all completed."
+      title={t.rich("title", { queue, code })}
+      description={t("description")}
       size="lg"
       closeOnEscape={!add.isPending}
       closeOnBackdrop={!add.isPending}
@@ -293,7 +313,7 @@ function OpenAddFlowDialog({ queue, onClose }: AddFlowDialogProps) {
             variant="primary"
             onClick={close}
           >
-            Done
+            {t("done")}
           </Button>
         ) : (
           <>
@@ -301,7 +321,7 @@ function OpenAddFlowDialog({ queue, onClose }: AddFlowDialogProps) {
               onClick={close}
               disabled={add.isPending}
             >
-              Cancel
+              {field("cancel")}
             </Button>
             <Button
               variant="primary"
@@ -310,7 +330,7 @@ function OpenAddFlowDialog({ queue, onClose }: AddFlowDialogProps) {
               disabled={add.isPending || nothingAddable || timesBlocked}
               aria-busy={add.isPending || undefined}
             >
-              {add.isPending ? "Adding…" : "Add flow"}
+              {add.isPending ? field("adding") : t("submit")}
             </Button>
           </>
         )
@@ -323,8 +343,8 @@ function OpenAddFlowDialog({ queue, onClose }: AddFlowDialogProps) {
         />
       ) : nothingAddable ? (
         <EmptyState
-          title="No flow can be added here"
-          description="This API accepts no job names: adding jobs is switched off (the jobs.add action is not enabled, or the API is read-only), or no name is allowed. Ask whoever runs it to list the names in addableNames."
+          title={t("nothingTitle")}
+          description={field("nothingDescription")}
         />
       ) : (
         <form
@@ -338,14 +358,17 @@ function OpenAddFlowDialog({ queue, onClose }: AddFlowDialogProps) {
             data-testid="flow-count"
             aria-live="polite"
           >
-            {count} of {limits.maxNodes} jobs
             {count >= limits.maxNodes
-              ? ": the most one flow may hold."
-              : `, nested at most ${limits.maxDepth} levels.`}
+              ? t("countFull", { count, max: limits.maxNodes })
+              : t("count", {
+                  count,
+                  max: limits.maxNodes,
+                  depth: limits.maxDepth,
+                })}
           </p>
           <ol
             className="flow-tree"
-            aria-label="Flow"
+            aria-label={t("tree")}
           >
             <FlowNodeEditor
               node={root}
@@ -388,8 +411,9 @@ function FlowNodeEditor({
   parentQueue,
   editor,
 }: FlowNodeEditorProps) {
+  const t = useText(ADD_FLOW_TEXT);
   const { key } = node;
-  const label = nodeLabel(indices);
+  const label = nodeLabel(t, indices);
   const isTop = parent === null;
   const queue = isTop
     ? editor.topQueue
@@ -409,10 +433,7 @@ function FlowNodeEditor({
   const nodeError =
     errorOf("node") ?? (isTop ? errorOf("opts.ignoreFailure") : undefined);
   const queueError =
-    errorOf("queue") ??
-    (refused
-      ? `You may not add jobs to “${queue}”: the API will refuse this flow.`
-      : undefined);
+    errorOf("queue") ?? (refused ? t("queueRefused", { queue }) : undefined);
 
   const { focus, focused } = editor;
   useEffect(() => {
@@ -464,9 +485,7 @@ function FlowNodeEditor({
         />
         {isTop ? (
           <div className="flow-node-queue">
-            <p className="field-label">
-              Queue: <code>{queue}</code>
-            </p>
+            <p className="field-label">{t.rich("queueOf", { queue, code })}</p>
             {queueError && <p className="field-error">{queueError}</p>}
           </div>
         ) : (
@@ -483,8 +502,8 @@ function FlowNodeEditor({
             <Checkbox
               checked={node.ignoreFailure}
               onChange={(ignoreFailure) => editor.patch(key, { ignoreFailure })}
-              label="Parent carries on if this fails"
-              hint="Its failure is recorded for the parent to read, instead of failing it."
+              label={t("ignoreFailure")}
+              hint={t("ignoreFailureHint")}
             />
             {errorOf("opts.ignoreFailure") && (
               <p className="field-error">{errorOf("opts.ignoreFailure")}</p>
@@ -499,8 +518,7 @@ function FlowNodeEditor({
             aria-controls={optionsShown ? optionsId : undefined}
             onClick={() => setShowOptions(!optionsShown)}
           >
-            Options
-            <span className="visually-hidden"> of {label}</span>
+            {t.rich("options", { label, hidden })}
           </Button>
           <Button
             ref={addRef}
@@ -509,8 +527,7 @@ function FlowNodeEditor({
             disabled={blocked !== null}
             aria-describedby={blocked !== null ? reasonId : undefined}
           >
-            Add child
-            <span className="visually-hidden"> to {label}</span>
+            {t.rich("addChild", { label, hidden })}
           </Button>
           {parent !== null && (
             <Button
@@ -518,8 +535,7 @@ function FlowNodeEditor({
               variant="danger"
               onClick={() => editor.remove(key, parent)}
             >
-              Remove
-              <span className="visually-hidden"> {label}</span>
+              {t.rich("remove", { label, hidden })}
             </Button>
           )}
           {blocked !== null && (
@@ -545,7 +561,7 @@ function FlowNodeEditor({
       {node.children.length > 0 && (
         <ol
           className="flow-tree flow-children"
-          aria-label={`Jobs ${label} waits on`}
+          aria-label={t("waitsOn", { label })}
         >
           {node.children.map((child, index) => (
             <FlowNodeEditor
@@ -589,18 +605,19 @@ function FlowQueueField({
   listed,
   error,
 }: FlowQueueFieldProps) {
+  const t = useText(ADD_FLOW_TEXT);
   const [typing, setTyping] = useState(
     () => value !== "" && listed !== null && !listed.includes(value),
   );
   if (listed === null) {
     return (
       <Field
-        label="Queue"
-        hint={`Leave empty for its parent's, ${parentQueue}.`}
+        label={t("queue")}
+        hint={t("queueHint", { queue: parentQueue })}
         error={error}
       >
         <TextInput
-          placeholder="e.g. emails"
+          placeholder={t("queuePlaceholder")}
           value={value}
           onChange={onChange}
           autoComplete="off"
@@ -613,15 +630,15 @@ function FlowQueueField({
   return (
     <>
       <Field
-        label="Queue"
+        label={t("queue")}
         error={freeText ? undefined : error}
       >
         <Select
-          placeholder="Choose a queue"
+          placeholder={t("chooseQueue")}
           options={[
-            { value: "", label: `Its parent's (${parentQueue})` },
+            { value: "", label: t("parentQueue", { queue: parentQueue }) },
             ...listed.map((name) => ({ value: name })),
-            { value: OTHER_QUEUE, label: "Another queue…" },
+            { value: OTHER_QUEUE, label: t("otherQueue") },
           ]}
           value={freeText ? OTHER_QUEUE : value}
           onChange={(chosen) => {
@@ -637,12 +654,12 @@ function FlowQueueField({
       </Field>
       {freeText && (
         <Field
-          label="Another queue"
-          hint="A queue need not exist yet. Leave empty for its parent's."
+          label={t("anotherQueue")}
+          hint={t("anotherQueueHint")}
           error={error}
         >
           <TextInput
-            placeholder="e.g. emails"
+            placeholder={t("queuePlaceholder")}
             value={value}
             onChange={onChange}
             autoComplete="off"
@@ -669,6 +686,7 @@ function resultJobs(result: AddFlowResultDto): AddFlowResultDto[] {
 
 /** What the flow came to: every job added, linked to its screen, or the top job that already existed. */
 function FlowResult({ queue, result }: FlowResultProps) {
+  const t = useText(ADD_FLOW_TEXT);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => ref.current?.focus(), []);
   const top = result.job;
@@ -684,19 +702,19 @@ function FlowResult({ queue, result }: FlowResultProps) {
       {result.added ? (
         <>
           <p>
-            Added {jobs.length} {jobs.length === 1 ? "job" : "jobs"}. The top
-            job,{" "}
-            <Link to={jobScreenPath(top.queue || queue, top.id)}>
-              {top.name} ({top.id})
-            </Link>
-            , runs once the jobs it waits on have completed.
+            {t.rich("added", {
+              count: jobs.length,
+              name: top.name,
+              id: top.id,
+              link: linkTo(jobScreenPath(top.queue || queue, top.id)),
+            })}
           </p>
           <ul className="flow-result-list">
             {jobs.map(({ job }) => (
               <li key={`${job.queue}:${job.id}`}>
                 <Link to={jobScreenPath(job.queue, job.id)}>{job.name}</Link>{" "}
                 <span className="muted">
-                  in <code>{job.queue}</code>, id <code>{job.id}</code>
+                  {t.rich("addedIn", { queue: job.queue, id: job.id, code })}
                 </span>
               </li>
             ))}
@@ -704,11 +722,11 @@ function FlowResult({ queue, result }: FlowResultProps) {
         </>
       ) : (
         <p>
-          The top job already existed, so nothing was added:{" "}
-          <Link to={jobScreenPath(top.queue || queue, top.id)}>
-            view {top.name} ({top.id})
-          </Link>
-          .
+          {t.rich("existed", {
+            name: top.name,
+            id: top.id,
+            link: linkTo(jobScreenPath(top.queue || queue, top.id)),
+          })}
         </p>
       )}
     </div>

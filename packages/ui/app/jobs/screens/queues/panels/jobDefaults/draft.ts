@@ -14,8 +14,10 @@ import {
   JOB_DEFAULT_KEYS,
   JOB_DEFAULTS_BOUNDS,
 } from "../../../../api/contract";
+import { getText } from "../../../../../kit/i18n";
 import { formatNumber } from "../../../../format";
 import { formatMs } from "../../duration";
+import { JOB_DEFAULTS_TEXT } from "./text";
 
 /**
  * The job-defaults form's model: what each contract key edits as, the draft
@@ -50,43 +52,31 @@ export type RetentionKey = {
   [K in JobDefaultKey]: (typeof KEY_KIND)[K] extends "retention" ? K : never;
 }[JobDefaultKey];
 
-/** Each key's label and one-line explanation, under its input and in the summary. */
-export const KEY_TEXT: Readonly<
-  Record<JobDefaultKey, { label: string; hint: string }>
-> = {
-  attempts: {
-    label: "Attempts",
-    hint: "How many times a job runs before it is dead, the first run included.",
-  },
-  backoff: {
-    label: "Backoff",
-    hint: "How long a failed job waits before its next attempt.",
-  },
-  timeout: {
-    label: "Timeout (ms)",
-    hint: "How long one attempt may run before it fails; 0 means no timeout.",
-  },
-  priority: {
-    label: "Priority",
-    hint: "Lower runs first.",
-  },
+/** A message of {@link JOB_DEFAULTS_TEXT}. */
+type JobDefaultsKey = keyof (typeof JOB_DEFAULTS_TEXT)["messages"];
+
+/**
+ * The keys of each option's label and one-line explanation, under its input
+ * and in the summary: `t(KEY_TEXT[key].label)` with `JOB_DEFAULTS_TEXT`.
+ */
+export const KEY_TEXT = {
+  attempts: { label: "attemptsLabel", hint: "attemptsHint" },
+  backoff: { label: "backoffLabel", hint: "backoffHint" },
+  timeout: { label: "timeoutLabel", hint: "timeoutHint" },
+  priority: { label: "priorityLabel", hint: "priorityHint" },
   removeOnComplete: {
-    label: "Completed jobs",
-    hint: "How long a completed job is kept.",
+    label: "removeOnCompleteLabel",
+    hint: "removeOnCompleteHint",
   },
-  removeOnFail: {
-    label: "Dead jobs",
-    hint: "How long a job that ran out of attempts is kept.",
-  },
-  keepLogs: {
-    label: "Log lines kept",
-    hint: "The newest log lines each job keeps.",
-  },
+  removeOnFail: { label: "removeOnFailLabel", hint: "removeOnFailHint" },
+  keepLogs: { label: "keepLogsLabel", hint: "keepLogsHint" },
   keepStacktraces: {
-    label: "Stack traces kept",
-    hint: "The failure stack traces each job keeps.",
+    label: "keepStacktracesLabel",
+    hint: "keepStacktracesHint",
   },
-};
+} as const satisfies Readonly<
+  Record<JobDefaultKey, { label: JobDefaultsKey; hint: JobDefaultsKey }>
+>;
 
 /** The inclusive bounds of a number key, from the contract. */
 export function numberBounds(key: NumberKey): { min: number; max: number } {
@@ -188,24 +178,23 @@ export function draftOf<K extends JobDefaultKey>(
   return value as DraftOf<K>;
 }
 
+/** Which field a whole number is, for its messages: a plain value when none of these. */
+type WholeField = "delay" | "longestDelay" | "count" | "age" | "value";
+
 /** Why a whole number is refused, or `undefined` when it is fine. */
 function wholeProblem(
   value: number | undefined,
   bounds: { min: number; max: number },
-  what: string,
+  what: WholeField,
 ): string | undefined {
+  const t = getText(JOB_DEFAULTS_TEXT);
   if (value === undefined) {
-    return `Enter ${what}.`;
+    return t("enterValue", { what });
   }
   if (!Number.isInteger(value) || value < bounds.min || value > bounds.max) {
-    return `${capitalise(what)} must be a whole number from ${formatNumber(bounds.min)} to ${formatNumber(bounds.max)}.`;
+    return t("wholeNumber", { what, min: bounds.min, max: bounds.max });
   }
   return undefined;
-}
-
-/** `"a delay"` → `"A delay"`. */
-function capitalise(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** A key's value to store, or why the form cannot send it. */
@@ -216,7 +205,7 @@ export function parseBackoff(draft: BackoffDraft): Parsed<JobDefaultBackoff> {
   const delayProblem = wholeProblem(
     draft.delay,
     JOB_DEFAULTS_BOUNDS.backoffDelay,
-    "a delay",
+    "delay",
   );
   if (delayProblem) {
     return { error: delayProblem };
@@ -226,13 +215,13 @@ export function parseBackoff(draft: BackoffDraft): Parsed<JobDefaultBackoff> {
     const maxProblem = wholeProblem(
       draft.max,
       JOB_DEFAULTS_BOUNDS.backoffMax,
-      "the longest delay",
+      "longestDelay",
     );
     if (maxProblem) {
       return { error: maxProblem };
     }
     if (draft.max < delay) {
-      return { error: "The longest delay must be at least the delay." };
+      return { error: getText(JOB_DEFAULTS_TEXT)("longestBelowDelay") };
     }
   }
   const jitterBounds = JOB_DEFAULTS_BOUNDS.backoffJitter;
@@ -241,7 +230,7 @@ export function parseBackoff(draft: BackoffDraft): Parsed<JobDefaultBackoff> {
     !(draft.jitter >= jitterBounds.min && draft.jitter <= jitterBounds.max)
   ) {
     return {
-      error: `Jitter must be from ${jitterBounds.min} to ${jitterBounds.max}.`,
+      error: getText(JOB_DEFAULTS_TEXT)("jitterRange", jitterBounds),
     };
   }
   return {
@@ -263,13 +252,13 @@ export function parseRetention(draft: RetentionDraft): Parsed<RetentionDto> {
     return { value: true };
   }
   if (draft.count === undefined && draft.ttl === undefined) {
-    return { error: "Enter a count, an age, or both." };
+    return { error: getText(JOB_DEFAULTS_TEXT)("countOrAge") };
   }
   if (draft.count !== undefined) {
     const problem = wholeProblem(
       draft.count,
       JOB_DEFAULTS_BOUNDS.retentionCount,
-      "the count",
+      "count",
     );
     if (problem) {
       return { error: problem };
@@ -279,7 +268,7 @@ export function parseRetention(draft: RetentionDraft): Parsed<RetentionDto> {
     const problem = wholeProblem(
       draft.ttl,
       JOB_DEFAULTS_BOUNDS.retentionTtl,
-      "the age",
+      "age",
     );
     if (problem) {
       return { error: problem };
@@ -308,7 +297,7 @@ export function parseKey(
   const problem = wholeProblem(
     draft as number | undefined,
     numberBounds(key as NumberKey),
-    "a value",
+    "value",
   );
   return problem ? { error: problem } : { value: draft };
 }
@@ -391,34 +380,49 @@ export function planPatch(defaults: JobDefaultsDto, draft: Draft): PatchPlan {
 
 /** A retention in words. */
 function describeRetention(value: RetentionDto): string {
+  const t = getText(JOB_DEFAULTS_TEXT);
   if (value === true) {
-    return "removed at once";
+    return t("removedAtOnce");
   }
   if (value === false) {
-    return "kept forever";
+    return t("keptForever");
   }
   if (typeof value === "number") {
-    return `the newest ${formatNumber(value)} kept`;
+    return t("newestKept", { count: Math.round(value) });
   }
-  const parts = [
-    value.count !== undefined && `the newest ${formatNumber(value.count)}`,
-    value.ttl !== undefined && `for ${formatMs(value.ttl)}`,
-  ].filter(Boolean);
-  return parts.length > 0 ? `kept: ${parts.join(", ")}` : "kept forever";
+  const { count, ttl } = value;
+  if (count !== undefined && ttl !== undefined) {
+    return t("keptCountAndAge", {
+      count: Math.round(count),
+      ttl: formatMs(ttl),
+    });
+  }
+  if (count !== undefined) {
+    return t("keptCount", { count: Math.round(count) });
+  }
+  return ttl === undefined
+    ? t("keptForever")
+    : t("keptAge", { ttl: formatMs(ttl) });
 }
 
 /** A backoff in words. */
 function describeBackoff(value: JobDefaultsValues["backoff"]): string {
+  const t = getText(JOB_DEFAULTS_TEXT);
   if (typeof value === "number") {
-    return value === 0 ? "none" : `fixed, ${formatMs(value)}`;
+    return value === 0
+      ? t("none")
+      : t("backoffFixed", { delay: formatMs(value) });
   }
   const parts = [
-    `${value.type ?? "fixed"}, ${formatMs(value.delay ?? 0)}`,
-    value.max !== undefined && `at most ${formatMs(value.max)}`,
-    value.jitter === true && "jitter",
+    t("backoffTyped", {
+      type: value.type ?? "fixed",
+      delay: formatMs(value.delay ?? 0),
+    }),
+    value.max !== undefined && t("backoffAtMost", { max: formatMs(value.max) }),
+    value.jitter === true && t("backoffJitter"),
     typeof value.jitter === "number" &&
       value.jitter > 0 &&
-      `${Math.round(value.jitter * 100)}% jitter`,
+      t("backoffJitterPercent", { percent: Math.round(value.jitter * 100) }),
   ].filter(Boolean);
   return parts.join(", ");
 }
@@ -435,9 +439,13 @@ export function describeValue(key: JobDefaultKey, value: unknown): string {
     case "removeOnFail":
       return describeRetention(value);
     case "timeout":
-      return value === 0 ? "none" : formatMs(value as number);
+      return value === 0
+        ? getText(JOB_DEFAULTS_TEXT)("none")
+        : formatMs(value as number);
     case "keepLogs":
-      return value === 0 ? "every line" : formatNumber(value as number);
+      return value === 0
+        ? getText(JOB_DEFAULTS_TEXT)("everyLine")
+        : formatNumber(value as number);
     default:
       return formatNumber(value as number);
   }

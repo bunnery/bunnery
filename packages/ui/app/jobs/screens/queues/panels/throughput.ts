@@ -7,13 +7,13 @@ export type ThroughputWindow = (typeof THROUGHPUT_WINDOWS)[number];
 /** The default window. */
 export const DEFAULT_WINDOW: ThroughputWindow = 60;
 
-/** Labels of the windows. */
-export const WINDOW_LABELS: Readonly<Record<ThroughputWindow, string>> = {
-  15: "Last 15 minutes",
-  60: "Last hour",
-  360: "Last 6 hours",
-  1440: "Last 24 hours",
-};
+/** The keys of the windows' labels, in `THROUGHPUT_TEXT`. */
+export const WINDOW_LABELS = {
+  15: "window15",
+  60: "window60",
+  360: "window360",
+  1440: "window1440",
+} as const satisfies Readonly<Record<ThroughputWindow, string>>;
 
 /** Height of the plot, in viewBox units. */
 export const PLOT_HEIGHT = 120;

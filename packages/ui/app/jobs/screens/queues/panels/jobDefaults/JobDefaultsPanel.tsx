@@ -9,17 +9,18 @@ import { Badge } from "../../../../../kit/components/Badge";
 import { Button } from "../../../../../kit/components/Button";
 import { KeyValue } from "../../../../../kit/components/KeyValue";
 import { ProblemBanner } from "../../../../components/ProblemBanner";
-import { RelativeTime } from "../../../../components/RelativeTime";
 import { Spinner } from "../../../../../kit/components/Spinner";
 import { Table } from "../../../../../kit/components/Table";
+import { useFormat, useText } from "../../../../../kit/i18n";
 import { useApiClient } from "../../../../context";
-import { formatNumber, STATE_LABELS } from "../../../../format";
+import { STATE_LABELS } from "../../../../format";
 import { formatMs } from "../../duration";
 import { useRefreshInterval } from "../../live";
 import { ApplyDefaultsDialog } from "./ApplyDefaultsDialog";
 import { describeValue, KEY_TEXT } from "./draft";
 import { JobDefaultsDialog } from "./JobDefaultsDialog";
-import { CODE_SOURCE_HINT } from "./text";
+import { JOB_DEFAULTS_TEXT } from "./text";
+import { codeTag, relativeTimeTag } from "../../../../components/tags";
 
 /** Props of {@link JobDefaultsPanel}. */
 export interface JobDefaultsPanelProps {
@@ -48,6 +49,10 @@ export function JobDefaultsPanel({
   const api = useApiClient();
   const interval = useRefreshInterval("counts");
   const [open, setOpen] = useState<OpenDialog>(null);
+  const t = useText(JOB_DEFAULTS_TEXT);
+  const f = useFormat();
+  const count = (value: number) =>
+    f.number(value, { maximumFractionDigits: 0 });
   const read = useQuery({
     queryKey: jobDefaultsKey(queue),
     queryFn: ({ signal }) => getJobDefaults(api, queue, signal),
@@ -62,12 +67,12 @@ export function JobDefaultsPanel({
     return read.isError ? (
       <ProblemBanner
         error={read.error}
-        title="Could not load the job defaults"
+        title={t("loadFailed")}
         onRetry={() => void read.refetch()}
       />
     ) : (
       <Spinner
-        label="Loading the job defaults"
+        label={t("loading")}
         showLabel
       />
     );
@@ -75,6 +80,7 @@ export function JobDefaultsPanel({
   const defaults = read.data;
   const { total } = defaults.pending;
   const nothingOverridden = defaults.overridden.length === 0;
+  const { updatedAt } = defaults;
 
   return (
     <div
@@ -82,19 +88,18 @@ export function JobDefaultsPanel({
       data-testid="job-defaults-panel"
     >
       <p>
-        What a job added to this queue gets for an option its <code>add()</code>{" "}
-        does not pass. A stored override beats the code&rsquo;s defaults and{" "}
-        <code>define()</code> defaults; only an option passed explicitly on{" "}
-        <code>add()</code> wins. A change reaches producers within about{" "}
-        {formatMs(defaults.propagationMs)}.
+        {t.rich("intro", {
+          code: codeTag,
+          time: formatMs(defaults.propagationMs),
+        })}
       </p>
-      <Table label="Job defaults">
+      <Table label={t("tableLabel")}>
         <thead>
           <tr>
-            <th scope="col">Option</th>
-            <th scope="col">A job gets</th>
-            <th scope="col">Code</th>
-            <th scope="col">Override</th>
+            <th scope="col">{t("optionHeader")}</th>
+            <th scope="col">{t("getsHeader")}</th>
+            <th scope="col">{t("codeHeader")}</th>
+            <th scope="col">{t("overrideHeader")}</th>
           </tr>
         </thead>
         <tbody>
@@ -107,17 +112,17 @@ export function JobDefaultsPanel({
               >
                 <th
                   scope="row"
-                  title={KEY_TEXT[key].hint}
+                  title={t(KEY_TEXT[key].hint)}
                 >
-                  {KEY_TEXT[key].label}
+                  {t(KEY_TEXT[key].label)}
                 </th>
                 <td>{describeValue(key, defaults.effective[key])}</td>
                 <td>{describeValue(key, defaults.code[key])}</td>
                 <td>
                   {overridden ? (
-                    <Badge tone="accent">Overridden</Badge>
+                    <Badge tone="accent">{t("overridden")}</Badge>
                   ) : (
-                    <span className="muted">code value</span>
+                    <span className="muted">{t("codeValue")}</span>
                   )}
                 </td>
               </tr>
@@ -126,42 +131,39 @@ export function JobDefaultsPanel({
         </tbody>
       </Table>
       <p className="muted job-defaults-note">
-        {CODE_SOURCE_HINT}
-        {defaults.updatedAt !== undefined && (
+        {t("codeSourceHint")}
+        {updatedAt !== undefined && (
           <>
             {" "}
-            Last changed <RelativeTime value={defaults.updatedAt} />.
+            {t.rich("lastChanged", {
+              relative: relativeTimeTag(updatedAt),
+            })}
           </>
         )}
       </p>
-      <h3 className="job-defaults-heading">Pending jobs</h3>
+      <h3 className="job-defaults-heading">{t("pendingHeading")}</h3>
       <KeyValue
         className="job-defaults-pending"
         items={[
           ...JOB_DEFAULTS_APPLY_STATES.map((state) => ({
             key: state,
             label: STATE_LABELS[state],
-            value: formatNumber(defaults.pending[state]),
+            value: count(defaults.pending[state]),
           })),
-          { key: "total", label: "Total", value: formatNumber(total) },
+          { key: "total", label: t("total"), value: count(total) },
         ]}
       />
-      <p className="muted">
-        Pending jobs keep the values they were added with: saving changes only
-        jobs added afterwards. Applying the defaults to them is a separate
-        action.
-      </p>
+      <p className="muted">{t("pendingNote")}</p>
       <div className="form-actions">
         {canEdit && (
-          <Button onClick={() => setOpen("settings")}>Settings…</Button>
+          <Button onClick={() => setOpen("settings")}>{t("settings")}</Button>
         )}
         {canApply && !nothingOverridden && total > 0 && (
           <Button
             variant="danger"
             onClick={() => setOpen("apply")}
           >
-            Apply to {formatNumber(total)} pending{" "}
-            {total === 1 ? "job" : "jobs"}…
+            {t("applyTo", { count: total })}
           </Button>
         )}
       </div>
@@ -170,9 +172,7 @@ export function JobDefaultsPanel({
           className="muted"
           data-testid="apply-unavailable"
         >
-          {nothingOverridden
-            ? "Nothing is overridden, so there is nothing to apply to pending jobs."
-            : "No jobs are pending in the states the defaults can be applied to."}
+          {nothingOverridden ? t("nothingOverridden") : t("noPending")}
         </p>
       )}
       {open === "settings" && (

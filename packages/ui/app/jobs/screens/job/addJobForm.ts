@@ -2,6 +2,8 @@ import type { AddJobBody, AddJobOptions } from "../../api/types";
 import type { JsonEditorState } from "../../../kit/components/jsonParse";
 import { MAX_JOB_ID_LENGTH } from "@bunnery/jobs/api/contract";
 import { jsonEditorState } from "../../../kit/components/jsonParse";
+import { getText } from "../../../kit/i18n";
+import { JOB_FORM_TEXT } from "./text";
 
 /** The add-job form's shape, its client-side checks, and its request body. */
 
@@ -82,10 +84,11 @@ function checkInteger(
   if (value === undefined) {
     return undefined;
   }
+  const t = getText(JOB_FORM_TEXT);
   if (!Number.isInteger(value)) {
-    return "Enter a whole number.";
+    return t("wholeNumber");
   }
-  return value < min ? `Enter ${min} or more.` : undefined;
+  return value < min ? t("atLeast", { min }) : undefined;
 }
 
 /** Why a caller-chosen job id would be refused, or `undefined`. */
@@ -93,50 +96,52 @@ export function checkJobId(jobId: string): string | undefined {
   if (jobId === "") {
     return undefined;
   }
+  const t = getText(JOB_FORM_TEXT);
   if (jobId.length > MAX_JOB_ID_LENGTH) {
-    return `At most ${MAX_JOB_ID_LENGTH} characters (this one has ${jobId.length}).`;
+    return t("idTooLong", { max: MAX_JOB_ID_LENGTH, length: jobId.length });
   }
   if (jobId.startsWith(".")) {
-    return "An id cannot start with a dot.";
+    return t("idDot");
   }
   // Control characters are refused by @bunnery/jobs' `assertJobId`.
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001F\u007F]/.test(jobId)) {
-    return "An id cannot contain control characters.";
+    return t("idControl");
   }
   return undefined;
 }
 
 /** Checks the form the way the API would. */
 export function validateAddForm(form: AddJobForm): AddJobErrors {
+  const t = getText(JOB_FORM_TEXT);
   const errors: AddJobErrors = {};
   if (form.name.trim() === "") {
-    errors.name = "Pick or enter a job name.";
+    errors.name = t("nameMissing");
   } else if (form.name.length > 200) {
-    errors.name = "At most 200 characters.";
+    errors.name = t("nameTooLong", { max: 200 });
   }
   if (form.data.error) {
-    errors.data = "The data is not valid JSON.";
+    errors.data = t("dataInvalid");
   } else if (form.data.overLimit) {
-    errors.data = "The data is larger than the API accepts.";
+    errors.data = t("dataTooLarge");
   } else if (form.data.value === undefined) {
-    errors.data = "Enter the data as JSON (null is allowed).";
+    errors.data = t("dataMissing");
   }
   const jobId = checkJobId(form.jobId);
   if (jobId) {
     errors["opts.jobId"] = jobId;
   }
   if (form.priority !== undefined && !Number.isFinite(form.priority)) {
-    errors["opts.priority"] = "Enter a number.";
+    errors["opts.priority"] = t("number");
   }
   if (form.timing === "delay") {
     errors["opts.delay"] =
       form.delay === undefined
-        ? "Enter the delay in milliseconds."
+        ? t("delayMissing")
         : checkInteger(form.delay, 0);
   }
   if (form.timing === "runAt" && form.runAt === undefined) {
-    errors["opts.runAt"] = "Pick when it should run.";
+    errors["opts.runAt"] = t("runAtMissing");
   }
   errors["opts.attempts"] = checkInteger(form.attempts, 1);
   errors["opts.backoff"] = checkInteger(form.backoff, 0);

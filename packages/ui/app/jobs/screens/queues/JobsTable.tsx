@@ -37,14 +37,9 @@ import { Table } from "../../../kit/components/Table";
 import { Toolbar } from "../../../kit/components/Toolbar";
 import { UrlTabs } from "../../../kit/components/Tabs";
 import { useToast } from "../../../kit/components/toast";
+import { useFormat, useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import {
-  displayText,
-  formatNumber,
-  plural,
-  STATE_HINTS,
-  STATE_LABELS,
-} from "../../format";
+import { displayText, STATE_HINTS, STATE_LABELS } from "../../format";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useUrlTab } from "../../../kit/hooks/useUrlTab";
 import { SEARCH_SHORTCUT } from "../../layout/shortcuts";
@@ -61,14 +56,15 @@ import {
 import { useJobWalk } from "./jobWalk";
 import { useRefreshInterval } from "./live";
 import { listIds } from "./queueFormat";
+import { JOBS_TABLE_TEXT } from "./sharedText";
 import { splitList, useUrlParams } from "./urlState";
 
 /** Query parameters that restart paging when they change. */
 const PAGING_PARAMS = ["offset"] as const;
 
 /**
- * What walking this tab by cursor does and does not show, put on Previous and
- * Next while they walk.
+ * The message saying what walking this tab by cursor does and does not show,
+ * put on Previous and Next while they walk.
  *
  * Both sentences are true of every tab; the Waiting one names promotion
  * because that is the tab a promoted job **arrives** on, and the queue
@@ -78,10 +74,8 @@ const PAGING_PARAMS = ["offset"] as const;
  * a walk has reached is missed silently, which is the one thing the cursor
  * costs that the offset did not.
  */
-function walkHint(tab: StateTab): string {
-  return tab === "waiting"
-    ? "Walks from where this page ended, so no waiting job is skipped by the queue draining. A job promoted or retried into the queue while you page can land behind this point, and is then not on any page of this walk."
-    : "Walks from where this page ended, so no job is skipped by the list changing under you. A job that joins these states behind the point you have reached is not on any page of this walk.";
+function walkHint(tab: StateTab): "walkWaiting" | "walkOther" {
+  return tab === "waiting" ? "walkWaiting" : "walkOther";
 }
 
 /** Props of {@link JobsTable}. */
@@ -100,11 +94,12 @@ export interface JobsTableProps {
 export function JobsTable({ queue, counts }: JobsTableProps) {
   const api = useApiClient();
   const meta = useMeta();
+  const t = useText(JOBS_TABLE_TEXT);
   const [params, update] = useUrlParams();
   const tabs = [
     {
       value: ALL_STATES as StateTab,
-      label: "All",
+      label: t("all"),
       count: counts
         ? JOB_STATES.reduce((sum, state) => sum + counts[state], 0)
         : undefined,
@@ -161,14 +156,14 @@ export function JobsTable({ queue, counts }: JobsTableProps) {
   return (
     <section
       className="jobs-section"
-      aria-label="Jobs"
+      aria-label={t("section")}
     >
       <UrlTabs
         tabs={tabs}
         param="state"
         defaultValue={ALL_STATES}
         resetParams={PAGING_PARAMS}
-        label="Job states"
+        label={t("states")}
       />
       <JobFiltersBar
         key={`${params.get("name") ?? ""}|${filters.search}`}
@@ -183,13 +178,13 @@ export function JobsTable({ queue, counts }: JobsTableProps) {
       />
       {jobs.isPending ? (
         <Spinner
-          label="Loading jobs"
+          label={t("loading")}
           showLabel
         />
       ) : jobs.isError ? (
         <ErrorView
           error={jobs.error}
-          title="Could not load jobs"
+          title={t("loadError")}
           onRetry={() => void jobs.refetch()}
         />
       ) : (
@@ -200,7 +195,7 @@ export function JobsTable({ queue, counts }: JobsTableProps) {
             items={jobs.data.items}
           />
           <Pager
-            label="Job pages"
+            label={t("pages")}
             // Where the API says the page sits, which on a walked page is
             // where the seek landed. Absent only on a walked page whose
             // backend did not count what precedes it (SQL and MongoDB, so
@@ -227,7 +222,7 @@ export function JobsTable({ queue, counts }: JobsTableProps) {
               // page's, and a range numbered from the new request would
               // number the wrong rows. Only a walked page omits its offset.
               unnumbered: jobs.data.page.offset === undefined,
-              hint: walkHint(tab),
+              hint: t(walkHint(tab)),
             }}
             maxPageSize={meta.limits.maxPageSize}
             disabled={jobs.isFetching && jobs.isPlaceholderData}
@@ -299,6 +294,7 @@ export function JobFiltersBar({
   onOrder,
   onTotal,
 }: JobFiltersBarProps) {
+  const t = useText(JOBS_TABLE_TEXT);
   const [names, setNames] = useState(filters.names.join(", "));
   const [search, setSearch] = useState(filters.search);
   const nameId = useId();
@@ -317,48 +313,44 @@ export function JobFiltersBar({
     (onTotal && filters.total ? 1 : 0);
   return (
     <Toolbar
-      label="Filter jobs"
+      label={t("filterGroup")}
       onSubmit={submit}
       activeCount={activeCount}
       search={
         <span className="jobs-filter">
-          <label htmlFor={searchId}>Search</label>
+          <label htmlFor={searchId}>{t("search")}</label>
           <TextInput
             id={searchId}
             type="search"
             value={search}
             onChange={setSearch}
-            placeholder="id or name contains"
+            placeholder={t("searchPlaceholder")}
             {...SEARCH_SHORTCUT}
             maxLength={512}
-            title={
-              searchIndexed
-                ? undefined
-                : "This backend has no search index: the API scans the queue."
-            }
+            title={searchIndexed ? undefined : t("searchScans")}
           />
         </span>
       }
       filters={
         <>
           <span className="jobs-filter">
-            <label htmlFor={nameId}>Names</label>
+            <label htmlFor={nameId}>{t("names")}</label>
             <TextInput
               id={nameId}
               value={names}
               onChange={setNames}
-              placeholder="exact, comma-separated"
+              placeholder={t("namesPlaceholder")}
               maxLength={2000}
             />
           </span>
           <span className="jobs-filter">
-            <label htmlFor={orderId}>Order</label>
+            <label htmlFor={orderId}>{t("order")}</label>
             <Select
               alwaysSet
               id={orderId}
               options={[
-                { value: "desc", label: "Newest first" },
-                { value: "asc", label: "Oldest first" },
+                { value: "desc", label: t("newestFirst") },
+                { value: "asc", label: t("oldestFirst") },
               ]}
               value={filters.order}
               onChange={onOrder}
@@ -368,11 +360,9 @@ export function JobFiltersBar({
             <Checkbox
               checked={filters.total}
               onChange={onTotal}
-              label="Count total"
+              label={t("countTotal")}
               hint={
-                createdOrder && filters.total
-                  ? "While counting, a one-state tab keeps its own order, not creation order."
-                  : undefined
+                createdOrder && filters.total ? t("countTotalHint") : undefined
               }
               className="jobs-total"
             />
@@ -384,7 +374,7 @@ export function JobFiltersBar({
           type="submit"
           size="sm"
         >
-          Apply
+          {t("apply")}
         </Button>
       }
     />
@@ -435,6 +425,8 @@ export function JobRows({
   const workersRouted = useWorkerPagesRouted();
   const showProcessedBy = processedBy && meta.features.jobAttribution;
   const toast = useToast();
+  const t = useText(JOBS_TABLE_TEXT);
+  const f = useFormat();
   const canMutate = useCanMutate();
   const max = meta.limits.maxBulkIds;
   const [selected, setSelected] = useState<ReadonlySet<string>>(
@@ -513,38 +505,37 @@ export function JobRows({
 
   /** Toasts a bulk result: the done count, the skipped count and (capped) ids. */
   const report = (
-    verb: string,
+    message: "retriedReport" | "promotedReport" | "removedReport",
     done: readonly string[],
     skipped: readonly string[],
   ) => {
-    toast.success(
-      `${verb} ${formatNumber(done.length)}, skipped ${formatNumber(skipped.length)}`,
-      {
-        description:
-          skipped.length > 0 ? `Skipped: ${listIds(skipped)}` : undefined,
-      },
-    );
+    toast.success(t(message, { done: done.length, skipped: skipped.length }), {
+      description:
+        skipped.length > 0
+          ? t("skippedIds", { ids: listIds(skipped) })
+          : undefined,
+    });
     setSelected(new Set());
   };
   const invalidate = mutationInvalidations(queue);
   const retry = useApiMutation({
     mutationFn: (ids: string[]) => bulkRetry(api, queue, ids, resetAttempts),
     onSuccess: (result: BulkRetryResultDto) =>
-      report("Retried", result.retried, result.skipped),
-    errorTitle: "Could not retry the jobs",
+      report("retriedReport", result.retried, result.skipped),
+    errorTitle: t("retryError"),
     invalidate,
   });
   const promote = useApiMutation({
     mutationFn: (ids: string[]) => bulkPromote(api, queue, ids),
     onSuccess: (result: BulkPromoteResultDto) =>
-      report("Promoted", result.promoted, result.skipped),
-    errorTitle: "Could not promote the jobs",
+      report("promotedReport", result.promoted, result.skipped),
+    errorTitle: t("promoteError"),
     invalidate,
   });
   const remove = useApiMutation({
     mutationFn: (ids: string[]) => bulkRemove(api, queue, ids),
     onSuccess: (result: BulkRemoveResultDto) =>
-      report("Removed", result.removed, result.skipped),
+      report("removedReport", result.removed, result.skipped),
     invalidate,
     toastErrors: false,
   });
@@ -555,8 +546,8 @@ export function JobRows({
     return (
       empty ?? (
         <EmptyState
-          title="No jobs"
-          description="No job in this queue matches the state and filters."
+          title={t("emptyTitle")}
+          description={t("emptyDescription")}
         />
       )
     );
@@ -570,29 +561,30 @@ export function JobRows({
           className="bulk-bar"
           role="group"
           tabIndex={-1}
-          aria-label="Bulk actions"
+          aria-label={t("bulkGroup")}
         >
           <span
             className="bulk-count"
             aria-live="polite"
             data-testid="bulk-count"
           >
-            {plural(selected.size, "job")} selected
-            {atCap && ` (the most one action takes: ${formatNumber(max)})`}
+            {atCap
+              ? t("selectedAtCap", { count: selected.size, max })
+              : t("selected", { count: selected.size })}
           </span>
           {canRetry && (
             <>
               <Checkbox
                 checked={resetAttempts}
                 onChange={setResetAttempts}
-                label="Reset attempts"
+                label={t("resetAttempts")}
               />
               <Button
                 size="sm"
                 disabled={selected.size === 0 || busy}
                 onClick={() => retry.mutate(ids)}
               >
-                Retry selected
+                {t("retrySelected")}
               </Button>
             </>
           )}
@@ -602,7 +594,7 @@ export function JobRows({
               disabled={selected.size === 0 || busy}
               onClick={() => promote.mutate(ids)}
             >
-              Promote selected
+              {t("promoteSelected")}
             </Button>
           )}
           {canRemove && (
@@ -612,7 +604,7 @@ export function JobRows({
               disabled={selected.size === 0 || busy}
               onClick={() => setDialog("remove")}
             >
-              Remove selected…
+              {t("removeSelected")}
             </Button>
           )}
           {selected.size > 0 && (
@@ -621,12 +613,12 @@ export function JobRows({
               variant="ghost"
               onClick={() => setSelected(new Set())}
             >
-              Clear selection
+              {t("clearSelection")}
             </Button>
           )}
         </div>
       )}
-      <Table label={label ?? `Jobs in ${queue}`}>
+      <Table label={label ?? t("tableLabel", { queue })}>
         <thead>
           <tr>
             {bulk && (
@@ -637,64 +629,64 @@ export function JobRows({
                 <input
                   ref={selectAllRef}
                   type="checkbox"
-                  aria-label="Select all jobs on this page"
+                  aria-label={t("selectAll")}
                   checked={allOnPage}
                   disabled={!allOnPage && atCap}
                   onChange={(event) => toggleAll(event.target.checked)}
                 />
               </th>
             )}
-            <th scope="col">Id</th>
-            <th scope="col">Name</th>
-            <th scope="col">State</th>
+            <th scope="col">{t("colId")}</th>
+            <th scope="col">{t("colName")}</th>
+            <th scope="col">{t("colState")}</th>
             <th
               scope="col"
               className="num"
               data-priority="2"
             >
-              Attempts
+              {t("colAttempts")}
             </th>
             <th
               scope="col"
               className="num"
               data-priority="3"
             >
-              Priority
+              {t("colPriority")}
             </th>
             <th
               scope="col"
               data-priority="3"
             >
-              Created
+              {t("colCreated")}
             </th>
             <th
               scope="col"
               data-priority="3"
             >
-              Processed
+              {t("colProcessed")}
             </th>
             {showProcessedBy && (
               <th
                 scope="col"
                 className="job-processed-by-col"
                 data-priority="3"
-                title="The worker that ran the job's last attempt"
+                title={t("colProcessedByHint")}
                 data-testid="jobs-processed-by-header"
               >
-                Processed by
+                {t("colProcessedBy")}
               </th>
             )}
             <th
               scope="col"
               data-priority="2"
             >
-              Finished
+              {t("colFinished")}
             </th>
             <th
               scope="col"
               data-priority="2"
             >
-              Failure
+              {t("colFailure")}
             </th>
           </tr>
         </thead>
@@ -712,7 +704,7 @@ export function JobRows({
                   <td className="select-cell">
                     <input
                       type="checkbox"
-                      aria-label={`Select job ${job.id}`}
+                      aria-label={t("selectJob", { id: job.id })}
                       checked={checked}
                       disabled={!checked && atCap}
                       onChange={(event) => toggle(job.id, event.target.checked)}
@@ -739,8 +731,8 @@ export function JobRows({
                     )}
                     <CopyButton
                       text={job.id}
-                      label="Copy"
-                      ariaLabel={`Copy job id ${job.id}`}
+                      label={t("copy")}
+                      ariaLabel={t("copyId", { id: job.id })}
                     />
                   </span>
                 </th>
@@ -749,10 +741,11 @@ export function JobRows({
                   <StateBadge state={job.state} />
                 </td>
                 <td className="num">
-                  {formatNumber(job.attemptsMade)}/
-                  {formatNumber(job.maxAttempts)}
+                  {f.number(job.attemptsMade)}/{f.number(job.maxAttempts)}
                 </td>
-                <td className="num">{formatNumber(job.priority)}</td>
+                <td className="num">
+                  {f.number(job.priority, { maximumFractionDigits: 0 })}
+                </td>
                 <td>
                   <RelativeTime value={job.createdAt} />
                 </td>
@@ -783,11 +776,11 @@ export function JobRows({
       <ConfirmDialog
         open={dialog === "remove"}
         onClose={() => setDialog(null)}
-        title={`Remove ${plural(ids.length, "job")}?`}
-        description="Removes the selected jobs for good. Running jobs are skipped."
+        title={t("removeTitle", { count: ids.length })}
+        description={t("removeDescription")}
         variant="danger"
-        confirmLabel="Remove"
-        pendingLabel="Removing…"
+        confirmLabel={t("removeConfirm")}
+        pendingLabel={t("removePending")}
         onConfirm={() => remove.mutateAsync(ids)}
       />
     </>
@@ -810,11 +803,12 @@ interface ProcessedByCellProps {
  * was recorded, and "—" when no worker is.
  */
 function ProcessedByCell({ queue, worker, linked }: ProcessedByCellProps) {
+  const t = useText(JOBS_TABLE_TEXT);
   if (worker === null) {
     return (
       <td
         className="job-processed-by-col muted"
-        title="No worker recorded: the job was never claimed, or was claimed before this backend recorded who ran a job."
+        title={t("noWorker")}
         data-testid="jobs-processed-by-none"
       >
         —
@@ -825,7 +819,7 @@ function ProcessedByCell({ queue, worker, linked }: ProcessedByCellProps) {
     return (
       <td
         className="job-processed-by-col"
-        title={`Worker incarnation ${worker.id} (no stable key recorded)`}
+        title={t("incarnationOnly", { id: worker.id })}
       >
         <code
           className="job-processed-by-text"
@@ -839,7 +833,7 @@ function ProcessedByCell({ queue, worker, linked }: ProcessedByCellProps) {
   return (
     <td
       className="job-processed-by-col"
-      title={`${worker.key} (incarnation ${worker.id})`}
+      title={t("workerKey", { key: worker.key, id: worker.id })}
     >
       {linked ? (
         <Link

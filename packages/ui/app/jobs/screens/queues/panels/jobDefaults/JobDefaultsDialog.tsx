@@ -28,6 +28,7 @@ import { Button } from "../../../../../kit/components/Button";
 import { Dialog } from "../../../../../kit/components/Dialog";
 import { Field } from "../../../../../kit/components/Field";
 import { NumberInput, Select } from "../../../../../kit/components/inputs";
+import { getText, useText } from "../../../../../kit/i18n";
 import { ProblemBanner } from "../../../../components/ProblemBanner";
 import { useApiClient } from "../../../../context";
 import { useApiMutation } from "../../../../hooks/useApiMutation";
@@ -41,7 +42,8 @@ import {
   planPatch,
   USE_CODE,
 } from "./draft";
-import { CODE_SOURCE_HINT, RESET_CANNOT_RESTORE } from "./text";
+import { JOB_DEFAULTS_TEXT } from "./text";
+import { codeTag } from "../../../../components/tags";
 
 /** Props of {@link JobDefaultsDialog}. */
 export interface JobDefaultsDialogProps {
@@ -61,7 +63,9 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
 
 /** What saving or resetting says: the change reaches producers within `propagationMs`. */
 function propagationNote(result: JobDefaultsDto): string {
-  return `Producers pick this up within about ${formatMs(result.propagationMs)}.`;
+  return getText(JOB_DEFAULTS_TEXT)("propagation", {
+    time: formatMs(result.propagationMs),
+  });
 }
 
 /**
@@ -87,6 +91,7 @@ export function JobDefaultsDialog({
   const [error, setError] = useState<unknown>(null);
   const [rereading, setRereading] = useState(false);
   const resetNoteId = useId();
+  const t = useText(JOB_DEFAULTS_TEXT);
 
   const plan = planPatch(defaults, draft);
   const invalid = Object.keys(plan.errors).length > 0;
@@ -95,7 +100,7 @@ export function JobDefaultsDialog({
     mutationFn: () => setJobDefaults(api, queue, plan.body),
     invalidate: mutationInvalidations(queue),
     successMessage: (result) =>
-      `Saved the job defaults of ${queue}. ${propagationNote(result)}`,
+      t("saved", { queue, propagation: propagationNote(result) }),
     toastErrors: false,
     onSuccess: onClose,
     onError: setError,
@@ -104,7 +109,7 @@ export function JobDefaultsDialog({
     mutationFn: () => resetJobDefaults(api, queue, defaults.seq),
     invalidate: mutationInvalidations(queue),
     successMessage: (result) =>
-      `Reset the job defaults of ${queue} to the code values. ${propagationNote(result)}`,
+      t("resetDone", { queue, propagation: propagationNote(result) }),
     toastErrors: false,
     onSuccess: onClose,
     onError: setError,
@@ -157,24 +162,18 @@ export function JobDefaultsDialog({
       closeOnEscape={!pending}
       closeOnBackdrop={!pending}
       size="lg"
-      title={`Job defaults of ${queue}`}
-      description={
-        <>
-          What a job added to <code>{queue}</code> gets for an option its{" "}
-          <code>add()</code> does not pass. A stored value here beats the
-          code&rsquo;s defaults, <code>define()</code> defaults included; only
-          an option passed explicitly on <code>add()</code> wins. Saving changes
-          jobs added from now on; jobs already waiting keep their values unless
-          you apply the defaults to them.
-        </>
-      }
+      title={t("dialogTitle", { queue })}
+      description={t.rich("dialogDescription", {
+        code: codeTag,
+        queue,
+      })}
       footer={
         <>
           <Button
             onClick={onClose}
             disabled={pending}
           >
-            Cancel
+            {t("cancel")}
           </Button>
           <Button
             variant="primary"
@@ -185,7 +184,7 @@ export function JobDefaultsDialog({
             disabled={pending || invalid || plan.changed.length === 0}
             aria-busy={save.isPending || undefined}
           >
-            {save.isPending ? "Saving…" : "Save defaults"}
+            {save.isPending ? t("saving") : t("save")}
           </Button>
         </>
       }
@@ -196,27 +195,23 @@ export function JobDefaultsDialog({
             className="job-defaults-conflict"
             role="alert"
           >
-            <p>
-              The job defaults changed since you opened them — someone else
-              saved or reset them. Nothing was saved. Re-read them, then make
-              your change again.
-            </p>
+            <p>{t("conflict")}</p>
             <Button
               size="sm"
               onClick={() => void reread()}
               disabled={rereading}
               aria-busy={rereading || undefined}
             >
-              {rereading ? "Re-reading…" : "Re-read the defaults"}
+              {rereading ? t("rereading") : t("reread")}
             </Button>
           </div>
         ) : (
           <ProblemBanner
             error={error}
-            title="Could not save the job defaults"
+            title={t("saveFailed")}
           />
         ))}
-      <p className="job-defaults-note muted">{CODE_SOURCE_HINT}</p>
+      <p className="job-defaults-note muted">{t("codeSourceHint")}</p>
       <div className="job-defaults-form">
         {JOB_DEFAULT_KEYS.map((key) => {
           const overridden = defaults.overridden.includes(key);
@@ -235,23 +230,25 @@ export function JobDefaultsDialog({
               data-testid={`job-default-${key}`}
             >
               <legend>
-                {KEY_TEXT[key].label}{" "}
-                {overridden && <Badge tone="accent">Overridden</Badge>}
+                {t(KEY_TEXT[key].label)}{" "}
+                {overridden && <Badge tone="accent">{t("overridden")}</Badge>}
               </legend>
               <p className="job-defaults-values muted">
-                Now: {describeValue(key, defaults.effective[key])} · Code:{" "}
-                {code}
+                {t("nowAndCode", {
+                  now: describeValue(key, defaults.effective[key]),
+                  code,
+                })}
               </p>
               {usesCode ? (
                 <p className="job-defaults-uses-code">
-                  Will use the code value ({code}) once saved.{" "}
+                  {t("usesCode", { code })}{" "}
                   <Button
                     size="sm"
                     variant="ghost"
                     onClick={() => undo(key)}
                     disabled={pending}
                   >
-                    Keep the stored value
+                    {t("keepStored")}
                   </Button>
                 </p>
               ) : (
@@ -268,7 +265,7 @@ export function JobDefaultsDialog({
                   onClick={() => edit(key, USE_CODE)}
                   disabled={pending}
                 >
-                  Use code value
+                  {t("useCode")}
                 </Button>
               )}
             </fieldset>
@@ -287,13 +284,13 @@ export function JobDefaultsDialog({
             aria-busy={reset.isPending || undefined}
             aria-describedby={resetNoteId}
           >
-            {reset.isPending ? "Resetting…" : "Reset to code values"}
+            {reset.isPending ? t("resetting") : t("resetToCode")}
           </Button>
           <p
             id={resetNoteId}
             className="job-defaults-reset-note"
           >
-            {RESET_CANNOT_RESTORE}
+            {t("resetCannotRestore")}
           </p>
         </div>
       )}
@@ -315,6 +312,7 @@ interface KeyEditorProps {
 
 /** The inputs of one key, by its kind. */
 function KeyEditor({ keyName, value, onChange, error }: KeyEditorProps) {
+  const t = useText(JOB_DEFAULTS_TEXT);
   const kind = KEY_KIND[keyName];
   if (kind === "backoff") {
     return (
@@ -328,8 +326,8 @@ function KeyEditor({ keyName, value, onChange, error }: KeyEditorProps) {
   if (kind === "retention") {
     return (
       <RetentionEditor
-        label={KEY_TEXT[keyName].label}
-        hint={KEY_TEXT[keyName].hint}
+        label={t(KEY_TEXT[keyName].label)}
+        hint={t(KEY_TEXT[keyName].hint)}
         value={value as RetentionDraft}
         onChange={onChange}
         error={error}
@@ -339,12 +337,16 @@ function KeyEditor({ keyName, value, onChange, error }: KeyEditorProps) {
   const bounds = numberBounds(keyName as NumberKey);
   return (
     <Field
-      label={KEY_TEXT[keyName].label}
-      hint={`${KEY_TEXT[keyName].hint} ${bounds.min}–${bounds.max}.`}
+      label={t(KEY_TEXT[keyName].label)}
+      hint={t("numberHint", {
+        hint: t(KEY_TEXT[keyName].hint),
+        min: bounds.min,
+        max: bounds.max,
+      })}
       error={error}
     >
       <NumberInput
-        placeholder="e.g. 3"
+        placeholder={t("numberPlaceholder")}
         value={value as number | undefined}
         min={bounds.min}
         max={bounds.max}
@@ -369,11 +371,12 @@ function BackoffEditor({ value, onChange, error }: BackoffEditorProps) {
   const delay = JOB_DEFAULTS_BOUNDS.backoffDelay;
   const max = JOB_DEFAULTS_BOUNDS.backoffMax;
   const jitter = JOB_DEFAULTS_BOUNDS.backoffJitter;
+  const t = useText(JOB_DEFAULTS_TEXT);
   return (
     <div className="field-row job-defaults-backoff">
       <Field
-        label="Backoff strategy"
-        hint="Fixed waits the delay every time; exponential doubles it after each attempt. Other strategies can be set only in code."
+        label={t("backoffStrategy")}
+        hint={t("backoffStrategyHint")}
       >
         <Select
           alwaysSet
@@ -383,12 +386,12 @@ function BackoffEditor({ value, onChange, error }: BackoffEditorProps) {
         />
       </Field>
       <Field
-        label="Backoff delay (ms)"
-        hint={`${delay.min}–${delay.max}.`}
+        label={t("backoffDelay")}
+        hint={t("range", { min: delay.min, max: delay.max })}
         error={error}
       >
         <NumberInput
-          placeholder="e.g. 5000"
+          placeholder={t("backoffDelayPlaceholder")}
           value={value.delay}
           min={delay.min}
           max={delay.max}
@@ -396,11 +399,11 @@ function BackoffEditor({ value, onChange, error }: BackoffEditorProps) {
         />
       </Field>
       <Field
-        label="Backoff longest delay (ms)"
-        hint={`Optional, at least the delay; empty means uncapped. Up to ${max.max}.`}
+        label={t("backoffMax")}
+        hint={t("backoffMaxHint", { max: max.max })}
       >
         <NumberInput
-          placeholder="e.g. 600000"
+          placeholder={t("backoffMaxPlaceholder")}
           value={value.max}
           min={max.min}
           max={max.max}
@@ -408,11 +411,11 @@ function BackoffEditor({ value, onChange, error }: BackoffEditorProps) {
         />
       </Field>
       <Field
-        label="Backoff jitter"
-        hint={`Optional fraction of each delay randomised, ${jitter.min}–${jitter.max}.`}
+        label={t("backoffJitterLabel")}
+        hint={t("backoffJitterHint", { min: jitter.min, max: jitter.max })}
       >
         <NumberInput
-          placeholder="e.g. 0.2"
+          placeholder={t("backoffJitterPlaceholder")}
           value={value.jitter}
           min={jitter.min}
           max={jitter.max}
@@ -424,12 +427,12 @@ function BackoffEditor({ value, onChange, error }: BackoffEditorProps) {
   );
 }
 
-/** The retention modes, in the select's order. */
-const RETENTION_OPTIONS: readonly { value: RetentionMode; label: string }[] = [
-  { value: "keep", label: "Keep forever" },
-  { value: "limit", label: "Keep the newest, or for a while" },
-  { value: "remove", label: "Remove at once" },
-];
+/** The retention modes, in the select's order, with their labels' keys. */
+const RETENTION_OPTIONS = [
+  { value: "keep", label: "retentionKeep" },
+  { value: "limit", label: "retentionLimit" },
+  { value: "remove", label: "retentionRemove" },
+] as const satisfies readonly { value: RetentionMode; label: string }[];
 
 /** Props of {@link RetentionEditor}. */
 interface RetentionEditorProps {
@@ -455,20 +458,20 @@ function RetentionEditor({
 }: RetentionEditorProps) {
   const count = JOB_DEFAULTS_BOUNDS.retentionCount;
   const ttl = JOB_DEFAULTS_BOUNDS.retentionTtl;
+  const t = useText(JOB_DEFAULTS_TEXT);
   return (
     <div className="field-row job-defaults-retention">
       <Field
         label={label}
-        hint={
-          value.mode === "remove"
-            ? `${hint} Removing at once discards every result (or failure) as the job settles.`
-            : hint
-        }
+        hint={value.mode === "remove" ? t("removeHint", { hint }) : hint}
         error={value.mode === "limit" ? undefined : error}
       >
         <Select
           alwaysSet
-          options={RETENTION_OPTIONS}
+          options={RETENTION_OPTIONS.map((option) => ({
+            value: option.value,
+            label: t(option.label),
+          }))}
           value={value.mode}
           onChange={(mode) => onChange({ ...value, mode })}
         />
@@ -476,12 +479,12 @@ function RetentionEditor({
       {value.mode === "limit" && (
         <>
           <Field
-            label={`${label}: most kept`}
-            hint={`Optional, ${count.min}–${count.max}.`}
+            label={t("mostKept", { label })}
+            hint={t("mostKeptHint", { min: count.min, max: count.max })}
             error={error}
           >
             <NumberInput
-              placeholder="e.g. 1000"
+              placeholder={t("mostKeptPlaceholder")}
               value={value.count}
               min={count.min}
               max={count.max}
@@ -489,11 +492,11 @@ function RetentionEditor({
             />
           </Field>
           <Field
-            label={`${label}: kept for (ms)`}
-            hint={`Optional, up to ${ttl.max} (a year).`}
+            label={t("keptFor", { label })}
+            hint={t("keptForHint", { max: ttl.max })}
           >
             <NumberInput
-              placeholder="e.g. 86400000"
+              placeholder={t("keptForPlaceholder")}
               value={value.ttl}
               min={ttl.min}
               max={ttl.max}

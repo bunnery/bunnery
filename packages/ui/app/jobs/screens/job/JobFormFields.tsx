@@ -1,6 +1,6 @@
 import type { AddJobField, AddJobForm, AddJobTiming } from "./addJobForm";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { MAX_JOB_ID_LENGTH } from "../../api/contract";
 import { jobKeys, listDefinitions } from "../../api/jobs";
 import { Field } from "../../../kit/components/Field";
@@ -11,20 +11,25 @@ import {
   TextInput,
 } from "../../../kit/components/inputs";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
 import { useCan } from "../../meta/hooks";
+import { JOB_FORM_TEXT } from "./text";
 
 /**
  * The fields of one job to add, shared by the add-job dialog and each job of
  * the add-flow dialog: its name, its data and its options.
  */
 
-/** The timing choices. */
+/** The timing choices, each with the key of its label in {@link JOB_FORM_TEXT}. */
 const TIMING_OPTIONS = [
-  { value: "now", label: "Now" },
-  { value: "delay", label: "After a delay" },
-  { value: "runAt", label: "At a time" },
-] as const satisfies readonly { value: AddJobTiming; label: string }[];
+  { value: "now", label: "timingNow" },
+  { value: "delay", label: "timingDelay" },
+  { value: "runAt", label: "timingRunAt" },
+] as const satisfies readonly {
+  value: AddJobTiming;
+  label: keyof typeof JOB_FORM_TEXT.messages;
+}[];
 
 /**
  * Select values that cannot be job names: "nothing picked yet" is the empty
@@ -58,6 +63,7 @@ export function JobNameField({
   error,
   addableNames,
 }: JobNameFieldProps) {
+  const t = useText(JOB_FORM_TEXT);
   const api = useApiClient();
   const canDefinitions = useCan("definitions.list");
   const anyName = addableNames === null;
@@ -72,14 +78,14 @@ export function JobNameField({
   if (!anyName) {
     return (
       <Field
-        label="Name"
+        label={t("name")}
         required
         error={error}
       >
         <Select
-          placeholder="Choose a job name"
+          placeholder={t("chooseName")}
           options={[
-            { value: "", label: "Pick a name…", disabled: true },
+            { value: "", label: t("pickName"), disabled: true },
             ...addableNames.map((name) => ({ value: name })),
           ]}
           value={value}
@@ -95,17 +101,17 @@ export function JobNameField({
     <>
       {defined.length > 0 && (
         <Field
-          label="Name"
+          label={t("name")}
           required
-          hint="Any name is accepted; the defined ones are listed."
+          hint={t("nameHintDefined")}
           error={freeText ? undefined : error}
         >
           <Select
-            placeholder="Choose a job name"
+            placeholder={t("chooseName")}
             options={[
-              { value: PICK_NAME, label: "Pick a name…", disabled: true },
+              { value: PICK_NAME, label: t("pickName"), disabled: true },
               ...defined.map((name) => ({ value: name })),
-              { value: OTHER_NAME, label: "Another name…" },
+              { value: OTHER_NAME, label: t("otherName") },
             ]}
             value={
               freeText
@@ -128,17 +134,13 @@ export function JobNameField({
       )}
       {freeText && (
         <Field
-          label={defined.length > 0 ? "Another name" : "Name"}
+          label={defined.length > 0 ? t("anotherName") : t("name")}
           required
-          hint={
-            defined.length > 0
-              ? undefined
-              : "Any name is accepted. A worker must handle it for the job to run."
-          }
+          hint={defined.length > 0 ? undefined : t("nameHintAny")}
           error={error}
         >
           <TextInput
-            placeholder="e.g. send-welcome-email"
+            placeholder={t("namePlaceholder")}
             value={value}
             onChange={onChange}
             maxLength={200}
@@ -173,15 +175,16 @@ export function JobDataField({
   maxBytes,
   rows = 8,
 }: JobDataFieldProps) {
+  const t = useText(JOB_FORM_TEXT);
   return (
     <Field
-      label="Data"
+      label={t("data")}
       required
-      hint="JSON; null is allowed."
+      hint={t("dataHint")}
       error={error}
     >
       <JsonEditor
-        placeholder='{ "userId": "u_123", "template": "welcome" }'
+        placeholder={t("dataPlaceholder")}
         value={value}
         onChange={onChange}
         maxBytes={maxBytes}
@@ -210,16 +213,25 @@ export function JobOptionsFields({
   fieldError,
   onRunAtProblem,
 }: JobOptionsFieldsProps) {
+  const t = useText(JOB_FORM_TEXT);
+  const timingOptions = useMemo(
+    () =>
+      TIMING_OPTIONS.map((option) => ({
+        value: option.value,
+        label: t(option.label),
+      })),
+    [t],
+  );
   return (
     <fieldset className="job-form-options">
-      <legend>Options</legend>
+      <legend>{t("options")}</legend>
       <Field
-        label="Job id"
-        hint={`Optional, at most ${MAX_JOB_ID_LENGTH} characters. An id that already exists returns that job instead.`}
+        label={t("jobId")}
+        hint={t("jobIdHint", { max: MAX_JOB_ID_LENGTH })}
         error={fieldError("opts.jobId")}
       >
         <TextInput
-          placeholder="e.g. invoice-2026-11-0042"
+          placeholder={t("jobIdPlaceholder")}
           value={form.jobId}
           onChange={(jobId) => patch({ jobId })}
           maxLength={MAX_JOB_ID_LENGTH}
@@ -228,33 +240,33 @@ export function JobOptionsFields({
         />
       </Field>
       <Field
-        label="Priority"
-        hint="Lower runs first."
+        label={t("priority")}
+        hint={t("priorityHint")}
         error={fieldError("opts.priority")}
       >
         <NumberInput
-          placeholder="e.g. 10"
+          placeholder={t("priorityPlaceholder")}
           value={form.priority}
           onChange={(priority) => patch({ priority })}
           step="any"
         />
       </Field>
-      <Field label="Run">
+      <Field label={t("run")}>
         <Select
           alwaysSet
-          options={TIMING_OPTIONS}
+          options={timingOptions}
           value={form.timing}
           onChange={(timing) => patch({ timing })}
         />
       </Field>
       {form.timing === "delay" && (
         <Field
-          label="Delay (ms)"
+          label={t("delay")}
           required
           error={fieldError("opts.delay")}
         >
           <NumberInput
-            placeholder="e.g. 30000"
+            placeholder={t("delayPlaceholder")}
             value={form.delay}
             onChange={(delay) => patch({ delay })}
             min={0}
@@ -263,7 +275,7 @@ export function JobOptionsFields({
       )}
       {form.timing === "runAt" && (
         <Field
-          label="Run at"
+          label={t("runAt")}
           required
           error={fieldError("opts.runAt")}
         >
@@ -275,36 +287,36 @@ export function JobOptionsFields({
         </Field>
       )}
       <Field
-        label="Attempts"
-        hint="Attempts allowed in total, 1 or more."
+        label={t("attempts")}
+        hint={t("attemptsHint")}
         error={fieldError("opts.attempts")}
       >
         <NumberInput
-          placeholder="e.g. 3"
+          placeholder={t("attemptsPlaceholder")}
           value={form.attempts}
           onChange={(attempts) => patch({ attempts })}
           min={1}
         />
       </Field>
       <Field
-        label="Backoff (ms)"
-        hint="Fixed delay between attempts."
+        label={t("backoff")}
+        hint={t("backoffHint")}
         error={fieldError("opts.backoff")}
       >
         <NumberInput
-          placeholder="e.g. 5000"
+          placeholder={t("backoffPlaceholder")}
           value={form.backoff}
           onChange={(backoff) => patch({ backoff })}
           min={0}
         />
       </Field>
       <Field
-        label="Timeout (ms)"
-        hint="How long one attempt may run."
+        label={t("timeout")}
+        hint={t("timeoutHint")}
         error={fieldError("opts.timeout")}
       >
         <NumberInput
-          placeholder="e.g. 60000"
+          placeholder={t("timeoutPlaceholder")}
           value={form.timeout}
           onChange={(timeout) => patch({ timeout })}
           min={0}

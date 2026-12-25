@@ -1,4 +1,6 @@
 import type { ApplyJobDefaultsResultDto } from "../../../../api/types";
+import { getText } from "../../../../../kit/i18n";
+import { APPLY_DEFAULTS_TEXT } from "./text";
 
 /**
  * The client side of `POST /queues/:queue/job-defaults/apply`: one call
@@ -135,9 +137,7 @@ export async function runApplyLoop(
         status: "failed",
         totals,
         cursor,
-        error: new Error(
-          "The API answered the same cursor it was sent, so the walk would never end.",
-        ),
+        error: new Error(getText(APPLY_DEFAULTS_TEXT)("loopStuck")),
       };
     }
     cursor = result.next;

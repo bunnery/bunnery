@@ -1,7 +1,6 @@
 import type { JobsSection } from "../../lib/jobs/browser/sections.ts";
 import type { NavItem } from "./layout/nav";
 import type { RouteDef } from "./routing";
-import { EmptyState } from "../kit/components/EmptyState";
 import { SectionUnavailable } from "../kit/components/SectionUnavailable";
 import {
   QueuePermissionScope,
@@ -24,6 +23,7 @@ import {
   WsDocsScreen,
 } from "./screens/lazy";
 import { OverviewScreen } from "./screens/Overview";
+import { NothingToShowScreen } from "./screens/NotFound";
 
 /**
  * The routes this caller can reach, from its nav entries, then the pages of
@@ -45,13 +45,7 @@ export function buildRoutes(
     ) : first ? (
       <Navigate to={first.to} />
     ) : (
-      <div className="screen">
-        <EmptyState
-          headingLevel={1}
-          title="Nothing to show"
-          description="This API offers you no screens. Ask for access, or check the mount's sections."
-        />
-      </div>
+      <NothingToShowScreen />
     ),
   });
   for (const item of nav) {

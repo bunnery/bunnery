@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { TimeRange } from "../../analytics/range";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
@@ -8,8 +9,15 @@ import {
 import { JOB_STATES } from "../../api/contract";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useApiClient } from "../../context";
-import { formatNumber, STATE_LABELS } from "../../format";
+import { STATE_LABELS } from "../../format";
+import { useFormat, useText } from "../../../kit/i18n";
 import { usePollInterval } from "../../live";
+import { OVERVIEW_ADDED_TEXT } from "./addedText";
+
+/** The title's `<muted>` tag: the qualifier, dimmed. */
+function mutedTag(children: ReactNode): ReactNode {
+  return <span className="muted">{children}</span>;
+}
 
 /** Props of {@link AddedByStateGroup}. */
 export interface AddedByStateGroupProps {
@@ -26,6 +34,8 @@ export interface AddedByStateGroupProps {
  * re-read it too, gathered for two seconds (`useOverviewLive`).
  */
 export function AddedByStateGroup({ range }: AddedByStateGroupProps) {
+  const t = useText(OVERVIEW_ADDED_TEXT);
+  const f = useFormat();
   const api = useApiClient();
   const refetchInterval = usePollInterval(ADDED_BY_STATE_POLL_MS);
   const added = useQuery({
@@ -37,8 +47,7 @@ export function AddedByStateGroup({ range }: AddedByStateGroupProps) {
   return (
     <>
       <p className="range-group-title">
-        Added in range, where they are now{" "}
-        <span className="muted">(still stored)</span>
+        {t.rich("title", { muted: mutedTag })}
       </p>
       {added.data ? (
         <dl className="range-cells">
@@ -48,23 +57,22 @@ export function AddedByStateGroup({ range }: AddedByStateGroupProps) {
               className={`range-cell state-${state}`}
             >
               <dt>{STATE_LABELS[state]}</dt>
-              <dd>{formatNumber(added.data.counts[state])}</dd>
+              <dd>{f.number(added.data.counts[state])}</dd>
             </div>
           ))}
           <div className="range-cell range-cell-total">
-            <dt>Total</dt>
-            <dd>{formatNumber(added.data.total)}</dd>
+            <dt>{t("total")}</dt>
+            <dd>{f.number(added.data.total)}</dd>
           </div>
         </dl>
       ) : added.isError ? (
-        <p className="range-note">Could not load: {added.error.message}</p>
+        <p className="range-note">
+          {t("error", { message: added.error.message })}
+        </p>
       ) : (
-        <Spinner label="Loading jobs added in the range" />
+        <Spinner label={t("loading")} />
       )}
-      <p className="range-note">
-        Counted by when jobs were added, not finished, so it will not match
-        Finished in range; queues that remove finished jobs show few completed.
-      </p>
+      <p className="range-note">{t("note")}</p>
     </>
   );
 }

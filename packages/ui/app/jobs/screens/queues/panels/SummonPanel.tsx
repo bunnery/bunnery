@@ -28,8 +28,9 @@ import { RelativeTime } from "../../../components/RelativeTime";
 import { Spinner } from "../../../../kit/components/Spinner";
 import { Table } from "../../../../kit/components/Table";
 import { useToast } from "../../../../kit/components/toast";
+import { useFormat, useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
-import { displayText, formatNumber, plural } from "../../../format";
+import { displayText } from "../../../format";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { canPerform, useCan, useFeature, useMeta } from "../../../meta/hooks";
 import { Link } from "../../../router";
@@ -40,12 +41,10 @@ import { formatMs } from "../duration";
 import { useCanMutate } from "../gating";
 import { useRefreshInterval } from "../live";
 import { budgetUsedText } from "./budgetText";
+import { SUMMON_TEXT } from "./shared/text";
 import { SummonBudget } from "./SummonBudget";
 import { SummonGroupCard } from "./SummonGroupCard";
 import {
-  SUMMON_POLICY_DEFAULT_HINT,
-  SUMMON_POLICY_ELSEWHERE,
-  SUMMON_POLICY_OVERRIDE_HINT,
   summonBudgetDefaulted,
   summonPolicyPerQueue,
   summonPolicyRows,
@@ -53,11 +52,8 @@ import {
 } from "./summonPolicyText";
 import {
   attemptCoverage,
-  COVERAGE_HEADER,
   COVERAGE_NONE,
-  SHARED_UNIT_FORBIDDEN,
   showCoverage,
-  SUMMON_PARTIAL_HINT,
   summonActionsOffered,
   summonCheckSummary,
   summonInert,
@@ -68,6 +64,7 @@ import {
   summonStateKnown,
   summonStyle,
 } from "./summonText";
+import { SUMMON_PANEL_TEXT, SUMMON_POLICY_TEXT } from "./text";
 
 /** Props of {@link SummonPanel}. */
 export interface SummonPanelProps {
@@ -103,6 +100,9 @@ export function SummonPanel({ queue }: SummonPanelProps) {
   const api = useApiClient();
   const canMutate = useCanMutate();
   const refetchInterval = useRefreshInterval("summon");
+  const t = useText(SUMMON_PANEL_TEXT);
+  const summonText = useText(SUMMON_TEXT);
+  const policyText = useText(SUMMON_POLICY_TEXT);
   const [confirming, setConfirming] = useState<"summon" | "reset" | null>(null);
   const [force, setForce] = useState(true);
   // Off each time the dialog opens: clearing the budget is never carried over.
@@ -127,7 +127,7 @@ export function SummonPanel({ queue }: SummonPanelProps) {
       isApiError(error) &&
       error.status === 403
     ) {
-      toast.error(SHARED_UNIT_FORBIDDEN, {
+      toast.error(summonText("sharedUnitForbidden"), {
         description: error.detail ?? error.title,
       });
     }
@@ -148,9 +148,7 @@ export function SummonPanel({ queue }: SummonPanelProps) {
     mutationFn: (budget: boolean) =>
       resetSummon(api, queue, budget ? { budget: true } : {}),
     successMessage: (_result, budget) =>
-      budget
-        ? `Reset the summon state of ${queue}: failures, backoff, circuit and budget usage cleared`
-        : `Reset the summon state of ${queue}: failures, backoff and circuit cleared`,
+      budget ? t("resetDoneBudget", { queue }) : t("resetDone", { queue }),
     invalidate,
     toastErrors: false,
     onError: onActionError,
@@ -159,7 +157,7 @@ export function SummonPanel({ queue }: SummonPanelProps) {
   if (status.isPending) {
     return (
       <Spinner
-        label="Loading summon status"
+        label={t("loading")}
         showLabel
       />
     );
@@ -168,7 +166,7 @@ export function SummonPanel({ queue }: SummonPanelProps) {
     return (
       <ProblemBanner
         error={status.error}
-        title="Could not load the summon status"
+        title={t("loadFailed")}
         onRetry={() => void status.refetch()}
       />
     );
@@ -176,8 +174,8 @@ export function SummonPanel({ queue }: SummonPanelProps) {
   if (status.data === null) {
     return (
       <EmptyState
-        title="No summoner here"
-        description="No summon controller for this queue runs in this API's process."
+        title={t("emptyTitle")}
+        description={t("emptyDescription")}
       />
     );
   }
@@ -209,8 +207,7 @@ export function SummonPanel({ queue }: SummonPanelProps) {
           role="note"
           data-testid="summon-stored"
         >
-          This queue's controller runs in another process: its state is read
-          from the store, and it can be summoned or reset only from there.
+          {t("stored")}
         </p>
       )}
       {data.overlaps !== undefined && data.overlaps.length > 0 && (
@@ -219,9 +216,9 @@ export function SummonPanel({ queue }: SummonPanelProps) {
           role="note"
           data-testid="summon-overlaps"
         >
-          {data.queues === undefined
-            ? `Workers summoned for another summon group (${data.overlaps.map(displayText).join(", ")}) were seen on this queue at the last check: two units may be serving the same queue.`
-            : `Workers summoned for another summon group (${data.overlaps.map(displayText).join(", ")}) were seen on this unit's queues at the last check: two units may be serving the same queues.`}
+          {t(data.queues === undefined ? "overlapsQueue" : "overlapsUnit", {
+            groups: data.overlaps.map(displayText).join(", "),
+          })}
         </p>
       )}
       <SummonState
@@ -249,7 +246,7 @@ export function SummonPanel({ queue }: SummonPanelProps) {
           className="muted"
           data-testid="summon-policy-elsewhere"
         >
-          {SUMMON_POLICY_ELSEWHERE}
+          {policyText("elsewhere")}
         </p>
       )}
       {summonStateKnown(data) && data.pending.length > 0 && (
@@ -263,14 +260,14 @@ export function SummonPanel({ queue }: SummonPanelProps) {
         <div
           className="summon-actions"
           role="group"
-          aria-label="Summon actions"
+          aria-label={t("actionsLabel")}
         >
           <Button
             variant="primary"
             onClick={() => setConfirming("summon")}
             disabled={summon.isPending}
           >
-            Summon now…
+            {t("summonNow")}
           </Button>
           <Button
             onClick={() => {
@@ -279,40 +276,40 @@ export function SummonPanel({ queue }: SummonPanelProps) {
             }}
             disabled={reset.isPending}
           >
-            Reset…
+            {t("reset")}
           </Button>
         </div>
       )}
       <ConfirmDialog
         open={confirming === "summon"}
         onClose={() => setConfirming(null)}
-        title={`Summon a worker for ${queue} now?`}
-        description="Runs one check of the queue's summon controller now. The circuit, the budget, the attempts already on their way and the guard against two controllers summoning at once all still apply."
-        confirmLabel="Summon now"
+        title={t("summonTitle", { queue })}
+        description={t("summonDescription")}
+        confirmLabel={t("summonConfirm")}
         onConfirm={() => summon.mutateAsync(force)}
       >
         <Checkbox
           checked={force}
           onChange={setForce}
-          label="Skip the cooldown"
-          hint="Summon even if the last attempt was recent. Nothing else is skipped."
+          label={t("skipCooldown")}
+          hint={t("skipCooldownHint")}
         />
       </ConfirmDialog>
       <ConfirmDialog
         open={confirming === "reset"}
         onClose={() => setConfirming(null)}
-        title={`Reset the summon state of ${queue}?`}
-        description="Clears the consecutive failures, the backoff and an open circuit, so the next check may summon. Attempts already on their way are kept."
+        title={t("resetTitle", { queue })}
+        description={t("resetDescription")}
         variant="danger"
-        confirmLabel="Reset"
+        confirmLabel={t("resetConfirm")}
         onConfirm={() => reset.mutateAsync(canClearBudget && clearBudget)}
       >
         {canClearBudget && (
           <Checkbox
             checked={clearBudget}
             onChange={setClearBudget}
-            label="Also clear budget usage"
-            hint="Sets the attempts counted this UTC hour and today back to 0, so the budget allows its full limits again. Every controller on the queue shares the counts."
+            label={t("clearBudget")}
+            hint={t("clearBudgetHint")}
           />
         )}
       </ConfirmDialog>
@@ -386,26 +383,29 @@ function SummonState({ status, queue, policy }: SummonStateProps) {
   const detail =
     status.last === undefined ? undefined : summonLastDetail(status.last);
   const known = summonStateKnown(status);
+  const t = useText(SUMMON_PANEL_TEXT);
+  const summonText = useText(SUMMON_TEXT);
+  const f = useFormat();
   return (
     <KeyValue
       items={[
         status.queues !== undefined && {
           key: "unit",
-          label: "Shared unit",
+          label: t("unitLabel"),
           value: (
             <UnitQueues
               queue={queue}
               queues={status.queues}
             />
           ),
-          hint: "One summoned process serves these queues, and this status is the unit's. Only the queues you may read are listed.",
+          hint: t("unitHint"),
         },
         {
           key: "last",
-          label: "Last outcome",
+          label: t("lastLabel"),
           value:
             status.last === undefined || last === undefined ? (
-              <span data-testid="summon-last">None yet</span>
+              <span data-testid="summon-last">{t("noneYet")}</span>
             ) : (
               <span data-testid="summon-last">
                 <Badge
@@ -430,33 +430,33 @@ function SummonState({ status, queue, policy }: SummonStateProps) {
             ),
           hint:
             status.last !== undefined && missing.length > 0
-              ? SUMMON_PARTIAL_HINT
+              ? summonText("partialHint")
               : undefined,
         },
         known && {
           key: "pending",
-          label: "On their way",
+          label: t("pendingLabel"),
           value: (
             <span data-testid="summon-pending-count">
-              {formatNumber(status.pending.length)}
+              {f.number(status.pending.length)}
             </span>
           ),
-          hint: "Summon attempts still counting as workers on their way.",
+          hint: t("pendingHint"),
         },
         known && {
           key: "failures",
-          label: "Consecutive failures",
+          label: t("failuresLabel"),
           value: (
             <span data-testid="summon-failures">
-              {formatNumber(status.failures)}
+              {f.number(status.failures, { maximumFractionDigits: 0 })}
             </span>
           ),
-          hint: "Failed, unavailable or lost attempts in a row, towards the circuit. A throttled call is not counted, and an auth or misconfiguration error counts enough to open it at once. A registration or a reset clears them.",
+          hint: t("failuresHint"),
         },
         known &&
           status.backoffUntil !== undefined && {
             key: "backoff",
-            label: "Backing off until",
+            label: t("backoffLabel"),
             value: (
               <span data-testid="summon-backoff">
                 <RelativeTime value={status.backoffUntil} />
@@ -466,18 +466,18 @@ function SummonState({ status, queue, policy }: SummonStateProps) {
         known &&
           status.circuitOpenUntil !== undefined && {
             key: "circuit",
-            label: "Circuit open until",
+            label: t("circuitLabel"),
             value: (
               <span data-testid="summon-circuit">
                 <RelativeTime value={status.circuitOpenUntil} />
               </span>
             ),
-            hint: "After repeated failures nothing is summoned until then, apart from one trial attempt.",
+            hint: t("circuitHint"),
           },
         known &&
           status.budget !== undefined && {
             key: "budget",
-            label: "Budget",
+            label: t("budgetLabel"),
             value: (
               <>
                 <SummonBudget
@@ -521,26 +521,36 @@ interface UnitQueuesProps {
  * in it, so it never claims the unit's total.
  */
 function UnitQueues({ queue, queues }: UnitQueuesProps) {
+  const t = useText(SUMMON_PANEL_TEXT);
   return (
     <span data-testid="summon-unit">
-      One process for {plural(queues.length, "queue")}:{" "}
-      {queues.map((member, index) => {
-        const current = member === queue;
-        return (
-          <span key={member}>
-            {index > 0 && ", "}
-            <Link
-              to={summonTabPath(member)}
-              title={`The Summon tab of ${member}`}
-            >
-              {displayText(member)}
-            </Link>
-            {current && <span className="muted"> (this queue)</span>}
-          </span>
-        );
+      {t.rich("unitQueues", {
+        count: queues.length,
+        queues: () =>
+          queues.map((member, index) => {
+            const current = member === queue;
+            return (
+              <span key={member}>
+                {index > 0 && ", "}
+                <Link
+                  to={summonTabPath(member)}
+                  title={t("summonTabTitle", { queue: member })}
+                >
+                  {displayText(member)}
+                </Link>
+                {current && <ThisQueue />}
+              </span>
+            );
+          }),
       })}
     </span>
   );
+}
+
+/** The muted mark beside the queue whose Summon tab this is. */
+function ThisQueue() {
+  const t = useText(SUMMON_PANEL_TEXT);
+  return <span className="muted"> {t("thisQueue")}</span>;
 }
 
 /** The summoner: who provides it, what it declares, and its facts. */
@@ -556,17 +566,18 @@ function Summoner({
   const preflight = useProviderPreflight(summoner.providerId);
   const canMutate = useCanMutate();
   const name = displayText(provider.displayName ?? provider.kind);
+  const t = useText(SUMMON_PANEL_TEXT);
   return (
     <div
       className="summon-summoner"
       data-testid="summon-summoner"
     >
-      <h3 className="summon-heading">Summoner</h3>
+      <h3 className="summon-heading">{t("summonerHeading")}</h3>
       <KeyValue
         items={[
           {
             key: "provider",
-            label: "Provider",
+            label: t("providerLabel"),
             value: (
               <span data-testid="summon-provider">
                 {displayText(provider.displayName ?? provider.kind)}{" "}
@@ -578,7 +589,7 @@ function Summoner({
           },
           {
             key: "readiness",
-            label: "Readiness",
+            label: t("readinessLabel"),
             value: (
               <Badge
                 tone={readiness.tone}
@@ -596,22 +607,22 @@ function Summoner({
             : [
                 {
                   key: "style",
-                  label: "Style",
+                  label: t("styleLabel"),
                   value: summonStyle(capabilities.style),
                 },
                 {
                   key: "boot",
                   // The provider's default: the policy's own is in the Policy block.
-                  label: "Provider default boot budget",
+                  label: t("bootLabel"),
                   value: formatMs(capabilities.bootBudgetMs),
-                  hint: "How long an attempt counts as a worker on its way before it is lost, unless the policy sets its own.",
+                  hint: t("bootHint"),
                 },
                 {
                   key: "lifetime",
-                  label: "Longest life",
+                  label: t("lifetimeLabel"),
                   value:
                     capabilities.maxLifetimeMs === null
-                      ? "No platform limit known"
+                      ? t("noPlatformLimit")
                       : formatMs(capabilities.maxLifetimeMs),
                 },
               ]),
@@ -654,6 +665,7 @@ interface SummonPolicyProps {
 function SummonPolicy({ policy, capabilities, queue }: SummonPolicyProps) {
   const rows = summonPolicyRows(policy, capabilities);
   const perQueue = summonPolicyPerQueue(policy);
+  const t = useText(SUMMON_PANEL_TEXT);
   const items = rows.flatMap((row) => [
     {
       key: row.id,
@@ -665,14 +677,14 @@ function SummonPolicy({ policy, capabilities, queue }: SummonPolicyProps) {
       ? [
           {
             key: "per-queue",
-            label: "Per queue",
+            label: t("perQueueLabel"),
             value: (
               <PerQueueTable
                 queue={queue}
                 rows={perQueue}
               />
             ),
-            hint: "Each of the unit's queues' own capacity: what its demand alone may ask for.",
+            hint: t("perQueueHint"),
           },
         ]
       : []),
@@ -682,7 +694,7 @@ function SummonPolicy({ policy, capabilities, queue }: SummonPolicyProps) {
       className="summon-policy"
       data-testid="summon-policy"
     >
-      <h3 className="summon-heading">Policy</h3>
+      <h3 className="summon-heading">{t("policyHeading")}</h3>
       <KeyValue items={items} />
     </div>
   );
@@ -744,13 +756,14 @@ function PolicyPart({
 
 /** The muted "default" tag of a value the policy did not set. */
 function DefaultTag() {
+  const t = useText(SUMMON_POLICY_TEXT);
   return (
     <span
       className="summon-policy-tag muted"
-      title={SUMMON_POLICY_DEFAULT_HINT}
+      title={t("defaultHint")}
       data-testid="summon-policy-default"
     >
-      default
+      {t("defaultTag")}
     </span>
   );
 }
@@ -765,18 +778,19 @@ function PerQueueTable({
   /** The rows ({@link summonPolicyPerQueue}). */
   rows: NonNullable<ReturnType<typeof summonPolicyPerQueue>>;
 }) {
+  const t = useText(SUMMON_PANEL_TEXT);
   return (
     <div data-testid="summon-policy-per-queue">
-      <Table label={`Per-queue capacity of the unit serving ${queue}`}>
+      <Table label={t("perQueueTable", { queue })}>
         <thead>
           <tr>
-            <th scope="col">Queue</th>
-            <th scope="col">Jobs per worker</th>
+            <th scope="col">{t("queueHeader")}</th>
+            <th scope="col">{t("jobsPerWorkerHeader")}</th>
             <th
               scope="col"
               className="num"
             >
-              Max workers
+              {t("maxWorkersHeader")}
             </th>
           </tr>
         </thead>
@@ -805,15 +819,16 @@ function PerQueueTable({
 
 /** The "override" tag of a per-queue value the unit's overrides set. */
 function OverrideTag() {
+  const t = useText(SUMMON_POLICY_TEXT);
   return (
     <>
       {" "}
       <Badge
         tone="accent"
-        title={SUMMON_POLICY_OVERRIDE_HINT}
+        title={t("overrideHint")}
         testId="summon-policy-override"
       >
-        override
+        {t("overrideTag")}
       </Badge>
     </>
   );
@@ -866,22 +881,25 @@ function PendingTable({
   // marks handles withheld.
   const showHandles = pending.some((attempt) => attempt.handles !== undefined);
   const coverage = showCoverage(pending);
+  const t = useText(SUMMON_PANEL_TEXT);
+  const summonText = useText(SUMMON_TEXT);
+  const f = useFormat();
   return (
-    <Table label={`Summon attempts on their way for ${queue}`}>
+    <Table label={t("pendingTable", { queue })}>
       <thead>
         <tr>
-          <th scope="col">Attempt</th>
-          <th scope="col">Started</th>
-          <th scope="col">Lost unless a worker registers</th>
+          <th scope="col">{t("attemptHeader")}</th>
+          <th scope="col">{t("startedHeader")}</th>
+          <th scope="col">{t("lostHeader")}</th>
           <th
             scope="col"
             className="num"
           >
-            Workers
+            {t("workersHeader")}
           </th>
-          <th scope="col">Summoner</th>
-          {coverage && <th scope="col">{COVERAGE_HEADER}</th>}
-          {showHandles && <th scope="col">Handles</th>}
+          <th scope="col">{t("summonerHeader")}</th>
+          {coverage && <th scope="col">{summonText("coverageHeader")}</th>}
+          {showHandles && <th scope="col">{t("handlesHeader")}</th>}
         </tr>
       </thead>
       <tbody>
@@ -899,7 +917,9 @@ function PendingTable({
             <td>
               <RelativeTime value={attempt.until} />
             </td>
-            <td className="num">{formatNumber(attempt.count)}</td>
+            <td className="num">
+              {f.number(attempt.count, { maximumFractionDigits: 0 })}
+            </td>
             <td>{displayText(attempt.kind)}</td>
             {coverage && (
               <td>
@@ -956,7 +976,7 @@ function CoverageCell({ attempt, badges }: CoverageCellProps) {
           >
             {badge.label}
           </Badge>
-          {badge.current && <span className="muted"> (this queue)</span>}
+          {badge.current && <ThisQueue />}
         </li>
       ))}
     </ul>

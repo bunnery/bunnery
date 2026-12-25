@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { JobDto } from "../../api/types";
 import { useState } from "react";
 import {
@@ -9,11 +10,17 @@ import { DialogPresence } from "../../../kit/components/Dialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import { TextInput } from "../../../kit/components/inputs";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { formatNumber } from "../../format";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { FAIL_CONFIRM_TAIL_LENGTH, failConfirmation } from "./failConfirm";
 import { withFriendlyErrors } from "./jobErrors";
+import { FAIL_JOB_TEXT } from "./text";
+
+/** An id or an event's name in a sentence, as code. */
+function code(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** Props of {@link FailJobDialog}. */
 export interface FailJobDialogProps {
@@ -36,6 +43,7 @@ export function FailJobDialog(props: FailJobDialogProps) {
 
 /** The mounted dialog; its state lives exactly as long as one opening. */
 function OpenFailJobDialog({ job, onClose }: FailJobDialogProps) {
+  const t = useText(FAIL_JOB_TEXT);
   const api = useApiClient();
   const [reason, setReason] = useState("");
   const fail = useApiMutation({
@@ -43,7 +51,7 @@ function OpenFailJobDialog({ job, onClose }: FailJobDialogProps) {
       const run = () => failJob(api, job.queue, job.id, text);
       return await withFriendlyErrors("fail", run);
     },
-    successMessage: "Job failed: it is dead, with no attempts left",
+    successMessage: t("failed"),
     invalidate: mutationInvalidation(job.queue),
     // The confirm dialog shows the failure in place.
     toastErrors: false,
@@ -59,25 +67,19 @@ function OpenFailJobDialog({ job, onClose }: FailJobDialogProps) {
       open
       onClose={onClose}
       variant="danger"
-      title="Fail this job?"
-      description={
-        <>
-          Job <code>{job.id}</code> goes to dead for good, with your reason as
-          its failure, whatever attempts it has left. It gets the{" "}
-          <code>failed</code> and <code>dead</code> events and a copy in its
-          dead-letter queue.
-        </>
-      }
-      confirmLabel="Fail job"
-      pendingLabel="Failing…"
+      title={t("title")}
+      description={t.rich("description", { id: job.id, code })}
+      confirmLabel={t("confirm")}
+      pendingLabel={t("pending")}
       confirmText={confirmation.text}
       confirmTextLabel={
-        confirmation.whole ? undefined : (
-          <>
-            Type the id's last {FAIL_CONFIRM_TAIL_LENGTH} characters,{" "}
-            <code>{confirmation.text}</code>, to confirm
-          </>
-        )
+        confirmation.whole
+          ? undefined
+          : t.rich("typeTail", {
+              count: FAIL_CONFIRM_TAIL_LENGTH,
+              text: confirmation.text,
+              code,
+            })
       }
       confirmDisabled={blank || tooLong}
       onConfirm={() => fail.mutateAsync(reason)}
@@ -87,27 +89,24 @@ function OpenFailJobDialog({ job, onClose }: FailJobDialogProps) {
           className="job-note job-note-warning"
           data-testid="fail-active-note"
         >
-          This job is running. Failing it does not stop its code: its worker
-          loses the job's lock at its next heartbeat and the attempt's signal is
-          aborted, but the processor runs until it returns, and whatever it
-          returns or throws is discarded.
+          {t("activeNote")}
         </p>
       )}
       <Field
-        label="Reason"
+        label={t("reason")}
         required
-        hint={`Recorded as the job's failure, exactly as typed. At most ${formatNumber(FAIL_REASON_MAX_LENGTH)} characters.`}
+        hint={t("reasonHint", { max: FAIL_REASON_MAX_LENGTH })}
         error={
           fail.fieldErrors.reason ??
           (tooLong
-            ? `At most ${formatNumber(FAIL_REASON_MAX_LENGTH)} characters.`
+            ? t("reasonTooLong", { max: FAIL_REASON_MAX_LENGTH })
             : reason !== "" && blank
-              ? "Spaces alone are not a reason: type some text."
+              ? t("reasonBlank")
               : undefined)
         }
       >
         <TextInput
-          placeholder="e.g. Cancelled by support: duplicate order"
+          placeholder={t("reasonPlaceholder")}
           value={reason}
           onChange={setReason}
           disabled={fail.isPending}

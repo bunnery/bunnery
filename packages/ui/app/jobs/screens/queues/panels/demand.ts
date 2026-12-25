@@ -1,5 +1,7 @@
 import type { QueueDemandDto } from "../../../api/types";
+import { getText } from "../../../../kit/i18n";
 import { formatNumber } from "../../../format";
+import { DEMAND_TEXT } from "./demandFigures/text";
 
 /**
  * How a demand reading is written, so the UI never states a lower bound or
@@ -68,52 +70,30 @@ export function demandFigureHint(
   figure: DemandFigure,
 ): string | undefined {
   const { atLeast, approximate } = qualify(reading, figure);
+  const t = getText(DEMAND_TEXT);
   const parts = [
-    atLeast &&
-      "At least this many: a count reached the backend's cap, so the figures are lower bounds.",
-    approximate &&
-      "Approximate: this backend cannot count demand directly, so the figure is right as a trigger but not as a count.",
+    atLeast && t("atLeastHint"),
+    approximate && t("approximateHint"),
   ].filter((part): part is string => part !== false);
   return parts.length === 0 ? undefined : parts.join(" ");
 }
 
-/** What each figure means, for the panel's labels and hints. */
+/** A message of {@link DEMAND_TEXT}. */
+type DemandKey = keyof (typeof DEMAND_TEXT)["messages"];
+
+/** What each figure means, for the panel's labels and hints: their messages' keys. */
 export const DEMAND_FIGURES: readonly {
   /** The figure. */
   figure: DemandFigure;
-  /** Its label. */
-  label: string;
-  /** What it counts. */
-  hint: string;
+  /** Its label's key. */
+  label: DemandKey;
+  /** The key of what it counts. */
+  hint: DemandKey;
 }[] = [
-  {
-    figure: "demand",
-    label: "Demand",
-    hint: "Work a worker could claim now: waiting, due now and stalled. 0 while the queue is paused. Point a launch-style scaler (a KEDA ScaledJob, an ACA event job) here.",
-  },
-  {
-    figure: "outstanding",
-    label: "Outstanding",
-    hint: "Every unfinished job, each once: demand plus the jobs being worked on. It stays above 0 while a worker is busy on a long job. 0 while paused. Point a scale-style scaler (a KEDA ScaledObject) here.",
-  },
-  {
-    figure: "waiting",
-    label: "Waiting",
-    hint: "Jobs in waiting.",
-  },
-  {
-    figure: "dueNow",
-    label: "Due now",
-    hint: "Delayed jobs and pending retries whose time has passed, not yet promoted to waiting.",
-  },
-  {
-    figure: "stalled",
-    label: "Stalled",
-    hint: "Active jobs whose worker died holding them: what the stalled sweep would recover now.",
-  },
-  {
-    figure: "active",
-    label: "Active",
-    hint: "Jobs being worked on, stalled ones included.",
-  },
+  { figure: "demand", label: "demandLabel", hint: "demandHint" },
+  { figure: "outstanding", label: "outstandingLabel", hint: "outstandingHint" },
+  { figure: "waiting", label: "waitingLabel", hint: "waitingHint" },
+  { figure: "dueNow", label: "dueNowLabel", hint: "dueNowHint" },
+  { figure: "stalled", label: "stalledLabel", hint: "stalledHint" },
+  { figure: "active", label: "activeLabel", hint: "activeHint" },
 ];

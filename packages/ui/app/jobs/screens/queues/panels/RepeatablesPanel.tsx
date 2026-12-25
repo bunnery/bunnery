@@ -19,14 +19,15 @@ import { ProblemBanner } from "../../../components/ProblemBanner";
 import { RelativeTime } from "../../../components/RelativeTime";
 import { Spinner } from "../../../../kit/components/Spinner";
 import { Table } from "../../../../kit/components/Table";
+import { useFormat, useText } from "../../../../kit/i18n";
 import { useClientPage } from "../../../../kit/components/useClientPage";
 import { useApiClient } from "../../../context";
-import { formatNumber } from "../../../format";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { useRefreshInterval } from "../live";
 import { describeSchedule } from "../queueFormat";
 import { EditRepeatableDataDialog } from "./EditRepeatableDataDialog";
 import { explainSeriesError } from "./repeatableErrors";
+import { REPEATABLES_TEXT } from "./text";
 
 /**
  * Repeat series per page.
@@ -64,6 +65,8 @@ export function RepeatablesPanel({
   canEdit = false,
 }: RepeatablesPanelProps) {
   const api = useApiClient();
+  const t = useText(REPEATABLES_TEXT);
+  const f = useFormat();
   const [removing, setRemoving] = useState<RepeatableDto | null>(null);
   const [editing, setEditing] = useState<RepeatableDto | null>(null);
   const refetchInterval = useRefreshInterval("repeatables");
@@ -74,7 +77,7 @@ export function RepeatablesPanel({
   });
   const remove = useApiMutation({
     mutationFn: (key: string) => removeRepeatable(api, queue, key),
-    successMessage: (_result, key) => `Removed the repeat series ${key}`,
+    successMessage: (_result, key) => t("removed", { key }),
     invalidate: mutationInvalidations(queue),
     toastErrors: false,
   });
@@ -95,10 +98,8 @@ export function RepeatablesPanel({
       }
     },
     successMessage: (_result, { key, to }) =>
-      to === "disable"
-        ? `Disabled the repeat series ${key}: it schedules nothing until enabled`
-        : `Enabled the repeat series ${key}: its next occurrence is scheduled from now`,
-    errorTitle: "Could not change the repeat series",
+      to === "disable" ? t("disabled", { key }) : t("enabled", { key }),
+    errorTitle: t("toggleFailed"),
     invalidate: mutationInvalidations(queue),
   });
   // Cut before the guards below: the page is a hook, and the panel returns
@@ -108,7 +109,7 @@ export function RepeatablesPanel({
   if (repeatables.isPending) {
     return (
       <Spinner
-        label="Loading repeatables"
+        label={t("loading")}
         showLabel
       />
     );
@@ -117,7 +118,7 @@ export function RepeatablesPanel({
     return (
       <ProblemBanner
         error={repeatables.error}
-        title="Could not load repeatables"
+        title={t("loadFailed")}
         onRetry={() => void repeatables.refetch()}
       />
     );
@@ -132,36 +133,36 @@ export function RepeatablesPanel({
   if (items.length === 0) {
     return (
       <EmptyState
-        title="No repeatables"
-        description="No repeat series is scheduled on this queue."
+        title={t("emptyTitle")}
+        description={t("emptyDescription")}
       />
     );
   }
   return (
     <>
-      <Table label={`Repeatables of ${queue}`}>
+      <Table label={t("tableLabel", { queue })}>
         <thead>
           <tr>
-            <th scope="col">Key</th>
-            <th scope="col">Name</th>
-            <th scope="col">Schedule</th>
-            <th scope="col">Next run</th>
+            <th scope="col">{t("keyHeader")}</th>
+            <th scope="col">{t("nameHeader")}</th>
+            <th scope="col">{t("scheduleHeader")}</th>
+            <th scope="col">{t("nextRunHeader")}</th>
             <th
               scope="col"
               className="num"
               data-priority="3"
             >
-              Runs
+              {t("runsHeader")}
             </th>
             <th
               scope="col"
               data-priority="2"
             >
-              Data
+              {t("dataHeader")}
             </th>
             {hasActions && (
               <th scope="col">
-                <span className="visually-hidden">Actions</span>
+                <span className="visually-hidden">{t("actionsHeader")}</span>
               </th>
             )}
           </tr>
@@ -179,9 +180,9 @@ export function RepeatablesPanel({
                     {" "}
                     <Badge
                       tone="warning"
-                      title="Schedules nothing until it is enabled"
+                      title={t("disabledHint")}
                     >
-                      Disabled
+                      {t("disabledBadge")}
                     </Badge>
                   </>
                 )}
@@ -190,15 +191,15 @@ export function RepeatablesPanel({
               <td>{describeSchedule(series)}</td>
               <td data-testid={`repeatable-next-${series.key}`}>
                 {series.disabled ? (
-                  "paused (disabled)"
+                  t("pausedDisabled")
                 ) : (
                   <RelativeTime value={series.nextRunAt} />
                 )}
               </td>
               <td className="num">
-                {formatNumber(series.count)}
+                {f.number(series.count, { maximumFractionDigits: 0 })}
                 {series.limit !== undefined &&
-                  ` / ${formatNumber(series.limit)}`}
+                  ` / ${f.number(series.limit, { maximumFractionDigits: 0 })}`}
               </td>
               <td className="repeatable-data">
                 {series.data === undefined ? (
@@ -206,7 +207,7 @@ export function RepeatablesPanel({
                 ) : (
                   <JsonView
                     value={series.data}
-                    label={`Data of ${series.key}`}
+                    label={t("dataLabel", { key: series.key })}
                     expandDepth={0}
                   />
                 )}
@@ -217,10 +218,10 @@ export function RepeatablesPanel({
                     {canEdit && (
                       <Button
                         size="sm"
-                        aria-label={`Edit the data of repeatable ${series.key}`}
+                        aria-label={t("editLabel", { key: series.key })}
                         onClick={() => setEditing(series)}
                       >
-                        Edit data…
+                        {t("edit")}
                       </Button>
                     )}
                     {canDisable && !series.disabled && (
@@ -253,10 +254,10 @@ export function RepeatablesPanel({
                       <Button
                         size="sm"
                         variant="danger"
-                        aria-label={`Remove repeatable ${series.key}`}
+                        aria-label={t("removeLabel", { key: series.key })}
                         onClick={() => setRemoving(series)}
                       >
-                        Remove…
+                        {t("remove")}
                       </Button>
                     )}
                   </div>
@@ -268,7 +269,7 @@ export function RepeatablesPanel({
       </Table>
       {page.paged && (
         <Pager
-          label="Repeatable pages"
+          label={t("pagerLabel")}
           offset={page.offset}
           limit={page.limit}
           total={page.total}
@@ -284,10 +285,10 @@ export function RepeatablesPanel({
       <ConfirmDialog
         open={removing !== null}
         onClose={() => setRemoving(null)}
-        title={`Remove the repeat series ${removing?.key ?? ""}?`}
-        description="No further occurrences are scheduled. Jobs it already produced stay."
+        title={t("confirmTitle", { key: removing?.key ?? "" })}
+        description={t("confirmDescription")}
         variant="danger"
-        confirmLabel="Remove"
+        confirmLabel={t("confirmLabel")}
         onConfirm={() =>
           removing ? remove.mutateAsync(removing.key) : undefined
         }
@@ -310,16 +311,21 @@ interface ToggleButtonProps {
 
 /** A series' Disable or Enable button: idempotent, so it asks no confirmation. */
 function ToggleButton({ series, to, pending, onClick }: ToggleButtonProps) {
-  const label = to === "disable" ? "Disable" : "Enable";
+  const t = useText(REPEATABLES_TEXT);
+  const disabling = to === "disable";
   return (
     <Button
       size="sm"
-      aria-label={`${label} repeatable ${series.key}`}
+      aria-label={t(disabling ? "disableLabel" : "enableLabel", {
+        key: series.key,
+      })}
       disabled={pending}
       aria-busy={pending || undefined}
       onClick={onClick}
     >
-      {pending ? `${to === "disable" ? "Disabling" : "Enabling"}…` : label}
+      {pending
+        ? t(disabling ? "disabling" : "enabling")
+        : t(disabling ? "disable" : "enable")}
     </Button>
   );
 }

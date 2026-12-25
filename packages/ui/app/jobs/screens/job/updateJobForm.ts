@@ -1,5 +1,7 @@
 import type { JobState, UpdateJobBody } from "../../api/types";
 import type { JsonEditorState } from "../../../kit/components/jsonParse";
+import { getText } from "../../../kit/i18n";
+import { JOB_FORM_TEXT, UPDATE_JOB_TEXT } from "./text";
 
 /** What the form holds. */
 export interface UpdateJobForm {
@@ -29,28 +31,30 @@ export type UpdateJobErrors = Partial<
  * is conditional.
  */
 export function validateUpdateForm(form: UpdateJobForm): UpdateJobErrors {
+  const t = getText(UPDATE_JOB_TEXT);
+  const field = getText(JOB_FORM_TEXT);
   const errors: UpdateJobErrors = {};
   if (
     !form.changeData &&
     form.priority === undefined &&
     form.runAt === undefined
   ) {
-    errors.form = "Change at least one of data, priority or run time.";
+    errors.form = t("nothingChanged");
   }
   if (form.changeData) {
     if (form.data.error) {
-      errors.data = "The data is not valid JSON.";
+      errors.data = field("dataInvalid");
     } else if (form.data.overLimit) {
-      errors.data = "The data is larger than the API accepts.";
+      errors.data = field("dataTooLarge");
     } else if (form.data.value === undefined) {
-      errors.data = "Enter the new data as JSON (null is allowed).";
+      errors.data = t("dataMissing");
     }
   }
   if (form.priority !== undefined && !Number.isFinite(form.priority)) {
-    errors.priority = "Enter a number.";
+    errors.priority = field("number");
   }
   if (form.conditional && form.onlyIn.length === 0) {
-    errors.onlyIn = "Pick at least one state, or untick the condition.";
+    errors.onlyIn = t("noState");
   }
   return errors;
 }

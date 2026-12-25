@@ -1,17 +1,20 @@
+import type { ReactNode } from "react";
 import type { SummonGroupStatusDto } from "../../../api/types";
 import type { GroupCircuit, GroupShare } from "./summonGroupText";
 import { Badge } from "../../../../kit/components/Badge";
 import { cx } from "../../../../kit/components/classNames";
+import { useFormat, useText } from "../../../../kit/i18n";
 import { KeyValue } from "../../../../kit/components/KeyValue";
 import { RelativeTime } from "../../../components/RelativeTime";
 import { Table } from "../../../../kit/components/Table";
-import { displayText, formatNumber, plural } from "../../../format";
+import { displayText } from "../../../format";
 import { useUiConfig } from "../../../context";
 import { useNow } from "../../../hooks/useNow";
 import { useFeature, useUntargetedCanFn } from "../../../meta/hooks";
 import { Link } from "../../../router";
 import { summonGroupPath, summonTabPath } from "../../summoning/paths";
 import { budgetUsedText, utcResetLabel } from "./budgetText";
+import { SUMMON_GROUP_TEXT } from "./shared/text";
 import { SummonBudget } from "./SummonBudget";
 import {
   circuitKindLabel,
@@ -19,8 +22,35 @@ import {
   groupIsShared,
   groupShares,
   groupSharesText,
-  SHARED_UNIT_TITLE,
 } from "./summonGroupText";
+import { nodeTag, relativeTimeTag } from "../../../components/tags";
+
+/** A tag linking its words to `queue`'s Summon tab, with `title` on hover. */
+function summonTabLinkTag(
+  queue: string,
+  title: string,
+): (children: ReactNode) => ReactNode {
+  return (children) => (
+    <Link
+      to={summonTabPath(queue)}
+      title={title}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** A tag showing its words as a warning badge, with `title` on hover. */
+function warningBadgeTag(title: string): (children: ReactNode) => ReactNode {
+  return (children) => (
+    <Badge
+      tone="warning"
+      title={title}
+    >
+      {children}
+    </Badge>
+  );
+}
 
 /** Props of {@link SummonGroupCard}. */
 export interface SummonGroupCardProps {
@@ -55,23 +85,26 @@ export function SummonGroupCard({ group, queue, kind }: SummonGroupCardProps) {
   const shares = groupShares(group);
   const circuits = groupCircuits(group, kind);
   const sharesText = groupSharesText(group);
+  const t = useText(SUMMON_GROUP_TEXT);
   return (
     <section
       className="summon-group"
       data-testid="summon-group"
-      aria-label={`Summon group ${group.name}`}
+      aria-label={t("cardLabel", { group: group.name })}
     >
       <h3 className="summon-heading">
-        Summon group <GroupName name={group.name} />
+        {t.rich("cardHeading", {
+          name: nodeTag(<GroupName name={group.name} />),
+        })}
         {groupIsShared(group) && (
           <>
             {" "}
             <Badge
               tone="neutral"
-              title={SHARED_UNIT_TITLE}
+              title={t("sharedUnitTitle")}
               testId="summon-group-unit"
             >
-              Shared unit
+              {t("sharedUnit")}
             </Badge>
           </>
         )}
@@ -80,7 +113,7 @@ export function SummonGroupCard({ group, queue, kind }: SummonGroupCardProps) {
         items={[
           {
             key: "group-budget",
-            label: "Group budget",
+            label: t("groupBudget"),
             value: (
               <SummonBudget
                 budget={group.budget}
@@ -91,7 +124,7 @@ export function SummonGroupCard({ group, queue, kind }: SummonGroupCardProps) {
           },
           ...circuits.map((circuit) => ({
             key: `circuit-${circuit.kind ?? ""}`,
-            label: `Shared circuit, ${circuitKindLabel(circuit.kind)}`,
+            label: t("sharedCircuit", { kind: circuitKindLabel(circuit.kind) }),
             value: <CircuitState circuit={circuit} />,
           })),
         ]}
@@ -142,13 +175,14 @@ function GroupName({
   const stored = useFeature("summonStoredStatus") === true;
   // The untargeted map: what the nav, and so the routes, were built from.
   const canList = useUntargetedCanFn()("queues.list");
+  const t = useText(SUMMON_GROUP_TEXT);
   if (!(shown && listed && stored && canList)) {
     return <span data-testid="summon-group-name">{name}</span>;
   }
   return (
     <Link
       to={summonGroupPath(name)}
-      title={`The group ${name} on the Summoning screen`}
+      title={t("groupLinkTitle", { group: name })}
       data-testid="summon-group-name"
     >
       {name}
@@ -171,18 +205,20 @@ interface SharesTableProps {
  * queue), per member queue the caller may read.
  */
 function SharesTable({ label, queue, shares }: SharesTableProps) {
+  const t = useText(SUMMON_GROUP_TEXT);
+  const f = useFormat();
   return (
     <Table label={label}>
       <thead>
         <tr>
-          <th scope="col">Queue</th>
+          <th scope="col">{t("queueHeader")}</th>
           <th
             scope="col"
             className="num"
           >
-            Attempts today
+            {t("attemptsTodayHeader")}
           </th>
-          <th scope="col">Last</th>
+          <th scope="col">{t("lastHeader")}</th>
         </tr>
       </thead>
       <tbody>
@@ -198,13 +234,15 @@ function SharesTable({ label, queue, shares }: SharesTableProps) {
               <th scope="row">
                 <Link
                   to={summonTabPath(share.queue)}
-                  title={`The Summon tab of ${share.queue}`}
+                  title={t("summonTabTitle", { queue: share.queue })}
                 >
                   {share.queue}
                 </Link>
-                {current && <span className="muted"> (this queue)</span>}
+                {current && <span className="muted"> {t("thisQueue")}</span>}
               </th>
-              <td className="num">{formatNumber(share.day)}</td>
+              <td className="num">
+                {f.number(share.day, { maximumFractionDigits: 0 })}
+              </td>
               <td>
                 <RelativeTime value={share.lastAt} />
               </td>
@@ -243,11 +281,12 @@ export function CircuitState({
   testId,
 }: CircuitStateProps) {
   const now = useNow();
+  const t = useText(SUMMON_GROUP_TEXT);
   const label = circuitKindLabel(circuit.kind);
   const id =
     testId ??
     `summon-group-circuit-${circuit.kind === undefined || circuit.kind === "" ? "this-summoner" : circuit.kind}`;
-  const failures = `${plural(circuit.failures, "consecutive failure")} across the group`;
+  const failures = t("failures", { count: circuit.failures });
   const opened = circuit.openedBy;
   const detail =
     opened?.detail === undefined ? undefined : displayText(opened.detail);
@@ -259,39 +298,44 @@ export function CircuitState({
         data-open="false"
         title={failures}
       >
-        {label}: closed
+        {t("closedCompact", { kind: label })}
       </span>
     ) : (
       <span
         data-testid={id}
         data-open="false"
       >
-        <Badge tone="success">Closed</Badge>{" "}
+        <Badge tone="success">{t("closed")}</Badge>{" "}
         <span className="muted">{failures}</span>
       </span>
     );
   }
-  const openedBy = opened !== undefined && (
-    <>
-      , opened by{" "}
-      <Link
-        to={summonTabPath(opened.queue)}
-        title={`The Summon tab of ${opened.queue}`}
-      >
-        {opened.queue}
-      </Link>
-    </>
-  );
+  const openArgs = {
+    time: utcResetLabel(openUntil, now),
+    relative: relativeTimeTag(openUntil),
+    opened: opened === undefined ? "no" : "yes",
+    queue: opened?.queue ?? "",
+    link:
+      opened === undefined
+        ? nodeTag(null)
+        : summonTabLinkTag(
+            opened.queue,
+            t("summonTabTitle", { queue: opened.queue }),
+          ),
+  };
   if (compact) {
     return (
       <span
         className="summon-group-circuit is-open"
         data-testid={id}
         data-open="true"
-        title={detail === undefined ? failures : `${failures}: ${detail}`}
+        title={
+          detail === undefined
+            ? failures
+            : t("failuresDetail", { failures, detail })
+        }
       >
-        {label}: open until {utcResetLabel(openUntil, now)} (
-        <RelativeTime value={openUntil} />){openedBy}
+        {t.rich("openCompact", { ...openArgs, kind: label })}
       </span>
     );
   }
@@ -301,14 +345,10 @@ export function CircuitState({
       data-testid={id}
       data-open="true"
     >
-      <Badge
-        tone="warning"
-        title="After repeated failures across the group nothing is summoned for this kind until then, apart from one trial attempt."
-      >
-        Open
-      </Badge>{" "}
-      until {utcResetLabel(openUntil, now)} (
-      <RelativeTime value={openUntil} />){openedBy}
+      {t.rich("open", {
+        ...openArgs,
+        badge: warningBadgeTag(t("openHint")),
+      })}
       {detail !== undefined && <span className="muted"> — {detail}</span>}
     </span>
   );

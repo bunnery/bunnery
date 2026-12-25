@@ -1,4 +1,6 @@
 import type { SummonGroupStatusDto } from "../../../api/types";
+import { getText } from "../../../../kit/i18n";
+import { SUMMON_GROUP_TEXT } from "./shared/text";
 
 /**
  * A summon group in the shapes its views draw: the member queues' shares of
@@ -89,7 +91,9 @@ export function groupCircuits(
 
 /** A circuit's kind as a label: the kind, or "this summoner" when it is not known here. */
 export function circuitKindLabel(kind: string | undefined): string {
-  return kind === undefined || kind === "" ? "this summoner" : kind;
+  return kind === undefined || kind === ""
+    ? getText(SUMMON_GROUP_TEXT)("thisSummoner")
+    : kind;
 }
 
 /**
@@ -104,15 +108,20 @@ export function groupIsShared(
   return group.unit === "shared";
 }
 
-/** The tooltip of a shared unit's mark, on the group card and the groups list. */
-export const SHARED_UNIT_TITLE =
-  "One summoned process serves every queue of this group.";
+/**
+ * The tooltip of a shared unit's mark on the Summoning screen's groups list,
+ * in English: that screen reads it until it takes {@link SUMMON_GROUP_TEXT}'s
+ * `sharedUnitTitle`, which the group card shows.
+ */
+export const SHARED_UNIT_TITLE = SUMMON_GROUP_TEXT.messages.sharedUnitTitle;
 
 /** The Summoning screen's groups list: what a group's Unit cell says. */
 export function groupUnitLabel(
   group: Pick<SummonGroupStatusDto, "unit">,
 ): string {
-  return groupIsShared(group) ? "Shared" : "Per queue";
+  return getText(SUMMON_GROUP_TEXT)(
+    groupIsShared(group) ? "unitShared" : "unitPerQueue",
+  );
 }
 
 /** How the group card words its shares of today's attempts. */
@@ -135,27 +144,38 @@ export interface GroupSharesText {
 export function groupSharesText(
   group: Pick<SummonGroupStatusDto, "name" | "unit">,
 ): GroupSharesText {
+  const t = getText(SUMMON_GROUP_TEXT);
   return groupIsShared(group)
     ? {
-        heading: "Attempts serving each queue today",
-        note: "One attempt serves every queue of the unit, so each counts it: these do not add up to the group's budget.",
-        empty: "No attempts served the unit's queues today.",
-        tableLabel: `Attempts serving each queue of the group ${group.name} today`,
+        heading: t("sharedSharesHeading"),
+        note: t("sharedSharesNote"),
+        empty: t("sharedSharesEmpty"),
+        tableLabel: t("sharedSharesTable", { group: group.name }),
       }
     : {
-        heading: "Charged today",
+        heading: t("sharesHeading"),
         note: undefined,
-        empty: "No attempts charged to the group today.",
-        tableLabel: `Attempts charged to the group ${group.name} today`,
+        empty: t("sharesEmpty"),
+        tableLabel: t("sharesTable", { group: group.name }),
       };
 }
 
-/** The Summoning screen's groups list: the header of each group's shares of today's attempts. */
-export const GROUPS_TODAY_HEADER = "Today, per queue";
+/**
+ * The Summoning screen's groups list: the header of each group's shares of
+ * today's attempts, in English until that screen reads
+ * {@link SUMMON_GROUP_TEXT}'s `todayHeader`.
+ */
+export const GROUPS_TODAY_HEADER = SUMMON_GROUP_TEXT.messages.todayHeader;
 
-/** That header's tooltip: what a count means for each kind of group. */
-export const GROUPS_TODAY_TITLE =
-  "For a per-queue group, each count is the attempts that queue charged to the group today. For a shared unit, each attempt is counted on every queue it served, so the counts do not add up to the group's.";
+/**
+ * That header's tooltip, in English until the Summoning screen reads
+ * {@link SUMMON_GROUP_TEXT}'s `todayTitle`.
+ */
+export const GROUPS_TODAY_TITLE = SUMMON_GROUP_TEXT.messages.todayTitle;
 
-/** The muted note in a shared unit's "Today, per queue" cell. */
-export const SHARED_UNIT_ROW_NOTE = "each attempt serves every queue";
+/**
+ * The muted note in a shared unit's "Today, per queue" cell, in English
+ * until the Summoning screen reads {@link SUMMON_GROUP_TEXT}'s
+ * `sharedRowNote`.
+ */
+export const SHARED_UNIT_ROW_NOTE = SUMMON_GROUP_TEXT.messages.sharedRowNote;

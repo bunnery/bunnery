@@ -19,17 +19,15 @@ import { Button } from "../../../../../kit/components/Button";
 import { Dialog } from "../../../../../kit/components/Dialog";
 import { Checkbox } from "../../../../../kit/components/inputs";
 import { KeyValue } from "../../../../../kit/components/KeyValue";
+import { useFormat, useText } from "../../../../../kit/i18n";
 import { ProblemBanner } from "../../../../components/ProblemBanner";
 import { useApiClient } from "../../../../context";
-import { formatNumber, plural, STATE_LABELS } from "../../../../format";
+import { STATE_LABELS } from "../../../../format";
 import { useMeta } from "../../../../meta/hooks";
 import { emptyTotals, runApplyLoop } from "./applyLoop";
 import { describeValue, KEY_TEXT } from "./draft";
-import {
-  APPLY_IRREVERSIBLE,
-  EXHAUSTED_WARNING,
-  INCLUDE_UNMARKED_HINT,
-} from "./text";
+import { APPLY_DEFAULTS_TEXT, JOB_DEFAULTS_TEXT } from "./text";
+import { codeTag } from "../../../../components/tags";
 
 /** Props of {@link ApplyDefaultsDialog}. */
 export interface ApplyDefaultsDialogProps {
@@ -106,6 +104,8 @@ export function ApplyDefaultsDialog({
   const api = useApiClient();
   const meta = useMeta();
   const queryClient = useQueryClient();
+  const t = useText(APPLY_DEFAULTS_TEXT);
+  const keyText = useText(JOB_DEFAULTS_TEXT);
   const [defaults, setDefaults] = useState(initial);
   const [states, setStates] = useState<readonly JobDefaultsApplyState[]>(
     JOB_DEFAULTS_APPLY_STATES,
@@ -214,7 +214,8 @@ export function ApplyDefaultsDialog({
     );
 
   const nothingOverridden = defaults.overridden.length === 0;
-  const applyLabel = `Apply to ${formatNumber(upperBound)} pending ${upperBound === 1 ? "job" : "jobs"}`;
+  const applyLabel = t("apply", { count: upperBound });
+  const yes = (on: boolean) => (on ? "yes" : "no");
 
   return (
     <Dialog
@@ -225,17 +226,17 @@ export function ApplyDefaultsDialog({
       showCloseButton={!running}
       size="lg"
       role="alertdialog"
-      title={`Apply the job defaults of ${queue} to pending jobs?`}
-      description={APPLY_IRREVERSIBLE}
+      title={t("title", { queue })}
+      description={t("irreversible")}
       footer={
         phase.kind === "confirm" ? (
           <>
-            <Button onClick={onClose}>Cancel</Button>
+            <Button onClick={onClose}>{t("cancel")}</Button>
             <Button
               onClick={() => void walk(true)}
               disabled={selected.length === 0 || nothingOverridden}
             >
-              {preview ? "Preview again" : "Preview (dry run)"}
+              {preview ? t("previewAgain") : t("preview")}
             </Button>
             <Button
               variant="danger"
@@ -253,7 +254,7 @@ export function ApplyDefaultsDialog({
             }}
             disabled={phase.stopping}
           >
-            {phase.stopping ? "Stopping after this batch…" : "Cancel"}
+            {phase.stopping ? t("stopping") : t("cancel")}
           </Button>
         ) : (
           <>
@@ -269,14 +270,14 @@ export function ApplyDefaultsDialog({
                   }
                 }}
               >
-                Continue from where it stopped
+                {t("resume")}
               </Button>
             )}
             <Button
               variant="primary"
               onClick={onClose}
             >
-              Close
+              {t("close")}
             </Button>
           </>
         )
@@ -285,79 +286,74 @@ export function ApplyDefaultsDialog({
       {phase.kind === "confirm" && (
         <>
           <p>
-            Writes, into each pending job whose own <code>add()</code> did not
-            pass it:
+            {t.rich("writes", {
+              code: codeTag,
+            })}
           </p>
           <ul
             className="job-defaults-apply-keys"
-            aria-label="Values written"
+            aria-label={t("valuesWritten")}
           >
             {defaults.overridden.map((key) => (
               <li key={key}>
-                {KEY_TEXT[key].label}:{" "}
-                {describeValue(key, defaults.effective[key])}
+                {t("valueWritten", {
+                  label: keyText(KEY_TEXT[key].label),
+                  value: describeValue(key, defaults.effective[key]),
+                })}
               </li>
             ))}
           </ul>
-          {nothingOverridden && (
-            <p role="alert">
-              Nothing is overridden, so there is nothing to apply.
-            </p>
-          )}
+          {nothingOverridden && <p role="alert">{t("nothingOverridden")}</p>}
           <fieldset className="job-defaults-apply-states">
-            <legend>States</legend>
+            <legend>{t("states")}</legend>
             {JOB_DEFAULTS_APPLY_STATES.map((state) => (
               <Checkbox
                 key={state}
-                label={`${STATE_LABELS[state]} (${formatNumber(defaults.pending[state])})`}
+                label={t("state", {
+                  state: STATE_LABELS[state],
+                  count: Math.round(defaults.pending[state]),
+                })}
                 checked={states.includes(state)}
                 onChange={(on) => toggle(state, on)}
               />
             ))}
             {selected.length === 0 && (
-              <p className="field-error">Tick at least one state.</p>
+              <p className="field-error">{t("tickOne")}</p>
             )}
           </fieldset>
           <Checkbox
-            label="Include jobs added before this version"
-            hint={INCLUDE_UNMARKED_HINT}
+            label={t("includeUnmarked")}
+            hint={t("includeUnmarkedHint")}
             checked={includeUnmarked}
             onChange={setIncludeUnmarked}
           />
-          <p className="muted">
-            {plural(upperBound, "pending job")} is an upper bound: jobs that
-            passed these options explicitly, or were added before this version,
-            are counted in it and left alone. Run a preview for the exact
-            figure. Active, completed and dead jobs are never touched.
-          </p>
+          <p className="muted">{t("upperBound", { count: upperBound })}</p>
           {defaults.overridden.includes("priority") && (
-            <p className="muted">
-              Changing priority re-sorts the backlog: until the walk ends, some
-              jobs are re-sorted and others not yet.
-            </p>
+            <p className="muted">{t("priorityNote")}</p>
           )}
           {warnExhausted && (
             <p
               className="job-defaults-warning"
               data-testid="exhausted-warning"
             >
-              {EXHAUSTED_WARNING}
+              {t("exhaustedWarning")}
               {preview !== undefined &&
                 preview.outcome.totals.exhausted > 0 && (
                   <>
                     {" "}
-                    The preview found{" "}
-                    {plural(preview.outcome.totals.exhausted, "such job")}.
+                    {t("previewFound", {
+                      count: preview.outcome.totals.exhausted,
+                    })}
                   </>
                 )}
             </p>
           )}
           {preview && (
             <section
-              aria-label="Preview"
+              aria-label={t("previewLabel")}
               className="job-defaults-preview"
             >
-              <h3>Preview: nothing was written</h3>
+              <h3>{t("previewHeading")}</h3>
               <ApplyResult
                 totals={preview.outcome.totals}
                 dryRun
@@ -373,17 +369,18 @@ export function ApplyDefaultsDialog({
           data-testid="apply-progress"
         >
           <p>
-            {phase.dryRun ? "Previewing" : "Applying"}… examined{" "}
-            {formatNumber(phase.totals.examined)} of about{" "}
-            {formatNumber(upperBound)};{" "}
-            {phase.dryRun ? "would rewrite" : "rewritten"}{" "}
-            {formatNumber(phase.totals.rewritten)} so far (
-            {plural(phase.totals.batches, "batch", "batches")}).
+            {t("progress", {
+              dryRun: yes(phase.dryRun),
+              examined: Math.round(phase.totals.examined),
+              upperBound: Math.round(upperBound),
+              rewritten: Math.round(phase.totals.rewritten),
+              batches: phase.totals.batches,
+            })}
           </p>
           <progress
             max={Math.max(upperBound, phase.totals.examined, 1)}
             value={phase.totals.examined}
-            aria-label="Jobs examined"
+            aria-label={t("jobsExamined")}
           />
         </div>
       )}
@@ -396,13 +393,11 @@ export function ApplyDefaultsDialog({
       {phase.kind === "conflict" && (
         <div role="alert">
           <p>
-            The job defaults changed since you confirmed them — someone saved or
-            reset them. Nothing more was{" "}
-            {phase.dryRun ? "previewed" : "applied"}.
-            {!phase.dryRun &&
-              phase.totals.rewritten > 0 &&
-              ` ${plural(phase.totals.rewritten, "job")} had already been rewritten with the values you confirmed.`}{" "}
-            Re-read them, check them, and apply again.
+            {t("conflict", {
+              dryRun: yes(phase.dryRun),
+              showRewritten: yes(!phase.dryRun && phase.totals.rewritten > 0),
+              rewritten: phase.totals.rewritten,
+            })}
           </p>
           {rereadError !== null && <ProblemBanner error={rereadError} />}
           <Button
@@ -410,7 +405,7 @@ export function ApplyDefaultsDialog({
             disabled={rereading}
             aria-busy={rereading || undefined}
           >
-            {rereading ? "Re-reading…" : "Re-read the defaults"}
+            {rereading ? t("rereading") : t("reread")}
           </Button>
         </div>
       )}
@@ -428,22 +423,20 @@ function FinishedView({
   /** How it ended. */
   outcome: ApplyOutcome;
 }) {
-  const verb = dryRun ? "Previewed" : "Applied";
+  const t = useText(APPLY_DEFAULTS_TEXT);
+  const batches = outcome.totals.batches;
   return (
     <div data-testid="apply-result">
       {outcome.status === "done" && (
-        <p role="status">{verb} to every pending job in the chosen states.</p>
+        <p role="status">{t("done", { dryRun: dryRun ? "yes" : "no" })}</p>
       )}
       {outcome.status === "cancelled" && (
-        <p role="status">
-          Stopped after {plural(outcome.totals.batches, "batch", "batches")}.
-          The jobs not reached yet keep their values; apply again to continue.
-        </p>
+        <p role="status">{t("cancelled", { batches })}</p>
       )}
       {outcome.status === "failed" && (
         <ProblemBanner
           error={outcome.error}
-          title={`Stopped: a batch failed after ${plural(outcome.totals.batches, "batch", "batches")}`}
+          title={t("failed", { batches })}
         />
       )}
       <ApplyResult
@@ -464,43 +457,48 @@ function ApplyResult({
   /** Whether it wrote nothing ("would be rewritten"). */
   dryRun: boolean;
 }) {
+  const t = useText(APPLY_DEFAULTS_TEXT);
+  const f = useFormat();
+  const count = (value: number) =>
+    f.number(value, { maximumFractionDigits: 0 });
   return (
     <>
       <KeyValue
         className="job-defaults-result"
         items={[
-          { label: "Examined", value: formatNumber(totals.examined) },
+          { label: t("examined"), value: count(totals.examined) },
           {
-            label: dryRun ? "Would be rewritten" : "Rewritten",
-            value: formatNumber(totals.rewritten),
+            label: dryRun ? t("wouldRewrite") : t("rewritten"),
+            value: count(totals.rewritten),
           },
-          { label: "Unchanged", value: formatNumber(totals.unchanged) },
+          { label: t("unchanged"), value: count(totals.unchanged) },
           {
-            label: "Skipped as explicit",
-            value: formatNumber(totals.skippedExplicit),
-            hint: "their own add() passed every value that would change",
-          },
-          {
-            label: "Skipped, added before this version",
-            value: formatNumber(totals.skippedUnmarked),
+            label: t("skippedExplicit"),
+            value: count(totals.skippedExplicit),
+            hint: t("skippedExplicitHint"),
           },
           {
-            label: "Moved",
-            value: formatNumber(totals.moved),
-            hint: "left the chosen states before their write; at least this many",
+            label: t("skippedUnmarked"),
+            value: count(totals.skippedUnmarked),
           },
           {
-            label: "Exhausted",
-            value: formatNumber(totals.exhausted),
-            hint: "part of rewritten: already at the new attempts, so one final attempt each",
+            label: t("moved"),
+            value: count(totals.moved),
+            hint: t("movedHint"),
+          },
+          {
+            label: t("exhausted"),
+            value: count(totals.exhausted),
+            hint: t("exhaustedHint"),
           },
         ]}
       />
       {totals.exhausted > 0 && (
         <p className="job-defaults-warning">
-          {plural(totals.exhausted, "job")} {dryRun ? "would get" : "got"} one
-          final attempt: each has already made at least the new number of
-          attempts, and dies if that attempt fails.
+          {t("exhaustedResult", {
+            count: totals.exhausted,
+            dryRun: dryRun ? "yes" : "no",
+          })}
         </p>
       )}
     </>
