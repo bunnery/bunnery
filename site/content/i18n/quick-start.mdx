@@ -1,0 +1,142 @@
+---
+title: Answer in each visitor's language from Bun
+navTitle: Quick start
+description: Write a Bun server's messages once in English, add French, answer each request in its browser's language, and check the translation.
+---
+
+A browser says which languages its reader prefers, in the `Accept-Language` header it sends with every request. In this guide your Bun server reads that header and answers in French to a reader who asks for French, and in English to everyone else. Then you check that the translation is whole.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir shop-languages
+cd shop-languages
+bun init -y
+bun add @bunnery/i18n @bunnery/common
+```
+
+## 2. Write the English
+
+Create `messages.ts`:
+
+```ts title="messages.ts" from="examples/docs/i18n/quick-start/messages.ts"
+import { defineMessages } from "@bunnery/i18n";
+
+// The shop's English, written once. Each comment is a note for translators.
+export const SHOP = defineMessages("shop", {
+  /** Greets the visitor by first name. */
+  hello: "Hello, {name}!",
+  /** How many items are in the basket. */
+  basket: "{count, plural, one {# item} other {# items}} in your basket",
+});
+```
+
+- **`defineMessages`** takes a **namespace**, `shop`, and the messages in English. Each message's full key is its namespace and its name: `shop.hello`, `shop.basket`.
+- **`{name}`** is a value the server fills in. **`{count, plural, …}`** picks the words for the number: `one` for 1, `other` for the rest, with `#` where the number goes.
+- **The comments** are notes for whoever translates the messages.
+
+## 3. Add French
+
+Create a folder `locales`, and in it `fr.json`, with each message by its full key:
+
+```json title="locales/fr.json" from="examples/docs/i18n/quick-start/locales/fr.json"
+{
+  "shop.hello": "Bonjour, {name} !",
+  "shop.basket": "{count, plural, one {# article} other {# articles}} dans votre panier"
+}
+```
+
+## 4. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/i18n/quick-start/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createI18n } from "@bunnery/i18n";
+import type { I18nRequest } from "@bunnery/i18n/http";
+import { i18nMiddleware } from "@bunnery/i18n/http";
+import { SHOP } from "./messages";
+
+const i18n = createI18n({
+  catalogues: [SHOP],
+  messages: { fr: await Bun.file("locales/fr.json").text() },
+});
+
+const app = new BunHttpAdapter();
+
+// Chooses each request's language from its Accept-Language header.
+app.use(i18nMiddleware(i18n));
+
+app.get("/basket", (req: I18nRequest, res) => {
+  const t = req.t!;
+  res.send(`${t(SHOP.hello, { name: "Ada" })} ${t(SHOP.basket, { count: 3 })}`);
+});
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000");
+```
+
+- **`createI18n`** holds the messages, and checks the French against the English as it starts. A translation the server could not show, such as one that misspells `{name}` as `{nom}` or a plural without its `one` form, stops the server with a message naming the key.
+- **`i18nMiddleware`** picks each request's language: the first one the header asks for that you have, else English. It also sets the answer's `Content-Language`.
+- **`req.t`** gives a message in that language. A message that has no French yet shows its English, so a half-finished translation still gives a whole page.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000
+```
+
+## 5. Ask as three browsers
+
+Create `ask.ts`, and run it in a second terminal, in the same folder:
+
+```ts title="ask.ts" from="examples/docs/i18n/quick-start/ask.ts"
+// Asks for the basket as three different browsers would.
+for (const language of ["en-GB", "fr-CA", "de"]) {
+  const answer = await fetch("http://localhost:3000/basket", {
+    headers: { "accept-language": language },
+  });
+  const answeredIn = answer.headers.get("content-language");
+  console.log(`${language} → ${answeredIn}: ${await answer.text()}`);
+}
+```
+
+```sh title="Terminal"
+bun ask.ts
+```
+
+```text title="You should see"
+en-GB → en: Hello, Ada! 3 items in your basket
+fr-CA → fr: Bonjour, Ada ! 3 articles dans votre panier
+de → en: Hello, Ada! 3 items in your basket
+```
+
+A reader in Canada who asks for `fr-CA` gets your French, since French is the closest language you have. German is not offered, so that reader gets English.
+
+## 6. Check the translation
+
+The `bunnery-i18n` command reads your messages from `messages.ts` and holds every file in `locales` to them. Stop the server, then run:
+
+```sh title="Terminal"
+bunx bunnery-i18n check messages.ts
+```
+
+```text title="You should see"
+1 locale(s), 2 messages: no problem
+```
+
+The check is stricter than the server, which shows any message it can. Had the French left `{name}` out, the server would still start, and the check would print `fr shop.hello: {name} of the English is missing` and exit with status 1. Run it in your tests or your CI, so an incomplete translation never reaches a deploy.
+
+## Not working?
+
+**`TypeError` when the server starts.** A translation in `fr.json` does not fit the English, and the message names the key. Check that each `{…}` is spelled as in the English, and that a plural has each form French uses.
+
+**The French answer comes back in English.** Check that `fr.json` is in a folder named `locales`, in the folder you start `bun` in, and that its keys are the full keys (`shop.hello`, not `hello`).
+
+## Next
+
+[Every option of createI18n](/i18n/reference/messages/) says how a key is looked up when a language lacks it, and how to load translations from a file or a service.

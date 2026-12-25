@@ -1,8 +1,5 @@
 # @bunnery/i18n
 
-> **Being built.** This package is new in 4.4.0, and its parts land one by
-> one. This README describes what has landed.
-
 Messages in many languages, for a Bun server and a browser alike. No
 dependency, and nothing runs when it is imported.
 
@@ -69,7 +66,7 @@ const i18n = createI18n({
 
 const text = i18n.forLocale(i18n.negotiate(request.headers.get("accept-language")));
 text.t(CHECKOUT.items, { count: 3 }); // "3 articles"
-text.t(CHECKOUT.total, { amount: 12.5 }); // "Total: 12.5": no French yet, so English
+text.t(CHECKOUT.total, { amount: 12.5 }); // "Total: 12,5": no French yet, so English, with a French number
 ```
 
 - **`defineMessages(namespace, messages)`** returns the catalogue: each key
@@ -182,8 +179,10 @@ const i18n = createI18n({
 
 - **`translate`** is called for a key that the reader's locale (and its
   less specific tags) has no message for; never for English. `message` is
-  the key, `enValue` its English, `note` what a translator should know,
-  `signal` aborts on the timeout or `close()`. It may be a function, or an
+  the key, `enValue` its English, `note` what a translator should know
+  (when the English comes with notes: a stream's entries, or the command
+  line's `translate`, which reads the JSDoc; a catalogue holds none at run
+  time), `signal` aborts on the timeout or `close()`. It may be a function, or an
   adapter object `{ name, translate, translateMany }` whose `translateMany`
   takes a batch and answers the texts in order.
 - **At render, nothing waits for it.** A key met without a translation shows

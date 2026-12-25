@@ -1,0 +1,51 @@
+---
+title: "@bunnery/i18n errors and how to fix them"
+navTitle: Common mistakes
+description: The messages @bunnery/i18n shows when a translation does not fit its English or a language or translator fails, what each means, and the fix.
+---
+
+Each heading below is a message you may see from @bunnery/i18n, with the parts that change written as `<key>` or `<locale>`. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+
+## `createI18n: messages["<locale>"]["<key>"]: {<name>} is not an argument of this message`
+
+The translation uses a value the English does not have, most often a placeholder that was translated: `{nom}` for `{name}`. Write each `{…}` exactly as in the English. The message ends with the ones it takes.
+
+## `createI18n: messages["<locale>"]["<key>"]: {<count>, plural} has no "<category>" branch, which <locale> uses`
+
+The language needs a plural form the translation lacks. Polish, for one, needs `few` and `many` besides `one` and `other`. Add the branch the message names, worded for that number.
+
+## `createI18n: messages["<locale>"]["<key>"]: there is no message with this key`
+
+The translation file has a key no `defineMessages` catalogue has: a typo, a message that was removed, or a key without its namespace (`hello` for `shop.hello`). Fix the key, or remove the line.
+
+## `createI18n: messages["<locale>"]["<key>"]: <tag> is not a tag of this message`
+
+The translation has a tag the English does not have, such as `<b>` or `<link>`. Only the English's tags can become elements, so keep the same tag names around the matching words.
+
+## `createI18n: the messages of <locale> did not load; the text falls back`
+
+A source function for that language failed, timed out or answered something that is not an object of messages. The reader sees the fallback language meanwhile, and the load is tried again later. The warning carries the error: check the address, and that the source answers JSON.
+
+## `createI18n: the loaded <locale> message <key> is not used: <problem>`
+
+A message from a source fails the same checks as the messages in code, and is left out while the rest are used. Fix that message where the source keeps it.
+
+## `createI18n: the machine translation of <key> into <locale> is not used: <problem>`
+
+The translator answered a translation that does not fit the English, often a placeholder it translated or a tag it dropped. The English shows, and the message is asked again later. If one service keeps failing on a message, give the message a note that explains its placeholders, or translate it yourself.
+
+## `createI18n: the translator failed <n> times in a row; no call for <ms> ms, and the text falls back meanwhile`
+
+The translator kept failing: a wrong key, a used-up quota, or the service is down. The error before this warning says which. Nothing is sent until the pause ends.
+
+## `createI18n: today's <n> characters for the translator are spent`
+
+`limits.charactersPerDay` is reached. Untranslated text falls back to English until midnight UTC. Raise the limit, or translate the language in bulk with `bunnery-i18n translate` and commit the file.
+
+## `I18nProvider: i18n must be an instance createI18n() made`
+
+The provider was given something else, often a promise or the options object. Pass what `createI18n()` returns.
+
+## `<folder>/en.json is stale: run extract`
+
+The English in `locales/en.json` no longer matches your catalogues. Run `bunnery-i18n extract` with the same entries, and commit the file with the change that made it stale.

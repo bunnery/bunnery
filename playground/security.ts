@@ -98,6 +98,7 @@ import {
   staticCrawlerResolver,
 } from "@bunnery/security/testing";
 import type { Attack } from "@bunnery/security/testing";
+import type { I18n } from "@bunnery/i18n";
 import { securityStepUpUrl, securityUi } from "@bunnery/ui/security";
 import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
 import {
@@ -205,6 +206,8 @@ export interface DemoEmail {
 
 /** Options of {@link mountSecurityDemo}. */
 export interface SecurityDemoOptions {
+  /** The languages the security UI offers, as an app's @bunnery/i18n instance (i18n.ts); unset, English alone. */
+  readonly i18n?: I18n;
   /** The loop's tick, ms; `0` seeds and sends nothing. Default 1000. */
   readonly intervalMs?: number;
   /** Where the agents keep their state and artefacts; removed on stop. */
@@ -557,6 +560,7 @@ export async function mountSecurityDemo(
     logger: options.logger ?? noopLogger,
     ...(options.theme === undefined ? {} : { theme: options.theme }),
     ...(options.layout === undefined ? {} : { layout: options.layout }),
+    ...(options.i18n === undefined ? {} : { i18n: options.i18n }),
   });
   app.use(ui.basePath, ui.router);
 

@@ -54,6 +54,7 @@ import {
 import { jobsUi } from "@bunnery/ui/jobs";
 import { docsUi } from "@bunnery/ui/docs";
 import { EMBED_BASE, mountEmbedDemo } from "./embed";
+import { playgroundI18n } from "./i18n";
 import { playgroundLayout } from "./layout";
 import { playgroundTheme } from "./theme";
 import {
@@ -184,6 +185,8 @@ const api = createJobsApi({
 const theme = playgroundTheme();
 /** `PLAYGROUND_LAYOUT`'s layout (layout.ts), for every UI below; unset, the default. */
 const layout = playgroundLayout();
+/** `PLAYGROUND_I18N`'s languages (i18n.ts), for the jobs and security UIs; `off`, English alone. */
+const i18n = playgroundI18n();
 /** The UIs' logger: silent, except a theme's contrast warnings. */
 const uiLogger =
   theme === undefined ? noopLogger : createLogger({ level: "warn" });
@@ -194,6 +197,7 @@ const ui = jobsUi({
   logger: uiLogger,
   ...(theme === undefined ? {} : { theme }),
   ...(layout === undefined ? {} : { layout }),
+  ...(i18n === undefined ? {} : { i18n }),
   // Always build the app from the source on disk. Unset, `jobsUi()` prefers a
   // prebuilt `dist/` whenever one exists — and packing the package (`prepack`,
   // which the consumer check runs) leaves one behind, so the playground then
@@ -237,6 +241,7 @@ const securityDemo = await mountSecurityDemo(app, {
   dataDir: join(import.meta.dir, ".data", `security-${process.pid}`),
   ...(theme === undefined ? {} : { theme }),
   ...(layout === undefined ? {} : { layout }),
+  ...(i18n === undefined ? {} : { i18n }),
   logger: uiLogger,
   // Closed by default: the playground's operators, signed in with a TOTP
   // code, and sessionStepUp for its guarded changes, confirmed on the UI's

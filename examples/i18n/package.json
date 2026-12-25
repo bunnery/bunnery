@@ -1,0 +1,13 @@
+{
+  "name": "bun-node-examples-i18n",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runnable, commented examples for @bunnery/i18n: messages and their checks, a server that answers in each request's language, translations loaded from a source, machine translation behind its checks and limits, React, and the bunnery-i18n command",
+  "scripts": {
+    "all": "bun run-all.ts",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
+  }
+}
