@@ -45,6 +45,13 @@
  *   IPv6 attacker, list hits, a dry-run rule's would-blocks and an API key's
  *   abuse. The counted rule and the ladder turn the scans into bans the
  *   agents report, and the alert rules fire on them.
+ * - **The partner** (`security-partner.ts`): the control plane manages
+ *   partner clients (`partnerRegistry`, on the same store), and the seed
+ *   makes one, `acme-orders`, with the gateway's settings. The
+ *   `partner-api` instance runs its token endpoint and `/partner/orders`,
+ *   and the partner calls them every tick, signed, with now and then an
+ *   unsigned call, an unknown key and a new address, under the
+ *   `partnerFailures` and `partnerNewAddress` alert presets.
  *
  * The UI, the API and the demo's own page answer only a signed-in
  * operator. Never expose the playground all the same (it listens on
@@ -70,7 +77,7 @@ import {
   createEventRing,
   createRedactor,
 } from "@bunnery/security/analytics";
-import { createSecurityApi } from "@bunnery/security/control";
+import { alertRulePreset, createSecurityApi } from "@bunnery/security/control";
 import type { SecurityApi } from "@bunnery/security/control";
 import type { SessionPolicy } from "@bunnery/security/control/contract";
 import {
@@ -85,6 +92,7 @@ import {
   securityProfile,
   uniformAuthResponse,
 } from "@bunnery/security/http";
+import { partnerRegistry } from "@bunnery/security/partners";
 import { memoryStore } from "@bunnery/security/store";
 import {
   apiKeyAbuse,
@@ -108,6 +116,11 @@ import {
   stepUpHandler,
 } from "@bunnery/auth/security";
 import { INTERNAL_OPERATORS, OPERATORS, STEP_UP_MAX_AGE } from "./auth";
+import {
+  mountPartnerGateway,
+  partnerTick,
+  seedPartner,
+} from "./security-partner";
 import { playgroundUnauthorized, SIGN_IN_PATH } from "./sign-in";
 import type { SecurityUi, SecurityUiOptions } from "@bunnery/ui/security";
 
@@ -179,6 +192,7 @@ export const LOOP_KINDS = [
   "dry-run",
   "api-key-abuse",
   "captcha-sign-in",
+  "partner",
 ] as const;
 
 /** A kind of traffic the loop sends. */
@@ -485,6 +499,9 @@ export async function mountSecurityDemo(
   const { auth } = options.auth;
   const [adminOperator, viewerOperator] = OPERATORS;
   const store = memoryStore();
+  // The partner clients and the gateway's settings, in the same store; the
+  // control plane manages them, the partner-api instance's gateway reads them.
+  const partners = partnerRegistry({ store, logger: noopLogger });
   // The rollups: without them the hour and day tiers stay empty, and the
   // analytics page's 24-hour range shows this hour alone (#933).
   const maintenance = analyticsMaintenance(store, { interval: "1m" });
@@ -542,6 +559,7 @@ export async function mountSecurityDemo(
         return Promise.resolve();
       },
     },
+    partners,
     basePath: SECURITY_API_BASE,
     docs: { title: "Playground security API" },
     logger: noopLogger,
@@ -731,6 +749,47 @@ export async function mountSecurityDemo(
       `alert rule ${id}`,
     );
   }
+  for (const [id, preset] of [
+    ["partner-failures", "partnerFailures"],
+    ["partner-new-address", "partnerNewAddress"],
+  ] as const) {
+    const { condition, title, severity } = alertRulePreset(preset, {
+      id,
+      scope: "global",
+      channels: ["ops-email"],
+    });
+    expect(
+      await call("PUT", `/alerts/rules/${id}`, {
+        title,
+        severity,
+        condition,
+        scope: "global",
+        channels: ["ops-email"],
+        revision: null,
+      }),
+      [200, 201],
+      `alert rule ${id}`,
+    );
+  }
+  // The partner: the gateway's settings and its client, made through the
+  // control plane (security-partner.ts).
+  const partner = await seedPartner({
+    call: (method, path, body) => call(method, path, body),
+    expect,
+    approve: async (held, what) => {
+      const approval = held.body as { id: string; revision: number };
+      expect(
+        await call(
+          "POST",
+          `/approvals/${approval.id}/approve`,
+          { revision: approval.revision, reason: "the playground's seed" },
+          "security-reviewer",
+        ),
+        [200],
+        `${what}'s approval`,
+      );
+    },
+  });
   // The agents, one per instance, and their engines.
   const instances: Instance[] = [];
   for (const service of SERVICES) {
@@ -799,10 +858,18 @@ export async function mountSecurityDemo(
         logger: () => {},
       });
       await agent.ready;
+      const instanceApp = await serviceApp(security);
+      if (service.id === "partner-api")
+        await mountPartnerGateway(instanceApp, {
+          registry: partners,
+          security,
+          recorder,
+          ring,
+        });
       instances.push({
         service: service.id,
         security,
-        app: await serviceApp(security),
+        app: instanceApp,
         agent,
       });
     }
@@ -1103,6 +1170,14 @@ export async function mountSecurityDemo(
         ]),
       );
     if (t % 6 === 0) await captchaSignIn(t);
+    // The partner's OAuth client, every tick.
+    {
+      const sent = await partnerTick(pick("partner-api").app, partner, t);
+      const figure = figures.partner;
+      figure.runs += 1;
+      figure.requests += sent.requests;
+      figure.refused += sent.refused;
+    }
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
@@ -1179,6 +1254,7 @@ export async function mountSecurityDemo(
       }
       api.live.close();
       api.close();
+      partners.close();
       rmSync(options.dataDir, { recursive: true, force: true });
     },
   };
