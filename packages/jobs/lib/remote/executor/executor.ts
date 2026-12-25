@@ -52,6 +52,7 @@ import type {
   RemoteExecutorOptions,
   RemoteExecutorRecord,
   RemoteExecutorStore,
+  RemoteExecutorTarget,
   RemoteJobHandler,
 } from "./types";
 import { ConfigError, RemoteMessageTooLargeError } from "../../shared/errors";
@@ -175,6 +176,66 @@ function checkHandlers(handlers: unknown): Map<string, RemoteJobHandler> {
     out.set(name, handler as RemoteJobHandler);
   }
   return out;
+}
+
+/**
+ * A `target`'s names, each mapped to its `run`, after checking the target's
+ * shape: the same table `handlers` builds, so every later step of the
+ * executor is the same either way.
+ */
+function checkTarget(target: unknown): Map<string, RemoteJobHandler> {
+  if (
+    target === null ||
+    typeof target !== "object" ||
+    typeof (target as { run?: unknown }).run !== "function"
+  ) {
+    throw new ConfigError(
+      "createRemoteExecutor(): target must be { names, run }, as remoteExecutorTarget() builds",
+    );
+  }
+  const { names, run } = target as {
+    names?: unknown;
+    run: RemoteJobHandler;
+  };
+  if (!Array.isArray(names) || names.length === 0) {
+    throw new ConfigError(
+      "createRemoteExecutor(): target.names must be a non-empty list of job names",
+    );
+  }
+  // Called unbound, through one closure: a target written as a class keeps
+  // its `this`, and the table holds the same function under every name.
+  const handler: RemoteJobHandler = (job, ctx) => run.call(target, job, ctx);
+  const out = new Map<string, RemoteJobHandler>();
+  for (const name of names as unknown[]) {
+    if (name === REMOTE_CANARY_JOB) {
+      throw new ConfigError(
+        `createRemoteExecutor(): "${REMOTE_CANARY_JOB}" is reserved for the built-in canary`,
+      );
+    }
+    if (typeof name !== "string" || name.length === 0) {
+      throw new ConfigError(
+        "createRemoteExecutor(): every name in target.names must be a non-empty string",
+        { name },
+      );
+    }
+    out.set(name, handler);
+  }
+  return out;
+}
+
+/** What runs each job name: `handlers`, or a `target`, never both. */
+function checkRunners(
+  options: RemoteExecutorOptions,
+): Map<string, RemoteJobHandler> {
+  if (options.target === undefined) {
+    return checkHandlers(options.handlers);
+  }
+  if (options.handlers !== undefined) {
+    throw new ConfigError(
+      "createRemoteExecutor(): give handlers or target, not both: a target runs every job it names, and a name may run in one place only",
+    );
+  }
+  return checkTarget(options.target);
 }
 
 /** A fence's parts: `<lockToken>:<claimedAt>`. `undefined` when it does not have that shape. */
@@ -311,7 +372,7 @@ export function createRemoteExecutorWith(
   if (options === null || typeof options !== "object") {
     throw new ConfigError("createRemoteExecutor() takes an options object");
   }
-  const handlers = checkHandlers(options.handlers);
+  const handlers = checkRunners(options);
   const keys = checkSecret(options.secret);
   const maxBatch = integer(options, "maxBatch", 1);
   const maxDurationMs = integer(options, "maxDurationMs", 1, MAX_TIMER_MS);
@@ -1016,7 +1077,11 @@ export function createRemoteExecutorWith(
  * every unary operation of the remote-worker protocol, verifies every
  * request's signature, signs every answer to an authenticated one,
  * de-duplicates by idempotency key, refuses a stale fence, and runs each job
- * with the handler registered for its name.
+ * with the handler registered for its name, or in its `target`.
+ *
+ * Give exactly one of `handlers` (functions, run in this process) and
+ * `target` (somewhere else: `remoteExecutorTarget()` from the package root
+ * runs a processor file in a fresh container per attempt).
  *
  * It imports nothing platform-specific: mount it in `Bun.serve`, a Next.js
  * route, a Cloudflare Worker or anything else that turns a `Request` into a
@@ -1043,7 +1108,21 @@ export function createRemoteExecutorWith(
  * ```
  */
 export function createRemoteExecutor(
-  options: RemoteExecutorOptions,
+  options: RemoteExecutorOptions &
+    (
+      | {
+          /** What runs each job name, in this process. */
+          handlers: Record<string, RemoteJobHandler>;
+          /** Absent: `handlers` and `target` do not mix. */
+          target?: undefined;
+        }
+      | {
+          /** Where every job runs instead of in `handlers`. */
+          target: RemoteExecutorTarget;
+          /** Absent: `handlers` and `target` do not mix. */
+          handlers?: undefined;
+        }
+    ),
 ): RemoteExecutor {
   return createRemoteExecutorWith(subtleHmacSha256, options);
 }

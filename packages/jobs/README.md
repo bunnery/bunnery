@@ -100,6 +100,7 @@ Besides this README, every export carries JSDoc, and the
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
   - [Compute providers](#compute-providers)
 - [Remote executors: `createRemoteExecutor`](#remote-executors-createremoteexecutor)
+  - [Each job in a container: `target`](#each-job-in-a-container-target)
 - [BunRunner](#bunrunner)
   - [Runner options](#runner-options)
   - [Upgrading from `"spawn"` and `"worker"`](#upgrading-from-spawn-and-worker)
@@ -4864,6 +4865,7 @@ Bun.serve({ port: 8080, idleTimeout: 255, fetch: executor });
 | `idempotencyTtl` | `600_000` | How long outcomes and fences are kept; `0` turns both off. |
 | `store` | in memory | Where outcomes and fences are kept. |
 | `nonces` | in memory | Where seen signatures are kept, to refuse a replay. |
+| `target` | none | Runs every job somewhere else instead of in `handlers`: see [Each job in a container](#each-job-in-a-container-target). |
 
 **Mount it where the body is untouched.** The signature covers the exact
 bytes sent, so the executor reads the body itself and must be handed the
@@ -4918,6 +4920,73 @@ namespace, a Durable Object, Redis) when that matters, and write handlers to
 be idempotent either way. The nonce cache that refuses replays is per
 instance too: a replay sent to another instance is not caught unless
 `nonces` is shared.
+
+### Each job in a container: `target`
+
+`handlers` run in the executor's own process, so a job whose data is hostile
+meets the executor itself: its environment (the protocol's secret
+included), its network and its files. `target` runs every job somewhere
+else instead. `remoteExecutorTarget()`, from the package root, builds one
+that runs a processor file in a **fresh container per attempt**, with the
+same settings and hardening as a worker's
+[container target](#a-container-per-attempt--kind-container-): no network,
+nothing from the executor's environment, a read-only root filesystem, an
+unprivileged user, no engine socket.
+
+```ts
+import { remoteExecutorTarget } from "@bunnery/jobs";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+
+const target = remoteExecutorTarget({
+  target: { kind: "container", image: "registry.example.com/app@sha256:…" },
+  processor: "/app/jobs/processor.ts", // default-exports defineProcessors([...])
+});
+await target.prepare(); // the engine, the image and a probe container, before serving
+
+const executor = createRemoteExecutor({ secret: process.env.BUN_JOBS_SECRET!, target });
+const server = Bun.serve({ port: 8080, idleTimeout: 255, fetch: executor });
+
+process.on("SIGTERM", async () => {
+  await server.stop();
+  await target.close(); // stops the containers still running
+});
+```
+
+- **What runs is a processor file**, never a function: a function cannot be
+  sent into a container. Its default export is a `(job, ctx)` processor,
+  usually [`defineProcessors`](#one-file-many-job-names-defineprocessors),
+  which dispatches on the job's name. `processor` may be left out when the
+  container target names its own `processor`, the path inside the image.
+- **`handlers` and `target` do not mix**: given both, `createRemoteExecutor()`
+  throws a `ConfigError`, since a job name would have two places to run.
+- **`names`** lists the job names the target runs, advertised in the
+  handshake. The default, `["*"]`, is every name; a name outside the list is
+  answered `handler-not-found` without starting a container.
+- **The kinds**: `{ kind: "container", … }`, and also `"child-process"` and
+  `"worker-thread"` with their worker settings. `"in-process"` and a target
+  factory are refused (`handlers` already run in the process).
+- **The executor still owns the protocol**: the signature, the idempotency
+  store, the slots and each attempt's time. A cancel or a timeout answers at
+  once and stops the container; its slot stays taken until the container is
+  gone. A container's stdout and stderr, and the processor's `job.log()`
+  lines, come back in the outcome's log, its `job.updateProgress()` in its
+  progress. `job.extendLock()` and `ctx.heartbeat()` answer from the
+  gateway's lease. `job.getChildrenValues()` and `job.getChildrenFailures()`
+  are refused: the gateway holds the driver.
+- **Start-up checks**: `prepare()` runs the container target's checks (no
+  socket in a mount, the engine answers, the runtime is listed, the image is
+  present or pulled, a probe container runs) and throws
+  `IsolationUnavailableError` when one fails. Unless awaited first, the first
+  attempt runs them, and fails with that error (retryable) while they fail.
+- **`close()`**: the executor is a fetch handler with no lifecycle, so call
+  the target's `close()` when the server stops: running attempts are asked to
+  stop, and killed after 4 s (`{ force: true }`: at once). A container whose
+  executor dies without closing learns it from its stdin ending, and exits.
+  Each container is labelled `bun-jobs.worker-key` with the target's `id`.
+- **Bun only.** `remoteExecutorTarget()` spawns processes and drives a
+  container engine, so it lives in the package root. `@bunnery/jobs/remote`
+  stays free of Bun and Node modules: it takes the value through `target`,
+  `{ names, run }`, which any other place to run a job can supply.
 
 ## BunRunner
 

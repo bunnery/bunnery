@@ -74,7 +74,7 @@ export function RemoteHandler(
  */
 export interface BunRemoteExecutorModuleOptions extends Omit<
   RemoteExecutorOptions,
-  "handlers"
+  "handlers" | "target"
 > {
   /**
    * Where to mount it on the adapter, as a prefix: the protocol at `path`, and `path/healthz`

@@ -162,6 +162,7 @@ driver for a temporary SQLite file, since memory cannot be shared.
 | [`namespaces.ts`](./09-integrations/namespaces.ts) | two services on one backend with identical queue names and job ids, isolated |
 | [`remote-executor-mtls.ts`](./09-integrations/remote-executor-mtls.ts) | `createRemoteExecutor` behind mutual TLS: `Bun.serve` with `mtls()` from `@bunnery/common/mtls`; a caller without a client certificate from the CA is refused at the handshake (certificates from `testCa()`; skips without `openssl`) |
 | [`live-dashboard.ts`](./09-integrations/live-dashboard.ts) | `JobsNotifier`: one live stream of every job and runner event in a namespace, from any process; `publishEvents` |
+| [`remote-executor-container.ts`](./09-integrations/remote-executor-container.ts) | a remote executor whose `target` runs each job in a fresh container (`remoteExecutorTarget`): a hostile job gets no secret, no network and no write to the executor's files — needs Docker and `oven/bun:1`, else skips |
 
 ### 10 — Option tours
 

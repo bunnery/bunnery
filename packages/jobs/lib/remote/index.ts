@@ -36,6 +36,7 @@ export type {
   RemoteExecutorRecord,
   RemoteExecutorStore,
   RemoteExecutorStoreOptions,
+  RemoteExecutorTarget,
   RemoteJob,
   RemoteJobHandler,
 } from "./executor/types";
