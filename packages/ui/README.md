@@ -47,6 +47,7 @@ UI never loads another's code or bundle.
 - [Embedding the docs screens: `/docs/embed`](#embedding-the-docs-screens-docsembed)
 - [Sign-in pages: `/auth`](#sign-in-pages-auth)
 - [The browser entries](#the-browser-entries)
+- [Options every UI takes](#options-every-ui-takes)
 - [Authorization and sign-in redirects](#authorization-and-sign-in-redirects)
 - [Colour themes](#colour-themes)
 - [Layout](#layout)
@@ -425,6 +426,36 @@ reading the injected config) may import them:
   (a location made safe to hand back: always starting with exactly one `/`)
   and `isUiUnauthorized(value)` (a shape check of the config's
   `unauthorized`), with the root's defaults.
+
+## Options every UI takes
+
+`jobsUi()`, `securityUi()` and `docsUi()` take these options with the same
+types and meaning; their type is `UiServerOptions`, which each UI's options
+extend (each server entry exports it). A mount (`mountJobsUi`, …) and an
+embed take the ones that make sense in your page, `MountOptions`. Three
+defaults differ on purpose between a served page, which is the whole
+window, and a mount, which sits in your layout.
+
+| Option | Type | Served | Mounted | Notes |
+|---|---|---|---|---|
+| `basePath` | `string` | the UI's (`"/jobs"`, `"/security"`, `"/docs"`) | required | Where the UI's routes live. |
+| `title` | `string` | the UI's (`"Jobs"`, `"Security"`, `"API docs"`) | the same | The header's title; a served page's `<title>`. |
+| `brand` | `UiBrand` | none | none | [Your brand](#your-brand). |
+| `theme` | `UiThemeInput` | `"system"` | `"inherit"` | Served: a scheme or colours by token ([Colour themes](#colour-themes)). Mounted: a scheme, or `"inherit"` to follow your page. |
+| `layout` | `UiLayoutOptions` | centred at 1400px, compact | no width limit, compact | [Layout](#layout). |
+| `shell` | `"full" \| "tabs" \| "none"` | `"full"` | `"none"` | [Frame and sections](#frame-and-sections). |
+| `sections` | each UI's ids | all on | all on | jobs and security; [Hiding sections](#hiding-sections). |
+| `csrfHeader` | `string \| false` | the UI's | the UI's | The security UI always sends one. |
+| `unauthorized` | `UnauthorizedOptions` | off | off | [Authorization and sign-in redirects](#authorization-and-sign-in-redirects). |
+| `locale`, `fallbackLocale`, `locales`, `messages` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](#language-and-direction). |
+| `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](#images-and-your-stylesheet-on-a-served-page). |
+| `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
+| `dev`, `logger` | `boolean`, `LoggerLike` | the prebuilt bundle, the console | (none) | Served only. |
+
+**The API is named for what each takes.** A served jobs or security UI
+takes the API object (`api`) or its URL (`apiUrl`); a mount takes the URL
+alone, as `apiBase`. The docs viewer takes `document` served and
+`documentUrl` mounted.
 
 ## Authorization and sign-in redirects
 

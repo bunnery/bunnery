@@ -9,9 +9,9 @@ import type {
 } from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
 import type { UiAuthorize } from "../kit/serve";
-import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { JobsUiMessageKey } from "./browser/messages.gen";
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
+import type { UiServerOptions } from "../kit/serverOptions";
 
 /** What {@link JobsUiOptions.authorize} is told about the request being decided. */
 export interface JobsUiAuthorizeContext {
@@ -49,7 +49,7 @@ export type JobsUiAuthorize = UiAuthorize<JobsUiAuthorizeContext>;
 export type JobsUiUnauthorizedOptions = UnauthorizedOptions;
 
 /** Options shared by both ways of pointing the UI at its API. */
-export interface JobsUiBaseOptions extends UiLocaleOptions<JobsUiMessageKey> {
+export interface JobsUiBaseOptions extends UiServerOptions<JobsUiMessageKey> {
   /**
    * Header every mutation must carry, as the API's `csrf.header`, or `false`
    * for none (`config.csrfHeader` is then `null`). Unset: what `api` reports

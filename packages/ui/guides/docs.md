@@ -49,6 +49,8 @@ router answers with the shell.
 
 ## Options
 
+The options every UI shares, with their served and mounted defaults side by side, are in [Options every UI takes](../README.md#options-every-ui-takes); the table below gives this UI's own detail.
+
 | Option | Default | What it does |
 | --- | --- | --- |
 | `document` | — (required) | Same-origin path or `http(s)` URL the viewer fetches, or a `() => document` thunk the router serves at `<basePath>/document.json`. |

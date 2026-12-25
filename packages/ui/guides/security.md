@@ -41,6 +41,8 @@ is read from the API.
 
 ## `securityUi(options)`
 
+The options every UI shares, with their served and mounted defaults side by side, are in [Options every UI takes](../README.md#options-every-ui-takes); the table below gives this UI's own detail.
+
 | Option | Default | What it does |
 |---|---|---|
 | `api` | — | A `createSecurityApi()` result. Its `basePath`, its CSRF header and whether it has a break-glass account come from it. One of `api` and `apiUrl`. |

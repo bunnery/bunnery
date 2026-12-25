@@ -22,6 +22,7 @@ export type {
   SecurityUiUrlOptions,
 } from "./types";
 export type { UiAuthorize } from "../kit/serve";
+export type { UiServerOptions } from "../kit/serverOptions";
 export type { UiAuthorizeResult, UiBrand } from "../kit/browser/shared";
 export type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 export type { SecurityUiSectionId } from "./browser/sections";
