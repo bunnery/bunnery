@@ -67,8 +67,8 @@ export const BAN_DETAIL_TEXT = defineMessages("security.banDetail", {
   sourceWithRule: "{source} (rule {rule})",
   /** The fact: when the ban started. */
   started: "Started",
-  /** A time with who acted then; `at` is the time, `actor` the operator. */
-  atBy: "{at} by {actor}",
+  /** A time with who acted then; `at` is the time, and the `actor` tag holds the operator (their name, else their id). */
+  atBy: "{at} by <actor></actor>",
   /** The fact: when the ban ends. */
   ends: "Ends",
   /** The ban's end when it has none. */

@@ -236,6 +236,12 @@ The silent ones come first, then the loud ones.
     @bunnery/signatures store the app's own checks use. A failing store
     makes the check reject with the store's error: answer it as a 503, not
     as a bad proof. (`lib/dpop.ts`)
+19. **`authOperatorNames` shows an e-mail address.** A user without a name is
+    named by their e-mail address, as `authOperator` names the caller, to
+    every operator holding `operators:read` (every built-in role). Pass both
+    helpers the same `name` option, `{ name: (user) => user.name }`, to never
+    show one. Rules of `authorizeSecurityApi` that list permissions need
+    `operators:read` for the UI to ask for names. (`lib/security/names.ts`)
 
 ## Testing
 
@@ -322,7 +328,7 @@ its `consumer-check.json`).
 | `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on @bunnery/client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
 | `@bunnery/auth/ui` | `describeAuth`, `describeAuthHandler`: what the instance serves, described for sign-in pages; the types `AuthUiDescription`, `AuthUiField` |
 | `@bunnery/auth/fields` | `authFields`: the app's own user fields declared once, as better-auth's `additionalFields` with validators, a plugin naming every wrong field, and the description the sign-in pages read; the types `AuthFieldDeclaration`, `AuthFields` |
-| `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
+| `@bunnery/auth/security` | `authOperator`, `authOperatorNames`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
 
 Each is also under `./lib/` (`@bunnery/auth/lib/serve`).
 
@@ -430,7 +436,7 @@ Types: `BunPasswordAlgorithm`, `BunPasswordHooks`, `BunPasswordOptions`, `Legacy
 
 ### `@bunnery/auth/security`
 
-Values: `DEFAULT_RATE_LIMIT_NAMESPACE`, `DEFAULT_SIGN_IN_PROFILES`, `authOperator`, `authRateLimitStorage`, `authSessions`, `authSignInProfiles`, `sessionFactors`, `sessionStepUp`, `stepUpHandler`
+Values: `DEFAULT_RATE_LIMIT_NAMESPACE`, `DEFAULT_SIGN_IN_PROFILES`, `authOperator`, `authOperatorNames`, `authRateLimitStorage`, `authSessions`, `authSignInProfiles`, `sessionFactors`, `sessionStepUp`, `stepUpHandler`
 
 Types: `AuthFactor`, `AuthOperator`, `AuthOperatorOptions`, `AuthRateLimitStorage`, `AuthRateLimitStorageOptions`, `AuthSessions`, `AuthSignInProfiles`, `AuthSignInProfilesOptions`, `SessionFactorsOptions`, `SessionStepUp`, `SessionStepUpOptions`, `SignInIdentity`, `SignInProfileName`, `StepUpHandler`, `StepUpHandlerOptions`
 

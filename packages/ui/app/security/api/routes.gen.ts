@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 4b0d3b858ec3be5d
+ * typesHash: 1ba34bc9088caccb
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "4b0d3b858ec3be5d";
+export const typesHash = "1ba34bc9088caccb";
 
 export interface Schema1 {
   id: string;
@@ -15542,6 +15542,7 @@ export interface Routes {
           name: string;
           durable: boolean;
         };
+        operatorNames: boolean;
       };
       400: {
         type: string;
@@ -15756,6 +15757,7 @@ export interface Routes {
           "sessions:write": boolean;
           "partners:read": boolean;
           "partners:write": boolean;
+          "operators:read": boolean;
         };
       };
       400: {
@@ -15978,6 +15980,236 @@ export interface Routes {
     body: undefined;
     responses: {
       200: unknown;
+    };
+  };
+  /** Operators' display names by id, for showing who did something (the caller's always; others' when the host gives operatorNames) */
+  "POST /operators/lookup": {
+    operationId: "postOperatorsLookup";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      ids: string[];
+      /** global, group:<id> or service:<id> */
+      scope?: string;
+    };
+    responses: {
+      200: {
+        operators: {
+          id: string;
+          name: string | null;
+        }[];
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      404: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "partner_certificate_source_in_use"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+        clients?: string[];
+      };
     };
   };
   /** The calling operator and their roles */
@@ -29160,6 +29392,10 @@ export const manifest = {
     statuses: [200, 400, 401, 403, 404, 500],
   },
   "GET /openapi.json": { operationId: "getOpenapiJson" },
+  "POST /operators/lookup": {
+    operationId: "postOperatorsLookup",
+    statuses: [200, 400, 401, 403, 404, 500],
+  },
   "GET /operators/me": {
     operationId: "getOperatorsMe",
     statuses: [200, 400, 401, 403, 500],

@@ -427,6 +427,25 @@ export interface RoleBindingInput {
   readonly scope: PolicyScopeId;
 }
 
+/** What `POST /operators/lookup` takes. */
+export interface OperatorLookupInput {
+  /** The operator ids to name: from 1 to `OPERATOR_LOOKUP_MAX_IDS`, each from 1 to 200 characters; repeats are answered once. */
+  readonly ids: readonly string[];
+  /** The scope `operators:read` is checked on. Default `global`. */
+  readonly scope?: PolicyScopeId;
+}
+
+/** `POST /operators/lookup`: each operator asked about, by display name. */
+export interface OperatorLookupDto {
+  /** One per distinct id, in the order asked. */
+  readonly operators: readonly {
+    /** The operator's id. */
+    readonly id: string;
+    /** Their display name; `null` when the host has none for them, or names no one but the caller. */
+    readonly name: string | null;
+  }[];
+}
+
 /** `GET /operators/me`. */
 export interface OperatorDto {
   /** The operator's id, from `authenticate`. */
@@ -475,6 +494,8 @@ export interface SecurityApiMetaDto {
   readonly partners: boolean;
   /** The store's name and whether it is durable. */
   readonly store: { readonly name: string; readonly durable: boolean };
+  /** Whether `POST /operators/lookup` can name operators other than the caller: the host gave `operatorNames`. */
+  readonly operatorNames: boolean;
 }
 
 /** `GET /meta/permissions`: what the caller may do on a scope. */

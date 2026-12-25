@@ -4,13 +4,17 @@
  * session. Types only from @bunnery/security (an optional peer this entry needs);
  * nothing of it is loaded at run time.
  */
-import type { SecurityApiOptions } from "@bunnery/security/control";
+import type {
+  OperatorNamesLookup,
+  SecurityApiOptions,
+} from "@bunnery/security/control";
 import type {
   PolicyScopeId,
   SecurityApiPermission,
 } from "@bunnery/security/control/contract";
 import type { AuthorizeAuth, AuthRule, AuthSubject } from "../rules";
 import { ConfigError } from "@bunnery/common/lib/errors";
+import { namesOfUsers } from "../../security/names";
 import {
   allows,
   checkRules,
@@ -37,6 +41,13 @@ export interface SecurityApiAuth {
   readonly authenticate: SecurityApiOptions["authenticate"];
   /** Whether a rule grants the operator the permission on the scope. */
   readonly authorize: NonNullable<SecurityApiOptions["authorize"]>;
+  /**
+   * Other operators' display names, from better-auth's users by the rule
+   * `authenticate` names the caller with (their name, else their e-mail
+   * address), in one query per lookup. Rules that list permissions grant
+   * `operators:read` for the UI to ask.
+   */
+  readonly operatorNames: OperatorNamesLookup;
 }
 
 /**
@@ -52,7 +63,8 @@ export interface SecurityApiAuth {
  * reads the session (and memberships, when a rule names an organisation) and
  * keeps it with the operator it returns; `authorize` decides from that. An
  * operator this `authenticate` did not make is refused. The operator is the
- * user (`id`, `name`) and the session's id. A rule naming no organisation
+ * user (`id`, `name`) and the session's id, and `operatorNames` names other
+ * operators from better-auth's users the same way. A rule naming no organisation
  * grants on every scope; one naming an organisation, on the scopes
  * `options.scopes` gives that organisation (every scope when unset).
  *
@@ -98,7 +110,18 @@ export function authorizeSecurityApi(
     return mapped.includes("global") || mapped.includes(scope);
   };
 
+  /** A user's display name: their name, else their e-mail address. */
+  const nameOf = (user: Readonly<Record<string, unknown>>) => {
+    for (const field of ["name", "email"]) {
+      const value = user[field];
+      if (typeof value === "string" && value !== "") return value;
+    }
+    return undefined;
+  };
+
   return {
+    operatorNames: async (ids) =>
+      await namesOfUsers(auth.$context, ids, nameOf),
     authenticate: async (req) => {
       const subject = await resolveSubject(auth, req, memberships);
       if (!subject) {

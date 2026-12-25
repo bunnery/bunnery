@@ -175,6 +175,7 @@ The policy was written for `global`, which covers every service, so `shop` recei
 - **Groups.** A policy can be written for every service, for a group of services, or for one. A service's policy is all three, merged.
 - **Approvals.** With `approvals: "two-person"`, a dangerous change, such as a new allow entry, waits until a second person approves it.
 - **The audit log** records every change, who made it, and from where, in a chain that shows if anyone edits it afterwards.
+- **Names, not ids.** Answers name people by their id. Give `operatorNames`, a function that turns ids into names from your user directory, and the dashboard shows who did each thing by name. The log itself keeps the ids.
 - **Agents** carry bundles to services on other machines. A service runs `connectAgent`, and keeps its last policy if the control plane is down.
 - **The dashboard** is a ready-made page for all of it, in [@bunnery/ui](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/security.md).
 

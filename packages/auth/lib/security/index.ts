@@ -4,6 +4,8 @@
  *
  * - `authOperator(auth)`: `createSecurityApi`'s `authenticate`, the session's
  *   user as the operator.
+ * - `authOperatorNames(auth)`: its `operatorNames`, other operators named
+ *   from better-auth's users by the same rule, one query per lookup.
  * - `sessionStepUp(auth, { maxAge, challenge, factors })`: its `stepUp`, a
  *   session created within `maxAge`, and made with `factors` when given.
  * - `sessionFactors()`: the better-auth plugin recording each session's
@@ -24,7 +26,7 @@
  * (`authSignInProfiles` @bunnery/security, `authRateLimitStorage` @bunnery/cache), and
  * the types are @bunnery/auth's own, shaped as theirs.
  */
-export { authOperator } from "./operator";
+export { authOperator, authOperatorNames } from "./operator";
 export type { AuthOperator, AuthOperatorOptions } from "./operator";
 export {
   authRateLimitStorage,

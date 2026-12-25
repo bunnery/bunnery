@@ -2498,6 +2498,38 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     `access.refused`.
   - `GET /operators/me` returns `realActor` (or `null`), and every audit
     entry made with one carries it on its actor (`actor.realActor`).
+- **Operators by name.** Answers name operators by id (an approval's
+  `author`, an audit entry's `actor`, a version's `createdBy`, …). To show
+  people instead, give `operatorNames`, a lookup of ids to display names
+  from your directory:
+
+  ```ts
+  createSecurityApi({
+    // …
+    operatorNames: async (ids) => Object.fromEntries((await users.byIds(ids)).map((u) => [u.id, u.displayName])),
+    // or { lookup, ttl: "5m", max: 1000 }: how long a name is kept, and how many
+  });
+  ```
+
+  - `POST /operators/lookup` (`{ ids, scope? }`, 1 to 100 ids) answers
+    `{ operators: [{ id, name }] }`, one per distinct id in the order
+    asked, `name` `null` for an id the lookup does not name. The caller is
+    always named by `authenticate`, so without `operatorNames` the route
+    names them alone and `GET /meta` answers `operatorNames: false`.
+  - It needs `operators:read` on the scope asked (`global` by default),
+    which the built-in `viewer` role holds, so every role does; under your
+    own `authorize`, grant it for names to show. It is a read: allowed under
+    `onBehalfOf: "read-only"`, and not audited.
+  - The lookup is asked once per request for the ids its cache does not
+    hold, and each name, or the lack of one, is kept for `ttl` (`"5m"`;
+    `1s` to `24h`), at most `max` ids (`1000`). Requests made at once share
+    one call. A lookup that throws is logged once as a warning and answers
+    `null` names, not cached, so a directory outage shows ids instead of
+    failing a screen.
+  - Names are display only: never stored with, hashed into or exported
+    from the audit chain, which keeps the ids. A name is trimmed and cut at
+    200 characters. @bunnery/auth's `authOperatorNames(auth)` is this
+    lookup over better-auth's users.
 - **Idle timeout**: an operator inactive for too long is signed out, or their
   screen locked, by the server, whatever their browser does. Off until an
   admin turns it on

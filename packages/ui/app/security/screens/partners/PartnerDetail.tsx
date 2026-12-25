@@ -24,12 +24,11 @@ import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n/context";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
-import { operatorName } from "../../components/actor";
+import { OperatorName } from "../../components/OperatorName";
 import { ErrorView } from "../../components/ErrorView";
 import { SecretOnce } from "../../components/SecretOnce";
 import { useSecurityClient } from "../../context";
 import { useCan } from "../../meta/hooks";
-import { useMe } from "../../meta/me";
 import { Link } from "../../router";
 import { useNavigate, useParams } from "../../routing";
 import { CredentialDialog } from "./CredentialDialogs";
@@ -58,7 +57,6 @@ export function PartnerDetail({ scope }: PartnerDetailProps) {
   const t = useText(PARTNERS_CLIENT_TEXT);
   const list = useText(PARTNERS_LIST_TEXT);
   const canWrite = useCan("partners:write");
-  const me = useMe();
   const [action, setAction] = useState<CredentialAction | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -259,11 +257,15 @@ export function PartnerDetail({ scope }: PartnerDetailProps) {
               },
               data.changedBy !== undefined && {
                 label: t("changedBy"),
-                // Who, by name as the header shows the signed-in operator.
+                // Who, by name (looked up where the API names operators).
                 value:
-                  data.changeReason === undefined
-                    ? operatorName(data.changedBy, me)
-                    : `${operatorName(data.changedBy, me)}: ${data.changeReason}`,
+                  data.changeReason === undefined ? (
+                    <OperatorName id={data.changedBy} />
+                  ) : (
+                    <>
+                      <OperatorName id={data.changedBy} />: {data.changeReason}
+                    </>
+                  ),
               },
             ]}
           />

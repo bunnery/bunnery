@@ -308,6 +308,12 @@ The silent ones come first, then the loud ones.
     with what the page needs; a link built by hand to some other address
     lands where no page reads it. Only the invitation and
     `onAPIError.errorURL` take a link from `authUiLinks()`. (`guides/auth.md`, "The e-mails and texts sign-in sends")
+35. **Operators shown by id in the security UI.** The screens name who acted
+    only when the API has `operatorNames` (`/meta`'s `operatorNames`) and
+    the operator holds `operators:read` on the scope on screen; otherwise
+    they show ids, as they do while the names load. An older
+    @bunnery/security answers no such field, so nothing is asked.
+    (`app/security/components/operatorNames.ts`)
 
 ## Testing
 

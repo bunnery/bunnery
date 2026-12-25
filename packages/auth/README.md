@@ -93,7 +93,7 @@ its `consumer-check.json`).
 | `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on @bunnery/client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
 | `@bunnery/auth/ui` | `describeAuth`, `describeAuthHandler`: what the instance serves, described for sign-in pages; the types `AuthUiDescription`, `AuthUiField` |
 | `@bunnery/auth/fields` | `authFields`: the app's own user fields declared once, as better-auth's `additionalFields` with validators, a plugin naming every wrong field, and the description the sign-in pages read; the types `AuthFieldDeclaration`, `AuthFields` |
-| `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
+| `@bunnery/auth/security` | `authOperator`, `authOperatorNames`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
 
 Each is also under `./lib/` (`@bunnery/auth/lib/serve`).
 
@@ -385,11 +385,15 @@ const security = createSecurityApi({
   `securityUi`, `docsUi`): `401` without a session, `403` unless some rule
   applies to the user. A UI serves only its page; its API guards the data.
 - **`authorizeSecurityApi(auth, rules, { scopes? })`** returns
-  `{ authenticate, authorize }` to spread into `createSecurityApi`: its
-  `authorize` is given the operator, not the request, so `authenticate`
-  reads the session and keeps it with the operator it returns. A rule
-  naming an organisation grants only on the scopes `scopes` maps it to (by
-  id or slug; `global` covers every scope); without `scopes`, everywhere.
+  `{ authenticate, authorize, operatorNames }` to spread into
+  `createSecurityApi`: its `authorize` is given the operator, not the
+  request, so `authenticate` reads the session and keeps it with the
+  operator it returns. A rule naming an organisation grants only on the
+  scopes `scopes` maps it to (by id or slug; `global` covers every scope);
+  without `scopes`, everywhere. `operatorNames` names other operators from
+  better-auth's users, by their name, else their e-mail address, in one
+  query per lookup; for the security UI to ask, the rules grant
+  `operators:read` (`"*"` does).
 - A rule naming an organisation on an instance without the organization
   plugin, or a rule allowing nothing, throws @bunnery/common's `ConfigError`.
 
@@ -638,6 +642,29 @@ makes a new session. A session the admin plugin made to impersonate the
 operator (`impersonatedBy` set) does not pass, however fresh: the admin
 proved their own credentials, not the operator's. `allowImpersonation: true`
 lets it pass by `maxAge` like any other session.
+
+**Other operators by name.** `authOperatorNames(auth)` is
+`createSecurityApi`'s `operatorNames`: the security UI then shows who made
+a change, opened or decided an approval, or wrote an audit entry by name,
+not by user id. Each lookup is one query of better-auth's adapter (`id in`
+the ids asked); a user is named by the same rule as `authOperator`'s
+operator, the user's name, else their e-mail address, so a user without a
+name is shown by their e-mail address to every operator who may read
+names (`operators:read`, every built-in role). Pass both helpers the same
+`name` option, for example `{ name: (user) => user.name }` to never show an
+address; an id with no user, or no name, is shown as the id.
+
+```ts
+import { authOperator, authOperatorNames } from "@bunnery/auth/security";
+
+createSecurityApi({
+  store,
+  authenticate: authOperator(auth),
+  operatorNames: authOperatorNames(auth),
+  owners: [adminUserId],
+  // …
+});
+```
 
 **Impersonation and two-person approval.** On a session the admin plugin
 made to impersonate the operator, `authOperator` adds `realActor`: the

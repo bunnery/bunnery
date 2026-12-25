@@ -8,7 +8,8 @@
  *
  * - **Operators** come from an `op` cookie (`alice` by default; `bob` is the
  *   second operator an approval needs), both owners on `global`; a `name`
- *   cookie names the operator (else the id, capitalised).
+ *   cookie names the operator (else the id, capitalised), and
+ *   `operatorNames` names the others from {@link DIRECTORY}.
  * - **Step-up** is the host's own page, `/step-up`: it sets a one-time
  *   `stepped` cookie, posts `bun-security:step-up` to the opener and closes,
  *   as `stepUp.ts` documents; the API's `stepUp.verify` takes each value
@@ -81,6 +82,12 @@ document.cookie = "stepped=" + crypto.randomUUID() + "; path=/; SameSite=Strict"
 window.opener && window.opener.postMessage({ type: "bun-security:step-up", ok: true }, location.origin);
 setTimeout(() => window.close(), 50);
 </script>`;
+
+/** The operators' names in the host's directory (`operatorNames`). */
+export const DIRECTORY: Readonly<Record<string, string>> = {
+  alice: "Alice Adams",
+  bob: "Bob Brown",
+};
 
 /** A step-up page the operator closes before confirming: it posts nothing. */
 const CLOSED_STEP_UP_PAGE = `<!doctype html><meta charset="utf-8"><title>Step-up</title>
@@ -243,6 +250,13 @@ export async function startHost(
     owners: ["alice", "bob"],
     allowWithoutStepUp: undefined,
     approvals: options.approvals ?? "two-person",
+    // The directory's names, which every screen naming who acted shows.
+    operatorNames: (ids) =>
+      Object.fromEntries(
+        ids.flatMap((id) =>
+          Object.hasOwn(DIRECTORY, id) ? [[id, DIRECTORY[id]]] : [],
+        ),
+      ),
     authenticate: (req) => {
       const cookie = req.request.headers.get("cookie");
       const op = cookieOf(cookie, "op") ?? "alice";

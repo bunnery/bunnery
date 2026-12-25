@@ -26,6 +26,8 @@ import type {
   GroupDto,
   GroupInput,
   OperatorDto,
+  OperatorLookupDto,
+  OperatorLookupInput,
   PolicyDiffDto,
   PolicyDraftDto,
   PolicyDraftInput,
@@ -48,6 +50,7 @@ import type {
 } from "./contract/types";
 import {
   MAX_API_PAGE_LIMIT,
+  OPERATOR_LOOKUP_MAX_IDS,
   SECURITY_API_ERROR_CODES,
   SECURITY_API_PERMISSIONS,
   SECURITY_ROLES,
@@ -464,6 +467,23 @@ export const Me: Schema<OperatorDto> = s.object({
   ),
 });
 
+/** `POST /operators/lookup`'s body. */
+export const OperatorLookupBody: Schema<OperatorLookupInput> = s.object({
+  ids: s.array(s.string({ min: 1, max: 200 }), OPERATOR_LOOKUP_MAX_IDS),
+  scope: s.optional(Scope),
+});
+
+/** `POST /operators/lookup`. */
+export const OperatorLookup: Schema<OperatorLookupDto> = s.object({
+  operators: s.array(
+    s.object({
+      id: s.string(),
+      name: s.nullable(s.string({ max: 200 })),
+    }),
+    OPERATOR_LOOKUP_MAX_IDS,
+  ),
+});
+
 /** `/meta`. */
 export const Meta: Schema<SecurityApiMetaDto> = s.object({
   protocolVersion: s.int({ min: 1 }),
@@ -478,6 +498,7 @@ export const Meta: Schema<SecurityApiMetaDto> = s.object({
   sessions: s.boolean(),
   partners: s.boolean(),
   store: s.object({ name: s.string(), durable: s.boolean() }),
+  operatorNames: s.boolean(),
 });
 
 /** `/meta/permissions`. */

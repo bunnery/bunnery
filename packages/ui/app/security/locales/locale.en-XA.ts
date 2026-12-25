@@ -362,7 +362,7 @@ export default {
   "security.agentDetail.lastError": "⟦Ļášţ éŕŕöŕ ····⟧",
   "security.agentDetail.lastSeen": "⟦Ļášţ ĥéáŕţƀéáţ ······⟧",
   "security.agentDetail.loading": "⟦Ļöáďîñĝ ţĥé áĝéñţ ·······⟧",
-  "security.agentDetail.madeBy": "⟦{at} ƀý {by} ··⟧",
+  "security.agentDetail.madeBy": "⟦{at} ƀý <by></by> ··⟧",
   "security.agentDetail.noHeartbeat": "⟦Ñö ĥéáŕţƀéáţ ýéţ. ·······⟧",
   "security.agentDetail.readFailed":
     "⟦Ţĥé áĝéñţ ċöûļď ñöţ ƀé ŕéáď ···········⟧",
@@ -946,7 +946,7 @@ export default {
   "security.approvalDetail.asked": "⟦Ášķéď ··⟧",
   "security.approvalDetail.askedBy": "⟦Ášķéď ƀý ····⟧",
   "security.approvalDetail.askedByYou":
-    "⟦{actor} (ýöû: áñöţĥéŕ öƥéŕáţöŕ ďéċîďéš) ·············⟧",
+    "⟦<actor></actor> (ýöû: áñöţĥéŕ öƥéŕáţöŕ ďéċîďéš) ·············⟧",
   "security.approvalDetail.change": "⟦Ţĥé ċĥáñĝé ····⟧",
   "security.approvalDetail.changeReadFailed":
     "⟦Ţĥé ċĥáñĝé ċöûļď ñöţ ƀé ŕéáď ············⟧",
@@ -954,9 +954,9 @@ export default {
   "security.approvalDetail.dangerous": "⟦Ŵĥý îţ ñééďš áñ áƥƥŕöṽáļ ··········⟧",
   "security.approvalDetail.decide": "⟦Ďéċîďé ···⟧",
   "security.approvalDetail.decided": "⟦Ďéċîďéď ···⟧",
-  "security.approvalDetail.decidedBy": "⟦ƀý {actor}, {at} ··⟧",
+  "security.approvalDetail.decidedBy": "⟦ƀý <actor></actor>, {at} ··⟧",
   "security.approvalDetail.decidedByReason":
-    "⟦ƀý {actor}, {at}: “{reason}” ····⟧",
+    "⟦ƀý <actor></actor>, {at}: “{reason}” ····⟧",
   "security.approvalDetail.decision": "⟦Ďéċîšîöñ ····⟧",
   "security.approvalDetail.estimate": "⟦Éšţîɱáţé îɱƥáċţ ······⟧",
   "security.approvalDetail.estimateFailed": "⟦Ţĥé éšţîɱáţé ƒáîļéď ········⟧",
@@ -1144,7 +1144,7 @@ export default {
   "security.banDetail.actions": "⟦Áċţîöñš ···⟧",
   "security.banDetail.allEvents":
     "⟦Áļļ ţĥé šûƀĵéċţ''š éṽéñţš ƀéƒöŕé îţ ··············⟧",
-  "security.banDetail.atBy": "⟦{at} ƀý {actor} ··⟧",
+  "security.banDetail.atBy": "⟦{at} ƀý <actor></actor> ··⟧",
   "security.banDetail.bans": "⟦Ɓáñš ··⟧",
   "security.banDetail.ends": "⟦Éñďš ··⟧",
   "security.banDetail.expired": "⟦Éẋƥîŕéď ···⟧",
@@ -1986,9 +1986,9 @@ export default {
   "security.lists.saveDraft": "⟦Šáṽé ďŕáƒţ ····⟧",
   "security.lists.saveFailed": "⟦Ċöûļď ñöţ šáṽé ţĥé ďŕáƒţ ··········⟧",
   "security.lists.savedDraft":
-    "⟦<strong>Šáṽéď ďŕáƒţ</strong> (ŕéṽîšîöñ {revision}, ƀý {by}, öṽéŕ ṽéŕšîöñ {number}). <diff>{summary}</diff> ··················⟧",
+    "⟦<strong>Šáṽéď ďŕáƒţ</strong> (ŕéṽîšîöñ {revision}, ƀý <by></by>, öṽéŕ ṽéŕšîöñ {number}). <diff>{summary}</diff> ··················⟧",
   "security.lists.savedDraftUnpublished":
-    "⟦<strong>Šáṽéď ďŕáƒţ</strong> (ŕéṽîšîöñ {revision}, ƀý {by}; ñöţĥîñĝ ƥûƀļîšĥéď ýéţ). <diff>{summary}</diff> ······················⟧",
+    "⟦<strong>Šáṽéď ďŕáƒţ</strong> (ŕéṽîšîöñ {revision}, ƀý <by></by>; ñöţĥîñĝ ƥûƀļîšĥéď ýéţ). <diff>{summary}</diff> ······················⟧",
   "security.lists.saving": "⟦Šáṽîñĝ… ···⟧",
   "security.lists.search": "⟦Šéáŕċĥ ƀý ṽáļûé ······⟧",
   "security.lists.searchPlaceholder":

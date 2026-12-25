@@ -69,6 +69,7 @@ import {
 } from "./policy";
 import { PublishDialog } from "./PublishDialog";
 import { actionText } from "../../actionText";
+import { operatorTag } from "../../components/operatorTag";
 
 /** Props of {@link ListsScreen}. */
 export interface ListsScreenProps {
@@ -389,14 +390,14 @@ function ListsView({ scope }: ListsScreenProps) {
               {head === null
                 ? t.rich("savedDraftUnpublished", {
                     revision: draft.revision,
-                    by: draft.updatedBy,
+                    by: operatorTag(draft.updatedBy),
                     summary: diffText,
                     strong: strongTag,
                     diff: diffTag,
                   })
                 : t.rich("savedDraft", {
                     revision: draft.revision,
-                    by: draft.updatedBy,
+                    by: operatorTag(draft.updatedBy),
                     number: head.number,
                     summary: diffText,
                     strong: strongTag,

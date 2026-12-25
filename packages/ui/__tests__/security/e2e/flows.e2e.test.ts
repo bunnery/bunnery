@@ -205,6 +205,8 @@ describe.skipIf(chromePath === undefined)(
           '[data-testid="approval-diff"]',
           "203.0.113.0/24",
         );
+        // Bob sees who asked by name, from the directory.
+        await host.waitFor('[data-testid="approval-author"]', "Alice Adams");
         const before = host.stepUps();
         await host.click('[data-testid="approval-approve"]');
         await host.waitFor('[data-testid="approval-outcome"]', "Approved");
