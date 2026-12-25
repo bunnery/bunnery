@@ -127,6 +127,9 @@ The silent ones come first, then the loud ones.
    protects the data.
 2. **A signed-out visitor never redirected.** `authorize` returning `false` is
    a 403, and only a 401 is redirected. Return `{ allow: false, status: 401 }`.
+   Every UI's `authorize` is one type, `UiAuthorize` (answer
+   `UiAuthorizeResult`), so one function guards jobs, security and docs; the
+   security UI's no longer accepts an answer of any other shape.
 3. **A stale `dist/` in a source checkout** hides UI changes. Delete it, or pass
    `dev: true` there only.
 4. **No live updates.** Forgetting `api.websocket?.attach(app)` (jobs) leaves
@@ -346,7 +349,7 @@ Every name each `exports` entry of @bunnery/ui's `package.json` exports, read fr
 
 Values: `ASSET_CACHE_CONTROL`, `DEFAULT_RETURN_PARAM`, `DEFAULT_UI_LAYOUT`, `DEFAULT_UNAUTHORIZED_STATUSES`, `MIN_UI_MAX_WIDTH`, `isUiLayout`
 
-Types: `UiAlign`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`, `UnauthorizedOptions`
+Types: `UiAlign`, `UiAuthorizeResult`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiLocaleOptions`, `UiMessages`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`, `UnauthorizedOptions`
 
 ### `@bunnery/ui/auth`
 
@@ -364,7 +367,7 @@ Types: `AuthUiConfig`
 
 Values: `ASSET_CACHE_CONTROL`, `DEFAULT_BASE_PATH`, `DEFAULT_EXTENSION_PREFIXES`, `DEFAULT_TITLE`, `DOCS_UI_CONFIG_ELEMENT_ID`, `DOCUMENT_SUBPATH`, `docsUi`, `docsUiMountTags`
 
-Types: `DocsUi`, `DocsUiAuthorize`, `DocsUiAuthorizeContext`, `DocsUiAuthorizeResult`, `DocsUiConfig`, `DocsUiDocumentThunk`, `DocsUiOptions`, `DocsUiTheme`, `DocsUiUnauthorizedOptions`, `UiAlign`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
+Types: `DocsUi`, `DocsUiAuthorize`, `DocsUiAuthorizeContext`, `DocsUiAuthorizeResult`, `DocsUiConfig`, `DocsUiDocumentThunk`, `DocsUiOptions`, `DocsUiTheme`, `DocsUiUnauthorizedOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
 ### `@bunnery/ui/docs/browser`
 
@@ -452,7 +455,7 @@ A stylesheet (`./dist/idle/mount.css`); it exports no names.
 
 Values: `ASSET_CACHE_CONTROL`, `DEFAULT_BASE_PATH`, `DEFAULT_TITLE`, `JOBS_UI_CONFIG_ELEMENT_ID`, `jobsUi`, `jobsUiMountTags`
 
-Types: `JobsUi`, `JobsUiApiOptions`, `JobsUiAuthorize`, `JobsUiAuthorizeContext`, `JobsUiAuthorizeResult`, `JobsUiBaseOptions`, `JobsUiConfig`, `JobsUiOptions`, `JobsUiSections`, `JobsUiUnauthorizedOptions`, `JobsUiUrlOptions`, `UiAlign`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
+Types: `JobsUi`, `JobsUiApiOptions`, `JobsUiAuthorize`, `JobsUiAuthorizeContext`, `JobsUiAuthorizeResult`, `JobsUiBaseOptions`, `JobsUiConfig`, `JobsUiOptions`, `JobsUiSections`, `JobsUiUnauthorizedOptions`, `JobsUiUrlOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiTheme`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
 ### `@bunnery/ui/jobs/browser`
 
@@ -480,7 +483,7 @@ A stylesheet (`./dist/jobs/mount.css`); it exports no names.
 
 Values: `DEFAULT_BASE_PATH`, `DEFAULT_TITLE`, `SECURITY_UI_CONFIG_ELEMENT_ID`, `createSecurityUi`, `securityStepUpUrl`, `securityUi`, `securityUiMountTags`
 
-Types: `SecurityIdleText`, `SecurityUi`, `SecurityUiApiOptions`, `SecurityUiAuthorize`, `SecurityUiAuthorizeContext`, `SecurityUiBaseOptions`, `SecurityUiConfig`, `SecurityUiInternals`, `SecurityUiOptions`, `SecurityUiStepUpOptions`, `SecurityUiUrlOptions`, `UiAlign`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
+Types: `SecurityIdleText`, `SecurityUi`, `SecurityUiApiOptions`, `SecurityUiAuthorize`, `SecurityUiAuthorizeContext`, `SecurityUiBaseOptions`, `SecurityUiConfig`, `SecurityUiInternals`, `SecurityUiOptions`, `SecurityUiStepUpOptions`, `SecurityUiUrlOptions`, `UiAlign`, `UiAuthorize`, `UiAuthorizeResult`, `UiColorToken`, `UiDensity`, `UiLayout`, `UiLayoutOptions`, `UiLayoutScope`, `UiMountTag`, `UiMountTags`, `UiMountTagsOptions`, `UiThemeColors`, `UiThemeInput`, `UiThemeOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`
 
 ### `@bunnery/ui/security/browser`
 

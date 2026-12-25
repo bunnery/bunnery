@@ -32,6 +32,7 @@
         "isUiLayout"
       ],
       "types": [
+        "UiAuthorizeResult",
         "UiTheme",
         "UiUnauthorized",
         "UiUnauthorizedStatus",
@@ -68,6 +69,8 @@
         "jobsUiMountTags"
       ],
       "types": [
+        "UiAuthorize",
+        "UiAuthorizeResult",
         "JobsUi",
         "JobsUiOptions",
         "JobsUiApiOptions",
@@ -230,6 +233,8 @@
         "docsUiMountTags"
       ],
       "types": [
+        "UiAuthorize",
+        "UiAuthorizeResult",
         "DocsUi",
         "DocsUiOptions",
         "DocsUiAuthorize",
@@ -425,6 +430,8 @@
         "securityStepUpUrl"
       ],
       "types": [
+        "UiAuthorize",
+        "UiAuthorizeResult",
         "SecurityUi",
         "SecurityUiOptions",
         "SecurityUiApiOptions",

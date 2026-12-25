@@ -20,6 +20,7 @@ import type {
 } from "@bunnery/common";
 import type { UiAsset, UiAssets } from "./assets";
 import type { UiUnauthorized } from "./browser/unauthorized";
+import type { UiAuthorizeResult } from "./browser/shared";
 import type { ShellRenderer } from "./shell";
 import type { UiI18nConfig } from "./browser/i18n/types";
 import { BunRouter } from "@bunnery/common";
@@ -156,7 +157,7 @@ export function decide(result: unknown): UiDecision {
   return { allow: false, status: 403 };
 }
 
-/** What a UI's `authorize` is told about the request (`JobsUiAuthorizeContext`, `DocsUiAuthorizeContext`). */
+/** What a UI's `authorize` is told about the request (`JobsUiAuthorizeContext`, `DocsUiAuthorizeContext`, `SecurityUiAuthorizeContext`). */
 export interface UiAuthorizeContext {
   /** `true` for a bundle file under `<basePath>/assets/`. */
   asset: boolean;
@@ -164,11 +165,18 @@ export interface UiAuthorizeContext {
   path: string;
 }
 
-/** A UI's `authorize` option, as the kit calls it; its answer goes through {@link decide}. */
-export type UiAuthorize = (
+/**
+ * A UI's `authorize` option, the same type in every UI (`JobsUiAuthorize`,
+ * `SecurityUiAuthorize` and `DocsUiAuthorize` are this): decides whether a
+ * request may load the UI's page and bundle, from the request and what
+ * `Context` tells about it. May be async; a throw (or a rejection) is a
+ * 500. Its answer is a {@link UiAuthorizeResult}; at run time anything else
+ * denies with 403.
+ */
+export type UiAuthorize<Context = UiAuthorizeContext> = (
   req: BunRequest,
-  context: UiAuthorizeContext,
-) => unknown;
+  context: Context,
+) => UiAuthorizeResult | Promise<UiAuthorizeResult>;
 
 /** Inputs to {@link authorizeStep}. */
 export interface AuthorizeStepOptions {

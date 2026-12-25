@@ -21,6 +21,8 @@ export type {
   SecurityUiStepUpOptions,
   SecurityUiUrlOptions,
 } from "./types";
+export type { UiAuthorize } from "../kit/serve";
+export type { UiAuthorizeResult } from "../kit/browser/shared";
 export type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 export { SECURITY_UI_CONFIG_ELEMENT_ID } from "./browser/config";
 export type {

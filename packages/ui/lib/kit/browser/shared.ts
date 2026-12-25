@@ -149,5 +149,23 @@ export function isUiLayout(value: unknown): value is UiLayout {
   );
 }
 
+/**
+ * What a UI's `authorize` answers, the same in every UI (and as the
+ * @bunnery/jobs API's own): `true` or `false`, or `{ allow: true }` /
+ * `{ allow: false, status?: 401 | 403, reason? }`. A denial is a 401 only
+ * when `status` is exactly `401`; `false` and any other denial are a 403.
+ * `reason` is shown to the caller: never put a secret in it.
+ */
+export type UiAuthorizeResult =
+  | boolean
+  | {
+      /** Whether the request may load the UI. */
+      allow: boolean;
+      /** A denial's status: `401` when the caller is not signed in, `403` (the default) when they may not. */
+      status?: 401 | 403;
+      /** Why it was denied, safe to show the caller. */
+      reason?: string;
+    };
+
 /** `Cache-Control` for hashed bundle files: their name changes with their content. */
 export const ASSET_CACHE_CONTROL = "public, max-age=31536000, immutable";

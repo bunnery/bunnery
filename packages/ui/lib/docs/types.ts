@@ -1,13 +1,13 @@
-import type {
-  BunRequest,
-  BunRouter,
-  LoggerLike,
-  RouterHandler,
-} from "@bunnery/common";
+import type { BunRouter, LoggerLike, RouterHandler } from "@bunnery/common";
 import type { UiShell } from "../kit/browser/mount";
-import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
+import type {
+  UiAuthorizeResult,
+  UiLayoutOptions,
+  UiThemeInput,
+} from "../kit/browser/shared";
 import type { DocsUiConfig } from "./browser/config";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
+import type { UiAuthorize } from "../kit/serve";
 import type { UiLocaleOptions } from "../kit/browser/i18n/types";
 import type { DocsUiMessageKey } from "./browser/messages.gen";
 
@@ -28,25 +28,23 @@ export interface DocsUiAuthorizeContext {
 }
 
 /**
- * What `authorize` answers — the same shape as @bunnery/jobs' API and UI take:
- * `true`/`false`, or `{ allow: true }` / `{ allow: false, status?: 401 | 403,
- * reason? }`. A denial is a 401 only when `status` is exactly `401`; any other
- * `status` (a `429`, a `500`, a string) is a 403 — fail closed. Rate limiting
- * belongs in `middleware`, which can answer 429 itself. Anything that is not
- * one of these shapes denies with 403.
+ * What `authorize` answers: the kit's {@link UiAuthorizeResult}, every UI's
+ * and the same shape as @bunnery/jobs' API takes: `true`/`false`, or
+ * `{ allow: true }` / `{ allow: false, status?: 401 | 403, reason? }`. A
+ * denial is a 401 only when `status` is exactly `401`; any other `status`
+ * (a `429`, a `500`, a string) is a 403: fail closed. Rate limiting belongs
+ * in `middleware`, which can answer 429 itself. Anything that is not one of
+ * these shapes denies with 403.
  */
-export type DocsUiAuthorizeResult =
-  boolean | { allow: boolean; status?: 401 | 403; reason?: string };
+export type DocsUiAuthorizeResult = UiAuthorizeResult;
 
 /**
- * Decides whether a request may load the viewer. May be async; a throw (or a
- * rejection) is a 500. A denial is 401 for `status: 401` and 403 for every
- * other status — see {@link DocsUiAuthorizeResult}.
+ * Decides whether a request may load the viewer: the kit's
+ * {@link UiAuthorize}, every UI's. May be async; a throw (or a rejection)
+ * is a 500. A denial is 401 for `status: 401` and 403 for every other
+ * status; see {@link DocsUiAuthorizeResult}.
  */
-export type DocsUiAuthorize = (
-  req: BunRequest,
-  context: DocsUiAuthorizeContext,
-) => DocsUiAuthorizeResult | Promise<DocsUiAuthorizeResult>;
+export type DocsUiAuthorize = UiAuthorize<DocsUiAuthorizeContext>;
 
 /**
  * The one document the viewer shows, produced on demand. A thunk is served by
