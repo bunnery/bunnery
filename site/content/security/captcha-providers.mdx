@@ -1,0 +1,86 @@
+---
+title: Choose a CAPTCHA provider for a Bun app
+navTitle: Choose a CAPTCHA provider
+description: Compare Turnstile, hCaptcha, reCAPTCHA, Friendly Captcha and the built-in proof of work in @bunnery/security, and register the ones you use.
+---
+
+@bunnery/security verifies six kinds of CAPTCHA token on the server, with no provider SDK. Which one suits you depends on what your visitors should see, whether a third party may see them, and what you want back besides a yes or a no.
+
+## The providers
+
+| Provider             | Function                    | What a visitor sees                            | Score                 | Action | A third party sees the visitor |
+| -------------------- | --------------------------- | ---------------------------------------------- | --------------------- | ------ | ------------------------------ |
+| Cloudflare Turnstile | `turnstile()`               | Usually nothing; sometimes a checkbox          | No                    | Yes    | Yes                            |
+| hCaptcha             | `hcaptcha()`                | A checkbox, sometimes a picture puzzle         | Enterprise plans only | No     | Yes                            |
+| reCAPTCHA v2         | `recaptcha({ version: 2 })` | A checkbox, sometimes a picture puzzle         | No                    | No     | Yes                            |
+| reCAPTCHA v3         | `recaptcha({ version: 3 })` | Nothing: it scores the visit                   | Yes                   | Yes    | Yes                            |
+| reCAPTCHA Enterprise | `recaptchaEnterprise()`     | Nothing for a score key, or a checkbox         | Yes                   | Yes    | Yes                            |
+| Friendly Captcha     | `friendlyCaptcha()`         | A small widget that solves a puzzle on its own | No                    | No     | Yes                            |
+| Proof of work        | `powChallenge()`            | A short wait while the browser solves a puzzle | No                    | No     | No: it runs on your server     |
+
+- **Score** is how likely the visit is a person, from `0` to `1`. A rule's `minScore` refuses a token below it.
+- **Action** names where the widget was drawn (`"login"`, `"signup"`). A rule's `action` refuses a token solved for another page.
+- **A third party** loads its script in your page and sees the visit. The proof of work needs no account, no key and no script from elsewhere, which makes it the easiest to start with and to test.
+
+## Which one to start with
+
+- **No account, nothing leaves your server:** the proof of work. It slows a bot down rather than recognising it, so pair it with rate limits.
+- **The fewest puzzles for people:** Turnstile, or reCAPTCHA v3 with a `minScore`.
+- **Data kept in the EU:** Friendly Captcha with `endpoint: "eu"`, or the proof of work.
+- **Already on Google Cloud:** reCAPTCHA Enterprise, with an API key or your platform's access token.
+
+## Register them
+
+Register every provider you use once, with `captchaProviders()`, and pass the result to `createSecurity` as `captcha`. A rule then names one by the name you gave it; a rule that names none uses the first.
+
+```ts title="providers.ts" from="examples/docs/security/captcha-providers/providers.ts"
+import {
+  captchaProviders,
+  friendlyCaptcha,
+  hcaptcha,
+  powChallenge,
+  recaptcha,
+  recaptchaEnterprise,
+  turnstile,
+} from "@bunnery/security/challenge";
+
+const env = (name: string) => Bun.env[name] ?? "";
+
+// Register the ones you use; the first is the default.
+export const captcha = captchaProviders({
+  turnstile: turnstile({
+    siteKey: env("TURNSTILE_SITE_KEY"),
+    secret: env("TURNSTILE_SECRET"),
+  }),
+  hcaptcha: hcaptcha({
+    siteKey: env("HCAPTCHA_SITE_KEY"),
+    secret: env("HCAPTCHA_SECRET"),
+  }),
+  recaptcha: recaptcha({
+    version: 3,
+    siteKey: env("RECAPTCHA_SITE_KEY"),
+    secret: env("RECAPTCHA_SECRET"),
+    action: "login",
+    minScore: 0.5,
+  }),
+  enterprise: recaptchaEnterprise({
+    project: env("RECAPTCHA_PROJECT"),
+    siteKey: env("RECAPTCHA_ENTERPRISE_SITE_KEY"),
+    apiKey: env("RECAPTCHA_API_KEY"),
+  }),
+  friendly: friendlyCaptcha({
+    siteKey: env("FRIENDLY_SITE_KEY"),
+    apiKey: env("FRIENDLY_API_KEY"),
+    endpoint: "eu",
+  }),
+  pow: powChallenge({
+    secret: env("POW_SECRET"),
+  }),
+});
+```
+
+Each provider checks its token at the provider, then checks the host it was solved on, its action and its score where the rule asks, and refuses a token used twice. When a provider cannot be reached, the request is refused with `503 captcha_unavailable` by default; a rule's `onUnavailable` can instead let it through, or ask for the proof of work while the provider is down.
+
+## Next
+
+[Add a CAPTCHA to a form](/security/how-to/add-a-captcha-to-a-form/) puts one to work. To use a service none of these covers, [write your own provider](/security/how-to/write-a-captcha-provider/).

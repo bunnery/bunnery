@@ -1,0 +1,162 @@
+---
+title: Ask for a CAPTCHA after failed sign-ins in Bun
+navTitle: CAPTCHA after failed sign-ins
+description: Keep your login form free of puzzles, and ask an address for a CAPTCHA only once it has failed to sign in twice, with @bunnery/security.
+---
+
+A CAPTCHA on every sign-in costs every person a puzzle to stop a few bots. In this recipe the login form asks for nothing until an address has failed to sign in twice in fifteen minutes; from then on, that address needs a CAPTCHA token for fifteen minutes. People who type their password right never see one.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir login-app
+cd login-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. The CAPTCHA rule's `require` says when to ask, and the login handler reports each failed sign-in with `security.signal()`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/captcha-after-failed-sign-ins/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, powChallenge } from "@bunnery/security/challenge";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "login",
+          profile: "login",
+          provider: "pow",
+          require: { afterFailures: 2, window: "15m", for: "15m" },
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    pow: powChallenge({
+      secret: "replace-me-with-32-random-characters",
+    }),
+  }),
+});
+
+async function login(request: Request) {
+  const { username, password } = (await request.json()) as Login;
+  if (username === "ada" && password === "correct horse") {
+    return new Response("Welcome!");
+  }
+  // Tell @bunnery/security the sign-in failed.
+  const facts = requestSecurity(request)?.facts;
+  if (facts) await security.signal(facts, "auth.failure");
+  return new Response("Login failed", { status: 401 });
+}
+
+// Which routes are sign-ins.
+function profile(request: Request) {
+  const { pathname } = new URL(request.url);
+  return pathname === "/login" ? "login" : undefined;
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, login, {
+    trustProxy: "loopback",
+    profile,
+    captcha: { body: true },
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Get the password wrong
+
+Create `try.ts`. One address tries three wrong passwords, then the right one with the puzzle solved, as the widget would in a page:
+
+```ts title="try.ts" from="examples/docs/security/how-to/captcha-after-failed-sign-ins/try.ts"
+import { solvePowChallenge } from "@bunnery/security/challenge";
+import type { PowChallengeData } from "@bunnery/security/challenge";
+
+// What a refusal holds: the widgets that would do.
+interface Refusal {
+  code: string;
+  captcha: { providers: { data: PowChallengeData }[] };
+}
+
+const url = "http://localhost:3000/login";
+const headers = {
+  "Content-Type": "application/json",
+  "X-Forwarded-For": "203.0.113.5",
+};
+
+async function signIn(password: string, captchaToken?: string) {
+  const body = { username: "ada", password, captchaToken };
+  const response = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  return response;
+}
+
+// Two wrong passwords, then a third try.
+for (const password of ["123456", "password", "letmein"]) {
+  const response = await signIn(password);
+  const text = await response.text();
+  const code = response.status === 403 ? JSON.parse(text).code : text;
+  console.log(`${password}: ${response.status} ${code}`);
+}
+
+// The right password, with the puzzle solved.
+const asked = (await (await signIn("")).json()) as Refusal;
+const [widget] = asked.captcha.providers;
+if (!widget) throw new Error("no widget offered");
+const token = solvePowChallenge(widget.data);
+const response = await signIn("correct horse", token);
+console.log(`correct horse: ${response.status} ${await response.text()}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+123456: 401 Login failed
+password: 401 Login failed
+letmein: 403 captcha_required
+correct horse: 200 Welcome!
+```
+
+The first two wrong passwords reach your code, which answers `401`. After the second, the address needs a token: the third try is refused with `403 captcha_required` before your code runs. With a solved puzzle, the right password signs in.
+
+## What the code does
+
+- **`require: { afterFailures: 2, window: "15m", for: "15m" }`** asks for nothing until two failures within fifteen minutes, then asks that address for fifteen minutes. Add `by: ["username", "address"]` to count each account as well, so guessing one account from many addresses is caught too (give `createSecurity` an `identify` that reads the username).
+- **`security.signal(facts, "auth.failure")`** is how a failure is counted. Only your code knows a password was wrong, so it says so.
+- **`profile`** marks `/login` as a sign-in, and the rule's `profile: "login"` covers it.
+- **The ban is listed.** While an address must solve a CAPTCHA, `security.bans()` lists it with the action `captcha`, and `security.unban()` lifts it early.
+
+## Next
+
+[Add a CAPTCHA to a form](/security/how-to/add-a-captcha-to-a-form/) asks on every request instead, and [Protect a login page from password guessing](/security/sign-in/) adds the sign-in limits that refuse a flood outright.

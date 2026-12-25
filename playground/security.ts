@@ -74,7 +74,14 @@ import { createSecurityApi } from "@bunnery/security/control";
 import type { SecurityApi } from "@bunnery/security/control";
 import type { SessionPolicy } from "@bunnery/security/control/contract";
 import {
+  captchaProviders,
+  powChallenge,
+  solvePowChallenge,
+} from "@bunnery/security/challenge";
+import type { PowChallengeData } from "@bunnery/security/challenge";
+import {
   installSecurity,
+  requestSecurity,
   securityProfile,
   uniformAuthResponse,
 } from "@bunnery/security/http";
@@ -133,6 +140,12 @@ type SeedOperator = "security-seed" | "security-reviewer";
 /** The fleet's keying secret: the engines' `secret` and the control plane's `bans.secret`. */
 const FLEET_SECRET = "playground-security-demo-fleet-secret-0123456789";
 
+/** The proof of work's secret: the demo's CAPTCHA, which needs no account. */
+const POW_SECRET = "playground-security-demo-pow-secret-0123456789";
+
+/** Wrong sign-ins from one address before it needs a CAPTCHA token. */
+const CAPTCHA_AFTER_FAILURES = 3;
+
 /**
  * Who sends what, by address, so one kind's bans never stop another's:
  * normal users 192.0.2.20–219, the office 192.0.2.10 (an allow entry), the
@@ -164,6 +177,7 @@ export const LOOP_KINDS = [
   "list-hits",
   "dry-run",
   "api-key-abuse",
+  "captcha-sign-in",
 ] as const;
 
 /** A kind of traffic the loop sends. */
@@ -219,6 +233,8 @@ export interface SecurityDemo {
   readonly ui: SecurityUi;
   /** Each kind of traffic's figures. */
   readonly figures: () => Readonly<Record<LoopKind, KindFigures>>;
+  /** How many times the loop's person solved the sign-in CAPTCHA and signed in. */
+  readonly captchaPasses: () => number;
   /** The alert emails kept. */
   readonly emails: () => readonly DemoEmail[];
   /** Runs one tick of the loop now (whatever the interval). */
@@ -361,6 +377,21 @@ const SCOPE_POLICIES: readonly (readonly [string, SecurityPolicy])[] = [
           routes: ["POST /login"],
         },
       ],
+      // A CAPTCHA only for an address that keeps getting the password wrong.
+      captcha: {
+        rules: [
+          {
+            id: "sign-in-captcha",
+            profile: "login",
+            provider: "pow",
+            require: {
+              afterFailures: CAPTCHA_AFTER_FAILURES,
+              window: "15m",
+              for: "15m",
+            },
+          },
+        ],
+      },
     },
   ],
   [
@@ -405,6 +436,7 @@ async function serviceApp(
   security: Security<BunRequest>,
 ): Promise<BunHttpAdapter> {
   const app = new BunHttpAdapter(0, { logger: () => {} });
+  // The CAPTCHA token may come in the parsed body, as `captchaToken`.
   await installSecurity(app, security, { logger: () => {} });
   for (const path of [
     "/",
@@ -422,9 +454,11 @@ async function serviceApp(
     uniformAuthResponse({ minResponseMs: 1 }),
     (req, res) => {
       const body = req.body as { password?: unknown } | undefined;
-      return body?.password === "correct horse"
-        ? res.json({ ok: true })
-        : res.status(401).json({ error: "wrong password" });
+      if (body?.password === "correct horse") return res.json({ ok: true });
+      // A wrong password counts towards the sign-in CAPTCHA.
+      const facts = requestSecurity(req)?.facts;
+      if (facts !== undefined) void security.signal(facts, "auth.failure");
+      return res.status(401).json({ error: "wrong password" });
     },
   );
   app.get("/api/orders", (req, res) =>
@@ -738,6 +772,9 @@ export async function mountSecurityDemo(
           redactor: createRedactor(),
         }),
         onSignal: analyticsSignalHook({ recorder }),
+        captcha: captchaProviders({
+          pow: powChallenge({ secret: POW_SECRET }),
+        }),
         logger: () => {},
       });
       const agent = connectAgent({
@@ -879,6 +916,57 @@ export async function mountSecurityDemo(
     name,
     requests: list,
   });
+  let captchaPasses = 0;
+  /** A sign-in JSON body. */
+  const signInBody = (
+    username: string,
+    password: string,
+    captchaToken?: string,
+  ) => JSON.stringify({ username, password, captchaToken });
+  /**
+   * A bot guesses passwords from one address until it is asked for a CAPTCHA
+   * it never solves; then a person on another address gets it wrong too,
+   * solves the proof of work and signs in.
+   */
+  const captchaSignIn = async (t: number) => {
+    const accounts = pick("accounts");
+    const headers = { "content-type": "application/json" };
+    const guesses = Array.from(
+      { length: CAPTCHA_AFTER_FAILURES + 3 },
+      (_, n) => ({
+        method: "POST",
+        path: "/login",
+        client: `2001:db8:cafe:${t.toString(16)}::1`,
+        headers,
+        body: signInBody(`member${t}@example.com`, `guess-${n}`),
+      }),
+    );
+    await send("captcha-sign-in", accounts, requests("captcha-bot", guesses));
+    const person = `2001:db8:beef:${t.toString(16)}::1`;
+    const target = fetchTarget(accounts.app);
+    const figure = figures["captcha-sign-in"];
+    const signIn = async (password: string, token?: string) => {
+      const response = await target({
+        method: "POST",
+        path: "/login",
+        client: person,
+        headers,
+        body: signInBody(`person${t}@example.com`, password, token),
+      });
+      figure.requests += 1;
+      if (response.status === 403 || response.status === 429)
+        figure.refused += 1;
+      return response;
+    };
+    for (let n = 0; n < CAPTCHA_AFTER_FAILURES; n++) await signIn("not it");
+    const asked = (await (await signIn("correct horse")).json()) as {
+      captcha?: { providers?: { data?: PowChallengeData }[] };
+    };
+    const data = asked.captcha?.providers?.[0]?.data;
+    const token = data === undefined ? undefined : solvePowChallenge(data);
+    if ((await signIn("correct horse", token)).status === 200)
+      captchaPasses += 1;
+  };
   const tick = async () => {
     tickNumber += 1;
     const t = tickNumber;
@@ -1010,6 +1098,7 @@ export async function mountSecurityDemo(
           { path: "/", client: `203.0.113.${170 + (t % 20)}` },
         ]),
       );
+    if (t % 6 === 0) await captchaSignIn(t);
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running: Promise<void> | undefined;
@@ -1068,6 +1157,7 @@ export async function mountSecurityDemo(
     uiBase: ui.basePath,
     ui,
     figures: () => figures,
+    captchaPasses: () => captchaPasses,
     emails: () => emails,
     tick,
     start: () => {
