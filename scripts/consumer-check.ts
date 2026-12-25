@@ -33,11 +33,19 @@
  * bun scripts/consumer-check.ts packages/common --typescript 7.0.2   # TypeScript 7 (the native tsc; same flags and tsconfig)
  * bun scripts/consumer-check.ts --show after.json --baseline base.json   # re-print a saved run
  * bun scripts/consumer-check.ts packages/common --work ~/dir         # a work directory of your own
+ * bun scripts/consumer-check.ts packages/common --reuse              # skip the checks when nothing they read changed
  * ```
  *
  * Without `--work`, each run packs and installs in a fresh directory of its
  * own under `~/.cache/consumer-check/` ({@link resolveWorkDir}), removed when
  * the run passes and kept, with its path printed, when it fails.
+ *
+ * With `--reuse`, the run packs and installs as always, then computes a key
+ * over everything the verdict reads ({@link reuseKey}): when a passing run
+ * had the same key, its result is the answer and no probe is compiled again.
+ * Only a run with no problem at all is stored, under
+ * `~/.cache/consumer-check/reuse/` ({@link reuseDir}); a failing run is
+ * always checked again.
  *
  * The package supplies its own spellings in `<package>/consumer-check.json`
  * (see {@link CheckConfig}), so @bunnery/common, @bunnery/nest, @bunnery/jobs and
@@ -189,6 +197,10 @@ export interface RunResult {
   peerScoped?: Record<string, string[]>;
   /** The consumers the run installed, one per optional-peer set, with their install time. Absent in older runs. */
   consumers?: InstalledConsumer[];
+  /** The run's reuse key ({@link reuseKey}), under `--reuse`. */
+  reuseKey?: string;
+  /** Set when this result is an earlier passing run's with the same key, not a new run. */
+  reused?: boolean;
 }
 
 /** One consumer project a run installs: the optional peers it has and the spellings checked in it. */
@@ -674,6 +686,13 @@ export interface CheckOptions {
   plan?: ConsumerPlanner;
   /** Only these column labels (e.g. `bundler/strict`); default every column. The tests use one, to keep their compiler runs few. */
   columns?: string[];
+  /**
+   * The directory of passing results to re-use (`--reuse`, {@link reuseDir}):
+   * after packing and installing, a run whose {@link reuseKey} has a stored
+   * passing result returns that result instead of checking again. Off when
+   * absent, and always off with a custom `plan`.
+   */
+  reuse?: string;
 }
 
 /** Refuses a `consumerLib` (package-wide or an entry's) that is not a list of lib names. */
@@ -783,6 +802,27 @@ export async function runCheck(options: CheckOptions): Promise<RunResult> {
     console.log(
       `installed ${plan.name}/ (${plan.peers.length > 0 ? plan.peers.join(", ") : "no optional peer"}) in ${installSeconds}s`,
     );
+  }
+  // With --reuse, a passing run with the same inputs answers for this one.
+  let key: string | undefined;
+  if (options.reuse !== undefined && options.plan === undefined) {
+    key = reuseKey({
+      tarballs: [main, ...Object.values(siblings).map((s) => s.slice(5))].map(
+        (tarball) => tarballDigest(tarball, join(work, "digest")),
+      ),
+      installed: consumers.map((c) => installedDigest(join(work, c.name))),
+      config: readFileSync(join(packageDir, "consumer-check.json"), "utf8"),
+      typescript: options.typescript ?? "",
+      columns: options.columns ?? [],
+    });
+    const stored = reusePath(options.reuse, manifest.name, key);
+    if (existsSync(stored)) {
+      const earlier = JSON.parse(readFileSync(stored, "utf8")) as RunResult;
+      console.log(
+        `reused: a passing run with the same inputs (key ${key.slice(0, 16)}, ${stored})`,
+      );
+      return { ...earlier, consumers, reuseKey: key, reused: true };
+    }
   }
   const consumer = join(work, consumers[0].name);
   /** The consumer an entry is checked in. */
@@ -899,7 +939,7 @@ export async function runCheck(options: CheckOptions): Promise<RunResult> {
   const installed = join(consumer, "node_modules", manifest.name);
   const leaks = scanLeaks(installed, scoped);
 
-  return {
+  const result: RunResult = {
     package: manifest.name,
     typescript,
     cells,
@@ -911,7 +951,150 @@ export async function runCheck(options: CheckOptions): Promise<RunResult> {
         .map((e) => [e.spelling, e.peers!]),
     ),
     consumers,
+    ...(key === undefined ? {} : { reuseKey: key }),
   };
+  // Keep a pure pass (no problem even without a baseline) for --reuse.
+  if (
+    options.reuse !== undefined &&
+    key !== undefined &&
+    failures(result).failed.length === 0
+  ) {
+    const stored = reusePath(options.reuse, manifest.name, key);
+    mkdirSync(resolve(stored, ".."), { recursive: true });
+    const { consumers: _consumers, ...kept } = result;
+    writeFileSync(stored, `${JSON.stringify(kept, null, 2)}\n`);
+    console.log(`stored for --reuse: ${stored}`);
+  }
+  return result;
+}
+
+/**
+ * Where `--reuse` keeps passing results: `<cache>/consumer-check/reuse/`
+ * (`$XDG_CACHE_HOME`, or `~/.cache`).
+ */
+export function reuseDir(
+  cacheHome: string = process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"),
+): string {
+  return join(cacheHome, "consumer-check", "reuse");
+}
+
+/** The stored result for a package and key. */
+export function reusePath(dir: string, name: string, key: string): string {
+  return join(dir, name.replaceAll(/[^\w.-]/g, "_"), `${key}.json`);
+}
+
+/** A sha256 of some text, in hex. */
+function sha256(text: string | Uint8Array): string {
+  return new Bun.CryptoHasher("sha256").update(text).digest("hex");
+}
+
+/** Every file under `dir`, relative, `/`-separated, sorted. */
+function filesUnder(dir: string): string[] {
+  const out: string[] = [];
+  const visit = (rel: string): void => {
+    for (const entry of readdirSync(join(dir, rel), { withFileTypes: true })) {
+      const path = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile()) out.push(path);
+    }
+  };
+  visit("");
+  return out.sort();
+}
+
+/**
+ * A digest of what a tarball holds: each file's path and bytes, in order.
+ * Not of the archive itself, whose timestamps change on every pack of the
+ * same files. It is unpacked into a fresh directory under `scratch`, removed
+ * after.
+ */
+export function tarballDigest(tarball: string, scratch: string): string {
+  mkdirSync(scratch, { recursive: true });
+  const dir = mkdtempSync(join(scratch, "digest-"));
+  try {
+    run(["tar", "-xzf", tarball, "-C", dir], dir);
+    return sha256(
+      filesUnder(dir)
+        .map((file) => `${file}\0${sha256(readFileSync(join(dir, file)))}`)
+        .join("\n"),
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * A digest of what a consumer installed: every package under its
+ * `node_modules`, nested copies included, as its path and `name@version`.
+ * A registry version's contents never change, and the workspace packages'
+ * contents are their tarballs' ({@link tarballDigest}).
+ */
+export function installedDigest(consumerDir: string): string {
+  const lines: string[] = [];
+  const visit = (modules: string, prefix: string): void => {
+    if (!existsSync(modules)) return;
+    const packages: string[] = [];
+    for (const entry of readdirSync(modules).sort()) {
+      if (entry.startsWith(".")) continue;
+      if (entry.startsWith("@"))
+        for (const name of readdirSync(join(modules, entry)).sort())
+          packages.push(`${entry}/${name}`);
+      else packages.push(entry);
+    }
+    for (const name of packages) {
+      const dir = join(modules, name);
+      let id = "no package.json";
+      try {
+        const manifest = JSON.parse(
+          readFileSync(join(dir, "package.json"), "utf8"),
+        ) as { name?: string; version?: string };
+        id = `${manifest.name}@${manifest.version}`;
+      } catch {
+        // A directory that is not a package still shapes resolution.
+      }
+      lines.push(`${prefix}${name} ${id}`);
+      visit(join(dir, "node_modules"), `${prefix}${name}/`);
+    }
+  };
+  visit(join(consumerDir, "node_modules"), "");
+  return sha256(lines.join("\n"));
+}
+
+/** What a run's verdict depends on, besides the harness and the runtimes. */
+export interface ReuseInputs {
+  /** {@link tarballDigest} of the package's tarball and of each workspace dependency's. */
+  tarballs: string[];
+  /** {@link installedDigest} of each consumer. */
+  installed: string[];
+  /** The package's `consumer-check.json`, as text. */
+  config: string;
+  /** The `--typescript` range asked for, or empty. */
+  typescript: string;
+  /** The columns asked for, or none for every column. */
+  columns: string[];
+}
+
+/**
+ * The reuse key: a sha256 over everything the run's verdict reads. The
+ * tarballs' contents and the consumers' installed versions (what the probes
+ * compile against and the runtime imports load), the package's spellings,
+ * this harness's own source and that of the pack guard it runs, the
+ * TypeScript it parses declarations with, the Bun that runs the imports, and
+ * the options. A change to any of them is a new key, so a stored result is
+ * only ever re-used for the same inputs.
+ */
+export function reuseKey(inputs: ReuseInputs): string {
+  const harness = ["consumer-check.ts", "pack-guard.ts"].map((file) =>
+    sha256(readFileSync(join(import.meta.dir, file))),
+  );
+  return sha256(
+    JSON.stringify({
+      ...inputs,
+      harness,
+      parser: ts.version,
+      bun: `${Bun.version}+${Bun.revision}`,
+    }),
+  );
 }
 
 async function main(): Promise<void> {
@@ -935,7 +1118,7 @@ async function main(): Promise<void> {
   const target = process.argv[2];
   if (!target || target.startsWith("--")) {
     console.error(
-      "usage: bun scripts/consumer-check.ts <package-dir> [--save f] [--baseline f] [--tarball f] [--typescript v] [--work dir]",
+      "usage: bun scripts/consumer-check.ts <package-dir> [--save f] [--baseline f] [--tarball f] [--typescript v] [--work dir] [--reuse]",
     );
     process.exit(2);
   }
@@ -952,6 +1135,7 @@ async function main(): Promise<void> {
       work,
       tarball: tarball ? resolve(tarball) : undefined,
       typescript: flag("--typescript"),
+      reuse: process.argv.includes("--reuse") ? reuseDir() : undefined,
     });
   } catch (error) {
     if (!(error instanceof PackGuardError)) throw error;
