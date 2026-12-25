@@ -11,6 +11,7 @@ import { describe, expect, it } from "bun:test";
 import { parseUiConfig, UiConfigError } from "../../../app/jobs/config";
 import { UiConfigContext } from "../../../app/jobs/context";
 import { buildNav } from "../../../app/jobs/layout/nav";
+import { SECTION_TEXT } from "../../../app/jobs/layout/sectionLabel";
 import { ThemeToggle } from "../../../app/jobs/layout/ThemeToggle";
 import { UiRootContext } from "../../../app/kit/frame";
 import type { JobsUiSections } from "../../../lib/jobs/browser/config";
@@ -173,14 +174,19 @@ describe("jobsSectionsFor is the nav's rule (#881)", () => {
 });
 
 describe("JOBS_SECTIONS is the nav's list", () => {
-  it("in order, id, label and path, with everything granted and served", () => {
+  it("in order, id and path, with everything granted and served", () => {
     expect(
-      nav((action) => ALL.actions[action] === true).map(
-        ({ id, label, to }) => ({ id, label, path: to }),
-      ),
-    ).toEqual(
-      JOBS_SECTIONS.map(({ id, label, path }) => ({ id, label, path })),
-    );
+      nav((action) => ALL.actions[action] === true).map(({ id, to }) => ({
+        id,
+        path: to,
+      })),
+    ).toEqual(JOBS_SECTIONS.map(({ id, path }) => ({ id, path })));
+  });
+
+  it("names each section in English as its label, through the nav's messages", () => {
+    for (const { id, label } of JOBS_SECTIONS) {
+      expect(SECTION_TEXT.messages[id], id).toBe(label);
+    }
   });
 
   it("filtered as sectionsFor filters it, when the API serves every section", () => {

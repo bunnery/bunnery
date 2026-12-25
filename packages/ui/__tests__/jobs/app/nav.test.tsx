@@ -1,8 +1,10 @@
 import type { JobsApiAction } from "../../../app/jobs/api/contract";
 import type { NavInputs } from "../../../app/jobs/layout/nav";
+import type { JobsUiSections } from "../../../lib/jobs/browser/config.ts";
 import { afterEach, describe, expect, it } from "bun:test";
 import { buildNav } from "../../../app/jobs/layout/nav";
-import { LOADED, page, setupDom, visit, waitFor } from "./dom";
+import { useSectionLabel } from "../../../app/jobs/layout/sectionLabel";
+import { LOADED, page, render, setupDom, visit, waitFor } from "./dom";
 import { metaFixture, permissionsFixture } from "./fixtures";
 import { liveFake } from "./liveFake";
 import { renderApp } from "./renderApp";
@@ -108,7 +110,7 @@ describe("buildNav", () => {
         sections: { manage: true, docs: true },
         can: () => true,
       }).find((item) => item.id === "summoning"),
-    ).toEqual({ id: "summoning", label: "Summoning", to: "/summon" });
+    ).toEqual({ id: "summoning", to: "/summon" });
   });
 
   it("drops the runner side in mode jobs, and the jobs side in mode runner", () => {
@@ -358,5 +360,120 @@ describe("the rendered layout", () => {
     });
     await page().findByTestId("app-ready", {}, LOADED);
     expect(page().getByRole("banner").textContent).toContain("read-only");
+  });
+});
+
+describe("the nav's names", () => {
+  const FRENCH = {
+    "jobs.sections.overview": "Vue d'ensemble",
+    "jobs.sections.queues": "Files",
+    "jobs.sections.workers": "Travailleurs",
+    "jobs.sections.events": "Événements",
+    "jobs.sections.docs": "Documentation de l'API",
+    "jobs.sections.docsHttp": "API HTTP",
+    "jobs.sections.docsWs": "API WebSocket",
+    "jobs.sections.summoning": "Invocation",
+  };
+
+  /** The app in French, with `messages` for it. */
+  function french(
+    messages: Readonly<Record<string, string>>,
+    sections?: JobsUiSections,
+  ) {
+    return renderApp({
+      config: {
+        ...(sections ? { sections } : {}),
+        i18n: {
+          option: "fr",
+          locale: "fr",
+          dir: "ltr",
+          fallbackLocale: "en",
+          locales: ["en", "fr"],
+          messages: { fr: messages },
+          messagesPath: "/jobs/i18n",
+        },
+      },
+      languages: true,
+      handlers: { "GET /meta": { body: metaFixture({ mode: "jobs" }) } },
+    });
+  }
+
+  it("are in the page's language, the API docs' two children included", async () => {
+    const { unmount } = french(FRENCH);
+    try {
+      await page().findByTestId("app-ready", {}, LOADED);
+      expect(sidebarLinks()).toEqual([
+        "Vue d'ensemble",
+        "Files",
+        "Travailleurs",
+        "Invocation",
+        "Événements",
+        "Documentation de l'API",
+        "API HTTP",
+        "API WebSocket",
+      ]);
+    } finally {
+      unmount();
+    }
+  });
+
+  it("negative control: a name the language lacks is the English", async () => {
+    const { unmount } = french({ "jobs.sections.queues": "Files" });
+    try {
+      await page().findByTestId("app-ready", {}, LOADED);
+      expect(sidebarLinks()).toEqual([
+        "Overview",
+        "Files",
+        "Workers",
+        "Summoning",
+        "Events",
+        "API docs",
+        "HTTP API",
+        "WebSocket API",
+      ]);
+    } finally {
+      unmount();
+    }
+  });
+
+  it("names a switched-off section in the page's language", async () => {
+    visit("/jobs/summon");
+    const { unmount } = french(FRENCH, {
+      manage: true,
+      docs: true,
+      summoning: false,
+    });
+    try {
+      const missing = await page().findByTestId(
+        "section-unavailable",
+        {},
+        LOADED,
+      );
+      expect(missing.textContent).toContain("Invocation");
+      expect(missing.textContent).not.toContain("Summoning");
+    } finally {
+      unmount();
+    }
+  });
+});
+
+describe("useSectionLabel", () => {
+  it("keeps one naming function while the language stays, so the nav's memo holds", () => {
+    const seen: ((id: "queues") => string)[] = [];
+    function Probe() {
+      const label = useSectionLabel();
+      seen.push(label);
+      return <span>{label("queues")}</span>;
+    }
+    const { rerender, unmount } = render(<Probe />);
+    try {
+      rerender(<Probe />);
+      rerender(<Probe />);
+      expect(seen.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(seen).size, "one function across renders").toBe(1);
+      expect(seen[0]!("queues")).toBe("Queues");
+    } finally {
+      unmount();
+    }
   });
 });

@@ -1628,6 +1628,16 @@ export type JobsUiMessageKey =
   | "jobs.runners.search"
   | "jobs.runners.table"
   | "jobs.runners.title"
+  | "jobs.sections.docs"
+  | "jobs.sections.docsHttp"
+  | "jobs.sections.docsWs"
+  | "jobs.sections.events"
+  | "jobs.sections.overview"
+  | "jobs.sections.providers"
+  | "jobs.sections.queues"
+  | "jobs.sections.runners"
+  | "jobs.sections.summoning"
+  | "jobs.sections.workers"
   | "jobs.start.nothingDescription"
   | "jobs.start.nothingTitle"
   | "jobs.state.active"
@@ -3997,6 +4007,16 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.runners.search": { args: [], tags: [] },
   "jobs.runners.table": { args: [], tags: [] },
   "jobs.runners.title": { args: [], tags: [] },
+  "jobs.sections.docs": { args: [], tags: [] },
+  "jobs.sections.docsHttp": { args: [], tags: [] },
+  "jobs.sections.docsWs": { args: [], tags: [] },
+  "jobs.sections.events": { args: [], tags: [] },
+  "jobs.sections.overview": { args: [], tags: [] },
+  "jobs.sections.providers": { args: [], tags: [] },
+  "jobs.sections.queues": { args: [], tags: [] },
+  "jobs.sections.runners": { args: [], tags: [] },
+  "jobs.sections.summoning": { args: [], tags: [] },
+  "jobs.sections.workers": { args: [], tags: [] },
   "jobs.start.nothingDescription": { args: [], tags: [] },
   "jobs.start.nothingTitle": { args: [], tags: [] },
   "jobs.state.active": { args: [], tags: [] },
