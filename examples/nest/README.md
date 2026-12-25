@@ -26,6 +26,13 @@ feeding @bunnery/nest's interceptors). The legacy
 decorator options Nest relies on come from the repo's `tsconfig.base.json`.
 Applications listen on port `0`.
 
+`@bunnery/nest/security`'s partner calls (`PartnerGuard`, `@Partner()`,
+`@PartnerRoute()`, `SecurityModule.forRoot` and `forRootAsync` with
+`partners`) are shown with the rest of partner verification, in
+[`../security/23-partners`](../security/23-partners):
+[`nest-partners.ts`](../security/23-partners/nest-partners.ts) and
+[`nest-partners-async.ts`](../security/23-partners/nest-partners-async.ts).
+
 ## The examples
 
 ### 01 — Quick start
