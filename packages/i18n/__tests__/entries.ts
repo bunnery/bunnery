@@ -34,6 +34,8 @@ export const ENTRIES: readonly Entry[] = [
     browser: true,
     peers: ["react"],
   },
+  // The pseudo-locales: browser-safe, no peer.
+  { key: "./pseudo", file: "lib/pseudo/index.ts", browser: true, peers: [] },
   // The test helpers: Bun only, for `bun:test`.
   { key: "./testing", file: "lib/testing/index.ts", browser: false, peers: [] },
 ];

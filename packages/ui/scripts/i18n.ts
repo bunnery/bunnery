@@ -14,7 +14,7 @@
  * - `bun scripts/i18n.ts extract` (`bun run i18n:extract`): writes the
  *   translators' English, `app/<ui>/locales/en.json` and
  *   `app/kit/locales/en.json` (flat keys, ICU values), each message's
- *   description beside it in `en.notes.json`.
+ *   note (its JSDoc) beside it in `en.notes.json`.
  * - `bun scripts/i18n.ts lint` (`bun run i18n:check`): fails while an
  *   `en.json` is stale, or a built-in translation (`<locale>.json`) is not
  *   whole, names an argument or a tag English does not have, misses a plural
@@ -22,6 +22,9 @@
  *   English length.
  *
  * Each `check` exits 1 naming every problem and the command that fixes it.
+ * Reading the catalogues and checking translations are @bunnery/i18n's
+ * (the code behind its `bunnery-i18n` command); this script adds what is
+ * @bunnery/ui's own: the UIs, the generated modules and the kit's files.
  */
 import {
   existsSync,
@@ -30,14 +33,19 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import process from "node:process";
-import ts from "typescript";
+import type { ScannedMessage } from "@bunnery/i18n/lib/cli/scan";
 import {
-  messageShape,
-  PART,
-  parseMessage,
-} from "../lib/kit/browser/i18n/parse";
+  localeProblems,
+  translationProblems,
+} from "@bunnery/i18n/lib/cli/check";
+import {
+  cataloguesIn,
+  reachable,
+  scanMessages,
+} from "@bunnery/i18n/lib/cli/scan";
+import { messageShape, parseMessage } from "../lib/kit/browser/i18n/parse";
 import {
   PSEUDO_ACCENTED,
   PSEUDO_MIRRORED,
@@ -54,172 +62,22 @@ export const UIS = [
   { ui: "docs", type: "DocsUi" },
 ] as const;
 
-/** One message of a catalogue. */
-export interface CatalogueMessage {
-  /** Its full key, `<namespace>.<key>`. */
-  readonly key: string;
-  /** Its English. */
-  readonly english: string;
-  /** Its description, from the JSDoc above it, or `""`. */
-  readonly description: string;
-  /** The file that declares it, relative to the package. */
-  readonly file: string;
-}
+/** One message of a catalogue: its key, English, note (its JSDoc) and file. */
+export type CatalogueMessage = ScannedMessage;
 
 /** A problem a check found. */
 export type Problem = string;
 
-/** The JSDoc text above a property, or `""`. */
-function descriptionOf(node: ts.Node, source: ts.SourceFile): string {
-  const ranges = ts.getLeadingCommentRanges(source.text, node.pos) ?? [];
-  const docs = ranges
-    .map((range) => source.text.slice(range.pos, range.end))
-    .filter((text) => text.startsWith("/**"));
-  const last = docs.at(-1);
-  if (last === undefined) return "";
-  return last
-    .replace(/^\/\*\*|\*\/$/g, "")
-    .split("\n")
-    .map((line) => line.replace(/^\s*\*\s?/, "").trim())
-    .filter(Boolean)
-    .join(" ");
-}
-
-/** Every `defineMessages("<namespace>", { … })` in one file. */
-export function cataloguesIn(file: string, text: string): CatalogueMessage[] {
-  const source = ts.createSourceFile(
-    file,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  );
-  const out: CatalogueMessage[] = [];
-  const visit = (node: ts.Node): void => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "defineMessages"
-    ) {
-      const [namespace, messages] = node.arguments;
-      if (
-        namespace === undefined ||
-        !ts.isStringLiteral(namespace) ||
-        messages === undefined
-      ) {
-        throw new Error(
-          `${file}: defineMessages() needs a namespace string and an object of messages`,
-        );
-      }
-      let object: ts.Expression = messages;
-      while (ts.isAsExpression(object) || ts.isSatisfiesExpression(object)) {
-        object = object.expression;
-      }
-      if (!ts.isObjectLiteralExpression(object)) {
-        throw new Error(
-          `${file}: defineMessages(${JSON.stringify(namespace.text)}) takes an object literal of messages`,
-        );
-      }
-      for (const property of object.properties) {
-        if (
-          !ts.isPropertyAssignment(property) ||
-          !(
-            ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)
-          ) ||
-          !(
-            ts.isStringLiteral(property.initializer) ||
-            ts.isNoSubstitutionTemplateLiteral(property.initializer)
-          )
-        ) {
-          throw new Error(
-            `${file}: every message of defineMessages(${JSON.stringify(namespace.text)}) is a key and a string literal`,
-          );
-        }
-        out.push({
-          key: `${namespace.text}.${property.name.text}`,
-          english: property.initializer.text,
-          description: descriptionOf(property, source),
-          file,
-        });
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return out;
-}
-
-/** The package's own self-reference spellings, mapped to their source. */
-function selfReference(specifier: string): string | undefined {
-  const manifest = JSON.parse(
-    readFileSync(join(PACKAGE_DIR, "package.json"), "utf8"),
-  ) as {
-    name: string;
-    exports: Record<string, { default?: string } | string>;
-  };
-  if (!specifier.startsWith(`${manifest.name}/`)) return undefined;
-  const key = `.${specifier.slice(manifest.name.length)}`;
-  const target = manifest.exports[key];
-  const path = typeof target === "string" ? target : target?.default;
-  return path === undefined ? undefined : join(PACKAGE_DIR, path);
-}
-
-/** Resolves a relative or self-referencing import from `from` to a file, or `undefined`. */
-function resolveImport(from: string, specifier: string): string | undefined {
-  const base = specifier.startsWith(".")
-    ? resolve(dirname(from), specifier)
-    : selfReference(specifier);
-  if (base === undefined) return undefined;
-  for (const candidate of [
-    base,
-    `${base}.ts`,
-    `${base}.tsx`,
-    join(base, "index.ts"),
-    join(base, "index.tsx"),
-  ]) {
-    if (/\.tsx?$/.test(candidate) && existsSync(candidate)) return candidate;
-  }
-  return undefined;
-}
-
-/** Every source file `entries` reach, by static and dynamic imports, inside the package. */
-export function reachable(entries: readonly string[]): string[] {
-  const seen = new Set<string>();
-  const queue = [...entries];
-  while (queue.length > 0) {
-    const file = queue.pop()!;
-    if (seen.has(file)) continue;
-    seen.add(file);
-    const info = ts.preProcessFile(readFileSync(file, "utf8"), true, true);
-    for (const ref of info.importedFiles) {
-      const target = resolveImport(file, ref.fileName);
-      if (target !== undefined && !seen.has(target)) queue.push(target);
-    }
-  }
-  return [...seen].toSorted();
-}
+export { cataloguesIn, reachable, translationProblems };
 
 /** A UI's messages: every catalogue its page and mount reach, by key. */
 export function uiMessages(ui: string): Map<string, CatalogueMessage> {
   const entries = ["main.tsx", "mount.tsx"]
     .map((name) => join(PACKAGE_DIR, "app", ui, name))
     .filter((file) => existsSync(file));
-  const messages = new Map<string, CatalogueMessage>();
-  for (const file of reachable(entries)) {
-    if (file.includes(`${join("app", ui, "locales")}`)) continue;
-    const text = readFileSync(file, "utf8");
-    if (!text.includes("defineMessages(")) continue;
-    for (const message of cataloguesIn(relative(PACKAGE_DIR, file), text)) {
-      const known = messages.get(message.key);
-      if (known !== undefined && known.file !== message.file) {
-        throw new Error(
-          `${message.key} is declared in ${known.file} and in ${message.file}: one namespace per catalogue`,
-        );
-      }
-      messages.set(message.key, message);
-    }
-  }
-  return new Map([...messages].toSorted(([a], [b]) => (a < b ? -1 : 1)));
+  return scanMessages(entries, PACKAGE_DIR, (file) =>
+    file.includes(join("app", ui, "locales")),
+  );
 }
 
 /** The translations a directory holds, `<locale>.json` but `en.json`, by locale. */
@@ -468,85 +326,10 @@ export function extractedFiles(): Map<string, string> {
     );
     add(
       join(dir, "en.notes.json"),
-      `${JSON.stringify(Object.fromEntries(sorted.map((m) => [m.key, m.description])), null, 2)}\n`,
+      `${JSON.stringify(Object.fromEntries(sorted.map((m) => [m.key, m.note])), null, 2)}\n`,
     );
   }
   return files;
-}
-
-/** The plural categories a plural or ordinal of `locale` must cover. */
-function pluralCategories(locale: string, ordinal: boolean): string[] {
-  return new Intl.PluralRules(locale, {
-    type: ordinal ? "ordinal" : "cardinal",
-  }).resolvedOptions().pluralCategories;
-}
-
-/** What is wrong with a built-in `translation` of `english` in `locale`. */
-export function translationProblems(
-  locale: string,
-  key: string,
-  english: string,
-  translation: unknown,
-): Problem[] {
-  const where = `${locale} ${key}`;
-  if (typeof translation !== "string" || translation.trim() === "") {
-    return [`${where}: missing or empty`];
-  }
-  let parts;
-  try {
-    parts = parseMessage(translation);
-  } catch (error) {
-    return [`${where}: ${(error as Error).message}`];
-  }
-  const problems: Problem[] = [];
-  const wanted = messageShape(parseMessage(english));
-  const shape = messageShape(parts);
-  for (const name of shape.args.keys()) {
-    if (!wanted.args.has(name)) {
-      problems.push(`${where}: {${name}} is not an argument of the English`);
-    }
-  }
-  for (const name of wanted.args.keys()) {
-    if (!shape.args.has(name)) {
-      problems.push(`${where}: {${name}} of the English is missing`);
-    }
-  }
-  for (const name of shape.tags) {
-    if (!wanted.tags.has(name)) {
-      problems.push(`${where}: <${name}> is not a tag of the English`);
-    }
-  }
-  for (const name of wanted.tags) {
-    if (!shape.tags.has(name)) {
-      problems.push(`${where}: <${name}> of the English is missing`);
-    }
-  }
-  const visit = (list: typeof parts): void => {
-    for (const part of list) {
-      if (part.kind === PART.plural || part.kind === PART.selectordinal) {
-        const needed = pluralCategories(
-          locale,
-          part.kind === PART.selectordinal,
-        );
-        const has = new Set(part.branches!.keys());
-        const missing = needed.filter((category) => !has.has(category));
-        if (missing.length > 0) {
-          problems.push(
-            `${where}: {${part.text}} has no ${missing.join(", ")} branch, which ${locale} uses`,
-          );
-        }
-      }
-      for (const branch of part.branches?.values() ?? []) visit(branch);
-      if (part.children !== null) visit(part.children);
-    }
-  };
-  visit(parts);
-  if (translation.length > english.length * 3 + 10) {
-    problems.push(
-      `${where}: ${translation.length} characters, past three times the English (${english.length})`,
-    );
-  }
-  return problems;
 }
 
 /** The problems of every built-in translation. */
@@ -567,19 +350,11 @@ export function translationsProblems(): Problem[] {
       ? "kit."
       : `${dir.split("/").at(-2)}.`;
     for (const [locale, messages] of translationsIn(dir)) {
-      for (const key of Object.keys(messages)) {
-        if (!english.has(key)) {
-          problems.push(
-            `${locale} ${key}: there is no English message with this key`,
-          );
-        }
-      }
-      for (const [key, value] of english) {
-        if (!key.startsWith(prefix)) continue;
-        problems.push(
-          ...translationProblems(locale, key, value, messages[key]),
-        );
-      }
+      problems.push(
+        ...localeProblems(locale, messages, english, (key) =>
+          key.startsWith(prefix),
+        ),
+      );
     }
   }
   return problems;

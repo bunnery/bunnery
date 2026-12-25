@@ -69,6 +69,12 @@ const PROVIDER_ONLY = "I18nProvider: i18n must be an instance";
 /** Text only the pseudo-locales have, which an instance does not need. */
 const PSEUDO_ONLY = "\u27E6";
 
+/** Text only an instance has (its refusal of a bad `subscribe()` listener), which the pseudo-locales do not need. */
+const INSTANCE_ONLY = "a subscribe() listener threw";
+
+/** The most an app that makes pseudo-locales may weigh, minified: the parser and the printer. */
+const PSEUDO_BUDGET = 8 * 1024;
+
 /** The app that makes an instance. */
 const CORE_APP = `import { createI18n } from "${MANIFEST.name}";\nexport const make = createI18n;\n`;
 
@@ -181,6 +187,27 @@ export const read = useText;
     expect(code).toContain("bdi");
     expect(code).not.toContain(PROVIDER_ONLY);
     expect(code).not.toContain(HTTP_ONLY);
+  });
+
+  it("of the pseudo-locales carries the parser, not an instance", async () => {
+    const code = await bundle(
+      WORK,
+      `import { pseudoMessages } from "${MANIFEST.name}/pseudo";
+export const make = pseudoMessages;
+`,
+    );
+    expect(code).toContain(PSEUDO_ONLY);
+    expect(code).toContain(PARSER);
+    expect(code).not.toContain(INSTANCE_ONLY);
+    expect(code.length).toBeLessThan(PSEUDO_BUDGET);
+  });
+
+  it("negative control: an instance imported beside the pseudo-locales is found", async () => {
+    const code = await bundle(
+      WORK,
+      `${CORE_APP}export { pseudoMessages } from "${MANIFEST.name}/pseudo";\n`,
+    );
+    expect(code).toContain(INSTANCE_ONLY);
   });
 
   it("is the same from a copy of the package as published", async () => {

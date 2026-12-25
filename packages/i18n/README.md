@@ -18,6 +18,8 @@ dependency, and nothing runs when it is imported.
 - [Caching](#caching)
 - [Waiting for a language](#waiting-for-a-language)
 - [Testing](#testing)
+- [Pseudo-locales](#pseudo-locales)
+- [The command line](#the-command-line)
 - [Choosing a language](#choosing-a-language)
 - [On a server](#on-a-server)
 - [Languages for a page](#languages-for-a-page)
@@ -273,6 +275,89 @@ failed (the text falls back), only when `timeoutMs` (default
   an aborted request. Run it against a recorded or fake service; against
   the real one only on purpose, since each run is billed.
 
+## Pseudo-locales
+
+```ts
+import { pseudoMessages } from "@bunnery/i18n/pseudo";
+
+const i18n = createI18n({
+  catalogues: [CHECKOUT],
+  locales: ["en", "en-XA", "ar-XB"],
+  messages: {
+    "en-XA": pseudoMessages(english, "en-XA"),
+    "ar-XB": pseudoMessages(english, "ar-XB"),
+  },
+});
+```
+
+Two test languages made from the English with no translator, to see a page
+in a language it does not have yet. `pseudoMessages(english, locale)` takes
+the English by full key (what `bunnery-i18n extract` writes to `en.json`)
+and returns the same keys:
+
+- **`en-XA`** accents every letter, lengthens the text by about 40% and puts
+  it between `⟦ ⟧`. Text on screen without the brackets is text the
+  catalogues do not hold, and a clipped bracket is a layout that does not
+  stretch.
+- **`ar-XB`** keeps the English, written right to left, for a page whose
+  layout must mirror.
+
+Arguments, plurals, selects and tags are kept, so each pseudo-locale passes
+the same checks as a translation. `PSEUDO_LOCALES` is the two tags. The
+entry is browser-safe.
+
+## The command line
+
+```sh
+bunnery-i18n extract src/main.tsx                 # locales/en.json and en.notes.json
+bunnery-i18n check src/main.tsx                   # every locales/<locale>.json against the English
+bunnery-i18n types src/main.tsx --out src/messages.gen.ts
+bunnery-i18n pseudo --locale en-XA                # locales/en-XA.json
+bunnery-i18n translate --to fr --config i18n.config.ts
+```
+
+`bunnery-i18n` runs on Bun and reads an app's catalogues from its source,
+with no TypeScript installed: it starts at the entries named and follows
+their imports (relative ones, dynamic ones and the app's own package name),
+and reads every `defineMessages("<namespace>", { … })` call it reaches. A
+message's JSDoc is its note for translators. A call it cannot read (a
+namespace or a message that is not a string literal, a value in
+parentheses or `as const`, a spread) stops it, naming the file.
+
+- **`extract <entry…> [--out dir] [--format json|ndjson]`** writes the
+  English for translators: `en.json` (flat keys, ICU values) and
+  `en.notes.json` (each key's note), or `en.ndjson`, one `{ key, message,
+  note }` a line, which a source's `translate(stream, lang)` reads.
+- **`check [<entry…>] [--locales dir]`** checks every `<locale>.json` in
+  the directory against the English, read from the entries or else from
+  `en.json`: a message missing or empty, a key the English does not have,
+  an argument or a tag added or missing, a plural without a category the
+  language uses for a count below 200 (the rule `createI18n()` holds
+  translations to: French's `many`, which only a million takes, may be left
+  out), a message that does not parse, and one past three times
+  the English length. With entries, a stale `en.json` is a problem too. It
+  prints one line per problem and exits 1 when there is any. It also counts,
+  per locale, the machine translations no one has changed since
+  `translate` wrote them, which is not a problem.
+- **`types <entry…> --out file`** writes `MessageKey`, the union of every
+  key, and `MessageText`, one string per key, for a host's or a test's
+  types.
+- **`pseudo --locale en-XA|ar-XB [--locales dir]`** writes a pseudo-locale's
+  file from `en.json`.
+- **`translate [<entry…>] --to <locale> --config file [--locales dir]`**
+  machine-translates the messages `<locale>.json` lacks, with the
+  translator the config module's default export gives (`{ translate,
+  limits? }`, the options `createI18n()` takes), and adds them to the file,
+  keeping every message it already has. A translation that fails the checks
+  is left out and named. It exits 1 when any message is left untranslated.
+  Each one it adds is recorded in `<locale>.machine.json` (its text, the
+  translator's name and when), so `check` can tell a machine's work from a
+  person's: once a person changes a message, it is no longer counted.
+  Review what it wrote before committing both files.
+
+`--locales` and `--out` default to `./locales`. A wrong call exits 2 with
+the usage.
+
 ## Choosing a language
 
 ```ts
@@ -441,7 +526,9 @@ function LanguagePicker() {
 | `@bunnery/i18n` | a browser, Bun | `createI18n`, `defineMessages`, `checkMessages`, `canonicalLocale`, `parseAcceptLanguage`, `localeDirection`; the types `I18n`, `I18nOptions`, `LocaleText`, `MessageCatalogue`, `EnglishEntry`, `EnglishStream`, `MessagesSource`, `SourceHelpers`, `MachineTranslator`, `TranslateRequest`, `I18nStore` |
 | `@bunnery/i18n/http` | Bun, with `@bunnery/common` | `i18nMiddleware`, `i18nRoutes`, `translateProblems`; the type `I18nRequest` |
 | `@bunnery/i18n/react` | a browser, with React 19 | `I18nProvider`, `useText`, `useFormat`, `useLocale` |
+| `@bunnery/i18n/pseudo` | a browser, Bun | `pseudoMessages`, `PSEUDO_LOCALES` |
 | `@bunnery/i18n/testing` | Bun | `fakeTranslator`, `memoryStore`, `runTranslatorConformance` |
+| the `bunnery-i18n` command | Bun | `extract`, `check`, `types`, `pseudo`, `translate` |
 
 ## Browser safety and tree-shaking
 

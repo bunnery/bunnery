@@ -56,6 +56,16 @@
       "types": "./dts/react/index.d.ts",
       "default": "./lib/react/index.ts"
     },
+    "./pseudo": {
+      "@bunnery/source": "./lib/pseudo/index.ts",
+      "types": "./dts/pseudo/index.d.ts",
+      "default": "./lib/pseudo/index.ts"
+    },
+    "./lib/pseudo": {
+      "@bunnery/source": "./lib/pseudo/index.ts",
+      "types": "./dts/pseudo/index.d.ts",
+      "default": "./lib/pseudo/index.ts"
+    },
     "./testing": {
       "@bunnery/source": "./lib/testing/index.ts",
       "types": "./dts/testing/index.d.ts",
@@ -85,6 +95,9 @@
   },
   "main": "lib/index.ts",
   "types": "dts/index.d.ts",
+  "bin": {
+    "bunnery-i18n": "./lib/cli/main.ts"
+  },
   "sideEffects": false,
   "publishConfig": {
     "access": "public",
