@@ -2137,6 +2137,33 @@ export type SecurityUiMessageKey =
   | "security.policyVersions.tickOneMore"
   | "security.policyVersions.title"
   | "security.policyVersions.version"
+  | "security.problems.HTTP"
+  | "security.problems.NETWORK_ERROR"
+  | "security.problems.acting_on_behalf"
+  | "security.problems.approval_closed"
+  | "security.problems.approval_required"
+  | "security.problems.audit_unavailable"
+  | "security.problems.break_glass_locked"
+  | "security.problems.confirmation_required"
+  | "security.problems.conflict"
+  | "security.problems.csrf"
+  | "security.problems.forbidden"
+  | "security.problems.internal"
+  | "security.problems.invalid_policy"
+  | "security.problems.invalid_request"
+  | "security.problems.locked"
+  | "security.problems.not_found"
+  | "security.problems.not_modified"
+  | "security.problems.partner_certificate_source_in_use"
+  | "security.problems.rate_limited"
+  | "security.problems.self_approval"
+  | "security.problems.session_expired"
+  | "security.problems.session_locked"
+  | "security.problems.step_up_required"
+  | "security.problems.too_large"
+  | "security.problems.unauthenticated"
+  | "security.problems.unlock_failed"
+  | "security.problems.unsupported_encoding"
   | "security.requestParse.badRequestLine"
   | "security.requestParse.badTarget"
   | "security.requestParse.badUrl"
@@ -4910,6 +4937,33 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.policyVersions.tickOneMore": { args: [], tags: [] },
   "security.policyVersions.title": { args: ["scope"], tags: [] },
   "security.policyVersions.version": { args: [], tags: [] },
+  "security.problems.HTTP": { args: [], tags: [] },
+  "security.problems.NETWORK_ERROR": { args: [], tags: [] },
+  "security.problems.acting_on_behalf": { args: [], tags: [] },
+  "security.problems.approval_closed": { args: [], tags: [] },
+  "security.problems.approval_required": { args: [], tags: [] },
+  "security.problems.audit_unavailable": { args: [], tags: [] },
+  "security.problems.break_glass_locked": { args: [], tags: [] },
+  "security.problems.confirmation_required": { args: [], tags: [] },
+  "security.problems.conflict": { args: [], tags: [] },
+  "security.problems.csrf": { args: [], tags: [] },
+  "security.problems.forbidden": { args: [], tags: [] },
+  "security.problems.internal": { args: [], tags: [] },
+  "security.problems.invalid_policy": { args: [], tags: [] },
+  "security.problems.invalid_request": { args: [], tags: [] },
+  "security.problems.locked": { args: [], tags: [] },
+  "security.problems.not_found": { args: [], tags: [] },
+  "security.problems.not_modified": { args: [], tags: [] },
+  "security.problems.partner_certificate_source_in_use": { args: [], tags: [] },
+  "security.problems.rate_limited": { args: [], tags: [] },
+  "security.problems.self_approval": { args: [], tags: [] },
+  "security.problems.session_expired": { args: [], tags: [] },
+  "security.problems.session_locked": { args: [], tags: [] },
+  "security.problems.step_up_required": { args: [], tags: [] },
+  "security.problems.too_large": { args: [], tags: [] },
+  "security.problems.unauthenticated": { args: [], tags: [] },
+  "security.problems.unlock_failed": { args: [], tags: [] },
+  "security.problems.unsupported_encoding": { args: [], tags: [] },
   "security.requestParse.badRequestLine": { args: [], tags: [] },
   "security.requestParse.badTarget": { args: [], tags: [] },
   "security.requestParse.badUrl": { args: [], tags: [] },

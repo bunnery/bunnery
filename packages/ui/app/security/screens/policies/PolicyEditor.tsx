@@ -26,9 +26,9 @@ import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { SectionNav } from "../../../kit/components/SectionNav";
@@ -189,7 +189,6 @@ function DraftChanges({
       <ProblemBanner
         error={diff.error}
         title={t("changesFailed")}
-        isApiError={isApiError}
       />
     );
   if (diff.data === undefined) return <Spinner label={t("changesLoading")} />;
@@ -485,7 +484,6 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
           <ProblemBanner
             error={saveError}
             title={t("notSaved")}
-            isApiError={isApiError}
             onDismiss={() => setSaveError(null)}
           />
         )}
@@ -665,7 +663,6 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
           confirmLabel={t("discard")}
           pendingLabel={t("discarding")}
           variant="danger"
-          isApiError={isApiError}
           onConfirm={async () => {
             try {
               await discard(draft!.revision);

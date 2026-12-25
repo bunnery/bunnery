@@ -22,7 +22,7 @@ import { Card } from "../../../kit/components/Card";
 import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { PageHeader } from "../../../kit/components/PageHeader";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
 import { useText } from "../../../kit/i18n/context";
@@ -378,10 +378,7 @@ function SettingsForm({
               {t("inUse", { clients: outcome.clients })}
             </p>
           ) : outcome?.kind === "error" ? (
-            <ProblemBanner
-              error={outcome.error}
-              isApiError={isApiError}
-            />
+            <ProblemBanner error={outcome.error} />
           ) : null}
           <div className="action-bar-actions">
             <Button

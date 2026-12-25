@@ -1,6 +1,7 @@
 import type { ConfirmDialogProps } from "../../kit/components/ConfirmDialog";
 import { ConfirmDialog as KitConfirmDialog } from "../../kit/components/ConfirmDialog";
 import { isApiError } from "../api/errors";
+import { useDescribeDocsProblems } from "../problemWords";
 
 export type { ConfirmDialogProps };
 
@@ -13,6 +14,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
     <KitConfirmDialog
       {...props}
       isApiError={isApiError}
+      describe={useDescribeDocsProblems()}
     />
   );
 }

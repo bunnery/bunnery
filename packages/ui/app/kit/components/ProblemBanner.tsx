@@ -1,4 +1,5 @@
-import type { IsApiError } from "./apiProblem";
+import type { DescribeProblem, IsApiError } from "./apiProblem";
+import { problemTextProps, serverDescription } from "./apiProblem";
 import { Button } from "./Button";
 import { cx } from "./classNames";
 import { useText } from "../i18n/context";
@@ -22,6 +23,12 @@ export interface ProblemBannerProps {
 export interface KitProblemBannerProps extends ProblemBannerProps {
   /** The UI's `isApiError`; its binding (`app/<ui>/components/ProblemBanner.tsx`) passes it. */
   isApiError: IsApiError;
+  /**
+   * The UI's words for a problem by its code (`useDescribeProblems` in
+   * `app/kit/problems.ts`, which its binding passes). Default: the server's
+   * own title, detail and issues, marked as English.
+   */
+  describe?: DescribeProblem;
 }
 
 /** Formats one context value for the banner: strings as-is, the rest as JSON. */
@@ -48,12 +55,19 @@ export function ProblemBanner({
   onDismiss,
   className,
   isApiError,
+  describe = serverDescription,
 }: KitProblemBannerProps) {
   const t = useText(ERROR_TEXT);
   const api = isApiError(error) ? error : null;
-  const heading = title ?? api?.title ?? t("title");
-  const detail =
-    api?.detail ?? (error instanceof Error ? error.message : String(error));
+  const described = api ? describe(api) : null;
+  const heading = title ?? described?.title.text ?? t("title");
+  const headingProps =
+    title === undefined && described ? problemTextProps(described.title) : {};
+  // Under a screen's own heading, a problem without a detail shows its own
+  // heading as the detail, as the server's message did before.
+  const detail = described
+    ? (described.detail ?? (title === undefined ? undefined : described.title))
+    : { text: error instanceof Error ? error.message : String(error) };
   const context = api ? Object.entries(api.context) : [];
   return (
     <div
@@ -62,7 +76,7 @@ export function ProblemBanner({
     >
       <div className="problem-banner-main">
         <p className="problem-banner-title">
-          <strong>{heading}</strong>
+          <strong {...headingProps}>{heading}</strong>
           {api && (
             <code className="problem-banner-code">
               {api.code}
@@ -70,8 +84,13 @@ export function ProblemBanner({
             </code>
           )}
         </p>
-        {detail && detail !== heading && (
-          <p className="problem-banner-detail">{detail}</p>
+        {detail?.text && detail.text !== heading && (
+          <p
+            className="problem-banner-detail"
+            {...problemTextProps(detail)}
+          >
+            {detail.text}
+          </p>
         )}
         {context.length > 0 && (
           <ul
@@ -86,15 +105,17 @@ export function ProblemBanner({
             ))}
           </ul>
         )}
-        {api && api.issues.length > 0 && (
+        {described && described.issues.length > 0 && (
           <ul className="problem-banner-issues">
-            {api.issues.map((issue) => (
-              <li key={`${issue.target}:${issue.path}:${issue.message}`}>
+            {described.issues.map((issue) => (
+              <li key={`${issue.target}:${issue.path}:${issue.message.text}`}>
                 <code>
                   {issue.target}
                   {issue.path ? `.${issue.path}` : ""}
                 </code>{" "}
-                {issue.message}
+                <span {...problemTextProps(issue.message)}>
+                  {issue.message.text}
+                </span>
               </li>
             ))}
           </ul>

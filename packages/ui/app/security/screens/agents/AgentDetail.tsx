@@ -16,7 +16,7 @@ import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
@@ -351,7 +351,6 @@ export function AgentDetail({ scope }: AgentDetailProps) {
         <ConfirmDialog
           open={revoking}
           onClose={() => setRevoking(false)}
-          isApiError={isApiError}
           variant="danger"
           title={t("revokeTitle", { id: data.id })}
           confirmLabel={t("revokeConfirm")}

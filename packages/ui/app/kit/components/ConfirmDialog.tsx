@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode } from "react";
-import type { IsApiError } from "./apiProblem";
+import type { DescribeProblem, IsApiError } from "./apiProblem";
 import { useRef, useState } from "react";
 import { Button } from "./Button";
 import { Dialog, DialogPresence } from "./Dialog";
@@ -47,6 +47,8 @@ export interface ConfirmDialogProps {
 export interface KitConfirmDialogProps extends ConfirmDialogProps {
   /** The UI's `isApiError`, for the failure's {@link ProblemBanner}; its binding passes it. */
   isApiError: IsApiError;
+  /** The UI's words for the failure's problem by its code; its binding passes it. Default: the server's, marked as English. */
+  describe?: DescribeProblem;
 }
 
 /**
@@ -79,6 +81,7 @@ function OpenConfirmDialog({
   closeOnSuccess = true,
   confirmDisabled = false,
   isApiError,
+  describe,
 }: KitConfirmDialogProps) {
   const [typed, setTyped] = useState("");
   const [pending, setPending] = useState(false);
@@ -184,6 +187,7 @@ function OpenConfirmDialog({
           <ProblemBanner
             error={error}
             isApiError={isApiError}
+            describe={describe}
           />
         )}
       </form>

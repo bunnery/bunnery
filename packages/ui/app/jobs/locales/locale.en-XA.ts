@@ -1356,6 +1356,89 @@ export default {
     "⟦Ċöûļď ñöţ ļöáď ŵöŕķéŕ áñáļýţîċš ·············⟧",
   "jobs.overviewSections.workersTruncated":
     "⟦Šĥöŵîñĝ ţĥé {count, plural, one {# ƀûšîéšţ ŵöŕķéŕ ķéý} other {# ƀûšîéšţ ŵöŕķéŕ ķéýš}} öƒ {total}, ŕáñķéď ƀý ĵöƀš ċöɱƥļéţéď îñ ţĥîš ŕáñĝé. ·······································⟧",
+  "jobs.problemDetails.PAYLOAD_TOO_LARGE":
+    "⟦Ţĥé ŕéʠûéšţ ƀöďý éẋċééďš {limit, plural, one {# ƀýţé} other {# ƀýţéš}} ···············⟧",
+  "jobs.problemDetails.RUNNER_NOT_FOUND":
+    '⟦Ŕûññéŕ "{runner}" ŵáš ñöţ ƒöûñď ··········⟧',
+  "jobs.problems.ARGS_NOT_ALLOWED": "⟦Áŕĝûɱéñţš áŕé ñöţ áļļöŵéď ··········⟧",
+  "jobs.problems.BULK_LIMIT": "⟦Ţöö ɱáñý îďš ·····⟧",
+  "jobs.problems.CONFIG_NOT_ALLOWED":
+    "⟦Ċöñƒîĝûŕáţîöñ îš ñöţ áļļöŵéď ƒöŕ ţĥîš ŕûññéŕ ··················⟧",
+  "jobs.problems.CONNECTION_LIMIT":
+    "⟦Ţöö ɱáñý ļîṽé-éṽéñţ ċöññéċţîöñš ·············⟧",
+  "jobs.problems.CONTROL_CONTENDED":
+    "⟦Ċöñţŕöļ šţáţé ċĥáñĝéď ċöñċûŕŕéñţļý ··············⟧",
+  "jobs.problems.CSRF_REJECTED": "⟦Ċŕöšš-šîţé ŕéʠûéšţ ŕéĵéċţéď ···········⟧",
+  "jobs.problems.DEFAULTS_CHANGED":
+    "⟦Ĵöƀ ďéƒáûļţš ċĥáñĝéď šîñċé ţĥéý ŵéŕé ċöñƒîŕɱéď ···················⟧",
+  "jobs.problems.DRIVER_ERROR": "⟦Ɓáċķéñď ûñáṽáîļáƀļé ········⟧",
+  "jobs.problems.FORBIDDEN": "⟦Ƒöŕƀîďďéñ ····⟧",
+  "jobs.problems.HTTP": "⟦Ţĥé ŕéʠûéšţ ƒáîļéď ········⟧",
+  "jobs.problems.INTERNAL": "⟦Îñţéŕñáļ šéŕṽéŕ éŕŕöŕ ·········⟧",
+  "jobs.problems.INVALID_ARGUMENT": "⟦Îñṽáļîď áŕĝûɱéñţ ·······⟧",
+  "jobs.problems.INVALID_JSON": "⟦Ṁáļƒöŕɱéď ĴŠÖÑ ƀöďý ········⟧",
+  "jobs.problems.INVALID_NAME": "⟦Îñṽáļîď ñáɱé ·····⟧",
+  "jobs.problems.INVALID_RESPONSE":
+    "⟦Ţĥé ÁƤÎ áñšŵéŕéď šöɱéţĥîñĝ öţĥéŕ ţĥáñ ĴŠÖÑ ·················⟧",
+  "jobs.problems.INVALID_SCHEDULE": "⟦Îñṽáļîď šċĥéďûļé ·······⟧",
+  "jobs.problems.JOBS_CLOSED": "⟦Ĵöƀš ċöñţéẋţ îš ċļöšéď ·········⟧",
+  "jobs.problems.JOB_ACTIVE": "⟦Ĵöƀ îš áċţîṽé ······⟧",
+  "jobs.problems.JOB_NOT_FOUND": "⟦Ĵöƀ ñöţ ƒöûñď ······⟧",
+  "jobs.problems.JOB_STATE_CONFLICT":
+    "⟦Ĵöƀ îš ñöţ îñ á šţáţé ţĥáţ áļļöŵš ţĥîš ················⟧",
+  "jobs.problems.LIMITS_CONTENDED": "⟦Ļîɱîţš ċĥáñĝéď ċöñċûŕŕéñţļý ···········⟧",
+  "jobs.problems.LOCK_LOST": "⟦Ļöċķ ŵáš ļöšţ ······⟧",
+  "jobs.problems.LOCK_UNAVAILABLE": "⟦Ļöċķ îš ĥéļď éļšéŵĥéŕé ·········⟧",
+  "jobs.problems.LOGS_NOT_RETAINED": "⟦Ŕûñ ļöĝš áŕé ñöţ ŕéţáîñéď ··········⟧",
+  "jobs.problems.NAME_NOT_ADDABLE": "⟦Ĵöƀ ñáɱé ɱáý ñöţ ƀé áďďéď ··········⟧",
+  "jobs.problems.NETWORK_ERROR": "⟦Ţĥé ÁƤÎ ċöûļď ñöţ ƀé ŕéáċĥéď ············⟧",
+  "jobs.problems.NOT_FOUND": "⟦Ñöţ ƒöûñď ····⟧",
+  "jobs.problems.NOT_SUPPORTED": "⟦Ñöţ šûƥƥöŕţéď ƀý ţĥîš ƀáċķéñď ············⟧",
+  "jobs.problems.OPERATION_IN_PROGRESS":
+    "⟦Öƥéŕáţîöñ áļŕéáďý îñ ƥŕöĝŕéšš ············⟧",
+  "jobs.problems.ORIGIN_REJECTED": "⟦Öŕîĝîñ ñöţ áļļöŵéď ········⟧",
+  "jobs.problems.PAYLOAD_TOO_LARGE": "⟦Ƥáýļöáď ţöö ļáŕĝé ·······⟧",
+  "jobs.problems.PROVIDER_NOT_FOUND":
+    "⟦Ċöɱƥûţé ƥŕöṽîďéŕ ñöţ ƒöûñď îñ ţĥîš ƥŕöċéšš ·················⟧",
+  "jobs.problems.PROVIDER_SCHEMA_NOT_FOUND":
+    "⟦Ċöɱƥûţé ƥŕöṽîďéŕ ĥáš ñö ĴŠÖÑ Šċĥéɱá ƒöŕ îţš ċöñƒîĝ ····················⟧",
+  "jobs.problems.QUEUE_CLOSED": "⟦Ǫûéûé îš ċļöšéď ······⟧",
+  "jobs.problems.QUEUE_FULL": "⟦Ċáƥáċîţý éẋĥáûšţéď ········⟧",
+  "jobs.problems.QUEUE_NOT_FOUND": "⟦Ǫûéûé ñöţ ƒöûñď ······⟧",
+  "jobs.problems.RANGE_NOT_RETAINED":
+    "⟦Ŕáñĝé îš öļďéŕ ţĥáñ ţĥé ƀáċķéñď ķééƥš ···············⟧",
+  "jobs.problems.RATE_LIMITED": "⟦Ţöö ɱáñý ŕéʠûéšţš ·······⟧",
+  "jobs.problems.REPEATABLE_NOT_FOUND": "⟦Ŕéƥéáţáƀļé ĵöƀ ñöţ ƒöûñď ··········⟧",
+  "jobs.problems.ROUTE_NOT_FOUND": "⟦Ŕöûţé ñöţ ƒöûñď ······⟧",
+  "jobs.problems.RUNNER_NOT_CONFIGURABLE":
+    "⟦Ŕûññéŕ ċáññöţ ƀé ċöñƒîĝûŕéď ŕéɱöţéļý ···············⟧",
+  "jobs.problems.RUNNER_NOT_FOUND": "⟦Ŕûññéŕ ñöţ ƒöûñď ·······⟧",
+  "jobs.problems.RUNNER_NOT_LOCAL":
+    "⟦Ŕûññéŕ îš ñöţ ŕéĝîšţéŕéď îñ ţĥîš ƥŕöċéšš ················⟧",
+  "jobs.problems.RUNNER_STOPPED": "⟦Ŕûññéŕ îš šţöƥƥéď ·······⟧",
+  "jobs.problems.RUN_NOT_FOUND": "⟦Ŕûñ ñöţ ƒöûñď ······⟧",
+  "jobs.problems.SERIALIZATION":
+    "⟦Ṽáļûé îš ñöţ ĴŠÖÑ-šéŕîáļîšáƀļé ············⟧",
+  "jobs.problems.SUMMON_MARKER_CONTENDED":
+    "⟦Šûɱɱöñ šţáţé ķéƥţ ċĥáñĝîñĝ ċöñċûŕŕéñţļý ················⟧",
+  "jobs.problems.SUMMON_NOT_CONFIGURED":
+    "⟦Ñö šûɱɱöñ ċöñţŕöļļéŕ ŕûñš ĥéŕé ············⟧",
+  "jobs.problems.UNAUTHORIZED": "⟦Áûţĥéñţîċáţîöñ ŕéʠûîŕéď ··········⟧",
+  "jobs.problems.UNEXPECTED_RESPONSE":
+    "⟦Ţĥé ÁƤÎ áñšŵéŕéď áñ ûñéẋƥéċţéď ŕéšƥöñšé ················⟧",
+  "jobs.problems.UNSUPPORTED_MEDIA_TYPE": "⟦Ûñšûƥƥöŕţéď ɱéďîá ţýƥé ·········⟧",
+  "jobs.problems.UNSUPPORTED_SUBPROTOCOL":
+    "⟦Ûñšûƥƥöŕţéď ŴéƀŠöċķéţ šûƀƥŕöţöċöļ ··············⟧",
+  "jobs.problems.VALIDATION": "⟦Ŕéʠûéšţ ṽáļîďáţîöñ ƒáîļéď ··········⟧",
+  "jobs.problems.WORKER_CLOSED": "⟦Ŵöŕķéŕ îš ċļöšéď ·······⟧",
+  "jobs.problems.WORKER_GONE": "⟦Ŵöŕķéŕ îš ñö ļöñĝéŕ ŕûññîñĝ ···········⟧",
+  "jobs.problems.WORKER_NOT_CONTROLLABLE":
+    "⟦Ŵöŕķéŕ ċáññöţ ƀé ċöñţŕöļļéď ŕéɱöţéļý ···············⟧",
+  "jobs.problems.WORKER_NOT_FOUND": "⟦Ŵöŕķéŕ ñöţ ƒöûñď ·······⟧",
+  "jobs.problems.WORKER_PERSISTENCE_NOT_ALLOWED":
+    "⟦Ŵöŕķéŕ ďöéš ñöţ áļļöŵ ţĥé šţöƥ ƥéŕšîšţéñċé ţö ƀé öṽéŕŕîďďéñ ························⟧",
+  "jobs.problems.WORKER_STATE_CONFLICT":
+    "⟦Ŵöŕķéŕ îš ñöţ îñ á šţáţé ţĥáţ áļļöŵš ţĥîš ·················⟧",
   "jobs.providers.apiVersions":
     "⟦Ƥŕöṽîďéŕ ÁƤÎ {core}, šûɱɱöñ ƒáċéţ {summon}. Îďš áŕé šţáƀļé ƒöŕ ţĥîš ƥŕöċéšš''š ļîƒé öñļý. ······························⟧",
   "jobs.providers.emptyDescription":

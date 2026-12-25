@@ -117,6 +117,9 @@ export type DocsUiMessageKey =
   | "docs.http.tryIt.timing"
   | "docs.http.tryIt.title"
   | "docs.http.tryIt.undocumented"
+  | "docs.problems.HTTP"
+  | "docs.problems.INVALID_RESPONSE"
+  | "docs.problems.NETWORK_ERROR"
   | "docs.schema.additional"
   | "docs.schema.allOf"
   | "docs.schema.anyOf"
@@ -465,6 +468,9 @@ export const DOCS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "docs.http.tryIt.timing": { args: ["ms"], tags: [] },
   "docs.http.tryIt.title": { args: [], tags: [] },
   "docs.http.tryIt.undocumented": { args: ["statuses"], tags: [] },
+  "docs.problems.HTTP": { args: [], tags: [] },
+  "docs.problems.INVALID_RESPONSE": { args: [], tags: [] },
+  "docs.problems.NETWORK_ERROR": { args: [], tags: [] },
   "docs.schema.additional": { args: [], tags: [] },
   "docs.schema.allOf": { args: [], tags: [] },
   "docs.schema.anyOf": { args: [], tags: [] },

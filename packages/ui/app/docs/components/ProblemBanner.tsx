@@ -1,6 +1,7 @@
 import type { ProblemBannerProps } from "../../kit/components/ProblemBanner";
 import { ProblemBanner as KitProblemBanner } from "../../kit/components/ProblemBanner";
 import { isApiError } from "../api/errors";
+import { useDescribeDocsProblems } from "../problemWords";
 
 export type { ProblemBannerProps };
 
@@ -13,6 +14,7 @@ export function ProblemBanner(props: ProblemBannerProps) {
     <KitProblemBanner
       {...props}
       isApiError={isApiError}
+      describe={useDescribeDocsProblems()}
     />
   );
 }

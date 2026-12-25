@@ -20,10 +20,10 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { DialogPresence } from "../../../kit/components/Dialog";
-import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import { TextInput } from "../../../kit/components/inputs";
-import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { ProblemBanner } from "../../components/ProblemBanner";
 import { useText } from "../../../kit/i18n";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
@@ -155,7 +155,6 @@ function OpenPublishDialog({
         rollbackTo === undefined ? t("publishing") : t("rollingBack")
       }
       onConfirm={publish}
-      isApiError={isApiError}
       {...(typedConfirm
         ? {
             confirmText: scope,
@@ -206,7 +205,6 @@ function OpenPublishDialog({
             <ProblemBanner
               error={impact.error}
               title={t("estimateFailed")}
-              isApiError={isApiError}
             />
           )}
         </div>

@@ -159,8 +159,11 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     chunkBytes: 101 * 1024,
     chunkGzipBytes: 33 * 1024,
     lazy: true,
-    // Its language chunks: en-XA 285.0 KiB (52.9 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
-    localeChunkBytes: 288 * 1024,
+    // Its language chunks: en-XA 285.0 KiB (52.9 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a;
+    // 291.7 KiB (54.5 KiB gzipped) with each error code's heading translated
+    // (`app/jobs/problems.ts`), measured the same day on the same Bun: raised
+    // from 288 to 293 KiB, the maintainer's decision, 2026-12-25.
+    localeChunkBytes: 293 * 1024,
     localeChunkGzipBytes: 56 * 1024,
   },
   security: {
@@ -176,8 +179,11 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     lazy: true,
     // Its language chunks with every screen's text on messages: en-XA
     // 264.2 KiB (49.2 KiB gzipped), ar-XB 172.9 KiB (37.7 KiB gzipped),
-    // measured 2026-12-25 on Bun 1.5.0+9749a871a.
-    localeChunkBytes: 266 * 1024,
+    // measured 2026-12-25 on Bun 1.5.0+9749a871a; en-XA 267.0 KiB (49.8 KiB
+    // gzipped) with each problem code's heading translated
+    // (`app/security/problems.ts`), measured the same day on the same Bun:
+    // raised from 266 to 268 KiB, the maintainer's decision, 2026-12-25.
+    localeChunkBytes: 268 * 1024,
     localeChunkGzipBytes: 50 * 1024,
   },
   docs: {
@@ -494,8 +500,11 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
     entryBytes: 272 * 1024,
     entryGzipBytes: 90 * 1024,
-    // The mount's shared chunk: 124.8 KiB (42.1 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
-    chunkBytes: 126 * 1024,
+    // The mount's shared chunk: 124.8 KiB (42.1 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a;
+    // 126.4 KiB (42.8 KiB gzipped) with problems worded by code (the kit's
+    // `describeProblems`), measured the same day on the same Bun: raised from
+    // 126 to 127 KiB, the maintainer's decision, 2026-12-25.
+    chunkBytes: 127 * 1024,
     chunkGzipBytes: 43 * 1024,
     lazy: true,
   },
@@ -509,8 +518,11 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     lazy: true,
   },
   docs: {
-    // The mount module: 393.8 KiB (125.2 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a.
-    entryBytes: 395 * 1024,
+    // The mount module: 393.8 KiB (125.2 KiB gzipped), measured 2026-12-25 on Bun 1.5.0+9749a871a;
+    // 395.3 KiB (125.7 KiB gzipped) with problems worded by code (the kit's
+    // `describeProblems`), measured the same day on the same Bun: raised from
+    // 395 to 396 KiB, the maintainer's decision, 2026-12-25.
+    entryBytes: 396 * 1024,
     entryGzipBytes: 126 * 1024,
     chunkBytes: 120 * 1024,
     chunkGzipBytes: 40 * 1024,
