@@ -317,15 +317,21 @@ describe("connectJobsLive, plain", () => {
     const h = await served();
     const client = live({ url: h.url(h.port) });
     await until(client, (s) => s.state === "live", "live");
-    const closing = h.api.close();
-    const snapshot = await until(
-      client,
-      (s) => s.lastClose !== null,
-      "a close",
-    );
-    await closing;
-    expect(snapshot.lastClose?.code).toBe(JOBS_API_WS_CLOSE.GOING_AWAY);
-    expect(snapshot.reason).toBe("going-away");
+    // The first close is the one to read: within the 5 ms backoff the client
+    // tries again, the closed API answers that upgrade 404, and that 1006
+    // replaces `lastClose` before a poll of the snapshot may see the 1001.
+    // So every change is recorded, up to the one that says why it closed.
+    const seen: JobsLiveSnapshot[] = [];
+    cleanups.push(client.onChange((s) => seen.push(s)));
+    await h.api.close();
+    await waitFor(() => seen.some((s) => s.reason !== null), {
+      timeout: 8000,
+      message: () =>
+        `a close; the snapshot is ${JSON.stringify(client.snapshot())}`,
+    });
+    const decided = seen.find((s) => s.reason !== null)!;
+    expect(decided.lastClose?.code).toBe(JOBS_API_WS_CLOSE.GOING_AWAY);
+    expect(decided.reason).toBe("going-away");
   });
 
   it("ends at the first close with reconnect: false", async () => {
