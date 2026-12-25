@@ -249,7 +249,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
             id: str("its name, unique in the policy"),
             verifier: {
               description:
-                'the SHA-256 of its token, "sha256:<64 hex>", or several during a rotation',
+                'the SHA-256 of its token, "sha256:<64 hex>", or several during a rotation; this or certificate',
               anyOf: [
                 str("a verifier", { pattern: "^sha256:[0-9a-f]{64}$" }),
                 list(
@@ -257,6 +257,17 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
                   "verifiers",
                 ),
               ],
+            },
+            certificate: {
+              ...list(
+                str(
+                  'a client certificate\'s thumbprint, "x5t#S256:" and its SHA-256 in 43 base64url characters',
+                  { pattern: "^x5t#S256:[\\w-]{42}[AEIMQUYcgkosw048]$" },
+                ),
+                "the client certificates that identify it, two during a rotation; this or verifier",
+                4,
+              ),
+              minItems: 1,
             },
             forwardsClientIp: bool(
               "its forwarded end-user address is believed; default false",

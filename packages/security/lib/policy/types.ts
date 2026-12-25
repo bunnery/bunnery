@@ -162,9 +162,10 @@ export type ServiceExemption =
   "lists" | "bans" | "countedRules" | "globalLimits";
 
 /**
- * A sibling service allowed to call this one under its own identity:
- * it presents a token in the
- * service-identity header, and the policy holds only the token's SHA-256.
+ * A sibling service allowed to call this one under its own identity: it
+ * presents a token in the service-identity header (the policy holds only
+ * the token's SHA-256), or a client certificate whose thumbprint the policy
+ * names, or either when it has both. Each needs `verifier` or `certificate`.
  */
 export interface ServiceIdentity {
   /** The calling service's name (`"billing-api"`), unique in the policy. */
@@ -172,8 +173,23 @@ export interface ServiceIdentity {
   /**
    * The SHA-256 of the service's token, as `"sha256:<64 hex digits>"`, or
    * several during a rotation. The token itself never appears in a policy.
+   * Optional when `certificate` is set.
    */
-  readonly verifier: string | readonly string[];
+  readonly verifier?: string | readonly string[];
+  /**
+   * The thumbprints of the client certificates that identify the service,
+   * each `"x5t#S256:"` and the SHA-256 of the certificate's DER in 43
+   * base64url characters (`thumbprintOf()` of `@bunnery/common/mtls` gives
+   * the part after the colon); two during a rotation, at most 4. Matched
+   * against `clientCertificate(req)` of `@bunnery/common/mtls`, so only
+   * where a certificate's thumbprint is known: behind a proxy through
+   * `forwardedClientCertificate()`, or through `serveMtls()`; a `Bun.serve`
+   * listener verifying with `mtls()` cannot say which certificate it was,
+   * and a plain `Bun.serve` (`./serve`) has no certificate to read. When a
+   * request carries both a matching certificate and a token, the certificate
+   * decides and the token is not read. Optional when `verifier` is set.
+   */
+  readonly certificate?: readonly string[];
   /**
    * Whether the end-user address the service forwards (in
    * `clientIpHeader`) is believed and becomes the request's client. Default

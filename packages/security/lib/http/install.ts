@@ -34,6 +34,7 @@ import { requestFacts } from "../engine/facts";
 import type { RequestFacts } from "../engine/facts";
 import { isThenable } from "../engine/maybe";
 import type { Security } from "../engine/security";
+import { policyInternals } from "../policy/compile";
 import {
   answerChallenge,
   completeQuietly,
@@ -152,6 +153,11 @@ export async function installSecurity<
     options.logger,
     createLogger({ name: "bun-security" }),
   );
+  if (policyInternals(security.policy).serviceCertificates.size > 0) {
+    logger.warn(
+      "@bunnery/security: the policy recognises services by their client certificates, which installSecurity()'s early stage runs too soon to read: such a service is recognised from the route stage on, so the early stage's address lists, address bans and limits still apply to it; use securityMiddleware() for every exemption",
+    );
+  }
   const token = randomUUID();
   let active = true;
   /** The self-test request's trace, once the early stage saw it. */

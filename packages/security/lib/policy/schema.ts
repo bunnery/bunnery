@@ -13,6 +13,7 @@
  */
 import { validateCaptcha } from "../captcha/schema";
 import { toDurationMs } from "@bunnery/common";
+import { normalizeThumbprint } from "@bunnery/common/lib/mtls/thumbprint";
 import type { Duration, StandardSchemaV1 } from "@bunnery/common";
 import {
   isWholeFamilyRange,
@@ -133,6 +134,11 @@ const CODE_RE = /^[a-z][a-z0-9_.-]{0,63}$/;
 const HEADER_RE = /^[a-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
 /** A SHA-256 verifier. */
 const VERIFIER_RE = /^sha256:[0-9a-f]{64}$/;
+/**
+ * A certificate thumbprint as a service identity names it: `x5t#S256:` and
+ * 32 bytes in unpadded base64url, whose last character holds 4 bits.
+ */
+export const CERTIFICATE_RE = /^x5t#S256:[\w-]{42}[AEIMQUYcgkosw048]$/;
 /**
  * An account's key, as a list entry's `userHash` or `apiKeyHash` holds it:
  * an HMAC, 32 lower-case hex characters (the engine's `Keyring`).
@@ -1406,6 +1412,7 @@ function checkService(
     !checkObject(issues, path, value, [
       "id",
       "verifier",
+      "certificate",
       "forwardsClientIp",
       "exempt",
     ])
@@ -1425,6 +1432,24 @@ function checkService(
   } else {
     ids.add(value.id);
   }
+  if (value.certificate !== undefined) {
+    checkCertificates(issues, [...path, "certificate"], value.certificate);
+  } else if (value.verifier === undefined) {
+    issues.add(
+      [...path, "verifier"],
+      "must be set, or certificate: a service is recognised by its token, its client certificate, or either",
+    );
+  }
+  if (value.verifier !== undefined) checkVerifiers(issues, path, value);
+  checkServiceRest(issues, path, value);
+}
+
+/** Checks a service identity's `verifier`. */
+function checkVerifiers(
+  issues: Issues,
+  path: readonly (string | number)[],
+  value: Record<string, unknown>,
+): void {
   const verifiers = Array.isArray(value.verifier)
     ? value.verifier
     : [value.verifier];
@@ -1444,6 +1469,49 @@ function checkService(
       );
     }
   });
+}
+
+/** Checks a service identity's `certificate` list. */
+function checkCertificates(
+  issues: Issues,
+  path: readonly (string | number)[],
+  value: unknown,
+): void {
+  if (!Array.isArray(value)) {
+    issues.add(path, "must be a list of certificate thumbprints");
+    return;
+  }
+  if (value.length === 0 || value.length > 4) {
+    issues.add(
+      path,
+      "must hold 1 to 4 certificate thumbprints (two during a rotation)",
+    );
+  }
+  value.forEach((thumbprint: unknown, i: number) => {
+    if (typeof thumbprint === "string" && CERTIFICATE_RE.test(thumbprint)) {
+      return;
+    }
+    let hint = "";
+    if (typeof thumbprint === "string") {
+      try {
+        hint = `; write it as ${JSON.stringify(`x5t#S256:${normalizeThumbprint(thumbprint)}`)}`;
+      } catch {
+        // Not a SHA-256 thumbprint in any form: no hint.
+      }
+    }
+    issues.add(
+      [...path, i],
+      `must be "x5t#S256:" and the certificate's SHA-256 in 43 base64url characters; got ${describe(thumbprint)}${hint}`,
+    );
+  });
+}
+
+/** Checks the members of a service identity other than its id and credentials. */
+function checkServiceRest(
+  issues: Issues,
+  path: readonly (string | number)[],
+  value: Record<string, unknown>,
+): void {
   optionalBoolean(
     issues,
     [...path, "forwardsClientIp"],
@@ -1655,8 +1723,23 @@ export function validatePolicy(
       );
     } else {
       const ids = new Set<string>();
+      /** Each certificate's first service, by thumbprint. */
+      const certificates = new Map<string, unknown>();
       settings.services.forEach((service: unknown, i: number) => {
         checkService(issues, ["serviceIdentity", "services", i], service, ids);
+        if (!isRecord(service) || !Array.isArray(service.certificate)) return;
+        service.certificate.forEach((thumbprint: unknown, j: number) => {
+          if (typeof thumbprint !== "string") return;
+          const owner = certificates.get(thumbprint);
+          if (owner === undefined) {
+            certificates.set(thumbprint, service.id);
+          } else if (owner !== service.id) {
+            issues.add(
+              ["serviceIdentity", "services", i, "certificate", j],
+              `is already service ${JSON.stringify(owner)}'s certificate: one certificate identifies one service`,
+            );
+          }
+        });
       });
     }
     if (

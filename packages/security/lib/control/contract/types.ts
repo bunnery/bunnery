@@ -130,12 +130,14 @@ export interface GroupInput {
   readonly revision?: number;
 }
 
-/** A sibling service's identity: who may call with a token. */
+/** A sibling service's identity: who may call with a token or a client certificate. */
 export interface ServiceIdentityDto {
   /** The calling service's id (`billing-api`). */
   readonly id: string;
-  /** The token's verifier: `sha256:<hex>`, or several during a rotation. Never the token. */
-  readonly verifier: string | readonly string[];
+  /** The token's verifier: `sha256:<hex>`, or several during a rotation. Never the token. Absent for a service known by its certificate alone. */
+  readonly verifier?: string | readonly string[];
+  /** Its client certificates' thumbprints, each `x5t#S256:<43 base64url>`; absent for a service known by its token alone. */
+  readonly certificate?: readonly string[];
   /** Whether its forwarded end-user address is believed. */
   readonly forwardsClientIp: boolean;
   /** What it is exempt from (`lists`, `bans`, `countedRules`, `globalLimits`). */
@@ -152,8 +154,10 @@ export interface ServiceIdentityDto {
 export interface ServiceIdentityInput {
   /** The calling service's id (create only). */
   readonly id?: string;
-  /** The verifier. */
-  readonly verifier: string | readonly string[];
+  /** The token's verifier, `sha256:<hex>`, or several. This, `certificate` or both. */
+  readonly verifier?: string | readonly string[];
+  /** Its client certificates' thumbprints, each `x5t#S256:<43 base64url>`, 1 to 4. This, `verifier` or both. */
+  readonly certificate?: readonly string[];
   /** Whether its forwarded address is believed. Default `false`. */
   readonly forwardsClientIp?: boolean;
   /** Its exemptions. Default the engine's. */
@@ -724,6 +728,11 @@ export interface AgentDto {
     /** Ban reports the agent dropped since its previous heartbeat (past its rate cap, or unsendable); absent from an older agent. */
     readonly bansDropped?: number;
   } | null;
+  /**
+   * The client certificates its signed requests must also arrive with,
+   * each `x5t#S256:<43 base64url>`; absent when its key is not bound to one.
+   */
+  readonly certificate?: readonly string[];
   /** The record's revision, for rotate and revoke. */
   readonly revision: number;
 }
@@ -736,6 +745,14 @@ export interface AgentCreateInput {
   readonly service: string;
   /** A display name. Default its id. */
   readonly name?: string;
+  /**
+   * Binds its key to client certificates: each `x5t#S256:` and the
+   * certificate's SHA-256 in 43 base64url characters, 1 to 4 (two during a
+   * rotation). Its signed requests are then refused unless they also arrive
+   * with one of them, as `clientCertificate(req)` of `@bunnery/common/mtls`
+   * reports it (behind a proxy, or through `serveMtls()`). Default: none.
+   */
+  readonly certificate?: readonly string[];
 }
 
 /** What creating or rotating answers: the agent and its secret, shown this once. */

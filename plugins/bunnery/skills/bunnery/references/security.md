@@ -405,6 +405,18 @@ The silent ones come first, then the loud ones.
     the control plane refuses the handshake. A bare `tls.ca` replaces the
     public roots: use `withRoots(pem)` from `@bunnery/common/mtls`.
     (`lib/agent/connect.ts`)
+20. **A service `certificate` that never matches.** It matches the thumbprint
+    `clientCertificate(req)` reports, so behind a proxy
+    `forwardedClientCertificate()` must be registered before the engine
+    (before `installSecurity()`); a `Bun.serve` listener with `mtls()` has no
+    thumbprint, and `withSecurity` has no certificate at all (it warns). The
+    value is `"x5t#S256:" + thumbprintOf(pem)`; a hex fingerprint is refused at
+    compile. Under `installSecurity()` the early stage cannot see it, so the
+    service's address-level exemptions (address lists, address bans, limits)
+    need `securityMiddleware()`. An agent key bound with
+    `POST /agents { certificate }` reads the same sources: a proxy or
+    `serveMtls()`, never `mtls()` alone. (`lib/engine/identity.ts`,
+    `lib/http/certificate.ts`)
 
 ## Testing
 
@@ -417,6 +429,9 @@ The silent ones come first, then the loud ones.
 - **Attack runs:** `runAttack(attack, fetchTarget(app))` from
   `@bunnery/security/testing` simulates attacks. Keep a negative control: the
   same app without the engine.
+- **Client certificates:** `app.fetch(path, { remoteAddress, clientCertificate:
+  new X509Certificate(pem) })`, the certificate made by `testCa().client(name)`
+  from `@bunnery/common/mtls/testing` (it needs `openssl`).
 - **Cleanup:** call `security.close()` after each test.
 - **CAPTCHAs:** `fakeCaptchaVerifier()` from `@bunnery/security/testing`
   answers as Turnstile, hCaptcha and reCAPTCHA do, per token (`"pass"`,
@@ -866,7 +881,7 @@ Each link is the Markdown copy of a page on https://bunnery.kingsleyweb.net; fet
 - [Control plane agents on other hosts](https://bunnery.kingsleyweb.net/security/reference/agents.md): How a @bunnery/security agent keeps a service on another host in step with the control plane: signed bundles and bans, ban reports, heartbeats and rotation.
 - [Security analytics, live updates and alerts](https://bunnery.kingsleyweb.net/security/reference/analytics.md): How @bunnery/security counts and records what it decides, what an event keeps, the live updates and analytics reads, and the control plane's alerts.
 - [Ban and offence score options](https://bunnery.kingsleyweb.net/security/reference/bans.md): How @bunnery/security bans work: ban(), unban() and bans(), how bans merge, the limit on how many are held, and the offence score and its ladder.
-- [Client IP and trustProxy options](https://bunnery.kingsleyweb.net/security/reference/client-identity.md): How @bunnery/security decides who the visitor is: trustProxy, IPv6 prefixes, sibling services with a token, and the check that warns of a wrong proxy setting.
+- [Client IP and trustProxy options](https://bunnery.kingsleyweb.net/security/reference/client-identity.md): How @bunnery/security decides who the visitor is: trustProxy, IPv6 prefixes, sibling services by token or certificate, and the check for a wrong proxy setting.
 - [Control plane management API reference](https://bunnery.kingsleyweb.net/security/reference/control-plane.md): The @bunnery/security control plane's management API: scopes, drafts, publishing, approvals, step-up, roles, bundles, the audit log and break-glass.
 - [Country, crawler and API key options](https://bunnery.kingsleyweb.net/security/reference/intel.md): Every option of @bunnery/security's IP intelligence (countries, ASNs, Tor and hosting ranges), its verified search engine crawlers, and its API key checks.
 - [Rate limit and counted rule options](https://bunnery.kingsleyweb.net/security/reference/limits.md): Every option of @bunnery/security's rate limits, counted rules and built-in presets: keys, routes, windows, algorithms, events and what each preset counts.

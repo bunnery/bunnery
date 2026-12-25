@@ -54,6 +54,7 @@ import {
 } from "./contract/constants";
 import { s } from "./schema";
 import { inlinePolicyJsonSchema } from "../policy/jsonSchema";
+import { CERTIFICATE_RE } from "../policy/schema";
 
 /** An entity id. */
 const Id = s.string({
@@ -226,10 +227,21 @@ const Verifier = s.json(
   "sha256:<hex of the token>, or a list of them during a rotation",
 ) as Schema<string | string[]>;
 
+/** A service identity's client certificates: `x5t#S256:` thumbprints. */
+const Certificates = s.array(
+  s.string({
+    max: 200,
+    description:
+      "x5t#S256: and the certificate's SHA-256 in 43 base64url characters",
+  }),
+  4,
+);
+
 /** A service identity. */
 export const Identity: Schema<ServiceIdentityDto> = s.object({
   id: Id,
-  verifier: Verifier,
+  verifier: s.optional(Verifier),
+  certificate: s.optional(Certificates),
   forwardsClientIp: s.boolean(),
   exempt: s.array(s.string({ max: 64 }), 10),
   services: s.array(Id, 1_000),
@@ -240,7 +252,8 @@ export const Identity: Schema<ServiceIdentityDto> = s.object({
 /** A service identity to create or update. */
 export const IdentityBody: Schema<ServiceIdentityInput> = s.object({
   id: s.optional(Id),
-  verifier: Verifier,
+  verifier: s.optional(Verifier),
+  certificate: s.optional(Certificates),
   forwardsClientIp: s.optional(s.boolean()),
   exempt: s.optional(s.array(s.string({ max: 64 }), 10)),
   services: s.optional(s.array(Id, 1_000)),
@@ -645,11 +658,22 @@ const AgentId = s.string({
   description: "an agent id",
 });
 
+/** The client certificates an agent's key is bound to. */
+const AgentCertificates = s.array(
+  s.string({
+    pattern: CERTIFICATE_RE,
+    description:
+      "x5t#S256: and the certificate's SHA-256 in 43 base64url characters",
+  }),
+  4,
+);
+
 /** `POST /agents`'s body. */
 export const AgentCreateBody: Schema<AgentCreateInput> = s.object({
   id: s.optional(AgentId),
   service: Id,
   name: s.optional(s.string({ min: 1, max: 200 })),
+  certificate: s.optional(AgentCertificates),
 });
 
 /** An agent. */
@@ -732,6 +756,7 @@ export const Agent: Schema<AgentDto> = s.object({
       ),
     }),
   ),
+  certificate: s.optional(AgentCertificates),
   revision: s.int({ min: 1 }),
 });
 

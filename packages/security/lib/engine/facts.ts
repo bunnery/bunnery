@@ -101,6 +101,14 @@ export interface RequestFacts {
    * counted rule) and the login defences apply.
    */
   readonly profile?: string;
+  /**
+   * The thumbprint of the client certificate the app believes: the SHA-256
+   * of its DER in 43 base64url characters, as `clientCertificate(req)?.thumbprint`
+   * of `@bunnery/common/mtls` gives it. A service identity's `certificate`
+   * is matched against it. The integrations on @bunnery/common set it when
+   * the policy names a certificate; absent, no service is recognised by one.
+   */
+  readonly certificateThumbprint?: string;
 }
 
 /** The most headers kept in {@link RequestFacts.headers}. */
@@ -135,6 +143,8 @@ export interface RequestFactsInit {
   readonly routeKey?: string;
   /** The matched route's profile, when it has one. */
   readonly profile?: string;
+  /** The believed client certificate's thumbprint; see {@link RequestFacts.certificateThumbprint}. */
+  readonly certificateThumbprint?: string;
   /** Who the app says is calling. */
   readonly identity?: SecurityIdentity;
   /** The service's id. */
@@ -273,6 +283,8 @@ export function requestFacts(
   if (contentLength !== undefined) facts.contentLength = contentLength;
   if (init.routeKey !== undefined) facts.routeKey = init.routeKey;
   if (init.profile !== undefined) facts.profile = init.profile;
+  if (init.certificateThumbprint !== undefined)
+    facts.certificateThumbprint = init.certificateThumbprint;
   if (init.identity !== undefined) facts.identity = init.identity;
   if (init.service !== undefined) facts.service = init.service;
   if (init.environment !== undefined) facts.environment = init.environment;
