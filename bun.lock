@@ -260,6 +260,7 @@
       "version": "4.3.0",
       "devDependencies": {
         "@bunnery/cache": "workspace:^",
+        "@bunnery/common": "workspace:^",
         "@types/bun": "catalog:",
         "bun-types": "catalog:",
         "intl-messageformat": "13.0.0",
@@ -267,10 +268,12 @@
         "typescript-7": "catalog:",
       },
       "peerDependencies": {
+        "@bunnery/common": "workspace:^",
         "@types/bun": ">=1.4.2",
         "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0",
       },
       "optionalPeers": [
+        "@bunnery/common",
         "@types/bun",
         "typescript",
       ],

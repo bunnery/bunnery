@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-24T14:58:53.324Z",
+  "recordedAt": "2026-12-24T16:05:16.052Z",
   "bunRevision": "1.5.0+9749a871a",
   "entries": {
     "@bunnery/common": {
@@ -3424,6 +3424,36 @@
           "packages/common/lib/views.ts:184"
         ]
       }
+    },
+    "@bunnery/i18n": {
+      "pkg": "i18n",
+      "file": "lib/index.ts",
+      "recordedAt": "2026-12-24T16:05:16.052Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 100,
+        "fullSpeed": 11,
+        "total": 11
+      },
+      "packages": null,
+      "warnings": [],
+      "notes": 0,
+      "causes": {},
+      "diagnostics": {}
+    },
+    "@bunnery/i18n/http": {
+      "pkg": "i18n",
+      "file": "lib/http/index.ts",
+      "recordedAt": "2026-12-24T16:05:16.052Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": null,
+      "packages": null,
+      "warnings": [],
+      "notes": 0,
+      "causes": {},
+      "diagnostics": {}
     }
   }
 }

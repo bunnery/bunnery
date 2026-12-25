@@ -20,6 +20,13 @@ export interface Entry {
 /** Every public entry. A new `exports` key needs a row here. */
 export const ENTRIES: readonly Entry[] = [
   { key: ".", file: "lib/index.ts", browser: true, peers: [] },
+  // Server middleware, written in @bunnery/common's types.
+  {
+    key: "./http",
+    file: "lib/http/index.ts",
+    browser: false,
+    peers: ["@bunnery/common"],
+  },
   // The test helpers: Bun only, for `bun:test`.
   { key: "./testing", file: "lib/testing/index.ts", browser: false, peers: [] },
 ];

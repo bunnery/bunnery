@@ -19,6 +19,9 @@ dependency, and nothing runs when it is imported.
 - [Waiting for a language](#waiting-for-a-language)
 - [Testing](#testing)
 - [Choosing a language](#choosing-a-language)
+- [On a server](#on-a-server)
+- [Languages for a page](#languages-for-a-page)
+- [Translated error answers](#translated-error-answers)
 - [What it exports](#what-it-exports)
 - [Browser safety and tree-shaking](#browser-safety-and-tree-shaking)
 
@@ -27,6 +30,8 @@ dependency, and nothing runs when it is imported.
 - **Bun 1.4.2 or later** on the server. The root entry runs in any browser
   with `Intl`.
 - **TypeScript 5.9, 6.0 or 7.0**, if you type-check.
+- **`@bunnery/common`** for `@bunnery/i18n/http` only, which is written in
+  its types (`@bunnery/nest` on the Bun adapter has it).
 
 ## Installation
 
@@ -284,17 +289,111 @@ localeDirection("ar"); // "rtl"
 - **`localeDirection(tag)`** is `"rtl"` for a language written right to
   left, else `"ltr"`.
 
+## On a server
+
+```ts
+import { BunHttpAdapter } from "@bunnery/common";
+import { i18nMiddleware, type I18nRequest } from "@bunnery/i18n/http";
+
+const app = new BunHttpAdapter();
+app.use(i18nMiddleware(i18n, { cookie: "lang" })); // the cookie is optional
+app.get("/basket", (req: I18nRequest, res) => {
+  res.send(req.t!(CHECKOUT.items, { count: 2 }));
+});
+```
+
+- **`i18nMiddleware(i18n, { cookie })`** chooses each request's language:
+  the reader's stored choice in the `cookie` when it names an offered
+  locale, else the first offered one the `Accept-Language` header asks for,
+  else the fallback. It sets `req.locale`, `req.t` and `req.text` (the
+  locale's `LocaleText`), and `res.locals.locale` and `res.locals.t` for a
+  view's template.
+- **Every answer carries `Content-Language`**, and, when more than one
+  locale is offered, `Vary: Accept-Language` (and `Cookie` with the
+  option), so a cache keeps one copy per language.
+- **`I18nRequest`** is the request type a handler names. Its members are
+  optional, since a route cannot know that the middleware ran before it.
+- **Per request** it reads the header and the cookie, which the instance
+  remembers the answer for, and reuses the locale's text: nothing is built
+  per request.
+
+## Languages for a page
+
+```ts
+import { i18nRoutes } from "@bunnery/i18n/http";
+
+app.use("/i18n", i18nRoutes(i18n, { authorize: (req) => true }));
+```
+
+`GET /i18n/<locale>.json` answers an offered locale's whole table: the
+messages of the locale, its less specific tags and the fallback, from code,
+a source and machine translation, with English left out (a page has it in
+its catalogues). It has a strong `ETag`, `Cache-Control: no-cache`, `304`
+and `HEAD`. A page's own instance loads it with a source function, so the
+translator's key stays on the server:
+
+```ts
+const i18n = createI18n({
+  catalogues: [CHECKOUT],
+  locales: ["en", "fr"],
+  messages: { fr: (lang, { etag }) => fetch(`/i18n/${lang}.json`, { headers: etag ? { "if-none-match": etag } : {} }) },
+});
+```
+
+- **The first request for a locale waits for its source functions**; the
+  keys still untranslated are then sent to the translator in the
+  background, and a later request (the page revalidates) gets them.
+- **`authorize`** decides who may read them; `false` answers `403`
+  (`application/problem+json`, code `FORBIDDEN`). Default: anyone.
+- A path it does not serve (a locale not offered, another method) goes on
+  to the next handler.
+
+## Translated error answers
+
+```ts
+import { translateProblems } from "@bunnery/i18n/http";
+
+const PROBLEMS = defineMessages("problems", {
+  NOT_FOUND: "Not found",
+  NOT_FOUND_detail: "Nothing is at {instance}",
+});
+const i18n = createI18n({ catalogues: [CHECKOUT, PROBLEMS], messages });
+app.use(i18nMiddleware(i18n));
+app.use(translateProblems(i18n, PROBLEMS));
+```
+
+- **By code, never by text.** On an answer of status 400 or more whose type
+  is JSON (`application/json` or `application/problem+json`) and whose body
+  has a `code` the catalogue has, the code's message replaces `title` (or,
+  without one, a string `error`), and `<code>_detail`'s replaces `detail`.
+  `code` is kept, so a client still acts on it.
+- **The answer's own members are the arguments**: `{instance}` above is the
+  problem's `instance`.
+- **The language** is `req.locale` after `i18nMiddleware`, else the one the
+  `Accept-Language` header asks for. A translated answer carries
+  `Content-Language`, except the adapter's own error answers (from
+  `setErrorHandler` or the final error page), which are translated too but
+  whose headers are sent before their body is read.
+- **Left alone:** an answer with no known code, a success, a stream, a body
+  that is not JSON, and one over 64 KB.
+- **The catalogue must be one of the instance's**, so `checkMessages()` and
+  machine translation cover its keys; otherwise it throws a `TypeError`.
+- Register it after middleware that encrypts or signs bodies; it runs
+  before `compression()` whatever the order.
+
 ## What it exports
 
 | Entry | Runs in | What |
 |---|---|---|
 | `@bunnery/i18n` | a browser, Bun | `createI18n`, `defineMessages`, `checkMessages`, `canonicalLocale`, `parseAcceptLanguage`, `localeDirection`; the types `I18n`, `I18nOptions`, `LocaleText`, `MessageCatalogue`, `EnglishEntry`, `EnglishStream`, `MessagesSource`, `SourceHelpers`, `MachineTranslator`, `TranslateRequest`, `I18nStore` |
+| `@bunnery/i18n/http` | Bun, with `@bunnery/common` | `i18nMiddleware`, `i18nRoutes`, `translateProblems`; the type `I18nRequest` |
 | `@bunnery/i18n/testing` | Bun | `fakeTranslator`, `memoryStore`, `runTranslatorConformance` |
 
 ## Browser safety and tree-shaking
 
-The root entry reaches no `node:*` or `bun` module and no other package.
+The root entry reaches no `node:*` or `bun` module and no other package;
+`@bunnery/i18n/http` imports only `@bunnery/common`'s types.
 `package.json` declares `"sideEffects": false`, and a test holds it true: an
 app that only negotiates a language bundles to under 1 KB, without the
 message parser, and one that makes an instance to under 32 KB (12 KB
-gzipped), with no test helper.
+gzipped), with no test helper and no server middleware.

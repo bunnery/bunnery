@@ -60,6 +60,9 @@ const CORE_BUDGET = { bytes: 32 * 1024, gzip: 12 * 1024 };
 /** Text only the test helpers have, which an instance does not need. */
 const TESTING_ONLY = "conformance";
 
+/** Text only the server middleware has, which an instance does not need. */
+const HTTP_ONLY = "cookie must be a non-empty string";
+
 /** Text only the pseudo-locales have, which an instance does not need. */
 const PSEUDO_ONLY = "\u27E6";
 
@@ -154,13 +157,14 @@ describe("a browser bundle", () => {
     expect(code).toContain("getCanonicalLocales");
   });
 
-  it("of an instance stays in its budget, without the pseudo-locales or the test helpers", async () => {
+  it("of an instance stays in its budget, without the pseudo-locales, the test helpers or the server middleware", async () => {
     const code = await bundle(WORK, CORE_APP);
     expect(code).toContain(PARSER);
     expect(code.length).toBeLessThan(CORE_BUDGET.bytes);
     expect(Bun.gzipSync(code).byteLength).toBeLessThan(CORE_BUDGET.gzip);
     expect(code).not.toContain(PSEUDO_ONLY);
     expect(code).not.toContain(TESTING_ONLY);
+    expect(code).not.toContain(HTTP_ONLY);
   });
 
   it("is the same from a copy of the package as published", async () => {
@@ -183,6 +187,14 @@ describe("a browser bundle", () => {
       `${CORE_APP}export { pseudoMessage } from "${MANIFEST.name}/lib/core/pseudo";\n`,
     );
     expect(code).toContain(PSEUDO_ONLY);
+  });
+
+  it("negative control: the server middleware imported is found", async () => {
+    const code = await bundle(
+      WORK,
+      `${CORE_APP}export { i18nMiddleware } from "${MANIFEST.name}/http";\n`,
+    );
+    expect(code).toContain(HTTP_ONLY);
   });
 
   it("negative control: a side effect is dropped only while the field says there is none", async () => {
