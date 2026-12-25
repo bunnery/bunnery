@@ -259,8 +259,14 @@ The silent ones come first, then the loud ones.
 19. **Expecting a replay to set the same cookie, or to carry the same
     `X-Request-Id`.** `Set-Cookie`, `Date`, `Age`, `X-Request-Id`, the length
     and hop-by-hop headers are never replayed; everything else is, unless
-    `replayHeaders.omit` names it. A streamed answer is never kept: its key
-    answers 409 `idempotency-response-unreplayable` and never runs again.
+    `replayHeaders.omit` names it. A streamed answer is kept only with
+    `streams: { buffer }` (never a `text/event-stream`); otherwise, or past
+    the buffer or `maxBodyBytes`, its key answers 409
+    `idempotency-response-unreplayable` and never runs again.
+20. **`idempotency()` mounted before `encryptedRoute()`.** It then
+    fingerprints ciphertext, which is sealed afresh on every retry, so each
+    retry is a 422 and nothing is replayed. Register `encryptedRoute` first,
+    then `idempotency`: it keeps the plaintext and the replay is sealed again.
 
 ## Testing
 

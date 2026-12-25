@@ -20,11 +20,12 @@ import type {
   RouterHandler,
 } from "@bunnery/common";
 import process from "node:process";
-import { ConfigError, resolveLogger } from "@bunnery/common";
+import { ConfigError, createDeferred, resolveLogger } from "@bunnery/common";
 import type { CacheLock } from "../core/cache";
 import { cacheDriverOf, cacheLockOf } from "../core/cache";
 import type { Cache } from "../core/types";
-import { captureBody } from "./capture";
+import type { TappedBody } from "./capture";
+import { captureBody, tapStream } from "./capture";
 
 /** Where the problem answers' `type` points: the guide, at the code's section. */
 const GUIDE = "https://bunnery.kingsleyweb.net/cache/idempotency/";
@@ -150,6 +151,40 @@ export interface IdempotencyOptions {
   };
   /** The header that marks a replay, with the value `true`; `false` sends none. Defaults to `"idempotent-replayed"`. */
   replayedHeader?: string | false;
+  /**
+   * What a duplicate gets while the first request with its key still runs:
+   * `"conflict"` answers 409 at once, with `Retry-After: 1`; `{ wait: ms }`
+   * holds it until the first finishes, then replays its response (or answers
+   * 409 when the wait runs out, or when the first's response was not kept).
+   * Waiting holds the duplicate's connection open. Defaults to `"conflict"`.
+   */
+  inFlight?:
+    | "conflict"
+    | {
+        /** The longest a duplicate is held, in ms. */
+        wait: number;
+      };
+  /**
+   * What happens to a streamed response (`res.write()`, a `ReadableStream`):
+   * `"refuse"` sends it and keeps nothing, so its key then answers 409
+   * `idempotency-response-unreplayable` and never runs again; `{ buffer }`
+   * keeps a copy as it is sent, with no delay to its first byte, and
+   * replays it when the stream ends within `buffer` bytes. A
+   * `text/event-stream` is never kept. Defaults to `"refuse"`.
+   */
+  streams?:
+    | "refuse"
+    | {
+        /** The largest stream kept, in bytes. */
+        buffer: number;
+      };
+  /**
+   * The largest response body kept, in bytes; a larger one is sent but
+   * treated as a refused stream. Without it, the cache's own `maxEntryBytes`
+   * (4 MiB by default) is the limit: a response the cache will not hold is
+   * treated the same way.
+   */
+  maxBodyBytes?: number;
 }
 
 /** A record's state. */
@@ -363,6 +398,18 @@ async function bodyBytes(req: BunRequest): Promise<Uint8Array | undefined> {
   return request.body === null ? undefined : await request.bytes();
 }
 
+/** `record`, completed but no longer replayable: what is kept when its body cannot be. */
+function unreplayable(record: IdempotencyRecord): IdempotencyRecord {
+  return new IdempotencyRecord(
+    UNREPLAYABLE,
+    record.fp,
+    record.status,
+    "",
+    [],
+    EMPTY,
+  );
+}
+
 /** Checks a duration option: a positive, finite number of ms. */
 function duration(name: string, value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
@@ -425,6 +472,9 @@ function answerUnauthorized(res: BunResponse): void {
       }),
     );
 }
+
+/** How often a waiting duplicate reads its key's record again, in ms. */
+const WAIT_POLL_MS = 50;
 
 /** Thrown when the cache could neither claim nor read a key: the request cannot be made safe, so it does not run. */
 function unavailable(): Error {
@@ -538,6 +588,51 @@ export function idempotency(
       `idempotency(): replayedHeader must be a header name or false, got ${JSON.stringify(replayedHeader)}`,
     );
   }
+  const inFlightOption = options.inFlight ?? "conflict";
+  let waitMs = 0;
+  if (inFlightOption !== "conflict") {
+    if (
+      typeof inFlightOption !== "object" ||
+      inFlightOption === null ||
+      typeof inFlightOption.wait !== "number" ||
+      !Number.isFinite(inFlightOption.wait) ||
+      inFlightOption.wait <= 0
+    ) {
+      throw new ConfigError(
+        'idempotency(): inFlight must be "conflict" or { wait: ms } with a positive wait',
+      );
+    }
+    waitMs = inFlightOption.wait;
+  }
+  const streamsOption = options.streams ?? "refuse";
+  let streamBuffer: number | undefined;
+  if (streamsOption !== "refuse") {
+    if (
+      typeof streamsOption !== "object" ||
+      streamsOption === null ||
+      typeof streamsOption.buffer !== "number" ||
+      !Number.isFinite(streamsOption.buffer) ||
+      streamsOption.buffer <= 0
+    ) {
+      throw new ConfigError(
+        'idempotency(): streams must be "refuse" or { buffer: bytes } with a positive buffer',
+      );
+    }
+    streamBuffer = streamsOption.buffer;
+  }
+  const maxBodyBytes =
+    options.maxBodyBytes === undefined
+      ? Number.POSITIVE_INFINITY
+      : options.maxBodyBytes;
+  if (
+    typeof maxBodyBytes !== "number" ||
+    Number.isNaN(maxBodyBytes) ||
+    maxBodyBytes < 0
+  ) {
+    throw new ConfigError(
+      `idempotency(): maxBodyBytes must be a number of bytes, got ${String(maxBodyBytes)}`,
+    );
+  }
   const omitted = new Set<string>(NEVER_REPLAYED);
   for (const name of omitOption as readonly string[]) {
     omitted.add(name.toLowerCase());
@@ -553,6 +648,8 @@ export function idempotency(
     );
   }
   const lock = lockOf;
+  /** Duplicates waiting in this process, by storage key: woken when the key's request finishes here. */
+  const waiters = new Map<string, ReturnType<typeof createDeferred<void>>>();
   let logger: Logger | undefined;
   if (scopeOption === "global") {
     logger ??= resolveLogger(undefined);
@@ -642,8 +739,13 @@ export function idempotency(
     try {
       if (record === undefined) {
         await cache.delete(storage);
-      } else {
-        await write(storage, record, ttl);
+      } else if (
+        !(await write(storage, record, ttl)) &&
+        record.state === DONE
+      ) {
+        // The cache would not hold it (over its maxEntryBytes, or a failed
+        // write): the operation still completed, so it must not run again.
+        await write(storage, unreplayable(record), ttl);
       }
     } catch (error) {
       logger ??= resolveLogger(undefined);
@@ -656,6 +758,80 @@ export function idempotency(
       logger.warn("idempotency(): the claim could not be released", {
         error,
       });
+    }
+    const wake = waiters.get(storage);
+    if (wake !== undefined) {
+      waiters.delete(storage);
+      wake.resolve();
+    }
+  };
+
+  /**
+   * Under `inFlight: { wait }`: reads the key's record until the request
+   * running it finishes, at most `waitMs`, woken at once by a finish in this
+   * process. Answers the finished record, or `undefined` when the wait ran
+   * out or the running request's response was not kept.
+   */
+  const awaitRecord = async (
+    storage: string,
+  ): Promise<IdempotencyRecord | undefined> => {
+    const deadline = performance.now() + waitMs;
+    let wake = waiters.get(storage);
+    if (wake === undefined) {
+      wake = createDeferred<void>();
+      waiters.set(storage, wake);
+    }
+    const mine = wake;
+    try {
+      for (;;) {
+        const left = deadline - performance.now();
+        if (left <= 0) {
+          return undefined;
+        }
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          mine.promise,
+          new Promise<void>((resolve) => {
+            timer = setTimeout(resolve, Math.min(WAIT_POLL_MS, left));
+          }),
+        ]);
+        clearTimeout(timer);
+        const record = await read(storage);
+        if (record === undefined) {
+          return undefined;
+        }
+        if (record.state !== PENDING) {
+          return record;
+        }
+      }
+    } finally {
+      // Finished elsewhere, or given up: nothing here will wake it.
+      if (waiters.get(storage) === mine) {
+        waiters.delete(storage);
+      }
+    }
+  };
+
+  /**
+   * Answers a duplicate of a request still running (its pending record, or
+   * none when its claim was seen first): 422 for a different request, else
+   * 409, or under `inFlight: { wait }` the response once it is kept.
+   */
+  const answerRunning = async (
+    res: BunResponse,
+    storage: string,
+    record: IdempotencyRecord | undefined,
+    fp: string,
+  ): Promise<void> => {
+    if (record !== undefined && fingerprint !== false && record.fp !== fp) {
+      answerProblem(res, "idempotency-key-reused");
+      return;
+    }
+    const finished = waitMs > 0 ? await awaitRecord(storage) : undefined;
+    if (finished === undefined) {
+      answerProblem(res, "idempotency-key-in-flight");
+    } else {
+      answerRecord(res, finished, fp);
     }
   };
 
@@ -683,7 +859,11 @@ export function idempotency(
     const fp = fingerprint === false ? "" : await fingerprint(req);
     const found = await read(storage);
     if (found !== undefined) {
-      answerRecord(res, found, fp);
+      if (found.state === PENDING) {
+        await answerRunning(res, storage, found, fp);
+      } else {
+        answerRecord(res, found, fp);
+      }
       return;
     }
     const owner = Bun.randomUUIDv7();
@@ -693,8 +873,8 @@ export function idempotency(
     }
     if (!claimed) {
       const holder = await read(storage);
-      if (holder === undefined) {
-        answerProblem(res, "idempotency-key-in-flight");
+      if (holder === undefined || holder.state === PENDING) {
+        await answerRunning(res, storage, holder, fp);
       } else {
         answerRecord(res, holder, fp);
       }
@@ -759,37 +939,61 @@ export function idempotency(
           }
           const body = captureBody(response, context);
           const headers = keptHeaders(response.headers);
-          if (body === undefined) {
-            // Streamed: it completes, but nothing is kept to send again.
-            void settle(
-              storage,
-              owner,
-              new IdempotencyRecord(UNREPLAYABLE, fp, status, "", [], EMPTY),
-            );
-            return response;
-          }
-          void Promise.resolve(body).then(
-            (bytes) =>
-              settle(
-                storage,
-                owner,
-                new IdempotencyRecord(
+          const refused = new IdempotencyRecord(
+            UNREPLAYABLE,
+            fp,
+            status,
+            "",
+            [],
+            EMPTY,
+          );
+          /** The record for a body read whole: kept, or refused past `maxBodyBytes`. */
+          const recordOf = (bytes: Uint8Array): IdempotencyRecord =>
+            bytes.byteLength > maxBodyBytes
+              ? refused
+              : new IdempotencyRecord(
                   DONE,
                   fp,
                   status,
                   response.statusText,
                   headers,
                   bytes,
-                ),
-              ),
-            () =>
-              settle(
-                storage,
-                owner,
-                new IdempotencyRecord(UNREPLAYABLE, fp, status, "", [], EMPTY),
-              ),
+                );
+          if (body !== undefined) {
+            void Promise.resolve(body).then(
+              (bytes) => settle(storage, owner, recordOf(bytes)),
+              () => settle(storage, owner, refused),
+            );
+            return response;
+          }
+          const source = response.body;
+          if (
+            streamBuffer === undefined ||
+            source === null ||
+            (response.headers.get("content-type") ?? "")
+              .toLowerCase()
+              .startsWith("text/event-stream")
+          ) {
+            // Streamed and not kept: it completes, but cannot be sent again.
+            void settle(storage, owner, refused);
+            return response;
+          }
+          let written: Promise<void> = Promise.resolve();
+          // The client's last read waits for the record, so a retry sent
+          // once it has the whole answer finds it.
+          const tapped = tapStream(source, streamBuffer, () => written);
+          written = tapped.bytes.then((bytes: TappedBody) =>
+            settle(
+              storage,
+              owner,
+              bytes instanceof Uint8Array ? recordOf(bytes) : refused,
+            ),
           );
-          return response;
+          return new Response(tapped.stream, {
+            status,
+            statusText: response.statusText,
+            headers: response.headers,
+          });
         },
       },
       { first: true, errors: true },

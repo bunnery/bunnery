@@ -3187,9 +3187,9 @@ through untouched.
 |---|---|
 | A new key | The handler runs; its response is kept for `ttl` (24 h) if `store` allows |
 | A key whose response is kept, the same request | The kept response, with `Idempotent-Replayed: true` |
-| A key still running, the same request | `409` `idempotency-key-in-flight`, `Retry-After: 1` |
+| A key still running, the same request | `409` `idempotency-key-in-flight`, `Retry-After: 1`; with `inFlight: { wait }`, the kept response once the first finishes |
 | A key used for a different request (body, URL, method or `Content-Type`) | `422` `idempotency-key-reused`, kept or still running |
-| A key whose response completed but could not be kept (a stream) | `409` `idempotency-response-unreplayable`; it never runs again |
+| A key whose response completed but could not be kept (a stream, a body past `maxBodyBytes`) | `409` `idempotency-response-unreplayable`; it never runs again |
 | No key, with `required: true` | `400` `idempotency-key-missing` |
 | A key that is empty, too long, or not visible ASCII | `400` `idempotency-key-invalid` |
 | `scope(req)` answers `undefined` | `401` |
@@ -3231,6 +3231,23 @@ throws a `ConfigError`):
 | `store` | below 500, not 408/409/425/429 | `(status) => boolean`: which completed responses are kept. |
 | `replayHeaders` | | `{ omit: [...] }`: more headers to leave out of a replay. |
 | `replayedHeader` | `"idempotent-replayed"` | The header marking a replay (value `true`); `false` sends none. |
+| `inFlight` | `"conflict"` | `{ wait: ms }`: hold a duplicate until the first finishes, then replay its response; 409 when the wait runs out or the first's response is not kept. It holds the duplicate's connection open meanwhile. |
+| `streams` | `"refuse"` | `{ buffer: bytes }`: keep a streamed response as it is sent (no delay to its first byte), when it ends within `buffer`. `text/event-stream` is never kept. |
+| `maxBodyBytes` | the cache's `maxEntryBytes` | A larger body is sent but not kept, as a refused stream. |
+
+**Streams and large bodies.** A response the middleware cannot keep, a
+stream under `streams: "refuse"`, a stream past `streams.buffer`, a
+`text/event-stream`, or a body past `maxBodyBytes` or the cache's
+`maxEntryBytes`, still completed: its key is kept as "done, not
+replayable", and a retry gets `409` `idempotency-response-unreplayable`
+rather than running the operation again. Each request holds at most
+`maxBodyBytes` (or `streams.buffer`) of its body while it is kept.
+
+**With @bunnery/encryption.** Mount `idempotency` after `encryptedRoute()`
+(on the adapter, `encryptedRoute` first): it then fingerprints and keeps the
+plaintext, and a replay is sealed afresh for the retry's own keys. Mounted
+before it, it sees only ciphertext, which differs on every retry, so a
+retry is a 422.
 
 **Scope is required.** Without one, a caller who learns or guesses another
 caller's key gets that caller's response. The fingerprint is a second line:

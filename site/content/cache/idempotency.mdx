@@ -143,11 +143,11 @@ Each error is a JSON problem (`application/problem+json`) with a `code` the clie
 
 ### `idempotency-key-in-flight`
 
-`409`: a request with this key is still running. Wait for the `Retry-After` seconds and send it again with the same key.
+`409`: a request with this key is still running. Wait for the `Retry-After` seconds and send it again with the same key. With `inFlight: { wait: 10_000 }`, the server holds the second request instead, and answers it with the first one's answer when it is ready.
 
 ### `idempotency-response-unreplayable`
 
-`409`: the operation for this key finished, but its answer was a stream that cannot be sent again. Look the result up, or use a new key for a new operation.
+`409`: the operation for this key finished, but its answer could not be kept: a stream, or a body larger than the limit. Look the result up, or use a new key for a new operation. To keep streamed answers, pass `streams: { buffer: 1_000_000 }`, the most bytes to keep.
 
 ## What it cannot promise
 
