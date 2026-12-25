@@ -1,0 +1,134 @@
+---
+title: Verify a signed request in Bun
+navTitle: Quick start
+description: A partner signs each request with a private key; your Bun server checks who sent it, that it is unchanged and that it is new. One script, five minutes.
+---
+
+When another company's server calls your API, a token alone proves little: anyone who copies the request, or the token from a log, can send it again or change it. With a signed request, the caller signs each request with a private key that never leaves its server. You keep only the matching public key, and check that the request is theirs, unchanged, and new.
+
+In this guide, one script plays both sides: a partner that signs an order, and your server that checks it. It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else: no server and no database.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir signed-orders
+cd signed-orders
+bun init -y
+bun add @bunnery/signatures
+```
+
+## 2. Sign a request, as the partner
+
+Create `partner.ts`:
+
+```ts title="partner.ts" from="examples/docs/signatures/quick-start/partner.ts"
+import { signRequest } from "@bunnery/signatures";
+
+// The partner's key pair. In real use the partner makes it once, keeps the
+// private half, and sends you the public half.
+export const keys = (await crypto.subtle.generateKey(
+  { name: "Ed25519" },
+  true,
+  ["sign", "verify"],
+)) as CryptoKeyPair;
+
+// What the partner does before each call: sign the request as it will be sent.
+export function signedOrder(body: string): Promise<Request> {
+  return signRequest(
+    new Request("https://api.example.com/orders", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+    }),
+    { alg: "ed25519", key: keys.privateKey, keyId: "partner-key-1" },
+  );
+}
+```
+
+- **`crypto.subtle.generateKey`** makes an Ed25519 key pair with the platform's own cryptography. The partner signs with the private half; you check with the public half.
+- **`signRequest`** answers a copy of the request with three headers: `Content-Digest`, a hash of the body; `Signature-Input`, what was signed and when; and `Signature`, the signature itself.
+- **The signature covers** the method, the full URL, the body's hash and its type, so a change to any of them is caught. Each signature also carries a random nonce and lasts a minute.
+
+## 3. Check it, as your server
+
+Create `check.ts`:
+
+```ts title="check.ts" from="examples/docs/signatures/quick-start/check.ts"
+import { createPublicKey } from "node:crypto";
+import {
+  memoryReplayStore,
+  verifyRequestSignature,
+} from "@bunnery/signatures/server";
+import { keys, signedOrder } from "./partner";
+
+// Your side: the partner's public key, under the id they sign with.
+const partnerKey = createPublicKey({
+  key: (await crypto.subtle.exportKey("jwk", keys.publicKey)) as JsonWebKey,
+  format: "jwk",
+});
+const replay = memoryReplayStore();
+
+// What your route does with each request.
+async function receive(request: Request, url = request.url): Promise<string> {
+  const body = new Uint8Array(await request.arrayBuffer());
+  const result = verifyRequestSignature(
+    { method: request.method, url, headers: request.headers, body },
+    {
+      alg: "ed25519",
+      keys: (keyId) => (keyId === "partner-key-1" ? partnerKey : undefined),
+    },
+  );
+  if (!result.ok) return `Refused: ${result.code}`;
+  if (
+    !(await replay.claim(
+      `sig:${result.keyId}:${result.nonce}`,
+      result.nonceTtlMs,
+    ))
+  )
+    return "Refused: signature-replay";
+  return `Accepted: signed with ${result.keyId}`;
+}
+
+const order = await signedOrder('{"item":"bread","quantity":2}');
+console.log(await receive(order.clone()));
+// The same request again, as an attacker who copied it would send it.
+console.log(await receive(order.clone()));
+
+// A body changed on the way.
+const changed = await signedOrder('{"item":"bread","quantity":2}');
+console.log(
+  await receive(
+    new Request(changed, { body: '{"item":"bread","quantity":200}' }),
+  ),
+);
+
+// Checked against another URL than the one signed, as behind a proxy.
+const proxied = await signedOrder('{"item":"bread","quantity":2}');
+console.log(await receive(proxied, "http://10.0.0.5:3000/orders"));
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+Accepted: signed with partner-key-1
+Refused: signature-replay
+Refused: signature-digest
+Refused: signature-invalid
+```
+
+- **`verifyRequestSignature`** checks the signature, its time window and the body's hash, synchronously. It never throws for what a caller sent: it answers `ok`, or a `code` that says what was wrong.
+- **`keys`** answers the public key for the id the partner signed with, or `undefined` for one you do not know.
+- **The replay store** remembers each nonce, so the same request sent twice is refused the second time. `memoryReplayStore()` keeps them in this process; with several servers, use `replayStore(cache)` on a shared @bunnery/cache.
+- **Pass the URL the partner called.** Behind a proxy, the request your code sees has an internal address, as the last line shows. Build the URL from your public address and the path the request came with.
+
+## Not working?
+
+**Every request is refused with `signature-invalid`.** The URL you check against is not the one the partner signed. Print `result.base` in development: its second line, `"@target-uri"`, is the URL your server used.
+
+**`signature-window`.** The two clocks disagree by more than 30 seconds, or the request is older than its lifetime. Check the time on both machines.
+
+## Next
+
+[Common mistakes](/signatures/mistakes/) lists each refusal and its fix. [Install and use](/signatures/reference/install/) has every function and option.

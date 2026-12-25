@@ -1,0 +1,42 @@
+---
+title: "@bunnery/signatures: signed requests for Bun APIs"
+heading: "@bunnery/signatures"
+navTitle: "@bunnery/signatures"
+description: What @bunnery/signatures does, when an API and its callers need signed requests, DPoP or client assertions, what it does not do, and where to start.
+---
+
+@bunnery/signatures lets a caller prove that a request is its own, and that nobody changed or repeated it on the way. The caller signs each request with a private key. Your Bun server checks the signature with the matching public key, and refuses a request that was copied, altered or sent twice.
+
+Think of a cheque. The bank checks the signature against the one on file, the amount against what was written, and the number against the cheques already paid. A copy of a cheque that was paid once is refused.
+
+## When you need it
+
+- **Another company's server calls your API**, and a token alone is not enough: a token copied from a log works for anyone. A signed request works only for the holder of the private key.
+- **A request must arrive unchanged**, such as a payment or an order, even through proxies that end HTTPS before your code.
+- **Tokens must be bound to a key** (DPoP), so a stolen token is useless without the key that goes with it.
+- **A client must authenticate to your token endpoint with a key**, not a shared secret (`private_key_jwt`).
+
+## When you do not
+
+- **People sign in to a page.** Use [@bunnery/auth](/auth/) for sessions and passwords.
+- **You want the body hidden, not only protected.** A signature keeps the body readable. [@bunnery/encryption](/encryption/) encrypts it.
+- **HTTPS is all you need** between your own services on a private network.
+
+## What it cannot do
+
+- **It cannot protect a stolen private key.** Whoever has it can sign as the caller. Keep a second key registered, and replace a key that may have leaked.
+- **It does not remember requests by itself.** Each check answers the request's nonce; a replay store must keep it, or a copied request is accepted again within its minute.
+- **It does not sign responses.** Requests only.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  C[Caller] -- "signs with its private key" --> P[Proxies, logs]
+  P -- "can read, cannot change" --> S[Your route]
+  S -- "checks with the public key, claims the nonce" --> D[The request, accepted once]
+```
+
+## Next
+
+[Verify a signed request in Bun](/signatures/quick-start/) takes about five minutes, from an empty folder to a server that refuses a copied, changed or misdirected request.

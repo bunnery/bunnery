@@ -1,0 +1,70 @@
+[
+  {
+    "url": "/signatures/reference/install/",
+    "title": "Install @bunnery/signatures and sign a request",
+    "navTitle": "Install and use",
+    "description": "What @bunnery/signatures needs, how to install it, and how a caller signs a request with signRequest.",
+    "intro": "What it needs, and the caller's half. For a guided first run, start with [Verify a signed request in Bun](/signatures/quick-start/).",
+    "from": [
+      "packages/signatures/README.md#contents",
+      "packages/signatures/README.md#requirements",
+      "packages/signatures/README.md#installation",
+      "packages/signatures/README.md#signing-a-request"
+    ]
+  },
+  {
+    "url": "/signatures/reference/verifying/",
+    "title": "Verify signed requests with verifyRequestSignature",
+    "navTitle": "Verifying",
+    "description": "Every option of verifyRequestSignature, the order of its checks, each refusal code, and the replay stores that make a nonce count once.",
+    "intro": "The server's half: every option and every refusal. For a guided example, read [Verify a signed request in Bun](/signatures/quick-start/).",
+    "from": [
+      "packages/signatures/README.md#verifying-a-request",
+      "packages/signatures/README.md#replay-stores"
+    ]
+  },
+  {
+    "url": "/signatures/reference/dpop-and-assertions/",
+    "title": "DPoP proofs and client assertions",
+    "navTitle": "DPoP and assertions",
+    "description": "Making and checking DPoP proofs (RFC 9449) and private_key_jwt client assertions (RFC 7523) with @bunnery/signatures.",
+    "intro": "Tokens bound to a key, and clients that authenticate with a key instead of a secret.",
+    "from": [
+      "packages/signatures/README.md#dpop-proofs",
+      "packages/signatures/README.md#client-assertions"
+    ]
+  },
+  {
+    "url": "/signatures/reference/client/",
+    "title": "Sign every request a @bunnery/client client sends",
+    "navTitle": "With @bunnery/client",
+    "description": "The signRequests, dpop and withContentDigest middleware for @bunnery/client, and the order to put them in.",
+    "intro": "Middleware that signs, proves or digests each request a typed client sends.",
+    "from": ["packages/signatures/README.md#with-bunneryclient"]
+  },
+  {
+    "url": "/signatures/reference/building-blocks/",
+    "title": "Signature bases, digests and JWK thumbprints",
+    "navTitle": "Building blocks",
+    "description": "The pieces a signed request is built from: the RFC 9421 signature base, the Signature-Input field, Content-Digest and JWK thumbprints.",
+    "intro": "What the signing and verifying functions are built on, for debugging a signature or working with another library.",
+    "from": [
+      "packages/signatures/README.md#the-signature-base",
+      "packages/signatures/README.md#reading-and-writing-signature-input",
+      "packages/signatures/README.md#content-digest",
+      "packages/signatures/README.md#jwk-thumbprints",
+      "packages/signatures/README.md#limits"
+    ]
+  },
+  {
+    "url": "/signatures/reference/exports/",
+    "title": "What @bunnery/signatures exports",
+    "navTitle": "Exports",
+    "description": "Every entry of @bunnery/signatures, what runs in a browser and what on Bun, and how it stays small in a browser bundle.",
+    "intro": "Every entry and every name.",
+    "from": [
+      "packages/signatures/README.md#what-it-exports",
+      "packages/signatures/README.md#browser-safety-and-tree-shaking"
+    ]
+  }
+]
