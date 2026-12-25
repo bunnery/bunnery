@@ -264,6 +264,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
   },
   {
     pkg: "nest",
+    subpath: "i18n",
+    file: "lib/i18n/index.ts",
+    why: "I18nModule's middleware and @Locale()/@Text() on every Nest request",
+  },
+  {
+    pkg: "nest",
     subpath: "security",
     file: "lib/security/index.ts",
     why: "SecurityGuard: decides every Nest request",

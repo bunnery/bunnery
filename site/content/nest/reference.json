@@ -138,6 +138,14 @@
     "from": ["packages/nest/README.md#client-certificates-bunnerynestmtls"]
   },
   {
+    "url": "/nest/reference/i18n/",
+    "title": "NestJS languages: I18nModule",
+    "navTitle": "Languages",
+    "description": "@bunnery/nest's I18nModule, @Locale and @Text: each request's language from a cookie and Accept-Language, error answers translated by code, and forRootAsync.",
+    "intro": "How a NestJS app on @bunnery/nest answers in its reader's language with @bunnery/i18n.",
+    "from": ["packages/nest/README.md#languages-i18nmodule"]
+  },
+  {
     "url": "/nest/reference/exports/",
     "title": "@bunnery/nest exports, examples and packages",
     "navTitle": "Exports and examples",

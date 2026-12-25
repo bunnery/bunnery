@@ -317,6 +317,11 @@ app.get("/basket", (req: I18nRequest, res) => {
   remembers the answer for, and reuses the locale's text: nothing is built
   per request.
 
+On Nest, served by @bunnery/nest's `BunHttpAdapter`, `I18nModule` of
+`@bunnery/nest/i18n` installs this middleware, and `@Locale()` and `@Text()`
+hand a handler the request's language and text
+([its README](../nest/README.md#languages-i18nmodule)).
+
 ## Languages for a page
 
 ```ts
