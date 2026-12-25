@@ -252,6 +252,12 @@ package README's
 | [`guard.ts`](./19-mtls/guard.ts) | `ClientCertificateGuard` from `@bunnery/nest/mtls`, with certificates from `testCa()` handed to the socket-free `adapter.fetch()` as `clientCertificate`: `uris` (a SPIFFE ID), a `match` test of the app's own (the subject's common name), a `thumbprints` function over a registry read on each request (a rotation with both certificates passing, then only the new one, no restart), and `@UseGuards(ClientCertificateGuard)` for any believed certificate; the `401` `application/problem+json` refusals `client-certificate-required` and `client-certificate-unknown` with `Cache-Control: no-store`; on a gateway message the guard's `ConfigError`, the handler never run. See the package README's [Client certificates](../../packages/nest/README.md#client-certificates-bunnerynestmtls) |
 | [`listener.ts`](./19-mtls/listener.ts) | `mtls()` on the adapter's own listener with real handshakes: a client of the CA through `@UseGuards(ClientCertificateGuard)` (`source: "listener"`, no thumbprint), a guard with `uris` refusing it as `client-certificate-unknown`, no certificate and another CA's refused at the handshake; `rotateListener(adapter, tls)` with `reusePort: true` moving to a new client CA on the same port (the renewed certificate passing, the old CA's refused) |
 
+### 20 — Signed requests
+
+| File | Shows |
+|---|---|
+| [`webhook.ts`](./20-signatures/webhook.ts) | A guard that checks each webhook's signature with `verifyRequestSignature()` from `@bunnery/signatures/server`, reading `req.buffer`, `req.headersObj` and `req.originalUrl` after the public origin (the app sits behind a proxy), then claims the nonce: an event accepted once, its copy `signature-replay`, a changed body `signature-digest`, no signature `signature-missing`, and a key deleted from the registry refused at once as `signature-unknown-key`. The module is in `modules/webhooks/`. See [`examples/signatures`](../signatures) for the rest of the package |
+
 ## Checking the examples
 
 ```bash

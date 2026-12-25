@@ -1,0 +1,13 @@
+{
+  "name": "bun-node-examples-sql",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runnable, commented examples for @bunnery/sql: dialects, table definitions rendered to DDL, the schema sync, a Postgres schema, the collation guard, keyset cursors, connections and the MongoDB index sync, on SQLite and on each server whose URL is set",
+  "scripts": {
+    "all": "bun run-all.ts",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
+  }
+}

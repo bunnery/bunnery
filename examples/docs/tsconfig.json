@@ -21,6 +21,7 @@
     "browser",
     "encryption/how-to/encrypt-the-consoles/admin.ts",
     "security/challenges/page.ts",
+    "security/challenges/widget.ts",
     "ui/how-to/sign-in-inside-your-react-app/app.tsx"
   ]
 }
