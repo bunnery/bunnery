@@ -4929,6 +4929,74 @@ exception answers, an early refusal), not one the adapter's own error
 handling writes on a fresh response (an error in middleware or body
 parsing, outside Nest's exception zone).
 
+### Partner calls: `PartnerGuard`
+
+Give `SecurityModule` a `partnerVerification()` (from
+`@bunnery/security/partners`) as `partners`, create the app with
+`rawBody: true`, and guard the partner routes with `PartnerGuard`:
+
+```ts
+import { partnerVerification } from "@bunnery/security/partners";
+import { InjectPartners, Partner, PartnerGuard, PartnerRoute, SecurityModule } from "@bunnery/nest/security";
+
+const partners = partnerVerification({ clients, token, publicOrigin, tokenEndpoint, replay });
+
+@Module({ imports: [SecurityModule.forRoot({ policy, partners })], controllers: [OrdersController] })
+export class AppModule {}
+
+@Controller("partner")
+@UseGuards(PartnerGuard)
+export class OrdersController {
+  @Get("orders") list(@Partner() partner: VerifiedPartner) {}
+  @Post("payments") @PartnerRoute({ components: ["idempotency-key"] }) pay() {}
+}
+
+const app = await NestFactory.create(AppModule, new BunHttpAdapter(), { rawBody: true });
+```
+
+- **`PartnerGuard`** runs @bunnery/security's checks on each call (the
+  token, the client, the floor, the address, the certificate binding, DPoP,
+  the request signature, the replay claims). A call that passes goes on,
+  and `@Partner()` is what was verified: the client, the key that signed,
+  the address and how its token is bound. `@Partner()` on a route the guard
+  does not cover is an error answer, never an empty partner.
+- **A refusal** is answered by @bunnery/security itself, as problem+json
+  with the `code` the partner acts on (`signature-missing`,
+  `token-invalid`, …), and the guard's promise then stays pending: no
+  exception filter can answer it in another form, and the handler never
+  runs.
+- **`@PartnerRoute({ components })`** on a handler or a controller (the
+  handler's wins) requires more of the signatures there, besides the
+  client's own components, such as `idempotency-key` or `@query`; a client
+  that does not sign is refused there as `signature-components`.
+- **`rawBody: true` is required.** A signed call's `Content-Digest` is
+  checked over the body's exact bytes, which Nest keeps only with it, and
+  start-up cannot tell whether any client signs (the clients come from your
+  callback), so with `partners` set and no `rawBody: true` the module
+  throws a `ConfigError` when the application bootstraps, whatever
+  `selfTest` says.
+- **The token endpoint** is a controller of yours. `@InjectPartners()`
+  injects the module's `partners`, whose `authenticateClient(req)` answers
+  the client or the refusal:
+
+  ```ts
+  @Controller("oauth")
+  export class TokenController {
+    constructor(@InjectPartners() private readonly partners: PartnerVerification) {}
+
+    @Post("token") @HttpCode(200)
+    async token(@Req() req: BunRequest, @Res() res: BunResponse) {
+      const outcome = await this.partners.authenticateClient(req);
+      if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.error, error_description: outcome.description });
+      res.set("cache-control", "no-store").json({ access_token: mint(outcome), token_type: outcome.tokenType });
+    }
+  }
+  ```
+
+- `forRootAsync()`'s factory returns `partners` with the rest. Without
+  `partners`, a route `PartnerGuard` guards answers an error rather than
+  let a call through.
+
 ## Authentication: `AuthModule`
 
 `@bunnery/nest/auth` puts an app's own

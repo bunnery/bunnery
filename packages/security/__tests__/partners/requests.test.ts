@@ -5,7 +5,9 @@
  */
 import { afterEach, describe, expect, it, setSystemTime } from "bun:test";
 import { jwkThumbprint } from "@bunnery/signatures";
+import { memoryReplayStore } from "@bunnery/signatures/server";
 import type { PartnerClient } from "../../lib/partners/index";
+import { partnerVerification } from "../../lib/partners/index";
 import {
   app,
   client,
@@ -528,6 +530,61 @@ describe("4. the request signature", () => {
       sign: { components: ["authorization"] },
     });
     expect(covered.status).toBe(200);
+  });
+
+  it("a route's own components are required too; an unsigned client is refused there", async () => {
+    const route = { components: ["x-request-id"] };
+    const { router } = app(only(client()), TOKENS, {}, {}, route);
+    const short = await send(router, {
+      headers: { ...BEARER, "x-request-id": "r-1" },
+    });
+    const body = await problem(short);
+    expect(body.code).toBe("signature-components");
+    // The control: covering it passes.
+    const covered = await send(router, {
+      headers: { ...BEARER, "x-request-id": "r-1" },
+      sign: { components: ["x-request-id"] },
+    });
+    expect(covered.status).toBe(200);
+    // Without the route's option the same short call passes.
+    const plain = app(only(client()), TOKENS);
+    expect(
+      (
+        await send(plain.router, {
+          headers: { ...BEARER, "x-request-id": "r-1" },
+        })
+      ).status,
+    ).toBe(200);
+    // A client that does not sign, on that route.
+    const unsigned = client({ requestSigning: { alg: "off" } });
+    const off = app(only(unsigned), TOKENS, { floor: "off" }, {}, route);
+    const refused = await problem(
+      await send(off.router, { headers: BEARER, sign: false }),
+    );
+    expect(refused.code).toBe("signature-components");
+    expect(refused.detail).toContain("x-request-id");
+  });
+
+  it("requests() refuses components it cannot check", () => {
+    const partners = partnerVerification({
+      clients: () => undefined,
+      token: () => undefined,
+      publicOrigin: ORIGIN,
+      replay: memoryReplayStore(),
+    });
+    for (const options of [
+      { components: ["X-Request-Id"] },
+      { components: ["@signature-params"] },
+      { components: "x-request-id" },
+      { components: Array.from({ length: 17 }, (_, i) => `h${i}`) },
+      { component: ["x-request-id"] },
+      null,
+    ])
+      expect(() => partners.requests(options as never)).toThrow(
+        "partnerVerification().requests():",
+      );
+    expect(partners.requests({})).toBe(partners.requests());
+    expect(partners.requests({ components: [] })).toBe(partners.requests());
   });
 
   it("signature-algorithm when alg names another", async () => {

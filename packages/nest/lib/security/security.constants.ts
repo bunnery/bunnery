@@ -15,6 +15,15 @@ export const BUN_SECURITY_OPTIONS: unique symbol = Symbol.for(
   "@bunnery/nest/security:options",
 );
 
+/**
+ * Provides the partner verification `SecurityModule` was given
+ * (`partners`), or `undefined`. Inject it with `@InjectPartners()`.
+ */
+export const BUN_PARTNERS: unique symbol = Symbol.for(
+  "@bunnery/nest/security:partners",
+);
+/** Where `@PartnerRoute()` records what a route requires of partner calls. */
+export const PARTNER_ROUTE_METADATA = "bun-security:partner-route";
 /** Where `@SecurityProfile()` records a route's profile. */
 export const SECURITY_PROFILE_METADATA = "bun-security:profile";
 

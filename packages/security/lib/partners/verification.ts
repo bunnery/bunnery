@@ -105,6 +105,70 @@ function refusal(
   return { code, reason, base };
 }
 
+/** The components a route requires besides the client's, and the client's list with them, made once per list. */
+interface RouteComponents {
+  /** The names, for a refusal's detail. */
+  readonly names: string;
+  /** The client's components with the route's added (the same array for the same client list). */
+  readonly with: (client: readonly string[]) => readonly string[];
+}
+
+/** A component name: a lower-case field name or a derived component. */
+const COMPONENT_NAME = /^(?:@[a-z-]{1,32}|[\da-z!#$%&'*+.^_`|~-]{1,64})$/;
+
+/** The most components a route requires. */
+const MAX_ROUTE_COMPONENTS = 16;
+
+/**
+ * Checks `requests()`'s options once, at setup: `undefined` when the route
+ * adds no component.
+ */
+function routeComponents(options: unknown): RouteComponents | undefined {
+  const fail = (): never => {
+    throw new ConfigError(
+      `partnerVerification().requests(): components must be a list of at most ${MAX_ROUTE_COMPONENTS} lower-case field names or derived components such as "@authority" (not "@signature-params")`,
+    );
+  };
+  if (typeof options !== "object" || options === null)
+    throw new ConfigError(
+      "partnerVerification().requests(): expected an options object, { components }",
+    );
+  for (const key of Object.keys(options))
+    if (key !== "components")
+      throw new ConfigError(
+        `partnerVerification().requests(): ${key} is not an option: components is`,
+      );
+  const components = (options as { components?: unknown }).components;
+  if (components === undefined) return undefined;
+  if (!Array.isArray(components) || components.length > MAX_ROUTE_COMPONENTS)
+    fail();
+  const list = components as unknown[];
+  for (const name of list)
+    if (
+      typeof name !== "string" ||
+      !COMPONENT_NAME.test(name) ||
+      name === "@signature-params"
+    )
+      fail();
+  if (list.length === 0) return undefined;
+  const required = Object.freeze([...new Set(list as string[])]);
+  const merged = new WeakMap<readonly string[], readonly string[]>();
+  return {
+    names: required.join(", "),
+    with: (client) => {
+      let out = merged.get(client);
+      if (out === undefined) {
+        out = Object.freeze([
+          ...client,
+          ...required.filter((name) => !client.includes(name)),
+        ]);
+        merged.set(client, out);
+      }
+      return out;
+    },
+  };
+}
+
 /** The `Authorization` scheme and token of a call, both `undefined` when it has none of the two. */
 function authorizationOf(field: string | null): {
   readonly scheme: "Bearer" | "DPoP" | undefined;
@@ -320,6 +384,7 @@ export function partnerVerification(
     scheme: "Bearer" | "DPoP" | undefined,
     tokenValue: string | undefined,
     seen: { client: PartnerClient | undefined; address: string | undefined },
+    route: RouteComponents | undefined,
   ): Promise<Refusal | VerifiedPartner> => {
     // 0. The app's token check.
     const said: PartnerToken | undefined = await token(req);
@@ -410,6 +475,11 @@ export function partnerVerification(
     let keyId: string | undefined;
     let nonce: string | undefined;
     let nonceTtlMs = 0;
+    if (c.signing === undefined && route !== undefined)
+      return refusal(
+        "signature-components",
+        `this route takes only signed calls, covering ${route.names}, and the client does not sign`,
+      );
     if (c.signing !== undefined) {
       const keys = c.keys;
       const result = verifyRequestSignature(
@@ -430,7 +500,8 @@ export function partnerVerification(
               : undefined;
           },
           tag: c.tag,
-          components: c.components,
+          components:
+            route === undefined ? c.components : route.with(c.components),
           now,
         },
       );
@@ -474,45 +545,50 @@ export function partnerVerification(
     return { client, keyId, address, binding };
   };
 
-  const middleware = async (
-    req: BunRequest,
-    res: BunResponse,
-    next: NextFunction,
-  ): Promise<void> => {
-    const { scheme, value } = authorizationOf(req.getHeader("authorization"));
-    const seen: {
-      client: PartnerClient | undefined;
-      address: string | undefined;
-    } = { client: undefined, address: undefined };
-    const outcome = await check(req, scheme, value, seen);
-    if ("code" in outcome) {
-      refuse(res, outcome.code, style, scheme, outcome.reason, outcome.base);
-      if (recording !== undefined) {
-        const recorded: Outcome = {
-          endpoint: "requests",
-          client: seen.client,
-          address: seen.address ?? addressOf(req),
-        };
-        recording.refused(
-          req,
-          recorded,
-          outcome.code,
-          statusOf(outcome.code),
-          outcome.reason,
-        );
+  /** The middleware for a route that requires `route`'s components too (none: `undefined`). */
+  const middlewareFor =
+    (route: RouteComponents | undefined) =>
+    async (
+      req: BunRequest,
+      res: BunResponse,
+      next: NextFunction,
+    ): Promise<void> => {
+      const { scheme, value } = authorizationOf(req.getHeader("authorization"));
+      const seen: {
+        client: PartnerClient | undefined;
+        address: string | undefined;
+      } = { client: undefined, address: undefined };
+      const outcome = await check(req, scheme, value, seen, route);
+      if ("code" in outcome) {
+        refuse(res, outcome.code, style, scheme, outcome.reason, outcome.base);
+        if (recording !== undefined) {
+          const recorded: Outcome = {
+            endpoint: "requests",
+            client: seen.client,
+            address: seen.address ?? addressOf(req),
+          };
+          recording.refused(
+            req,
+            recorded,
+            outcome.code,
+            statusOf(outcome.code),
+            outcome.reason,
+          );
+        }
+        return;
       }
-      return;
-    }
-    VERIFIED.set(req, outcome);
-    recording?.verified(
-      req,
-      "requests",
-      outcome.client,
-      outcome.address,
-      outcome.keyId,
-    );
-    next();
-  };
+      VERIFIED.set(req, outcome);
+      recording?.verified(
+        req,
+        "requests",
+        outcome.client,
+        outcome.address,
+        outcome.keyId,
+      );
+      next();
+    };
+
+  const middleware = middlewareFor(undefined);
 
   const authenticator = createAuthenticator({
     clients,
@@ -528,7 +604,11 @@ export function partnerVerification(
   });
 
   return {
-    requests: () => middleware,
+    requests: (options) => {
+      if (options === undefined) return middleware;
+      const route = routeComponents(options);
+      return route === undefined ? middleware : middlewareFor(route);
+    },
     authenticateClient: authenticator.authenticateClient,
     tokenEndpoint: authenticator.tokenEndpoint,
   };

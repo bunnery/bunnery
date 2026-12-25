@@ -312,6 +312,14 @@ The silent ones come first, then the loud ones.
     `SecurityGuard` sends the `captcha_required` problem itself and throws a
     `SecurityCaptchaException` with `sent: true`. A catch-all filter must
     return without answering for it, as Nest's own does.
+25. **`SecurityModule` with `partners` fails at start-up.** Create the app
+    with `rawBody: true` (`NestFactory.create(AppModule, adapter, { rawBody:
+    true })`): a signed partner call's `Content-Digest` is checked over the
+    body's bytes, which Nest keeps only then, so the module refuses to start
+    without it. Guard partner routes with `@UseGuards(PartnerGuard)` and read
+    `@Partner()`; a refusal is already answered and the handler never runs,
+    so a filter cannot reshape it. Don't also mount `partners.requests()` as
+    middleware on those paths: a second run sees the nonce as a replay.
 
 ## Testing
 
@@ -607,9 +615,9 @@ Types: `ClientCertificateGuardOptions`
 
 ### `@bunnery/nest/security`
 
-Values: `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `InjectSecurity`, `REQUIRE_CAPTCHA_METADATA`, `RequireCaptcha`, `SECURITY_PROFILE_METADATA`, `SECURITY_SELF_TEST_PATH`, `SKIP_SECURITY_METADATA`, `SecurityCaptchaException`, `SecurityChallengeException`, `SecurityGuard`, `SecurityModule`, `SecurityProfile`, `SecurityRefusalException`, `SecurityService`, `SkipSecurity`
+Values: `BUN_PARTNERS`, `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `InjectPartners`, `InjectSecurity`, `PARTNER_ROUTE_METADATA`, `Partner`, `PartnerGuard`, `PartnerRoute`, `REQUIRE_CAPTCHA_METADATA`, `RequireCaptcha`, `SECURITY_PROFILE_METADATA`, `SECURITY_SELF_TEST_PATH`, `SKIP_SECURITY_METADATA`, `SecurityCaptchaException`, `SecurityChallengeException`, `SecurityGuard`, `SecurityModule`, `SecurityProfile`, `SecurityRefusalException`, `SecurityService`, `SkipSecurity`
 
-Types: `SecurityModuleAsyncOptions`, `SecurityModuleOptions`, `SecurityModuleSettings`, `SecurityProfileMetadata`, `SecuritySource`
+Types: `PartnerRouteMetadata`, `SecurityModuleAsyncOptions`, `SecurityModuleOptions`, `SecurityModuleSettings`, `SecurityProfileMetadata`, `SecuritySource`
 
 ## Documentation pages
 
