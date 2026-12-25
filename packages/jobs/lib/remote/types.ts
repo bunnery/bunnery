@@ -4,7 +4,7 @@
  * Two families. The **envelopes** are what the HTTP exchange shape sends and
  * answers: each carries `v` and an `id`,
  * because an HTTP request is signed and identified on its own. The **session
- * messages** are the protocol's twenty, which ride inside
+ * messages** are the protocol's twenty-one, which ride inside
  * an authenticated session (or a streamed response) and so carry neither.
  * Where an operation exists on both (`invoke`, `cancel`, `ping`, `health`,
  * `status`), the session message is the envelope without `v`/`id`.
@@ -293,6 +293,8 @@ export interface HandshakeEnvelope {
   sdk?: string;
   /** The job names it runs; `["*"]` means anything. Signed answers only. */
   names?: string[];
+  /** The runner ids whose runs it runs, with the `run` feature; `["*"]` means any. Signed answers only. */
+  runners?: string[];
   /** The most jobs one invoke may carry; `1` is legal. */
   maxBatch: number;
   /** The longest one invoke may run here, in ms. */
@@ -316,10 +318,13 @@ export interface InvokeEnvelope {
   /** The envelope's id, also sent as `bun-jobs-id`: unique per send, transport retries included. */
   id: string;
   /**
-   * What the invoke carries: `"job"` attempts. Absent means `"job"`; a
-   * runner's `"run"` is designed with `RemoteRunner`.
+   * What the invoke carries: `"job"` attempts (absent means `"job"`), or one
+   * runner's `"run"`. A run travels as one entry of `jobs`: its run id
+   * where a job id goes, its runner id as the job's `name` and as `queue`,
+   * its arguments as `data`, with `run` beside it. Every answer to it has a
+   * job's shape.
    */
-  kind?: "job";
+  kind?: "job" | "run";
   /** The gateway's clock, epoch ms. Authoritative: a remote records this, never its own. */
   now: number;
   /** Epoch ms after which the gateway stops caring about the answer. */
@@ -330,10 +335,26 @@ export interface InvokeEnvelope {
   queue: string;
   /** The worker sending it. */
   worker: RemoteWorkerRef;
-  /** The jobs, 1 to the remote's `maxBatch`. */
+  /** The jobs, 1 to the remote's `maxBatch`; exactly one for a run. */
   jobs: RemoteInvokeJob[];
+  /** What a run carries besides its job-shaped entry. Present exactly when `kind` is `"run"`. */
+  run?: RemoteRun;
   /** The sender's clock, epoch ms; informative. */
   at?: number;
+}
+
+/**
+ * The part of a runner's run an invoke of `kind: "run"` carries beside its
+ * job-shaped entry: what the executor's run handler is told that a job has
+ * no field for.
+ */
+export interface RemoteRun {
+  /** The runner's display name. */
+  runnerName: string;
+  /** What started the run: `"schedule"`, `"manual"`, `"queued"` or `"resume"`. */
+  source: string;
+  /** When the run started, epoch ms, the runner's clock. */
+  startedAt: number;
 }
 
 /** The unary answer to an invoke: one outcome per job, keyed by job id, in any order. */
@@ -548,6 +569,8 @@ export interface WelcomeMessage {
   sdk?: string;
   /** The job names it runs; `["*"]` means anything. */
   names: string[];
+  /** The runner ids whose runs it runs, with the `run` feature; `["*"]` means any. */
+  runners?: string[];
   /** The most jobs one invoke may carry. */
   maxBatch: number;
   /** The longest one invoke may run here, in ms. */
@@ -686,6 +709,25 @@ export interface ProblemMessage {
   at?: number;
 }
 
+/**
+ * A remote run's own message, either way: what `runner.send()` sends to the
+ * run, and what the run handler's `send()` sends back. Sequenced and MAC'd
+ * like every session frame, so the messages of one run arrive in the order
+ * sent. Only a session carries it.
+ */
+export interface RunMessage {
+  /** Discriminates the message. */
+  op: "message";
+  /** The run's id: the run's job-shaped entry's `id`. */
+  run: string;
+  /** The attempt it belongs to. */
+  attempt: number;
+  /** The message, any JSON. */
+  data: unknown;
+  /** The sender's clock, epoch ms; informative. */
+  at?: number;
+}
+
 /** Every session message. */
 export type RemoteMessage =
   | HelloMessage
@@ -707,4 +749,5 @@ export type RemoteMessage =
   | StatusResultMessage
   | AckMessage
   | CloseMessage
-  | ProblemMessage;
+  | ProblemMessage
+  | RunMessage;

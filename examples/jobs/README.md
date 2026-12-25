@@ -139,6 +139,7 @@ driver for a temporary SQLite file, since memory cannot be shared.
 | [`manager.ts`](./07-runner/manager.ts) | `jobs.runners`: `startAll`, `info`, state shared by a second instance, `remove` |
 | [`controller.ts`](./07-runner/controller.ts) | `controller(id)` from a process that registered nothing: pause, reschedule, resume and trigger a runner another **process** owns ([`helpers/runner-owner.ts`](./07-runner/helpers/runner-owner.ts)); `info`, `history`, `stats`; no remote kill |
 | [`thread-deadline.ts`](./07-runner/thread-deadline.ts) | a busy `worker-thread` run ended by its `timeout`, `kill()` or `stop()` is reported ended only once its thread has stopped; the 500 ms cap and its `warn`; a returned result recorded at once |
+| [`remote-runner.ts`](./07-runner/remote-runner.ts) | `jobs.remoteRunner(id, { url, secret })` whose runs happen on `createRemoteExecutor({ runs })`: the run's result, log line and progress, `mode: "remote"` in the history and the executor in `info()`; an executor without the runner's handler failing the run at once with `HandlerNotFoundError`; one not ready, and one nothing answers at, failing it at once with `RemoteEndpointError`; a timeout and `kill()` asking the executor to stop the run (its `signal` aborts); `send()` over plain HTTP returning `false` |
 | [`handlers/`](./07-runner/handlers) | the handler files the runners run, each written with `defineHandler` |
 
 ### 08 — Drivers

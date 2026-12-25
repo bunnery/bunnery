@@ -12,6 +12,7 @@ import {
 } from "../contract/constants";
 import { s } from "../schema/builder";
 import { ErrorDtoSchema, PageInfoSchema, TimeInputSchema } from "./common";
+import { RemoteExecutorInfoSchema } from "./workers";
 
 /**
  * Schemas for the runner routes.
@@ -295,6 +296,13 @@ export const RunnerInfoSchema = s.named(
     isLocal: s.boolean(),
     name: s.string(),
     file: s.optional(s.string()),
+    endpoint: s.optional(
+      s.string({
+        description:
+          "For a remote runner: where its executor is, the origin alone. Omitted unless `serialize.exposeEndpoints` is on.",
+      }),
+    ),
+    remote: s.optional(RemoteExecutorInfoSchema),
     schedule: RunnerScheduleSchema,
     nextRunAt: s.nullable(s.integer()),
     executionMode: s.optional(ExecutionModeSchema),

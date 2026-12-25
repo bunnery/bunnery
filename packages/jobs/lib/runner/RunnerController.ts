@@ -515,7 +515,11 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
       namespace: this.namespace,
       isLocal: local !== undefined,
       name: state.name ?? local?.name ?? this.id,
-      file: state.file ?? local?.file,
+      // A remote runner records `""`: it runs no file.
+      ...((state.file ?? local?.file)
+        ? { file: state.file ?? local?.file }
+        : {}),
+      ...remoteOf(state),
       schedule,
       nextRunAt: nextFireDate(schedule),
       // Read, not cast: a pre-1r owner stored `"spawn"`/`"worker"` here, and
@@ -678,4 +682,30 @@ function readStats(state: Record<string, string>): RunnerStats {
     stats[field] = Number(state[`stat:${field}`] ?? 0) || 0;
   }
   return stats;
+}
+
+/**
+ * A remote runner's executor as its owner recorded it, at its start and after
+ * each run. A `remote` value that does not parse is left out rather than
+ * reported.
+ */
+function remoteOf(
+  state: Record<string, string>,
+): Pick<SharedRunnerInfo, "endpoint" | "remote"> {
+  const endpoint = state.endpoint;
+  let remote: SharedRunnerInfo["remote"];
+  if (state.remote !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(state.remote);
+      if (parsed !== null && typeof parsed === "object") {
+        remote = parsed as SharedRunnerInfo["remote"];
+      }
+    } catch {
+      // A damaged or hand-edited value: nothing to report.
+    }
+  }
+  return {
+    ...(endpoint === undefined || endpoint === "" ? {} : { endpoint }),
+    ...(remote === undefined ? {} : { remote }),
+  };
 }

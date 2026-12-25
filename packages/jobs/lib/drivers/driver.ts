@@ -161,13 +161,14 @@ export interface QueuedTrigger {
 export type RunSource = "schedule" | "manual" | "queued" | "resume";
 
 /**
- * Where a run executed: a fresh child process, a `Worker` thread, or the
- * owner's own event loop.
+ * Where a run executed: a fresh child process, a `Worker` thread, the
+ * owner's own event loop, or a remote executor (`"remote"`: the runs of a
+ * runner made by `jobs.remoteRunner()`).
  *
- * The values are the ones a worker's `target` uses (`WorkerTargetMode`), by
- * design, so one mechanism has one name. The two are separate declarations on
- * purpose: they match today and may diverge, and neither is defined in terms
- * of the other.
+ * The first three are the ones a worker's `target` uses (`WorkerTargetMode`),
+ * by design, so one mechanism has one name; a worker's remote executor is
+ * its `"endpoint"` kind. The two are separate declarations on purpose, and
+ * neither is defined in terms of the other.
  *
  * A store written before 1r may hold the old spellings, `"spawn"` and
  * `"worker"`. A driver returns what it stored, unchanged; the runner layer
@@ -176,7 +177,8 @@ export type RunSource = "schedule" | "manual" | "queued" | "resume";
  * Upgrade every process sharing a store at once: an older one cannot read the
  * new spellings.
  */
-export type ExecutionMode = "child-process" | "worker-thread" | "in-process";
+export type ExecutionMode =
+  "child-process" | "worker-thread" | "in-process" | "remote";
 
 /** How a run ended. */
 export type RunStatus = "running" | "success" | "failed" | "timeout" | "killed";

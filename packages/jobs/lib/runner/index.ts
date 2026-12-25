@@ -4,6 +4,11 @@
  */
 export { BunRunner } from "./BunRunner";
 export {
+  RemoteRunner,
+  type RemoteRunnerEndpoint,
+  type RemoteRunnerOptions,
+} from "./RemoteRunner";
+export {
   BunRunnerManager,
   type BunRunnerManagerOptions,
 } from "./BunRunnerManager";

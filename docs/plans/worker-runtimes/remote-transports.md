@@ -539,7 +539,7 @@ acknowledgements).
 |---|---|---|---|---|
 | `hello` | dialler → dialled | 0 | Open or resume a session: protocol versions, role, nonce, requested timings, `resume` | MUST (session shape) |
 | `welcome` | dialled → dialler | 0 | Accept: chosen version, nonce, the executor's handshake document (WR §5.4 fields), capacity, limits, `resumed` | MUST (session shape) |
-| `invoke` | g→e | R | Run these jobs (WR §5.5's body, plus `kind: "job" \| "run"`) | MUST |
+| `invoke` | g→e | R | Run these jobs (WR §5.5's body, plus `kind: "job" \| "run"`; a run is one job-shaped entry, its run id where a job id goes, with a `run` block of `runnerName`, `source`, `startedAt`: see the 2a10 note below) | MUST |
 | `accepted` | e→g | R | "I have it and have started": per job, within `acceptTimeoutMs` | MUST on a streaming binding |
 | `rejected` | e→g | R | "Not now": `BUSY`, `DRAINING`, `STALE_FENCE`, `DUPLICATE_RUNNING`, `TOO_LARGE`. **Does not burn an attempt** (WR §5.5) | MUST |
 | `progress` | e→g | U | A job's progress value | SHOULD |
@@ -557,12 +557,31 @@ acknowledgements).
 | `ack` | either | 0 | A bare acknowledgement when nothing else is going the other way within `ackDelayMs` | MUST (session shape) |
 | `close` | either | R | Ending the session, with a code; `drain: true` means "no new invokes, in-flight attempts continue" | MUST |
 | `problem` | either | R | A non-fatal protocol error as a `ProblemDto` (`UNSUPPORTED_OP`, a malformed message) | MUST |
+| `message` | either | R | A message between a runner and its remote run: `run` (the run id), `attempt`, `data` (any JSON). Session shape only | SHOULD (advertised as `run`) |
 
 > **Status note (2026-10-11).** `REMOTE_OPS` (#261) lists these twenty and
 > three more that exist only on the exchange shape: `handshake` (the `GET`
 > answer), `invoke-result` and `cancel-result`. The twenty session messages
 > are schemas (`lib/remote/schemas.ts:353` on), internal until the session
 > layer (PR-2a7) uses them.
+
+> **Status note (2026-12-25, PR-2a10: `RemoteRunner`).** A runner's run
+> travels as the existing job-shaped `invoke` with `kind: "run"` (the user's
+> decision, relayed 2026-12-25), not as a separate `{kind: "run", runs: […]}`
+> keyed by run id: `queue` is the runner id, `jobs` holds exactly one entry
+> (`id` the run id, `name` the runner id, `data` the run's args, `attempt`,
+> `timeoutMs`, `idempotencyKey` `<namespace>:<runner id>:<run id>:<attempt>`,
+> `fence`, `delivery`), and `run` is `{ runnerName, source, startedAt }`.
+> Every answer keeps its job shape (`accepted`, `progress`, `log`, `result`,
+> `fail`, `heartbeat`, `status-result` name the run id in `job`), so the
+> idempotency store, streams, sessions, liveness, status, cancel and drain
+> carry runs unchanged. An invoke of kind `run` with more than one entry, or
+> without `run`, is refused. The handshake advertises the `run` feature and
+> `runners` (the ids in `runs`, `"*"` for any). One op is new, `message`
+> (above), the twenty-first session message: sent both ways over a session,
+> signed and sequenced like the rest, in order across a resume; over the
+> exchange shape there is none, and `runner.send()` answers `false`. The
+> full list moves to `PROTOCOL.md` in PR-2a11.
 
 The exchange shape (`http`, `http-stream`) uses a subset: `invoke`,
 `cancel`, `health` and `status` are POSTs as WR §5.3 has them, and the answers

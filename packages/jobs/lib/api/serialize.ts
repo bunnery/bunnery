@@ -789,6 +789,12 @@ export function toRunnerInfoDto(
   if (options.exposeRunnerFiles && info.file !== undefined) {
     dto.file = info.file;
   }
+  if (options.exposeEndpoints && info.endpoint !== undefined) {
+    dto.endpoint = info.endpoint;
+  }
+  if (info.remote !== undefined) {
+    dto.remote = info.remote;
+  }
   if (info.config) {
     dto.config = toRunnerConfigDto(info.config);
   }

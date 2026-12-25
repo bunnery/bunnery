@@ -31,7 +31,21 @@ import { createJobsLogger } from "../shared/logger";
 import { normalizeSchedule } from "../shared/schedule";
 import { isExecutionMode, legacyExecutionModeHint } from "./config";
 import { checkSpawnOptions } from "./executors/spawnHardening";
+import { resolveEndpointTarget } from "../queue/endpoint/target";
 import { createRedactor } from "./redact";
+
+/**
+ * Where `jobs.remoteRunner()` puts its endpoint on the options it hands the
+ * runner: a key no caller can spell, so `executionMode: "remote"` is reached
+ * only that way. Internal.
+ */
+export const REMOTE_RUNNER_ENDPOINT: unique symbol = Symbol(
+  "bunnery.jobs.remoteRunnerEndpoint",
+);
+
+/** The modes a runner runs in here, and so the only ones an option or an override may choose. */
+export const LOCAL_EXECUTION_MODES: readonly ExecutionMode[] =
+  EXECUTION_MODES.filter((mode) => mode !== "remote");
 
 /**
  * Option resolution, done once in the constructor.
@@ -73,7 +87,7 @@ function resolveExecutionModes(
   modes: ExecutionMode[] | undefined,
 ): ExecutionMode[] {
   if (modes === undefined) {
-    return [...EXECUTION_MODES];
+    return [...LOCAL_EXECUTION_MODES];
   }
 
   if (modes.length === 0) {
@@ -84,9 +98,9 @@ function resolveExecutionModes(
   }
 
   for (const mode of modes) {
-    if (!(EXECUTION_MODES as readonly string[]).includes(mode)) {
+    if (!(LOCAL_EXECUTION_MODES as readonly string[]).includes(mode)) {
       throw new ConfigError(
-        `allowedOverrides.executionModes must only contain ${EXECUTION_MODES.join(", ")}${legacyExecutionModeHint(mode)}`,
+        `allowedOverrides.executionModes must only contain ${LOCAL_EXECUTION_MODES.join(", ")}${legacyExecutionModeHint(mode)}${remoteModeHint(mode)}`,
         { executionModes: modes, offending: mode },
       );
     }
@@ -94,7 +108,14 @@ function resolveExecutionModes(
 
   // De-duplicated in the canonical order, so `config:allowed` reads the same
   // however the option was written.
-  return EXECUTION_MODES.filter((mode) => modes.includes(mode));
+  return LOCAL_EXECUTION_MODES.filter((mode) => modes.includes(mode));
+}
+
+/** The hint for `"remote"` given where only the local modes are accepted, or `""`. */
+function remoteModeHint(mode: unknown): string {
+  return mode === "remote"
+    ? ": a runner runs remotely only when jobs.remoteRunner() makes it"
+    : "";
 }
 
 /**
@@ -132,9 +153,9 @@ function resolveExecutionMode(mode: unknown): ExecutionMode {
   if (mode === undefined) {
     return "child-process";
   }
-  if (typeof mode !== "string" || !isExecutionMode(mode)) {
+  if (typeof mode !== "string" || !isExecutionMode(mode) || mode === "remote") {
     throw new ConfigError(
-      `executionMode must be one of ${EXECUTION_MODES.join(", ")}, not ${JSON.stringify(mode)}${legacyExecutionModeHint(mode)}`,
+      `executionMode must be one of ${LOCAL_EXECUTION_MODES.join(", ")}, not ${JSON.stringify(mode)}${legacyExecutionModeHint(mode)}${remoteModeHint(mode)}`,
       { executionMode: mode },
     );
   }
@@ -265,13 +286,24 @@ export function resolveRunnerOptions<TArgs>(options: BunRunnerOptions<TArgs>): {
     });
   }
 
+  const endpoint = (options as { [REMOTE_RUNNER_ENDPOINT]?: unknown })[
+    REMOTE_RUNNER_ENDPOINT
+  ];
+  const remote =
+    endpoint === undefined ? undefined : resolveEndpointTarget(endpoint);
+
   const resolved: ResolvedRunnerOptions<TArgs> = {
     id,
     namespace,
     name: options.name ?? id,
-    file: resolveFile(options.file, options.spawn?.cwd),
+    file:
+      remote === undefined ? resolveFile(options.file, options.spawn?.cwd) : "",
+    ...(remote === undefined ? {} : { remote }),
     schedule: normalizeSchedule(options.schedule),
-    executionMode: resolveExecutionMode(options.executionMode),
+    executionMode:
+      remote === undefined
+        ? resolveExecutionMode(options.executionMode)
+        : "remote",
     runMode: options.runMode ?? "single",
     scheduleScope: resolveScheduleScope(options.scheduleScope),
     queueRuns: options.queueRuns ?? false,
@@ -298,9 +330,11 @@ export function resolveRunnerOptions<TArgs>(options: BunRunnerOptions<TArgs>): {
     args: options.args,
     childDriver,
     allowedOverrides: {
-      executionModes: resolveExecutionModes(
-        options.allowedOverrides?.executionModes,
-      ),
+      // A remote runner's mode is how it was made: no override moves it.
+      executionModes:
+        remote === undefined
+          ? resolveExecutionModes(options.allowedOverrides?.executionModes)
+          : ["remote"],
     },
     spawn: {
       stdout: childStdio,

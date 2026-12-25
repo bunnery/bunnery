@@ -9,10 +9,12 @@ import type {
   RunSource,
   RunStatus,
 } from "../drivers/index";
+import type { ResolvedEndpointTarget } from "../queue/endpoint/target";
 import type { ChildEnv } from "../shared/childEnv";
 import type { LogFields, Logger, LoggerLike } from "../shared/logger";
 import type { RunProgress } from "../shared/progress";
 import type { RunnerSchedule, ScheduleInput } from "../shared/schedule";
+import type { WorkerTargetInfo } from "../shared/workers";
 
 /**
  * The runner's public types: what a handler receives, what a trigger
@@ -214,8 +216,19 @@ export interface RunnerInfo {
   name: string;
   /** The namespace it belongs to. */
   namespace: string;
-  /** The handler file it runs. */
+  /** The handler file it runs; `""` for a remote runner, which runs none here. */
   file: string;
+  /**
+   * For a remote runner: where the executor is, with nothing past the
+   * authority, once its transport is known. Absent for any other runner.
+   */
+  endpoint?: string;
+  /**
+   * For a remote runner: what its executor said about itself in its
+   * handshake and how it has been answering, absent until it has answered
+   * once. Its `names` are the runner ids it runs runs for.
+   */
+  remote?: WorkerTargetInfo["remote"];
   /** Its schedule, normalised. */
   schedule: RunnerSchedule;
   /** When it next fires locally, or `null`. */
@@ -383,10 +396,12 @@ export interface RunnerConfigInfo {
 /** What a remote controller may change about a runner. */
 export interface RunnerAllowedOverrides {
   /**
-   * The execution modes an override may choose. Defaults to all three, so a
-   * code author forbids `in-process` on a shared API process by listing only
-   * the other two. Persisted as the runner's `config:allowed`, so a
-   * controller in another process can refuse before writing.
+   * The execution modes an override may choose. Defaults to all three local
+   * ones, so a code author forbids `in-process` on a shared API process by
+   * listing only the other two. `"remote"` is not one: only
+   * `jobs.remoteRunner()` makes a remote runner, which no override moves.
+   * Persisted as the runner's `config:allowed`, so a controller in another
+   * process can refuse before writing.
    */
   executionModes?: ExecutionMode[];
 }
@@ -447,8 +462,12 @@ export interface SharedRunnerInfo<TResult = unknown> {
   isLocal: boolean;
   /** Its display name; the id when none was persisted. */
   name: string;
-  /** The handler file, as its owner resolved it. */
+  /** The handler file, as its owner resolved it; absent for a remote runner. */
   file?: string;
+  /** For a remote runner: where its executor is, as its owner last recorded it. */
+  endpoint?: string;
+  /** For a remote runner: what its executor last said about itself, as its owner recorded it. */
+  remote?: WorkerTargetInfo["remote"];
   /** Its schedule, normalised. */
   schedule: RunnerSchedule;
   /**
@@ -1118,8 +1137,10 @@ export interface ResolvedRunnerOptions<TArgs = unknown> extends Required<
    * it would build from a config, and says nothing about an instance.
    */
   metrics: ResolvedMetricsOptions;
-  /** The resolved absolute path (or URL string) of the handler file. */
+  /** The resolved absolute path (or URL string) of the handler file; `""` for a remote runner. */
   file: string;
+  /** A remote runner's executor, validated; absent for every other runner. */
+  remote?: ResolvedEndpointTarget;
   /** The normalised schedule. */
   schedule: RunnerSchedule;
   /** Default arguments for scheduled runs. */

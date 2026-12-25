@@ -133,6 +133,7 @@ Underneath, routing is
   - [Events](#events)
   - [Scheduling: `@Cron` and `@Every`](#scheduling-cron-and-every)
   - [Runners: `registerRunner`](#runners-registerrunner)
+  - [Remote runners: `registerRemoteRunner`](#remote-runners-registerremoterunner)
   - [Starting and draining](#starting-and-draining)
   - [The checks at boot](#the-checks-at-boot)
   - [Testing jobs: `./jobs/testing`](#testing-jobs-jobstesting)
@@ -3936,6 +3937,36 @@ this module is imported, for `trigger()`, `pause()`, `kill()` and `updateSchedul
 
 Use `@Cron` for a method that should run once cluster-wide on a schedule, and a runner for a
 script with its own process, a single-run lock, kill escalation and run logs.
+
+### Remote runners: `registerRemoteRunner`
+
+A remote runner keeps its schedule, history, overlap rules, stop and kill in
+this application, while each run happens on a remote executor: the handler
+that `createRemoteExecutor({ runs })` (from `@bunnery/jobs/remote`)
+registered under the runner's id. It is @bunnery/jobs'
+`jobs.remoteRunner()`, as a runner the module owns: it starts at bootstrap
+with the others and stops with them, `@InjectRunner(id)` injects it and
+`@OnRunnerEvent(id, event)` hears it.
+
+```ts
+BunJobsModule.registerRemoteRunner({
+  id: "nightly-report",
+  target: { url: "https://reports.example.com/jobs", secret: process.env.REPORTS_EXECUTOR_SECRET! },
+  schedule: "0 2 * * *", // the runner's own options sit beside target
+});
+```
+
+`target` is the remote runner's endpoint (`url` or a compute `provider`,
+`secret`, and its other options such as `binding` and `health`), and every
+other key is a runner option, as `jobs.remoteRunner()` takes them.
+`registerRemoteRunnerAsync({ id, context?, imports?, inject?, useFactory })`
+builds them in a factory, to read the secret from configuration, as
+[`registerRemoteWorkerAsync`](#remote-workers-registerremoteworker) does.
+
+Each of these is a `ConfigError` at boot: an id another runner in the same
+context already has, a target @bunnery/jobs refuses (no `secret`, or a key
+shorter than 32 bytes), and a factory that answers with anything but an
+options object.
 
 ### Starting and draining
 

@@ -271,17 +271,53 @@ function sessionsText(
 function RemoteFacts({ worker }: { worker: WorkerDto }) {
   const t = useText(WORKER_TARGET_TEXT);
   const target = worker.target;
-  const remote = target?.remote;
   if (target?.kind !== "endpoint") {
     return null;
   }
+  return (
+    <RemoteExecutorFacts
+      endpoint={target.endpoint}
+      remote={target.remote}
+      pending={t("remotePending")}
+    />
+  );
+}
+
+/** Props of {@link RemoteExecutorFacts}. */
+export interface RemoteExecutorFactsProps {
+  /** Where the executor is, when the API sent it (`serialize.exposeEndpoints`). */
+  endpoint?: string;
+  /** What the executor said about itself, absent until it has answered once. */
+  remote?: WorkerTargetInfoDto["remote"];
+  /** What to say while the executor has not answered yet. */
+  pending: string;
+  /**
+   * The label of a row naming what the executor runs, with rows for its
+   * declared name and its last answer: a runner's card, where no other card
+   * says them. Absent, those rows are left out.
+   */
+  names?: string;
+}
+
+/**
+ * A remote executor as label/value rows: where it is, the binding, the
+ * health state and its reason, the last canary, the capacity and the
+ * sessions. Shared by a remote worker's Target card and a remote runner's.
+ */
+export function RemoteExecutorFacts({
+  endpoint,
+  remote,
+  pending,
+  names,
+}: RemoteExecutorFactsProps) {
+  const t = useText(WORKER_TARGET_TEXT);
   if (remote === undefined) {
     return (
       <p
         className="muted"
         data-testid="worker-target-remote-pending"
       >
-        {t("remotePending")}
+        {pending}
       </p>
     );
   }
@@ -289,14 +325,23 @@ function RemoteFacts({ worker }: { worker: WorkerDto }) {
   return (
     <KeyValue
       items={[
-        target.endpoint !== undefined && {
+        endpoint !== undefined && {
           label: t("endpoint"),
           value: (
             <code data-testid="worker-target-endpoint">
-              {displayText(target.endpoint)}
+              {displayText(endpoint)}
             </code>
           ),
         },
+        names !== undefined &&
+          remote.name !== undefined && {
+            label: t("executorName"),
+            value: (
+              <code data-testid="worker-target-executor">
+                {displayText(remote.name)}
+              </code>
+            ),
+          },
         {
           label: t("binding"),
           value: (
@@ -305,6 +350,17 @@ function RemoteFacts({ worker }: { worker: WorkerDto }) {
             </code>
           ),
         },
+        names !== undefined &&
+          remote.names !== undefined && {
+            label: names,
+            value: (
+              <span data-testid="worker-target-names">
+                {remote.names.includes("*")
+                  ? t("namesAny")
+                  : remote.names.map(displayText).join(", ")}
+              </span>
+            ),
+          },
         health !== undefined && {
           label: t("health"),
           value: <HealthBadge health={health} />,
@@ -345,6 +401,10 @@ function RemoteFacts({ worker }: { worker: WorkerDto }) {
               {sessionsText(remote.sessions, t)}
             </span>
           ),
+        },
+        names !== undefined && {
+          label: t("lastAnswer"),
+          value: <RelativeTime value={remote.lastSeenAt} />,
         },
       ]}
     />

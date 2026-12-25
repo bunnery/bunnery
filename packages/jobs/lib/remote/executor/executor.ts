@@ -60,6 +60,8 @@ import type {
   RemoteExecutorStore,
   RemoteExecutorTarget,
   RemoteJobHandler,
+  RemoteRunContext,
+  RemoteRunHandler,
 } from "./types";
 import { ConfigError, RemoteMessageTooLargeError } from "../../shared/errors";
 import {
@@ -130,6 +132,20 @@ interface JobWatch {
   started: (duplicate: boolean) => void;
   /** A progress value or a log line the handler made. */
   event: (event: AttemptEvent) => void;
+  /**
+   * Carries one of a run's own messages to the gateway: `true` once handed
+   * over. Only a session has it. Throws `RemoteMessageTooLargeError` over
+   * the session's frame limit.
+   */
+  message?: (data: unknown) => boolean;
+}
+
+/** The messages `runner.send()` sent to one run here, until its handler listens. */
+interface RunInbox {
+  /** The handler's listeners. */
+  readonly listeners: Set<(data: unknown) => void>;
+  /** What arrived before the first listener, oldest first. */
+  readonly pending: unknown[];
 }
 
 /** A whole-number option, checked, or its default. */
@@ -259,12 +275,40 @@ function checkTarget(target: unknown): Map<string, RemoteJobHandler> {
   return out;
 }
 
+/** The run handlers, by runner id, after checking each is a function. */
+function checkRuns(runs: unknown): Map<string, RemoteRunHandler> {
+  if (runs === null || typeof runs !== "object" || Array.isArray(runs)) {
+    throw new ConfigError(
+      "createRemoteExecutor(): runs must be an object of runner id to function",
+    );
+  }
+  const out = new Map<string, RemoteRunHandler>();
+  for (const [id, handler] of Object.entries(runs)) {
+    if (id.length === 0 || typeof handler !== "function") {
+      throw new ConfigError(
+        "createRemoteExecutor(): every run handler must be a function under a non-empty runner id",
+        { runner: id },
+      );
+    }
+    out.set(id, handler as RemoteRunHandler);
+  }
+  return out;
+}
+
 /** What runs each job name: `handlers`, or a `target`, never both. */
 function checkRunners(
   options: RemoteExecutorOptions,
 ): Map<string, RemoteJobHandler> {
   if (options.target === undefined) {
-    return checkHandlers(options.handlers);
+    // `runs` alone is an executor of runs only: it runs no job name.
+    return options.handlers === undefined && options.runs !== undefined
+      ? new Map()
+      : checkHandlers(options.handlers);
+  }
+  if (options.runs !== undefined) {
+    throw new ConfigError(
+      "createRemoteExecutor(): give runs or target, not both: a target runs jobs, and a runner's runs run in this process",
+    );
   }
   if (options.handlers !== undefined) {
     throw new ConfigError(
@@ -420,6 +464,10 @@ export function createRemoteExecutorWith(
     throw new ConfigError("createRemoteExecutor() takes an options object");
   }
   const handlers = checkRunners(options);
+  const runs =
+    options.runs === undefined
+      ? new Map<string, RemoteRunHandler>()
+      : checkRuns(options.runs);
   const keys = checkSecret(options.secret);
   const maxBatch = integer(options, "maxBatch", 1);
   const maxDurationMs = integer(options, "maxDurationMs", 1, MAX_TIMER_MS);
@@ -473,7 +521,11 @@ export function createRemoteExecutorWith(
   const runtime = detectRuntime();
   const names = [...handlers.keys()];
   const advertised = handlers.has("*") ? ["*"] : names;
+  /** The runner ids advertised, or `undefined` when this executor runs no runs. */
+  const runners =
+    runs.size === 0 ? undefined : runs.has("*") ? ["*"] : [...runs.keys()];
   const features: Record<string, string> = {
+    ...(runners === undefined ? {} : { run: "v1" }),
     cancel: "v1",
     health: "v1",
     canary: "v1",
@@ -502,6 +554,10 @@ export function createRemoteExecutorWith(
   const watchers = new Map<string, Set<JobWatch>>();
   /** The streamed invokes retained for re-attachment. */
   const streams = new StreamRegistry();
+  /** Each running run's messages from the gateway, by job and attempt. */
+  const inboxes = new Map<string, RunInbox>();
+  /** Runner ids already warned about for a message no session could carry. */
+  const unsent = new Set<string>();
   /** The key frames are MAC'd with: the secret's first. */
   const frameKey = keysOf(keys)[0];
 
@@ -569,6 +625,13 @@ export function createRemoteExecutorWith(
     controllers.set(ref, controller);
     const heard = new Set<JobWatch>(watch === undefined ? [] : [watch]);
     watchers.set(ref, heard);
+    const inbox: RunInbox | undefined =
+      envelope.kind === "run"
+        ? { listeners: new Set(), pending: [] }
+        : undefined;
+    if (inbox !== undefined) {
+      inboxes.set(ref, inbox);
+    }
     watch?.started(false);
     const run = runAttempt({
       envelope,
@@ -586,6 +649,9 @@ export function createRemoteExecutorWith(
     void run.outcome.then(() => {
       if (watchers.get(ref) === heard) {
         watchers.delete(ref);
+      }
+      if (inbox !== undefined && inboxes.get(ref) === inbox) {
+        inboxes.delete(ref);
       }
     });
     void run.finished.then(() => {
@@ -711,16 +777,118 @@ export function createRemoteExecutorWith(
     return outcome;
   };
 
+  /**
+   * A run's handler as a job handler: the run's context built from its
+   * job-shaped entry, its `run` block and the attempt's own context, so a
+   * run takes every path a job does. `undefined` when no handler runs it.
+   */
+  const runAdapter = (
+    envelope: InvokeEnvelope,
+    job: RemoteInvokeJob,
+  ): RemoteJobHandler | undefined => {
+    const handler = runs.get(job.name) ?? runs.get("*");
+    if (handler === undefined || envelope.run === undefined) {
+      return undefined;
+    }
+    const run = envelope.run;
+    const ref = attemptId(
+      { ns: envelope.namespace, queue: envelope.queue },
+      job.id,
+      job.attempt,
+    );
+    return (remoteJob, ctx) => {
+      const context: RemoteRunContext = {
+        runId: job.id,
+        runnerId: job.name,
+        runnerName: run.runnerName,
+        namespace: envelope.namespace,
+        attempt: job.attempt,
+        source: run.source,
+        args: job.data,
+        startedAt: run.startedAt,
+        deadline:
+          job.timeoutMs === undefined || job.timeoutMs <= 0
+            ? null
+            : run.startedAt + job.timeoutMs,
+        idempotencyKey: job.idempotencyKey,
+        delivery: job.delivery,
+        invokeId: envelope.id,
+        signal: ctx.signal,
+        log: ctx.log,
+        progress: async (value) => await remoteJob.updateProgress(value),
+        send: (data) => {
+          if (ctx.signal.aborted) {
+            return false;
+          }
+          for (const watch of watchers.get(ref) ?? []) {
+            if (watch.message?.(data ?? null) === true) {
+              return true;
+            }
+          }
+          if (!unsent.has(job.name)) {
+            unsent.add(job.name);
+            log(
+              "warn",
+              `A message from a run of runner "${job.name}" was dropped: only a session carries a run's messages, and this run came over ${watchers.get(ref)?.size ? "a stream" : "a single request"}`,
+              { runner: job.name, run: job.id },
+            );
+          }
+          return false;
+        },
+        onMessage: (listener) => {
+          const inbox = inboxes.get(ref);
+          if (inbox === undefined) {
+            return () => {};
+          }
+          inbox.listeners.add(listener);
+          while (inbox.pending.length > 0) {
+            listener(inbox.pending.shift());
+          }
+          return () => {
+            inbox.listeners.delete(listener);
+          };
+        },
+      };
+      return handler(context);
+    };
+  };
+
+  /** Hands a message from the gateway to the run it names, if it runs here. */
+  const deliverMessage = (ref: RemoteJobRef, data: unknown): boolean => {
+    const inbox = inboxes.get(attemptId(ref.queue, ref.job, ref.attempt));
+    if (inbox === undefined) {
+      return false;
+    }
+    if (inbox.listeners.size === 0) {
+      inbox.pending.push(data);
+      return true;
+    }
+    for (const listener of inbox.listeners) {
+      try {
+        listener(data);
+      } catch (error) {
+        log("error", "A run's message listener threw", {
+          run: ref.job,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return true;
+  };
+
   /** One job of an invoke, to its outcome. */
   const runJob = async (
     envelope: InvokeEnvelope,
     job: RemoteInvokeJob,
     watch?: JobWatch,
   ): Promise<RemoteOutcome> => {
-    const isCanary = job.name === REMOTE_CANARY_JOB;
-    const handler = isCanary
-      ? canary
-      : (handlers.get(job.name) ?? handlers.get("*"));
+    const isRun = envelope.kind === "run";
+    const isCanary = !isRun && job.name === REMOTE_CANARY_JOB;
+    const handler = isRun
+      ? runAdapter(envelope, job)
+      : isCanary
+        ? canary
+        : (handlers.get(job.name) ?? handlers.get("*"));
     if (handler === undefined) {
       return {
         op: "fail",
@@ -730,7 +898,9 @@ export function createRemoteExecutorWith(
         status: "handler-not-found",
         error: {
           name: "HandlerNotFoundError",
-          message: `No handler for "${job.name}" on this executor`,
+          message: isRun
+            ? `No run handler for runner "${job.name}" on this executor`
+            : `No handler for "${job.name}" on this executor`,
         },
       };
     }
@@ -826,6 +996,7 @@ export function createRemoteExecutorWith(
         ...(runtime === undefined ? {} : { runtime }),
         sdk: SDK,
         names: advertised,
+        ...(runners === undefined ? {} : { runners }),
         maxBodyBytes,
         features,
         secretHash: await secretHash,
@@ -1119,6 +1290,20 @@ export function createRemoteExecutorWith(
           seen.add(job.id);
           return [];
         });
+        if (envelope.kind === "run" && envelope.jobs.length !== 1) {
+          issues.push({
+            target: "body" as const,
+            path: "jobs",
+            message: "A run's invoke carries exactly one run",
+          });
+        }
+        if (envelope.kind === "run" && envelope.run === undefined) {
+          issues.push({
+            target: "body" as const,
+            path: "run",
+            message: 'An invoke of kind "run" carries its run',
+          });
+        }
         if (issues.length > 0) {
           return await problem(400, "VALIDATION", { issues }, signer);
         }
@@ -1386,6 +1571,7 @@ export function createRemoteExecutorWith(
       ...(runtime === undefined ? {} : { runtime }),
       sdk: SDK,
       names: advertised,
+      ...(runners === undefined ? {} : { runners }),
       maxBatch,
       maxDurationMs,
       maxMessageBytes: maxBodyBytes,
@@ -1397,6 +1583,8 @@ export function createRemoteExecutorWith(
     runJob: (envelope, job, watch) => runJob(envelope, job, watch),
     reject: (job, code, retryAfterMs) => rejected(job, code, retryAfterMs),
     cancel: (refs, reason) => cancelJobs(refs, reason),
+    message: (ref, data) => deliverMessage(ref, data),
+    maxMessageBytes: maxBodyBytes,
     status: (ref) => statusOf(ref),
     health: async () => {
       const checks = await runChecks();
@@ -1508,7 +1696,8 @@ export function createRemoteExecutorWith(
  *
  * Give exactly one of `handlers` (functions, run in this process) and
  * `target` (somewhere else: `remoteExecutorTarget()` from the package root
- * runs a processor file in a fresh container per attempt).
+ * runs a processor file in a fresh container per attempt), and `runs` to run
+ * runners' runs (`jobs.remoteRunner()`), beside `handlers` or alone.
  *
  * It imports nothing platform-specific: mount it in `Bun.serve`, a Next.js
  * route, a Cloudflare Worker or anything else that turns a `Request` into a
@@ -1548,6 +1737,14 @@ export function createRemoteExecutor(
           target: RemoteExecutorTarget;
           /** Absent: `handlers` and `target` do not mix. */
           handlers?: undefined;
+          /** Absent: a target runs jobs, not runs. */
+          runs?: undefined;
+        }
+      | {
+          /** What runs each runner's runs, in this process. */
+          runs: Record<string, RemoteRunHandler>;
+          /** Absent: `runs` and `target` do not mix. */
+          target?: undefined;
         }
     ),
 ): RemoteExecutor {

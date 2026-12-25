@@ -55,6 +55,13 @@ export interface StreamJob {
    * `attemptSilenceMs`: it may have lost it. Called once.
    */
   silent?: () => void;
+  /** A run's message from the executor. Only a session carries one. */
+  message?: (data: unknown) => void;
+  /**
+   * A run's invoke went out on a session: `post` sends the run a message on
+   * it. Only a session calls it.
+   */
+  opened?: (post: (data: unknown) => boolean) => void;
 }
 
 /** How a stream ended. */

@@ -1340,6 +1340,7 @@ export type JobsUiMessageKey =
   | "jobs.runRecord.duration"
   | "jobs.runRecord.errorLabel"
   | "jobs.runRecord.execution"
+  | "jobs.runRecord.executionRemote"
   | "jobs.runRecord.exitCode"
   | "jobs.runRecord.finished"
   | "jobs.runRecord.resultLabel"
@@ -1368,8 +1369,11 @@ export type JobsUiMessageKey =
   | "jobs.runner.cardLastRun"
   | "jobs.runner.cardStats"
   | "jobs.runner.cardSummary"
+  | "jobs.runner.cardTarget"
   | "jobs.runner.crumbRunners"
   | "jobs.runner.executionMode"
+  | "jobs.runner.executionModeRemote"
+  | "jobs.runner.executionModeRemoteHint"
   | "jobs.runner.file"
   | "jobs.runner.hiddenDescription"
   | "jobs.runner.hiddenTitle"
@@ -1427,6 +1431,8 @@ export type JobsUiMessageKey =
   | "jobs.runner.statusRunningHint"
   | "jobs.runner.statusStopped"
   | "jobs.runner.statusStoppedHint"
+  | "jobs.runner.targetNames"
+  | "jobs.runner.targetPending"
   | "jobs.runner.ticker"
   | "jobs.runner.unlimited"
   | "jobs.runner.updated"
@@ -1513,6 +1519,7 @@ export type JobsUiMessageKey =
   | "jobs.runnerConfig.keyScheduleScope"
   | "jobs.runnerConfig.modeChildProcess"
   | "jobs.runnerConfig.modeInProcess"
+  | "jobs.runnerConfig.modeRemote"
   | "jobs.runnerConfig.modeWorkerThread"
   | "jobs.runnerConfig.modesLimited"
   | "jobs.runnerConfig.overridden"
@@ -2237,6 +2244,7 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.containers"
   | "jobs.workerTarget.differs"
   | "jobs.workerTarget.endpoint"
+  | "jobs.workerTarget.executorName"
   | "jobs.workerTarget.file"
   | "jobs.workerTarget.fixedNote"
   | "jobs.workerTarget.health"
@@ -2265,10 +2273,12 @@ export type JobsUiMessageKey =
   | "jobs.workerTarget.kindEndpoint"
   | "jobs.workerTarget.kindInProcess"
   | "jobs.workerTarget.kindWorkerThread"
+  | "jobs.workerTarget.lastAnswer"
   | "jobs.workerTarget.lastCanary"
   | "jobs.workerTarget.more"
   | "jobs.workerTarget.name"
   | "jobs.workerTarget.named"
+  | "jobs.workerTarget.namesAny"
   | "jobs.workerTarget.network"
   | "jobs.workerTarget.networkNamedHint"
   | "jobs.workerTarget.networkNone"
@@ -3806,6 +3816,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.runRecord.duration": { args: [], tags: [] },
   "jobs.runRecord.errorLabel": { args: ["runId"], tags: [] },
   "jobs.runRecord.execution": { args: [], tags: [] },
+  "jobs.runRecord.executionRemote": { args: [], tags: [] },
   "jobs.runRecord.exitCode": { args: [], tags: [] },
   "jobs.runRecord.finished": { args: [], tags: [] },
   "jobs.runRecord.resultLabel": { args: ["runId"], tags: [] },
@@ -3834,8 +3845,11 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.runner.cardLastRun": { args: [], tags: [] },
   "jobs.runner.cardStats": { args: [], tags: [] },
   "jobs.runner.cardSummary": { args: [], tags: [] },
+  "jobs.runner.cardTarget": { args: [], tags: [] },
   "jobs.runner.crumbRunners": { args: [], tags: [] },
   "jobs.runner.executionMode": { args: [], tags: [] },
+  "jobs.runner.executionModeRemote": { args: [], tags: [] },
+  "jobs.runner.executionModeRemoteHint": { args: [], tags: [] },
   "jobs.runner.file": { args: [], tags: [] },
   "jobs.runner.hiddenDescription": { args: [], tags: [] },
   "jobs.runner.hiddenTitle": { args: [], tags: [] },
@@ -3896,6 +3910,8 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.runner.statusRunningHint": { args: [], tags: [] },
   "jobs.runner.statusStopped": { args: [], tags: [] },
   "jobs.runner.statusStoppedHint": { args: [], tags: [] },
+  "jobs.runner.targetNames": { args: [], tags: [] },
+  "jobs.runner.targetPending": { args: [], tags: [] },
   "jobs.runner.ticker": { args: [], tags: ["time"] },
   "jobs.runner.unlimited": { args: [], tags: [] },
   "jobs.runner.updated": { args: [], tags: [] },
@@ -3988,6 +4004,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.runnerConfig.keyScheduleScope": { args: [], tags: [] },
   "jobs.runnerConfig.modeChildProcess": { args: [], tags: [] },
   "jobs.runnerConfig.modeInProcess": { args: [], tags: [] },
+  "jobs.runnerConfig.modeRemote": { args: [], tags: [] },
   "jobs.runnerConfig.modeWorkerThread": { args: [], tags: [] },
   "jobs.runnerConfig.modesLimited": {
     args: ["allowed", "count", "missing"],
@@ -4783,6 +4800,7 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.containers": { args: [], tags: [] },
   "jobs.workerTarget.differs": { args: [], tags: [] },
   "jobs.workerTarget.endpoint": { args: [], tags: [] },
+  "jobs.workerTarget.executorName": { args: [], tags: [] },
   "jobs.workerTarget.file": { args: [], tags: [] },
   "jobs.workerTarget.fixedNote": { args: [], tags: [] },
   "jobs.workerTarget.health": { args: [], tags: [] },
@@ -4811,10 +4829,12 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.workerTarget.kindEndpoint": { args: [], tags: [] },
   "jobs.workerTarget.kindInProcess": { args: [], tags: [] },
   "jobs.workerTarget.kindWorkerThread": { args: [], tags: [] },
+  "jobs.workerTarget.lastAnswer": { args: [], tags: [] },
   "jobs.workerTarget.lastCanary": { args: [], tags: [] },
   "jobs.workerTarget.more": { args: ["count"], tags: [] },
   "jobs.workerTarget.name": { args: [], tags: [] },
   "jobs.workerTarget.named": { args: ["name"], tags: [] },
+  "jobs.workerTarget.namesAny": { args: [], tags: [] },
   "jobs.workerTarget.network": { args: [], tags: [] },
   "jobs.workerTarget.networkNamedHint": { args: [], tags: [] },
   "jobs.workerTarget.networkNone": { args: [], tags: [] },

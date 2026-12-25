@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 4d5a9dc93af30706
+ * typesHash: b52b39e09ffabc72
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "4d5a9dc93af30706";
+export const typesHash = "b52b39e09ffabc72";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -988,7 +988,7 @@ export interface RunRecord {
   runnerId: string;
   attempt: number;
   source: "schedule" | "manual" | "queued" | "resume";
-  mode: "child-process" | "worker-thread" | "in-process";
+  mode: "child-process" | "worker-thread" | "in-process" | "remote";
   host?: string;
   pid?: number;
   startedAt: number;
@@ -1036,7 +1036,7 @@ export interface RunnerConfig {
     "executionMode" | "runMode" | "maxConcurrency" | "scheduleScope"
   )[];
   /** The execution modes an override may choose and this runner's owner can adopt: its `allowedOverrides.executionModes`, less `child-process` and `worker-thread` when it was built from a driver instance (unless one is its code's own mode). May be empty. Absent means all three. */
-  allowed?: ("child-process" | "worker-thread" | "in-process")[];
+  allowed?: ("child-process" | "worker-thread" | "in-process" | "remote")[];
   seq: number;
   /** The version an owner has adopted; below `seq` means it has not been picked up yet. */
   appliedSeq?: number;
@@ -1051,7 +1051,8 @@ export interface RunnerConfig {
 }
 
 export interface RunnerConfigBody {
-  executionMode?: "child-process" | "worker-thread" | "in-process" | null;
+  executionMode?:
+    "child-process" | "worker-thread" | "in-process" | "remote" | null;
   concurrency?:
     | {
         runMode: "single";
@@ -1065,7 +1066,7 @@ export interface RunnerConfigBody {
 }
 
 export interface RunnerConfigValues {
-  executionMode: "child-process" | "worker-thread" | "in-process";
+  executionMode: "child-process" | "worker-thread" | "in-process" | "remote";
   runMode: "parallel" | "single";
   maxConcurrency: number | null;
   /** Where the schedule fires: `cluster`, once per fire across every process that owns the runner (the first to tick claims it, the others skip it with `fire-claimed`), or `process`, in each of them. */
@@ -1107,9 +1108,38 @@ export interface RunnerInfo {
   isLocal: boolean;
   name: string;
   file?: string;
+  /** For a remote runner: where its executor is, the origin alone. Omitted unless `serialize.exposeEndpoints` is on. */
+  endpoint?: string;
+  /** For `"endpoint"` (and a remote runner): what the remote executor said about itself, and how it has been answering. Absent until it has had one verified answer from it. */
+  remote?: {
+    /** The binding in use: `"http"` (each attempt answered once, at its end) or `"http-stream"` (answered with a stream as it runs). Show a binding you do not know as the raw string: a later server may add one. */
+    binding: string;
+    /** The executor's declared name, when it gave one. */
+    name?: string;
+    /** The protocol version the two sides agreed on. */
+    protocol: number;
+    /** The runtime the executor reported, when it gave one. */
+    runtime?: string;
+    /** The job names the executor runs; `["*"]` for any. */
+    names?: string[];
+    /** When the last verified answer arrived, epoch ms. */
+    lastSeenAt: number;
+    /** Transport failures in a row; `0` while the executor is answering. */
+    failures: number;
+    health?: RemoteHealth;
+    /** For an executor reached over sessions (a provider's long-lived connection): how many are open, and how many were resumed or lost since the worker started. Absent otherwise. */
+    sessions?: {
+      /** Open now. */
+      open: number;
+      /** Resumed after a drop. */
+      resumed: number;
+      /** Lost: dropped with no resumption. */
+      lost: number;
+    };
+  };
   schedule: RunnerSchedule;
   nextRunAt: number | null;
-  executionMode?: "child-process" | "worker-thread" | "in-process";
+  executionMode?: "child-process" | "worker-thread" | "in-process" | "remote";
   runMode?: "parallel" | "single";
   queueRuns?: boolean;
   maxQueuedRuns?: number;
@@ -1989,7 +2019,7 @@ export interface WorkerTargetInfo {
   file?: string;
   /** For `"endpoint"`: where the remote executor is, the origin alone (`https://media.example.run.app`). Omitted unless `serialize.exposeEndpoints` is on. */
   endpoint?: string;
-  /** For `"endpoint"`: what the remote executor said about itself, and how it has been answering. Absent until the worker has had one verified answer from it. */
+  /** For `"endpoint"` (and a remote runner): what the remote executor said about itself, and how it has been answering. Absent until it has had one verified answer from it. */
   remote?: {
     /** The binding in use: `"http"` (each attempt answered once, at its end) or `"http-stream"` (answered with a stream as it runs). Show a binding you do not know as the raw string: a later server may add one. */
     binding: string;

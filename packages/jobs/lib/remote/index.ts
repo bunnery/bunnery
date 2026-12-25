@@ -43,6 +43,8 @@ export type {
   RemoteExecutorTarget,
   RemoteJob,
   RemoteJobHandler,
+  RemoteRunContext,
+  RemoteRunHandler,
 } from "./executor/types";
 export { createRemoteNonceCache } from "./nonce";
 export type { RemoteNonceCacheOptions, RemoteNonceStore } from "./nonce";
@@ -83,6 +85,7 @@ export type {
   RemoteRejectedOutcome,
   RemoteResultOutcome,
   RemoteRetainedOutcome,
+  RemoteRun,
   RemoteWorkerRef,
   StatusEnvelope,
   StatusResultEnvelope,

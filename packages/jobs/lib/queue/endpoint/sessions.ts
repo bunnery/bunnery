@@ -27,15 +27,21 @@ import type {
 import type { StreamEnd, StreamJob } from "./stream";
 import type { EndpointTransport } from "./transport";
 import { WORKER_PROTOCOL_VERSION } from "../../remote/constants";
+import { RemoteMessageTooLargeError } from "../../shared/errors";
 import { nodeHmacSha256 } from "../../remote/host/mac";
 import { createFrameNonce, sessionId } from "../../remote/protocol/frame";
-import { SessionChannel } from "../../remote/protocol/session";
+import {
+  messageFrameBytes,
+  SessionChannel,
+} from "../../remote/protocol/session";
 import { parseRemoteMessage } from "../../remote/schemas";
 
 /** How long the executor has to answer a `hello`, in ms. */
 const WELCOME_TIMEOUT_MS = 10_000;
 /** How long a `status` or `health` question waits for its answer, in ms. */
 const REQUEST_TIMEOUT_MS = 5_000;
+/** The largest message an executor takes when its `welcome` does not say: 1 MiB. */
+const DEFAULT_MESSAGE_BYTES = 1024 * 1024;
 
 /** How the pool is set up. */
 export interface EndpointSessionsOptions {
@@ -197,11 +203,21 @@ export class EndpointSessions {
       pending.end({ kind: "cut", reason: "the attempt was abandoned" });
     signal.addEventListener("abort", onAbort, { once: true });
     session.invokes.add(pending);
+    // Sequenced as it is called: a run's messages posted from here on go out
+    // after its invoke, and in the order they were posted.
+    const sent = session.channel.send({
+      ...envelope,
+      worker: this.#options.worker,
+    } as unknown as FrameMessage);
+    for (const job of envelope.jobs) {
+      jobs
+        .get(job.id)
+        ?.opened?.((data) =>
+          this.#post(session, pending, job.id, job.attempt, data),
+        );
+    }
     try {
-      await session.channel.send({
-        ...envelope,
-        worker: this.#options.worker,
-      } as unknown as FrameMessage);
+      await sent;
     } catch (error) {
       pending.end({
         kind: "cut",
@@ -209,6 +225,45 @@ export class EndpointSessions {
       });
     }
     return await promise;
+  }
+
+  /**
+   * Sends one of a run's messages on the session carrying it: `true` once
+   * handed to the channel, `false` once the session or the run there has
+   * ended. Throws `RemoteMessageTooLargeError` over the session's frame
+   * limit.
+   */
+  #post(
+    session: GatewaySession,
+    pending: Pending,
+    run: string,
+    attempt: number,
+    data: unknown,
+  ): boolean {
+    if (session.ended || !pending.open.has(run)) {
+      return false;
+    }
+    const frame = {
+      op: "message",
+      run,
+      attempt,
+      data: data ?? null,
+      at: Date.now(),
+    };
+    const size = messageFrameBytes(frame);
+    const limit = Math.min(
+      session.welcome.maxMessageBytes ?? DEFAULT_MESSAGE_BYTES,
+      this.#options.transport.capabilities()?.maxFrameBytes ??
+        Number.POSITIVE_INFINITY,
+    );
+    if (size > limit) {
+      throw new RemoteMessageTooLargeError(size, limit, {
+        endpoint: this.#options.transport.name(),
+        run,
+      });
+    }
+    void session.channel.send(frame).catch(() => {});
+    return true;
   }
 
   /** Asks a session what became of `jobs`; `undefined` without an answer. */
@@ -529,7 +584,12 @@ export class EndpointSessions {
     session: GatewaySession,
     message: FrameMessage,
   ): Promise<StreamEnd | undefined> {
-    const job = typeof message.job === "string" ? message.job : undefined;
+    const job =
+      typeof message.job === "string"
+        ? message.job
+        : message.op === "message" && typeof message.run === "string"
+          ? message.run
+          : undefined;
     const find = (): [Pending, StreamJob] | undefined => {
       if (job === undefined) {
         return undefined;
@@ -557,6 +617,10 @@ export class EndpointSessions {
       }
       case "log": {
         await find()?.[1].log(message as never);
+        return undefined;
+      }
+      case "message": {
+        find()?.[1].message?.(message.data);
         return undefined;
       }
       case "result":

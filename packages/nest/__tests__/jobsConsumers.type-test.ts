@@ -160,3 +160,47 @@ BunJobsModule.registerRemoteWorkerAsync({
   // @ts-expect-error -- the factory answers with the target
   useFactory: () => ({ concurrency: 2 }),
 });
+
+/* registerRemoteRunner takes an id, a target and the runner's options beside them. */
+BunJobsModule.registerRemoteRunner({
+  id: "nightly",
+  target: { url: "https://reports.example.com/jobs", secret },
+  schedule: "0 2 * * *",
+  timeout: 60_000,
+});
+// @ts-expect-error -- `target` is required
+BunJobsModule.registerRemoteRunner({ id: "nightly" });
+BunJobsModule.registerRemoteRunner({
+  id: "nightly",
+  target: { url: "https://reports.example.com/jobs", secret },
+  // @ts-expect-error -- a remote runner runs no file here
+  file: "./nightly.ts",
+});
+BunJobsModule.registerRemoteRunner({
+  id: "nightly",
+  target: { url: "https://reports.example.com/jobs", secret },
+  // @ts-expect-error -- its mode is fixed by how it is made
+  executionMode: "in-process",
+});
+BunJobsModule.registerRemoteRunner({
+  id: "nightly",
+  target: {
+    url: "https://reports.example.com/jobs",
+    secret,
+    // @ts-expect-error -- a run goes alone: there is no batch
+    batch: 4,
+  },
+});
+BunJobsModule.registerRemoteRunnerAsync({
+  id: "nightly",
+  inject: ["CONFIG"],
+  useFactory: async (config: { secret: string }) => ({
+    target: { url: "https://reports.example.com/jobs", secret: config.secret },
+    schedule: "0 2 * * *",
+  }),
+});
+BunJobsModule.registerRemoteRunnerAsync({
+  id: "nightly",
+  // @ts-expect-error -- the factory answers with the target
+  useFactory: () => ({ schedule: "0 2 * * *" }),
+});

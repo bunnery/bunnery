@@ -148,10 +148,10 @@ describe("the remote parsers' issues", () => {
     });
   });
 
-  it("a literal's message is kept", () => {
-    expect(parseRemoteRequest({ ...INVOKE, kind: "run" })).toEqual({
+  it("an enum's message is kept", () => {
+    expect(parseRemoteRequest({ ...INVOKE, kind: "flow" })).toEqual({
       ok: false,
-      issues: [{ path: "kind", message: 'Expected "job"' }],
+      issues: [{ path: "kind", message: 'Expected one of "job", "run"' }],
     });
   });
 
@@ -164,11 +164,15 @@ describe("the remote parsers' issues", () => {
     });
   });
 
-  it("a literal equal to a key of the object holding the field", () => {
+  it("an enum value beside a key of the object holding the field", () => {
     // Objects keep unknown keys, so a sender can add a `job` beside `kind`.
-    expect(parseRemoteRequest({ ...INVOKE, kind: "run", job: 1 })).toEqual({
+    expect(parseRemoteRequest({ ...INVOKE, kind: "job", job: 1 })).toEqual({
+      ok: true,
+      value: expect.anything(),
+    });
+    expect(parseRemoteRequest({ ...INVOKE, kind: "flow", job: 1 })).toEqual({
       ok: false,
-      issues: [{ path: "kind", message: 'Expected "job"' }],
+      issues: [{ path: "kind", message: 'Expected one of "job", "run"' }],
     });
   });
 });

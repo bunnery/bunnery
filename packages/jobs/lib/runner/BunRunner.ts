@@ -17,6 +17,7 @@ import type {
 } from "../shared/events";
 import type { LogFields, Logger } from "../shared/logger";
 import type { RunnerSchedule, ScheduleInput, Ticker } from "../shared/schedule";
+import type { WorkerTargetInfo } from "../shared/workers";
 import type { ClearHistoryOptions, ClearHistoryResult } from "./clearHistory";
 import type { RunnerConfigError } from "./config";
 import type {
@@ -40,6 +41,7 @@ import type {
   ScheduleScope,
   TriggerOutcome,
 } from "./types";
+import process from "node:process";
 import { deserializeError, serializeError, withTimeout } from "@bunnery/common";
 import { readHistoryPage } from "../drivers/runHistory";
 import { collationKeysForRuns } from "../drivers/sql/sql-driver";
@@ -70,7 +72,9 @@ import {
   toRunnerConcurrency,
   writeRunnerConfig,
 } from "./config";
+import { RemoteTarget } from "../queue/endpoint/target";
 import { InProcessExecutor } from "./executors/in-process";
+import { RemoteRunExecutor } from "./executors/remote";
 import { claimFire, fireClaimUntil, supportsFireClaim } from "./fireClaim";
 import { SpawnExecutor } from "./executors/spawn";
 import { WorkerExecutor } from "./executors/worker";
@@ -490,6 +494,7 @@ export class BunRunner<
       paused: this.#paused ? "1" : "0",
       schedule: JSON.stringify(this.#schedule),
       file: this.file,
+      ...this.#remoteStateFields(),
       // What a remote controller needs to describe the runner and to queue a
       // trigger within its cap, from a process that never saw the options.
       name: this.name,
@@ -894,6 +899,7 @@ export class BunRunner<
       name: this.name,
       namespace: this.namespace,
       file: this.file,
+      ...this.#remoteView(),
       schedule: this.#schedule,
       nextRunAt: this.nextRunAt(),
       executionMode: this.#executionMode,
@@ -926,6 +932,33 @@ export class BunRunner<
   /* --- internals -------------------------------------------------------- */
 
   /**
+   * A remote runner's executor as its state records it: where it is, and
+   * what it last said about itself (JSON). Nothing for any other runner.
+   */
+  #remoteStateFields(): Record<string, string> {
+    const described = this.#remoteView();
+    if (described === undefined) {
+      return {};
+    }
+    return {
+      ...(described.endpoint === undefined
+        ? {}
+        : { endpoint: described.endpoint }),
+      ...(described.remote === undefined
+        ? {}
+        : { remote: JSON.stringify(described.remote) }),
+    };
+  }
+
+  /** A remote runner's executor, as its target describes it; `undefined` for any other runner. */
+  #remoteView():
+    { endpoint?: string; remote?: WorkerTargetInfo["remote"] } | undefined {
+    return this.#executor instanceof RemoteRunExecutor
+      ? this.#executor.describe()
+      : undefined;
+  }
+
+  /**
    * Builds the executor for the mode in force now.
    *
    * Exhaustive, with no fallback: a value that is no mode used to reach the
@@ -942,6 +975,29 @@ export class BunRunner<
         return new WorkerExecutor(this.options.worker);
       case "child-process":
         return new SpawnExecutor(this.options.spawn);
+      case "remote": {
+        const endpoint = this.options.remote;
+        if (endpoint === undefined) {
+          throw new ConfigError(
+            `Runner "${this.id}" has executionMode "remote" but no remote executor: only jobs.remoteRunner() makes a remote runner`,
+            { runnerId: this.id },
+          );
+        }
+        return new RemoteRunExecutor(
+          () =>
+            new RemoteTarget(endpoint, {
+              namespace: this.namespace,
+              // The runner's id is the queue a run's invoke names: an
+              // executor's `runs` handler is found by it.
+              queue: this.id,
+              workerId: `${HOST}:${process.pid}:${this.id}`,
+              workerKey: `runner:${this.id}`,
+              logger: this.#logger,
+              unit: "run",
+            }),
+          { id: this.id, name: this.name, logger: this.#logger },
+        );
+      }
       default: {
         const unknown: never = mode;
         throw new ConfigError(
@@ -1802,7 +1858,7 @@ export class BunRunner<
     // builds a driver of its own; an in-process one shares this process's
     // warning guard. Bounded, and at most once per runner.
     const collationChecked =
-      this.#executionMode === "in-process"
+      this.#executionMode === "in-process" || this.#executionMode === "remote"
         ? undefined
         : await this.#collationKeysForRuns();
 
@@ -1860,7 +1916,8 @@ export class BunRunner<
       captureConsole:
         capture !== undefined &&
         this.options.captureLogs.console &&
-        this.#executionMode !== "child-process",
+        this.#executionMode !== "child-process" &&
+        this.#executionMode !== "remote",
       events: {
         onProgress: (value) => this.safeEmit("progress", record, value),
         // The executor is transport and hands messages over untyped; this is
@@ -2166,6 +2223,7 @@ export class BunRunner<
         record,
       );
       await this.driver.setState(this.namespace, this.#key, {
+        ...this.#remoteStateFields(),
         lastFinishedAt: record.finishedAt ?? Date.now(),
         lastStatus: record.status,
         lastExitCode: record.exitCode ?? null,

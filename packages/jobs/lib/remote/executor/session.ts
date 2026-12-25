@@ -32,7 +32,7 @@ import type {
 } from "../types";
 import type { AttemptEvent } from "./attempt";
 import type { ExecutorSession, ExecutorSessionIO } from "./types";
-import { ConfigError } from "../../shared/errors";
+import { ConfigError, RemoteMessageTooLargeError } from "../../shared/errors";
 import { WORKER_PROTOCOL_VERSION } from "../constants";
 import {
   admitHello,
@@ -40,7 +40,7 @@ import {
   HELLO_SID,
   sessionId,
 } from "../protocol/frame";
-import { SessionChannel } from "../protocol/session";
+import { messageFrameBytes, SessionChannel } from "../protocol/session";
 import { parseRemoteMessage } from "../schemas";
 
 /** The protocol versions a session speaks. */
@@ -55,6 +55,12 @@ export interface SessionJobWatch {
   started: (duplicate: boolean) => void;
   /** A progress value or a log line the handler made. */
   event: (event: AttemptEvent) => void;
+  /**
+   * Sends one of a run's own messages as a `message` frame: `true` once
+   * handed to the session, `false` when it has ended. Throws
+   * `RemoteMessageTooLargeError` over the frame limit.
+   */
+  message: (data: unknown) => boolean;
 }
 
 /** What the executor gives a session: everything but the channel. */
@@ -100,6 +106,10 @@ export interface ExecutorSessionCore {
     refs: readonly RemoteJobRef[],
     reason?: string,
   ) => RemoteCancelledJob[];
+  /** Hands a run its message from the gateway; `false` when no such run runs here. */
+  message: (ref: RemoteJobRef, data: unknown) => boolean;
+  /** The largest frame a run's message may make, in UTF-8 bytes. */
+  maxMessageBytes: number;
   /** What this executor knows of one attempt. */
   status: (ref: RemoteJobRef) => Promise<RemoteAttemptStatus>;
   /** The readiness answer: the author's checks and the capacity. */
@@ -188,6 +198,13 @@ export function acceptExecutorSession(
   let beat: ReturnType<typeof setInterval> | undefined;
   /** Attempts running for this session, by job and attempt. */
   const running = new Map<string, RemoteRunningAttempt>();
+  /** The queue of each run this session carries, by job and attempt: what a `message` frame names it by. */
+  const runQueues = new Map<string, RemoteJobRef["queue"]>();
+  /** The largest frame a run's message may make here. */
+  const messageLimit = Math.min(
+    core.maxMessageBytes,
+    io.capabilities.maxFrameBytes ?? core.maxMessageBytes,
+  );
   /** Whether this session has been told to send nothing new. */
   let draining = false;
   /** Each job's run until its outcome is queued: what `idle()` waits for. */
@@ -271,6 +288,9 @@ export function acceptExecutorSession(
       }
       seen.add(job.id);
       const key = `${job.id}#${job.attempt}`;
+      if (envelope.kind === "run") {
+        runQueues.set(key, { ns: envelope.namespace, queue: envelope.queue });
+      }
       if (draining || core.draining() || index >= maxBatch) {
         send({
           ...core.reject(
@@ -322,11 +342,32 @@ export function acceptExecutorSession(
                 },
           );
         },
+        message: (data) => {
+          if (ended) {
+            return false;
+          }
+          const frame = {
+            op: "message",
+            run: job.id,
+            attempt: job.attempt,
+            data,
+            at: Date.now(),
+          };
+          const size = messageFrameBytes(frame);
+          if (size > messageLimit) {
+            throw new RemoteMessageTooLargeError(size, messageLimit, {
+              run: job.id,
+            });
+          }
+          send(frame);
+          return true;
+        },
       };
       const run: Promise<void> = core
         .runJob(envelope, job, watch)
         .then((outcome) => {
           running.delete(key);
+          runQueues.delete(key);
           // Lines already sent as frames are not sent twice.
           const { logs, ...rest } = outcome as RemoteOutcome & {
             logs?: unknown;
@@ -338,6 +379,7 @@ export function acceptExecutorSession(
         })
         .catch((error: unknown) => {
           running.delete(key);
+          runQueues.delete(key);
           core.log(
             "error",
             "The remote executor failed to run a session's job",
@@ -492,6 +534,28 @@ export function acceptExecutorSession(
           case "cancel":
             core.cancel(message.jobs, message.reason);
             break;
+          case "message": {
+            const queue = runQueues.get(`${message.run}#${message.attempt}`);
+            // A message for a run this session does not carry, or one that
+            // has ended, has no one to hear it.
+            if (
+              queue === undefined ||
+              !core.message(
+                { queue, job: message.run, attempt: message.attempt },
+                message.data,
+              )
+            ) {
+              core.log(
+                "debug",
+                "A message for a run not running here was dropped",
+                {
+                  session: label,
+                  run: message.run,
+                },
+              );
+            }
+            break;
+          }
           case "ping":
             send({
               op: "pong",

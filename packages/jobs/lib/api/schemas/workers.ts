@@ -264,6 +264,71 @@ export const RemoteHealthSchema = s.named(
   ),
 );
 
+/**
+ * What a remote executor said about itself and how it has been answering: a
+ * remote worker's target's `remote` block, and a remote runner's.
+ */
+export const RemoteExecutorInfoSchema = s.object(
+  {
+    binding: s.string({
+      description:
+        'The binding in use: `"http"` (each attempt answered once, at its end) or `"http-stream"` (answered with a stream as it runs). Show a binding you do not know as the raw string: a later server may add one.',
+    }),
+    name: s.optional(
+      s.string({
+        description: "The executor's declared name, when it gave one.",
+      }),
+    ),
+    protocol: s.integer({
+      minimum: 1,
+      description: "The protocol version the two sides agreed on.",
+    }),
+    runtime: s.optional(
+      s.string({
+        description: "The runtime the executor reported, when it gave one.",
+      }),
+    ),
+    names: s.optional(
+      s.array(s.string(), {
+        description: 'The job names the executor runs; `["*"]` for any.',
+      }),
+    ),
+    lastSeenAt: s.integer({
+      minimum: 0,
+      description: "When the last verified answer arrived, epoch ms.",
+    }),
+    failures: s.integer({
+      minimum: 0,
+      description:
+        "Transport failures in a row; `0` while the executor is answering.",
+    }),
+    health: s.optional(RemoteHealthSchema),
+    sessions: s.optional(
+      s.object(
+        {
+          open: s.integer({ minimum: 0, description: "Open now." }),
+          resumed: s.integer({
+            minimum: 0,
+            description: "Resumed after a drop.",
+          }),
+          lost: s.integer({
+            minimum: 0,
+            description: "Lost: dropped with no resumption.",
+          }),
+        },
+        {
+          description:
+            "For an executor reached over sessions (a provider's long-lived connection): how many are open, and how many were resumed or lost since the worker started. Absent otherwise.",
+        },
+      ),
+    ),
+  },
+  {
+    description:
+      'For `"endpoint"` (and a remote runner): what the remote executor said about itself, and how it has been answering. Absent until it has had one verified answer from it.',
+  },
+);
+
 /** Where a worker's attempts run, as the contract's `WorkerTargetInfoDto`. */
 export const WorkerTargetInfoSchema = s.named(
   "WorkerTargetInfo",
@@ -360,70 +425,7 @@ export const WorkerTargetInfoSchema = s.named(
             'For `"endpoint"`: where the remote executor is, the origin alone (`https://media.example.run.app`). Omitted unless `serialize.exposeEndpoints` is on.',
         }),
       ),
-      remote: s.optional(
-        s.object(
-          {
-            binding: s.string({
-              description:
-                'The binding in use: `"http"` (each attempt answered once, at its end) or `"http-stream"` (answered with a stream as it runs). Show a binding you do not know as the raw string: a later server may add one.',
-            }),
-            name: s.optional(
-              s.string({
-                description: "The executor's declared name, when it gave one.",
-              }),
-            ),
-            protocol: s.integer({
-              minimum: 1,
-              description: "The protocol version the two sides agreed on.",
-            }),
-            runtime: s.optional(
-              s.string({
-                description:
-                  "The runtime the executor reported, when it gave one.",
-              }),
-            ),
-            names: s.optional(
-              s.array(s.string(), {
-                description:
-                  'The job names the executor runs; `["*"]` for any.',
-              }),
-            ),
-            lastSeenAt: s.integer({
-              minimum: 0,
-              description: "When the last verified answer arrived, epoch ms.",
-            }),
-            failures: s.integer({
-              minimum: 0,
-              description:
-                "Transport failures in a row; `0` while the executor is answering.",
-            }),
-            health: s.optional(RemoteHealthSchema),
-            sessions: s.optional(
-              s.object(
-                {
-                  open: s.integer({ minimum: 0, description: "Open now." }),
-                  resumed: s.integer({
-                    minimum: 0,
-                    description: "Resumed after a drop.",
-                  }),
-                  lost: s.integer({
-                    minimum: 0,
-                    description: "Lost: dropped with no resumption.",
-                  }),
-                },
-                {
-                  description:
-                    "For an executor reached over sessions (a provider's long-lived connection): how many are open, and how many were resumed or lost since the worker started. Absent otherwise.",
-                },
-              ),
-            ),
-          },
-          {
-            description:
-              'For `"endpoint"`: what the remote executor said about itself, and how it has been answering. Absent until the worker has had one verified answer from it.',
-          },
-        ),
-      ),
+      remote: s.optional(RemoteExecutorInfoSchema),
     },
     {
       description:

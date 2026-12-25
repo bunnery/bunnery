@@ -721,18 +721,27 @@ export type WorkerEventName = (typeof WORKER_EVENT_TYPES)[number];
  * - `in-process`: the owner's own event loop, where a CPU-bound handler stalls
  *   everything else in that process, including its workers' lock renewals.
  *
+ * - `remote`: on a remote executor, for a runner made by
+ *   `jobs.remoteRunner()`. The runner keeps the schedule, the history and
+ *   stop and kill; the executor's `runs` handler runs it.
+ *
  * `child-process` and `worker-thread` receive `ctx.driverConfig` rather than
  * `ctx.driver`, so a handler reaching for `ctx.driver` works only
  * `in-process`.
  *
- * The same three values a worker's `target` takes. Stores written before
- * these spellings may hold `"spawn"` and `"worker"`; every value the API
- * returns is translated to these, and the API accepts only these on input.
+ * The first three are the values a worker's `target` takes, and the only ones
+ * an override may choose: `remote` is fixed by the way the runner was made,
+ * never set by an option or an override, so code that loops over this list to
+ * make runners leaves it out: `new BunRunner({ executionMode: "remote" })` is
+ * a `ConfigError`. Stores written before these
+ * spellings may hold `"spawn"` and `"worker"`; every value the API returns is
+ * translated to these, and the API accepts only these on input.
  */
 export const EXECUTION_MODES = [
   "child-process",
   "worker-thread",
   "in-process",
+  "remote",
 ] as const;
 
 /**

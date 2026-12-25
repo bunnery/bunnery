@@ -39,8 +39,9 @@ export const REMOTE_HEADERS = Object.freeze({
 /**
  * Every message `op`, on every binding.
  *
- * The first twenty are the session messages.
- * The last three exist only on the HTTP exchange shape: `handshake` (the
+ * The first twenty-one are the session messages, the last of them
+ * `message`: a remote run's own messages, either way.
+ * The other three exist only on the HTTP exchange shape: `handshake` (the
  * `GET` answer), `invoke-result` (the unary invoke
  * answer) and `cancel-result` (the cancel answer).
  */
@@ -65,6 +66,7 @@ export const REMOTE_OPS = [
   "ack",
   "close",
   "problem",
+  "message",
   "handshake",
   "invoke-result",
   "cancel-result",
@@ -78,6 +80,9 @@ export type RemoteOp = (typeof REMOTE_OPS)[number];
  * `welcome`'s) `features` map, each with its own version string (`"v1"`).
  * Unknown keys are ignored, so a third-party executor can lag feature by
  * feature rather than all at once.
+ *
+ * `run` says it runs runners' runs (`createRemoteExecutor({ runs })`): an
+ * executor without it is never sent one.
  */
 export const WORKER_PROTOCOL_FEATURES = [
   "cancel",
@@ -91,6 +96,7 @@ export const WORKER_PROTOCOL_FEATURES = [
   "attempt-status",
   "stream-resume",
   "resume",
+  "run",
 ] as const;
 
 /** One feature string. */

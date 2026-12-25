@@ -425,6 +425,7 @@ describe("one definition of each constant", () => {
       "child-process",
       "worker-thread",
       "in-process",
+      "remote",
     ]);
     // `ExecutionModeSchema` is built from that very constant, so a route's
     // documented enum cannot drift from what a client is typed against.
