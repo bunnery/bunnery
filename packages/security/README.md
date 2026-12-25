@@ -41,6 +41,9 @@ It has three parts:
     analytics reads and alerts;
   - agents (`./agent`) that keep a fleet's enforcement points current from
     the control plane.
+- **Partners** (`./partners`): verifying the calls of partners' OAuth
+  clients, each with its own settings for client authentication, request
+  signing, token binding and an IP allowlist.
 
 Attack simulators for testing a policy are in `./testing`. The control
 plane's management UI is
@@ -50,9 +53,11 @@ plane's management UI is
 bun add @bunnery/security
 ```
 
-Bun 1.4.2 or later. Its runtime dependencies are `@bunnery/common`
-and `@bunnery/sql` (the store's SQL layer); `./stores` and
-`./sealing` need `@bunnery/cache` (an optional peer).
+Bun 1.4.2 or later. Its runtime dependencies are `@bunnery/common`,
+`@bunnery/sql` (the store's SQL layer) and `@bunnery/signatures` (which
+`./partners` verifies signatures and DPoP proofs with; it has no dependency
+of its own); `./stores` and `./sealing` need `@bunnery/cache` (an optional
+peer).
 
 Runnable examples of everything below, each asserting what it shows, are in
 [`examples/security`](https://github.com/bunnery/bunnery/tree/develop/examples/security):
@@ -1403,6 +1408,143 @@ const security = createSecurity({
   onKeyCompromised: ({ apiKey, reason }) => keys.revoke(apiKey, reason),
 });
 ```
+
+## Partners
+
+`./partners` checks the calls a partner (a company, a system) makes to your
+API through its OAuth clients. Each client has four settings, read from your
+callback on every call, so a revoked client or a new key applies on the next
+call:
+
+1. **Client authentication** at the token endpoint: a secret the server
+   made (`client_secret`), a signed JWT (`private_key_jwt`, RFC 7523), or a
+   registered client certificate (`tls_client_auth`, RFC 8705).
+2. **Request signing** on each call: `off`, `hmac-sha256` or `ed25519`
+   (RFC 9421), with the body covered by `Content-Digest` (RFC 9530).
+3. **Token binding**: `none`, the client certificate (`cnf.x5t#S256`) or a
+   DPoP key (`cnf.jkt`, RFC 9449).
+4. **An IP allowlist**: addresses and ranges; empty means any. Never the
+   only proof.
+
+```ts
+import { partnerOf, partnerVerification } from "@bunnery/security/partners";
+import { replayStore } from "@bunnery/signatures/server";
+
+const partners = partnerVerification({
+  clients: (clientId) => registry.get(clientId), // a PartnerClient, or undefined
+  token: (req) => verifyAccessToken(req),        // your check: { clientId, confirmation, issuedAt }, or undefined
+  publicOrigin: "https://api.example.com",       // what partners address and sign
+  proxies: ["10.0.0.0/8"],                       // the only peers whose X-Forwarded-For counts
+  replay: replayStore(cache),                    // nonces and DPoP jti, shared across instances
+});
+
+app.use("/partner", partners.requests());
+app.get("/partner/orders", (req, res) => res.json(listOrders(partnerOf(req)!.client.id)));
+```
+
+A client is a `PartnerClient`:
+
+```ts
+const client: PartnerClient = {
+  id: "acme-orders",
+  partner: "acme",
+  active: true,
+  revision: 7, // change it on every write: the compiled client is kept by id and revision
+  clientAuth: { method: "private_key_jwt", keys: [{ keyId: "a1", jwk: { kty: "OKP", crv: "Ed25519", x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" } }] },
+  requestSigning: { alg: "ed25519", keys: [{ keyId: "k1", jwk: { kty: "OKP", crv: "Ed25519", x: "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo" } }] },
+  tokenBinding: { mode: "dpop" },
+  ipAllowlist: ["203.0.113.0/24"],
+};
+```
+
+### The checks, in order
+
+Cheap checks come first, the cryptography next, and the replay claims last,
+so a forged call never reaches the replay store. The first that fails is
+answered with problem+json, `{ type: "about:blank", title, status, code,
+detail }`, and `Cache-Control: no-store`:
+
+| # | Check | Status | `code` |
+|---|---|---|---|
+| 0 | Your `token(req)`: none, or not valid | 401 | `token-missing`, `token-invalid` |
+| 0b | The token's client is known and active | 401 | `client-unknown`, `client-inactive` |
+| 0c | The floor (below) | 401 | `client-below-floor` |
+| 1 | The IP allowlist | 403 | `address-not-allowed` |
+| 2 | Certificate binding: the token's `cnf.x5t#S256` is the call's certificate | 401 | `certificate-missing`, `certificate-binding-mismatch` |
+| 3 | DPoP, when the client binds by DPoP or the token has `cnf.jkt`: the `DPoP` scheme (a bound token sent as `Bearer` is refused), one proof for this method and URL, its `ath`, its key the token's, the token issued after `tokenBinding.since` | 401 | `dpop-required`, `dpop-proof-invalid`, `dpop-key-mismatch`, `dpop-token-predates-requirement` |
+| 4 | The request signature, when the client signs | 401 | `signature-missing`, `signature-malformed`, `signature-components`, `signature-algorithm`, `signature-window`, `signature-unknown-key`, `signature-invalid`, `signature-digest` |
+| 5 | The DPoP proof's `jti`, then the signature's nonce, claimed once | 401 | `dpop-replay`, `signature-replay` |
+
+- **The token's problems carry `WWW-Authenticate`**: `Bearer, DPoP
+  algs="EdDSA ES256"` with no token; `error="invalid_token"` for a token
+  that is not valid, an unknown or switched-off client and the certificate
+  rows; `DPoP error="invalid_dpop_proof"` for a bad or replayed proof.
+- **A signature** must cover `@method` and `@target-uri`, and with a body
+  `content-digest` and `content-type`, plus the client's `components`. It
+  needs `created`, `expires` (at most 300 s after it, with 30 s of clock
+  skew either side), `nonce` and `keyid`; an `alg`, if sent, must be the
+  client's. With a `tag` set on the client, the signature carrying that
+  `tag` is checked; without one, a call must carry exactly one signature.
+  The label is never read. The digest is checked over the body's bytes as
+  received, after the signature verified, so keep `retainBuffer` on (the
+  default).
+- **A key is live** from its `notBefore` until its `notAfter`, so during a
+  rotation the old and the new key both pass, each under its own key id.
+- **The replay store failing** (it throws or rejects, or a memory store is
+  full) answers `503` `replay-store-unavailable` with `Retry-After: 5`,
+  never a pass, and logs an error at most every 10 seconds.
+- **`detail`** says what to fix, for example "The request signature is not
+  valid (window): …". `uniformErrors: true` answers one text per status
+  instead, keeping the `code`. `debugSignatureBase: true` adds the server's
+  signature base to a `signature-invalid` answer, as `base`, for a partner
+  to compare with its own; it is refused when `NODE_ENV` is `production`.
+
+### The public URL and the proxies
+
+Partners sign the URL they call, `https://api.example.com/partner/orders?…`.
+Behind a proxy the request's own URL is the internal one, so `@target-uri`,
+`@authority` and a DPoP proof's `htu` are built from `publicOrigin` and the
+path and query as received, never from `Host` or `X-Forwarded-*`. For
+several host names, `publicOrigin` takes a function of the request that
+answers one of your origins. Tell partners not to re-order the query, nor
+to add or drop a trailing slash, after signing.
+
+A client's address is the socket peer. `proxies` (at most 20 addresses and
+ranges) lists the only peers whose `X-Forwarded-For` counts, whatever the
+app's own `trustProxy` trusts: trusting a proxy for analytics is not
+trusting it for a partner's allowlist. Have the proxy overwrite
+`X-Forwarded-For`, never append to it.
+
+### The floor
+
+`floor: "production"` (the default) refuses, when `NODE_ENV` is
+`production`, a client that uses none of a client certificate
+(`tls_client_auth`), request signing and DPoP: a copied bearer token alone
+would pass. The IP allowlist does not count. `"always"` enforces it
+everywhere, `"off"` nowhere. A client below it is refused with
+`client-below-floor`, and logged as an error once per revision.
+
+### The rules of a client
+
+Every new revision the callback answers is checked; a client that breaks a
+rule throws @bunnery/common's `ConfigError` naming it and each rule, which
+your error handler sees. `partnerClientSchema` is the same check as a
+Standard Schema, for a form or a save.
+
+- Certificate binding needs `tls_client_auth`.
+- Each method has at least one credential, and at most 3; when there are
+  several, every one but the last to end must end within 30 days.
+- Key ids (`[\w.-]{1,64}`) are unique within the client, so one key id
+  names one credential and one algorithm.
+- Public keys are Ed25519 JWKs without `d`; HMAC secrets have at least 32
+  bytes; certificate thumbprints are 43 base64url characters.
+- Allowlist entries are addresses or ranges; `0.0.0.0/0` and `::/0` are
+  refused (leave the list empty to allow any address).
+
+Certificate binding reads the client certificate a verifying source (a
+listener or a trusted proxy's header) vouched for. Until @bunnery/common
+provides one, no call has a certificate, and a client that binds its tokens
+to one is refused with `certificate-missing`.
 
 ## Presets
 

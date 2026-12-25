@@ -1,4 +1,5 @@
 import { createPublicKey } from "node:crypto";
+import type { JsonWebKey } from "node:crypto";
 import {
   memoryReplayStore,
   verifyRequestSignature,
@@ -12,8 +13,16 @@ const partnerKey = createPublicKey({
 });
 const replay = memoryReplayStore();
 
+/** What `receive` reads of a request: any `Request` has it. */
+interface Incoming {
+  readonly method: string;
+  readonly url: string;
+  readonly headers: { get: (name: string) => string | null };
+  arrayBuffer: () => Promise<ArrayBuffer>;
+}
+
 // What your route does with each request.
-async function receive(request: Request, url = request.url): Promise<string> {
+async function receive(request: Incoming, url = request.url): Promise<string> {
   const body = new Uint8Array(await request.arrayBuffer());
   const result = verifyRequestSignature(
     { method: request.method, url, headers: request.headers, body },

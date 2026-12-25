@@ -183,6 +183,16 @@
       "types": "./dts/agent/index.d.ts",
       "default": "./lib/agent/index.ts"
     },
+    "./partners": {
+      "@bunnery/source": "./lib/partners/index.ts",
+      "types": "./dts/partners/index.d.ts",
+      "default": "./lib/partners/index.ts"
+    },
+    "./lib/partners": {
+      "@bunnery/source": "./lib/partners/index.ts",
+      "types": "./dts/partners/index.d.ts",
+      "default": "./lib/partners/index.ts"
+    },
     "./lib/*.ts": {
       "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
@@ -231,6 +241,7 @@
   },
   "dependencies": {
     "@bunnery/common": "workspace:^",
+    "@bunnery/signatures": "workspace:^",
     "@bunnery/sql": "workspace:^"
   },
   "peerDependencies": {

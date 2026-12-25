@@ -85,6 +85,14 @@
     ]
   },
   {
+    "url": "/security/reference/partners/",
+    "title": "Partner verification options",
+    "navTitle": "Partners",
+    "description": "How @bunnery/security checks partners' API calls: each client's settings, request signatures, DPoP and certificate-bound tokens, and every refusal code.",
+    "intro": "How @bunnery/security verifies the calls partners make with their OAuth clients, in a fixed order with a code for each failure. The signatures and DPoP proofs themselves are made and checked by [@bunnery/signatures](/signatures/).",
+    "from": ["packages/security/README.md#partners"]
+  },
+  {
     "url": "/security/reference/policy/",
     "title": "Security policy format, files and stores",
     "navTitle": "Policy",

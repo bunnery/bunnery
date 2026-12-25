@@ -555,6 +555,26 @@
       "types": ["SecurityAgent"]
     },
     {
+      "$comment": "Partner verification: the per-client policy, the ordered checks of each call, and what was verified.",
+      "spelling": "@bunnery/security/partners",
+      "values": ["partnerVerification", "partnerOf", "partnerClientSchema"],
+      "types": [
+        "PartnerClient",
+        "PartnerToken",
+        "VerifiedPartner",
+        "PartnerProblem",
+        "PartnerVerification",
+        "PartnerVerificationOptions",
+        "Ed25519PublicJwk"
+      ],
+      "snippet": "import { memoryReplayStore } from \"@bunnery/signatures/server\";\nconst partners = m.partnerVerification({ clients: (id) => (id === \"acme\" ? undefined : undefined), token: (req) => ({ clientId: req.getHeader(\"x-client\") ?? \"\" }), publicOrigin: \"https://api.example.com\", replay: memoryReplayStore(), proxies: [\"10.0.0.0/8\"], floor: \"always\" });\nexport type _partnersNotAny = Expect<IsAny<typeof partners>>;\nexport type _requests = Equal<ReturnType<ReturnType<typeof partners.requests>>, Promise<void>>;\nexport const _client: t.PartnerClient = { id: \"acme\", active: true, revision: 1, clientAuth: { method: \"tls_client_auth\", thumbprints: [{ keyId: \"c1\", thumbprint: \"x\" }] }, requestSigning: { alg: \"ed25519\", keys: [{ keyId: \"k1\", jwk: { kty: \"OKP\", crv: \"Ed25519\", x: \"x\" } }] }, tokenBinding: { mode: \"dpop\", since: 0 }, ipAllowlist: [] };\nexport type _verified = Equal<ReturnType<typeof m.partnerOf>, t.VerifiedPartner | undefined>;\nexport const _code: t.PartnerProblem = \"signature-window\";\nexport const _vendor: string = m.partnerClientSchema[\"~standard\"].vendor;"
+    },
+    {
+      "spelling": "@bunnery/security/lib/partners",
+      "values": ["partnerVerification"],
+      "types": ["PartnerClient"]
+    },
+    {
       "$comment": "Signed bundles (control-plane.md §3.1): what an enforcement point verifies.",
       "spelling": "@bunnery/security/bundle",
       "values": [
@@ -837,6 +857,7 @@
     "packages/contract",
     "packages/common",
     "packages/cache",
+    "packages/signatures",
     "packages/sql"
   ]
 }
