@@ -320,7 +320,12 @@ describe("rules", () => {
     expect(t.alerts.open()[0]!.key).toContain("KEYHMAC123");
     const open = await t.call("GET", "/alerts/open", undefined, "mia");
     expect(open.body.items).toEqual([
-      { rule: "per-subject", scope: "global", since: t.clock.now() },
+      {
+        id: t.alerts.open()[0]!.id,
+        rule: "per-subject",
+        scope: "global",
+        since: t.clock.now(),
+      },
     ]);
     expect(JSON.stringify(open.body)).not.toContain("KEYHMAC123");
   });

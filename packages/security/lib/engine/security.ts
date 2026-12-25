@@ -154,7 +154,7 @@ import type { PolicyFromStore, PolicySourceStatus } from "../store/follow";
 import { isPolicyFromStore, PolicyFollower } from "../store/follow";
 import type { SecurityWarning, TrustStatus } from "./trust";
 import type { InternalFacts } from "./internal";
-import { internalOf, THROWAWAY_ENGINE } from "./internal";
+import { internalOf, SHARED_STATE, THROWAWAY_ENGINE } from "./internal";
 
 /** Options for {@link createSecurity}. */
 /** One IP feed's state, as `ipIntel()`'s `status()` reports it. */
@@ -1944,6 +1944,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       ? `svc:${this.#policy.service ?? ""}:`
       : "";
   }
+
+  /** The shared store, for the package's own modules (`./partners`' address memory). */
+  [SHARED_STATE] = (): SharedStateStore | undefined => this.#store;
 
   reportWarning = (
     kind: "partners.sealed-unreadable",

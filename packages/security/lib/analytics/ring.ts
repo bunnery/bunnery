@@ -116,8 +116,51 @@ function eventId(): string {
   );
 }
 
+/** What the ring keeps of a decision, or of another event the package offers it. */
+interface Offered {
+  /** The action taken. */
+  readonly action: string;
+  /** The rules hit. */
+  readonly hits: readonly {
+    /** The rule's id. */
+    readonly rule: string;
+    /** What it did. */
+    readonly action: string;
+    /** What it would have done, in dry run. */
+    readonly wouldHaveBeen?: string;
+  }[];
+  /** The subjects, keyed. */
+  readonly subject: SubjectKeys;
+  /** The offence score after it. */
+  readonly score?: number;
+}
+
+/** What {@link offerToRing} takes beside: {@link EventExtras}, with a sample of any shape. */
+type OfferedExtras = Omit<EventExtras, "sample"> & {
+  /** What the event keeps beside its fields: a JSON value. */
+  readonly sample?: unknown;
+};
+
+/** Each ring's offer of an {@link Offered}, for the package's own modules (`analyticsPartnerHook`). */
+const OFFERS = new WeakMap<
+  EventRing,
+  (offered: Offered, extras?: OfferedExtras) => OfferResult
+>();
+
+/**
+ * Offers `ring` an event that is not an engine decision (a partner's
+ * refusal), under the same sampling and caps. Internal to the package.
+ */
+export function offerToRing(
+  ring: EventRing,
+  offered: Offered,
+  extras?: OfferedExtras,
+): OfferResult | undefined {
+  return OFFERS.get(ring)?.(offered, extras);
+}
+
 /** The deciding rule: the first hit whose action is the decision's. */
-function decidingHit(decision: Decision): Decision["hits"][number] | undefined {
+function decidingHit(decision: Offered): Offered["hits"][number] | undefined {
   return (
     decision.hits.find(
       (hit) => (hit.wouldHaveBeen ?? hit.action) === decision.action,
@@ -214,89 +257,94 @@ export function createEventRing(options: EventRingOptions): EventRing {
     return out;
   };
 
-  const ring: EventRing = {
-    offer: (decision, extras = {}) => {
-      const at = extras.at ?? now();
-      if (decision.action === "allow" && random() >= sampleAllows)
-        return "sampled-out";
-      const thisMinute = Math.floor(at / 60_000);
-      if (thisMinute !== minute) {
-        minute = thisMinute;
-        perSubjectRule.clear();
-        perSubject.clear();
-        perRule.clear();
-      }
-      const thisDay = Math.floor(at / 86_400_000);
-      if (thisDay !== day) {
-        day = thisDay;
-        today = 0;
-      }
-      const hit = decidingHit(decision);
-      const rule =
-        hit === undefined
-          ? `(${decision.action})`
-          : scrubRule(hit.rule, decision.subject);
-      const subjects = subjectsOf(decision.subject);
-      const subject =
-        subjects.ip ??
-        subjects.apiKey ??
-        subjects.username ??
-        subjects.user ??
-        "(none)";
-      const subjectRule = `${subject}\u0000${rule}`;
-      if (today >= caps.day) return capped("day", at);
-      if ((perRule.get(rule) ?? 0) >= caps.rule) return capped("rule", at);
-      if (!perSubject.has(subject) && perSubject.size >= maxTracked)
-        return capped("tracking", at);
-      if ((perSubject.get(subject) ?? 0) >= caps.subject)
-        return capped("subject", at);
-      if ((perSubjectRule.get(subjectRule) ?? 0) >= caps.subjectRule) {
-        return capped("subject-rule", at);
-      }
-      perRule.set(rule, (perRule.get(rule) ?? 0) + 1);
-      perSubject.set(subject, (perSubject.get(subject) ?? 0) + 1);
-      if (perSubjectRule.size < maxTracked || perSubjectRule.has(subjectRule)) {
-        perSubjectRule.set(
-          subjectRule,
-          (perSubjectRule.get(subjectRule) ?? 0) + 1,
-        );
-      }
-      today += 1;
-      const dryRun = hit?.wouldHaveBeen !== undefined;
-      events.push(
-        Object.freeze({
-          id: eventId(),
-          at,
-          service,
-          action: decision.action,
-          ...(hit === undefined ? {} : { rule }),
-          ...(decision.hits.length === 0
-            ? {}
-            : {
-                rules: decision.hits
-                  .slice(0, 50)
-                  .map((h) => scrubRule(h.rule, decision.subject)),
-              }),
-          ...(dryRun ? { dryRun } : {}),
-          ...(extras.route === undefined ? {} : { route: extras.route }),
-          ...(Object.keys(subjects).length === 0 ? {} : { subjects }),
-          ...(extras.country === undefined ? {} : { country: extras.country }),
-          ...(extras.asn === undefined ? {} : { asn: extras.asn }),
-          ...(extras.latencyMs === undefined
-            ? {}
-            : { latencyMs: extras.latencyMs }),
-          ...(extras.status === undefined ? {} : { status: extras.status }),
-          ...(decision.score === undefined ? {} : { score: decision.score }),
-          ...(decision.action === "allow" ? { sampleRate: sampleAllows } : {}),
-          ...(extras.sample === undefined ? {} : { sample: extras.sample }),
-        }),
+  const admit = (
+    decision: Offered,
+    extras: OfferedExtras = {},
+  ): OfferResult => {
+    const at = extras.at ?? now();
+    if (decision.action === "allow" && random() >= sampleAllows)
+      return "sampled-out";
+    const thisMinute = Math.floor(at / 60_000);
+    if (thisMinute !== minute) {
+      minute = thisMinute;
+      perSubjectRule.clear();
+      perSubject.clear();
+      perRule.clear();
+    }
+    const thisDay = Math.floor(at / 86_400_000);
+    if (thisDay !== day) {
+      day = thisDay;
+      today = 0;
+    }
+    const hit = decidingHit(decision);
+    const rule =
+      hit === undefined
+        ? `(${decision.action})`
+        : scrubRule(hit.rule, decision.subject);
+    const subjects = subjectsOf(decision.subject);
+    const subject =
+      subjects.ip ??
+      subjects.apiKey ??
+      subjects.username ??
+      subjects.user ??
+      "(none)";
+    const subjectRule = `${subject}\u0000${rule}`;
+    if (today >= caps.day) return capped("day", at);
+    if ((perRule.get(rule) ?? 0) >= caps.rule) return capped("rule", at);
+    if (!perSubject.has(subject) && perSubject.size >= maxTracked)
+      return capped("tracking", at);
+    if ((perSubject.get(subject) ?? 0) >= caps.subject)
+      return capped("subject", at);
+    if ((perSubjectRule.get(subjectRule) ?? 0) >= caps.subjectRule) {
+      return capped("subject-rule", at);
+    }
+    perRule.set(rule, (perRule.get(rule) ?? 0) + 1);
+    perSubject.set(subject, (perSubject.get(subject) ?? 0) + 1);
+    if (perSubjectRule.size < maxTracked || perSubjectRule.has(subjectRule)) {
+      perSubjectRule.set(
+        subjectRule,
+        (perSubjectRule.get(subjectRule) ?? 0) + 1,
       );
-      if (events.length > capacity) {
-        events.shift();
-        recorder?.count("events.dropped", { reason: "ring" }, 1, at);
-      }
-      return "kept";
-    },
+    }
+    today += 1;
+    const dryRun = hit?.wouldHaveBeen !== undefined;
+    events.push(
+      Object.freeze({
+        id: eventId(),
+        at,
+        service,
+        action: decision.action,
+        ...(hit === undefined ? {} : { rule }),
+        ...(decision.hits.length === 0
+          ? {}
+          : {
+              rules: decision.hits
+                .slice(0, 50)
+                .map((h) => scrubRule(h.rule, decision.subject)),
+            }),
+        ...(dryRun ? { dryRun } : {}),
+        ...(extras.route === undefined ? {} : { route: extras.route }),
+        ...(Object.keys(subjects).length === 0 ? {} : { subjects }),
+        ...(extras.country === undefined ? {} : { country: extras.country }),
+        ...(extras.asn === undefined ? {} : { asn: extras.asn }),
+        ...(extras.latencyMs === undefined
+          ? {}
+          : { latencyMs: extras.latencyMs }),
+        ...(extras.status === undefined ? {} : { status: extras.status }),
+        ...(decision.score === undefined ? {} : { score: decision.score }),
+        ...(decision.action === "allow" ? { sampleRate: sampleAllows } : {}),
+        ...(extras.sample === undefined ? {} : { sample: extras.sample }),
+      }),
+    );
+    if (events.length > capacity) {
+      events.shift();
+      recorder?.count("events.dropped", { reason: "ring" }, 1, at);
+    }
+    return "kept";
+  };
+
+  const ring: EventRing = {
+    offer: (decision, extras) => admit(decision, extras),
     take: (max) => events.splice(0, Math.max(0, max)),
     giveBack: (taken) => {
       events.unshift(...taken);
@@ -308,5 +356,7 @@ export function createEventRing(options: EventRingOptions): EventRing {
     },
     size: () => events.length,
   };
-  return Object.freeze(ring);
+  const frozen = Object.freeze(ring);
+  OFFERS.set(frozen, admit);
+  return frozen;
 }

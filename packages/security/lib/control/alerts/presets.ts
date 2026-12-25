@@ -153,6 +153,34 @@ export const ALERT_RULE_PRESETS = Object.freeze({
       hours: 24,
     },
   },
+  /** A partner client refused 5 times in 10 minutes, each client on its own (`./partners`' `partners.refused`). */
+  partnerFailures: {
+    title: "Partner calls refused",
+    severity: "warning",
+    condition: {
+      type: "threshold",
+      metric: "partners.refused",
+      groupBy: "client",
+      windowMs: 10 * MINUTE,
+      value: 5,
+    },
+  },
+  /**
+   * A partner client calling from an address it had not called from in 90
+   * days (not its first), each client on its own: one alert per client
+   * while one came in the last 10 minutes.
+   */
+  partnerNewAddress: {
+    title: "Partner client at a new address",
+    severity: "info",
+    condition: {
+      type: "threshold",
+      metric: "partners.new-address",
+      groupBy: "client",
+      windowMs: 10 * MINUTE,
+      value: 1,
+    },
+  },
   /** An agent heard from before, silent for 2 minutes. */
   agentSilent: {
     title: "Agent silent",

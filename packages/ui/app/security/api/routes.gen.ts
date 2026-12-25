@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: c87751a4771f639a
+ * typesHash: 3406224c355c8f12
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "c87751a4771f639a";
+export const typesHash = "3406224c355c8f12";
 
 export interface Schema1 {
   id: string;
@@ -4966,7 +4966,7 @@ export interface Routes {
       };
     };
   };
-  /** The alerts open now on this instance, for the rules the operator may read */
+  /** The alerts open now on this instance, and those closed but not yet acknowledged, for the rules the operator may read */
   "GET /alerts/open": {
     operationId: "getAlertsOpen";
     params: Record<never, never>;
@@ -4976,10 +4976,14 @@ export interface Routes {
     responses: {
       200: {
         items: {
+          id: string;
           rule: string;
           /** global, group:<id> or service:<id> */
           scope: string;
           since: number;
+          closedAt?: number;
+          acknowledgedAt?: number;
+          acknowledgedBy?: string;
         }[];
       };
       400: {
@@ -5063,6 +5067,231 @@ export interface Routes {
         attemptsLeft?: number;
       };
       403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+    };
+  };
+  /** Acknowledges an alert: a closed one is no longer listed, an open one is until it closes */
+  "POST /alerts/open/:id/acknowledge": {
+    operationId: "postAlertsOpenByIdAcknowledge";
+    params: {
+      id: string;
+    };
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      /** why, for the audit log */
+      reason?: string;
+    };
+    responses: {
+      200: {
+        id: string;
+        rule: string;
+        /** global, group:<id> or service:<id> */
+        scope: string;
+        since: number;
+        closedAt?: number;
+        acknowledgedAt?: number;
+        acknowledgedBy?: string;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+      404: {
         type: string;
         title: string;
         status: number;
@@ -14789,6 +15018,7 @@ export interface Routes {
           "analytics:read": boolean;
           "events:read": boolean;
           "alerts:read": boolean;
+          "alerts:acknowledge": boolean;
           "alerts:write": boolean;
           "rules:test": boolean;
           "sessions:write": boolean;
@@ -23688,6 +23918,10 @@ export const manifest = {
   "GET /alerts/open": {
     operationId: "getAlertsOpen",
     statuses: [200, 400, 401, 403, 500],
+  },
+  "POST /alerts/open/:id/acknowledge": {
+    operationId: "postAlertsOpenByIdAcknowledge",
+    statuses: [200, 400, 401, 403, 404, 500],
   },
   "GET /alerts/rules": {
     operationId: "getAlertsRules",

@@ -487,6 +487,20 @@ The silent ones come first, then the loud ones.
     `resealStore()` reports nothing left, or issue the client a new secret.
     A key id keeps its credential kind for good: `registry.put()` refuses a
     key id that once named another kind of credential of the client.
+40. **No partner refusals in the analytics, or no `partner.newAddress`.**
+    The engine has no recorder of its own: pass
+    `partnerVerification({ record: analyticsPartnerHook({ recorder, ring }) })`
+    (from `./analytics`), the partner counterpart of `onDecision:
+    analyticsHook(...)`. Without `record`, nothing is recorded and no
+    address is remembered. The first address a client calls from is learned
+    and never an event; pass `security` (the engine) so a fleet shares the
+    memory, or each process learns each address once. A refusal before the
+    client is known (no token, an unknown client) names no client and
+    counts under `client: "(none)"`.
+41. **An alert that closed is still in `GET /alerts/open`.** Alerts stay
+    listed until acknowledged (`POST /alerts/open/:id/acknowledge`,
+    `alerts:acknowledge`, an operator and up); an item with `closedAt` has
+    closed. A closed one nobody acknowledges goes after 30 days.
 
 ## Testing
 
@@ -850,9 +864,9 @@ Types: `AgentAlert`, `AgentArtefact`, `AgentBanReport`, `AgentBanReportAnswer`, 
 
 ### `@bunnery/security/analytics`
 
-Values: `ANALYTICS_METRICS`, `CRAWLER_OUTCOMES`, `CREDENTIAL_HEADERS`, `DEFAULT_EVENT_CAPS`, `DEFAULT_RETENTION`, `EVENT_BATCH_FORMAT`, `EVENT_BATCH_LIMITS`, `EventBatchError`, `LATENCY_BUCKETS_MS`, `LOGIN_FAILURE_MEMORY_MS`, `MAX_RETENTION`, `OTHER`, `REDACTED`, `REDACTED_SEGMENT`, `REDACTION_LIMITS`, `REFUSING_ACTIONS`, `SENSITIVE_KEY_WORDS`, `SENSITIVE_PROFILES`, `SpaceSaving`, `TRUNCATED`, `analyticsHook`, `analyticsMaintenance`, `analyticsSignalHook`, `createAnalyticsRecorder`, `createEventRing`, `createRedactor`, `decodeEventBatch`, `ingestEventBatch`, `looksLikeCredential`
+Values: `ANALYTICS_METRICS`, `CRAWLER_OUTCOMES`, `CREDENTIAL_HEADERS`, `DEFAULT_EVENT_CAPS`, `DEFAULT_RETENTION`, `EVENT_BATCH_FORMAT`, `EVENT_BATCH_LIMITS`, `EventBatchError`, `LATENCY_BUCKETS_MS`, `LOGIN_FAILURE_MEMORY_MS`, `MAX_RETENTION`, `OTHER`, `REDACTED`, `REDACTED_SEGMENT`, `REDACTION_LIMITS`, `REFUSING_ACTIONS`, `SENSITIVE_KEY_WORDS`, `SENSITIVE_PROFILES`, `SpaceSaving`, `TRUNCATED`, `analyticsHook`, `analyticsMaintenance`, `analyticsPartnerHook`, `analyticsSignalHook`, `createAnalyticsRecorder`, `createEventRing`, `createRedactor`, `decodeEventBatch`, `ingestEventBatch`, `looksLikeCredential`
 
-Types: `AgentEventBatch`, `AnalyticsHookOptions`, `AnalyticsMaintenance`, `AnalyticsMaintenanceOptions`, `AnalyticsRecord`, `AnalyticsRecorder`, `AnalyticsRecorderOptions`, `AnalyticsRecorderStats`, `AnalyticsSubjectKind`, `CrawlerOutcome`, `DecisionExtras`, `EventCap`, `EventCaps`, `EventExtras`, `EventRing`, `EventRingOptions`, `MaintenanceReport`, `OfferResult`, `RedactionOptions`, `Redactor`, `RequestSample`, `SampleInput`, `SignalRecord`, `SpaceSavingEntry`
+Types: `AgentEventBatch`, `AnalyticsHookOptions`, `AnalyticsMaintenance`, `AnalyticsMaintenanceOptions`, `AnalyticsPartnerHookOptions`, `AnalyticsRecord`, `AnalyticsRecorder`, `AnalyticsRecorderOptions`, `AnalyticsRecorderStats`, `AnalyticsSubjectKind`, `CrawlerOutcome`, `DecisionExtras`, `EventCap`, `EventCaps`, `EventExtras`, `EventRing`, `EventRingOptions`, `MaintenanceReport`, `OfferResult`, `RedactionOptions`, `Redactor`, `RequestSample`, `SampleInput`, `SignalRecord`, `SpaceSavingEntry`
 
 ### `@bunnery/security/bundle`
 
@@ -906,7 +920,7 @@ Types: `ExtractedIntel`, `FeedFetch`, `FeedRefresh`, `FeedStatus`, `IntelLookup`
 
 Values: `issueClientSecret`, `partnerClientSchema`, `partnerOf`, `partnerRegistry`, `partnerVerification`, `rotateCredentials`
 
-Types: `AuthenticatedClient`, `ClientAuthentication`, `Ed25519PublicJwk`, `IssuedClientSecret`, `PartnerChange`, `PartnerClient`, `PartnerProblem`, `PartnerRegistry`, `PartnerRegistryOptions`, `PartnerSettings`, `PartnerToken`, `PartnerVerification`, `PartnerVerificationOptions`, `PartnerWrite`, `TokenRefusal`, `UnreadablePartnerSecret`, `VerifiedPartner`
+Types: `AuthenticatedClient`, `ClientAuthentication`, `Ed25519PublicJwk`, `IssuedClientSecret`, `PartnerChange`, `PartnerClient`, `PartnerEvent`, `PartnerProblem`, `PartnerRegistry`, `PartnerRegistryOptions`, `PartnerSettings`, `PartnerToken`, `PartnerVerification`, `PartnerVerificationOptions`, `PartnerWrite`, `TokenRefusal`, `UnreadablePartnerSecret`, `VerifiedPartner`
 
 ### `@bunnery/security/sealing`
 

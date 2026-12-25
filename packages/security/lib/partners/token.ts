@@ -21,6 +21,15 @@ import {
 } from "@bunnery/signatures/server";
 import { parseAddress } from "../ip/address";
 import { clientCertificate } from "./certificate";
+import type { Recording } from "./recording";
+
+/** The client and the address, once a token request reached them. */
+interface Seen {
+  /** The client. */
+  client: PartnerClient | undefined;
+  /** Its address. */
+  address: string | undefined;
+}
 
 /** RFC 7523's `client_assertion_type` for a JWT. */
 export const JWT_BEARER =
@@ -152,6 +161,8 @@ export interface AuthenticatorContext {
   readonly bodyOf: (req: BunRequest) => Promise<Uint8Array | undefined>;
   /** Called once per compiled client refused for the floor. */
   readonly onBelowFloor: (req: BunRequest, client: CompiledClient) => void;
+  /** Where refusals are recorded, when they are. */
+  readonly recording: Recording | undefined;
 }
 
 /** A refusal with its reason appended to the description, unless uniform. */
@@ -285,11 +296,13 @@ export function createAuthenticator(context: AuthenticatorContext): {
     addressOf,
     bodyOf,
     onBelowFloor,
+    recording,
   } = context;
   let storeLoggedAt = -Infinity;
 
-  const authenticateClient = async (
+  const authenticate = async (
     req: BunRequest,
+    seen: Seen | undefined,
   ): Promise<ClientAuthentication> => {
     if (endpoint === undefined)
       throw new ConfigError(
@@ -363,6 +376,11 @@ export function createAuthenticator(context: AuthenticatorContext): {
       return fail("client-unknown");
     const now = Date.now();
     const c = compiled.get(client, now);
+    const address = addressOf(req);
+    if (seen !== undefined) {
+      seen.client = client;
+      seen.address = address;
+    }
     if (!c.active) return fail("client-inactive");
 
     // 3. The floor.
@@ -372,7 +390,6 @@ export function createAuthenticator(context: AuthenticatorContext): {
     }
 
     // 4. The address.
-    const address = addressOf(req);
     if (c.allowlist !== undefined) {
       const parsed = parseAddress(address);
       if (parsed === null || c.allowlist.match(parsed).length === 0)
@@ -500,6 +517,27 @@ export function createAuthenticator(context: AuthenticatorContext): {
       confirmation,
       tokenType: c.binding === "dpop" ? "DPoP" : "Bearer",
     };
+  };
+
+  const authenticateClient = async (
+    req: BunRequest,
+  ): Promise<ClientAuthentication> => {
+    if (recording === undefined) return await authenticate(req, undefined);
+    const seen: Seen = { client: undefined, address: undefined };
+    const outcome = await authenticate(req, seen);
+    if (!outcome.ok)
+      recording.refused(
+        req,
+        {
+          endpoint: "token",
+          client: seen.client,
+          address: seen.address ?? addressOf(req),
+        },
+        outcome.reason,
+        outcome.status,
+        outcome.description,
+      );
+    return outcome;
   };
 
   const tokenEndpoint: ReturnType<
