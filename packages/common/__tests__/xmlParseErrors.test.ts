@@ -82,6 +82,10 @@ describe.each([
     ],
     // Elements still open at the end are closed there.
     ["<a><b>", undefined],
+    // An end tag closes the element open there, whatever it names, as
+    // fast-xml-parser's XMLParser reads it: the READMEs say so.
+    ["<a></b>", { a: "" }],
+    ["<a><b>1</c></a>", { a: { b: 1 } }],
   ])("%s still reaches the route", async (xml, parsed) => {
     const [status, answer] = await post(url, xml, "application/xml");
     expect(status).toBe(200);

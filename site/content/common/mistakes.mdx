@@ -96,7 +96,7 @@ WARN  Unhandled error while handling a request {
 } SyntaxError: JSON Parse error: Expected '}'
 ```
 
-The caller sent a body marked as JSON that is not valid JSON. A body marked as XML that is not valid XML gets the same answer. @bunnery/common refuses it before your route runs, with `400 Bad Request`, and logs it as a warning: the mistake is the caller's, not yours. To answer it as JSON instead of an HTML page, add an error handler: the error has `status: 400` and `type: "entity.parse.failed"`.
+The caller sent a body marked as JSON that is not valid JSON. A body marked as XML that has no element, stops inside a start tag or is nested too deeply gets the same answer. End tags are not checked against their start tags, as with fast-xml-parser: `<a></b>` reads as `{ a: "" }`. @bunnery/common refuses it before your route runs, with `400 Bad Request`, and logs it as a warning: the mistake is the caller's, not yours. To answer it as JSON instead of an HTML page, add an error handler: the error has `status: 400` and `type: "entity.parse.failed"`.
 
 ## Missing parameter name at index 4
 
