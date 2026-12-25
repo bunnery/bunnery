@@ -81,7 +81,8 @@ stand, marked "2026-10-11", and superseded text is kept with its reason.
 
 ### Contents
 
-Start with [Status (2026-10-11)](#status-2026-10-11).
+Start with [Status (2026-12-25)](#status-2026-12-25), then
+[Status (2026-10-11)](#status-2026-10-11).
 
 1. [Executive summary](#1-executive-summary)
 2. [What exists today](#2-what-exists-today)
@@ -113,6 +114,67 @@ closed (a closed-source key format, a docs page that is now a deprecation
 stub) the row says so in place. Nothing here was measured;
 the performance figures in §9 are predictions, and §9.3 says how to measure
 them.
+
+---
+
+## Status (2026-12-25)
+
+Checked on 2026-12-25 against `origin/develop` at `45979ca9` (#1261). The
+2026-10-11 table below still holds row by row: **no phase moved**. Nothing has
+merged under this plan since #379, and only three kinds of commit touched
+`packages/jobs/lib/remote/` since: the repository-wide moves, the lint and
+format passes, and the ones listed here. Paths are under `packages/jobs/`.
+
+**What changed around the plan, not in it:**
+
+<!-- rename-map:begin: the old names below are records; scripts/rename.ts and --check skip them -->
+
+- **The rename to @bunnery** (4.0.0, 2026-12-08): `packages/bun-jobs` is
+  `packages/jobs`, `@kingsleyweb/bun-jobs` is `@bunnery/jobs`, and the UI is
+  `@bunnery/ui`'s `/jobs` (`packages/ui/app/jobs/`). The plan's paths and
+  package names were rewritten; its wire strings stay as they are
+  (`bun-jobs-protocol`, `bun-jobs-signature`, `bun-jobs-id`, `bun-jobs.v1`,
+  `bun-jobs:canary`), by the naming rule's "stored data and wire" exception.
+
+<!-- rename-map:end -->
+
+- **The signed envelope moved to @bunnery/common** (`ce5f63df`, the security
+  plan's PR-P4): the HMAC, the nonce cache and `signEnvelope`/`verifyEnvelope`
+  live in `packages/common/lib/envelope/`, and `lib/remote/{signing,nonce,mac,constants}.ts`
+  are thin bindings with every name unchanged. PR-2a4's host side signs
+  through the same bindings.
+- **@bunnery/sql** (PR-D0a/b): the SQL drivers' dialects and schema sync
+  moved there. No remote PR touches a driver, so nothing here changes.
+- **The SSE parser and encoder are @bunnery/common's** (`20b4fee9`):
+  `lib/remote/protocol/sse.ts` is a binding. PR-2a8 builds on it.
+- **`RemoteMessageTooLargeError` already exists** (`shared/errors.ts`, used
+  by the reference executor), so PR-2a4 reuses it rather than adding it.
+  `HandlerNotFoundError` is still only a string in `remote/executor/executor.ts`.
+- **Bun**: development is on 1.5.0 (`1.5.0+9749a871a`), users on 1.4.2. R21's
+  re-measure rows (PR-2a9, PR-2b3) now measure on a stable release.
+- **Gates**: `bun check`, not tsc; `bun lint` and `bun fmt`, not ESLint
+  ("The gate, per PR" below says `CI=1 bunx eslint .`: read `bun run lint`
+  and `bun run format:check`); the coordinator runs the full suites once on
+  combined work; every request path is written for the JIT and `--aot`; no
+  plan citation in shipped text. A `./providers/*` or `./gateway` entry that
+  serves requests joins `REQUEST_ENTRIES` in `scripts/aot-explain.ts`.
+- **`lib/providers/local`** exists (`localCompute`, #268) but is exported
+  from `./provider`; there is still no `./providers/*` key.
+
+**Still open from the 2026-10-11 table, re-checked:** no `"endpoint"` in
+`WORKER_TARGET_KINDS` (`shared/workers.ts:221-227`); no `RemoteWorker`,
+`RemoteEndpointTarget`, `RemoteAttemptLostError` or `docs/remote/`; no
+`execute` facet (`provider/version.ts:29-33`); no `lib/provider/auth/`; no
+`./adapters/*`, `./gateway` or bench `push-loopback`; `RunnerController.info()`
+still casts `runMode` unchecked (`runner/RunnerController.ts:525`); no
+`defineProcessors` or container-target example in `examples/` or
+`playground/`.
+
+**The order now being built** (the user, 2026-12-25: the whole plan, not part
+of 4.4.0): 2a from PR-2a4 with PR-i4, then 2b, 2r, 2c–2f, the isolation
+pieces (PR-i2, i3's network, i5, i7), 1.5c–1.5e, 1.5g and 1.5s, Phase 3, Phase
+4, and the follow-ups above. The estimates are the 2026-10-11 ones: ~136.5 d
+in all, ~43.75 d on the critical path.
 
 ---
 
