@@ -205,7 +205,9 @@ The silent ones come first, then the loud ones.
 13. **A brand logo on a CDN, or a brand that never shows.** `brand.logo`
     and `logoDark` must be a path on the UI's origin or a
     `data:image/svg+xml` URL (the pages' CSP allows no other images); an
-    `https://` logo throws `ConfigError` (a `TypeError` for a mount). The
+    `https://` logo throws `ConfigError` (a `TypeError` for a mount) unless
+    a served UI lists its origin in `imageSources`, which adds it to the
+    page's `img-src`. A mount's images follow the host page's CSP. The
     brand is drawn only with `shell` `"full"` or `"tabs"`, so a mount, whose
     default is `"none"`, shows it only when given a shell.
 14. **`sections` used as access control.** `{ bans: false }` (security) or

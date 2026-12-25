@@ -58,6 +58,21 @@ export interface SecurityUiBaseOptions extends UiLocaleOptions<SecurityUiMessage
    */
   brand?: UiBrand;
   /**
+   * Origins the page may load images from besides its own, such as
+   * `["https://cdn.example.com"]`: added to its Content-Security-Policy's
+   * `img-src`, so a `brand.logo` may sit on one of them. Each must be an
+   * `http(s)` origin with no path; a bad value is a `ConfigError`.
+   * Default: none, images from this origin and `data:` URLs only.
+   */
+  imageSources?: readonly string[];
+  /**
+   * A stylesheet of yours on this origin (`"/brand.css"`), linked after the
+   * UI's own so its rules win: set the documented custom properties there.
+   * A path starting with one `/`; a bad value is a `ConfigError`.
+   * Default: none.
+   */
+  stylesheet?: string;
+  /**
    * The header every mutation carries, as the API's `csrf.header`. Default
    * the API's default, `x-bun-security-csrf`; `/meta` reports the real one
    * once signed in. The type is every UI's (`string | false`), but the

@@ -92,6 +92,17 @@ const CSP_TOKEN = /^[^\s;,]+$/;
  * a widget's hosts (a CAPTCHA provider's) where a UI shows one.
  */
 export function cspHeader(options: CspOptions): string {
+  return pageCspHeader(options, []);
+}
+
+/**
+ * {@link cspHeader} with a served UI's `imageSources` after `img-src`'s
+ * `'self' data:` (a source that is not a single CSP token is dropped).
+ */
+export function pageCspHeader(
+  options: CspOptions,
+  imageSources: readonly string[],
+): string {
   const tokens = (sources: readonly string[] | undefined): string[] =>
     (sources ?? []).filter((source) => CSP_TOKEN.test(source));
   const connect = ["'self'", ...tokens(options.connectSrc)];
@@ -101,11 +112,12 @@ export function cspHeader(options: CspOptions): string {
     ...tokens(options.scriptSrc),
   ];
   const frame = tokens(options.frameSrc);
+  const images = ["'self'", "data:", ...tokens(imageSources)];
   return [
     "default-src 'self'",
     `script-src ${script.join(" ")}`,
     "style-src 'self'",
-    "img-src 'self' data:",
+    `img-src ${images.join(" ")}`,
     `connect-src ${connect.join(" ")}`,
     ...(frame.length === 0 ? [] : [`frame-src 'self' ${frame.join(" ")}`]),
     "base-uri 'none'",
@@ -137,6 +149,12 @@ export interface ShellConfig {
     Partial<Pick<UiI18nConfig, "fallbackLocale">>;
 }
 
+/** What a served page adds to the shell beyond its config. */
+export interface ShellPage {
+  /** The `stylesheet` option, checked: linked after the UI's own stylesheets. Default: none. */
+  stylesheet?: string | null;
+}
+
 /**
  * Prepares the shell for a mount and a bundle. The returned function only
  * splices a nonce in. `elementId` is the id of the
@@ -148,6 +166,7 @@ export function createUiShellRenderer(
   elementId: string,
   config: ShellConfig,
   assets: UiAssets,
+  page: ShellPage = {},
 ): ShellRenderer {
   const id = escapeHtml(elementId);
   const href = (name: string): string =>
@@ -158,6 +177,11 @@ export function createUiShellRenderer(
     .map(
       (name) =>
         `<link rel="stylesheet" href="${href(name)}" integrity="${integrity(name)}">`,
+    )
+    .concat(
+      page.stylesheet == null
+        ? []
+        : [`<link rel="stylesheet" href="${escapeHtml(page.stylesheet)}">`],
     )
     .join("\n    ");
   const title = escapeHtml(brandedTitle(config.title, config.brand));

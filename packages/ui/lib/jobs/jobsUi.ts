@@ -41,7 +41,10 @@ import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
 import { resolveBrand } from "../kit/browser/brand";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
-import { connectSources, createShellRenderer } from "./shell";
+import { connectSources } from "./shell";
+import { resolveImageSources, resolveStylesheet } from "../kit/served";
+import { createUiShellRenderer } from "../kit/shell";
+import { JOBS_UI_CONFIG_ELEMENT_ID } from "./browser/config";
 
 /** The UI's default mount path. */
 export const DEFAULT_BASE_PATH = "/jobs";
@@ -235,10 +238,12 @@ export function createJobsUi(
 
   // The starting scheme goes to the browser; colours become a stylesheet.
   const theme = resolveThemeInput(options.theme, fail);
+  const imageSources = resolveImageSources(options.imageSources, fail);
+  const stylesheet = resolveStylesheet(options.stylesheet, fail);
   const config = freezeConfig<JobsUiConfig>({
     version: 1,
     title,
-    brand: resolveBrand(options.brand, fail),
+    brand: resolveBrand(options.brand, fail, imageSources),
     basePath,
     assetsPath: `${basePath}${ASSETS_SUBPATH}`,
     apiBase: target.apiBase,
@@ -294,10 +299,13 @@ export function createJobsUi(
     problem: sendProblem,
     loadAssets,
     createRenderer: (assets, i18n) =>
-      createShellRenderer(
+      createUiShellRenderer(
+        JOBS_UI_CONFIG_ELEMENT_ID,
         i18n === undefined ? config : { ...config, i18n },
         assets,
+        { stylesheet },
       ),
+    imageSources,
     i18n: config.i18n,
     // The Host header first: it is the origin the browser loaded the page
     // from. `connectSources` drops it unless it is a plain `host[:port]`.
