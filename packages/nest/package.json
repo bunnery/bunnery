@@ -52,6 +52,11 @@
       "types": "./dts/encryption/index.d.ts",
       "default": "./lib/encryption/index.ts"
     },
+    "./mtls": {
+      "@bunnery/source": "./lib/mtls/index.ts",
+      "types": "./dts/mtls/index.d.ts",
+      "default": "./lib/mtls/index.ts"
+    },
     "./jobs": {
       "@bunnery/source": "./lib/jobs/index.ts",
       "types": "./dts/jobs/index.d.ts",
@@ -91,6 +96,11 @@
       "@bunnery/source": "./lib/encryption/index.ts",
       "types": "./dts/encryption/index.d.ts",
       "default": "./lib/encryption/index.ts"
+    },
+    "./lib/mtls": {
+      "@bunnery/source": "./lib/mtls/index.ts",
+      "types": "./dts/mtls/index.d.ts",
+      "default": "./lib/mtls/index.ts"
     },
     "./lib/jobs": {
       "@bunnery/source": "./lib/jobs/index.ts",

@@ -65,6 +65,7 @@ import {
   BunResponse,
   BunRouter,
   BunViews,
+  ConfigError,
   cors,
   createRequestTimeoutError,
   createServeStaticHandler,
@@ -105,6 +106,10 @@ import {
   VersioningType,
 } from "@nestjs/common";
 import { containerListenHint } from "@bunnery/common/lib/listenHint";
+import {
+  markVerifyingServer,
+  REBIND_LISTENER,
+} from "@bunnery/common/lib/mtls/listener";
 import {
   answerFailure,
   currentFailure,
@@ -3272,28 +3277,11 @@ export class BunHttpAdapter<
 
     let httpServer: BunWebSocketServerType<customWebsocketDataType>;
     try {
-      httpServer = Bun.serve<
-        WebSocketClientData<customWebsocketDataType>,
-        routesType
-      >({
-        ...(this.serverOptions || {}),
-        // `Bun.serve` refuses a hostname beside `unix`. Typed as the TCP
-        // shape: the `server` option's type is, and `unix` is the one key
-        // this adds to it.
-        ...((socketPath !== undefined
+      httpServer = this.#bind(
+        socketPath !== undefined
           ? { unix: socketPath }
-          : { port: portNumber, hostname: host }) as {
-          port: number;
-          hostname: string;
-        }),
-        ...serverMode(this.serverOptions),
-        fetch: (nativeRequest: Request, server) =>
-          this.#handle(nativeRequest, server),
-        websocket: this.buildServerWebSocketHandler(),
-        error: (err) => {
-          return this.#answerError(err);
-        },
-      });
+          : { port: portNumber, hostname: host },
+      );
     } catch (error) {
       // A busy port (`EADDRINUSE`), a hostname that does not resolve, a port
       // needing privileges: reported, as `node:http` does, never bound
@@ -3329,6 +3317,83 @@ export class BunHttpAdapter<
     await done(this._serverInstance);
 
     return this._serverInstance;
+  }
+
+  /**
+   * Binds `Bun.serve` at `address` with the adapter's server options and
+   * handlers, and records whether its TLS verifies client certificates, so
+   * that `clientCertificate()` of `@bunnery/common/mtls` reports
+   * `source: "listener"` for its requests.
+   */
+  #bind(
+    address:
+      | { readonly unix: string }
+      | { readonly port: number; readonly hostname: string },
+  ): BunWebSocketServerType<customWebsocketDataType> {
+    const server = Bun.serve<
+      WebSocketClientData<customWebsocketDataType>,
+      routesType
+    >({
+      ...(this.serverOptions || {}),
+      // `Bun.serve` refuses a hostname beside `unix`. Typed as the TCP
+      // shape: the `server` option's type is, and `unix` is the one key
+      // this adds to it.
+      ...(address as { port: number; hostname: string }),
+      ...serverMode(this.serverOptions),
+      fetch: (nativeRequest: Request, served) =>
+        this.#handle(nativeRequest, served),
+      websocket: this.buildServerWebSocketHandler(),
+      error: (err) => {
+        return this.#answerError(err);
+      },
+    });
+    markVerifyingServer(server, this.serverOptions?.tls);
+    return server;
+  }
+
+  /**
+   * `rotateListener()`'s seam (`@bunnery/common/mtls`): binds a second
+   * listener on the running one's address with `tls`, which `reusePort`
+   * lets share the port, makes it the adapter's server, then stops the old
+   * one as {@link close} does: in-flight requests finish (at most
+   * `closeDrainTimeout`), then it is closed. New connections get the new
+   * certificate, client CA or CRL; none is refused meanwhile.
+   *
+   * @internal
+   */
+  async [REBIND_LISTENER](tls: unknown): Promise<void> {
+    const old = this._serverInstance;
+    if (old === undefined || !this.isServerListening) {
+      throw new ConfigError(
+        "rotateListener(): the adapter is not listening; call listen() first",
+      );
+    }
+    if (this._listeningSocketPath !== undefined) {
+      throw new ConfigError(
+        "rotateListener(): the adapter listens on a unix socket, which two listeners cannot share; restart the process to rotate",
+      );
+    }
+    const options = this.serverOptions ?? {};
+    if (options.reusePort !== true) {
+      throw new ConfigError(
+        "rotateListener(): the adapter must listen with server: { reusePort: true } so a second listener can share its port (Linux only; elsewhere, restart the process to rotate)",
+      );
+    }
+    const previous = options.tls;
+    options.tls = tls as typeof previous;
+    this.serverOptions = options;
+    let next: BunWebSocketServerType<customWebsocketDataType>;
+    try {
+      next = this.#bind({
+        port: Number(this._listeningPort),
+        hostname: this._listeningHost,
+      });
+    } catch (error) {
+      options.tls = previous;
+      throw error;
+    }
+    this._serverInstance = next;
+    await this.#stopServer(old);
   }
 
   /**

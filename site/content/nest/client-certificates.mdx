@@ -1,0 +1,149 @@
+---
+title: Accept a partner's certificate in NestJS on Bun
+navTitle: Client certificates
+description: Let a NestJS route on Bun accept only one partner's certificate, with ClientCertificateGuard and @ClientCertificate() from @bunnery/nest/mtls.
+---
+
+Some callers are other systems, not people: a partner's server, a payment provider, another of your own services. With **mTLS** (mutual TLS) such a caller proves who it is by showing a **client certificate**, a file signed by an authority you trust. In this page a NestJS route accepts orders only from one partner's certificate.
+
+Most apps sit behind a proxy or a load balancer that checks the certificate and forwards it, or its **thumbprint**, a short fingerprint that names one certificate, in a header. Your app believes that header only from the proxy. [Know which client is calling with mTLS in Bun](/common/client-certificates/) explains the idea, and how `Bun.serve` can check certificates itself; this page shows the NestJS side.
+
+## Try it
+
+Make a project:
+
+```sh title="Terminal"
+mkdir partner-api
+cd partner-api
+bun init -y
+bun add @bunnery/nest @bunnery/common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The controller takes orders. `ClientCertificateGuard` lets a request through only with a certificate whose thumbprint is in the list, and `@ClientCertificate()` hands the method that certificate:
+
+```ts title="orders.controller.ts" from="examples/docs/nest/client-certificates/orders.controller.ts"
+import { ClientCertificate, ClientCertificateGuard } from "@bunnery/nest/mtls";
+import { Controller, Post, UseGuards } from "@nestjs/common";
+
+// The SHA-256 thumbprint of the one partner certificate these routes accept.
+const PARTNER = "CC60__qPq8xqEm_2DIxw7bpyjcgphI3r7K3_DlM8pds";
+
+@Controller("orders")
+@UseGuards(new ClientCertificateGuard({ thumbprints: [PARTNER] }))
+export class OrdersController {
+  @Post()
+  create(@ClientCertificate() certificate: ClientCertificate) {
+    return `Order accepted from ${certificate.thumbprint}`;
+  }
+}
+```
+
+The module lists the controller:
+
+```ts title="app.module.ts" from="examples/docs/nest/client-certificates/app.module.ts"
+import { Module } from "@nestjs/common";
+import { OrdersController } from "./orders.controller";
+
+@Module({ controllers: [OrdersController] })
+export class AppModule {}
+```
+
+`main.ts` tells the app which proxy to believe, then sends two orders through `adapter.fetch()`, which runs a request through the app without opening a port:
+
+```ts title="main.ts" from="examples/docs/nest/client-certificates/main.ts"
+import "reflect-metadata";
+import { forwardedClientCertificate } from "@bunnery/common/mtls";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+
+// Believe the certificate header only from the proxy on this computer.
+app.use(
+  forwardedClientCertificate({
+    from: { header: "x-client-cert-sha256", thumbprint: true },
+    proxies: "loopback",
+  }),
+);
+await app.init();
+
+const partner = "CC60__qPq8xqEm_2DIxw7bpyjcgphI3r7K3_DlM8pds";
+
+// The proxy checked the partner's certificate and forwards its thumbprint.
+const fromProxy = await adapter.fetch("/orders", {
+  method: "POST",
+  remoteAddress: "127.0.0.1",
+  headers: { "x-client-cert-sha256": partner },
+});
+console.log(fromProxy.status, await fromProxy.text());
+
+// Someone who skips the proxy and writes the header themselves.
+const forged = await adapter.fetch("/orders", {
+  method: "POST",
+  remoteAddress: "198.51.100.9",
+  headers: { "x-client-cert-sha256": partner },
+});
+const { code } = (await forged.json()) as { code: string };
+console.log(forged.status, code);
+
+await app.close();
+```
+
+`forwardedClientCertificate()` reads the header, but only from the addresses in `proxies`; from anyone else it removes the header before NestJS sees the request. `app.use()` runs it before every route.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+201 Order accepted from CC60__qPq8xqEm_2DIxw7bpyjcgphI3r7K3_DlM8pds
+401 client-certificate-required
+```
+
+The second order wrote the same header, but it came from `198.51.100.9`, not from the proxy, so the app saw no certificate and the guard refused it.
+
+## What the guard answers
+
+A refused request gets `401` with a JSON body whose `code` says why:
+
+| `code`                        | When                                                 |
+| ----------------------------- | ---------------------------------------------------- |
+| `client-certificate-required` | The request has no certificate the app believes      |
+| `client-certificate-unknown`  | It has one, but it matches none of the guard's rules |
+
+The guard writes that answer itself, so your exception filters never reshape it: a partner's program can rely on the `code`. Besides `thumbprints`, the guard takes `uris`, the names a certificate carries such as `spiffe://example.test/billing-api`, and `match`, a function of your own. With no options, `@UseGuards(ClientCertificateGuard)` accepts any certificate the app believes.
+
+To swap a partner's certificate without refusing anyone, list the old and the new thumbprint together, then remove the old one.
+
+## Without a proxy
+
+`mtls()` from `@bunnery/common/mtls`, given as the adapter's `server.tls`, makes Bun check the certificate itself during the connection's setup. A client without a certificate from your authority never reaches NestJS. But Bun does not tell your code **which** certificate it was, so `@ClientCertificate()` has `source: "listener"` and no thumbprint: a guard with `thumbprints` refuses those requests, and one with no options accepts them.
+
+## Next
+
+For every option, the proxy presets and rotating the server's own certificate, read [NestJS client certificates](/nest/reference/mtls/).

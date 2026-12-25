@@ -130,6 +130,14 @@
     "from": ["packages/nest/README.md#encrypted-requests-encryptionmodule"]
   },
   {
+    "url": "/nest/reference/mtls/",
+    "title": "NestJS client certificates: mTLS options",
+    "navTitle": "Client certificates",
+    "description": "@bunnery/nest/mtls: @ClientCertificate(), ClientCertificateGuard and its 401 codes, certificates forwarded by a proxy, mtls() on the adapter, rotation.",
+    "intro": "How a NestJS app on Bun reads and requires a client certificate. For a guided example, read [Accept a partner's certificate in NestJS on Bun](/nest/client-certificates/).",
+    "from": ["packages/nest/README.md#client-certificates-bunnerynestmtls"]
+  },
+  {
     "url": "/nest/reference/exports/",
     "title": "@bunnery/nest exports, examples and packages",
     "navTitle": "Exports and examples",

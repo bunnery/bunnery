@@ -252,6 +252,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
   },
   {
     pkg: "nest",
+    subpath: "mtls",
+    file: "lib/mtls/index.ts",
+    why: "ClientCertificateGuard and @ClientCertificate(): run on every guarded Nest request",
+  },
+  {
+    pkg: "nest",
     subpath: "security",
     file: "lib/security/index.ts",
     why: "SecurityGuard: decides every Nest request",
