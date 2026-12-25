@@ -995,8 +995,9 @@ Each is logged at most once per mount (for `describeAuth`, once per instance), w
 | `field-without-placeholder` | `describeAuth`: a sign-up or profile field has no example to show (once per field). |
 | `unvalidated-field` | `describeAuth`: a field of `user.additionalFields` has no validator, so better-auth stores any value for it (once per field). |
 | `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and a limit of @bunnery/security (a declared limit, a preset, a route profile's, the login defences), or a @bunnery/common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |
+| `double-captcha` | better-auth's `captcha` plugin and a CAPTCHA rule of @bunnery/security both verified a sign-in's token: @bunnery/security verified it, then the plugin refused it (`VERIFICATION_FAILED`), since a token is good once. The fields name the `path` and the @bunnery/security `rule`. Keep one of them on those routes. Once per path, at its first such request. |
 
-For the last, @bunnery/auth loads @bunnery/security lazily, only when better-auth's
+For `rate-limit`, @bunnery/auth loads @bunnery/security lazily, only when better-auth's
 limiter is on, and only to ask whether one of its limits counted the request
 (`requestSecurity(req).counted`), under `installSecurity` on @bunnery/common or
 `withSecurity` around `withAuth` on a plain `Bun.serve`; an app without
@@ -1006,6 +1007,20 @@ say, and only bans, honeypots and request rules in use) draws no warning.
 @bunnery/security 3.4.0 and older do not say whether they counted a request, so there
 the warning is logged for any request they saw. @bunnery/auth never turns either
 limiter off.
+
+For `double-captcha`, it loads @bunnery/security only when the instance has
+better-auth's `captcha` plugin, and asks only after better-auth refused a
+request with `403` (`requestSecurity(req).captcha`, @bunnery/security 4.4.0
+or later). The plugin always asks, on its fixed endpoints; @bunnery/security's
+CAPTCHA rules can ask only after failed sign-ins, offer several providers and
+a fallback, and count passes and failures. `authSignInProfiles(auth)` marks
+better-auth's sign-in and password-reset routes with the `login` and `reset`
+profiles (sign-up too with `routes: { "/sign-up/email": "signup" }`) and
+reads the attempted username, so a rule with
+`profile: "login"` (`require: { afterFailures: 3, by: "username" }`
+included) works on better-auth with no other change. Both read the token from
+the `x-captcha-response` header, so a better-auth client that sends it keeps
+working when the app moves from the plugin to @bunnery/security.
 
 ## Errors
 

@@ -4796,7 +4796,7 @@ application served by `BunHttpAdapter`.
 @bunnery/security is an optional peer: install it to use this subpath.
 
 ```ts
-import { SecurityModule, SecurityProfile, SkipSecurity, InjectSecurity } from "@bunnery/nest/security";
+import { SecurityModule, SecurityProfile, SkipSecurity, InjectSecurity, RequireCaptcha } from "@bunnery/nest/security";
 
 @Module({
   imports: [
@@ -4874,6 +4874,42 @@ and `explain()` in services.
 `@SkipSecurity("limit:per-user", "csrf")` lets through only refusals by
 those rules, which still count. The early stage runs before routing, so a
 route cannot skip it: an allow list entry exempts a client there.
+
+**CAPTCHAs.** With `captcha: captchaProviders({ … })` in `forRoot`'s
+options, `SecurityGuard` runs @bunnery/security's CAPTCHA check on each
+request the route stage admitted: the policy's CAPTCHA rules, a `captcha`
+decision (a list entry's, a request rule's, a CAPTCHA ban's), and the
+route's `@RequireCaptcha()`. The token is read from the
+`x-captcha-response` header, then from the body Nest's adapter parsed
+before the guards (the provider's form field, such as
+`cf-turnstile-response`, or a JSON `captchaToken`).
+
+```ts
+@Post("contact") @RequireCaptcha() contact() {}       // the first provider registered
+@Post("login")
+@RequireCaptcha({ provider: "recaptcha", action: "login", minScore: 0.5 })
+login() {}
+@Post("signup") @RequireCaptcha("signup") signup() {} // the policy's rule "signup"
+```
+
+`@RequireCaptcha()` goes on a handler or a controller (the handler's wins)
+and takes what @bunnery/security's `requireCaptcha()` takes: it replaces
+the policy's choice of rule on that route (the
+[CAPTCHA rules](../security/README.md#captcha-rules) section says how).
+A malformed argument throws a `TypeError` when the class is defined. A
+provider that is not registered is a `ConfigError` on the first request,
+as is a route that requires a CAPTCHA on an engine with no `captcha`.
+
+A refusal (`403` with `captcha_required` or `captcha_failed`, `503` with
+`captcha_unavailable`) is the problem with its `captcha` member, the
+providers to show. The guard sends it itself, before Nest's exception
+layer, so no exception filter can reshape the `code` a client's widget
+acts on, and throws a `SecurityCaptchaException` (an `HttpException`)
+whose `check` says what the CAPTCHA check made of the request and whose
+`sent` is `true`: a filter of the app's own must leave the response
+alone. On better-auth's routes under `AuthModule`, the module runs the
+same check ahead of better-auth, reading the header only (better-auth
+reads the body itself). A remembered pass's cookie is set on the answer.
 
 **The boot self-test.** When the application bootstraps, the module sends one
 marked request through the adapter (the early stage explains it, never

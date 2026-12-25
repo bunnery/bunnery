@@ -248,10 +248,12 @@ export function withSecurity<
     decision: Decision,
     request: Request,
     server: TServer,
+    check?: CaptchaCheck,
   ): TResult | Promise<TResult> => {
     const state = createState(request, security);
     state.facts = facts;
     state.early = decision;
+    state.captcha = check;
     if (facts.profile !== undefined) {
       // No route marks it here: the option named it, and no route takes
       // cross-site requests on purpose (there is no CSRF check to waive).
@@ -328,9 +330,9 @@ export function withSecurity<
       return captchaResponse(check.problem);
     }
     if (check.cookie === undefined)
-      return serve(facts, decision, request, server);
+      return serve(facts, decision, request, server, check);
     const cookie = check.cookie;
-    const result = serve(facts, decision, request, server);
+    const result = serve(facts, decision, request, server, check);
     return isThenable(result)
       ? Promise.resolve(result).then((answer) => withCookie(answer, cookie))
       : withCookie(result, cookie);

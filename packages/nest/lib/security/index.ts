@@ -8,21 +8,27 @@
  * export class AppModule {}
  *
  * @Post("login") @SecurityProfile("login") login() {}
+ * @Post("signup") @RequireCaptcha() signup() {}
  * ```
  */
 export {
   BUN_SECURITY,
   BUN_SECURITY_OPTIONS,
+  REQUIRE_CAPTCHA_METADATA,
   SECURITY_PROFILE_METADATA,
   SKIP_SECURITY_METADATA,
 } from "./security.constants";
 export {
   InjectSecurity,
+  RequireCaptcha,
   SecurityProfile,
   SkipSecurity,
 } from "./security.decorator";
 export { SecurityChallengeException } from "./security.challenge";
-export { SecurityRefusalException } from "./security.exception";
+export {
+  SecurityCaptchaException,
+  SecurityRefusalException,
+} from "./security.exception";
 export { SecurityGuard } from "./security.guard";
 export type {
   SecurityModuleAsyncOptions,

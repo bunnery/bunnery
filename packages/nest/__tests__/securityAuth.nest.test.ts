@@ -17,10 +17,23 @@ import type { DynamicModule, INestApplication } from "@nestjs/common";
 import type { SecurityModuleOptions } from "../lib/security";
 import { authSignInProfiles } from "@bunnery/auth/security";
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
-import { challenges, powChallenge } from "@bunnery/security/challenge";
+import {
+  captchaProviders,
+  challenges,
+  powChallenge,
+  turnstile,
+} from "@bunnery/security/challenge";
+import { fakeCaptchaVerifier } from "@bunnery/security/testing";
 import { Controller, Module, Post } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from "bun:test";
 import { BunHttpAdapter } from "../lib";
 import { AuthModule } from "../lib/auth";
 import { EncryptionModule } from "../lib/encryption";
@@ -53,6 +66,13 @@ const PER_ACCOUNT: SecurityPolicy = {
 const PER_ADDRESS: SecurityPolicy = {
   limits: [{ id: "test.per-address", limit: 1, window: "1m", key: ["ip"] }],
 };
+
+/** The CAPTCHA provider's verify endpoint: every token passes. */
+const fake = await fakeCaptchaVerifier({
+  hostname: "localhost",
+  fallback: "pass",
+});
+afterAll(() => fake.close());
 
 /** Applications to close after each test. */
 const apps: INestApplication[] = [];
@@ -482,6 +502,65 @@ describe("SecurityModule's route stage on AuthModule's routes", () => {
     expect(page.status).toBe(403);
     expect(page.headers.get("content-type")).toStartWith("text/html");
     expect(page.headers.get("content-security-policy")).not.toBeNull();
+  });
+
+  it("asks for a CAPTCHA on better-auth's sign-in ahead of better-auth, from the header", async () => {
+    const { auth, signIn, identify } = signInSetup();
+    const { adapter } = await boot(
+      [
+        SecurityModule.forRoot(
+          securityOptions(
+            {
+              captcha: {
+                rules: [
+                  { id: "sign-in", profile: "login", provider: "turnstile" },
+                ],
+              },
+            },
+            identify,
+            {
+              captcha: captchaProviders({
+                turnstile: turnstile({
+                  siteKey: "k",
+                  secret: "s",
+                  verifyUrl: fake.url("turnstile"),
+                }),
+              }),
+            },
+          ),
+        ),
+        AuthModule.forRoot({ auth, warn: false }),
+      ],
+      signIn,
+    );
+    const body = { email: nextEmail(), password: "not the password" };
+    const refused = await post(adapter, "/sign-in/email", body);
+    expect(refused.status).toBe(403);
+    expect(((await refused.json()) as { code: string }).code).toBe(
+      "captcha_required",
+    );
+    const passed = await adapter.fetch(`${ORIGIN}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: ORIGIN,
+        "x-captcha-response": crypto.randomUUID(),
+      },
+      body: JSON.stringify(body),
+      remoteAddress: "203.0.113.9",
+    });
+    // Past the CAPTCHA, better-auth answers the wrong password itself.
+    expect(passed.status).toBe(401);
+    // Negative control: a route of no CAPTCHA rule is not asked.
+    expect(
+      (
+        await post(adapter, "/sign-up/email", {
+          email: nextEmail(),
+          password: PASSWORD,
+          name: "Ada",
+        })
+      ).status,
+    ).toBe(200);
   });
 
   it("boots with the self-test on, and AuthModule alone mounts as before", async () => {

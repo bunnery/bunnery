@@ -13,6 +13,8 @@ import type {
 } from "@bunnery/common";
 import { webRequestSource } from "@bunnery/common/lib/webRequest";
 import { ConfigError } from "@bunnery/common/lib/errors";
+import { createDoubleCaptchaCheck, doubleCaptchaWarning } from "./captcha";
+import type { DoubleCaptchaCheck } from "./captcha";
 import { reportServerError, withClientAddress } from "./handover";
 import type { LimiterCheck } from "./limiter";
 import { createLimiterCheck } from "./limiter";
@@ -58,11 +60,14 @@ interface MountState {
     kind: WarningKind,
     message: string,
     fields?: Record<string, unknown>,
+    once?: string,
   ) => void;
   /** Whether better-auth throws its internal errors (`onAPIError.throw`). */
   readonly throws: boolean;
   /** The two-limiters check, while it still has to run. */
   readonly limiter: LimiterCheck;
+  /** The double-CAPTCHA check, when the instance has better-auth's `captcha` plugin. */
+  readonly doubleCaptcha: DoubleCaptchaCheck | undefined;
 }
 
 /** Sets up one mount: resolves the options and logs the configuration warnings. */
@@ -83,6 +88,7 @@ function createMount(
     warn,
     throws: throwsErrors(auth),
     limiter: createLimiterCheck(auth),
+    doubleCaptcha: resolved.warn ? createDoubleCaptchaCheck(auth) : undefined,
   };
 }
 
@@ -98,7 +104,7 @@ function webRequestOf(req: BunRequest): Request | undefined {
 
 /** The middleware itself, over a set-up mount. */
 function handlerFor(auth: AuthInstance, mount: MountState): RouterHandler {
-  const { options, warn, limiter } = mount;
+  const { options, warn, limiter, doubleCaptcha } = mount;
   return async (req: BunRequest, res: BunResponse, next: NextFunction) => {
     let response: Response;
     let request: Request;
@@ -137,6 +143,17 @@ function handlerFor(auth: AuthInstance, mount: MountState): RouterHandler {
       return;
     }
     reportServerError(options.logger, request, response, mount.throws);
+    if (doubleCaptcha !== undefined) {
+      const found = await doubleCaptcha(req.request, response);
+      if (found !== undefined) {
+        warn(
+          "double-captcha",
+          doubleCaptchaWarning(found.path, found.rule),
+          { ...found },
+          found.path,
+        );
+      }
+    }
     res.send(response);
   };
 }

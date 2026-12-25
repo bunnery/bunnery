@@ -912,6 +912,44 @@ a `403 captcha_failed` (which carries a fresh challenge) as well as on
 and `attachCaptcha` resetting its widget after each submission, since a
 token is good once.
 
+**C9's names and behaviours, approved by the user on 2026-12-24** (asked
+and relayed by the coordinator session). Names: the root type
+`CaptchaRequirement = string | { provider?, action?, minScore? }`, taken by
+`requireCaptcha()` (`./http`) and `@RequireCaptcha()` (@bunnery/nest's
+`./security`); `checkCaptcha(facts, request, tokens, decision?, required?)`;
+`REQUIRE_CAPTCHA_METADATA = "bun-security:captcha"`; and
+`RequestSecurity.captcha`, the gate's `CaptchaCheck` for the request. Behaviours:
+
+1. A code-attached requirement replaces the policy's choice of rule on its
+   route (one token, one provider). No argument asks with the first provider
+   registered; an object with a rule built once from its fields (an unknown
+   provider, or an action or score the provider's answers lack, is a
+   `ConfigError`).
+2. A rule id asks with that rule whatever its paths and profile; its
+   `require` still says when it asks, and a rule turned off does not ask.
+3. An id the policy lacks (removed by a reload) asks with the first
+   provider, logged once per policy: a reload never opens the route.
+4. The shape is checked at once (`TypeError`); the provider at the route's
+   first request (a `500`, logged), since `requireCaptcha()` has no engine
+   at registration. A route that requires a CAPTCHA on an engine without
+   `captcha` fails with a `ConfigError` rather than passing.
+5. Rule ids: a named rule's own; `captcha` for the others.
+6. Nest had no CAPTCHA check before C9: `SecurityGuard` now runs it once the
+   route stage admitted the request (policy rules, the `captcha` action,
+   `@RequireCaptcha()`), reading the header, then the body Nest's adapter
+   parsed before the guards (measured: a form field and a JSON
+   `captchaToken` both reach it). better-auth's mount stage checks the
+   header only.
+7. `SecurityCaptchaException extends HttpException` (not
+   `SecurityRefusalException`), with `check` and `sent: true`; the 403 or
+   503 problem is sent before Nest's exception layer, so no filter can
+   reshape `code`.
+8. @bunnery/auth's double-verification warning fires at run time, once per
+   path: when better-auth's `captcha` plugin refused (`VERIFICATION_FAILED`)
+   a token @bunnery/security had verified on the same request. The plugin
+   does not expose its endpoints, so the outcome is what is read. Log
+   field `warning: "double-captcha"`.
+
 The questions as they were asked:
 
 Names are proposals; alternatives in brackets.

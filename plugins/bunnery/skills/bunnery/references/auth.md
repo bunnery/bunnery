@@ -207,6 +207,12 @@ The silent ones come first, then the loud ones.
     `app.use(basePath, encryptedRoute(...))` before `installSecurity()`
     instead, and `mountAuth` without `before`. (`lib/security/signIn.ts`,
     `lib/mount.ts`)
+14. **better-auth's `captcha` plugin beside a @bunnery/security CAPTCHA
+    rule on the same routes.** Both verify the token, and a token is good
+    once, so every sign-in fails (`VERIFICATION_FAILED`), with a
+    `double-captcha` warning per route. Keep one: the plugin always asks; the rule can
+    ask after failed sign-ins (`profile: "login"`, `require: {
+    afterFailures }`). (`lib/captcha.ts`)
 
 14. **Sign-up without `requireEmailVerification`** answers `422` for an
     address already in use, so anyone can learn who has an account.

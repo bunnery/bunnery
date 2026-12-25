@@ -17,7 +17,7 @@ import type {
   RouterMiddlewareHandler,
   TrustProxyOption,
 } from "@bunnery/common";
-import { createLogger, resolveLogger } from "@bunnery/common";
+import { ConfigError, createLogger, resolveLogger } from "@bunnery/common";
 import { refuses } from "../engine/actions";
 import type { Decision } from "../engine/decision";
 import { requestFacts } from "../engine/facts";
@@ -33,7 +33,9 @@ import {
 import { dropResponse, refusalResponse } from "../serve/respond";
 import { captchaResponse } from "../captcha/gate";
 import type { CaptchaCheck } from "../captcha/gate";
+import type { CaptchaRequirement } from "../captcha/requirement";
 import { admittedWith, tokenReader } from "../serve/captcha";
+import { requiredCaptchaOf } from "./captcha";
 import { csrf, csrfDecision } from "./csrf";
 import type { CsrfGuard, CsrfOptions } from "./csrf";
 import { profileOf } from "./profile";
@@ -103,7 +105,13 @@ interface FoundRoute {
   readonly profile: SecurityProfileMark | undefined;
   /** Its uniform answers, if one of its callbacks is a `uniformAuthResponse()`. */
   readonly uniform: UniformMark | undefined;
+  /** The CAPTCHA it requires, if one of its callbacks is a `requireCaptcha()`. */
+  readonly required: CaptchaRequirement | undefined;
 }
+
+/** The error for a route that requires a CAPTCHA on an engine without providers. */
+const NO_PROVIDERS =
+  "@bunnery/security: a route requires a CAPTCHA, but the engine has no CAPTCHA providers: pass createSecurity's captcha: captchaProviders({ … })";
 
 /** The first route handler `router` will run for `req`, if any. */
 export function routeOf(
@@ -128,6 +136,7 @@ export function routeOf(
       key: `${method} ${path}`,
       profile: profileOf(matched.callbacks as unknown[]),
       uniform: uniformOf(matched.callbacks as unknown[]),
+      required: requiredCaptchaOf(matched.callbacks as unknown[]),
     };
   }
   return undefined;
@@ -307,6 +316,7 @@ export function createRouteStage(
     state: RequestState,
     check: CaptchaCheck,
   ): unknown => {
+    state.captcha = check;
     if (check.problem !== undefined) {
       state.answered = true;
       return res.send(captchaResponse(check.problem));
@@ -327,17 +337,27 @@ export function createRouteStage(
       return refuse(res, csrfDecision(refusal), req.request);
     }
     const facts = state.routeFacts;
-    if (security.captcha === undefined || facts === undefined) return next();
+    if (facts === undefined) return next();
+    if (security.captcha === undefined) {
+      if (state.required === undefined) return next();
+      return next(new ConfigError(NO_PROVIDERS));
+    }
     // The body the router parsed; a deferred body is not read for a token.
-    const check = security.checkCaptcha(
-      facts,
-      req.request,
-      tokenReader(
-        req.request.headers,
-        req.hasDeferredBody ? undefined : req.body,
-      ),
-      admittedWith(state.early, state.route),
-    );
+    let check: CaptchaCheck | Promise<CaptchaCheck>;
+    try {
+      check = security.checkCaptcha(
+        facts,
+        req.request,
+        tokenReader(
+          req.request.headers,
+          req.hasDeferredBody ? undefined : req.body,
+        ),
+        admittedWith(state.early, state.route),
+        state.required,
+      );
+    } catch (error) {
+      return next(error as Error);
+    }
     return isThenable(check)
       ? Promise.resolve(check).then((c) => afterCaptcha(res, next, state, c))
       : afterCaptcha(res, next, state, check);
@@ -426,6 +446,7 @@ export function createRouteStage(
       state.routeMatched = found !== undefined;
       state.profile = found?.profile;
       state.uniform = found?.uniform;
+      state.required = found?.required;
     }
     if (!setup.staged) {
       // On its own, the answer is reported to complete() once it is final.

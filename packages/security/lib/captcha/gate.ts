@@ -31,6 +31,7 @@ import { compileRuleCondition, RuleInput } from "../rules/compile";
 import { ProviderBreaker } from "./breaker";
 import type { CaptchaProviderStatus } from "./breaker";
 import type { CaptchaProviders } from "./providers";
+import type { CaptchaRequirement } from "./requirement";
 import type { CaptchaPolicy, CaptchaRulePolicy } from "./types";
 
 /** The header a token is read from by default. */
@@ -205,6 +206,8 @@ interface CompiledCaptcha {
   readonly field: boolean;
   /** The JSON field, or none. */
   readonly jsonField: string | undefined;
+  /** The ids of the rules turned off (`mode: "off"`), which a route requiring one by id does not ask. */
+  readonly off: ReadonlySet<string>;
 }
 
 /** No rules. */
@@ -213,6 +216,7 @@ const NO_RULES: CompiledCaptcha = Object.freeze({
   header: DEFAULT_CAPTCHA_HEADER,
   field: true,
   jsonField: DEFAULT_CAPTCHA_JSON_FIELD,
+  off: new Set<string>(),
 });
 
 /** The answer for a request no rule covers. */
@@ -282,6 +286,16 @@ function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
   );
 }
 
+/**
+ * Whether `rule`'s `require` asks a request admitted with `decision`:
+ * always for a request decided `captcha`, else unless the rule asks only
+ * when decided, or on a risk the decision does not reach.
+ */
+function asks(rule: CompiledRule, decision: Decision | undefined): boolean {
+  if (decision?.action === "captcha" || rule.require === "always") return true;
+  return rule.require === "onRisk" && (decision?.risk ?? 0) >= rule.riskAt;
+}
+
 /** A token, and the provider it names (by its field or the provider header), if any. */
 interface ReadToken {
   /** The token. */
@@ -306,6 +320,10 @@ export class CaptchaGate {
    * provider registered, with no action or score.
    */
   #fallbackRule: CompiledRule | undefined;
+  /** Each route's `{ provider, action, minScore }` requirement, compiled once. */
+  readonly #required = new WeakMap<object, CompiledRule>();
+  /** The rule ids a route required that a policy lacks, logged once per policy. */
+  readonly #missing = new WeakMap<CompiledPolicy, Set<string>>();
 
   constructor(
     /** The engine's options for the gate. */
@@ -349,8 +367,12 @@ export class CaptchaGate {
     const rules: CompiledRule[] = [];
     const policyDryRun = policy.source.mode === "dryRun";
     const registered = [...providers.keys()].join(", ");
+    const off = new Set<string>();
     (section.rules ?? []).forEach((rule: CaptchaRulePolicy, i) => {
-      if (rule.mode === "off") return;
+      if (rule.mode === "off") {
+        off.add(rule.id);
+        return;
+      }
       const at = `captcha.rules[${i}] (${rule.id})`;
       const choice = (
         name: string,
@@ -478,6 +500,7 @@ export class CaptchaGate {
           token.jsonField === false
             ? undefined
             : (token.jsonField ?? DEFAULT_CAPTCHA_JSON_FIELD),
+        off,
       }),
     );
   }
@@ -504,16 +527,9 @@ export class CaptchaGate {
     decision: Decision | undefined,
   ): CompiledRule | undefined {
     const decided = decision?.action === "captcha";
-    const risk = decision?.risk ?? 0;
     let input: RuleInput | undefined;
     for (const rule of compiled.rules) {
-      if (
-        !decided &&
-        (rule.require === "decided" ||
-          (rule.require === "onRisk" && risk < rule.riskAt))
-      ) {
-        continue;
-      }
+      if (!asks(rule, decision)) continue;
       if (rule.profile !== undefined && rule.profile !== facts.profile)
         continue;
       if (rule.test !== undefined) {
@@ -523,6 +539,97 @@ export class CaptchaGate {
       return rule;
     }
     return decided ? this.#fallback() : undefined;
+  }
+
+  /**
+   * The rule a route requires in code: the policy's rule of that id,
+   * whatever its paths and profile (`undefined` when the policy turned it
+   * off; its `require` still says when it asks), or one built once from the
+   * provider, action and score asked. A rule id the policy lacks asks with
+   * the first provider, logged once per policy, so a policy change never
+   * opens the route. Throws a `ConfigError` for a provider that is not
+   * registered, or an action or score its answers lack.
+   */
+  #requiredRule(
+    policy: CompiledPolicy,
+    compiled: CompiledCaptcha,
+    required: CaptchaRequirement,
+  ): CompiledRule | undefined {
+    if (typeof required === "string") {
+      const found = compiled.rules.find((rule) => rule.id === required);
+      if (found !== undefined) return found;
+      if (compiled.off.has(required)) return undefined;
+      const fallback = this.#fallback();
+      let missing = this.#missing.get(policy);
+      if (missing === undefined) {
+        missing = new Set();
+        this.#missing.set(policy, missing);
+      }
+      if (!missing.has(required)) {
+        missing.add(required);
+        this.options.logger.error(
+          `@bunnery/security: the CAPTCHA rule ${JSON.stringify(required)} a route requires is not in the policy; the route asks with ${fallback?.choices[0]?.name ?? "no provider"} instead`,
+          { rule: required },
+        );
+      }
+      return fallback;
+    }
+    const { provider: asked, action, minScore } = required;
+    if (asked === undefined && action === undefined && minScore === undefined) {
+      return this.#fallback();
+    }
+    const cached = this.#required.get(required);
+    if (cached !== undefined) return cached;
+    const { providers, testMode } = this.options.providers;
+    const name = asked ?? providers.keys().next().value;
+    const provider = name === undefined ? undefined : providers.get(name);
+    const what = "@bunnery/security: a route's CAPTCHA requirement";
+    if (name === undefined || provider === undefined) {
+      throw new ConfigError(
+        `${what} names provider ${JSON.stringify(asked)}, which is not registered (captchaProviders() has ${[...providers.keys()].join(", ")})`,
+      );
+    }
+    if (minScore !== undefined && !provider.answers.score) {
+      throw new ConfigError(
+        `${what} asks for minScore, but ${name}'s answers carry no score`,
+      );
+    }
+    if (action !== undefined && !provider.answers.action) {
+      throw new ConfigError(
+        `${what} asks for an action, but ${name}'s answers name none`,
+      );
+    }
+    const choice: Choice = Object.freeze({
+      name,
+      provider,
+      action,
+      field: provider.field,
+      expect: Object.freeze({
+        ...(action === undefined ? {} : { action }),
+        ...(minScore === undefined ? {} : { minScore }),
+        ...(testMode === undefined ? {} : { testMode }),
+      }),
+      breaker:
+        this.#breakers.get(name) ??
+        new ProviderBreaker(name, this.options.providers.breaker),
+    });
+    const rule: CompiledRule = Object.freeze({
+      id: FALLBACK_RULE_ID,
+      choices: Object.freeze([choice]),
+      test: undefined,
+      profile: undefined,
+      rememberMs: 0,
+      dryRun: false,
+      onUnavailable: "closed",
+      fallback: undefined,
+      escalateTo: undefined,
+      escalateBelow: 0,
+      require: "always",
+      inline: false,
+      riskAt: Number.POSITIVE_INFINITY,
+    });
+    this.#required.set(required, rule);
+    return rule;
   }
 
   /** The rule for a request decided `captcha` that no rule covers, built once. */
@@ -613,12 +720,24 @@ export class CaptchaGate {
     request: Request,
     tokens: CaptchaTokenReader,
     decision?: Decision,
+    required?: CaptchaRequirement,
   ): CaptchaCheck | Promise<CaptchaCheck> {
     const compiled = this.#of(policy);
-    if (compiled.rules.length === 0 && decision?.action !== "captcha") {
-      return NO_CAPTCHA;
+    let rule: CompiledRule | undefined;
+    if (required !== undefined) {
+      rule = this.#requiredRule(policy, compiled, required);
+      // A policy rule required by id keeps its `require`; the others always ask.
+      if (
+        typeof required === "string" &&
+        rule !== undefined &&
+        rule !== this.#fallbackRule &&
+        !asks(rule, decision)
+      ) {
+        rule = undefined;
+      }
+    } else if (compiled.rules.length > 0 || decision?.action === "captcha") {
+      rule = this.#ruleFor(compiled, facts, decision);
     }
-    const rule = this.#ruleFor(compiled, facts, decision);
     if (rule === undefined) return NO_CAPTCHA;
     const first = rule.choices[0];
     if (rule.rememberMs > 0 && this.#remembered(rule, facts)) {

@@ -23,6 +23,13 @@ export type RequestSecurityProbe = (request: Request) =>
   | {
       /** Whether a limit counted it; absent in 3.4.0 and older, which do not say. */
       readonly counted?: boolean;
+      /** What its CAPTCHA check made of the request; absent before 4.4.0, or when none ran. */
+      readonly captcha?: {
+        /** The outcome (`passed`, `failed`, …). */
+        readonly outcome: string;
+        /** The CAPTCHA rule that covered it. */
+        readonly rule?: string | undefined;
+      };
     }
   | undefined;
 

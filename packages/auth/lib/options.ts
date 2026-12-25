@@ -29,7 +29,8 @@ export type WarningKind =
   | "error-page"
   | "reset-without-sender"
   | "field-without-placeholder"
-  | "unvalidated-field";
+  | "unvalidated-field"
+  | "double-captcha";
 
 /** {@link BunAuthOptions}, resolved. */
 export interface ResolvedAuthOptions {
@@ -120,18 +121,23 @@ export function throwsErrors(auth: AuthInstance): boolean {
   return auth.options.onAPIError?.throw === true;
 }
 
-/** Logs each warning once: a set per mount. */
+/**
+ * Logs each warning once: a set per mount. With `once`, once per that
+ * value (a path) instead of once per kind.
+ */
 export function createWarner(
   options: ResolvedAuthOptions,
 ): (
   kind: WarningKind,
   message: string,
   fields?: Record<string, unknown>,
+  once?: string,
 ) => void {
-  const warned = new Set<WarningKind>();
-  return (kind, message, fields) => {
-    if (!options.warn || warned.has(kind)) return;
-    warned.add(kind);
+  const warned = new Set<string>();
+  return (kind, message, fields, once) => {
+    const key = once === undefined ? kind : `${kind} ${once}`;
+    if (!options.warn || warned.has(key)) return;
+    warned.add(key);
     options.logger.warn(message, { warning: kind, ...fields });
   };
 }

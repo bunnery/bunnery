@@ -121,6 +121,7 @@ import { checkIntel } from "./intelNeeds";
 import type { CaptchaProviderStatus } from "../captcha/breaker";
 import { CaptchaGate, hasCaptchaRules, NO_CAPTCHA } from "../captcha/gate";
 import type { CaptchaCheck, CaptchaTokenReader } from "../captcha/gate";
+import type { CaptchaRequirement } from "../captcha/requirement";
 import type { CaptchaProviders } from "../captcha/providers";
 import { FLOW_SECRETS } from "../challenge/flow";
 import { apiKeysOf } from "../apikeys/policy";
@@ -588,12 +589,21 @@ export interface Security<TRequest = Request> {
    * covers the request or else the first provider registered; its `risk`
    * is what `require: "onRisk"` rules read. Without it only the rules that
    * always ask do.
+   *
+   * `required` is what the request's route requires in code
+   * (`requireCaptcha()`, Nest's `@RequireCaptcha()`): it replaces the
+   * policy's choice of rule for this request. A rule id asks with that
+   * rule, whatever its paths and profile; an id the policy lacks asks with
+   * the first provider, logged. `{ provider, action, minScore }` asks with
+   * that provider, and throws a `ConfigError` when it is not registered or
+   * its answers lack the action or score asked.
    */
   checkCaptcha: (
     facts: RequestFacts,
     request: Request,
     tokens: CaptchaTokenReader,
     decision?: Decision,
+    required?: CaptchaRequirement,
   ) => CaptchaCheck | Promise<CaptchaCheck>;
   /** Whether {@link close} was called. */
   readonly closed: boolean;
@@ -2261,11 +2271,12 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     request: Request,
     tokens: CaptchaTokenReader,
     decision?: Decision,
+    required?: CaptchaRequirement,
   ): CaptchaCheck | Promise<CaptchaCheck> {
     this.#assertOpen();
     const gate = this.#captcha;
     if (gate === undefined || this.#internals.mode === "off") return NO_CAPTCHA;
-    return gate.check(this.#policy, facts, request, tokens, decision);
+    return gate.check(this.#policy, facts, request, tokens, decision, required);
   }
 
   get policy(): CompiledPolicy {

@@ -158,15 +158,22 @@ A **NestJS guard** is a class that decides whether a method may run. The module 
 
 better-auth's routes, which [`AuthModule`](/nest/auth/) answers, never reach a NestJS guard: better-auth answers them first. There the module makes the same checks itself, just before better-auth answers, so a limit by account counts sign-ins too, and a refused sign-in gets the same answer as a refused route.
 
-Three decorators change it for one method or controller:
+Four decorators change it for one method or controller:
 
 | Decorator                   | What it does                                                           |
 | --------------------------- | ---------------------------------------------------------------------- |
 | `@SecurityProfile("login")` | Turns on the defences for that kind of route, such as login or webhook |
 | `@SkipSecurity()`           | Leaves the route out of the checks that run before your method         |
+| `@RequireCaptcha()`         | Lets a request through only with a good CAPTCHA token                  |
 | `@InjectSecurity()`         | Hands @bunnery/security to a service, to report a wrong password, say  |
 
-All three come from `@bunnery/nest/security`. Its options are @bunnery/security's own, so every @bunnery/security guide applies: put its `policy` in `SecurityModule.forRoot()`.
+All four come from `@bunnery/nest/security`. Its options are @bunnery/security's own, so every @bunnery/security guide applies: put its `policy` in `SecurityModule.forRoot()`.
+
+## A CAPTCHA on a form
+
+Give `SecurityModule.forRoot()` the providers with `captcha: captchaProviders({ turnstile: turnstile({ siteKey, secret }) })`, from `@bunnery/security/challenge`, and put `@RequireCaptcha()` on the method that takes the form. The guard reads the token from the `x-captcha-response` header, the widget's own form field or a JSON body's `captchaToken`. Without a good one, the visitor gets `403` with `code: "captcha_required"` and the widget to show, before your method runs. `@RequireCaptcha({ provider: "recaptcha", action: "login", minScore: 0.5 })` asks one provider for that action and score. A CAPTCHA rule in the policy works on NestJS routes too, and can ask only after failed sign-ins: [Add a CAPTCHA or proof of work](/security/challenges/) shows how.
+
+The guard sends that answer itself, so an exception filter of yours cannot change its `code`, which the page's widget reads. Your filter still sees a `SecurityCaptchaException`, whose `sent` is `true`: leave the answer alone.
 
 ## Coming from `@nestjs/throttler`?
 

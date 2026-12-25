@@ -34,6 +34,7 @@ import type {
   RouterMiddlewareHandler,
 } from "@bunnery/common";
 import type {
+  CaptchaRequirement,
   Decision,
   RequestFacts,
   Security,
@@ -70,9 +71,14 @@ import {
   isChallengeAnswer,
 } from "@bunnery/security/lib/serve/challenge";
 import { createState, stateOf } from "@bunnery/security/lib/http/state";
+import { captchaResponse } from "@bunnery/security/lib/captcha/gate";
+import { admittedWith, tokenReader } from "@bunnery/security/lib/serve/captcha";
 import { BaseExceptionFilter } from "@nestjs/core";
 import { challengeRefusal } from "./security.challenge";
-import { SecurityRefusalException } from "./security.exception";
+import {
+  SecurityCaptchaException,
+  SecurityRefusalException,
+} from "./security.exception";
 
 /** The path of the self-test's request: answered by the head middleware, never routed. */
 export const SECURITY_SELF_TEST_PATH = "/__bun-security/self-test";
@@ -82,6 +88,10 @@ const SELF_TEST_HEADER = "x-bun-security-self-test";
 
 /** A documentation address (RFC 5737) as the self-test's peer. */
 const SELF_TEST_PEER = "192.0.2.1";
+
+/** The error for a route that requires a CAPTCHA on an engine without providers. */
+const NO_CAPTCHA_PROVIDERS =
+  "@bunnery/nest: a route requires a CAPTCHA (@RequireCaptcha()), but the engine has no CAPTCHA providers: pass captcha: captchaProviders({ … }) to SecurityModule";
 
 /** The actions that refuse a request. */
 const REFUSING: ReadonlySet<string> = new Set([
@@ -637,6 +647,57 @@ export class SecurityService {
   }
 
   /**
+   * The CAPTCHA check, as `SecurityGuard` runs it once the route stage
+   * admitted the request: the policy's CAPTCHA rules, a `captcha` decision
+   * and the route's `required` (its `@RequireCaptcha()`), with the token
+   * read from the header, then the body Nest parsed (a deferred body is
+   * not read). A refusal is sent here, its headers with it, and thrown as
+   * a `SecurityCaptchaException`; a remembered pass's cookie is set. A
+   * request the route stage did not decide (skipped, already checked)
+   * passes. A route that requires a CAPTCHA on an engine without
+   * providers throws a `ConfigError`.
+   */
+  async captchaStage(
+    req: BunRequest,
+    res: BunResponse,
+    required: CaptchaRequirement | undefined,
+  ): Promise<boolean> {
+    if (!this.#active) return true;
+    const state = stateOf(req.request);
+    if (state?.security !== this.security || state.captcha !== undefined) {
+      return true;
+    }
+    const facts = state.routeFacts;
+    if (facts === undefined) return true;
+    if (this.security.captcha === undefined) {
+      if (required === undefined) return true;
+      throw new ConfigError(NO_CAPTCHA_PROVIDERS);
+    }
+    const check = await this.security.checkCaptcha(
+      facts,
+      req.request,
+      tokenReader(
+        req.request.headers,
+        req.hasDeferredBody ? undefined : req.body,
+      ),
+      admittedWith(state.early, state.route),
+      required,
+    );
+    state.captcha = check;
+    if (check.problem !== undefined) {
+      const answer = captchaResponse(check.problem);
+      answer.headers.forEach((value, name) => {
+        res.setHeader(name, value);
+      });
+      // Sent here, so no exception filter reshapes the code a widget acts on.
+      void res.status(answer.status).send(await answer.text());
+      throw new SecurityCaptchaException(check);
+    }
+    if (check.cookie !== undefined) res.append("set-cookie", check.cookie);
+    return true;
+  }
+
+  /**
    * The route stage on a mount ahead of Nest's guards (see
    * {@link securityRouteStage}): a refusal is answered by Nest's own
    * exception filter, as `SecurityGuard`'s is on a route, with the same
@@ -648,25 +709,34 @@ export class SecurityService {
       return undefined;
     }
     const found = routeOf(this.#router, req);
-    return this.#decide(req, res, found?.profile, undefined, found?.key).then(
-      () => next(),
-      async (error: unknown) => {
-        if (!(error instanceof SecurityRefusalException)) {
-          next(error as Error);
-          return;
-        }
-        // A challenge is answered with the flow's page or descriptor.
-        const refusal = await challengeRefusal(this.security, req, res, error);
-        // The adapter is Nest's application reference, as HttpAdapterHost
-        // hands it to Nest's own filter (its `useStaticAssets` returns
-        // @bunnery/common's router, not the `HttpServer` Nest's type names).
-        new BaseExceptionFilter(
-          this.#adapter as unknown as ConstructorParameters<
-            typeof BaseExceptionFilter
-          >[0],
-        ).catch(refusal, httpHost(req, res, next));
-      },
-    );
+    return this.#decide(req, res, found?.profile, undefined, found?.key)
+      .then(() => this.captchaStage(req, res, found?.required))
+      .then(
+        () => next(),
+        async (error: unknown) => {
+          // The CAPTCHA refusal was sent already.
+          if (error instanceof SecurityCaptchaException) return;
+          if (!(error instanceof SecurityRefusalException)) {
+            next(error as Error);
+            return;
+          }
+          // A challenge is answered with the flow's page or descriptor.
+          const refusal = await challengeRefusal(
+            this.security,
+            req,
+            res,
+            error,
+          );
+          // The adapter is Nest's application reference, as HttpAdapterHost
+          // hands it to Nest's own filter (its `useStaticAssets` returns
+          // @bunnery/common's router, not the `HttpServer` Nest's type names).
+          new BaseExceptionFilter(
+            this.#adapter as unknown as ConstructorParameters<
+              typeof BaseExceptionFilter
+            >[0],
+          ).catch(refusal, httpHost(req, res, next));
+        },
+      );
   };
 
   /** Throws the refusal, its `Retry-After` and `no-store` set on the response Nest answers on. */

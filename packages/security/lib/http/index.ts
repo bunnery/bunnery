@@ -11,12 +11,14 @@
  * - {@link securityMiddleware}: the route stage alone, for a router the
  *   install does not cover;
  * - {@link securityProfile}: a route's profile and per-route options;
+ * - {@link requireCaptcha}: a CAPTCHA token required on a route;
  * - {@link securityHeaders}, {@link csrf}: layer L13, also usable alone;
  * - {@link requestSecurity}: what was decided about a request, for handlers;
  * - {@link securityWebSocket}: WebSocket message limits on a `ws()` route;
  * - {@link uniformAuthResponse}: a sign-in route's failures made one, its
  *   answers held to a minimum time.
  */
+export { requireCaptcha } from "./captcha";
 export { csrf } from "./csrf";
 export type {
   CsrfGuard,

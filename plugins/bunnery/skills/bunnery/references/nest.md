@@ -301,13 +301,17 @@ The silent ones come first, then the loud ones.
     so a guard's user is there; a key reused across routes is a `422`, since
     the path is part of the request a key belongs to.
 
-22. **A thumbprint rule behind `mtls()` on the adapter.** `Bun.serve` verifies
+23. **A thumbprint rule behind `mtls()` on the adapter.** `Bun.serve` verifies
     the certificate but does not say which one, so `@ClientCertificate()` has
     `source: "listener"` and no thumbprint, and a `ClientCertificateGuard` with
     `thumbprints` or `uris` refuses every request. Use the guard with no
     options there, or a proxy that forwards the certificate. A header-carried
     certificate is believed only from `forwardedClientCertificate()`'s
     `proxies`, never the adapter's `trustProxy`.
+24. **An exception filter that rewrites a CAPTCHA refusal.** It cannot:
+    `SecurityGuard` sends the `captcha_required` problem itself and throws a
+    `SecurityCaptchaException` with `sent: true`. A catch-all filter must
+    return without answering for it, as Nest's own does.
 
 ## Testing
 
@@ -603,7 +607,7 @@ Types: `ClientCertificateGuardOptions`
 
 ### `@bunnery/nest/security`
 
-Values: `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `InjectSecurity`, `SECURITY_PROFILE_METADATA`, `SECURITY_SELF_TEST_PATH`, `SKIP_SECURITY_METADATA`, `SecurityChallengeException`, `SecurityGuard`, `SecurityModule`, `SecurityProfile`, `SecurityRefusalException`, `SecurityService`, `SkipSecurity`
+Values: `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `InjectSecurity`, `REQUIRE_CAPTCHA_METADATA`, `RequireCaptcha`, `SECURITY_PROFILE_METADATA`, `SECURITY_SELF_TEST_PATH`, `SKIP_SECURITY_METADATA`, `SecurityCaptchaException`, `SecurityChallengeException`, `SecurityGuard`, `SecurityModule`, `SecurityProfile`, `SecurityRefusalException`, `SecurityService`, `SkipSecurity`
 
 Types: `SecurityModuleAsyncOptions`, `SecurityModuleOptions`, `SecurityModuleSettings`, `SecurityProfileMetadata`, `SecuritySource`
 
