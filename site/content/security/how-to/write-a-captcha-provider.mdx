@@ -1,0 +1,172 @@
+---
+title: Write your own CAPTCHA provider for @bunnery/security
+navTitle: Write a CAPTCHA provider
+description: Verify a CAPTCHA service @bunnery/security does not cover, with mCaptcha as the example, by writing one object, and try it against a stand-in before going live.
+---
+
+@bunnery/security verifies Turnstile, hCaptcha, reCAPTCHA, Friendly Captcha and its own proof of work. For any other service, write a provider: one object that draws the widget and judges a token. This recipe writes one for [mCaptcha](https://mcaptcha.org/), a self-hosted CAPTCHA, and tries it against a stand-in for an mCaptcha server.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir my-provider
+cd my-provider
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the provider
+
+Create `mcaptcha.ts`. `assess` judges a token at mCaptcha's verify endpoint, and `issue` says how to draw the widget:
+
+```ts title="mcaptcha.ts" from="examples/docs/security/how-to/write-a-captcha-provider/mcaptcha.ts"
+import type {
+  CaptchaAssessment,
+  CaptchaFailure,
+  CaptchaProvider,
+} from "@bunnery/security/challenge";
+
+interface McaptchaOptions {
+  // Your mCaptcha instance, such as https://mcaptcha.example.com.
+  instance: string;
+  siteKey: string;
+  secret: string;
+}
+
+// The form field mCaptcha's widget posts its token in.
+const FIELD = "mcaptcha__token";
+
+export function mcaptcha(options: McaptchaOptions): CaptchaProvider {
+  const verifyUrl = `${options.instance}/api/v1/pow/siteverify`;
+  const widget = `${options.instance}/widget/?sitekey=${options.siteKey}`;
+
+  // One shape for every outcome: undefined where the answer has nothing.
+  const outcome = (
+    reason: CaptchaFailure | undefined,
+    detail?: string,
+  ): CaptchaAssessment => ({
+    ok: reason === undefined,
+    provider: "mcaptcha",
+    score: undefined,
+    action: undefined,
+    hostname: undefined,
+    codes: [],
+    reason,
+    detail,
+    unavailable: reason === "unavailable",
+    testKey: false,
+  });
+
+  async function assess(token: string): Promise<CaptchaAssessment> {
+    if (token.length === 0) return outcome("missing", "no token");
+    if (token.length > 2048) return outcome("oversized", "token too long");
+    let response: Response;
+    try {
+      response = await fetch(verifyUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          key: options.siteKey,
+          secret: options.secret,
+        }),
+        signal: AbortSignal.timeout(5000),
+      });
+    } catch {
+      return outcome("unavailable", "mCaptcha did not answer");
+    }
+    if (!response.ok) {
+      return outcome("unavailable", `mCaptcha answered ${response.status}`);
+    }
+    const answer = (await response.json()) as { valid?: unknown };
+    return answer.valid === true
+      ? outcome(undefined)
+      : outcome("rejected", "mCaptcha refused the token");
+  }
+
+  return {
+    id: "mcaptcha",
+    field: FIELD,
+    answers: {
+      score: false,
+      action: false,
+      cdata: false,
+      maxTokenLength: 2048,
+      tokenLifetimeMs: 5 * 60_000,
+    },
+    issue: () => ({
+      provider: "mcaptcha",
+      field: FIELD,
+      html: `<iframe src="${widget}" title="CAPTCHA"></iframe>`,
+      origins: { frame: [options.instance] },
+      data: { siteKey: options.siteKey, field: FIELD },
+    }),
+    assess,
+    async verify(answer) {
+      const result = await assess(answer);
+      return { ok: result.ok, reason: result.detail };
+    },
+  };
+}
+```
+
+## 3. Try it
+
+Create `try.ts`. It starts a stand-in for an mCaptcha server that accepts the token `good` once, then judges four tokens:
+
+```ts title="try.ts" from="examples/docs/security/how-to/write-a-captcha-provider/try.ts"
+import { mcaptcha } from "./mcaptcha";
+
+// A stand-in for an mCaptcha instance: "good" passes, once.
+const used = new Set<string>();
+const instance = Bun.serve({
+  port: 0,
+  fetch: async (request) => {
+    const { token } = (await request.json()) as { token: string };
+    const valid = token === "good" && !used.has(token);
+    used.add(token);
+    return Response.json({ valid });
+  },
+});
+
+const provider = mcaptcha({
+  instance: instance.url.origin,
+  siteKey: "my-site-key",
+  secret: "my-secret",
+});
+const context = { client: "203.0.113.5", risk: 0, hostname: "localhost" };
+
+for (const token of ["good", "good", "forged", ""]) {
+  const result = await provider.assess(token, {}, context);
+  const verdict = result.ok ? "passed" : `failed: ${result.reason}`;
+  console.log(`${JSON.stringify(token)}: ${verdict}`);
+}
+
+await instance.stop();
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+"good": passed
+"good": failed: rejected
+"forged": failed: rejected
+"": failed: missing
+```
+
+The same token used twice fails: mCaptcha marks a token used, which matters, because a token must be good once.
+
+## What the code does
+
+- **`assess`** never throws. Each outcome is one object of the same shape, with a `reason` when it failed: `missing` or `oversized` before anything is sent, `rejected` when the service said no, and `unavailable` when it could not answer, which a rule's `onUnavailable` then decides.
+- **`answers`** says what a token can carry. This one carries no score and no action, so a rule that asks for `minScore` or `action` with it is refused when the app starts, not on the first sign-in.
+- **`issue`** describes the widget for the challenge page: its markup, and in `origins` the sources the page's Content Security Policy must allow (here the iframe's).
+- **`verify`** is what the challenge page calls with the posted answer; here it reuses `assess`.
+
+To use it, register it beside the others, `captchaProviders({ mcaptcha: mcaptcha({ instance, siteKey, secret }) })`, and name it in a rule: `provider: "mcaptcha"`.
+
+## Next
+
+[Choose a CAPTCHA provider](/security/captcha-providers/) compares the providers that ship with @bunnery/security.

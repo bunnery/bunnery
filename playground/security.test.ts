@@ -275,9 +275,12 @@ describe("the security demo", () => {
       "credential-stuffing",
       "api-key-abuse",
       "canary",
+      "captcha-sign-in",
     ] as const) {
       expect(figures[kind].refused).toBeGreaterThan(0);
     }
+    // The person who solved the sign-in CAPTCHA got in, each time.
+    expect(demo.captchaPasses()).toBe(figures["captcha-sign-in"].runs);
     // Normal users are never refused.
     expect(figures.normal.refused).toBe(0);
   });

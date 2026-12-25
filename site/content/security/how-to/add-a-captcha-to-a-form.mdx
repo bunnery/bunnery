@@ -1,0 +1,133 @@
+---
+title: Add a CAPTCHA to a form on a Bun server
+navTitle: Add a CAPTCHA to a form
+description: Refuse a sign-up form sent without a CAPTCHA token, and let it through with one, using @bunnery/security and its self-hosted proof of work.
+---
+
+A bot that fills in your sign-up form thousands of times costs you e-mails, accounts and clean-up. In this recipe the server asks every sign-up for a CAPTCHA token, and refuses one sent without it. It uses the proof of work built into @bunnery/security, which needs no account with any provider, so the whole recipe runs on your machine.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir signup-app
+cd signup-app
+bun init -y
+bun add @bunnery/security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its rule names the route and the provider; `captcha: { body: true }` lets it read the token from the form itself:
+
+```ts title="server.ts" from="examples/docs/security/how-to/add-a-captcha-to-a-form/server.ts"
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, powChallenge } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
+
+const security = createSecurity({
+  policy: {
+    captcha: {
+      rules: [
+        {
+          id: "signup",
+          when: { path: { equals: "/signup" } },
+          provider: "pow",
+        },
+      ],
+    },
+  },
+  captcha: captchaProviders({
+    pow: powChallenge({
+      secret: "replace-me-with-32-random-characters",
+    }),
+  }),
+});
+
+async function signup(request: Request) {
+  const form = await request.formData();
+  const email = String(form.get("email"));
+  return new Response(`Welcome, ${email}!`);
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, signup, {
+    captcha: { body: true },
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Send the form
+
+Create `try.ts`. It sends the form once without a token, then solves what the refusal asks for and sends it again, as the widget does in a browser:
+
+```ts title="try.ts" from="examples/docs/security/how-to/add-a-captcha-to-a-form/try.ts"
+import { solvePowChallenge } from "@bunnery/security/challenge";
+import type { PowChallengeData } from "@bunnery/security/challenge";
+
+// What a refusal holds: the widgets that would do.
+interface Widget {
+  provider: string;
+  field: string;
+  data: PowChallengeData;
+}
+interface Refusal {
+  code: string;
+  captcha: { providers: Widget[] };
+}
+
+const url = "http://localhost:3000/signup";
+const email = "ada@example.com";
+
+// 1. Send the form without a token.
+const first = await fetch(url, {
+  method: "POST",
+  body: new URLSearchParams({ email }),
+});
+const refusal = (await first.json()) as Refusal;
+const [widget] = refusal.captcha.providers;
+if (!widget) throw new Error("no widget offered");
+console.log(`No token: ${first.status} ${refusal.code}`);
+
+// 2. Solve it, as the widget does in the page, and send the form again.
+const token = solvePowChallenge(widget.data);
+if (!token) throw new Error("no solution found");
+const second = await fetch(url, {
+  method: "POST",
+  body: new URLSearchParams({ email, [widget.field]: token }),
+});
+console.log(`With a token: ${second.status} ${await second.text()}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+No token: 403 captcha_required
+With a token: 200 Welcome, ada@example.com!
+```
+
+## What the code does
+
+- **The rule** in `captcha.rules` says which requests need a token (`when`) and which provider judges it (`provider`, a name you gave in `captchaProviders`).
+- **The refusal** is `403` with `code: "captcha_required"`, and lists what would do: the provider, the form field to send the token in (`altcha` for the proof of work) and, in `data`, the puzzle.
+- **The token** can come in the `x-captcha-response` header, the provider's own form field or a JSON body's `captchaToken`. Each token is good once.
+
+In a real page, the widget solves the puzzle for the visitor: `attachCaptcha(form, widget)` from `@bunnery/security/challenge/browser` does it, as [Add a CAPTCHA or proof of work to Bun](/security/challenges/) shows. To use Cloudflare Turnstile, hCaptcha or reCAPTCHA instead, register it in `captchaProviders` and name it in the rule: [Choose a CAPTCHA provider](/security/captcha-providers/) compares them.
+
+## Next
+
+[Ask for a CAPTCHA only after failed sign-ins](/security/how-to/captcha-after-failed-sign-ins/) keeps the form free of puzzles for everyone who types their password right.
