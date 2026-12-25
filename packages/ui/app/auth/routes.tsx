@@ -9,6 +9,10 @@ import { SignIn } from "./pages/SignIn";
 import { SignOut } from "./pages/SignOut";
 import { SignUp } from "./pages/SignUp";
 import { VerifyEmail } from "./pages/VerifyEmail";
+import { TwoFactor } from "./pages/TwoFactor";
+import { TwoFactorSetup } from "./lazy";
+import { PageLoading } from "./frame/PageLoading";
+import { Suspense } from "react";
 
 /** Every page the app serves, in match order. */
 export const AUTH_ROUTES: readonly RouteDef[] = [
@@ -20,5 +24,14 @@ export const AUTH_ROUTES: readonly RouteDef[] = [
   { path: "/reset-password", element: <ResetPassword /> },
   { path: "/verify-email", element: <VerifyEmail /> },
   { path: "/sign-out", element: <SignOut /> },
+  { path: "/two-factor", element: <TwoFactor /> },
+  {
+    path: "/account/two-factor",
+    element: (
+      <Suspense fallback={<PageLoading />}>
+        <TwoFactorSetup />
+      </Suspense>
+    ),
+  },
   { path: "/error", element: <Problem /> },
 ];

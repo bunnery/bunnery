@@ -75,6 +75,18 @@ describe("authUi() options", () => {
     ],
     [{ pages: { signUp: "no" } }, "authUi(): pages.signUp must be a boolean"],
     [
+      { twoFactor: true },
+      "authUi(): twoFactor must be an object: { trustDevice? }",
+    ],
+    [
+      { twoFactor: { rememberFor: 30 } },
+      'authUi(): twoFactor: unknown key "rememberFor" (known: trustDevice)',
+    ],
+    [
+      { twoFactor: { trustDevice: "yes" } },
+      "authUi(): twoFactor.trustDevice must be a boolean",
+    ],
+    [
       { fields: { company: { minLength: 3 } } },
       "authUi(): fields.company.minLength is not an option: use label, placeholder, help, order or hidden. A field's rules are the server's own",
     ],
@@ -244,6 +256,19 @@ describe("authUi() serving", () => {
     ]);
     expect(shellConfig(await response.text())).toMatchObject({
       description: { authBase: "https://id.example.com/api/auth" },
+    });
+  });
+
+  it("carries twoFactor.trustDevice in the configuration, off by default", async () => {
+    const plain = await hosted(fixtureAuthUi()).fetch("/auth/two-factor");
+    expect(shellConfig(await plain.text())).toMatchObject({
+      twoFactor: { trustDevice: false },
+    });
+    const trusting = await hosted(
+      fixtureAuthUi({ twoFactor: { trustDevice: true } }),
+    ).fetch("/auth/two-factor");
+    expect(shellConfig(await trusting.text())).toMatchObject({
+      twoFactor: { trustDevice: true },
     });
   });
 

@@ -1403,3 +1403,13 @@ kbd {
   color: var(--info-text);
   font-size: var(--text-xs);
 }
+
+/* QrCode (QrCode.tsx): dark on white in both themes, so a camera reads it;
+   a hairline frame keeps the white quiet zone visible on a white card. */
+.qr-code {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

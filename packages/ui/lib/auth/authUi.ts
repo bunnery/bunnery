@@ -179,6 +179,28 @@ function resolvePages(value: unknown): AuthUiConfig["pages"] {
   return pages;
 }
 
+/** Checks `twoFactor`. */
+function resolveTwoFactor(value: unknown): AuthUiConfig["twoFactor"] {
+  if (value === undefined) return { trustDevice: false };
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw fail("twoFactor must be an object: { trustDevice? }", {
+      twoFactor: value,
+    });
+  }
+  for (const key of Object.keys(value)) {
+    if (key !== "trustDevice") {
+      throw fail(`twoFactor: unknown key "${key}" (known: trustDevice)`, {
+        key,
+      });
+    }
+  }
+  const { trustDevice } = value as { trustDevice?: unknown };
+  if (trustDevice !== undefined && typeof trustDevice !== "boolean") {
+    throw fail("twoFactor.trustDevice must be a boolean", { trustDevice });
+  }
+  return { trustDevice: trustDevice === true };
+}
+
 /** A non-empty string or `null`. */
 function optionalText(value: unknown, what: string): string | null {
   if (value === undefined) return null;
@@ -381,6 +403,7 @@ export function createAuthUi(
     returnParam,
     returnOrigins: resolveReturnOrigins(options.returnOrigins),
     pages: resolvePages(options.pages),
+    twoFactor: resolveTwoFactor(options.twoFactor),
     fields: resolveFields(options.fields),
     frame: "card" as const,
     brand,

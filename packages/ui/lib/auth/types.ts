@@ -69,6 +69,17 @@ export interface AuthUiOptions extends UiLocaleOptions<AuthUiMessageKey> {
     forgotPassword?: boolean;
   };
   /**
+   * The two-factor prompt. `trustDevice: true` shows "Trust this device",
+   * which skips the second step on that browser for better-auth's
+   * `trustDeviceMaxAge` (30 days by default). Off by default: a trusted
+   * device signs in with the password alone, so a step-up that asks for an
+   * authenticator's code can never be met there.
+   */
+  twoFactor?: {
+    /** `true` shows "Trust this device" on the prompt. Default: `false`. */
+    trustDevice?: boolean;
+  };
+  /**
    * How the pages present the app's own fields, by name: `label`,
    * `placeholder`, `help`, `order` (lower first) and `hidden` (an optional
    * field only). Presentation only: the rules are always the server's.

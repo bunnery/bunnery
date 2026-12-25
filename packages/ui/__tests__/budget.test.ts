@@ -181,13 +181,16 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // The sign-in pages with the core password pages, measured at 286.3 KiB
   // (90.5 KiB gzipped) for the entry and 20.6 KiB (7.4 KiB gzipped) for
   // the largest chunk; the limits are those plus 10%. No TanStack Query:
-  // the pages call better-auth through the typed client alone.
+  // the pages call better-auth through the typed client alone. With the
+  // two-factor prompt, the entry measured 297.2 KiB (95.2 KiB gzipped),
+  // within the limits; the authenticator setup and its QR encoder are a
+  // lazy chunk of 10.2 KiB (4.4 KiB gzipped).
   auth: {
     entryBytes: 315 * 1024,
     entryGzipBytes: 100 * 1024,
     chunkBytes: 23 * 1024,
     chunkGzipBytes: 9 * 1024,
-    lazy: false,
+    lazy: true,
   },
 };
 
@@ -201,16 +204,17 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
  * changes raises this row by its measured cost, as the entries' rows are
  * raised. Raised 2026-12-24 (Bun 1.5.0+9749a871a) for the security UI's
  * CAPTCHA screens, the first of its screens on messages (about 150): its
- * `en-XA` chunk measured 20.3 KiB (4.4 KiB gzipped), `ar-XB` 12.5 KiB
- * (3.3 KiB), so 22 / 5 KiB. The sign-in pages, the first UI whose screens
- * are all on messages, fit it: their en-XA chunk measured 16.1 KiB (3.5 KiB
- * gzipped) with the core password pages.
+ * `en-XA` chunk measured 20.3 KiB (4.4 KiB gzipped), `ar-XB` 12.5 KiB (3.3
+ * KiB), so 22 / 5 KiB. Raised again the same day for the sign-in pages, the
+ * first UI whose screens are all on messages: its en-XA chunk measured 16.1
+ * KiB (3.5 KiB gzipped) with the core password pages, and 23.0 KiB (4.6 KiB
+ * gzipped) with the two-factor pages, so about 10% above that.
  */
 const LOCALE_CHUNK_BUDGET = {
   /** A chunk, minified. */
-  chunkBytes: 22 * 1024,
+  chunkBytes: 26 * 1024,
   /** A chunk, gzipped. */
-  chunkGzipBytes: 5 * 1024,
+  chunkGzipBytes: 5.5 * 1024,
 } as const;
 
 /** Formats bytes as KiB with one decimal, for failure messages. */

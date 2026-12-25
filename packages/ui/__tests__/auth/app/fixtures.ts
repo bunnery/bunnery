@@ -73,6 +73,7 @@ export function fixtureConfig(
     returnParam: "returnTo",
     returnOrigins: [],
     pages: { signUp: true, forgotPassword: true },
+    twoFactor: { trustDevice: false },
     fields: {},
     frame: "card",
     brand: null,

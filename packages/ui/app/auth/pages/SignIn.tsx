@@ -130,7 +130,18 @@ export function SignIn() {
     const answer = await signIn.send(who, password, remember);
     if (answer === undefined) return;
     if ("twoFactorRedirect" in answer && answer.twoFactorRedirect === true) {
-      navigate(flow.withReturn("/two-factor"));
+      const named =
+        "twoFactorMethods" in answer && Array.isArray(answer.twoFactorMethods)
+          ? (answer.twoFactorMethods as unknown[]).filter(
+              (method): method is string => typeof method === "string",
+            )
+          : null;
+      navigate(
+        flow.withReturn(
+          "/two-factor",
+          named === null ? {} : { methods: named.join(",") },
+        ),
+      );
       return;
     }
     leaveFor(flow.target);

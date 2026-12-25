@@ -1,5 +1,14 @@
-import { setupDom as setupHarnessDom } from "../../harness/dom";
+import { join } from "node:path";
+import {
+  preloadDynamicImports,
+  setupDom as setupHarnessDom,
+} from "../../harness/dom";
 import { DOM_URL } from "./register-dom";
+
+/** Every page loaded on demand, preloaded so `React.lazy` resolves at once. */
+const preload = preloadDynamicImports(
+  join(import.meta.dir, "..", "..", "..", "app", "auth", "lazy.tsx"),
+);
 
 /**
  * The sign-in pages' DOM tests: the harness (`__tests__/harness/dom.ts`) at
@@ -21,8 +30,9 @@ export { DOM_URL };
 
 /**
  * Installs the DOM for the calling test file (the harness's `setupDom`, at
- * {@link DOM_URL}). Call once at the top level of every DOM test file.
+ * {@link DOM_URL}), with every page loaded on demand preloaded. Call once
+ * at the top level of every DOM test file.
  */
 export function setupDom(): void {
-  setupHarnessDom({ url: DOM_URL });
+  setupHarnessDom({ url: DOM_URL, preload });
 }
