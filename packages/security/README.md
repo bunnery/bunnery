@@ -3049,7 +3049,13 @@ const api = createSecurityApi({ store, /* … */ partners: registry });
   when each credential was last used (`lastUsedAt`, from the
   `partners.requests` counter's `key`, to the minute for the last 6 hours,
   the hour for 14 days and the day for 90); one client also marks a
-  signing secret that does not open (`unreadable: true`).
+  signing secret that does not open (`unreadable: true`). Each credential
+  also says when it was registered (`registeredAt`, milliseconds since
+  the epoch): `partnerRegistry` records it when a credential is first
+  stored, whatever its kind, and keeps it on every later save, whatever a
+  save sends. A credential stored before it was recorded has none; it is a
+  record, and `notBefore` is still what limits when a credential is
+  accepted.
   `PUT /partners/clients/:id` makes one (`revision: null`, `201`) or
   changes it at the revision read (`200`; a stale one is a `409` with the
   current client), with a `reason`. A secret it needs is made by the server

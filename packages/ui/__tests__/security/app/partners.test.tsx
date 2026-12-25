@@ -273,6 +273,28 @@ describe("a partner client's page", () => {
     expect(Number(before[0]!.getAttribute("width"))).toBeCloseTo(50, 0);
   });
 
+  it("starts a credential's bar at its registration, solid, when the API records one", async () => {
+    const now = Date.now();
+    renderApp({
+      path: "/partners/clients/acme-orders",
+      routes: partnerRoutes([
+        partner("acme-orders", {
+          clientAuth: {
+            method: "client_secret",
+            // Registered 15 days ago: a quarter of the way into the window.
+            secrets: [{ keyId: "cs-1", registeredAt: now - 15 * DAY }],
+          },
+        }),
+      ]),
+    });
+    const signIn = await page().findByTestId("partner-sign-in", {}, LOADED);
+    const bars = signIn.querySelectorAll(".partner-timeline-bar");
+    expect(bars).toHaveLength(1);
+    expect(Number(bars[0]!.getAttribute("x"))).toBeCloseTo(25, 0);
+    // Its start is known: nothing is drawn faint before it.
+    expect(signIn.querySelectorAll(".partner-timeline-before")).toHaveLength(0);
+  });
+
   it("issues a secret through a step-up, with the overlap chosen, and shows it once", async () => {
     const { api } = renderApp({
       path: "/partners/clients/acme-orders",

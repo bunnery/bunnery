@@ -13,6 +13,8 @@ export interface PartnerCredentialDto {
   readonly notBefore?: number;
   /** Milliseconds since the epoch from which it is no longer accepted; absent: until it is revoked. */
   readonly notAfter?: number;
+  /** Milliseconds since the epoch when it was first stored; absent for one stored before this was recorded. */
+  readonly registeredAt?: number;
   /**
    * When a call or a token request last matched it, to the start of the
    * minute, hour or day the analytics counted it in (the last 90 days);

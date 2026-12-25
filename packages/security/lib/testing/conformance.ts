@@ -365,7 +365,13 @@ export async function runSecurityStoreConformance(
             id: "acme-orders",
             requestSigning: {
               alg: "hmac-sha256",
-              secrets: [{ keyId: "h1", secret: "c2VjcmV0LXRleHQ" }],
+              secrets: [
+                {
+                  keyId: "h1",
+                  secret: "c2VjcmV0LXRleHQ",
+                  registeredAt: 1_798_200_000_000,
+                },
+              ],
             },
             keyIds: { h1: "an HMAC signing secret" },
           };

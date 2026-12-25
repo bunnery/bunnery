@@ -35,6 +35,13 @@ interface Live {
   readonly notBefore?: number;
   /** Milliseconds since the epoch from which it is no longer accepted: the end of an overlap. Default: until it is removed. */
   readonly notAfter?: number;
+  /**
+   * Milliseconds since the epoch when it was first stored. `partnerRegistry`
+   * sets it on a credential's first save and keeps it on every later one;
+   * a credential stored before it was recorded has none. It is a record,
+   * not a check: `notBefore` is what limits when it is accepted.
+   */
+  readonly registeredAt?: number;
 }
 
 /**

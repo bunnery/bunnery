@@ -142,7 +142,9 @@ describe("partnerRegistry: clients", () => {
     expect(read?.revision).toBe(1);
     expect(read?.requestSigning).toEqual({
       alg: "hmac-sha256",
-      secrets: [{ keyId: "h1", secret: HMAC_SECRET }],
+      secrets: [
+        { keyId: "h1", secret: HMAC_SECRET, registeredAt: expect.any(Number) },
+      ],
     });
     expect(read).not.toHaveProperty("changedBy");
     expect(read).not.toHaveProperty("keyIds");
@@ -155,6 +157,114 @@ describe("partnerRegistry: clients", () => {
     });
     expect(raw).not.toHaveProperty("revision");
     expect(await registry.clients("nobody")).toBeUndefined();
+  });
+
+  it("records when each credential was first stored, of every kind, and keeps it on every later save", async () => {
+    const store = kept(memoryStore());
+    const registry = registryOver(store);
+    const first = new Date("2026-12-01T10:00:00Z").getTime();
+    setSystemTime(first);
+    await registry.put(
+      client({
+        clientAuth: {
+          method: "private_key_jwt",
+          keys: [{ keyId: "a1", jwk: SIGNING_2.jwk }],
+        },
+        requestSigning: {
+          alg: "hmac-sha256",
+          secrets: [{ keyId: "h1", secret: HMAC_SECRET }],
+        },
+      }),
+      CHANGE,
+    );
+    let read = await registry.clients("acme-orders");
+    expect(read?.clientAuth).toMatchObject({ keys: [{ registeredAt: first }] });
+    expect(hmacSecrets(read)[0]).toMatchObject({ registeredAt: first });
+    // A later save, with a value given for the stored one and a new key:
+    // the stored value stands, and only the new one is stamped.
+    const later = first + 3 * DAY;
+    setSystemTime(later);
+    await registry.put(
+      client({
+        clientAuth: {
+          method: "private_key_jwt",
+          keys: [
+            {
+              keyId: "a1",
+              jwk: SIGNING_2.jwk,
+              notAfter: later + DAY,
+              registeredAt: 5,
+            },
+            { keyId: "a2", jwk: SIGNING_2.jwk },
+          ],
+        },
+        requestSigning: {
+          alg: "hmac-sha256",
+          secrets: [{ keyId: "h1", secret: HMAC_SECRET }],
+        },
+      }),
+      { ...CHANGE, ifRevision: 1 },
+    );
+    read = await registry.clients("acme-orders");
+    expect(read?.clientAuth).toMatchObject({
+      keys: [
+        { keyId: "a1", registeredAt: first },
+        { keyId: "a2", registeredAt: later },
+      ],
+    });
+    expect(hmacSecrets(read)[0]).toMatchObject({ registeredAt: first });
+    // The same for a client certificate and an Ed25519 signing key.
+    await registry.put(
+      client({
+        id: "acme-certs",
+        clientAuth: {
+          method: "tls_client_auth",
+          thumbprints: [{ keyId: "t1", thumbprint: "A".repeat(43) }],
+        },
+      }),
+      CHANGE,
+    );
+    const certs = await registry.clients("acme-certs");
+    expect(certs?.clientAuth).toMatchObject({
+      thumbprints: [{ registeredAt: later }],
+    });
+    expect(certs?.requestSigning).toMatchObject({
+      keys: [{ keyId: "k1", registeredAt: later }],
+    });
+  });
+
+  it("leaves a credential stored before registeredAt was recorded without one, saved again", async () => {
+    const store = kept(memoryStore());
+    const registry = registryOver(store);
+    const { revision: _revision, ...old } = client({
+      requestSigning: {
+        alg: "ed25519",
+        keys: [{ keyId: "k1", jwk: SIGNING_2.jwk }],
+      },
+    });
+    await store.put(
+      "partnerClient",
+      "acme-orders",
+      {
+        ...old,
+        changedBy: "ops@example.com",
+        changeReason: "before",
+        keyIds: { s1: "a client secret", k1: "an Ed25519 signing key" },
+      },
+      null,
+    );
+    await registry.put(
+      client({
+        requestSigning: {
+          alg: "ed25519",
+          keys: [{ keyId: "k1", jwk: SIGNING_2.jwk, registeredAt: 5 }],
+        },
+      }),
+      { ...CHANGE, ifRevision: 1 },
+    );
+    const read = await registry.clients("acme-orders");
+    expect(read?.requestSigning).not.toHaveProperty("keys.0.registeredAt");
+    expect(read?.clientAuth).not.toHaveProperty("secrets.0.registeredAt");
   });
 
   it("refuses a stale revision, a client that breaks a rule, and a change without who or why", async () => {
@@ -513,7 +623,9 @@ describe("partnerRegistry: sealed secrets", () => {
     expect(text).not.toContain(SECRET_TEXT);
     expect((await registry.clients("acme-orders"))?.requestSigning).toEqual({
       alg: "hmac-sha256",
-      secrets: [{ keyId: "h1", secret: HMAC_SECRET }],
+      secrets: [
+        { keyId: "h1", secret: HMAC_SECRET, registeredAt: expect.any(Number) },
+      ],
     });
   });
 

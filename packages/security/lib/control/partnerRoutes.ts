@@ -90,6 +90,7 @@ interface StoredCredential {
   readonly keyId: string;
   readonly notBefore?: number;
   readonly notAfter?: number;
+  readonly registeredAt?: number;
   readonly jwk?: Ed25519PublicJwk;
   readonly thumbprint?: string;
 }
@@ -107,6 +108,9 @@ function credentialDto(
     keyId: entry.keyId,
     ...(entry.notBefore === undefined ? {} : { notBefore: entry.notBefore }),
     ...(entry.notAfter === undefined ? {} : { notAfter: entry.notAfter }),
+    ...(typeof entry.registeredAt === "number"
+      ? { registeredAt: entry.registeredAt }
+      : {}),
     ...(lastUsedAt === undefined ? {} : { lastUsedAt }),
     ...(extra.unreadable.has(entry.keyId) ? { unreadable: true as const } : {}),
   };
