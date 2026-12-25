@@ -36,10 +36,20 @@
       "types": "./dts/server/index.d.ts",
       "default": "./lib/server/index.ts"
     },
+    "./client": {
+      "@bunnery/source": "./lib/client/index.ts",
+      "types": "./dts/client/index.d.ts",
+      "default": "./lib/client/index.ts"
+    },
     "./lib": {
       "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
+    },
+    "./lib/client": {
+      "@bunnery/source": "./lib/client/index.ts",
+      "types": "./dts/client/index.d.ts",
+      "default": "./lib/client/index.ts"
     },
     "./lib/server": {
       "@bunnery/source": "./lib/server/index.ts",
@@ -94,10 +104,14 @@
     "format:check": "bun fmt --check"
   },
   "peerDependencies": {
+    "@bunnery/client": "workspace:^",
     "@types/bun": ">=1.4.2",
     "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
+    "@bunnery/client": {
+      "optional": true
+    },
     "@types/bun": {
       "optional": true
     },
@@ -107,6 +121,7 @@
   },
   "devDependencies": {
     "@bunnery/cache": "workspace:^",
+    "@bunnery/client": "workspace:^",
     "@types/bun": "catalog:",
     "bun-types": "catalog:",
     "typescript": "catalog:",

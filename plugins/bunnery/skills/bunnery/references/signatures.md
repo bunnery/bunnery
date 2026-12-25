@@ -20,8 +20,8 @@ package. The package ships its sources, so after `bun add` they are in
 repository).
 
 **It is being built.** It is new in 4.4.0 and lands in parts; the exports
-below are what exists (the `@bunnery/client` middleware comes next). Check
-the README before using a name it does not list.
+below are what exists. Check the README before using a name it does not
+list.
 
 **The signature base.** `signatureBase(message, { components, params })`
 builds RFC 9421's base: a `"<component>": <value>` line per covered
@@ -73,6 +73,12 @@ evicting; `replayStore(cache)` uses a `@bunnery/cache` counter (namespace
 `signatures-replay`) and rejects when the cache is down.
 (`lib/server/replay.ts`)
 
+**On @bunnery/client.** `./client` has `signRequests(options)` (each
+attempt signed afresh), `dpop({ key })` (rewrites `Authorization: Bearer`
+to `DPoP` and adds the proof) and `withContentDigest({ algorithm? })`.
+`@bunnery/client` is an optional peer that only this entry needs.
+(`lib/client/index.ts`)
+
 ## Pitfalls
 
 - **Sign the public URL.** `@target-uri` and `@authority` come from the URL
@@ -105,6 +111,9 @@ evicting; `replayStore(cache)` uses a `@bunnery/cache` counter (namespace
 - **A DPoP `jwk` with `d` is refused.** `createPublicKey` would take a
   private JWK and derive its public half, so the check is explicit.
   (`lib/server/jose.ts`)
+- **`signRequests()` goes last** in `middleware`, and `dpop()` before it: a
+  middleware after the signer that changes a covered header or the URL
+  breaks the signature. (`lib/client/index.ts`)
 - **Not supported:** components with parameters (`;sf`, `;key`, `;req`,
   `@query-param`) and `@status`. `parseSignatureInput()` answers `undefined`
   for a field with one. (`lib/input.ts`)
@@ -116,8 +125,7 @@ evicting; `replayStore(cache)` uses a `@bunnery/cache` counter (namespace
 ### About
 
 > **Being built.** This package is new in 4.4.0, and its parts land one by
-> one. This README describes what has landed. A middleware for
-> `@bunnery/client` that signs each request follows.
+> one. This README describes what has landed.
 
 Signed HTTP requests and proof of possession, for a Bun server and a
 browser alike. A client signs a request (RFC 9421, HTTP Message
@@ -137,6 +145,12 @@ Every name each `exports` entry of @bunnery/signatures's `package.json` exports,
 Values: `contentDigest`, `createClientAssertion`, `createDpopProof`, `jwkThumbprint`, `parseSignatureInput`, `serializeSignatureInput`, `signRequest`, `signatureBase`
 
 Types: `ClientAssertionOptions`, `DpopProofOptions`, `ReplayStore`, `SignRequestOptions`, `SignatureInput`, `SignatureParams`, `SignedMessage`
+
+### `@bunnery/signatures/client`
+
+Values: `dpop`, `signRequests`, `withContentDigest`
+
+Types: `DpopOptions`, `SignRequestsOptions`, `WithContentDigestOptions`
 
 ### `@bunnery/signatures/server`
 

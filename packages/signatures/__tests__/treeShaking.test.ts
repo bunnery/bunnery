@@ -43,6 +43,19 @@ const UNRELATED = "@signature-params";
 const DIGEST_APP = `import { contentDigest } from "${MANIFEST.name}";\nexport const digest = (body: string) => contentDigest(body);\n`;
 
 /**
+ * The most an app that only adds a digest to a client's requests may weigh,
+ * minified: the middleware and the digest (measured: 1,352 bytes on Bun
+ * 1.5.0). `@bunnery/client` is only its type.
+ */
+const CLIENT_BOUND = 2048;
+
+/** Text only the other middleware have: DPoP's header type and the signature base. */
+const CLIENT_UNRELATED = ["dpop+jwt", "@signature-params"];
+
+/** The app that adds a digest to a client's requests. */
+const CLIENT_APP = `import { withContentDigest } from "${MANIFEST.name}/client";\nexport const middleware = withContentDigest();\n`;
+
+/**
  * Scratch space under the package's `node_modules`, so the package
  * resolves from it. Each app directory gets a `package.json` of its own:
  * without one, the package's own manifest would be the app's package scope,
@@ -115,6 +128,17 @@ function digestProblems(code: string): string[] {
   return found;
 }
 
+/** What is wrong with the client app's bundle; empty when nothing is. */
+function clientProblems(code: string): string[] {
+  const found: string[] = [];
+  if (code.length > CLIENT_BOUND) {
+    found.push(`${code.length} bytes, over ${CLIENT_BOUND}`);
+  }
+  for (const text of CLIENT_UNRELATED)
+    if (code.includes(text)) found.push(`contains ${text}`);
+  return found;
+}
+
 describe("a browser bundle", () => {
   it("declares sideEffects: false", () => {
     expect(MANIFEST.sideEffects).toBe(false);
@@ -156,5 +180,19 @@ describe("a browser bundle", () => {
     };
     expect(await planted(MANIFEST.sideEffects)).not.toContain("PLANTED");
     expect(await planted(undefined)).toContain("PLANTED");
+  });
+
+  it("of one client middleware weighs that middleware, not the others", async () => {
+    const code = await bundle(WORK, CLIENT_APP);
+    expect(clientProblems(code)).toEqual([]);
+    expect(code).toContain("content-digest");
+  });
+
+  it("negative control: with the whole client entry imported, the search fails", async () => {
+    const code = await bundle(
+      WORK,
+      `export * from "${MANIFEST.name}/client";\n`,
+    );
+    expect(clientProblems(code)).toContain("contains dpop+jwt");
   });
 });

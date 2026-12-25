@@ -165,22 +165,31 @@ names):
   entries that `packaging.test.ts` and `browserSafety.test.ts` read, and a
   new `exports` key needs a row there.
 - **`@bunnery/signatures`** — signed HTTP requests and proof of possession
-  ([plan](docs/plans/mtls/partner-verification.md)), being built for 4.4.0
-  PR by PR (P1 to P3): RFC 9421 message signatures (`signatureBase`,
-  `parseSignatureInput`, `serializeSignatureInput`, over a strict RFC 8941
-  Structured Fields subset in `lib/structured.ts`), RFC 9530
-  `contentDigest`, RFC 7638 `jwkThumbprint`, then signing on WebCrypto,
-  verifying on `node:crypto` in `./server`, DPoP proofs, JWT client
-  assertions, the replay stores, and `./client` middleware for
-  @bunnery/client. The root is browser-safe and has no dependency. Shaped
-  like @bunnery/encryption, and like @bunnery/i18n its guards read one table
-  of entries (`__tests__/entries.ts`). Its tests hold it to RFC 9421's own
-  vectors (B.2.1, B.2.3, B.2.5, B.2.6: bases equal, the deterministic
-  signatures reproduced, the RSA-PSS ones verified), RFC 9530's and RFC
-  7638's, each with a control that must fail; `input.test.ts` fuzzes the
-  `Signature-Input` reader with a printed seed
-  (`SIGNATURES_FUZZ_SEED=<n>` reproduces one). @bunnery/security's
-  `./partners` (partner verification) is built on it.
+  ([plan](docs/plans/mtls/partner-verification.md)), new in 4.4.0. The
+  browser-safe root, on WebCrypto: RFC 9421 message signatures
+  (`signRequest`, `signatureBase`, `parseSignatureInput`,
+  `serializeSignatureInput`, over a strict RFC 8941 Structured Fields
+  subset in `lib/structured.ts`), RFC 9449 `createDpopProof`, RFC 7523
+  `createClientAssertion`, RFC 9530 `contentDigest`, RFC 7638
+  `jwkThumbprint`. `./server`, synchronous `node:crypto`:
+  `verifyRequestSignature` (its refusals are the `signature-*` codes, in a
+  fixed order; the signature is checked before the body is hashed),
+  `verifyContentDigest`, `verifyDpopProof`, `verifyClientAssertion`, and
+  the replay stores (`memoryReplayStore`, which throws when full rather
+  than evict, and `replayStore(cache)` on @bunnery/cache's `increment`).
+  `./client`: `signRequests`, `dpop`, `withContentDigest`, middleware for
+  @bunnery/client, an optional peer only that entry needs. No dependency.
+  Shaped like @bunnery/encryption, and like @bunnery/i18n its guards read
+  one table of entries (`__tests__/entries.ts`). Its tests hold it to RFC
+  9421's own vectors (B.2.1, B.2.3, B.2.5, B.2.6: bases equal, the
+  deterministic signatures reproduced, the RSA-PSS ones verified), RFC
+  9449's Figures 5 and 13 (ES256 read as raw `r||s`, with node's default
+  DER reading as the control), RFC 9530's and RFC 7638's, each with a
+  control that must fail; `input.test.ts` fuzzes the `Signature-Input`
+  reader with a printed seed (`SIGNATURES_FUZZ_SEED=<n>` reproduces one).
+  `replayStore` is tested on @bunnery/cache's memory driver and on Redis
+  (`BUN_CACHE_TEST_REDIS_URL`; unset, it skips visibly).
+  @bunnery/security's `./partners` (partner verification) is built on it.
 
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against
@@ -1383,7 +1392,8 @@ places by cause, the `TS1000xx` build diagnostics by code, and, per entry,
   list with a reason per entry: the public subpaths that run on every request
   or message an app serves through them, which `lib/index.ts` does not reach
   (so the root's check never sees them). Today: @bunnery/encryption's
-  `./client`, `./server` and `./http`; @bunnery/signatures' `./server`;
+  `./client`, `./server` and `./http`; @bunnery/signatures' `./client` and
+  `./server`;
   @bunnery/auth's `./serve`;
   @bunnery/cache's `./http` and `./throttle`; @bunnery/security's `./serve`
   and `./http`; @bunnery/nest's `./auth`, `./cache`, `./encryption` and

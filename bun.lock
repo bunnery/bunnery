@@ -426,16 +426,19 @@
       "version": "4.3.0",
       "devDependencies": {
         "@bunnery/cache": "workspace:^",
+        "@bunnery/client": "workspace:^",
         "@types/bun": "catalog:",
         "bun-types": "catalog:",
         "typescript": "catalog:",
         "typescript-7": "catalog:",
       },
       "peerDependencies": {
+        "@bunnery/client": "workspace:^",
         "@types/bun": ">=1.4.2",
         "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0",
       },
       "optionalPeers": [
+        "@bunnery/client",
         "@types/bun",
         "typescript",
       ],

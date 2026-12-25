@@ -21,4 +21,10 @@ export interface Entry {
 export const ENTRIES: readonly Entry[] = [
   { key: ".", file: "lib/index.ts", browser: true, peers: [] },
   { key: "./server", file: "lib/server/index.ts", browser: false, peers: [] },
+  {
+    key: "./client",
+    file: "lib/client/index.ts",
+    browser: true,
+    peers: ["@bunnery/client"],
+  },
 ];

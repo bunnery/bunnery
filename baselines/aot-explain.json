@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-12-24T17:22:55.573Z",
+  "recordedAt": "2026-12-24T18:24:09.983Z",
   "bunRevision": "1.5.0+9749a871a",
   "entries": {
     "@bunnery/common": {
@@ -3658,6 +3658,53 @@
           "packages/nest/lib/BunHttpAdapter.ts:219"
         ]
       }
+    },
+    "@bunnery/signatures": {
+      "pkg": "signatures",
+      "file": "lib/index.ts",
+      "recordedAt": "2026-12-24T18:24:09.983Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 100,
+        "fullSpeed": 3,
+        "total": 3
+      },
+      "packages": null,
+      "warnings": [],
+      "notes": 0,
+      "causes": {},
+      "diagnostics": {}
+    },
+    "@bunnery/signatures/client": {
+      "pkg": "signatures",
+      "file": "lib/client/index.ts",
+      "recordedAt": "2026-12-24T18:24:09.983Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": null,
+      "packages": null,
+      "warnings": [],
+      "notes": 0,
+      "causes": {},
+      "diagnostics": {}
+    },
+    "@bunnery/signatures/server": {
+      "pkg": "signatures",
+      "file": "lib/server/index.ts",
+      "recordedAt": "2026-12-24T18:24:09.983Z",
+      "bunRevision": "1.5.0+9749a871a",
+      "exit": 0,
+      "ownCode": {
+        "percent": 100,
+        "fullSpeed": 5,
+        "total": 5
+      },
+      "packages": null,
+      "warnings": [],
+      "notes": 0,
+      "causes": {},
+      "diagnostics": {}
     }
   }
 }
