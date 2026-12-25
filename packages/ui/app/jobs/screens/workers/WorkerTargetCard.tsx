@@ -3,21 +3,19 @@ import type { TargetGroup } from "./target";
 import { Card } from "../../../kit/components/Card";
 import { KeyValue } from "../../../kit/components/KeyValue";
 import { Table } from "../../../kit/components/Table";
-import { displayText, plural } from "../../format";
+import type { Text } from "../../../kit/i18n";
+import { useText } from "../../../kit/i18n";
+import { displayText } from "../../format";
 import {
   groupTargets,
   processorLabel,
-  TARGET_FIXED_NOTE,
   targetKindHint,
   targetKindLabel,
 } from "./target";
+import { WORKER_TARGET_TEXT } from "./text";
 
 /** How many instance ids a row of the mixed-targets table names before counting the rest. */
 const NAMED_INSTANCES = 5;
-
-/** What a card says for instances too old to report a target. */
-const PREDATES =
-  "This worker predates target reporting, so it does not say where its attempts run.";
 
 /** Props of {@link WorkerTargetCard}. */
 export interface WorkerTargetCardProps {
@@ -29,10 +27,11 @@ export interface WorkerTargetCardProps {
 
 /** A muted dash for a worker that reports no target, explained on hover. */
 function Unknown({ testId }: { testId?: string }) {
+  const t = useText(WORKER_TARGET_TEXT);
   return (
     <span
       className="muted"
-      title="Not reported: this worker predates target reporting."
+      title={t("notReported")}
       data-testid={testId}
     >
       —
@@ -47,14 +46,17 @@ function TargetFacts({
   /** The target every instance reports, or `undefined` when none reports one. */
   target: WorkerTargetInfoDto | undefined;
 }) {
+  const t = useText(WORKER_TARGET_TEXT);
   if (target === undefined) {
     return (
       <KeyValue
         items={[
           {
-            label: "Runs in",
+            label: t("runsIn"),
             value: <Unknown testId="worker-target-kind" />,
-            hint: <span data-testid="worker-target-predates">{PREDATES}</span>,
+            hint: (
+              <span data-testid="worker-target-predates">{t("predates")}</span>
+            ),
           },
         ]}
       />
@@ -64,7 +66,7 @@ function TargetFacts({
     <KeyValue
       items={[
         {
-          label: "Runs in",
+          label: t("runsIn"),
           value: (
             <span data-testid="worker-target-kind">
               {targetKindLabel(target.kind)}
@@ -73,7 +75,7 @@ function TargetFacts({
           hint: targetKindHint(target.kind),
         },
         {
-          label: "Processor",
+          label: t("processor"),
           value: (
             <span data-testid="worker-target-processor">
               {processorLabel(target.processor)}
@@ -82,7 +84,7 @@ function TargetFacts({
         },
         // Only a custom target carries a name.
         target.name !== undefined && {
-          label: "Name",
+          label: t("name"),
           value: (
             <code data-testid="worker-target-name">
               {displayText(target.name)}
@@ -92,7 +94,7 @@ function TargetFacts({
         // Only when the API sent it (`serialize.exposeProcessorFiles`):
         // nothing hints at a path it withheld.
         target.file !== undefined && {
-          label: "File",
+          label: t("file"),
           value: (
             <code
               className="worker-target-file"
@@ -108,19 +110,27 @@ function TargetFacts({
 }
 
 /** The instances a mixed-targets row covers: a count, and the first few ids. */
-function InstanceIds({ ids }: { ids: readonly string[] }) {
+function InstanceIds({
+  ids,
+  t,
+}: {
+  /** The instances' ids, in order. */
+  ids: readonly string[];
+  /** The card's text. */
+  t: Text<(typeof WORKER_TARGET_TEXT)["messages"]>;
+}) {
   const named = ids.slice(0, NAMED_INSTANCES);
   const rest = ids.length - named.length;
   return (
     <>
-      {plural(ids.length, "instance")}:{" "}
+      {t("instanceCount", { count: ids.length })}{" "}
       {named.map((id, index) => (
         <span key={id}>
           {index > 0 && ", "}
           <code>{id}</code>
         </span>
       ))}
-      {rest > 0 && ` and ${plural(rest, "more", "more")}`}
+      {rest > 0 && ` ${t("more", { count: rest })}`}
     </>
   );
 }
@@ -135,6 +145,7 @@ function MixedTargets({
   /** The groups, two or more. */
   groups: readonly TargetGroup[];
 }) {
+  const t = useText(WORKER_TARGET_TEXT);
   const showName = groups.some((group) => group.target?.name !== undefined);
   const showFile = groups.some((group) => group.target?.file !== undefined);
   return (
@@ -144,18 +155,16 @@ function MixedTargets({
         role="note"
         data-testid="worker-target-differs"
       >
-        Not every instance of this key runs the same way: a redeploy is still
-        rolling out, or the instances were built from different code. Each row
-        is one way, with the instances that report it.
+        {t("differs")}
       </p>
-      <Table label={`Targets of ${workerKey}`}>
+      <Table label={t("table", { key: workerKey })}>
         <thead>
           <tr>
-            <th scope="col">Runs in</th>
-            <th scope="col">Processor</th>
-            {showName && <th scope="col">Name</th>}
-            {showFile && <th scope="col">File</th>}
-            <th scope="col">Instances</th>
+            <th scope="col">{t("runsIn")}</th>
+            <th scope="col">{t("processor")}</th>
+            {showName && <th scope="col">{t("name")}</th>}
+            {showFile && <th scope="col">{t("file")}</th>}
+            <th scope="col">{t("instances")}</th>
           </tr>
         </thead>
         <tbody>
@@ -200,7 +209,10 @@ function MixedTargets({
                 </td>
               )}
               <td>
-                <InstanceIds ids={ids} />
+                <InstanceIds
+                  ids={ids}
+                  t={t}
+                />
               </td>
             </tr>
           ))}
@@ -234,17 +246,16 @@ export function WorkerTargetCard({
   workerKey,
   instances,
 }: WorkerTargetCardProps) {
+  const t = useText(WORKER_TARGET_TEXT);
   const groups = groupTargets(instances);
   return (
-    <Card title="Target">
+    <Card title={t("cardTitle")}>
       <div data-testid="worker-target">
         {groups.length === 0 ? (
-          <p className="muted">
-            Where this key's attempts run is known once an instance reports.
-          </p>
+          <p className="muted">{t("unknownYet")}</p>
         ) : (
           <>
-            <p className="muted worker-target-note">{TARGET_FIXED_NOTE}</p>
+            <p className="muted worker-target-note">{t("fixedNote")}</p>
             {groups.length === 1 ? (
               <TargetFacts target={groups[0].target} />
             ) : (

@@ -4,9 +4,11 @@ import { useMemo } from "react";
 import { isApiError } from "../api/errors";
 import { queryKeys } from "../api/queryKeys";
 import { ErrorView } from "../components/ErrorView";
+import { useText } from "../../kit/i18n";
 import { MetaGate } from "../../kit/MetaGate";
 import { useApiClient, useUiConfig } from "../context";
 import { MetaContext } from "./hooks";
+import { META_TEXT } from "./text";
 
 /** Props of {@link BootstrapError}. */
 export interface BootstrapErrorProps {
@@ -18,14 +20,15 @@ export interface BootstrapErrorProps {
 
 /** The full-page screen when `/meta` or `/meta/permissions` failed. */
 export function BootstrapError({ error, onRetry }: BootstrapErrorProps) {
+  const t = useText(META_TEXT);
   const config = useUiConfig();
   const status = isApiError(error) ? error.status : 0;
   const title =
     status === 401
-      ? "Sign in required"
+      ? t("signInRequired")
       : status === 403
-        ? "Access denied"
-        : "The jobs API could not be loaded";
+        ? t("accessDenied")
+        : t("loadFailed");
   return (
     <main
       className="bootstrap-screen"
@@ -53,6 +56,7 @@ export interface MetaProviderProps {
  * spinner shows, and a failure (401/403 included) shows {@link BootstrapError}.
  */
 export function MetaProvider({ children }: MetaProviderProps) {
+  const t = useText(META_TEXT);
   const api = useApiClient();
   const meta = useQuery({
     queryKey: queryKeys.meta(),
@@ -77,7 +81,7 @@ export function MetaProvider({ children }: MetaProviderProps) {
     <MetaGate
       value={value}
       error={meta.error ?? permissions.error}
-      loadingLabel="Loading the jobs API"
+      loadingLabel={t("loading")}
       renderError={(error) => (
         <BootstrapError
           error={error}

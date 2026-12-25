@@ -1,6 +1,9 @@
 import type { SkipReason } from "../../../../../app/jobs/screens/runners/actions/explain";
 import { describe, expect, it } from "bun:test";
-import { SKIP_REASONS } from "../../../../../app/jobs/screens/runners/actions/explain";
+import {
+  SKIP_REASONS,
+  skipReasonText,
+} from "../../../../../app/jobs/screens/runners/actions/explain";
 import { fireEvent, setupDom, waitFor, within } from "../../dom";
 import { problem } from "../../fixtures";
 import {
@@ -83,7 +86,7 @@ describe("trigger", () => {
       const dialog = await openAction("Trigger…");
       fireEvent.click(dialogButton(dialog, "Trigger"));
       await toastSays("Run skipped on nightly");
-      expect(notifications().textContent).toContain(SKIP_REASONS[reason]);
+      expect(notifications().textContent).toContain(skipReasonText(reason));
       await waitFor(() => expect(openDialog()).toBeNull());
     });
   }

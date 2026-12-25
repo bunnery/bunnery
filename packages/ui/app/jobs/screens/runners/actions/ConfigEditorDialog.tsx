@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import type { RunnerConfigBody, RunnerConfigDto } from "../../../api/types";
 import type { ConfigForm } from "./config";
 import type { RunnerDialogProps } from "./TriggerDialog";
@@ -11,6 +11,7 @@ import { Field } from "../../../../kit/components/Field";
 import { NumberInput, Select } from "../../../../kit/components/inputs";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { RelativeTime } from "../../../components/RelativeTime";
+import { useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import {
@@ -20,7 +21,7 @@ import {
   configBody,
   configWarnings,
   describeRefused,
-  EXECUTION_MODE_LABELS,
+  executionModeLabel,
   formFromConfig,
   hasConfigChanges,
   pendingAdoption,
@@ -31,6 +32,12 @@ import {
   validateConfigForm,
 } from "./config";
 import { explained } from "./explain";
+import { RUNNER_CONFIG_TEXT } from "./text";
+
+/** Renders a message's `<code>` tag. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** Props of {@link ConfigEditorDialog}. */
 export interface ConfigEditorDialogProps extends RunnerDialogProps {
@@ -56,6 +63,7 @@ export function ConfigEditorDialog({
   config,
   onClose,
 }: ConfigEditorDialogProps) {
+  const t = useText(RUNNER_CONFIG_TEXT);
   const api = useApiClient();
   const formId = useId();
   const [form, setForm] = useState<ConfigForm>(() => formFromConfig(config));
@@ -66,16 +74,16 @@ export function ConfigEditorDialog({
     mutationFn: (body: RunnerConfigBody) =>
       configureRunner(api, runner.id, body),
     successMessage: (result) =>
-      pendingAdoption(result) === null
-        ? `Saved the settings of ${runner.id}`
-        : `Saved the settings of ${runner.id}; its owner adopts them at its next sync`,
+      t(pendingAdoption(result) === null ? "saved" : "savedPending", {
+        runner: runner.id,
+      }),
     invalidate: runnerInvalidations(runner.id),
     toastErrors: false,
     onSuccess: () => onClose(),
   });
   const reset = useApiMutation({
     mutationFn: () => resetRunnerConfig(api, runner.id),
-    successMessage: `Reset ${runner.id} to its code defaults`,
+    successMessage: () => t("resetDone", { runner: runner.id }),
     invalidate: runnerInvalidations(runner.id),
     toastErrors: false,
     onSuccess: () => onClose(),
@@ -95,16 +103,24 @@ export function ConfigEditorDialog({
   const codeScope = codeValue(config, "scheduleScope");
   const scopeOptions = SCHEDULE_SCOPES.map((scope) => ({
     value: scope,
-    label: SCHEDULE_SCOPE_LABELS[scope],
+    label: t(SCHEDULE_SCOPE_LABELS[scope]),
   }));
   const failure = save.error ?? reset.error;
+  const refusal = config.error;
+  const refused = describeRefused(config);
+  const refusedAt =
+    refusal === undefined ? null : <RelativeTime value={refusal.at} />;
   // The mode in force can be one the code no longer permits; keep it
   // selectable so the picker never silently shows a different runner. A mode
   // this build has no label for (a newer server's) has an undefined label at
   // runtime, and `Select` shows such an option by its value: raw, not blank.
   const modeOptions = (
     modes.includes(form.executionMode) ? modes : [form.executionMode, ...modes]
-  ).map((mode) => ({ value: mode, label: EXECUTION_MODE_LABELS[mode] }));
+  ).map((mode) => ({ value: mode, label: executionModeLabel(mode) }));
+  const runModeOptions = RUN_MODES.map((mode) => ({
+    value: mode.value,
+    label: t(mode.label),
+  }));
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -124,12 +140,11 @@ export function ConfigEditorDialog({
     <Dialog
       open
       onClose={close}
-      title={
-        <>
-          Settings of <code>{runner.id}</code>
-        </>
-      }
-      description="Where runs execute, whether they may overlap and where the schedule fires, for every process running this runner. A setting left to the runner's code follows the code."
+      title={t.rich("title", {
+        runner: runner.id,
+        code: codeTag,
+      })}
+      description={t("description")}
       size="md"
       closeOnEscape={!pending}
       closeOnBackdrop={!pending}
@@ -142,14 +157,14 @@ export function ConfigEditorDialog({
               disabled={pending}
               aria-busy={reset.isPending || undefined}
             >
-              {reset.isPending ? "Resetting…" : "Reset to code defaults"}
+              {reset.isPending ? t("resetting") : t("reset")}
             </Button>
           )}
           <Button
             onClick={close}
             disabled={pending}
           >
-            Cancel
+            {t("cancel")}
           </Button>
           <Button
             variant="primary"
@@ -158,7 +173,7 @@ export function ConfigEditorDialog({
             disabled={pending || !changed}
             aria-busy={save.isPending || undefined}
           >
-            {save.isPending ? "Saving…" : "Save settings"}
+            {save.isPending ? t("saving") : t("save")}
           </Button>
         </>
       }
@@ -175,28 +190,37 @@ export function ConfigEditorDialog({
             role="status"
             data-testid="config-pending"
           >
-            The stored settings (version {adoption.seq}) have not been adopted
-            yet: the owner is on version {adoption.applied}. They take effect at
-            its next sync.
+            {t("pending", {
+              seq: String(adoption.seq),
+              applied: String(adoption.applied),
+            })}
           </p>
         )}
-        {config.error !== undefined && (
+        {refusal !== undefined && (
           <p
             className="runner-note runner-note-refused"
             role="note"
             data-testid="config-refused"
           >
-            The owner refused {describeRefused(config) ?? "the stored settings"}{" "}
-            <RelativeTime value={config.error.at} />: {config.error.message}
+            {refused === null
+              ? t.rich("refusedAllAt", {
+                  message: refusal.message,
+                  time: () => refusedAt,
+                })
+              : t.rich("refusedKeysAt", {
+                  keys: refused,
+                  message: refusal.message,
+                  time: () => refusedAt,
+                })}
           </p>
         )}
 
         <Field
-          label="Execution mode"
+          label={t("keyExecutionMode")}
           hint={
             codeMode === null
-              ? "Where each run executes. It applies from the next run."
-              : `Where each run executes. This runner's code asks for ${codeMode}.`
+              ? t("executionModeHint")
+              : t("executionModeHintCode", { mode: codeMode })
           }
           error={save.fieldErrors.executionMode}
         >
@@ -213,7 +237,7 @@ export function ConfigEditorDialog({
         <ConfigSource
           testId="execution-mode"
           overridden={form.executionModeOverridden}
-          label="Execution mode"
+          label={t("keyExecutionMode")}
           canReset={config.code !== undefined}
           disabled={pending}
           onReset={() =>
@@ -229,25 +253,27 @@ export function ConfigEditorDialog({
             role="note"
             data-testid="config-modes-limited"
           >
-            {missingModes.join(", ")} {missingModes.length === 1 ? "is" : "are"}{" "}
-            not offered: this runner's code permits only {modes.join(", ")} (its{" "}
-            <code>allowedOverrides.executionModes</code>). The API refuses any
-            other with 409 <code>CONFIG_NOT_ALLOWED</code>.
+            {t.rich("modesLimited", {
+              count: missingModes.length,
+              missing: missingModes.join(", "),
+              allowed: modes.join(", "),
+              code: codeTag,
+            })}
           </p>
         )}
 
         <Field
-          label="Run mode"
+          label={t("keyRunMode")}
           hint={
             codeRunMode === null
-              ? "Whether runs may overlap."
-              : `Whether runs may overlap. This runner's code asks for ${codeRunMode}.`
+              ? t("runModeHint")
+              : t("runModeHintCode", { mode: codeRunMode })
           }
           error={save.fieldErrors["concurrency.runMode"]}
         >
           <Select
             alwaysSet
-            options={RUN_MODES}
+            options={runModeOptions}
             value={form.runMode}
             onChange={(runMode) =>
               patch({ runMode, concurrencyOverridden: true })
@@ -257,15 +283,20 @@ export function ConfigEditorDialog({
         </Field>
 
         <Field
-          label="Max concurrency"
+          label={t("keyMaxConcurrency")}
           hint={
             form.runMode === "single"
-              ? "Only applies in parallel: single already allows one run at a time."
-              : `Most concurrent runs, ${CONCURRENCY_BOUNDS.min} to ${CONCURRENCY_BOUNDS.max} from here. Empty means unlimited.${
-                  codeCap === null
-                    ? ""
-                    : ` This runner's code asks for ${codeCap}.`
-                }`
+              ? t("capHintSingle")
+              : codeCap === null
+                ? t("capHint", {
+                    min: String(CONCURRENCY_BOUNDS.min),
+                    max: String(CONCURRENCY_BOUNDS.max),
+                  })
+                : t("capHintCode", {
+                    min: String(CONCURRENCY_BOUNDS.min),
+                    max: String(CONCURRENCY_BOUNDS.max),
+                    cap: codeCap,
+                  })
           }
           error={
             errors.maxConcurrency ??
@@ -279,14 +310,14 @@ export function ConfigEditorDialog({
             }
             min={CONCURRENCY_BOUNDS.min}
             max={CONCURRENCY_BOUNDS.max}
-            placeholder="Unlimited"
+            placeholder={t("capPlaceholder")}
             disabled={pending || form.runMode === "single"}
           />
         </Field>
         <ConfigSource
           testId="concurrency"
           overridden={form.concurrencyOverridden}
-          label="Run mode and max concurrency"
+          label={t("concurrency")}
           canReset={config.code !== undefined}
           disabled={pending}
           onReset={() =>
@@ -300,12 +331,12 @@ export function ConfigEditorDialog({
         />
 
         <Field
-          label="Schedule scope"
-          hint={`When several processes run this runner, whether each scheduled time runs once, in whichever process claims it first, or once in every process. Triggering it by hand is never affected.${
+          label={t("keyScheduleScope")}
+          hint={
             codeScope === null
-              ? ""
-              : ` This runner's code asks for ${codeScope}.`
-          }`}
+              ? t("scopeHint")
+              : t("scopeHintCode", { scope: codeScope })
+          }
           error={save.fieldErrors.scheduleScope}
         >
           <Select
@@ -321,7 +352,7 @@ export function ConfigEditorDialog({
         <ConfigSource
           testId="schedule-scope"
           overridden={form.scheduleScopeOverridden}
-          label="Schedule scope"
+          label={t("keyScheduleScope")}
           canReset={config.code !== undefined}
           disabled={pending}
           onReset={() =>
@@ -376,6 +407,7 @@ function ConfigSource({
   disabled,
   onReset,
 }: ConfigSourceProps) {
+  const t = useText(RUNNER_CONFIG_TEXT);
   return (
     <p
       className="config-source"
@@ -383,8 +415,8 @@ function ConfigSource({
     >
       <span>
         {overridden
-          ? `${label}: overridden here.`
-          : `${label}: as the runner's code asks.`}
+          ? t("sourceOverridden", { label })
+          : t("sourceCode", { label })}
       </span>
       {overridden && canReset && (
         <Button
@@ -392,7 +424,7 @@ function ConfigSource({
           onClick={onReset}
           disabled={disabled}
         >
-          Use the code default
+          {t("useCodeDefault")}
         </Button>
       )}
     </p>

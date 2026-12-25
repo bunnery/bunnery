@@ -1,4 +1,6 @@
 import type { WorkerDto } from "../../api/types";
+import { getText } from "../../../kit/i18n";
+import { WORKER_SWEEPS_TEXT } from "./text";
 
 /**
  * Whether a queue's live workers leave its housekeeping to nobody.
@@ -38,10 +40,6 @@ export interface SweepWarning {
   uncertain: boolean;
 }
 
-/** Said whatever the certainty: the queue is untidy, not stuck. */
-const CONSEQUENCE =
-  "Jobs still run — delayed jobs are promoted and stalled ones recovered — but expired results, repeat series and stale queue state are not swept.";
-
 /**
  * The warning for a queue's live workers, or `null` when there is nothing to
  * say — some worker sweeps, nobody has reported either way, or there are no
@@ -62,10 +60,11 @@ export function sweepWarning(
     return null;
   }
   const uncertain = reported.length < workers.length;
+  const t = getText(WORKER_SWEEPS_TEXT);
+  // The second sentence is said whatever the certainty: the queue is untidy,
+  // not stuck.
   return {
-    message: uncertain
-      ? `No live worker on this queue reports that it runs housekeeping, and some are too old to say — so there may be nobody doing it. ${CONSEQUENCE}`
-      : `No live worker on this queue runs housekeeping. ${CONSEQUENCE}`,
+    message: `${t(uncertain ? "uncertain" : "certain")} ${t("consequence")}`,
     uncertain,
   };
 }

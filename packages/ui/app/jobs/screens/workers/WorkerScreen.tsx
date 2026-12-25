@@ -9,7 +9,7 @@ import { KeyValue } from "../../../kit/components/KeyValue";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useApiClient } from "../../context";
-import { plural } from "../../format";
+import { useText } from "../../../kit/i18n";
 import { useCan, useUntargetedCanFn } from "../../meta/hooks";
 import { Link } from "../../router";
 import { useParams } from "../../routing";
@@ -18,6 +18,7 @@ import { WorkerAnalyticsCard } from "./WorkerAnalyticsCard";
 import { WorkerConfigCard } from "./WorkerConfigCard";
 import { WorkerJobsCard } from "./WorkerJobsCard";
 import { WorkerSummonCard } from "./WorkerSummonCard";
+import { WORKER_TEXT } from "./text";
 import { WorkerTable } from "./WorkerTable";
 import { WorkerTargetCard } from "./WorkerTargetCard";
 
@@ -60,6 +61,7 @@ function storedOverride(
  */
 export function WorkerScreen() {
   const { queue = "", key = "" } = useParams<{ queue: string; key: string }>();
+  const t = useText(WORKER_TEXT);
   const api = useApiClient();
   const canList = useCan("workers.list");
   // The queue link leads to another section, whose route the untargeted map
@@ -85,7 +87,7 @@ export function WorkerScreen() {
       key="workers"
       to="/workers"
     >
-      Workers
+      {t("crumb")}
     </Link>,
   ];
   if (!canList) {
@@ -95,14 +97,14 @@ export function WorkerScreen() {
           breadcrumb={crumbs}
           title={
             <>
-              <span className="visually-hidden">Worker </span>
+              <span className="visually-hidden">{t("titlePrefix")} </span>
               {key}
             </>
           }
         />
         <EmptyState
-          title="Instances hidden"
-          description="You may not list workers on this queue, so its instances and configuration are not shown."
+          title={t("hiddenTitle")}
+          description={t("hiddenDescription")}
         />
         {/*
           Neither needs `workers.list`: the analytics are `metrics.read` and
@@ -148,7 +150,7 @@ export function WorkerScreen() {
         breadcrumb={crumbs}
         title={
           <>
-            <span className="visually-hidden">Worker </span>
+            <span className="visually-hidden">{t("titlePrefix")} </span>
             {key}
           </>
         }
@@ -158,7 +160,7 @@ export function WorkerScreen() {
           className="worker-header-facts"
           items={[
             {
-              label: "Queue",
+              label: t("queue"),
               value: canQueues ? (
                 <Link to={queuePath(queue)}>{queue}</Link>
               ) : (
@@ -166,50 +168,49 @@ export function WorkerScreen() {
               ),
             },
             {
-              label: "Service",
+              label: t("service"),
               value:
                 instances.length === 0
                   ? null
-                  : (service ?? <span className="muted">None named</span>),
-              hint:
-                instances.length === 0
-                  ? "Known once an instance reports."
-                  : undefined,
+                  : (service ?? (
+                      <span className="muted">{t("noneNamed")}</span>
+                    )),
+              hint: instances.length === 0 ? t("serviceUnknown") : undefined,
             },
           ]}
         />
       </div>
       {workers.isPending ? (
         <Spinner
-          label="Loading this worker"
+          label={t("loading")}
           showLabel
         />
       ) : workers.isError ? (
         <ErrorView
           error={workers.error}
-          title="Could not load this worker"
+          title={t("loadError")}
           onRetry={() => void workers.refetch()}
         />
       ) : (
         <>
           <Card
-            title="Instances"
+            title={t("instances")}
             actions={
               <span className="muted">
-                {plural(instances.length, "live instance")}
+                {t("liveCount", { count: instances.length })}
               </span>
             }
           >
             <div data-testid="worker-instances">
               {instances.length === 0 ? (
                 <EmptyState
-                  title="No live instance"
-                  description="No worker carrying this key is reporting now. One appears here when a process starts it; a stopped worker that lapsed is not listed."
+                  title={t("noInstanceTitle")}
+                  description={t("noInstanceDescription")}
                 />
               ) : (
                 <WorkerTable
                   workers={instances}
-                  label={`Instances of ${key}`}
+                  label={t("instancesTable", { key })}
                   showQueue={false}
                   showHost={showHost}
                   showMemory

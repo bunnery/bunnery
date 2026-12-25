@@ -131,6 +131,9 @@ describe("the queue screens' pure helpers", () => {
     expect(formatMs(90_000)).toBe("1m 30s");
     expect(formatMs(86_400_000)).toBe("1d");
     expect(formatMs(250)).toBe("250ms");
+    // From a second up, whole seconds, in the two largest units.
+    expect(formatMs(1_500)).toBe("2s");
+    expect(formatMs(3_661_000)).toBe("1h 1m");
     expect(parseWindow(" 60000 ")).toBe(60_000);
     expect(parseWindow("1 minute")).toBe("1 minute");
     expect(parseWindow("  ")).toBeUndefined();

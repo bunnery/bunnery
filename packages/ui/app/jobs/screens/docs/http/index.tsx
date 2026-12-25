@@ -24,8 +24,10 @@ import { docsKeys, getOpenApiDocument } from "../../../api/docs";
 import { EmptyState } from "../../../../kit/components/EmptyState";
 import { ErrorView } from "../../../components/ErrorView";
 import { Spinner } from "../../../../kit/components/Spinner";
+import { useText } from "../../../../kit/i18n";
 import { useApiClient, useUiConfig } from "../../../context";
 import { useCanFn, useMeta } from "../../../meta/hooks";
+import { DOCS_TEXT } from "../text";
 
 /** The app's ApiError as the package's (same fields; the class is the package's). */
 function toDocsApiError(error: DocsApiErrorShape | undefined) {
@@ -46,6 +48,7 @@ function toDocsApiError(error: DocsApiErrorShape | undefined) {
 
 /** `/docs/http[/:operationId]`: the operations, and one of them with its try-it panel. */
 export function HttpDocsScreen() {
+  const t = useText(DOCS_TEXT);
   const api = useApiClient();
   const config = useUiConfig();
   const meta = useMeta();
@@ -100,8 +103,8 @@ export function HttpDocsScreen() {
       <div className="screen">
         <EmptyState
           headingLevel={1}
-          title="No HTTP documentation"
-          description="This API does not serve its OpenAPI document."
+          title={t("httpNoneTitle")}
+          description={t("httpNoneDescription")}
         />
       </div>
     );
@@ -110,7 +113,7 @@ export function HttpDocsScreen() {
     return (
       <div className="screen">
         <Spinner
-          label="Loading the OpenAPI document"
+          label={t("httpLoading")}
           showLabel
         />
       </div>
@@ -122,7 +125,7 @@ export function HttpDocsScreen() {
         <ErrorView
           headingLevel={1}
           error={spec.error}
-          title="Could not load the OpenAPI document"
+          title={t("httpLoadFailed")}
           onRetry={() => void spec.refetch()}
         />
       </div>

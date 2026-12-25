@@ -19,16 +19,19 @@ import {
 } from "../../../api/workers";
 import { Button } from "../../../../kit/components/Button";
 import { useToast } from "../../../../kit/components/toast";
+import type { Text } from "../../../../kit/i18n";
+import { useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { explainWorkerError } from "./explain";
 import {
   explainsBlock,
   useCanControlWorkers,
-  WORKER_BLOCKED_HINT,
   workerActionGates,
+  workerBlockedHint,
 } from "./gating";
 import { StopWorkerDialog } from "./StopWorkerDialog";
+import { WORKER_ACTIONS_TEXT } from "./text";
 import { WorkerConfigDialog } from "./WorkerConfigDialog";
 
 /** Props of {@link WorkerActions}. */
@@ -39,6 +42,13 @@ export interface WorkerActionsProps {
 
 /** Which dialog is open. */
 type OpenDialog = "stop" | "settings" | null;
+
+/** Each button-only action's failure toast in {@link WORKER_ACTIONS_TEXT}. */
+const FAILED_KEYS = {
+  pause: "pauseFailed",
+  resume: "resumeFailed",
+  start: "startFailed",
+} as const;
 
 /** What a successful instruction says, by whether the worker acknowledged it. */
 function outcome(applied: boolean, done: string, queued: string): string {
@@ -53,11 +63,13 @@ function outcome(applied: boolean, done: string, queued: string): string {
  * no job to drain — and `applied` only without it. Pause needs no such care: a paused worker stops claiming at once and
  * reads `paused` in the same answer, while the jobs it holds run on.
  */
-function stopOutcome(id: string, result: WorkerControlResultDto): string {
-  const replicas =
-    result.persisted === "key"
-      ? "; every replica of it stays stopped until started"
-      : "";
+function stopOutcome(
+  id: string,
+  result: WorkerControlResultDto,
+  t: Text<(typeof WORKER_ACTIONS_TEXT)["messages"]>,
+): string {
+  // The stop is kept for the worker's key: every replica stays stopped.
+  const replicas = result.persisted === "key";
   const worker = result.worker;
   // "It finishes its jobs first" is true only of a worker holding jobs. On a
   // driver that polls for instructions the re-read the answer carries can be
@@ -70,13 +82,21 @@ function stopOutcome(id: string, result: WorkerControlResultDto): string {
       : (workerState(worker) === "stopped" &&
           worker.control?.pending !== true) ||
         (result.applied && worker.active === 0);
-  return stopped
-    ? `Stopped ${id}${replicas}`
-    : `Asked ${id} to stop; it finishes its jobs first${replicas}`;
+  return t(
+    stopped
+      ? replicas
+        ? "stoppedEveryReplica"
+        : "stopped"
+      : replicas
+        ? "stopAskedEveryReplica"
+        : "stopAsked",
+    { id },
+  );
 }
 
 /** The action buttons (and dialogs) for one worker, each present only when its permission is held and the worker is in a state that takes it. */
 export function WorkerActions({ worker }: WorkerActionsProps) {
+  const t = useText(WORKER_ACTIONS_TEXT);
   const api = useApiClient();
   const toast = useToast();
   const canMutate = useCanControlWorkers();
@@ -96,23 +116,23 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
       action === "pause"
         ? outcome(
             result.applied,
-            `Paused ${worker.id}`,
-            `Asked ${worker.id} to pause; it stops taking jobs shortly`,
+            t("paused", { id: worker.id }),
+            t("pauseAsked", { id: worker.id }),
           )
         : action === "resume"
           ? outcome(
               result.applied,
-              `Resumed ${worker.id}`,
-              `Asked ${worker.id} to resume; it takes jobs again shortly`,
+              t("resumed", { id: worker.id }),
+              t("resumeAsked", { id: worker.id }),
             )
           : outcome(
               result.applied,
-              `Started ${worker.id}`,
-              `Asked ${worker.id} to start; it takes jobs again shortly`,
+              t("started", { id: worker.id }),
+              t("startAsked", { id: worker.id }),
             ),
     toastErrors: false,
     onError: (error, action) => {
-      toast.error(`Could not ${action} ${worker.id}`, {
+      toast.error(t(FAILED_KEYS[action], { id: worker.id }), {
         description: isApiError(error)
           ? (explainWorkerError(error, action) ?? error.detail ?? error.title)
           : error.message,
@@ -124,7 +144,7 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
     mutationFn: (persist: WorkerStopPersistence | undefined) =>
       controlWorker(api, worker.queue, worker.id, "stop", { persist }),
     invalidate: workerInvalidations(worker.queue),
-    successMessage: (result) => stopOutcome(worker.id, result),
+    successMessage: (result) => stopOutcome(worker.id, result, t),
     toastErrors: false,
   });
 
@@ -138,7 +158,7 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
         className="worker-actions-hint muted"
         data-testid={`worker-blocked-${worker.id}`}
       >
-        {WORKER_BLOCKED_HINT[gates.blocked]}
+        {workerBlockedHint(gates.blocked)}
       </span>
     ) : null;
   if (!anyLifecycle && !gates.configure) {
@@ -149,7 +169,7 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
     <div
       className="worker-actions"
       role="group"
-      aria-label={`Actions for worker ${worker.id}`}
+      aria-label={t("group", { id: worker.id })}
     >
       {gates.pause && (
         <Button
@@ -158,7 +178,7 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
           disabled={control.isPending}
           aria-busy={control.isPending || undefined}
         >
-          Pause
+          {t("pause")}
         </Button>
       )}
       {gates.resume && (
@@ -168,7 +188,7 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
           disabled={control.isPending}
           aria-busy={control.isPending || undefined}
         >
-          Resume
+          {t("resume")}
         </Button>
       )}
       {gates.start && (
@@ -179,7 +199,7 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
           disabled={control.isPending}
           aria-busy={control.isPending || undefined}
         >
-          Start
+          {t("start")}
         </Button>
       )}
       {gates.stop && (
@@ -188,7 +208,7 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
           variant="danger"
           onClick={() => setOpen("stop")}
         >
-          Stop…
+          {t("stop")}
         </Button>
       )}
       {gates.configure && (
@@ -196,7 +216,7 @@ export function WorkerActions({ worker }: WorkerActionsProps) {
           size="sm"
           onClick={() => setOpen("settings")}
         >
-          Settings…
+          {t("settings")}
         </Button>
       )}
       {hint}

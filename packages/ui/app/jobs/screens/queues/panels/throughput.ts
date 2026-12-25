@@ -21,15 +21,20 @@ export const PLOT_HEIGHT = 120;
 /** Gap between stacked segments, in viewBox units. */
 export const SEGMENT_GAP = 2;
 
-/** Formats a bucket's minute in the browser's time zone. */
-const minuteFormat = new Intl.DateTimeFormat(undefined, {
-  hour: "2-digit",
-  minute: "2-digit",
-});
+/** A bucket's minute formatter per locale, each made on its first use. */
+const minuteFormats = new Map<string, Intl.DateTimeFormat>();
 
-/** `"12:04"` for a bucket start. */
-export function formatMinute(at: number): string {
-  return minuteFormat.format(new Date(at));
+/** `"12:04"` for a bucket start, in `locale` and the browser's time zone. */
+export function formatMinute(at: number, locale: string): string {
+  let format = minuteFormats.get(locale);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat(locale, {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    minuteFormats.set(locale, format);
+  }
+  return format.format(at);
 }
 
 /** Reads the window from its URL value, falling back to the default. */

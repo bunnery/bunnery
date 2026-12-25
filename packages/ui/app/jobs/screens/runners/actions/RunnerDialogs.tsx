@@ -13,24 +13,28 @@ import { Field } from "../../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../../kit/components/inputs";
 import { useToast } from "../../../../kit/components/toast";
 import { useApiClient } from "../../../context";
-import { plural } from "../../../format";
+import { useText } from "../../../../kit/i18n";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { clearHistoryMessage, explained } from "./explain";
 import { clearHistoryMayDropLiveRuns } from "./gating";
+import { RUNNER_ACTIONS_TEXT } from "./text";
 
 /** The longest kill reason the API accepts (`KillBodySchema`). */
 const MAX_KILL_REASON = 200;
 
 /** `POST /runners/:runner/resume`, optionally asking for a run at once. */
 export function ResumeDialog({ runner, onClose }: RunnerDialogProps) {
+  const t = useText(RUNNER_ACTIONS_TEXT);
   const api = useApiClient();
   const [triggerNow, setTriggerNow] = useState(false);
   const resume = useApiMutation({
     mutationFn: (now: boolean) => resumeRunner(api, runner.id, now),
     successMessage: (_result, now) =>
-      `Resumed ${runner.id}${now ? " and asked for a run" : ""}${
-        runner.isLocal ? "" : "; its owner picks it up at its next sync"
-      }`,
+      t("resumed", {
+        runner: runner.id,
+        now: now ? "yes" : "no",
+        remote: runner.isLocal ? "no" : "yes",
+      }),
     invalidate: runnerInvalidations(runner.id),
     toastErrors: false,
   });
@@ -38,10 +42,10 @@ export function ResumeDialog({ runner, onClose }: RunnerDialogProps) {
     <ConfirmDialog
       open
       onClose={onClose}
-      title={`Resume ${runner.id}?`}
-      description="Scheduled and manual runs start again, everywhere the runner is registered."
-      confirmLabel="Resume"
-      pendingLabel="Resuming…"
+      title={t("resumeTitle", { runner: runner.id })}
+      description={t("resumeDescription")}
+      confirmLabel={t("resumeConfirm")}
+      pendingLabel={t("resumePending")}
       onConfirm={async () => {
         try {
           await resume.mutateAsync(triggerNow);
@@ -53,7 +57,7 @@ export function ResumeDialog({ runner, onClose }: RunnerDialogProps) {
       <Checkbox
         checked={triggerNow}
         onChange={setTriggerNow}
-        label="Also trigger a run now"
+        label={t("resumeTriggerNow")}
       />
     </ConfirmDialog>
   );
@@ -66,6 +70,7 @@ export function ResumeDialog({ runner, onClose }: RunnerDialogProps) {
  * so the dialog says it is waiting.
  */
 export function KillDialog({ runner, onClose }: RunnerDialogProps) {
+  const t = useText(RUNNER_ACTIONS_TEXT);
   const api = useApiClient();
   const toast = useToast();
   const activeRuns = runner.local?.activeRuns ?? [];
@@ -78,13 +83,14 @@ export function KillDialog({ runner, onClose }: RunnerDialogProps) {
     onSuccess: (result, body) => {
       const count = result.runIds.length;
       if (count === 0) {
-        toast.info(`No run was active on ${runner.id}`);
+        toast.info(t("killNone", { runner: runner.id }));
         return;
       }
       toast.success(
-        body.wait
-          ? `Killed ${plural(count, "run")} on ${runner.id}`
-          : `Kill requested for ${plural(count, "run")} on ${runner.id}`,
+        t(body.wait ? "killed" : "killRequested", {
+          count,
+          runner: runner.id,
+        }),
         { description: result.runIds.join(", ") },
       );
     },
@@ -97,11 +103,11 @@ export function KillDialog({ runner, onClose }: RunnerDialogProps) {
     <ConfirmDialog
       open
       onClose={onClose}
-      title={`Kill runs of ${runner.id}?`}
-      description="Stops the chosen run (or every active run) in this process: it is asked to close, then killed once its timeouts pass. The runs are recorded as killed."
+      title={t("killTitle", { runner: runner.id })}
+      description={t("killDescription")}
       variant="danger"
-      confirmLabel="Kill"
-      pendingLabel={wait ? "Waiting for the runs to settle…" : "Killing…"}
+      confirmLabel={t("killConfirm")}
+      pendingLabel={wait ? t("killWaitingPending") : t("killPending")}
       confirmText={runner.id}
       confirmDisabled={trimmed.length > MAX_KILL_REASON}
       onConfirm={async () => {
@@ -117,17 +123,21 @@ export function KillDialog({ runner, onClose }: RunnerDialogProps) {
         }
       }}
     >
-      <Field label="Run">
+      <Field label={t("killRun")}>
         <Select
-          placeholder="Choose a run"
+          placeholder={t("killRunPlaceholder")}
           options={[
             {
               value: "",
-              label: `Every active run (${activeRuns.length})`,
+              label: t("killEvery", { count: String(activeRuns.length) }),
             },
             ...activeRuns.map((run) => ({
               value: run.runId,
-              label: `${run.runId} (${run.source}, attempt ${run.attempt})`,
+              label: t("killRunOption", {
+                runId: run.runId,
+                source: run.source,
+                attempt: String(run.attempt),
+              }),
             })),
           ]}
           value={runId}
@@ -138,22 +148,22 @@ export function KillDialog({ runner, onClose }: RunnerDialogProps) {
       <Checkbox
         checked={force}
         onChange={setForce}
-        label="Force"
-        hint="Skip straight to the end of the kill escalation instead of asking the run to close first."
+        label={t("killForce")}
+        hint={t("killForceHint")}
         disabled={kill.isPending}
       />
       <Field
-        label="Reason"
-        hint={`Optional, recorded on the run. At most ${MAX_KILL_REASON} characters.`}
+        label={t("killReason")}
+        hint={t("killReasonHint", { max: String(MAX_KILL_REASON) })}
         error={
           kill.fieldErrors.reason ??
           (trimmed.length > MAX_KILL_REASON
-            ? `At most ${MAX_KILL_REASON} characters.`
+            ? t("killReasonTooLong", { max: String(MAX_KILL_REASON) })
             : undefined)
         }
       >
         <TextInput
-          placeholder="e.g. Stuck on a remote call since 09:00"
+          placeholder={t("killReasonPlaceholder")}
           value={reason}
           onChange={setReason}
           disabled={kill.isPending}
@@ -162,8 +172,8 @@ export function KillDialog({ runner, onClose }: RunnerDialogProps) {
       <Checkbox
         checked={wait}
         onChange={setWait}
-        label="Wait until the runs have settled"
-        hint="Answer only once they have stopped. This can take the runner's closeTimeout plus killTimeout."
+        label={t("killWait")}
+        hint={t("killWaitHint")}
         disabled={kill.isPending}
       />
       {waiting && (
@@ -172,8 +182,7 @@ export function KillDialog({ runner, onClose }: RunnerDialogProps) {
           role="status"
           data-testid="kill-waiting"
         >
-          Waiting for the runs to settle. This can take the runner's
-          closeTimeout plus killTimeout.
+          {t("killWaiting")}
         </p>
       )}
     </ConfirmDialog>
@@ -182,10 +191,11 @@ export function KillDialog({ runner, onClose }: RunnerDialogProps) {
 
 /** `POST /runners/:runner/stats/reset` (204): the lifetime counters back to zero. */
 export function ResetStatsDialog({ runner, onClose }: RunnerDialogProps) {
+  const t = useText(RUNNER_ACTIONS_TEXT);
   const api = useApiClient();
   const reset = useApiMutation({
     mutationFn: () => resetRunnerStats(api, runner.id),
-    successMessage: `Reset the stats of ${runner.id}`,
+    successMessage: () => t("resetDone", { runner: runner.id }),
     invalidate: runnerInvalidations(runner.id),
     toastErrors: false,
   });
@@ -193,11 +203,11 @@ export function ResetStatsDialog({ runner, onClose }: RunnerDialogProps) {
     <ConfirmDialog
       open
       onClose={onClose}
-      title={`Reset the stats of ${runner.id}?`}
-      description="Sets every lifetime counter (success, failed, timeout, killed, skipped, queued, total) back to zero, for every process. History is kept. This cannot be undone."
+      title={t("resetTitle", { runner: runner.id })}
+      description={t("resetDescription")}
       variant="danger"
-      confirmLabel="Reset stats"
-      pendingLabel="Resetting…"
+      confirmLabel={t("resetConfirm")}
+      pendingLabel={t("resetPending")}
       onConfirm={async () => {
         try {
           await reset.mutateAsync();
@@ -216,6 +226,7 @@ export function ResetStatsDialog({ runner, onClose }: RunnerDialogProps) {
  * parallel runs shows only where it can apply.
  */
 export function ClearHistoryDialog({ runner, onClose }: RunnerDialogProps) {
+  const t = useText(RUNNER_ACTIONS_TEXT);
   const api = useApiClient();
   const toast = useToast();
   const clear = useApiMutation({
@@ -224,7 +235,7 @@ export function ClearHistoryDialog({ runner, onClose }: RunnerDialogProps) {
       toast.success(
         clearHistoryMessage(result.removed, result.kept),
         result.kept.length > 0
-          ? { description: `Kept: ${result.kept.join(", ")}` }
+          ? { description: t("clearKept", { runs: result.kept.join(", ") }) }
           : undefined,
       );
     },
@@ -235,11 +246,11 @@ export function ClearHistoryDialog({ runner, onClose }: RunnerDialogProps) {
     <ConfirmDialog
       open
       onClose={onClose}
-      title={`Clear the run history of ${runner.id}?`}
-      description="Removes every finished run and its log, for every process. Runs still in progress are kept, record and log whole. The lifetime counters and the charts are untouched: Reset stats… is separate. This cannot be undone."
+      title={t("clearTitle", { runner: runner.id })}
+      description={t("clearDescription")}
       variant="danger"
-      confirmLabel="Clear history"
-      pendingLabel="Clearing…"
+      confirmLabel={t("clearConfirm")}
+      pendingLabel={t("clearPending")}
       onConfirm={async () => {
         try {
           await clear.mutateAsync();
@@ -248,19 +259,13 @@ export function ClearHistoryDialog({ runner, onClose }: RunnerDialogProps) {
         }
       }}
     >
-      <p className="runner-note muted">
-        A run whose record still says running but whose process has gone (no
-        lock names it, and it started over a day ago) counts as finished, and is
-        removed.
-      </p>
+      <p className="runner-note muted">{t("clearStaleNote")}</p>
       {clearHistoryMayDropLiveRuns(runner) && (
         <p
           className="runner-note muted"
           data-testid="clear-history-parallel-note"
         >
-          This runner is registered in another process and its runs may overlap,
-          so the API cannot ask the process running them: a parallel run still
-          going after a day is taken for crashed and removed too.
+          {t("clearParallelNote")}
         </p>
       )}
     </ConfirmDialog>

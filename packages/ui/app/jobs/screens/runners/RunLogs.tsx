@@ -20,28 +20,25 @@ import { Select } from "../../../kit/components/inputs";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useApiClient } from "../../context";
-import { formatNumber, plural } from "../../format";
+import { getText, useText } from "../../../kit/i18n";
 import { usePollInterval } from "../../live";
 import { useMeta } from "../../meta/hooks";
 import { LogLines } from "../logs/LogLines";
 import { useUrlParams } from "../queues/urlState";
 import { useRunLogHints } from "./live";
 import {
-  CAPTURE_GAP_NOTE,
+  captureGapNote,
   followingNote,
   formatClockTime,
   isoTime,
   isRunLogStream,
   levelTone,
-  REDACTION_NOTE,
+  redactionNote,
   STREAM_PARAM,
   streamLabel,
   streamOptions,
 } from "./runLogFormat";
-
-/** What the per-line cut marker says, and what it means. */
-const TRUNCATED_HINT =
-  "Capture cut this line at its 8 KiB limit, so it is shorter than what the run printed.";
+import { RUN_LOGS_TEXT } from "./text";
 
 /** Props of {@link RunLogs}. */
 export interface RunLogsProps {
@@ -82,6 +79,7 @@ export interface RunLogsProps {
  * no level at all, so neither is treated as structure to unpack.
  */
 export function RunLogs({ runner, runId, enabled = true }: RunLogsProps) {
+  const t = useText(RUN_LOGS_TEXT);
   const api = useApiClient();
   const { limits } = useMeta();
   const queryClient = useQueryClient();
@@ -139,9 +137,9 @@ export function RunLogs({ runner, runId, enabled = true }: RunLogsProps) {
   });
   const filter = (
     <span className="run-log-filter">
-      <label htmlFor={filterId}>Stream</label>
+      <label htmlFor={filterId}>{t("stream")}</label>
       <Select
-        placeholder="Choose a stream"
+        placeholder={t("streamPlaceholder")}
         id={filterId}
         options={streamOptions()}
         value={stream ?? ""}
@@ -153,37 +151,34 @@ export function RunLogs({ runner, runId, enabled = true }: RunLogsProps) {
   return (
     <section
       className="run-logs"
-      aria-label={`Log of run ${runId}`}
+      aria-label={t("region", { runId })}
       data-testid={`run-logs-${runId}`}
     >
       <div className="run-log-header">{filter}</div>
       {isLogsNotRetained(logs.error) ? (
         <EmptyState
-          title="Run logs are not retained"
-          description={
-            logs.error.detail ??
-            "This API keeps no run logs at all, so there is none for this run to read. That is not the same as a run that logged nothing."
-          }
+          title={t("notRetainedTitle")}
+          description={logs.error.detail ?? t("notRetainedDescription")}
         />
       ) : isRunNotFound(logs.error) ? (
         <EmptyState
-          title="No log for this run"
+          title={t("noLogTitle")}
           description={
             // The API cannot yet tell an unknown run from one whose record
             // has aged out, so neither can this.
-            "This runner has no record of the run: either it never ran here, or it has aged out of the runs this runner keeps, and its log went with it."
+            t("noLogDescription")
           }
         />
       ) : !tail ? (
         logs.isError ? (
           <ProblemBanner
             error={logs.error}
-            title="Could not load the run log"
+            title={t("loadError")}
             onRetry={() => void logs.refetch()}
           />
         ) : (
           <Spinner
-            label="Loading the run log"
+            label={t("loading")}
             showLabel
           />
         )
@@ -192,7 +187,7 @@ export function RunLogs({ runner, runId, enabled = true }: RunLogsProps) {
           {logs.isError && (
             <ProblemBanner
               error={logs.error}
-              title="Could not refresh the run log"
+              title={t("refreshError")}
               onRetry={() => void logs.refetch()}
             />
           )}
@@ -209,7 +204,7 @@ export function RunLogs({ runner, runId, enabled = true }: RunLogsProps) {
             </p>
           ) : (
             <LogLines
-              label={`Log lines of run ${runId}`}
+              label={t("lines", { runId })}
               items={tail.lines.map((line) => ({
                 // `seq` is the line's identity in its run, and a gap in the
                 // gutter is where the cap dropped lines.
@@ -243,16 +238,16 @@ export function RunLogs({ runner, runId, enabled = true }: RunLogsProps) {
                   <Badge
                     className="run-log-cut"
                     tone="warning"
-                    title={TRUNCATED_HINT}
+                    title={t("truncatedHint")}
                   >
-                    cut at 8 KiB
+                    {t("cut")}
                   </Badge>
                 ) : undefined,
               }))}
             />
           )}
-          <p className="muted run-log-gap">{CAPTURE_GAP_NOTE}</p>
-          <p className="muted run-log-redaction">{REDACTION_NOTE}</p>
+          <p className="muted run-log-gap">{captureGapNote()}</p>
+          <p className="muted run-log-redaction">{redactionNote()}</p>
         </>
       )}
     </section>
@@ -261,14 +256,11 @@ export function RunLogs({ runner, runId, enabled = true }: RunLogsProps) {
 
 /** What an empty tail means: nothing on this stream, nothing yet, or a run that logged nothing at all. */
 function emptyText(tail: RunLogTail, filtered: boolean): string {
+  const t = getText(RUN_LOGS_TEXT);
   if (filtered) {
-    return tail.live
-      ? "Nothing on this stream yet."
-      : "This run logged nothing on this stream.";
+    return tail.live ? t("emptyStreamLive") : t("emptyStreamDone");
   }
-  return tail.live
-    ? "Nothing logged yet."
-    : "This run logged nothing. A 200 with no lines means the log is kept and empty, not that it is missing.";
+  return tail.live ? t("emptyLive") : t("emptyDone");
 }
 
 /** Props of {@link RunLogNotes}. */
@@ -281,21 +273,16 @@ interface RunLogNotesProps {
 
 /** What this log is not showing, and why: the caps, this view's own ceiling, and whether it is still moving. */
 function RunLogNotes({ tail, poll }: RunLogNotesProps) {
+  const t = useText(RUN_LOGS_TEXT);
   const notes: string[] = [];
   if (tail.dropped > 0) {
-    notes.push(
-      `${plural(tail.dropped, "earlier line")} dropped: this run's log keeps its most recent lines only (1,000 lines and 1 MiB per run by default). The count is the run's own, whatever this filter shows.`,
-    );
+    notes.push(t("dropped", { count: tail.dropped }));
   }
   if (tail.capped) {
-    notes.push(
-      "A cap is trimming this log now: its oldest lines go as new ones arrive.",
-    );
+    notes.push(t("capped"));
   }
   if (tail.trimmed > 0) {
-    notes.push(
-      `${plural(tail.trimmed, "earlier line")} left this view, which keeps the last ${formatNumber(RUN_LOG_TAIL_MAX)}. Reopen the log to read from the start of what is kept.`,
-    );
+    notes.push(t("trimmed", { count: tail.trimmed, max: RUN_LOG_TAIL_MAX }));
   }
   if (tail.live) {
     notes.push(followingNote(poll, RUN_LOG_POLL_MS));

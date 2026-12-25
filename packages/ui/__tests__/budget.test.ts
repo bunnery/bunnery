@@ -147,7 +147,8 @@ interface BundleBudget {
  *   their catalogues and the calls that read them sit in the entry. The
  *   kit's own text moves onto messages beside it and adds its English to
  *   every UI's entry too: one raise covers both, to 374 / 122 KiB (about
- *   373 / 121.5 KiB measured with both).
+ *   373 / 121.5 KiB measured with both). With the second half on messages
+ *   too, the jobs entry alone measured 369.4 KiB (120.3 KiB gzipped).
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -156,8 +157,8 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     chunkBytes: 101 * 1024,
     chunkGzipBytes: 33 * 1024,
     lazy: true,
-    localeChunkBytes: 140 * 1024,
-    localeChunkGzipBytes: 27 * 1024,
+    localeChunkBytes: 252 * 1024,
+    localeChunkGzipBytes: 47 * 1024,
   },
   security: {
     entryBytes: 384 * 1024,
@@ -425,7 +426,8 @@ describe("the budget rows", () => {
  * screens now read the kit's messages themselves, so Bun's splitting moves
  * @bunnery/i18n's formatter, parser and formats (about 9.5 KiB) from the
  * entry into that shared chunk; the overview's messages add 2.2 KiB to it.
- * The language chunks are not counted here: the page's row holds them.
+ * With the second half on messages, 121.8 KiB (41.1 KiB gzipped). The
+ * language chunks are not counted here: the page's row holds them.
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {

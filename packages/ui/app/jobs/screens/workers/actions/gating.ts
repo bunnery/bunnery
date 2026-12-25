@@ -2,7 +2,9 @@ import type { JobsApiAction } from "../../../api/contract";
 import type { WorkerDto } from "../../../api/types";
 import { isControllable, isStale, workerState } from "../../../api/workers";
 import { useMeta } from "../../../meta/hooks";
+import { getText } from "../../../../kit/i18n";
 import { useCanMutate } from "../../queues/gating";
+import { WORKER_ACTIONS_TEXT } from "./text";
 
 /**
  * Which worker actions are offered. Lifecycle actions target one running
@@ -85,17 +87,19 @@ export function explainsBlock(
   return gates.blocked !== null && canMutate("workers.pause");
 }
 
-/** Why a worker offers no lifecycle action, as a sentence for a title attribute. */
-export const WORKER_BLOCKED_HINT: Readonly<
-  Record<NonNullable<WorkerActionGates["blocked"]>, string>
-> = {
-  stale:
-    "This worker stopped reporting, so nothing would receive the instruction. Its record lapses shortly.",
-  transitioning:
-    "This worker is between states. Its actions come back once it settles.",
-  uncontrollable:
-    "This API cannot control this worker: remote control is off for it, or it runs an older release that does not listen for instructions.",
-};
+/** Each reason's sentence in {@link WORKER_ACTIONS_TEXT}. */
+const BLOCKED_KEYS = {
+  stale: "blockedStale",
+  transitioning: "blockedTransitioning",
+  uncontrollable: "uncontrollable",
+} as const satisfies Record<NonNullable<WorkerActionGates["blocked"]>, string>;
+
+/** Why a worker offers no lifecycle action, as a sentence, in the locale shown. */
+export function workerBlockedHint(
+  blocked: NonNullable<WorkerActionGates["blocked"]>,
+): string {
+  return getText(WORKER_ACTIONS_TEXT)(BLOCKED_KEYS[blocked]);
+}
 
 /**
  * Whether a worker mutation is offered here: the caller holds it, the API is

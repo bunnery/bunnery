@@ -1,5 +1,6 @@
 import type { WorkerConfigKey } from "../../api/contract";
 import type { WorkerConfigOverrideDto, WorkerDto } from "../../api/types";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { WORKER_CONFIG_KEYS } from "../../api/contract";
 import { resetWorkerConfig, workerInvalidations } from "../../api/workers";
@@ -11,10 +12,12 @@ import { KeyValue } from "../../../kit/components/KeyValue";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Table } from "../../../kit/components/Table";
 import { useApiClient } from "../../context";
-import { formatNumber } from "../../format";
+import type { Text } from "../../../kit/i18n";
+import { useFormat, useText } from "../../../kit/i18n";
 import { useApiMutation } from "../../hooks/useApiMutation";
 import { useCanControlWorkers, workerActionGates } from "./actions/gating";
-import { SETTING_HINT } from "./actions/settingHints";
+import { SETTING_HINT_KEYS } from "./actions/settingHints";
+import { WORKER_CONFIG_TEXT } from "./actions/text";
 import { WorkerConfigDialog } from "./actions/WorkerConfigDialog";
 
 /**
@@ -26,11 +29,28 @@ const COUNT_SETTINGS: ReadonlySet<WorkerConfigKey> = new Set([
   "maxStalledCount",
 ]);
 
+/** A whole number's format, as the settings are shown. */
+const WHOLE: Intl.NumberFormatOptions = { maximumFractionDigits: 0 };
+
 /** A setting's value with its unit. */
-function formatSetting(setting: WorkerConfigKey, value: number): string {
-  return COUNT_SETTINGS.has(setting)
-    ? formatNumber(value)
-    : `${formatNumber(value)} ms`;
+function formatSetting(
+  setting: WorkerConfigKey,
+  value: number,
+  t: Text<(typeof WORKER_CONFIG_TEXT)["messages"]>,
+  f: ReturnType<typeof useFormat>,
+): string {
+  const number = f.number(value, WHOLE);
+  return COUNT_SETTINGS.has(setting) ? number : t("ms", { value: number });
+}
+
+/** Renders a message's `<code>` tag. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
+
+/** Renders a message's `<written>` tag: its text as it is. */
+function plainTag(children: ReactNode) {
+  return children;
 }
 
 /** Whether two instances run with the same effective values. */
@@ -78,13 +98,15 @@ export function WorkerConfigCard({
   instances,
   stored,
 }: WorkerConfigCardProps) {
+  const t = useText(WORKER_CONFIG_TEXT);
+  const f = useFormat();
   const canMutate = useCanControlWorkers();
   const [editing, setEditing] = useState(false);
   const source = instances.find((worker) => worker.config !== undefined);
 
   if (instances.length === 0) {
     return (
-      <Card title="Configuration">
+      <Card title={t("cardTitle")}>
         <NoInstanceConfig
           queue={queue}
           workerKey={workerKey}
@@ -96,6 +118,10 @@ export function WorkerConfigCard({
   }
 
   const config = source?.config;
+  const updatedAt = config?.updatedAt;
+  // When the override was written, for its summary's `<time>` tag.
+  const written =
+    updatedAt === undefined ? null : <RelativeTime value={updatedAt} />;
   const pending = instances.some((worker) => worker.control?.pending === true);
   const canEdit =
     source !== undefined && workerActionGates(source, canMutate).configure;
@@ -107,15 +133,15 @@ export function WorkerConfigCard({
 
   return (
     <Card
-      title="Configuration"
+      title={t("cardTitle")}
       actions={
         <>
           {pending && (
             <Badge
               tone="accent"
-              title="A change was recorded and an instance has not taken it up yet. It applies within seconds."
+              title={t("changePendingHint")}
             >
-              Change pending
+              {t("changePending")}
             </Badge>
           )}
           {canEdit && (
@@ -123,7 +149,7 @@ export function WorkerConfigCard({
               size="sm"
               onClick={() => setEditing(true)}
             >
-              Edit settings…
+              {t("edit")}
             </Button>
           )}
         </>
@@ -131,32 +157,28 @@ export function WorkerConfigCard({
     >
       <div data-testid="worker-config">
         {config === undefined ? (
-          <p className="muted">
-            No instance of this key reports its settings (it predates remote
-            configuration, or the backend keeps no config), so there is nothing
-            to show.
-          </p>
+          <p className="muted">{t("noneReported")}</p>
         ) : (
           <>
             <p
               className="muted worker-config-summary"
               data-testid="worker-config-summary"
             >
-              {config.overridden.length === 0 ? (
-                "No override is stored: every value is what the code asks for."
-              ) : (
-                <>
-                  An override (version {config.seq}
-                  {config.updatedAt !== undefined && (
-                    <>
-                      , written <RelativeTime value={config.updatedAt} />
-                    </>
-                  )}
-                  ) replaces {config.overridden.length} of the{" "}
-                  {WORKER_CONFIG_KEYS.length} settings, for every instance of
-                  this key.
-                </>
-              )}
+              {config.overridden.length === 0
+                ? t("noOverride")
+                : updatedAt === undefined
+                  ? t("override", {
+                      seq: String(config.seq),
+                      count: config.overridden.length,
+                      total: WORKER_CONFIG_KEYS.length,
+                    })
+                  : t.rich("overrideWritten", {
+                      seq: String(config.seq),
+                      count: config.overridden.length,
+                      total: WORKER_CONFIG_KEYS.length,
+                      written: plainTag,
+                      time: () => written,
+                    })}
             </p>
             {differs && (
               <p
@@ -164,29 +186,29 @@ export function WorkerConfigCard({
                 role="note"
                 data-testid="worker-config-differs"
               >
-                Not every instance runs with these values (they are{" "}
-                <code>{source.id}</code>’s): a change is still being taken up,
-                or the instances’ code differs. Each instance’s Settings… shows
-                its own.
+                {t.rich("differs", {
+                  id: source.id,
+                  code: codeTag,
+                })}
               </p>
             )}
-            <Table label={`Settings of ${workerKey}`}>
+            <Table label={t("table", { key: workerKey })}>
               <thead>
                 <tr>
-                  <th scope="col">Setting</th>
+                  <th scope="col">{t("setting")}</th>
                   <th
                     scope="col"
                     className="num"
                   >
-                    Running with
+                    {t("runningWith")}
                   </th>
                   <th
                     scope="col"
                     className="num"
                   >
-                    Code asks for
+                    {t("codeAsksFor")}
                   </th>
-                  <th scope="col">Source</th>
+                  <th scope="col">{t("source")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -200,22 +222,27 @@ export function WorkerConfigCard({
                     >
                       <th
                         scope="row"
-                        title={SETTING_HINT[setting]}
+                        title={t(SETTING_HINT_KEYS[setting])}
                       >
                         <code>{setting}</code>
                       </th>
                       <td className="num">
-                        {formatSetting(setting, config.effective[setting])}
+                        {formatSetting(
+                          setting,
+                          config.effective[setting],
+                          t,
+                          f,
+                        )}
                       </td>
                       <td className="num">
-                        {formatSetting(setting, config.code[setting])}
+                        {formatSetting(setting, config.code[setting], t, f)}
                         {derived && (
                           <span
                             className="muted"
-                            title="Derived rather than given: a third of lockDuration."
+                            title={t("derivedHint")}
                           >
                             {" "}
-                            (derived)
+                            {t("derived")}
                           </span>
                         )}
                       </td>
@@ -223,12 +250,12 @@ export function WorkerConfigCard({
                         {overridden ? (
                           <Badge
                             tone="accent"
-                            title="Replaced by the override stored for this key."
+                            title={t("overriddenHint")}
                           >
-                            Overridden
+                            {t("overridden")}
                           </Badge>
                         ) : (
-                          <span className="muted">Code</span>
+                          <span className="muted">{t("code")}</span>
                         )}
                       </td>
                     </tr>
@@ -268,12 +295,14 @@ function NoInstanceConfig({
   stored,
   canReset,
 }: NoInstanceConfigProps) {
+  const t = useText(WORKER_CONFIG_TEXT);
+  const f = useFormat();
   const api = useApiClient();
   const [confirming, setConfirming] = useState(false);
   const reset = useApiMutation({
     mutationFn: () => resetWorkerConfig(api, queue, workerKey),
     invalidate: workerInvalidations(queue),
-    successMessage: `Reset ${workerKey} to the values in its code`,
+    successMessage: t("reset", { key: workerKey }),
     toastErrors: false,
   });
   const values = stored
@@ -282,33 +311,30 @@ function NoInstanceConfig({
         return value === undefined ? [] : [{ setting, value }];
       })
     : [];
+  // When the stored override was written, for its sentence's `<time>` tag.
+  const storedAt = stored ? <RelativeTime value={stored.updatedAt} /> : null;
   // Nothing to reset when the listing says nothing is stored.
   const offerReset = canReset && stored !== null;
 
   return (
     <div data-testid="worker-config-offline">
-      <p className="muted">
-        No instance of this key is live, so its configuration cannot be shown
-        until one reports: the values a worker runs with and the ones its code
-        asks for come from the running worker.
-      </p>
+      <p className="muted">{t("offline")}</p>
       {stored === null ? (
-        <p data-testid="worker-config-none-stored">
-          No override is stored for this key.
-        </p>
+        <p data-testid="worker-config-none-stored">{t("noneStored")}</p>
       ) : stored !== undefined ? (
         <>
           <p data-testid="worker-config-stored">
-            An override is stored for this key (version {stored.seq}, written{" "}
-            <RelativeTime value={stored.updatedAt} />
-            ). The next instance to start takes it up.
+            {t.rich("stored", {
+              seq: String(stored.seq),
+              time: () => storedAt,
+            })}
           </p>
           {values.length > 0 && (
             <KeyValue
               items={values.map(({ setting, value }) => ({
                 key: setting,
                 label: <code>{setting}</code>,
-                value: formatSetting(setting, value),
+                value: formatSetting(setting, value, t, f),
               }))}
             />
           )}
@@ -320,16 +346,16 @@ function NoInstanceConfig({
           variant="danger"
           onClick={() => setConfirming(true)}
         >
-          Reset to code values…
+          {t("resetOpen")}
         </Button>
       )}
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}
-        title={`Reset ${workerKey}?`}
-        description="Drops the override stored for this key, so every instance started from now on runs with what its code asks for."
-        confirmLabel="Reset"
-        pendingLabel="Resetting…"
+        title={t("resetTitle", { key: workerKey })}
+        description={t("resetDescription")}
+        confirmLabel={t("resetConfirm")}
+        pendingLabel={t("resetting")}
         variant="danger"
         onConfirm={() => reset.mutateAsync()}
       />

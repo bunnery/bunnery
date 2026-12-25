@@ -13,10 +13,17 @@ import { Card } from "../../../kit/components/Card";
 import { Sparkline } from "../../components/Sparkline";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useApiClient } from "../../context";
-import { formatNumber } from "../../format";
+import { useFormat, useText } from "../../../kit/i18n";
 import { usePollInterval } from "../../live";
 import { POLL_INTERVAL_MS } from "../../queryClient";
 import { useAnalyticsGate } from "../overview/gate";
+import { WORKER_CARDS_TEXT } from "./text";
+
+/** The mean in flight's format: always one decimal. */
+const MEAN_FORMAT: Intl.NumberFormatOptions = {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+};
 
 /** Props of {@link WorkerAnalyticsCard}. */
 export interface WorkerAnalyticsCardProps {
@@ -41,6 +48,8 @@ export function WorkerAnalyticsCard({
   queue,
   workerKey,
 }: WorkerAnalyticsCardProps) {
+  const t = useText(WORKER_CARDS_TEXT);
+  const f = useFormat();
   const api = useApiClient();
   const enabled = useAnalyticsGate("workers");
   const [range, setRange] = useRange("range");
@@ -59,13 +68,13 @@ export function WorkerAnalyticsCard({
   }
   return (
     <Card
-      title="Throughput and busyness"
+      title={t("analyticsTitle")}
       className="analytics-section"
       actions={
         <RangePicker
           range={range}
           onChange={setRange}
-          label="Range for this worker's numbers"
+          label={t("analyticsRange")}
           maxSpan={analytics?.maxSpanMs}
         />
       }
@@ -76,20 +85,20 @@ export function WorkerAnalyticsCard({
       >
         {series.isPending ? (
           <Spinner
-            label="Loading this worker's numbers"
+            label={t("analyticsLoading")}
             showLabel
           />
         ) : series.isError ? (
           <AnalyticsError
             error={series.error}
-            title="Could not load this worker's numbers"
+            title={t("analyticsError")}
             onRetry={() => void series.refetch()}
             testId="worker-range-not-retained"
           />
         ) : (
           <>
-            <section aria-label="Throughput">
-              <h3 className="worker-analytics-title">Throughput</h3>
+            <section aria-label={t("throughput")}>
+              <h3 className="worker-analytics-title">{t("throughput")}</h3>
               <RangeCaption
                 range={series.data.jobs.range}
                 always
@@ -98,20 +107,20 @@ export function WorkerAnalyticsCard({
               <div className="analytics-headline">
                 <dl
                   className="stat-grid"
-                  aria-label="Throughput totals"
+                  aria-label={t("throughputTotals")}
                 >
                   <div className="stat">
-                    <dt className="stat-label">Completed</dt>
+                    <dt className="stat-label">{t("completed")}</dt>
                     <dd className="stat-value">
-                      {formatNumber(series.data.jobs.totals.completed)}
+                      {f.number(series.data.jobs.totals.completed)}
                     </dd>
                   </div>
                   <div className="stat">
-                    <dt className="stat-label">Failed</dt>
+                    <dt className="stat-label">{t("failed")}</dt>
                     <dd className="stat-value">
-                      {formatNumber(series.data.jobs.totals.failed)}
+                      {f.number(series.data.jobs.totals.failed)}
                     </dd>
-                    <dd className="stat-hint">Attempts that failed.</dd>
+                    <dd className="stat-hint">{t("failedHint")}</dd>
                   </div>
                 </dl>
                 <div className="analytics-charts">
@@ -122,15 +131,20 @@ export function WorkerAnalyticsCard({
                     secondary={series.data.jobs.buckets.map(
                       (bucket) => bucket.failed,
                     )}
-                    label={`${workerKey}: ${formatNumber(series.data.jobs.totals.completed)} completed, ${formatNumber(series.data.jobs.totals.failed)} failed, ${describeAxis(series.data.jobs.range)}`}
+                    label={t("throughputChart", {
+                      key: workerKey,
+                      completed: f.number(series.data.jobs.totals.completed),
+                      failed: f.number(series.data.jobs.totals.failed),
+                      axis: describeAxis(series.data.jobs.range),
+                    })}
                     width={240}
                   />
                 </div>
               </div>
             </section>
             {series.data.busyness ? (
-              <section aria-label="Busyness">
-                <h3 className="worker-analytics-title">Busyness</h3>
+              <section aria-label={t("busyness")}>
+                <h3 className="worker-analytics-title">{t("busyness")}</h3>
                 <RangeCaption
                   range={series.data.busyness.range}
                   always
@@ -141,39 +155,41 @@ export function WorkerAnalyticsCard({
                     className="muted"
                     data-testid="worker-busyness-no-samples"
                   >
-                    No heartbeat landed in this range, so nothing was sampled —
-                    the worker was not reporting, which is not the same as idle.
+                    {t("noSamples")}
                   </p>
                 ) : (
                   <div className="analytics-headline">
                     <dl
                       className="stat-grid"
-                      aria-label="Busyness totals"
+                      aria-label={t("busynessTotals")}
                     >
                       <div className="stat">
-                        <dt className="stat-label">Mean in flight</dt>
+                        <dt className="stat-label">{t("meanInFlight")}</dt>
                         <dd className="stat-value">
-                          {series.data.busyness.totals.activeMean.toFixed(1)} /{" "}
-                          {formatNumber(
-                            series.data.busyness.totals.concurrency,
-                          )}
+                          {t("meanValue", {
+                            mean: f.number(
+                              series.data.busyness.totals.activeMean,
+                              MEAN_FORMAT,
+                            ),
+                            concurrency: f.number(
+                              series.data.busyness.totals.concurrency,
+                            ),
+                          })}
                         </dd>
-                        <dd className="stat-hint">
-                          Against the concurrency of the last sample.
+                        <dd className="stat-hint">{t("meanHint")}</dd>
+                      </div>
+                      <div className="stat">
+                        <dt className="stat-label">{t("mostInFlight")}</dt>
+                        <dd className="stat-value">
+                          {f.number(series.data.busyness.totals.activeMax)}
                         </dd>
                       </div>
                       <div className="stat">
-                        <dt className="stat-label">Most in flight</dt>
+                        <dt className="stat-label">{t("samples")}</dt>
                         <dd className="stat-value">
-                          {formatNumber(series.data.busyness.totals.activeMax)}
+                          {f.number(series.data.busyness.totals.samples)}
                         </dd>
-                      </div>
-                      <div className="stat">
-                        <dt className="stat-label">Samples</dt>
-                        <dd className="stat-value">
-                          {formatNumber(series.data.busyness.totals.samples)}
-                        </dd>
-                        <dd className="stat-hint">Heartbeats in the range.</dd>
+                        <dd className="stat-hint">{t("samplesHint")}</dd>
                       </div>
                     </dl>
                     <div className="analytics-charts">
@@ -184,7 +200,10 @@ export function WorkerAnalyticsCard({
                         secondary={series.data.busyness.buckets.map(
                           (bucket) => bucket.concurrency,
                         )}
-                        label={`${workerKey}: mean jobs in flight against its concurrency, ${describeAxis(series.data.busyness.range)}`}
+                        label={t("busynessChart", {
+                          key: workerKey,
+                          axis: describeAxis(series.data.busyness.range),
+                        })}
                         width={240}
                       />
                     </div>
@@ -196,7 +215,7 @@ export function WorkerAnalyticsCard({
                 className="muted"
                 data-testid="worker-busyness-absent"
               >
-                This backend records no busyness for workers.
+                {t("noBusyness")}
               </p>
             )}
           </>

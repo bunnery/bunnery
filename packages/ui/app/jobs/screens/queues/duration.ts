@@ -1,3 +1,5 @@
+import { browserFormats } from "../../format";
+
 /** A unit an age or window is typed in. */
 export type DurationUnit = "minutes" | "hours" | "days";
 
@@ -19,25 +21,16 @@ export function toMs(
   return Math.round(amount * UNIT_MS[unit]);
 }
 
-/** Formats milliseconds compactly: `90000` → `1m 30s`, `3600000` → `1h`. */
+/**
+ * Formats milliseconds compactly, in its two largest units, with the kit's
+ * duration formatter in the browser's locale: `90000` → `1m 30s`,
+ * `3600000` → `1h`, `250` → `250ms`. From a second up it is rounded to
+ * whole seconds, so `1500` reads `2s`.
+ */
 export function formatMs(ms: number): string {
-  if (ms < 1000) {
-    return `${ms}ms`;
-  }
-  const parts: string[] = [];
-  let rest = Math.round(ms / 1000);
-  for (const [size, suffix] of [
-    [86_400, "d"],
-    [3_600, "h"],
-    [60, "m"],
-    [1, "s"],
-  ] as const) {
-    if (rest >= size) {
-      parts.push(`${Math.floor(rest / size)}${suffix}`);
-      rest %= size;
-    }
-  }
-  return parts.join(" ");
+  return browserFormats().duration(
+    ms < 1000 ? ms : Math.round(ms / 1000) * 1000,
+  );
 }
 
 /** A rate window as typed: all digits is milliseconds, anything else a duration phrase the API parses (`"1 minute"`). */

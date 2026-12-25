@@ -7,7 +7,7 @@ import type {
 } from "../../../../app/jobs/api/types";
 import type { RecordedCall } from "../mockFetch";
 import { afterEach, describe, expect, it, jest } from "bun:test";
-import { CAPTURE_GAP_NOTE } from "../../../../app/jobs/screens/runners/runLogFormat";
+import { captureGapNote } from "../../../../app/jobs/screens/runners/runLogFormat";
 import { fireEvent, LOADED, page, setupDom, waitFor, within } from "../dom";
 import { permissionsFixture, problem } from "../fixtures";
 import {
@@ -306,7 +306,7 @@ describe("what the run log view says", () => {
     expect(notes.textContent).toContain("8 earlier lines dropped");
     expect(notes.textContent).toContain("A cap is trimming this log now");
     expect(page().getByTestId("run-logs-run-3").textContent).toContain(
-      CAPTURE_GAP_NOTE,
+      captureGapNote(),
     );
   });
 

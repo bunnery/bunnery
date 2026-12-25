@@ -4,6 +4,8 @@ import {
   MAX_NAME_LENGTH,
   NAME_PARAM_PATTERN,
 } from "@bunnery/jobs/api/contract";
+import { getText } from "../../../../kit/i18n";
+import { DOCS_WS_TEXT } from "../text";
 
 /**
  * The contract's own rules for the WebSocket reference's try-it, injected
@@ -15,10 +17,10 @@ import {
 /** How a queue or runner name must look (the contract's `NAME_PARAM_PATTERN`). */
 const NAME_PATTERN = new RegExp(NAME_PARAM_PATTERN);
 
-/** Why a name is refused under the contract's rule. */
-const NAME_PROBLEM = `Letters, digits, "_", "." and "-" only (not "." or ".."), at most ${MAX_NAME_LENGTH}.`;
-
-/** The reference's address options: the contract's rule, wording and job-id escaping. */
+/**
+ * The reference's address options: the contract's rule, wording and job-id
+ * escaping. The wording is read when it is shown, in the locale shown.
+ */
 export const JOBS_ADDRESS: WsAddressOptions = {
   nameRule: (name, value) => {
     if (name === "jobId") {
@@ -26,11 +28,12 @@ export const JOBS_ADDRESS: WsAddressOptions = {
     }
     return value.length <= MAX_NAME_LENGTH && NAME_PATTERN.test(value)
       ? null
-      : NAME_PROBLEM;
+      : getText(DOCS_WS_TEXT)("nameProblem", { max: MAX_NAME_LENGTH });
   },
   patternText: {
-    [NAME_PARAM_PATTERN]:
-      'Letters, digits, "_", "." and "-" only (not "." or "..").',
+    get [NAME_PARAM_PATTERN]() {
+      return getText(DOCS_WS_TEXT)("namePattern");
+    },
   },
   escapeValue: (name, value) => (name === "jobId" ? encodeJobId(value) : value),
 };

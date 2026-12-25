@@ -12,13 +12,14 @@ import { Table } from "../../../kit/components/Table";
 import { Toolbar } from "../../../kit/components/Toolbar";
 import { clientWindow } from "../../../kit/components/useClientPage";
 import { useApiClient } from "../../context";
-import { plural } from "../../format";
+import { useText } from "../../../kit/i18n";
 import { SEARCH_SHORTCUT } from "../../layout/shortcuts";
 import { useCan } from "../../meta/hooks";
 import { Link } from "../../router";
 import { intParam, useUrlParams } from "../queues/urlState";
 import { useListRefetchInterval, useRunnerListLive } from "./live";
-import { filterRunners, orderRunners, RUNNER_STATUS } from "./runnerFormat";
+import { filterRunners, orderRunners, runnerStatusBadge } from "./runnerFormat";
+import { RUNNERS_TEXT } from "./text";
 
 /**
  * Runners per page.
@@ -36,7 +37,8 @@ const RUNNER_PAGE_SIZE = 25;
  * run in flight is marked.
  */
 function RunnerRow({ item }: { item: RunnerListItemDto }) {
-  const status = item.status ? RUNNER_STATUS[item.status] : null;
+  const t = useText(RUNNERS_TEXT);
+  const status = item.status ? runnerStatusBadge(item.status) : null;
   return (
     <tr data-testid={`runner-row-${item.id}`}>
       <td>
@@ -54,13 +56,13 @@ function RunnerRow({ item }: { item: RunnerListItemDto }) {
       </td>
       <td className="runners-where">
         {item.isLocal ? (
-          <Badge tone="accent">Local</Badge>
+          <Badge tone="accent">{t("local")}</Badge>
         ) : (
           <Badge
             tone="neutral"
-            title="Registered by another process: its name shows on its own screen."
+            title={t("otherProcessHint")}
           >
-            Other process
+            {t("otherProcess")}
           </Badge>
         )}
       </td>
@@ -75,24 +77,24 @@ function RunnerRow({ item }: { item: RunnerListItemDto }) {
         ) : item.isPaused ? (
           <Badge
             tone="warning"
-            title="Paused through the shared state: its owner skips scheduled runs."
+            title={t("pausedHint")}
           >
-            Paused
+            {t("paused")}
           </Badge>
         ) : (
           <Badge
             tone="neutral"
-            title="Not paused. Its lifecycle status shows only in its own process."
+            title={t("activeHint")}
           >
-            Active
+            {t("active")}
           </Badge>
         )}{" "}
         {item.isRunning && (
           <Badge
             tone="accent"
-            title="A run holds this runner's lock right now, in whichever process."
+            title={t("inFlightHint")}
           >
-            Run in flight
+            {t("inFlight")}
           </Badge>
         )}
       </td>
@@ -102,6 +104,7 @@ function RunnerRow({ item }: { item: RunnerListItemDto }) {
 
 /** `/runners`: every runner in the namespace, local first; filtered in the browser. */
 export function RunnersListScreen() {
+  const t = useText(RUNNERS_TEXT);
   const api = useApiClient();
   const canList = useCan("runners.list");
   const [params, update] = useUrlParams();
@@ -121,10 +124,10 @@ export function RunnersListScreen() {
   if (!canList) {
     return (
       <div className="screen">
-        <PageHeader title="Runners" />
+        <PageHeader title={t("title")} />
         <EmptyState
-          title="Nothing to show"
-          description="You may not list runners on this API."
+          title={t("deniedTitle")}
+          description={t("deniedDescription")}
         />
       </div>
     );
@@ -146,22 +149,22 @@ export function RunnersListScreen() {
       className="screen"
       data-testid="runners-list"
     >
-      <PageHeader title="Runners" />
+      <PageHeader title={t("title")} />
       <Toolbar
-        label="Runner search"
+        label={t("search")}
         search={
           <div className="search">
             <label
               htmlFor={filterId}
               className="visually-hidden"
             >
-              Filter runners by id or name
+              {t("filterLabel")}
             </label>
             <input
               id={filterId}
               type="search"
               className="input"
-              placeholder="Filter runners"
+              placeholder={t("filterPlaceholder")}
               {...SEARCH_SHORTCUT}
               value={filter}
               maxLength={200}
@@ -175,42 +178,44 @@ export function RunnersListScreen() {
       <>
         {runners.isPending ? (
           <Spinner
-            label="Loading runners"
+            label={t("loading")}
             showLabel
           />
         ) : runners.isError ? (
           <ErrorView
             error={runners.error}
-            title="Could not load runners"
+            title={t("loadError")}
             onRetry={() => void runners.refetch()}
           />
         ) : all.length === 0 ? (
           <EmptyState
-            title="No runners yet"
-            description="Runners appear here once a process registers one in this namespace."
+            title={t("emptyTitle")}
+            description={t("emptyDescription")}
           />
         ) : shown.length === 0 ? (
           <EmptyState
-            title="No runners match"
-            description={`No runner id or name contains “${deferredFilter.trim()}”.`}
+            title={t("noMatchTitle")}
+            description={t("noMatchDescription", {
+              filter: deferredFilter.trim(),
+            })}
           />
         ) : (
           <>
-            <Table label="Runners">
+            <Table label={t("table")}>
               <thead>
                 <tr>
-                  <th scope="col">Runner</th>
+                  <th scope="col">{t("colRunner")}</th>
                   <th
                     scope="col"
                     className="runners-where"
                   >
-                    Where
+                    {t("colWhere")}
                   </th>
                   <th
                     scope="col"
                     className="runners-status"
                   >
-                    Status
+                    {t("colStatus")}
                   </th>
                 </tr>
               </thead>
@@ -225,7 +230,7 @@ export function RunnersListScreen() {
             </Table>
             {page.paged && (
               <Pager
-                label="Runner pages"
+                label={t("pages")}
                 offset={page.offset}
                 limit={page.limit}
                 total={shown.length}
@@ -245,9 +250,12 @@ export function RunnersListScreen() {
               className="muted runners-count"
               data-testid="runners-count"
             >
-              {plural(localCount, "local runner")},{" "}
-              {plural(all.length - localCount, "runner")} in other processes
-              {shown.length < all.length && ` (${shown.length} shown)`}
+              {t("count", {
+                local: localCount,
+                other: all.length - localCount,
+                filtered: shown.length < all.length ? "yes" : "no",
+                shown: shown.length,
+              })}
             </p>
           </>
         )}

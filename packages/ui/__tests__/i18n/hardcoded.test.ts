@@ -24,42 +24,7 @@ import { hardcodedText } from "./scan";
 const ROOT = join(import.meta.dir, "..", "..");
 
 /** The files still holding hard-coded text, measured when the guard landed (2,649 strings in 180 files). Only shrinks. */
-const KNOWN_HARDCODED: readonly string[] = [
-  "app/jobs/analytics/AnalyticsError.tsx",
-  "app/jobs/analytics/RangeCaption.tsx",
-  "app/jobs/meta/MetaProvider.tsx",
-  "app/jobs/screens/docs/http/index.tsx",
-  "app/jobs/screens/docs/index.tsx",
-  "app/jobs/screens/docs/ws/console.tsx",
-  "app/jobs/screens/docs/ws/index.tsx",
-  "app/jobs/screens/providers/ProvidersScreen.tsx",
-  "app/jobs/screens/providers/TestConnection.tsx",
-  "app/jobs/screens/runners/RunLogs.tsx",
-  "app/jobs/screens/runners/RunLogsSection.tsx",
-  "app/jobs/screens/runners/RunRecord.tsx",
-  "app/jobs/screens/runners/RunnerHistory.tsx",
-  "app/jobs/screens/runners/RunnerScreen.tsx",
-  "app/jobs/screens/runners/RunnersListScreen.tsx",
-  "app/jobs/screens/runners/actions/ConfigEditorDialog.tsx",
-  "app/jobs/screens/runners/actions/RunnerDialogs.tsx",
-  "app/jobs/screens/runners/actions/ScheduleEditorDialog.tsx",
-  "app/jobs/screens/runners/actions/TriggerDialog.tsx",
-  "app/jobs/screens/runners/actions/index.tsx",
-  "app/jobs/screens/runners/actions/triggerOutcome.tsx",
-  "app/jobs/screens/summoning/SummonGroupsSection.tsx",
-  "app/jobs/screens/summoning/SummoningScreen.tsx",
-  "app/jobs/screens/workers/WorkerAnalyticsCard.tsx",
-  "app/jobs/screens/workers/WorkerConfigCard.tsx",
-  "app/jobs/screens/workers/WorkerJobsCard.tsx",
-  "app/jobs/screens/workers/WorkerScreen.tsx",
-  "app/jobs/screens/workers/WorkerSummonCard.tsx",
-  "app/jobs/screens/workers/WorkerTable.tsx",
-  "app/jobs/screens/workers/WorkerTargetCard.tsx",
-  "app/jobs/screens/workers/WorkersListScreen.tsx",
-  "app/jobs/screens/workers/actions/StopWorkerDialog.tsx",
-  "app/jobs/screens/workers/actions/WorkerConfigDialog.tsx",
-  "app/jobs/screens/workers/actions/index.tsx",
-];
+const KNOWN_HARDCODED: readonly string[] = [];
 
 /** Catalogue and generated modules: their strings are the messages. */
 const CATALOGUE = /(?:^|\/)text\.ts$|\/locales\/|\.gen\.ts$/;

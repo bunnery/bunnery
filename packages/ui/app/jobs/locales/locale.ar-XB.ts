@@ -420,6 +420,29 @@ export default {
   "jobs.addJob.submit": "‮Add job‬",
   "jobs.addJob.title": "‮Add a job to ‬<code>{queue}</code>",
   "jobs.addJob.view": "‮View job‬",
+  "jobs.analytics.clampedDriver":
+    "‮This is not exactly the range asked for: this backend cannot record that fineness at all, so it answered with ‬{resolution}‮.‬",
+  "jobs.analytics.clampedMaxBuckets":
+    "‮This is not exactly the range asked for: that span at the resolution asked for is more points than one response carries, so it answered with ‬{resolution}‮.‬",
+  "jobs.analytics.clampedOther":
+    "‮This is not exactly the range asked for: it was answered with ‬{resolution}‮.‬",
+  "jobs.analytics.clampedResolution":
+    "‮This is not exactly the range asked for: this API does not serve the resolution asked for, so it answered with ‬{resolution}‮.‬",
+  "jobs.analytics.clampedRetention":
+    "‮This is not exactly the range asked for: this API does not keep that far back at the resolution asked for, so it answered with ‬{resolution}‮.‬",
+  "jobs.analytics.last10m": "‮Last 10 minutes‬",
+  "jobs.analytics.last1h": "‮Last hour‬",
+  "jobs.analytics.last24h": "‮Last 24 hours‬",
+  "jobs.analytics.last30m": "‮Last 30 minutes‬",
+  "jobs.analytics.last5m": "‮Last 5 minutes‬",
+  "jobs.analytics.last60s": "‮Last 60 seconds‬",
+  "jobs.analytics.last6h": "‮Last 6 hours‬",
+  "jobs.analytics.notRetainedDetail":
+    "‮The whole range is older than this API keeps. That is not the same as nothing happening: whatever was counted then is no longer kept. Pick a more recent range.‬",
+  "jobs.analytics.notRetainedDetailFrom":
+    "‮The whole range is older than this API keeps — its oldest figure is from ‬<time>{from}</time>‮. That is not the same as nothing happening: whatever was counted then is no longer kept. Pick a more recent range.‬",
+  "jobs.analytics.notRetainedTitle": "‮No numbers are kept for this range‬",
+  "jobs.analytics.shownIn": "‮Shown in ‬{resolution}‮.‬",
   "jobs.applyDefaults.apply":
     "‮Apply to ‬{count, plural, one {#‮ pending job‬} other {#‮ pending jobs‬}}",
   "jobs.applyDefaults.cancel": "‮Cancel‬",
@@ -528,6 +551,72 @@ export default {
   "jobs.demandPanel.workersHint":
     "‮Live workers on the queue, from their heartbeats, paused ones included. 0 on a backend that keeps no worker records.‬",
   "jobs.demandPanel.workersLabel": "‮Workers‬",
+  "jobs.docs.httpDescription":
+    "‮Every route, its parameters, request and response schemas, the permission it needs, and a panel to try it.‬",
+  "jobs.docs.httpLoadFailed": "‮Could not load the OpenAPI document‬",
+  "jobs.docs.httpLoading": "‮Loading the OpenAPI document‬",
+  "jobs.docs.httpNoneDescription":
+    "‮This API does not serve its OpenAPI document.‬",
+  "jobs.docs.httpNoneTitle": "‮No HTTP documentation‬",
+  "jobs.docs.httpOpen": "‮Open the HTTP reference‬",
+  "jobs.docs.httpTitle": "‮HTTP API‬",
+  "jobs.docs.noneDescription":
+    "‮This API does not serve its OpenAPI or AsyncAPI documents.‬",
+  "jobs.docs.noneTitle": "‮No documentation‬",
+  "jobs.docs.title": "‮API docs‬",
+  "jobs.docs.wsDescription":
+    "‮The live-events socket: its channels, the messages on each, limits and close codes.‬",
+  "jobs.docs.wsOpen": "‮Open the WebSocket reference‬",
+  "jobs.docs.wsTitle": "‮WebSocket API‬",
+  "jobs.docsWs.back": "‮Back to the API docs‬",
+  "jobs.docsWs.coalesceProgressMsLabel": "‮Progress coalescing‬",
+  "jobs.docsWs.coalesceProgressMsMeaning":
+    "‮A job''s progress events are merged to at most one per interval.‬",
+  "jobs.docsWs.console": "‮Events console‬",
+  "jobs.docsWs.consoleNoChannel":
+    "‮The Events console has no channel ‬<code>{channel}</code>‮ in mode ‬<code>{mode}</code>‮.‬",
+  "jobs.docsWs.consoleUnavailable":
+    "‮The Events console is not available here: it needs the API''s socket, the ‬<code>{permission}</code>‮ permission and the manage screens.‬",
+  "jobs.docsWs.heartbeatMsLabel": "‮Heartbeat‬",
+  "jobs.docsWs.heartbeatMsMeaning":
+    "‮How often a heartbeat is sent to an idle connection.‬",
+  "jobs.docsWs.loadFailed": "‮Could not load the AsyncAPI document‬",
+  "jobs.docsWs.loading": "‮Loading the AsyncAPI document‬",
+  "jobs.docsWs.maxBufferedBytesLabel": "‮Send buffer‬",
+  "jobs.docsWs.maxBufferedBytesMeaning":
+    "‮Unsent bytes past which a connection is behind and stops receiving events.‬",
+  "jobs.docsWs.maxChannelsPerFrameLabel": "‮Channels per frame‬",
+  "jobs.docsWs.maxChannelsPerFrameMeaning":
+    "‮Channels one subscribe or unsubscribe may list: send more in several frames.‬",
+  "jobs.docsWs.maxConnectionsLabel": "‮Connections‬",
+  "jobs.docsWs.maxConnectionsMeaning":
+    "‮Open connections the API accepts; the next upgrade is refused 429 CONNECTION_LIMIT.‬",
+  "jobs.docsWs.maxMessageBytesLabel": "‮Largest client frame‬",
+  "jobs.docsWs.maxMessageBytesMeaning":
+    "‮A bigger frame is refused MESSAGE_TOO_LARGE, then the socket closes 1009.‬",
+  "jobs.docsWs.maxSubscriptionsLabel": "‮Subscriptions per connection‬",
+  "jobs.docsWs.maxSubscriptionsMeaning":
+    "‮Channels one connection may hold; more are refused SUBSCRIPTION_LIMIT.‬",
+  "jobs.docsWs.messagesPerSecondLabel": "‮Client frames per second‬",
+  "jobs.docsWs.messagesPerSecondMeaning":
+    "‮The sustained rate; over it, a RATE_LIMITED error.‬",
+  "jobs.docsWs.namePattern":
+    '‮Letters, digits, "_", "." and "-" only (not "." or "..").‬',
+  "jobs.docsWs.nameProblem":
+    '‮Letters, digits, "_", "." and "-" only (not "." or ".."), at most ‬{max, number}‮.‬',
+  "jobs.docsWs.noneDescription":
+    "‮There is no AsyncAPI document to show: the API was created without its WebSocket, so the screens refresh by polling over HTTP.‬",
+  "jobs.docsWs.noneTitle": "‮This API has no live-events socket‬",
+  "jobs.docsWs.rateLimitBreachWindowMsLabel": "‮Breach window‬",
+  "jobs.docsWs.rateLimitBreachWindowMsMeaning":
+    "‮A second rate-limit breach within it closes the socket 1008.‬",
+  "jobs.docsWs.rateLimitBurstLabel": "‮Rate-limit burst‬",
+  "jobs.docsWs.rateLimitBurstMeaning":
+    "‮Frames that may be sent at once before the rate applies.‬",
+  "jobs.docsWs.slowConsumerTimeoutMsLabel": "‮Slow-consumer timeout‬",
+  "jobs.docsWs.slowConsumerTimeoutMsMeaning":
+    "‮How long a connection may stay behind before it is closed 4008.‬",
+  "jobs.docsWs.title": "‮WebSocket API‬",
   "jobs.events.allTypes": "‮All types‬",
   "jobs.events.channel": "‮Channel‬",
   "jobs.events.choose": "‮Choose…‬",
@@ -1070,6 +1159,10 @@ export default {
   "jobs.limits.summaryConcurrency": "{count}‮ at once‬",
   "jobs.limits.summaryNone": "‮none‬",
   "jobs.limits.summaryRate": "{max}‮ per ‬{window}",
+  "jobs.meta.accessDenied": "‮Access denied‬",
+  "jobs.meta.loadFailed": "‮The jobs API could not be loaded‬",
+  "jobs.meta.loading": "‮Loading the jobs API‬",
+  "jobs.meta.signInRequired": "‮Sign in required‬",
   "jobs.notFound.emptyDescription":
     "‮The page does not exist, or it is not available to you.‬",
   "jobs.notFound.emptyTitle": "‮There is nothing here‬",
@@ -1203,6 +1296,35 @@ export default {
   "jobs.overviewSections.workersError": "‮Could not load worker analytics‬",
   "jobs.overviewSections.workersTruncated":
     "‮Showing the ‬{count, plural, one {#‮ busiest worker key‬} other {#‮ busiest worker keys‬}}‮ of ‬{total}‮, ranked by jobs completed in this range.‬",
+  "jobs.providers.apiVersions":
+    "‮Provider API ‬{core}‮, summon facet ‬{summon}‮. Ids are stable for this process''s life only.‬",
+  "jobs.providers.emptyDescription":
+    "‮Compute providers appear here once the API''s process configures one, e.g. for a queue''s summoning.‬",
+  "jobs.providers.emptyTitle": "‮No providers configured‬",
+  "jobs.providers.failedHint":
+    "‮Its config was rejected, or building it threw. It can''t summon until it''s reconfigured; Test connection says why, where the provider has one.‬",
+  "jobs.providers.failedLabel": "‮Failed‬",
+  "jobs.providers.forbiddenDescription":
+    "‮You may not read providers on this API.‬",
+  "jobs.providers.forbiddenTitle": "‮Nothing to show‬",
+  "jobs.providers.id": "‮Id‬",
+  "jobs.providers.loadFailed": "‮Could not load providers‬",
+  "jobs.providers.loading": "‮Loading providers‬",
+  "jobs.providers.package": "‮Package‬",
+  "jobs.providers.pendingHint":
+    "‮Its config is still being validated. It can''t summon yet, and what it declares appears once it''s ready.‬",
+  "jobs.providers.pendingLabel": "‮Pending‬",
+  "jobs.providers.readiness": "‮Readiness‬",
+  "jobs.providers.readyHint": "‮Its config is validated and it can summon.‬",
+  "jobs.providers.readyLabel": "‮Ready‬",
+  "jobs.providers.schemaHide": "‮Hide config schema‬",
+  "jobs.providers.schemaLabel": "‮Config schema of ‬{id}",
+  "jobs.providers.schemaLoadFailed": "‮Could not load the config schema‬",
+  "jobs.providers.schemaLoading": "‮Loading the config schema‬",
+  "jobs.providers.schemaShow": "‮Config schema‬",
+  "jobs.providers.title": "‮Providers‬",
+  "jobs.providers.unknownHint":
+    "‮A readiness this version of the UI does not know.‬",
   "jobs.queue.addFlow": "‮Add flow‬",
   "jobs.queue.addJob": "‮Add job‬",
   "jobs.queue.breadcrumb": "‮Queues‬",
@@ -1355,9 +1477,501 @@ export default {
     "‮The repeat series “‬{key}‮” no longer exists: somebody removed it, or it ended. Refresh to see the series there are now.‬",
   "jobs.repeatables.tableLabel": "‮Repeatables of ‬{queue}",
   "jobs.repeatables.toggleFailed": "‮Could not change the repeat series‬",
+  "jobs.runLogs.capped":
+    "‮A cap is trimming this log now: its oldest lines go as new ones arrive.‬",
+  "jobs.runLogs.captureGap":
+    "‮A run''s console output is captured whichever way it runs: console.log, info and debug as stdout, warn and error as stderr, beside its ctx.log() lines. Output written by native code, by a program the run launched with its own output, or, in a worker or in-process run, straight to process.stdout or process.stderr is not captured here.‬",
+  "jobs.runLogs.cut": "‮cut at 8 KiB‬",
+  "jobs.runLogs.dropped":
+    "{count, plural, one {#‮ earlier line‬} other {#‮ earlier lines‬}}‮ dropped: this run''s log keeps its most recent lines only (1,000 lines and 1 MiB per run by default). The count is the run''s own, whatever this filter shows.‬",
+  "jobs.runLogs.emptyDone":
+    "‮This run logged nothing. A 200 with no lines means the log is kept and empty, not that it is missing.‬",
+  "jobs.runLogs.emptyLive": "‮Nothing logged yet.‬",
+  "jobs.runLogs.emptyStreamDone": "‮This run logged nothing on this stream.‬",
+  "jobs.runLogs.emptyStreamLive": "‮Nothing on this stream yet.‬",
+  "jobs.runLogs.everyStream": "‮Every stream‬",
+  "jobs.runLogs.followingLive":
+    "‮Following this run: each time its log grows the live socket says so (at most every ‬{hint}‮ s), and the new lines are read at once. A re-read every ‬{poll}‮ s is the fallback, in case a notice goes missing. While the run is going, its history row shows no line count yet: the lines here are the count.‬",
+  "jobs.runLogs.followingPoll":
+    "‮Following this run: re-read every ‬{seconds}‮ s. Live updates are not reaching this view, so this is a poll. While the run is going, its history row shows no line count yet: the lines here are the count.‬",
+  "jobs.runLogs.hideLog": "‮Hide log‬",
+  "jobs.runLogs.lines": "‮Log lines of run ‬{runId}",
+  "jobs.runLogs.loadError": "‮Could not load the run log‬",
+  "jobs.runLogs.loading": "‮Loading the run log‬",
+  "jobs.runLogs.noLogDescription":
+    "‮This runner has no record of the run: either it never ran here, or it has aged out of the runs this runner keeps, and its log went with it.‬",
+  "jobs.runLogs.noLogTitle": "‮No log for this run‬",
+  "jobs.runLogs.noLogs": "‮This run logged nothing.‬",
+  "jobs.runLogs.notRetainedDescription":
+    "‮This API keeps no run logs at all, so there is none for this run to read. That is not the same as a run that logged nothing.‬",
+  "jobs.runLogs.notRetainedTitle": "‮Run logs are not retained‬",
+  "jobs.runLogs.redaction":
+    "‮Values that look like secrets are replaced with ‬{replacement}‮ before a line is stored, by default, so some lines may not read exactly as the run printed them.‬",
+  "jobs.runLogs.refreshError": "‮Could not refresh the run log‬",
+  "jobs.runLogs.region": "‮Log of run ‬{runId}",
+  "jobs.runLogs.showLog": "‮Show log‬",
+  "jobs.runLogs.stream": "‮Stream‬",
+  "jobs.runLogs.streamLog": "‮logger‬",
+  "jobs.runLogs.streamPlaceholder": "‮Choose a stream‬",
+  "jobs.runLogs.trimmed":
+    "{count, plural, one {#‮ earlier line‬} other {#‮ earlier lines‬}}‮ left this view, which keeps the last ‬{max, number}‮. Reopen the log to read from the start of what is kept.‬",
+  "jobs.runLogs.truncatedHint":
+    "‮Capture cut this line at its 8 KiB limit, so it is shorter than what the run printed.‬",
+  "jobs.runRecord.attempt": "‮Attempt‬",
+  "jobs.runRecord.copyRunId": "‮Copy run id ‬{runId}",
+  "jobs.runRecord.detached": "‮Detached‬",
+  "jobs.runRecord.detachedNo": "‮No‬",
+  "jobs.runRecord.detachedYes": "‮Yes: it outlived its owner‬",
+  "jobs.runRecord.duration": "‮Duration‬",
+  "jobs.runRecord.errorLabel": "‮Error of run ‬{runId}",
+  "jobs.runRecord.execution": "‮Execution‬",
+  "jobs.runRecord.exitCode": "‮Exit code‬",
+  "jobs.runRecord.finished": "‮Finished‬",
+  "jobs.runRecord.resultLabel": "‮Result of run ‬{runId}",
+  "jobs.runRecord.runId": "‮Run id‬",
+  "jobs.runRecord.signal": "‮Signal‬",
+  "jobs.runRecord.source": "‮Source‬",
+  "jobs.runRecord.sourceManual": "‮Manual‬",
+  "jobs.runRecord.sourceQueued": "‮Queued trigger‬",
+  "jobs.runRecord.sourceResume": "‮Resume‬",
+  "jobs.runRecord.sourceSchedule": "‮Schedule‬",
+  "jobs.runRecord.started": "‮Started‬",
+  "jobs.runRecord.status": "‮Status‬",
+  "jobs.runRecord.statusFailed": "‮Failed‬",
+  "jobs.runRecord.statusKilled": "‮Killed‬",
+  "jobs.runRecord.statusRunning": "‮Running‬",
+  "jobs.runRecord.statusSuccess": "‮Success‬",
+  "jobs.runRecord.statusTimeout": "‮Timed out‬",
+  "jobs.runRecord.where": "‮Where‬",
+  "jobs.runRecord.whereHostPid": "{host}‮, pid ‬{pid}",
+  "jobs.runRecord.wherePid": "‮pid ‬{pid}",
+  "jobs.runner.active": "‮Active‬",
+  "jobs.runner.activeHint":
+    "‮Not paused. Its owner''s own status shows only on the owner''s API.‬",
+  "jobs.runner.back": "‮Back to runners‬",
+  "jobs.runner.breadcrumb": "‮Breadcrumb‬",
+  "jobs.runner.cardActiveRuns": "‮Active runs‬",
+  "jobs.runner.cardLastRun": "‮Last run‬",
+  "jobs.runner.cardStats": "‮Stats‬",
+  "jobs.runner.cardSummary": "‮Summary‬",
+  "jobs.runner.crumbRunners": "‮Runners‬",
+  "jobs.runner.executionMode": "‮Execution mode‬",
+  "jobs.runner.file": "‮File‬",
+  "jobs.runner.hiddenDescription": "‮You may not read this runner.‬",
+  "jobs.runner.hiddenTitle": "‮Runner hidden‬",
+  "jobs.runner.inFlight": "‮Run in flight‬",
+  "jobs.runner.inFlightHint":
+    "‮A run is executing somewhere right now (the runner''s lock or active runs say so).‬",
+  "jobs.runner.lastError": "‮Last error‬",
+  "jobs.runner.lastErrorValue": "<strong>{name}</strong>‮: ‬{message}",
+  "jobs.runner.loadError": "‮Could not load the runner‬",
+  "jobs.runner.loading": "‮Loading the runner‬",
+  "jobs.runner.maxConcurrency": "‮Max concurrency‬",
+  "jobs.runner.namespaceLabel": "‮Namespace‬",
+  "jobs.runner.nextRun": "‮Next run‬",
+  "jobs.runner.noActiveRuns": "‮Nothing is running in this process.‬",
+  "jobs.runner.noLastRun": "‮This runner has not run yet.‬",
+  "jobs.runner.nonLocalNote":
+    "‮This runner is registered by another process; changes are adopted at its owner''s next sync.‬",
+  "jobs.runner.notFoundDescription":
+    "‮There is no runner ‬<code>{id}</code>‮ in this namespace. It may have been unregistered, or its process has not started yet.‬",
+  "jobs.runner.notFoundTitle": "‮Runner not found‬",
+  "jobs.runner.notScheduled": "‮Not scheduled‬",
+  "jobs.runner.otherProcess": "‮Other process‬",
+  "jobs.runner.queueNo": "‮No‬",
+  "jobs.runner.queueUpTo": "‮up to ‬{max, number}",
+  "jobs.runner.queueYes": "‮Yes‬",
+  "jobs.runner.queueYesUpTo": "‮Yes, up to ‬{max, number}",
+  "jobs.runner.queuedTriggers": "‮Queued triggers‬",
+  "jobs.runner.queuesTriggers": "‮Queues triggers‬",
+  "jobs.runner.refreshError": "‮Could not refresh this runner‬",
+  "jobs.runner.registeredHere": "‮Registered here‬",
+  "jobs.runner.registeredNo": "‮No (another process)‬",
+  "jobs.runner.registeredYes": "‮Yes (local)‬",
+  "jobs.runner.runMode": "‮Run mode‬",
+  "jobs.runner.runningOn": "‮Running on‬",
+  "jobs.runner.runningOnValue":
+    "<code>{runId}</code>{hasHost, select, yes {‮ on ‬{host}} other {}}{hasPid, select, yes {‮ (pid ‬{pid}‮)‬} other {}}‮, since ‬<time></time>",
+  "jobs.runner.schedule": "‮Schedule‬",
+  "jobs.runner.scheduleAt": "‮Once, at ‬{at}",
+  "jobs.runner.scheduleCronLocal": "‮Cron ‬{cron}‮ in the owner''s local time‬",
+  "jobs.runner.scheduleCronZone": "‮Cron ‬{cron}‮ in ‬{tz}",
+  "jobs.runner.scheduleEvery": "‮Every ‬{every}‮, from when it started‬",
+  "jobs.runner.scheduleEveryAligned": "‮Every ‬{every}‮, aligned to ‬{anchor}",
+  "jobs.runner.scheduleNone": "‮None: runs only when triggered‬",
+  "jobs.runner.scheduleScope": "‮Schedule scope‬",
+  "jobs.runner.settingsOverride": "‮Settings override‬",
+  "jobs.runner.statFailed": "‮Failed‬",
+  "jobs.runner.statKilled": "‮Killed‬",
+  "jobs.runner.statQueued": "‮Queued‬",
+  "jobs.runner.statSkipped": "‮Skipped‬",
+  "jobs.runner.statSuccess": "‮Success‬",
+  "jobs.runner.statTimeout": "‮Timed out‬",
+  "jobs.runner.statTotal": "‮Total‬",
+  "jobs.runner.stats": "‮Runs by outcome‬",
+  "jobs.runner.statusIdle": "‮Idle‬",
+  "jobs.runner.statusIdleHint":
+    "‮Registered but not started in its process: nothing is scheduled there.‬",
+  "jobs.runner.statusPaused": "‮Paused‬",
+  "jobs.runner.statusPausedHint":
+    "‮Paused everywhere: scheduled and manual runs do not start.‬",
+  "jobs.runner.statusRunning": "‮Running‬",
+  "jobs.runner.statusRunningHint":
+    "‮Started: its schedule is armed and triggers are accepted.‬",
+  "jobs.runner.statusStopped": "‮Stopped‬",
+  "jobs.runner.statusStoppedHint":
+    "‮Stopped in its process: it takes no more triggers.‬",
+  "jobs.runner.ticker": "‮This process''s ticker: ‬<time></time>",
+  "jobs.runner.unlimited": "‮unlimited‬",
+  "jobs.runner.updated": "‮Updated‬",
+  "jobs.runnerActions.argsNotAllowed":
+    "‮This API does not accept run arguments (it was created without runnerTriggerArgs). Trigger without arguments.‬",
+  "jobs.runnerActions.clearConfirm": "‮Clear history‬",
+  "jobs.runnerActions.clearDescription":
+    "‮Removes every finished run and its log, for every process. Runs still in progress are kept, record and log whole. The lifetime counters and the charts are untouched: Reset stats… is separate. This cannot be undone.‬",
+  "jobs.runnerActions.clearKept": "‮Kept: ‬{runs}",
+  "jobs.runnerActions.clearParallelNote":
+    "‮This runner is registered in another process and its runs may overlap, so the API cannot ask the process running them: a parallel run still going after a day is taken for crashed and removed too.‬",
+  "jobs.runnerActions.clearPending": "‮Clearing…‬",
+  "jobs.runnerActions.clearStaleNote":
+    "‮A run whose record still says running but whose process has gone (no lock names it, and it started over a day ago) counts as finished, and is removed.‬",
+  "jobs.runnerActions.clearTitle": "‮Clear the run history of ‬{runner}‮?‬",
+  "jobs.runnerActions.cleared":
+    "‮Cleared ‬{removed, plural, one {#‮ run‬} other {#‮ runs‬}}",
+  "jobs.runnerActions.clearedKept":
+    "‮Cleared ‬{removed, plural, one {#‮ run‬} other {#‮ runs‬}}‮, kept ‬{kept, number}‮ in progress‬",
+  "jobs.runnerActions.configNotAllowed":
+    "‮The runner''s own code does not permit that setting — usually an execution mode outside its `allowedOverrides.executionModes`. Choose one of the modes offered, or widen the list where the runner is defined.‬",
+  "jobs.runnerActions.group": "‮Runner actions‬",
+  "jobs.runnerActions.kill": "‮Kill…‬",
+  "jobs.runnerActions.killConfirm": "‮Kill‬",
+  "jobs.runnerActions.killDescription":
+    "‮Stops the chosen run (or every active run) in this process: it is asked to close, then killed once its timeouts pass. The runs are recorded as killed.‬",
+  "jobs.runnerActions.killEvery": "‮Every active run (‬{count}‮)‬",
+  "jobs.runnerActions.killForce": "‮Force‬",
+  "jobs.runnerActions.killForceHint":
+    "‮Skip straight to the end of the kill escalation instead of asking the run to close first.‬",
+  "jobs.runnerActions.killNone": "‮No run was active on ‬{runner}",
+  "jobs.runnerActions.killPending": "‮Killing…‬",
+  "jobs.runnerActions.killReason": "‮Reason‬",
+  "jobs.runnerActions.killReasonHint":
+    "‮Optional, recorded on the run. At most ‬{max}‮ characters.‬",
+  "jobs.runnerActions.killReasonPlaceholder":
+    "‮e.g. Stuck on a remote call since 09:00‬",
+  "jobs.runnerActions.killReasonTooLong": "‮At most ‬{max}‮ characters.‬",
+  "jobs.runnerActions.killRequested":
+    "‮Kill requested for ‬{count, plural, one {#‮ run‬} other {#‮ runs‬}}‮ on ‬{runner}",
+  "jobs.runnerActions.killRun": "‮Run‬",
+  "jobs.runnerActions.killRunOption":
+    "{runId}‮ (‬{source}‮, attempt ‬{attempt}‮)‬",
+  "jobs.runnerActions.killRunPlaceholder": "‮Choose a run‬",
+  "jobs.runnerActions.killTitle": "‮Kill runs of ‬{runner}‮?‬",
+  "jobs.runnerActions.killWait": "‮Wait until the runs have settled‬",
+  "jobs.runnerActions.killWaitHint":
+    "‮Answer only once they have stopped. This can take the runner''s closeTimeout plus killTimeout.‬",
+  "jobs.runnerActions.killWaiting":
+    "‮Waiting for the runs to settle. This can take the runner''s closeTimeout plus killTimeout.‬",
+  "jobs.runnerActions.killWaitingPending": "‮Waiting for the runs to settle…‬",
+  "jobs.runnerActions.killed":
+    "‮Killed ‬{count, plural, one {#‮ run‬} other {#‮ runs‬}}‮ on ‬{runner}",
+  "jobs.runnerActions.nonLocalHint":
+    "‮Registered in another process: kill and reset stats are only available from the API of the process that runs it, and other changes reach it at its next sync.‬",
+  "jobs.runnerActions.notConfigurable":
+    "‮This runner cannot be configured from the API yet: no process running it has started since remote configuration shipped, so a setting would be stored and never adopted. Restart the runner on the current version, or change its settings where the runner is defined.‬",
+  "jobs.runnerActions.notLocalKill":
+    "‮Only the process executing a run can kill it, and this runner is registered only in another process. Use the management API of the process that runs it.‬",
+  "jobs.runnerActions.notLocalOther":
+    "‮This action needs the runner registered in the API''s process, and this runner is registered only in another process. Use the management API of the process that runs it.‬",
+  "jobs.runnerActions.notLocalResetStats":
+    "‮Only the process that registered the runner can reset its stats, and this runner is registered only in another process. Use the management API of the process that runs it.‬",
+  "jobs.runnerActions.pause": "‮Pause‬",
+  "jobs.runnerActions.pauseError": "‮Could not pause ‬{runner}",
+  "jobs.runnerActions.paused": "‮Paused ‬{runner}",
+  "jobs.runnerActions.pausedRemote":
+    "‮Paused ‬{runner}‮; its owner stops at its next sync‬",
+  "jobs.runnerActions.reschedule": "‮Reschedule…‬",
+  "jobs.runnerActions.resetConfirm": "‮Reset stats‬",
+  "jobs.runnerActions.resetDescription":
+    "‮Sets every lifetime counter (success, failed, timeout, killed, skipped, queued, total) back to zero, for every process. History is kept. This cannot be undone.‬",
+  "jobs.runnerActions.resetDone": "‮Reset the stats of ‬{runner}",
+  "jobs.runnerActions.resetPending": "‮Resetting…‬",
+  "jobs.runnerActions.resetStats": "‮Reset stats…‬",
+  "jobs.runnerActions.resetTitle": "‮Reset the stats of ‬{runner}‮?‬",
+  "jobs.runnerActions.resume": "‮Resume…‬",
+  "jobs.runnerActions.resumeConfirm": "‮Resume‬",
+  "jobs.runnerActions.resumeDescription":
+    "‮Scheduled and manual runs start again, everywhere the runner is registered.‬",
+  "jobs.runnerActions.resumePending": "‮Resuming…‬",
+  "jobs.runnerActions.resumeTitle": "‮Resume ‬{runner}‮?‬",
+  "jobs.runnerActions.resumeTriggerNow": "‮Also trigger a run now‬",
+  "jobs.runnerActions.resumed":
+    "‮Resumed ‬{runner}{now, select, yes {‮ and asked for a run‬} other {}}{remote, select, yes {‮; its owner picks it up at its next sync‬} other {}}",
+  "jobs.runnerActions.runNotFound":
+    "‮That run is no longer active in this process: it finished, or was killed already. Refresh to see the runs in flight now.‬",
+  "jobs.runnerActions.runnerNotFound":
+    "‮The runner no longer exists in this namespace: it was unregistered, or its state was removed.‬",
+  "jobs.runnerActions.runnerNotFoundClear":
+    "‮The runner no longer exists in this namespace (it was unregistered, or its state was removed), so it has no history left to clear.‬",
+  "jobs.runnerActions.runnerStopped":
+    "‮The runner has stopped (its process is shutting down, or it was stopped), so it cannot be triggered.‬",
+  "jobs.runnerActions.settings": "‮Settings…‬",
+  "jobs.runnerActions.trigger": "‮Trigger…‬",
+  "jobs.runnerConfig.adoptionPending":
+    "‮Version ‬{seq}‮ has not been adopted yet (the owner is on ‬{applied}‮); it takes effect at its next sync‬",
+  "jobs.runnerConfig.adoptionRefused":
+    "‮The owner refused these settings: ‬{message}",
+  "jobs.runnerConfig.adoptionRefusedKeys":
+    "‮The owner refused ‬{keys}‮: ‬{message}",
+  "jobs.runnerConfig.cancel": "‮Cancel‬",
+  "jobs.runnerConfig.capHint":
+    "‮Most concurrent runs, ‬{min}‮ to ‬{max}‮ from here. Empty means unlimited.‬",
+  "jobs.runnerConfig.capHintCode":
+    "‮Most concurrent runs, ‬{min}‮ to ‬{max}‮ from here. Empty means unlimited. This runner''s code asks for ‬{cap}‮.‬",
+  "jobs.runnerConfig.capHintSingle":
+    "‮Only applies in parallel: single already allows one run at a time.‬",
+  "jobs.runnerConfig.capPlaceholder": "‮Unlimited‬",
+  "jobs.runnerConfig.capRange":
+    "‮Between ‬{min}‮ and ‬{max, number}‮, or empty for unlimited.‬",
+  "jobs.runnerConfig.capWhole":
+    "‮A whole number of runs, or empty for unlimited.‬",
+  "jobs.runnerConfig.concurrency": "‮Run mode and max concurrency‬",
+  "jobs.runnerConfig.description":
+    "‮Where runs execute, whether they may overlap and where the schedule fires, for every process running this runner. A setting left to the runner''s code follows the code.‬",
+  "jobs.runnerConfig.executionModeHint":
+    "‮Where each run executes. It applies from the next run.‬",
+  "jobs.runnerConfig.executionModeHintCode":
+    "‮Where each run executes. This runner''s code asks for ‬{mode}‮.‬",
+  "jobs.runnerConfig.keyExecutionMode": "‮Execution mode‬",
+  "jobs.runnerConfig.keyMaxConcurrency": "‮Max concurrency‬",
+  "jobs.runnerConfig.keyRunMode": "‮Run mode‬",
+  "jobs.runnerConfig.keyScheduleScope": "‮Schedule scope‬",
+  "jobs.runnerConfig.modeChildProcess":
+    "‮child-process — a child process per run‬",
+  "jobs.runnerConfig.modeInProcess":
+    "‮in-process — in the runner''s own process‬",
+  "jobs.runnerConfig.modeWorkerThread":
+    "‮worker-thread — a Worker thread per run‬",
+  "jobs.runnerConfig.modesLimited":
+    "{count, plural, one {{missing}‮ is‬} other {{missing}‮ are‬}}‮ not offered: this runner''s code permits only ‬{allowed}‮ (its ‬<code>‮allowedOverrides.executionModes‬</code>‮). The API refuses any other with 409 ‬<code>‮CONFIG_NOT_ALLOWED‬</code>‮.‬",
+  "jobs.runnerConfig.overridden": "‮Overridden here‬",
+  "jobs.runnerConfig.overriddenCode":
+    "‮Overridden here; its code asks for ‬{code}",
+  "jobs.runnerConfig.overriddenNone": "‮None: as the runner''s code asks‬",
+  "jobs.runnerConfig.overrideRefused":
+    "‮Override refused by the owner; it runs what its code asks for‬",
+  "jobs.runnerConfig.overrideRefusedCode":
+    "‮Override refused by the owner; it runs what its code asks for, ‬{code}",
+  "jobs.runnerConfig.pending":
+    "‮The stored settings (version ‬{seq}‮) have not been adopted yet: the owner is on version ‬{applied}‮. They take effect at its next sync.‬",
+  "jobs.runnerConfig.refusedAllAt":
+    "‮The owner refused the stored settings ‬<time></time>‮: ‬{message}",
+  "jobs.runnerConfig.refusedKeysAt":
+    "‮The owner refused ‬{keys} <time></time>‮: ‬{message}",
+  "jobs.runnerConfig.refusedList": "{first}‮ and ‬{last}",
+  "jobs.runnerConfig.reset": "‮Reset to code defaults‬",
+  "jobs.runnerConfig.resetDone": "‮Reset ‬{runner}‮ to its code defaults‬",
+  "jobs.runnerConfig.resetting": "‮Resetting…‬",
+  "jobs.runnerConfig.runModeHint": "‮Whether runs may overlap.‬",
+  "jobs.runnerConfig.runModeHintCode":
+    "‮Whether runs may overlap. This runner''s code asks for ‬{mode}‮.‬",
+  "jobs.runnerConfig.runModeParallel": "‮parallel — runs may overlap‬",
+  "jobs.runnerConfig.runModeSingle":
+    "‮single — one run at a time, cluster-wide‬",
+  "jobs.runnerConfig.save": "‮Save settings‬",
+  "jobs.runnerConfig.saved": "‮Saved the settings of ‬{runner}",
+  "jobs.runnerConfig.savedPending":
+    "‮Saved the settings of ‬{runner}‮; its owner adopts them at its next sync‬",
+  "jobs.runnerConfig.saving": "‮Saving…‬",
+  "jobs.runnerConfig.scopeCluster":
+    "‮cluster — each scheduled time runs once, in one process‬",
+  "jobs.runnerConfig.scopeEvery": "‮In every process‬",
+  "jobs.runnerConfig.scopeHint":
+    "‮When several processes run this runner, whether each scheduled time runs once, in whichever process claims it first, or once in every process. Triggering it by hand is never affected.‬",
+  "jobs.runnerConfig.scopeHintCode":
+    "‮When several processes run this runner, whether each scheduled time runs once, in whichever process claims it first, or once in every process. Triggering it by hand is never affected. This runner''s code asks for ‬{scope}‮.‬",
+  "jobs.runnerConfig.scopeOnce": "‮Once across all processes‬",
+  "jobs.runnerConfig.scopeProcess":
+    "‮process — every process runs each scheduled time‬",
+  "jobs.runnerConfig.sourceCode": "{label}‮: as the runner''s code asks.‬",
+  "jobs.runnerConfig.sourceOverridden": "{label}‮: overridden here.‬",
+  "jobs.runnerConfig.title": "‮Settings of ‬<code>{runner}</code>",
+  "jobs.runnerConfig.unlimited": "‮unlimited‬",
+  "jobs.runnerConfig.useCodeDefault": "‮Use the code default‬",
+  "jobs.runnerConfig.warnExecutionMode":
+    "‮A run already in flight keeps the mode it started with, so ‬{mode}‮ applies from the next run.‬",
+  "jobs.runnerConfig.warnLowerCap":
+    "‮Lowering the cap from ‬{from}‮ to ‬{to}‮ only gates new runs: runs already in flight keep going.‬",
+  "jobs.runnerConfig.warnToCluster":
+    "‮From the next scheduled time, one process runs each scheduled time and the others skip it. Processes on a version of @bunnery/jobs without this setting still run every scheduled time themselves.‬",
+  "jobs.runnerConfig.warnToProcess":
+    "‮From the next scheduled time, every process running this runner starts its own run, so with several processes each scheduled time runs more than once.‬",
+  "jobs.runnerConfig.warnToSingle":
+    "‮Switching from parallel to single is not immediate across processes: a parallel run holds no lock, so overlap can persist for as long as the longest run in flight, plus however long an owner takes to adopt the change. Pause the runner first if exclusivity matters.‬",
+  "jobs.runnerHistory.clear": "‮Clear history…‬",
+  "jobs.runnerHistory.closeLog": "‮Close log‬",
+  "jobs.runnerHistory.colAttempt": "‮Attempt‬",
+  "jobs.runnerHistory.colDetails": "‮Details‬",
+  "jobs.runnerHistory.colDuration": "‮Duration‬",
+  "jobs.runnerHistory.colLog": "‮Log‬",
+  "jobs.runnerHistory.colRunId": "‮Run id‬",
+  "jobs.runnerHistory.colSource": "‮Source‬",
+  "jobs.runnerHistory.colStarted": "‮Started‬",
+  "jobs.runnerHistory.colStatus": "‮Status‬",
+  "jobs.runnerHistory.dropped":
+    "{count, plural, one {#‮ line‬} other {#‮ lines‬}}‮ dropped‬",
+  "jobs.runnerHistory.droppedHint":
+    "{count, plural, one {#‮ line‬} other {#‮ lines‬}}‮ of this run''s log went to the log''s cap, oldest first.‬",
+  "jobs.runnerHistory.emptyDescription":
+    "‮Runs show here, newest first, once this runner has run.‬",
+  "jobs.runnerHistory.emptyTitle": "‮No runs yet‬",
+  "jobs.runnerHistory.hideLog": "‮Hide log‬",
+  "jobs.runnerHistory.hideRun": "‮Hide run ‬{runId}",
+  "jobs.runnerHistory.loadError": "‮Could not load the history‬",
+  "jobs.runnerHistory.loading": "‮Loading the history‬",
+  "jobs.runnerHistory.log": "‮Log‬",
+  "jobs.runnerHistory.noRunsToClear": "‮No runs to clear.‬",
+  "jobs.runnerHistory.openLogOffPage":
+    "‮The log this link opens belongs to run ‬{runId}‮, which is not on this page — it is further back in the history, or gone.‬",
+  "jobs.runnerHistory.pages": "‮History pages‬",
+  "jobs.runnerHistory.pastEndDescription":
+    "‮This page starts past the end of the history. Go back for the runs it holds.‬",
+  "jobs.runnerHistory.pastEndTitle": "‮No runs on this page‬",
+  "jobs.runnerHistory.runsShown": "‮Runs shown‬",
+  "jobs.runnerHistory.showRun": "‮Show run ‬{runId}",
+  "jobs.runnerHistory.table": "‮Run history‬",
+  "jobs.runnerHistory.title": "‮History‬",
+  "jobs.runnerSchedule.anchor": "‮Anchor‬",
+  "jobs.runnerSchedule.anchorHint":
+    "‮Optional: runs stay on this time''s grid. Without one, each interval counts from when the schedule is applied.‬",
+  "jobs.runnerSchedule.atMissing": "‮Pick a date and time.‬",
+  "jobs.runnerSchedule.cancel": "‮Cancel‬",
+  "jobs.runnerSchedule.cron": "‮Cron expression‬",
+  "jobs.runnerSchedule.cronEmpty": "‮Enter a cron expression.‬",
+  "jobs.runnerSchedule.cronFields":
+    "{count, plural, one {#‮ field‬} other {#‮ fields‬}}‮: expected 5, 6 with seconds first, or a nickname such as @daily.‬",
+  "jobs.runnerSchedule.cronHint":
+    "‮5 fields (minute hour day month weekday), 6 with seconds first, or a nickname such as @daily.‬",
+  "jobs.runnerSchedule.cronPlaceholder": "‮0 9 * * MON-FRI‬",
+  "jobs.runnerSchedule.description":
+    "‮Replaces the stored schedule for every process running this runner.‬",
+  "jobs.runnerSchedule.interval": "‮Interval‬",
+  "jobs.runnerSchedule.intervalInvalid":
+    "‮Enter an interval greater than zero.‬",
+  "jobs.runnerSchedule.intervalPlaceholder": "‮e.g. 15‬",
+  "jobs.runnerSchedule.legend": "‮Schedule‬",
+  "jobs.runnerSchedule.modeCron": "‮Cron‬",
+  "jobs.runnerSchedule.modeEvery": "‮Every‬",
+  "jobs.runnerSchedule.modeNone": "‮None‬",
+  "jobs.runnerSchedule.modeOnce": "‮Once‬",
+  "jobs.runnerSchedule.nextRun": "‮Next run ‬<time></time>",
+  "jobs.runnerSchedule.noNextRun":
+    "‮No run is scheduled; it runs only when triggered.‬",
+  "jobs.runnerSchedule.noneNote":
+    "‮No schedule: the runner runs only when triggered.‬",
+  "jobs.runnerSchedule.rescheduled": "‮Rescheduled ‬{runner}",
+  "jobs.runnerSchedule.runAt": "‮Run at‬",
+  "jobs.runnerSchedule.runAtHint": "‮One run at this time, then none.‬",
+  "jobs.runnerSchedule.runAtPast":
+    "‮This time has passed: the runner will not fire.‬",
+  "jobs.runnerSchedule.save": "‮Save schedule‬",
+  "jobs.runnerSchedule.saving": "‮Saving…‬",
+  "jobs.runnerSchedule.title": "‮Reschedule ‬<code>{runner}</code>",
+  "jobs.runnerSchedule.tooLong": "‮At most ‬{max}‮ characters.‬",
+  "jobs.runnerSchedule.tz": "‮Time zone‬",
+  "jobs.runnerSchedule.tzHint":
+    "‮Optional IANA name, e.g. Europe/London. Empty: the owner''s local time (the zone of the process that runs it).‬",
+  "jobs.runnerSchedule.tzPlaceholder": "‮e.g. Europe/London‬",
+  "jobs.runnerSchedule.tzUnknown":
+    "‮“‬{tz}‮” is not a known time zone. Use an IANA name such as Europe/London or UTC.‬",
+  "jobs.runnerSchedule.unit": "‮Unit‬",
+  "jobs.runnerSchedule.unitHours": "‮hours‬",
+  "jobs.runnerSchedule.unitMinutes": "‮minutes‬",
+  "jobs.runnerSchedule.unitSeconds": "‮seconds‬",
+  "jobs.runnerSchedule.unscheduled": "{runner}‮ is unscheduled‬",
+  "jobs.runnerTrigger.args": "‮Arguments‬",
+  "jobs.runnerTrigger.argsHint":
+    "‮Optional JSON handed to this run; leave empty for the runner''s own args.‬",
+  "jobs.runnerTrigger.argsPlaceholder":
+    '‮\'{\' "date": "2026-11-18", "dryRun": true \'}\'‬',
+  "jobs.runnerTrigger.confirm": "‮Trigger‬",
+  "jobs.runnerTrigger.copyRunId": "‮Copy run id‬",
+  "jobs.runnerTrigger.description":
+    "‮Asks for a run now. It starts at once, waits in the trigger queue, or is skipped, depending on the runner''s state and options.‬",
+  "jobs.runnerTrigger.force": "‮Run even while paused‬",
+  "jobs.runnerTrigger.forceHint":
+    "‮Force skips only the pause check. A busy runner, a lock held elsewhere, the concurrency cap and a full trigger queue still apply.‬",
+  "jobs.runnerTrigger.nonLocalNote":
+    "‮This runner is registered in another process, so the run is queued for it: its owner starts it at its next sync.‬",
+  "jobs.runnerTrigger.pending": "‮Triggering…‬",
+  "jobs.runnerTrigger.queued": "‮Run queued on ‬{runner}",
+  "jobs.runnerTrigger.queuedLocal":
+    "‮Position ‬{position}‮ in the trigger queue. It starts when the runner is free.‬",
+  "jobs.runnerTrigger.queuedRemote":
+    "‮Position ‬{position}‮ in the trigger queue. The process that owns the runner starts it at its next sync.‬",
+  "jobs.runnerTrigger.skipBusy":
+    "‮A run is already in progress, and this runner does not queue triggers.‬",
+  "jobs.runnerTrigger.skipFireClaimed":
+    "‮Another process running this runner took this scheduled time, so it runs there rather than here. If no process took it, the claim could not be checked and the time was skipped to avoid running it twice.‬",
+  "jobs.runnerTrigger.skipLockHeld":
+    "‮Another process holds the runner''s lock (a run is in progress there), and this runner does not queue triggers.‬",
+  "jobs.runnerTrigger.skipMaxConcurrency":
+    "‮The runner is at its concurrency limit, and it does not queue triggers.‬",
+  "jobs.runnerTrigger.skipPaused":
+    "‮The runner is paused. Tick “Run even while paused” to run it anyway, or resume it.‬",
+  "jobs.runnerTrigger.skipQueueFull":
+    "‮The runner''s trigger queue is full (maxQueuedRuns). Try again once some queued runs have started.‬",
+  "jobs.runnerTrigger.skipStopped":
+    "‮The runner has stopped, so nothing runs.‬",
+  "jobs.runnerTrigger.skipped": "‮Run skipped on ‬{runner}",
+  "jobs.runnerTrigger.started": "‮Run started on ‬{runner}",
+  "jobs.runnerTrigger.startedRun": "‮Run ‬<code>{runId}</code>",
+  "jobs.runnerTrigger.title": "‮Trigger ‬{runner}‮?‬",
+  "jobs.runners.active": "‮Active‬",
+  "jobs.runners.activeHint":
+    "‮Not paused. Its lifecycle status shows only in its own process.‬",
+  "jobs.runners.colRunner": "‮Runner‬",
+  "jobs.runners.colStatus": "‮Status‬",
+  "jobs.runners.colWhere": "‮Where‬",
+  "jobs.runners.count":
+    "{local, plural, one {#‮ local runner‬} other {#‮ local runners‬}}‮, ‬{other, plural, one {#‮ runner‬} other {#‮ runners‬}}‮ in other processes‬{filtered, select, yes {‮ (‬{shown}‮ shown)‬} other {}}",
+  "jobs.runners.deniedDescription": "‮You may not list runners on this API.‬",
+  "jobs.runners.deniedTitle": "‮Nothing to show‬",
+  "jobs.runners.emptyDescription":
+    "‮Runners appear here once a process registers one in this namespace.‬",
+  "jobs.runners.emptyTitle": "‮No runners yet‬",
+  "jobs.runners.filterLabel": "‮Filter runners by id or name‬",
+  "jobs.runners.filterPlaceholder": "‮Filter runners‬",
+  "jobs.runners.inFlight": "‮Run in flight‬",
+  "jobs.runners.inFlightHint":
+    "‮A run holds this runner''s lock right now, in whichever process.‬",
+  "jobs.runners.loadError": "‮Could not load runners‬",
+  "jobs.runners.loading": "‮Loading runners‬",
+  "jobs.runners.local": "‮Local‬",
+  "jobs.runners.noMatchDescription":
+    "‮No runner id or name contains “‬{filter}‮”.‬",
+  "jobs.runners.noMatchTitle": "‮No runners match‬",
+  "jobs.runners.otherProcess": "‮Other process‬",
+  "jobs.runners.otherProcessHint":
+    "‮Registered by another process: its name shows on its own screen.‬",
+  "jobs.runners.pages": "‮Runner pages‬",
+  "jobs.runners.paused": "‮Paused‬",
+  "jobs.runners.pausedHint":
+    "‮Paused through the shared state: its owner skips scheduled runs.‬",
+  "jobs.runners.search": "‮Runner search‬",
+  "jobs.runners.table": "‮Runners‬",
+  "jobs.runners.title": "‮Runners‬",
   "jobs.start.nothingDescription":
     "‮This API offers you no screens. Ask for access, or check the mount''s sections.‬",
   "jobs.start.nothingTitle": "‮Nothing to show‬",
+  "jobs.state.active": "‮Active‬",
+  "jobs.state.completed": "‮Completed‬",
+  "jobs.state.dead": "‮Dead‬",
+  "jobs.state.delayed": "‮Delayed‬",
+  "jobs.state.failed": "‮Retrying‬",
+  "jobs.state.failedHint":
+    "‮Failed an attempt, waiting to retry (the API calls this state failed). Jobs that gave up are under Dead.‬",
+  "jobs.state.waiting": "‮Waiting‬",
+  "jobs.state.waitingChildren": "‮Waiting children‬",
   "jobs.summon.checkNone": "‮Nothing to summon‬",
   "jobs.summon.checkNoneDemand":
     "‮Nothing to summon: demand on ‬{queue}‮ is ‬{demand, number}",
@@ -1664,6 +2278,73 @@ export default {
     "‮While the summoner is not ready, the configured values; once it is, they may be lowered to a wake pool''s size.‬",
   "jobs.summonPolicy.workersLabel": "‮Workers‬",
   "jobs.summonPolicy.yes": "‮yes‬",
+  "jobs.summoning.budgetLeft": "‮Budget left‬",
+  "jobs.summoning.circuitHint":
+    "‮Circuit open until ‬{until}‮: after repeated failures nothing is summoned until then, apart from one trial attempt.‬",
+  "jobs.summoning.circuitOpen": "‮Circuit open‬",
+  "jobs.summoning.deniedDescription": "‮You may not list queues on this API.‬",
+  "jobs.summoning.deniedTitle": "‮Nothing to show‬",
+  "jobs.summoning.elsewhere": "‮Elsewhere‬",
+  "jobs.summoning.elsewhereHint": "‮Its controller runs in another process‬",
+  "jobs.summoning.emptyLocal":
+    "‮Summon controllers run in the API''s own process, from its BunJobs context''s summon option or jobs.summonController(). None runs in this one, so there is nothing to list. A controller running in another process is not listed.‬",
+  "jobs.summoning.emptyStored":
+    "‮No queue summons here: none has a controller in the API''s own process, or summon state in the store that you may read.‬",
+  "jobs.summoning.emptyTitle": "‮No summon controllers here‬",
+  "jobs.summoning.group": "‮Group‬",
+  "jobs.summoning.groups": "‮Summon groups‬",
+  "jobs.summoning.groupsEmpty": "‮No summon groups in this namespace.‬",
+  "jobs.summoning.groupsError": "‮Could not load the summon groups‬",
+  "jobs.summoning.groupsLoading": "‮Loading the summon groups‬",
+  "jobs.summoning.inert": "‮Inert‬",
+  "jobs.summoning.kindUnknown":
+    "‮Not recorded yet: its controller runs in another process‬",
+  "jobs.summoning.lastOutcome": "‮Last outcome‬",
+  "jobs.summoning.loadError": "‮Could not load the summon controllers‬",
+  "jobs.summoning.loading": "‮Loading the summon controllers‬",
+  "jobs.summoning.noCircuit":
+    "‮The group shares no circuit, or none has counted a failure‬",
+  "jobs.summoning.noneToday": "‮None today‬",
+  "jobs.summoning.noneYet": "‮None yet‬",
+  "jobs.summoning.queue": "‮Queue‬",
+  "jobs.summoning.readiness": "‮Readiness‬",
+  "jobs.summoning.sharedCircuit": "‮Shared circuit‬",
+  "jobs.summoning.sharedUnit": "‮Shared unit of ‬{group}‮:‬",
+  "jobs.summoning.summonTab": "‮The Summon tab of ‬{queue}",
+  "jobs.summoning.summoner": "‮Summoner‬",
+  "jobs.summoning.table": "‮Summon controllers‬",
+  "jobs.summoning.title": "‮Summoning‬",
+  "jobs.summoning.unit": "‮Unit‬",
+  "jobs.testConnection.allPassed":
+    "‮Connected: all ‬{count, plural, other {#‮ checks‬}}‮ passed.‬",
+  "jobs.testConnection.button": "‮Test connection‬",
+  "jobs.testConnection.buttonLabel": "‮Test connection: ‬{name}",
+  "jobs.testConnection.checkFail": "‮Fail‬",
+  "jobs.testConnection.checkPass": "‮Pass‬",
+  "jobs.testConnection.checkWarn": "‮Warn‬",
+  "jobs.testConnection.connected": "‮Connected.‬",
+  "jobs.testConnection.connectedWarnings":
+    "‮Connected, with ‬{count, plural, one {#‮ warning‬} other {#‮ warnings‬}}‮.‬",
+  "jobs.testConnection.connectionFailed":
+    "‮Connection failed: ‬{failed, number}‮ of ‬{total, plural, other {#‮ checks‬}}‮ failed.‬",
+  "jobs.testConnection.failedWithDetail": "{problem}‮ (‬{detail}‮)‬",
+  "jobs.testConnection.invalidConfig":
+    "‮Configuration problem: invalid ‬{paths}‮.‬",
+  "jobs.testConnection.kindAuth":
+    "‮Credentials problem: the platform refused them.‬",
+  "jobs.testConnection.kindConflict":
+    "‮A bug in the provider: it gave conflicting answers.‬",
+  "jobs.testConnection.kindMisconfigured":
+    "‮Configuration problem: fix the provider''s config.‬",
+  "jobs.testConnection.kindQuota": "‮The platform''s quota is used up.‬",
+  "jobs.testConnection.kindThrottled":
+    "‮The platform is throttling calls: try again later.‬",
+  "jobs.testConnection.kindTransient":
+    "‮Platform trouble, for now: try again.‬",
+  "jobs.testConnection.kindUnknown": "‮The preflight failed (‬{kind}‮).‬",
+  "jobs.testConnection.runFailed": "‮Could not run the test‬",
+  "jobs.testConnection.testing": "‮Testing…‬",
+  "jobs.testConnection.timedOut": "‮No answer: the preflight timed out.‬",
   "jobs.throughput.barTitle":
     "{minute}‮: ‬{completed}‮ completed, ‬{failed}‮ failed‬",
   "jobs.throughput.chartLabel":
@@ -1707,6 +2388,390 @@ export default {
   "jobs.updateJob.saving": "‮Saving…‬",
   "jobs.updateJob.title": "‮Edit job‬",
   "jobs.updateJob.updated": "‮Job updated‬",
+  "jobs.worker.crumb": "‮Workers‬",
+  "jobs.worker.hiddenDescription":
+    "‮You may not list workers on this queue, so its instances and configuration are not shown.‬",
+  "jobs.worker.hiddenTitle": "‮Instances hidden‬",
+  "jobs.worker.instances": "‮Instances‬",
+  "jobs.worker.instancesTable": "‮Instances of ‬{key}",
+  "jobs.worker.liveCount":
+    "{count, plural, one {#‮ live instance‬} other {#‮ live instances‬}}",
+  "jobs.worker.loadError": "‮Could not load this worker‬",
+  "jobs.worker.loading": "‮Loading this worker‬",
+  "jobs.worker.noInstanceDescription":
+    "‮No worker carrying this key is reporting now. One appears here when a process starts it; a stopped worker that lapsed is not listed.‬",
+  "jobs.worker.noInstanceTitle": "‮No live instance‬",
+  "jobs.worker.noneNamed": "‮None named‬",
+  "jobs.worker.queue": "‮Queue‬",
+  "jobs.worker.service": "‮Service‬",
+  "jobs.worker.serviceUnknown": "‮Known once an instance reports.‬",
+  "jobs.worker.titlePrefix": "‮Worker‬",
+  "jobs.workerActions.blockedStale":
+    "‮This worker stopped reporting, so nothing would receive the instruction. Its record lapses shortly.‬",
+  "jobs.workerActions.blockedTransitioning":
+    "‮This worker is between states. Its actions come back once it settles.‬",
+  "jobs.workerActions.configNotAllowed":
+    "‮The API refused these settings: a value is outside what it allows, or this deployment does not allow that setting to be overridden.‬",
+  "jobs.workerActions.contended":
+    "‮Somebody else changed this worker while the dialog was open, so nothing was written. Refresh to see their change, then apply yours again.‬",
+  "jobs.workerActions.gone":
+    "‮This worker''s record lapsed before the instruction reached it — its process stopped reporting. Refresh; if it comes back it will have a new id.‬",
+  "jobs.workerActions.group": "‮Actions for worker ‬{id}",
+  "jobs.workerActions.notFound":
+    "‮This worker is not in the registry: it was never there, or its record was removed. Refresh to see the workers reporting now.‬",
+  "jobs.workerActions.pause": "‮Pause‬",
+  "jobs.workerActions.pauseAsked":
+    "‮Asked ‬{id}‮ to pause; it stops taking jobs shortly‬",
+  "jobs.workerActions.pauseFailed": "‮Could not pause ‬{id}",
+  "jobs.workerActions.paused": "‮Paused ‬{id}",
+  "jobs.workerActions.persistKey": "‮Until somebody starts it again‬",
+  "jobs.workerActions.persistKeyHint":
+    "‮Recorded against the worker''s stable key, so every replica of it — including one started later — comes up stopped.‬",
+  "jobs.workerActions.persistProcess": "‮Until this process restarts‬",
+  "jobs.workerActions.persistProcessHint":
+    "‮A redeploy or a restart brings this worker back running, because the stop is recorded against this incarnation only.‬",
+  "jobs.workerActions.persistence": "‮How long it stays stopped‬",
+  "jobs.workerActions.persistenceNotAllowed":
+    "‮This deployment does not let a stop''s persistence be chosen per request. Stop it with the behaviour the deployment configured.‬",
+  "jobs.workerActions.resume": "‮Resume‬",
+  "jobs.workerActions.resumeAsked":
+    "‮Asked ‬{id}‮ to resume; it takes jobs again shortly‬",
+  "jobs.workerActions.resumeFailed": "‮Could not resume ‬{id}",
+  "jobs.workerActions.resumed": "‮Resumed ‬{id}",
+  "jobs.workerActions.settings": "‮Settings…‬",
+  "jobs.workerActions.start": "‮Start‬",
+  "jobs.workerActions.startAsked":
+    "‮Asked ‬{id}‮ to start; it takes jobs again shortly‬",
+  "jobs.workerActions.startFailed": "‮Could not start ‬{id}",
+  "jobs.workerActions.started": "‮Started ‬{id}",
+  "jobs.workerActions.stateConflict":
+    "‮Could not ‬{action, select, pause {‮pause this worker‬} resume {‮resume this worker‬} stop {‮stop this worker‬} start {‮start this worker‬} other {‮change this worker''s settings‬}}‮: it is no longer in the state that action needs. Refresh and look at its state — a stopped worker is started, not resumed.‬",
+  "jobs.workerActions.stop": "‮Stop…‬",
+  "jobs.workerActions.stopAsked":
+    "‮Asked ‬{id}‮ to stop; it finishes its jobs first‬",
+  "jobs.workerActions.stopAskedEveryReplica":
+    "‮Asked ‬{id}‮ to stop; it finishes its jobs first; every replica of it stays stopped until started‬",
+  "jobs.workerActions.stopConfirm": "‮Stop worker‬",
+  "jobs.workerActions.stopDescriptionActive":
+    "‮It finishes the ‬{count, plural, one {‮job it is running‬} other {#‮ jobs it is running‬}}‮ and takes no more. It stays listed, so you can start it again.‬",
+  "jobs.workerActions.stopDescriptionIdle":
+    "‮It parks its loop and takes no jobs. It stays listed, so you can start it again.‬",
+  "jobs.workerActions.stopTitle": "‮Stop worker ‬{id}‮?‬",
+  "jobs.workerActions.stopped": "‮Stopped ‬{id}",
+  "jobs.workerActions.stoppedEveryReplica":
+    "‮Stopped ‬{id}‮; every replica of it stays stopped until started‬",
+  "jobs.workerActions.stopping": "‮Stopping…‬",
+  "jobs.workerActions.uncontrollable":
+    "‮This API cannot control this worker: remote control is off for it, or it runs an older release that does not listen for instructions.‬",
+  "jobs.workerCards.analyticsError": "‮Could not load this worker''s numbers‬",
+  "jobs.workerCards.analyticsLoading": "‮Loading this worker''s numbers‬",
+  "jobs.workerCards.analyticsRange": "‮Range for this worker''s numbers‬",
+  "jobs.workerCards.analyticsTitle": "‮Throughput and busyness‬",
+  "jobs.workerCards.busyness": "‮Busyness‬",
+  "jobs.workerCards.busynessChart":
+    "{key}‮: mean jobs in flight against its concurrency, ‬{axis}",
+  "jobs.workerCards.busynessTotals": "‮Busyness totals‬",
+  "jobs.workerCards.completed": "‮Completed‬",
+  "jobs.workerCards.failed": "‮Failed‬",
+  "jobs.workerCards.failedHint": "‮Attempts that failed.‬",
+  "jobs.workerCards.jobsAll": "‮All‬",
+  "jobs.workerCards.jobsEmptyDescription":
+    "‮No job whose last attempt this key ran matches the state, range and filters. Which worker ran a job is kept only as long as the job itself: jobs removed on completion are not listed.‬",
+  "jobs.workerCards.jobsEmptyTitle": "‮No jobs‬",
+  "jobs.workerCards.jobsError": "‮Could not load this key''s jobs‬",
+  "jobs.workerCards.jobsFinished": "‮Finished in: ‬{range}‮.‬",
+  "jobs.workerCards.jobsFinishedAll":
+    "‮Finished in: ‬{range}‮. Only a completed or dead job has a finish time, so a range lists those alone; choose Active for the jobs this key is running now.‬",
+  "jobs.workerCards.jobsHiddenDescription":
+    "‮You may not list this queue''s jobs.‬",
+  "jobs.workerCards.jobsHiddenTitle": "‮Jobs hidden‬",
+  "jobs.workerCards.jobsLastAttempt":
+    "‮Only a job''s last attempt is recorded: a job that failed on another worker and then ran here is listed on this page alone.‬",
+  "jobs.workerCards.jobsLoading": "‮Loading this key''s jobs‬",
+  "jobs.workerCards.jobsNoRange":
+    "{state}‮ jobs have not finished, so no date range applies to them: this lists every one whose last attempt this key ran, whenever that was.‬",
+  "jobs.workerCards.jobsNoRangeThese":
+    "‮These jobs have not finished, so no date range applies to them: this lists every one whose last attempt this key ran, whenever that was.‬",
+  "jobs.workerCards.jobsPages": "‮Pages of this key''s jobs‬",
+  "jobs.workerCards.jobsRange": "‮Range these jobs finished in‬",
+  "jobs.workerCards.jobsSection": "‮Jobs this key ran‬",
+  "jobs.workerCards.jobsStates": "‮Job states‬",
+  "jobs.workerCards.jobsTable": "‮Jobs whose last attempt ‬{key}‮ ran‬",
+  "jobs.workerCards.jobsTitle": "‮Jobs whose last attempt this key ran‬",
+  "jobs.workerCards.jobsUnfilterableDescription":
+    "‮The API splits every filter value at commas, and this key contains one, so the job list cannot be filtered to it.‬",
+  "jobs.workerCards.jobsUnfilterableTitle": "‮Cannot be filtered to this key‬",
+  "jobs.workerCards.jobsUnrecordedDescription":
+    "‮This backend does not record which worker ran a job, so a worker''s jobs cannot be listed.‬",
+  "jobs.workerCards.jobsUnrecordedTitle": "‮Not recorded by this backend‬",
+  "jobs.workerCards.meanHint": "‮Against the concurrency of the last sample.‬",
+  "jobs.workerCards.meanInFlight": "‮Mean in flight‬",
+  "jobs.workerCards.meanValue": "{mean}‮ / ‬{concurrency}",
+  "jobs.workerCards.mostInFlight": "‮Most in flight‬",
+  "jobs.workerCards.noBusyness":
+    "‮This backend records no busyness for workers.‬",
+  "jobs.workerCards.noSamples":
+    "‮No heartbeat landed in this range, so nothing was sampled — the worker was not reporting, which is not the same as idle.‬",
+  "jobs.workerCards.samples": "‮Samples‬",
+  "jobs.workerCards.samplesHint": "‮Heartbeats in the range.‬",
+  "jobs.workerCards.throughput": "‮Throughput‬",
+  "jobs.workerCards.throughputChart":
+    "{key}‮: ‬{completed}‮ completed, ‬{failed}‮ failed, ‬{axis}",
+  "jobs.workerCards.throughputTotals": "‮Throughput totals‬",
+  "jobs.workerConfig.bounds": "{min}‮–‬{max}‮.‬",
+  "jobs.workerConfig.cancel": "‮Cancel‬",
+  "jobs.workerConfig.cardTitle": "‮Configuration‬",
+  "jobs.workerConfig.changePending": "‮Change pending‬",
+  "jobs.workerConfig.changePendingHint":
+    "‮A change was recorded and an instance has not taken it up yet. It applies within seconds.‬",
+  "jobs.workerConfig.code": "‮Code‬",
+  "jobs.workerConfig.codeAsks": "‮Its code asks for ‬{code}‮.‬",
+  "jobs.workerConfig.codeAsksFor": "‮Code asks for‬",
+  "jobs.workerConfig.derived": "‮(derived)‬",
+  "jobs.workerConfig.derivedHint":
+    "‮Derived rather than given: a third of lockDuration.‬",
+  "jobs.workerConfig.dialogDescription":
+    "‮Stored against the worker’s key, so this reaches every worker carrying ‬<code>{key}</code>‮ — including ones started later — until you reset it. Changes apply in place: nothing drains or restarts.‬",
+  "jobs.workerConfig.dialogTitle": "‮Settings of ‬{key}",
+  "jobs.workerConfig.differs":
+    "‮Not every instance runs with these values (they are ‬<code>{id}</code>‮’s): a change is still being taken up, or the instances’ code differs. Each instance’s Settings… shows its own.‬",
+  "jobs.workerConfig.edit": "‮Edit settings…‬",
+  "jobs.workerConfig.example": "‮e.g. 4‬",
+  "jobs.workerConfig.hintConcurrency":
+    "‮How many jobs this worker runs at once.‬",
+  "jobs.workerConfig.hintDrainDelay":
+    "‮How long it waits before declaring the queue drained, in ms.‬",
+  "jobs.workerConfig.hintHeartbeatInterval":
+    "‮How often a held lock is renewed, in ms. Must be at most half the lock duration.‬",
+  "jobs.workerConfig.hintLockDuration":
+    "‮How long a job''s lock lasts before another worker may claim it, in ms.‬",
+  "jobs.workerConfig.hintMaxBlock":
+    "‮How long one wait for work may block, in ms.‬",
+  "jobs.workerConfig.hintMaxStalledCount":
+    "‮How often one job may stall before it is failed.‬",
+  "jobs.workerConfig.hintPollInterval":
+    "‮How often it looks for work when nothing woke it, in ms.‬",
+  "jobs.workerConfig.hintReportInterval":
+    "‮How often this worker reports itself to the registry, in ms.‬",
+  "jobs.workerConfig.hintStalledInterval":
+    "‮How often stalled jobs are looked for, in ms.‬",
+  "jobs.workerConfig.ms": "{value}‮ ms‬",
+  "jobs.workerConfig.noOverride":
+    "‮No override is stored: every value is what the code asks for.‬",
+  "jobs.workerConfig.noneReported":
+    "‮No instance of this key reports its settings (it predates remote configuration, or the backend keeps no config), so there is nothing to show.‬",
+  "jobs.workerConfig.noneStored": "‮No override is stored for this key.‬",
+  "jobs.workerConfig.notReported":
+    "‮This worker does not report its settings, so there is nothing to show yet. It reports them at its next heartbeat.‬",
+  "jobs.workerConfig.offline":
+    "‮No instance of this key is live, so its configuration cannot be shown until one reports: the values a worker runs with and the ones its code asks for come from the running worker.‬",
+  "jobs.workerConfig.overridden": "‮Overridden‬",
+  "jobs.workerConfig.overriddenCode":
+    "‮Overridden; its code asks for ‬{code}‮.‬",
+  "jobs.workerConfig.overriddenHint":
+    "‮Replaced by the override stored for this key.‬",
+  "jobs.workerConfig.override":
+    "‮An override (version ‬{seq}‮) replaces ‬{count}‮ of the ‬{total}‮ settings, for every instance of this key.‬",
+  "jobs.workerConfig.overrideWritten":
+    "‮An override (version ‬{seq}<written>‮, written ‬<time></time></written>‮) replaces ‬{count}‮ of the ‬{total}‮ settings, for every instance of this key.‬",
+  "jobs.workerConfig.pending":
+    "‮A change is waiting to be taken up, so the values below are the ones this worker still runs with. Saving now replaces the waiting change.‬",
+  "jobs.workerConfig.reset": "‮Reset ‬{key}‮ to the values in its code‬",
+  "jobs.workerConfig.resetConfirm": "‮Reset‬",
+  "jobs.workerConfig.resetDescription":
+    "‮Drops the override stored for this key, so every instance started from now on runs with what its code asks for.‬",
+  "jobs.workerConfig.resetOpen": "‮Reset to code values…‬",
+  "jobs.workerConfig.resetTitle": "‮Reset ‬{key}‮?‬",
+  "jobs.workerConfig.resetToCode": "‮Reset to code values‬",
+  "jobs.workerConfig.resetting": "‮Resetting…‬",
+  "jobs.workerConfig.runningWith": "‮Running with‬",
+  "jobs.workerConfig.save": "‮Save settings‬",
+  "jobs.workerConfig.saved": "‮Saved the settings of ‬{key}",
+  "jobs.workerConfig.savedMany":
+    "‮Saved the settings of ‬{key}‮; ‬{count}‮ workers carry it‬",
+  "jobs.workerConfig.saving": "‮Saving…‬",
+  "jobs.workerConfig.setting": "‮Setting‬",
+  "jobs.workerConfig.source": "‮Source‬",
+  "jobs.workerConfig.stored":
+    "‮An override is stored for this key (version ‬{seq}‮, written ‬<time></time>‮). The next instance to start takes it up.‬",
+  "jobs.workerConfig.table": "‮Settings of ‬{key}",
+  "jobs.workerConfig.useCode": "‮Use code value‬",
+  "jobs.workerSummon.badge": "‮Summoned‬",
+  "jobs.workerSummon.badgeBy": "‮Summoned by ‬{kind}",
+  "jobs.workerSummon.cardTitle": "‮Summoned‬",
+  "jobs.workerSummon.deadlineHint": "‮As requested by the summoner.‬",
+  "jobs.workerSummon.handle": "‮Handle‬",
+  "jobs.workerSummon.hintExitOnIdle":
+    "‮The summoner asked it to exit once its queue has no work for it.‬",
+  "jobs.workerSummon.hintInInvocation":
+    "‮The summoner asked it to run inside a single platform invocation, and end with it.‬",
+  "jobs.workerSummon.hintUntilStopped":
+    "‮The summoner asked it to keep running until something stops it.‬",
+  "jobs.workerSummon.instance": "‮Instance‬",
+  "jobs.workerSummon.modeExitOnIdle": "‮Exit when idle‬",
+  "jobs.workerSummon.modeInInvocation": "‮Within one invocation‬",
+  "jobs.workerSummon.modeUntilStopped": "‮Run until stopped‬",
+  "jobs.workerSummon.notSetting": "‮How it was started, not a setting.‬",
+  "jobs.workerSummon.note":
+    "‮How this worker was started, as its summoner recorded it. The mode and deadline are what the summoner requested, not a report of what the worker is doing.‬",
+  "jobs.workerSummon.others":
+    "{count, plural, one {#‮ other instance of this key reports‬} other {#‮ other instances of this key report‬}}‮ no summon.‬",
+  "jobs.workerSummon.requestedBoth":
+    "‮The summoner''s requested mode: ‬{mode}‮; requested deadline: ‬{deadline}‮.‬",
+  "jobs.workerSummon.requestedDeadline":
+    "‮The summoner''s requested deadline: ‬{deadline}‮.‬",
+  "jobs.workerSummon.requestedDeadlineHeader": "‮Requested deadline‬",
+  "jobs.workerSummon.requestedMode":
+    "‮The summoner''s requested mode: ‬{mode}‮.‬",
+  "jobs.workerSummon.requestedModeHeader": "‮Requested mode‬",
+  "jobs.workerSummon.runsAs": "‮Runs as: ‬{mode}‮.‬",
+  "jobs.workerSummon.runsAsHeader": "‮Runs as‬",
+  "jobs.workerSummon.runsAsHint":
+    "‮The mode it actually runs in: its own option, else the requested mode, else exit when idle.‬",
+  "jobs.workerSummon.startedBy": "‮Started by a summoner, attempt ‬{id}‮.‬",
+  "jobs.workerSummon.summon": "‮Summon‬",
+  "jobs.workerSummon.summoner": "‮Summoner‬",
+  "jobs.workerSummon.table": "‮Summoned instances of ‬{key}",
+  "jobs.workerSummon.unit": "‮Unit of ‬{group}",
+  "jobs.workerSummon.unitHint":
+    "‮This worker runs in the shared unit summoned for the summon group ‬{group}‮: one process serving its member queues.‬",
+  "jobs.workerSummon.unitOf": "‮Unit of‬",
+  "jobs.workerSummon.unknownMode":
+    '‮The summoner requested a mode this version of the UI does not know ("‬{mode}‮").‬',
+  "jobs.workerSweeps.certain":
+    "‮No live worker on this queue runs housekeeping.‬",
+  "jobs.workerSweeps.consequence":
+    "‮Jobs still run — delayed jobs are promoted and stalled ones recovered — but expired results, repeat series and stale queue state are not swept.‬",
+  "jobs.workerSweeps.uncertain":
+    "‮No live worker on this queue reports that it runs housekeeping, and some are too old to say — so there may be nobody doing it.‬",
+  "jobs.workerTable.actions": "‮Actions‬",
+  "jobs.workerTable.activeConcurrency": "‮Active / concurrency‬",
+  "jobs.workerTable.changePending": "‮Change pending‬",
+  "jobs.workerTable.changePendingHint":
+    "‮A change was recorded and this worker has not taken it up yet. It applies within seconds.‬",
+  "jobs.workerTable.completed": "‮Completed‬",
+  "jobs.workerTable.completedHint":
+    "‮Jobs this incarnation completed since it started; a restart starts it again.‬",
+  "jobs.workerTable.countsNotReported":
+    "‮This worker does not report its counts (it predates them).‬",
+  "jobs.workerTable.failed": "‮Failed‬",
+  "jobs.workerTable.failedHint":
+    "‮Attempts this incarnation failed since it started; a restart starts it again.‬",
+  "jobs.workerTable.heartbeat": "‮Heartbeat‬",
+  "jobs.workerTable.heartbeatHint":
+    "‮Last write took ‬{rtt}‮ ms (the previous report''s round trip to the driver, not a network ping).‬",
+  "jobs.workerTable.hintPaused":
+    "‮Its loop runs, but it takes no new jobs until it is resumed.‬",
+  "jobs.workerTable.hintRestarting":
+    "‮Taking up changed settings; this lasts milliseconds.‬",
+  "jobs.workerTable.hintRunning": "‮Taking jobs from its queue.‬",
+  "jobs.workerTable.hintStopped":
+    "‮Parked, and still listed, so it can be started again.‬",
+  "jobs.workerTable.hintStopping":
+    "‮Finishing the jobs it holds; it takes no more.‬",
+  "jobs.workerTable.host": "‮Host‬",
+  "jobs.workerTable.keyLink":
+    "‮Every instance of ‬{key}‮, its settings and its numbers‬",
+  "jobs.workerTable.memory": "‮Memory‬",
+  "jobs.workerTable.memoryHint":
+    "‮Resident memory of the process this worker runs in, at its last report — not the worker''s own. Workers sharing a pid repeat the same figure, so do not add these up; to size a host, take one row per pid.‬",
+  "jobs.workerTable.memoryNotReported":
+    "‮This worker does not report its process memory (it predates it).‬",
+  "jobs.workerTable.notReporting": "‮Not reporting‬",
+  "jobs.workerTable.notReportingHint":
+    "‮This worker stopped reporting. Its record lapses unless it reports again.‬",
+  "jobs.workerTable.pages": "‮Pages of ‬{label}",
+  "jobs.workerTable.pid": "‮Pid‬",
+  "jobs.workerTable.queue": "‮Queue‬",
+  "jobs.workerTable.runsIn": "‮Runs in:‬",
+  "jobs.workerTable.started": "‮Started‬",
+  "jobs.workerTable.state": "‮State‬",
+  "jobs.workerTable.statePaused": "‮Paused‬",
+  "jobs.workerTable.stateRestarting": "‮Restarting‬",
+  "jobs.workerTable.stateRunning": "‮Running‬",
+  "jobs.workerTable.stateStopped": "‮Stopped‬",
+  "jobs.workerTable.stateStopping": "‮Stopping‬",
+  "jobs.workerTable.worker": "‮Worker‬",
+  "jobs.workerTarget.cardTitle": "‮Target‬",
+  "jobs.workerTarget.differs":
+    "‮Not every instance of this key runs the same way: a redeploy is still rolling out, or the instances were built from different code. Each row is one way, with the instances that report it.‬",
+  "jobs.workerTarget.file": "‮File‬",
+  "jobs.workerTarget.fixedNote":
+    "‮Set in the worker''s code when it was built; changing it is a redeploy, not a setting.‬",
+  "jobs.workerTarget.hintChildProcess":
+    "‮Each attempt runs in a fresh child process, which can be killed if it ignores its signal.‬",
+  "jobs.workerTarget.hintContainer":
+    "‮Each attempt runs in a fresh container: no network, none of the worker''s environment, a read-only filesystem.‬",
+  "jobs.workerTarget.hintCustom":
+    "‮Its attempts run on a target the application supplied.‬",
+  "jobs.workerTarget.hintInProcess":
+    "‮Its attempts run in the worker''s own process, on the thread that claims them.‬",
+  "jobs.workerTarget.hintWorkerThread":
+    "‮Each attempt runs on a fresh worker thread (a Web Worker) inside the worker''s process.‬",
+  "jobs.workerTarget.instanceCount":
+    "{count, plural, one {#‮ instance‬} other {#‮ instances‬}}‮:‬",
+  "jobs.workerTarget.instances": "‮Instances‬",
+  "jobs.workerTarget.kindChildProcess": "‮Child process‬",
+  "jobs.workerTarget.kindContainer": "‮Container‬",
+  "jobs.workerTarget.kindCustom": "‮Custom‬",
+  "jobs.workerTarget.kindInProcess": "‮In process‬",
+  "jobs.workerTarget.kindWorkerThread": "‮Worker thread‬",
+  "jobs.workerTarget.more": "‮and ‬{count, plural, other {#‮ more‬}}",
+  "jobs.workerTarget.name": "‮Name‬",
+  "jobs.workerTarget.named": '‮Named "‬{name}‮" by the application.‬',
+  "jobs.workerTarget.notReported":
+    "‮Not reported: this worker predates target reporting.‬",
+  "jobs.workerTarget.predates":
+    "‮This worker predates target reporting, so it does not say where its attempts run.‬",
+  "jobs.workerTarget.processor": "‮Processor‬",
+  "jobs.workerTarget.processorFile": "‮File‬",
+  "jobs.workerTarget.processorFunction": "‮Function‬",
+  "jobs.workerTarget.runsIn": "‮Runs in‬",
+  "jobs.workerTarget.table": "‮Targets of ‬{key}",
+  "jobs.workerTarget.unknownKind":
+    '‮Its attempts run on a target this version of the UI does not know ("‬{kind}‮").‬',
+  "jobs.workerTarget.unknownYet":
+    "‮Where this key''s attempts run is known once an instance reports.‬",
+  "jobs.workers.anyHost": "‮Any host‬",
+  "jobs.workers.anyQueue": "‮Any queue‬",
+  "jobs.workers.anyService": "‮Any service‬",
+  "jobs.workers.anyState": "‮Any state‬",
+  "jobs.workers.chooseValue": "‮Choose a value‬",
+  "jobs.workers.clearFilters": "‮Clear filters‬",
+  "jobs.workers.count":
+    "{workers, plural, one {#‮ worker‬} other {#‮ workers‬}}‮ on ‬{servers, plural, one {#‮ server‬} other {#‮ servers‬}}",
+  "jobs.workers.countOf": "‮(of ‬{total}‮)‬",
+  "jobs.workers.deniedDescription": "‮You may not list workers on this API.‬",
+  "jobs.workers.deniedTitle": "‮Nothing to show‬",
+  "jobs.workers.filter": "‮Filter workers‬",
+  "jobs.workers.host": "‮Host‬",
+  "jobs.workers.hostIgnored":
+    "‮This API hides worker hosts, so the host filter in this link (‬<code>{host}</code>‮) is ignored.‬",
+  "jobs.workers.hostsHidden": "‮Hosts hidden by the API‬",
+  "jobs.workers.loadError": "‮Could not load workers‬",
+  "jobs.workers.loading": "‮Loading workers‬",
+  "jobs.workers.noMatchDescription":
+    "‮No live worker has every value chosen above.‬",
+  "jobs.workers.noMatchTitle": "‮No workers match these filters‬",
+  "jobs.workers.noSearchDescription":
+    "‮No worker id, queue or host contains “‬{search}‮”.‬",
+  "jobs.workers.noSearchTitle": "‮No workers match‬",
+  "jobs.workers.noService": "‮No service named‬",
+  "jobs.workers.noServiceNote":
+    "‮These processes set no ‬<code>‮service‬</code>‮ on their BunJobs context, so they are grouped by host and pid alone.‬",
+  "jobs.workers.noneDescription":
+    "‮Workers appear here once a process runs one and it reports.‬",
+  "jobs.workers.noneTitle": "‮No live workers‬",
+  "jobs.workers.queue": "‮Queue‬",
+  "jobs.workers.searchLabel": "‮Filter workers by id, queue or host‬",
+  "jobs.workers.serverTable": "‮Workers on ‬{server}",
+  "jobs.workers.serverTitle": "{host}‮ · pid ‬{pid}",
+  "jobs.workers.service": "‮Service‬",
+  "jobs.workers.state": "‮State‬",
+  "jobs.workers.title": "‮Workers‬",
+  "jobs.workers.unknownHost": "‮unknown host‬",
+  "jobs.workers.workerCount":
+    "{count, plural, one {#‮ worker‬} other {#‮ workers‬}}",
   "jobs.workersPanel.emptyDescription":
     "‮No worker has reported for this queue recently.‬",
   "jobs.workersPanel.emptyTitle": "‮No live workers‬",

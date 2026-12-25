@@ -12,6 +12,12 @@ import {
   SCHEDULE_SCOPES,
 } from "../../../api/contract";
 import { formatNumber } from "../../../format";
+import { getText } from "../../../../kit/i18n";
+import type { PlainKey } from "../text";
+import { RUNNER_CONFIG_TEXT } from "./text";
+
+/** A key of {@link RUNNER_CONFIG_TEXT} shown as it is. */
+type ConfigTextKey = PlainKey<typeof RUNNER_CONFIG_TEXT>;
 
 /**
  * The runner configuration editor's pure half: the form value behind
@@ -34,25 +40,38 @@ import { formatNumber } from "../../../format";
 export { EXECUTION_MODES };
 
 /**
- * What each execution mode means, for the picker's hint. The values are a
- * worker's `target` kinds too, and the words match its badge.
+ * What each execution mode means, for the picker, as its key in
+ * {@link RUNNER_CONFIG_TEXT}. The values are a worker's `target` kinds too,
+ * and the words match its badge.
  */
-export const EXECUTION_MODE_LABELS: Readonly<Record<ExecutionModeDto, string>> =
-  {
-    "child-process": "child-process — a child process per run",
-    "worker-thread": "worker-thread — a Worker thread per run",
-    "in-process": "in-process — in the runner's own process",
-  };
+export const EXECUTION_MODE_LABELS: Readonly<
+  Record<ExecutionModeDto, ConfigTextKey>
+> = {
+  "child-process": "modeChildProcess",
+  "worker-thread": "modeWorkerThread",
+  "in-process": "modeInProcess",
+};
+
+/**
+ * An execution mode's words, or `undefined` for a mode this build has no
+ * words for (a newer server's), which `Select` then shows by its value.
+ */
+export function executionModeLabel(mode: ExecutionModeDto): string | undefined {
+  const key = (
+    EXECUTION_MODE_LABELS as Readonly<Record<string, ConfigTextKey | undefined>>
+  )[mode];
+  return key === undefined ? undefined : getText(RUNNER_CONFIG_TEXT)(key);
+}
 
 /** The two overlap policies, in the order the picker offers them. */
 export const RUN_MODES: readonly {
   /** The value sent. */
   value: RunnerConfigValues["runMode"];
-  /** The text shown. */
-  label: string;
+  /** The key of the text shown. */
+  label: ConfigTextKey;
 }[] = [
-  { value: "parallel", label: "parallel — runs may overlap" },
-  { value: "single", label: "single — one run at a time, cluster-wide" },
+  { value: "parallel", label: "runModeParallel" },
+  { value: "single", label: "runModeSingle" },
 ];
 
 /**
@@ -62,10 +81,12 @@ export const RUN_MODES: readonly {
  */
 export { SCHEDULE_SCOPES };
 
-/** What each schedule scope means, for the picker. */
-export const SCHEDULE_SCOPE_LABELS: Readonly<Record<ScheduleScope, string>> = {
-  cluster: "cluster — each scheduled time runs once, in one process",
-  process: "process — every process runs each scheduled time",
+/** What each schedule scope means, for the picker, as its key in {@link RUNNER_CONFIG_TEXT}. */
+export const SCHEDULE_SCOPE_LABELS: Readonly<
+  Record<ScheduleScope, ConfigTextKey>
+> = {
+  cluster: "scopeCluster",
+  process: "scopeProcess",
 };
 
 /**
@@ -85,13 +106,23 @@ export const CONCURRENCY_KEYS: readonly RunnerConfigKey[] = [
   "maxConcurrency",
 ];
 
-/** How each key is named on screen. */
-export const CONFIG_KEY_LABELS: Readonly<Record<RunnerConfigKey, string>> = {
-  executionMode: "Execution mode",
-  runMode: "Run mode",
-  maxConcurrency: "Max concurrency",
-  scheduleScope: "Schedule scope",
+/** How each key is named on screen, as its key in {@link RUNNER_CONFIG_TEXT}. */
+export const CONFIG_KEY_LABELS: Readonly<
+  Record<RunnerConfigKey, ConfigTextKey>
+> = {
+  executionMode: "keyExecutionMode",
+  runMode: "keyRunMode",
+  maxConcurrency: "keyMaxConcurrency",
+  scheduleScope: "keyScheduleScope",
 };
+
+/** A setting's name; a key this build does not know reads as itself. */
+export function configKeyLabel(key: RunnerConfigKey): string {
+  const label = (
+    CONFIG_KEY_LABELS as Readonly<Record<string, ConfigTextKey | undefined>>
+  )[key];
+  return label === undefined ? key : getText(RUNNER_CONFIG_TEXT)(label);
+}
 
 /**
  * The editor's state. Each of the two patch fields carries its own "is this
@@ -219,13 +250,15 @@ export function codeValue(
 export function describeScheduleScope(
   scope: ScheduleScope | undefined,
 ): string {
-  return scope === "cluster" ? "Once across all processes" : "In every process";
+  return getText(RUNNER_CONFIG_TEXT)(
+    scope === "cluster" ? "scopeOnce" : "scopeEvery",
+  );
 }
 
 /** A cap in words: a number, or "unlimited" for `null`/`undefined`. */
 export function describeCap(value: number | null | undefined): string {
   return value === null || value === undefined
-    ? "unlimited"
+    ? getText(RUNNER_CONFIG_TEXT)("unlimited")
     : formatNumber(value);
 }
 
@@ -238,14 +271,16 @@ export function validateConfigForm(form: ConfigForm): ConfigErrors {
   if (cap === undefined) {
     return {};
   }
+  const t = getText(RUNNER_CONFIG_TEXT);
   if (!Number.isInteger(cap)) {
-    return {
-      maxConcurrency: "A whole number of runs, or empty for unlimited.",
-    };
+    return { maxConcurrency: t("capWhole") };
   }
   if (cap < CONCURRENCY_BOUNDS.min || cap > CONCURRENCY_BOUNDS.max) {
     return {
-      maxConcurrency: `Between ${CONCURRENCY_BOUNDS.min} and ${formatNumber(CONCURRENCY_BOUNDS.max)}, or empty for unlimited.`,
+      maxConcurrency: t("capRange", {
+        min: String(CONCURRENCY_BOUNDS.min),
+        max: CONCURRENCY_BOUNDS.max,
+      }),
     };
   }
   return {};
@@ -338,44 +373,36 @@ export function configWarnings(
   form: ConfigForm,
   config: RunnerConfigDto,
 ): ConfigWarning[] {
+  const t = getText(RUNNER_CONFIG_TEXT);
   const target = targetValues(form, config);
   const current = config.effective;
   const warnings: ConfigWarning[] = [];
   if (target.executionMode !== current.executionMode) {
     warnings.push({
       id: "execution-mode",
-      message: `A run already in flight keeps the mode it started with, so ${target.executionMode} applies from the next run.`,
+      message: t("warnExecutionMode", { mode: target.executionMode }),
     });
   }
   if (current.runMode === "parallel" && target.runMode === "single") {
-    warnings.push({
-      id: "to-single",
-      message:
-        "Switching from parallel to single is not immediate across processes: a parallel run holds no lock, so overlap can persist for as long as the longest run in flight, plus however long an owner takes to adopt the change. Pause the runner first if exclusivity matters.",
-    });
+    warnings.push({ id: "to-single", message: t("warnToSingle") });
   }
   const before = current.maxConcurrency ?? Infinity;
   const after = target.maxConcurrency ?? Infinity;
   if (target.runMode === "parallel" && after < before) {
     warnings.push({
       id: "lower-concurrency",
-      message: `Lowering the cap from ${describeCap(current.maxConcurrency)} to ${describeCap(target.maxConcurrency)} only gates new runs: runs already in flight keep going.`,
+      message: t("warnLowerCap", {
+        from: describeCap(current.maxConcurrency),
+        to: describeCap(target.maxConcurrency),
+      }),
     });
   }
   const currentScope = current.scheduleScope ?? "process";
   if (target.scheduleScope !== currentScope) {
     warnings.push(
       target.scheduleScope === "process"
-        ? {
-            id: "to-process-scope",
-            message:
-              "From the next scheduled time, every process running this runner starts its own run, so with several processes each scheduled time runs more than once.",
-          }
-        : {
-            id: "to-cluster-scope",
-            message:
-              "From the next scheduled time, one process runs each scheduled time and the others skip it. Processes on a version of @bunnery/jobs without this setting still run every scheduled time themselves.",
-          },
+        ? { id: "to-process-scope", message: t("warnToProcess") }
+        : { id: "to-cluster-scope", message: t("warnToCluster") },
     );
   }
   return warnings;
@@ -417,11 +444,9 @@ export function availableModes(config: RunnerConfigDto): ExecutionModeDto[] {
  */
 export function describeOverridden(config: RunnerConfigDto): string {
   if (config.overridden.length === 0) {
-    return "None: as the runner's code asks";
+    return getText(RUNNER_CONFIG_TEXT)("overriddenNone");
   }
-  return config.overridden
-    .map((key) => CONFIG_KEY_LABELS[key] ?? key)
-    .join(", ");
+  return config.overridden.map(configKeyLabel).join(", ");
 }
 
 /**
@@ -467,10 +492,13 @@ export function describeRefused(config: RunnerConfigDto): string | null {
   if (keys === null) {
     return null;
   }
-  const labels = keys.map((key) => CONFIG_KEY_LABELS[key] ?? key);
+  const labels = keys.map(configKeyLabel);
   return labels.length === 1
     ? labels[0]
-    : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)!}`;
+    : getText(RUNNER_CONFIG_TEXT)("refusedList", {
+        first: labels.slice(0, -1).join(", "),
+        last: labels.at(-1)!,
+      });
 }
 
 /**
@@ -485,18 +513,17 @@ export function describeOverride(
   if (config === undefined || !config.overridden.includes(key)) {
     return undefined;
   }
+  const t = getText(RUNNER_CONFIG_TEXT);
   const code = codeValue(config, key);
   // Stored but not in force: the owner refused this setting, so it still
   // runs what the code asks for. Saying "Overridden here" would read as an
   // override in effect.
   if (isRefused(config, key)) {
     return code === null
-      ? "Override refused by the owner; it runs what its code asks for"
-      : `Override refused by the owner; it runs what its code asks for, ${code}`;
+      ? t("overrideRefused")
+      : t("overrideRefusedCode", { code });
   }
-  return code === null
-    ? "Overridden here"
-    : `Overridden here; its code asks for ${code}`;
+  return code === null ? t("overridden") : t("overriddenCode", { code });
 }
 
 /**
@@ -505,14 +532,19 @@ export function describeOverride(
  * is why nothing was adopted.
  */
 export function describeAdoption(config: RunnerConfigDto): string | null {
+  const t = getText(RUNNER_CONFIG_TEXT);
   if (config.error !== undefined) {
     const refused = describeRefused(config);
+    const message = config.error.message;
     return refused === null
-      ? `The owner refused these settings: ${config.error.message}`
-      : `The owner refused ${refused}: ${config.error.message}`;
+      ? t("adoptionRefused", { message })
+      : t("adoptionRefusedKeys", { keys: refused, message });
   }
   const pending = pendingAdoption(config);
   return pending === null
     ? null
-    : `Version ${pending.seq} has not been adopted yet (the owner is on ${pending.applied}); it takes effect at its next sync`;
+    : t("adoptionPending", {
+        seq: String(pending.seq),
+        applied: String(pending.applied),
+      });
 }

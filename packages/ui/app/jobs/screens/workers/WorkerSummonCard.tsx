@@ -2,13 +2,10 @@ import type { WorkerDto, WorkerSummonProvenanceDto } from "../../api/types";
 import { Card } from "../../../kit/components/Card";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Table } from "../../../kit/components/Table";
-import { displayText, plural } from "../../format";
-import {
-  SUMMON_NOTE,
-  summonModeHint,
-  summonModeLabel,
-  summonUnitHint,
-} from "./summon";
+import { useText } from "../../../kit/i18n";
+import { displayText } from "../../format";
+import { summonModeHint, summonModeLabel, summonUnitHint } from "./summon";
+import { WORKER_SUMMON_TEXT } from "./text";
 
 /** Props of {@link WorkerSummonCard}. */
 export interface WorkerSummonCardProps {
@@ -46,6 +43,7 @@ export function WorkerSummonCard({
   workerKey,
   instances,
 }: WorkerSummonCardProps) {
+  const t = useText(WORKER_SUMMON_TEXT);
   const summoned: Summoned[] = [];
   for (const worker of instances) {
     if (worker.summon !== undefined) {
@@ -73,20 +71,22 @@ export function WorkerSummonCard({
   // hints at a handle it withheld.
   const showHandle = summoned.some(({ summon }) => summon.handle !== undefined);
   return (
-    <Card title="Summoned">
+    <Card title={t("cardTitle")}>
       <div data-testid="worker-summon">
-        <p className="muted worker-target-note">{SUMMON_NOTE}</p>
-        <Table label={`Summoned instances of ${workerKey}`}>
+        <p className="muted worker-target-note">{t("note")}</p>
+        <Table label={t("table", { key: workerKey })}>
           <thead>
             <tr>
-              <th scope="col">Instance</th>
-              <th scope="col">Summon</th>
-              {showKind && <th scope="col">Summoner</th>}
-              {showGroup && <th scope="col">Unit of</th>}
-              {showResolved && <th scope="col">Runs as</th>}
-              {showMode && <th scope="col">Requested mode</th>}
-              {showDeadline && <th scope="col">Requested deadline</th>}
-              {showHandle && <th scope="col">Handle</th>}
+              <th scope="col">{t("instance")}</th>
+              <th scope="col">{t("summon")}</th>
+              {showKind && <th scope="col">{t("summoner")}</th>}
+              {showGroup && <th scope="col">{t("unitOf")}</th>}
+              {showResolved && <th scope="col">{t("runsAsHeader")}</th>}
+              {showMode && <th scope="col">{t("requestedModeHeader")}</th>}
+              {showDeadline && (
+                <th scope="col">{t("requestedDeadlineHeader")}</th>
+              )}
+              {showHandle && <th scope="col">{t("handle")}</th>}
             </tr>
           </thead>
           <tbody>
@@ -124,7 +124,7 @@ export function WorkerSummonCard({
                     title={
                       summon.resolvedMode === undefined
                         ? undefined
-                        : "The mode it actually runs in: its own option, else the requested mode, else exit when idle."
+                        : t("runsAsHint")
                     }
                   >
                     {summon.resolvedMode !== undefined &&
@@ -147,7 +147,7 @@ export function WorkerSummonCard({
                     {summon.deadlineAt !== undefined && (
                       <RelativeTime
                         value={summon.deadlineAt}
-                        hint="As requested by the summoner."
+                        hint={t("deadlineHint")}
                       />
                     )}
                   </td>
@@ -170,8 +170,7 @@ export function WorkerSummonCard({
             className="muted"
             data-testid="worker-summon-others"
           >
-            {plural(others, "other instance")} of this key{" "}
-            {others === 1 ? "reports" : "report"} no summon.
+            {t("others", { count: others })}
           </p>
         )}
       </div>

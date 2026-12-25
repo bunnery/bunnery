@@ -6,7 +6,7 @@ import type {
 import type { RecordedCall } from "../mockFetch";
 import { afterEach, describe, expect, it, jest } from "bun:test";
 import { RUN_LOG_POLL_MS } from "../../../../app/jobs/api/runnerLogs";
-import { REDACTION_NOTE } from "../../../../app/jobs/screens/runners/runLogFormat";
+import { redactionNote } from "../../../../app/jobs/screens/runners/runLogFormat";
 import {
   act,
   fireEvent,
@@ -204,7 +204,7 @@ describe("following a live run's log by its hint", () => {
       `A re-read every ${(RUN_LOG_POLL_MS * LIVE_SLOWDOWN) / 1000} s is the fallback`,
     );
     expect(page().getByTestId("run-logs-run-3").textContent).toContain(
-      REDACTION_NOTE,
+      redactionNote(),
     );
   });
 });

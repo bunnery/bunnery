@@ -6,42 +6,39 @@
 import { Card } from "../../../kit/components/Card";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { PageHeader } from "../../../kit/components/PageHeader";
+import { useText } from "../../../kit/i18n";
 import { useMeta } from "../../meta/hooks";
 import { Link } from "../../router";
+import { DOCS_TEXT } from "./text";
 
 export { HttpDocsScreen } from "./http";
 export { WsDocsScreen } from "./ws";
 
 /** `/docs`: what documentation this API serves. */
 export function DocsHomeScreen() {
+  const t = useText(DOCS_TEXT);
   const { docs } = useMeta();
   return (
     <div
       className="screen"
       data-testid="docs-home"
     >
-      <PageHeader title="API docs" />
+      <PageHeader title={t("title")} />
       {docs === null ? (
         <EmptyState
-          title="No documentation"
-          description="This API does not serve its OpenAPI or AsyncAPI documents."
+          title={t("noneTitle")}
+          description={t("noneDescription")}
         />
       ) : (
         <div className="docs-home">
-          <Card title="HTTP API">
-            <p>
-              Every route, its parameters, request and response schemas, the
-              permission it needs, and a panel to try it.
-            </p>
-            <Link to="/docs/http">Open the HTTP reference</Link>
+          <Card title={t("httpTitle")}>
+            <p>{t("httpDescription")}</p>
+            <Link to="/docs/http">{t("httpOpen")}</Link>
           </Card>
           {docs.asyncapi !== undefined && (
-            <Card title="WebSocket API">
-              <p>
-                The live-events socket: its channels, the messages on each,
-                limits and close codes.
-              </p>
-              <Link to="/docs/ws">Open the WebSocket reference</Link>
+            <Card title={t("wsTitle")}>
+              <p>{t("wsDescription")}</p>
+              <Link to="/docs/ws">{t("wsOpen")}</Link>
             </Card>
           )}
         </div>

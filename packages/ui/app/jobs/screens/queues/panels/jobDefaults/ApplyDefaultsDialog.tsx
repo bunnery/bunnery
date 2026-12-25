@@ -22,12 +22,12 @@ import { KeyValue } from "../../../../../kit/components/KeyValue";
 import { useFormat, useText } from "../../../../../kit/i18n";
 import { ProblemBanner } from "../../../../components/ProblemBanner";
 import { useApiClient } from "../../../../context";
-import { STATE_LABELS } from "../../../../format";
 import { useMeta } from "../../../../meta/hooks";
 import { emptyTotals, runApplyLoop } from "./applyLoop";
 import { describeValue, KEY_TEXT } from "./draft";
 import { APPLY_DEFAULTS_TEXT, JOB_DEFAULTS_TEXT } from "./text";
 import { codeTag } from "../../../../components/tags";
+import { STATE_TEXT, stateLabel } from "../../../../components/stateText";
 
 /** Props of {@link ApplyDefaultsDialog}. */
 export interface ApplyDefaultsDialogProps {
@@ -106,6 +106,7 @@ export function ApplyDefaultsDialog({
   const queryClient = useQueryClient();
   const t = useText(APPLY_DEFAULTS_TEXT);
   const keyText = useText(JOB_DEFAULTS_TEXT);
+  const ts = useText(STATE_TEXT);
   const [defaults, setDefaults] = useState(initial);
   const [states, setStates] = useState<readonly JobDefaultsApplyState[]>(
     JOB_DEFAULTS_APPLY_STATES,
@@ -310,7 +311,7 @@ export function ApplyDefaultsDialog({
               <Checkbox
                 key={state}
                 label={t("state", {
-                  state: STATE_LABELS[state],
+                  state: stateLabel(ts, state),
                   count: Math.round(defaults.pending[state]),
                 })}
                 checked={states.includes(state)}

@@ -8,8 +8,11 @@ import type {
 } from "../../api/types";
 import type { BadgeTone } from "../../../kit/components/Badge";
 import { isApiError } from "../../api/errors";
+import { getText } from "../../../kit/i18n";
 import { formatNumber } from "../../format";
 import { formatMs } from "../queues/duration";
+import type { PlainKey, RUN_RECORD_TEXT } from "./text";
+import { RUNNER_TEXT } from "./text";
 
 /** How a runner status is shown. */
 export interface RunnerBadge {
@@ -21,67 +24,88 @@ export interface RunnerBadge {
   hint: string;
 }
 
+/** A key of {@link RUNNER_TEXT} shown as it is. */
+type RunnerKey = PlainKey<typeof RUNNER_TEXT>;
+
+/** A badge before its words: the keys of its label and its hint. */
+interface BadgeKeys {
+  /** The label's key. */
+  label: RunnerKey;
+  /** Its colour. */
+  tone: BadgeTone;
+  /** The hint's key. */
+  hint: RunnerKey;
+}
+
 /**
  * Display of each runner status. It is the INSTANCE's lifecycle, not whether
  * a run is in flight: `running` means started (its schedule armed in that
  * process), `idle` registered but not started (@bunnery/jobs runner/BunRunner.ts
  * `start()`/`stop()`). A run in flight is `isRunning`, shown separately.
  */
-export const RUNNER_STATUS: Readonly<Record<RunnerStatusDto, RunnerBadge>> = {
-  idle: {
-    label: "Idle",
-    tone: "neutral",
-    hint: "Registered but not started in its process: nothing is scheduled there.",
-  },
+const RUNNER_STATUS: Readonly<Record<RunnerStatusDto, BadgeKeys>> = {
+  idle: { label: "statusIdle", tone: "neutral", hint: "statusIdleHint" },
   running: {
-    label: "Running",
+    label: "statusRunning",
     tone: "success",
-    hint: "Started: its schedule is armed and triggers are accepted.",
+    hint: "statusRunningHint",
   },
-  paused: {
-    label: "Paused",
-    tone: "warning",
-    hint: "Paused everywhere: scheduled and manual runs do not start.",
-  },
+  paused: { label: "statusPaused", tone: "warning", hint: "statusPausedHint" },
   stopped: {
-    label: "Stopped",
+    label: "statusStopped",
     tone: "danger",
-    hint: "Stopped in its process: it takes no more triggers.",
+    hint: "statusStoppedHint",
   },
 };
 
 /** The badge of a run in flight. */
-export const RUN_IN_FLIGHT: RunnerBadge = {
-  label: "Run in flight",
+const RUN_IN_FLIGHT: BadgeKeys = {
+  label: "inFlight",
   tone: "info",
-  hint: "A run is executing somewhere right now (the runner's lock or active runs say so).",
+  hint: "inFlightHint",
 };
 
 /** The badge of an unpaused runner registered in another process. */
-export const NON_LOCAL_ACTIVE: RunnerBadge = {
-  label: "Active",
+const NON_LOCAL_ACTIVE: BadgeKeys = {
+  label: "active",
   tone: "neutral",
-  hint: "Not paused. Its owner's own status shows only on the owner's API.",
+  hint: "activeHint",
 };
 
-/** Display label and colour of each run status. */
+/** A badge in the words of the locale shown. */
+function badge(keys: BadgeKeys): RunnerBadge {
+  const t = getText(RUNNER_TEXT);
+  return { label: t(keys.label), tone: keys.tone, hint: t(keys.hint) };
+}
+
+/** How a runner status is shown: its words, colour and hint. */
+export function runnerStatusBadge(status: RunnerStatusDto): RunnerBadge {
+  return badge(RUNNER_STATUS[status]);
+}
+
+/** A run status's key in {@link RUN_RECORD_TEXT}, and its colour. */
 export const RUN_STATUS: Readonly<
-  Record<RunRecordDto["status"], { label: string; tone: BadgeTone }>
+  Record<
+    RunRecordDto["status"],
+    { label: PlainKey<typeof RUN_RECORD_TEXT>; tone: BadgeTone }
+  >
 > = {
-  running: { label: "Running", tone: "info" },
-  success: { label: "Success", tone: "success" },
-  failed: { label: "Failed", tone: "danger" },
-  timeout: { label: "Timed out", tone: "warning" },
-  killed: { label: "Killed", tone: "danger" },
+  running: { label: "statusRunning", tone: "info" },
+  success: { label: "statusSuccess", tone: "success" },
+  failed: { label: "statusFailed", tone: "danger" },
+  timeout: { label: "statusTimeout", tone: "warning" },
+  killed: { label: "statusKilled", tone: "danger" },
 };
 
-/** Display labels of what started a run. */
-export const RUN_SOURCE: Readonly<Record<RunRecordDto["source"], string>> = {
-  schedule: "Schedule",
-  manual: "Manual",
-  queued: "Queued trigger",
-  resume: "Resume",
-};
+/** What started a run: its key in {@link RUN_RECORD_TEXT}. */
+export const RUN_SOURCE = {
+  schedule: "sourceSchedule",
+  manual: "sourceManual",
+  queued: "sourceQueued",
+  resume: "sourceResume",
+} as const satisfies Readonly<
+  Record<RunRecordDto["source"], PlainKey<typeof RUN_RECORD_TEXT>>
+>;
 
 /** An instant as a stable, readable UTC string: `2026-09-18 03:00:00 UTC`. */
 export function formatInstant(ms: number): string {
@@ -96,20 +120,25 @@ export function formatInstant(ms: number): string {
  * - `{ at }` → "Once, at …"
  */
 export function describeSchedule(schedule: RunnerScheduleDto): string {
+  const t = getText(RUNNER_TEXT);
   if (schedule === null) {
-    return "None: runs only when triggered";
+    return t("scheduleNone");
   }
   if ("cron" in schedule) {
-    return `Cron ${schedule.cron} in ${schedule.tz ?? "the owner's local time"}`;
+    return schedule.tz === undefined
+      ? t("scheduleCronLocal", { cron: schedule.cron })
+      : t("scheduleCronZone", { cron: schedule.cron, tz: schedule.tz });
   }
   if ("every" in schedule) {
-    const anchor =
-      schedule.anchor === undefined
-        ? "from when it started"
-        : `aligned to ${formatInstant(schedule.anchor)}`;
-    return `Every ${formatMs(schedule.every)}, ${anchor}`;
+    const every = formatMs(schedule.every);
+    return schedule.anchor === undefined
+      ? t("scheduleEvery", { every })
+      : t("scheduleEveryAligned", {
+          every,
+          anchor: formatInstant(schedule.anchor),
+        });
   }
-  return `Once, at ${formatInstant(schedule.at)}`;
+  return t("scheduleAt", { at: formatInstant(schedule.at) });
 }
 
 /** A runner's concurrency cap: absent means unlimited (JSON cannot carry `Infinity`). */
@@ -117,23 +146,24 @@ export function describeConcurrency(
   maxConcurrency: number | undefined,
 ): string {
   return maxConcurrency === undefined
-    ? "unlimited"
+    ? getText(RUNNER_TEXT)("unlimited")
     : formatNumber(maxConcurrency);
 }
 
 /** Whether triggers queue while busy, and how many may: "Yes, up to 100" / "No". */
 export function describeQueueing(runner: RunnerInfoDto): string | null {
+  const t = getText(RUNNER_TEXT);
   if (runner.queueRuns === undefined) {
     return runner.maxQueuedRuns === undefined
       ? null
-      : `up to ${formatNumber(runner.maxQueuedRuns)}`;
+      : t("queueUpTo", { max: runner.maxQueuedRuns });
   }
   if (!runner.queueRuns) {
-    return "No";
+    return t("queueNo");
   }
   return runner.maxQueuedRuns === undefined
-    ? "Yes"
-    : `Yes, up to ${formatNumber(runner.maxQueuedRuns)}`;
+    ? t("queueYes")
+    : t("queueYesUpTo", { max: runner.maxQueuedRuns });
 }
 
 /**
@@ -143,14 +173,16 @@ export function describeQueueing(runner: RunnerInfoDto): string | null {
  */
 export function runnerBadges(runner: RunnerInfoDto): RunnerBadge[] {
   const badges: RunnerBadge[] = [
-    runner.local
-      ? RUNNER_STATUS[runner.local.status]
-      : runner.isPaused
-        ? RUNNER_STATUS.paused
-        : NON_LOCAL_ACTIVE,
+    badge(
+      runner.local
+        ? RUNNER_STATUS[runner.local.status]
+        : runner.isPaused
+          ? RUNNER_STATUS.paused
+          : NON_LOCAL_ACTIVE,
+    ),
   ];
   if (runner.isRunning || (runner.local?.activeRuns.length ?? 0) > 0) {
-    badges.push(RUN_IN_FLIGHT);
+    badges.push(badge(RUN_IN_FLIGHT));
   }
   return badges;
 }
@@ -192,10 +224,6 @@ export function runDuration(run: RunRecordDto): string | null {
     (run.finishedAt === undefined ? undefined : run.finishedAt - run.startedAt);
   return ms === undefined ? null : formatMs(Math.max(0, ms));
 }
-
-/** The sentence on the screen of a runner registered in another process. */
-export const NON_LOCAL_RUNNER_NOTE =
-  "This runner is registered by another process; changes are adopted at its owner's next sync.";
 
 /**
  * Orders the list: local runners first, then those registered in other

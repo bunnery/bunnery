@@ -13,7 +13,6 @@ import { Spinner } from "../../../../../kit/components/Spinner";
 import { Table } from "../../../../../kit/components/Table";
 import { useFormat, useText } from "../../../../../kit/i18n";
 import { useApiClient } from "../../../../context";
-import { STATE_LABELS } from "../../../../format";
 import { formatMs } from "../../duration";
 import { useRefreshInterval } from "../../live";
 import { ApplyDefaultsDialog } from "./ApplyDefaultsDialog";
@@ -21,6 +20,7 @@ import { describeValue, KEY_TEXT } from "./draft";
 import { JobDefaultsDialog } from "./JobDefaultsDialog";
 import { JOB_DEFAULTS_TEXT } from "./text";
 import { codeTag, relativeTimeTag } from "../../../../components/tags";
+import { STATE_TEXT, stateLabel } from "../../../../components/stateText";
 
 /** Props of {@link JobDefaultsPanel}. */
 export interface JobDefaultsPanelProps {
@@ -50,6 +50,7 @@ export function JobDefaultsPanel({
   const interval = useRefreshInterval("counts");
   const [open, setOpen] = useState<OpenDialog>(null);
   const t = useText(JOB_DEFAULTS_TEXT);
+  const ts = useText(STATE_TEXT);
   const f = useFormat();
   const count = (value: number) =>
     f.number(value, { maximumFractionDigits: 0 });
@@ -147,7 +148,7 @@ export function JobDefaultsPanel({
         items={[
           ...JOB_DEFAULTS_APPLY_STATES.map((state) => ({
             key: state,
-            label: STATE_LABELS[state],
+            label: stateLabel(ts, state),
             value: count(defaults.pending[state]),
           })),
           { key: "total", label: t("total"), value: count(total) },

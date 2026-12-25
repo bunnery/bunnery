@@ -1,7 +1,11 @@
 import type { JobState } from "../../../../app/jobs/api/types";
 import { afterEach, describe, expect, it, jest } from "bun:test";
 import { JOB_STATES } from "../../../../app/jobs/api/contract";
-import { STATE_LABELS } from "../../../../app/jobs/format";
+import { getText } from "../../../../app/kit/i18n";
+import {
+  STATE_TEXT,
+  stateLabel,
+} from "../../../../app/jobs/components/stateText";
 import { ProgressValue } from "../../../../app/jobs/screens/job/JobScreen";
 import {
   act,
@@ -69,7 +73,9 @@ describe("the job screen", () => {
       expect(badge?.className).toContain(`state-${state}`);
       // The label: `failed` reads "Retrying", titled with what it means.
       expect(badge?.textContent).toBe(
-        state === "failed" ? "Retrying" : STATE_LABELS[state],
+        state === "failed"
+          ? "Retrying"
+          : stateLabel(getText(STATE_TEXT), state),
       );
       if (state === "failed") {
         expect(badge?.getAttribute("title")).toContain("waiting to retry");

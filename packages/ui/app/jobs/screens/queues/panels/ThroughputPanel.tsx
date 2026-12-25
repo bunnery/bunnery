@@ -5,7 +5,7 @@ import { getThroughput, queueKeys } from "../../../api/queues";
 import { Select } from "../../../../kit/components/inputs";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { Spinner } from "../../../../kit/components/Spinner";
-import { useText } from "../../../../kit/i18n";
+import { useFormat, useText } from "../../../../kit/i18n";
 import { useApiClient } from "../../../context";
 import { useRefreshInterval } from "../live";
 import { useUrlParams } from "../urlState";
@@ -94,6 +94,7 @@ export interface ThroughputChartProps {
 export function ThroughputChart({ data, label }: ThroughputChartProps) {
   const { buckets } = data;
   const t = useText(THROUGHPUT_TEXT);
+  const f = useFormat();
   const peak = Math.max(1, ...buckets.map((b) => b.completed + b.failed));
   const width = Math.max(1, buckets.length) * 10;
   const scale = (value: number) => (value / peak) * PLOT_HEIGHT;
@@ -144,7 +145,7 @@ export function ThroughputChart({ data, label }: ThroughputChartProps) {
             <g key={bucket.at}>
               <title>
                 {t("barTitle", {
-                  minute: formatMinute(bucket.at),
+                  minute: formatMinute(bucket.at, f.locale),
                   completed: bucket.completed,
                   failed: bucket.failed,
                 })}
@@ -185,8 +186,8 @@ export function ThroughputChart({ data, label }: ThroughputChartProps) {
           className="throughput-axis"
           aria-hidden="true"
         >
-          <span>{formatMinute(buckets[0].at)}</span>
-          <span>{formatMinute(buckets.at(-1)!.at)}</span>
+          <span>{formatMinute(buckets[0].at, f.locale)}</span>
+          <span>{formatMinute(buckets.at(-1)!.at, f.locale)}</span>
         </figcaption>
       )}
       <table className="visually-hidden">
@@ -201,7 +202,7 @@ export function ThroughputChart({ data, label }: ThroughputChartProps) {
         <tbody>
           {buckets.map((bucket) => (
             <tr key={bucket.at}>
-              <th scope="row">{formatMinute(bucket.at)}</th>
+              <th scope="row">{formatMinute(bucket.at, f.locale)}</th>
               <td>{bucket.completed}</td>
               <td>{bucket.failed}</td>
             </tr>

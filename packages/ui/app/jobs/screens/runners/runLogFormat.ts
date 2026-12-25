@@ -6,6 +6,8 @@ import {
   RUN_LOG_LEVELS,
   RUN_LOG_STREAMS,
 } from "../../api/contract";
+import { getText } from "../../../kit/i18n";
+import { RUN_LOGS_TEXT } from "./text";
 
 /**
  * How a run's captured output is labelled: the streams a filter offers, the
@@ -27,8 +29,9 @@ import {
  * what bypasses both; the note names the gaps a user will actually hit, and
  * the README carries the full list.
  */
-export const CAPTURE_GAP_NOTE =
-  "A run's console output is captured whichever way it runs: console.log, info and debug as stdout, warn and error as stderr, beside its ctx.log() lines. Output written by native code, by a program the run launched with its own output, or, in a worker or in-process run, straight to process.stdout or process.stderr is not captured here.";
+export function captureGapNote(): string {
+  return getText(RUN_LOGS_TEXT)("captureGap");
+}
 
 /**
  * That a stored line may not read exactly as the run printed it: capture
@@ -36,22 +39,28 @@ export const CAPTURE_GAP_NOTE =
  * Deliberately no list of what it catches — the defaults are the backend's
  * and may change, and a list here would go stale.
  */
-export const REDACTION_NOTE = `Values that look like secrets are replaced with ${DEFAULT_REDACT_REPLACEMENT} before a line is stored, by default, so some lines may not read exactly as the run printed them.`;
+export function redactionNote(): string {
+  return getText(RUN_LOGS_TEXT)("redaction", {
+    replacement: DEFAULT_REDACT_REPLACEMENT,
+  });
+}
 
 /**
  * The note on a live run's log saying how it is followed: by the runner's
  * `logs` hint, with `poll` as the fallback, while live updates have relaxed
- * the poll beyond `base`; by polling every `base` otherwise.
+ * the poll beyond `base`; by polling every `base` otherwise. Either way it
+ * ends by saying that, while the run is going, the log itself is the line
+ * count: a live run's record carries none until the run settles.
  */
 export function followingNote(poll: number | false, base: number): string {
-  // A live run's record carries no line count until the run settles, so while
-  // it runs the log itself is the count — nothing on screen lags behind it.
-  const count =
-    "While the run is going, its history row shows no line count yet: the lines here are the count.";
+  const t = getText(RUN_LOGS_TEXT);
   if (poll === false || poll <= base) {
-    return `Following this run: re-read every ${base / 1000} s. Live updates are not reaching this view, so this is a poll. ${count}`;
+    return t("followingPoll", { seconds: String(base / 1000) });
   }
-  return `Following this run: each time its log grows the live socket says so (at most every ${RUN_LOG_HINT_MS / 1000} s), and the new lines are read at once. A re-read every ${poll / 1000} s is the fallback, in case a notice goes missing. ${count}`;
+  return t("followingLive", {
+    hint: String(RUN_LOG_HINT_MS / 1000),
+    poll: String(poll / 1000),
+  });
 }
 
 /** What the stream filter is called in the URL. */
@@ -60,22 +69,19 @@ export const STREAM_PARAM = "logStream";
 /** What the `logs` URL parameter holds: the run id whose log is open. */
 export const LOGS_PARAM = "logs";
 
-/** The label each stream is shown under; an unlisted one shows its own name. */
-const STREAM_LABELS: Readonly<Record<string, string>> = {
-  stdout: "stdout",
-  stderr: "stderr",
-  log: "logger",
-};
-
-/** How a stream is labelled in the filter and beside a line. */
+/**
+ * How a stream is labelled in the filter and beside a line: `log` (the
+ * runner's own logger) in words, any other by its own name, as `stdout` and
+ * `stderr` read the same in every language.
+ */
 export function streamLabel(stream: RunLogStream): string {
-  return STREAM_LABELS[stream] ?? stream;
+  return stream === "log" ? getText(RUN_LOGS_TEXT)("streamLog") : stream;
 }
 
 /** The stream filter's choices: every stream, then one per `RUN_LOG_STREAMS` in the order it offers them. */
 export function streamOptions(): { value: string; label: string }[] {
   return [
-    { value: "", label: "Every stream" },
+    { value: "", label: getText(RUN_LOGS_TEXT)("everyStream") },
     ...RUN_LOG_STREAMS.map((stream) => ({
       value: stream,
       label: streamLabel(stream),

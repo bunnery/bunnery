@@ -11,7 +11,7 @@ import { ProblemBanner } from "../../components/ProblemBanner";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
-import { formatNumber, plural } from "../../format";
+import { useFormat, useText } from "../../../kit/i18n";
 import { useMeta } from "../../meta/hooks";
 import { useCanMutate } from "../queues/gating";
 import { useUrlParams } from "../queues/urlState";
@@ -23,6 +23,7 @@ import { useCanReadRunLogs } from "./runLogGates";
 import { RunLogsSection } from "./RunLogsSection";
 import { historyLimitOptions, RUN_SOURCE, runDuration } from "./runnerFormat";
 import { RunRecordDetails, RunStatusBadge } from "./RunRecord";
+import { RUN_RECORD_TEXT, RUNNER_HISTORY_TEXT } from "./text";
 
 /** Props of {@link RunnerHistory}. */
 export interface RunnerHistoryProps {
@@ -48,6 +49,9 @@ interface HistoryRowProps {
 
 /** One run, and its details once expanded. */
 function HistoryRow({ run, showLogs }: HistoryRowProps) {
+  const t = useText(RUNNER_HISTORY_TEXT);
+  const tr = useText(RUN_RECORD_TEXT);
+  const f = useFormat();
   const [params, update] = useUrlParams();
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
@@ -75,7 +79,7 @@ function HistoryRow({ run, showLogs }: HistoryRowProps) {
             className="run-toggle"
             aria-expanded={open}
             aria-controls={open ? detailsId : undefined}
-            aria-label={`${open ? "Hide" : "Show"} run ${run.runId}`}
+            aria-label={t(open ? "hideRun" : "showRun", { runId: run.runId })}
             onClick={toggle}
           >
             <span aria-hidden="true">{open ? "▾" : "▸"}</span>
@@ -87,8 +91,8 @@ function HistoryRow({ run, showLogs }: HistoryRowProps) {
         <td>
           <RunStatusBadge status={run.status} />
         </td>
-        <td>{RUN_SOURCE[run.source]}</td>
-        <td className="numeric">{formatNumber(run.attempt)}</td>
+        <td>{tr(RUN_SOURCE[run.source])}</td>
+        <td className="numeric">{f.number(run.attempt)}</td>
         <td className="numeric">{runDuration(run) ?? "—"}</td>
         <td>
           <code className="run-id">{run.runId}</code>
@@ -104,15 +108,15 @@ function HistoryRow({ run, showLogs }: HistoryRowProps) {
                   update({ [LOGS_PARAM]: logsOpen ? null : run.runId })
                 }
               >
-                {logsOpen ? "Hide log" : "Log"}
+                {logsOpen ? t("hideLog") : t("log")}
               </Button>
             )}
             {dropped > 0 && (
               <Badge
                 tone="warning"
-                title={`${plural(dropped, "line")} of this run's log went to the log's cap, oldest first.`}
+                title={t("droppedHint", { count: dropped })}
               >
-                {plural(dropped, "line")} dropped
+                {t("dropped", { count: dropped })}
               </Badge>
             )}
           </td>
@@ -149,6 +153,7 @@ export function RunnerHistory({
   enabled = true,
   info,
 }: RunnerHistoryProps) {
+  const t = useText(RUNNER_HISTORY_TEXT);
   const canMutate = useCanMutate();
   // Clear history… lives here, above the runs it clears, rather than with the
   // runner's other actions in the page header.
@@ -179,7 +184,7 @@ export function RunnerHistory({
 
   return (
     <Card
-      title="History"
+      title={t("title")}
       actions={
         <div className="history-actions">
           {canClear && (
@@ -188,14 +193,14 @@ export function RunnerHistory({
               variant="danger"
               // Nothing to clear yet: say so rather than open an empty dialog.
               disabled={noRuns}
-              title={noRuns ? "No runs to clear." : undefined}
+              title={noRuns ? t("noRunsToClear") : undefined}
               onClick={() => setClearing(true)}
             >
-              Clear history…
+              {t("clear")}
             </Button>
           )}
           <div className="history-limit">
-            <label htmlFor={selectId}>Runs shown</label>
+            <label htmlFor={selectId}>{t("runsShown")}</label>
             <Select
               alwaysSet
               id={selectId}
@@ -217,54 +222,54 @@ export function RunnerHistory({
       )}
       {history.isPending ? (
         <Spinner
-          label="Loading the history"
+          label={t("loading")}
           showLabel
         />
       ) : history.isError ? (
         <ProblemBanner
           error={history.error}
-          title="Could not load the history"
+          title={t("loadError")}
           onRetry={() => void history.refetch()}
         />
       ) : noRuns ? (
         <EmptyState
-          title="No runs yet"
-          description="Runs show here, newest first, once this runner has run."
+          title={t("emptyTitle")}
+          description={t("emptyDescription")}
         />
       ) : page.rows.length === 0 ? (
         // A window past the end of the history — a stale link, or runs that
         // went while it was open. Not "no runs yet": there are runs, behind us.
         <EmptyState
-          title="No runs on this page"
-          description="This page starts past the end of the history. Go back for the runs it holds."
+          title={t("pastEndTitle")}
+          description={t("pastEndDescription")}
         />
       ) : (
         <Table
-          label="Run history"
+          label={t("table")}
           className="history-table"
         >
           <thead>
             <tr>
               <th scope="col">
-                <span className="visually-hidden">Details</span>
+                <span className="visually-hidden">{t("colDetails")}</span>
               </th>
-              <th scope="col">Started</th>
-              <th scope="col">Status</th>
-              <th scope="col">Source</th>
+              <th scope="col">{t("colStarted")}</th>
+              <th scope="col">{t("colStatus")}</th>
+              <th scope="col">{t("colSource")}</th>
               <th
                 scope="col"
                 className="numeric"
               >
-                Attempt
+                {t("colAttempt")}
               </th>
               <th
                 scope="col"
                 className="numeric"
               >
-                Duration
+                {t("colDuration")}
               </th>
-              <th scope="col">Run id</th>
-              {showLogs && <th scope="col">Log</th>}
+              <th scope="col">{t("colRunId")}</th>
+              {showLogs && <th scope="col">{t("colLog")}</th>}
             </tr>
           </thead>
           <tbody>
@@ -286,19 +291,19 @@ export function RunnerHistory({
           className="muted history-open-log-note"
           data-testid="history-open-log-note"
         >
-          {`The log this link opens belongs to run ${openRunId}, which is not on this page — it is further back in the history, or gone. `}
+          {t("openLogOffPage", { runId: openRunId ?? "" })}{" "}
           <Button
             size="sm"
             variant="ghost"
             onClick={() => update({ [LOGS_PARAM]: null })}
           >
-            Close log
+            {t("closeLog")}
           </Button>
         </p>
       )}
       {page.paged && (
         <Pager
-          label="History pages"
+          label={t("pages")}
           offset={page.offset}
           limit={page.limit}
           total={page.total}

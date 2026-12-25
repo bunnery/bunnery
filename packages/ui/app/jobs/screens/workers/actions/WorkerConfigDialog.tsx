@@ -1,5 +1,6 @@
 import type { WorkerConfigBody, WorkerConfigKey } from "../../../api/contract";
 import type { WorkerDto } from "../../../api/types";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import {
   WORKER_CONFIG_BOUNDS,
@@ -14,11 +15,18 @@ import { Button } from "../../../../kit/components/Button";
 import { Dialog } from "../../../../kit/components/Dialog";
 import { Field } from "../../../../kit/components/Field";
 import { NumberInput } from "../../../../kit/components/inputs";
+import { useText } from "../../../../kit/i18n";
 import { ProblemBanner } from "../../../components/ProblemBanner";
 import { useApiClient } from "../../../context";
 import { useApiMutation } from "../../../hooks/useApiMutation";
 import { explained } from "./explain";
-import { SETTING_HINT } from "./settingHints";
+import { SETTING_HINT_KEYS } from "./settingHints";
+import { WORKER_CONFIG_TEXT } from "./text";
+
+/** Renders a message's `<code>` tag. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
+}
 
 /** The form's value for each setting: a number, or `undefined` while the box is empty. */
 type Draft = Partial<Record<WorkerConfigKey, number | undefined>>;
@@ -46,6 +54,7 @@ export function WorkerConfigDialog({
   worker,
   onClose,
 }: WorkerConfigDialogProps) {
+  const t = useText(WORKER_CONFIG_TEXT);
   const api = useApiClient();
   const config = worker.config;
   const key = worker.key ?? worker.id;
@@ -86,8 +95,8 @@ export function WorkerConfigDialog({
     invalidate: workerInvalidations(worker.queue),
     successMessage: (result) =>
       result.instances.length > 1
-        ? `Saved the settings of ${key}; ${result.instances.length} workers carry it`
-        : `Saved the settings of ${key}`,
+        ? t("savedMany", { key, count: result.instances.length })
+        : t("saved", { key }),
     toastErrors: false,
     onSuccess: onClose,
     onError: (cause) => setError(explained(cause, "configure")),
@@ -96,7 +105,7 @@ export function WorkerConfigDialog({
   const reset = useApiMutation({
     mutationFn: () => resetWorkerConfig(api, worker.queue, key),
     invalidate: workerInvalidations(worker.queue),
-    successMessage: `Reset ${key} to the values in its code`,
+    successMessage: t("reset", { key }),
     toastErrors: false,
     onSuccess: onClose,
     onError: (cause) => setError(explained(cause, "configure")),
@@ -113,21 +122,18 @@ export function WorkerConfigDialog({
       onClose={onClose}
       closeOnEscape={!pending}
       size="lg"
-      title={`Settings of ${key}`}
-      description={
-        <>
-          Stored against the worker&rsquo;s key, so this reaches every worker
-          carrying <code>{key}</code> — including ones started later — until you
-          reset it. Changes apply in place: nothing drains or restarts.
-        </>
-      }
+      title={t("dialogTitle", { key })}
+      description={t.rich("dialogDescription", {
+        key,
+        code: codeTag,
+      })}
       footer={
         <>
           <Button
             onClick={onClose}
             disabled={pending}
           >
-            Cancel
+            {t("cancel")}
           </Button>
           {config && config.overridden.length > 0 && (
             <Button
@@ -136,7 +142,7 @@ export function WorkerConfigDialog({
               disabled={pending}
               aria-busy={reset.isPending || undefined}
             >
-              {reset.isPending ? "Resetting…" : "Reset to code values"}
+              {reset.isPending ? t("resetting") : t("resetToCode")}
             </Button>
           )}
           <Button
@@ -145,7 +151,7 @@ export function WorkerConfigDialog({
             disabled={pending || changes.length === 0}
             aria-busy={save.isPending || undefined}
           >
-            {save.isPending ? "Saving…" : "Save settings"}
+            {save.isPending ? t("saving") : t("save")}
           </Button>
         </>
       }
@@ -156,15 +162,11 @@ export function WorkerConfigDialog({
           className="worker-config-note"
           data-testid="worker-config-pending"
         >
-          A change is waiting to be taken up, so the values below are the ones
-          this worker still runs with. Saving now replaces the waiting change.
+          {t("pending")}
         </p>
       )}
       {config === undefined ? (
-        <p className="worker-config-note">
-          This worker does not report its settings, so there is nothing to show
-          yet. It reports them at its next heartbeat.
-        </p>
+        <p className="worker-config-note">{t("notReported")}</p>
       ) : (
         <div className="worker-config-form">
           {WORKER_CONFIG_KEYS.map((setting) => {
@@ -180,15 +182,19 @@ export function WorkerConfigDialog({
                   label={setting}
                   hint={
                     <>
-                      {SETTING_HINT[setting]} {bounds.min}–{bounds.max}.{" "}
-                      {overridden
-                        ? `Overridden; its code asks for ${code}.`
-                        : `Its code asks for ${code}.`}
+                      {t(SETTING_HINT_KEYS[setting])}{" "}
+                      {t("bounds", {
+                        min: String(bounds.min),
+                        max: String(bounds.max),
+                      })}{" "}
+                      {t(overridden ? "overriddenCode" : "codeAsks", {
+                        code: String(code),
+                      })}
                     </>
                   }
                 >
                   <NumberInput
-                    placeholder="e.g. 4"
+                    placeholder={t("example")}
                     value={valueOf(setting)}
                     min={bounds.min}
                     max={bounds.max}
@@ -205,7 +211,7 @@ export function WorkerConfigDialog({
                     }
                     disabled={pending}
                   >
-                    Use code value
+                    {t("useCode")}
                   </Button>
                 )}
               </div>

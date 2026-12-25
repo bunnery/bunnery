@@ -2,6 +2,7 @@ import type { WorkerState } from "../../api/contract";
 import type { WorkerServer, WorkerServiceGroup } from "../../api/workers";
 import type { WorkerFilterValues } from "./filters";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useDeferredValue, useId } from "react";
 import { WORKER_STATES } from "../../api/contract";
 import {
@@ -21,8 +22,9 @@ import { Select } from "../../../kit/components/inputs";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Toolbar } from "../../../kit/components/Toolbar";
+import type { Text } from "../../../kit/i18n";
+import { useText } from "../../../kit/i18n";
 import { useApiClient } from "../../context";
-import { plural } from "../../format";
 import { SEARCH_SHORTCUT } from "../../layout/shortcuts";
 import { useCan } from "../../meta/hooks";
 import { useUrlParams } from "../queues/urlState";
@@ -34,6 +36,11 @@ import {
 } from "./filters";
 import { useWorkerListLive, useWorkerRefetchInterval } from "./live";
 import { useWorkerPagesRouted } from "./routed";
+import {
+  WORKER_STATE_LABEL_KEYS,
+  WORKER_TABLE_TEXT,
+  WORKERS_TEXT,
+} from "./text";
 import { WorkerTable } from "./WorkerTable";
 
 /**
@@ -50,11 +57,22 @@ import { WorkerTable } from "./WorkerTable";
 const SERVER_PAGE_SIZE = 25;
 
 /** A server's heading: `host · pid N`, or a note when the API hides hosts. */
-function serverTitle(server: WorkerServer): string {
+function serverTitle(
+  server: WorkerServer,
+  t: Text<(typeof WORKERS_TEXT)["messages"]>,
+): string {
   if (server.host === null && server.pid === null) {
-    return "Hosts hidden by the API";
+    return t("hostsHidden");
   }
-  return `${server.host ?? "unknown host"} · pid ${server.pid ?? "?"}`;
+  return t("serverTitle", {
+    host: server.host ?? t("unknownHost"),
+    pid: String(server.pid ?? "?"),
+  });
+}
+
+/** Renders a message's `<code>` tag. */
+function codeTag(children: ReactNode) {
+  return <code>{children}</code>;
 }
 
 /** One server's workers, as a section inside its service's card. */
@@ -70,7 +88,8 @@ function ServerSection({
   /** Whether stable keys link to their worker page. */
   linkKeys: boolean;
 }) {
-  const title = serverTitle(server);
+  const t = useText(WORKERS_TEXT);
+  const title = serverTitle(server, t);
   return (
     <section
       className="worker-server"
@@ -78,11 +97,13 @@ function ServerSection({
     >
       <h3 className="worker-server-title">
         {title}{" "}
-        <span className="muted">{plural(server.workers.length, "worker")}</span>
+        <span className="muted">
+          {t("workerCount", { count: server.workers.length })}
+        </span>
       </h3>
       <WorkerTable
         workers={server.workers}
-        label={`Workers on ${title}`}
+        label={t("serverTable", { server: title })}
         linkQueues={linkQueues}
         linkKeys={linkKeys}
         showMemory
@@ -105,16 +126,22 @@ function ServiceCard({
   /** Whether stable keys link to their worker page. */
   linkKeys: boolean;
 }) {
+  const t = useText(WORKERS_TEXT);
   return (
     <Card
-      title={group.service ?? "No service named"}
-      actions={<span className="muted">{plural(group.count, "worker")}</span>}
+      title={group.service ?? t("noService")}
+      actions={
+        <span className="muted">
+          {t("workerCount", { count: group.count })}
+        </span>
+      }
     >
       <div data-testid={`worker-service-${group.service ?? "none"}`}>
         {group.service === null && (
           <p className="muted worker-service-note">
-            These processes set no <code>service</code> on their BunJobs
-            context, so they are grouped by host and pid alone.
+            {t.rich("noServiceNote", {
+              code: codeTag,
+            })}
           </p>
         )}
         {group.servers.map((server) => (
@@ -129,15 +156,6 @@ function ServiceCard({
     </Card>
   );
 }
-
-/** How each worker state reads in the State filter. */
-const STATE_LABELS: Readonly<Record<WorkerState, string>> = {
-  running: "Running",
-  paused: "Paused",
-  stopping: "Stopping",
-  stopped: "Stopped",
-  restarting: "Restarting",
-};
 
 /** Props of {@link FilterSelect}. */
 interface FilterSelectProps {
@@ -164,12 +182,13 @@ function FilterSelect({
   onChange,
   labelOf,
 }: FilterSelectProps) {
+  const t = useText(WORKERS_TEXT);
   const values =
     value !== "" && !choices.includes(value) ? [value, ...choices] : choices;
   return (
     <Field label={label}>
       <Select
-        placeholder="Choose a value"
+        placeholder={t("chooseValue")}
         options={[
           { value: "", label: any },
           ...values.map((choice) => ({
@@ -195,6 +214,8 @@ function FilterSelect({
  * is filtered, so an unfiltered page costs one request.
  */
 export function WorkersListScreen() {
+  const t = useText(WORKERS_TEXT);
+  const tTable = useText(WORKER_TABLE_TEXT);
   const api = useApiClient();
   const canList = useCan("workers.list");
   const canQueues = useCan("queues.list");
@@ -232,10 +253,10 @@ export function WorkersListScreen() {
   if (!canList) {
     return (
       <div className="screen">
-        <PageHeader title="Workers" />
+        <PageHeader title={t("title")} />
         <EmptyState
-          title="Nothing to show"
-          description="You may not list workers on this API."
+          title={t("deniedTitle")}
+          description={t("deniedDescription")}
         />
       </div>
     );
@@ -263,9 +284,9 @@ export function WorkersListScreen() {
       className="screen"
       data-testid="workers-list"
     >
-      <PageHeader title="Workers" />
+      <PageHeader title={t("title")} />
       <Toolbar
-        label="Filter workers"
+        label={t("filter")}
         testId="worker-filters"
         activeCount={
           WORKER_FILTER_PARAMS.filter(
@@ -278,13 +299,13 @@ export function WorkersListScreen() {
               htmlFor={filterId}
               className="visually-hidden"
             >
-              Filter workers by id, queue or host
+              {t("searchLabel")}
             </label>
             <input
               id={filterId}
               type="search"
               className="input"
-              placeholder="Filter workers"
+              placeholder={t("filter")}
               {...SEARCH_SHORTCUT}
               value={filter}
               maxLength={200}
@@ -295,35 +316,37 @@ export function WorkersListScreen() {
         filters={
           <>
             <FilterSelect
-              label="Queue"
-              any="Any queue"
+              label={t("queue")}
+              any={t("anyQueue")}
               value={filters.queue}
               choices={distinctValues(live, "queue")}
               onChange={setFilter("queue")}
             />
             <FilterSelect
-              label="Service"
-              any="Any service"
+              label={t("service")}
+              any={t("anyService")}
               value={filters.service}
               choices={distinctValues(live, "service")}
               onChange={setFilter("service")}
             />
             {hostsShown && (
               <FilterSelect
-                label="Host"
-                any="Any host"
+                label={t("host")}
+                any={t("anyHost")}
                 value={filters.host}
                 choices={distinctValues(live, "host")}
                 onChange={setFilter("host")}
               />
             )}
             <FilterSelect
-              label="State"
-              any="Any state"
+              label={t("state")}
+              any={t("anyState")}
               value={filters.state}
               choices={WORKER_STATES}
               onChange={setFilter("state")}
-              labelOf={(state) => STATE_LABELS[state as WorkerState]}
+              labelOf={(state) =>
+                tTable(WORKER_STATE_LABEL_KEYS[state as WorkerState])
+              }
             />
           </>
         }
@@ -334,7 +357,7 @@ export function WorkersListScreen() {
                   size="sm"
                   onClick={clearFilters}
                 >
-                  Clear filters
+                  {t("clearFilters")}
                 </Button>
               ),
             }
@@ -346,43 +369,47 @@ export function WorkersListScreen() {
           role="note"
           data-testid="workers-host-ignored"
         >
-          This API hides worker hosts, so the host filter in this link (
-          <code>{filters.host}</code>) is ignored.
+          {t.rich("hostIgnored", {
+            host: filters.host,
+            code: codeTag,
+          })}
         </p>
       )}
       {workers.isPending ? (
         <Spinner
-          label="Loading workers"
+          label={t("loading")}
           showLabel
         />
       ) : workers.isError ? (
         <ErrorView
           error={workers.error}
-          title="Could not load workers"
+          title={t("loadError")}
           onRetry={() => void workers.refetch()}
         />
       ) : all.length === 0 && (!filtered || total === 0) ? (
         <EmptyState
-          title="No live workers"
-          description="Workers appear here once a process runs one and it reports."
+          title={t("noneTitle")}
+          description={t("noneDescription")}
         />
       ) : all.length === 0 ? (
         <EmptyState
-          title="No workers match these filters"
-          description="No live worker has every value chosen above."
+          title={t("noMatchTitle")}
+          description={t("noMatchDescription")}
           action={
             <Button
               size="sm"
               onClick={clearFilters}
             >
-              Clear filters
+              {t("clearFilters")}
             </Button>
           }
         />
       ) : services.length === 0 ? (
         <EmptyState
-          title="No workers match"
-          description={`No worker id, queue or host contains “${deferredFilter.trim()}”.`}
+          title={t("noSearchTitle")}
+          description={t("noSearchDescription", {
+            search: deferredFilter.trim(),
+          })}
         />
       ) : (
         <>
@@ -390,8 +417,8 @@ export function WorkersListScreen() {
             className="muted"
             data-testid="workers-count"
           >
-            {plural(shown.length, "worker")} on {plural(serverCount, "server")}
-            {shown.length < total && ` (of ${total})`}
+            {t("count", { workers: shown.length, servers: serverCount })}
+            {shown.length < total && ` ${t("countOf", { total })}`}
           </p>
           {services.map((group) => (
             <ServiceCard

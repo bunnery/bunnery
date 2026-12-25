@@ -5,19 +5,8 @@ import { WORKER_STOP_PERSISTENCE } from "../../../api/contract";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { Field } from "../../../../kit/components/Field";
 import { Select } from "../../../../kit/components/inputs";
-
-/** What each persistence choice does, as the dialog puts it. */
-const PERSISTENCE_LABEL: Readonly<Record<WorkerStopPersistence, string>> = {
-  process: "Until this process restarts",
-  key: "Until somebody starts it again",
-};
-
-/** The sentence under each choice. */
-const PERSISTENCE_HINT: Readonly<Record<WorkerStopPersistence, string>> = {
-  process:
-    "A redeploy or a restart brings this worker back running, because the stop is recorded against this incarnation only.",
-  key: "Recorded against the worker's stable key, so every replica of it — including one started later — comes up stopped.",
-};
+import { useText } from "../../../../kit/i18n";
+import { PERSISTENCE_KEYS, WORKER_ACTIONS_TEXT } from "./text";
 
 /** Props of {@link StopWorkerDialog}. */
 export interface StopWorkerDialogProps {
@@ -46,6 +35,7 @@ export function StopWorkerDialog({
   worker,
   onConfirm,
 }: StopWorkerDialogProps) {
+  const t = useText(WORKER_ACTIONS_TEXT);
   const configured = worker.control?.stopPersistence ?? "process";
   const choosable = worker.control?.stopPersistenceOverridable === true;
   const [persist, setPersist] = useState<WorkerStopPersistence>(configured);
@@ -54,21 +44,21 @@ export function StopWorkerDialog({
     <ConfirmDialog
       open={open}
       onClose={onClose}
-      title={`Stop worker ${worker.id}?`}
+      title={t("stopTitle", { id: worker.id })}
       description={
         active > 0
-          ? `It finishes the ${active === 1 ? "job it is running" : `${active} jobs it is running`} and takes no more. It stays listed, so you can start it again.`
-          : "It parks its loop and takes no jobs. It stays listed, so you can start it again."
+          ? t("stopDescriptionActive", { count: active })
+          : t("stopDescriptionIdle")
       }
-      confirmLabel="Stop worker"
-      pendingLabel="Stopping…"
+      confirmLabel={t("stopConfirm")}
+      pendingLabel={t("stopping")}
       variant="danger"
       onConfirm={() => onConfirm(choosable ? persist : undefined)}
     >
       {choosable ? (
         <Field
-          label="How long it stays stopped"
-          hint={PERSISTENCE_HINT[persist]}
+          label={t("persistence")}
+          hint={t(PERSISTENCE_KEYS[persist].hint)}
         >
           <Select
             alwaysSet
@@ -76,12 +66,12 @@ export function StopWorkerDialog({
             onChange={setPersist}
             options={WORKER_STOP_PERSISTENCE.map((value) => ({
               value,
-              label: PERSISTENCE_LABEL[value],
+              label: t(PERSISTENCE_KEYS[value].label),
             }))}
           />
         </Field>
       ) : (
-        <p className="muted">{PERSISTENCE_HINT[configured]}</p>
+        <p className="muted">{t(PERSISTENCE_KEYS[configured].hint)}</p>
       )}
     </ConfirmDialog>
   );

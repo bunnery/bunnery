@@ -358,6 +358,22 @@ export type JobsUiMessageKey =
   | "jobs.addJob.submit"
   | "jobs.addJob.title"
   | "jobs.addJob.view"
+  | "jobs.analytics.clampedDriver"
+  | "jobs.analytics.clampedMaxBuckets"
+  | "jobs.analytics.clampedOther"
+  | "jobs.analytics.clampedResolution"
+  | "jobs.analytics.clampedRetention"
+  | "jobs.analytics.last10m"
+  | "jobs.analytics.last1h"
+  | "jobs.analytics.last24h"
+  | "jobs.analytics.last30m"
+  | "jobs.analytics.last5m"
+  | "jobs.analytics.last60s"
+  | "jobs.analytics.last6h"
+  | "jobs.analytics.notRetainedDetail"
+  | "jobs.analytics.notRetainedDetailFrom"
+  | "jobs.analytics.notRetainedTitle"
+  | "jobs.analytics.shownIn"
   | "jobs.applyDefaults.apply"
   | "jobs.applyDefaults.cancel"
   | "jobs.applyDefaults.cancelled"
@@ -432,6 +448,52 @@ export type JobsUiMessageKey =
   | "jobs.demandPanel.urlsNote"
   | "jobs.demandPanel.workersHint"
   | "jobs.demandPanel.workersLabel"
+  | "jobs.docs.httpDescription"
+  | "jobs.docs.httpLoadFailed"
+  | "jobs.docs.httpLoading"
+  | "jobs.docs.httpNoneDescription"
+  | "jobs.docs.httpNoneTitle"
+  | "jobs.docs.httpOpen"
+  | "jobs.docs.httpTitle"
+  | "jobs.docs.noneDescription"
+  | "jobs.docs.noneTitle"
+  | "jobs.docs.title"
+  | "jobs.docs.wsDescription"
+  | "jobs.docs.wsOpen"
+  | "jobs.docs.wsTitle"
+  | "jobs.docsWs.back"
+  | "jobs.docsWs.coalesceProgressMsLabel"
+  | "jobs.docsWs.coalesceProgressMsMeaning"
+  | "jobs.docsWs.console"
+  | "jobs.docsWs.consoleNoChannel"
+  | "jobs.docsWs.consoleUnavailable"
+  | "jobs.docsWs.heartbeatMsLabel"
+  | "jobs.docsWs.heartbeatMsMeaning"
+  | "jobs.docsWs.loadFailed"
+  | "jobs.docsWs.loading"
+  | "jobs.docsWs.maxBufferedBytesLabel"
+  | "jobs.docsWs.maxBufferedBytesMeaning"
+  | "jobs.docsWs.maxChannelsPerFrameLabel"
+  | "jobs.docsWs.maxChannelsPerFrameMeaning"
+  | "jobs.docsWs.maxConnectionsLabel"
+  | "jobs.docsWs.maxConnectionsMeaning"
+  | "jobs.docsWs.maxMessageBytesLabel"
+  | "jobs.docsWs.maxMessageBytesMeaning"
+  | "jobs.docsWs.maxSubscriptionsLabel"
+  | "jobs.docsWs.maxSubscriptionsMeaning"
+  | "jobs.docsWs.messagesPerSecondLabel"
+  | "jobs.docsWs.messagesPerSecondMeaning"
+  | "jobs.docsWs.namePattern"
+  | "jobs.docsWs.nameProblem"
+  | "jobs.docsWs.noneDescription"
+  | "jobs.docsWs.noneTitle"
+  | "jobs.docsWs.rateLimitBreachWindowMsLabel"
+  | "jobs.docsWs.rateLimitBreachWindowMsMeaning"
+  | "jobs.docsWs.rateLimitBurstLabel"
+  | "jobs.docsWs.rateLimitBurstMeaning"
+  | "jobs.docsWs.slowConsumerTimeoutMsLabel"
+  | "jobs.docsWs.slowConsumerTimeoutMsMeaning"
+  | "jobs.docsWs.title"
   | "jobs.events.allTypes"
   | "jobs.events.channel"
   | "jobs.events.choose"
@@ -879,6 +941,10 @@ export type JobsUiMessageKey =
   | "jobs.limits.summaryConcurrency"
   | "jobs.limits.summaryNone"
   | "jobs.limits.summaryRate"
+  | "jobs.meta.accessDenied"
+  | "jobs.meta.loadFailed"
+  | "jobs.meta.loading"
+  | "jobs.meta.signInRequired"
   | "jobs.notFound.emptyDescription"
   | "jobs.notFound.emptyTitle"
   | "jobs.notFound.home"
@@ -982,6 +1048,29 @@ export type JobsUiMessageKey =
   | "jobs.overviewSections.workers"
   | "jobs.overviewSections.workersError"
   | "jobs.overviewSections.workersTruncated"
+  | "jobs.providers.apiVersions"
+  | "jobs.providers.emptyDescription"
+  | "jobs.providers.emptyTitle"
+  | "jobs.providers.failedHint"
+  | "jobs.providers.failedLabel"
+  | "jobs.providers.forbiddenDescription"
+  | "jobs.providers.forbiddenTitle"
+  | "jobs.providers.id"
+  | "jobs.providers.loadFailed"
+  | "jobs.providers.loading"
+  | "jobs.providers.package"
+  | "jobs.providers.pendingHint"
+  | "jobs.providers.pendingLabel"
+  | "jobs.providers.readiness"
+  | "jobs.providers.readyHint"
+  | "jobs.providers.readyLabel"
+  | "jobs.providers.schemaHide"
+  | "jobs.providers.schemaLabel"
+  | "jobs.providers.schemaLoadFailed"
+  | "jobs.providers.schemaLoading"
+  | "jobs.providers.schemaShow"
+  | "jobs.providers.title"
+  | "jobs.providers.unknownHint"
   | "jobs.queue.addFlow"
   | "jobs.queue.addJob"
   | "jobs.queue.breadcrumb"
@@ -1113,8 +1202,381 @@ export type JobsUiMessageKey =
   | "jobs.repeatables.seriesGone"
   | "jobs.repeatables.tableLabel"
   | "jobs.repeatables.toggleFailed"
+  | "jobs.runLogs.capped"
+  | "jobs.runLogs.captureGap"
+  | "jobs.runLogs.cut"
+  | "jobs.runLogs.dropped"
+  | "jobs.runLogs.emptyDone"
+  | "jobs.runLogs.emptyLive"
+  | "jobs.runLogs.emptyStreamDone"
+  | "jobs.runLogs.emptyStreamLive"
+  | "jobs.runLogs.everyStream"
+  | "jobs.runLogs.followingLive"
+  | "jobs.runLogs.followingPoll"
+  | "jobs.runLogs.hideLog"
+  | "jobs.runLogs.lines"
+  | "jobs.runLogs.loadError"
+  | "jobs.runLogs.loading"
+  | "jobs.runLogs.noLogDescription"
+  | "jobs.runLogs.noLogTitle"
+  | "jobs.runLogs.noLogs"
+  | "jobs.runLogs.notRetainedDescription"
+  | "jobs.runLogs.notRetainedTitle"
+  | "jobs.runLogs.redaction"
+  | "jobs.runLogs.refreshError"
+  | "jobs.runLogs.region"
+  | "jobs.runLogs.showLog"
+  | "jobs.runLogs.stream"
+  | "jobs.runLogs.streamLog"
+  | "jobs.runLogs.streamPlaceholder"
+  | "jobs.runLogs.trimmed"
+  | "jobs.runLogs.truncatedHint"
+  | "jobs.runRecord.attempt"
+  | "jobs.runRecord.copyRunId"
+  | "jobs.runRecord.detached"
+  | "jobs.runRecord.detachedNo"
+  | "jobs.runRecord.detachedYes"
+  | "jobs.runRecord.duration"
+  | "jobs.runRecord.errorLabel"
+  | "jobs.runRecord.execution"
+  | "jobs.runRecord.exitCode"
+  | "jobs.runRecord.finished"
+  | "jobs.runRecord.resultLabel"
+  | "jobs.runRecord.runId"
+  | "jobs.runRecord.signal"
+  | "jobs.runRecord.source"
+  | "jobs.runRecord.sourceManual"
+  | "jobs.runRecord.sourceQueued"
+  | "jobs.runRecord.sourceResume"
+  | "jobs.runRecord.sourceSchedule"
+  | "jobs.runRecord.started"
+  | "jobs.runRecord.status"
+  | "jobs.runRecord.statusFailed"
+  | "jobs.runRecord.statusKilled"
+  | "jobs.runRecord.statusRunning"
+  | "jobs.runRecord.statusSuccess"
+  | "jobs.runRecord.statusTimeout"
+  | "jobs.runRecord.where"
+  | "jobs.runRecord.whereHostPid"
+  | "jobs.runRecord.wherePid"
+  | "jobs.runner.active"
+  | "jobs.runner.activeHint"
+  | "jobs.runner.back"
+  | "jobs.runner.breadcrumb"
+  | "jobs.runner.cardActiveRuns"
+  | "jobs.runner.cardLastRun"
+  | "jobs.runner.cardStats"
+  | "jobs.runner.cardSummary"
+  | "jobs.runner.crumbRunners"
+  | "jobs.runner.executionMode"
+  | "jobs.runner.file"
+  | "jobs.runner.hiddenDescription"
+  | "jobs.runner.hiddenTitle"
+  | "jobs.runner.inFlight"
+  | "jobs.runner.inFlightHint"
+  | "jobs.runner.lastError"
+  | "jobs.runner.lastErrorValue"
+  | "jobs.runner.loadError"
+  | "jobs.runner.loading"
+  | "jobs.runner.maxConcurrency"
+  | "jobs.runner.namespaceLabel"
+  | "jobs.runner.nextRun"
+  | "jobs.runner.noActiveRuns"
+  | "jobs.runner.noLastRun"
+  | "jobs.runner.nonLocalNote"
+  | "jobs.runner.notFoundDescription"
+  | "jobs.runner.notFoundTitle"
+  | "jobs.runner.notScheduled"
+  | "jobs.runner.otherProcess"
+  | "jobs.runner.queueNo"
+  | "jobs.runner.queueUpTo"
+  | "jobs.runner.queueYes"
+  | "jobs.runner.queueYesUpTo"
+  | "jobs.runner.queuedTriggers"
+  | "jobs.runner.queuesTriggers"
+  | "jobs.runner.refreshError"
+  | "jobs.runner.registeredHere"
+  | "jobs.runner.registeredNo"
+  | "jobs.runner.registeredYes"
+  | "jobs.runner.runMode"
+  | "jobs.runner.runningOn"
+  | "jobs.runner.runningOnValue"
+  | "jobs.runner.schedule"
+  | "jobs.runner.scheduleAt"
+  | "jobs.runner.scheduleCronLocal"
+  | "jobs.runner.scheduleCronZone"
+  | "jobs.runner.scheduleEvery"
+  | "jobs.runner.scheduleEveryAligned"
+  | "jobs.runner.scheduleNone"
+  | "jobs.runner.scheduleScope"
+  | "jobs.runner.settingsOverride"
+  | "jobs.runner.statFailed"
+  | "jobs.runner.statKilled"
+  | "jobs.runner.statQueued"
+  | "jobs.runner.statSkipped"
+  | "jobs.runner.statSuccess"
+  | "jobs.runner.statTimeout"
+  | "jobs.runner.statTotal"
+  | "jobs.runner.stats"
+  | "jobs.runner.statusIdle"
+  | "jobs.runner.statusIdleHint"
+  | "jobs.runner.statusPaused"
+  | "jobs.runner.statusPausedHint"
+  | "jobs.runner.statusRunning"
+  | "jobs.runner.statusRunningHint"
+  | "jobs.runner.statusStopped"
+  | "jobs.runner.statusStoppedHint"
+  | "jobs.runner.ticker"
+  | "jobs.runner.unlimited"
+  | "jobs.runner.updated"
+  | "jobs.runnerActions.argsNotAllowed"
+  | "jobs.runnerActions.clearConfirm"
+  | "jobs.runnerActions.clearDescription"
+  | "jobs.runnerActions.clearKept"
+  | "jobs.runnerActions.clearParallelNote"
+  | "jobs.runnerActions.clearPending"
+  | "jobs.runnerActions.clearStaleNote"
+  | "jobs.runnerActions.clearTitle"
+  | "jobs.runnerActions.cleared"
+  | "jobs.runnerActions.clearedKept"
+  | "jobs.runnerActions.configNotAllowed"
+  | "jobs.runnerActions.group"
+  | "jobs.runnerActions.kill"
+  | "jobs.runnerActions.killConfirm"
+  | "jobs.runnerActions.killDescription"
+  | "jobs.runnerActions.killEvery"
+  | "jobs.runnerActions.killForce"
+  | "jobs.runnerActions.killForceHint"
+  | "jobs.runnerActions.killNone"
+  | "jobs.runnerActions.killPending"
+  | "jobs.runnerActions.killReason"
+  | "jobs.runnerActions.killReasonHint"
+  | "jobs.runnerActions.killReasonPlaceholder"
+  | "jobs.runnerActions.killReasonTooLong"
+  | "jobs.runnerActions.killRequested"
+  | "jobs.runnerActions.killRun"
+  | "jobs.runnerActions.killRunOption"
+  | "jobs.runnerActions.killRunPlaceholder"
+  | "jobs.runnerActions.killTitle"
+  | "jobs.runnerActions.killWait"
+  | "jobs.runnerActions.killWaitHint"
+  | "jobs.runnerActions.killWaiting"
+  | "jobs.runnerActions.killWaitingPending"
+  | "jobs.runnerActions.killed"
+  | "jobs.runnerActions.nonLocalHint"
+  | "jobs.runnerActions.notConfigurable"
+  | "jobs.runnerActions.notLocalKill"
+  | "jobs.runnerActions.notLocalOther"
+  | "jobs.runnerActions.notLocalResetStats"
+  | "jobs.runnerActions.pause"
+  | "jobs.runnerActions.pauseError"
+  | "jobs.runnerActions.paused"
+  | "jobs.runnerActions.pausedRemote"
+  | "jobs.runnerActions.reschedule"
+  | "jobs.runnerActions.resetConfirm"
+  | "jobs.runnerActions.resetDescription"
+  | "jobs.runnerActions.resetDone"
+  | "jobs.runnerActions.resetPending"
+  | "jobs.runnerActions.resetStats"
+  | "jobs.runnerActions.resetTitle"
+  | "jobs.runnerActions.resume"
+  | "jobs.runnerActions.resumeConfirm"
+  | "jobs.runnerActions.resumeDescription"
+  | "jobs.runnerActions.resumePending"
+  | "jobs.runnerActions.resumeTitle"
+  | "jobs.runnerActions.resumeTriggerNow"
+  | "jobs.runnerActions.resumed"
+  | "jobs.runnerActions.runNotFound"
+  | "jobs.runnerActions.runnerNotFound"
+  | "jobs.runnerActions.runnerNotFoundClear"
+  | "jobs.runnerActions.runnerStopped"
+  | "jobs.runnerActions.settings"
+  | "jobs.runnerActions.trigger"
+  | "jobs.runnerConfig.adoptionPending"
+  | "jobs.runnerConfig.adoptionRefused"
+  | "jobs.runnerConfig.adoptionRefusedKeys"
+  | "jobs.runnerConfig.cancel"
+  | "jobs.runnerConfig.capHint"
+  | "jobs.runnerConfig.capHintCode"
+  | "jobs.runnerConfig.capHintSingle"
+  | "jobs.runnerConfig.capPlaceholder"
+  | "jobs.runnerConfig.capRange"
+  | "jobs.runnerConfig.capWhole"
+  | "jobs.runnerConfig.concurrency"
+  | "jobs.runnerConfig.description"
+  | "jobs.runnerConfig.executionModeHint"
+  | "jobs.runnerConfig.executionModeHintCode"
+  | "jobs.runnerConfig.keyExecutionMode"
+  | "jobs.runnerConfig.keyMaxConcurrency"
+  | "jobs.runnerConfig.keyRunMode"
+  | "jobs.runnerConfig.keyScheduleScope"
+  | "jobs.runnerConfig.modeChildProcess"
+  | "jobs.runnerConfig.modeInProcess"
+  | "jobs.runnerConfig.modeWorkerThread"
+  | "jobs.runnerConfig.modesLimited"
+  | "jobs.runnerConfig.overridden"
+  | "jobs.runnerConfig.overriddenCode"
+  | "jobs.runnerConfig.overriddenNone"
+  | "jobs.runnerConfig.overrideRefused"
+  | "jobs.runnerConfig.overrideRefusedCode"
+  | "jobs.runnerConfig.pending"
+  | "jobs.runnerConfig.refusedAllAt"
+  | "jobs.runnerConfig.refusedKeysAt"
+  | "jobs.runnerConfig.refusedList"
+  | "jobs.runnerConfig.reset"
+  | "jobs.runnerConfig.resetDone"
+  | "jobs.runnerConfig.resetting"
+  | "jobs.runnerConfig.runModeHint"
+  | "jobs.runnerConfig.runModeHintCode"
+  | "jobs.runnerConfig.runModeParallel"
+  | "jobs.runnerConfig.runModeSingle"
+  | "jobs.runnerConfig.save"
+  | "jobs.runnerConfig.saved"
+  | "jobs.runnerConfig.savedPending"
+  | "jobs.runnerConfig.saving"
+  | "jobs.runnerConfig.scopeCluster"
+  | "jobs.runnerConfig.scopeEvery"
+  | "jobs.runnerConfig.scopeHint"
+  | "jobs.runnerConfig.scopeHintCode"
+  | "jobs.runnerConfig.scopeOnce"
+  | "jobs.runnerConfig.scopeProcess"
+  | "jobs.runnerConfig.sourceCode"
+  | "jobs.runnerConfig.sourceOverridden"
+  | "jobs.runnerConfig.title"
+  | "jobs.runnerConfig.unlimited"
+  | "jobs.runnerConfig.useCodeDefault"
+  | "jobs.runnerConfig.warnExecutionMode"
+  | "jobs.runnerConfig.warnLowerCap"
+  | "jobs.runnerConfig.warnToCluster"
+  | "jobs.runnerConfig.warnToProcess"
+  | "jobs.runnerConfig.warnToSingle"
+  | "jobs.runnerHistory.clear"
+  | "jobs.runnerHistory.closeLog"
+  | "jobs.runnerHistory.colAttempt"
+  | "jobs.runnerHistory.colDetails"
+  | "jobs.runnerHistory.colDuration"
+  | "jobs.runnerHistory.colLog"
+  | "jobs.runnerHistory.colRunId"
+  | "jobs.runnerHistory.colSource"
+  | "jobs.runnerHistory.colStarted"
+  | "jobs.runnerHistory.colStatus"
+  | "jobs.runnerHistory.dropped"
+  | "jobs.runnerHistory.droppedHint"
+  | "jobs.runnerHistory.emptyDescription"
+  | "jobs.runnerHistory.emptyTitle"
+  | "jobs.runnerHistory.hideLog"
+  | "jobs.runnerHistory.hideRun"
+  | "jobs.runnerHistory.loadError"
+  | "jobs.runnerHistory.loading"
+  | "jobs.runnerHistory.log"
+  | "jobs.runnerHistory.noRunsToClear"
+  | "jobs.runnerHistory.openLogOffPage"
+  | "jobs.runnerHistory.pages"
+  | "jobs.runnerHistory.pastEndDescription"
+  | "jobs.runnerHistory.pastEndTitle"
+  | "jobs.runnerHistory.runsShown"
+  | "jobs.runnerHistory.showRun"
+  | "jobs.runnerHistory.table"
+  | "jobs.runnerHistory.title"
+  | "jobs.runnerSchedule.anchor"
+  | "jobs.runnerSchedule.anchorHint"
+  | "jobs.runnerSchedule.atMissing"
+  | "jobs.runnerSchedule.cancel"
+  | "jobs.runnerSchedule.cron"
+  | "jobs.runnerSchedule.cronEmpty"
+  | "jobs.runnerSchedule.cronFields"
+  | "jobs.runnerSchedule.cronHint"
+  | "jobs.runnerSchedule.cronPlaceholder"
+  | "jobs.runnerSchedule.description"
+  | "jobs.runnerSchedule.interval"
+  | "jobs.runnerSchedule.intervalInvalid"
+  | "jobs.runnerSchedule.intervalPlaceholder"
+  | "jobs.runnerSchedule.legend"
+  | "jobs.runnerSchedule.modeCron"
+  | "jobs.runnerSchedule.modeEvery"
+  | "jobs.runnerSchedule.modeNone"
+  | "jobs.runnerSchedule.modeOnce"
+  | "jobs.runnerSchedule.nextRun"
+  | "jobs.runnerSchedule.noNextRun"
+  | "jobs.runnerSchedule.noneNote"
+  | "jobs.runnerSchedule.rescheduled"
+  | "jobs.runnerSchedule.runAt"
+  | "jobs.runnerSchedule.runAtHint"
+  | "jobs.runnerSchedule.runAtPast"
+  | "jobs.runnerSchedule.save"
+  | "jobs.runnerSchedule.saving"
+  | "jobs.runnerSchedule.title"
+  | "jobs.runnerSchedule.tooLong"
+  | "jobs.runnerSchedule.tz"
+  | "jobs.runnerSchedule.tzHint"
+  | "jobs.runnerSchedule.tzPlaceholder"
+  | "jobs.runnerSchedule.tzUnknown"
+  | "jobs.runnerSchedule.unit"
+  | "jobs.runnerSchedule.unitHours"
+  | "jobs.runnerSchedule.unitMinutes"
+  | "jobs.runnerSchedule.unitSeconds"
+  | "jobs.runnerSchedule.unscheduled"
+  | "jobs.runnerTrigger.args"
+  | "jobs.runnerTrigger.argsHint"
+  | "jobs.runnerTrigger.argsPlaceholder"
+  | "jobs.runnerTrigger.confirm"
+  | "jobs.runnerTrigger.copyRunId"
+  | "jobs.runnerTrigger.description"
+  | "jobs.runnerTrigger.force"
+  | "jobs.runnerTrigger.forceHint"
+  | "jobs.runnerTrigger.nonLocalNote"
+  | "jobs.runnerTrigger.pending"
+  | "jobs.runnerTrigger.queued"
+  | "jobs.runnerTrigger.queuedLocal"
+  | "jobs.runnerTrigger.queuedRemote"
+  | "jobs.runnerTrigger.skipBusy"
+  | "jobs.runnerTrigger.skipFireClaimed"
+  | "jobs.runnerTrigger.skipLockHeld"
+  | "jobs.runnerTrigger.skipMaxConcurrency"
+  | "jobs.runnerTrigger.skipPaused"
+  | "jobs.runnerTrigger.skipQueueFull"
+  | "jobs.runnerTrigger.skipStopped"
+  | "jobs.runnerTrigger.skipped"
+  | "jobs.runnerTrigger.started"
+  | "jobs.runnerTrigger.startedRun"
+  | "jobs.runnerTrigger.title"
+  | "jobs.runners.active"
+  | "jobs.runners.activeHint"
+  | "jobs.runners.colRunner"
+  | "jobs.runners.colStatus"
+  | "jobs.runners.colWhere"
+  | "jobs.runners.count"
+  | "jobs.runners.deniedDescription"
+  | "jobs.runners.deniedTitle"
+  | "jobs.runners.emptyDescription"
+  | "jobs.runners.emptyTitle"
+  | "jobs.runners.filterLabel"
+  | "jobs.runners.filterPlaceholder"
+  | "jobs.runners.inFlight"
+  | "jobs.runners.inFlightHint"
+  | "jobs.runners.loadError"
+  | "jobs.runners.loading"
+  | "jobs.runners.local"
+  | "jobs.runners.noMatchDescription"
+  | "jobs.runners.noMatchTitle"
+  | "jobs.runners.otherProcess"
+  | "jobs.runners.otherProcessHint"
+  | "jobs.runners.pages"
+  | "jobs.runners.paused"
+  | "jobs.runners.pausedHint"
+  | "jobs.runners.search"
+  | "jobs.runners.table"
+  | "jobs.runners.title"
   | "jobs.start.nothingDescription"
   | "jobs.start.nothingTitle"
+  | "jobs.state.active"
+  | "jobs.state.completed"
+  | "jobs.state.dead"
+  | "jobs.state.delayed"
+  | "jobs.state.failed"
+  | "jobs.state.failedHint"
+  | "jobs.state.waiting"
+  | "jobs.state.waitingChildren"
   | "jobs.summon.checkNone"
   | "jobs.summon.checkNoneDemand"
   | "jobs.summon.checkOther"
@@ -1341,6 +1803,59 @@ export type JobsUiMessageKey =
   | "jobs.summonPolicy.workersHint"
   | "jobs.summonPolicy.workersLabel"
   | "jobs.summonPolicy.yes"
+  | "jobs.summoning.budgetLeft"
+  | "jobs.summoning.circuitHint"
+  | "jobs.summoning.circuitOpen"
+  | "jobs.summoning.deniedDescription"
+  | "jobs.summoning.deniedTitle"
+  | "jobs.summoning.elsewhere"
+  | "jobs.summoning.elsewhereHint"
+  | "jobs.summoning.emptyLocal"
+  | "jobs.summoning.emptyStored"
+  | "jobs.summoning.emptyTitle"
+  | "jobs.summoning.group"
+  | "jobs.summoning.groups"
+  | "jobs.summoning.groupsEmpty"
+  | "jobs.summoning.groupsError"
+  | "jobs.summoning.groupsLoading"
+  | "jobs.summoning.inert"
+  | "jobs.summoning.kindUnknown"
+  | "jobs.summoning.lastOutcome"
+  | "jobs.summoning.loadError"
+  | "jobs.summoning.loading"
+  | "jobs.summoning.noCircuit"
+  | "jobs.summoning.noneToday"
+  | "jobs.summoning.noneYet"
+  | "jobs.summoning.queue"
+  | "jobs.summoning.readiness"
+  | "jobs.summoning.sharedCircuit"
+  | "jobs.summoning.sharedUnit"
+  | "jobs.summoning.summonTab"
+  | "jobs.summoning.summoner"
+  | "jobs.summoning.table"
+  | "jobs.summoning.title"
+  | "jobs.summoning.unit"
+  | "jobs.testConnection.allPassed"
+  | "jobs.testConnection.button"
+  | "jobs.testConnection.buttonLabel"
+  | "jobs.testConnection.checkFail"
+  | "jobs.testConnection.checkPass"
+  | "jobs.testConnection.checkWarn"
+  | "jobs.testConnection.connected"
+  | "jobs.testConnection.connectedWarnings"
+  | "jobs.testConnection.connectionFailed"
+  | "jobs.testConnection.failedWithDetail"
+  | "jobs.testConnection.invalidConfig"
+  | "jobs.testConnection.kindAuth"
+  | "jobs.testConnection.kindConflict"
+  | "jobs.testConnection.kindMisconfigured"
+  | "jobs.testConnection.kindQuota"
+  | "jobs.testConnection.kindThrottled"
+  | "jobs.testConnection.kindTransient"
+  | "jobs.testConnection.kindUnknown"
+  | "jobs.testConnection.runFailed"
+  | "jobs.testConnection.testing"
+  | "jobs.testConnection.timedOut"
   | "jobs.throughput.barTitle"
   | "jobs.throughput.chartLabel"
   | "jobs.throughput.completedHeader"
@@ -1373,6 +1888,285 @@ export type JobsUiMessageKey =
   | "jobs.updateJob.saving"
   | "jobs.updateJob.title"
   | "jobs.updateJob.updated"
+  | "jobs.worker.crumb"
+  | "jobs.worker.hiddenDescription"
+  | "jobs.worker.hiddenTitle"
+  | "jobs.worker.instances"
+  | "jobs.worker.instancesTable"
+  | "jobs.worker.liveCount"
+  | "jobs.worker.loadError"
+  | "jobs.worker.loading"
+  | "jobs.worker.noInstanceDescription"
+  | "jobs.worker.noInstanceTitle"
+  | "jobs.worker.noneNamed"
+  | "jobs.worker.queue"
+  | "jobs.worker.service"
+  | "jobs.worker.serviceUnknown"
+  | "jobs.worker.titlePrefix"
+  | "jobs.workerActions.blockedStale"
+  | "jobs.workerActions.blockedTransitioning"
+  | "jobs.workerActions.configNotAllowed"
+  | "jobs.workerActions.contended"
+  | "jobs.workerActions.gone"
+  | "jobs.workerActions.group"
+  | "jobs.workerActions.notFound"
+  | "jobs.workerActions.pause"
+  | "jobs.workerActions.pauseAsked"
+  | "jobs.workerActions.pauseFailed"
+  | "jobs.workerActions.paused"
+  | "jobs.workerActions.persistKey"
+  | "jobs.workerActions.persistKeyHint"
+  | "jobs.workerActions.persistProcess"
+  | "jobs.workerActions.persistProcessHint"
+  | "jobs.workerActions.persistence"
+  | "jobs.workerActions.persistenceNotAllowed"
+  | "jobs.workerActions.resume"
+  | "jobs.workerActions.resumeAsked"
+  | "jobs.workerActions.resumeFailed"
+  | "jobs.workerActions.resumed"
+  | "jobs.workerActions.settings"
+  | "jobs.workerActions.start"
+  | "jobs.workerActions.startAsked"
+  | "jobs.workerActions.startFailed"
+  | "jobs.workerActions.started"
+  | "jobs.workerActions.stateConflict"
+  | "jobs.workerActions.stop"
+  | "jobs.workerActions.stopAsked"
+  | "jobs.workerActions.stopAskedEveryReplica"
+  | "jobs.workerActions.stopConfirm"
+  | "jobs.workerActions.stopDescriptionActive"
+  | "jobs.workerActions.stopDescriptionIdle"
+  | "jobs.workerActions.stopTitle"
+  | "jobs.workerActions.stopped"
+  | "jobs.workerActions.stoppedEveryReplica"
+  | "jobs.workerActions.stopping"
+  | "jobs.workerActions.uncontrollable"
+  | "jobs.workerCards.analyticsError"
+  | "jobs.workerCards.analyticsLoading"
+  | "jobs.workerCards.analyticsRange"
+  | "jobs.workerCards.analyticsTitle"
+  | "jobs.workerCards.busyness"
+  | "jobs.workerCards.busynessChart"
+  | "jobs.workerCards.busynessTotals"
+  | "jobs.workerCards.completed"
+  | "jobs.workerCards.failed"
+  | "jobs.workerCards.failedHint"
+  | "jobs.workerCards.jobsAll"
+  | "jobs.workerCards.jobsEmptyDescription"
+  | "jobs.workerCards.jobsEmptyTitle"
+  | "jobs.workerCards.jobsError"
+  | "jobs.workerCards.jobsFinished"
+  | "jobs.workerCards.jobsFinishedAll"
+  | "jobs.workerCards.jobsHiddenDescription"
+  | "jobs.workerCards.jobsHiddenTitle"
+  | "jobs.workerCards.jobsLastAttempt"
+  | "jobs.workerCards.jobsLoading"
+  | "jobs.workerCards.jobsNoRange"
+  | "jobs.workerCards.jobsNoRangeThese"
+  | "jobs.workerCards.jobsPages"
+  | "jobs.workerCards.jobsRange"
+  | "jobs.workerCards.jobsSection"
+  | "jobs.workerCards.jobsStates"
+  | "jobs.workerCards.jobsTable"
+  | "jobs.workerCards.jobsTitle"
+  | "jobs.workerCards.jobsUnfilterableDescription"
+  | "jobs.workerCards.jobsUnfilterableTitle"
+  | "jobs.workerCards.jobsUnrecordedDescription"
+  | "jobs.workerCards.jobsUnrecordedTitle"
+  | "jobs.workerCards.meanHint"
+  | "jobs.workerCards.meanInFlight"
+  | "jobs.workerCards.meanValue"
+  | "jobs.workerCards.mostInFlight"
+  | "jobs.workerCards.noBusyness"
+  | "jobs.workerCards.noSamples"
+  | "jobs.workerCards.samples"
+  | "jobs.workerCards.samplesHint"
+  | "jobs.workerCards.throughput"
+  | "jobs.workerCards.throughputChart"
+  | "jobs.workerCards.throughputTotals"
+  | "jobs.workerConfig.bounds"
+  | "jobs.workerConfig.cancel"
+  | "jobs.workerConfig.cardTitle"
+  | "jobs.workerConfig.changePending"
+  | "jobs.workerConfig.changePendingHint"
+  | "jobs.workerConfig.code"
+  | "jobs.workerConfig.codeAsks"
+  | "jobs.workerConfig.codeAsksFor"
+  | "jobs.workerConfig.derived"
+  | "jobs.workerConfig.derivedHint"
+  | "jobs.workerConfig.dialogDescription"
+  | "jobs.workerConfig.dialogTitle"
+  | "jobs.workerConfig.differs"
+  | "jobs.workerConfig.edit"
+  | "jobs.workerConfig.example"
+  | "jobs.workerConfig.hintConcurrency"
+  | "jobs.workerConfig.hintDrainDelay"
+  | "jobs.workerConfig.hintHeartbeatInterval"
+  | "jobs.workerConfig.hintLockDuration"
+  | "jobs.workerConfig.hintMaxBlock"
+  | "jobs.workerConfig.hintMaxStalledCount"
+  | "jobs.workerConfig.hintPollInterval"
+  | "jobs.workerConfig.hintReportInterval"
+  | "jobs.workerConfig.hintStalledInterval"
+  | "jobs.workerConfig.ms"
+  | "jobs.workerConfig.noOverride"
+  | "jobs.workerConfig.noneReported"
+  | "jobs.workerConfig.noneStored"
+  | "jobs.workerConfig.notReported"
+  | "jobs.workerConfig.offline"
+  | "jobs.workerConfig.overridden"
+  | "jobs.workerConfig.overriddenCode"
+  | "jobs.workerConfig.overriddenHint"
+  | "jobs.workerConfig.override"
+  | "jobs.workerConfig.overrideWritten"
+  | "jobs.workerConfig.pending"
+  | "jobs.workerConfig.reset"
+  | "jobs.workerConfig.resetConfirm"
+  | "jobs.workerConfig.resetDescription"
+  | "jobs.workerConfig.resetOpen"
+  | "jobs.workerConfig.resetTitle"
+  | "jobs.workerConfig.resetToCode"
+  | "jobs.workerConfig.resetting"
+  | "jobs.workerConfig.runningWith"
+  | "jobs.workerConfig.save"
+  | "jobs.workerConfig.saved"
+  | "jobs.workerConfig.savedMany"
+  | "jobs.workerConfig.saving"
+  | "jobs.workerConfig.setting"
+  | "jobs.workerConfig.source"
+  | "jobs.workerConfig.stored"
+  | "jobs.workerConfig.table"
+  | "jobs.workerConfig.useCode"
+  | "jobs.workerSummon.badge"
+  | "jobs.workerSummon.badgeBy"
+  | "jobs.workerSummon.cardTitle"
+  | "jobs.workerSummon.deadlineHint"
+  | "jobs.workerSummon.handle"
+  | "jobs.workerSummon.hintExitOnIdle"
+  | "jobs.workerSummon.hintInInvocation"
+  | "jobs.workerSummon.hintUntilStopped"
+  | "jobs.workerSummon.instance"
+  | "jobs.workerSummon.modeExitOnIdle"
+  | "jobs.workerSummon.modeInInvocation"
+  | "jobs.workerSummon.modeUntilStopped"
+  | "jobs.workerSummon.notSetting"
+  | "jobs.workerSummon.note"
+  | "jobs.workerSummon.others"
+  | "jobs.workerSummon.requestedBoth"
+  | "jobs.workerSummon.requestedDeadline"
+  | "jobs.workerSummon.requestedDeadlineHeader"
+  | "jobs.workerSummon.requestedMode"
+  | "jobs.workerSummon.requestedModeHeader"
+  | "jobs.workerSummon.runsAs"
+  | "jobs.workerSummon.runsAsHeader"
+  | "jobs.workerSummon.runsAsHint"
+  | "jobs.workerSummon.startedBy"
+  | "jobs.workerSummon.summon"
+  | "jobs.workerSummon.summoner"
+  | "jobs.workerSummon.table"
+  | "jobs.workerSummon.unit"
+  | "jobs.workerSummon.unitHint"
+  | "jobs.workerSummon.unitOf"
+  | "jobs.workerSummon.unknownMode"
+  | "jobs.workerSweeps.certain"
+  | "jobs.workerSweeps.consequence"
+  | "jobs.workerSweeps.uncertain"
+  | "jobs.workerTable.actions"
+  | "jobs.workerTable.activeConcurrency"
+  | "jobs.workerTable.changePending"
+  | "jobs.workerTable.changePendingHint"
+  | "jobs.workerTable.completed"
+  | "jobs.workerTable.completedHint"
+  | "jobs.workerTable.countsNotReported"
+  | "jobs.workerTable.failed"
+  | "jobs.workerTable.failedHint"
+  | "jobs.workerTable.heartbeat"
+  | "jobs.workerTable.heartbeatHint"
+  | "jobs.workerTable.hintPaused"
+  | "jobs.workerTable.hintRestarting"
+  | "jobs.workerTable.hintRunning"
+  | "jobs.workerTable.hintStopped"
+  | "jobs.workerTable.hintStopping"
+  | "jobs.workerTable.host"
+  | "jobs.workerTable.keyLink"
+  | "jobs.workerTable.memory"
+  | "jobs.workerTable.memoryHint"
+  | "jobs.workerTable.memoryNotReported"
+  | "jobs.workerTable.notReporting"
+  | "jobs.workerTable.notReportingHint"
+  | "jobs.workerTable.pages"
+  | "jobs.workerTable.pid"
+  | "jobs.workerTable.queue"
+  | "jobs.workerTable.runsIn"
+  | "jobs.workerTable.started"
+  | "jobs.workerTable.state"
+  | "jobs.workerTable.statePaused"
+  | "jobs.workerTable.stateRestarting"
+  | "jobs.workerTable.stateRunning"
+  | "jobs.workerTable.stateStopped"
+  | "jobs.workerTable.stateStopping"
+  | "jobs.workerTable.worker"
+  | "jobs.workerTarget.cardTitle"
+  | "jobs.workerTarget.differs"
+  | "jobs.workerTarget.file"
+  | "jobs.workerTarget.fixedNote"
+  | "jobs.workerTarget.hintChildProcess"
+  | "jobs.workerTarget.hintContainer"
+  | "jobs.workerTarget.hintCustom"
+  | "jobs.workerTarget.hintInProcess"
+  | "jobs.workerTarget.hintWorkerThread"
+  | "jobs.workerTarget.instanceCount"
+  | "jobs.workerTarget.instances"
+  | "jobs.workerTarget.kindChildProcess"
+  | "jobs.workerTarget.kindContainer"
+  | "jobs.workerTarget.kindCustom"
+  | "jobs.workerTarget.kindInProcess"
+  | "jobs.workerTarget.kindWorkerThread"
+  | "jobs.workerTarget.more"
+  | "jobs.workerTarget.name"
+  | "jobs.workerTarget.named"
+  | "jobs.workerTarget.notReported"
+  | "jobs.workerTarget.predates"
+  | "jobs.workerTarget.processor"
+  | "jobs.workerTarget.processorFile"
+  | "jobs.workerTarget.processorFunction"
+  | "jobs.workerTarget.runsIn"
+  | "jobs.workerTarget.table"
+  | "jobs.workerTarget.unknownKind"
+  | "jobs.workerTarget.unknownYet"
+  | "jobs.workers.anyHost"
+  | "jobs.workers.anyQueue"
+  | "jobs.workers.anyService"
+  | "jobs.workers.anyState"
+  | "jobs.workers.chooseValue"
+  | "jobs.workers.clearFilters"
+  | "jobs.workers.count"
+  | "jobs.workers.countOf"
+  | "jobs.workers.deniedDescription"
+  | "jobs.workers.deniedTitle"
+  | "jobs.workers.filter"
+  | "jobs.workers.host"
+  | "jobs.workers.hostIgnored"
+  | "jobs.workers.hostsHidden"
+  | "jobs.workers.loadError"
+  | "jobs.workers.loading"
+  | "jobs.workers.noMatchDescription"
+  | "jobs.workers.noMatchTitle"
+  | "jobs.workers.noSearchDescription"
+  | "jobs.workers.noSearchTitle"
+  | "jobs.workers.noService"
+  | "jobs.workers.noServiceNote"
+  | "jobs.workers.noneDescription"
+  | "jobs.workers.noneTitle"
+  | "jobs.workers.queue"
+  | "jobs.workers.searchLabel"
+  | "jobs.workers.serverTable"
+  | "jobs.workers.serverTitle"
+  | "jobs.workers.service"
+  | "jobs.workers.state"
+  | "jobs.workers.title"
+  | "jobs.workers.unknownHost"
+  | "jobs.workers.workerCount"
   | "jobs.workersPanel.emptyDescription"
   | "jobs.workersPanel.emptyTitle"
   | "jobs.workersPanel.loadFailed"
@@ -1807,6 +2601,22 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.addJob.submit": { args: [], tags: [] },
   "jobs.addJob.title": { args: ["queue"], tags: ["code"] },
   "jobs.addJob.view": { args: [], tags: [] },
+  "jobs.analytics.clampedDriver": { args: ["resolution"], tags: [] },
+  "jobs.analytics.clampedMaxBuckets": { args: ["resolution"], tags: [] },
+  "jobs.analytics.clampedOther": { args: ["resolution"], tags: [] },
+  "jobs.analytics.clampedResolution": { args: ["resolution"], tags: [] },
+  "jobs.analytics.clampedRetention": { args: ["resolution"], tags: [] },
+  "jobs.analytics.last10m": { args: [], tags: [] },
+  "jobs.analytics.last1h": { args: [], tags: [] },
+  "jobs.analytics.last24h": { args: [], tags: [] },
+  "jobs.analytics.last30m": { args: [], tags: [] },
+  "jobs.analytics.last5m": { args: [], tags: [] },
+  "jobs.analytics.last60s": { args: [], tags: [] },
+  "jobs.analytics.last6h": { args: [], tags: [] },
+  "jobs.analytics.notRetainedDetail": { args: [], tags: [] },
+  "jobs.analytics.notRetainedDetailFrom": { args: ["from"], tags: ["time"] },
+  "jobs.analytics.notRetainedTitle": { args: [], tags: [] },
+  "jobs.analytics.shownIn": { args: ["resolution"], tags: [] },
   "jobs.applyDefaults.apply": { args: ["count"], tags: [] },
   "jobs.applyDefaults.cancel": { args: [], tags: [] },
   "jobs.applyDefaults.cancelled": { args: ["batches"], tags: [] },
@@ -1887,6 +2697,52 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.demandPanel.urlsNote": { args: [], tags: [] },
   "jobs.demandPanel.workersHint": { args: [], tags: [] },
   "jobs.demandPanel.workersLabel": { args: [], tags: [] },
+  "jobs.docs.httpDescription": { args: [], tags: [] },
+  "jobs.docs.httpLoadFailed": { args: [], tags: [] },
+  "jobs.docs.httpLoading": { args: [], tags: [] },
+  "jobs.docs.httpNoneDescription": { args: [], tags: [] },
+  "jobs.docs.httpNoneTitle": { args: [], tags: [] },
+  "jobs.docs.httpOpen": { args: [], tags: [] },
+  "jobs.docs.httpTitle": { args: [], tags: [] },
+  "jobs.docs.noneDescription": { args: [], tags: [] },
+  "jobs.docs.noneTitle": { args: [], tags: [] },
+  "jobs.docs.title": { args: [], tags: [] },
+  "jobs.docs.wsDescription": { args: [], tags: [] },
+  "jobs.docs.wsOpen": { args: [], tags: [] },
+  "jobs.docs.wsTitle": { args: [], tags: [] },
+  "jobs.docsWs.back": { args: [], tags: [] },
+  "jobs.docsWs.coalesceProgressMsLabel": { args: [], tags: [] },
+  "jobs.docsWs.coalesceProgressMsMeaning": { args: [], tags: [] },
+  "jobs.docsWs.console": { args: [], tags: [] },
+  "jobs.docsWs.consoleNoChannel": { args: ["channel", "mode"], tags: ["code"] },
+  "jobs.docsWs.consoleUnavailable": { args: ["permission"], tags: ["code"] },
+  "jobs.docsWs.heartbeatMsLabel": { args: [], tags: [] },
+  "jobs.docsWs.heartbeatMsMeaning": { args: [], tags: [] },
+  "jobs.docsWs.loadFailed": { args: [], tags: [] },
+  "jobs.docsWs.loading": { args: [], tags: [] },
+  "jobs.docsWs.maxBufferedBytesLabel": { args: [], tags: [] },
+  "jobs.docsWs.maxBufferedBytesMeaning": { args: [], tags: [] },
+  "jobs.docsWs.maxChannelsPerFrameLabel": { args: [], tags: [] },
+  "jobs.docsWs.maxChannelsPerFrameMeaning": { args: [], tags: [] },
+  "jobs.docsWs.maxConnectionsLabel": { args: [], tags: [] },
+  "jobs.docsWs.maxConnectionsMeaning": { args: [], tags: [] },
+  "jobs.docsWs.maxMessageBytesLabel": { args: [], tags: [] },
+  "jobs.docsWs.maxMessageBytesMeaning": { args: [], tags: [] },
+  "jobs.docsWs.maxSubscriptionsLabel": { args: [], tags: [] },
+  "jobs.docsWs.maxSubscriptionsMeaning": { args: [], tags: [] },
+  "jobs.docsWs.messagesPerSecondLabel": { args: [], tags: [] },
+  "jobs.docsWs.messagesPerSecondMeaning": { args: [], tags: [] },
+  "jobs.docsWs.namePattern": { args: [], tags: [] },
+  "jobs.docsWs.nameProblem": { args: ["max"], tags: [] },
+  "jobs.docsWs.noneDescription": { args: [], tags: [] },
+  "jobs.docsWs.noneTitle": { args: [], tags: [] },
+  "jobs.docsWs.rateLimitBreachWindowMsLabel": { args: [], tags: [] },
+  "jobs.docsWs.rateLimitBreachWindowMsMeaning": { args: [], tags: [] },
+  "jobs.docsWs.rateLimitBurstLabel": { args: [], tags: [] },
+  "jobs.docsWs.rateLimitBurstMeaning": { args: [], tags: [] },
+  "jobs.docsWs.slowConsumerTimeoutMsLabel": { args: [], tags: [] },
+  "jobs.docsWs.slowConsumerTimeoutMsMeaning": { args: [], tags: [] },
+  "jobs.docsWs.title": { args: [], tags: [] },
   "jobs.events.allTypes": { args: [], tags: [] },
   "jobs.events.channel": { args: [], tags: [] },
   "jobs.events.choose": { args: [], tags: [] },
@@ -2340,6 +3196,10 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.limits.summaryConcurrency": { args: ["count"], tags: [] },
   "jobs.limits.summaryNone": { args: [], tags: [] },
   "jobs.limits.summaryRate": { args: ["max", "window"], tags: [] },
+  "jobs.meta.accessDenied": { args: [], tags: [] },
+  "jobs.meta.loadFailed": { args: [], tags: [] },
+  "jobs.meta.loading": { args: [], tags: [] },
+  "jobs.meta.signInRequired": { args: [], tags: [] },
   "jobs.notFound.emptyDescription": { args: [], tags: [] },
   "jobs.notFound.emptyTitle": { args: [], tags: [] },
   "jobs.notFound.home": { args: [], tags: [] },
@@ -2467,6 +3327,29 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
     args: ["count", "total"],
     tags: [],
   },
+  "jobs.providers.apiVersions": { args: ["core", "summon"], tags: [] },
+  "jobs.providers.emptyDescription": { args: [], tags: [] },
+  "jobs.providers.emptyTitle": { args: [], tags: [] },
+  "jobs.providers.failedHint": { args: [], tags: [] },
+  "jobs.providers.failedLabel": { args: [], tags: [] },
+  "jobs.providers.forbiddenDescription": { args: [], tags: [] },
+  "jobs.providers.forbiddenTitle": { args: [], tags: [] },
+  "jobs.providers.id": { args: [], tags: [] },
+  "jobs.providers.loadFailed": { args: [], tags: [] },
+  "jobs.providers.loading": { args: [], tags: [] },
+  "jobs.providers.package": { args: [], tags: [] },
+  "jobs.providers.pendingHint": { args: [], tags: [] },
+  "jobs.providers.pendingLabel": { args: [], tags: [] },
+  "jobs.providers.readiness": { args: [], tags: [] },
+  "jobs.providers.readyHint": { args: [], tags: [] },
+  "jobs.providers.readyLabel": { args: [], tags: [] },
+  "jobs.providers.schemaHide": { args: [], tags: [] },
+  "jobs.providers.schemaLabel": { args: ["id"], tags: [] },
+  "jobs.providers.schemaLoadFailed": { args: [], tags: [] },
+  "jobs.providers.schemaLoading": { args: [], tags: [] },
+  "jobs.providers.schemaShow": { args: [], tags: [] },
+  "jobs.providers.title": { args: [], tags: [] },
+  "jobs.providers.unknownHint": { args: [], tags: [] },
   "jobs.queue.addFlow": { args: [], tags: [] },
   "jobs.queue.addJob": { args: [], tags: [] },
   "jobs.queue.breadcrumb": { args: [], tags: [] },
@@ -2598,8 +3481,399 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.repeatables.seriesGone": { args: ["key"], tags: [] },
   "jobs.repeatables.tableLabel": { args: ["queue"], tags: [] },
   "jobs.repeatables.toggleFailed": { args: [], tags: [] },
+  "jobs.runLogs.capped": { args: [], tags: [] },
+  "jobs.runLogs.captureGap": { args: [], tags: [] },
+  "jobs.runLogs.cut": { args: [], tags: [] },
+  "jobs.runLogs.dropped": { args: ["count"], tags: [] },
+  "jobs.runLogs.emptyDone": { args: [], tags: [] },
+  "jobs.runLogs.emptyLive": { args: [], tags: [] },
+  "jobs.runLogs.emptyStreamDone": { args: [], tags: [] },
+  "jobs.runLogs.emptyStreamLive": { args: [], tags: [] },
+  "jobs.runLogs.everyStream": { args: [], tags: [] },
+  "jobs.runLogs.followingLive": { args: ["hint", "poll"], tags: [] },
+  "jobs.runLogs.followingPoll": { args: ["seconds"], tags: [] },
+  "jobs.runLogs.hideLog": { args: [], tags: [] },
+  "jobs.runLogs.lines": { args: ["runId"], tags: [] },
+  "jobs.runLogs.loadError": { args: [], tags: [] },
+  "jobs.runLogs.loading": { args: [], tags: [] },
+  "jobs.runLogs.noLogDescription": { args: [], tags: [] },
+  "jobs.runLogs.noLogTitle": { args: [], tags: [] },
+  "jobs.runLogs.noLogs": { args: [], tags: [] },
+  "jobs.runLogs.notRetainedDescription": { args: [], tags: [] },
+  "jobs.runLogs.notRetainedTitle": { args: [], tags: [] },
+  "jobs.runLogs.redaction": { args: ["replacement"], tags: [] },
+  "jobs.runLogs.refreshError": { args: [], tags: [] },
+  "jobs.runLogs.region": { args: ["runId"], tags: [] },
+  "jobs.runLogs.showLog": { args: [], tags: [] },
+  "jobs.runLogs.stream": { args: [], tags: [] },
+  "jobs.runLogs.streamLog": { args: [], tags: [] },
+  "jobs.runLogs.streamPlaceholder": { args: [], tags: [] },
+  "jobs.runLogs.trimmed": { args: ["count", "max"], tags: [] },
+  "jobs.runLogs.truncatedHint": { args: [], tags: [] },
+  "jobs.runRecord.attempt": { args: [], tags: [] },
+  "jobs.runRecord.copyRunId": { args: ["runId"], tags: [] },
+  "jobs.runRecord.detached": { args: [], tags: [] },
+  "jobs.runRecord.detachedNo": { args: [], tags: [] },
+  "jobs.runRecord.detachedYes": { args: [], tags: [] },
+  "jobs.runRecord.duration": { args: [], tags: [] },
+  "jobs.runRecord.errorLabel": { args: ["runId"], tags: [] },
+  "jobs.runRecord.execution": { args: [], tags: [] },
+  "jobs.runRecord.exitCode": { args: [], tags: [] },
+  "jobs.runRecord.finished": { args: [], tags: [] },
+  "jobs.runRecord.resultLabel": { args: ["runId"], tags: [] },
+  "jobs.runRecord.runId": { args: [], tags: [] },
+  "jobs.runRecord.signal": { args: [], tags: [] },
+  "jobs.runRecord.source": { args: [], tags: [] },
+  "jobs.runRecord.sourceManual": { args: [], tags: [] },
+  "jobs.runRecord.sourceQueued": { args: [], tags: [] },
+  "jobs.runRecord.sourceResume": { args: [], tags: [] },
+  "jobs.runRecord.sourceSchedule": { args: [], tags: [] },
+  "jobs.runRecord.started": { args: [], tags: [] },
+  "jobs.runRecord.status": { args: [], tags: [] },
+  "jobs.runRecord.statusFailed": { args: [], tags: [] },
+  "jobs.runRecord.statusKilled": { args: [], tags: [] },
+  "jobs.runRecord.statusRunning": { args: [], tags: [] },
+  "jobs.runRecord.statusSuccess": { args: [], tags: [] },
+  "jobs.runRecord.statusTimeout": { args: [], tags: [] },
+  "jobs.runRecord.where": { args: [], tags: [] },
+  "jobs.runRecord.whereHostPid": { args: ["host", "pid"], tags: [] },
+  "jobs.runRecord.wherePid": { args: ["pid"], tags: [] },
+  "jobs.runner.active": { args: [], tags: [] },
+  "jobs.runner.activeHint": { args: [], tags: [] },
+  "jobs.runner.back": { args: [], tags: [] },
+  "jobs.runner.breadcrumb": { args: [], tags: [] },
+  "jobs.runner.cardActiveRuns": { args: [], tags: [] },
+  "jobs.runner.cardLastRun": { args: [], tags: [] },
+  "jobs.runner.cardStats": { args: [], tags: [] },
+  "jobs.runner.cardSummary": { args: [], tags: [] },
+  "jobs.runner.crumbRunners": { args: [], tags: [] },
+  "jobs.runner.executionMode": { args: [], tags: [] },
+  "jobs.runner.file": { args: [], tags: [] },
+  "jobs.runner.hiddenDescription": { args: [], tags: [] },
+  "jobs.runner.hiddenTitle": { args: [], tags: [] },
+  "jobs.runner.inFlight": { args: [], tags: [] },
+  "jobs.runner.inFlightHint": { args: [], tags: [] },
+  "jobs.runner.lastError": { args: [], tags: [] },
+  "jobs.runner.lastErrorValue": { args: ["message", "name"], tags: ["strong"] },
+  "jobs.runner.loadError": { args: [], tags: [] },
+  "jobs.runner.loading": { args: [], tags: [] },
+  "jobs.runner.maxConcurrency": { args: [], tags: [] },
+  "jobs.runner.namespaceLabel": { args: [], tags: [] },
+  "jobs.runner.nextRun": { args: [], tags: [] },
+  "jobs.runner.noActiveRuns": { args: [], tags: [] },
+  "jobs.runner.noLastRun": { args: [], tags: [] },
+  "jobs.runner.nonLocalNote": { args: [], tags: [] },
+  "jobs.runner.notFoundDescription": { args: ["id"], tags: ["code"] },
+  "jobs.runner.notFoundTitle": { args: [], tags: [] },
+  "jobs.runner.notScheduled": { args: [], tags: [] },
+  "jobs.runner.otherProcess": { args: [], tags: [] },
+  "jobs.runner.queueNo": { args: [], tags: [] },
+  "jobs.runner.queueUpTo": { args: ["max"], tags: [] },
+  "jobs.runner.queueYes": { args: [], tags: [] },
+  "jobs.runner.queueYesUpTo": { args: ["max"], tags: [] },
+  "jobs.runner.queuedTriggers": { args: [], tags: [] },
+  "jobs.runner.queuesTriggers": { args: [], tags: [] },
+  "jobs.runner.refreshError": { args: [], tags: [] },
+  "jobs.runner.registeredHere": { args: [], tags: [] },
+  "jobs.runner.registeredNo": { args: [], tags: [] },
+  "jobs.runner.registeredYes": { args: [], tags: [] },
+  "jobs.runner.runMode": { args: [], tags: [] },
+  "jobs.runner.runningOn": { args: [], tags: [] },
+  "jobs.runner.runningOnValue": {
+    args: ["hasHost", "hasPid", "host", "pid", "runId"],
+    tags: ["code", "time"],
+  },
+  "jobs.runner.schedule": { args: [], tags: [] },
+  "jobs.runner.scheduleAt": { args: ["at"], tags: [] },
+  "jobs.runner.scheduleCronLocal": { args: ["cron"], tags: [] },
+  "jobs.runner.scheduleCronZone": { args: ["cron", "tz"], tags: [] },
+  "jobs.runner.scheduleEvery": { args: ["every"], tags: [] },
+  "jobs.runner.scheduleEveryAligned": { args: ["anchor", "every"], tags: [] },
+  "jobs.runner.scheduleNone": { args: [], tags: [] },
+  "jobs.runner.scheduleScope": { args: [], tags: [] },
+  "jobs.runner.settingsOverride": { args: [], tags: [] },
+  "jobs.runner.statFailed": { args: [], tags: [] },
+  "jobs.runner.statKilled": { args: [], tags: [] },
+  "jobs.runner.statQueued": { args: [], tags: [] },
+  "jobs.runner.statSkipped": { args: [], tags: [] },
+  "jobs.runner.statSuccess": { args: [], tags: [] },
+  "jobs.runner.statTimeout": { args: [], tags: [] },
+  "jobs.runner.statTotal": { args: [], tags: [] },
+  "jobs.runner.stats": { args: [], tags: [] },
+  "jobs.runner.statusIdle": { args: [], tags: [] },
+  "jobs.runner.statusIdleHint": { args: [], tags: [] },
+  "jobs.runner.statusPaused": { args: [], tags: [] },
+  "jobs.runner.statusPausedHint": { args: [], tags: [] },
+  "jobs.runner.statusRunning": { args: [], tags: [] },
+  "jobs.runner.statusRunningHint": { args: [], tags: [] },
+  "jobs.runner.statusStopped": { args: [], tags: [] },
+  "jobs.runner.statusStoppedHint": { args: [], tags: [] },
+  "jobs.runner.ticker": { args: [], tags: ["time"] },
+  "jobs.runner.unlimited": { args: [], tags: [] },
+  "jobs.runner.updated": { args: [], tags: [] },
+  "jobs.runnerActions.argsNotAllowed": { args: [], tags: [] },
+  "jobs.runnerActions.clearConfirm": { args: [], tags: [] },
+  "jobs.runnerActions.clearDescription": { args: [], tags: [] },
+  "jobs.runnerActions.clearKept": { args: ["runs"], tags: [] },
+  "jobs.runnerActions.clearParallelNote": { args: [], tags: [] },
+  "jobs.runnerActions.clearPending": { args: [], tags: [] },
+  "jobs.runnerActions.clearStaleNote": { args: [], tags: [] },
+  "jobs.runnerActions.clearTitle": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.cleared": { args: ["removed"], tags: [] },
+  "jobs.runnerActions.clearedKept": { args: ["kept", "removed"], tags: [] },
+  "jobs.runnerActions.configNotAllowed": { args: [], tags: [] },
+  "jobs.runnerActions.group": { args: [], tags: [] },
+  "jobs.runnerActions.kill": { args: [], tags: [] },
+  "jobs.runnerActions.killConfirm": { args: [], tags: [] },
+  "jobs.runnerActions.killDescription": { args: [], tags: [] },
+  "jobs.runnerActions.killEvery": { args: ["count"], tags: [] },
+  "jobs.runnerActions.killForce": { args: [], tags: [] },
+  "jobs.runnerActions.killForceHint": { args: [], tags: [] },
+  "jobs.runnerActions.killNone": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.killPending": { args: [], tags: [] },
+  "jobs.runnerActions.killReason": { args: [], tags: [] },
+  "jobs.runnerActions.killReasonHint": { args: ["max"], tags: [] },
+  "jobs.runnerActions.killReasonPlaceholder": { args: [], tags: [] },
+  "jobs.runnerActions.killReasonTooLong": { args: ["max"], tags: [] },
+  "jobs.runnerActions.killRequested": { args: ["count", "runner"], tags: [] },
+  "jobs.runnerActions.killRun": { args: [], tags: [] },
+  "jobs.runnerActions.killRunOption": {
+    args: ["attempt", "runId", "source"],
+    tags: [],
+  },
+  "jobs.runnerActions.killRunPlaceholder": { args: [], tags: [] },
+  "jobs.runnerActions.killTitle": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.killWait": { args: [], tags: [] },
+  "jobs.runnerActions.killWaitHint": { args: [], tags: [] },
+  "jobs.runnerActions.killWaiting": { args: [], tags: [] },
+  "jobs.runnerActions.killWaitingPending": { args: [], tags: [] },
+  "jobs.runnerActions.killed": { args: ["count", "runner"], tags: [] },
+  "jobs.runnerActions.nonLocalHint": { args: [], tags: [] },
+  "jobs.runnerActions.notConfigurable": { args: [], tags: [] },
+  "jobs.runnerActions.notLocalKill": { args: [], tags: [] },
+  "jobs.runnerActions.notLocalOther": { args: [], tags: [] },
+  "jobs.runnerActions.notLocalResetStats": { args: [], tags: [] },
+  "jobs.runnerActions.pause": { args: [], tags: [] },
+  "jobs.runnerActions.pauseError": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.paused": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.pausedRemote": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.reschedule": { args: [], tags: [] },
+  "jobs.runnerActions.resetConfirm": { args: [], tags: [] },
+  "jobs.runnerActions.resetDescription": { args: [], tags: [] },
+  "jobs.runnerActions.resetDone": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.resetPending": { args: [], tags: [] },
+  "jobs.runnerActions.resetStats": { args: [], tags: [] },
+  "jobs.runnerActions.resetTitle": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.resume": { args: [], tags: [] },
+  "jobs.runnerActions.resumeConfirm": { args: [], tags: [] },
+  "jobs.runnerActions.resumeDescription": { args: [], tags: [] },
+  "jobs.runnerActions.resumePending": { args: [], tags: [] },
+  "jobs.runnerActions.resumeTitle": { args: ["runner"], tags: [] },
+  "jobs.runnerActions.resumeTriggerNow": { args: [], tags: [] },
+  "jobs.runnerActions.resumed": { args: ["now", "remote", "runner"], tags: [] },
+  "jobs.runnerActions.runNotFound": { args: [], tags: [] },
+  "jobs.runnerActions.runnerNotFound": { args: [], tags: [] },
+  "jobs.runnerActions.runnerNotFoundClear": { args: [], tags: [] },
+  "jobs.runnerActions.runnerStopped": { args: [], tags: [] },
+  "jobs.runnerActions.settings": { args: [], tags: [] },
+  "jobs.runnerActions.trigger": { args: [], tags: [] },
+  "jobs.runnerConfig.adoptionPending": { args: ["applied", "seq"], tags: [] },
+  "jobs.runnerConfig.adoptionRefused": { args: ["message"], tags: [] },
+  "jobs.runnerConfig.adoptionRefusedKeys": {
+    args: ["keys", "message"],
+    tags: [],
+  },
+  "jobs.runnerConfig.cancel": { args: [], tags: [] },
+  "jobs.runnerConfig.capHint": { args: ["max", "min"], tags: [] },
+  "jobs.runnerConfig.capHintCode": { args: ["cap", "max", "min"], tags: [] },
+  "jobs.runnerConfig.capHintSingle": { args: [], tags: [] },
+  "jobs.runnerConfig.capPlaceholder": { args: [], tags: [] },
+  "jobs.runnerConfig.capRange": { args: ["max", "min"], tags: [] },
+  "jobs.runnerConfig.capWhole": { args: [], tags: [] },
+  "jobs.runnerConfig.concurrency": { args: [], tags: [] },
+  "jobs.runnerConfig.description": { args: [], tags: [] },
+  "jobs.runnerConfig.executionModeHint": { args: [], tags: [] },
+  "jobs.runnerConfig.executionModeHintCode": { args: ["mode"], tags: [] },
+  "jobs.runnerConfig.keyExecutionMode": { args: [], tags: [] },
+  "jobs.runnerConfig.keyMaxConcurrency": { args: [], tags: [] },
+  "jobs.runnerConfig.keyRunMode": { args: [], tags: [] },
+  "jobs.runnerConfig.keyScheduleScope": { args: [], tags: [] },
+  "jobs.runnerConfig.modeChildProcess": { args: [], tags: [] },
+  "jobs.runnerConfig.modeInProcess": { args: [], tags: [] },
+  "jobs.runnerConfig.modeWorkerThread": { args: [], tags: [] },
+  "jobs.runnerConfig.modesLimited": {
+    args: ["allowed", "count", "missing"],
+    tags: ["code"],
+  },
+  "jobs.runnerConfig.overridden": { args: [], tags: [] },
+  "jobs.runnerConfig.overriddenCode": { args: ["code"], tags: [] },
+  "jobs.runnerConfig.overriddenNone": { args: [], tags: [] },
+  "jobs.runnerConfig.overrideRefused": { args: [], tags: [] },
+  "jobs.runnerConfig.overrideRefusedCode": { args: ["code"], tags: [] },
+  "jobs.runnerConfig.pending": { args: ["applied", "seq"], tags: [] },
+  "jobs.runnerConfig.refusedAllAt": { args: ["message"], tags: ["time"] },
+  "jobs.runnerConfig.refusedKeysAt": {
+    args: ["keys", "message"],
+    tags: ["time"],
+  },
+  "jobs.runnerConfig.refusedList": { args: ["first", "last"], tags: [] },
+  "jobs.runnerConfig.reset": { args: [], tags: [] },
+  "jobs.runnerConfig.resetDone": { args: ["runner"], tags: [] },
+  "jobs.runnerConfig.resetting": { args: [], tags: [] },
+  "jobs.runnerConfig.runModeHint": { args: [], tags: [] },
+  "jobs.runnerConfig.runModeHintCode": { args: ["mode"], tags: [] },
+  "jobs.runnerConfig.runModeParallel": { args: [], tags: [] },
+  "jobs.runnerConfig.runModeSingle": { args: [], tags: [] },
+  "jobs.runnerConfig.save": { args: [], tags: [] },
+  "jobs.runnerConfig.saved": { args: ["runner"], tags: [] },
+  "jobs.runnerConfig.savedPending": { args: ["runner"], tags: [] },
+  "jobs.runnerConfig.saving": { args: [], tags: [] },
+  "jobs.runnerConfig.scopeCluster": { args: [], tags: [] },
+  "jobs.runnerConfig.scopeEvery": { args: [], tags: [] },
+  "jobs.runnerConfig.scopeHint": { args: [], tags: [] },
+  "jobs.runnerConfig.scopeHintCode": { args: ["scope"], tags: [] },
+  "jobs.runnerConfig.scopeOnce": { args: [], tags: [] },
+  "jobs.runnerConfig.scopeProcess": { args: [], tags: [] },
+  "jobs.runnerConfig.sourceCode": { args: ["label"], tags: [] },
+  "jobs.runnerConfig.sourceOverridden": { args: ["label"], tags: [] },
+  "jobs.runnerConfig.title": { args: ["runner"], tags: ["code"] },
+  "jobs.runnerConfig.unlimited": { args: [], tags: [] },
+  "jobs.runnerConfig.useCodeDefault": { args: [], tags: [] },
+  "jobs.runnerConfig.warnExecutionMode": { args: ["mode"], tags: [] },
+  "jobs.runnerConfig.warnLowerCap": { args: ["from", "to"], tags: [] },
+  "jobs.runnerConfig.warnToCluster": { args: [], tags: [] },
+  "jobs.runnerConfig.warnToProcess": { args: [], tags: [] },
+  "jobs.runnerConfig.warnToSingle": { args: [], tags: [] },
+  "jobs.runnerHistory.clear": { args: [], tags: [] },
+  "jobs.runnerHistory.closeLog": { args: [], tags: [] },
+  "jobs.runnerHistory.colAttempt": { args: [], tags: [] },
+  "jobs.runnerHistory.colDetails": { args: [], tags: [] },
+  "jobs.runnerHistory.colDuration": { args: [], tags: [] },
+  "jobs.runnerHistory.colLog": { args: [], tags: [] },
+  "jobs.runnerHistory.colRunId": { args: [], tags: [] },
+  "jobs.runnerHistory.colSource": { args: [], tags: [] },
+  "jobs.runnerHistory.colStarted": { args: [], tags: [] },
+  "jobs.runnerHistory.colStatus": { args: [], tags: [] },
+  "jobs.runnerHistory.dropped": { args: ["count"], tags: [] },
+  "jobs.runnerHistory.droppedHint": { args: ["count"], tags: [] },
+  "jobs.runnerHistory.emptyDescription": { args: [], tags: [] },
+  "jobs.runnerHistory.emptyTitle": { args: [], tags: [] },
+  "jobs.runnerHistory.hideLog": { args: [], tags: [] },
+  "jobs.runnerHistory.hideRun": { args: ["runId"], tags: [] },
+  "jobs.runnerHistory.loadError": { args: [], tags: [] },
+  "jobs.runnerHistory.loading": { args: [], tags: [] },
+  "jobs.runnerHistory.log": { args: [], tags: [] },
+  "jobs.runnerHistory.noRunsToClear": { args: [], tags: [] },
+  "jobs.runnerHistory.openLogOffPage": { args: ["runId"], tags: [] },
+  "jobs.runnerHistory.pages": { args: [], tags: [] },
+  "jobs.runnerHistory.pastEndDescription": { args: [], tags: [] },
+  "jobs.runnerHistory.pastEndTitle": { args: [], tags: [] },
+  "jobs.runnerHistory.runsShown": { args: [], tags: [] },
+  "jobs.runnerHistory.showRun": { args: ["runId"], tags: [] },
+  "jobs.runnerHistory.table": { args: [], tags: [] },
+  "jobs.runnerHistory.title": { args: [], tags: [] },
+  "jobs.runnerSchedule.anchor": { args: [], tags: [] },
+  "jobs.runnerSchedule.anchorHint": { args: [], tags: [] },
+  "jobs.runnerSchedule.atMissing": { args: [], tags: [] },
+  "jobs.runnerSchedule.cancel": { args: [], tags: [] },
+  "jobs.runnerSchedule.cron": { args: [], tags: [] },
+  "jobs.runnerSchedule.cronEmpty": { args: [], tags: [] },
+  "jobs.runnerSchedule.cronFields": { args: ["count"], tags: [] },
+  "jobs.runnerSchedule.cronHint": { args: [], tags: [] },
+  "jobs.runnerSchedule.cronPlaceholder": { args: [], tags: [] },
+  "jobs.runnerSchedule.description": { args: [], tags: [] },
+  "jobs.runnerSchedule.interval": { args: [], tags: [] },
+  "jobs.runnerSchedule.intervalInvalid": { args: [], tags: [] },
+  "jobs.runnerSchedule.intervalPlaceholder": { args: [], tags: [] },
+  "jobs.runnerSchedule.legend": { args: [], tags: [] },
+  "jobs.runnerSchedule.modeCron": { args: [], tags: [] },
+  "jobs.runnerSchedule.modeEvery": { args: [], tags: [] },
+  "jobs.runnerSchedule.modeNone": { args: [], tags: [] },
+  "jobs.runnerSchedule.modeOnce": { args: [], tags: [] },
+  "jobs.runnerSchedule.nextRun": { args: [], tags: ["time"] },
+  "jobs.runnerSchedule.noNextRun": { args: [], tags: [] },
+  "jobs.runnerSchedule.noneNote": { args: [], tags: [] },
+  "jobs.runnerSchedule.rescheduled": { args: ["runner"], tags: [] },
+  "jobs.runnerSchedule.runAt": { args: [], tags: [] },
+  "jobs.runnerSchedule.runAtHint": { args: [], tags: [] },
+  "jobs.runnerSchedule.runAtPast": { args: [], tags: [] },
+  "jobs.runnerSchedule.save": { args: [], tags: [] },
+  "jobs.runnerSchedule.saving": { args: [], tags: [] },
+  "jobs.runnerSchedule.title": { args: ["runner"], tags: ["code"] },
+  "jobs.runnerSchedule.tooLong": { args: ["max"], tags: [] },
+  "jobs.runnerSchedule.tz": { args: [], tags: [] },
+  "jobs.runnerSchedule.tzHint": { args: [], tags: [] },
+  "jobs.runnerSchedule.tzPlaceholder": { args: [], tags: [] },
+  "jobs.runnerSchedule.tzUnknown": { args: ["tz"], tags: [] },
+  "jobs.runnerSchedule.unit": { args: [], tags: [] },
+  "jobs.runnerSchedule.unitHours": { args: [], tags: [] },
+  "jobs.runnerSchedule.unitMinutes": { args: [], tags: [] },
+  "jobs.runnerSchedule.unitSeconds": { args: [], tags: [] },
+  "jobs.runnerSchedule.unscheduled": { args: ["runner"], tags: [] },
+  "jobs.runnerTrigger.args": { args: [], tags: [] },
+  "jobs.runnerTrigger.argsHint": { args: [], tags: [] },
+  "jobs.runnerTrigger.argsPlaceholder": { args: [], tags: [] },
+  "jobs.runnerTrigger.confirm": { args: [], tags: [] },
+  "jobs.runnerTrigger.copyRunId": { args: [], tags: [] },
+  "jobs.runnerTrigger.description": { args: [], tags: [] },
+  "jobs.runnerTrigger.force": { args: [], tags: [] },
+  "jobs.runnerTrigger.forceHint": { args: [], tags: [] },
+  "jobs.runnerTrigger.nonLocalNote": { args: [], tags: [] },
+  "jobs.runnerTrigger.pending": { args: [], tags: [] },
+  "jobs.runnerTrigger.queued": { args: ["runner"], tags: [] },
+  "jobs.runnerTrigger.queuedLocal": { args: ["position"], tags: [] },
+  "jobs.runnerTrigger.queuedRemote": { args: ["position"], tags: [] },
+  "jobs.runnerTrigger.skipBusy": { args: [], tags: [] },
+  "jobs.runnerTrigger.skipFireClaimed": { args: [], tags: [] },
+  "jobs.runnerTrigger.skipLockHeld": { args: [], tags: [] },
+  "jobs.runnerTrigger.skipMaxConcurrency": { args: [], tags: [] },
+  "jobs.runnerTrigger.skipPaused": { args: [], tags: [] },
+  "jobs.runnerTrigger.skipQueueFull": { args: [], tags: [] },
+  "jobs.runnerTrigger.skipStopped": { args: [], tags: [] },
+  "jobs.runnerTrigger.skipped": { args: ["runner"], tags: [] },
+  "jobs.runnerTrigger.started": { args: ["runner"], tags: [] },
+  "jobs.runnerTrigger.startedRun": { args: ["runId"], tags: ["code"] },
+  "jobs.runnerTrigger.title": { args: ["runner"], tags: [] },
+  "jobs.runners.active": { args: [], tags: [] },
+  "jobs.runners.activeHint": { args: [], tags: [] },
+  "jobs.runners.colRunner": { args: [], tags: [] },
+  "jobs.runners.colStatus": { args: [], tags: [] },
+  "jobs.runners.colWhere": { args: [], tags: [] },
+  "jobs.runners.count": {
+    args: ["filtered", "local", "other", "shown"],
+    tags: [],
+  },
+  "jobs.runners.deniedDescription": { args: [], tags: [] },
+  "jobs.runners.deniedTitle": { args: [], tags: [] },
+  "jobs.runners.emptyDescription": { args: [], tags: [] },
+  "jobs.runners.emptyTitle": { args: [], tags: [] },
+  "jobs.runners.filterLabel": { args: [], tags: [] },
+  "jobs.runners.filterPlaceholder": { args: [], tags: [] },
+  "jobs.runners.inFlight": { args: [], tags: [] },
+  "jobs.runners.inFlightHint": { args: [], tags: [] },
+  "jobs.runners.loadError": { args: [], tags: [] },
+  "jobs.runners.loading": { args: [], tags: [] },
+  "jobs.runners.local": { args: [], tags: [] },
+  "jobs.runners.noMatchDescription": { args: ["filter"], tags: [] },
+  "jobs.runners.noMatchTitle": { args: [], tags: [] },
+  "jobs.runners.otherProcess": { args: [], tags: [] },
+  "jobs.runners.otherProcessHint": { args: [], tags: [] },
+  "jobs.runners.pages": { args: [], tags: [] },
+  "jobs.runners.paused": { args: [], tags: [] },
+  "jobs.runners.pausedHint": { args: [], tags: [] },
+  "jobs.runners.search": { args: [], tags: [] },
+  "jobs.runners.table": { args: [], tags: [] },
+  "jobs.runners.title": { args: [], tags: [] },
   "jobs.start.nothingDescription": { args: [], tags: [] },
   "jobs.start.nothingTitle": { args: [], tags: [] },
+  "jobs.state.active": { args: [], tags: [] },
+  "jobs.state.completed": { args: [], tags: [] },
+  "jobs.state.dead": { args: [], tags: [] },
+  "jobs.state.delayed": { args: [], tags: [] },
+  "jobs.state.failed": { args: [], tags: [] },
+  "jobs.state.failedHint": { args: [], tags: [] },
+  "jobs.state.waiting": { args: [], tags: [] },
+  "jobs.state.waitingChildren": { args: [], tags: [] },
   "jobs.summon.checkNone": { args: [], tags: [] },
   "jobs.summon.checkNoneDemand": { args: ["demand", "queue"], tags: [] },
   "jobs.summon.checkOther": { args: ["action"], tags: [] },
@@ -2867,6 +4141,65 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.summonPolicy.workersHint": { args: [], tags: [] },
   "jobs.summonPolicy.workersLabel": { args: [], tags: [] },
   "jobs.summonPolicy.yes": { args: [], tags: [] },
+  "jobs.summoning.budgetLeft": { args: [], tags: [] },
+  "jobs.summoning.circuitHint": { args: ["until"], tags: [] },
+  "jobs.summoning.circuitOpen": { args: [], tags: [] },
+  "jobs.summoning.deniedDescription": { args: [], tags: [] },
+  "jobs.summoning.deniedTitle": { args: [], tags: [] },
+  "jobs.summoning.elsewhere": { args: [], tags: [] },
+  "jobs.summoning.elsewhereHint": { args: [], tags: [] },
+  "jobs.summoning.emptyLocal": { args: [], tags: [] },
+  "jobs.summoning.emptyStored": { args: [], tags: [] },
+  "jobs.summoning.emptyTitle": { args: [], tags: [] },
+  "jobs.summoning.group": { args: [], tags: [] },
+  "jobs.summoning.groups": { args: [], tags: [] },
+  "jobs.summoning.groupsEmpty": { args: [], tags: [] },
+  "jobs.summoning.groupsError": { args: [], tags: [] },
+  "jobs.summoning.groupsLoading": { args: [], tags: [] },
+  "jobs.summoning.inert": { args: [], tags: [] },
+  "jobs.summoning.kindUnknown": { args: [], tags: [] },
+  "jobs.summoning.lastOutcome": { args: [], tags: [] },
+  "jobs.summoning.loadError": { args: [], tags: [] },
+  "jobs.summoning.loading": { args: [], tags: [] },
+  "jobs.summoning.noCircuit": { args: [], tags: [] },
+  "jobs.summoning.noneToday": { args: [], tags: [] },
+  "jobs.summoning.noneYet": { args: [], tags: [] },
+  "jobs.summoning.queue": { args: [], tags: [] },
+  "jobs.summoning.readiness": { args: [], tags: [] },
+  "jobs.summoning.sharedCircuit": { args: [], tags: [] },
+  "jobs.summoning.sharedUnit": { args: ["group"], tags: [] },
+  "jobs.summoning.summonTab": { args: ["queue"], tags: [] },
+  "jobs.summoning.summoner": { args: [], tags: [] },
+  "jobs.summoning.table": { args: [], tags: [] },
+  "jobs.summoning.title": { args: [], tags: [] },
+  "jobs.summoning.unit": { args: [], tags: [] },
+  "jobs.testConnection.allPassed": { args: ["count"], tags: [] },
+  "jobs.testConnection.button": { args: [], tags: [] },
+  "jobs.testConnection.buttonLabel": { args: ["name"], tags: [] },
+  "jobs.testConnection.checkFail": { args: [], tags: [] },
+  "jobs.testConnection.checkPass": { args: [], tags: [] },
+  "jobs.testConnection.checkWarn": { args: [], tags: [] },
+  "jobs.testConnection.connected": { args: [], tags: [] },
+  "jobs.testConnection.connectedWarnings": { args: ["count"], tags: [] },
+  "jobs.testConnection.connectionFailed": {
+    args: ["failed", "total"],
+    tags: [],
+  },
+  "jobs.testConnection.failedWithDetail": {
+    args: ["detail", "problem"],
+    tags: [],
+  },
+  "jobs.testConnection.invalidConfig": { args: ["paths"], tags: [] },
+  "jobs.testConnection.kindAuth": { args: [], tags: [] },
+  "jobs.testConnection.kindConflict": { args: [], tags: [] },
+  "jobs.testConnection.kindMisconfigured": { args: [], tags: [] },
+  "jobs.testConnection.kindQuota": { args: [], tags: [] },
+  "jobs.testConnection.kindThrottled": { args: [], tags: [] },
+  "jobs.testConnection.kindTransient": { args: [], tags: [] },
+  "jobs.testConnection.kindUnknown": { args: ["kind"], tags: [] },
+  "jobs.testConnection.runFailed": { args: [], tags: [] },
+  "jobs.testConnection.testing": { args: [], tags: [] },
+  "jobs.testConnection.timedOut": { args: [], tags: [] },
   "jobs.throughput.barTitle": {
     args: ["completed", "failed", "minute"],
     tags: [],
@@ -2905,6 +4238,291 @@ export const JOBS_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "jobs.updateJob.saving": { args: [], tags: [] },
   "jobs.updateJob.title": { args: [], tags: [] },
   "jobs.updateJob.updated": { args: [], tags: [] },
+  "jobs.worker.crumb": { args: [], tags: [] },
+  "jobs.worker.hiddenDescription": { args: [], tags: [] },
+  "jobs.worker.hiddenTitle": { args: [], tags: [] },
+  "jobs.worker.instances": { args: [], tags: [] },
+  "jobs.worker.instancesTable": { args: ["key"], tags: [] },
+  "jobs.worker.liveCount": { args: ["count"], tags: [] },
+  "jobs.worker.loadError": { args: [], tags: [] },
+  "jobs.worker.loading": { args: [], tags: [] },
+  "jobs.worker.noInstanceDescription": { args: [], tags: [] },
+  "jobs.worker.noInstanceTitle": { args: [], tags: [] },
+  "jobs.worker.noneNamed": { args: [], tags: [] },
+  "jobs.worker.queue": { args: [], tags: [] },
+  "jobs.worker.service": { args: [], tags: [] },
+  "jobs.worker.serviceUnknown": { args: [], tags: [] },
+  "jobs.worker.titlePrefix": { args: [], tags: [] },
+  "jobs.workerActions.blockedStale": { args: [], tags: [] },
+  "jobs.workerActions.blockedTransitioning": { args: [], tags: [] },
+  "jobs.workerActions.configNotAllowed": { args: [], tags: [] },
+  "jobs.workerActions.contended": { args: [], tags: [] },
+  "jobs.workerActions.gone": { args: [], tags: [] },
+  "jobs.workerActions.group": { args: ["id"], tags: [] },
+  "jobs.workerActions.notFound": { args: [], tags: [] },
+  "jobs.workerActions.pause": { args: [], tags: [] },
+  "jobs.workerActions.pauseAsked": { args: ["id"], tags: [] },
+  "jobs.workerActions.pauseFailed": { args: ["id"], tags: [] },
+  "jobs.workerActions.paused": { args: ["id"], tags: [] },
+  "jobs.workerActions.persistKey": { args: [], tags: [] },
+  "jobs.workerActions.persistKeyHint": { args: [], tags: [] },
+  "jobs.workerActions.persistProcess": { args: [], tags: [] },
+  "jobs.workerActions.persistProcessHint": { args: [], tags: [] },
+  "jobs.workerActions.persistence": { args: [], tags: [] },
+  "jobs.workerActions.persistenceNotAllowed": { args: [], tags: [] },
+  "jobs.workerActions.resume": { args: [], tags: [] },
+  "jobs.workerActions.resumeAsked": { args: ["id"], tags: [] },
+  "jobs.workerActions.resumeFailed": { args: ["id"], tags: [] },
+  "jobs.workerActions.resumed": { args: ["id"], tags: [] },
+  "jobs.workerActions.settings": { args: [], tags: [] },
+  "jobs.workerActions.start": { args: [], tags: [] },
+  "jobs.workerActions.startAsked": { args: ["id"], tags: [] },
+  "jobs.workerActions.startFailed": { args: ["id"], tags: [] },
+  "jobs.workerActions.started": { args: ["id"], tags: [] },
+  "jobs.workerActions.stateConflict": { args: ["action"], tags: [] },
+  "jobs.workerActions.stop": { args: [], tags: [] },
+  "jobs.workerActions.stopAsked": { args: ["id"], tags: [] },
+  "jobs.workerActions.stopAskedEveryReplica": { args: ["id"], tags: [] },
+  "jobs.workerActions.stopConfirm": { args: [], tags: [] },
+  "jobs.workerActions.stopDescriptionActive": { args: ["count"], tags: [] },
+  "jobs.workerActions.stopDescriptionIdle": { args: [], tags: [] },
+  "jobs.workerActions.stopTitle": { args: ["id"], tags: [] },
+  "jobs.workerActions.stopped": { args: ["id"], tags: [] },
+  "jobs.workerActions.stoppedEveryReplica": { args: ["id"], tags: [] },
+  "jobs.workerActions.stopping": { args: [], tags: [] },
+  "jobs.workerActions.uncontrollable": { args: [], tags: [] },
+  "jobs.workerCards.analyticsError": { args: [], tags: [] },
+  "jobs.workerCards.analyticsLoading": { args: [], tags: [] },
+  "jobs.workerCards.analyticsRange": { args: [], tags: [] },
+  "jobs.workerCards.analyticsTitle": { args: [], tags: [] },
+  "jobs.workerCards.busyness": { args: [], tags: [] },
+  "jobs.workerCards.busynessChart": { args: ["axis", "key"], tags: [] },
+  "jobs.workerCards.busynessTotals": { args: [], tags: [] },
+  "jobs.workerCards.completed": { args: [], tags: [] },
+  "jobs.workerCards.failed": { args: [], tags: [] },
+  "jobs.workerCards.failedHint": { args: [], tags: [] },
+  "jobs.workerCards.jobsAll": { args: [], tags: [] },
+  "jobs.workerCards.jobsEmptyDescription": { args: [], tags: [] },
+  "jobs.workerCards.jobsEmptyTitle": { args: [], tags: [] },
+  "jobs.workerCards.jobsError": { args: [], tags: [] },
+  "jobs.workerCards.jobsFinished": { args: ["range"], tags: [] },
+  "jobs.workerCards.jobsFinishedAll": { args: ["range"], tags: [] },
+  "jobs.workerCards.jobsHiddenDescription": { args: [], tags: [] },
+  "jobs.workerCards.jobsHiddenTitle": { args: [], tags: [] },
+  "jobs.workerCards.jobsLastAttempt": { args: [], tags: [] },
+  "jobs.workerCards.jobsLoading": { args: [], tags: [] },
+  "jobs.workerCards.jobsNoRange": { args: ["state"], tags: [] },
+  "jobs.workerCards.jobsNoRangeThese": { args: [], tags: [] },
+  "jobs.workerCards.jobsPages": { args: [], tags: [] },
+  "jobs.workerCards.jobsRange": { args: [], tags: [] },
+  "jobs.workerCards.jobsSection": { args: [], tags: [] },
+  "jobs.workerCards.jobsStates": { args: [], tags: [] },
+  "jobs.workerCards.jobsTable": { args: ["key"], tags: [] },
+  "jobs.workerCards.jobsTitle": { args: [], tags: [] },
+  "jobs.workerCards.jobsUnfilterableDescription": { args: [], tags: [] },
+  "jobs.workerCards.jobsUnfilterableTitle": { args: [], tags: [] },
+  "jobs.workerCards.jobsUnrecordedDescription": { args: [], tags: [] },
+  "jobs.workerCards.jobsUnrecordedTitle": { args: [], tags: [] },
+  "jobs.workerCards.meanHint": { args: [], tags: [] },
+  "jobs.workerCards.meanInFlight": { args: [], tags: [] },
+  "jobs.workerCards.meanValue": { args: ["concurrency", "mean"], tags: [] },
+  "jobs.workerCards.mostInFlight": { args: [], tags: [] },
+  "jobs.workerCards.noBusyness": { args: [], tags: [] },
+  "jobs.workerCards.noSamples": { args: [], tags: [] },
+  "jobs.workerCards.samples": { args: [], tags: [] },
+  "jobs.workerCards.samplesHint": { args: [], tags: [] },
+  "jobs.workerCards.throughput": { args: [], tags: [] },
+  "jobs.workerCards.throughputChart": {
+    args: ["axis", "completed", "failed", "key"],
+    tags: [],
+  },
+  "jobs.workerCards.throughputTotals": { args: [], tags: [] },
+  "jobs.workerConfig.bounds": { args: ["max", "min"], tags: [] },
+  "jobs.workerConfig.cancel": { args: [], tags: [] },
+  "jobs.workerConfig.cardTitle": { args: [], tags: [] },
+  "jobs.workerConfig.changePending": { args: [], tags: [] },
+  "jobs.workerConfig.changePendingHint": { args: [], tags: [] },
+  "jobs.workerConfig.code": { args: [], tags: [] },
+  "jobs.workerConfig.codeAsks": { args: ["code"], tags: [] },
+  "jobs.workerConfig.codeAsksFor": { args: [], tags: [] },
+  "jobs.workerConfig.derived": { args: [], tags: [] },
+  "jobs.workerConfig.derivedHint": { args: [], tags: [] },
+  "jobs.workerConfig.dialogDescription": { args: ["key"], tags: ["code"] },
+  "jobs.workerConfig.dialogTitle": { args: ["key"], tags: [] },
+  "jobs.workerConfig.differs": { args: ["id"], tags: ["code"] },
+  "jobs.workerConfig.edit": { args: [], tags: [] },
+  "jobs.workerConfig.example": { args: [], tags: [] },
+  "jobs.workerConfig.hintConcurrency": { args: [], tags: [] },
+  "jobs.workerConfig.hintDrainDelay": { args: [], tags: [] },
+  "jobs.workerConfig.hintHeartbeatInterval": { args: [], tags: [] },
+  "jobs.workerConfig.hintLockDuration": { args: [], tags: [] },
+  "jobs.workerConfig.hintMaxBlock": { args: [], tags: [] },
+  "jobs.workerConfig.hintMaxStalledCount": { args: [], tags: [] },
+  "jobs.workerConfig.hintPollInterval": { args: [], tags: [] },
+  "jobs.workerConfig.hintReportInterval": { args: [], tags: [] },
+  "jobs.workerConfig.hintStalledInterval": { args: [], tags: [] },
+  "jobs.workerConfig.ms": { args: ["value"], tags: [] },
+  "jobs.workerConfig.noOverride": { args: [], tags: [] },
+  "jobs.workerConfig.noneReported": { args: [], tags: [] },
+  "jobs.workerConfig.noneStored": { args: [], tags: [] },
+  "jobs.workerConfig.notReported": { args: [], tags: [] },
+  "jobs.workerConfig.offline": { args: [], tags: [] },
+  "jobs.workerConfig.overridden": { args: [], tags: [] },
+  "jobs.workerConfig.overriddenCode": { args: ["code"], tags: [] },
+  "jobs.workerConfig.overriddenHint": { args: [], tags: [] },
+  "jobs.workerConfig.override": { args: ["count", "seq", "total"], tags: [] },
+  "jobs.workerConfig.overrideWritten": {
+    args: ["count", "seq", "total"],
+    tags: ["time", "written"],
+  },
+  "jobs.workerConfig.pending": { args: [], tags: [] },
+  "jobs.workerConfig.reset": { args: ["key"], tags: [] },
+  "jobs.workerConfig.resetConfirm": { args: [], tags: [] },
+  "jobs.workerConfig.resetDescription": { args: [], tags: [] },
+  "jobs.workerConfig.resetOpen": { args: [], tags: [] },
+  "jobs.workerConfig.resetTitle": { args: ["key"], tags: [] },
+  "jobs.workerConfig.resetToCode": { args: [], tags: [] },
+  "jobs.workerConfig.resetting": { args: [], tags: [] },
+  "jobs.workerConfig.runningWith": { args: [], tags: [] },
+  "jobs.workerConfig.save": { args: [], tags: [] },
+  "jobs.workerConfig.saved": { args: ["key"], tags: [] },
+  "jobs.workerConfig.savedMany": { args: ["count", "key"], tags: [] },
+  "jobs.workerConfig.saving": { args: [], tags: [] },
+  "jobs.workerConfig.setting": { args: [], tags: [] },
+  "jobs.workerConfig.source": { args: [], tags: [] },
+  "jobs.workerConfig.stored": { args: ["seq"], tags: ["time"] },
+  "jobs.workerConfig.table": { args: ["key"], tags: [] },
+  "jobs.workerConfig.useCode": { args: [], tags: [] },
+  "jobs.workerSummon.badge": { args: [], tags: [] },
+  "jobs.workerSummon.badgeBy": { args: ["kind"], tags: [] },
+  "jobs.workerSummon.cardTitle": { args: [], tags: [] },
+  "jobs.workerSummon.deadlineHint": { args: [], tags: [] },
+  "jobs.workerSummon.handle": { args: [], tags: [] },
+  "jobs.workerSummon.hintExitOnIdle": { args: [], tags: [] },
+  "jobs.workerSummon.hintInInvocation": { args: [], tags: [] },
+  "jobs.workerSummon.hintUntilStopped": { args: [], tags: [] },
+  "jobs.workerSummon.instance": { args: [], tags: [] },
+  "jobs.workerSummon.modeExitOnIdle": { args: [], tags: [] },
+  "jobs.workerSummon.modeInInvocation": { args: [], tags: [] },
+  "jobs.workerSummon.modeUntilStopped": { args: [], tags: [] },
+  "jobs.workerSummon.notSetting": { args: [], tags: [] },
+  "jobs.workerSummon.note": { args: [], tags: [] },
+  "jobs.workerSummon.others": { args: ["count"], tags: [] },
+  "jobs.workerSummon.requestedBoth": { args: ["deadline", "mode"], tags: [] },
+  "jobs.workerSummon.requestedDeadline": { args: ["deadline"], tags: [] },
+  "jobs.workerSummon.requestedDeadlineHeader": { args: [], tags: [] },
+  "jobs.workerSummon.requestedMode": { args: ["mode"], tags: [] },
+  "jobs.workerSummon.requestedModeHeader": { args: [], tags: [] },
+  "jobs.workerSummon.runsAs": { args: ["mode"], tags: [] },
+  "jobs.workerSummon.runsAsHeader": { args: [], tags: [] },
+  "jobs.workerSummon.runsAsHint": { args: [], tags: [] },
+  "jobs.workerSummon.startedBy": { args: ["id"], tags: [] },
+  "jobs.workerSummon.summon": { args: [], tags: [] },
+  "jobs.workerSummon.summoner": { args: [], tags: [] },
+  "jobs.workerSummon.table": { args: ["key"], tags: [] },
+  "jobs.workerSummon.unit": { args: ["group"], tags: [] },
+  "jobs.workerSummon.unitHint": { args: ["group"], tags: [] },
+  "jobs.workerSummon.unitOf": { args: [], tags: [] },
+  "jobs.workerSummon.unknownMode": { args: ["mode"], tags: [] },
+  "jobs.workerSweeps.certain": { args: [], tags: [] },
+  "jobs.workerSweeps.consequence": { args: [], tags: [] },
+  "jobs.workerSweeps.uncertain": { args: [], tags: [] },
+  "jobs.workerTable.actions": { args: [], tags: [] },
+  "jobs.workerTable.activeConcurrency": { args: [], tags: [] },
+  "jobs.workerTable.changePending": { args: [], tags: [] },
+  "jobs.workerTable.changePendingHint": { args: [], tags: [] },
+  "jobs.workerTable.completed": { args: [], tags: [] },
+  "jobs.workerTable.completedHint": { args: [], tags: [] },
+  "jobs.workerTable.countsNotReported": { args: [], tags: [] },
+  "jobs.workerTable.failed": { args: [], tags: [] },
+  "jobs.workerTable.failedHint": { args: [], tags: [] },
+  "jobs.workerTable.heartbeat": { args: [], tags: [] },
+  "jobs.workerTable.heartbeatHint": { args: ["rtt"], tags: [] },
+  "jobs.workerTable.hintPaused": { args: [], tags: [] },
+  "jobs.workerTable.hintRestarting": { args: [], tags: [] },
+  "jobs.workerTable.hintRunning": { args: [], tags: [] },
+  "jobs.workerTable.hintStopped": { args: [], tags: [] },
+  "jobs.workerTable.hintStopping": { args: [], tags: [] },
+  "jobs.workerTable.host": { args: [], tags: [] },
+  "jobs.workerTable.keyLink": { args: ["key"], tags: [] },
+  "jobs.workerTable.memory": { args: [], tags: [] },
+  "jobs.workerTable.memoryHint": { args: [], tags: [] },
+  "jobs.workerTable.memoryNotReported": { args: [], tags: [] },
+  "jobs.workerTable.notReporting": { args: [], tags: [] },
+  "jobs.workerTable.notReportingHint": { args: [], tags: [] },
+  "jobs.workerTable.pages": { args: ["label"], tags: [] },
+  "jobs.workerTable.pid": { args: [], tags: [] },
+  "jobs.workerTable.queue": { args: [], tags: [] },
+  "jobs.workerTable.runsIn": { args: [], tags: [] },
+  "jobs.workerTable.started": { args: [], tags: [] },
+  "jobs.workerTable.state": { args: [], tags: [] },
+  "jobs.workerTable.statePaused": { args: [], tags: [] },
+  "jobs.workerTable.stateRestarting": { args: [], tags: [] },
+  "jobs.workerTable.stateRunning": { args: [], tags: [] },
+  "jobs.workerTable.stateStopped": { args: [], tags: [] },
+  "jobs.workerTable.stateStopping": { args: [], tags: [] },
+  "jobs.workerTable.worker": { args: [], tags: [] },
+  "jobs.workerTarget.cardTitle": { args: [], tags: [] },
+  "jobs.workerTarget.differs": { args: [], tags: [] },
+  "jobs.workerTarget.file": { args: [], tags: [] },
+  "jobs.workerTarget.fixedNote": { args: [], tags: [] },
+  "jobs.workerTarget.hintChildProcess": { args: [], tags: [] },
+  "jobs.workerTarget.hintContainer": { args: [], tags: [] },
+  "jobs.workerTarget.hintCustom": { args: [], tags: [] },
+  "jobs.workerTarget.hintInProcess": { args: [], tags: [] },
+  "jobs.workerTarget.hintWorkerThread": { args: [], tags: [] },
+  "jobs.workerTarget.instanceCount": { args: ["count"], tags: [] },
+  "jobs.workerTarget.instances": { args: [], tags: [] },
+  "jobs.workerTarget.kindChildProcess": { args: [], tags: [] },
+  "jobs.workerTarget.kindContainer": { args: [], tags: [] },
+  "jobs.workerTarget.kindCustom": { args: [], tags: [] },
+  "jobs.workerTarget.kindInProcess": { args: [], tags: [] },
+  "jobs.workerTarget.kindWorkerThread": { args: [], tags: [] },
+  "jobs.workerTarget.more": { args: ["count"], tags: [] },
+  "jobs.workerTarget.name": { args: [], tags: [] },
+  "jobs.workerTarget.named": { args: ["name"], tags: [] },
+  "jobs.workerTarget.notReported": { args: [], tags: [] },
+  "jobs.workerTarget.predates": { args: [], tags: [] },
+  "jobs.workerTarget.processor": { args: [], tags: [] },
+  "jobs.workerTarget.processorFile": { args: [], tags: [] },
+  "jobs.workerTarget.processorFunction": { args: [], tags: [] },
+  "jobs.workerTarget.runsIn": { args: [], tags: [] },
+  "jobs.workerTarget.table": { args: ["key"], tags: [] },
+  "jobs.workerTarget.unknownKind": { args: ["kind"], tags: [] },
+  "jobs.workerTarget.unknownYet": { args: [], tags: [] },
+  "jobs.workers.anyHost": { args: [], tags: [] },
+  "jobs.workers.anyQueue": { args: [], tags: [] },
+  "jobs.workers.anyService": { args: [], tags: [] },
+  "jobs.workers.anyState": { args: [], tags: [] },
+  "jobs.workers.chooseValue": { args: [], tags: [] },
+  "jobs.workers.clearFilters": { args: [], tags: [] },
+  "jobs.workers.count": { args: ["servers", "workers"], tags: [] },
+  "jobs.workers.countOf": { args: ["total"], tags: [] },
+  "jobs.workers.deniedDescription": { args: [], tags: [] },
+  "jobs.workers.deniedTitle": { args: [], tags: [] },
+  "jobs.workers.filter": { args: [], tags: [] },
+  "jobs.workers.host": { args: [], tags: [] },
+  "jobs.workers.hostIgnored": { args: ["host"], tags: ["code"] },
+  "jobs.workers.hostsHidden": { args: [], tags: [] },
+  "jobs.workers.loadError": { args: [], tags: [] },
+  "jobs.workers.loading": { args: [], tags: [] },
+  "jobs.workers.noMatchDescription": { args: [], tags: [] },
+  "jobs.workers.noMatchTitle": { args: [], tags: [] },
+  "jobs.workers.noSearchDescription": { args: ["search"], tags: [] },
+  "jobs.workers.noSearchTitle": { args: [], tags: [] },
+  "jobs.workers.noService": { args: [], tags: [] },
+  "jobs.workers.noServiceNote": { args: [], tags: ["code"] },
+  "jobs.workers.noneDescription": { args: [], tags: [] },
+  "jobs.workers.noneTitle": { args: [], tags: [] },
+  "jobs.workers.queue": { args: [], tags: [] },
+  "jobs.workers.searchLabel": { args: [], tags: [] },
+  "jobs.workers.serverTable": { args: ["server"], tags: [] },
+  "jobs.workers.serverTitle": { args: ["host", "pid"], tags: [] },
+  "jobs.workers.service": { args: [], tags: [] },
+  "jobs.workers.state": { args: [], tags: [] },
+  "jobs.workers.title": { args: [], tags: [] },
+  "jobs.workers.unknownHost": { args: [], tags: [] },
+  "jobs.workers.workerCount": { args: ["count"], tags: [] },
   "jobs.workersPanel.emptyDescription": { args: [], tags: [] },
   "jobs.workersPanel.emptyTitle": { args: [], tags: [] },
   "jobs.workersPanel.loadFailed": { args: [], tags: [] },
