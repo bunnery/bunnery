@@ -357,6 +357,16 @@ and error handlers, the body guard and response finalisation.
   `remoteAddress` in the init gives the request a client address.
 - **Adapter over router:** prefer the adapter's `fetch()` to a bare router's,
   which skips the adapter's request options.
+- **Your `Request` stays yours:** `fetch(request)` serves a copy made at
+  entry, `req.request` for the whole request, so a handler's `setHeader`,
+  `removeHeader` or `replaceBody` shows in every header accessor and never
+  in your object. The copy shares your body: once a handler reads it, your
+  `Request` is used, so `clone()` one to send to two apps. A server never
+  saw the copy: use `req.ip`, `req.socket` and `req.signal`, never
+  `server.requestIP(req.request)`. State kept against `req.request` is not
+  found with your `Request`: a fetch handler of your own that answers a
+  thrown error calls `applyErrorTransforms(request, answer)` with the
+  `Request` it passed, never a `WeakMap` keyed by `req.request`.
 - **Real server:** only for WebSockets and streaming: `listen(0)`, then
   `app.url`, then `close()` in `afterAll`.
 - **Logs:** `createTestLogger()` returns `{ logger, events }` for asserting log

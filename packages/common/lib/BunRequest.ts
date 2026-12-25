@@ -1812,6 +1812,12 @@ class BunRequestState {
   bodyDecodingError: BunHttpClientError | undefined = undefined;
   /** `true` once {@link BunRequest.replaceBody} put other bytes in the received body's place. */
   bodyReplaced: boolean = false;
+  /**
+   * `true` once a header write ({@link BunRequest.setHeader},
+   * {@link BunRequest.removeHeader}) has decided whose `Headers` it changes:
+   * see `BunRequest#writableHeaders`.
+   */
+  headersOwned: boolean = false;
   /** Backs BunRequest's `#storageFiles`; see its documentation there. */
   storageFiles: StorageFile[] | Record<string, StorageFile[]> | undefined =
     undefined;
@@ -2026,7 +2032,11 @@ export class BunRequest<
   /**
    * The native request's `Headers`. Read on first use: Bun builds the object
    * only when `request.headers` is read, and a request whose handlers read no
-   * header never pays for it.
+   * header never pays for it. These are the headers as the handlers changed
+   * them (`setHeader`, `removeHeader`, `replaceBody`), and so are
+   * `req.request.headers`, unless a handler assigned a `Headers` of its own
+   * here. A socket-free `fetch()` handed a `Request` serves a copy of it,
+   * so the changes never reach the caller's object.
    */
   get headersObj(): InstanceType<typeof Headers> {
     return (this.#headersObj ??= this.request.headers);
@@ -2543,7 +2553,16 @@ export class BunRequest<
   }
 
   constructor(
-    /** The native Bun/Web `Request` this instance wraps. */
+    /**
+     * The native Bun/Web `Request` this instance wraps. Served, the request
+     * Bun received. For a socket-free `fetch()` handed a `Request`, a copy of
+     * it made at entry: the same URL, method, body and signal, with the
+     * handlers' header changes, while the caller's object keeps its headers.
+     * Its body is the caller's stream, moved to the copy unread. It is one
+     * object for the whole request, so state kept against it stays found. A
+     * server does not know the copy: use `req.ip`, `req.socket` and
+     * `req.signal` rather than passing it to `server.requestIP()` and the like.
+     */
     public request: Request,
     /**
      * The owning `Bun.serve` server — used for connection info (`requestIP`,
@@ -3440,9 +3459,9 @@ export class BunRequest<
    *
    * Served, it is the native request's own `request.signal`. For a
    * socket-free `fetch()` it is its exchange's instead (`SocketFreeExchange`):
-   * `request.signal` there is the caller's own `Request`'s, which aborts only
-   * when the caller aborts it, while this one also aborts when the caller
-   * cancels a streamed body, as a served disconnect does. Read this one to
+   * `request.signal` there follows the caller's own `Request`'s, which aborts
+   * only when the caller aborts it, while this one also aborts when the
+   * caller cancels a streamed body, as a served disconnect does. Read this one to
    * learn that the client left; it is made on first read.
    */
   get signal(): AbortSignal {
@@ -6350,26 +6369,58 @@ export class BunRequest<
     return this.headersObj.has(name);
   }
 
+  /**
+   * The `Headers` a write changes: the native request's own, as
+   * {@link headersObj} has always been. A socket-free `fetch()` handed a
+   * `Request` of this realm serves a copy made at entry, whose headers are
+   * already its own. One handed a foreign request-like (another realm's
+   * `Request`, which cannot be copied) serves the caller's object, and copies
+   * its headers on the first write instead, so a handler's change never
+   * reaches it. Decided once per request, on its first write; a served
+   * request pays one property read.
+   */
+  #writableHeaders(): InstanceType<typeof Headers> {
+    const state = (this.#state ??= new BunRequestState());
+    if (!state.headersOwned) {
+      state.headersOwned = true;
+      const mark = (
+        this.request as Request & {
+          [SOCKET_FREE]?: true | { readonly callerRequest: boolean };
+        }
+      )[SOCKET_FREE];
+      if (
+        typeof mark === "object" &&
+        mark.callerRequest &&
+        (this.#headersObj === undefined ||
+          this.#headersObj === this.request.headers)
+      ) {
+        this.#headersObj = new Headers(this.request.headers);
+      }
+    }
+    return this.headersObj;
+  }
+
   removeHeader(name: string) {
-    this.headersObj.delete(name);
+    this.#writableHeaders().delete(name);
     // Invalidate the cached view; it rebuilds on next access.
     this.#headers = undefined;
   }
 
   setHeader(name: string, value: string | string[], replace = true) {
+    const headers = this.#writableHeaders();
     if (replace) {
-      this.headersObj.delete(name);
+      headers.delete(name);
     }
 
     if (isArray(value)) {
       value.forEach((val) => {
-        this.headersObj.append(name, val);
+        headers.append(name, val);
       });
     } else {
       if (replace) {
-        this.headersObj.set(name, value);
+        headers.set(name, value);
       } else {
-        this.headersObj.append(name, value);
+        headers.append(name, value);
       }
     }
 

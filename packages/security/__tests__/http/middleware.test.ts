@@ -121,3 +121,38 @@ describe("securityMiddleware()", () => {
     expect(security.status().state.inFlight).toBe(0);
   });
 });
+
+describe("the request's state, kept against req.request", () => {
+  /** A guarded router whose middleware writes headers, and whose route reports the state it finds. */
+  const writing = (swap: boolean) => {
+    const { router } = guarded({
+      limits: [{ id: "page", limit: 5, window: "1m", routes: ["GET /s"] }],
+    });
+    router.use((req, _res, next) => {
+      req.setHeader("x-written", "1");
+      req.removeHeader("x-user");
+      // The negative control: a request object replaced under the state.
+      if (swap) req.request = new Request(req.request);
+      next();
+    });
+    router.get("/s", (req, res) => {
+      res.json({ routeKey: requestSecurity(req)?.facts?.routeKey ?? null });
+    });
+    return router;
+  };
+
+  it("is found after a header write in a socket-free fetch(request)", async () => {
+    const request = new Request("http://localhost/s", {
+      headers: { "x-user": "u" },
+    });
+    const answer = await writing(false).fetch(request, from("198.51.100.7"));
+    expect(await answer.json()).toEqual({ routeKey: "GET /s" });
+    expect(request.headers.get("x-user")).toBe("u");
+    // Negative control: replaced, the request has no state to find.
+    const swapped = await writing(true).fetch(
+      new Request("http://localhost/s"),
+      from("198.51.100.8"),
+    );
+    expect(await swapped.json()).toEqual({ routeKey: null });
+  });
+});

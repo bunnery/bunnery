@@ -177,7 +177,7 @@ export function createLive(
     next: NextFunction,
   ): Promise<void> => {
     try {
-      if (!trustedOrigin(req, req.request.headers.get("origin"), trusted)) {
+      if (!trustedOrigin(req, req.headersObj.get("origin"), trusted)) {
         throw new ApiProblem(
           403,
           "forbidden",

@@ -16,7 +16,8 @@
  * - A transform that answers without the body it was given cancels it, so
  *   what writes a stream stops.
  * - An adapter of your own that answers errors outside `res` calls
- *   `applyErrorTransforms(req, response)` on them.
+ *   `applyErrorTransforms(request, response)` on them, with the `Request`
+ *   it served.
  */
 import { createHmac } from "node:crypto";
 import type {
@@ -159,15 +160,13 @@ step("A transform that answers without the body cancels it");
 }
 
 /* ------------------------------------------------------------------ */
-step("An adapter of your own: applyErrorTransforms(req, response)");
+step("An adapter of your own: applyErrorTransforms(request, response)");
 {
   // A plain BunRouter, answered by a fetch handler written here: an error it
   // answers itself would otherwise go out unsigned.
   const router = new BunRouter();
   router.setLogger(noopLogger);
-  const requests = new WeakMap<Request, BunRequest>();
-  router.use((req: BunRequest, res: BunResponse, next: NextFunction) => {
-    requests.set(req.request, req);
+  router.use((_req: BunRequest, res: BunResponse, next: NextFunction) => {
     res.addResponseTransform(sign, { errors: true });
     next();
   });
@@ -179,9 +178,10 @@ step("An adapter of your own: applyErrorTransforms(req, response)");
     try {
       return await router.fetch(request);
     } catch {
+      // The Request it passed to router.fetch() finds the request's
+      // transforms; one bunnery never served gets the answer back unchanged.
       const answer = new Response("Something went wrong", { status: 500 });
-      const req = requests.get(request);
-      return req === undefined ? answer : applyErrorTransforms(req, answer);
+      return applyErrorTransforms(request, answer);
     }
   }
 

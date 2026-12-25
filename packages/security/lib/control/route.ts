@@ -159,10 +159,7 @@ export function addRoute<P, Q, B>(
     if (operator !== null) OPERATORS.set(req.request, operator);
     if (MUTATIONS.has(req.method) && options.csrf !== false) {
       const refusal = csrf?.check(req);
-      if (
-        refusal !== undefined ||
-        !req.request.headers.has(options.csrf.header)
-      ) {
+      if (refusal !== undefined || !req.headersObj.has(options.csrf.header)) {
         // A forged request is not the operator's act: the log only, never the chain.
         plane.logger.info(
           "@bunnery/security api: refused a request as cross-site",

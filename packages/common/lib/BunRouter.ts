@@ -1167,12 +1167,24 @@ export function openSocketFree(
       "fetch(): clientCertificate must be an X509Certificate or its DER bytes (a Uint8Array)",
     );
   }
-  const request = toNativeRequest(input, init, origin);
   if (isRequestLike(input)) {
-    const exchange = new SocketFreeExchange(request, undefined, true, peer);
+    // The current global's own `Request` is copied, once, before any handler
+    // runs; a foreign one (happy-dom's, or a native one once a shim replaced
+    // the global) cannot be, and is served as passed.
+    const exchange =
+      input instanceof Request
+        ? new SocketFreeExchange(
+            copyCallerRequest(input),
+            undefined,
+            true,
+            peer,
+            input,
+          )
+        : new SocketFreeExchange(input, undefined, true, peer);
     if (certificate !== undefined) exchange.clientCertificate = certificate;
     return exchange;
   }
+  const request = toNativeRequest(input, init, origin);
   // The signal the request was built with, read from its `RequestInit`
   // rather than from the request, whose signal Bun creates on first read:
   // `init`'s wins over the init form's, as in `toNativeRequest`'s spread.
@@ -1185,6 +1197,54 @@ export function openSocketFree(
   const exchange = new SocketFreeExchange(request, caller, false, peer);
   if (certificate !== undefined) exchange.clientCertificate = certificate;
   return exchange;
+}
+
+/** The empty body a copy of a used or locked request is given, and reads. */
+const EMPTY_USED_BODY = new Uint8Array(0);
+
+/**
+ * The copy of the caller's `Request` that a socket-free `fetch()` serves, so
+ * the handlers' header changes (`req.setHeader()`, `req.removeHeader()`,
+ * `req.replaceBody()`) are made in place on a request of bunnery's own, and
+ * the caller's object keeps the headers it had. Made once, at entry, so
+ * `req.request` is one object for the whole exchange: the per-request state
+ * kept against it (a `WeakMap` of the app's, bunnery's own) is found after a
+ * header write as before it.
+ *
+ * The same URL without its fragment, method, signal and other members, and
+ * headers of its own. The body moves to the copy unread: the caller's stream
+ * is handed over (`duplex: "half"`), never buffered, so a large upload costs
+ * no memory here, and the caller's `Request` is used once it has gone (Bun
+ * may keep an in-memory body readable on both). A body already read or
+ * locked cannot be handed over: the copy's is an empty one, read at once, so
+ * the handlers find it used, as they would the caller's.
+ */
+function copyCallerRequest(input: Request): Request {
+  const headers = new Headers(input.headers);
+  const gone = input.bodyUsed || input.body?.locked === true;
+  const body = gone ? EMPTY_USED_BODY : input.body;
+  const url = withoutFragment(input.url);
+  const copy =
+    url === input.url
+      ? new Request(input, {
+          headers,
+          body,
+          // Bun needs `duplex` to take a stream as a body.
+          ...(body === null || gone ? {} : { duplex: "half" }),
+        })
+      : new Request(url, {
+          method: input.method,
+          headers,
+          body,
+          signal: input.signal,
+          redirect: input.redirect,
+          ...(body === null || gone ? {} : { duplex: "half" }),
+        });
+  if (gone) {
+    // Marks the copy's body used at once; the read itself has nothing to do.
+    copy.arrayBuffer().catch(ignoreLate);
+  }
+  return copy;
 }
 
 /**

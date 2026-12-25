@@ -1423,6 +1423,30 @@ aborted before the call is answered if its handler answers synchronously, and
 an abort while only the request body is being read, or only an adapter's
 not-found handler is running, takes effect once that step ends.
 
+When you pass `fetch()` a `Request`, `req.request` is a copy of it, made
+once before any handler runs: the same URL, method, body and signal, with
+headers of its own. The handlers' header changes (`req.setHeader()`,
+`req.removeHeader()`, `req.replaceBody()`) are made on the copy, so every
+way of reading a header sees them (`req.get()`, `req.headers`,
+`req.headersObj`, `req.request.headers`, `req.webRequest()`), and your
+`Request` keeps the headers it had. The copy is one object from start to
+end, so anything kept against `req.request` (a `WeakMap` of yours, the
+session and security state bunnery keeps) is found after a header change.
+A server never saw the copy: read the client through `req.ip`, `req.socket`
+and `req.signal`, rather than passing `req.request` to `server.requestIP()`
+or `server.timeout()`. The same holds for an app served by
+`Bun.serve({ fetch: (request) => app.fetch(request) })`. A served request,
+and a `fetch()` given a path or a `RequestInit`, have no caller's object to
+protect: they are never copied, and their changes are made in place.
+
+The copy takes your request's body without reading it: a streamed upload
+is not buffered. The two share that body, so once a handler reads it (with
+the default parsing, as the request is built) your `Request` is used, and
+passing it to a second `fetch()` after a `404` gives that one no body. On
+Bun 1.4.2, the oldest Bun the packages run on, an in-memory body (a string,
+bytes) goes to the copy as soon as `fetch()` is called. To try a request on two apps, make one per
+call (`request.clone()` before the first).
+
 A body that cannot be parsed — declared JSON that does not, or a
 `Content-Encoding` that cannot be decoded — is treated differently by the two.
 The adapter refuses it before routing, as Express's global `json()` parser
@@ -4460,7 +4484,23 @@ reached the middleware, such as a `413`, and the empty `404` of an app without a
 not-found handler never had the transform.
 
 An adapter of your own that answers errors outside `res` calls
-`applyErrorTransforms(req, response)` on them.
+`applyErrorTransforms(request, response)` on them. `request` is the
+`Request` it served: the one it passed to `router.fetch(request)`, or the
+request's `BunRequest`. A socket-free `fetch(request)` serves a copy of the
+caller's `Request`, so `req.request` is not that object, but either finds the
+request's transforms. A request with none, or a `Request` bunnery never
+served, gets the response back unchanged. Nothing is held once the caller
+lets go of its `Request`.
+
+```ts
+async function serve(request: Request): Promise<Response> {
+  try {
+    return await router.fetch(request);
+  } catch {
+    return applyErrorTransforms(request, new Response("Something went wrong", { status: 500 }));
+  }
+}
+```
 
 Examples:
 [`compression.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/07-cors-and-static/compression.ts),

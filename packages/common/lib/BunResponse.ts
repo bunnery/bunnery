@@ -279,10 +279,26 @@ export interface BunResponseTransform {
 }
 
 /** The transforms a request registered with `errors: true`, each with the response it was registered on. */
-const ERROR_TRANSFORMS = new WeakMap<
-  BunRequest,
-  { readonly transform: BunResponseTransform; readonly res: BunResponse }[]
->();
+const ERROR_TRANSFORMS = new WeakMap<BunRequest, ErrorTransformEntry[]>();
+
+/** One `errors: true` transform, with the response it was registered on. */
+interface ErrorTransformEntry {
+  /** The transform. */
+  readonly transform: BunResponseTransform;
+  /** The response it was registered on, given to it as `context.res`. */
+  readonly res: BunResponse;
+}
+
+/**
+ * The request each request with {@link ERROR_TRANSFORMS} is known by outside
+ * the pipeline, for {@link applyErrorTransforms} given a `Request`: its
+ * native request (`req.request`) and, when a socket-free `fetch()` serves a
+ * copy of the caller's `Request`, that caller's object too. Set when the
+ * first such transform is registered, so a request with none is never
+ * recorded; held weakly, so it lasts only as long as the caller keeps its
+ * `Request`.
+ */
+const ERROR_REQUESTS = new WeakMap<Request, BunRequest>();
 
 /** The transforms each `Response` of a request with {@link ERROR_TRANSFORMS} went through. */
 const TRANSFORMED = new WeakMap<Response, readonly BunResponseTransform[]>();
@@ -397,12 +413,26 @@ function passThroughResponse(
  * For an adapter: both `BunHttpAdapter`s call it on whatever
  * `setErrorHandler`'s handlers or the final error page answered, which is
  * built on a response of its own.
+ *
+ * `req` is the request's `BunRequest`, or a `Request` it was served from:
+ * the one an adapter of your own passed to `router.fetch(request)` (which
+ * serves a copy of it, so `req.request` is not that object), or
+ * `req.request`. A request with no such transform, or one bunnery never
+ * served, gets `response` back unchanged.
+ *
+ * ```ts
+ * try {
+ *   return await router.fetch(request);
+ * } catch {
+ *   return applyErrorTransforms(request, new Response("Something went wrong", { status: 500 }));
+ * }
+ * ```
  */
 export function applyErrorTransforms(
-  req: BunRequest,
+  req: BunRequest | Request,
   response: Response,
 ): Response {
-  const registered = ERROR_TRANSFORMS.get(req);
+  const registered = errorTransformsOf(req);
   if (registered === undefined) {
     return response;
   }
@@ -425,6 +455,36 @@ export function applyErrorTransforms(
     throw error;
   }
   return current;
+}
+
+/**
+ * The `errors: true` transforms registered for `req`: a `BunRequest`, or a
+ * `Request` it is known by ({@link ERROR_REQUESTS}). `undefined` for none, and
+ * for a request bunnery never served.
+ */
+function errorTransformsOf(
+  req: BunRequest | Request,
+): ErrorTransformEntry[] | undefined {
+  const own = ERROR_TRANSFORMS.get(req as BunRequest);
+  if (own !== undefined) {
+    return own;
+  }
+  const served = ERROR_REQUESTS.get(req as Request);
+  return served === undefined ? undefined : ERROR_TRANSFORMS.get(served);
+}
+
+/**
+ * Records the requests `req` is known by outside the pipeline
+ * ({@link ERROR_REQUESTS}), when it registers its first `errors: true`
+ * transform.
+ */
+function noteErrorRequest(req: BunRequest): void {
+  const native = req.request;
+  ERROR_REQUESTS.set(native, req);
+  const exchange = (native as SocketFreeRequest)[SOCKET_FREE];
+  if (exchange instanceof SocketFreeExchange && exchange.original !== native) {
+    ERROR_REQUESTS.set(exchange.original, req);
+  }
 }
 
 /** Whether `value` is a chunk `write`/`end` can stream: text or bytes. */
@@ -956,11 +1016,24 @@ export interface ParkedPipeline {
  */
 export class SocketFreeExchange {
   /**
-   * The native request to handle, marked as socket-free: the caller's own
-   * `Request` as it was passed (or the one built from a path or `RequestInit`),
-   * never rebuilt, so its `signal` stays the caller's.
+   * The native request to handle, marked as socket-free, which the handlers
+   * see as `req.request` for the whole exchange. For a `fetch()` handed the
+   * caller's own `Request`, a copy of it made at entry ({@link original} is
+   * the caller's): the same URL, method, body and signal, with headers of its
+   * own, so a handler's header changes are made in place on it and never
+   * reach the caller's object. Otherwise the request built from a path or a
+   * `RequestInit`, or a foreign request-like (another realm's `Request`),
+   * which cannot be copied and is served as it was passed.
    */
   readonly request: Request;
+
+  /**
+   * The caller's own `Request` when {@link request} is a copy of it; otherwise
+   * {@link request} itself. The natives that need the request the caller
+   * holds read this one: its `signal`, and the server's `requestIP()`,
+   * `timeout()` and `upgrade()` through {@link serverFor}.
+   */
+  readonly original: Request;
 
   /**
    * Whether the response streams its body (a `write()` stream, or a stream,
@@ -1017,46 +1090,76 @@ export class SocketFreeExchange {
   clientCertificate: X509Certificate | Uint8Array | undefined = undefined;
 
   /**
+   * Whether {@link request} is the caller's own object, served uncopied (a
+   * foreign request-like), whose headers a handler's header writes must leave
+   * alone: the `BunRequest` copies them on its first write. `false` for a
+   * copy made at entry, whose headers are its own.
+   */
+  readonly callerRequest: boolean;
+
+  /**
    * @param request The native request, as {@link request}.
    * @param caller The caller's signal from its `RequestInit`, if any.
    * @param fromRequest The caller passed a `Request`: its signal is
-   *   `request.signal`, read only when needed, and `caller` is ignored.
+   *   `original.signal`, read only when needed, and `caller` is ignored.
    * @param peer The socket peer to report, as {@link peer}.
+   * @param original The caller's `Request` when `request` is a copy of it,
+   *   as {@link original}.
    */
   constructor(
     request: Request,
     caller: AbortSignal | null | undefined,
     fromRequest: boolean,
     peer?: SocketAddress,
+    original?: Request,
   ) {
     this.request = request;
+    this.original = original ?? request;
     this.#caller = fromRequest ? UNREAD : (caller ?? undefined);
+    this.callerRequest = fromRequest && original === undefined;
     this.peer = peer;
     (request as SocketFreeRequest)[SOCKET_FREE] = this;
   }
 
   /**
    * The server to build the request with: `server` itself when the caller
-   * named no peer, otherwise a view of it whose `requestIP()` reports
-   * {@link peer} (every other member is `server`'s own, bound to it). So
-   * `req.ip`, `req.socket.remoteAddress` and a `trustProxy` setting read the
-   * named peer, as they would a served socket's.
+   * named no peer and {@link request} is not a copy, otherwise a view of it
+   * (every other member is `server`'s own, bound to it). Its `requestIP()`
+   * reports {@link peer}, when the caller named one, so `req.ip`,
+   * `req.socket.remoteAddress` and a `trustProxy` setting read the named
+   * peer, as they would a served socket's. And when {@link request} is a copy,
+   * its `requestIP()`, `timeout()` and `upgrade()` are given {@link original}
+   * in the copy's place, the request the caller holds and a server can know.
    */
   serverFor<TServer extends object>(server: TServer): TServer {
     const peer = this.peer;
-    if (peer === undefined) {
+    const copy = this.request;
+    const original = this.original;
+    if (peer === undefined && copy === original) {
       return server;
     }
-    const requestIP = (): SocketAddress => ({ ...peer });
+    const swap = (request: unknown): unknown =>
+      request === copy ? original : request;
+    const requestIP =
+      peer === undefined ? undefined : (): SocketAddress => ({ ...peer });
     return new Proxy(server, {
       get(target, key) {
-        if (key === "requestIP") {
+        if (key === "requestIP" && requestIP !== undefined) {
           return requestIP;
         }
         const value: unknown = Reflect.get(target, key, target);
-        return typeof value === "function"
-          ? (value as (...args: unknown[]) => unknown).bind(target)
-          : value;
+        if (typeof value !== "function") {
+          return value;
+        }
+        const method = value as (...args: unknown[]) => unknown;
+        if (
+          copy !== original &&
+          (key === "requestIP" || key === "timeout" || key === "upgrade")
+        ) {
+          return (request: unknown, ...rest: unknown[]): unknown =>
+            method.call(target, swap(request), ...rest);
+        }
+        return method.bind(target);
       },
     });
   }
@@ -1321,7 +1424,7 @@ export class SocketFreeExchange {
     }
     let caller = this.#caller;
     if (caller === UNREAD) {
-      const read: unknown = this.request.signal;
+      const read: unknown = this.original.signal;
       // A foreign request-like may carry anything there.
       caller = this.#caller =
         typeof (read as Partial<AbortSignal> | undefined)?.addEventListener ===
@@ -3139,6 +3242,7 @@ export class BunResponse<
       const registered = ERROR_TRANSFORMS.get(this.req);
       if (registered === undefined) {
         ERROR_TRANSFORMS.set(this.req, [entry]);
+        noteErrorRequest(this.req);
       } else if (options.first === true) {
         registered.unshift(entry);
       } else {

@@ -534,7 +534,7 @@ export function createStepUpHandler(
     req: BunRequest,
     keep: (name: string) => boolean,
   ): Headers {
-    const headers = new Headers(req.request.headers);
+    const headers = new Headers(req.headersObj);
     headers.delete("content-length");
     headers.delete("transfer-encoding");
     headers.set("content-type", "application/json");

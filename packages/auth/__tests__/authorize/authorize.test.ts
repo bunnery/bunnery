@@ -326,6 +326,42 @@ describe("authorizeSecurityApi, on a real createSecurityApi", () => {
   });
 });
 
+// #1351: `fetch()` handed the caller's own `Request` leaves its headers
+// alone and gives the handlers a copy, so the session is read from the
+// headers as the handlers left them (`req.headersObj`): a cookie a
+// middleware removed stays removed for better-auth. The control is the same
+// request with the cookie kept.
+describe("the session read from the headers as the handlers left them", () => {
+  /** What authorizeUi decides for a request carrying `cookie`, after a middleware that removes it when `strip` is set. */
+  async function decide(cookie: string, strip: boolean) {
+    const authorize = authorizeUi(auth, roleRules({ admin: ["*"] }));
+    const router = new BunRouter();
+    router.use((req, _res, next) => {
+      if (strip) req.removeHeader("cookie");
+      next();
+    });
+    router.get("/page", async (req: BunRequest, res) => {
+      const decision = await authorize(req, { path: "/page", asset: false });
+      res.json({ allow: decision.allow });
+    });
+    const request = new Request(`${BASE}/page`, { headers: { cookie } });
+    const body = (await (await router.fetch(request)).json()) as {
+      allow: boolean;
+    };
+    // The caller's request keeps its cookie either way.
+    expect(request.headers.get("cookie")).toBe(cookie);
+    return body.allow;
+  }
+
+  test("a removed cookie is no session", async () => {
+    expect(await decide(users.admin.cookie, true)).toBe(false);
+  });
+
+  test("control: the cookie kept is the admin's session", async () => {
+    expect(await decide(users.admin.cookie, false)).toBe(true);
+  });
+});
+
 describe("authorizeUi, on real jobsUi(), securityUi() and docsUi()", () => {
   test("refusals come before the page is built: 401 and 403", async () => {
     expect(await statusOf("/jobs")).toBe(401);

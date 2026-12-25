@@ -13,7 +13,7 @@ import { Database } from "bun:sqlite";
 import { generateKeyPairSync } from "node:crypto";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "bun:test";
-import { ConfigError } from "@bunnery/common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
 import {
   AGENT_HEADER,
   AGENT_REQUEST_ID_HEADER,
@@ -22,6 +22,7 @@ import {
   agentRequestId,
 } from "../../lib/agent/protocol";
 import type { AgentRoute } from "../../lib/agent/protocol";
+import { EVENT_BATCH_FORMAT } from "../../lib/analytics/index";
 import { createSecurityApi } from "../../lib/control/index";
 import { sealedFields } from "../../lib/sealing/index";
 import { memoryStore, sqliteStore } from "../../lib/store/index";
@@ -378,6 +379,53 @@ describe("the agent routes' authentication", () => {
     expect(Number(over.headers.get("retry-after"))).toBeGreaterThan(0);
     cp.clock.advance(60_000);
     expect((await agentCall(cp, "bans", "/agent/bans")).status).toBe(200);
+  });
+});
+
+describe("the events route's header check, kept against req.request", () => {
+  /** An app that writes a header ahead of the plane, served through `fetch(request)` by {@link agentCall}. */
+  const writing = (cp: ControlPlaneFixture) => {
+    const app = new BunHttpAdapter(0, { logger: () => {} });
+    app.use((req, _res, next) => {
+      req.setHeader("x-written", "1");
+      next();
+    });
+    app.use(cp.api.basePath, cp.api.router);
+    return { ...cp, app };
+  };
+  const batch = (cp: ControlPlaneFixture, id: string) =>
+    JSON.stringify({
+      route: "events",
+      format: EVENT_BATCH_FORMAT,
+      batchId: id,
+      service: "checkout",
+      sentAt: cp.clock.now(),
+      events: [],
+      counters: [],
+    });
+
+  it("is found by the handler after a header write: each batch counts once against the rate", async () => {
+    const cp = await controlPlane({
+      agents: { allowEphemeralStore: true, rateLimit: 2 },
+    });
+    const app = writing(cp);
+    for (const id of ["b1", "b2"]) {
+      const sent = await agentCall(app, "events", "/agent/events", {
+        body: batch(cp, id),
+      });
+      expect([id, sent.status, sent.text]).toEqual([
+        id,
+        200,
+        '{"duplicate":false}',
+      ]);
+    }
+    expect(
+      (
+        await agentCall(app, "events", "/agent/events", {
+          body: batch(cp, "b3"),
+        })
+      ).status,
+    ).toBe(429);
   });
 });
 
