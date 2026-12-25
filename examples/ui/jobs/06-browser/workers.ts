@@ -3270,6 +3270,25 @@ try {
         `document.querySelectorAll('[data-testid="worker-instances"] button').length`,
       )) === 0,
   );
+  /** What the analytics route answers: the totals this step compares. */
+  interface Totals {
+    /** Throughput over the range. */
+    jobs: { totals: { completed: number; failed: number } };
+  }
+  const exportsSeries = async () =>
+    await read<Totals>(
+      `/queues/exports/analytics/workers/${KEY.exports}?from=${Date.now() - 3_600_000}&to=${Date.now()}&resolution=60`,
+      viewOnly,
+    );
+  // A worker writes what it counted about once a second, so the held
+  // export's completion can reach its analytics a second after the job
+  // settled, and on a busy machine this step can come sooner. Waited for
+  // before the page opens, which reads the analytics once as it loads.
+  await waitFor(
+    "the held export's completion in api.exports' analytics",
+    async () => (await exportsSeries()).jobs.totals.completed > 0,
+    { timeout: 5_000, interval: 100 },
+  ).catch(() => undefined);
   await open(`/workers/exports/${KEY.exports}`, viewOnly);
   check(
     "a queue whose workers may not be listed: Instances hidden",
@@ -3282,15 +3301,7 @@ try {
         `document.querySelectorAll('tr[data-testid^="worker-row-"]').length`,
       )) === 0,
   );
-  /** What the analytics route answers: the totals this step compares. */
-  interface Totals {
-    /** Throughput over the range. */
-    jobs: { totals: { completed: number; failed: number } };
-  }
-  const hiddenSeries = await read<Totals>(
-    `/queues/exports/analytics/workers/${KEY.exports}?from=${Date.now() - 3_600_000}&to=${Date.now()}&resolution=60`,
-    viewOnly,
-  );
+  const hiddenSeries = await exportsSeries();
   checkEqual(
     "the API counts api.exports' one completed export over the last hour",
     [hiddenSeries.jobs.totals.completed, hiddenSeries.jobs.totals.failed],
