@@ -19,7 +19,7 @@ import {
   watchAuthFailures,
 } from "@bunnery/ui/docs/embed/unauthorized";
 import { ToastProvider } from "../kit/components/ToastProvider";
-import { StepUpNotice } from "./components/StepUpNotice";
+import { StepUpNoticeOnDemand } from "./components/StepUpNoticeOnDemand";
 import { SecurityClientContext, UiConfigContext } from "./context";
 import { MetaProvider } from "./meta/MetaProvider";
 import { RouterProvider } from "./router";
@@ -86,7 +86,7 @@ export function AppProviders({
                   <IdleActivityReporter />
                   <MetaProvider>{children}</MetaProvider>
                 </RouterProvider>
-                <StepUpNotice
+                <StepUpNoticeOnDemand
                   breakGlass={client.breakGlass}
                   onBreakGlassEnded={() => void queryClient.resetQueries()}
                 />

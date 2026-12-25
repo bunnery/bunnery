@@ -164,8 +164,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     localeChunkGzipBytes: 56 * 1024,
   },
   security: {
-    entryBytes: 384 * 1024,
-    entryGzipBytes: 125 * 1024,
+    // The entry with every screen on messages, CAPTCHA, Partners, operator
+    // names and the shared options: 387.7 KiB (125.0 KiB gzipped), measured
+    // 2026-12-25 on Bun 1.5.0+9749a871a, with the step-up notice's dialog and
+    // the step-up itself loaded on demand and the view of a host's query
+    // client left to the mount (395.0 / 127.4 KiB before).
+    entryBytes: 390 * 1024,
+    entryGzipBytes: 127 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
     lazy: true,

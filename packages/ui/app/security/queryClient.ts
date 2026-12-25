@@ -1,7 +1,6 @@
 /** The security app's query cache. */
 import type { DefaultOptions } from "@tanstack/react-query";
 import { QueryClient } from "@tanstack/react-query";
-import { hostQueryClient } from "../kit/hostQueryClient";
 import { isApiError } from "./api/errors";
 
 /** How often a screen re-reads while the live stream is down, ms. */
@@ -21,19 +20,13 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
 export interface CreateQueryClientOptions {
   /** Retry failed reads. Default `true`; tests pass `false`. */
   retry?: boolean;
-  /**
-   * The host's client, for an embedded UI given one: the UI's queries and
-   * mutations then live in its caches, and whatever the UI does to all of
-   * them touches its own alone. Default: a client of its own.
-   */
-  host?: QueryClient;
 }
 
-/** A new query cache. */
-export function createQueryClient(
+/** The defaults of the app's queries and mutations. */
+export function queryDefaults(
   options: CreateQueryClientOptions = {},
-): QueryClient {
-  const defaultOptions: DefaultOptions = {
+): DefaultOptions {
+  return {
     queries: {
       retry: options.retry === false ? false : shouldRetry,
       refetchOnWindowFocus: false,
@@ -41,9 +34,17 @@ export function createQueryClient(
     },
     mutations: { retry: false },
   };
-  return options.host === undefined
-    ? new QueryClient({ defaultOptions })
-    : hostQueryClient(options.host, defaultOptions, "security");
+}
+
+/**
+ * A new query cache. An embedded UI given its host's client takes
+ * `createMountQueryClient` (`mountQueryClient.ts`), so the page never loads
+ * the view of a host's client.
+ */
+export function createQueryClient(
+  options: CreateQueryClientOptions = {},
+): QueryClient {
+  return new QueryClient({ defaultOptions: queryDefaults(options) });
 }
 
 /** Resets a screen's inactive queries ("Reload this screen"), keeping meta. */
