@@ -33,6 +33,7 @@ export const ACTIONS: Record<ApprovalDto["action"], LabelKey> = {
   "serviceIdentity.delete": "serviceIdentityDelete",
   "bans.lift": "bansLift",
   "sessionPolicy.update": "sessionPolicyUpdate",
+  "partnerSettings.update": "partnerSettingsUpdate",
 };
 
 /** A status, for people (its message in {@link APPROVAL_LABELS_TEXT}), and its badge's tone. */

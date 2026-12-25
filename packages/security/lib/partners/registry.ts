@@ -9,6 +9,7 @@
  */
 import type { Logger } from "@bunnery/common";
 import type { SecurityStoreDriver, StoredDoc } from "../store/types";
+import type { ForwardedCertificatePreset } from "@bunnery/common/mtls";
 import type {
   PartnerChange,
   PartnerClient,
@@ -164,7 +165,58 @@ function checkChange(change: PartnerChange, what: string): void {
 }
 
 /** Checks settings by the rules `partnerVerification()` applies to the same options; throws a `ConfigError`. */
-function checkSettings(settings: PartnerSettings): void {
+/** The proxies' conventions `forwardedClientCertificate()` knows. */
+export const CERTIFICATE_PRESETS: readonly ForwardedCertificatePreset[] =
+  Object.freeze([
+    "rfc9440",
+    "envoy",
+    "aws-alb",
+    "gcp",
+    "nginx",
+    "cloudflare",
+    "traefik",
+  ]);
+
+/** A header name, lower-case. */
+const HEADER_NAME = /^[a-z0-9!#$%&'*+.^_`|~-]{1,100}$/;
+
+/** Checks the settings' certificate source. */
+function checkCertificate(
+  certificate: unknown,
+  fail: (message: string) => never,
+): void {
+  const from = isObject(certificate) ? certificate.from : undefined;
+  if (
+    !isObject(certificate) ||
+    Object.keys(certificate).some((key) => key !== "from")
+  )
+    fail("certificate must be { from }");
+  if (typeof from === "string") {
+    if (!(CERTIFICATE_PRESETS as readonly string[]).includes(from))
+      fail(
+        `certificate.from must be one of ${CERTIFICATE_PRESETS.join(", ")} or { header }, not ${JSON.stringify(from)}`,
+      );
+    return;
+  }
+  if (
+    !isObject(from) ||
+    typeof from.header !== "string" ||
+    !HEADER_NAME.test(from.header) ||
+    (from.thumbprint !== undefined && from.thumbprint !== true) ||
+    Object.keys(from).some((key) => key !== "header" && key !== "thumbprint")
+  )
+    fail(
+      "certificate.from must be a preset or { header, thumbprint? }, the header's name in lower case",
+    );
+}
+
+/**
+ * Checks the gateway settings as `putSettings()` does, throwing its
+ * `ConfigError`.
+ *
+ * @internal
+ */
+export function checkSettings(settings: PartnerSettings): void {
   const fail = (message: string): never => {
     throw new ConfigError(`partnerRegistry(): settings: ${message}`);
   };
@@ -174,10 +226,11 @@ function checkSettings(settings: PartnerSettings): void {
       key !== "publicOrigin" &&
       key !== "tokenEndpoint" &&
       key !== "proxies" &&
-      key !== "floor"
+      key !== "floor" &&
+      key !== "certificate"
     )
       fail(
-        `${key} is not a setting: publicOrigin, tokenEndpoint, proxies and floor are`,
+        `${key} is not a setting: publicOrigin, tokenEndpoint, proxies, floor and certificate are`,
       );
   if (parseOrigin(settings.publicOrigin) !== settings.publicOrigin)
     fail(
@@ -218,6 +271,8 @@ function checkSettings(settings: PartnerSettings): void {
       }
     }
   }
+  if (settings.certificate !== undefined)
+    checkCertificate(settings.certificate, fail);
   if (
     settings.floor !== undefined &&
     settings.floor !== "production" &&

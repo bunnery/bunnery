@@ -2,11 +2,12 @@
  * The OpenAPI document `bun run gen:client` turns into the security app's
  * route map (`app/security/api/routes.gen.ts`): served by a real
  * `createSecurityApi()` with every optional part on (agents, break-glass,
- * alerting),
+ * alerting, partners),
  * so every route the UI may call is in it. Throwaway keys; nothing is kept.
  */
 import { generateKeyPairSync } from "node:crypto";
 import { createSecurityApi } from "@bunnery/security/control";
+import { partnerRegistry } from "@bunnery/security/partners";
 import { memoryStore } from "@bunnery/security/store";
 
 /** The document of every route the UI may call. */
@@ -19,8 +20,12 @@ export default async function routesOpenApi(): Promise<{
     memoryCost: 4096,
     timeCost: 1,
   });
+  const store = memoryStore();
+  // The partner routes are mounted only with a registry.
+  const partners = partnerRegistry({ store, logger: () => {} });
   const api = createSecurityApi({
-    store: memoryStore(),
+    store,
+    partners,
     authenticate: () => ({ id: "gen" }),
     owners: ["gen"],
     allowWithoutStepUp: true,
@@ -50,5 +55,6 @@ export default async function routesOpenApi(): Promise<{
   const openapi = api.openapi();
   api.live.close();
   api.close();
+  partners.close();
   return { openapi };
 }

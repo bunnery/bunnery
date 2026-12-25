@@ -59,9 +59,10 @@ export interface Recording {
     status: number,
     reason: string | undefined,
   ) => void;
-  /** Records a verified call, then checks its address. */
+  /** Records a verified call (or a client the token endpoint authenticated), then checks its address. */
   readonly verified: (
     req: BunRequest,
+    endpoint: PartnerEvent["endpoint"],
     client: PartnerClient,
     address: string,
     keyId: string | undefined,
@@ -232,12 +233,12 @@ export function createRecording(
         now,
       );
     },
-    verified: (req, client, address, keyId) => {
+    verified: (req, endpoint, client, address, keyId) => {
       const now = Date.now();
       const key = keyOf(address);
       const base = {
         at: now,
-        endpoint: "requests",
+        endpoint,
         client: client.id,
         ...(client.partner === undefined ? {} : { partner: client.partner }),
         address,

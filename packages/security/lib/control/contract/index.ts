@@ -119,6 +119,13 @@ export type {
   AlertSeverity,
   OpenAlertDto,
 } from "./alerts";
+export type {
+  IssuedPartnerSecretDto,
+  PartnerCertificateInfoDto,
+  PartnerClientDto,
+  PartnerSettingsDto,
+  SignatureBaseResultDto,
+} from "./partners";
 export { RULE_TEST_LIMITS } from "./ruleTest";
 // A rule's regex verdict, for an editor checking as the operator types
 // (PR-U5): the same check the control plane runs; it imports nothing.

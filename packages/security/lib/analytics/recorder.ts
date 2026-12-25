@@ -91,7 +91,7 @@ export const ANALYTICS_METRICS = Object.freeze({
   crawlers: "crawlers",
   /** Partner calls and token requests refused (`./partners`): `{ client, code }`, `client` `(none)` before the client is known. */
   partnersRefused: "partners.refused",
-  /** Partner calls verified: `{ client }`. */
+  /** Partner calls verified and clients the token endpoint authenticated: `{ client, key }`, the matching credential's key id. */
   partnersRequests: "partners.requests",
   /** Partner calls from an address their client had not called from: `{ client, kind: "ip", subject }`. */
   partnersNewAddress: "partners.new-address",

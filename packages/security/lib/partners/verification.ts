@@ -504,7 +504,13 @@ export function partnerVerification(
       return;
     }
     VERIFIED.set(req, outcome);
-    recording?.verified(req, outcome.client, outcome.address, outcome.keyId);
+    recording?.verified(
+      req,
+      "requests",
+      outcome.client,
+      outcome.address,
+      outcome.keyId,
+    );
     next();
   };
 

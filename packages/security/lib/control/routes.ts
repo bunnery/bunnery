@@ -24,6 +24,7 @@ import { callerCheck } from "./caller";
 import * as A from "./analyticsSchemas";
 import { analyticsRoutes } from "./analyticsRoutes";
 import { alertRoutes } from "./alertRoutes";
+import { partnerRoutes } from "./partnerRoutes";
 import { ruleTestRoutes } from "./ruleTestRoutes";
 import { draftEffectRoutes } from "./draftEffect";
 import type { Alerting } from "./alerts/alerting";
@@ -139,6 +140,7 @@ export function routes(
           builtInRbac: options.authorize === undefined,
           breakGlass: options.breakGlass !== undefined,
           sessions: options.sessions !== undefined,
+          partners: options.partners !== undefined,
           store: {
             name: plane.store.name,
             durable: plane.store.capabilities.durable,
@@ -1678,6 +1680,9 @@ export function routes(
     },
     ...analyticsRoutes(),
     ...(alerting === undefined ? [] : alertRoutes(alerting)),
+    ...(options.partners === undefined
+      ? []
+      : partnerRoutes(options.partners, options.approvals)),
     ...ruleTestRoutes(options),
     ...draftEffectRoutes(),
   ];

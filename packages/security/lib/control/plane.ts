@@ -70,6 +70,8 @@ import {
   SECURITY_ROLES,
 } from "./contract/constants";
 import { validatePolicy } from "../policy/schema";
+import type { PartnerSettings } from "../partners/types";
+import { partnersOf, savePartnerSettings } from "./partnerSettings";
 import { dangerousChanges } from "./dangerous";
 import { diffPolicies, mergePolicies } from "./merge";
 import {
@@ -172,6 +174,12 @@ type ApprovalPayload =
       kind: "sessionPolicy.update";
       policy: SessionPolicy;
       revision: number | null;
+    }
+  | {
+      kind: "partnerSettings.update";
+      settings: PartnerSettings;
+      revision: number | null;
+      reason: string;
     };
 
 /** An approval's stored body. */
@@ -1762,7 +1770,9 @@ export class ControlPlane {
           ? "bans:write"
           : approval.action === "sessionPolicy.update"
             ? "sessions:write"
-            : "identities:write";
+            : approval.action === "partnerSettings.update"
+              ? "partners:write"
+              : "identities:write";
   }
 
   /**
@@ -1896,6 +1906,38 @@ export class ControlPlane {
           payload.policy,
           payload.revision,
         );
+      case "partnerSettings.update": {
+        const registry = partnersOf(this);
+        if (registry === undefined)
+          throw new ApiProblem(
+            409,
+            "conflict",
+            "this control plane no longer manages partners (no partners option)",
+          );
+        const revision = await this.#audited(
+          {
+            action: "partner.settings.update",
+            scope: "global",
+            target: {
+              kind: "partnerSettings",
+              id: "default",
+              revision: (payload.revision ?? 0) + 1,
+            },
+            after: payload.settings,
+            extra: { reason: payload.reason, approval: approval.id },
+          },
+          async () =>
+            await savePartnerSettings(
+              this.store,
+              registry,
+              payload.settings,
+              payload.revision,
+              author.id,
+              payload.reason,
+            ),
+        );
+        return { revision };
+      }
     }
   }
 
