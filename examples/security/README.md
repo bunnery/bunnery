@@ -8,7 +8,9 @@ sign-in protection, challenges, verified crawlers, API keys, shared state,
 secrets sealed at rest, policies kept in a file or a store, testing a policy
 with simulated attacks, a fleet of agents behind a control plane, three
 APIs on one host sharing a Redis, and the control plane itself: groups and
-signed bundles, approvals and the audit chain, analytics and alerts.
+signed bundles, approvals and the audit chain, analytics and alerts, and
+partners' OAuth clients: their authentication, token binding, signed calls
+and credential rotation.
 
 Each file is a script. Its opening comment says what it shows and how to run
 it; its output narrates what happened, and the `✓` lines are assertions (a
@@ -62,6 +64,11 @@ verified by a fixed resolver, Turnstile and hCaptcha by an injected
 | `20-control` | `idle-timeout.ts` — the idle timeout on a fake clock, with the host's `sessions` hooks (`end`, `factors`, `verify`): off, `GET /session` answers `idle: null`; saved at two minutes warned 30 s before, it answers `idle.timeoutMs` 120000 and `remainingMs`; reading and polling never extend it, nor does a kind the setting did not choose (the negative control), while the pointer does; in the last 30 s only `confirm` counts; two idle minutes later a request is `401 session_expired`, `end` signs the session out, `session.expire` is audited and a new session starts afresh; a caller without a session id is exempt; with `onExpire: "lock"` a session whose browser asked is `401 session_locked`, `GET /session` says `state: "locked"`, a wrong password is `422 unlock_failed` with 4 tries left and the right one opens it, `end` never called |
 | `21-analytics` | `analytics.ts` — `analyticsHook` feeding `createAnalyticsRecorder`, `createEventRing` and `createRedactor` on a fake clock: one event per refusal with the bearer token and a query token `[redacted]`, the minute's requests by action once it closes, `top.refused` (top-K), the exact refusals per subject per day, and `analyticsMaintenance` rolling the minutes into an hour after its grace |
 | `22-alerts` | `alerts.ts` — alerting on a fake clock with its queue worked by hand: a webhook channel to a local receiver (its secret shown once), the `ruleTripped` preset raising on reported counters, the receiver checking `x-bun-security-signature` with `signWebhook` (a wrong secret and a changed body refused), and a flood of one kind sent once with the other four held for a digest |
+| `23-partners` | `client-authentication.ts` — a partner's client at the token endpoint by each method: a secret the server issued (`issueClientSecret`, only its SHA-256 kept) and a wrong one; a signed JWT assertion (`createClientAssertion`) accepted once, and one signed by another key; a registered client certificate forwarded by the proxy, another certificate, and the proxy's header sent from outside; and a client refused any method but its own |
+| `23-partners` | `token-binding.ts` — a token bound to nothing on signed calls (the copied token alone refused), to the client certificate (`cnf.x5t#S256`: no certificate and another one refused), and to a DPoP key (`cnf.jkt`: a token request without a proof, the token sent as `Bearer`, a proof by another key and a replayed proof refused) |
+| `23-partners` | `request-signing.ts` — calls signed with an Ed25519 key and with an HMAC secret, the body covered by `Content-Digest` (a body changed on the way refused), an unsigned call and a replayed one refused, `/partner/payments` requiring `idempotency-key` in the signature (`requests({ components })`) while `/partner/orders` does not, and the floor refusing a client with a bearer token alone |
+| `23-partners` | `rotation.ts` — `rotateCredentials` on a secret and a signing key: during a 7-day overlap the old and the new both work, each under its own key id; once the overlap has run out only the new; and an ended credential dropped by the next rotation |
+| `23-partners` | `nest-partners.ts` — the same on NestJS (`modules/`, one role per file): `SecurityModule.forRoot({ partners })`, a token endpoint through `@InjectPartners()`, `PartnerGuard` and `@Partner()`, an unsigned call refused with the partner problem, `@PartnerRoute({ components })` on payments, and the module refusing to start without `rawBody: true` |
 
 ## Servers
 

@@ -223,7 +223,9 @@ describe("the security demo", () => {
     ).json()) as {
       tick: number;
     };
-    expect(status.tick).toBe(30);
+    // Thirty in beforeAll; other tests tick too, and may run first under
+    // --randomize.
+    expect(status.tick).toBeGreaterThanOrEqual(30);
   });
 
   it("seeds the services, their agents, policies at every scope and alert rules", async () => {
@@ -248,7 +250,8 @@ describe("the security demo", () => {
     ]) {
       expect((await read(`/policies/${scope}`)).head).not.toBe(null);
     }
-    expect(((await read("/alerts/rules")).items as unknown[]).length).toBe(4);
+    // Four of the demo's own and the two partner presets.
+    expect(((await read("/alerts/rules")).items as unknown[]).length).toBe(6);
   });
 
   it("leaves one dangerous change waiting for the browser's operator to approve", async () => {
@@ -256,7 +259,13 @@ describe("the security demo", () => {
       status: string;
       author: string;
     }[];
-    const pending = approvals.filter((a) => a.status === "pending");
+    // The seed's: the step-up tests open approvals of their own, by the
+    // admin, and may run first under --randomize.
+    const pending = approvals.filter(
+      (a) =>
+        a.status === "pending" &&
+        a.author !== playgroundAuth.userId(OPERATORS[0].email),
+    );
     expect(pending).toHaveLength(1);
     expect(pending[0]?.author).toBe(
       playgroundAuth.userId(INTERNAL_OPERATORS["security-reviewer"]),
@@ -276,6 +285,7 @@ describe("the security demo", () => {
       "api-key-abuse",
       "canary",
       "captcha-sign-in",
+      "partner",
     ] as const) {
       expect(figures[kind].refused).toBeGreaterThan(0);
     }
@@ -314,6 +324,29 @@ describe("the security demo", () => {
     }, 20_000);
     expect(conflict).toBe(true);
   }, 60_000);
+
+  it("the partner: its client and settings in the control plane, its calls counted under its key", async () => {
+    expect((await read("/meta")).partners).toBe(true);
+    expect((await read("/partners/settings")).publicOrigin).toBe(
+      "https://partner-api.playground.test",
+    );
+    // Its signed calls pass: more were sent than refused.
+    const figures = demo.figures().partner;
+    expect(figures.requests).toBeGreaterThan(figures.refused * 2);
+    // The agent reports the counters; the key's "last used" follows.
+    const used = await until(async () => {
+      await demo.tick();
+      const client = await read("/partners/clients/acme-orders");
+      const signing = client.requestSigning as {
+        keys?: { keyId: string; lastUsedAt?: number | null }[];
+      };
+      return (signing.keys ?? []).some(
+        (key) =>
+          key.keyId === "acme-2026" && typeof key.lastUsedAt === "number",
+      );
+    }, 30_000);
+    expect(used).toBe(true);
+  }, 45_000);
 
   it("an alert fires and its email is kept", async () => {
     await demo.api.alerts!.evaluate();
