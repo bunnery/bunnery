@@ -1233,7 +1233,10 @@ const security = createSecurity({
   decides. Opening raises the `captcha.unavailable` warning (`onWarning`,
   `status().warnings`), and `security.status().captcha.providers` gives
   each provider's `state` (`up`, `down`, `trial`), `failures`,
-  `downUntil` and `lastUnavailableAt`. `captchaProviders()`'s `breaker:
+  `downUntil`, `lastUnavailableAt` and `lastError` (the provider's error
+  code, or `unavailable`), beside what it is (`kind`, the provider's own
+  id) and whether its answers carry a `score` or an `action`.
+  `captchaProviders()`'s `breaker:
   { failures, window, cooldown }` changes it, `breaker: false` turns it
   off. It is in memory, per process.
 - **The token** is read from the first of: the header
@@ -1280,8 +1283,15 @@ const security = createSecurity({
 - **Signals and analytics.** Every verified token signals
   `captcha.passed`, `captcha.failed`, `captcha.unavailable` or
   `captcha.escalated` (a missing token signals nothing), which counted rules and the ladder's weights
-  can name; `onSignal` is told the provider in `detail.captcha`, and the
-  analytics recorder counts them as `captcha { provider, outcome }`.
+  can name; `onSignal` is told the provider in `detail.captcha`, why a
+  token failed or a provider could not answer in `detail.captchaReason`,
+  the answer's score in `detail.captchaScore` and the rule's action in
+  `detail.captchaAction`. The analytics recorder counts them as
+  `captcha { provider, outcome }`, the reasons as
+  `captcha.reason { provider, reason }`, and the scores as a histogram,
+  `captcha.score { provider, action, le }` (`le` the bucket's upper bound,
+  `CAPTCHA_SCORE_BUCKETS` from `./analytics`: `0.1` to `1.0`), where a
+  reCAPTCHA key over its quota shows as a flat `0.9`.
 - **A route that requires one in code.** `requireCaptcha()` from `./http`
   marks a @bunnery/common route, as `securityProfile()` does, and Nest's
   `@RequireCaptcha()` (in @bunnery/nest's `./security`) a handler or a
@@ -2844,10 +2854,14 @@ await agent.ready; // the last known good is in, before the control plane is ask
 - **Heartbeats** every 30 s say what the agent enforces; `GET /agents`
   shows each agent `ok`, `late` (3 missed), `offline` (10 missed),
   `signature-failing`, `revoked`, `never-seen` or `unreadable` (below). A heartbeat also carries
-  the engine's warnings, its IP feeds' state and its crawler conflicts
+  the engine's warnings, its IP feeds' state, its crawler conflicts
   (`reported.crawlers`: up to 32, each the crawler, the list entry's key
   or the ban's id, and one range covered, with the count found; checked
-  again when the bundle or the bans change, else every 5 minutes). Only an
+  again when the bundle or the bans change, else every 5 minutes) and its
+  CAPTCHA providers (`reported.captcha.providers`: up to 32, each its
+  name, `kind`, whether its answers carry a `score` or an `action`, and
+  its breaker's `state`, `failures`, `downUntil`, `lastUnavailableAt` and
+  `lastError` in that process; never a site key or a secret). Only an
   agent holds the crawlers' ranges, so a draft's new conflicts show once it
   is published.
 - **Rotation**: `POST /agents/:id/rotate` (a step-up) shows a new secret
@@ -2935,7 +2949,8 @@ analytics page charts:
 - **More to chart**: give `createSecurity` the recorder's
   `onSignal: analyticsSignalHook({ recorder })` beside `onDecision`, and
   the recorder counts challenge answers (`challenges`), CAPTCHA checks
-  (`captcha { provider, outcome }`), sign-ins
+  (`captcha { provider, outcome }`, `captcha.reason { provider, reason }`
+  and the score histogram `captcha.score { provider, action, le }`), sign-ins
   (`login`, `login.success-after-failures`, `top.usernames-per-ip`) and
   identifier-pattern hits (`patterns`, `top.pattern`), and each verified
   crawler's traffic (`crawlers { crawler, outcome }`: every `request`,

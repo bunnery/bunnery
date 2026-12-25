@@ -239,6 +239,15 @@ The silent ones come first, then the loud ones.
     issuing a secret and saving the gateway settings also ask for a
     step-up). Without the option the API answers `404` and the section
     says so instead of an error.
+18. **Expecting the security UI's CAPTCHA screens to know the providers
+    from the policy.** Providers and their keys live in each service's code
+    (`captchaProviders()`); the policy's CAPTCHA tab, its rule dialog and a
+    service's page learn their names, kinds and breakers from the agents'
+    heartbeats (`GET /agents`). Without `agents:read` on global the tab
+    shows no providers and its provider field is typed by hand, and the
+    service page has no providers card; with no agent connected the tab
+    says so and still saves a rule, which a service without that provider
+    refuses when it takes the policy.
 
 ## Testing
 

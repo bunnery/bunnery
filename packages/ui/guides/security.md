@@ -412,6 +412,7 @@ made without the UI is answered as before.
 | Services: the latest bundle beside an agent's | `bundles:read` on global |
 | Services: New service | `services:write` on global |
 | Services: a service's Save and Delete… | `services:write` on the service (a binding on a group above it covers it) |
+| Services: a service's CAPTCHA providers | `agents:read` on global |
 | Groups: New group | `groups:write` on global |
 | Groups: a group's Edit and Delete | `groups:write` on the group (a binding on a group above it covers it) |
 | Policies (nav and route), the editor, Versions | `policy:read` on the scope |
@@ -421,6 +422,7 @@ made without the UI is answered as before.
 | Policies: Estimate impact (in the publish dialog), Request rules' Test a request link | `rules:test` on the scope |
 | Policies: Crawlers' conflicts (in the section and the publish dialog) | `agents:read` on global |
 | Policies: Crawlers' traffic and spoofed claimants | `analytics:read` on the scope |
+| Policies: the CAPTCHA providers the services report (in the section and its rule editor) | `agents:read` on global |
 | Policies: what a draft does to each service | `policy:read` on the scope, and on each service shown |
 | Bans (nav and route), the list, a ban's detail | `bans:read` on the scope |
 | Bans: New ban, Lift matching…, the New ban form | `bans:write` on the scope |

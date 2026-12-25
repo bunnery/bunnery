@@ -74,6 +74,15 @@ export const ANALYTICS_METRICS = Object.freeze({
   challenges: "challenges",
   /** CAPTCHA tokens checked inline: `{ provider, outcome }` (`passed`, `failed`, `unavailable`, `escalated`). */
   captcha: "captcha",
+  /** Why CAPTCHA tokens failed, or why their provider could not answer: `{ provider, reason }` (`score`, `host`, `replayed`, `unavailable`, …). */
+  captchaReasons: "captcha.reason",
+  /**
+   * The scores CAPTCHA answers carried, a histogram per provider and
+   * action: `{ provider, action, le }`, `le` the bucket's upper bound
+   * (`0.1` … `1.0`; each score counted once, in the first bucket it is at
+   * most), `action` the rule's (`(none)` when it names none).
+   */
+  captchaScores: "captcha.score",
   /** Sign-in outcomes: `{ route, outcome }` (`success`, `failure`). */
   login: "login",
   /** Sign-ins that succeeded after a recent failure from the same address or username: `{ route }`. */
@@ -117,6 +126,34 @@ export const CRAWLER_OUTCOMES = Object.freeze([
 
 /** One of {@link CRAWLER_OUTCOMES}. */
 export type CrawlerOutcome = (typeof CRAWLER_OUTCOMES)[number];
+
+/** The upper bounds of the CAPTCHA score histogram's buckets, as its `le` labels. */
+export const CAPTCHA_SCORE_BUCKETS: readonly string[] = Object.freeze([
+  "0.1",
+  "0.2",
+  "0.3",
+  "0.4",
+  "0.5",
+  "0.6",
+  "0.7",
+  "0.8",
+  "0.9",
+  "1.0",
+]);
+
+/** The `action` label of a score from a rule that names no action. */
+const NO_ACTION = "(none)";
+
+/**
+ * The bucket a CAPTCHA score falls in: the first upper bound it is at
+ * most, a score of 0 in the first; `undefined` for no score or one outside
+ * 0 to 1. Integer arithmetic on tenths, so 0.3 lands in `0.3`.
+ */
+export function scoreBucket(score: number | undefined): string | undefined {
+  if (score === undefined || !(score >= 0 && score <= 1)) return undefined;
+  const tenths = Math.ceil(Math.round(score * 1000) / 100);
+  return CAPTCHA_SCORE_BUCKETS[Math.max(0, tenths - 1)];
+}
 
 /** The crawler limit's hit (`crawlerLimitRule`'s id). */
 const CRAWLER_LIMIT_RULE = "limit:crawler";
@@ -275,6 +312,12 @@ export interface SignalRecord {
   readonly crawler?: string;
   /** The CAPTCHA provider of a `captcha.*` signal (its name in `captchaProviders()`). */
   readonly captcha?: string;
+  /** Why a `captcha.failed` token failed, or a `captcha.unavailable` provider could not answer. */
+  readonly captchaReason?: string;
+  /** The score a `captcha.*` answer carried, from 0 to 1. */
+  readonly captchaScore?: number;
+  /** The CAPTCHA rule's action, for the score histogram. */
+  readonly captchaAction?: string;
   /** When, epoch ms. Default the recorder's clock. */
   readonly at?: number;
 }
@@ -655,13 +698,40 @@ export function createAnalyticsRecorder(
         event === "captcha.unavailable" ||
         event === "captcha.escalated")
     ) {
+      const minute = minuteFor(at);
       add(
-        minuteFor(at),
+        minute,
         at,
         ANALYTICS_METRICS.captcha,
         { provider: input.captcha, outcome: event.slice(8) },
         1,
       );
+      if (
+        input.captchaReason !== undefined &&
+        (event === "captcha.failed" || event === "captcha.unavailable")
+      ) {
+        add(
+          minute,
+          at,
+          ANALYTICS_METRICS.captchaReasons,
+          { provider: input.captcha, reason: input.captchaReason },
+          1,
+        );
+      }
+      const bucket = scoreBucket(input.captchaScore);
+      if (bucket !== undefined) {
+        add(
+          minute,
+          at,
+          ANALYTICS_METRICS.captchaScores,
+          {
+            provider: input.captcha,
+            action: input.captchaAction ?? NO_ACTION,
+            le: bucket,
+          },
+          1,
+        );
+      }
       return;
     }
     if (event === "crawler.not-found" && input.crawler !== undefined) {

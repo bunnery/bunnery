@@ -46,6 +46,7 @@ import type { Ban, BanWrite } from "../engine/bans";
 import { readBanAction } from "../engine/bans";
 import type {
   AgentBanReportBatch,
+  AgentCaptchaProvider,
   AgentCrawlerConflict,
   AgentHeartbeat,
   AgentFeedStatus,
@@ -70,6 +71,7 @@ import {
   agentRequestId,
   artefactSignedBody,
   BAN_REPORT_LIMITS,
+  MAX_HEARTBEAT_CAPTCHA_PROVIDERS,
   MAX_HEARTBEAT_CONFLICTS,
   MAX_HEARTBEAT_FEEDS,
   MAX_HEARTBEAT_WARNINGS,
@@ -127,6 +129,19 @@ export interface AgentEngine {
         readonly updatedAt: number | undefined;
         readonly attemptedAt: number | undefined;
         readonly error: string | undefined;
+      }[];
+    };
+    readonly captcha?: {
+      readonly providers: readonly {
+        readonly provider: string;
+        readonly kind: string;
+        readonly score: boolean;
+        readonly action: boolean;
+        readonly state: "up" | "down" | "trial";
+        readonly failures: number;
+        readonly downUntil: number | undefined;
+        readonly lastUnavailableAt: number | undefined;
+        readonly lastError: string | undefined;
       }[];
     };
   };
@@ -302,6 +317,40 @@ function intelOf(engine: AgentEngine): {
           ? {}
           : { error: feed.error.slice(0, 200) }),
       })),
+    },
+  };
+}
+
+/** The engine's CAPTCHA providers, for a heartbeat: at most {@link MAX_HEARTBEAT_CAPTCHA_PROVIDERS}, names and codes cut to bounds. */
+function captchaOf(engine: AgentEngine): {
+  captcha?: { providers: AgentCaptchaProvider[] };
+} {
+  let providers;
+  try {
+    providers = engine.status?.().captcha?.providers;
+  } catch {
+    return {};
+  }
+  if (providers === undefined || providers.length === 0) return {};
+  const time = (at: number | undefined) =>
+    at === undefined ? null : Math.trunc(at);
+  return {
+    captcha: {
+      providers: providers
+        .slice(0, MAX_HEARTBEAT_CAPTCHA_PROVIDERS)
+        .map((provider) => ({
+          provider: provider.provider.slice(0, 64),
+          kind: provider.kind.slice(0, 64),
+          score: provider.score,
+          action: provider.action,
+          state: provider.state,
+          failures: Math.max(0, Math.trunc(provider.failures)),
+          downUntil: time(provider.downUntil),
+          lastUnavailableAt: time(provider.lastUnavailableAt),
+          ...(provider.lastError === undefined
+            ? {}
+            : { lastError: provider.lastError.slice(0, 64) }),
+        })),
     },
   };
 }
@@ -1040,6 +1089,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       ...(lastError === null ? {} : { lastError: lastError.slice(0, 500) }),
       ...warningsOf(options.security),
       ...intelOf(options.security),
+      ...captchaOf(options.security),
       ...(reporter === undefined ? {} : { bansDropped: reporter.dropped }),
       ...conflictsNow(),
     };

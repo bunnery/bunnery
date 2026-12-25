@@ -724,6 +724,24 @@ export interface AgentDto {
       }[];
       readonly total: number;
     };
+    /**
+     * The engine's CAPTCHA providers: each its name, what it is, what its
+     * answers carry, and its breaker in that process; at most 32. Absent
+     * from an engine with none or an older agent.
+     */
+    readonly captcha?: {
+      readonly providers: readonly {
+        readonly provider: string;
+        readonly kind: string;
+        readonly score: boolean;
+        readonly action: boolean;
+        readonly state: "up" | "down" | "trial";
+        readonly failures: number;
+        readonly downUntil: number | null;
+        readonly lastUnavailableAt: number | null;
+        readonly lastError?: string;
+      }[];
+    };
     /** The engine's warnings in force: kind, since, share; at most 16. */
     readonly warnings?: readonly {
       readonly kind: string;

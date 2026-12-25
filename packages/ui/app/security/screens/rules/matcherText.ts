@@ -1,5 +1,5 @@
 /** The matcher builder's text: its controls, and the targets, comparisons and refusals of a rule's condition. */
-import { defineMessages } from "../../../kit/i18n";
+import { defineMessages } from "../../../kit/i18n/define";
 
 /** The matcher builder's messages. */
 export const MATCHER_TEXT = defineMessages("security.matcher", {

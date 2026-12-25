@@ -30,10 +30,12 @@ import { ErrorView } from "../../components/ErrorView";
 import { useSecurityClient } from "../../context";
 import { Link } from "../../router";
 import { useNavigate, useParams } from "../../routing";
+import { useGlobalCanFn } from "../../meta/hooks";
 import { SCOPE_PARAM } from "../../scope/scope";
 import { withStepUp } from "../../stepUp";
 import { isConflict } from "../lists/policy";
 import { servicesKeys, useAllGroups, useCanOn } from "./queries";
+import { ServiceCaptcha } from "./ServiceCaptcha";
 import { SERVICE_FORM_TEXT } from "./serviceFormText";
 import { ServicesNav } from "./ServicesNav";
 
@@ -123,6 +125,7 @@ function ServiceFormView({
   const navigate = useNavigate();
   const toast = useToast();
   const groups = useAllGroups();
+  const canAgents = useGlobalCanFn()("agents:read");
   // A new service needs the right on global; an existing one, on its own scope.
   const canWrite = useCanOn(
     service === undefined ? "global" : `service:${service.id}`,
@@ -410,6 +413,9 @@ function ServiceFormView({
           </div>
         ) : null}
       </form>
+      {service !== undefined && canAgents ? (
+        <ServiceCaptcha service={service.id} />
+      ) : null}
       {service === undefined ? null : (
         <ConfirmDialog
           open={deleting}

@@ -4,13 +4,20 @@
  * exactly those keys, and every key of the policy has a tab (a test checks
  * it against the schema). How a tab edits them (the user's decision of
  * 2026-11-18): hand-built forms for rules, limits, lists, profiles, the
- * ladder and the crawler allowance; forms generated from the JSON Schema
+ * ladder, the crawler allowance and the CAPTCHA rules; forms generated from the JSON Schema
  * for the simple sections; the JSON editor for the rest.
  */
 
 /** How a tab is built. */
 export type TabKind =
-  "schema" | "lists" | "crawlers" | "limits" | "counted" | "rules" | "json";
+  | "schema"
+  | "lists"
+  | "crawlers"
+  | "limits"
+  | "counted"
+  | "rules"
+  | "captcha"
+  | "json";
 
 /** A tab. */
 export interface PolicyTab {
@@ -86,8 +93,9 @@ export const POLICY_TABS: readonly PolicyTab[] = [
     id: "signin",
     label: "Sign-in",
     kind: "schema",
-    keys: ["profiles", "identifiers", "captcha"],
+    keys: ["profiles", "identifiers"],
   },
+  { id: "captcha", label: "CAPTCHA", kind: "captcha", keys: ["captcha"] },
   { id: "apikeys", label: "API keys", kind: "schema", keys: ["apiKeys"] },
   { id: "json", label: "Whole policy (JSON)", kind: "json", keys: [] },
 ];

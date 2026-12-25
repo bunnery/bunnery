@@ -53,6 +53,7 @@ import { PublishDialog } from "../lists/PublishDialog";
 import { dryRunCount } from "../services/figures";
 import { ConflictList } from "./ConflictList";
 import { useCrawlerConflicts } from "./crawlers";
+import { CaptchaTabSection } from "../lazy";
 import { CrawlersTab } from "./CrawlersTab";
 import { DraftEffect } from "./DraftEffect";
 import { PolicyEditorContext, usePolicyEditor } from "./editorContext";
@@ -418,6 +419,8 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
             />
           </div>
         );
+      case "captcha":
+        return <CaptchaTabSection />;
       case "rules":
         return (
           <RuleEditorSlot
