@@ -4,7 +4,10 @@
  * reset on, and the rest off; each test overrides what it needs.
  */
 import type { AuthUiConfig } from "../../../lib/auth/browser/config";
-import type { AuthDescription } from "../../../lib/auth/browser/description";
+import type {
+  AuthDescription,
+  AuthField,
+} from "../../../lib/auth/browser/description";
 import type { UiI18nConfig } from "../../../lib/kit/browser/i18n/types";
 import { DEFAULT_UI_LAYOUT } from "../../../lib/kit/browser/shared";
 
@@ -95,4 +98,42 @@ export function writeShell(config: unknown): void {
   const root = document.createElement("div");
   root.id = "root";
   document.body.append(script, root);
+}
+
+/** An app field of `type`, with the server's rules on. */
+export function appField(overrides: Partial<AuthField> = {}): AuthField {
+  return {
+    name: "company",
+    type: "text",
+    label: "Company",
+    placeholder: null,
+    help: null,
+    required: true,
+    defaultValue: null,
+    options: null,
+    minLength: 2,
+    maxLength: 40,
+    pattern: null,
+    min: null,
+    max: null,
+    step: null,
+    unique: false,
+    signUp: true,
+    profile: "edit",
+    autocomplete: "organization",
+    inputMode: null,
+    enforced: true,
+    messages: {
+      required: "Enter your company.",
+      type: "Enter text.",
+      minLength: "Use at least 2 characters.",
+      maxLength: "Use at most 40 characters.",
+      pattern: "Use letters only.",
+      min: "Too small.",
+      max: "Too large.",
+      step: "Use a whole number.",
+      unique: "Taken.",
+    },
+    ...overrides,
+  };
 }

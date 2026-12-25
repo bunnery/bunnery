@@ -185,7 +185,9 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   // two-factor prompt, the entry measured 297.2 KiB (95.2 KiB gzipped),
   // within the limits; the authenticator setup and its QR encoder are a
   // lazy chunk of 10.2 KiB (4.4 KiB gzipped). With the passwordless and
-  // social ways in, the entry measured 306.9 KiB (97.5 KiB gzipped).
+  // social ways in, the entry measured 306.9 KiB (97.5 KiB gzipped), and
+  // 312.4 KiB (98.9 KiB gzipped) with the account pages, loaded on demand
+  // but with their English in the entry.
   auth: {
     entryBytes: 315 * 1024,
     entryGzipBytes: 100 * 1024,
@@ -210,13 +212,14 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
  * first UI whose screens are all on messages: its en-XA chunk measured 16.1
  * KiB (3.5 KiB gzipped) with the core password pages, and 23.0 KiB (4.6 KiB
  * gzipped) with the two-factor pages (25.7 KiB, 5.0 KiB gzipped, with the
- * passwordless pages), so about 10% above that.
+ * passwordless pages), and 36.2 KiB (6.8 KiB gzipped) with the account
+ * pages, so about 10% above that.
  */
 const LOCALE_CHUNK_BUDGET = {
   /** A chunk, minified. */
-  chunkBytes: 26 * 1024,
+  chunkBytes: 40 * 1024,
   /** A chunk, gzipped. */
-  chunkGzipBytes: 5.5 * 1024,
+  chunkGzipBytes: 7.5 * 1024,
 } as const;
 
 /** Formats bytes as KiB with one decimal, for failure messages. */
