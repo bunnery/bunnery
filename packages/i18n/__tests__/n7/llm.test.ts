@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import { createI18n, defineMessages } from "../../lib/index";
+import { warnings } from "../n2/helpers";
 import { llmTranslator } from "../../lib/llm/index";
 import { answerOf, promptFor } from "../../lib/llm/prompt";
 import { runTranslatorConformance } from "../../lib/testing/index";
@@ -191,6 +192,44 @@ describe("llmTranslator", () => {
     } finally {
       i18n.close();
     }
+  });
+
+  it("passes retryable: false through from complete: one call for a refused key", async () => {
+    const C = defineMessages("retry", { pay: "Pay now" });
+    const callsFor = async (error: Error): Promise<number> => {
+      let calls = 0;
+      const i18n = createI18n({
+        catalogues: [C],
+        locales: ["en", "fr"],
+        limits: { retries: 2, cooldownMs: 60_000 },
+        translate: llmTranslator({
+          complete: async () => {
+            calls++;
+            throw error;
+          },
+        }),
+      });
+      try {
+        await warnings(() => i18n.ready("fr"));
+        expect(i18n.forLocale("fr").t(C.pay)).toBe("Pay now");
+      } finally {
+        i18n.close();
+      }
+      return calls;
+    };
+    expect(
+      await callsFor(
+        Object.assign(new Error("model API answered 401"), {
+          retryable: false,
+        }),
+      ),
+    ).toBe(1);
+    // Negative control: unmarked, it is tried retries + 1 times.
+    expect(
+      await callsFor(
+        Object.assign(new Error("model API answered 503"), { retryAfterMs: 0 }),
+      ),
+    ).toBe(3);
   });
 
   it("refuses options it cannot use", () => {

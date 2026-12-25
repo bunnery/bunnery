@@ -267,6 +267,57 @@ describe("limits", () => {
     ]);
   });
 
+  it("does not retry an error carrying retryable: false, and opens the circuit at once", async () => {
+    let tries = 0;
+    const { seen } = await warnings(async () => {
+      const i18n = createI18n({
+        catalogues: [SHOP],
+        locales: ["fr"],
+        translate: async () => {
+          tries++;
+          throw Object.assign(new Error("wrong key"), { retryable: false });
+        },
+        limits: { retries: 2, cooldownMs: 150 },
+      });
+      const one = (key: "hello" | "bye") =>
+        i18n.ready("fr", {
+          catalogues: [defineMessages("shop", { [key]: SHOP[key].message })],
+        });
+      await one("hello");
+      expect(tries).toBe(1);
+      await one("bye");
+      expect(tries).toBe(1);
+      await sleep(170);
+      await one("bye");
+      expect(tries).toBe(2);
+    });
+    expect(seen).toEqual([
+      "createI18n: the translator failed 1 times in a row; no call for 150 ms, and the text falls back meanwhile",
+      "createI18n: the translator failed 2 times in a row; no call for 150 ms, and the text falls back meanwhile",
+    ]);
+  });
+
+  it("negative control: retryable true, a string or no mark is retried", async () => {
+    for (const mark of [{ retryable: true }, { retryable: "false" }, {}]) {
+      let tries = 0;
+      await warnings(async () => {
+        const i18n = createI18n({
+          catalogues: [SHOP],
+          locales: ["fr"],
+          translate: async () => {
+            tries++;
+            throw Object.assign(new Error("down"), mark, { retryAfterMs: 1 });
+          },
+          limits: { retries: 2 },
+        });
+        await i18n.ready("fr", {
+          catalogues: [defineMessages("shop", { hello: "Hello" })],
+        });
+      });
+      expect(tries, JSON.stringify(mark)).toBe(3);
+    }
+  });
+
   it("opens the circuit once a request has spent its retries, and calls nothing for cooldownMs", async () => {
     let tries = 0;
     const { seen } = await warnings(async () => {

@@ -39,6 +39,8 @@ export function startFakeDeepl(): {
   url: string;
   seen: SeenRequest[];
   plant: (answer: Planted) => void;
+  /** Forgets what was seen and every answer still planted. */
+  reset: () => void;
   stop: () => void;
 } {
   const seen: SeenRequest[] = [];
@@ -73,6 +75,10 @@ export function startFakeDeepl(): {
     url: `http://127.0.0.1:${server.port}`,
     seen,
     plant: (answer) => planted.push(answer),
+    reset: () => {
+      seen.length = 0;
+      planted.length = 0;
+    },
     stop: () => void server.stop(true),
   };
 }
