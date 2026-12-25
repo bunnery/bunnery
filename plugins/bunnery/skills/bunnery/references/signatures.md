@@ -115,6 +115,9 @@ to `DPoP` and adds the proof) and `withContentDigest({ algorithm? })`.
 - **`signRequests()` goes last** in `middleware`, and `dpop()` before it: a
   middleware after the signer that changes a covered header or the URL
   breaks the signature. (`lib/client/index.ts`)
+- **On @bunnery/common, pass `req.headersObj`** to `verifyRequestSignature`,
+  not `req.headers`: that is a plain object without `get()`, which throws
+  and fails the type check (TS2741). (`lib/server/verify.ts`)
 - **Not supported:** components with parameters (`;sf`, `;key`, `;req`,
   `@query-param`) and `@status`. `parseSignatureInput()` answers `undefined`
   for a field with one. (`lib/input.ts`)
@@ -218,7 +221,7 @@ Every name each `exports` entry of @bunnery/signatures's `package.json` exports,
 
 Values: `contentDigest`, `createClientAssertion`, `createDpopProof`, `jwkThumbprint`, `parseSignatureInput`, `serializeSignatureInput`, `signRequest`, `signatureBase`
 
-Types: `ClientAssertionOptions`, `DpopProofOptions`, `ReplayStore`, `SignRequestOptions`, `SignatureInput`, `SignatureParams`, `SignedMessage`
+Types: `ClientAssertionOptions`, `DpopProofOptions`, `ReplayStore`, `SignRequestOptions`, `SignatureInput`, `SignatureParams`, `SignedMessage`, `ThumbprintJwk`
 
 ### `@bunnery/signatures/client`
 

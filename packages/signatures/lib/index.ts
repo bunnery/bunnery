@@ -18,4 +18,5 @@ export type {
   SignatureParams,
   SignedMessage,
   SignRequestOptions,
+  ThumbprintJwk,
 } from "./types";

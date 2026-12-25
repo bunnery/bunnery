@@ -56,7 +56,11 @@ export interface SecureAdminOptions {
    * TLS, as `Bun.serve` takes it. For client certificates: `requestCert:
    * true` and the `ca` that signs them; `rejectUnauthorized` is then set to
    * `true` unless given, and a public bind refuses `false`, which would
-   * admit a client with no certificate.
+   * admit a client with no certificate. The listener verifies a certificate
+   * but cannot say which one it was, so an agent key made with
+   * `certificate` is always refused here: serve the API through
+   * `serveMtls()`, or behind a proxy that forwards the certificate
+   * (`forwardedClientCertificate()`), for those keys.
    */
   readonly tls?: Readonly<Record<string, unknown>> & {
     /** Ask each client for a certificate. */
