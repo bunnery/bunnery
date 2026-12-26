@@ -193,6 +193,63 @@ describe("connectJobsLive, plain", () => {
     expect(items).toEqual(["one", "two"]);
   });
 
+  it("resumes a restarted process from its saved position, and reports what it cannot", async () => {
+    const h = await served({
+      websocket: { replay: { size: 20, maxAgeMs: 60_000 } },
+    });
+    const emails = h.jobs.queue("emails");
+    // The first run: it handles j1, saves its position and stops.
+    const first = live({ url: h.url(h.port) });
+    const { seen } = await tail(
+      first,
+      [jobsLiveChannels.queue("emails")],
+      ["added"],
+    );
+    await emails.add("send", {}, { jobId: "j1" });
+    await waitFor(() => seen.length === 1);
+    const saved = first.position();
+    expect(saved).toEqual({
+      epoch: expect.any(String),
+      seq: expect.any(Number),
+    });
+    first.close();
+
+    /** A next run from `saved`: what it gets in its first moments. */
+    const nextRun = async (url: string) => {
+      const ids: string[] = [];
+      const gaps: string[] = [];
+      const next = live({ url, resumeFrom: saved! });
+      const sub = next.subscribe([jobsLiveChannels.queue("emails")], {
+        events: ["added"],
+        onEvent: (event) => ids.push(event.id ?? ""),
+        onGap: (gap) => gaps.push(gap.reason),
+      });
+      // The server replays what it holds, then acks: ready follows the replay.
+      await sub.ready;
+      next.close();
+      return { ids, gaps };
+    };
+
+    // While it is down, two jobs: the server still holds them.
+    await emails.add("send", {}, { jobId: "j2" });
+    await emails.add("send", {}, { jobId: "j3" });
+    expect(await nextRun(h.url(h.port))).toEqual({
+      ids: ["j2", "j3"],
+      gaps: [],
+    });
+
+    // Past the replay buffer of 20 events: a gap, never a silent loss.
+    for (let index = 4; index <= 30; index++)
+      await emails.add("send", {}, { jobId: `j${index}` });
+    expect((await nextRun(h.url(h.port))).gaps).toEqual(["resume-expired"]);
+
+    // Another server (a restart, another replica): a new epoch.
+    const other = await served();
+    expect((await nextRun(other.url(other.port))).gaps).toEqual([
+      "epoch-changed",
+    ]);
+  });
+
   it("offers bun-jobs.v1 only, and goes through http: as ws:", async () => {
     const h = await served();
     const client = live({

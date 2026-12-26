@@ -147,6 +147,58 @@ Done
 
 Each item is an event, or a gap where events may be missing, in the order they came. Leaving the loop with `break` unsubscribes, and so does an `AbortSignal` passed as `signal`; `close()` ends the loop. Events wait for the loop in a buffer of 1000 (`maxBuffered`): a loop slower than the events loses the oldest, and is told so by a `slow-consumer` gap, rather than slowing the socket.
 
+## Carry on after a restart
+
+A watcher that restarts would miss what happened while it was down. `position()` says where the stream stands; save it after each event you handle, and pass it back as `resumeFrom` on the next run. Create `resume.ts`:
+
+```ts title="resume.ts" from="examples/docs/jobs/how-to/watch-live-events/resume.ts"
+import type { JobsLivePosition } from "@bunnery/jobs/api/contract";
+import { connectJobsLive, jobsLiveChannels } from "@bunnery/jobs/api/contract";
+import { writeFileSync } from "node:fs";
+
+// Where the last run stopped, if it saved one.
+const file = Bun.file("position.json");
+const saved = (await file.exists())
+  ? ((await file.json()) as JobsLivePosition)
+  : undefined;
+
+const live = connectJobsLive({
+  url: "ws://localhost:3000/admin/jobs/ws",
+  resumeFrom: saved,
+  createSocket: (url, protocols) =>
+    new WebSocket(url, {
+      protocols,
+      headers: { authorization: "Bearer let-me-in" },
+    }),
+});
+
+let handled = 0;
+live.subscribe([jobsLiveChannels.queue("emails")], {
+  events: ["failed"],
+  onEvent: (event) => {
+    console.log(`A job failed: ${event.payload.error.message}`);
+    // After handling it, never before: a restart then gets it again.
+    writeFileSync("position.json", JSON.stringify(live.position()));
+    if (++handled === 3) live.close();
+  },
+  onGap: (gap) => console.log(`Some events may be missing (${gap.reason})`),
+});
+```
+
+Run it, then run it again a few seconds later:
+
+```sh title="Terminal"
+bun resume.ts
+```
+
+```text title="You should see"
+A job failed: The mail server refused the message
+A job failed: The mail server refused the message
+A job failed: The mail server refused the message
+```
+
+The second run starts with the failures of the seconds it was not running, all at once: the server keeps the last 1000 events, up to 5 minutes (`websocket.replay` on the server), and sends the ones after the saved position. Down for longer, or after the server restarted, the run is told of a gap instead (`resume-expired` or `epoch-changed`): read the queue again then. An event handled after the last save comes again, so handle each one so that twice does no harm. The client never saves the position itself; a file is enough for a script, a database row suits a service. Subscribe in the same tick as `connectJobsLive()`, as here, so the resume covers the subscription.
+
 ## When the server says no
 
 Leave the server running, and create `refused.ts`, which connects without the header:

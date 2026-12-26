@@ -199,8 +199,9 @@ describe("JobsLive.events()", () => {
     expect(gap?.kind === "gap" && gap.gap).toEqual({
       type: "gap",
       epoch: "e1",
-      fromSeq: 0,
-      toSeq: 6,
+      // e1 to e4 dropped: e1 and e2 for the first overflow, e3 and e4 as it grew.
+      fromSeq: 1,
+      toSeq: 4,
       reason: "slow-consumer",
       channels: ["queue/emails"],
     });

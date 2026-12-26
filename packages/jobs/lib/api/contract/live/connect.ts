@@ -1,6 +1,7 @@
 import type { EventName } from "../constants";
 import type { EventWire, JobsApiAckRejection, JobsApiGapMessage } from "../ws";
 import type {
+  JobsLivePosition,
   JobsLiveSnapshot,
   JobsLiveSocketFactory,
   LiveClientOptions,
@@ -65,6 +66,21 @@ export interface JobsLiveOptions {
    * it at each connection attempt. `jobsLiveUrl()` builds it from `/meta`.
    */
   readonly url: string | (() => string);
+  /**
+   * A position an earlier client's `position()` gave, saved by the app (in
+   * a file, a database): the first connection resumes after it, so a
+   * restarted process gets the events it missed while it was down. The
+   * server replays what it still holds (its `websocket.replay` buffer:
+   * 1,000 events or 5 minutes by default); past that the subscriptions are
+   * told of a `resume-expired` gap, and after a server restart or on
+   * another replica of an `epoch-changed` gap: read the state again over
+   * HTTP then. Events handed out after the position was saved arrive again,
+   * so handle them idempotently. It covers the subscriptions made before
+   * the first connection is live, that is in the same tick as
+   * `connectJobsLive()`. The client never writes the position anywhere
+   * itself. Default: none, start from now.
+   */
+  readonly resumeFrom?: JobsLivePosition;
   /**
    * Encrypts every message, both ways: what `createEncryptor()` of
    * `@bunnery/encryption` returns. The client then offers only the
@@ -184,6 +200,15 @@ export interface JobsLive {
   readonly onChange: (
     listener: (snapshot: JobsLiveSnapshot) => void,
   ) => () => void;
+  /**
+   * Where the connection stands, to save and pass as `resumeFrom` after a
+   * restart: the epoch and the highest `seq` every handler and loop has
+   * been handed (an `events()` loop's waiting events hold it back, so a
+   * position saved after handling an item never passes one not yet read).
+   * `undefined` until the server's first `hello`, unless `resumeFrom` was
+   * given.
+   */
+  readonly position: () => JobsLivePosition | undefined;
   /** The server's id for the current connection, from its `hello`; `undefined` while not live. */
   readonly sessionId: string | undefined;
   /** Closes the socket and stops reconnecting. The subscriptions stay registered. */
@@ -263,7 +288,7 @@ function holderSpec(
   return {
     channels,
     events: handlers.events,
-    onEvent: handlers.onEvent,
+    onEvent: handlers.onEvent && ((event) => handlers.onEvent?.(event)),
     onGap: handlers.onGap,
     onRejected: handlers.onRejected,
   };
@@ -310,6 +335,20 @@ export function connectJobsLive(options: JobsLiveOptions): JobsLive {
     if (encryptor === undefined)
       refuse("sealedPath needs an encryptor: a plain connection seals nothing");
   }
+  const { resumeFrom } = options;
+  if (
+    resumeFrom !== undefined &&
+    (typeof resumeFrom !== "object" ||
+      resumeFrom === null ||
+      typeof resumeFrom.epoch !== "string" ||
+      resumeFrom.epoch === "" ||
+      typeof resumeFrom.seq !== "number" ||
+      !Number.isInteger(resumeFrom.seq) ||
+      resumeFrom.seq < 0)
+  )
+    refuse(
+      "resumeFrom must be what position() returned: { epoch, seq } with a non-empty epoch and a non-negative integer seq",
+    );
   if (createSocket !== undefined && typeof createSocket !== "function")
     refuse("createSocket must be a function");
   if (
@@ -358,6 +397,10 @@ export function connectJobsLive(options: JobsLiveOptions): JobsLive {
     seenLimit: internals.seenLimit,
     maxFrameChars: internals.maxFrameChars,
     rateLimitPauseMs: internals.rateLimitPauseMs,
+    resumeFrom:
+      resumeFrom === undefined
+        ? undefined
+        : { epoch: resumeFrom.epoch, seq: resumeFrom.seq },
   };
   const client = new LiveClient(settings);
 
@@ -408,6 +451,7 @@ export function connectJobsLive(options: JobsLiveOptions): JobsLive {
       );
     },
     snapshot: client.getSnapshot,
+    position: client.position,
     onChange: (listener) =>
       client.subscribe(() => listener(client.getSnapshot())),
     get sessionId() {

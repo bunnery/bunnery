@@ -7983,6 +7983,34 @@ live.close();
   }
   ```
 
+- **`position()` and `resumeFrom`** carry a watcher across a restart of its
+  own process. `position()` is `{ epoch, seq }`: where the stream stands,
+  never past an event a handler or a loop has not been handed (an
+  `events()` loop's waiting events hold it back). Save it where you like
+  after handling an event; the client writes nothing itself. The next run
+  passes it as `connectJobsLive({ url, resumeFrom })` and subscribes in the
+  same tick, and the server replays what it missed:
+
+  ```ts
+  const saved = await Bun.file("live-position.json").json().catch(() => undefined);
+  const live = connectJobsLive({ url, resumeFrom: saved });
+  live.subscribe([jobsLiveChannels.queue("mail")], {
+    onEvent: async (event) => {
+      await record(event); // idempotent: an event may come twice
+      await Bun.write("live-position.json", JSON.stringify(live.position()));
+    },
+    onGap: () => refetchFailures(),
+  });
+  ```
+
+  The limits come as gaps, never as a silent loss: past the server's
+  `websocket.replay` buffer (1,000 events or 5 minutes by default) a
+  `resume-expired` gap, and after a server restart or on another replica an
+  `epoch-changed` one. Events handed out after the last save arrive again.
+  `position()` is `undefined` until the server's first `hello` (nothing to
+  save yet), unless `resumeFrom` was given; a resuming subscription's
+  `ready` resolves after the server's replay.
+
 - **`snapshot()`** is `{ state, reason, detail, lastEventAt, lastClose }`;
   `onChange` hears each new one. `state` is `connecting`, `live`,
   `reconnecting`, `refused` (it gave up) or `closed` (by `close()`, or with
