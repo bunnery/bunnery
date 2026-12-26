@@ -131,6 +131,8 @@ Look back at the first terminal. Within a moment the worker prints the same two 
 
 **The worker ends straight after `Waiting for jobs`.** `await worker.run()` is missing from the end of `worker.ts`. Without it the worker never starts.
 
+Starting a new app instead? [Create a bunnery app](/start/new-app/) with @bunnery/jobs already set up, by choosing `--with jobs`.
+
 ## Next
 
 You have one queue and one worker. [Queues](/jobs/queues/) explains what else a job can carry: a delay, a priority, and how many times to try again.
