@@ -1,0 +1,285 @@
+---
+title: Let admins impersonate users, with an audit trail
+navTitle: Impersonate users safely
+description: Let support staff act as a user with better-auth's admin plugin, record the real admin on every change, and stop them approving their own changes.
+related:
+  - /auth/roles/
+  - /auth/how-to/sign-in-to-the-security-dashboard/
+  - /security/course/approvals/
+  - /security/control-plane/
+---
+
+Support staff often need to see your app as a customer sees it. better-auth's admin plugin lets an admin **impersonate** a user: their browser gets a session as that user. That is also a way round a rule that a risky change needs two people: an admin could propose a change as themselves, then approve it while acting as a colleague. In this recipe @bunnery/security's control plane sees through it. Every change made while impersonating records the real admin behind it, and an approval is refused when the same person stands behind both sides.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir support-app
+cd support-app
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/security
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/impersonate-users-safely/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`admin()`** is better-auth's admin plugin. It gives each user a `role`, and lets a user whose role is `admin` impersonate users who are not admins, with `/admin/impersonate-user` and `/admin/stop-impersonating`.
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/impersonate-users-safely/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { authorizeSecurityApi, roleRules } from "@bunnery/auth/authorize";
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { auth } from "./auth";
+
+// Admins run support; security staff run the rules.
+const rules = roleRules({ admin: ["*"], security: ["*"] });
+const key = () => generateKeyPairSync("ed25519").privateKey;
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+const api = createSecurityApi({
+  basePath: "/security-api",
+  store: memoryStore(),
+  ...authorizeSecurityApi(auth, rules),
+  // A risky change waits for a second person.
+  approvals: "two-person",
+  signing: { keyId: "bundles", privateKey: key() },
+  audit: {
+    signing: { keyId: "audit", privateKey: key() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { apiKeys: false, users: false },
+});
+app.use(api.basePath, api.router);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`authorizeSecurityApi(auth, rules)`** makes each signed-in user an operator of the control plane, allowed what their role's rule says. On a session made by impersonation, the operator is the user being impersonated, and the admin behind them is recorded as the operator's `realActor`.
+- **`approvals: "two-person"`** makes a risky change, such as giving someone a role, wait for a second operator's approval. The approval is refused with `403 self_approval` when the one who proposed it and the one approving share anyone, operators and real actors alike.
+- **`BunHttpAdapter`** is @bunnery/common's Express-style server on `Bun.serve`. [Build a REST API in Bun the Express way](/common/quick-start/) starts from it.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Make two operators
+
+The scripts that follow play browsers. Create `browser.ts`: each browser it makes keeps its own cookies, and sends the headers a page on your site sends:
+
+```ts title="browser.ts" from="examples/docs/auth/how-to/impersonate-users-safely/browser.ts"
+// One browser: it keeps its own cookies, and sends the
+// headers a page on the same origin sends.
+const base = "http://localhost:3000";
+
+export function browser() {
+  const jar = new Map<string, string>();
+  return async function send(method: string, path: string, body?: object) {
+    const cookie = [...jar]
+      .map(([name, value]) => `${name}=${value}`)
+      .join("; ");
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        "x-bun-security-csrf": "1",
+        origin: base,
+        cookie,
+      },
+      body: body && JSON.stringify(body),
+    });
+    for (const line of response.headers.getSetCookie()) {
+      const [pair = ""] = line.split(";");
+      const at = pair.indexOf("=");
+      const name = pair.slice(0, at);
+      const value = pair.slice(at + 1);
+      if (value === "" || /max-age=0\b/i.test(line)) {
+        jar.delete(name);
+      } else jar.set(name, value);
+    }
+    const text = await response.text();
+    const json = JSON.parse(text || "{}");
+    return { status: response.status, body: json };
+  };
+}
+```
+
+Create `signup.ts`, and `role.ts`, which gives a user a role from the command line:
+
+```ts title="signup.ts" from="examples/docs/auth/how-to/impersonate-users-safely/signup.ts"
+import { browser } from "./browser";
+
+for (const name of ["Ada", "Xavier"]) {
+  const send = browser();
+  const up = await send("POST", "/api/auth/sign-up/email", {
+    name,
+    email: `${name.toLowerCase()}@example.com`,
+    password: "correct horse battery staple",
+  });
+  console.log(`${name} signed up: ${up.status}`);
+}
+```
+
+```ts title="role.ts" from="examples/docs/auth/how-to/impersonate-users-safely/role.ts"
+import { auth } from "./auth";
+
+const [email, role] = Bun.argv.slice(2);
+if (!email || !role) {
+  throw new Error("Usage: bun role.ts <email> <role>");
+}
+
+const context = await auth.$context;
+const found = await context.internalAdapter.findUserByEmail(email);
+if (!found) throw new Error(`No account for ${email}`);
+
+await context.internalAdapter.updateUser(found.user.id, { role });
+console.log(`${email} is now ${role}`);
+```
+
+In a second terminal, sign up Ada and Xavier. Ada runs security; Xavier is an admin, who runs support:
+
+```sh title="Terminal"
+bun signup.ts
+bun role.ts ada@example.com security
+bun role.ts xavier@example.com admin
+```
+
+```text title="You should see"
+Ada signed up: 200
+Xavier signed up: 200
+ada@example.com is now security
+xavier@example.com is now admin
+```
+
+## 5. Try to approve your own change
+
+Create `try.ts`. Xavier proposes a change, impersonates Ada, and tries to approve it as her. Then Ada approves it herself, and reads the audit log:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/impersonate-users-safely/try.ts"
+import { browser } from "./browser";
+
+const password = "correct horse battery staple";
+const api = "/security-api";
+
+async function signIn(email: string) {
+  const send = browser();
+  const signedIn = await send("POST", "/api/auth/sign-in/email", {
+    email,
+    password,
+  });
+  return { send, id: signedIn.body.user.id as string };
+}
+
+const ada = await signIn("ada@example.com");
+const xavier = await signIn("xavier@example.com");
+
+// 1. Xavier proposes a change: a new viewer of the rules.
+const proposed = await xavier.send("POST", `${api}/role-bindings`, {
+  operator: "contractor-1",
+  role: "viewer",
+  scope: "global",
+});
+const approval = proposed.body.id;
+console.log(`Xavier proposes: ${proposed.status}`);
+
+// 2. Xavier, an admin, acts as Ada.
+await xavier.send("POST", "/api/auth/admin/impersonate-user", {
+  userId: ada.id,
+});
+const me = await xavier.send("GET", `${api}/operators/me`);
+console.log(`Acting as ${me.body.name},`);
+console.log(`  behind them: ${me.body.realActor.name}`);
+
+// 3. As Ada, he tries to approve his own change.
+const decide = `${api}/approvals/${approval}/approve`;
+const self = await xavier.send("POST", decide, { revision: 1 });
+console.log(`Approve as "Ada": ${self.status} ${self.body.code}`);
+await xavier.send("POST", "/api/auth/admin/stop-impersonating");
+
+// 4. Ada herself approves it.
+const real = await ada.send("POST", decide, { revision: 1 });
+console.log(`Ada approves: ${real.status}`);
+
+// 5. The audit log finds what Xavier did as someone else.
+interface AuditItem {
+  action: string;
+  entry: { phase: string; outcome?: string; reason?: string };
+}
+const audit = await ada.send("GET", `${api}/audit?realActor=${xavier.id}`);
+for (const { action, entry } of audit.body.items as AuditItem[]) {
+  const result = entry.outcome
+    ? `${entry.outcome}, ${entry.reason}`
+    : entry.phase;
+  console.log(`Audit, Xavier as Ada: ${action}, ${result}`);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Xavier proposes: 202
+Acting as Ada,
+  behind them: Xavier
+Approve as "Ada": 403 self_approval
+Ada approves: 200
+Audit, Xavier as Ada: approval.approve, refused, self_approval
+Audit, Xavier as Ada: approval.approve, intent
+```
+
+- **`202`**: Xavier's change waits for a second person.
+- **Acting as Ada, behind them: Xavier**: `GET /operators/me` names the impersonated user and the admin behind her.
+- **`403 self_approval`**: Xavier, as Ada, cannot approve his own change. The same holds the other way round, when a change proposed while impersonating is approved by the admin themselves, and when an admin impersonates two different people for the two sides.
+- **Ada approves**: the real second person approves it.
+- **The audit log**, asked for `?realActor=` Xavier's id, finds what he did as someone else: the attempt and its refusal, newest first.
+
+## Go live
+
+1. **Let impersonating admins read only, if that is all support needs.** `onBehalfOf: "read-only"` in `createSecurityApi` lets an impersonating admin read the dashboard and refuses every change with `403 acting_on_behalf`.
+2. **Don't let admins impersonate admins.** An admin acting as another admin who then impersonates a user would be recorded behind the second admin only. better-auth's admin plugin refuses to impersonate admins by default; @bunnery/auth warns at start-up when that is turned off.
+3. **Keep the audit log's keys and store**, as [Manage security for many Bun services](/security/control-plane/) says, so the record outlives a restart.
+
+## Next
+
+[Require approval for security changes](/security/course/approvals/) covers two-person approvals in full: who may approve, and what each change needs.

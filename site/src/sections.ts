@@ -664,6 +664,7 @@ export const sections: Section[] = [
           "how-to/add-a-captcha-to-sign-in",
           "how-to/sign-in-to-the-security-dashboard",
           "how-to/ask-for-2fa-before-a-change",
+          "how-to/impersonate-users-safely",
           "how-to/share-a-dpop-replay-store",
           "nestjs",
           "idle-timeout",
