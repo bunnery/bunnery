@@ -2399,8 +2399,11 @@ Example:
 
 Conditional requests are honoured: a failed precondition answers 412 and a
 fresh one 304. A missing file or a directory is answered with its status and
-an empty body. `res.download(path, filename?, options?, cb?)` is `sendFile`
-with `download: true`.
+an empty body. `res.download()` is `sendFile` with `download: true`, and
+takes Express 5's forms: `download(path[, cb])`, `download(path, filename[,
+cb])`, `download(path, options[, cb])` and `download(path, filename,
+options[, cb])`. Without `root`, it resolves a relative `path` against the
+working directory, as Express does; `sendFile` refuses one.
 
 `Content-Disposition`, from `res.attachment(filename?)` and `res.download`,
 is Express 5.3.0's (`content-disposition` 2.x): the basename of the name,
