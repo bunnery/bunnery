@@ -3,6 +3,8 @@ import type {
   BunQueue,
   BunRunner,
   BunRunnerOptions,
+  RemoteEndpointTarget,
+  RemoteWorkerOptions,
   SummonPolicy,
 } from "@bunnery/jobs";
 import type { LoggerLike } from "@bunnery/common";
@@ -31,7 +33,11 @@ import {
   ExternalContextCreator,
   ModuleRef,
 } from "@nestjs/core";
-import { BunJobsExplorer, RegisteredWorker } from "./explorer";
+import {
+  BunJobsExplorer,
+  RegisteredRemoteWorker,
+  RegisteredWorker,
+} from "./explorer";
 import { BUN_JOBS_APPLICATION_ROLE } from "./applicationRole";
 import { BunJobsLifecycle } from "./lifecycle";
 import { requireQueueToken } from "./queueToken";
@@ -245,6 +251,65 @@ export interface RegisterWorkerOptions {
 }
 
 /**
+ * One remote worker to register: a worker whose attempts run on a remote
+ * executor, as `jobs.remoteWorker(queue, target, options)` builds it. The
+ * queue and its context, the `target`, and the rest of the worker's options
+ * beside them.
+ */
+export type RegisterRemoteWorkerOptions<
+  TData = unknown,
+  TResult = unknown,
+> = Omit<
+  RemoteWorkerOptions<TData, TResult>,
+  "namespace" | "driver" | "autorun"
+> & {
+  /** The queue's name, or its `@QueueToken()` class. */
+  queue: string | QueueTokenClass;
+  /**
+   * The context's `name`; the default context when left out. A token class
+   * names its own, and this must not disagree with it.
+   */
+  context?: string;
+  /**
+   * The remote executor the attempts run on: its `url` or a compute
+   * `provider`, the `secret` it shares, and the endpoint's other options
+   * (`binding`, `heartbeat`, `health`, `sessions`, …). `kind` may be left out.
+   */
+  target: Omit<RemoteEndpointTarget, "kind"> & { kind?: "endpoint" };
+};
+
+/**
+ * One remote worker to register with its target and options built while the
+ * application boots, so the secret can come from configuration.
+ */
+export interface RegisterRemoteWorkerAsyncOptions<
+  TData = unknown,
+  TResult = unknown,
+> extends Pick<ModuleMetadata, "imports"> {
+  /** The queue's name, or its `@QueueToken()` class. */
+  queue: string | QueueTokenClass;
+  /**
+   * The context's `name`; the default context when left out. A token class
+   * names its own, and this must not disagree with it.
+   */
+  context?: string;
+  /** Providers injected into {@link useFactory}. */
+  inject?: (InjectionToken | OptionalFactoryDependency)[];
+  /**
+   * Builds `{ target, ...options }`, as {@link RegisterRemoteWorkerOptions}
+   * takes them without `queue` and `context`, with whatever {@link inject}
+   * resolved.
+   */
+  useFactory: (
+    ...args: any[]
+  ) =>
+    | Omit<RegisterRemoteWorkerOptions<TData, TResult>, "queue" | "context">
+    | Promise<
+        Omit<RegisterRemoteWorkerOptions<TData, TResult>, "queue" | "context">
+      >;
+}
+
+/**
  * One runner to register: `jobs.runner()`'s options, and its context. A runner runs a
  * **file**, since a DI method cannot be its handler: `@Cron` is for a method.
  */
@@ -277,6 +342,9 @@ const MODULE_CALL = Symbol("BUN_JOBS_MODULE_CALL");
 
 /** The provider of one `registerWorker()`. The explorer finds it by its class. */
 const REGISTERED_WORKER = Symbol("BUN_JOBS_REGISTERED_WORKER");
+
+/** The provider of one `registerRemoteWorker()`. The explorer finds it by its class. */
+const REGISTERED_REMOTE_WORKER = Symbol("BUN_JOBS_REGISTERED_REMOTE_WORKER");
 
 /** Builds or takes the context the options describe. */
 function buildEntry(options: BunJobsContextOptions): ContextEntry {
@@ -843,6 +911,114 @@ export class BunJobsModule {
               worker.processor,
               worker.options,
             ),
+        },
+        workerRefProvider(queue, context),
+      ],
+      exports: [getWorkerToken(queue, context)],
+    };
+  }
+
+  /**
+   * Registers a worker whose attempts run on a remote executor, as
+   * `jobs.remoteWorker()` builds it: it claims each job, renews its lease for
+   * the whole call and records the outcome, while the executor's handler
+   * runs the job. It starts at bootstrap with the others and closes with
+   * them; `@InjectWorker(queue)` injects its handle where this is imported.
+   *
+   * ```ts
+   * BunJobsModule.registerRemoteWorker({
+   *   queue: "media",
+   *   target: { url: "https://media.example.com/jobs", secret },
+   *   concurrency: 4,
+   * })
+   * ```
+   *
+   * A queue takes one worker: a remote worker beside a `registerWorker` file,
+   * `@Processor` classes or a second remote worker would each claim the
+   * other's jobs, so each is a `ConfigError` at boot, as is a target that
+   * @bunnery/jobs refuses (one with no `secret`, say).
+   *
+   * @param worker The queue, its context, the target and the worker's options.
+   */
+  static registerRemoteWorker<TData = unknown, TResult = unknown>(
+    worker: RegisterRemoteWorkerOptions<TData, TResult>,
+  ): DynamicModule {
+    const { queue: name, context: declared, target, ...options } = worker;
+    const { queue, context } = targetOf(
+      { name, context: declared },
+      "BunJobsModule.registerRemoteWorker()",
+    );
+    return {
+      module: BunJobsModule,
+      imports: [BunJobsRegistryModule],
+      providers: [
+        { provide: MODULE_CALL, useValue: crypto.randomUUID() },
+        {
+          provide: REGISTERED_REMOTE_WORKER,
+          useFactory: () =>
+            new RegisteredRemoteWorker(queue, context, target, options),
+        },
+        workerRefProvider(queue, context),
+      ],
+      exports: [getWorkerToken(queue, context)],
+    };
+  }
+
+  /**
+   * {@link registerRemoteWorker} with the target and the worker's options
+   * built by a factory, with injected providers: the secret read from
+   * configuration rather than written in the module.
+   *
+   * ```ts
+   * BunJobsModule.registerRemoteWorkerAsync({
+   *   queue: "media",
+   *   imports: [ConfigModule],
+   *   inject: [ConfigService],
+   *   useFactory: (config: ConfigService) => ({
+   *     target: {
+   *       url: config.getOrThrow("MEDIA_EXECUTOR_URL"),
+   *       secret: config.getOrThrow("MEDIA_EXECUTOR_SECRET"),
+   *     },
+   *   }),
+   * })
+   * ```
+   *
+   * @param worker The queue, its context and the factory.
+   */
+  static registerRemoteWorkerAsync<TData = unknown, TResult = unknown>(
+    worker: RegisterRemoteWorkerAsyncOptions<TData, TResult>,
+  ): DynamicModule {
+    const caller = "BunJobsModule.registerRemoteWorkerAsync()";
+    const { queue, context } = targetOf(
+      { name: worker.queue, context: worker.context },
+      caller,
+    );
+    return {
+      module: BunJobsModule,
+      imports: [BunJobsRegistryModule, ...(worker.imports ?? [])],
+      providers: [
+        { provide: MODULE_CALL, useValue: crypto.randomUUID() },
+        {
+          provide: REGISTERED_REMOTE_WORKER,
+          useFactory: async (...args: unknown[]) => {
+            const made: unknown = await worker.useFactory(...args);
+            if (
+              typeof made !== "object" ||
+              made === null ||
+              Array.isArray(made)
+            ) {
+              throw new ConfigError(
+                `${caller}: the factory for queue "${queue}" must return { target, ...options }, not ${made === null ? "null" : Array.isArray(made) ? "an array" : typeof made}`,
+                { queue, context },
+              );
+            }
+            const { target, ...options } = made as Omit<
+              RegisterRemoteWorkerOptions<TData, TResult>,
+              "queue" | "context"
+            >;
+            return new RegisteredRemoteWorker(queue, context, target, options);
+          },
+          inject: worker.inject ?? [],
         },
         workerRefProvider(queue, context),
       ],

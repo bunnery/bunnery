@@ -16,6 +16,9 @@
  */
 export const WORKER_PROTOCOL_VERSION = 1 as const;
 
+/** The shortest key a remote secret may have, in bytes, on either side. Internal. */
+export const MIN_SECRET_KEY_BYTES = 32;
+
 /**
  * The HTTP headers the protocol defines, by role. Lower case, as HTTP/2 and
  * `Headers` normalise them.

@@ -3775,11 +3775,15 @@ Bun.serve({
 });
 ```
 
+On NestJS, `BunJobsModule.registerRemoteWorker({ queue, target, ...options })`
+from `@bunnery/nest/jobs` registers the same worker in the application, and
+`BunRemoteExecutorModule` serves the executor; see @bunnery/nest's README.
+
 | Option | Default | Meaning |
 |---|---|---|
 | `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only. No credentials in it. |
 | `provider` | none: `url` is reached over HTTPS | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
-| `secret` | required | The key both sides sign with, at least 32 bytes; a list signs with the first and accepts any, for a rotation. |
+| `secret` | required | The key both sides sign with, at least 32 bytes, each key of a list too (a shorter one is a `ConfigError` here, as on the executor); a list signs with the first and accepts any, for a rotation. |
 | `timeout` | the executor's `maxDurationMs` | How long one attempt may take on the executor, its transport tries included. The worker renews the lease meanwhile, so `lockDuration` does not bound it; the job's own `timeout` still does. |
 | `maxInFlight` | the worker's `concurrency` | Most attempts in flight to the executor at once: lower it when the executor's concurrency is the scarce resource. |
 | `names` | the executor's handshake | The job names the executor runs; a job of another name fails with `HandlerNotFoundError` without a request. |

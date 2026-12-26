@@ -215,6 +215,8 @@
         "ProcessOptions",
         "DefineJobOptions",
         "RegisterWorkerOptions",
+        "RegisterRemoteWorkerOptions",
+        "RegisterRemoteWorkerAsyncOptions",
         "BunQueueWorker",
         "Job",
         "JobDefinitionOptions",

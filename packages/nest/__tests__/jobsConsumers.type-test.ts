@@ -1,6 +1,6 @@
 /**
  * What the types of `@Processor`, `@Process`, `@DefineJob`, `JobsHost`,
- * `@InjectWorker` and `registerWorker` catch. Checked by `bun run check`; each
+ * `@InjectWorker`, `registerWorker` and `registerRemoteWorker` catch. Checked by `bun run check`; each
  * `@ts-expect-error` is its own negative control (TS2578 when unused).
  */
 import type { BunQueueWorker, Job, ProcessorContext } from "@bunnery/jobs";
@@ -115,4 +115,48 @@ BunJobsModule.registerWorker({
   queue: "q",
   // @ts-expect-error -- a file: a function cannot cross to another process
   processor: () => {},
+});
+
+/* registerRemoteWorker takes a target and the worker's options beside it. */
+const secret = "type-test-secret-0123456789abcdef";
+BunJobsModule.registerRemoteWorker({
+  queue: "q",
+  target: { url: "https://worker.example.com/jobs", secret },
+  concurrency: 2,
+});
+// @ts-expect-error -- `target` is required
+BunJobsModule.registerRemoteWorker({ queue: "q" });
+BunJobsModule.registerRemoteWorker({
+  queue: "q",
+  target: { url: "https://worker.example.com/jobs", secret },
+  // @ts-expect-error -- the options sit beside `target`, not under `options`
+  options: { concurrency: 2 },
+});
+BunJobsModule.registerRemoteWorker({
+  queue: "q",
+  target: {
+    // @ts-expect-error -- the target is the endpoint itself: no other `kind`
+    kind: "child-process",
+    url: "https://worker.example.com/jobs",
+    secret,
+  },
+});
+BunJobsModule.registerRemoteWorker({
+  queue: "q",
+  target: { url: "https://worker.example.com/jobs", secret },
+  // @ts-expect-error -- the module starts it: `autorun` is not the caller's
+  autorun: false,
+});
+BunJobsModule.registerRemoteWorkerAsync({
+  queue: "q",
+  inject: ["CONFIG"],
+  useFactory: async (config: { secret: string }) => ({
+    target: { url: "https://worker.example.com/jobs", secret: config.secret },
+    pollInterval: 10,
+  }),
+});
+BunJobsModule.registerRemoteWorkerAsync({
+  queue: "q",
+  // @ts-expect-error -- the factory answers with the target
+  useFactory: () => ({ concurrency: 2 }),
 });

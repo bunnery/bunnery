@@ -62,7 +62,11 @@ import type {
   RemoteJobHandler,
 } from "./types";
 import { ConfigError, RemoteMessageTooLargeError } from "../../shared/errors";
-import { REMOTE_HEADERS, WORKER_PROTOCOL_VERSION } from "../constants";
+import {
+  MIN_SECRET_KEY_BYTES,
+  REMOTE_HEADERS,
+  WORKER_PROTOCOL_VERSION,
+} from "../constants";
 import { subtleHmacSha256, toHex, utf8 } from "../mac";
 import {
   negotiateStream,
@@ -102,8 +106,6 @@ const DEFAULTS = {
 
 /** The longest timer a runtime keeps without firing at once: 2³¹ − 1 ms. */
 const MAX_TIMER_MS = 2_147_483_647;
-/** The shortest key a secret may have, in bytes. */
-const MIN_KEY_BYTES = 32;
 /** How long a `BUSY` or `DUPLICATE_RUNNING` rejection asks the gateway to wait, in ms. */
 const RETRY_AFTER_MS = 1_000;
 /** How long past its time a `running` record outlives a crashed instance, in ms. */
@@ -160,9 +162,9 @@ function checkSecret(secret: unknown): string[] {
     );
   }
   return list.map((key: unknown, index) => {
-    if (typeof key !== "string" || utf8(key).length < MIN_KEY_BYTES) {
+    if (typeof key !== "string" || utf8(key).length < MIN_SECRET_KEY_BYTES) {
       throw new ConfigError(
-        `createRemoteExecutor(): every key of secret must be a string of at least ${MIN_KEY_BYTES} bytes`,
+        `createRemoteExecutor(): every key of secret must be a string of at least ${MIN_SECRET_KEY_BYTES} bytes`,
         { index },
       );
     }

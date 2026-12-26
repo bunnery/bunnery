@@ -71,7 +71,7 @@ export class WorkerRef<TData = unknown, TResult = unknown> {
     const worker = this.find();
     if (worker === undefined) {
       throw new ConfigError(
-        `No worker serves queue "${this.queue}" yet: workers are built at onApplicationBootstrap, by a @Processor or registerWorker in this application`,
+        `No worker serves queue "${this.queue}" yet: workers are built at onApplicationBootstrap, by a @Processor, registerWorker or registerRemoteWorker in this application`,
         { queue: this.queue },
       );
     }

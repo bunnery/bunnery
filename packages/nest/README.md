@@ -125,6 +125,7 @@ Underneath, routing is
   - [Typed handlers](#typed-handlers)
   - [Request-scoped processors](#request-scoped-processors)
   - [Files and other threads: `registerWorker`](#files-and-other-threads-registerworker)
+  - [Remote workers: `registerRemoteWorker`](#remote-workers-registerremoteworker)
   - [DI inside a file: `createProcessorContext`](#di-inside-a-file-createprocessorcontext)
   - [Summoned workers: `runSummonedApplication`](#summoned-workers-runsummonedapplication)
   - [Remote executors: `@RemoteHandler`](#remote-executors-remotehandler)
@@ -3597,6 +3598,54 @@ BunJobsModule.registerWorker({
 A file has no Nest pipeline and no DI of its own. A queue takes a file or
 `@Processor` classes, never both, since either would claim the other's jobs.
 
+### Remote workers: `registerRemoteWorker`
+
+A remote worker keeps the queue in this application and sends each attempt
+to an executor elsewhere: a serverless function, a container service, or
+another Nest application with [`BunRemoteExecutorModule`](#remote-executors-remotehandler).
+It claims each job, renews its lease for the whole call and records the
+outcome, while the executor's handler runs the job. It is @bunnery/jobs'
+`jobs.remoteWorker()`, as a worker the module owns: it starts at bootstrap
+with the others, closes with them, and `@InjectWorker(queue)` injects its
+handle.
+
+```ts
+BunJobsModule.registerRemoteWorker({
+  queue: "media",
+  target: { url: "https://media.example.com/jobs", secret: process.env.MEDIA_EXECUTOR_SECRET! },
+  concurrency: 4, // the worker's own options sit beside target
+});
+```
+
+`target` is the remote worker's endpoint (`url` or a compute `provider`,
+`secret`, and its other options such as `health` and `sessions`), and every
+other key is a worker option, as `jobs.remoteWorker()` takes them. To read
+the secret from configuration, `registerRemoteWorkerAsync` builds them in a
+factory:
+
+```ts
+BunJobsModule.registerRemoteWorkerAsync({
+  queue: "media",
+  imports: [ConfigModule],
+  inject: [ConfigService],
+  useFactory: (config: ConfigService) => ({
+    target: {
+      url: config.getOrThrow("MEDIA_EXECUTOR_URL"),
+      secret: config.getOrThrow("MEDIA_EXECUTOR_SECRET"),
+    },
+  }),
+});
+```
+
+Each of these is a `ConfigError` at boot:
+
+- a remote worker beside a `registerWorker` file or `@Processor` classes on
+  its queue, or a second remote worker on it (in the same context): either
+  would claim the other's jobs;
+- a target @bunnery/jobs refuses, such as one with no `secret`, or a key
+  shorter than 32 bytes, with @bunnery/jobs' message;
+- a factory that answers with anything but an options object.
+
 ### DI inside a file: `createProcessorContext`
 
 `createProcessorContext(Module, options?)` builds a Nest application context (no HTTP) inside a
@@ -3990,7 +4039,7 @@ stopped, and answers once the job settles, through the real pipeline: guards, pi
 - `options` is what `add()` takes, plus `context` for a named context and `settleWithin` (4 s), past
   which it rejects with the job's state. `add()`'s own `timeout` is per attempt.
 - The job is kept once settled, unless `options` asks for its removal.
-- A queue nothing here serves (no `@Processor`, `registerWorker` or `@DefineJob`) is a
+- A queue nothing here serves (no `@Processor`, `registerWorker`, `registerRemoteWorker` or `@DefineJob`) is a
   `ConfigError`, with nothing added. A job removed before it settles rejects.
 
 **`drainJobs(app, { queues?, context?, settleWithin? })`** runs workers until those queues have
@@ -5769,7 +5818,7 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 | Group | Exports |
 |---|---|
 | Cache module (subpath only) | `BunCacheModule`, `InjectCache`, `getCacheToken`, `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `Cacheable`, `CachePut`, `CacheEvict`, `CacheNotReadyError`, `BunCacheInterceptor`, `CacheKey`, `CacheTTL`, `CacheTags`, `NoCache`, `BunIdempotencyInterceptor`, `Idempotent`; types `BunCacheInterceptorOptions`, `BunCacheModuleOptions`, `BunCacheModuleAsyncOptions`, `CacheableOptions`, `CachePutOptions`, `CacheEvictOptions`, and @bunnery/cache's `Cache`, `CreateCacheOptions`, `GetOrSetOptions`, `SetOptions` re-exported; `cacheThrottleStore` (types `CacheThrottleStore`, `CacheThrottleStoreOptions`), @bunnery/cache's throttle store, for [Throttling](#throttling); `cacheLiveBus`, `DEFAULT_LIVE_NAMESPACE` (type `CacheLiveBusOptions`), @bunnery/cache's live bus, for [`@Invalidates`](#invalidates-live-invalidation) across instances |
-| Jobs module (subpath only) | `BunJobsModule`, `InjectQueue`, `InjectBunJobs`, `InjectWorker`, `QueueToken`, `Processor`, `Process`, `DefineJob`, `Cron`, `Every`, `InjectRunner`, `getRunnerToken`, `runSummonedApplication`, `createProcessorContext`, `InjectSummonController`, `getSummonControllerToken`, `RemoteHandler`, `BunRemoteExecutorModule`, `BunRemoteExecutorHost`, `OnWorkerEvent`, `OnQueueEvent`, `OnJobsEvent`, `OnRunnerEvent`, `InjectJobsNotifier`, `getJobsNotifierToken`, `JobsHost`, `WorkerRef`, `BunJobsLifecycle`, `isBunJob`, `BunJobsExecutionContext`, `isBunJobsContext`, `JobData`, `JobId`, `JobName`, `CurrentJob`, `JobContext`, `JobSignal`, `JobProgress`, `JobLogger`, `JobAttempt`, `JobForbiddenError`, `UnrecoverableOn`, `BaseJobExceptionFilter`, `JobLoggingInterceptor`, `getBunJobsToken`, `getQueueToken`, `getWorkerToken`; types `RunSummonedApplicationOptions`, `RemoteHandlerOptions`, `BunRemoteExecutorModuleOptions`, `BunRemoteExecutorModuleAsyncOptions`, `CronOptions`, `EveryOptions`, `ScheduleOptions`, `RegisterRunnerOptions`, `JobsEventKind`, `JobsEventOf`, `OnEventOptions`, `OnJobsEventOptions`, `TypedListenerDecorator`, `BunJobsContextType`, `JobDataOptions`, `JobPipe`, `JobProgressFn`, `OnDenied`, `OnInvalid`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `TypedProcessDecorator`, `BunJobsModuleOptions`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsContextOptions`, `BunJobsBuildOptions`, `BunJobsBorrowOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsWorkerOptions`, `RegisterQueueOptions`, `RegisterQueueAsyncOptions`, `RegisterWorkerOptions`, `ProcessorOptions`, `ProcessOptions`, `DefineJobOptions`, `QueueTokenClass`, and @bunnery/jobs's `BunJobsOptions`, `BunQueueOptions`, `BunQueueWorker`, `Job`, `JobDefinitionOptions`, `NameLimits`, `ProcessorContext`, `BunQueueEvents`, `BunQueueWorkerEvents`, `BunRunnerEvents`, `DriverEvent`, `JobsNotifier`, `JobsNotifierOptions`, `BunRunner`, `BunRunnerOptions`, `RunSummonedOptions`, `SummonController`, `SummonedExit`, `SummonPolicy` |
+| Jobs module (subpath only) | `BunJobsModule`, `InjectQueue`, `InjectBunJobs`, `InjectWorker`, `QueueToken`, `Processor`, `Process`, `DefineJob`, `Cron`, `Every`, `InjectRunner`, `getRunnerToken`, `runSummonedApplication`, `createProcessorContext`, `InjectSummonController`, `getSummonControllerToken`, `RemoteHandler`, `BunRemoteExecutorModule`, `BunRemoteExecutorHost`, `OnWorkerEvent`, `OnQueueEvent`, `OnJobsEvent`, `OnRunnerEvent`, `InjectJobsNotifier`, `getJobsNotifierToken`, `JobsHost`, `WorkerRef`, `BunJobsLifecycle`, `isBunJob`, `BunJobsExecutionContext`, `isBunJobsContext`, `JobData`, `JobId`, `JobName`, `CurrentJob`, `JobContext`, `JobSignal`, `JobProgress`, `JobLogger`, `JobAttempt`, `JobForbiddenError`, `UnrecoverableOn`, `BaseJobExceptionFilter`, `JobLoggingInterceptor`, `getBunJobsToken`, `getQueueToken`, `getWorkerToken`; types `RunSummonedApplicationOptions`, `RemoteHandlerOptions`, `BunRemoteExecutorModuleOptions`, `BunRemoteExecutorModuleAsyncOptions`, `CronOptions`, `EveryOptions`, `ScheduleOptions`, `RegisterRunnerOptions`, `JobsEventKind`, `JobsEventOf`, `OnEventOptions`, `OnJobsEventOptions`, `TypedListenerDecorator`, `BunJobsContextType`, `JobDataOptions`, `JobPipe`, `JobProgressFn`, `OnDenied`, `OnInvalid`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `TypedProcessDecorator`, `BunJobsModuleOptions`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsContextOptions`, `BunJobsBuildOptions`, `BunJobsBorrowOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsWorkerOptions`, `RegisterQueueOptions`, `RegisterQueueAsyncOptions`, `RegisterWorkerOptions`, `RegisterRemoteWorkerOptions`, `RegisterRemoteWorkerAsyncOptions`, `ProcessorOptions`, `ProcessOptions`, `DefineJobOptions`, `QueueTokenClass`, and @bunnery/jobs's `BunJobsOptions`, `BunQueueOptions`, `BunQueueWorker`, `Job`, `JobDefinitionOptions`, `NameLimits`, `ProcessorContext`, `BunQueueEvents`, `BunQueueWorkerEvents`, `BunRunnerEvents`, `DriverEvent`, `JobsNotifier`, `JobsNotifierOptions`, `BunRunner`, `BunRunnerOptions`, `RunSummonedOptions`, `SummonController`, `SummonedExit`, `SummonPolicy` |
 | Jobs health (`./jobs/terminus` only) | `BunJobsHealthIndicator`, `BunJobsHealthModule`; type `BunJobsHealthOptions` |
 | Jobs testing (`./jobs/testing` only) | `BunJobsTestingModule`, `runJob`, `drainJobs`; types `BunJobsTestingModuleOptions`, `RunJobOptions`, `RunJobOutcome`, `DrainJobsOptions` |
 | Jobs API module (subpath only) | `BunJobsApiModule`, `InjectJobsApi`, `BUN_JOBS_API`, `BUN_JOBS_API_OPTIONS`, `guardsAuthorize`, `jobsApiContextOf`; types `GuardsAuthorize`, `GuardsAuthorizeGuard`, `GuardsAuthorizeOptions`, `GuardsAuthorizePolicy`, `BunJobsApiModuleOptions`, `BunJobsApiModuleAsyncOptions`, and @bunnery/jobs's `JobsApi`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiConfig` re-exported so they can be named without importing @bunnery/jobs directly |
@@ -5849,7 +5898,7 @@ describes the conventions they share.
 | `09-asyncapi` | [`gateway-docs.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/09-asyncapi/gateway-docs.ts) | [`gatewayAsyncApi`](#gatewayasyncapi-an-asyncapi-document-from-gateways): the gateways' AsyncAPI document, served through @bunnery/common's `docsRouter` |
 | `11-cache` | [`module-and-decorators.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/11-cache/module-and-decorators.ts), [`interceptor.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/11-cache/interceptor.ts) | [The cache module](#the-cache-module): `BunCacheModule`, `@InjectCache`, `@Cacheable`/`@CachePut`/`@CacheEvict`, and `BunCacheInterceptor` with `@CacheKey`, `@CacheTTL`, `@CacheTags` and `@NoCache` behind a guard |
 | `12-typed-client` | [`controller-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/12-typed-client/controller-client.ts), [`dev-types.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/12-typed-client/dev-types.ts), [`gateway-channel.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/12-typed-client/gateway-channel.ts), [`invalidates.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/12-typed-client/invalidates.ts) | [Typed clients](#typed-clients-documents-from-controllers): a client typed from controllers (`@Describe`), `DevTypesModule`, a gateway's typed channel, `@Invalidates` with `liveInvalidation()` |
-| `15-jobs` | [the folder](https://github.com/bunnery/bunnery/tree/develop/examples/nest/15-jobs) | [Jobs](#jobs-bunjobsmodule): producers, consumers, the pipeline around a job (a guard's denial as `JobForbiddenError`), validation, request scope, the registry, events, `@Cron`/`@Every`, runners, summoned and off-thread workers, a remote executor, `./jobs/testing`, the API behind `guardsAuthorize`, and `./jobs/terminus` |
+| `15-jobs` | [the folder](https://github.com/bunnery/bunnery/tree/develop/examples/nest/15-jobs) | [Jobs](#jobs-bunjobsmodule): producers, consumers, the pipeline around a job (a guard's denial as `JobForbiddenError`), validation, request scope, the registry, events, `@Cron`/`@Every`, runners, summoned and off-thread workers, a remote worker and a remote executor, `./jobs/testing`, the API behind `guardsAuthorize`, and `./jobs/terminus` |
 | `14-throttle` | [`throttling.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/14-throttle/throttling.ts) | [Throttling](#throttling): `BunThrottlerModule` with a global per-route limit, `@Throttle()` with two per-route trackers, a route that replaces the default, `@SkipThrottle()`, a service exemption by `skipIf`, `headers: "legacy"`, the adapter's `throttle` option counting 404s, a store shared by two applications, and the boot check |
 | `14-throttle` | [`refunds.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/14-throttle/refunds.ts) | `skipSuccessfulRequests` and `skipFailedRequests` per module and per `@Throttle()`, `requestWasSuccessful`, a per-plan `limit` |
 | `16-encryption` | [`encrypted-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/16-encryption/encrypted-routes.ts) | [Encrypted requests](#encrypted-requests-encryptionmodule): `EncryptionModule` and `@Encrypted()` on a method, what the machines on the way can read, a validation error and an exception answered encrypted, `@InjectDecryptor()` |
