@@ -86,10 +86,12 @@ knowing what it leaves to you.
 
 ## `tcp`
 
-- **A refusal has no reason on the wire.** An executor that refuses the
-  `hello` (a wrong secret, a clock more than five minutes off, a replayed
-  nonce) closes the connection, so the worker logs a session closed before
-  its `welcome` whatever the cause. The executor's log names it.
+- **A wrong secret has no reason on the wire.** A refused `hello` the
+  executor verified (a clock more than five minutes off, a replayed nonce,
+  no version in common) reaches the worker as a signed refusal naming it.
+  One it could not verify gets no answer, since the executor signs nothing
+  for a stranger, so the worker logs a session closed before its
+  `welcome`. The executor's log names the cause.
 - **A resume needs the same executor.** A dropped connection is resumed on
   a new one to the same address. Behind several executors without a sticky
   route, the new connection may reach another, which answers with a new

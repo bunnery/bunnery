@@ -24,6 +24,7 @@ import type { HmacSha256 } from "../mac";
 import type { RemoteNonceStore } from "../nonce";
 import type { FrameMessage } from "../protocol/frame";
 import type {
+  CloseMessage,
   HelloMessage,
   InvokeEnvelope,
   InvokeMessage,
@@ -409,6 +410,31 @@ export function acceptExecutorSession(
         return;
       }
       const greeting = hello.value as HelloMessage;
+      /**
+       * Refuses a hello that verified. On binary frames the refusal is a
+       * MAC'd `close` in the welcome's place, under the key that verified
+       * the hello, since a stream binding has no close reason of its own.
+       */
+      const refuseVerified = async (
+        code: string,
+        reason: string,
+        extra: Partial<CloseMessage> = {},
+      ) => {
+        if (binary) {
+          opening.useKey(opened.keyIndex);
+          const close: CloseMessage = {
+            op: "close",
+            // A hello that does not parse as one is the protocol's VALIDATION.
+            code: code === "malformed" ? "VALIDATION" : code,
+            ...extra,
+            at: Date.now(),
+          };
+          await opening
+            .handshake(close as unknown as FrameMessage, greeting.nonce)
+            .catch(() => {});
+        }
+        await refuse(code, reason);
+      };
       const admitted = await admitHello(greeting as unknown as FrameMessage, {
         nonces: core.nonces,
       });
@@ -418,11 +444,13 @@ export function acceptExecutorSession(
           code: admitted.code,
           detail: admitted.detail,
         });
-        await refuse(admitted.code, admitted.detail);
+        await refuseVerified(admitted.code, admitted.detail);
         return;
       }
       if (!greeting.protocols.some((version) => PROTOCOLS.includes(version))) {
-        await refuse("UNSUPPORTED_PROTOCOL", "no protocol in common");
+        await refuseVerified("UNSUPPORTED_PROTOCOL", "no protocol in common", {
+          supported: [...PROTOCOLS],
+        });
         return;
       }
       if (greeting.seal === true && !binary) {

@@ -464,7 +464,16 @@ The dialled side MUST refuse a `hello` whose MAC does not verify
 (`SIGNATURE_INVALID`), whose `t` is more than 300 seconds from its clock
 (`SIGNATURE_TIMESTAMP`), whose nonce it has seen in the window (`REPLAYED`)
 or with no version in common (`UNSUPPORTED_PROTOCOL`), by closing the
-channel with the code as the reason. Otherwise it answers `welcome`: the
+channel with the code as the reason. On binary frames
+([§10.6](#106-the-binary-frame)), where a stream binding carries no close
+reason, it SHOULD first send a **refusal** in the `welcome`'s place when
+the `hello`'s MAC verified: a `close` with the code (and, for
+`UNSUPPORTED_PROTOCOL`, `supported`), at `seq` 0 with the `HANDSHAKE`
+flag, MAC'd like a `welcome` with the `hello`'s nonce and under the key
+that verified the `hello`. It MUST NOT send one for a `hello` whose MAC
+did not verify. A dialler that verifies a refusal treats it as the
+refusal it names; one that does not verify is the dialled side refusing
+the key (`SIGNATURE_INVALID`), whatever code it claims. Otherwise it answers `welcome`: the
 chosen `protocol`, its `role`, its own fresh `nonce`, what the handshake
 would say (`name`, `runtime`, `sdk`, `names`, `runners`, `maxBatch`,
 `maxDurationMs`, `features`), `maxMessageBytes` (the largest frame this
@@ -636,7 +645,7 @@ carries each message as one binary frame. Integers are big-endian:
 |--:|--:|---|---|
 | 0 | 2 | `magic` | `0x42 0x4A` (`"BJ"`) |
 | 2 | 1 | `version` | `0x01` |
-| 3 | 1 | `flags` | bit 0 `SEQUENCED` (`seq` is not 0), bit 1 `SEALED`, bit 2 `HANDSHAKE` (`hello` and `welcome`), bit 3 `RESET`; the other bits MUST be 0 |
+| 3 | 1 | `flags` | bit 0 `SEQUENCED` (`seq` is not 0), bit 1 `SEALED`, bit 2 `HANDSHAKE` (`hello`, `welcome` and a refusal's `close` at `seq` 0), bit 3 `RESET`; the other bits MUST be 0 |
 | 4 | 8 | `connId` | 0 on the `tcp` binding |
 | 12 | 8 | `pn` | The packet number ([§10.3](#103-sequence-and-acknowledgement)) |
 | 20 | 8 | `seq` | As in a text frame; 0 for an unsequenced frame |
@@ -661,7 +670,9 @@ reading the payload, and MUST refuse:
 - a frame shorter than its header and tag, a `magic` or `version` it does
   not know, or a flag bit it does not know;
 - a frame whose `SEQUENCED` flag does not match its `seq`, or whose
-  `HANDSHAKE` flag does not match its op;
+  `HANDSHAKE` flag does not match its op (a `close` at `seq` 0 is a
+  refusal, [§10.1](#101-opening), and carries it);
+- a refusal MAC'd with anything but a `hello`'s nonce as its `sid`;
 - a frame whose `SEALED` flag does not match the session ([§10.7](#107-sealing));
 - a `RESET`, or a frame with `fragCount` other than 1, on the `tcp` binding;
 - a payload that is not UTF-8, or not a JSON object with an `op`.
@@ -1425,8 +1436,10 @@ is its file's permissions.
 ### D.3 Opening, refusing and closing
 
 The executor refuses a `hello` ([§10.1](#101-opening)) by closing the
-connection: TCP carries no close reason, so the worker reads a refusal as
-a connection that closed before its `welcome`. A side that ends the
+connection. TCP carries no close reason, so for a `hello` it verified it
+first sends the refusal frame in the `welcome`'s place; for one it could
+not verify it sends nothing, and the worker reads a connection that closed
+before its `welcome`. A side that ends the
 session sends `close` ([§10.4](#104-keeping-a-session-alive)) when it can,
 then half-closes the connection (sends FIN and keeps reading), so the
 frames it sent still arrive; the peer closes on reading the end of the
@@ -1783,6 +1796,27 @@ frame:          42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0
                 7c 2a d2 42 4e 32 fe c6 2a 9f eb
 ```
 
+**a refusal, from the executor in the welcome's place: close at seq 0, HANDSHAKE, MAC'd with the hello's nonce**
+
+```text
+sid, dir:       "q3JtZ2FfZ3c0bE1uUXpXRA", e
+pn, seq, ack:   0, 0, 0
+json:           "{\"op\":\"close\",\"code\":\"SIGNATURE_TIMESTAMP\",\"at\":1790000000123}"
+header:         42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58 70 58 52 41 0a 65 0a 42 4a
+                01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 63 6c 6f 73 65 22 2c 22 63 6f 64
+                65 22 3a 22 53 49 47 4e 41 54 55 52 45 5f 54 49 4d 45 53 54 41 4d 50 22 2c 22 61 74 22 3a 31 37
+                39 30 30 30 30 30 30 30 31 32 33 7d
+tag:            26 ef 83 18 42 6a 26 bd 02 5b 0e 7c 70 6b 7f 3f c1 6b d2 f5 a2 1d fa 74 64 78 5d 9e e7 4f b9 b8
+frame:          42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 63 6c 6f 73 65 22 2c 22 63
+                6f 64 65 22 3a 22 53 49 47 4e 41 54 55 52 45 5f 54 49 4d 45 53 54 41 4d 50 22 2c 22 61 74 22 3a
+                31 37 39 30 30 30 30 30 30 30 31 32 33 7d 26 ef 83 18 42 6a 26 bd 02 5b 0e 7c 70 6b 7f 3f c1 6b
+                d2 f5 a2 1d fa 74 64 78 5d 9e e7 4f b9 b8
+```
+
 **ping, gateway to executor, MAC'd (a TLS or Unix session): pn 1, seq 1, SEQUENCED**
 
 ```text
@@ -2060,6 +2094,32 @@ frame:    42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0
           2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 30 30 30 7d 6b 13 e6 68 43 7b 89 99 a6 86 f8 e6
           8b 37 f1 55 ae 09 03 51 10 11 40 f3 f4 ce 59 e2 8a a5 eb ba
 reason:   mac
+```
+
+**a close at seq 0 without HANDSHAKE**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA", e
+sealed:   false
+frame:    42 4a 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 63 6c 6f 73 65 22 2c 22 63
+          6f 64 65 22 3a 22 53 49 47 4e 41 54 55 52 45 5f 54 49 4d 45 53 54 41 4d 50 22 2c 22 61 74 22 3a
+          31 37 39 30 30 30 30 30 30 30 31 32 33 7d 05 44 80 d6 0e 8d b2 34 a0 3f 73 48 9b fc 03 3b c5 e7
+          24 3c 46 90 e8 51 85 34 5c ae 2f 4e e3 31
+reason:   context
+```
+
+**a refusal MAC'd with the session's sid, not a hello's nonce**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", e
+sealed:   false
+frame:    42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 63 6c 6f 73 65 22 2c 22 63
+          6f 64 65 22 3a 22 53 49 47 4e 41 54 55 52 45 5f 54 49 4d 45 53 54 41 4d 50 22 2c 22 61 74 22 3a
+          31 37 39 30 30 30 30 30 30 30 31 32 33 7d 10 94 be be 78 6a 40 8a 5f bb df 36 26 ac 76 f3 c4 b4
+          d7 83 db 98 3d d3 43 33 d1 9d 2c 60 09 69
+reason:   context
 ```
 
 <!-- END generated: vectors -->

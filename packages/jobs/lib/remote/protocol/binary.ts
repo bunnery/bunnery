@@ -48,6 +48,7 @@ import {
   isSid,
   nonceFromBase64Url,
   sidFits,
+  FRAME_NONCE_PATTERN,
   UNSEQUENCED_OPS,
 } from "./frame";
 
@@ -64,7 +65,10 @@ export const BINARY_FRAME_MAGIC = "BJ1b";
 export const FLAG_SEQUENCED = 0x01;
 /** Flag: the payload is AES-256-GCM ciphertext and the tag is 16 bytes. */
 export const FLAG_SEALED = 0x02;
-/** Flag: a handshake frame, `hello` or `welcome`. */
+/**
+ * Flag: a handshake frame: `hello`, `welcome`, or a refusal (a `close` at
+ * seq 0 in the `welcome`'s place, MAC'd with the `hello`'s nonce).
+ */
 export const FLAG_HANDSHAKE = 0x04;
 /** Flag: a stateless reset (datagram bindings). */
 export const FLAG_RESET = 0x08;
@@ -311,24 +315,37 @@ export function binaryFramePayload(
     throw new ConfigError("A frame carries a JSON object with a string op");
   }
   const { op } = message;
-  if (!isSid(sid) || !sidFits(op, sid)) {
+  const refusal = isRefusal(op, seq);
+  if (
+    !isSid(sid) ||
+    !sidFits(op, sid) ||
+    (refusal && !FRAME_NONCE_PATTERN.test(sid))
+  ) {
     throw new ConfigError("This sid cannot carry this op", { sid, op });
   }
-  if ((seq === 0) !== UNSEQUENCED_OPS.has(op)) {
-    throw new ConfigError("seq is 0 exactly for hello, welcome and ack", {
-      seq,
-      op,
-    });
+  if ((seq === 0) !== UNSEQUENCED_OPS.has(op) && !refusal) {
+    throw new ConfigError(
+      "seq is 0 exactly for hello, welcome, ack and a refusal's close",
+      { seq, op },
+    );
   }
   const json = JSON.stringify(message) as string | undefined;
   if (json === undefined || !json.startsWith("{")) {
     throw new ConfigError("A frame's message must serialise to a JSON object");
   }
-  const handshake = op === "hello" || op === "welcome";
+  const handshake = op === "hello" || op === "welcome" || refusal;
   return {
     payload: utf8(json),
     flags: (seq > 0 ? FLAG_SEQUENCED : 0) | (handshake ? FLAG_HANDSHAKE : 0),
   };
+}
+
+/**
+ * Whether a frame is a refusal: a `close` at seq 0, which takes the
+ * `welcome`'s place when the dialled side refuses a `hello` it verified.
+ */
+function isRefusal(op: string, seq: number): boolean {
+  return op === "close" && seq === 0;
 }
 
 /** The bytes a frame around `payload` takes on the wire: header, payload and tag. */
@@ -664,17 +681,21 @@ export function readBinaryMessage(
     );
   }
   const { op } = message as FrameMessage;
-  if ((header.seq === 0) !== UNSEQUENCED_OPS.has(op)) {
+  const refusal = isRefusal(op, header.seq);
+  if ((header.seq === 0) !== UNSEQUENCED_OPS.has(op) && !refusal) {
     return refuse(
       "context",
-      `seq ${header.seq} cannot carry "${op}": 0 is for hello, welcome and ack`,
+      `seq ${header.seq} cannot carry "${op}": 0 is for hello, welcome, ack and a refusal's close`,
     );
   }
-  const handshake = op === "hello" || op === "welcome";
+  const handshake = op === "hello" || op === "welcome" || refusal;
   if (handshake !== ((header.flags & FLAG_HANDSHAKE) !== 0)) {
-    return refuse("context", "HANDSHAKE is set exactly on hello and welcome");
+    return refuse(
+      "context",
+      "HANDSHAKE is set exactly on hello, welcome and a refusal's close",
+    );
   }
-  if (!sidFits(op, sid)) {
+  if (!sidFits(op, sid) || (refusal && !FRAME_NONCE_PATTERN.test(sid))) {
     return refuse("context", `"${op}" cannot be MAC'd with this sid`);
   }
   return { ok: true, message: message as FrameMessage, json };

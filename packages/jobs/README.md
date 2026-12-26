@@ -4108,9 +4108,11 @@ const worker = jobs.remoteWorker("media", {
   a sealed session stays sealed. When the new connection reaches an
   executor that no longer holds the session, the worker asks about each
   attempt it had sent.
-- **A refusal carries no reason.** TCP has no close code, so a `hello` the
-  executor refuses (a wrong secret, a clock too far off) reaches the worker
-  as a session closed before its `welcome`; the executor's log says why.
+- **A refusal is a signed frame.** TCP has no close code, so an executor
+  that refuses a `hello` it verified (a clock too far off, a replayed
+  nonce) answers with a MAC'd `close` naming the code, and the worker's
+  breaker opens at once. A wrong secret gets no answer: the worker logs a
+  session closed before its `welcome`, and the executor's log says why.
 
 [The `tcp` guide](docs/remote/transports/tcp.md) has the rest, and the
 protocol's [Appendix D](docs/remote/PROTOCOL.md#appendix-d-the-tcp-binding)

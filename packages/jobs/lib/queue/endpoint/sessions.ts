@@ -911,6 +911,18 @@ export class EndpointSessions {
       );
     }
     const parsed = parseRemoteMessage(opened.message);
+    if (parsed.ok && parsed.value.op === "close") {
+      // A binary channel's refusal, MAC'd in the welcome's place: a stream
+      // binding has no close reason of its own to carry the code.
+      const { code } = parsed.value;
+      throw new SessionRefused(
+        REFUSALS[code] === undefined
+          ? `it refused the session's hello (${code})`
+          : `it refused the session's hello (${code}): ${REFUSALS[code]}`,
+        true,
+        code,
+      );
+    }
     if (
       !parsed.ok ||
       parsed.value.op !== "welcome" ||

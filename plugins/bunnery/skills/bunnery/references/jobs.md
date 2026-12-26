@@ -526,10 +526,11 @@ The silent ones come first, then the loud ones.
     `tcp+tls:`, `tcp:` or `unix:` url (or `tcpExecute({ url, tls })` from
     `@bunnery/jobs/providers/tcp`) needs the executor on `serveTcp()`
     (`@bunnery/jobs/remote/serve`), not `serveHttp()`: one speaks HTTP, the
-    other binary frames. A refused `hello` (a wrong secret, a clock off by
-    more than 5 minutes) reaches the worker only as "closed the session
-    before its welcome", since TCP carries no close reason: read the
-    executor's log. Plain `tcp://` to a non-loopback address is sealed with
+    other binary frames. A wrong secret reaches the worker only as "closed
+    the session before its welcome" (the executor signs nothing for a
+    `hello` it cannot verify): read the executor's log. A clock off by more
+    than 5 minutes or a replayed nonce comes back as a signed refusal that
+    names its code. Plain `tcp://` to a non-loopback address is sealed with
     AES-GCM automatically; over TLS, a Unix socket or loopback it is only
     MAC'd. Sealing is not TLS: pin a CA (`tls.ca`, `tls.serverName`) when the
     executor's identity matters. `binding` and `headers` do not apply to a

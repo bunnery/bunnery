@@ -118,10 +118,13 @@ elsewhere, then closes the connections once their frames are sent.
 
 ## What it does not do
 
-- A refusal reaches the worker as a connection closed before the
-  `welcome`: TCP carries no reason, so the worker logs "it closed the
-  session before its welcome" whatever the cause (a wrong secret, a clock
-  more than five minutes off). The executor's own log says which.
+- A wrong secret reaches the worker as a connection closed before the
+  `welcome`: the worker logs "it closed the session before its welcome",
+  and the executor's own log says why. The executor answers only a `hello`
+  it verified with a signed refusal (a clock more than five minutes off, a
+  replayed nonce, no version in common), which opens the worker's breaker
+  at once and names the code; it signs nothing for a `hello` it cannot
+  verify.
 - One connection per worker and executor: a slow attempt's frames share it
   with the others' (head-of-line blocking on a lossy network).
 
