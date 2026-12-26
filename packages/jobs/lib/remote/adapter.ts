@@ -64,14 +64,76 @@ export interface RuntimeAdapterDefinition<
 }
 
 /**
- * The executor's options, given to an adapter's factory: as they are, or as
- * a function of the invocation's environment, called once per distinct
- * environment object (an object environment is remembered weakly, so a
- * platform that passes the same `env` to every invocation builds one
- * executor).
+ * The options that may be read from the invocation's environment one by
+ * one, as a function of it (`secret: (env) => env.BUN_JOBS_SECRET`): those
+ * whose own value is never a function, so the two cannot be confused.
+ */
+export const ENV_OPTION_KEYS = [
+  "secret",
+  "name",
+  "maxBatch",
+  "maxDurationMs",
+  "maxBodyBytes",
+  "maxConcurrency",
+  "idempotencyTtl",
+  "store",
+  "nonces",
+  "heartbeatMs",
+] as const;
+
+/** One of {@link ENV_OPTION_KEYS}. */
+type EnvOptionKey = (typeof ENV_OPTION_KEYS)[number];
+
+/** A value given as it is, or as a function of the environment. */
+export type EnvValued<TEnv, T> = T | ((env: TEnv) => T);
+
+/** The executor's options with each of {@link ENV_OPTION_KEYS} given as it is or as a function of the environment. */
+export type RuntimeAdapterFieldOptions<TEnv> = Omit<
+  RemoteExecutorOptions,
+  EnvOptionKey
+> & {
+  /** The shared secret, or a function of the environment returning it. */
+  secret: EnvValued<TEnv, RemoteExecutorOptions["secret"]>;
+} & {
+  [K in Exclude<EnvOptionKey, "secret">]?: EnvValued<
+    TEnv,
+    RemoteExecutorOptions[K]
+  >;
+};
+
+/**
+ * The executor's options, given to an adapter's factory: as they are, with
+ * some read from the invocation's environment one by one
+ * ({@link RuntimeAdapterFieldOptions}), or all of them as a function of it.
+ * Options that depend on the environment are resolved once per distinct
+ * environment object, held weakly, so a platform that passes the same `env`
+ * to every invocation builds one executor.
  */
 export type RuntimeAdapterOptions<TEnv> =
-  RemoteExecutorOptions | ((env: TEnv) => RemoteExecutorOptions);
+  | RuntimeAdapterFieldOptions<TEnv>
+  | ((env: TEnv) => RemoteExecutorOptions);
+
+/** Whether `options` reads any field from the environment. */
+function readsEnvironment(options: object): boolean {
+  return ENV_OPTION_KEYS.some(
+    (key) => typeof (options as Record<string, unknown>)[key] === "function",
+  );
+}
+
+/** The options for one environment, each field given as a function read from it. */
+function resolveFields<TEnv>(
+  options: RuntimeAdapterFieldOptions<TEnv>,
+  environment: TEnv,
+): RemoteExecutorOptions {
+  const resolved: Record<string, unknown> = { ...options };
+  for (const key of ENV_OPTION_KEYS) {
+    const value = resolved[key];
+    if (typeof value === "function") {
+      resolved[key] = (value as (env: TEnv) => unknown)(environment);
+    }
+  }
+  return resolved as unknown as RemoteExecutorOptions;
+}
 
 /** What {@link defineRuntimeAdapter} returns: call it with the executor's options to get the platform's handler. */
 export type RuntimeAdapterFactory<
@@ -228,8 +290,17 @@ export function defineRuntimeAdapter<
     );
   };
   return (options) => {
+    if (options === null || (typeof options !== "object" && typeof options !== "function")) {
+      throw new ConfigError(
+        `Runtime adapter ${name}: the executor's options must be an object, or a function of the environment returning one`,
+      );
+    }
     let executorFor: (args: TArgs) => RemoteExecutor;
-    if (typeof options === "function") {
+    if (typeof options === "function" || readsEnvironment(options)) {
+      const optionsFor = (environment: TEnv): RemoteExecutorOptions =>
+        typeof options === "function"
+          ? options(environment)
+          : resolveFields(options, environment);
       const byObject = new WeakMap<object, RemoteExecutor>();
       const byValue = new Map<unknown, RemoteExecutor>();
       executorFor = (args) => {
@@ -242,7 +313,7 @@ export function defineRuntimeAdapter<
         if (cached !== undefined) {
           return cached;
         }
-        const executor = build(options(environment));
+        const executor = build(optionsFor(environment));
         if (keyed) {
           byObject.set(environment, executor);
         } else if (byValue.size < 16) {
@@ -251,7 +322,7 @@ export function defineRuntimeAdapter<
         return executor;
       };
     } else {
-      const executor = build(options);
+      const executor = build(options as RemoteExecutorOptions);
       executorFor = () => executor;
     }
     return async (...args) => {

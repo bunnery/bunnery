@@ -167,6 +167,31 @@ describe("defineRuntimeAdapter over a fake platform", () => {
     expect(notPassed(await conform(handler))).toEqual({});
   });
 
+  it("options read from the environment one by one: secret and name from env", async () => {
+    const reads: string[] = [];
+    const handler = fakeAdapter()({
+      ...executorOptions,
+      secret: (env) => {
+        reads.push(env.region);
+        return SECRET;
+      },
+      name: (env) => `fake-${env.region}`,
+    });
+    expect(notPassed(await conform(handler))).toEqual({});
+    // One executor for the one environment object every invocation shares.
+    expect(reads).toEqual(["test-1"]);
+  });
+
+  it("the control: a secret read from env that differs from the worker's fails", async () => {
+    const handler = fakeAdapter()({
+      ...executorOptions,
+      secret: () => "another-secret-0123456789abcdefghij",
+    });
+    expect(notPassed(await conform(handler))["executor.handshake.full"]).toBe(
+      "fail",
+    );
+  });
+
   it("hands the platform the invocation's work through waitUntil", async () => {
     const kept: Promise<unknown>[] = [];
     const handler = fakeAdapter()(executorOptions);
