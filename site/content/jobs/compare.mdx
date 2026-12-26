@@ -1,7 +1,7 @@
 ---
 title: BullMQ, pg-boss and Agenda alternative for Bun
 navTitle: Compare
-description: How @bunnery/jobs compares with BullMQ, pg-boss, Agenda, graphile-worker and Bree on Bun, by the stores each one uses and the speed measured on each store.
+description: How @bunnery/jobs compares with BullMQ, pg-boss, Agenda, Graphile Worker and Bree on Bun, by the stores each one uses and the speed measured on each store.
 related:
   - /jobs/how-to/move-from-bullmq/
   - /jobs/how-to/move-from-node-cron/
@@ -20,7 +20,7 @@ Several job queues run on Bun. They differ first in where they keep jobs, and th
 | bee-queue       | yes   |          |         |                |                       |
 | node-resque     | yes   |          |         |                |                       |
 | pg-boss         |       | yes      |         |                |                       |
-| graphile-worker |       | yes      |         |                |                       |
+| Graphile Worker |       | yes      |         |                |                       |
 | Agenda 6        | yes   | yes      | yes     |                |                       |
 
 @bunnery/jobs has one API on every store, so a move from one store to another is one line: [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).
@@ -29,7 +29,7 @@ Bree and the in-process timers, node-cron, croner, node-schedule and toad-schedu
 
 ## How it was measured
 
-The figures come from the benchmark in the @bunnery/jobs repository, `packages/jobs/bench`, recorded on **19 November 2026** with **Bun 1.4.5** on Linux x64, with 5,000 jobs a run. Every store ran on the same machine as the benchmark. The libraries were these versions: BullMQ 6.3.4, bee-queue 2.0.0, node-resque 9.7.1, pg-boss 12.30.0, graphile-worker 0.18.0 and Agenda 6.2.6.
+The figures come from the benchmark in the @bunnery/jobs repository, `packages/jobs/bench`, recorded on **19 November 2026** with **Bun 1.4.5** on Linux x64, with 5,000 jobs a run. Every store ran on the same machine as the benchmark. The libraries were these versions: BullMQ 6.3.4, bee-queue 2.0.0, node-resque 9.7.1, pg-boss 12.30.0, Graphile Worker 0.18.0 and Agenda 6.2.6.
 
 - Every library runs one attempt with no retries, and drops completed jobs.
 - Every library that polls uses the same 50 ms interval. pg-boss runs with its own fast path, LISTEN/NOTIFY and burst mode, switched on.
@@ -67,9 +67,9 @@ bee-queue added jobs faster: 29,353 a second against 16,460 one at a time. @bunn
 | Scenario       | @bunnery/jobs | Best of the others       |
 | -------------- | ------------- | ------------------------ |
 | `enqueue`      | 1,596         | 1,417 (Agenda)           |
-| `enqueue-bulk` | 33,989        | 56,226 (graphile-worker) |
+| `enqueue-bulk` | 33,989        | 56,226 (Graphile Worker) |
 | `throughput`   | 8,213         | 4,923 (pg-boss)          |
-| `roundtrip`    | 1.77          | 2.10 (graphile-worker)   |
+| `roundtrip`    | 1.77          | 2.10 (Graphile Worker)   |
 | `payload`      | 7,208         | 4,731 (pg-boss)          |
 | `contention`   | 12,651        | 14,284 (pg-boss)         |
 

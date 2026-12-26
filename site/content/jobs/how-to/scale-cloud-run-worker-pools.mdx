@@ -1,0 +1,237 @@
+---
+title: Scale Cloud Run worker pools for Bun jobs
+navTitle: Cloud Run worker pools
+description: "Set a Google Cloud Run worker pool's size from how many @bunnery/jobs jobs are unfinished, with CREMA, and see which step of the route is not yet proven."
+related:
+  - /jobs/how-to/autoscale-workers-on-gke/
+  - /jobs/how-to/autoscale-workers-with-keda/
+  - /jobs/how-to/export-queue-metrics-to-prometheus/
+  - /jobs/scaling/
+---
+
+A Cloud Run worker pool runs instances that serve no web traffic, which suits job workers. It does not scale itself: you set its instance count. CREMA, Google's autoscaler for worker pools, runs KEDA as a Cloud Run service and sets that count from a figure, here how many @bunnery/jobs jobs are not finished yet. CREMA reads the figure from Google Cloud Managed Service for Prometheus.
+
+**One step of this route is not known to work.** Your app serves the figure, and CREMA reads it from Managed Service for Prometheus. How the figure gets from your app into Managed Service for Prometheus when the app runs on Cloud Run, not on GKE, has not been checked. This page shows every other step, and says at that step what is missing. For a route that has been checked, use [Autoscale Bun job workers on GKE with an HPA](/jobs/how-to/autoscale-workers-on-gke/) or [Autoscale Bun job workers with KEDA](/jobs/how-to/autoscale-workers-with-keda/).
+
+**You will need** a Google Cloud project with Cloud Run and Managed Service for Prometheus, the `gcloud` command, CREMA set up as in Google's guide "Autoscale worker pools with external metrics", your images in Artifact Registry, and a store every instance can reach, such as Redis or Postgres.
+
+## Serve the figure
+
+The figure comes from a small read-only API in your app, not in a worker: something has to answer while no worker runs.
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common
+```
+
+Create `scaler-api.ts`. It answers only with the token, and only with figures:
+
+```ts title="scaler-api.ts" from="examples/docs/jobs/how-to/scale-cloud-run-worker-pools/scaler-api.ts"
+import { Buffer } from "node:buffer";
+import { timingSafeEqual } from "node:crypto";
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const token = process.env.SCALER_TOKEN;
+if (!token) {
+  // Else "Bearer undefined" would be let in.
+  throw new Error("SCALER_TOKEN is not set");
+}
+const expected = Buffer.from(`Bearer ${token}`);
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: {
+    type: "sql",
+    url: process.env.JOBS_URL ?? "sqlite://jobs.db",
+  },
+});
+
+// Read-only, figures only: no job, payload or worker.
+// queues.list serves /demand, every queue in one scrape.
+const scalerApi = createJobsApi({
+  jobs,
+  basePath: "/scaler",
+  readOnly: true,
+  actions: ["queues.list", "queues.read"],
+  authorize: (req) => {
+    const sent = Buffer.from(req.getHeader("authorization") ?? "");
+    return sent.length === expected.length && timingSafeEqual(sent, expected);
+  },
+});
+
+const app = new BunHttpAdapter();
+app.use(scalerApi.basePath, scalerApi.router);
+await app.listen(3000, "127.0.0.1");
+console.log("Listening on http://127.0.0.1:3000");
+```
+
+```sh title="Terminal"
+SCALER_TOKEN=replace-me-with-32-random-characters bun scaler-api.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Leave it running. In a second terminal, create `add.ts`, which adds three jobs:
+
+```ts title="add.ts" from="examples/docs/jobs/how-to/scale-cloud-run-worker-pools/add.ts"
+import { BunQueue } from "@bunnery/jobs";
+
+const emails = new BunQueue<{ to: string }>("emails", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+for (const name of ["ada", "lin", "sam"]) {
+  await emails.add("welcome", { to: `${name}@example.com` });
+}
+console.log(`Waiting: ${await emails.count("waiting")}`);
+await emails.close();
+```
+
+Add them, then ask for the figures in Prometheus's format and keep the one CREMA reads:
+
+```sh title="Terminal"
+bun add.ts
+curl -s -H "authorization: Bearer replace-me-with-32-random-characters" "http://127.0.0.1:3000/scaler/demand?format=prometheus" | grep "outstanding{"
+```
+
+```text title="You should see"
+Waiting: 3
+bunjobs_queue_outstanding{ns="my-app",queue="emails"} 3
+```
+
+**`bunjobs_queue_outstanding`** counts every job not finished yet: the waiting and due ones, and those running now. Scale on it rather than on `bunjobs_queue_demand`, which is already 0 while the last jobs run, so CREMA would stop a worker mid-job. Without the token, the API answers `403`.
+
+## The worker
+
+Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/scale-cloud-run-worker-pools/worker.ts"
+import process from "node:process";
+import { BunJobs, runSummoned } from "@bunnery/jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  driver: {
+    type: "sql",
+    url: process.env.JOBS_URL ?? "sqlite://jobs.db",
+  },
+});
+
+const worker = jobs.worker<{ to: string }>("emails", async (job) => {
+  await Bun.sleep(100); // pretend to send it
+  console.log(`Sent to ${job.data.to}`);
+});
+
+console.log("Worker started");
+// A worker pool starts an instance that exits again, so
+// the worker keeps running while the queue is empty. On
+// SIGTERM it stops taking jobs and finishes within 10 s,
+// the grace Cloud Run gives before it kills the instance.
+await runSummoned(worker, { mode: "until-stopped" });
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Worker started
+Sent to ada@example.com
+Sent to lin@example.com
+Sent to sam@example.com
+```
+
+The worker keeps running with the queue empty. Stop it with Ctrl+C: `runSummoned` stops it the same way on SIGINT as on Cloud Run's SIGTERM.
+
+- **`mode: "until-stopped"`** never exits when the queue is empty. CREMA, not the worker, decides when an instance goes.
+- **The grace** is `runSummoned`'s default of 10 seconds, the time Cloud Run gives an instance after SIGTERM. A job still running when the instance stops is handed to another worker, so it runs again.
+
+## Deploy both
+
+`deploy.sh` deploys the API as a Cloud Run service that keeps one instance, and the workers as a pool that starts with none. The token and the store's address come from Secret Manager, as `scaler-token` and `jobs-url`:
+
+```sh title="deploy.sh" from="examples/docs/jobs/how-to/scale-cloud-run-worker-pools/deploy.sh"
+# The scaler API: a service that keeps one instance up,
+# since something must answer while no worker runs.
+gcloud run deploy jobs-scaler-api \
+  --image us-central1-docker.pkg.dev/my-project/my-app/scaler-api:1.0.0 \
+  --region us-central1 \
+  --min-instances 1 \
+  --no-allow-unauthenticated \
+  --set-secrets "SCALER_TOKEN=scaler-token:latest,JOBS_URL=jobs-url:latest"
+
+# The workers: a pool that starts with none. CREMA sets
+# its instance count from then on.
+gcloud run worker-pools deploy emails-worker \
+  --image us-central1-docker.pkg.dev/my-project/my-app/worker:1.0.0 \
+  --region us-central1 \
+  --instances 0 \
+  --set-secrets "JOBS_URL=jobs-url:latest"
+```
+
+```sh title="Terminal" needs="a Google Cloud project"
+bash deploy.sh
+```
+
+## Get the figure into Managed Service for Prometheus
+
+This is the step that is not known to work. CREMA reads Managed Service for Prometheus, so something must scrape `/scaler/demand?format=prometheus` with the token and write the result there.
+
+- **On GKE** a `PodMonitoring` does it, as in [Autoscale Bun job workers on GKE with an HPA](/jobs/how-to/autoscale-workers-on-gke/).
+- **On Cloud Run** Google documents a Prometheus sidecar for Cloud Run services, which scrapes a port of the service it runs beside. Its configuration, as documented, has no setting for a token or a query string, and the scaler API needs both. It has not been tried with this API.
+
+Until one of these is shown to work for you, treat the rest of this page as a plan to check, not a recipe.
+
+## Scale on it
+
+Create `crema.yaml`. It asks for one instance per 200 jobs not yet finished, between none and five:
+
+```yaml title="crema.yaml" from="examples/docs/jobs/how-to/scale-cloud-run-worker-pools/crema.yaml"
+# CREMA asks Managed Service for Prometheus every 30 s and
+# sets the pool to one instance per 200 unfinished jobs.
+apiVersion: crema/v1
+kind: CremaConfig
+spec:
+  pollingInterval: 30
+  triggerAuthentications:
+    - metadata:
+        name: crema-identity
+      spec:
+        podIdentity:
+          provider: gcp
+  scaledObjects:
+    - spec:
+        scaleTargetRef:
+          name: projects/my-project/locations/us-central1/workerpools/emails-worker
+        minReplicaCount: 0
+        maxReplicaCount: 5
+        triggers:
+          - type: prometheus
+            name: emails-outstanding
+            metadata:
+              serverAddress: https://monitoring.googleapis.com/v1/projects/my-project/location/global/prometheus
+              query: max(bunjobs_queue_outstanding{ns="my-app",queue="emails"})
+              threshold: "200"
+              ignoreNullValues: "false"
+            authenticationRef:
+              name: crema-identity
+```
+
+Give it to CREMA as Google's guide describes: CREMA reads its configuration from Parameter Manager.
+
+- **`max(…)`, not `sum(…)`**: if more than one scrape reports the figure, each reports the same number, and a sum would count every job once per scrape.
+- **`ignoreNullValues: "false"`** makes a missing series an error. By default KEDA reads no series as zero, and with the scrape broken, as it may be here, CREMA would scale the pool to none over a backlog.
+- **`threshold: "200"`** divides the figure by the number of instances: at 1,000 jobs not finished, CREMA asks for five.
+- **`pollingInterval: 30`** keeps CREMA polling. Without it, CREMA runs only when something sends it a request, such as Cloud Scheduler once a minute.
+- **Scaling down** follows the HPA's default behaviour: CREMA ignores `cooldownPeriod`. Run one CREMA per worker pool.
+
+## What has been checked
+
+The scaler API, the figure it serves and the worker were run, as above. `deploy.sh` and `crema.yaml` were written from Google's documentation of worker pools and CREMA, and from KEDA's of its Prometheus scaler, but have not been run. The figure's way into Managed Service for Prometheus from Cloud Run is not known. Check each step against Google's current documentation, and read the CREMA service's log after its first poll.
+
+## Next
+
+[Export job queue metrics to Prometheus](/jobs/how-to/export-queue-metrics-to-prometheus/) lists every figure the same route serves, for charts and alerts.

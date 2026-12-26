@@ -275,6 +275,7 @@ export const sections: Section[] = [
           "how-to/autoscale-workers-with-keda",
           "how-to/autoscale-workers-on-gke",
           "how-to/scale-on-azure-container-apps",
+          "how-to/scale-cloud-run-worker-pools",
           "how-to/run-workers-with-systemd",
           "how-to/run-workers-on-fly-io",
           "how-to/run-workers-on-aws-lambda",
