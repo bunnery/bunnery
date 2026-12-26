@@ -68,7 +68,7 @@ process.on("SIGINT", (s) => void stop(s));
 
 Create `Dockerfile` beside `worker.ts`:
 
-```text title="Dockerfile" from="examples/docs/jobs/how-to/run-workers-in-docker/Dockerfile"
+```dockerfile title="Dockerfile" from="examples/docs/jobs/how-to/run-workers-in-docker/Dockerfile"
 FROM oven/bun:1
 WORKDIR /app
 
