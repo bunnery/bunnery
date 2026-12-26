@@ -16,7 +16,7 @@ below are real exchanges with the reference executor,
   binding do not do.
 - [The reference executors](https://github.com/bunnery/bunnery/tree/develop/executors#readme) implement the `http`
   and `http-stream` bindings of this document in C++, Go, Java, Node.js,
-  PHP, Python and Rust, on each language's standard library, and are held to the same
+  PHP, Python, Ruby and Rust, on each language's standard library, and are held to the same
   conformance checks as `createRemoteExecutor()`. Start from one of them
   rather than from nothing.
 

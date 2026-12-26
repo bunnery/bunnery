@@ -143,7 +143,7 @@ code where the standard library lacks a piece:
 | C++20 (std) | none (POSIX sockets) | none | none | HTTP/1.1, SHA-256, HMAC, JSON |
 | Swift | none on Linux (no `URLSession` server; NIO is a package) | none on Linux (CryptoKit is Apple's; swift-crypto is a package) | `Foundation.JSONSerialization` | HTTP/1.1, SHA-256, HMAC |
 | PHP 8.1+ | none fit (`php -S` workers share no memory, §7.10) | `hash_hmac`, `hash` | `json_*` | a `stream_socket_server` loop with fibers |
-| Ruby 3.2+ | none (WEBrick left the standard library in 3.0) | `openssl` (default gem) | `json` (default gem) | HTTP/1.1 over `socket` |
+| Ruby 3.0+ | none (WEBrick left the standard library in 3.0) | `openssl` (default gem) | `json` (default gem) | HTTP/1.1 over `socket` |
 
 A JSON value written by hand keeps a number as its source text, so a job's
 `data` and `result` round-trip byte for byte, including integers past 2^53
@@ -443,6 +443,7 @@ finds a tool on `PATH` whichever way it came.
 |---|---|---|---|
 | Go | `golang:1.27` (Go 1.27.5, digest `sha256:3e9fdd830830…`) | 887 MB on disk | 2026-12-26 |
 | PHP | `php:8.5-cli` (PHP 8.5.14, digest `sha256:50449b46baf9…`; no `pcntl`, so `run.sh` turns SIGTERM into a drain line on standard input) | 572 MB on disk | 2026-12-26 |
+| Ruby | `ruby:3.3` (Ruby 3.3.14, json 2.7.2, openssl 3.2.4, digest `sha256:8a8d74808599…`) | 1.09 GB on disk | 2026-12-26 |
 
 ## 9. Documentation
 
