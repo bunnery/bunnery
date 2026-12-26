@@ -115,6 +115,8 @@ export function protocolClient(options: {
 
 /** Options for {@link post}. */
 export interface PostOptions {
+  /** The `bun-jobs-id` header, for a body given as text. */
+  id?: string;
   /** Sign with this secret instead of the client's. */
   secret?: RemoteSecret;
   /** The signing clock. */
@@ -142,7 +144,7 @@ export async function post(
     "content-type": "application/json",
     [REMOTE_HEADERS.protocol]: String(WORKER_PROTOCOL_VERSION),
   };
-  const id = (body as { id?: unknown } | null)?.id;
+  const id = options.id ?? (body as { id?: unknown } | null)?.id;
   if (typeof id === "string") {
     headers[REMOTE_HEADERS.id] = id;
   }

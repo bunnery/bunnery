@@ -53,9 +53,13 @@ describe("spawnExecutor", () => {
     try {
       expect(spawned.url).toBe("http://127.0.0.1:2/");
       expect(spawned.pid).toBeGreaterThan(0);
-      expect(await Bun.file(`/proc/${spawned.pid}/comm`).text()).toBe(
-        "sleep\n",
-      );
+      // The ready line is printed just before `exec`: give it a moment.
+      let comm = "";
+      for (let tries = 0; tries < 50 && comm !== "sleep\n"; tries += 1) {
+        comm = await Bun.file(`/proc/${spawned.pid}/comm`).text();
+        await sleep(20);
+      }
+      expect(comm).toBe("sleep\n");
     } finally {
       await spawned.kill();
     }

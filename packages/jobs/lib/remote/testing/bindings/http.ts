@@ -433,6 +433,39 @@ const checks: ExecutorCheck[] = [
     },
   },
   {
+    id: "executor.invoke.raw-bytes",
+    level: "must",
+    after: ["executor.invoke.completed"],
+    async run(context) {
+      // Bytes that parse to the same value but are not what JSON.stringify
+      // writes: an executor (or anything in front of it) that parses the
+      // body and serialises it again checks the signature over other bytes.
+      const job = invokeJob(context.client, context.echoName, { text: "é ✓" });
+      const envelope = invokeEnvelope(context.client, [job]);
+      const id = envelope.id as string;
+      const text = JSON.stringify(envelope, null, 1)
+        .replaceAll("é", String.raw`\u00e9`)
+        .replaceAll("✓", String.raw`\u2713`);
+      const answer = await answerTo(
+        context,
+        await post(context.client, text, { id }),
+      );
+      expectThat(
+        answer.status === 200,
+        () =>
+          `a body in another valid JSON spelling answered ${describe(answer)}: is the signature checked over a re-serialised body, not the bytes as sent?`,
+      );
+      expectInvokeResult(answer, id);
+      const outcome = (answer.body as { outcomes?: RemoteOutcome[] })
+        .outcomes?.[0];
+      expectThat(
+        outcome?.op === "result" &&
+          JSON.stringify(outcome.result) === JSON.stringify({ text: "é ✓" }),
+        () => `the escaped data answered ${JSON.stringify(outcome)}`,
+      );
+    },
+  },
+  {
     id: "executor.invoke.unknown-members",
     level: "must",
     after: ["executor.invoke.completed"],

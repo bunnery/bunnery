@@ -4,6 +4,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "bun:test";
+import ts from "typescript";
 
 /**
  * `@bunnery/jobs/remote` is browser-safe: an executor in a V8
@@ -55,18 +56,20 @@ const ALLOWED = new Set(
   ].map((file) => join(LIB, file)),
 );
 
-/** Every module specifier a file names: static, `export … from`, type-only and dynamic alike. */
+/**
+ * Every module specifier a file names: static, `export … from`, type-only and
+ * dynamic alike. TypeScript's own pre-processor reads them, so an example in
+ * a JSDoc comment (`import { x } from "@bunnery/jobs/remote"`) is not taken
+ * for an import, as a pattern over the text took it.
+ */
 function specifiersOf(source: string): string[] {
-  const found = new Set<string>();
-  for (const pattern of [
-    /\bfrom\s*["']([^"']+)["']/g,
-    /\bimport\s*["']([^"']+)["']/g,
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-    /\brequire\s*\(\s*["']([^"']+)["']\s*\)/g,
-  ]) {
-    for (const match of source.matchAll(pattern)) {
-      found.add(match[1]);
-    }
+  const { importedFiles } = ts.preProcessFile(source, true, true);
+  const found = new Set(importedFiles.map((file) => file.fileName));
+  // `require(...)` is not an ES import; the pre-processor reads it only in JS.
+  for (const match of source.matchAll(
+    /^[^/*\n]*\brequire\s*\(\s*["']([^"']+)["']\s*\)/gm,
+  )) {
+    found.add(match[1]);
   }
   return [...found];
 }
@@ -123,6 +126,7 @@ describe("the remote entry's import graph", () => {
       file.endsWith(".ts"),
     );
     expect(files.sort()).toEqual([
+      "adapter.ts",
       "aead.ts",
       "constants.ts",
       "index.ts",

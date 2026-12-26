@@ -375,6 +375,18 @@ function retain(outcome: SettledOutcome): RemoteRetainedOutcome {
   return rest;
 }
 
+/**
+ * What the handshake reports in `runtime` and `sdk` when a runtime adapter
+ * built the executor: the adapter's name and version. Internal: only
+ * `defineRuntimeAdapter` passes it.
+ */
+export interface ExecutorIdentity {
+  /** Reported as `runtime`, in place of `navigator.userAgent`. */
+  readonly runtime?: string;
+  /** Reported as `sdk`, in place of this package's. */
+  readonly sdk?: string;
+}
+
 /** The runtime this runs on, from `navigator.userAgent` where there is one. */
 function detectRuntime(): string | undefined {
   const scope = globalThis as { navigator?: { userAgent?: unknown } };
@@ -467,6 +479,7 @@ function headless(response: Response): Response {
 export function createRemoteExecutorWith(
   mac: HmacSha256,
   options: RemoteExecutorOptions,
+  identity: ExecutorIdentity = {},
 ): RemoteExecutor {
   if (options === null || typeof options !== "object") {
     throw new ConfigError("createRemoteExecutor() takes an options object");
@@ -538,7 +551,8 @@ export function createRemoteExecutorWith(
   const instance = crypto.randomUUID();
   const runChecks = createHealthRunner(options.health);
   const canary = createCanaryHandler(runChecks);
-  const runtime = detectRuntime();
+  const runtime = identity.runtime ?? detectRuntime();
+  const sdk = identity.sdk ?? SDK;
   const names = [...handlers.keys()];
   const advertised = handlers.has("*") ? ["*"] : names;
   /** The runner ids advertised, or `undefined` when this executor runs no runs. */
@@ -1018,7 +1032,7 @@ export function createRemoteExecutorWith(
         ...document,
         ...(options.name === undefined ? {} : { name: options.name }),
         ...(runtime === undefined ? {} : { runtime }),
-        sdk: SDK,
+        sdk,
         names: advertised,
         ...(runners === undefined ? {} : { runners }),
         maxBodyBytes,
@@ -1597,7 +1611,7 @@ export function createRemoteExecutorWith(
     document: () => ({
       ...(options.name === undefined ? {} : { name: options.name }),
       ...(runtime === undefined ? {} : { runtime }),
-      sdk: SDK,
+      sdk,
       names: advertised,
       ...(runners === undefined ? {} : { runners }),
       maxBatch,
