@@ -3,16 +3,26 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "The files of the site's \"Move from another library\" guides: a project of its own, so the libraries a reader moves from (cache-manager, Keyv, lru-cache, BentoCache, cacheable, and the jobs libraries after them) stay out of the repository's dependencies. Their before files import the real library; the @bunnery packages, and the peers the libraries share with them (@nestjs/common, @nestjs/core, rxjs), resolve from the repository's node_modules, as every examples/docs file does. bunfig.toml turns off peer installs, so no second copy of a peer is installed here: TypeScript reads two copies as two types, and a Nest app built on one would not take an adapter built on the other.",
+  "description": "The files of the site's \"Move from another library\" guides: a project of its own, so the libraries a reader moves from (cache-manager, Keyv, lru-cache, BentoCache, cacheable, BullMQ, Bee-Queue, node-resque, pg-boss, Graphile Worker, Agenda, Bree, node-cron and croner) stay out of the repository's dependencies. Their before files import the real library; the @bunnery packages, and the peers the libraries share with them (@nestjs/common, @nestjs/core, rxjs), resolve from the repository's node_modules, as every examples/docs file does. bunfig.toml turns off peer installs, so no second copy of a peer is installed here: TypeScript reads two copies as two types, and a Nest app built on one would not take an adapter built on the other.",
   "dependencies": {
+    "@agendajs/mongo-backend": "4.0.3",
     "@nestjs/cache-manager": "12.0.1",
     "@types/cors": "2.8.19",
+    "agenda": "6.2.6",
+    "bee-queue": "2.0.0",
     "bentocache": "1.6.1",
+    "bree": "9.2.9",
+    "bullmq": "6.3.4",
     "cache-manager": "7.2.9",
     "cacheable": "2.5.0",
     "cors": "2.8.6",
+    "croner": "10.0.1",
+    "graphile-worker": "0.18.0",
     "keyv": "5.6.0",
-    "lru-cache": "11.5.3"
+    "lru-cache": "11.5.3",
+    "node-cron": "4.6.0",
+    "node-resque": "9.7.1",
+    "pg-boss": "12.30.0"
   },
   "trustedDependencies": []
 }
