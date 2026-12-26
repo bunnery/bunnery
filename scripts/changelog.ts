@@ -159,6 +159,7 @@ const PACKAGES = new Set([
   "encryption",
   "i18n",
   "signatures",
+  "create",
 ]);
 
 /**

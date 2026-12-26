@@ -1,0 +1,32 @@
+{
+  "$comment": "Import spellings a consumer of @bunnery/create writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/create` from the repo root. Every spelling here worked at some point; removing one hides a regression. The root is the programmatic API of `bun create bunnery`; the command itself is the package's bin.",
+  "entries": [
+    {
+      "spelling": "@bunnery/create",
+      "values": [
+        "MODULES",
+        "BASES",
+        "CORE",
+        "MODULE_NAMES",
+        "BASE_NAMES",
+        "CORE_NAMES",
+        "isModuleName",
+        "isBaseName",
+        "isCoreName"
+      ],
+      "types": [
+        "ModuleName",
+        "BaseName",
+        "CoreName",
+        "ModuleInfo",
+        "BaseInfo",
+        "CoreInfo"
+      ],
+      "snippet": "export const _jobs: m.ModuleInfo | undefined = m.MODULES.find((one) => one.name === \"jobs\");\nexport const _base: m.BaseName = m.BASES[0]!.name;\nexport type _jobsNotAny = Expect<IsAny<typeof _jobs>>;"
+    },
+    {
+      "spelling": "@bunnery/create/lib/modules",
+      "values": ["MODULES", "isModuleName"]
+    }
+  ]
+}

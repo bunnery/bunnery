@@ -59,6 +59,7 @@ describe("the gate's list", () => {
       "client",
       "common",
       "contract",
+      "create",
       "encryption",
       "i18n",
       "jobs",

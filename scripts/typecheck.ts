@@ -71,6 +71,7 @@ export const PROJECTS = [
   "packages/i18n/tsconfig.json",
   "packages/i18n/__tests__/dom/tsconfig.json",
   "packages/signatures/tsconfig.json",
+  "packages/create/tsconfig.json",
   "benchmarks/tsconfig.json",
   // bunavel's benchmark target: standard decorators, so a project of its own.
   "benchmarks/bunavel/tsconfig.json",

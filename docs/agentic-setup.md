@@ -404,8 +404,8 @@ edited or committed, including edits the user made and asked you to commit.
 - **Tests for every change**, and every existing test kept green. Show a
   new check is able to fail: run it on the base, or mutate the code (a
   negative control). Writing tests has repeatedly found real bugs here.
-- **The thirteen `scripts/build-declarations.ts` and thirteen `tsconfig.build.json`
-  are one file**: change all thirteen together or none
+- **The fourteen `scripts/build-declarations.ts` and fourteen `tsconfig.build.json`
+  are one file**: change all fourteen together or none
   (`buildDeclarations.test.ts`). (2026-10-20: a per-package `--fix` turned
   develop red, #433 → #436.)
 - **Never autofix `@typescript-eslint/no-duplicate-type-constituents`**: its
@@ -803,8 +803,8 @@ short:
   format:check` at the root covers the whole repository). The gate since PR E
   of [`bun-lint-fmt`](plans/bun-lint-fmt/README.md); ESLint and Prettier left
   the repository in its PR F. `bun lint --fix` never
-  edits one of the thirteen `scripts/build-declarations.ts` or `tsconfig.build.json`
-  copies alone (the same change to all thirteen, or none), and never autofixes
+  edits one of the fourteen `scripts/build-declarations.ts` or `tsconfig.build.json`
+  copies alone (the same change to all fourteen, or none), and never autofixes
   `@typescript-eslint/no-duplicate-type-constituents` (`CLAUDE.md`, "Lint and
   format"). A branch older than the one-time reformat rebases over it with
   `bun scripts/reformat.ts --resolve` (`CLAUDE.md` has the three steps), not by
