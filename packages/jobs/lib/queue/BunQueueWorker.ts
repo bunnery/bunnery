@@ -31,6 +31,7 @@ import type {
   WorkerTargetInfo,
 } from "../shared/workers";
 import type { SummonClaimExit } from "../summon/claim";
+import type { ClaimGate } from "./claimGate";
 import type { JobEvent, JobHooks } from "./Job";
 import type {
   JobCheck,
@@ -110,6 +111,7 @@ import { resolveSummonProvenance } from "../summon/provenance";
 import { AttemptWrites } from "./attemptWrites";
 import { BackoffStrategies, nextBackoff } from "./backoff";
 import { BunQueue } from "./BunQueue";
+import { claimGateOf } from "./claimGate";
 import { addDeadLetter, selfLetterError } from "./deadLetter";
 import { noteScheduled, scheduleEpoch } from "./delayedHints";
 import { Job } from "./Job";
@@ -785,6 +787,8 @@ export class BunQueueWorker<
    * `#process()` calls directly.
    */
   readonly #target: WorkerTargetExecutor | undefined;
+  /** The target's claim gate, when its capacity is not this worker's concurrency. */
+  readonly #gate: ClaimGate | undefined;
   /**
    * The kind of target attempts run on, when it is not this thread
    * (`"worker-thread"`, `"child-process"`, `"container"`, `"custom"`): such a
@@ -1417,6 +1421,7 @@ export class BunQueueWorker<
       concurrency: () => this.#concurrency,
       onRemoteHealth: (health) => this.#announceRemoteHealth(health),
     });
+    this.#gate = claimGateOf(this.#target);
     this.#targetInfo = Object.freeze(describeTarget(target, this.#target));
     this.#metrics = new WorkerMetricsRecorder({
       driver,
@@ -2514,6 +2519,8 @@ export class BunQueueWorker<
    * and the answer to that is to try again shortly, not to stop.
    */
   async #loop(): Promise<void> {
+    // The gate wakes the loop when its capacity rises, whatever the wait.
+    const unwatch = this.#gate?.watch(() => this.#wake.abort());
     try {
       while (!this.#closing) {
         try {
@@ -2527,6 +2534,7 @@ export class BunQueueWorker<
         }
       }
     } finally {
+      unwatch?.();
       this.#running = false;
       this.#releaseProcess();
       this.#stopped.resolve();
@@ -2572,6 +2580,15 @@ export class BunQueueWorker<
     }
 
     if (claimed > 0) {
+      return;
+    }
+
+    if (this.#gate !== undefined && this.#gatedSlots() <= 0) {
+      // The target has no room, whatever the queue holds: wait for the gate
+      // to say it has, or for one of this worker's own attempts to end. Not
+      // a drain, and not a wait for work, which would return at once while
+      // jobs wait and turn the loop hot.
+      await this.#sleepUntilWake(this.#options.lockDuration, true);
       return;
     }
 
@@ -2722,6 +2739,15 @@ export class BunQueueWorker<
   }
 
   /**
+   * The free slots of a gated worker: its concurrency, capped by what its
+   * target can take on top of the attempts already running there.
+   */
+  #gatedSlots(): number {
+    const room = Math.max(0, Math.floor(this.#gate!.capacity()) || 0);
+    return Math.min(this.#concurrency - this.#active.size, room);
+  }
+
+  /**
    * Claims up to the free slots and starts every job it gets.
    *
    * Exactly the free slots, and nothing is buffered: a job is only claimed when
@@ -2732,7 +2758,10 @@ export class BunQueueWorker<
    * idle while one worker sat on the queue.
    */
   async #claimUpToConcurrency(): Promise<number> {
-    const slots = this.#concurrency - this.#active.size;
+    const slots =
+      this.#gate === undefined
+        ? this.#concurrency - this.#active.size
+        : this.#gatedSlots();
 
     if (slots <= 0 || this.#closing) {
       return 0;
