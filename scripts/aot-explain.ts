@@ -203,6 +203,12 @@ export const REQUEST_ENTRIES: readonly RequestEntry[] = [
     why: "encryptedRoute: opens each request, checks replay, encrypts every answer",
   },
   {
+    pkg: "jobs",
+    subpath: "api/contract",
+    file: "lib/api/contract/index.ts",
+    why: "connectJobsLive: reads, orders and dispatches every message of the live-events socket, plain or encrypted",
+  },
+  {
     pkg: "auth",
     subpath: "serve",
     file: "lib/serve/index.ts",

@@ -1,0 +1,225 @@
+---
+title: Watch a Bun job queue's live events from a script
+navTitle: Watch live events
+description: Follow @bunnery/jobs events as they happen from a CLI, a service or a test with connectJobsLive, plain or encrypted, and know why a connection ended.
+---
+
+A job fails at three in the morning, and you would like to know at once, not when someone opens the dashboard. The jobs API already streams every event over a WebSocket. `connectJobsLive()` is a client for that stream: give it the address, say which queues you care about, and it calls you for each event.
+
+## Watch one queue
+
+In a folder, install @bunnery/jobs and @bunnery/common, the package that serves the API:
+
+```sh title="Terminal"
+bun add @bunnery/jobs @bunnery/common
+```
+
+Create `server.ts`. Its `emails` queue fails every job, once a second, so there is something to watch, and it serves the API with its live events at `/admin/jobs`:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/watch-live-events/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+
+// Every welcome email fails, so there is something to watch.
+const worker = jobs.worker("emails", async () => {
+  throw new Error("The mail server refused the message");
+});
+void worker.run();
+setInterval(() => void jobs.queue("emails").add("welcome", {}), 1000);
+
+const authorize = (req: BunRequest) =>
+  req.getHeader("authorization") === "Bearer let-me-in";
+const api = createJobsApi({ jobs, basePath: "/admin/jobs", authorize });
+
+const app = new BunHttpAdapter();
+api.websocket!.attach(app);
+app.use(api.basePath, api.router);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/admin/jobs
+```
+
+Leave it running, and create `watch.ts`. It subscribes to the `emails` queue's failures, prints the first one, and stops:
+
+```ts title="watch.ts" from="examples/docs/jobs/how-to/watch-live-events/watch.ts"
+import { connectJobsLive, jobsLiveChannels } from "@bunnery/jobs/api/contract";
+
+const live = connectJobsLive({
+  url: "ws://localhost:3000/admin/jobs/ws",
+  // A script ends at the first close rather than reconnecting.
+  reconnect: false,
+  // Bun's WebSocket can send headers, which authorize reads.
+  createSocket: (url, protocols) =>
+    new WebSocket(url, {
+      protocols,
+      headers: { authorization: "Bearer let-me-in" },
+    }),
+});
+
+let state = "";
+live.onChange((snapshot) => {
+  if (snapshot.state === state) return;
+  state = snapshot.state;
+  console.log(`State: ${state}`);
+});
+
+live.subscribe([jobsLiveChannels.queue("emails")], {
+  events: ["failed"],
+  onEvent: (event) => {
+    console.log(`A job failed: ${event.payload.error.message}`);
+    live.close();
+  },
+});
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun watch.ts
+```
+
+```text title="You should see"
+State: live
+A job failed: The mail server refused the message
+State: closed
+```
+
+## What the code does
+
+- **`url`** is the API's socket, `<basePath>/ws`. An `http:` or `https:` address works too.
+- **`createSocket`** makes the connection. Here it adds the header that `authorize` checks, which a browser's `WebSocket` cannot send and Bun's can. Leave it out in a browser, where the cookies of the page go with the upgrade.
+- **`subscribe`** names the channels: `jobsLiveChannels.queue("emails")` is one queue, `jobsLiveChannels.queues` every queue, `jobsLiveChannels.job("emails", id)` one job. `events` keeps the types you want, and `event` is typed by them: a `failed` event has its `error`.
+- **`reconnect: false`** ends the script at the first close. Without it the client reconnects, with a growing delay, and picks up where it left off; an event it could not get back is reported to `onGap`, so you can fetch the queue again.
+- **`onChange`** hears every change of the connection's state: `connecting`, `live`, `reconnecting`, `refused` or `closed`.
+
+## When the server says no
+
+Leave the server running, and create `refused.ts`, which connects without the header:
+
+```ts title="refused.ts" from="examples/docs/jobs/how-to/watch-live-events/refused.ts"
+import { connectJobsLive } from "@bunnery/jobs/api/contract";
+
+// No header this time: the server refuses the upgrade.
+const live = connectJobsLive({
+  url: "ws://localhost:3000/admin/jobs/ws",
+  maxRefusedRetries: 0,
+});
+
+live.onChange(({ state, reason, detail }) => {
+  if (state !== "refused") return;
+  console.log(`Reason: ${reason}`);
+  console.log(detail);
+});
+```
+
+```sh title="Terminal"
+bun refused.ts
+```
+
+```text title="You should see"
+Reason: refused
+The server refused the live-events socket. Check that you are signed in and hold the events.connect permission
+```
+
+`reason` is a code your program can act on: `refused` for a refused upgrade, `unauthorized` when a session ends, `slow-consumer` when the client fell behind, `going-away` when the server restarts. `detail` is a sentence for a person. The [full list of reasons](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md#reading-the-live-events-from-your-own-code) is in the package's README. `maxRefusedRetries: 0` gives up at the first refusal; by default the client tries twice more.
+
+## Encrypt the events
+
+The events carry what your jobs carry: email addresses, error messages, results. With [@bunnery/encryption](https://www.npmjs.com/package/@bunnery/encryption), every message of the socket is encrypted for your server's keys, so nothing between the two can read it:
+
+```sh title="Terminal"
+bun add @bunnery/encryption
+```
+
+Create `encrypted-server.ts`. It makes a pair of keys for this try, writes the public one to `public-key.txt`, and serves the same API on port 4000 with `websocket.encryption`:
+
+```ts title="encrypted-server.ts" from="examples/docs/jobs/how-to/watch-live-events/encrypted-server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import {
+  createDecryptor,
+  generateEncryptionKeys,
+} from "@bunnery/encryption/server";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+
+// Keys made for this try; an app keeps its private keys in a secret.
+const keys = generateEncryptionKeys({ id: "try" });
+await Bun.write("public-key.txt", keys.publicKey);
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+const worker = jobs.worker("emails", async () => {
+  throw new Error("The mail server refused the message");
+});
+void worker.run();
+setInterval(() => void jobs.queue("emails").add("welcome", {}), 1000);
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize: (req) => req.getHeader("authorization") === "Bearer let-me-in",
+  websocket: {
+    encryption: { decryptor: createDecryptor({ keys: keys.privateKey }) },
+  },
+});
+
+const app = new BunHttpAdapter();
+api.websocket!.attach(app);
+app.use(api.basePath, api.router);
+await app.listen(4000);
+console.log("Listening on http://localhost:4000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun encrypted-server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:4000/admin/jobs
+```
+
+Create `encrypted-watch.ts`. The one change is the `encryptor`, made from the server's public key:
+
+```ts title="encrypted-watch.ts" from="examples/docs/jobs/how-to/watch-live-events/encrypted-watch.ts"
+import { createEncryptor } from "@bunnery/encryption";
+import { connectJobsLive, jobsLiveChannels } from "@bunnery/jobs/api/contract";
+
+const live = connectJobsLive({
+  url: "ws://localhost:4000/admin/jobs/ws",
+  encryptor: createEncryptor({
+    publicKeys: await Bun.file("public-key.txt").text(),
+  }),
+  reconnect: false,
+  createSocket: (url, protocols) =>
+    new WebSocket(url, {
+      protocols,
+      headers: { authorization: "Bearer let-me-in" },
+    }),
+});
+
+live.subscribe([jobsLiveChannels.queue("emails")], {
+  events: ["failed"],
+  onEvent: (event) => {
+    console.log(`Encrypted, a job failed: ${event.payload.error.message}`);
+    live.close();
+  },
+});
+```
+
+```sh title="Terminal"
+bun encrypted-watch.ts
+```
+
+```text title="You should see"
+Encrypted, a job failed: The mail server refused the message
+```
+
+The events arrive as before; on the wire, every message is binary and unreadable. A client without the `encryptor` is refused by this server. A client inside your network that connects past a proxy which changes the path gives the path the browser uses as `sealedPath`, since the server checks the address that was sealed.

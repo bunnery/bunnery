@@ -10,7 +10,11 @@
  *   {@link BOUND}. Measured 2026-11-09 (Bun 1.4.4-canary.1+11c367163): 226
  *   bytes with the field, 1,855,737 without, the negative control;
  * - **an entry's effect survives**: `import ".../container-entry"` keeps the
- *   module. Under a plain `false` it bundles to nothing, the negative control.
+ *   module. Under a plain `false` it bundles to nothing, the negative control;
+ * - **the live client costs only who imports it**: a browser app importing a
+ *   constant of `./api/contract` carries none of `connectJobsLive()`, and one
+ *   importing it carries no @bunnery/encryption code. A statement planted at
+ *   the client's load, the negative control, keeps it in.
  *
  * Bytes are a correctness check here, not a benchmark.
  */
@@ -58,6 +62,24 @@ const APP = `import { UnrecoverableJobError } from "${MANIFEST.name}";\nexport c
 /** An app that imports the container entry for its effect alone. */
 const ENTRY_APP = `import "${MANIFEST.name}/container-entry";\n`;
 
+/** A browser app that imports one constant of `./api/contract`, as the jobs UI's code does. */
+const CONTRACT_APP = `import { JOBS_API_WS_SUBPROTOCOL } from "${MANIFEST.name}/api/contract";\nexport const protocol = JOBS_API_WS_SUBPROTOCOL;\n`;
+
+/** A browser app that imports the live client. */
+const CLIENT_APP = `import { connectJobsLive } from "${MANIFEST.name}/api/contract";\nexport const connect = connectJobsLive;\n`;
+
+/** Text that only the live client (`lib/api/contract/live/client.ts`) carries. */
+const CLIENT_TEXT = "The connection went quiet";
+
+/** Text that only @bunnery/encryption's channel carries: the client must not bundle it. */
+const ENCRYPTION_TEXT = "bunnery/encryption/1 channel";
+
+/** The most the one-constant contract app may weigh, minified (measured: 396 bytes, as before the client existed). */
+const CONTRACT_BOUND = 512;
+
+/** The most the live client app may weigh, minified (measured: 18,004 bytes). */
+const CLIENT_BOUND = 32 * 1024;
+
 /** Text that only `lib/runner/bootstrap/container-entry.ts` carries. */
 const ENTRY_TEXT = "Worker(";
 
@@ -97,13 +119,17 @@ function copyPackage(sideEffects: unknown): string {
   return dir;
 }
 
-/** Bundles `code`, written in `dir`, minified for Bun. */
-async function bundle(dir: string, code: string): Promise<string> {
+/** Bundles `code`, written in `dir`, minified for Bun (or a browser). */
+async function bundle(
+  dir: string,
+  code: string,
+  target: "bun" | "browser" = "bun",
+): Promise<string> {
   const entry = join(dir, `app-${apps++}.ts`);
   writeFileSync(entry, code);
   const result = await Bun.build({
     entrypoints: [entry],
-    target: "bun",
+    target,
     format: "esm",
     minify: true,
     throw: false,
@@ -167,5 +193,46 @@ describe("an entry imported for its effect", () => {
   it("negative control: a plain false drops it", async () => {
     const code = await bundle(copyPackage(false), ENTRY_APP);
     expect(code).not.toContain(ENTRY_TEXT);
+  });
+});
+
+describe("the live client in ./api/contract", () => {
+  it("is left out of an app that imports a constant of the contract", async () => {
+    const code = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      CONTRACT_APP,
+      "browser",
+    );
+    expect(code).not.toContain(CLIENT_TEXT);
+    expect(code.length).toBeLessThanOrEqual(CONTRACT_BOUND);
+  });
+
+  it("is carried by an app that imports it, without @bunnery/encryption", async () => {
+    const code = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      CLIENT_APP,
+      "browser",
+    );
+    expect(code).toContain(CLIENT_TEXT);
+    expect(code).not.toContain(ENCRYPTION_TEXT);
+    expect(code.length).toBeLessThanOrEqual(CLIENT_BOUND);
+  });
+
+  it("negative control: a statement planted at the client's load keeps it in the contract app", async () => {
+    // Bun finds the live modules free of effects on its own (670 bytes with
+    // no field at all), so the control is a planted effect, with no field.
+    const dir = copyPackage(undefined);
+    const client = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib/api/contract/live/client.ts",
+    );
+    writeFileSync(
+      client,
+      `${readFileSync(client, "utf8")}\n(globalThis as Record<string, unknown>).planted = LiveClient;\n`,
+    );
+    const code = await bundle(dir, CONTRACT_APP, "browser");
+    expect(code).toContain(CLIENT_TEXT);
   });
 });

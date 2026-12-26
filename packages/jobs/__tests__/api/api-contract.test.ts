@@ -44,12 +44,16 @@ import * as Workers from "../../lib/shared/workers";
 const CONTRACT_DIR = new URL("../../lib/api/contract/", import.meta.url)
   .pathname;
 
-/** Every source file in the contract directory. */
+/** Every source file in the contract directory, the live client's included. */
 async function contractFiles(): Promise<string[]> {
-  return (await readdir(CONTRACT_DIR))
+  return (await readdir(CONTRACT_DIR, { recursive: true }))
     .filter((file) => file.endsWith(".ts"))
     .map((file) => join(CONTRACT_DIR, file));
 }
+
+/** What a contract file may import: its siblings, and the live client's files their own and the contract's. */
+const SIBLING =
+  /^(?:\.\/(?:constants|types|ws|live\/(?:channels|client|connect|encrypted|url))|\.\.\/(?:constants|types|ws)|\.\/(?:channels|client|connect|encrypted|url))$/;
 
 /** Every module specifier a file names: static, `export … from`, type-only and dynamic alike. */
 function specifiersOf(source: string): string[] {
@@ -96,25 +100,56 @@ describe("job-id escaping for channel names", () => {
   });
 });
 
+/** Server markers a browser bundle of the contract must not carry. */
+function bundle0Markers(code: string): string[] {
+  return [
+    /["'](?:node|bun):/,
+    /\bBun\.(?:serve|spawn|file)\b/,
+    /createJobsApi/,
+    /MemoryDriver/,
+    /bunnery\/encryption\/1 channel/,
+  ]
+    .filter((marker) => marker.test(code))
+    .map(String);
+}
+
 describe("the contract's import graph", () => {
   it("names only its own sibling files, in every file, type imports included", async () => {
     const files = await contractFiles();
     expect(files.map((file) => file.slice(CONTRACT_DIR.length)).sort()).toEqual(
-      ["constants.ts", "index.ts", "types.ts", "ws.ts"],
+      [
+        "constants.ts",
+        "index.ts",
+        "live/channels.ts",
+        "live/client.ts",
+        "live/connect.ts",
+        "live/encrypted.ts",
+        "live/url.ts",
+        "types.ts",
+        "ws.ts",
+      ],
     );
     for (const file of files) {
       const source = await Bun.file(file).text();
       for (const specifier of specifiersOf(source)) {
         expect({ file, specifier }).toEqual({
           file,
-          specifier: expect.stringMatching(/^\.\/(?:constants|types|ws)$/),
+          specifier: expect.stringMatching(SIBLING),
         });
       }
-      // What the transpiler sees as runtime imports: only `./constants`.
+      // What the transpiler sees as runtime imports: the constants, and the
+      // live client's own files; never the types.
       const runtime = new Bun.Transpiler({ loader: "ts" })
         .scanImports(source)
         .map((entry) => entry.path);
-      expect(runtime.every((path) => path === "./constants")).toBe(true);
+      for (const path of runtime) {
+        expect({ file, path }).toEqual({
+          file,
+          path: expect.stringMatching(
+            /^(?:\.\.?\/constants|\.\/live\/(?:channels|connect|url)|\.\/(?:client|encrypted))$/,
+          ),
+        });
+      }
     }
   });
 
@@ -137,7 +172,7 @@ describe("the contract's import graph", () => {
           }
           resolved.push(args.path);
           const target = join(args.resolveDir, `${args.path}.ts`);
-          if (!args.path.startsWith("./") || !target.startsWith(CONTRACT_DIR)) {
+          if (!/^\.\.?\//.test(args.path) || !target.startsWith(CONTRACT_DIR)) {
             throw new Error(`the contract imports ${args.path}`);
           }
           return { path: target };
@@ -153,8 +188,18 @@ describe("the contract's import graph", () => {
     });
     expect(result.success).toBe(true);
     expect(result.outputs).toHaveLength(1);
-    // Type-only imports are erased: the one runtime edge is the constants.
-    expect([...new Set(resolved)]).toEqual(["./constants"]);
+    // Type-only imports are erased: the runtime edges are the constants and
+    // the live client's files.
+    expect([...new Set(resolved)].sort()).toEqual([
+      "../constants",
+      "./client",
+      "./constants",
+      "./encrypted",
+      "./live/channels",
+      "./live/connect",
+      "./live/url",
+    ]);
+    expect(bundle0Markers(await result.outputs[0].text())).toEqual([]);
 
     const bundle = await result.outputs[0].text();
     expect(bundle).not.toMatch(/\b(?:require|import)\s*\(/);
@@ -260,9 +305,26 @@ describe("the contract's import graph", () => {
       const lone = "job-\uD800-x";
       expect(loaded.encodeJobId(lone)).toBe("job-%uD800-x");
       expect(loaded.decodeJobId(loaded.encodeJobId(lone))).toBe(lone);
+      // The live client runs from the browser bundle too.
+      expect(typeof loaded.connectJobsLive).toBe("function");
+      expect(loaded.jobsLiveChannels.job("mail", lone)).toBe(
+        "queue/mail/job/job-%uD800-x",
+      );
+      expect(
+        loaded.jobsLiveUrl({ path: "/ws" }, "https://ops.example.com/jobs"),
+      ).toBe("wss://ops.example.com/ws");
+      expect(() => loaded.connectJobsLive({ url: "ftp://x/ws" })).toThrow(
+        TypeError,
+      );
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it("the marker scan sees a server marker (the control)", () => {
+    expect(
+      bundle0Markers('import "node:fs"; createJobsApi(); new MemoryDriver();'),
+    ).toHaveLength(3);
   });
 
   it("a bundle reaching outside the contract fails (the control)", async () => {
@@ -291,6 +353,50 @@ describe("the contract's import graph", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/** Every `lib/` file the module at `entry` loads at run time, following relative imports. */
+async function runtimeGraph(entry: string): Promise<Set<string>> {
+  const seen = new Set<string>();
+  const transpiler = new Bun.Transpiler({ loader: "ts" });
+  const visit = async (file: string): Promise<void> => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    const source = await Bun.file(file).text();
+    for (const { path } of transpiler.scanImports(source)) {
+      if (!path.startsWith(".")) continue;
+      const base = join(file, "..", path);
+      for (const candidate of [base, `${base}.ts`, join(base, "index.ts")]) {
+        if (candidate.endsWith(".ts") && (await Bun.file(candidate).exists())) {
+          await visit(candidate);
+          break;
+        }
+      }
+    }
+  };
+  await visit(entry);
+  return seen;
+}
+
+/** The live client's directory. */
+const LIVE_DIR = join(CONTRACT_DIR, "live/");
+
+describe("the server's import graph", () => {
+  it("never loads the live client: Bun does not tree-shake at run time", async () => {
+    const root = new URL("../../lib/", import.meta.url).pathname;
+    for (const entry of ["index.ts", "api/createJobsApi.ts"]) {
+      const graph = await runtimeGraph(join(root, entry));
+      expect(graph.size).toBeGreaterThan(20);
+      expect([...graph].filter((file) => file.startsWith(LIVE_DIR))).toEqual(
+        [],
+      );
+    }
+  });
+
+  it("the walk sees the live client from the contract's index (the control)", async () => {
+    const graph = await runtimeGraph(join(CONTRACT_DIR, "index.ts"));
+    expect(graph.has(join(LIVE_DIR, "client.ts"))).toBe(true);
   });
 });
 

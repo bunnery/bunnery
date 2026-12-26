@@ -1618,6 +1618,9 @@ checkEqual("the documented close codes", JOBS_API_WS_CLOSE, {
   TOO_BIG: 1009,
   SLOW_CONSUMER: 4008,
   UNAUTHORIZED: 4401,
+  // An encrypted socket's own (websocket.encryption).
+  ENCRYPTION_BROKEN: 4700,
+  ENCRYPTION_UNAVAILABLE: 1011,
 });
 
 const strict = await served(
@@ -1959,6 +1962,8 @@ checkEqual(
   (
     connection["x-bun-jobs-close-codes"] as { code: number; name: string }[]
   ).map((entry) => [entry.code, entry.name]),
+  // ENCRYPTION_BROKEN and ENCRYPTION_UNAVAILABLE come only from an
+  // encrypted socket; the document lists them, saying so.
   Object.entries(JOBS_API_WS_CLOSE)
     .filter(([name]) => name !== "NORMAL")
     .map(([name, code]) => [code, name]),
