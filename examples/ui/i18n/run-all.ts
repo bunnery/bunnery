@@ -1,51 +1,49 @@
 #!/usr/bin/env bun
 /**
- * Runs every language example of the UIs, one at a time, in folder order,
- * and prints ok or FAIL for each with its time; exits 1 when any fails. A
- * folder prefix narrows the run (`bun run-all.ts 01`).
+ * Runs every language example of the UIs, one at a time, and reports which
+ * passed.
  *
  * ```bash
- * cd examples/ui/i18n
- * bun run-all.ts
+ * bun run-all.ts                    # every example, longest first
+ * bun run-all.ts 01                 # only folders starting 01
+ * bun run-all.ts --jobs 4           # 4 at a time (EXAMPLE_JOBS=4 is the same)
+ * bun run-all.ts --serial           # one at a time, in folder order
+ * bun run-all.ts --phase pooled     # leave out the RUN_ALONE examples
+ * bun run-all.ts --phase alone      # only the RUN_ALONE examples
+ * bun run-all.ts --update-timings   # record each passing example's time
  * ```
+ *
+ * The runner is the repository's `scripts/examples-runner.ts`, shared by
+ * every examples directory: the pool, the longest examples first by
+ * `example-timings.json` beside this file, and the summary line. This file
+ * holds what is this directory's own.
  */
-import { relative } from "node:path";
 import process from "node:process";
+import { runExamples } from "../../../scripts/examples-runner";
 
-const root = import.meta.dir;
-const only = process.argv.slice(2);
-const files = [...new Bun.Glob("[0-9][0-9]-*/**/*.ts").scanSync({ cwd: root })]
-  .filter((file) => !/\/(?:helpers|fixtures|browser)\//.test(file))
-  .filter(
-    (file) =>
-      only.length === 0 || only.some((prefix) => file.startsWith(prefix)),
-  )
-  .sort();
+/**
+ * One example at a time: these examples each drive a headless Chrome and a
+ * server of their own, and have always run one after another.
+ */
+const DEFAULT_JOBS = 1;
 
-let failed = 0;
-for (const file of files) {
-  const started = performance.now();
-  const child = Bun.spawn(["bun", file], {
-    cwd: root,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [out, err, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  const took = `${((performance.now() - started) / 1000).toFixed(1)}s`;
-  if (code === 0) {
-    console.log(`  ok    ${file.padEnd(52)} ${took}`);
-  } else {
-    failed += 1;
-    console.log(`  FAIL  ${file.padEnd(52)} ${took}`);
-    console.log(`${out}${err}`.trimEnd().replaceAll(/^/gm, "        "));
-  }
-}
-console.log(
-  `\n${files.length} examples: ${files.length - failed} passed, 0 skipped, ${failed} failed`,
+/**
+ * Examples that get the machine to themselves, after the pool: none here has
+ * needed it yet. An example that asserts on a duration, and flakes under load
+ * but passes alone, belongs on this list.
+ */
+const RUN_ALONE: string[] = [];
+
+process.exit(
+  await runExamples(
+    {
+      root: import.meta.dir,
+      defaultJobs: DEFAULT_JOBS,
+      runAlone: RUN_ALONE,
+      // Files run *by* examples, not on their own.
+      exclude: [/\/(?:helpers|fixtures|browser)\//],
+      timeoutMs: 300_000,
+    },
+    process.argv.slice(2),
+  ),
 );
-console.log(`(from ${relative(process.cwd(), root) || "."})`);
-process.exit(failed === 0 ? 0 : 1);
