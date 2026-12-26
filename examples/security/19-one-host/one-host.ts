@@ -166,8 +166,13 @@ try {
     [200, 200, 200],
   );
   await accounts.ask({ op: "ban", ip: MALLORY });
-  await waitFor("the ban on all three", async () =>
-    (await Promise.all(apis.map((api) => from(api, MALLORY)))).every(
+  // Accounts made the change itself before `ask` returned; the other two
+  // learn of it through the store. So wait on those two alone: every request
+  // of Mallory's to accounts counts against its 3-a-minute limit, and the
+  // checks must not depend on how many polls the wait took.
+  const followers = [shop, partner];
+  await waitFor("the ban on shop and partner", async () =>
+    (await Promise.all(followers.map((api) => from(api, MALLORY)))).every(
       (status) => status === 403,
     ),
   );
@@ -218,8 +223,10 @@ try {
   /* ------------------------------------------------------------------ */
   step("accounts lifts the ban: shop and partner serve the address again");
   await accounts.ask({ op: "unban", ip: MALLORY });
-  await waitFor("the lift on all three", async () =>
-    (await Promise.all(apis.map((api) => from(api, MALLORY)))).every(
+  // Waiting on the followers alone, as for the ban: Mallory's requests to
+  // accounts stay at three (before, after, and this check).
+  await waitFor("the lift on shop and partner", async () =>
+    (await Promise.all(followers.map((api) => from(api, MALLORY)))).every(
       (status) => status === 200,
     ),
   );

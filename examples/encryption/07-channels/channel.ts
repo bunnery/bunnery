@@ -15,9 +15,14 @@
  *   connection has keys of its own.
  * - **`ws.send()`, `ws.publish()` and `server.publish()` go round the
  *   encryption.** Use the channel's own `send()` and `publish()`.
+ * - **The AsyncAPI document says so too**: the encrypted channel carries
+ *   `x-bunnery-encryption`, and `bun-client generate` writes `encrypted: true`
+ *   on its descriptor, so a generated client cannot open it in plain text.
  */
 import { createClient } from "@bunnery/client";
 import { channel } from "@bunnery/client/channel";
+import { generateRoutes } from "@bunnery/client/codegen";
+import { generateAsyncApi, generateOpenApi } from "@bunnery/common/lib/docs";
 import { createEncryptor } from "@bunnery/encryption";
 import { keys } from "../shared/app";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
@@ -106,6 +111,40 @@ try {
 
   ada.close();
   bob.close();
+
+  /* ---------------------------------------------------------------- */
+  step("The documents, and the generated descriptor");
+  const info = { title: "Support", version: "1.0.0" };
+  const asyncapi = generateAsyncApi(app, info).document;
+  const marks = Object.fromEntries(
+    Object.entries(asyncapi.channels ?? {}).map(([name, entry]) => [
+      name,
+      (entry as Record<string, unknown>)["x-bunnery-encryption"] ?? "none",
+    ]),
+  );
+  show("x-bunnery-encryption per channel", marks);
+  checkEqual("the encrypted channel is marked, the plain one not", marks, {
+    supportByTicket: true,
+    openByTicket: "none",
+  });
+  const generated = generateRoutes(generateOpenApi(app, info).document, {
+    asyncapi,
+  }).code;
+  // Each descriptor, from its key to the next blank-indented closing brace.
+  const descriptor = (path: string) => {
+    const start = generated.indexOf(`"${path}": {\n    path:`);
+    return generated.slice(start, generated.indexOf("\n  },", start));
+  };
+  check(
+    "bun-client generate: encrypted: true on /support/:ticket",
+    descriptor("/support/:ticket").includes("encrypted: true"),
+    descriptor("/support/:ticket"),
+  );
+  check(
+    "and not on /open/:ticket",
+    !generated.includes('"/open/:ticket": { path: "/open/:ticket", encrypted'),
+    generated,
+  );
 } finally {
   await close();
 }

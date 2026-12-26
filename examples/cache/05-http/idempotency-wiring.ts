@@ -36,6 +36,7 @@ import {
 import { idempotency } from "@bunnery/cache/http";
 import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
 import { BunHttpAdapter, noopLogger, validate } from "@bunnery/common";
+import { generateRoutes } from "@bunnery/client/codegen";
 import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { createEncryptor, encryptedFetch } from "@bunnery/encryption";
 import { encryptedRoute } from "@bunnery/encryption/http";
@@ -240,6 +241,17 @@ checkEqual(
   "the GET it does not cover is documented as it was",
   paths["/orders"].get["x-bunnery-idempotency"],
   undefined,
+);
+// `bun-client generate` reads the mark into the manifest it writes, which is
+// how the typed client knows to send a key on that route alone.
+const generated = generateRoutes(document).code;
+const markedLine = generated
+  .split("\n")
+  .find((line) => line.includes("idempotency: {"));
+checkEqual(
+  "bun-client generate writes it into the manifest: header and required",
+  markedLine?.trim(),
+  'idempotency: { header: "Idempotency-Key", required: true },',
 );
 
 /* ------------------------------------------------------------------ */
