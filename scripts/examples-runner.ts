@@ -45,6 +45,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import process from "node:process";
+import type { LoadSource } from "./load-guard";
+import {
+  cpuSeconds,
+  LOAD_REFUSED,
+  loadVerdict,
+  MACHINE,
+  waitForQuiet,
+} from "./load-guard";
 
 /** The name of a directory's timings file, beside its `run-all.ts`. */
 export const EXAMPLE_TIMINGS = "example-timings.json";
@@ -230,6 +238,8 @@ interface Outcome {
   output: string;
   /** Wall-clock milliseconds it took. */
   ms: number;
+  /** The CPU seconds its process tree used. */
+  cpu: number;
 }
 
 /**
@@ -259,17 +269,21 @@ async function runExample(
     exitCode,
     output: `${stdout}${stderr}`,
     ms: performance.now() - started,
+    cpu: cpuSeconds(child.resourceUsage()),
   };
 }
 
 /**
  * The runner: reads the command line, runs the plan, prints a line per
  * example and the summary, and resolves the exit status (0 when nothing
- * failed, 1 when an example did, 2 for a bad command line or a stale list).
+ * failed, 1 when an example did, 2 for a bad command line or a stale list,
+ * and {@link LOAD_REFUSED} when everything passed but `--update-timings`
+ * wrote nothing because the machine was over its core count).
  */
 export async function runExamples(
   directory: ExampleDirectory,
   argv: readonly string[],
+  loadSource: LoadSource = MACHINE,
 ): Promise<number> {
   const parsed = parseExampleArgs(
     argv,
@@ -296,6 +310,18 @@ export async function runExamples(
       options.only.length === 0 ||
       options.only.some((prefix) => file.startsWith(prefix)),
   );
+  // Under --update-timings, measure only on a quiet machine (the load guard).
+  let quietStart = 0;
+  if (options.updateTimings) {
+    const quiet = await waitForQuiet(`run-all: ${EXAMPLE_TIMINGS}`, loadSource);
+    if (!quiet.ok) {
+      console.log(quiet.message);
+      return LOAD_REFUSED;
+    }
+    quietStart = quiet.start;
+  }
+  const runStarted = performance.now();
+  let cpu = 0;
   const timingsPath = join(directory.root, EXAMPLE_TIMINGS);
   const timings = readExampleTimings(timingsPath);
   const plan = planRun(files, directory.runAlone, options, timings);
@@ -305,7 +331,9 @@ export async function runExamples(
   const measured: Record<string, number> = {};
 
   /** Prints one example's verdict line, and its output only when it failed. */
-  const report = ({ file, exitCode, output, ms }: Outcome): void => {
+  const report = (outcome: Outcome): void => {
+    const { file, exitCode, output, ms } = outcome;
+    cpu += outcome.cpu;
     const name = relative(directory.root, `${directory.root}/${file}`).padEnd(
       52,
     );
@@ -350,6 +378,15 @@ export async function runExamples(
   );
 
   if (options.updateTimings) {
+    const verdict = loadVerdict(
+      `run-all: ${EXAMPLE_TIMINGS}`,
+      quietStart,
+      loadSource.load(),
+      loadSource.cores,
+      cpu / ((performance.now() - runStarted) / 1000),
+    );
+    console.log(verdict.message);
+    if (!verdict.ok) return failed === 0 ? LOAD_REFUSED : 1;
     const merged = { ...timings, ...measured };
     const kept = Object.fromEntries(
       Object.entries(merged)

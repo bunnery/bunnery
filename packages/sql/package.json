@@ -141,7 +141,7 @@
     "prepack": "bun scripts/build-declarations.ts",
     "test": "bun test --check --parallel --timings=bun-timings.json",
     "test:serial": "bun test --check",
-    "test:timings": "rm -f bun-timings.json && bun test --check --parallel --timings=bun-timings.json --update-timings",
+    "test:timings": "bun ../../scripts/test-timings.ts",
     "check": "bun check",
     "lint": "bun lint",
     "format": "bun fmt",

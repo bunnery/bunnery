@@ -12,7 +12,7 @@
     "lint:scripts": "cd scripts && bun lint",
     "release": "bun scripts/publish.ts",
     "test:scripts": "cd scripts && bun test --check --parallel --timings=bun-timings.json",
-    "test:scripts:timings": "cd scripts && rm -f bun-timings.json && bun test --check --parallel --timings=bun-timings.json --update-timings",
+    "test:scripts:timings": "cd scripts && bun test-timings.ts",
     "typecheck": "bun scripts/typecheck.ts"
   },
   "workspaces": {
