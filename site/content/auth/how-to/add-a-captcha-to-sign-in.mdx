@@ -1,0 +1,217 @@
+---
+title: Add a CAPTCHA to better-auth sign-in in Bun
+navTitle: CAPTCHA on sign-in
+description: Ask for a CAPTCHA on better-auth's sign-in only after two wrong passwords for one account, with @bunnery/security, while other people sign in with none.
+related:
+  - /security/how-to/captcha-after-failed-sign-ins/
+  - /auth/how-to/limit-sign-in-attempts/
+  - /security/captcha-providers/
+---
+
+A CAPTCHA on every sign-in costs every person a puzzle to stop a few bots. In this recipe better-auth's sign-in asks for nothing until someone gets one account's password wrong twice. From then on, that account needs a CAPTCHA for fifteen minutes. Other accounts, even from the same computer, still sign in with no puzzle. @bunnery/security asks for the CAPTCHA, and @bunnery/auth tells it which routes are sign-ins and which account each one is for.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir captcha-app
+cd captcha-app
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/security
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`. It is the quick start's instance, with better-auth's own limiter off, because @bunnery/security does the counting:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/add-a-captcha-to-sign-in/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  // @bunnery/security counts sign-ins, so better-auth does not.
+  rateLimit: { enabled: false },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/add-a-captcha-to-sign-in/server.ts"
+import type { BunRequest } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { authSignInProfiles } from "@bunnery/auth/security";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { captchaProviders, powChallenge } from "@bunnery/security/challenge";
+import { installSecurity } from "@bunnery/security/http";
+import { auth } from "./auth";
+
+// Marks better-auth's sign-in routes as logins,
+// and reads the account each one is for.
+const signIn = authSignInProfiles(auth);
+
+const askAfterTwo = {
+  afterFailures: 2,
+  window: "15m",
+  by: "username",
+  for: "15m",
+} as const;
+
+const security = createSecurity<BunRequest>({
+  policy: {
+    internal: false,
+    captcha: {
+      rules: [
+        {
+          id: "sign-in-captcha",
+          profile: "login",
+          provider: "pow",
+          require: askAfterTwo,
+        },
+      ],
+    },
+  },
+  identify: async (req) => await signIn.identify(req),
+  captcha: captchaProviders({
+    pow: powChallenge({
+      secret: "replace-me-with-32-random-characters",
+    }),
+  }),
+});
+
+const app = new BunHttpAdapter();
+await installSecurity(app, security);
+app.use(signIn.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`authSignInProfiles(auth)`** marks better-auth's sign-in routes, such as `/sign-in/email`, with the `login` profile. Its `identify` reads the account a sign-in is for from the request body, and better-auth still gets the body.
+- **`require`** says when to ask: after `2` failures in a `15m` window, counted `by: "username"`, for `15m`. better-auth answers a wrong password with `401`, and @bunnery/security counts that as a failure.
+- **`powChallenge`** is a proof-of-work puzzle that the visitor's browser solves on its own, with no outside service. [Choose a CAPTCHA provider for a Bun app](/security/captcha-providers/) swaps it for Turnstile, reCAPTCHA or hCaptcha.
+- **`internal: false`** makes @bunnery/security check requests from your own computer too. It trusts them by default, so without this line the rule seems not to work while you try it.
+- **The order matters.** `installSecurity` comes first, then `signIn.router`, then `mountAuth`, so each sign-in passes the guard before better-auth answers it.
+- **`BunHttpAdapter`** is @bunnery/common's Express-style server on `Bun.serve`. [Build a REST API in Bun the Express way](/common/quick-start/) starts from it.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Get a password wrong
+
+Create `try.ts`. It makes two accounts, gets Ada's password wrong twice, then signs in as Ada and as Bob, and finally solves the puzzle as Ada's page would:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/add-a-captcha-to-sign-in/try.ts"
+import type { PowChallengeData } from "@bunnery/security/challenge";
+import { solvePowChallenge } from "@bunnery/security/challenge";
+
+// What a CAPTCHA refusal holds.
+interface Refusal {
+  code: string;
+  captcha: { providers: { data: PowChallengeData }[] };
+}
+
+const base = "http://localhost:3000/api/auth";
+const password = "correct horse battery staple";
+
+function post(path: string, body: object, token = "") {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (token) headers["x-captcha-response"] = token;
+  return fetch(`${base}${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+const signIn = (email: string, pass: string, token = "") =>
+  post("/sign-in/email", { email, password: pass }, token);
+
+for (const name of ["ada", "bob"]) {
+  const email = `${name}@example.com`;
+  await post("/sign-up/email", { name, email, password });
+}
+
+// Two wrong passwords for Ada's account.
+for (const guess of ["123456", "letmein"]) {
+  const answer = await signIn("ada@example.com", guess);
+  console.log(`Ada, ${guess}: ${answer.status}`);
+}
+
+// Now Ada's account needs a CAPTCHA, even with the
+// right password.
+const asked = await signIn("ada@example.com", password);
+const refusal = (await asked.json()) as Refusal;
+console.log(`Ada, right password: ${asked.status}`);
+console.log(`  code: ${refusal.code}`);
+
+// Bob signs in from the same computer, with no puzzle.
+const bob = await signIn("bob@example.com", password);
+console.log(`Bob: ${bob.status}`);
+
+// Ada's page solves the puzzle and sends the token.
+const [widget] = refusal.captcha.providers;
+if (!widget) throw new Error("no widget offered");
+const token = solvePowChallenge(widget.data) ?? "";
+const solved = await signIn("ada@example.com", password, token);
+console.log(`Ada, with the token: ${solved.status}`);
+
+// A token is good once.
+const again = await signIn("ada@example.com", password, token);
+console.log(`Ada, the same token again: ${again.status}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ada, 123456: 401
+Ada, letmein: 401
+Ada, right password: 403
+  code: captcha_required
+Bob: 200
+Ada, with the token: 200
+Ada, the same token again: 403
+```
+
+- **The `403`** holds `code: "captcha_required"` and the puzzle to solve, in `captcha.providers`. Your sign-in page shows the widget from it.
+- **The token goes in the `x-captcha-response` header**, the same header better-auth's own captcha plugin reads. A client that already sends it needs no change.
+- **Bob is not asked**, because the rule counts failures per account, not per computer.
+
+## Go live
+
+1. **Set the puzzle's secret.** It signs each puzzle, so nobody can forge one. Make one with `openssl rand -base64 48`, keep it in an environment variable, and read it in place of the placeholder.
+2. **Keep one CAPTCHA.** If the app also has better-auth's `captcha` plugin on the same route, both check the token, and a token is good once, so the plugin refuses it. @bunnery/auth then warns `double-captcha`. [Move from better-auth's captcha plugin](/auth/how-to/replace-the-captcha-plugin/) takes the plugin out.
+3. **Behind a proxy**, set `trustProxy` as [Record the real IP in better-auth behind a proxy](/auth/how-to/real-ip-behind-a-proxy/) says, so the guard sees each visitor's own address.
+
+## Next
+
+[Limit better-auth sign-in attempts](/auth/how-to/limit-sign-in-attempts/) refuses a guesser outright, beside the CAPTCHA.

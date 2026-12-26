@@ -1,0 +1,330 @@
+---
+title: Ask for 2FA again before a risky change
+navTitle: 2FA before a change
+description: Before an admin publishes a security rule, ask for their password and authenticator code again in a popup, without signing out the tab they work in.
+related:
+  - /auth/how-to/add-two-factor-authentication/
+  - /auth/how-to/sign-in-to-the-security-dashboard/
+  - /security/course/approvals/
+---
+
+An admin who left their laptop open, or whose session cookie was stolen, should not be able to change your app's security rules with it. In this recipe the security dashboard asks for proof before such a change: the admin's password and a code from their authenticator app, again, in a small popup. The tab they work in stays signed in, and the change goes ahead once both are right. better-auth checks the password and the code; @bunnery/auth records how each session was made, and @bunnery/security asks.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir step-up-app
+cd step-up-app
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/security @bunnery/ui
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/ask-for-2fa-before-a-change/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { sessionFactors } from "@bunnery/auth/security";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { admin, twoFactor } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  appName: "My App",
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  // sessionFactors records how each session was made.
+  plugins: [admin(), twoFactor(), sessionFactors()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`twoFactor()`** is better-auth's two-factor plugin: an authenticator app's six-digit codes. [Add two-factor authentication (TOTP) in Bun](/auth/how-to/add-two-factor-authentication/) shows it on its own.
+- **`sessionFactors()`** records on each new session how it was made: `password` for a password sign-in, and `password` and `totp` for one finished with a code. It adds one column to the session table, which `syncSchema` creates.
+- **`admin()`** gives each user a `role`, which decides who may use the dashboard.
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/ask-for-2fa-before-a-change/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import {
+  authorizeSecurityApi,
+  authorizeUi,
+  roleRules,
+} from "@bunnery/auth/authorize";
+import { sessionStepUp, stepUpHandler } from "@bunnery/auth/security";
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { securityStepUpUrl, securityUi } from "@bunnery/ui/security";
+import { auth } from "./auth";
+
+const rules = roleRules({ admin: ["*"] });
+const key = () => generateKeyPairSync("ed25519").privateKey;
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+// The routes the step-up popup calls: password, then code.
+const stepUp = stepUpHandler(auth);
+app.use(stepUp.basePath, stepUp.router);
+
+const api = createSecurityApi({
+  basePath: "/security-api",
+  store: memoryStore(),
+  ...authorizeSecurityApi(auth, rules),
+  stepUp: sessionStepUp(auth, {
+    maxAge: "10m",
+    // A password and an authenticator code, both.
+    factors: [["password", "totp"]],
+    challenge: securityStepUpUrl("/security"),
+  }),
+  signing: { keyId: "bundles", privateKey: key() },
+  audit: {
+    signing: { keyId: "audit", privateKey: key() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { apiKeys: false, users: false },
+});
+app.use(api.basePath, api.router);
+
+const ui = securityUi({
+  api,
+  basePath: "/security",
+  authorize: authorizeUi(auth, rules),
+  stepUp: { endpoint: stepUp.basePath },
+});
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`factors: [["password", "totp"]]`** is the proof a risky change needs: a session made with a password and a code, both. The inner list means "all of these". `factors: ["password", "totp"]`, with no inner list, would mean "either one".
+- **`maxAge: "10m"`** also needs that session to be under ten minutes old.
+- **`challenge`** is where the admin confirms. `securityStepUpUrl("/security")` is the address of the security dashboard's own step-up page, the popup.
+- **`stepUpHandler(auth)`** serves the routes that popup calls, under `/api/auth-step-up`: the password, then the code.
+- **`stepUp: { endpoint }`** tells the dashboard where those routes are.
+- **`securityUi`** serves @bunnery/ui's security dashboard at `/security`, the page whose popup asks for the password and code. [Sign in to the security dashboard with better-auth](/auth/how-to/sign-in-to-the-security-dashboard/) sets it up on its own, and [Add a jobs dashboard to your Bun app](/ui/quick-start/) shows the jobs one.
+- **`BunHttpAdapter`** is @bunnery/common's Express-style server on `Bun.serve`. [Build a REST API in Bun the Express way](/common/quick-start/) starts from it.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Make an admin
+
+The scripts that follow play a browser. Create `browser.ts`: it keeps cookies, as a browser does, and sends the headers a page on your own site sends:
+
+```ts title="browser.ts" from="examples/docs/auth/how-to/ask-for-2fa-before-a-change/browser.ts"
+// Plays a browser: keeps cookies, and sends the headers
+// a page on the same origin sends.
+const base = "http://localhost:3000";
+const jar = new Map<string, string>();
+
+export async function send(method: string, path: string, body?: object) {
+  const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers: {
+      "content-type": "application/json",
+      "x-bun-security-csrf": "1",
+      origin: base,
+      cookie,
+    },
+    body: body && JSON.stringify(body),
+  });
+  for (const line of response.headers.getSetCookie()) {
+    const [pair = ""] = line.split(";");
+    const at = pair.indexOf("=");
+    const name = pair.slice(0, at);
+    const value = pair.slice(at + 1);
+    if (value === "" || /max-age=0\b/i.test(line)) {
+      jar.delete(name);
+    } else jar.set(name, value);
+  }
+  const text = await response.text();
+  return { status: response.status, body: JSON.parse(text || "{}") };
+}
+```
+
+`x-bun-security-csrf` is the header the dashboard sends with each change, and the control plane refuses a change without it. A form on another site cannot send it.
+
+Create `signup.ts`, and `promote.ts`, the script of [Give users roles and admin-only pages in Bun](/auth/roles/):
+
+```ts title="signup.ts" from="examples/docs/auth/how-to/ask-for-2fa-before-a-change/signup.ts"
+import { send } from "./browser";
+
+const up = await send("POST", "/api/auth/sign-up/email", {
+  name: "Ada",
+  email: "ada@example.com",
+  password: "correct horse battery staple",
+});
+console.log(`Ada signed up: ${up.status}`);
+```
+
+```ts title="promote.ts" from="examples/docs/auth/how-to/ask-for-2fa-before-a-change/promote.ts"
+import { auth } from "./auth";
+
+const email = Bun.argv[2];
+if (!email) throw new Error("Usage: bun promote.ts <email>");
+
+const context = await auth.$context;
+const found = await context.internalAdapter.findUserByEmail(email);
+if (!found) throw new Error(`No account for ${email}`);
+
+await context.internalAdapter.updateUser(found.user.id, {
+  role: "admin",
+});
+console.log(`${email} is now an admin`);
+```
+
+In a second terminal, sign Ada up and make her an admin:
+
+```sh title="Terminal"
+bun signup.ts
+bun promote.ts ada@example.com
+```
+
+```text title="You should see"
+Ada signed up: 200
+ada@example.com is now an admin
+```
+
+## 5. Make a risky change
+
+Create `totp.ts`. It makes the code an authenticator app would show, so the script can type it:
+
+```ts title="totp.ts" from="examples/docs/auth/how-to/ask-for-2fa-before-a-change/totp.ts"
+import { createHmac } from "node:crypto";
+import { Buffer } from "node:buffer";
+
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+// The secret in an otpauth:// address is base32.
+function base32(text: string): Buffer {
+  let bits = "";
+  for (const letter of text.replace(/=+$/, "")) {
+    const value = ALPHABET.indexOf(letter.toUpperCase());
+    bits += value.toString(2).padStart(5, "0");
+  }
+  const bytes: number[] = [];
+  for (let at = 0; at + 8 <= bits.length; at += 8) {
+    bytes.push(Number.parseInt(bits.slice(at, at + 8), 2));
+  }
+  return Buffer.from(bytes);
+}
+
+// The six digits an authenticator app shows right now.
+export function totp(uri: string): string {
+  const secret = new URL(uri).searchParams.get("secret");
+  const step = Math.floor(Date.now() / 30_000);
+  const counter = Buffer.alloc(8);
+  counter.writeUInt32BE(step, 4); // the high four bytes stay 0
+  const mac = createHmac("sha1", base32(secret ?? ""))
+    .update(counter)
+    .digest();
+  const at = (mac.at(-1) ?? 0) & 0x0f;
+  const code = (mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000;
+  return code.toString().padStart(6, "0");
+}
+```
+
+Create `try.ts`. Ada signs in with her password, turns two-factor on, and publishes a policy. She is asked to confirm, types her password and a code in the popup, and publishes again:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/ask-for-2fa-before-a-change/try.ts"
+import { send } from "./browser";
+import { totp } from "./totp";
+
+const email = "ada@example.com";
+const password = "correct horse battery staple";
+
+// Ada signs in with her password and turns two-factor on.
+await send("POST", "/api/auth/sign-in/email", { email, password });
+const enable = await send("POST", "/api/auth/two-factor/enable", {
+  password,
+});
+const { totpURI } = enable.body;
+await send("POST", "/api/auth/two-factor/verify-totp", {
+  code: totp(totpURI),
+});
+console.log("Two-factor is on");
+
+// The risky change: publish a new security policy.
+async function publish() {
+  const api = "/security-api/policies/global";
+  const policy = await send("GET", api);
+  await send("PUT", `${api}/draft`, {
+    policy: { limits: [] },
+    revision: null,
+  });
+  const expectedHead = policy.body.head?.id ?? null;
+  return await send("POST", `${api}/publish`, { expectedHead });
+}
+
+// Her session was made with a password alone.
+const first = await publish();
+console.log(`Publish: ${first.status} ${first.body.code}`);
+console.log(`  confirm at ${first.body.stepUpUrl}`);
+
+// The popup: her password, then her authenticator code.
+const step = "/api/auth-step-up";
+const pass = await send("POST", `${step}/password`, { password });
+console.log(`Password: ${pass.status}, next ${pass.body.next}`);
+const code = await send("POST", `${step}/totp`, {
+  code: totp(totpURI),
+});
+console.log(`Code: ${code.status}`);
+
+// The tab tries the change again, on the new session.
+const again = await publish();
+console.log(`Publish again: ${again.status}`);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Two-factor is on
+Publish: 401 step_up_required
+  confirm at /security/step-up
+Password: 200, next totp
+Code: 200
+Publish again: 200
+```
+
+- **The first publish** is refused: Ada's session was made with a password alone, so it lacks `totp`. The `401` says where to confirm, and the dashboard opens that page in a popup.
+- **`next: "totp"`**: the password was right, and the code is due. The tab is still signed in meanwhile. better-auth would sign it out at this step if its answer were passed on, and the change would be lost.
+- **The code** finishes a new sign-in, made with `password` and `totp`. Its cookie replaces the old one, and the old session ends, so a copy of the old cookie no longer works.
+- **The second publish** goes ahead on the new session.
+
+## Go live
+
+1. **Don't offer "trust this device" to admins.** better-auth's `trustDevice` lets a later sign-in on that device skip the code, and that session records `password` alone, so it can never meet `factors`.
+2. **Keep the keys and the store**, as [Sign in to the security dashboard with better-auth](/auth/how-to/sign-in-to-the-security-dashboard/) says.
+3. **Ask for a second person too**, for the riskiest changes: [Require approval for security changes](/security/course/approvals/) turns on two-person approvals.
+
+## Next
+
+[Sign out idle admins of the security dashboard](/auth/idle-timeout/) signs out an admin who walks away from the dashboard.

@@ -289,6 +289,26 @@ describe("a page that tells the truth", () => {
     expect(result.checked).toBe(1);
   });
 
+  test("a variable set before a command reaches it", async () => {
+    const page = [
+      fence('ts title="greet.ts"', 'console.log("Hello,", Bun.env.NAME);'),
+      fence('sh title="Terminal"', "NAME=Ada bun greet.ts"),
+      fence('text title="You should see"', "Hello, Ada"),
+    ].join("\n\n");
+    const [result] = await run(page);
+    expect(result).toEqual({
+      lines: ["ok    NAME=Ada bun greet.ts  (line 5)"],
+      checked: 1,
+      failed: 0,
+    });
+    expect(execLine("NAME=Ada bun greet.ts")).toBe(
+      "NAME=Ada exec bun greet.ts",
+    );
+    // The control: the shell does not read a variable after exec.
+    const before = Bun.spawnSync(["sh", "-c", "exec NAME=Ada true"]);
+    expect(before.exitCode).not.toBe(0);
+  });
+
   test("each tab is followed as its own path", async () => {
     const tab = (title: string, word: string) =>
       [

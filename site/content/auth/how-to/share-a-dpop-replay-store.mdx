@@ -1,0 +1,98 @@
+---
+title: Share one DPoP replay store with better-auth
+navTitle: DPoP replay store
+description: Keep the DPoP proofs better-auth has accepted in the same replay store as your own signature checks, in memory or on Redis, so each proof works only once.
+related:
+  - /signatures/quick-start/
+  - /auth/how-to/use-bearer-tokens/
+  - /cache/quick-start/
+---
+
+A DPoP proof is a short signed note a client sends with a request, to show that it holds the key its access token was issued to. Each proof is good for one request, so a server keeps the id of every proof it has accepted and refuses a copy. That list is a replay store. When better-auth checks some proofs and your own code checks others, two separate lists mean two places to run and size. In this recipe @bunnery/auth's `dpopReplayStore` lets better-auth keep its proofs in the replay store of @bunnery/signatures that your own checks use.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dpop-store
+cd dpop-store
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/signatures
+```
+
+## 2. Check proofs with one store
+
+Create `proofs.ts`. It plays both sides: a client that signs proofs, and a server that checks them, once with better-auth and once with your own check:
+
+```ts title="proofs.ts" from="examples/docs/auth/how-to/share-a-dpop-replay-store/proofs.ts"
+import { dpopReplayStore } from "@bunnery/auth";
+import { createDpopProof } from "@bunnery/signatures";
+import {
+  memoryReplayStore,
+  verifyDpopProof as verifyOwnProof,
+} from "@bunnery/signatures/server";
+import { verifyDpopProof } from "better-auth/oauth2";
+
+// One replay store for every proof check in the app.
+const store = memoryReplayStore();
+const replayStore = dpopReplayStore(store);
+
+// The client's key, which signs its proofs.
+const key = await crypto.subtle.generateKey(
+  { name: "ECDSA", namedCurve: "P-256" },
+  false,
+  ["sign", "verify"],
+);
+const url = "https://api.example.com/orders";
+
+// 1. better-auth checks a proof, and claims it.
+const proof = await createDpopProof({ key, method: "GET", url });
+const check = { proofJwt: proof, method: "GET", url, replayStore };
+const taken = await verifyDpopProof(check);
+console.log(`better-auth took it: ${taken.jkt.length > 0}`);
+
+// 2. The same proof again is refused.
+try {
+  await verifyDpopProof(check);
+} catch (error) {
+  const { code } = error as { code?: string };
+  console.log(`The same proof again: ${code}`);
+}
+
+// 3. Your own check claims its proofs in the same store,
+// under a name of its own.
+const own = await createDpopProof({ key, method: "POST", url });
+const result = verifyOwnProof(own, { method: "POST", url });
+if (result.ok) {
+  const id = `dpop:orders-api:${result.jti}`;
+  // Five minutes, and 30 s for clocks that differ.
+  const life = 330_000;
+  console.log(`Ours, first: ${await store.claim(id, life)}`);
+  console.log(`Ours, again: ${await store.claim(id, life)}`);
+}
+```
+
+```sh title="Terminal"
+bun proofs.ts
+```
+
+```text title="You should see"
+better-auth took it: true
+The same proof again: invalid_dpop_proof
+Ours, first: true
+Ours, again: false
+```
+
+- **`memoryReplayStore()`** is @bunnery/signatures' store for one process. Any store with a `claim(id, ttlMs)` method works.
+- **`dpopReplayStore(store)`** turns it into the `replayStore` better-auth's `verifyDpopProof` expects. better-auth claims each proof once, until the proof expires, and refuses a copy with its `invalid_dpop_proof` error.
+- **The ids never meet.** better-auth's all start with `dpop:better-auth:`. Give your own a name of their own, here `dpop:orders-api:`, and the two kinds of proof share one store without clashing.
+- **`claim`** answers `true` the first time an id is claimed, and `false` after, until `ttlMs` has passed. Claim a proof's `jti` for as long as the proof could be sent: five minutes, and 30 seconds for clocks that differ.
+
+## 3. Share it between servers
+
+With several servers, a proof refused on one could be sent to another. Use @bunnery/signatures' `replayStore(cache)` in place of `memoryReplayStore()`, over a @bunnery/cache cache on Redis: every server that shares the cache shares the list, and `dpopReplayStore` takes it unchanged. [Add a cache to a Bun app in five minutes](/cache/quick-start/) makes the cache.
+
+**A store that fails**, such as Redis while it is down, makes better-auth's check fail with the store's error. The proof is refused, never let through unchecked. Answer that request as a server error, `503`, that the client may send again with a new proof, not as a bad proof.
+
+## Next
+
+[Verify HTTP message signatures in Bun](/signatures/quick-start/) checks signed requests with the same replay store.

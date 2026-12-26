@@ -1,0 +1,208 @@
+---
+title: Validate better-auth's custom user fields
+navTitle: Validate user fields
+description: better-auth stores any value for a field you add. Declare a plan, a company or a team size once with rules, and every wrong value is refused, its field named.
+related:
+  - /ui/how-to/add-your-own-sign-up-fields/
+  - /auth/database/
+  - /auth/how-to/show-only-the-sign-in-methods-you-serve/
+---
+
+better-auth lets you add your own fields to each user, such as a company, a plan or a team size. But better-auth 1.7 stores whatever value a client sends for such a field: a word where you expect a number, or a plan you do not sell. In this recipe @bunnery/auth's `authFields` declares each field once, with its rules, and every sign-up or profile change that breaks one is refused with a message per field.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir fields-app
+cd fields-app
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Declare the fields
+
+Create `fields.ts`:
+
+```ts title="fields.ts" from="examples/docs/auth/how-to/validate-custom-user-fields/fields.ts"
+import { authFields } from "@bunnery/auth/fields";
+
+// The app's own user fields, declared once with rules.
+export const profile = authFields({
+  company: {
+    type: "text",
+    placeholder: "Example Org",
+    minLength: 2,
+    maxLength: 80,
+  },
+  plan: {
+    type: "select",
+    required: true,
+    defaultValue: "free",
+    options: [
+      { value: "free", label: "Free" },
+      { value: "team", label: "Team" },
+    ],
+  },
+  seats: { type: "integer", placeholder: "5", min: 1, max: 500 },
+  handle: {
+    type: "text",
+    placeholder: "ada-l",
+    pattern: /^[a-z0-9-]+$/,
+    patternMessage: "Use lowercase letters, digits and -.",
+    unique: true,
+  },
+});
+```
+
+- **`type`** is what the field holds: `text`, `select` (one of `options`), `integer`, and also `textarea`, `email`, `url`, `tel`, `number`, `boolean`, `multiselect` and `date`.
+- **The rules** fit the type: `minLength` and `maxLength` count characters, `min` and `max` bound a number, `pattern` is a regular expression, and `patternMessage` is what a person reads when it fails.
+- **`defaultValue`** is what a new user gets when sign-up sends nothing for the field.
+- **`unique`** refuses a value another user already has.
+- **`placeholder`** is the example a sign-up form shows in the field.
+
+A declaration that cannot work, such as a `min` above its `max` or a field named `email`, stops the server at start-up with a `ConfigError` that names the field.
+
+## 3. Set up better-auth
+
+Create `auth.ts`. It hands the fields to better-auth twice:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/validate-custom-user-fields/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { profile } from "./fields";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  user: { additionalFields: profile.additionalFields },
+  plugins: [profile.plugin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`additionalFields`** adds the columns to better-auth's user table, each with a check that refuses a value its rules refuse.
+- **`plugin()`** checks every field of a sign-up or a profile change at once, and names each wrong one. better-auth's own checks stop at the first wrong field and do not say which it was.
+
+## 4. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/validate-custom-user-fields/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+`syncSchema: true` adds the four columns to the user table as the server starts. On a database of your own, [Use better-auth with SQLite, Postgres or MySQL](/auth/database/) says how to add them.
+
+## 5. Send wrong values
+
+Create `try.ts`. It signs up with four wrong values, then with right ones, then as a second person who wants the same handle:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/validate-custom-user-fields/try.ts"
+const url = "http://localhost:3000/api/auth/sign-up/email";
+const password = "correct horse battery staple";
+
+// What better-auth answers: the user, or the fields refused.
+interface Answer {
+  code?: string;
+  fields: { name: string; message: string }[];
+  user: { plan: string; seats: number; handle: string };
+}
+
+async function signUp(email: string, fields: object) {
+  const person = { name: "Ada", email, password };
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...person, ...fields }),
+  });
+  const body = (await response.json()) as Answer;
+  return { status: response.status, body };
+}
+
+// Every wrong field at once.
+const wrong = await signUp("ada@example.com", {
+  company: "A",
+  plan: "gold",
+  seats: 0,
+  handle: "Ada L",
+});
+console.log(`Wrong values: ${wrong.status} ${wrong.body.code}`);
+for (const field of wrong.body.fields) {
+  console.log(`  ${field.name}: ${field.message}`);
+}
+
+// Right values. plan is left out, so it starts as "free".
+const right = await signUp("ada@example.com", {
+  company: "Example Org",
+  seats: 5,
+  handle: "ada-l",
+});
+const { plan, seats, handle } = right.body.user;
+console.log(`Right values: ${right.status}`);
+console.log(`  ${JSON.stringify({ plan, seats, handle })}`);
+
+// Someone else asks for the same handle.
+const taken = await signUp("grace@example.com", {
+  handle: "ada-l",
+});
+console.log(`Same handle: ${taken.status}`);
+console.log(`  ${taken.body.fields[0].message}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Wrong values: 400 VALIDATION_ERROR
+  company: Use at least 2 characters.
+  plan: Choose one of the options.
+  seats: Use 1 or more.
+  handle: Use lowercase letters, digits and -.
+Right values: 200
+  {"plan":"free","seats":5,"handle":"ada-l"}
+Same handle: 400
+  Someone already uses this. Choose another.
+```
+
+- **One answer names every wrong field**: `{ code: "VALIDATION_ERROR", message, fields: [{ name, message }] }`, so a form can mark each one at once.
+- **`plan`** was left out, so it started as `"free"`.
+- **The same rules guard `/update-user`**, where a signed-in person changes their profile.
+- **The rules run in a fixed order**, and @bunnery/ui's sign-up form runs the same rules in the same order. The message a form shows before sending is the one the server would answer.
+
+The session's user is typed from the declarations too: in a route, `req.user.plan` is `"free" | "team"`, not `string`.
+
+## Next
+
+[Add custom sign-up fields to better-auth](/ui/how-to/add-your-own-sign-up-fields/) shows these fields on a ready-made sign-up page, with the same rules checked as the person types.

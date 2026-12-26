@@ -1,0 +1,163 @@
+---
+title: Share a better-auth session across subdomains
+navTitle: Across subdomains
+description: Sign in once on app.example.com and stay signed in on admin.example.com, with better-auth's cross-subdomain cookie on a Bun server and the origins to trust.
+related:
+  - /auth/how-to/call-better-auth-from-another-origin/
+  - /auth/sessions/
+  - /auth/protecting-routes/
+---
+
+Your shop is on `app.example.com`, its admin pages on `admin.example.com`, and better-auth runs on your Bun API. A cookie belongs to the host that set it, so by default someone who signs in on one subdomain is signed out on the other. In this recipe better-auth sets its session cookie for the parent domain, `example.com`, so every subdomain shares one sign-in, and it accepts calls only from the subdomains you trust.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir shared-sign-in
+cd shared-sign-in
+bun init -y
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/share-sign-in-across-subdomains/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+
+// The parent domain every subdomain shares.
+const domain = Bun.env.COOKIE_DOMAIN ?? "example.com";
+
+export const auth = betterAuth({
+  baseURL: Bun.env.BETTER_AUTH_URL ?? "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  // The pages that may call better-auth with cookies.
+  trustedOrigins: ["https://app.example.com", "https://admin.example.com"],
+  onAPIError: { throw: true },
+  advanced: {
+    crossSubDomainCookies: { enabled: true, domain },
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`crossSubDomainCookies`** sets each of better-auth's cookies with `Domain=example.com`. A browser then sends the cookie to `example.com` and to every name under it.
+- **`trustedOrigins`** lists the pages that may call better-auth with the cookie. better-auth refuses a call that carries cookies from any other origin, so a page elsewhere cannot act for the person who is signed in.
+- **`COOKIE_DOMAIN` and `BETTER_AUTH_URL`** come from the environment, so the same file works on your computer and on the real server.
+
+## 3. Write the server
+
+Create `server.ts`. It mounts better-auth and nothing else:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/share-sign-in-across-subdomains/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Look at the cookie
+
+Create `try.ts`. It signs up as the page on `app.example.com` would, prints the cookie's settings, then changes Ada's name from two origins:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/share-sign-in-across-subdomains/try.ts"
+const base = "http://localhost:3000/api/auth";
+const ada = {
+  name: "Ada",
+  email: "ada@example.com",
+  password: "correct horse battery staple",
+};
+
+// Sign up, as the page on app.example.com would.
+const answer = await fetch(`${base}/sign-up/email`, {
+  method: "POST",
+  headers: {
+    "content-type": "application/json",
+    origin: "https://app.example.com",
+  },
+  body: JSON.stringify(ada),
+});
+console.log(`Sign up: ${answer.status}`);
+
+// Print each cookie's name and settings, not its value.
+for (const line of answer.headers.getSetCookie()) {
+  const [pair = "", ...settings] = line.split("; ");
+  const name = pair.split("=")[0];
+  console.log(`${name}: ${settings.join("; ")}`);
+}
+
+// A call that carries the cookie must come from a
+// trusted origin. Two origins try to rename Ada.
+const cookie = answer.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+for (const origin of [
+  "https://admin.example.com",
+  "https://elsewhere.example.net",
+]) {
+  const update = await fetch(`${base}/update-user`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      cookie,
+      origin,
+    },
+    body: JSON.stringify({ name: "Ada L." }),
+  });
+  console.log(`Update from ${origin}: ${update.status}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Sign up: 200
+better-auth.session_token: Max-Age=604800; Domain=example.com; Path=/; HttpOnly; SameSite=Lax
+Update from https://admin.example.com: 200
+Update from https://elsewhere.example.net: 403
+```
+
+- **`Domain=example.com`** is the line that shares the sign-in. Without `crossSubDomainCookies`, the cookie has no `Domain`, and only the host that set it gets it back.
+- **`HttpOnly`** keeps the cookie away from the pages' scripts, and **`SameSite=Lax`** keeps other sites from sending it with their forms.
+- **The `403`** is better-auth refusing an origin that is not in `trustedOrigins`. The first terminal logs `Invalid origin: https://elsewhere.example.net`.
+
+## Go live
+
+1. **Every subdomain shares the cookie**, and every server on them receives it. Put only your own apps under the parent domain. A blog or a shop that someone else runs, on `blog.example.com`, would receive your users' session cookies.
+2. **Serve every subdomain over `https://`.** With a `baseURL` that starts with `https://`, better-auth marks the cookies `Secure`, and a browser then sends them over HTTPS only.
+3. **Set the secret**, as [the quick start's last steps](/auth/quick-start/) say, and list your real subdomains in `trustedOrigins`.
+4. **Pages on another domain altogether**, such as `example.net`, cannot share a cookie this way. [Use better-auth from a frontend on another domain](/auth/how-to/call-better-auth-from-another-origin/) covers that case.
+
+## Next
+
+[Read the signed-in user in a Bun server](/auth/sessions/) reads the shared session on any of your servers.

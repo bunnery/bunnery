@@ -1,0 +1,252 @@
+---
+title: Sign in to the security dashboard with better-auth
+navTitle: Security dashboard sign-in
+description: "Put @bunnery/security's control plane and dashboard behind your better-auth sign-in: each signed-in admin is an operator, and other users are refused."
+related:
+  - /security/control-plane/
+  - /auth/roles/
+  - /auth/idle-timeout/
+  - /ui/quick-start/
+---
+
+@bunnery/security's control plane is where you change the rules that guard your app, and @bunnery/ui's security dashboard is its screens. Both need to know who is asking, and both must refuse everyone who is not an admin. In this recipe your app's own better-auth sign-in does that: an admin who signs in to your app is an operator of the dashboard, named by their own name, and any other user is refused.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dashboard-app
+cd dashboard-app
+bun init -y
+bun add better-auth @bunnery/auth @bunnery/security @bunnery/ui
+bun add @bunnery/common @bunnery/sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`. It has better-auth's admin plugin, which gives each user a `role`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/sign-in-to-the-security-dashboard/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+## 3. Write the server
+
+Create `server.ts`. It mounts better-auth, the control plane at `/security-api`, and the dashboard at `/security`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/sign-in-to-the-security-dashboard/server.ts"
+import { mountAuth } from "@bunnery/auth";
+import {
+  authorizeSecurityApi,
+  authorizeUi,
+  roleRules,
+} from "@bunnery/auth/authorize";
+import { sessionStepUp } from "@bunnery/auth/security";
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { securityUi } from "@bunnery/ui/security";
+import { auth } from "./auth";
+
+// Who may use the dashboard: people with the admin role.
+const rules = roleRules({ admin: ["*"] });
+
+// Keys made at each start: fine to try it, not for real use.
+const key = () => generateKeyPairSync("ed25519").privateKey;
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+const api = createSecurityApi({
+  basePath: "/security-api",
+  store: memoryStore(),
+  ...authorizeSecurityApi(auth, rules),
+  stepUp: sessionStepUp(auth, {
+    maxAge: "10m",
+    challenge: "/sign-in",
+  }),
+  signing: { keyId: "bundles", privateKey: key() },
+  audit: {
+    signing: { keyId: "audit", privateKey: key() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { apiKeys: false, users: false },
+});
+app.use(api.basePath, api.router);
+
+const ui = securityUi({
+  api,
+  basePath: "/security",
+  authorize: authorizeUi(auth, rules),
+});
+app.use(ui.basePath, ui.router);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`roleRules({ admin: ["*"] })`** grants people with the `admin` role every permission. A rule such as `{ support: ["policy:read"] }` grants a role less.
+- **`authorizeSecurityApi(auth, rules)`** gives the control plane three things, spread into `createSecurityApi`:
+  - `authenticate`, which makes the signed-in user the operator, or answers `401`;
+  - `authorize`, which answers `403` unless a rule grants the permission;
+  - `operatorNames`, which shows other operators by their name in the dashboard, not by their user id.
+- **`authorizeUi(auth, rules)`** guards the dashboard's own page the same way. The page holds no data; the API guards that.
+- **`sessionStepUp`** asks for a fresh sign-in, under ten minutes old, before a risky change. [Ask for 2FA again before a risky change](/auth/how-to/ask-for-2fa-before-a-change/) adds an authenticator code to it.
+- **The keys** sign the policies the control plane sends to your services, and its audit log. Here they are made at each start; a real server reads its own, as [Manage security for many Bun services](/security/control-plane/) says.
+- **`BunHttpAdapter`** is @bunnery/common's Express-style server on `Bun.serve`. [Build a REST API in Bun the Express way](/common/quick-start/) starts from it.
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Make an admin
+
+In a second terminal, sign up two people. Create `signup.ts`:
+
+```ts title="signup.ts" from="examples/docs/auth/how-to/sign-in-to-the-security-dashboard/signup.ts"
+const url = "http://localhost:3000/api/auth/sign-up/email";
+const password = "correct horse battery staple";
+
+for (const name of ["Ada", "Bob"]) {
+  const email = `${name.toLowerCase()}@example.com`;
+  const answer = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, email, password }),
+  });
+  console.log(`${name} signed up: ${answer.status}`);
+}
+```
+
+```sh title="Terminal"
+bun signup.ts
+```
+
+```text title="You should see"
+Ada signed up: 200
+Bob signed up: 200
+```
+
+Then make Ada an admin. Create `promote.ts`, the script of [Give users roles and admin-only pages in Bun](/auth/roles/):
+
+```ts title="promote.ts" from="examples/docs/auth/how-to/sign-in-to-the-security-dashboard/promote.ts"
+import { auth } from "./auth";
+
+const email = Bun.argv[2];
+if (!email) throw new Error("Usage: bun promote.ts <email>");
+
+const context = await auth.$context;
+const found = await context.internalAdapter.findUserByEmail(email);
+if (!found) throw new Error(`No account for ${email}`);
+
+await context.internalAdapter.updateUser(found.user.id, {
+  role: "admin",
+});
+console.log(`${email} is now an admin`);
+```
+
+```sh title="Terminal"
+bun promote.ts ada@example.com
+```
+
+```text title="You should see"
+ada@example.com is now an admin
+```
+
+## 5. Sign in as each
+
+Create `try.ts`. It signs in as Ada and as Bob, then asks for the dashboard, a list from the control plane, and who the control plane thinks is asking, as each of them and as nobody:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/sign-in-to-the-security-dashboard/try.ts"
+const base = "http://localhost:3000";
+const password = "correct horse battery staple";
+
+// Signs in, and returns the cookie a browser would keep.
+async function signIn(email: string) {
+  const answer = await fetch(`${base}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  return answer.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
+const people = {
+  Ada: await signIn("ada@example.com"),
+  Bob: await signIn("bob@example.com"),
+  Nobody: "",
+};
+
+for (const [who, cookie] of Object.entries(people)) {
+  const headers = { cookie };
+  const page = await fetch(`${base}/security/`, { headers });
+  const services = await fetch(`${base}/security-api/services`, {
+    headers,
+  });
+  const me = await fetch(`${base}/security-api/operators/me`, {
+    headers,
+  });
+  const { name } = me.ok
+    ? ((await me.json()) as { name: string })
+    : { name: "-" };
+  console.log(
+    `${who}: dashboard ${page.status}, services ${services.status},` +
+      ` named ${name}`,
+  );
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ada: dashboard 200, services 200, named Ada
+Bob: dashboard 403, services 403, named Bob
+Nobody: dashboard 401, services 401, named -
+```
+
+- **Ada**, an admin, gets the dashboard and the control plane's list of services.
+- **Bob** is signed in, so the control plane knows him by name, but no rule grants him anything: the dashboard and the list answer `403`.
+- **Nobody** gets `401`. In a browser, the dashboard then sends them to your sign-in page.
+
+Open `http://localhost:3000/security/` in a browser signed in as Ada to see the dashboard itself.
+
+## Go live
+
+1. **Keep the keys.** Make each signing key once, keep it in your secret store, and read it at start. A key made at each start makes the services refuse the policies signed before it.
+2. **Keep the store.** `memoryStore()` forgets the policies on a restart. Use `sqliteStore` or `postgresStore`, as [Manage security for many Bun services](/security/control-plane/) shows.
+3. **Turn on the idle timeout**, so an admin who walks away is signed out: [Sign out idle admins of the security dashboard](/auth/idle-timeout/).
+4. **Set the secret and the address**, as [the quick start's last steps](/auth/quick-start/) say.
+
+## Next
+
+[Ask for 2FA again before a risky change](/auth/how-to/ask-for-2fa-before-a-change/) asks an admin for their password and an authenticator code before a change.
