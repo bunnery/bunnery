@@ -10,6 +10,7 @@ import type {
   Translator,
 } from "../../../lib/kit/browser/i18n/translate.ts";
 import type { MountLanguageSource } from "./options";
+import { truncations } from "../../../lib/kit/browser/i18n/locale.ts";
 import { warnOnce } from "./context";
 
 /** What a source function's `translate()` does without an app's `i18n`. */
@@ -59,13 +60,15 @@ export async function loadSourceMessages(
 /**
  * `translator`, telling the app's `i18n` each key it formats: the key's
  * English, so what a source loads for it is kept, and, when no layer has
- * it, a request for its machine translation. Both are told in one batch
- * after the render, never during it.
+ * it and `ask` is set (`machineTranslation` is not `"off"`), a request for
+ * its machine translation. Both are told in one batch after the render,
+ * never during it.
  */
 export function followed(
   translator: Translator,
   layers: readonly MessageLayer[],
   app: NonNullable<MountLanguageSource["i18n"]>,
+  ask = true,
 ): Translator {
   const seen = new Set<string>();
   let english: Map<string, string> | undefined;
@@ -73,7 +76,7 @@ export function followed(
   const flush = (): void => {
     if (english !== undefined) app.internals.adopt({ english });
     for (const [key, text] of missing ?? []) {
-      app.internals.ask(translator.locale, key, text);
+      void app.internals.ask(translator.locale, key, text);
     }
     english = undefined;
     missing = undefined;
@@ -83,7 +86,7 @@ export function followed(
     seen.add(key);
     if (english === undefined && missing === undefined) queueMicrotask(flush);
     (english ??= new Map()).set(key, source);
-    if (!layers.some((layer) => layer[key] !== undefined)) {
+    if (ask && !layers.some((layer) => layer[key] !== undefined)) {
       (missing ??= []).push([key, source]);
     }
   };
@@ -106,4 +109,30 @@ export function followed(
       return translator.rich(key, source, args, render);
     },
   };
+}
+
+/**
+ * Asks the app's `i18n` for the machine translation of each key of the UI's
+ * whole `english` that `locale` lacks (`machineTranslation: "ahead"`): not
+ * one the host's messages for the locale's own tags give, and none when the
+ * UI has a built-in translation the locale's tags reach. The keys' English
+ * is adopted first, so what a source loads for them is kept.
+ */
+export function askAhead(
+  app: NonNullable<MountLanguageSource["i18n"]>,
+  locale: string,
+  english: Readonly<Record<string, string>>,
+  host: readonly (MessageLayer | undefined)[],
+  builtIn: readonly string[],
+): void {
+  const all = new Map(Object.entries(english));
+  app.internals.adopt({ english: all });
+  const own = truncations(locale);
+  if (own.some((tag) => builtIn.includes(tag))) return;
+  // The host layers of the locale's own tags: the chain starts with them.
+  const mine = host.slice(0, own.length);
+  for (const [key, text] of all) {
+    if (mine.some((layer) => layer?.[key] !== undefined)) continue;
+    void app.internals.ask(locale, key, text);
+  }
 }

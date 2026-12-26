@@ -10,6 +10,11 @@
  * sources loaded and its machine translations of the UI's keys, the page's
  * own `messages` over them. A language waits for its first load once, and
  * the prepared pages are made again whenever the source's messages change.
+ * What is machine-translated follows the UI's `machineTranslation`: with
+ * `"ahead"` every key a language lacks once it is first prepared, with
+ * `"on-demand"` only the keys a page reports it shows without a text
+ * (`POST <basePath>/i18n/<locale>/wanted`, {@link sendWanted}), with
+ * `"off"` none.
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { UiI18nConfig } from "./browser/i18n/types";
@@ -53,6 +58,21 @@ export interface UiLanguage {
   readonly prepare: (locale: string) => Promise<void> | undefined;
   /** How many times the source's messages changed: a page prepared at another count is stale. */
   readonly generation: () => number;
+  /** Whether a page may report the keys it lacks ({@link wanted}): a source that translates, and `machineTranslation` other than `"off"`. */
+  readonly translatesOnRequest: boolean;
+  /** Whether `key` is one of the UI's keys. */
+  readonly knows: (key: string) => boolean;
+  /**
+   * Asks for the machine translation of each of `keys` (the UI's own) the
+   * offered `locale` lacks, once each across every caller, and resolves
+   * with what `locale` has for them once they arrived, or once the
+   * translator's time for one call (`limits.timeoutMs`) has passed: by key,
+   * only those with a text.
+   */
+  readonly wanted: (
+    locale: string,
+    keys: readonly string[],
+  ) => Promise<Record<string, string>>;
 }
 
 /** Prepares {@link UiLanguage} for a UI's resolved `i18n`, and its source when it has one. */
@@ -97,15 +117,34 @@ export function createUiLanguage(
     return own === undefined ? out : { ...out, ...own };
   };
 
+  /** Whether a built-in translation of the UI has every key of `locale` (its own tag or a less specific one). */
+  const builtInCovers = (own: readonly string[]): boolean =>
+    own.some((tag) => source!.builtIn.includes(tag));
+
+  /** Asks for the machine translation of `key` in `locale` unless the page's own messages have it; the request's promise, if one was made. */
+  const askOne = (
+    locale: string,
+    own: readonly string[],
+    key: string,
+    english: string,
+  ): Promise<void> | undefined => {
+    for (const tag of own) {
+      if (i18n.messages[tag]?.[key] !== undefined) return undefined;
+    }
+    return internals!.ask(locale, key, english);
+  };
+
   /** Asks for the machine translation of each of the UI's keys `locale` lacks, unless a built-in translation has them all. */
   const askMissing = (locale: string): void => {
     const own = truncations(locale);
-    if (own.some((tag) => source!.builtIn.includes(tag))) return;
+    if (builtInCovers(own)) return;
     for (const [key, english] of source!.english) {
-      if (own.some((tag) => i18n.messages[tag]?.[key] !== undefined)) continue;
-      internals!.ask(locale, key, english);
+      void askOne(locale, own, key, english);
     }
   };
+
+  const mode = source?.machineTranslation ?? "off";
+  const translates = internals?.translates === true;
 
   const prepare = (locale: string): Promise<void> | undefined => {
     if (internals === undefined) return undefined;
@@ -119,7 +158,7 @@ export function createUiLanguage(
       loaded.add(tag);
       // Asked once the first load settled: the instance asks nothing for a
       // locale still loading, since the load may bring the text.
-      if (!asked.has(tag)) {
+      if (mode === "ahead" && !asked.has(tag)) {
         asked.add(tag);
         askMissing(tag);
       }
@@ -150,6 +189,7 @@ export function createUiLanguage(
         locales: i18n.locales,
         messages: inline,
         messagesPath: i18n.messagesPath,
+        onDemand: i18n.onDemand ?? null,
       };
       configs.set(locale, config);
     }
@@ -176,6 +216,45 @@ export function createUiLanguage(
     return file;
   };
 
+  const wanted = async (
+    locale: string,
+    keys: readonly string[],
+  ): Promise<Record<string, string>> => {
+    const tag = canonicalLocale(locale)!;
+    const preparing = prepare(tag);
+    if (preparing !== undefined) await preparing;
+    const own = truncations(tag);
+    const asks: Promise<void>[] = [];
+    if (!builtInCovers(own)) {
+      for (const key of keys) {
+        const english = source!.english.get(key);
+        if (english === undefined) continue;
+        const asking = askOne(tag, own, key, english);
+        if (asking !== undefined) asks.push(asking);
+      }
+    }
+    if (asks.length > 0) {
+      await settledWithin(Promise.all(asks), internals!.translateTimeoutMs);
+    }
+    // What the locale itself has for them now: the page's own messages,
+    // then what the source loaded or the translator made.
+    const layers = own.map((each) => ({
+      mine: i18n.messages[each],
+      theirs: internals!.messagesOf(each),
+    }));
+    const out: Record<string, string> = {};
+    for (const key of keys) {
+      for (const layer of layers) {
+        const value = layer.mine?.[key] ?? layer.theirs[key];
+        if (value !== undefined) {
+          out[key] = value;
+          break;
+        }
+      }
+    }
+    return out;
+  };
+
   return {
     negotiates,
     localeOf,
@@ -183,7 +262,23 @@ export function createUiLanguage(
     messagesFile,
     prepare,
     generation: () => changes,
+    translatesOnRequest: translates && mode !== "off",
+    knows: (key) => source?.english.has(key) === true,
+    wanted,
   };
+}
+
+/** Resolves once `work` settles or `ms` milliseconds pass, whichever is first; never rejects. */
+function settledWithin(work: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise<void>((done) => {
+    const timer = setTimeout(done, ms);
+    (timer as { unref?: () => void }).unref?.();
+    const finish = (): void => {
+      clearTimeout(timer);
+      done();
+    };
+    work.then(finish, finish);
+  });
 }
 
 /** Whether `req`'s `If-None-Match` names `etag` (a weak form included). */
@@ -231,4 +326,165 @@ export function sendMessagesFile(
   }
   res.send(file.body);
   return true;
+}
+
+/** The most keys one `POST <basePath>/i18n/<locale>/wanted` may name. */
+export const MAX_WANTED_KEYS = 500;
+
+/** The largest body that route reads, in bytes: 500 keys of about 128 characters. */
+export const MAX_WANTED_BODY_BYTES = 64 * 1024;
+
+/** Sends one of the UI's problems: `(status, code, title, detail)`. */
+type WantedProblem = (
+  status: number,
+  code: string,
+  title: string,
+  detail: string,
+) => void;
+
+/** The media type of a `Content-Type` value, lower case, without parameters. */
+function mediaType(value: string | null): string {
+  return (value ?? "").split(";", 1)[0]!.trim().toLowerCase();
+}
+
+/**
+ * The body a page sends, read as JSON: `over` when it declares or holds more
+ * than {@link MAX_WANTED_BODY_BYTES}, and `body` `undefined` when it is not
+ * JSON (or is over).
+ */
+async function readWantedBody(
+  req: BunRequest,
+): Promise<{ over: boolean; body: unknown }> {
+  const declared = Number(req.get("content-length") ?? Number.NaN);
+  if (Number.isFinite(declared) && declared > MAX_WANTED_BODY_BYTES) {
+    return { over: true, body: undefined };
+  }
+  if (!req.isBodyParsed) {
+    try {
+      await req.parseBody();
+    } catch {
+      return { over: false, body: undefined };
+    }
+  }
+  const raw = req.buffer;
+  if (raw !== undefined && raw.length > MAX_WANTED_BODY_BYTES) {
+    return { over: true, body: undefined };
+  }
+  if (req.body !== undefined) return { over: false, body: req.body };
+  if (raw === undefined) return { over: false, body: undefined };
+  try {
+    return { over: false, body: JSON.parse(raw.toString()) as unknown };
+  } catch {
+    return { over: false, body: undefined };
+  }
+}
+
+/**
+ * Answers `POST <basePath>/i18n/<locale>/wanted`, a page reporting the keys
+ * its screens show with no text in `locale`: `{ keys: string[] }`, at most
+ * {@link MAX_WANTED_KEYS} of the UI's own keys. The translator is asked
+ * for those the locale lacks, once each across every page, and the answer
+ * is `200 { messages }` with what has arrived once they did, or once the
+ * translator's time for one call has passed. Refused: an unknown language,
+ * or a UI that does not translate on request (`machineTranslation: "off"`,
+ * or no translator), with 404; a cross-site request, or one without the
+ * UI's CSRF header, with 403; a body that is not JSON with 415; one that is
+ * not `{ keys }` of the UI's keys, has too many, or is over
+ * {@link MAX_WANTED_BODY_BYTES}, with 400.
+ */
+export async function sendWanted(
+  language: UiLanguage,
+  req: BunRequest,
+  res: BunResponse,
+  locale: string,
+  csrfHeader: string | null,
+  problem: WantedProblem,
+): Promise<void> {
+  const tag = canonicalLocale(locale);
+  if (
+    !language.translatesOnRequest ||
+    tag === undefined ||
+    language.messagesFile(tag) === undefined
+  ) {
+    problem(404, "NOT_FOUND", "Not found", `No messages ${req.path}`);
+    return;
+  }
+  if (req.get("sec-fetch-site")?.toLowerCase() === "cross-site") {
+    problem(
+      403,
+      "CSRF_REJECTED",
+      "Cross-site request rejected",
+      "Cross-site requests may not ask for translations",
+    );
+    return;
+  }
+  if (csrfHeader !== null && !req.get(csrfHeader)) {
+    problem(
+      403,
+      "CSRF_REJECTED",
+      "Cross-site request rejected",
+      `The ${csrfHeader} header is required`,
+    );
+    return;
+  }
+  if (mediaType(req.get("content-type")) !== "application/json") {
+    problem(
+      415,
+      "UNSUPPORTED_MEDIA_TYPE",
+      "Unsupported media type",
+      "The body must be application/json",
+    );
+    return;
+  }
+  const read = await readWantedBody(req);
+  if (read.over) {
+    problem(
+      400,
+      "BAD_REQUEST",
+      "Bad request",
+      `The body is over ${MAX_WANTED_BODY_BYTES} bytes`,
+    );
+    return;
+  }
+  const keys =
+    typeof read.body === "object" &&
+    read.body !== null &&
+    !Array.isArray(read.body)
+      ? (read.body as { keys?: unknown }).keys
+      : undefined;
+  if (!Array.isArray(keys) || !keys.every((key) => typeof key === "string")) {
+    problem(
+      400,
+      "BAD_REQUEST",
+      "Bad request",
+      'The body must be { "keys": [...] }, an array of the UI\'s message keys',
+    );
+    return;
+  }
+  if (keys.length > MAX_WANTED_KEYS) {
+    problem(
+      400,
+      "BAD_REQUEST",
+      "Bad request",
+      `At most ${MAX_WANTED_KEYS} keys at a time, not ${keys.length}`,
+    );
+    return;
+  }
+  for (const key of keys as string[]) {
+    if (!language.knows(key)) {
+      problem(
+        400,
+        "BAD_REQUEST",
+        "Bad request",
+        `${JSON.stringify(key)} is not one of the UI's message keys`,
+      );
+      return;
+    }
+  }
+  const messages = await language.wanted(tag, [...new Set(keys as string[])]);
+  res.status(200);
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.send(JSON.stringify({ messages }));
 }

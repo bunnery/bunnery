@@ -181,6 +181,9 @@ export interface I18n {
   close: () => void;
 }
 
+/** A {@link UseHook} that returns the promise of the request it made, or of the one already on its way. */
+type AskHook = (key: string, english: string) => Promise<void> | undefined;
+
 /** The most distinct strings {@link I18n.forLocale} remembers the answer for. */
 const MAX_REMEMBERED = 256;
 
@@ -501,19 +504,27 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   };
 
   /** The hook that asks for a machine translation of a key `locale` lacks; none without a translator, or for English. */
-  const onUseOf = (locale: string): UseHook | undefined => {
+  const onUseOf = (locale: string): AskHook | undefined => {
     if (machine === undefined || locale.split("-")[0] === "en")
       return undefined;
-    const asked = new Set<string>();
+    // Each key asked, with its request's promise; `null` for one the
+    // locale had when it was asked.
+    const asked = new Map<string, Promise<void> | null>();
     return (key, englishText) => {
-      if (asked.has(key) || closing.signal.aborted) return;
+      if (closing.signal.aborted) return undefined;
+      const known = asked.get(key);
+      if (known !== undefined) return known ?? undefined;
       // What a first load brings is not asked for: ask once it has settled.
-      if (firstLoading(locale)) return;
-      asked.add(key);
-      if (hasOwn(locale, key)) return;
-      void machine.request(locale, key, englishText).then(() => {
+      if (firstLoading(locale)) return undefined;
+      if (hasOwn(locale, key)) {
+        asked.set(key, null);
+        return undefined;
+      }
+      const request = machine.request(locale, key, englishText).then(() => {
         if (machine.layer(locale)[key] === undefined) asked.delete(key);
       });
+      asked.set(key, request);
+      return request;
     };
   };
 
@@ -780,11 +791,15 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   const handleOf = (resolved: string): LocaleTextHandle => {
     let handle = texts.get(resolved);
     if (handle === undefined) {
-      handle = createLocaleText(
-        formatterOf(resolved),
-        english,
-        onUseOf(resolved),
-      );
+      const ask = onUseOf(resolved);
+      // The request's promise never rejects: nothing waits on it here.
+      const onUse: UseHook | undefined =
+        ask === undefined
+          ? undefined
+          : (key, englishText) => {
+              void ask(key, englishText);
+            };
+      handle = createLocaleText(formatterOf(resolved), english, onUse);
       texts.set(resolved, handle);
     }
     return handle;
@@ -816,7 +831,7 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
   };
 
   /** The hook `ask` uses per offered locale: one set of keys asked for each. */
-  const askHooks = new Map<string, UseHook | undefined>();
+  const askHooks = new Map<string, AskHook | undefined>();
 
   /** The English of the catalogues `ready()` was given, read once each. */
   const readyCatalogues = new WeakMap<object, ReadonlyMap<string, string>>();
@@ -959,8 +974,10 @@ export function createI18n<const C extends readonly AnyCatalogue[] = []>(
         hook = onUseOf(resolved);
         askHooks.set(resolved, hook);
       }
-      hook?.(key, englishText);
+      return hook?.(key, englishText);
     },
+    translates: machine !== undefined,
+    translateTimeoutMs: limits.timeoutMs,
   });
   return i18n;
 }

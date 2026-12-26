@@ -648,7 +648,10 @@ function LanguagePicker() {
 UI's server function, mount and embed): they then offer its locales, show
 what its sources load for their keys, and machine-translate the text a
 locale lacks through its translator, limits and cache. Their keys join the
-instance's, so a source's `english()` lists them.
+instance's, so a source's `english()` lists them. By default a UI asks the
+translator only for the text a reader's screen shows (its
+`machineTranslation` option: `"on-demand"`, `"ahead"` for the whole UI at
+once, or `"off"`).
 
 ## What it exports
 

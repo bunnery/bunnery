@@ -156,8 +156,8 @@ describe("ask", () => {
     const internals = internalsOf(i18n)!;
     i18n.forLocale("fr");
     const changed = nextChange(i18n);
-    internals.ask("fr", "ui.title", "Title");
-    internals.ask("fr", "ui.title", "Title");
+    void internals.ask("fr", "ui.title", "Title");
+    void internals.ask("fr", "ui.title", "Title");
     expect(await changed).toBe("fr");
     expect(internals.messagesOf("fr")["ui.title"]).toBe("fr: Title");
     expect(translator.calls).toHaveLength(1);
@@ -177,12 +177,54 @@ describe("ask", () => {
     });
     const internals = internalsOf(i18n)!;
     i18n.forLocale("fr");
-    internals.ask("fr", "ui.title", "Title");
-    internals.ask("en", "ui.other", "Other");
+    void internals.ask("fr", "ui.title", "Title");
+    void internals.ask("en", "ui.other", "Other");
     const without = createI18n({ locales: ["fr"] });
-    internalsOf(without)!.ask("fr", "ui.title", "Title");
+    void internalsOf(without)!.ask("fr", "ui.title", "Title");
     await sleep(20);
     expect(translator.calls).toEqual([]);
     expect(internalsOf(without)!.messagesOf("fr")).toEqual({});
+  });
+
+  it("returns one promise to every caller while a key is on its way, settled once it arrived", async () => {
+    const translator = recorder();
+    const i18n = createI18n({ translate: translator.single, locales: ["fr"] });
+    const internals = internalsOf(i18n)!;
+    i18n.forLocale("fr");
+    const first = internals.ask("fr", "ui.title", "Title");
+    const second = internals.ask("fr", "ui.title", "Title");
+    expect(first).toBeInstanceOf(Promise);
+    expect(second).toBe(first);
+    await first;
+    expect(internals.messagesOf("fr")["ui.title"]).toBe("fr: Title");
+    expect(translator.calls).toHaveLength(1);
+  });
+
+  it("returns undefined when it asks nothing", () => {
+    const translator = recorder();
+    const i18n = createI18n({
+      translate: translator.single,
+      locales: ["fr"],
+      messages: { fr: { "ui.title": "Titre" } },
+    });
+    const internals = internalsOf(i18n)!;
+    i18n.forLocale("fr");
+    expect(internals.ask("fr", "ui.title", "Title")).toBeUndefined();
+    expect(internals.ask("en", "ui.other", "Other")).toBeUndefined();
+    const without = createI18n({ locales: ["fr"] });
+    expect(
+      internalsOf(without)!.ask("fr", "ui.title", "Title"),
+    ).toBeUndefined();
+  });
+
+  it("tell whether the instance translates, and how long one call may take", () => {
+    const translator = recorder();
+    expect(internalsOf(createI18n())!.translates).toBe(false);
+    const given = internalsOf(
+      createI18n({ translate: translator.single, limits: { timeoutMs: 1234 } }),
+    )!;
+    expect(given.translates).toBe(true);
+    expect(given.translateTimeoutMs).toBe(1234);
+    expect(internalsOf(createI18n())!.translateTimeoutMs).toBe(10_000);
   });
 });

@@ -15,7 +15,7 @@ import type {
 } from "../../lib/kit/browser/mount.ts";
 import type { UnauthorizedRedirect } from "./unauthorized";
 import type { RouterHistory } from "./routing";
-import type { LocaleLoaders } from "./i18n/context";
+import type { EnglishLoader, LocaleLoaders } from "./i18n/context";
 import type {
   HostReportCallbacks,
   SectionLabelsSource,
@@ -254,6 +254,8 @@ export interface MountSetup {
   options: MountOptions;
   /** The UI's built-in translations, a chunk per locale. Default: none (English only). */
   locales?: LocaleLoaders;
+  /** The UI's whole English, a chunk of its own, for `machineTranslation: "ahead"`. Default: none (`"ahead"` then asks as the screens show text). */
+  english?: EnglishLoader;
   /** The statuses `onUnauthorized` is called for (the UI's `unauthorized.statuses`). Default `[401]`. */
   unauthorizedStatuses?: readonly number[];
   /** The UI's section names, for a host's side menu. Default: none (a UI without sections). */
@@ -389,8 +391,9 @@ export function mountLanguage(
   label: string,
   options: MountOptions,
   locales: LocaleLoaders | undefined,
+  english?: EnglishLoader,
 ): MountI18nConfig {
-  const language = mountI18nConfig(options, locales, label);
+  const language = mountI18nConfig(options, locales, label, english);
   if (
     options.localeSource !== undefined &&
     typeof options.localeSource !== "function"
@@ -454,7 +457,7 @@ export function mountUi<S extends string = never>(
   }
   checkTransport(ui, options);
   const label = `mounting the ${ui} UI`;
-  const language = mountLanguage(label, options, setup.locales);
+  const language = mountLanguage(label, options, setup.locales, setup.english);
   // Checked before the root is made, so a bad theme mounts nothing.
   resolveMountThemeInput(options.theme, (message) => {
     return new TypeError(`${label}: ${message}`);

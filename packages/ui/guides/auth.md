@@ -149,6 +149,15 @@ in: `123456 is your Example code.`
 - **better-auth's errors** are worded by their code, under `auth.errors.`
   (`auth.errors.INVALID_EMAIL_OR_PASSWORD`); a code the pages have no words
   for shows a general message, never better-auth's English.
+- **Other languages**: the language options are every UI's
+  ([Language and direction](../README.md#language-and-direction)). With
+  your app's `createI18n()` instance and a translator as `i18n`, the text a
+  language lacks is machine-translated, by default only what a reader's
+  page shows (`machineTranslation: "on-demand"`; `"ahead"` asks for every
+  page's text in each language once, `"off"` never asks). A host that
+  bundles the pages (`@bunnery/ui/auth/embed`) bundles with code
+  splitting: the pages' whole English, which `"ahead"` sends, is an
+  `import()`, inlined in every mode by a build without splitting.
 - **Your own fields**: `fields` sets how a sign-up or profile field reads
   (`label`, `placeholder`, `help`, `order`, `hidden`); its rules are the
   server's own, declared with `authFields()` from `@bunnery/auth/fields`.

@@ -31,6 +31,7 @@ export function AuthUi(props: AuthUiProps) {
       basePath={setup.basePath}
       options={props}
       locales={LOCALE_LOADERS}
+      english={() => import("../../lib/auth/english.gen.json")}
       render={setup.render}
     />
   );

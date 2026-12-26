@@ -540,7 +540,8 @@ window, and a mount, which sits in your layout.
 | `sections` | each UI's ids | all on | all on | jobs and security; [Hiding sections](#hiding-sections). |
 | `csrfHeader` | `string \| false` | the UI's | the UI's | The security UI always sends one. |
 | `unauthorized` | `UnauthorizedOptions` | off | off | [Authorization and sign-in redirects](#authorization-and-sign-in-redirects). |
-| `locale`, `fallbackLocale`, `locales`, `messages` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](#language-and-direction). |
+| `locale`, `fallbackLocale`, `locales`, `messages`, `i18n` | `UiLocaleOptions` | `"auto"`: the visitor's `Accept-Language` | `"auto"`: your `localeSource` | [Language and direction](#language-and-direction). |
+| `machineTranslation` | `"on-demand" \| "ahead" \| "off"` | `"on-demand"` | `"on-demand"` | Needs `i18n` with a translator; [Language and direction](#language-and-direction). |
 | `imageSources`, `stylesheet` | `string[]`, `string` | none | (your page's CSP and styles) | [Images and your stylesheet on a served page](#images-and-your-stylesheet-on-a-served-page). |
 | `encryption` | `{ publicKeys: string, audience?: string }` | none: plain requests | (your `encryptor`) | jobs and security; [Encrypting a served page's requests](#encrypting-a-served-pages-requests). |
 | `middleware`, `authorize` | each UI's | none | (none) | Served only: they guard the UI's routes; a mount's page is your app's to guard. |
@@ -834,10 +835,35 @@ jobsUi({ api, i18n });                               // your app's createI18n() 
   `fallbackLocale` are refused beside it); shows what its sources load for
   the UI's keys, under your `messages` and over the built-in translations;
   and, with its `translate`, machine-translates the UI's text a locale
-  lacks, through its limits and cache, showing it once it arrives (a UI's
-  own page on its next load). The UI's keys join the instance's: its
-  sources' `english()` lists them, and `ready()` waits for them. A source
-  function belongs in `createI18n()` then, not in the UI's `messages`.
+  lacks, through its limits and cache, as `machineTranslation` says. The
+  UI's keys join the instance's: its sources' `english()` lists them, and
+  `ready()` waits for them. A source function belongs in `createI18n()`
+  then, not in the UI's `messages`.
+- **`machineTranslation`**: when the UI asks `i18n`'s translator for the
+  text a locale lacks. It needs an `i18n` with a `translate` (the UI's
+  `ConfigError` otherwise, a `TypeError` on a mount).
+  - `"on-demand"` (the default): only the text a reader's screen shows. A
+    UI's own page is sent in English where a translation is missing, then
+    posts the keys its screen showed without one, about 100 ms after it
+    rendered: one request per screen, never the same key twice while the
+    page is open, none when every key has its text. Each translation
+    replaces its English where it stands, with no animation, and a later
+    page load carries it from the start. A mount or an embed asks the
+    instance in the browser the same way, as its screens show each key.
+  - `"ahead"`: the whole UI, once per language: a UI's server asks after
+    its first page in that language (the translations show from its next
+    load), a mount the first time it shows the language.
+  - `"off"`: never. Your `messages` and the instance's sources still
+    apply, and a missing message shows its fallback.
+- **The cost of a machine translator** is per character of English sent.
+  The security UI's whole text is about 62,000 characters in 2,082
+  distinct messages (42 requests to the translator, of at most 50 messages
+  each), the jobs UI's about 81,000 in 1,939, for each language. `"ahead"`
+  sends all of it for every language offered, `"on-demand"` only what
+  readers open. Give the instance a `cache.store` (a `@bunnery/cache`
+  cache, say), so a translation is paid for once and survives a restart,
+  and a `limits.charactersPerDay`, past which the text falls back to
+  English until the next day.
 - **`lang` and `dir`** follow the language: on `<html>` for a UI's own
   page, on the `<div data-bun-ui>` of a mount, never on your page's
   `<html>`. Arabic, Hebrew, Persian, Urdu and the other right-to-left
@@ -1396,11 +1422,17 @@ bun add @bunnery/jobs        # for <JobsConsole>; @bunnery/security for <Securit
   read on every render; the last two tell your menu the language and the
   sections' names, as a mount's do.
 - **Language**: it takes the mount's language options (`locale`,
-  `fallbackLocale`, `locales`, `messages`, `i18n`, `localeSource`) and
-  renders inside the kit's language provider, `lang` and `dir` on its root.
-  A new `locale` prop switches the language as a mount's `setLocale()` does
-  (`"auto"` chooses again); `fallbackLocale`, `locales`, `messages` and
-  `i18n` are read when it mounts.
+  `fallbackLocale`, `locales`, `messages`, `i18n`, `machineTranslation`,
+  `localeSource`) and renders inside the kit's language provider, `lang`
+  and `dir` on its root. A new `locale` prop switches the language as a
+  mount's `setLocale()` does (`"auto"` chooses again); `fallbackLocale`,
+  `locales`, `messages`, `i18n` and `machineTranslation` are read when it
+  mounts.
+- **Bundle it with code splitting** (`splitting: true` in `Bun.build`,
+  Vite's and webpack's default). The UI's whole English, which
+  `machineTranslation: "ahead"` sends to the translator (about 150 KiB),
+  is an `import()`: split, it is a chunk of its own that only that mode
+  loads; without splitting it is inlined in your bundle in every mode.
 - **Place it in a plain element**, not in a `<main>` of yours: the UI
   renders its own `<main>` landmark and its screen's `<h1>`.
 - **Unmounting it** closes every timer, listener, socket and request it
@@ -1501,6 +1533,11 @@ import "@bunnery/ui/auth/mount.css";
   an `h2` under your heading, and it leaves the tab's title alone. Each
   imports its own page only, so a bundle with `SignInForm` alone has none
   of the others.
+- **Bundle them with code splitting** (`splitting: true` in `Bun.build`,
+  Vite's and webpack's default). The pages' whole English, which
+  `machineTranslation: "ahead"` sends to the translator (about 21 KiB), is
+  an `import()`: split, it is a chunk of its own that only that mode loads;
+  without splitting it is inlined in your bundle in every mode.
 - **Its links** (its "Create one", the next step of a sign-in) go to your
   `hrefs` entry for that page, by name (`signIn`, `signUp`, `checkEmail`,
   `forgotPassword`, `resetPassword`, `verifyEmail`, `signOut`,
@@ -1650,8 +1687,8 @@ function Router() {
 
 ## What a UI serves
 
-Each router answers `GET` and `HEAD`, relative to its `basePath` (other
-methods fall through to the host):
+Each router answers `GET` and `HEAD`, relative to its `basePath`, and the
+one `POST` below (other methods fall through to the host):
 
 - `/assets/:file`: the hashed bundle files (and a [colour theme](#colour-themes)'s
   `theme-<hash>.css`), with
@@ -1668,6 +1705,17 @@ methods fall through to the host):
   (`Cache-Control: no-cache` and an ETag), for a page that cannot know the
   hashed names; `jobsUiMountTags()`, `securityUiMountTags()` and
   `docsUiMountTags()` give those, with SRI.
+- `/i18n/<locale>.json`: a language's messages, for a page that switches
+  to it.
+- `POST /i18n/<locale>/wanted`, with `i18n` and its translator in
+  `"on-demand"` or `"ahead"`: the page's request for the text its screen
+  lacks, a JSON body `{ "keys": [...] }` of at most 500 of the UI's own
+  keys. It needs the UI's `csrfHeader` (when the UI has one) and JSON, is
+  refused to a cross-site request, and sits behind `middleware` and
+  `authorize`. It waits for the translator at most its
+  `limits.timeoutMs` (10 seconds), and answers `{ "messages": { key: text } }`
+  with what arrived. An unknown key, more than 500 or a body over 64 KiB
+  is a 400; a language not offered, or `"off"`, a 404.
 - `/document.json`: the docs viewer's document, when `document` is a thunk.
 - `/config.json`: the sign-in pages' configuration, with `Cache-Control: no-store`.
 

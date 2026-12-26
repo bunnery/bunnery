@@ -5,7 +5,7 @@
  * the start the browser's languages give. Only mounts (and embeds) import
  * it; a served page's config is checked by its server. Nothing runs at load.
  */
-import type { LocaleLoaders } from "./context";
+import type { EnglishLoader, LocaleLoaders } from "./context";
 import type { LoadExtension } from "./provider";
 import type {
   MountLocale,
@@ -33,6 +33,12 @@ export interface MountLanguageSource {
   readonly sources: Readonly<Record<string, MountSourceFunction>>;
   /** The app's `i18n`, when given. */
   readonly i18n: MountLocale["i18n"];
+  /** When the app's translator is asked for the UI's keys a locale lacks. */
+  readonly machineTranslation: MountLocale["machineTranslation"];
+  /** The UI's whole English, for `"ahead"`; without it, `"ahead"` asks as `"on-demand"` does. */
+  readonly english: EnglishLoader | undefined;
+  /** The locales the UI has built in: one a locale's tags reach has every key, and is not asked for. */
+  readonly builtIn: readonly string[];
 }
 
 /** A mount's (or an embed's) checked language options: the config, and what its {@link MountLanguageSource} adds to the loads. */
@@ -43,7 +49,8 @@ export interface MountI18nConfig extends UiI18nConfig {
 
 /**
  * The provider's config for a mount's (or an embed's) language `options`,
- * over the UI's built-in translations.
+ * over the UI's built-in translations; `english` is the UI's whole English,
+ * for `machineTranslation: "ahead"`.
  *
  * @throws A `TypeError` naming `fn` for an option of the wrong shape.
  */
@@ -51,6 +58,7 @@ export function mountI18nConfig(
   options: UiLocaleOptions,
   builtIn: LocaleLoaders | undefined,
   fn: string,
+  english?: EnglishLoader,
 ): MountI18nConfig {
   const resolved = resolveMountLocale(options, fn);
   const locales = offeredLocales(
@@ -88,6 +96,12 @@ export function mountI18nConfig(
     extension:
       resolved.i18n === undefined && Object.keys(resolved.sources).length === 0
         ? undefined
-        : loadExtension({ sources: resolved.sources, i18n: resolved.i18n }),
+        : loadExtension({
+            sources: resolved.sources,
+            i18n: resolved.i18n,
+            machineTranslation: resolved.machineTranslation,
+            english,
+            builtIn: Object.keys(builtIn ?? {}),
+          }),
   };
 }

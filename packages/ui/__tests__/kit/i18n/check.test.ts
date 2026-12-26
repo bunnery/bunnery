@@ -26,6 +26,7 @@ describe("resolveMountLocale", () => {
       messages: {},
       sources: {},
       i18n: undefined,
+      machineTranslation: "on-demand",
     });
     expect(
       resolveMountLocale(
@@ -44,6 +45,7 @@ describe("resolveMountLocale", () => {
       messages: { "pt-BR": { a: "b" } },
       sources: {},
       i18n: undefined,
+      machineTranslation: "on-demand",
     });
   });
 
@@ -128,6 +130,7 @@ describe("resolveI18n", () => {
       locales: ["en"],
       messages: {},
       messagesPath: null,
+      onDemand: null,
     });
   });
 

@@ -74,6 +74,7 @@ export function mountDocsApp(
     sectionLabels: DOCS_SECTION_LABELS,
     ui: "docs",
     locales: LOCALE_LOADERS,
+    english: () => import("../../lib/docs/english.gen.json"),
     element,
     basePath,
     options,

@@ -244,6 +244,8 @@ export interface UiLocaleOptionsInput {
   messages?: unknown;
   /** The app's instance, made by `createI18n()`. */
   i18n?: unknown;
+  /** `"on-demand"`, `"ahead"` or `"off"`. */
+  machineTranslation?: unknown;
 }
 
 /** What {@link resolveI18n} checks a UI's messages against, and where its page fetches them. */
@@ -258,7 +260,15 @@ export interface I18nCatalogue {
   dev?: boolean;
   /** The UI's mount path: its page fetches a host's other languages from `<basePath>/i18n/<locale>.json`. Without it the page has only the messages its config carries. */
   basePath?: string;
+  /** The header the UI's page sends for a CSRF check, or `null` for none: it reports the keys it lacks with it. Default: `null`. */
+  csrfHeader?: string | null;
 }
+
+/** Every `machineTranslation`. */
+const MACHINE_TRANSLATIONS = ["on-demand", "ahead", "off"] as const;
+
+/** A checked `machineTranslation`. */
+export type UiMachineTranslation = (typeof MACHINE_TRANSLATIONS)[number];
 
 /**
  * Where a served UI's messages come from besides its config: the app's
@@ -272,6 +282,8 @@ export interface UiLanguageSource {
   readonly english: ReadonlyMap<string, string>;
   /** The languages the UI has built in besides English: a locale whose chain reaches one has every key, and is not machine-translated. */
   readonly builtIn: readonly string[];
+  /** When the instance's translator is asked for the UI's keys a language lacks: the checked `machineTranslation`. */
+  readonly machineTranslation: UiMachineTranslation;
 }
 
 /** The language options checked: the config's `i18n`, and the instance its messages also come from, if any. */
@@ -284,8 +296,8 @@ export interface ResolvedUiLanguage {
 
 /**
  * Validates the language options every UI takes (`locale`,
- * `fallbackLocale`, `locales`, `messages`; `UiLocaleOptions`) into the
- * config's `i18n`: each tag canonical; `locale` `"auto"` or one of
+ * `fallbackLocale`, `locales`, `messages`, `machineTranslation`;
+ * `UiLocaleOptions`) into the config's `i18n`: each tag canonical; `locale` `"auto"` or one of
  * `locales`; every message a non-empty string in ICU that parses and, with
  * a `table`, under one of the UI's keys and using only the arguments and
  * tags its English message has. The page starts in the option's locale, or
@@ -331,6 +343,22 @@ export function resolveUiLanguage(
         );
       }
     }
+  }
+  const machineTranslation = options.machineTranslation ?? "on-demand";
+  if (
+    !(MACHINE_TRANSLATIONS as readonly unknown[]).includes(machineTranslation)
+  ) {
+    throw fail(`machineTranslation must be "on-demand", "ahead" or "off"`, {
+      value: options.machineTranslation,
+    });
+  }
+  if (
+    options.machineTranslation !== undefined &&
+    internals?.translates !== true
+  ) {
+    throw fail("machineTranslation needs i18n with a translator", {
+      machineTranslation: options.machineTranslation,
+    });
   }
   const option =
     options.locale === undefined || options.locale === "auto"
@@ -450,6 +478,12 @@ export function resolveUiLanguage(
       catalogue.basePath === undefined
         ? null
         : `${catalogue.basePath}${MESSAGES_SUBPATH}`,
+    onDemand:
+      machineTranslation === "on-demand" &&
+      internals?.translates === true &&
+      catalogue.basePath !== undefined
+        ? { csrfHeader: catalogue.csrfHeader ?? null }
+        : null,
   };
   // Checked above: internalsOf() knows it.
   const sourceI18n: I18n | undefined =
@@ -462,7 +496,12 @@ export function resolveUiLanguage(
   internalsOf(sourceI18n)!.adopt({ english, table: catalogue.table });
   return {
     config,
-    source: { i18n: sourceI18n, english, builtIn: catalogue.builtIn ?? [] },
+    source: {
+      i18n: sourceI18n,
+      english,
+      builtIn: catalogue.builtIn ?? [],
+      machineTranslation: machineTranslation as UiMachineTranslation,
+    },
   };
 }
 

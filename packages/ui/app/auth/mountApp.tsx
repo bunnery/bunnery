@@ -49,6 +49,7 @@ export function mountAuthApp(
   return mountUi({
     ui: "auth",
     locales: LOCALE_LOADERS,
+    english: () => import("../../lib/auth/english.gen.json"),
     element,
     basePath,
     options,

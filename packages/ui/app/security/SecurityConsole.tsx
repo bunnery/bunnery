@@ -45,6 +45,7 @@ export function SecurityConsoleWith({
       options={props}
       unauthorizedStatuses={props.unauthorized?.statuses}
       sectionLabels={SECURITY_SECTION_LABELS}
+      english={() => import("../../lib/security/english.gen.json")}
       render={setup.render}
     />
   );

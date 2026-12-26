@@ -40,6 +40,7 @@ export function JobsConsoleWith({
       options={props}
       unauthorizedStatuses={props.unauthorized?.statuses}
       sectionLabels={JOBS_SECTION_LABELS}
+      english={() => import("../../lib/jobs/english.gen.json")}
       render={setup.render}
     />
   );

@@ -54,6 +54,14 @@ The API wants a header on every change that the dashboard is not sending. This h
 
 The dashboard learns that port only when it runs, so its security policy does not allow it. Serve the API's socket on the API's own port.
 
+## `ConfigError: machineTranslation needs i18n with a translator`
+
+`machineTranslation` decides when the dashboard asks a translator for the text a language lacks, so it needs one: your app's `createI18n()` instance, given a `translate`, passed as the dashboard's `i18n`. Pass both, or leave `machineTranslation` out. A mount says the same in a `TypeError`.
+
+## Your translator's bill is higher than the readers' screens explain
+
+`machineTranslation: "ahead"` sends the dashboard's whole text for every language it offers, about 62,000 characters for the security dashboard and 81,000 for the jobs dashboard. Leave the option out to ask only for what readers' screens show (`"on-demand"`), and give your `createI18n()` instance a `cache.store` and a `limits.charactersPerDay`, so each translation is paid for once.
+
 ## Next
 
 [@bunnery/ui](/ui/) lists every guide.

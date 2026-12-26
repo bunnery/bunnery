@@ -70,6 +70,25 @@ The options every UI shares, with their served and mounted defaults side by side
 | `dev` | auto | `true` always builds the bundle in memory; `false` requires the prebuilt `dist/docs/` (a `ConfigError` names the fix without it). |
 | `logger` | console | Anything `resolveLogger` accepts. |
 
+### Language
+
+The language options (`locale`, `fallbackLocale`, `locales`, `messages`,
+`i18n`, `machineTranslation`) are every UI's, in
+[Language and direction](../README.md#language-and-direction). With your
+app's `createI18n()` instance and a translator, the UI's text a language
+lacks is machine-translated; by default only what a reader's screen shows,
+the page posting those keys to `<basePath>/i18n/<locale>/wanted` and showing
+each translation in place of its English as it arrives:
+
+```ts
+docsUi({ document, i18n, machineTranslation: "on-demand" }); // or "ahead", "off"
+```
+
+`"ahead"` asks for the whole UI in each language once, and `"off"` never asks.
+A machine translator is paid by the character: give the instance a
+`cache.store` and a `limits.charactersPerDay`
+([the cost](../README.md#language-and-direction)).
+
 ### Sending the browser to sign in
 
 By default an authorization failure stays where it happens: the shell

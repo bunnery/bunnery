@@ -161,6 +161,7 @@ export function mountJobsApp(
     sectionLabels: JOBS_SECTION_LABELS,
     ui: "jobs",
     locales: LOCALE_LOADERS,
+    english: () => import("../../lib/jobs/english.gen.json"),
     element,
     basePath,
     options,

@@ -103,14 +103,36 @@ The options every UI shares, with their served and mounted defaults side by side
 | `dev` | `boolean` | unset | Unset: serve `dist/jobs/` if it is there, otherwise build in memory on the first request (once per process, logged once). `true`: always build from `app/jobs/` (in the repo only: the package does not ship it). `false`: require `dist/jobs/`, or `jobsUi()` throws. |
 | `logger` | `LoggerLike` | console | Anything that @bunnery/common's `resolveLogger` accepts. |
 
-Routes, relative to `basePath` (`GET` and `HEAD` only; other methods fall
-through to the host):
+Routes, relative to `basePath` (`GET` and `HEAD`, and the one `POST`
+below; other methods fall through to the host):
 
 - `/assets/:file` serves the hashed bundle files. They are sent with
   `Cache-Control: public, max-age=31536000, immutable`, an ETag (a matching
   `If-None-Match` gets 304) and `nosniff`. An unknown file gets a 404
   problem, never the shell.
 - `/` and `/*` serve the HTML shell for every client route.
+- `POST /i18n/<locale>/wanted`, with an `i18n` that translates: the text a
+  screen lacks ([What a UI serves](../README.md#what-a-ui-serves)).
+
+### Language
+
+The language options (`locale`, `fallbackLocale`, `locales`, `messages`,
+`i18n`, `machineTranslation`) are every UI's, in
+[Language and direction](../README.md#language-and-direction). With your
+app's `createI18n()` instance and a translator, the UI's text a language
+lacks is machine-translated; by default only what a reader's screen shows,
+the page posting those keys to `<basePath>/i18n/<locale>/wanted` and showing
+each translation in place of its English as it arrives:
+
+```ts
+jobsUi({ api, i18n, machineTranslation: "on-demand" }); // or "ahead", "off"
+```
+
+`"ahead"` asks for the whole UI in each language once, and `"off"` never asks.
+A machine translator is paid by the character: give the instance a
+`cache.store` and a `limits.charactersPerDay`
+([the cost](../README.md#language-and-direction)).
+
 
 ### Sending the browser to sign in
 
@@ -1217,7 +1239,9 @@ yours. It renders a
 `<div data-bun-ui="jobs">` where you place it, styled by the same
 `mount.css`, and imports no stylesheet. Its source needs `react`,
 `react-dom`, `@tanstack/react-query`, `@bunnery/client` and `@bunnery/jobs`
-installed. See [With your own
+installed. Bundle it with code splitting: the UI's whole English, which
+`machineTranslation: "ahead"` sends to the translator, is an `import()`,
+inlined in every mode by a build without splitting. See [With your own
 React](../README.md#with-your-own-react-jobsembed-and-securityembed).
 
 ### Styling it when mounted

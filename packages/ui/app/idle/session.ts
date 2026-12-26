@@ -108,7 +108,12 @@ export function checkIdleOptions(
     options.theme,
     (message) => new TypeError(`${who}: ${message}`),
   );
-  const language = mountLanguage(who, options, LOCALE_LOADERS);
+  const language = mountLanguage(
+    who,
+    options,
+    LOCALE_LOADERS,
+    () => import("../../lib/idle/english.gen.json"),
+  );
   const idleText = resolveIdleText(
     options.idleText,
     (message) => new TypeError(`${who}: ${message}`),

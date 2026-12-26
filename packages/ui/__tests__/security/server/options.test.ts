@@ -132,6 +132,7 @@ describe("the config", () => {
         locales: ["en"],
         messages: {},
         messagesPath: "/security/i18n",
+        onDemand: null,
       },
       unauthorized: null,
       shell: "full",

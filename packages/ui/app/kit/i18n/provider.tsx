@@ -10,7 +10,11 @@
  * also give source functions, called the first time their locale is shown,
  * and its app's `i18n`: its messages for the UI's keys sit under the host's
  * own, the text follows them as they load and arrive, and the keys a locale
- * lacks are machine-translated through it. Nothing runs at load.
+ * lacks are machine-translated through it. A served page whose server
+ * translates on request (its config's `onDemand`) reports the keys it shows
+ * without a text, and swaps their translations in where they stood, with
+ * nothing moving; that code is a chunk loaded only then (`wanted.ts`).
+ * Nothing runs at load.
  */
 import type { ReactNode } from "react";
 import type {
@@ -20,6 +24,7 @@ import type {
 import type { UiI18nConfig } from "../../../lib/kit/browser/i18n/types.ts";
 import type { I18nValue, LocaleController, LocaleLoaders } from "./context";
 import type { MountI18nConfig } from "./options";
+import type { Wanted } from "./wanted";
 import {
   Suspense,
   startTransition,
@@ -83,6 +88,8 @@ interface Settings {
   messagesPath: string | null;
   /** What a mount's source functions and app `i18n` add to its loads, or `undefined`. */
   extension: LoadExtension | undefined;
+  /** A served page's machine translation on request, or `null`. */
+  onDemand: NonNullable<UiI18nConfig["onDemand"]> | null;
 }
 
 /** The browser's languages, canonical. */
@@ -105,6 +112,7 @@ function settingsOf(
       messages: config.messages,
       messagesPath: config.messagesPath,
       extension: "extension" in config ? config.extension : undefined,
+      onDemand: config.onDemand ?? null,
     };
   }
   // A page whose config has no `i18n` (written before it existed): the
@@ -117,6 +125,7 @@ function settingsOf(
     messages: {},
     messagesPath: null,
     extension: undefined,
+    onDemand: null,
   };
 }
 
@@ -384,11 +393,35 @@ export function I18nProvider(props: I18nProviderProps) {
   const [version, bump] = useReducer((count: number) => count + 1, 0);
   useEffect(() => extension?.subscribe(locale, bump), [extension, locale]);
 
+  // A served page's machine translation on request, loaded only when its
+  // server offers it; its arrivals render again like the app's changes.
+  const { onDemand, messagesPath } = settings;
+  const [wanted, setWanted] = useState<Wanted | undefined>(undefined);
+  useEffect(() => {
+    if (onDemand === null || messagesPath === null) return undefined;
+    let live = true;
+    let made: Wanted | undefined;
+    void import("./wanted").then((module) => {
+      if (!live) return;
+      made = module.createWanted({
+        path: messagesPath,
+        csrfHeader: onDemand.csrfHeader,
+        arrived: bump,
+      });
+      setWanted(made);
+    });
+    return () => {
+      live = false;
+      made?.dispose();
+    };
+  }, [onDemand, messagesPath]);
+
   return (
     <Suspense fallback={null}>
       <Translated
         resource={resource}
         version={version}
+        wanted={wanted}
         locale={locale}
         locales={settings.locales}
         canChoose={
@@ -408,8 +441,10 @@ export function I18nProvider(props: I18nProviderProps) {
 interface TranslatedProps {
   /** The locale's translations. */
   resource: Resource;
-  /** How many times the app's messages for the locale changed. */
+  /** How many times the app's messages for the locale changed, or translations arrived on request. */
   version: number;
+  /** A served page's machine translation on request, once loaded. */
+  wanted: Wanted | undefined;
 
   /** The locale. */
   locale: string;
@@ -425,18 +460,22 @@ interface TranslatedProps {
 
 /** The provider's inner half: waits for the translations (keeping the old text during a switch), then provides them. */
 function Translated(props: TranslatedProps) {
-  const { resource, version, locale, locales, canChoose, setLocale } = props;
+  const { resource, version, wanted, locale, locales, canChoose, setLocale } =
+    props;
   if (resource.promise !== undefined) use(resource.promise);
   const layers = useMemo(() => {
     void version;
-    return resource.assemble();
-  }, [resource, version]);
+    const assembled = resource.assemble();
+    const arrived = wanted?.layer(locale);
+    return arrived === undefined ? assembled : [arrived, ...assembled];
+  }, [resource, version, wanted, locale]);
   // Set once the loads settled, so the same function at every render.
   const follow = resource.begun?.follow();
   const translator = useMemo(() => {
     const made = createTranslator({ locale, layers, warn: warnOnce });
-    return follow === undefined ? made : follow(made, layers);
-  }, [locale, layers, follow]);
+    const followed = follow === undefined ? made : follow(made, layers);
+    return wanted === undefined ? followed : wanted.follow(followed, layers);
+  }, [locale, layers, follow, wanted]);
   const root = useUiRoot();
   const shown = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {

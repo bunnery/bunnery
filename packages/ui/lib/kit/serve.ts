@@ -27,7 +27,7 @@ import { BunRouter } from "@bunnery/common";
 import { ASSET_CACHE_CONTROL } from "./browser/shared";
 import { createNonce, pageCspHeader } from "./shell";
 import type { UiLanguageSource } from "./options";
-import { createUiLanguage, sendMessagesFile } from "./language";
+import { createUiLanguage, sendMessagesFile, sendWanted } from "./language";
 import { MESSAGES_SUBPATH } from "./options";
 import { redirectsDenial, sendUnauthorizedRedirect } from "./unauthorized";
 
@@ -293,6 +293,12 @@ export interface UiRouterOptions {
    * Default: none, so the messages are the config's.
    */
   languageSource?: UiLanguageSource;
+  /**
+   * The header the UI's page sends on every change for a CSRF check, or
+   * `null` for none: `POST <basePath>/i18n/<locale>/wanted` requires it.
+   * Default: `null`.
+   */
+  csrfHeader?: string | null;
   /** The shell's `connect-src` sources after `'self'`, for this request. */
   connectSrc: (req: BunRequest) => readonly string[];
   /** The shell's `script-src` sources after `'self'` and the nonce, for this request. Defaults to none. */
@@ -319,7 +325,8 @@ export interface UiRouterOptions {
 /**
  * Builds a UI's router: for `GET` and `HEAD`, `/assets/:file` (one segment;
  * `/assets` and anything deeper under it is a 404, never the shell), then the
- * UI's own routes, then `/` and `/*` (the shell). Every route is
+ * UI's own routes, then `/` and `/*` (the shell); with languages, also
+ * `POST /i18n/:locale/wanted`. Every route is
  * `.describe({ hidden: true })`, so none appears in the documents
  * `generateOpenApi()` makes of the app the UI is mounted in. Every route runs `before`,
  * then `middleware`, then `authorize` ({@link authorizeStep}) when set. The
@@ -443,6 +450,18 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
       );
     }
   };
+
+  /** `POST <basePath>/i18n/<locale>/wanted`: the keys a page shows without a text, to machine-translate. */
+  const serveWanted: RouterHandler = (req, res) =>
+    sendWanted(
+      language!,
+      req,
+      res,
+      (req.params as Record<string, string | undefined>).locale ?? "",
+      options.csrfHeader ?? null,
+      (status, code, title, detail) =>
+        problem(req, res, status, code, title, detail),
+    );
 
   const serveAsset: RouterHandler = async (req, res) => {
     const loaded = await readyOrFail(req, res);
@@ -599,6 +618,20 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
     }
     register("/", ...guards(false, true), serveShell);
     register("/*", ...guards(false, true), serveShell);
+  }
+  if (language !== undefined) {
+    // Hidden like the rest, and behind the same guards.
+    (
+      router.post.bind(router) as unknown as (
+        path: string,
+        ...callbacks: RouterHandler[]
+      ) => unknown
+    )(
+      `${MESSAGES_SUBPATH}/:locale/wanted`,
+      ...guards(false, false),
+      serveWanted,
+    );
+    router.describe({ hidden: true });
   }
   return router;
 }

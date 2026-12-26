@@ -120,6 +120,7 @@ describe("the shell", () => {
         locales: ["en"],
         messages: {},
         messagesPath: "/admin/api/i18n",
+        onDemand: null,
       },
       unauthorized: null,
       shell: "full",
