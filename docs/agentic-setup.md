@@ -435,13 +435,25 @@ edited or committed, including edits the user made and asked you to commit.
   check lands with its fix, never leaving develop red. Re-run on the exact
   tree being merged, rebased onto the current develop tip.
 - **Example prose must be true on develop**, not only on the branch.
-- **Every use case of a new or changed feature has a runnable example** (the
-  user, 2026-12-25): each option value, each refusal a user handles, the
-  plain and Nest variants, the mount and embed variants. A part passes the
-  coverage audit before it is accepted: covered means a runnable example, or a
-  site page whose checked code under `examples/docs` calls the API and asserts
-  the behaviour; tests do not count, and an example that only sets an option
-  is partial. Every brief carries this rule.
+- **Every use case of a new or changed feature has a runnable example
+  and a guide of its own** (the user, 2026-12-25 for the examples,
+  2026-12-26 for the site guides). Both land with the change:
+  - examples: each option value, each refusal a user handles, the plain,
+    router and Nest variants, the mount and embed variants. Covered means a
+    runnable example under `examples/**`, or a site page whose checked code
+    under `examples/docs` calls the API and asserts the behaviour; tests do
+    not count, and an example that only sets an option is partial;
+  - site guides: each use case a user would search for gets its own page
+    under `site/content/<section>/`, with its own SEO title and description,
+    `related:` links, `## Next` and a menu line, written to
+    `site/README.md`'s "How to add a guide", its code checked under
+    `examples/docs/`;
+  - the agents' copies: the build carries the page into the `llms.txt` and
+    `llms-full.txt` files, and `bun scripts/build-skill.ts` rewrites the
+    skill's references in the same PR (the four stay in step).
+
+  A part passes the coverage audit for both before it is accepted. Every
+  brief carries this rule.
 - **The sharding stays current without being asked** (the user, 2026-12-25).
   When tests or examples grow, refresh the timings files the gate's
   `timings` check names, exclusive, and commit them with the change; a
