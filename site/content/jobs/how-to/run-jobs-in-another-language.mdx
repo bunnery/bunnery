@@ -1,7 +1,7 @@
 ---
 title: Run @bunnery/jobs jobs in another language
 navTitle: Run jobs in another language
-description: Run a @bunnery/jobs queue's jobs in Python, Rust, Java, C++ or Node.js, with a reference executor on the standard library and a remote worker in Bun.
+description: Run a @bunnery/jobs queue's jobs in Python, Go, Rust, Java, C++ or Node.js, with a reference executor on the standard library and a remote worker in Bun.
 ---
 
 Your queue lives in a Bun app, but the code a job runs is in another language: a Python model, a Rust parser, a Java library. Run that code in a small server of its own, a **remote executor**, and have a remote worker in Bun send it each job. The queue, its retries and its schedules stay in Bun; the executor only runs the job and answers.
@@ -10,13 +10,14 @@ Your queue lives in a Bun app, but the code a job runs is in another language: a
 
 Each one is a folder you copy into your project, one file or a few, on the language's standard library alone. Each speaks the same signed protocol as @bunnery/jobs' own TypeScript executor, and is checked against it.
 
-| Language | Folder                                                                                        | Needs                     |
-| -------- | --------------------------------------------------------------------------------------------- | ------------------------- |
-| C++      | [`executors/cpp`](https://github.com/bunnery/bunnery/tree/develop/executors/cpp#readme)       | A C++20 compiler and make |
-| Java     | [`executors/java`](https://github.com/bunnery/bunnery/tree/develop/executors/java#readme)     | Java 17 or later          |
-| Node.js  | [`executors/node`](https://github.com/bunnery/bunnery/tree/develop/executors/node#readme)     | Node.js                   |
-| Python   | [`executors/python`](https://github.com/bunnery/bunnery/tree/develop/executors/python#readme) | Python 3.10 or later      |
-| Rust     | [`executors/rust`](https://github.com/bunnery/bunnery/tree/develop/executors/rust#readme)     | Rust and Cargo, no crates |
+| Language | Folder                                                                                        | Needs                       |
+| -------- | --------------------------------------------------------------------------------------------- | --------------------------- |
+| C++      | [`executors/cpp`](https://github.com/bunnery/bunnery/tree/develop/executors/cpp#readme)       | A C++20 compiler and make   |
+| Go       | [`executors/go`](https://github.com/bunnery/bunnery/tree/develop/executors/go#readme)         | Go 1.22 or later, or Docker |
+| Java     | [`executors/java`](https://github.com/bunnery/bunnery/tree/develop/executors/java#readme)     | Java 17 or later            |
+| Node.js  | [`executors/node`](https://github.com/bunnery/bunnery/tree/develop/executors/node#readme)     | Node.js                     |
+| Python   | [`executors/python`](https://github.com/bunnery/bunnery/tree/develop/executors/python#readme) | Python 3.10 or later        |
+| Rust     | [`executors/rust`](https://github.com/bunnery/bunnery/tree/develop/executors/rust#readme)     | Rust and Cargo, no crates   |
 
 The folder's README says how to build it and where your own handlers go: a map from a job's name to a function that takes the job and returns its result.
 

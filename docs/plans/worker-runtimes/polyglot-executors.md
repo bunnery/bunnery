@@ -441,6 +441,7 @@ finds a tool on `PATH` whichever way it came.
 
 | Language | Image | Size | Pulled |
 |---|---|---|---|
+| Go | `golang:1.27` (Go 1.27.5, digest `sha256:3e9fdd830830…`) | 887 MB on disk | 2026-12-26 |
 
 ## 9. Documentation
 

@@ -15,8 +15,8 @@ below are real exchanges with the reference executor,
 - [`LIMITATIONS.md`](LIMITATIONS.md) says what the protocol and each
   binding do not do.
 - [The reference executors](https://github.com/bunnery/bunnery/tree/develop/executors#readme) implement the `http`
-  and `http-stream` bindings of this document in C++, Java, Node.js, Python
-  and Rust, on each language's standard library, and are held to the same
+  and `http-stream` bindings of this document in C++, Go, Java, Node.js,
+  Python and Rust, on each language's standard library, and are held to the same
   conformance checks as `createRemoteExecutor()`. Start from one of them
   rather than from nothing.
 
