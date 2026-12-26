@@ -68,6 +68,13 @@ These are the ones a mistake cannot undo:
 - **Run the gate for everything a change touches**, and quote what ran
   ("78 passed, 3 skipped"), not "green". A new check must be shown to fail
   without the change.
+- **Every use case of a new or changed feature ships a runnable example
+  and a site guide of its own**, in the same PR: each option value, each
+  refusal a user handles, each framework and embedding variant. The guide is
+  a page with its own SEO title and description, its code checked under
+  `examples/docs/`; the build carries it into the `llms.txt` files, and
+  `bun scripts/build-skill.ts` updates the skill. Tests do not count as
+  examples. See [`docs/agentic-setup.md`, "Standing rules from the maintainer"](docs/agentic-setup.md#standing-rules-from-the-maintainer).
 - **Heavy jobs go through the heavy-run wrapper**, in the background, never
   polled. Kill only your own processes, by PID. Delete only the test data
   your own run created.

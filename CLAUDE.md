@@ -1318,16 +1318,33 @@ on. These later decisions sit beside them:
   turn a background notification started has come back "cancelled" without
   the user seeing it (2026-10-08): treat that as unseen, not as a no, and ask
   again at their next message.
-- **Every use case of a new or changed feature has a runnable example**
-  (the user, 2026-12-25): each option value, each refusal a user handles,
-  the plain and Nest variants, the mount and embed variants. A part passes
-  the coverage audit before it is accepted: a use case is covered by a
-  runnable example, or a site page whose checked code under `examples/docs`
-  calls the API and asserts the behaviour. Tests do not count, and an
-  example that only sets an option is partial. The audit of everything since
-  4.0.0 found about 1,080 use cases, 30% covered. Brief every agent with it;
-  one examples agent closes the backlog before 4.4.0 and reports an example
-  that does not behave as documented to main, who routes the fix.
+- **Every use case of a new or changed feature has a runnable example
+  and a guide of its own** (the user, 2026-12-25 for the examples,
+  2026-12-26 for the site guides). Both are part of the change, never
+  "the docs follow later":
+  - **Examples:** each option value, each refusal a user handles, the plain,
+    router and Nest variants, the mount and embed variants. A use case is
+    covered by a runnable example under `examples/**`, or a site page whose
+    checked code under `examples/docs` calls the API and asserts the
+    behaviour. Tests do not count, and an example that only sets an option
+    is partial.
+  - **Site guides:** each use case a user would search for gets a page of
+    its own under `site/content/<section>/` (a how-to, a "with other
+    packages" page, a deploy or "move from" page), with its own SEO title
+    and description, `related:` links and `## Next`, in its section's menu,
+    following [`site/README.md`, "How to add a guide"](site/README.md). Its code is a
+    project under `examples/docs/`, checked by `bun run snippets` and
+    followed by `bun run pages`.
+  - **The agents' copies stay in step:** the page reaches `/llms.txt`,
+    `/llms-full.txt` and its package's `llms` files through the build, and
+    `bun scripts/build-skill.ts` rewrites the skill's reference files in the
+    same PR, with the hand-written Pitfalls updated when an agent needs to
+    know it (see "The four stay in step").
+  - A part passes the coverage audit (examples and guides) before it is
+    accepted. The audit of everything since 4.0.0 found about 1,080 use
+    cases, 30% covered. Brief every agent and every writer with this rule;
+    an example or guide that does not behave as documented goes to main,
+    who routes the fix.
 - **Scan the staged diff for secrets before a commit**, and let a hit stop
   it (`&&`, never `;`). Examples and tests use obvious placeholders
   (`demo-token-not-a-real-secret`), never key-shaped fakes: GitHub's push
