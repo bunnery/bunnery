@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Settings with secrets: never commit .env (.env.example is the documented copy)
+.env
+.env.*
+!.env.example
+
+# Data and build output
+data/
+dist/
+*.tsbuildinfo
+
+# Logs and editor files
+*.log
+.DS_Store

@@ -1,0 +1,21 @@
+{
+  // The repo's view of the app templates: checked like every other project
+  // here (`tsconfig.base.json`, whose `@bunnery/source` condition resolves
+  // each @bunnery package to its `lib/` source), and listed in
+  // `scripts/typecheck.ts`. `rootDirs` lays the core's and the modules'
+  // folders over the base's, so a module's `src/jobs.ts` finds `./env` and a
+  // core test finds `../src/app` as it will in a new app. The marked places
+  // (`// bunnery:…`) compile only once filled, so the compositions are checked
+  // too, by the package's `__tests__/compose.typecheck.test.ts`. The Nest base
+  // has a project of its own, for its decorator settings.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["bun"],
+    "rootDirs": ["./base-common", "./core/security"]
+  },
+  "include": [
+    "./base-common/**/*.ts",
+    "./core/**/*.ts",
+    "./client-maps/**/*.ts"
+  ]
+}
