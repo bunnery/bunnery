@@ -33,7 +33,7 @@ import {
   sitemapPages,
 } from "../scripts/deploy";
 import { defaultRoot, REPO } from "../src/pages";
-import { SITE } from "../src/sections";
+import { SITE, sections } from "../src/sections";
 import { answer } from "../src/serve";
 
 // Most tests here audit the whole site, which takes longer with every page:
@@ -224,6 +224,41 @@ describe("audit", () => {
       "/security/rate-limits/",
       "/security/limits/",
       "goes to no page",
+    ],
+    // The page rules of src/standards.ts, read from the built files.
+    [
+      GUIDE,
+      /property="og:title" content="[^"]*/,
+      'property="og:title" content="Rate limits"',
+      "a search needs at least 25",
+    ],
+    [
+      GUIDE,
+      /name="description" content="[^"]*/,
+      'name="description" content="Limits, in short."',
+      "no page may have under 120",
+    ],
+    [
+      "security/rate-limits.md",
+      "## Next",
+      "## After this",
+      "no ## Next and a link under it",
+    ],
+    [
+      GUIDE,
+      /"name":"Rate limits","item"/,
+      '"name":"Bans","item"',
+      'its menu name "Bans" is also',
+    ],
+    // The richer structured data.
+    [GUIDE, '"about"', '"abut"', "no TechArticle with a about"],
+    [GUIDE, '"isPartOf"', '"partOf"', "no TechArticle with a isPartOf"],
+    [GUIDE, '"dependencies"', '"needs"', "no TechArticle with a dependencies"],
+    [
+      GUIDE,
+      /"datePublished":"[^"]*"/,
+      '"datePublished":"2999-01-01"',
+      "published after it changed",
     ],
   ];
   test.each(breaks)(
@@ -486,6 +521,157 @@ describe("pages", () => {
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
+  });
+
+  test.each([
+    [
+      "relatd:\n  - /security/ai-agents/",
+      'has "relatd", which no page may have',
+    ],
+    ["related: /security/ai-agents/", "must be a list of addresses"],
+    ["related:\n  - security/ai-agents", "must be a list of addresses"],
+    [
+      `related:\n${Array.from({ length: 7 }, (_, n) => `  - /security/p${n}/`).join("\n")}`,
+      "names 7 pages; 6 fit",
+    ],
+    [
+      "related:\n  - /security/ai-agents/\n  - /security/ai-agents/",
+      "names /security/ai-agents/ twice",
+    ],
+    ["related:\n  - /security/a/", "names the page itself"],
+    [
+      "related:\n  - /security/gone/",
+      "names /security/gone/, which is not a page",
+    ],
+  ])("the --- block %p is refused", async (extra, problem) => {
+    const folder = await mkdtemp(join(tmpdir(), "site-related-"));
+    try {
+      await Bun.write(
+        join(folder, "security/a.mdx"),
+        `---\ntitle: A page\nnavTitle: Page\ndescription: A page.\n${extra}\n---\n\nText.\n`,
+      );
+      await expect(buildSite({ content: folder })).rejects.toThrow(problem);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
+  test("a related: list is drawn at the guide's foot, with each page's title and description, and kept in its Markdown copy", () => {
+    const html = built.get("common/behind-a-proxy/index.html") as string;
+    const foot = html.slice(html.indexOf('<section class="prose related"'));
+    expect(foot).toStartWith(
+      '<section class="prose related" aria-labelledby="related-guides" data-pagefind-ignore=""><h2 id="related-guides">Related guides</h2>',
+    );
+    for (const url of [
+      "/security/behind-a-proxy/",
+      "/auth/how-to/real-ip-behind-a-proxy/",
+    ]) {
+      const other = built.get(`${url.slice(1)}index.html`) as string;
+      const title = /property="og:title" content="([^"]*)"/.exec(other)![1];
+      expect(foot).toContain(`<a href="${url}">${title}</a>`);
+    }
+    const copy = built.get("common/behind-a-proxy.md") as string;
+    expect(copy).toMatch(
+      /\n## Related guides\n\n- \[[^\]]+\]\(https:\/\/bunnery\.kingsleyweb\.net\/security\/behind-a-proxy\/\): .+\n/,
+    );
+    expect(built.get("common/llms-full.txt") as string).toContain(
+      "## Related guides",
+    );
+  });
+
+  test("a package's own page lists the other packages' guides that use it", () => {
+    const html = built.get("common/index.html") as string;
+    const part = html.slice(html.indexOf('<section class="prose used-with"'));
+    expect(part).toStartWith(
+      '<section class="prose used-with" aria-labelledby="used-with-other-packages" data-pagefind-ignore=""><h2 id="used-with-other-packages">Used with other packages</h2>',
+    );
+    // Each one links to a page of @bunnery/common, and none is itself one.
+    const listed = [...part.matchAll(/<li><a href="([^"]+)"/g)].map(
+      ([, url]) => url,
+    );
+    expect(listed.length).toBeGreaterThan(3);
+    for (const url of listed) {
+      expect(url).not.toStartWith("/common/");
+      const page = built.get(`${url.slice(1)}index.html`) as string;
+      const prose = page.slice(page.indexOf('<div class="prose"'));
+      expect(prose).toContain('href="/common/');
+    }
+    // A page of its own section is never listed, and a guide is, not a reference page.
+    expect(listed.some((url) => url.includes("/reference/"))).toBe(false);
+  });
+
+  test("structured data names the package, the site and the Bun a guide needs", () => {
+    const html = built.get(GUIDE) as string;
+    const graph = (
+      JSON.parse(/application\/ld\+json">(.*?)<\/script>/.exec(html)![1]) as {
+        "@graph": Record<string, unknown>[];
+      }
+    )["@graph"];
+    const of = (type: string) =>
+      graph.find((one) => [one["@type"]].flat().includes(type))!;
+    const article = of("TechArticle");
+    expect(article.datePublished).toMatch(/^\d{4}-\d\d-\d\d$/);
+    expect(article.dependencies).toBe("Bun 1.4.2 or later");
+    expect(article.about).toEqual({ "@id": `${SITE.url}/security/#package` });
+    expect(article.isPartOf).toEqual({ "@id": `${SITE.url}/#website` });
+    expect(of("SoftwareSourceCode")).toMatchObject({
+      "@id": `${SITE.url}/security/#package`,
+      name: "@bunnery/security",
+      codeRepository: `${SITE.repo}/tree/develop/packages/security`,
+      programmingLanguage: "TypeScript",
+      runtimePlatform: "Bun",
+    });
+    expect(of("WebSite")).toMatchObject({ "@id": `${SITE.url}/#website` });
+    const title = /property="og:title" content="([^"]*)"/.exec(html)![1];
+    expect(html).toContain(
+      `<meta property="og:image:alt" content="@bunnery/security guide: ${title}"/>`,
+    );
+    expect(html).toContain(
+      '<meta property="article:section" content="@bunnery/security"/>',
+    );
+    expect(html).toMatch(
+      /<meta property="article:modified_time" content="\d{4}-\d\d-\d\d"\/>/,
+    );
+    // A first step and a reference say how hard they are; other guides do not.
+    const level = (file: string) =>
+      /"proficiencyLevel":"(\w+)"/.exec(built.get(file) as string)?.[1];
+    expect(level("security/quick-start/index.html")).toBe("Beginner");
+    expect(level("security/course/bans/index.html")).toBe("Beginner");
+    expect(level("security/reference/limits/index.html")).toBe("Expert");
+    expect(level(GUIDE)).toBeUndefined();
+    // A package's own page lists its guides, in its menu's order.
+    const own = built.get("security/index.html") as string;
+    const list = (
+      JSON.parse(/application\/ld\+json">(.*?)<\/script>/.exec(own)![1]) as {
+        "@graph": { "@type": string; itemListElement?: { url: string }[] }[];
+      }
+    )["@graph"].find((one) => one["@type"] === "ItemList")!;
+    const menu = sections
+      .find(({ slug }) => slug === "security")!
+      .menu.flatMap(({ pages }) => pages)
+      .map((name) => `${SITE.url}/security/${name}/`);
+    expect(list.itemListElement!.map(({ url }) => url)).toEqual(menu);
+  });
+
+  test("a block that needs an outside service needs a You will need line before it, and its mark shows nowhere", async () => {
+    const block =
+      '```sh title="Terminal" needs="a Google OAuth client"\nbun server.ts\n```\n';
+    const folder = await mkdtemp(join(tmpdir(), "site-needs-"));
+    try {
+      await Bun.write(
+        join(folder, "security/a.mdx"),
+        `---\ntitle: A page\nnavTitle: Page\ndescription: A page.\n---\n\nText.\n\n${block}\n**You will need** a Google OAuth client.\n`,
+      );
+      await expect(buildSite({ content: folder })).rejects.toThrow(
+        'security/a.mdx: a block has needs=, and no "**You will need**" line comes before it',
+      );
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+    const said = `**You will need** a Google OAuth client.\n\n${block}`;
+    const { html } = await renderMarkdown(said);
+    expect(html).not.toContain("needs");
+    expect(plainMarkdown(said, SITE.url)).not.toContain("needs=");
   });
 
   test("the Markdown copy has no tags and no build notes", () => {

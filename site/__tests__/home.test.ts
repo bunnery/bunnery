@@ -110,6 +110,7 @@ describe("the speed section", () => {
     assets: { css: "", js: "", search: "" },
     production: false,
     version: () => "1.0",
+    bun: "1.4.2",
   };
   const page = (html: string): Page => ({
     url: "/",

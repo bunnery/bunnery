@@ -3,7 +3,7 @@ import { join } from "node:path";
 import * as pagefind from "pagefind";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Build, Page } from "./layout";
-import { Document, SEARCH } from "./layout";
+import { Document, RELATED_ID, SEARCH, USED_WITH_ID } from "./layout";
 import type { Rendered } from "./markdown";
 import { plainMarkdown, renderMarkdown } from "./markdown";
 import { agentsPages, checkTopPitfalls, SKILL_DIR } from "./agents";
@@ -26,7 +26,24 @@ interface Front {
   heading?: string;
   navTitle: string;
   description: string;
+  /** Other pages to read, by address, listed under "Related guides" at its foot. */
+  related?: string[];
 }
+
+/** The line that says what a page's outside service is, before the first block that needs it. */
+const YOU_WILL_NEED = /^(?:> )?\*\*You will need\*\*/m;
+
+/** The most pages a `related:` list may name. */
+export const RELATED_LIMIT = 6;
+
+/** The `---` keys a page may have. Any other is a typing mistake. */
+const FRONT_KEYS = new Set([
+  "title",
+  "heading",
+  "navTitle",
+  "description",
+  "related",
+]);
 
 function splitPage(file: string, raw: string): [Front, string] {
   const [, front, text] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw) ?? [];
@@ -35,8 +52,39 @@ function splitPage(file: string, raw: string): [Front, string] {
   const meta = Bun.YAML.parse(front) as Partial<Front>;
   for (const key of ["title", "navTitle", "description"] as const)
     if (!meta[key]) throw new Error(`${file}: its --- block has no ${key}`);
+  for (const key of Object.keys(meta))
+    if (!FRONT_KEYS.has(key))
+      throw new Error(
+        `${file}: its --- block has "${key}", which no page may have. It may have ${[...FRONT_KEYS].join(", ")}`,
+      );
+  const { related } = meta;
+  if (related !== undefined) {
+    if (
+      !Array.isArray(related) ||
+      related.length === 0 ||
+      related.some(
+        (url) => typeof url !== "string" || !/^\/(?:[a-z0-9-]+\/)+$/.test(url),
+      )
+    )
+      throw new Error(
+        `${file}: its related: must be a list of addresses on this site, such as /jobs/retries/`,
+      );
+    if (related.length > RELATED_LIMIT)
+      throw new Error(
+        `${file}: its related: names ${related.length} pages; ${RELATED_LIMIT} fit`,
+      );
+    const twice = related.find((url, index) => related.indexOf(url) !== index);
+    if (twice) throw new Error(`${file}: its related: names ${twice} twice`);
+  }
   // Blank lines in place of the block, so that an error names the file's own line.
   return [meta as Front, "\n".repeat(front.split("\n").length + 2) + text];
+}
+
+/** The day a file last changed, and the day it was first committed. */
+export interface Changes {
+  (file: string): string;
+  /** The day the file was first committed, or today for one not committed yet. */
+  first: (file: string) => string;
 }
 
 /**
@@ -46,7 +94,7 @@ function splitPage(file: string, raw: string): [Front, string] {
 export async function changes(
   cwd = repo,
   also: string[] = [],
-): Promise<(file: string) => string> {
+): Promise<Changes> {
   const git = async (...args: string[]) => {
     const run = Bun.spawn(["git", ...args], {
       cwd,
@@ -60,19 +108,26 @@ export async function changes(
       "This is a shallow clone, so its dates are wrong. Run git fetch --unshallow",
     );
   const days = new Map<string, string>();
+  /** The oldest commit seen last, as the log runs from the newest. */
+  const firsts = new Map<string, string>();
   const paths = ["site/content", "examples/docs", ...also];
   let day = "";
   for (const line of (
     await git("log", "--format=//%cs", "--name-only", "--", ...paths)
   ).split("\n"))
     if (line.startsWith("//")) day = line.slice(2);
-    else if (line && !days.has(line)) days.set(line, day);
+    else if (line) {
+      if (!days.has(line)) days.set(line, day);
+      firsts.set(line, day);
+    }
   const today = new Date().toISOString().slice(0, 10);
   const dirty = (
     await git("status", "--porcelain", "-uall", "--", ...paths)
   ).split("\n");
   for (const line of dirty) days.set(line.slice(3), today);
-  return (file) => days.get(file) ?? today;
+  return Object.assign((file: string) => days.get(file) ?? today, {
+    first: (file: string) => firsts.get(file) ?? today,
+  });
 }
 
 async function readPages(
@@ -114,6 +169,12 @@ async function readPages(
       cache.set(raw, rendered);
     }
     const source = `site/content/${name}`;
+    // A block that needs an outside service tells the reader so first.
+    const needs = text.search(/^```.*\sneeds="/m);
+    if (needs >= 0 && !YOU_WILL_NEED.test(text.slice(0, needs)))
+      throw new Error(
+        `${name}: a block has needs=, and no "**You will need**" line comes before it to say what the reader needs`,
+      );
     const quoted = [...text.matchAll(/^```.* from="([^"#]+)/gm)].map(
       ([, file]) => file,
     );
@@ -123,6 +184,7 @@ async function readPages(
       url,
       section,
       source,
+      published: changed.first(source),
       markdown: markdownAddress(url),
       modified: [
         source,
@@ -199,6 +261,42 @@ async function readPages(
   for (const url of planned)
     if (pages.has(url))
       throw new Error(`planned.json: ${url} is written now. Remove it`);
+  // Each page's related guides, in its Markdown copy too, under its text.
+  for (const page of pages.values()) {
+    if (
+      page.section &&
+      page.url === `/${page.section.slug}/` &&
+      page.headings.some(({ id }) => id === USED_WITH_ID)
+    )
+      throw new Error(
+        `${page.source}: it has a "Used with other packages" heading of its own, and the build adds that list`,
+      );
+    if (!page.related) continue;
+    const named = page.related.map((url) => {
+      const other = pages.get(url);
+      if (url === page.url)
+        throw new Error(`${page.source}: its related: names the page itself`);
+      if (!other)
+        throw new Error(
+          `${page.source}: its related: names ${url}, which is ${planned.has(url) ? "not written yet. Link it in the text, where planned.json makes it plain text" : "not a page"}`,
+        );
+      return other;
+    });
+    if (page.headings.some(({ id }) => id === RELATED_ID))
+      throw new Error(
+        `${page.source}: it has a "Related guides" heading of its own and a related: list. Keep the list`,
+      );
+    const copy = markdownAddress(page.url).slice(1);
+    files.set(
+      copy,
+      `${files.get(copy) as string}\n## Related guides\n\n${named
+        .map(
+          (other) =>
+            `- [${other.title}](${SITE.url}${other.url}): ${other.description}`,
+        )
+        .join("\n")}\n`,
+    );
+  }
   // A section without a page of its own gets a list of its pages.
   for (const section of sections) {
     const url = `/${section.slug}/`;
@@ -301,19 +399,29 @@ export async function buildSite(options: BuildOptions = {}): Promise<Files> {
     files,
   );
   const versions = new Map<string, string>();
+  const floors = new Set<string>();
   for (const section of sections) {
-    const { version } = (await Bun.file(
+    const { version, engines } = (await Bun.file(
       join(repo, packageFolder(section), "package.json"),
     ).json()) as {
       version: string;
+      engines?: { bun?: string };
     };
     versions.set(section.package, version.replace(/\.\d+$/, ""));
+    floors.add(engines?.bun?.replace(/^>=\s*/, "") ?? "");
   }
+  // Every guide says which Bun it needs, so every package must need the same.
+  const [bun, ...others] = floors;
+  if (!bun || others.length > 0)
+    throw new Error(
+      `The packages' engines.bun differ (${[...floors].join(", ")}); the guides name one Bun`,
+    );
   const build: Build = {
     pages,
     assets: await buildAssets(files),
     production: options.production ?? false,
     version: (name) => versions.get(name)!,
+    bun,
   };
   const html = (page?: Page) =>
     `<!doctype html>${renderToStaticMarkup(

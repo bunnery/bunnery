@@ -2,6 +2,9 @@
 title: Rate limit real visitors behind a proxy in Bun
 navTitle: Behind a proxy
 description: Behind a proxy or load balancer, all visitors seem to share one address and one limit. Tell @bunnery/security which proxy to trust, and it counts each again.
+related:
+  - /common/behind-a-proxy/
+  - /auth/how-to/real-ip-behind-a-proxy/
 ---
 
 Most hosts put a proxy in front of your app. A proxy is a server that receives each visitor's request and passes it on to you. Your app then sees one address for everyone: the proxy's. In this guide you tell @bunnery/security which proxy to trust, so it counts each real visitor on their own.

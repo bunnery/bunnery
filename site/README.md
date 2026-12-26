@@ -145,6 +145,47 @@ Nothing is copied, so a page cannot drift from the README.
 | **It runs** | `bun run pages` | a command that fails, or prints something other than its `You should see` block |
 | **No internal references** | `bun run build` | a page that cites a plan, the README text of a reference page included: "plan §3.5", "(plan Q8)", "evidence E2", "storage.md §4", a "sub-plan", a PR name such as "PR-C1", or a link into `docs/plans/`. Say what the reference meant, or link a README section or a page here. The pattern is `PLAN_CITATION` in `scripts/docsCheck.ts`, which the READMEs' own test reads too; an RFC's "§" and a hosting "plan" pass |
 
+**The page rules** (`src/standards.ts`), which `bun run build` and `bun run
+audit` hold every page to, beside the table above:
+
+| Rule | What fails |
+|---|---|
+| Description length | under 140 letters, and under 120 on any page; over 160 already fails |
+| Title length | a title under 25 letters before ` \| bunnery`, such as "Bans" |
+| A description that says more | one whose words are more than 70% its title's, in order: the title with a few words added |
+| Menu names | two guides of one section with the same `navTitle` (a reference page may share its guide's) |
+| One search, one page | two titles with the same words once the package's name, "bunnery", "Bun", "in", "on", "with", "a", "an" and "the" are taken out, unless each names a different package |
+| A way on | a guide (not a package's own page, its mistakes or its reference) with no `## Next` and a link under it |
+| Cross-package links | a page in a "With other packages" group whose text links to no page of a package its code imports |
+| The right section | a guide whose code imports other @bunnery packages and not its section's, outside "With other packages" |
+
+Pages that fell short when a rule arrived are listed in `src/known.ts`, one
+list a rule. A list only shrinks: a page not on it fails on its first
+finding, and a listed page that passes, or is gone, fails until its line is
+deleted. Fix the page rather than add it there.
+
+**What the build adds to a page:**
+
+- **Related guides**, from a page's `related:` list (`WRITING.md` rule 20):
+  at its foot, in its Markdown copy and in the llms files. Each address must
+  be a page; the build refuses one that is not, the page itself, one named
+  twice, and more than six.
+- **"Used with other packages"** on each package's own page: the guides of
+  other packages that link to one of its pages, in their text or their
+  `related:`, by package. Nothing to write: link the page and it appears.
+- **Structured data** (`facts()` in `src/layout.tsx`): on a guide a
+  `TechArticle` with its first and last dates (from git), the package it is
+  `about` (a `SoftwareSourceCode`), the site it `isPartOf`, the Bun it needs
+  (`dependencies`, from the packages' `engines.bun`) and, on a quick start,
+  a course step or a reference page, its `proficiencyLevel`; on a package's
+  own page an `ItemList` of its guides in the menu's order. Its Open Graph
+  tags carry the page's own title in `og:image:alt`, and
+  `article:published_time`, `article:modified_time` and `article:section`.
+- **The menu**: the reader's own package opens with every group in it, and
+  every other package starts closed under its name. Every link is in the
+  HTML either way, and a package opens from its name, with the mouse or the
+  keyboard.
+
 How the run check reads a page (`src/pages.ts` has the details):
 
 - It starts in an empty folder, with a home folder of its own (none of your
@@ -161,6 +202,14 @@ How the run check reads a page (`src/pages.ts` has the details):
   spot by a registry on 127.0.0.1 that sends every other package on to npm.
   So a guide is checked against the code it documents, and needs the network
   for everything else.
+- A `Terminal` block, or a `You should see` block, with `needs="<what>"`
+  needs an outside service (a Google account, a CAPTCHA key, a paid API) and
+  is not run: ```` ```sh title="Terminal" needs="a Google OAuth client" ````.
+  The page's summary names what was skipped, and the last line counts the
+  blocks skipped for outside services. Mark only the blocks that need the
+  service; the page's files are still checked by `bun run snippets`. The
+  build refuses a `needs=` block with no `**You will need**` line before it,
+  and the mark shows neither in the HTML nor in the Markdown copy.
 - Ports 3000 and 4000 in a file, a command or a result each become a free
   port. Use 3000 for the app, and 4000 for a second server beside it.
 - In `<Tabs>`, each tab is followed: the first tab of every group, then the

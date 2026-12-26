@@ -384,7 +384,7 @@ export function plainMarkdown(
     .map((line) => {
       if (line.startsWith("```")) {
         code = !code;
-        return line.replace(/ (?:from="[^"]*"|twoslash)/g, "");
+        return line.replace(/ (?:from="[^"]*"|needs="[^"]*"|twoslash)/g, "");
       }
       if (code) return line;
       return line

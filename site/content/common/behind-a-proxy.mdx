@@ -2,6 +2,9 @@
 title: Find the visitor's real IP address in Bun
 navTitle: Behind a proxy
 description: Behind nginx, Cloudflare or a host's load balancer, req.ip shows the proxy's address. One trustProxy setting gives you the visitor's real address again.
+related:
+  - /security/behind-a-proxy/
+  - /auth/how-to/real-ip-behind-a-proxy/
 ---
 
 Your app often does not talk to visitors directly. A **proxy**, a server that takes each request and passes it on, sits in front of it: nginx on the same machine, Cloudflare, or your host's load balancer. Then every request seems to come from the proxy, and `req.ip` shows the proxy's address for every visitor. In this guide you tell @bunnery/common which proxy to believe, and `req.ip` becomes the visitor's address again.

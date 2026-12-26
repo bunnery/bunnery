@@ -18,6 +18,11 @@
  * - A command with no "You should see" must finish, with status 0.
  * - A command or result with `from="site/content/<page>.mdx"` is shown again
  *   from that page, and run there, not here.
+ * - A `Terminal` block or a `You should see` block with `needs="<what>"`
+ *   needs an outside service, such as a Google account, and is not run: it
+ *   is counted as skipped, and named, for the page. Its files are still
+ *   checked by the snippet check, and the build wants a "You will need" line
+ *   on the page.
  * - In `<Tabs>`, a reader follows one tab. The page is run once per tab
  *   position: the first tab of every group, then the second, and so on (a
  *   group with fewer tabs uses its first).
@@ -46,6 +51,9 @@ export const RESULT = "You should see";
 /** The title of a block of commands. */
 export const TERMINAL = "Terminal";
 
+/** The attribute that marks a block as needing an outside service: `needs="a Google OAuth client"`. */
+export const NEEDS = /(?:^|\s)needs="([^"]*)"/;
+
 /** Ports a page may name, each swapped for a free one in every run. */
 export const PORTS = [3000, 4000];
 
@@ -67,6 +75,8 @@ export interface Step {
 export interface Steps {
   /** In page order. */
   steps: Step[];
+  /** The blocks marked `needs="<what>"`, which are not run: each one's line and what it needs. */
+  skipped: { line: number; needs: string }[];
   /** One line per problem, as `file:line: what`. */
   problems: string[];
 }
@@ -113,11 +123,24 @@ export function readSteps(file: string, text: string): Steps {
   });
   // `</Tab>` ends a tab, but the next `<Tab>` numbers from it.
   const steps: Step[] = [];
+  const skipped: Steps["skipped"] = [];
   for (const block of blocks) {
     const at = `${file}:${block.line}`;
     const tab = tabs.get(block.line);
     // Shown again from another page, which runs it (src/snippets.ts checks that it does).
     if (block.from?.startsWith("site/content/")) continue;
+    // Needs an outside service: shown, not run.
+    const needs = NEEDS.exec(block.meta)?.[1];
+    if (needs !== undefined) {
+      if (block.title !== RESULT && !isCommands(block.lang, block.title))
+        problems.push(
+          `${at}: needs= is for a ${TERMINAL} block and its "${RESULT}", not a file`,
+        );
+      else if (!needs.trim())
+        problems.push(`${at}: needs= must say what the block needs`);
+      else skipped.push({ line: block.line, needs });
+      continue;
+    }
     const where = tab ? { tab } : {};
     if (block.title === RESULT) {
       const before = steps.at(-1);
@@ -153,7 +176,7 @@ export function readSteps(file: string, text: string): Steps {
         });
     }
   }
-  return { steps, problems };
+  return { steps, problems, skipped };
 }
 
 /** The ways through a page: one per tab position, each a reader's path. */
@@ -463,6 +486,8 @@ export interface PageResult {
   failed: number;
   /** How many "You should see" blocks were checked, over all its paths. */
   checked: number;
+  /** How many blocks were not run, because they need an outside service. */
+  skipped: number;
   /** How long its runs took, in milliseconds. */
   ms: number;
 }
@@ -498,7 +523,7 @@ export async function checkPages(
     const runPage = async (page: string): Promise<PageResult> => {
       const began = performance.now();
       const file = relative(repo, join(content, `${page}.mdx`));
-      const { steps, problems } = readSteps(
+      const { steps, problems, skipped } = readSteps(
         file,
         await Bun.file(join(content, `${page}.mdx`)).text(),
       );
@@ -530,14 +555,16 @@ export async function checkPages(
         }
       }
       const ms = Math.round(performance.now() - began);
-      const summary =
+      const needs = [...new Set(skipped.map((one) => one.needs))];
+      const summary = `${
         ways.length === 0
           ? "nothing to run: no command on the page"
-          : `${checked} checked in ${(ms / 1000).toFixed(1)} s${ways.length > 1 ? `, ${ways.length} paths` : ""}`;
+          : `${checked} checked in ${(ms / 1000).toFixed(1)} s${ways.length > 1 ? `, ${ways.length} paths` : ""}`
+      }${skipped.length > 0 ? `; skipped: ${skipped.length} ${skipped.length === 1 ? "block needs" : "blocks need"} ${needs.join(", ")}` : ""}`;
       log(
         `${failed > 0 ? "FAIL" : "ok  "}  ${page}: ${summary}${lines.length > 0 ? `\n${lines.map((line) => line.replace(/^/gm, "  ")).join("\n")}` : ""}`,
       );
-      return { page, failed, checked, ms };
+      return { page, failed, checked, skipped: skipped.length, ms };
     };
     const queue = [...names];
     const worker = async () => {

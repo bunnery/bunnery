@@ -2,6 +2,9 @@
 title: Record the real IP in better-auth behind a proxy
 navTitle: Real IP behind a proxy
 description: Make better-auth record each visitor's own address on their session, not your proxy's, when your Bun server runs behind a proxy or a load balancer.
+related:
+  - /common/behind-a-proxy/
+  - /security/behind-a-proxy/
 ---
 
 Most hosts put a proxy in front of your app: a server that receives each visitor's request and passes it on. Your app then sees every request come from the proxy's address. better-auth records that address on each session and counts sign-ins by it, so every visitor looks like the same person. In this recipe @bunnery/common reads the visitor's own address from the proxy, and better-auth records it.
