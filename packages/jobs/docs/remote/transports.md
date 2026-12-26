@@ -1,18 +1,19 @@
 # Choosing a binding
 
-A remote worker reaches its executor in one of three ways. The executor
+A remote worker reaches its executor in one of four ways. The executor
 runs the same handlers whichever it is; what changes is what the worker
 sees while an attempt runs, and what the network between them must allow.
 
-| | [`http`](transports/http.md) | [`http-stream`](transports/http-stream.md) | session ([`ws`](transports/websocket.md)) |
-|---|---|---|---|
-| One attempt is | one request, answered at its end | one request, answered with a stream of signed frames | frames on a channel shared by many attempts |
-| Progress and logs | at the end, in the outcome | live, as the handler makes them | live |
-| A job the executor never started | found once `heartbeat.acceptTimeoutMs` passes, if the executor keeps outcomes | found once `heartbeat.acceptTimeoutMs` passes | found the same way |
-| A hung executor | found only at the job's `timeout` | found `heartbeat.livenessTimeoutMs` plus one keepalive after its last frame | found when the session hears nothing for `heartbeat.livenessTimeoutMs` |
-| A cut connection | the attempt is asked about with `status`, when the executor keeps outcomes | the stream is asked for again, from the last frame | the session is resumed on a new channel when its provider declares it resumable; otherwise its attempts are asked about on a new session |
-| Proxies and load balancers | any, if their idle timeouts outlast the longest job | ones that pass a stream through unbuffered; a buffering one is found and the worker falls back to `http` | ones that carry the channel (a WebSocket, a platform's duplex stream) |
-| What you set | `binding: "http"` | nothing (the default when it works), or `binding: "http-stream"` | a provider whose execute facet declares `shape: "session"` |
+| | [`http`](transports/http.md) | [`http-stream`](transports/http-stream.md) | [`ws`](transports/websocket.md) | [`tcp`](transports/tcp.md) | another session |
+|---|---|---|---|---|---|
+| One attempt is | one request, answered at its end | one request, answered with a stream of signed frames | frames on one WebSocket shared by many attempts | binary frames on one connection shared by many attempts | frames on a channel shared by many attempts |
+| Progress and logs | at the end, in the outcome | live, as the handler makes them | live | live | live |
+| A job the executor never started | found once `heartbeat.acceptTimeoutMs` passes, if the executor keeps outcomes | found once `heartbeat.acceptTimeoutMs` passes | found the same way | found the same way | found the same way |
+| A hung executor | found only at the job's `timeout` | found `heartbeat.livenessTimeoutMs` plus one keepalive after its last frame | found when the session hears nothing for `heartbeat.livenessTimeoutMs` | the same | the same |
+| A cut connection | the attempt is asked about with `status`, when the executor keeps outcomes | the stream is asked for again, from the last frame | the session is resumed on a new socket | the attempts are asked about on a new session | the session is resumed on a new channel when its provider declares it resumable; otherwise its attempts are asked about on a new session |
+| Proxies and load balancers | any, if their idle timeouts outlast the longest job | ones that pass a stream through unbuffered; a buffering one is found and the worker falls back to `http` | ones that carry WebSockets over HTTP/1.1 | a TCP (layer 4) one, or none; the executor's `healthPort` answers HTTP health checks | ones that carry the channel (a platform's duplex stream) |
+| On the wire | as safe as the HTTP under it: use HTTPS | the same | TLS (`wss:`), a Unix socket or loopback | TLS, a Unix socket, loopback, or sealed with AES-GCM across a network | as safe as the channel |
+| What you set | `binding: "http"` | nothing (the default when it works), or `binding: "http-stream"` | a `wss:` or `ws+unix:` url, or `wsExecute()` | a `tcp+tls:`, `tcp:` or `unix:` url, or `tcpExecute()` | a provider whose execute facet declares `shape: "session"` |
 
 ## Choose this when
 
@@ -28,7 +29,11 @@ sees while an attempt runs, and what the network between them must allow.
 - **`http-stream`** to insist on streaming: an executor that cannot stream
   is refused rather than used without it, and a buffering path is reported
   in a `warn` and its answers arrive whole.
-- **A session** when attempts are many and short, where a request each
+- **`tcp`** when worker and executor are on one private network, one
+  machine or one host's Unix socket, and an HTTP request per attempt costs
+  more than the work: `serveTcp()` on the executor, a `tcp+tls:` (or
+  `unix:`) url on the worker.
+- **Another session** when attempts are many and short, where a request each
   costs more than the work, or when the platform's own channel is a
   WebSocket or a duplex stream. A `wss:` url (or `wsExecute`) gives one over
   a WebSocket, served by `serveWebSocket`; see

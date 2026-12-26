@@ -18,9 +18,11 @@ knowing what it leaves to you.
   cannot ask for work. An executor that must sit behind a firewall needs a
   session dialled out from its side, which version 1 does not carry yet
   (`ws-reverse` is not specified).
-- **No confidentiality of its own.** Every message is signed, not
-  encrypted: anyone on the path reads the jobs' data and results. Use TLS
-  (HTTPS, or mutual TLS where the caller should be known too).
+- **No confidentiality of its own over HTTP.** Every HTTP message is
+  signed, not encrypted: anyone on the path reads the jobs' data and
+  results. Use TLS (HTTPS, or mutual TLS where the caller should be known
+  too). The `tcp` binding seals its frames itself on plain TCP across a
+  network.
 - **One shared secret per executor.** Anyone holding it can send jobs and
   sign answers. There are no per-worker keys and no scopes; rotate with a
   rotation list.
@@ -82,13 +84,35 @@ knowing what it leaves to you.
   `message`s travel only over a session; over `http` and `http-stream` they
   are not delivered.
 
+## `tcp`
+
+- **A refusal has no reason on the wire.** An executor that refuses the
+  `hello` (a wrong secret, a clock more than five minutes off, a replayed
+  nonce) closes the connection, so the worker logs a session closed before
+  its `welcome` whatever the cause. The executor's log names it.
+- **No resumption.** A dropped connection's attempts are asked about with
+  `status` on a new session.
+- **One connection, one stream.** Every attempt between a worker and an
+  executor shares it, so on a lossy network one lost packet holds every
+  attempt's frames behind it until TCP resends it.
+- **A full queue ends the connection.** A side whose peer reads slower than
+  it sends, past `maxBufferedBytes` (4 MiB), ends the connection rather than
+  queue without bound.
+- **Sealing is not TLS.** A sealed session hides and protects the frames,
+  under keys from the shared secret; it does not authenticate the
+  executor's address or give each worker its own key. Use `tcp+tls:` with a
+  pinned CA, or mutual TLS, where that matters.
+- **No proxy speaks it.** Put it behind a TCP (layer 4) load balancer or
+  none; an HTTP one cannot carry it.
+
 ## Not specified yet
 
-A reversed WebSocket (`ws-reverse`, the executor dialling the worker), raw
-TCP and Unix sockets, UDP, HTTP/2 specifics, a `.proto` of the messages and
-brokered transports are not part of version 1. The forward WebSocket binding
-(`ws`: `wsExecute` and `serveWebSocket`) is, and a session over a channel you
-open yourself works as well.
+A reversed WebSocket (`ws-reverse`, the executor dialling the worker),
+reverse TCP, UDP, HTTP/2 specifics, a `.proto` of the messages and brokered
+transports are not part of version 1. The forward WebSocket binding (`ws`:
+`wsExecute` and `serveWebSocket`) and the TCP binding (`tcp`: `tcpExecute`
+and `serveTcp`, over TCP, TLS or a Unix socket) are, and a session over a
+channel you open yourself works as well.
 
 - **WebSockets over HTTP/2 or HTTP/3 are not carried**: Bun serves and dials
   them over HTTP/1.1 only, so a path in front that speaks only HTTP/2 to the

@@ -388,6 +388,7 @@ export const HelloMessageSchema = open({
   ),
   resume: s.optional(s.nullable(resumePoint())),
   features: s.optional(features()),
+  seal: s.optional(s.boolean()),
   at: at(),
 });
 
@@ -414,6 +415,7 @@ export const WelcomeMessageSchema = open({
   capacity: RemoteCapacitySchema,
   features: s.optional(features()),
   resumed: s.optional(s.nullable(resumePoint())),
+  seal: s.optional(s.boolean()),
   now: instant(),
   at: at(),
 });

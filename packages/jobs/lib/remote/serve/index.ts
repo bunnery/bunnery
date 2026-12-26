@@ -3,7 +3,10 @@
  * own, with the Bun behaviour a long job and a streamed answer need taken
  * care of.
  *
- * Bun only: it uses `Bun.serve`. An executor on a platform that hands it
+ * `serveHttp` serves HTTP; `serveTcp` serves sessions over TCP, TLS or a
+ * Unix socket.
+ *
+ * Bun only: it uses `Bun.serve` and `Bun.listen`. An executor on a platform that hands it
  * requests (a Cloudflare Worker, a serverless function) keeps mounting
  * `createRemoteExecutor()`'s fetch handler directly.
  */
@@ -15,6 +18,8 @@ import { mountOf, portOf, ROOT_PROBES, tlsOf } from "./options";
 
 export type { RemoteWebSocketServer, ServeWebSocketOptions } from "./websocket";
 export { serveWebSocket } from "./websocket";
+
+export { type RemoteTcpServer, serveTcp, type ServeTcpOptions } from "./tcp";
 
 /** The server's certificate, for HTTPS. */
 export interface ServeHttpTlsOptions {

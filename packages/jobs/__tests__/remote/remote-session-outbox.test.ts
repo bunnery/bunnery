@@ -44,8 +44,9 @@ function pair(options: { outboxBytes?: number; ackDelayMs?: number } = {}) {
     },
     ...options,
   });
-  g.begin(SID);
-  e.begin(SID);
+  // Unsealed, so the id is set before begin() returns its promise.
+  void g.begin(SID);
+  void e.begin(SID);
   /** Hands each side what is waiting for it, in order; the messages delivered. */
   const deliver = async (side: "g" | "e"): Promise<FrameMessage[]> => {
     const channel = side === "g" ? g : e;
@@ -131,7 +132,7 @@ describe("the session outbox", () => {
         full += 1;
       },
     });
-    g.begin(SID);
+    await g.begin(SID);
     await g.send(bulk(1_500));
     const waiting = g.send(bulk(1_500));
     await Bun.sleep(10);

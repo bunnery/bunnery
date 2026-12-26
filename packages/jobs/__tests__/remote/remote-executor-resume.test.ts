@@ -110,7 +110,7 @@ async function dial(
     resuming.attach(pair.gateway.send, resumed.received);
     channel = resuming;
   } else {
-    fresh.begin(sessionId(nonce, String(welcome.nonce)));
+    await fresh.begin(sessionId(nonce, String(welcome.nonce)));
   }
   const received: FrameMessage[] = [];
   void (async () => {

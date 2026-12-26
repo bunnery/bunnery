@@ -467,10 +467,17 @@ export interface ExecutorSessionClose {
 export interface ExecutorSessionIO {
   /** What the transport carries: its frame encoding and largest frame. */
   readonly capabilities: {
-    /** `"text"`: UTF-8 frames. The only encoding this version carries. */
+    /** `"text"`: UTF-8 lines (a WebSocket's text messages). `"binary"`: binary frames (a TCP stream's length-prefixed frames). */
     readonly encoding: "text" | "binary";
     /** The largest frame it carries, in bytes. Default 16 MiB. */
     readonly maxFrameBytes?: number;
+    /**
+     * Whether the channel itself gives confidentiality and integrity: TLS to
+     * the gateway, a Unix socket, or a loopback connection. Binary frames
+     * only: `false` (the default) seals every frame after the handshake with
+     * AES-256-GCM. A gateway may ask for sealing anyway, and gets it.
+     */
+    readonly confidential?: boolean;
   };
   /** A secret-free label for the executor's logs, e.g. the peer's address. */
   readonly label: string;

@@ -104,6 +104,8 @@ Besides this README, every export carries JSDoc, and the
   - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
   - [Compute providers](#compute-providers)
 - [Remote executors: `createRemoteExecutor`](#remote-executors-createremoteexecutor)
+  - [Serving it: `serveHttp`](#serving-it-servehttp)
+  - [Over TCP, TLS or a Unix socket: `serveTcp`](#over-tcp-tls-or-a-unix-socket-servetcp)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
 - [BunRunner](#bunrunner)
   - [Runner options](#runner-options)
@@ -3834,8 +3836,8 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 
 | Option | Default | Meaning |
 |---|---|---|
-| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only; or a WebSocket: `wss:`, `ws:` to a loopback address, or `ws+unix:///path` for a Unix socket, each a session channel ([Over a WebSocket](#over-a-websocket-wsexecute)). No credentials in it. |
-| `provider` | none: `url` is reached over HTTPS, or a WebSocket for a `ws` scheme | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, `wsExecute({ url, headers, maxBufferedBytes })` from `@bunnery/jobs/providers/ws`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
+| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only; or a WebSocket: `wss:`, `ws:` to a loopback address, or `ws+unix:///path` for a Unix socket ([Over a WebSocket](#over-a-websocket-wsexecute)); or TCP: `tcp+tls://host:port`, `tcp://host:port` or `unix:///path` ([Over TCP, TLS or a Unix socket](#over-tcp-tls-or-a-unix-socket)). Each but `https:` and `http:` is a session channel. No credentials in it. |
+| `provider` | none: `url` is reached over HTTPS, a WebSocket or TCP, as its scheme says | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, `wsExecute({ url, headers, maxBufferedBytes })` from `@bunnery/jobs/providers/ws`, `tcpExecute({ url, tls })` from `@bunnery/jobs/providers/tcp`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
 | `secret` | required | The key both sides sign with, at least 32 bytes, each key of a list too (a shorter one is a `ConfigError` here, as on the executor); a list signs with the first and accepts any, for a rotation. |
 | `timeout` | the executor's `maxDurationMs` | How long one attempt may take on the executor, its transport tries included. The worker renews the lease meanwhile, so `lockDuration` does not bound it; the job's own `timeout` still does. |
 | `maxInFlight` | the worker's `concurrency` | Most attempts in flight to the executor at once: lower it when the executor's concurrency is the scarce resource. |
@@ -3847,7 +3849,7 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 | `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
 | `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status), or to a streamed answer. |
 | `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). |
-| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. |
+| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:` or `tcp+tls:` url only. |
 
 How each answer is handled:
 
@@ -4018,6 +4020,44 @@ so the channel itself need not be trusted. On the executor's side,
 (`direction: "forward"`, or through a broker) and has no `send`; one that
 waits for the executor to dial in (`"reverse"`) is refused with a
 `ConfigError`, as this version does not carry that yet.
+
+#### Over TCP, TLS or a Unix socket
+
+A `url` of `tcp+tls://host:port`, `tcp://host:port` or `unix:///path` (or
+`provider: tcpExecute({ url, tls })` from `@bunnery/jobs/providers/tcp`,
+the same connection as a provider) carries the attempts over one session
+on a raw connection, in signed, numbered binary frames, to an executor
+that [`serveTcp()`](#over-tcp-tls-or-a-unix-socket-servetcp) serves. No
+HTTP is involved, so an attempt costs a frame rather than a request.
+
+```ts
+const worker = jobs.remoteWorker("media", {
+  url: "tcp+tls://media.internal:7443",
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+  tls: { ca: process.env.INTERNAL_CA_PEM! }, // a private CA; serverName, cert and key as for https:
+});
+```
+
+- **The port** defaults to 7443. The url takes no credentials, path, query
+  or fragment, and `binding` and `headers` do not apply.
+- **Plain `tcp://` across a network is sealed.** To anything but a
+  loopback address, every frame after the handshake is encrypted with
+  AES-256-GCM, under keys both sides derive from the secret and the
+  session's nonces. Both sides agree it in the signed handshake, so nothing
+  on the way can turn it off. Over `tcp+tls:`, `unix:` and loopback the
+  frames are MAC'd only.
+- **TLS** offers the ALPN protocol `bun-jobs/1`. A certificate that does
+  not verify, or names another host, opens the breaker as a
+  misconfiguration (`PROVIDER_MISCONFIGURED`).
+- **A dropped connection is not resumed**: the worker dials again and asks
+  about each attempt it had sent, as over any session.
+- **A refusal carries no reason.** TCP has no close code, so a `hello` the
+  executor refuses (a wrong secret, a clock too far off) reaches the worker
+  as a session closed before its `welcome`; the executor's log says why.
+
+[The `tcp` guide](docs/remote/transports/tcp.md) has the rest, and the
+protocol's [Appendix D](docs/remote/PROTOCOL.md#appendix-d-the-tcp-binding)
+the bytes.
 
 - **A silent channel is dropped.** The executor sends a `heartbeat` listing
   what runs at least every `heartbeat.keepaliveMs` (10 s by default, 1 to
@@ -5653,8 +5693,9 @@ is the end that calls it.
 package: [the executor guide](docs/remote/executor-guide.md) (handlers,
 serving, what it keeps), [choosing a binding](docs/remote/transports.md)
 with a guide each for [`http`](docs/remote/transports/http.md),
-[`http-stream`](docs/remote/transports/http-stream.md) and
-[`ws`](docs/remote/transports/websocket.md), and
+[`http-stream`](docs/remote/transports/http-stream.md),
+[`ws`](docs/remote/transports/websocket.md) and
+[`tcp`](docs/remote/transports/tcp.md), and
 [health](docs/remote/health.md).
 
 **In another language.** The protocol is specified in
@@ -5774,7 +5815,9 @@ process.on("SIGTERM", async () => {
 **Sessions.** `executor.acceptSession(io)` serves one two-way channel to a
 worker whose provider opens sessions: `io` is
 `{ capabilities: { encoding: "text" }, label, send, frames, close }` (send a
-frame, the frames received, and close), and it returns
+frame, the frames received, and close; `encoding: "binary"` for a byte
+transport, whose frames are sealed unless `capabilities.confidential` is
+`true`), and it returns
 `{ label, closed, close }`. A `hello` that does not verify, or comes from a
 clock too far off, is refused by closing the channel with the code as its
 reason. A channel that drops leaves the session waiting for a resume
@@ -5862,6 +5905,42 @@ listens.
 [The WebSocket example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-websocket.ts)
 serves one, reaches it with a `ws:` url, `wsExecute` and a `ws+unix:` url,
 and resumes its sessions after a cut.
+
+### Over TCP, TLS or a Unix socket: `serveTcp`
+
+`serveTcp(executor, options?)`, from `@bunnery/jobs/remote/serve` (Bun
+only), serves an executor's sessions on `Bun.listen`, for a worker whose
+`url` is `tcp+tls:`, `tcp:` or `unix:`
+([Over TCP, TLS or a Unix socket](#over-tcp-tls-or-a-unix-socket)).
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveTcp } from "@bunnery/jobs/remote/serve";
+
+const server = serveTcp(createRemoteExecutor({ secret, handlers }), {
+  tls: { cert: Bun.file("executor.pem"), key: Bun.file("executor.key") },
+  healthPort: 8080,
+});
+console.log(`executor at ${server.url}`); // tcp+tls://localhost:7443
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `port` | `PORT`, else `7443` | The port to listen on; `0` lets the system choose (read it back from `port`). |
+| `hostname` | `"0.0.0.0"` | The address to listen on. |
+| `unix` | none | A Unix socket's path to listen on instead of a port (not with `port` or `hostname`). On Linux, a name starting with `"\0"` is an abstract socket, with no file. |
+| `tls` | none | `{ cert, key, ca?, passphrase? }` serves `tcp+tls://`, offering the ALPN protocol `bun-jobs/1`. With `ca`, it requires mutual TLS. |
+| `healthPort` | none | Also serve `/healthz` and `/readyz` over HTTP on this port (`0`: the system picks), for a load balancer that cannot speak the protocol. Anything else there is a `404`. |
+| `maxBufferedBytes` | `4194304` (4 MiB) | The most bytes queued on one connection for a slow reader; past it the connection is ended rather than queue without bound. At least 65,536. |
+| `maxFrameBytes` | `16777216` (16 MiB) | The largest frame read; a longer length closes the connection. At least 65,536. |
+
+It returns `{ url, port, health, stop(force?) }`: `health` is `{ url, port }`
+when `healthPort` is set; `stop()` stops listening and tells each session it
+is draining (`close` with `DRAINING`) before closing it, `stop(true)`
+closes them at once. A session's frames are sealed when the connection is
+plain TCP from an address that is not loopback, and only MAC'd over TLS, a
+Unix socket or loopback. An option it cannot use is a `ConfigError` before
+anything listens.
 
 ### Each job in a container: `target`
 

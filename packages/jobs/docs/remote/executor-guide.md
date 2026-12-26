@@ -110,6 +110,26 @@ must also show a client certificate that CA signed (the worker's `tls.cert`
 and `tls.key`). `server.stop()` lets requests in flight finish;
 `stop(true)` also cuts open streams, whose workers ask for them again.
 
+`serveTcp()`, from the same entry, serves it over TCP, TLS or a Unix
+socket instead, for a worker whose `url` is `tcp+tls:`, `tcp:` or `unix:`
+([the `tcp` binding](transports/tcp.md)):
+
+<!-- excerpt: examples/jobs/09-integrations/remote-worker-tcp.ts -->
+<!-- eslint-skip -->
+```ts
+const server = serveTcp(executor, {
+  port: 0,
+  hostname: "127.0.0.1",
+  healthPort: 0,
+});
+```
+
+It listens on `port`, else the `PORT` variable, else 7443, or on `unix`, a
+socket path; `tls: { cert, key, ca? }` works as for `serveHttp()`, and
+`healthPort` answers `/healthz` and `/readyz` over HTTP for a load
+balancer. `server.stop()` tells each session it is draining before closing
+it.
+
 Anywhere else, hand it the request **unread**: the signature covers the
 exact bytes sent, so the executor reads the body itself.
 

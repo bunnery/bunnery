@@ -503,6 +503,20 @@ The silent ones come first, then the loud ones.
     wait in their claims rather than fail. A job above the server's
     `maxMessageBytes` fails `TOO_LARGE` before it is sent.
     (`lib/remote/serve/websocket.ts`, `docs/remote/transports/websocket.md`)
+28. **A TCP executor that never answers, or answers in the clear.** A
+    `tcp+tls:`, `tcp:` or `unix:` url (or `tcpExecute({ url, tls })` from
+    `@bunnery/jobs/providers/tcp`) needs the executor on `serveTcp()`
+    (`@bunnery/jobs/remote/serve`), not `serveHttp()`: one speaks HTTP, the
+    other binary frames. A refused `hello` (a wrong secret, a clock off by
+    more than 5 minutes) reaches the worker only as "closed the session
+    before its welcome", since TCP carries no close reason: read the
+    executor's log. Plain `tcp://` to a non-loopback address is sealed with
+    AES-GCM automatically; over TLS, a Unix socket or loopback it is only
+    MAC'd. Sealing is not TLS: pin a CA (`tls.ca`, `tls.serverName`) when the
+    executor's identity matters. `binding` and `headers` do not apply to a
+    tcp url; `tls` applies only to `tcp+tls:`. A session is not resumed after
+    a drop: its attempts are asked about on a new one.
+    (`lib/providers/tcp/`, `lib/remote/serve/tcp.ts`)
 
 ## Testing
 
@@ -864,6 +878,12 @@ Values: `httpsExecute`
 
 Types: `HttpsExecuteConfig`
 
+### `@bunnery/jobs/providers/tcp`
+
+Values: `tcpExecute`
+
+Types: `TcpExecuteConfig`, `TcpTlsOptions`
+
 ### `@bunnery/jobs/providers/ws`
 
 Values: `wsExecute`
@@ -878,9 +898,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `ExecutorSession`, `ExecutorSes
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `serveHttp`, `serveWebSocket`
+Values: `serveHttp`, `serveTcp`, `serveWebSocket`
 
-Types: `RemoteHttpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeWebSocketOptions`
+Types: `RemoteHttpServer`, `RemoteTcpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeTcpOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/summon`
 

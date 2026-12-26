@@ -26,6 +26,7 @@ const REMOTE = join(LIB, "remote/");
  */
 const ALLOWED = new Set(
   [
+    "remote/aead.ts",
     "remote/constants.ts",
     "remote/mac.ts",
     "remote/nonce.ts",
@@ -41,6 +42,7 @@ const ALLOWED = new Set(
     "remote/executor/stream.ts",
     "remote/executor/types.ts",
     "remote/executor/upgrade.ts",
+    "remote/protocol/binary.ts",
     "remote/protocol/frame.ts",
     "remote/protocol/http-stream.ts",
     "remote/protocol/sequence.ts",
@@ -121,6 +123,7 @@ describe("the remote entry's import graph", () => {
       file.endsWith(".ts"),
     );
     expect(files.sort()).toEqual([
+      "aead.ts",
       "constants.ts",
       "index.ts",
       "mac.ts",
@@ -131,6 +134,7 @@ describe("the remote entry's import graph", () => {
     ]);
     const allowed = new Set([
       "./constants",
+      "./aead",
       "./mac",
       "./nonce",
       "./schemas",

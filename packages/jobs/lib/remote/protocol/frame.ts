@@ -150,6 +150,30 @@ export function macFromBase64Url(text: string): Uint8Array | undefined {
   return (buffer & ((1 << bits) - 1)) === 0 ? out : undefined;
 }
 
+/**
+ * The 16 bytes of a 22-character nonce, or `undefined` when it is not one.
+ * As for a MAC, the unused low bits of the last character must be zero, so
+ * a nonce has one spelling.
+ */
+export function nonceFromBase64Url(text: string): Uint8Array | undefined {
+  if (typeof text !== "string" || !FRAME_NONCE_PATTERN.test(text)) {
+    return undefined;
+  }
+  const out = new Uint8Array(16);
+  let bits = 0;
+  let buffer = 0;
+  let at = 0;
+  for (let index = 0; index < text.length; index++) {
+    buffer = ((buffer << 6) | B64_VALUE[text.charCodeAt(index)]) & 0xfff;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out[at++] = (buffer >> bits) & 0xff;
+    }
+  }
+  return (buffer & ((1 << bits) - 1)) === 0 ? out : undefined;
+}
+
 /** A fresh 128-bit nonce for `hello` or `welcome`. */
 export function createFrameNonce(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
@@ -168,7 +192,7 @@ export function sessionId(nonceDialler: string, nonceDialled: string): string {
 }
 
 /** Whether a string is usable as a frame's `sid`: `-`, or an id with no line break in it. */
-function isSid(sid: unknown): sid is string {
+export function isSid(sid: unknown): sid is string {
   return (
     typeof sid === "string" &&
     (sid === HELLO_SID || REMOTE_ID_PATTERN.test(sid))
@@ -181,7 +205,7 @@ function isSid(sid: unknown): sid is string {
  * sides, so a frame cannot be moved between the handshake and a session or
  * a stream, whatever ids the gateway picks.
  */
-function sidFits(op: string, sid: string): boolean {
+export function sidFits(op: string, sid: string): boolean {
   if (op === "hello") {
     return sid === HELLO_SID;
   }

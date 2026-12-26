@@ -10,8 +10,10 @@
  *   `createRemoteExecutor()`, under a frozen clock so every byte (each
  *   signature included) is the same on every run;
  * - its Appendix V: known-answer vectors for the HTTP signature, the
- *   re-attach signature, the handshake's `secretHash` and the text frame
- *   (the last from `__tests__/remote/fixtures/text-frame-vectors.json`).
+ *   re-attach signature, the handshake's `secretHash`, the text frame
+ *   (from `__tests__/remote/fixtures/text-frame-vectors.json`) and the
+ *   binary frame, MAC'd and sealed, with the session's HKDF keys (from
+ *   `__tests__/remote/fixtures/binary-frame-vectors.json`).
  *
  * ```bash
  * bun scripts/generate-remote-spec.ts           # rewrite them
@@ -24,7 +26,14 @@
  * from `node:crypto`, written apart from the signer.
  */
 
-import { createHash, createHmac } from "node:crypto";
+import type { BinaryVectors } from "./generate-binary-vectors";
+import { Buffer } from "node:buffer";
+import {
+  createDecipheriv,
+  createHash,
+  createHmac,
+  hkdfSync,
+} from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import type { JsonSchema } from "../lib/api/schema/validate";
@@ -51,6 +60,12 @@ export const DEFAULT_DIR = new URL("../docs/remote/", import.meta.url).pathname;
 /** The frame vectors the text-frame part of Appendix V is read from. */
 const FRAME_VECTORS = new URL(
   "../__tests__/remote/fixtures/text-frame-vectors.json",
+  import.meta.url,
+).pathname;
+
+/** The binary frame vectors the rest of Appendix V is read from. */
+const BINARY_VECTORS = new URL(
+  "../__tests__/remote/fixtures/binary-frame-vectors.json",
   import.meta.url,
 ).pathname;
 
@@ -782,7 +797,126 @@ export async function renderVectors(): Promise<string> {
       "",
     );
   }
+  out.push(...binaryVectors());
   return out.join("\n").trimEnd();
+}
+
+/** Hex, 32 bytes to a line, for a code block. */
+function hexLines(hex: string, indent: string): string {
+  const lines: string[] = [];
+  for (let at = 0; at < hex.length; at += 64) {
+    lines.push(hex.slice(at, at + 64).replace(/(..)(?!$)/g, "$1 "));
+  }
+  return lines.join(`\n${indent}`);
+}
+
+/** V.4 and V.5: the binary frame, MAC'd and sealed, checked with node:crypto here. */
+function binaryVectors(): string[] {
+  const vectors = JSON.parse(
+    readFileSync(BINARY_VECTORS, "utf8"),
+  ) as BinaryVectors;
+  const salt = Buffer.from(vectors.hkdf.saltHex, "hex");
+  for (const dir of ["g", "e"] as const) {
+    const key = Buffer.from(
+      hkdfSync("sha256", vectors.secret, salt, vectors.hkdf.info[dir], 32),
+    ).toString("hex");
+    if (key !== vectors.hkdf.keys[dir]) {
+      throw new Error(`The HKDF vector for ${dir} does not verify`);
+    }
+  }
+  const out: string[] = [
+    "### V.4 The binary frame",
+    "",
+    `Secret \`${vectors.secret}\`; the session's nonces are the text frame's, so \`sid\` is \`${vectors.session.sid}\`. Bytes are hex. \`authenticated\` is what the tag covers: for a MAC'd frame, \`"BJ1b" LF sid LF dir LF\` then the header and the payload; for a sealed one, the AAD, which is the same prefix and the header alone. A frame on the TCP binding is sent behind its 4-byte length ([Appendix D](#appendix-d-the-tcp-binding)), which is not shown.`,
+    "",
+    "Frames a receiver accepts:",
+    "",
+  ];
+  const accepted = (sealed: boolean) =>
+    vectors.accept.filter((vector) => vector.sealed === sealed);
+  const block = (vector: BinaryVectors["accept"][number]) => {
+    const frame = Buffer.from(vector.frameHex, "hex");
+    if (vector.sealed) {
+      const decipher = createDecipheriv(
+        "aes-256-gcm",
+        Buffer.from(vectors.hkdf.keys[vector.dir], "hex"),
+        Buffer.from(vector.nonceHex!, "hex"),
+      );
+      decipher.setAAD(Buffer.from(vector.authenticatedHex, "hex"));
+      decipher.setAuthTag(frame.subarray(frame.length - 16));
+      const plain = Buffer.concat([
+        decipher.update(frame.subarray(48, frame.length - 16)),
+        decipher.final(),
+      ]).toString("utf8");
+      if (plain !== vector.json) {
+        throw new Error(`Binary vector "${vector.name}" does not open`);
+      }
+    } else {
+      const tag = createHmac("sha256", vectors.secret)
+        .update(Buffer.from(vector.authenticatedHex, "hex"))
+        .digest("hex");
+      if (tag !== vector.tagHex) {
+        throw new Error(`Binary vector "${vector.name}" does not verify`);
+      }
+    }
+    return [
+      `**${vector.name}**`,
+      "",
+      "```text",
+      `sid, dir:       ${JSON.stringify(vector.sid)}, ${vector.dir}`,
+      `pn, seq, ack:   ${vector.pn}, ${vector.seq}, ${vector.ack}`,
+      `json:           ${JSON.stringify(vector.json)}`,
+      `header:         ${hexLines(vector.headerHex, "                ")}`,
+      `authenticated:  ${hexLines(vector.authenticatedHex, "                ")}`,
+      ...(vector.nonceHex === undefined
+        ? []
+        : [`nonce:          ${hexLines(vector.nonceHex, "                ")}`]),
+      `tag:            ${hexLines(vector.tagHex, "                ")}`,
+      `frame:          ${hexLines(vector.frameHex, "                ")}`,
+      "```",
+      "",
+    ];
+  };
+  for (const vector of accepted(false)) {
+    out.push(...block(vector));
+  }
+  out.push(
+    "### V.5 Sealing",
+    "",
+    "The direction keys, from HKDF-SHA256 with the secret's UTF-8 bytes as the input key, the two nonces' decoded bytes (the dialler's, then the dialled side's) as the salt, and 32 bytes of output:",
+    "",
+    "```text",
+    `salt:   ${hexLines(vectors.hkdf.saltHex, "        ")}`,
+    `info g: ${JSON.stringify(vectors.hkdf.info.g)}`,
+    `key g:  ${hexLines(vectors.hkdf.keys.g, "        ")}`,
+    `info e: ${JSON.stringify(vectors.hkdf.info.e)}`,
+    `key e:  ${hexLines(vectors.hkdf.keys.e, "        ")}`,
+    "```",
+    "",
+    "Sealed frames a receiver accepts (AES-256-GCM under the sender's direction key; the 16-byte tag ends the frame):",
+    "",
+  );
+  for (const vector of accepted(true)) {
+    out.push(...block(vector));
+  }
+  out.push(
+    "Frames a receiver refuses, checked with the `sid` and `dir` given, on a session sealed or not as `sealed` says:",
+    "",
+  );
+  for (const vector of vectors.reject) {
+    out.push(
+      `**${vector.name}**`,
+      "",
+      "```text",
+      `sid, dir: ${JSON.stringify(vector.sid)}, ${vector.dir}`,
+      `sealed:   ${vector.sealed}`,
+      `frame:    ${hexLines(vector.frameHex, "          ")}`,
+      `reason:   ${vector.reason}`,
+      "```",
+      "",
+    );
+  }
+  return out;
 }
 
 /* --- the files ----------------------------------------------------------- */

@@ -81,6 +81,11 @@
       "types": "./dts/providers/ws.d.ts",
       "default": "./lib/providers/ws.ts"
     },
+    "./providers/tcp": {
+      "@bunnery/source": "./lib/providers/tcp.ts",
+      "types": "./dts/providers/tcp.d.ts",
+      "default": "./lib/providers/tcp.ts"
+    },
     "./remote": {
       "@bunnery/source": "./lib/remote/index.ts",
       "types": "./dts/remote/index.d.ts",

@@ -39,7 +39,8 @@ requirement.
 - [Appendix A: the `http` binding](#appendix-a-the-http-binding)
 - [Appendix B: the `http-stream` binding](#appendix-b-the-http-stream-binding)
 - [Appendix C: the `ws` binding](#appendix-c-the-ws-binding)
-- [Appendices D to H: not yet specified](#appendices-d-to-h-not-yet-specified)
+- [Appendix D: the `tcp` binding](#appendix-d-the-tcp-binding)
+- [Appendices E to H: not yet specified](#appendices-e-to-h-not-yet-specified)
 - [Appendix V: test vectors](#appendix-v-test-vectors)
 
 ## 1. The parties and the bindings
@@ -59,11 +60,13 @@ Everything is **push**: the worker sends, the executor answers. A
 | `http-stream` | the same `POST` for an invoke, answered with a stream of signed text frames | [Appendix B](#appendix-b-the-http-stream-binding) |
 | session | a long-lived two-way channel (a WebSocket, a platform's duplex stream) carrying signed, numbered text frames | [§10](#10-sessions-and-text-frames) |
 | `ws` | a session over one WebSocket the worker dials | [§10](#10-sessions-and-text-frames), [Appendix C](#appendix-c-the-ws-binding) |
+| `tcp` | a session over TCP, TLS or a Unix socket, carrying signed, numbered binary frames, sealed where the channel is not confidential | [Appendix D](#appendix-d-the-tcp-binding) |
 
 Every binding carries the same messages ([§2](#2-messages)). What differs is
 how they are framed and authenticated: an HTTP message is signed as a
 whole ([§3](#3-signing)), a text frame carries its own MAC and sequence
-number ([§10.2](#102-the-text-frame)).
+number ([§10.2](#102-the-text-frame)), and a binary frame its own MAC or
+seal, sequence number and packet number ([§10.6](#106-the-binary-frame)).
 
 ## 2. Messages
 
@@ -459,6 +462,22 @@ MAY carry `resume` to resume a dropped session, and `welcome` says in
 `resumed` whether it did ([§10.5](#105-resumption)); `resumed: null` is a
 new session.
 
+With a rotation list, the dialled side MACs `welcome`, and every frame
+after it, with **the key that verified the `hello`**, not its first key:
+a dialler still on the old key can then read the answer. The dialler MACs
+with its first key, as everywhere.
+
+On binary frames, `hello` and `welcome` also agree whether the session is
+**sealed** ([§10.7](#107-sealing)): the dialler sets `seal: true` in
+`hello` when its own path is not confidential, and the dialled side
+answers `seal: true` in `welcome` when the `hello` asked or its own view
+of the channel is not confidential. The session is sealed, both ways, when
+and only when `welcome` says `seal: true`. A dialler that asked and is
+answered without it MUST end the session (`VALIDATION`): both messages are
+MAC'd, so nothing on the way can have removed the flag. Text frames have
+no sealed form: a `hello` asking for it on text frames is refused with
+`VALIDATION`.
+
 ### 10.2 The text frame
 
 Every message on a session, and every frame of a streamed answer
@@ -500,7 +519,8 @@ has received from the peer. Checked only **after** the MAC, a frame whose
 only moves forward; one higher than anything this side has sent is a
 protocol error, and ends the session.
 
-A sender keeps every sequenced frame, as the exact line sent, until the
+A sender keeps every sequenced frame, as the exact line sent (a binary
+frame: its payload, [§10.6](#106-the-binary-frame)), until the
 peer's `ack` covers it: its **outbox**, which a resume sends again
 ([§10.5](#105-resumption)). A side that has delivered a frame and sends
 nothing within `ackDelayMs` (asked in `hello`'s `want`, from 0 to 1000;
@@ -509,6 +529,16 @@ peer can let its outbox go. *Informative:* the reference executor bounds
 each session's outbox by `resumeBufferBytes` (default 4 MiB) and the
 reference worker by 4 MiB; when it is full, new frames wait for the peer's
 acknowledgement, and are never dropped.
+
+A binary frame also carries a **packet number**, `pn`: each side numbers
+every frame it sends from 0, up by one each time, whether sequenced or not,
+for the whole session and in the order the frames reach the channel. A
+frame sent again ([§10.5](#105-resumption)) takes a new `pn`. On the `tcp`
+binding a receiver MUST refuse a frame whose `pn` is not higher than the
+last one it accepted from that peer in the session, and end the session
+(`VALIDATION`): a stream never reorders, so such a frame was sent again by
+someone else. The `hello` and `welcome` of a channel are checked against
+nothing before them.
 
 ### 10.4 Keeping a session alive
 
@@ -546,7 +576,10 @@ nonce) with
 
 and both sides go on under the old `sid` and sequence: each drops from its
 outbox what the other's `received` covers and sends the rest again, the
-same lines byte for byte and in order, before anything new. What arrives
+same lines byte for byte and in order, before anything new; a binary frame
+is the same payload, built again under the sender's next `pn` and its
+latest `ack`, and sealed again with the session's keys
+([§10.7](#107-sealing)). What arrives
 twice is a duplicate ([§10.3](#103-sequence-and-acknowledgement)). A
 channel the dialled side still holds for the session is closed with
 `SUPERSEDED`. A run's `message`s keep their order across a resume.
@@ -571,6 +604,72 @@ every channel it is sent on ends the session within one window.
 
 A dialler SHOULD bound its resumes the same way: a frame that kills the
 channel it is sent on is replayed on every resumed channel.
+
+### 10.6 The binary frame
+
+A transport that carries bytes rather than text lines (the `tcp` binding)
+carries each message as one binary frame. Integers are big-endian:
+
+| Offset | Size | Field | Meaning |
+|--:|--:|---|---|
+| 0 | 2 | `magic` | `0x42 0x4A` (`"BJ"`) |
+| 2 | 1 | `version` | `0x01` |
+| 3 | 1 | `flags` | bit 0 `SEQUENCED` (`seq` is not 0), bit 1 `SEALED`, bit 2 `HANDSHAKE` (`hello` and `welcome`), bit 3 `RESET`; the other bits MUST be 0 |
+| 4 | 8 | `connId` | 0 on the `tcp` binding |
+| 12 | 8 | `pn` | The packet number ([§10.3](#103-sequence-and-acknowledgement)) |
+| 20 | 8 | `seq` | As in a text frame; 0 for an unsequenced frame |
+| 28 | 8 | `ack` | As in a text frame |
+| 36 | 8 | `sack` | 0 on the `tcp` binding |
+| 44 | 2 | `fragIndex` | 0 on the `tcp` binding |
+| 46 | 2 | `fragCount` | 1 on the `tcp` binding |
+| 48 | N | `payload` | The message's JSON, as UTF-8; ciphertext when `SEALED` |
+| 48 + N | 32 or 16 | `tag` | The HMAC-SHA256 tag (32 bytes), or the AES-GCM tag when `SEALED` (16) |
+
+`pn`, `seq` and `ack` are at most 2^53 − 1. A frame that is not sealed is
+MAC'd over a prefix, the header and the payload:
+
+```text
+tag = HMAC-SHA256( key, "BJ1b" LF sid LF dir LF header[0..48] payload )
+```
+
+with `key`, `sid` and `dir` as for a text frame
+([§10.2](#102-the-text-frame)). A receiver MUST verify the tag before
+reading the payload, and MUST refuse:
+
+- a frame shorter than its header and tag, a `magic` or `version` it does
+  not know, or a flag bit it does not know;
+- a frame whose `SEQUENCED` flag does not match its `seq`, or whose
+  `HANDSHAKE` flag does not match its op;
+- a frame whose `SEALED` flag does not match the session ([§10.7](#107-sealing));
+- a `RESET`, or a frame with `fragCount` other than 1, on the `tcp` binding;
+- a payload that is not UTF-8, or not a JSON object with an `op`.
+
+### 10.7 Sealing
+
+A binary session whose channel is not confidential by itself (plain TCP
+to anything but a loopback address) is **sealed**: every frame after
+`hello` and `welcome`, both ways, is encrypted with AES-256-GCM, and the
+tag is the cipher's. `hello` and `welcome` are never sealed: they are
+MAC'd, and they carry the nonces the keys come from.
+
+```text
+k_g, k_e = HKDF-SHA256( ikm  = key,
+                        salt = nonceDialler || nonceDialled,   (the decoded 16 bytes of each)
+                        info = "bun-jobs/1 aead g" | "bun-jobs/1 aead e",
+                        L    = 32 )
+nonce    = 0x00000067 ("g") | 0x00000065 ("e"), 4 bytes,  then pn, 8 bytes
+aad      = "BJ1b" LF sid LF dir LF header[0..48]
+payload  = AES-256-GCM-Encrypt( k_dir, nonce, json, aad )       (the 16-byte tag follows it)
+```
+
+`key` is the key that verified the `hello` ([§10.1](#101-opening)); each
+side seals with its own direction's key (`k_g` for the worker's side) and
+opens the peer's with the other. A frame that does not open is refused
+like a MAC that does not verify (`SIGNATURE_INVALID`).
+
+*Informative:* sealing gives the frames confidentiality and integrity on
+the way. It does not authenticate the executor's address, and it is no
+substitute for TLS where the network itself is hostile to the connection.
 
 ## 11. Runs
 
@@ -1155,14 +1254,69 @@ whose `hello` carries `resume` ([§10.5](#105-resumption)). The new socket
 MUST reach the executor instance that holds the session for the resume to
 succeed; otherwise the executor answers `resumed: null`.
 
-## Appendices D to H: not yet specified
+## Appendix D: the `tcp` binding
+
+A session ([§10](#10-sessions-and-text-frames)) over a byte stream, in
+binary frames ([§10.6](#106-the-binary-frame)). The worker dials:
+
+| URL | Channel | Confidential |
+|---|---|---|
+| `tcp+tls://host:port` | TLS | yes |
+| `tcp://host:port` | plain TCP | only to a loopback address (`127.0.0.0/8`, `::1`, `localhost`); otherwise the session is sealed ([§10.7](#107-sealing)) |
+| `unix:///path` | a Unix socket | yes |
+
+A port left out is 7443. The URL has no credentials, path, query or
+fragment.
+
+### D.1 Framing
+
+Each side's first 8 bytes are the preface `BJRP/1` CR LF (`42 4A 52 50 2F
+31 0D 0A`); a side that reads anything else MUST close the connection.
+Then each frame is sent as a 4-byte unsigned length followed by the frame:
+
+```text
+stream = preface *( length frame )
+length = uint32 big-endian, the frame's size in bytes
+```
+
+A length above the receiver's limit (16 MiB unless it says otherwise in
+`maxMessageBytes`), or below a frame's smallest size (64 bytes), closes
+the connection. The worker's first frame is `hello`, the executor's
+`welcome`.
+
+### D.2 TLS and Unix sockets
+
+On TLS, both sides offer the ALPN protocol `bun-jobs/1`. A worker MAY
+accept a connection on which no protocol was negotiated (a TLS terminator
+on the way), and MUST refuse one on which another was. The executor MAY
+require a client certificate (mutual TLS). A Unix socket's access control
+is its file's permissions.
+
+### D.3 Opening, refusing and closing
+
+The executor refuses a `hello` ([§10.1](#101-opening)) by closing the
+connection: TCP carries no close reason, so the worker reads a refusal as
+a connection that closed before its `welcome`. A side that ends the
+session sends `close` ([§10.4](#104-keeping-a-session-alive)) when it can,
+then half-closes the connection (sends FIN and keeps reading), so the
+frames it sent still arrive; the peer closes on reading the end of the
+stream. Version 1 does not resume a session on this binding.
+
+### D.4 Liveness
+
+The session's `heartbeat` and `ping` are the liveness check. TCP
+keep-alive is a backstop only. *Informative:* the reference
+implementations turn it on at 10 seconds, and turn Nagle's algorithm off.
+An executor behind a load balancer that cannot speak the protocol answers
+`/healthz` and `/readyz` over HTTP on a port of its own.
+
+## Appendices E to H: not yet specified
 
 These bindings are not part of version 1 yet, and an executor MUST NOT
 assume a worker speaks them:
 
 | Appendix | Binding |
 |---|---|
-| D | `tcp`: preface, length prefix, ALPN, Unix sockets |
 | E | `udp`: datagram layouts, handshake padding, reliability, stateless reset |
 | F | HTTP/2 notes |
 | G | An informative `.proto` of the messages |
@@ -1428,6 +1582,348 @@ sid:    "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg"
 dir:    g
 frame:  "BJ1 0 0 C258hBbMUyQO6L0eAXefTt9IyYIMsysGGIaNRDeAyic {\"op\":\"hello\",\"v\":1,\"protocols\":[1],\"role\":\"gateway\",\"nonce\":\"q3JtZ2FfZ3c0bE1uUXpXRA\",\"t\":1790000000,\"at\":1790000000000}"
 reason: mac
+```
+
+### V.4 The binary frame
+
+Secret `bun-jobs-test-secret`; the session's nonces are the text frame's, so `sid` is `q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg`. Bytes are hex. `authenticated` is what the tag covers: for a MAC'd frame, `"BJ1b" LF sid LF dir LF` then the header and the payload; for a sealed one, the AAD, which is the same prefix and the header alone. A frame on the TCP binding is sent behind its 4-byte length ([Appendix D](#appendix-d-the-tcp-binding)), which is not shown.
+
+Frames a receiver accepts:
+
+**hello, from a dialling gateway: sid "-", pn 0, HANDSHAKE, asking to seal**
+
+```text
+sid, dir:       "-", g
+pn, seq, ack:   0, 0, 0
+json:           "{\"op\":\"hello\",\"v\":1,\"protocols\":[1],\"role\":\"gateway\",\"nonce\":\"q3JtZ2FfZ3c0bE1uUXpXRA\",\"t\":1790000000,\"seal\":true,\"at\":1790000000000}"
+header:         42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 2d 0a 67 0a 42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22
+                68 65 6c 6c 6f 22 2c 22 76 22 3a 31 2c 22 70 72 6f 74 6f 63 6f 6c 73 22 3a 5b 31 5d 2c 22 72 6f
+                6c 65 22 3a 22 67 61 74 65 77 61 79 22 2c 22 6e 6f 6e 63 65 22 3a 22 71 33 4a 74 5a 32 46 66 5a
+                33 63 30 62 45 31 75 55 58 70 58 52 41 22 2c 22 74 22 3a 31 37 39 30 30 30 30 30 30 30 2c 22 73
+                65 61 6c 22 3a 74 72 75 65 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 30 30 30 7d
+tag:            6b 13 e6 68 43 7b 89 99 a6 86 f8 e6 8b 37 f1 55 ae 09 03 51 10 11 40 f3 f4 ce 59 e2 8a a5 eb ba
+frame:          42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 68 65 6c 6c 6f 22 2c 22 76
+                22 3a 31 2c 22 70 72 6f 74 6f 63 6f 6c 73 22 3a 5b 31 5d 2c 22 72 6f 6c 65 22 3a 22 67 61 74 65
+                77 61 79 22 2c 22 6e 6f 6e 63 65 22 3a 22 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58
+                70 58 52 41 22 2c 22 74 22 3a 31 37 39 30 30 30 30 30 30 30 2c 22 73 65 61 6c 22 3a 74 72 75 65
+                2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 30 30 30 7d 6b 13 e6 68 43 7b 89 99 a6 86 f8 e6
+                8b 37 f1 55 ae 09 03 51 10 11 40 f3 f4 ce 59 e2 8a a5 eb ba
+```
+
+**welcome, from the executor: sid is the hello's nonce, pn 0, HANDSHAKE**
+
+```text
+sid, dir:       "q3JtZ2FfZ3c0bE1uUXpXRA", e
+pn, seq, ack:   0, 0, 0
+json:           "{\"op\":\"welcome\",\"v\":1,\"protocol\":1,\"role\":\"executor\",\"nonce\":\"Ym9iX2V4ZWN1dG9yX25vbg\",\"names\":[\"resize-image\"],\"maxBatch\":25,\"maxDurationMs\":3300000,\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"seal\":true,\"now\":1790000000123,\"at\":1790000000123}"
+header:         42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58 70 58 52 41 0a 65 0a 42 4a
+                01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 77 65 6c 63 6f 6d 65 22 2c 22 76
+                22 3a 31 2c 22 70 72 6f 74 6f 63 6f 6c 22 3a 31 2c 22 72 6f 6c 65 22 3a 22 65 78 65 63 75 74 6f
+                72 22 2c 22 6e 6f 6e 63 65 22 3a 22 59 6d 39 69 58 32 56 34 5a 57 4e 31 64 47 39 79 58 32 35 76
+                62 67 22 2c 22 6e 61 6d 65 73 22 3a 5b 22 72 65 73 69 7a 65 2d 69 6d 61 67 65 22 5d 2c 22 6d 61
+                78 42 61 74 63 68 22 3a 32 35 2c 22 6d 61 78 44 75 72 61 74 69 6f 6e 4d 73 22 3a 33 33 30 30 30
+                30 30 2c 22 63 61 70 61 63 69 74 79 22 3a 7b 22 69 6e 46 6c 69 67 68 74 22 3a 30 2c 22 6d 61 78
+                22 3a 38 2c 22 61 63 63 65 70 74 69 6e 67 22 3a 74 72 75 65 7d 2c 22 73 65 61 6c 22 3a 74 72 75
+                65 2c 22 6e 6f 77 22 3a 31 37 39 30 30 30 30 30 30 30 31 32 33 2c 22 61 74 22 3a 31 37 39 30 30
+                30 30 30 30 30 31 32 33 7d
+tag:            63 3d 97 f1 4e f8 cd 5f cb 00 07 ba c5 52 81 3c 9f 1f 82 8d 08 7c 2a d2 42 4e 32 fe c6 2a 9f eb
+frame:          42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 77 65 6c 63 6f 6d 65 22 2c
+                22 76 22 3a 31 2c 22 70 72 6f 74 6f 63 6f 6c 22 3a 31 2c 22 72 6f 6c 65 22 3a 22 65 78 65 63 75
+                74 6f 72 22 2c 22 6e 6f 6e 63 65 22 3a 22 59 6d 39 69 58 32 56 34 5a 57 4e 31 64 47 39 79 58 32
+                35 76 62 67 22 2c 22 6e 61 6d 65 73 22 3a 5b 22 72 65 73 69 7a 65 2d 69 6d 61 67 65 22 5d 2c 22
+                6d 61 78 42 61 74 63 68 22 3a 32 35 2c 22 6d 61 78 44 75 72 61 74 69 6f 6e 4d 73 22 3a 33 33 30
+                30 30 30 30 2c 22 63 61 70 61 63 69 74 79 22 3a 7b 22 69 6e 46 6c 69 67 68 74 22 3a 30 2c 22 6d
+                61 78 22 3a 38 2c 22 61 63 63 65 70 74 69 6e 67 22 3a 74 72 75 65 7d 2c 22 73 65 61 6c 22 3a 74
+                72 75 65 2c 22 6e 6f 77 22 3a 31 37 39 30 30 30 30 30 30 30 31 32 33 2c 22 61 74 22 3a 31 37 39
+                30 30 30 30 30 30 30 31 32 33 7d 63 3d 97 f1 4e f8 cd 5f cb 00 07 ba c5 52 81 3c 9f 1f 82 8d 08
+                7c 2a d2 42 4e 32 fe c6 2a 9f eb
+```
+
+**ping, gateway to executor, MAC'd (a TLS or Unix session): pn 1, seq 1, SEQUENCED**
+
+```text
+sid, dir:       "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+pn, seq, ack:   1, 1, 0
+json:           "{\"op\":\"ping\",\"id\":\"p-1\",\"at\":1790000000200}"
+header:         42 4a 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58 70 58 52 41 2e 59 6d 39 69
+                58 32 56 34 5a 57 4e 31 64 47 39 79 58 32 35 76 62 67 0a 67 0a 42 4a 01 01 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64 22 3a 22 70 2d 31 22 2c 22 61 74
+                22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d
+tag:            79 49 e2 c7 73 8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+frame:          42 4a 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+                22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+                8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+```
+
+**the largest pn, seq and ack: 2^53 - 1**
+
+```text
+sid, dir:       "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", e
+pn, seq, ack:   9007199254740991, 9007199254740991, 9007199254740991
+json:           "{\"op\":\"heartbeat\",\"running\":[],\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"at\":1790000010470}"
+header:         42 4a 01 01 00 00 00 00 00 00 00 00 00 1f ff ff ff ff ff ff 00 1f ff ff ff ff ff ff 00 1f ff ff
+                ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58 70 58 52 41 2e 59 6d 39 69
+                58 32 56 34 5a 57 4e 31 64 47 39 79 58 32 35 76 62 67 0a 65 0a 42 4a 01 01 00 00 00 00 00 00 00
+                00 00 1f ff ff ff ff ff ff 00 1f ff ff ff ff ff ff 00 1f ff ff ff ff ff ff 00 00 00 00 00 00 00
+                00 00 00 00 01 7b 22 6f 70 22 3a 22 68 65 61 72 74 62 65 61 74 22 2c 22 72 75 6e 6e 69 6e 67 22
+                3a 5b 5d 2c 22 63 61 70 61 63 69 74 79 22 3a 7b 22 69 6e 46 6c 69 67 68 74 22 3a 30 2c 22 6d 61
+                78 22 3a 38 2c 22 61 63 63 65 70 74 69 6e 67 22 3a 74 72 75 65 7d 2c 22 61 74 22 3a 31 37 39 30
+                30 30 30 30 31 30 34 37 30 7d
+tag:            70 01 e3 8f 4c 3c d7 b9 cf e3 04 2f 8a 68 ee 31 cf 06 9e 80 ff 48 48 60 6b 26 9e a7 c6 e9 40 4e
+frame:          42 4a 01 01 00 00 00 00 00 00 00 00 00 1f ff ff ff ff ff ff 00 1f ff ff ff ff ff ff 00 1f ff ff
+                ff ff ff ff 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 68 65 61 72 74 62 65 61 74
+                22 2c 22 72 75 6e 6e 69 6e 67 22 3a 5b 5d 2c 22 63 61 70 61 63 69 74 79 22 3a 7b 22 69 6e 46 6c
+                69 67 68 74 22 3a 30 2c 22 6d 61 78 22 3a 38 2c 22 61 63 63 65 70 74 69 6e 67 22 3a 74 72 75 65
+                7d 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 31 30 34 37 30 7d 70 01 e3 8f 4c 3c d7 b9 cf e3 04
+                2f 8a 68 ee 31 cf 06 9e 80 ff 48 48 60 6b 26 9e a7 c6 e9 40 4e
+```
+
+### V.5 Sealing
+
+The direction keys, from HKDF-SHA256 with the secret's UTF-8 bytes as the input key, the two nonces' decoded bytes (the dialler's, then the dialled side's) as the salt, and 32 bytes of output:
+
+```text
+salt:   ab 72 6d 67 61 5f 67 77 34 6c 4d 6e 51 7a 57 44 62 6f 62 5f 65 78 65 63 75 74 6f 72 5f 6e 6f 6e
+info g: "bun-jobs/1 aead g"
+key g:  e0 8c d7 2f fa ef be de dc 8e 52 74 68 c3 7c ed 14 ba 98 fa e6 9b 5f 9b 0b 6f 3f 71 67 15 be 80
+info e: "bun-jobs/1 aead e"
+key e:  ce 26 a0 cb c6 64 e7 f0 1a de 0a 61 ec 12 0b cd a2 4d e7 06 17 2c 7e 82 7a 5e 1f 76 b9 5e 47 96
+```
+
+Sealed frames a receiver accepts (AES-256-GCM under the sender's direction key; the 16-byte tag ends the frame):
+
+**the same ping, sealed (plain TCP): the payload is ciphertext, the tag 16 bytes**
+
+```text
+sid, dir:       "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+pn, seq, ack:   1, 1, 0
+json:           "{\"op\":\"ping\",\"id\":\"p-1\",\"at\":1790000000200}"
+header:         42 4a 01 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58 70 58 52 41 2e 59 6d 39 69
+                58 32 56 34 5a 57 4e 31 64 47 39 79 58 32 35 76 62 67 0a 67 0a 42 4a 01 03 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 00 01
+nonce:          00 00 00 67 00 00 00 00 00 00 00 01
+tag:            7f e6 d0 0e 91 86 7a 1d af 4f 10 a4 85 72 75 19
+frame:          42 4a 01 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+                00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 76 68 81 1f 5f 2e 8f 2f 70 66 f0 d9 92 76 5c bb
+                2d 14 51 0b 7e b9 51 cd 3d 0e cf 9a af ad c3 fe a8 66 0a 60 a7 e0 05 53 0f fb 69 7f e6 d0 0e 91
+                86 7a 1d af 4f 10 a4 85 72 75 19
+```
+
+**pong, executor to gateway, sealed: pn 1, seq 1, acknowledging the ping**
+
+```text
+sid, dir:       "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", e
+pn, seq, ack:   1, 1, 1
+json:           "{\"op\":\"pong\",\"id\":\"p-1\",\"capacity\":{\"inFlight\":0,\"max\":8,\"accepting\":true},\"at\":1790000000210}"
+header:         42 4a 01 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+                00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58 70 58 52 41 2e 59 6d 39 69
+                58 32 56 34 5a 57 4e 31 64 47 39 79 58 32 35 76 62 67 0a 65 0a 42 4a 01 03 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00
+                00 00 00 00 01
+nonce:          00 00 00 65 00 00 00 00 00 00 00 01
+tag:            a2 0b bf c1 41 c4 65 8a 3c fe 2c 67 a6 17 47 73
+frame:          42 4a 01 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+                00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 01 96 d8 ab e9 90 fa ba 94 37 ea 8e c2 2f c0 a9 55
+                9c 99 ec ea 31 0e 39 bd 4e 8d 61 f5 2e 66 86 d8 2c d9 a6 41 1f 02 1f b4 39 3c fa 57 88 c8 39 56
+                5b 13 f0 8f 21 2d 24 ec 6d 05 ee 83 a3 d5 59 34 05 24 de 33 53 17 6b d3 d5 d0 b6 80 73 b5 51 10
+                81 b8 ce 66 aa e4 10 2e e1 11 ed 73 2c 66 a2 0b bf c1 41 c4 65 8a 3c fe 2c 67 a6 17 47 73
+```
+
+**a bare ack, gateway to executor, sealed: seq 0, not SEQUENCED**
+
+```text
+sid, dir:       "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+pn, seq, ack:   2, 0, 1
+json:           "{\"op\":\"ack\"}"
+header:         42 4a 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 01
+authenticated:  42 4a 31 62 0a 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58 70 58 52 41 2e 59 6d 39 69
+                58 32 56 34 5a 57 4e 31 64 47 39 79 58 32 35 76 62 67 0a 67 0a 42 4a 01 02 00 00 00 00 00 00 00
+                00 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00
+                00 00 00 00 01
+nonce:          00 00 00 67 00 00 00 00 00 00 00 02
+tag:            63 76 62 26 df 9a 79 c3 c4 61 8b 0b fb e7 b7 74
+frame:          42 4a 01 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00
+                00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 01 73 41 54 d6 4e 46 36 e8 87 f3 ae e8 63 76 62 26
+                df 9a 79 c3 c4 61 8b 0b fb e7 b7 74
+```
+
+Frames a receiver refuses, checked with the `sid` and `dir` given, on a session sealed or not as `sealed` says:
+
+**reflected: the gateway's ping, checked as if the executor had sent it**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", e
+sealed:   false
+frame:    42 4a 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+          22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+          8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+reason:   mac
+```
+
+**pn changed from 1 to 2, tag kept**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   false
+frame:    42 4a 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+          22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+          8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+reason:   mac
+```
+
+**one byte of the payload changed**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   false
+frame:    42 4a 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6e 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+          22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+          8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+reason:   mac
+```
+
+**sealed: one byte of the ciphertext changed**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   true
+frame:    42 4a 01 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 77 68 81 1f 5f 2e 8f 2f 70 66 f0 d9 92 76 5c bb
+          2d 14 51 0b 7e b9 51 cd 3d 0e cf 9a af ad c3 fe a8 66 0a 60 a7 e0 05 53 0f fb 69 7f e6 d0 0e 91
+          86 7a 1d af 4f 10 a4 85 72 75 19
+reason:   mac
+```
+
+**sealed: reflected, opened under the executor's key**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", e
+sealed:   true
+frame:    42 4a 01 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 76 68 81 1f 5f 2e 8f 2f 70 66 f0 d9 92 76 5c bb
+          2d 14 51 0b 7e b9 51 cd 3d 0e cf 9a af ad c3 fe a8 66 0a 60 a7 e0 05 53 0f fb 69 7f e6 d0 0e 91
+          86 7a 1d af 4f 10 a4 85 72 75 19
+reason:   mac
+```
+
+**sealed: the header's ack changed, tag kept (the header is authenticated)**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   true
+frame:    42 4a 01 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 01 00 00 00 00 00 00 00 00 00 00 00 01 76 68 81 1f 5f 2e 8f 2f 70 66 f0 d9 92 76 5c bb
+          2d 14 51 0b 7e b9 51 cd 3d 0e cf 9a af ad c3 fe a8 66 0a 60 a7 e0 05 53 0f fb 69 7f e6 d0 0e 91
+          86 7a 1d af 4f 10 a4 85 72 75 19
+reason:   mac
+```
+
+**a frame that is not sealed, on a sealed session**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   true
+frame:    42 4a 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+          22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+          8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+reason:   context
+```
+
+**a sealed frame, on a session that is not sealed**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   false
+frame:    42 4a 01 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 76 68 81 1f 5f 2e 8f 2f 70 66 f0 d9 92 76 5c bb
+          2d 14 51 0b 7e b9 51 cd 3d 0e cf 9a af ad c3 fe a8 66 0a 60 a7 e0 05 53 0f fb 69 7f e6 d0 0e 91
+          86 7a 1d af 4f 10 a4 85 72 75 19
+reason:   context
+```
+
+**a flag version 1 does not define (bit 4)**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   false
+frame:    42 4a 01 11 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+          22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+          8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+reason:   malformed
+```
+
+**version 2**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   false
+frame:    42 4a 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+          22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+          8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+reason:   malformed
+```
+
+**seq 1 without SEQUENCED**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   false
+frame:    42 4a 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+          22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+          8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+reason:   malformed
+```
+
+**a pn above 2^53 - 1**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   false
+frame:    42 4a 01 01 00 00 00 00 00 00 00 00 00 20 00 00 00 00 00 01 00 00 00 00 00 00 00 01 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 70 69 6e 67 22 2c 22 69 64
+          22 3a 22 70 2d 31 22 2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 32 30 30 7d 79 49 e2 c7 73
+          8a f4 fb 9a 68 e2 eb 1f 50 1a 34 27 af 96 03 50 4e 7a 00 e0 2b 60 ec 4d 67 d8 be
+reason:   malformed
+```
+
+**a hello checked as a session frame: its sid is -, not the session's**
+
+```text
+sid, dir: "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg", g
+sealed:   false
+frame:    42 4a 01 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+          00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 7b 22 6f 70 22 3a 22 68 65 6c 6c 6f 22 2c 22 76
+          22 3a 31 2c 22 70 72 6f 74 6f 63 6f 6c 73 22 3a 5b 31 5d 2c 22 72 6f 6c 65 22 3a 22 67 61 74 65
+          77 61 79 22 2c 22 6e 6f 6e 63 65 22 3a 22 71 33 4a 74 5a 32 46 66 5a 33 63 30 62 45 31 75 55 58
+          70 58 52 41 22 2c 22 74 22 3a 31 37 39 30 30 30 30 30 30 30 2c 22 73 65 61 6c 22 3a 74 72 75 65
+          2c 22 61 74 22 3a 31 37 39 30 30 30 30 30 30 30 30 30 30 7d 6b 13 e6 68 43 7b 89 99 a6 86 f8 e6
+          8b 37 f1 55 ae 09 03 51 10 11 40 f3 f4 ce 59 e2 8a a5 eb ba
+reason:   mac
 ```
 
 <!-- END generated: vectors -->

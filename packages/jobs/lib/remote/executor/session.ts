@@ -164,8 +164,12 @@ export interface ExecutorSessionCore {
 
 /** A session a `hello` may resume, as {@link ExecutorSessionCore.resumable} holds it. */
 export interface ResumableSession {
-  /** Whether a resume from `received` by `worker` can be honoured now. */
-  canResume: (received: number, worker: string | undefined) => boolean;
+  /** Whether a resume from `received` by `worker`, sealed as `seal` says, can be honoured now. */
+  canResume: (
+    received: number,
+    worker: string | undefined,
+    seal: boolean,
+  ) => boolean;
   /** Carries the session on `conn` from now on, after sending `welcome`. */
   resume: (conn: SessionConnection, hello: HelloMessage) => Promise<void>;
 }
@@ -186,6 +190,14 @@ export interface SessionConnection {
   }) => void;
   /** Ends the whole session: what the channel's `close()` calls. */
   end?: (code: string, reason?: string) => Promise<void>;
+  /** Which key verified the `hello`: a new session signs with it. */
+  readonly keyIndex: number;
+  /**
+   * Whether the session the `hello` opens is sealed (binary frames only):
+   * asked by the gateway, or the channel is not declared confidential. A
+   * resume is honoured only into a session sealed the same way.
+   */
+  readonly seal: boolean;
 }
 
 /** One live session, as the executor's registry holds it. */
@@ -213,9 +225,15 @@ function checkIo(io: ExecutorSessionIO): void {
     );
   }
   const encoding = io.capabilities?.encoding;
-  if (encoding !== "text") {
+  if (encoding !== "text" && encoding !== "binary") {
     throw new ConfigError(
-      `acceptSession(): this version carries text frames only, and the transport declares encoding ${JSON.stringify(encoding)}`,
+      `acceptSession(): a transport carries "text" or "binary" frames, and this one declares encoding ${JSON.stringify(encoding)}`,
+    );
+  }
+  const confidential = io.capabilities.confidential;
+  if (confidential !== undefined && typeof confidential !== "boolean") {
+    throw new ConfigError(
+      "acceptSession(): capabilities.confidential is a boolean",
     );
   }
 }
@@ -313,6 +331,7 @@ export function acceptExecutorSession(
 ): ExecutorSession {
   checkIo(io);
   const label = typeof io.label === "string" ? io.label : "session";
+  const binary = io.capabilities.encoding === "binary";
   let settle!: (close: ExecutorSessionClose) => void;
   const closed = new Promise<ExecutorSessionClose>((resolve) => {
     settle = resolve;
@@ -359,6 +378,7 @@ export function acceptExecutorSession(
         role: "e",
         keys: core.keys,
         mac: core.mac,
+        encoding: binary ? "binary" : "text",
         send: (frame) => io.send(frame),
         ...(io.capabilities.maxFrameBytes === undefined
           ? {}
@@ -400,14 +420,32 @@ export function acceptExecutorSession(
         await refuse("UNSUPPORTED_PROTOCOL", "no protocol in common");
         return;
       }
-      conn = { io, label, frames: iterator, finish };
+      if (greeting.seal === true && !binary) {
+        // Text frames have no sealed form: the gateway would expect what
+        // this side cannot give.
+        await refuse("VALIDATION", "seal asked on text frames");
+        return;
+      }
+      // Sealed when the gateway asks, or when this side cannot vouch for
+      // the channel: a binary transport not declared confidential.
+      const seal =
+        binary &&
+        (greeting.seal === true || io.capabilities.confidential !== true);
+      conn = {
+        io,
+        label,
+        frames: iterator,
+        finish,
+        keyIndex: opened.keyIndex,
+        seal,
+      };
       const asked = greeting.resume ?? undefined;
       const held =
         asked === undefined ? undefined : core.resumable.get(asked.sid);
       if (
         asked !== undefined &&
         held !== undefined &&
-        held.canResume(asked.received, greeting.worker?.id)
+        held.canResume(asked.received, greeting.worker?.id, seal)
       ) {
         await held.resume(conn, greeting);
         return;
@@ -474,6 +512,8 @@ class SessionState implements ResumableSession {
   #messageLimit = 0;
   /** Whether this session has been told to send nothing new. */
   #draining = false;
+  /** Whether the session's frames are sealed: fixed by its first `hello`. */
+  #seal = false;
   /** Each job's run until its outcome is queued: what `idle()` waits for. */
   readonly #pending = new Set<Promise<void>>();
   /** The session as the executor's registry holds it. */
@@ -531,6 +571,7 @@ class SessionState implements ResumableSession {
       role: "e",
       keys: core.keys,
       mac: core.mac,
+      encoding: io.capabilities.encoding === "binary" ? "binary" : "text",
       send: (frame) => io.send(frame),
       outboxBytes: core.resumeBufferBytes,
       ackDelayMs: ackDelayOf(greeting),
@@ -556,9 +597,13 @@ class SessionState implements ResumableSession {
     const asked = greeting.want?.heartbeatMs ?? greeting.want?.keepaliveMs;
     this.#heartbeatMs = Math.max(core.heartbeatMs, asked ?? core.heartbeatMs);
     const nonce = createFrameNonce();
+    // Everything from the welcome on is signed with the key that verified
+    // the hello, which a gateway still on an older key can read.
+    this.#channel.useKey(conn.keyIndex);
+    this.#seal = conn.seal;
     await this.#channel.handshake(this.#welcome(nonce, null), greeting.nonce);
     const sid = sessionId(greeting.nonce, nonce);
-    this.#channel.begin(sid);
+    await this.#channel.begin(sid, conn.seal);
     core.resumable.set(sid, this);
     this.#register(this.live);
     this.#attach(conn);
@@ -592,15 +637,27 @@ class SessionState implements ResumableSession {
       capacity: core.capacity(),
       features: sessionFeatures(core),
       resumed,
+      ...(this.#seal ? { seal: true } : {}),
       now,
       at: now,
     } satisfies WelcomeMessage as unknown as FrameMessage;
   }
 
-  canResume(received: number, worker: string | undefined): boolean {
+  /**
+   * Whether a `hello` asking to resume from `received` can: the same worker,
+   * a point the channel can replay from, and a session sealed as the new
+   * channel needs (`seal`), so a resume never changes whether frames are
+   * sealed.
+   */
+  canResume(
+    received: number,
+    worker: string | undefined,
+    seal: boolean,
+  ): boolean {
     return (
       !this.#ended &&
       worker === this.#greeting.worker?.id &&
+      seal === this.#seal &&
       this.#channel.canAttach(received)
     );
   }

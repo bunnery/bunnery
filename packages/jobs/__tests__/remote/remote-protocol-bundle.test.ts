@@ -5,7 +5,8 @@ import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "bun:test";
 
 /**
- * The frame codec, the replay window and the SSE parser
+ * The frame codecs (text and binary, the binary one's sealing included), the
+ * replay window and the SSE parser
  * (`lib/remote/protocol/`) are browser-safe like the rest of `./remote`'s
  * graph: an executor in a V8 isolate frames its stream with them. They are
  * not exported (Q-2.3), so `remote-bundle.test.ts`, which follows the entry,
@@ -25,10 +26,12 @@ const PROTOCOL = join(LIB, "remote/protocol/");
 /** What a protocol file may resolve to at runtime. */
 const ALLOWED = new Set(
   [
+    "remote/protocol/binary.ts",
     "remote/protocol/frame.ts",
     "remote/protocol/http-stream.ts",
     "remote/protocol/sequence.ts",
     "remote/protocol/sse.ts",
+    "remote/aead.ts",
     "remote/constants.ts",
     "remote/mac.ts",
     "remote/signing.ts",
@@ -93,8 +96,9 @@ function confineTo(entry: string): BunPlugin {
 const confine = confineTo(SSE_ENTRY);
 
 describe("lib/remote/protocol is browser-safe", () => {
-  it("holds exactly the five modules this test knows", async () => {
+  it("holds exactly the six modules this test knows", async () => {
     expect((await readdir(PROTOCOL)).sort()).toEqual([
+      "binary.ts",
       "frame.ts",
       "http-stream.ts",
       "sequence.ts",
@@ -106,6 +110,7 @@ describe("lib/remote/protocol is browser-safe", () => {
   it("bundles for the browser with every resolution allowed, and runs on WebCrypto", async () => {
     const result = await Bun.build({
       entrypoints: [
+        "binary.ts",
         "frame.ts",
         "http-stream.ts",
         "sequence.ts",
@@ -151,6 +156,29 @@ describe("lib/remote/protocol is browser-safe", () => {
       expect(
         decoded.ok && new TextFrameWindow().admit(decoded.frame).verdict,
       ).toBe("deliver");
+
+      // The binary codec, sealed, on WebCrypto alone (HKDF and AES-GCM).
+      const binary = (await import(
+        join(dir, "binary.js")
+      )) as typeof import("../../lib/remote/protocol/binary");
+      const sid = "q3JtZ2FfZ3c0bE1uUXpXRA.Ym9iX2V4ZWN1dG9yX25vbg";
+      const gateway = await binary.sessionCiphers(key, sid, "g");
+      const executor = await binary.sessionCiphers(key, sid, "e");
+      const sealed = await binary.encodeBinaryFrame(
+        { op: "ping", id: "p2" },
+        { pn: 1, seq: 1, ack: 0 },
+        { sid, dir: "g", cipher: gateway.send },
+      );
+      const opened = await binary.decodeBinaryFrame(sealed, {
+        keys: [key],
+        sid,
+        dir: "g",
+        cipher: executor.receive,
+      });
+      expect(opened.ok && opened.frame.message).toEqual({
+        op: "ping",
+        id: "p2",
+      });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

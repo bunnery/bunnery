@@ -26,6 +26,8 @@ import { redactDetail, redactingLogger } from "../../provider/redact";
 import { warnUnmappedThrow } from "../../provider/version";
 import { httpsFacet, isLoopback } from "../../providers/https/facet";
 import { wsFacet } from "../../providers/ws/facet";
+import { tcpFacet } from "../../providers/tcp/facet";
+import { parseTcpUrl } from "../../providers/tcp/socket";
 import { ConfigError } from "../../shared/errors";
 
 /** How much two limits may differ before the worker says so. */
@@ -90,11 +92,44 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The schemes the built-in `tcp` facet dials. */
+const TCP_SCHEMES: ReadonlySet<string> = new Set(["tcp+tls:", "tcp:", "unix:"]);
+
+/** Whether a URL is one the `tcp` facet dials: `tcp+tls:`, `tcp:` or `unix:`. */
+export function isTcpUrl(url: URL): boolean {
+  return TCP_SCHEMES.has(url.protocol);
+}
+
+/**
+ * What the record and the logs call an endpoint: its origin, or for a
+ * `tcp` URL (which has none) its scheme and host and port, or its path.
+ */
+export function endpointOrigin(url: URL): string {
+  if (!isTcpUrl(url)) {
+    return url.origin;
+  }
+  const parsed = parseTcpUrl(url);
+  return parsed.ok ? parsed.endpoint.label : url.protocol;
+}
+
 /**
  * Checks an endpoint's URL: `http:` and `ws:` only to a loopback address,
- * and never credentials in it.
+ * and never credentials in it. A `tcp:` URL needs no loopback: its frames
+ * are sealed.
  */
 function checkUrl(url: URL, from: string): void {
+  if (isTcpUrl(url)) {
+    const parsed = parseTcpUrl(url);
+    if (!parsed.ok) {
+      throw new ConfigError(
+        `${from} is not a usable tcp URL: ${parsed.reason}`,
+        {
+          target: "endpoint",
+        },
+      );
+    }
+    return;
+  }
   if (
     (url.protocol === "http:" || url.protocol === "ws:") &&
     !isLoopback(url)
@@ -181,23 +216,29 @@ export class EndpointTransport {
     this.#tls = tls;
     this.#logger = logger;
     if (provider === undefined) {
-      // A plain url: the built-in facet of its scheme, as `httpsExecute` or
-      // `wsExecute` builds it.
+      // A plain url: the built-in facet of its scheme, as `httpsExecute`,
+      // `wsExecute` or `tcpExecute` builds it.
+      const tcp = url === undefined ? undefined : parseTcpUrl(url);
       this.#facet =
-        url !== undefined && url.protocol.startsWith("ws")
-          ? wsFacet()
-          : httpsFacet();
+        tcp?.ok === true
+          ? tcpFacet({ endpoint: tcp.endpoint })
+          : url !== undefined && url.protocol.startsWith("ws")
+            ? wsFacet()
+            : httpsFacet();
     } else {
       this.#facet = executeReadiness(provider.execute!).settled();
     }
     if (url !== undefined && this.#facet?.locate === undefined) {
-      this.#located = { url, label: url.origin };
+      this.#located = { url, label: endpointOrigin(url) };
     }
   }
 
   /** The record's name for the endpoint: its label, else its URL's origin, once known. */
   label(): string | undefined {
-    return this.#located?.label ?? this.#url?.origin;
+    return (
+      this.#located?.label ??
+      (this.#url === undefined ? undefined : endpointOrigin(this.#url))
+    );
   }
 
   /** The endpoint as messages name it: {@link label}, else the provider that will locate it. */
@@ -361,7 +402,7 @@ export class EndpointTransport {
           cause: undefined,
         });
       }
-      this.#located = { url: this.#url, label: this.#url.origin };
+      this.#located = { url: this.#url, label: endpointOrigin(this.#url) };
       return this.#located;
     }
     const locate = facet.locate;
@@ -391,7 +432,7 @@ export class EndpointTransport {
         label:
           typeof found.label === "string" && found.label.length > 0
             ? found.label
-            : url.origin,
+            : endpointOrigin(url),
       };
       return this.#located;
     })().finally(() => {

@@ -71,7 +71,13 @@ import {
 } from "../../shared/errors";
 import { EndpointHealth } from "./health";
 import { EndpointSessions, SessionRefused } from "./sessions";
-import { EndpointTransport, TransportFailed } from "./transport";
+import {
+  endpointOrigin,
+  EndpointTransport,
+  isTcpUrl,
+  TransportFailed,
+} from "./transport";
+import { parseTcpUrl } from "../../providers/tcp/socket";
 import { heldTogether, readInvokeStream, TextFrameWindow } from "./stream";
 
 /**
@@ -92,6 +98,13 @@ export interface RemoteEndpointTarget {
    * a loopback address (`localhost`, `127.0.0.1`, `[::1]`), for tests and a
    * sidecar on the same machine. No credentials in the URL: put a platform's
    * own authentication in `headers`.
+   *
+   * `tcp+tls://host:port`, `tcp://host:port` and `unix:///path` reach an
+   * executor served by `serveTcp()`, one long-lived session per connection
+   * (the port defaults to 7443). Over `tcp:` to anything but a loopback
+   * address every frame after the handshake is sealed with AES-256-GCM.
+   * Such a URL takes no `binding` or `headers`, and `tls` only with
+   * `tcp+tls:`.
    *
    * Required unless `provider` finds the endpoint itself (its facet has
    * `locate()`); then it must not be given.
@@ -564,6 +577,16 @@ function endpointUrl(value: unknown): URL {
       { target: "endpoint" },
     );
   }
+  if (isTcpUrl(url)) {
+    const parsed = parseTcpUrl(url);
+    if (!parsed.ok) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } url ${parsed.reason}`,
+        { target: "endpoint", protocol: url.protocol },
+      );
+    }
+    return url;
+  }
   if (url.protocol.startsWith("ws")) {
     const problem = wsUrlProblem(url);
     if (problem !== undefined) {
@@ -574,7 +597,7 @@ function endpointUrl(value: unknown): URL {
     }
   } else if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new ConfigError(
-      `target { kind: "endpoint" } url must be https: or wss: (or http: or ws: to a loopback address, or ws+unix: to a Unix socket), not ${url.protocol}`,
+      `target { kind: "endpoint" } url must be https:, wss:, tcp+tls: or tcp: (or http: or ws: to a loopback address), or ws+unix: or unix: for a Unix socket, not ${url.protocol}`,
       { target: "endpoint", protocol: url.protocol },
     );
   }
@@ -650,6 +673,31 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     );
   }
   const url = target.url === undefined ? undefined : endpointUrl(target.url);
+  if (url !== undefined && isTcpUrl(url) && provider === undefined) {
+    // A tcp session carries frames, not HTTP requests: nothing to stream
+    // or not, and no headers to set.
+    if (target.binding !== undefined) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } binding applies to an https: url, and this one is ${url.protocol} (the tcp binding)`,
+        { target: "endpoint", binding: target.binding },
+      );
+    }
+    if (
+      target.headers !== undefined &&
+      Object.keys(target.headers).length > 0
+    ) {
+      throw new ConfigError(
+        `target { kind: "endpoint" } headers apply to an https: url, and this one is ${url.protocol}: a tcp session has no headers`,
+        { target: "endpoint" },
+      );
+    }
+    if (target.tls !== undefined && url.protocol !== "tcp+tls:") {
+      throw new ConfigError(
+        `target { kind: "endpoint" } tls applies to a tcp+tls: url, and this one is ${url.protocol}`,
+        { target: "endpoint" },
+      );
+    }
+  }
 
   const secrets =
     typeof target.secret === "string"
@@ -801,7 +849,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
 
   return {
     url,
-    origin: url?.origin,
+    origin: url === undefined ? undefined : endpointOrigin(url),
     provider,
     secret: secrets,
     binding: target.binding,

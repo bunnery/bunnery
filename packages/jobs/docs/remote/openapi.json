@@ -1136,6 +1136,9 @@
               "type": "string"
             }
           },
+          "seal": {
+            "type": "boolean"
+          },
           "at": {
             "type": "integer",
             "minimum": 0
@@ -4092,6 +4095,9 @@
                 "type": "null"
               }
             ]
+          },
+          "seal": {
+            "type": "boolean"
           },
           "now": {
             "type": "integer",

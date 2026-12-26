@@ -37,6 +37,7 @@ import type { StreamEnd, StreamJob } from "./stream";
 import type { EndpointTransport } from "./transport";
 import { WORKER_PROTOCOL_VERSION } from "../../remote/constants";
 import { RemoteMessageTooLargeError } from "../../shared/errors";
+import { nodeAesGcm } from "../../remote/host/aead";
 import { nodeHmacSha256 } from "../../remote/host/mac";
 import { createFrameNonce, sessionId } from "../../remote/protocol/frame";
 import {
@@ -498,7 +499,6 @@ export class EndpointSessions {
       welcome: WelcomeMessage;
     },
   ): GatewaySession {
-    shaken.channel.begin(sessionId(shaken.nonce, shaken.welcome.nonce));
     this.#welcome = shaken.welcome;
     const session = new GatewaySession(shaken.channel, duplex, shaken.welcome);
     this.#owners.set(shaken.channel, session);
@@ -529,11 +529,25 @@ export class EndpointSessions {
     welcome: WelcomeMessage;
     frames: AsyncIterator<Uint8Array>;
   }> {
-    const { keys } = this.#options;
+    const { keys, transport } = this.#options;
+    const capabilities = transport.capabilities();
+    const binary = capabilities?.encoding === "binary";
+    // A binary channel the transport cannot vouch for is sealed; text frames
+    // have no sealed form, and travel only over TLS or loopback. A resumed
+    // session keeps the seal it began with.
+    const seal =
+      resume === undefined
+        ? binary && capabilities?.confidential !== true
+        : resume.channel.sealed;
     const channel: SessionChannel = new SessionChannel({
       role: "g",
       keys,
       mac: nodeHmacSha256,
+      encoding: binary ? "binary" : "text",
+      aesGcm: nodeAesGcm,
+      ...(capabilities === undefined
+        ? {}
+        : { maxFrameBytes: capabilities.maxFrameBytes }),
       send: duplex.send,
       onFull: () => {
         // A session that fills its outbox while its channel is down cannot
@@ -562,6 +576,7 @@ export class EndpointSessions {
         keepaliveMs: this.#options.keepaliveMs,
         ackDelayMs: SESSION_ACK_DELAY_MS,
       },
+      ...(seal ? { seal: true } : {}),
       ...(resume === undefined
         ? {}
         : {
@@ -635,6 +650,34 @@ export class EndpointSessions {
       throw new SessionRefused("its welcome is not an executor's", true);
     }
     const welcome = parsed.value as WelcomeMessage;
+    const sealed = welcome.seal === true;
+    if (sealed !== seal && (seal || !binary)) {
+      // Asked to seal and refused, or a seal on text frames: the welcome
+      // is authentic, so this is the executor's choice, not tampering.
+      throw new SessionRefused(
+        seal
+          ? "it would not seal the session, and the path to it is not confidential"
+          : "it asked to seal text frames, which have no sealed form",
+        true,
+        "VALIDATION",
+      );
+    }
+    if (
+      resume !== undefined &&
+      welcome.resumed !== undefined &&
+      welcome.resumed !== null &&
+      sealed !== seal
+    ) {
+      // A resume must not change whether frames are sealed.
+      throw new SessionRefused(
+        "it resumed the session sealed differently from how it began",
+        true,
+        "VALIDATION",
+      );
+    }
+    // The new session's id and keys. A resumed session goes on with its own
+    // channel, and this one is dropped.
+    await channel.begin(sessionId(nonce, welcome.nonce), sealed);
     return { channel, nonce, welcome, frames: iterator };
   }
 

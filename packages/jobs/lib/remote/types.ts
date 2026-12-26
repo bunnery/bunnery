@@ -557,6 +557,12 @@ export interface HelloMessage {
   } | null;
   /** The dialler's features. */
   features?: Record<string, string>;
+  /**
+   * Binary frames only: `true` asks for every frame after the handshake to
+   * be sealed (AES-256-GCM), because the dialler's path is not confidential.
+   * Absent means `false`.
+   */
+  seal?: boolean;
   /** The sender's clock, epoch ms; informative. */
   at?: number;
 }
@@ -606,6 +612,12 @@ export interface WelcomeMessage {
     /** The last `seq` of the dialler's the dialled side delivered. */
     received: number;
   } | null;
+  /**
+   * Binary frames only: `true` when every frame after the handshake is
+   * sealed, both ways. It is the `hello`'s `seal`, or `true` when the dialled
+   * side's own view of the channel is not confidential. Absent means `false`.
+   */
+  seal?: boolean;
   /** Its clock, epoch ms, for measuring skew. */
   now: number;
   /** The sender's clock, epoch ms; informative. */

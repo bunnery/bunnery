@@ -1,35 +1,62 @@
 /**
- * One side of a session's text-frame channel: what both the gateway and the
- * executor do with each frame once a session transport hands it over.
+ * One side of a session's frame channel: what both the gateway and the
+ * executor do with each frame once a session transport hands it over, in
+ * either encoding (text lines, or binary frames on `tcp`).
  *
  * - **Sending** numbers each sequenced frame (`seq` from 1), carries the
  *   last `seq` delivered from the peer as `ack`, MACs it under the session
- *   id and this side's role, and hands the line to the transport in order:
- *   sends are chained, so `seq` order is send order even when callers do not
- *   wait for each other.
- * - **Receiving** verifies the MAC under the session id and the **peer's**
- *   role, then the order (`TextFrameWindow`): a duplicate is dropped, a gap
- *   or an acknowledgement of a frame never sent ends the session.
+ *   id and this side's role (or seals it, on a sealed binary session), and
+ *   hands it to the transport in order: sends are chained, so `seq` order
+ *   is send order even when callers do not wait for each other.
+ * - **Receiving** verifies the MAC (or opens the seal) under the session id
+ *   and the **peer's** role, then the order (`TextFrameWindow`): a duplicate
+ *   is dropped, a gap or an acknowledgement of a frame never sent ends the
+ *   session. A binary frame's packet number must also rise on every frame.
  *
  * The handshake frames (`hello`, `welcome`) are MAC'd before the session id
- * exists: `hello` with `-`, `welcome` with the `hello`'s nonce.
+ * exists: `hello` with `-`, `welcome` with the `hello`'s nonce. The side
+ * that verified a `hello` signs everything after with the key that verified
+ * it ({@link SessionChannel.useKey}), so a peer still on an older key of a
+ * rotation can read the answer.
  *
- * **The reliability layer.** Every sequenced frame is kept, as the exact
- * line sent, in an **outbox** until the peer acknowledges it, so a session
- * whose channel drops can be resumed on another: {@link SessionChannel.detach}
- * keeps sending into the outbox only, and {@link SessionChannel.attach}
- * drops what the peer says it received and replays the rest byte for byte,
- * before anything new. The outbox is bounded (`outboxBytes`): a send waits
- * while it is full, so a peer that stops acknowledging slows its sender
- * rather than growing it; a single frame larger than the bound is let
- * through only into an empty outbox. A side that has delivered a frame and
- * sends nothing within `ackDelayMs` sends a bare `ack`. Internal;
- * browser-safe.
+ * **The reliability layer.** Every sequenced frame is kept in an **outbox**
+ * until the peer acknowledges it, so a session whose channel drops can be
+ * resumed on another: {@link SessionChannel.detach} keeps sending into the
+ * outbox only, and {@link SessionChannel.attach} drops what the peer says it
+ * received and replays the rest in order, before anything new. A text frame
+ * is kept as the exact line sent and replayed byte for byte. A binary frame
+ * is kept as its checked payload and built again for each transmission,
+ * under the next packet number and the latest `ack`: its packet number is
+ * the AES-GCM nonce of a sealed session, so it must never repeat, and it
+ * must rise in the order frames reach the wire, where the peer checks it. So
+ * every binary frame, a bare `ack` and a replay included, takes its packet
+ * number in one queue that encodes and hands over one frame at a time. The
+ * counter belongs to the channel, which outlives each connection, so it
+ * never restarts within a session.
+ *
+ * The outbox is bounded (`outboxBytes`): a send waits while it is full, so a
+ * peer that stops acknowledging slows its sender rather than growing it; a
+ * single frame larger than the bound is let through only into an empty
+ * outbox. A side that has delivered a frame and sends nothing within
+ * `ackDelayMs` sends a bare `ack`. Internal; browser-safe.
  */
 
+import type { AesGcm } from "../aead";
 import type { HmacSha256 } from "../mac";
+import type { BinaryFramePayload, SessionCiphers } from "./binary";
 import type { FrameMessage, FrameRole } from "./frame";
+import { ConfigError } from "../../shared/errors";
 import { utf8 } from "../mac";
+import {
+  BINARY_HEADER_BYTES,
+  BINARY_MAC_BYTES,
+  binaryFrameBytes,
+  binaryFramePayload,
+  decodeBinaryFrame,
+  encodeBinaryPayload,
+  FLAG_HANDSHAKE,
+  sessionCiphers,
+} from "./binary";
 import { decodeTextFrame, encodeTextFrame, HELLO_SID } from "./frame";
 import { TextFrameWindow } from "./sequence";
 
@@ -43,11 +70,15 @@ export const SESSION_OUTBOX_BYTES = 4 * 1024 * 1024;
 export const SESSION_ACK_DELAY_MS = 50;
 
 /**
- * How many UTF-8 bytes a frame carrying `message` takes, its header included:
- * the magic, `seq`, `ack` and MAC, about 70 bytes, are counted as 96.
+ * How many bytes a frame carrying `message` takes, its header included: a
+ * text frame's magic, `seq`, `ack` and MAC, about 70 bytes, are counted as
+ * 96, as is a binary frame's 48-byte header and 32-byte tag.
  */
 export function messageFrameBytes(message: object): number {
-  return new TextEncoder().encode(JSON.stringify(message)).byteLength + 96;
+  return (
+    new TextEncoder().encode(JSON.stringify(message)).byteLength +
+    Math.max(96, BINARY_HEADER_BYTES + BINARY_MAC_BYTES)
+  );
 }
 
 /** What {@link SessionChannel.receive} found in one frame. */
@@ -75,14 +106,18 @@ export type SessionReceipt =
 export interface SessionChannelOptions {
   /** This side's role: `"g"` for the gateway, `"e"` for the executor. */
   role: FrameRole;
-  /** The secret's keys as UTF-8 bytes: the first signs, any verifies. */
+  /** The secret's keys as UTF-8 bytes: the first signs (see {@link SessionChannel.useKey}), any verifies. */
   keys: readonly Uint8Array[];
   /** The MAC implementation. */
   mac: HmacSha256;
   /** Hands one frame to the transport. Rejects when the channel is gone. */
   send: (frame: Uint8Array) => Promise<void>;
-  /** The longest frame accepted, in UTF-8 bytes. Default {@link SESSION_MAX_FRAME_BYTES}. */
+  /** The longest frame accepted, in bytes. Default {@link SESSION_MAX_FRAME_BYTES}. */
   maxFrameBytes?: number;
+  /** `"text"` lines (the default) or `"binary"` frames. */
+  encoding?: "text" | "binary";
+  /** The AES-256-GCM implementation, for a sealed binary session. Default WebCrypto. */
+  aesGcm?: AesGcm;
   /** The outbox bound, in bytes: a send waits while it is full. Default {@link SESSION_OUTBOX_BYTES}. */
   outboxBytes?: number;
   /**
@@ -103,8 +138,12 @@ export interface SessionChannelOptions {
 interface OutboxEntry {
   /** Its `seq`. */
   readonly seq: number;
-  /** The line exactly as sent, for a replay byte for byte. */
-  readonly bytes: Uint8Array;
+  /** The bytes it takes on the wire, counted against the outbox bound. */
+  readonly size: number;
+  /** A text frame: the line exactly as sent, for a replay byte for byte. */
+  readonly bytes?: Uint8Array;
+  /** A binary frame: its payload, built again under a new packet number on a replay. */
+  readonly frame?: BinaryFramePayload;
 }
 
 /** Thrown to a send waiting for room when the channel is disposed. */
@@ -128,6 +167,17 @@ export function frameText(frame: Uint8Array): string {
       : text;
 }
 
+/** A decoded frame from the peer, or why it was refused. */
+type Decoded =
+  | {
+      ok: true;
+      seq: number;
+      ack: number;
+      message: FrameMessage;
+      keyIndex: number;
+    }
+  | { ok: false; reason: string; detail: string };
+
 /** One side of one session's frame channel. */
 export class SessionChannel {
   /** This side's role. */
@@ -138,10 +188,22 @@ export class SessionChannel {
   #sid: string | undefined;
   /** The last `seq` this side sent. */
   #sent = 0;
+  /** The frame encoding. */
+  readonly #binary: boolean;
+  /** Which of the keys signs: the first, or the one that verified the peer's `hello`. */
+  #keyIndex = 0;
+  /** The next packet number this side sends (binary), for the channel's whole life. */
+  #pn = 0;
+  /** The last packet number received from the peer (binary); `-1` before any. */
+  #peerPn = -1;
+  /** A sealed session's ciphers, from {@link begin}. */
+  #ciphers: SessionCiphers | undefined;
   /** What has been delivered from the peer, and what it has acknowledged. */
   readonly #window = new TextFrameWindow();
-  /** The send chain: each frame goes out after the one before it. */
+  /** The send chain: each sequenced frame goes out after the one before it. */
   #chain: Promise<void> = Promise.resolve();
+  /** The wire queue (binary): packet numbers are taken here, in the order frames go out. */
+  #wire: Promise<void> = Promise.resolve();
   /** The construction options. */
   readonly #options: SessionChannelOptions;
   /** Where frames go now; `undefined` while detached. */
@@ -172,9 +234,37 @@ export class SessionChannel {
     this.#options = options;
     this.role = options.role;
     this.peer = options.role === "g" ? "e" : "g";
+    this.#binary = options.encoding === "binary";
     this.#transport = options.send;
     this.#limit = options.outboxBytes ?? SESSION_OUTBOX_BYTES;
     this.#ackDelay = options.ackDelayMs ?? SESSION_ACK_DELAY_MS;
+  }
+
+  /** Whether frames after the handshake are sealed. */
+  get sealed(): boolean {
+    return this.#ciphers !== undefined;
+  }
+
+  /**
+   * Signs with the key at `index` from now on: the executor's side calls it
+   * with the index of the key that verified the `hello`, before it answers.
+   */
+  useKey(index: number): void {
+    if (
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= this.#options.keys.length
+    ) {
+      throw new ConfigError("useKey(): not the index of one of the keys", {
+        index,
+      });
+    }
+    this.#keyIndex = index;
+  }
+
+  /** The key this side signs with. */
+  get #key(): Uint8Array {
+    return this.#options.keys[this.#keyIndex];
   }
 
   /** The session id, once set. */
@@ -207,8 +297,22 @@ export class SessionChannel {
     return this.#transport !== undefined;
   }
 
-  /** Sets the session id, once the handshake is done. */
-  begin(sid: string): void {
+  /**
+   * Sets the session id, once the handshake is done, and with `seal` derives
+   * the session's direction keys from the signing key: binary frames only.
+   */
+  async begin(sid: string, seal = false): Promise<void> {
+    if (seal) {
+      if (!this.#binary) {
+        throw new ConfigError("Only binary frames are sealed");
+      }
+      this.#ciphers = await sessionCiphers(this.#key, sid, this.role, {
+        mac: this.#options.mac,
+        ...(this.#options.aesGcm === undefined
+          ? {}
+          : { aesGcm: this.#options.aesGcm }),
+      });
+    }
     this.#sid = sid;
   }
 
@@ -225,8 +329,9 @@ export class SessionChannel {
   /**
    * Carries the session on a new channel, once a resume is agreed:
    * `received` is the last `seq` of this side's the peer says it has. What
-   * it has leaves the outbox; the rest is sent again, byte for byte and in
-   * order, ahead of anything sent from now on.
+   * it has leaves the outbox; the rest is sent again, in order, ahead of
+   * anything sent from now on: a text frame byte for byte, a binary frame
+   * built again under the next packet number.
    *
    * @throws {Error} when the peer claims a frame this side never sent.
    */
@@ -249,26 +354,25 @@ export class SessionChannel {
     this.#transport = send;
     const sent = this.#chain.then(async () => {
       if (first !== undefined) {
-        await send(
-          utf8(
-            await encodeTextFrame(first.message, {
-              sid: first.sid,
-              dir: this.role,
-              seq: 0,
-              ack: 0,
-              key: this.#options.keys[0],
-              mac: this.#options.mac,
-            }),
-          ),
-        );
+        await (this.#binary
+          ? this.#transmit(
+              send,
+              binaryFramePayload(first.message, 0, first.sid),
+              0,
+              first.sid,
+            )
+          : send(await this.#text(first.message, first.sid, 0, 0)));
       }
       // Read when the chain reaches it, so a frame a send was still
       // encoding when attach() ran is replayed once, not twice or never.
+      const sid = this.#sid!;
       for (const entry of this.#outbox.slice(this.#head)) {
         if (this.#transport !== send) {
           return;
         }
-        await send(entry.bytes);
+        await (entry.frame === undefined
+          ? send(entry.bytes!)
+          : this.#transmit(send, entry.frame, entry.seq, sid));
       }
     });
     this.#chain = sent.catch(() => {});
@@ -306,21 +410,21 @@ export class SessionChannel {
    * for a `hello`, the `hello`'s nonce for a `welcome`.
    */
   async handshake(message: FrameMessage, sid = HELLO_SID): Promise<void> {
-    const line = await encodeTextFrame(message, {
-      sid,
-      dir: this.role,
-      seq: 0,
-      ack: 0,
-      key: this.#options.keys[0],
-      mac: this.#options.mac,
-    });
-    const bytes = utf8(line);
-    const sent = this.#chain.then(() => {
+    const sent = this.#chain.then(async () => {
       const transport = this.#transport;
       if (transport === undefined) {
         throw new Error("The session's channel is detached");
       }
-      return transport(bytes);
+      if (this.#binary) {
+        await this.#transmit(
+          transport,
+          binaryFramePayload(message, 0, sid),
+          0,
+          sid,
+        );
+        return;
+      }
+      await transport(await this.#text(message, sid, 0, 0));
     });
     this.#chain = sent.catch(() => {});
     await sent;
@@ -346,33 +450,98 @@ export class SessionChannel {
       return;
     }
     const seq = ++this.#sent;
-    // Encoded inside the chain, so `ack` is the latest at the moment it goes.
     const sent = this.#chain.then(async () => {
-      const ack = this.#window.delivered;
-      const bytes = utf8(
-        await encodeTextFrame(message, {
-          sid,
-          dir: this.role,
+      let entry: OutboxEntry;
+      let ack = 0;
+      if (this.#binary) {
+        // Checked and serialised once; the header, `ack` and tag are made
+        // on the wire, for each transmission.
+        const frame = binaryFramePayload(message, seq, sid);
+        entry = {
           seq,
-          ack,
-          key: this.#options.keys[0],
-          mac: this.#options.mac,
-        }),
-      );
-      await this.#room(bytes.byteLength);
-      this.#outbox.push({ seq, bytes });
-      this.#held += bytes.byteLength;
+          size: binaryFrameBytes(frame.payload, this.#ciphers !== undefined),
+          frame,
+        };
+      } else {
+        // Encoded inside the chain, so `ack` is the latest at the moment it goes.
+        ack = this.#window.delivered;
+        const bytes = await this.#text(message, sid, seq, ack);
+        entry = { seq, size: bytes.byteLength, bytes };
+      }
+      await this.#room(entry.size);
+      this.#outbox.push(entry);
+      this.#held += entry.size;
       const transport = this.#transport;
       if (transport === undefined) {
+        return;
+      }
+      if (entry.frame !== undefined) {
+        await this.#transmit(transport, entry.frame, seq, sid);
         return;
       }
       if (ack > this.#ackSent) {
         this.#ackSent = ack;
       }
-      await transport(bytes);
+      await transport(entry.bytes!);
     });
     this.#chain = sent.catch(() => {});
     await sent;
+  }
+
+  /** One message as a text frame's line, MAC'd with this side's key. */
+  async #text(
+    message: FrameMessage,
+    sid: string,
+    seq: number,
+    ack: number,
+  ): Promise<Uint8Array> {
+    return utf8(
+      await encodeTextFrame(message, {
+        sid,
+        dir: this.role,
+        seq,
+        ack,
+        key: this.#key,
+        mac: this.#options.mac,
+      }),
+    );
+  }
+
+  /**
+   * Builds one binary frame around `frame` and hands it to `send`, in the
+   * wire queue: the packet number is taken there, and `ack` read there, so
+   * both rise in the order frames reach the transport. A handshake frame is
+   * MAC'd with `ack` 0; every other frame is sealed on a sealed session.
+   */
+  #transmit(
+    send: (frame: Uint8Array) => Promise<void>,
+    frame: BinaryFramePayload,
+    seq: number,
+    sid: string,
+  ): Promise<void> {
+    const handshake = (frame.flags & FLAG_HANDSHAKE) !== 0;
+    const sent = this.#wire.then(async () => {
+      const ack = handshake ? 0 : this.#window.delivered;
+      const cipher = handshake ? undefined : this.#ciphers?.send;
+      const bytes = await encodeBinaryPayload(
+        frame.payload,
+        frame.flags,
+        { pn: this.#pn++, seq, ack },
+        {
+          sid,
+          dir: this.role,
+          key: this.#key,
+          mac: this.#options.mac,
+          ...(cipher === undefined ? {} : { cipher }),
+        },
+      );
+      if (ack > this.#ackSent) {
+        this.#ackSent = ack;
+      }
+      await send(bytes);
+    });
+    this.#wire = sent.catch(() => {});
+    return sent;
   }
 
   /**
@@ -380,27 +549,25 @@ export class SessionChannel {
    * room holds the chain, and the peer may be waiting for this very
    * acknowledgement to make room of its own. It occupies no place in the
    * sequence and only ever moves the peer's view forward, so its order
-   * among the other frames does not matter.
+   * among the other frames does not matter. A binary one still takes its
+   * packet number in the wire queue, which never waits for room.
    */
   async #bareAck(sid: string): Promise<void> {
     const transport = this.#transport;
     if (transport === undefined) {
       return;
     }
+    if (this.#binary) {
+      await this.#transmit(
+        transport,
+        binaryFramePayload({ op: "ack" }, 0, sid),
+        0,
+        sid,
+      );
+      return;
+    }
     const ack = this.#window.delivered;
-    const bytes = utf8(
-      await encodeTextFrame(
-        { op: "ack" },
-        {
-          sid,
-          dir: this.role,
-          seq: 0,
-          ack,
-          key: this.#options.keys[0],
-          mac: this.#options.mac,
-        },
-      ),
-    );
+    const bytes = await this.#text({ op: "ack" }, sid, 0, ack);
     if (ack > this.#ackSent) {
       this.#ackSent = ack;
     }
@@ -438,7 +605,7 @@ export class SessionChannel {
       if (entry.seq > ack) {
         break;
       }
-      this.#held -= entry.bytes.byteLength;
+      this.#held -= entry.size;
       head += 1;
     }
     if (head === outbox.length) {
@@ -481,6 +648,48 @@ export class SessionChannel {
     }, this.#ackDelay);
   }
 
+  /** Decodes one frame from the peer in this channel's encoding. */
+  async #decode(
+    frame: Uint8Array,
+    sid: string,
+    sealed: boolean,
+  ): Promise<Decoded> {
+    const maxBytes = this.#options.maxFrameBytes ?? SESSION_MAX_FRAME_BYTES;
+    if (this.#binary) {
+      const decoded = await decodeBinaryFrame(frame, {
+        keys: this.#options.keys,
+        sid,
+        dir: this.peer,
+        maxBytes,
+        mac: this.#options.mac,
+        ...(sealed && this.#ciphers !== undefined
+          ? { cipher: this.#ciphers.receive }
+          : {}),
+      });
+      if (!decoded.ok) {
+        return decoded;
+      }
+      const { pn } = decoded.frame;
+      if (pn <= this.#peerPn) {
+        return {
+          ok: false,
+          reason: "replayed",
+          detail: `Packet number ${pn} after ${this.#peerPn}: replayed or reordered`,
+        };
+      }
+      this.#peerPn = pn;
+      return { ok: true, ...decoded.frame };
+    }
+    const decoded = await decodeTextFrame(frameText(frame), {
+      keys: this.#options.keys,
+      sid,
+      dir: this.peer,
+      maxBytes,
+      mac: this.#options.mac,
+    });
+    return decoded.ok ? { ok: true, ...decoded.frame } : decoded;
+  }
+
   /**
    * Verifies a handshake frame from the peer under `sid` (`-` for a
    * `hello`, the `hello`'s nonce for a `welcome`). The message, or a reason.
@@ -494,6 +703,8 @@ export class SessionChannel {
         ok: true;
         /** The message. */
         message: FrameMessage;
+        /** Which key verified it: what {@link useKey} takes. */
+        keyIndex: number;
       }
     | {
         /** Refused. */
@@ -502,20 +713,18 @@ export class SessionChannel {
         detail: string;
       }
   > {
-    const decoded = await decodeTextFrame(frameText(frame), {
-      keys: this.#options.keys,
-      sid,
-      dir: this.peer,
-      maxBytes: this.#options.maxFrameBytes ?? SESSION_MAX_FRAME_BYTES,
-      mac: this.#options.mac,
-    });
+    const decoded = await this.#decode(frame, sid, false);
     if (!decoded.ok) {
       return { ok: false, detail: decoded.detail };
     }
-    if (decoded.frame.seq !== 0) {
+    if (decoded.seq !== 0) {
       return { ok: false, detail: "A handshake frame is unsequenced" };
     }
-    return { ok: true, message: decoded.frame.message };
+    return {
+      ok: true,
+      message: decoded.message,
+      keyIndex: decoded.keyIndex,
+    };
   }
 
   /** Verifies and orders one frame from the peer. */
@@ -528,13 +737,7 @@ export class SessionChannel {
         detail: "A session frame before the handshake",
       };
     }
-    const decoded = await decodeTextFrame(frameText(frame), {
-      keys: this.#options.keys,
-      sid,
-      dir: this.peer,
-      maxBytes: this.#options.maxFrameBytes ?? SESSION_MAX_FRAME_BYTES,
-      mac: this.#options.mac,
-    });
+    const decoded = await this.#decode(frame, sid, true);
     if (!decoded.ok) {
       return {
         kind: "fatal",
@@ -547,7 +750,7 @@ export class SessionChannel {
         detail: decoded.detail,
       };
     }
-    const verdict = this.#window.admit(decoded.frame, this.#sent);
+    const verdict = this.#window.admit(decoded, this.#sent);
     switch (verdict.verdict) {
       case "duplicate":
         return { kind: "drop" };
@@ -570,9 +773,9 @@ export class SessionChannel {
         if (verdict.verdict === "deliver") {
           this.#scheduleAck();
         }
-        return decoded.frame.message.op === "ack"
+        return decoded.message.op === "ack"
           ? { kind: "drop" }
-          : { kind: "message", message: decoded.frame.message };
+          : { kind: "message", message: decoded.message };
     }
   }
 }

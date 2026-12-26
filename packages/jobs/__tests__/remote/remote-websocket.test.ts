@@ -462,7 +462,7 @@ describe("the options", () => {
       "url must be wss: unless it is a loopback address",
     );
     expect(refused(target("ftp://media.example.com/jobs"))).toBe(
-      'target { kind: "endpoint" } url must be https: or wss: (or http: or ws: to a loopback address, or ws+unix: to a Unix socket), not ftp:',
+      'target { kind: "endpoint" } url must be https:, wss:, tcp+tls: or tcp: (or http: or ws: to a loopback address), or ws+unix: or unix: for a Unix socket, not ftp:',
     );
     expect(refused(target("ws+unix:///"))).toContain(
       "url must name the socket's path",
