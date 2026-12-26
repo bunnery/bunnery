@@ -55,3 +55,14 @@ negative control.
 | [`auth.ts`](./03-modules/auth.ts) | `--with auth`: `src/auth.ts`, its test, @bunnery/auth and better-auth, the sql module it brings in (`result.implied`), `BETTER_AUTH_SECRET` required with no value and `BETTER_AUTH_URL` with its default, the secret as the first next step; the start refused without the secret and with the placeholder, naming the key; a sign-up and a sign-in setting the session cookie, `GET /me` answering with it and `401` without; the sixth sign-in within a minute a `429`; the user kept over a restart; the app without auth keeping the `POST /login` stub, and `--without security` not limiting the sign-ins |
 | [`ui.ts`](./03-modules/ui.ts) | `--with jobs,ui`: `src/admin.ts`, both consoles, `src/documents.ts` and their tests, @bunnery/ui, auth and sql brought in, `SECURITY_OWNERS` optional with no value, a typed client without the admin routes; a signed-out browser sent to `/auth/sign-in`, the APIs `401` signed out and `403` to a user who is not an owner, then `200` once their id is in `SECURITY_OWNERS` after a restart; `--without security` making the jobs console alone, and `--with ui --without security` refused |
 | [`encryption.ts`](./03-modules/encryption.ts) | `--with encryption`: `src/encryption.ts`, the encrypting client `src/client/encrypted.ts`, their test, @bunnery/encryption, `ENCRYPTION_PRIVATE_KEYS` required with no value, the map marking `POST /secure/echo` encrypted; the start refused without the keys and with the placeholder; `GET /encryption-keys` answering the public key, an encrypted `POST /secure/echo` answered encrypted (and the text nowhere in what was sent), a plain one `415`, a copy `409`, one for another key `422`; the app without it has no such route |
+
+### 04 — The nest base
+
+Each app is made with `scaffold({ base: "nest" })` and started with its own
+`start` script's file, `bun src/main.ts`, beside a common app with the same
+packages.
+
+| File | Shows |
+|---|---|
+| [`base.ts`](./04-nest/base.ts) | `--base nest`: `src/main.ts`, `src/app.module.ts`, the hello controller, service and DTOs, the security module, @bunnery/nest and NestJS, the decorator settings (none of it in a common app); the common app's settings key for key; `GET /health`, `GET /hello/:name` and its `400`, the security headers, and the sixth `POST /login` a `429`; a SIGTERM run through Nest's shutdown hooks, ending with status 143; without security, `/login` a `404` and no headers |
+| [`client.ts`](./04-nest/client.ts) | each set's Nest app and common app run their own `gen:client` and `check:client`, and the two maps are equal byte for byte; with security and without, the maps differ (the negative control) |

@@ -1,0 +1,24 @@
+{
+  // Strict TypeScript for a Bun app: bundler resolution, Bun's types, and no
+  // output, since Bun runs the .ts files directly. `bun run typecheck` checks it.
+  // NestJS needs the two decorator settings: Bun reads them from the
+  // tsconfig.json of the folder it runs in, so run the app's commands here.
+  "compilerOptions": {
+    "target": "ESNext",
+    "lib": ["ESNext"],
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  },
+  "include": ["src", "test"]
+}

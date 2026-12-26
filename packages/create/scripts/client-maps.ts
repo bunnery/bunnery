@@ -3,8 +3,9 @@
  * Writes the typed client's map of each shipped set into
  * `templates/client-maps/<key>.gen.ts`, generated from the set's app made
  * in the repo, so an app made with `--no-install` has the right map before
- * its first install. The base's own `src/client/api.gen.ts` is the map of
- * the base with nothing added (`common-without-security`), kept equal.
+ * its first install. Each base's own `src/client/api.gen.ts` is the map of
+ * the base with nothing added (`common-without-security`,
+ * `nest-without-security`), kept equal.
  *
  * ```bash
  * bun scripts/client-maps.ts           # rewrite them
@@ -27,11 +28,17 @@ import { OPTION_SETS, SHIPPED_MAPS } from "./sets";
 export const mapFile = (key: string): string =>
   join(PACKAGE, "templates/client-maps", `${key}.gen.ts`);
 
-/** The base's own map, which compiles the template in place. */
-const BASE_MAP = join(PACKAGE, "templates/base-common/src/client/api.gen.ts");
-
-/** The set whose map the base's own copy is. */
-const BASE_KEY = "common-without-security";
+/** Each base's own map, which compiles its template in place, by the set whose map it is. */
+const BASE_MAPS: Readonly<Record<string, string>> = {
+  "common-without-security": join(
+    PACKAGE,
+    "templates/base-common/src/client/api.gen.ts",
+  ),
+  "nest-without-security": join(
+    PACKAGE,
+    "templates/base-nest/src/client/api.gen.ts",
+  ),
+};
 
 /** Regenerates (or with `check`, compares) every shipped map; resolves the stale ones. */
 export async function clientMaps(check: boolean): Promise<string[]> {
@@ -54,8 +61,8 @@ async function eachMap(check: boolean, stale: string[]): Promise<void> {
     const result = await run(generateClient(app), app);
     if (result.code !== 0)
       throw new Error(`${key}: bun-client generate failed:\n${result.output}`);
-    const targets =
-      key === BASE_KEY ? [mapFile(key), BASE_MAP] : [mapFile(key)];
+    const base = BASE_MAPS[key];
+    const targets = base ? [mapFile(key), base] : [mapFile(key)];
     for (const target of targets) {
       const fresh =
         existsSync(target) &&

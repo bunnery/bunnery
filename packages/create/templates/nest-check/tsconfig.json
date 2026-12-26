@@ -1,0 +1,18 @@
+{
+  // The repo's view of the Nest base's templates, a project of its own beside
+  // `../tsconfig.json` because its files share their paths with the common
+  // base's (`src/app.ts`): checked like every other project here
+  // (`tsconfig.base.json`, which has the decorator settings NestJS needs and
+  // the `@bunnery/source` condition), and listed in `scripts/typecheck.ts`.
+  // `rootDirs` lays the core's and the modules' Nest folders over the base's,
+  // as in a new app. As on the common base, the modules' folders are in
+  // `rootDirs` but not in `include`: their settings exist only once their keys
+  // fill `src/env.ts`, so they are checked in each option set's composed app
+  // (`__tests__/composedApps.test.ts`).
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["bun"],
+    "rootDirs": ["../base-nest", "../core/security-nest"]
+  },
+  "include": ["../base-nest/**/*.ts", "../core/security-nest/**/*.ts"]
+}

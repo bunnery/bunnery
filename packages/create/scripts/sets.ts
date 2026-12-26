@@ -92,6 +92,20 @@ export const OPTION_SETS: readonly OptionSet[] = [
     without: ["security"],
     args: ["--with", "jobs,ui", "--without", "security"],
   },
+  {
+    key: "nest",
+    base: "nest",
+    modules: [],
+    without: [],
+    args: ["--base", "nest"],
+  },
+  {
+    key: "nest-without-security",
+    base: "nest",
+    modules: [],
+    without: ["security"],
+    args: ["--base", "nest", "--without", "security"],
+  },
 ];
 
 /** The sets whose typed client's map ships with the package, for an app made with `--no-install`. */

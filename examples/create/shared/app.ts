@@ -2,10 +2,11 @@
  * An app made by `scaffold()` and run as a user runs it: written to a
  * temporary folder, its dependencies taken from this repository's own
  * `node_modules` (linked in, so nothing is installed or fetched), then
- * started with `bun src/server.ts` and asked over HTTP.
+ * started as its `start` script starts it (`bun src/server.ts`, or
+ * `bun src/main.ts` on the nest base) and asked over HTTP.
  */
 import type { ScaffoldOptions, ScaffoldResult } from "@bunnery/create";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -18,13 +19,35 @@ const NODE_MODULES = resolve(import.meta.dir, "../../../node_modules");
 const APP_KEYS =
   /^(?:PORT|HOST|LOG_LEVEL|TRUST_PROXY|JOBS_URL|CACHE_URL|DATABASE_URL|BETTER_AUTH_SECRET|BETTER_AUTH_URL|ENCRYPTION_PRIVATE_KEYS|NODE_ENV|AGENT|CLAUDECODE|REPL_ID)$/;
 
+/** The file `dir`'s `start` script runs, started here without `bun run` so a signal reaches the app itself. */
+export function startFile(dir: string): string {
+  const manifest = JSON.parse(
+    readFileSync(join(dir, "package.json"), "utf8"),
+  ) as { scripts: Record<string, string> };
+  const file = /^bun (\S+)$/.exec(manifest.scripts.start ?? "")?.[1];
+  if (file === undefined)
+    throw new Error(`${dir}: the start script is not "bun <file>"`);
+  return file;
+}
+
+/**
+ * Resolves `undefined` after `ms`, with a timer that does not keep the
+ * process alive, so a script whose app answered in time exits at once
+ * instead of waiting the deadline out.
+ */
+function timeout(ms: number): Promise<undefined> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, Math.max(0, ms), undefined).unref();
+  });
+}
+
 /** A running app. */
 export interface RunningApp {
   /** Where it listens, such as `http://127.0.0.1:41234`. */
   readonly url: string;
   /** Asks it a path, as `fetch` does. */
   readonly fetch: (path: string, init?: RequestInit) => Promise<Response>;
-  /** Stops it with SIGTERM; resolves its exit code. */
+  /** Stops it with SIGTERM; resolves its exit code (143 when the SIGTERM itself ended it, as Nest's shutdown hooks do). */
   readonly stop: () => Promise<number>;
 }
 
@@ -54,7 +77,7 @@ export async function makeApp(
     for (const [key, value] of Object.entries(process.env)) {
       if (value !== undefined && !APP_KEYS.test(key)) env[key] = value;
     }
-    const proc = Bun.spawn([process.execPath, "src/server.ts"], {
+    const proc = Bun.spawn([process.execPath, startFile(dir)], {
       cwd: dir,
       env: {
         ...env,
@@ -75,7 +98,7 @@ export async function makeApp(
     while (url === undefined && Date.now() < deadline) {
       const chunk = await Promise.race([
         reader.read(),
-        Bun.sleep(Math.max(0, deadline - Date.now())).then(() => undefined),
+        timeout(deadline - Date.now()),
       ]);
       if (chunk === undefined || chunk.done) break;
       output += decoder.decode(chunk.value);
@@ -94,10 +117,7 @@ export async function makeApp(
       fetch: (path: string, init?: RequestInit) => fetch(`${at}${path}`, init),
       stop: async () => {
         proc.kill("SIGTERM");
-        const code = await Promise.race([
-          proc.exited,
-          Bun.sleep(10_000).then(() => undefined),
-        ]);
+        const code = await Promise.race([proc.exited, timeout(10_000)]);
         if (code === undefined) {
           proc.kill("SIGKILL");
           return -1;

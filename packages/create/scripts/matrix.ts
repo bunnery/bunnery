@@ -10,13 +10,15 @@
  * 1. `bun create @bunnery app --yes --no-git <the set's options>`, which
  *    installs the app and generates its typed client's map;
  * 2. `bun run typecheck`, `lint`, `format:check`, `test`, `check:client`;
- * 3. `bun src/server.ts` on `PORT=0`: `GET /health` answers 200, and the
- *    server exits within 5 s of a SIGTERM. A set whose app requires a
- *    secret (auth's `BETTER_AUTH_SECRET`, encryption's
- *    `ENCRYPTION_PRIVATE_KEYS`) is started once without it, which must be
- *    refused, then with one made for the run: the secret as
- *    `openssl rand -base64 48` makes one, the keys by the app's own
- *    `bunx @bunnery/encryption keygen`.
+ * 3. the app's `start` script's file (`bun src/server.ts`, or
+ *    `src/main.ts` on the nest base) on `PORT=0`: `GET /health` answers 200,
+ *    and the server exits within 5 s of a SIGTERM: with 0, or on the nest
+ *    base by that signal, which Nest sends itself again once its shutdown
+ *    hooks have run. A set whose app requires a secret (auth's
+ *    `BETTER_AUTH_SECRET`, encryption's `ENCRYPTION_PRIVATE_KEYS`) is
+ *    started once without it, which must be refused, then with one made for
+ *    the run: the secret as `openssl rand -base64 48` makes one, the keys by
+ *    the app's own `bunx @bunnery/encryption keygen`.
  *
  * The first set also runs the negative controls: a type error and a lint
  * error planted in its app must each fail their step.
@@ -33,7 +35,7 @@
 /* eslint-disable no-console -- a command: what it prints is its product */
 import type { OptionSet } from "./sets";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { resolveSelection } from "../lib/selection";
@@ -108,6 +110,30 @@ async function run(
 const tail = (output: string) =>
   output.trimEnd().split("\n").slice(-25).join("\n");
 
+/** The file the app's `start` script runs (`bun src/server.ts`), run here without `bun run` so a signal reaches it. */
+function startFile(app: string): string {
+  const manifest = JSON.parse(
+    readFileSync(join(app, "package.json"), "utf8"),
+  ) as { scripts: Record<string, string> };
+  const start = /^bun (\S+)$/.exec(manifest.scripts.start ?? "");
+  if (!start?.[1])
+    throw new Error(`${app}: the start script is not "bun <file>"`);
+  return start[1];
+}
+
+/**
+ * Whether `code` is a clean exit after a SIGTERM: 0, or on Nest, whose
+ * shutdown hooks end by sending the process the same signal again, the
+ * SIGTERM itself.
+ */
+function cleanExit(
+  code: number,
+  signal: string | null,
+  nest: boolean,
+): boolean {
+  return code === 0 || (nest && signal === "SIGTERM");
+}
+
 /**
  * The secrets `set`'s app refuses to start without, made for this run as a
  * user makes them: resolves them, or what went wrong.
@@ -142,7 +168,7 @@ async function refusedWithout(
   env: Record<string, string>,
 ): Promise<string | undefined> {
   const result = await run(
-    [process.execPath, "src/server.ts"],
+    [process.execPath, startFile(app)],
     app,
     { ...env, PORT: "0", HOST: "127.0.0.1" },
     20_000,
@@ -158,8 +184,9 @@ async function refusedWithout(
 async function serve(
   app: string,
   env: Record<string, string>,
+  nest: boolean,
 ): Promise<string | undefined> {
-  const proc = Bun.spawn([process.execPath, "src/server.ts"], {
+  const proc = Bun.spawn([process.execPath, startFile(app)], {
     cwd: app,
     env: { ...env, PORT: "0", HOST: "127.0.0.1" },
     stdin: "ignore",
@@ -192,7 +219,8 @@ async function serve(
       Bun.sleep(5000).then(() => undefined),
     ]);
     if (exited === undefined) return "it did not exit within 5 s of a SIGTERM";
-    if (exited !== 0) return `it exited ${exited} after a SIGTERM`;
+    if (!cleanExit(exited, proc.signalCode, nest))
+      return `it exited ${exited} after a SIGTERM`;
     return Date.now() - started > 5000
       ? "it took more than 5 s to exit"
       : undefined;
@@ -285,7 +313,11 @@ async function check(
     });
   }
   await step("start, GET /health, SIGTERM", async () => {
-    const problem = await serve(app, { ...env, ...secrets });
+    const problem = await serve(
+      app,
+      { ...env, ...secrets },
+      set.base === "nest",
+    );
     return problem === undefined
       ? { ok: true }
       : { ok: false, output: problem };

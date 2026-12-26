@@ -62,4 +62,4 @@ if (hello.ok) console.log(hello.data.message);
 
 Each bunnery package has its guide at https://bunnery.kingsleyweb.net/. To
 see how `bun create bunnery` wires one in, make a second app with it in a
-scratch folder and compare: `bun create bunnery scratch-app --with jobs`.
+scratch folder and compare: `{{create}} scratch-app --with jobs`.

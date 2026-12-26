@@ -95,6 +95,36 @@ when a question is cancelled.
   with `--no-agent-rules`), `bunfig.toml` with the same lint rules as the
   bunnery packages, `tsconfig.json` and `.gitignore`.
 
+### On the nest base
+
+`--base nest` makes the same app as a NestJS one, on @bunnery/nest: the same
+settings, routes, typed client and tests, one role per file.
+
+- `src/main.ts` starts it, with Nest's shutdown hooks on: a SIGTERM stops the
+  server, then runs each module's `onApplicationShutdown` (the jobs'
+  workers, the cache, the database close there), and Nest then ends the
+  process with that same signal (exit status 143).
+- `src/app.ts`: `createApp()` builds the app on @bunnery/nest's
+  `BunHttpAdapter` and initialises it without listening. It returns `nest`
+  (the Nest application), `fetch()` (a request through the whole app with
+  no port bound, which the tests use), `router` (what `bun run gen:client`
+  documents) and `close()`.
+- `src/app.module.ts`: `AppModule`, the modules the app is made of (security,
+  then each package), then its own controllers; `src/app.controller.ts` is
+  `GET /health`.
+- `src/hello/`: `GET /hello/:name` as `hello.controller.ts`,
+  `hello.service.ts` and `hello.dto.ts`. Every route checks its request and
+  declares its answers with @bunnery/nest's `@Validate()`, and a request it
+  refuses gets the same `400` as on the common base.
+- `src/security/`: `AppSecurityModule`, @bunnery/nest's `SecurityModule`
+  with the same policy, and the `POST /login` stub it limits.
+- `tsconfig.json` has the two decorator settings NestJS needs. Bun reads
+  them from the `tsconfig.json` of the folder it runs in, so run the app's
+  commands from its own folder.
+
+The typed client a Nest app generates is the common app's, byte for byte,
+for the same packages.
+
 Its `package.json` names the bunnery packages at the release the command
 comes from (`^4.4.0` from 4.4.0), and needs Bun 1.5.0 or later. The command
 never writes a secret: `.env.example` leaves every value empty, and `--env`

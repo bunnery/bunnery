@@ -11,7 +11,8 @@
   // (`env.JOBS_URL`) that exist only once its key fills `src/env.ts`, so its
   // files are checked in each option set's composed app instead, and so are
   // `core/security-auth`'s, which read the auth module's `./auth`. The Nest
-  // base has a project of its own, for its decorator settings.
+  // base has a project of its own, `nest-check/`, since its files share their
+  // paths with this base's.
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["bun"],
@@ -30,5 +31,7 @@
     "./base-common/**/*.ts",
     "./core/security/**/*.ts",
     "./client-maps/**/*.ts"
-  ]
+  ],
+  // The Nest core's folders are checked by `nest-check/`.
+  "exclude": ["./core/*-nest/**"]
 }

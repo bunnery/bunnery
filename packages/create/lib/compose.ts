@@ -246,6 +246,11 @@ export function compose(
   const tokens: Record<string, string> = {
     name: options.name,
     version: options.version,
+    // The command that makes another app on the same base.
+    create:
+      selection.base === "common"
+        ? "bun create bunnery"
+        : `bun create bunnery --base ${selection.base}`,
     packages: list(parts.flatMap((part) => part.packages ?? [])),
     layout: list(layout),
     rules: list(parts.flatMap((part) => part.rules ?? [])),

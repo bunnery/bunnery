@@ -50,6 +50,18 @@ options (`lib/args.ts`), decides whether it may ask (`lib/modes.ts`), asks
 through `@clack/prompts` (`lib/prompts.ts`), calls `scaffold()`, then runs
 `bun install`, `bun run gen:client` and `git init` (`lib/steps.ts`).
 
+The `nest` base (`templates/base-nest/`, the installer `lib/installers/nest.ts`)
+is the same app on NestJS: `src/main.ts` starts it with
+`enableShutdownHooks()`, `src/app.ts`'s `createApp()` builds it on
+@bunnery/nest's `BunHttpAdapter` and returns `{ nest, router, fetch, close }`,
+and `src/app.module.ts` holds the marked places: `imports` above the class,
+`install` inside `AppModule`'s `imports` array, where each part of the core
+and each module adds its Nest module (`AppSecurityModule`, from
+`templates/core/security-nest/`). Its files are one role per file
+(`hello.controller.ts`, `hello.service.ts`, `hello.dto.ts`), its routes use
+`@Validate()`, and its typed client equals the common app's for the same
+packages.
+
 ## Pitfalls
 
 - The package is being built: check its README for what has landed before
@@ -80,6 +92,14 @@ through `@clack/prompts` (`lib/prompts.ts`), calls `scaffold()`, then runs
   jobs worker, a cache or database connection) is registered with
   `onClose(app, fn)`, and a test that makes an app with such a part closes
   it with `closeApp(app)` from `src/lifecycle.ts`.
+- On a `--base nest` app, put a new route in a controller of a module that
+  `AppModule` imports, with `@Validate({ …, responses })`, and inject with
+  `@Inject(Class)`. A module closes what it opens in
+  `onApplicationShutdown`; a test closes its app with `await app.close()`.
+  Run its commands from the app's folder: Bun reads the decorator settings
+  from the working directory's `tsconfig.json`, and without them Nest's
+  injection fails. A SIGTERM ends the process with exit status 143 (Nest
+  sends the signal again after its shutdown hooks), not 0.
 - A generated app's server settings are one URL each, the scheme picking the
   driver: `JOBS_URL` and `CACHE_URL` (unset: in memory, one process, lost on
   a restart), `DATABASE_URL` (default `./data/app.sqlite`). The tests' own

@@ -13,6 +13,14 @@ export const THIRD_PARTY = {
   "better-auth": "^1.7.27",
   /** The schemas of the routes and the settings. */
   zod: "^4.6.1",
+  /** NestJS, on the `nest` base: the decorators and the application. */
+  "@nestjs/common": "^12.4.2",
+  /** NestJS's core, on the `nest` base: the module system and the factory. */
+  "@nestjs/core": "^12.4.2",
+  /** The decorator metadata NestJS reads, on the `nest` base. */
+  "reflect-metadata": "^0.2.2",
+  /** The observables NestJS is built on, on the `nest` base. */
+  rxjs: "^7.8.1",
 } as const satisfies Record<string, string>;
 
 /** A package outside bunnery that an app can depend on. */

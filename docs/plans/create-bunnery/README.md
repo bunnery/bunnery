@@ -759,3 +759,21 @@ Changes from the sections above, each decided before it was built:
     app's script says.
   - `createJobsApi` takes an untyped `BunJobs` (bunnery/bunnery#1434), so
     `src/jobsConsole.ts` casts the context, with a comment linking it.
+- **The nest base (C9a)**: `templates/base-nest/` and `core/security-nest/`,
+  one role per file (`app.module.ts`, `app.controller.ts`, `app.dto.ts`,
+  `app.interface.ts`, `hello/hello.{controller,service,dto}.ts`,
+  `security/security.{module,controller,dto}.ts`). The marked places keep
+  their names: `imports` above `AppModule`, `install` inside its `imports`
+  array, where a part adds its Nest module. `createApp()` (`src/app.ts`)
+  returns `{ nest, router, fetch, close }`: `router` is what
+  `bun-client generate --export createApp` documents (an object with a
+  router), `fetch` what the tests call, so the scripts are the common
+  base's. `src/main.ts` turns on `enableShutdownHooks()`: Nest ends the
+  process with the SIGTERM it received once its hooks have run, so a nest
+  app exits with status 143, which the matrix and the examples accept for
+  that base only. The matrix and the examples start the file the app's
+  `start` script names. The base's own map is `nest-without-security`'s;
+  each nest set's shipped map equals its common twin's, checked by
+  `__tests__/nestBase.test.ts` and by `examples/create/04-nest/client.ts`
+  from apps generating their own. The templates are checked in place by a
+  project of their own, `templates/nest-check/`.

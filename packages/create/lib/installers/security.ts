@@ -43,5 +43,25 @@ function onCommon(selection: Selection): InstallerPart {
   };
 }
 
+/** On a NestJS app: @bunnery/nest's `SecurityModule`, in `AppSecurityModule`. */
+const onNest: InstallerPart = {
+  templates: ["core/security-nest"],
+  dependencies: ["@bunnery/security"],
+  snippets: {
+    imports: [
+      'import { AppSecurityModule } from "./security/security.module";',
+    ],
+    install: ["AppSecurityModule,"],
+  },
+  packages: PACKAGES,
+  layout: [
+    "`src/security/`: `AppSecurityModule`, the security policy on @bunnery/nest's `SecurityModule`, and the `POST /login` route it limits.",
+  ],
+  rules: [
+    '**Security runs ahead of every route**: `SecurityModule` answers what it refuses before Nest\'s guards, and its guard is global. Give a sensitive route a profile (`@SecurityProfile("login")`) and a limit in the policy (`src/security/security.module.ts`).',
+  ],
+};
+
 /** @bunnery/security, in every app unless left out. */
-export const securityCore: Installer = (selection) => onCommon(selection);
+export const securityCore: Installer = (selection) =>
+  selection.base === "nest" ? onNest : onCommon(selection);
