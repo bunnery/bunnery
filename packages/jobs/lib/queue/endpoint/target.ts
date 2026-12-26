@@ -54,7 +54,7 @@ import {
   STREAM_ACCEPT,
   streamFormatOf,
 } from "../../remote/protocol/http-stream";
-import { wsUrlProblem } from "../../providers/ws/facet";
+import { wssServerNameProblem, wsUrlProblem } from "../../providers/ws/facet";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
   keysOf,
@@ -560,6 +560,27 @@ function bounded(value: number, key: string, max: number): number {
   return value;
 }
 
+/**
+ * A target's `tls`, refused when it sets `serverName` for a `wss:` url on a
+ * Bun whose WebSocket client would not check it.
+ */
+function wssTls(
+  url: URL | undefined,
+  tls: RemoteTlsOptions | undefined,
+): RemoteTlsOptions | undefined {
+  if (url?.protocol === "wss:" && tls?.serverName !== undefined) {
+    const problem = wssServerNameProblem();
+    if (problem !== undefined) {
+      throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
+        target: "endpoint",
+        key: "tls",
+        bun: Bun.version,
+      });
+    }
+  }
+  return tls;
+}
+
 /** A target's `url`, parsed and checked, without its fragment. */
 function endpointUrl(value: unknown): URL {
   if (typeof value !== "string" || value.length === 0) {
@@ -853,7 +874,7 @@ export function resolveEndpointTarget(value: unknown): ResolvedEndpointTarget {
     provider,
     secret: secrets,
     binding: target.binding,
-    tls: tlsOf(target.tls),
+    tls: wssTls(url, tlsOf(target.tls)),
     timeout:
       target.timeout === undefined
         ? undefined

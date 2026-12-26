@@ -22,7 +22,11 @@
  * - **a resume that reaches another executor** (a restart, or a load
  *   balancer without a sticky route): the session cannot be resumed, its
  *   attempt is asked about with `status`, found unknown and run again
- *   there, and the worker's record counts the session lost.
+ *   there, and the worker's record counts the session lost;
+ * - **`tls.serverName` on a `wss:` url below Bun 1.4.4**: refused when the
+ *   worker is created (a `ConfigError` naming the Bun it needs), because
+ *   that Bun's WebSocket client checks the URL's host instead; accepted on
+ *   a later Bun.
  */
 import type { RemoteWebSocketServer } from "@bunnery/jobs/remote/serve";
 import process from "node:process";
@@ -204,6 +208,34 @@ try {
       (worker.target.remote?.sessions?.lost ?? 0) >= 1 &&
         worker.target.remote?.sessions?.resumed === 0,
       worker.target.remote?.sessions,
+    );
+  }
+
+  step(
+    "4. tls.serverName on a wss: url: refused on a Bun that would not check it",
+  );
+  {
+    const needs =
+      Bun.semver.order(Bun.version.split(/[-+]/, 1)[0]!, "1.4.4") < 0;
+    let outcome = "accepted";
+    try {
+      const pinned = jobs.remoteWorker("media-pinned", {
+        // An address the certificate covers, and the name it must also carry.
+        url: "wss://10.0.0.5/jobs",
+        secret,
+        tls: { serverName: "media.internal" },
+      });
+      workers.push(pinned);
+    } catch (error) {
+      outcome = (error as Error).message;
+    }
+    show(`on Bun ${Bun.version}`, outcome);
+    checkEqual(
+      needs ? "refused, naming the Bun it needs" : "accepted",
+      needs
+        ? outcome.includes("needs Bun 1.4.4 or later")
+        : outcome === "accepted",
+      true,
     );
   }
 } finally {

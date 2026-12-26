@@ -3884,7 +3884,7 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 | `batchWindow` | `0` | How long, in ms, the worker waits to fill a batch once one attempt is ready. `0` sends what is ready at once. |
 | `heartbeat` | `{ acceptTimeoutMs: 5000 }` | `acceptTimeoutMs`: how long the executor has to confirm that it started a job. Asked through its attempt status once that much has passed with no answer; a job it has not started is sent again. Applies only to an executor that keeps outcomes (it advertises attempt status), or to a streamed answer. |
 | `binding` | chosen | How the executor answers: `"http-stream"`, a stream of signed frames as the job runs, or `"http"`, one answer at its end. Unset, the worker streams when the executor's handshake says it can and nothing on the way holds the stream back; see [Streamed answers](#streamed-answers-binding). |
-| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:` or `tcp+tls:` url only. |
+| `tls` | the system's trust store | `{ ca?, serverName?, cert?, key? }`: `ca` trusts a private CA (PEM, or a list), `serverName` is the name the executor's certificate is checked against, and `cert` with `key` is a client certificate for an executor that requires mutual TLS. For an `https:`, `wss:` or `tcp+tls:` url only; `serverName` on `wss:` needs Bun 1.4.4 or later. |
 
 How each answer is handled:
 
@@ -4175,7 +4175,12 @@ const worker = jobs.remoteWorker("media", {
 - **`wss:` everywhere but this machine.** `ws:` is accepted only to a
   loopback address, and `ws+unix:///path/to.sock` reaches an executor on a
   Unix socket. The target's `tls` (`ca`, `serverName`, `cert`, `key`) applies
-  to `wss:`.
+  to `wss:`. **`serverName` on a `wss:` url needs Bun 1.4.4 or later**: the
+  WebSocket client of Bun 1.4.2 and 1.4.3 checks the certificate against the
+  URL's host and ignores `serverName`, so on those a target that sets it is
+  refused when the worker is created (a `ConfigError` naming the Bun it
+  needs), and a url a provider finds is refused when the socket opens
+  (`misconfigured`). `ca`, `cert` and `key` work on any Bun.
 - **A dropped socket is resumed** on a new one (see the session points
   above), which needs the new socket to reach the same executor: one
   instance, or a sticky route in front of several. Without one, the

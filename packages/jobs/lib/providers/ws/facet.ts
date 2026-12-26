@@ -65,6 +65,30 @@ export function wsUrlProblem(url: URL): string | undefined {
   return undefined;
 }
 
+/** The first Bun whose WebSocket client checks a `wss:` certificate against `tls.serverName`. */
+export const WSS_SERVER_NAME_MIN_BUN = "1.4.4";
+
+/**
+ * Why this Bun cannot honour `tls.serverName` on a `wss:` url, or
+ * `undefined` when it can. Measured: the WebSocket client of Bun 1.4.2 and
+ * 1.4.3 ignores `serverName` and checks the certificate against the URL's
+ * host, so a worker pinned to a name would accept any certificate its CA
+ * issued for the URL's address; 1.4.4 and later check the name, as `fetch`
+ * always has. Decided by the version, not by a probe, like HTTP/3's.
+ *
+ * @param version the Bun to judge, default the one running.
+ */
+export function wssServerNameProblem(
+  version: string = Bun.version,
+): string | undefined {
+  // The release a build belongs to: a canary's suffix would otherwise sort
+  // it before its own release.
+  const release = version.split(/[-+]/, 1)[0]!;
+  return Bun.semver.order(release, WSS_SERVER_NAME_MIN_BUN) >= 0
+    ? undefined
+    : `tls.serverName on a wss: url needs Bun ${WSS_SERVER_NAME_MIN_BUN} or later, whose WebSocket client checks the executor's certificate against it, and this is Bun ${version}`;
+}
+
 /** An async queue of frames, read once in order: a socket's inbound side. */
 class Inbox {
   /** Frames not yet read. */
@@ -223,6 +247,14 @@ async function openSocket(
     ...ctx.headers,
   };
   const tls = clientTls(ctx.tls);
+  if (url.protocol === "wss:" && ctx.tls?.serverName !== undefined) {
+    // A url a provider located is first seen here; the target's own url is
+    // refused at setup, with the same words.
+    const problem = wssServerNameProblem();
+    if (problem !== undefined) {
+      throw new ProviderError(problem, "misconfigured");
+    }
+  }
   if (ctx.signal.aborted) {
     throw ctx.signal.reason;
   }

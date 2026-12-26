@@ -507,8 +507,12 @@ The silent ones come first, then the loud ones.
     sends `ctx.headers` on its upgrade. A wrong key opens the worker's
     breaker at the first refused upgrade, naming `SIGNATURE_INVALID`; jobs
     wait in their claims rather than fail. A job above the server's
-    `maxMessageBytes` fails `TOO_LARGE` before it is sent.
-    (`lib/remote/serve/websocket.ts`, `docs/remote/transports/websocket.md`)
+    `maxMessageBytes` fails `TOO_LARGE` before it is sent. `tls.serverName`
+    on a `wss:` url needs Bun 1.4.4 or later: below it the worker refuses it
+    with a `ConfigError` (Bun 1.4.2 and 1.4.3's WebSocket client would check
+    the URL's host instead); `bun upgrade`, or give a url whose host the
+    certificate names. (`lib/remote/serve/websocket.ts`,
+    `lib/providers/ws/facet.ts`, `docs/remote/transports/websocket.md`)
 31. **A TCP executor that never answers, or answers in the clear.** A
     `tcp+tls:`, `tcp:` or `unix:` url (or `tcpExecute({ url, tls })` from
     `@bunnery/jobs/providers/tcp`) needs the executor on `serveTcp()`
