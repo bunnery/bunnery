@@ -816,10 +816,10 @@ class SummonedRun {
     for (const member of this.#members) {
       member.worker.run().then(
         () => {
-          // `run()` resolves once the claim loop stops, which a close in
-          // progress already accounts for, and so does a close of ours that
-          // ended the startup: the worker then resolves `run()` without
-          // `ready`, before that close has finished. An owner's close is seen
+          // `run()` resolves once the close that stopped the claim loop has
+          // finished, which a close in progress already accounts for, and so
+          // does a close of ours that ended the startup: the worker then
+          // resolves `run()` without `ready`. An owner's close is seen
           // through `closing` first and waited out through `closed`. What is
           // left is a worker that was closed before it was handed over: its
           // `run()` does nothing and resolves at once, with no `ready`,
