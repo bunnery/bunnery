@@ -29,7 +29,7 @@ set of checks can drive them all.
 
   | Variable | Default | What it sets |
   |---|---|---|
-  | `EXECUTOR_SECRET` | (required) | The shared secret; a comma list is a rotation list, the first signing |
+  | `EXECUTOR_SECRET` | (required) | The shared secret, at least 32 bytes; a comma list is a rotation list, the first signing |
   | `EXECUTOR_NAME` | the language | The handshake's `name` |
   | `EXECUTOR_HOST` | `127.0.0.1` | The address it listens on |
   | `EXECUTOR_PORT` | `0` | The port; `0` lets the system choose |

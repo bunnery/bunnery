@@ -1813,6 +1813,10 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "EXECUTOR_SECRET is required: the secret shared with the workers\n");
     return 2;
   }
+  if (std::any_of(cfg.secrets.begin(), cfg.secrets.end(), [](const string& key) { return key.size() < 32; })) {
+    std::fprintf(stderr, "EXECUTOR_SECRET: each key must be at least 32 bytes\n");
+    return 2;
+  }
   std::signal(SIGPIPE, SIG_IGN);
   struct sigaction action {};
   action.sa_handler = on_term;

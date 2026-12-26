@@ -35,6 +35,9 @@ if (SECRETS.length === 0 && !process.argv.includes("--self-test")) {
     "EXECUTOR_SECRET is required: the secret shared with the workers",
   );
 }
+if (SECRETS.some((key) => Buffer.byteLength(key) < 32)) {
+  throw new Error("EXECUTOR_SECRET: each key must be at least 32 bytes");
+}
 const CONFIG = {
   name: process.env.EXECUTOR_NAME ?? "node",
   host: process.env.EXECUTOR_HOST ?? "127.0.0.1",

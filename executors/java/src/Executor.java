@@ -1574,6 +1574,10 @@ public final class Executor {
       System.err.println("EXECUTOR_SECRET is required: the secret shared with the workers");
       System.exit(2);
     }
+    if (SECRETS.stream().anyMatch(key -> utf8(key).length < 32)) {
+      System.err.println("EXECUTOR_SECRET: each key must be at least 32 bytes");
+      System.exit(2);
+    }
     HttpServer server = HttpServer.create(new InetSocketAddress(HOST, PORT), 0);
     server.setExecutor(Executors.newCachedThreadPool(Executor::daemon));
     server.createContext(

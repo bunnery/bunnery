@@ -914,6 +914,8 @@ class Server(ThreadingHTTPServer):
 def serve() -> None:
     if not SECRETS:
         raise SystemExit("EXECUTOR_SECRET is required: the secret shared with the workers")
+    if any(len(key.encode()) < 32 for key in SECRETS):
+        raise SystemExit("EXECUTOR_SECRET: each key must be at least 32 bytes")
     server = Server((HOST, PORT), Handler)
     port = server.server_address[1]
     host = f"[{HOST}]" if ":" in HOST else HOST

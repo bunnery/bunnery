@@ -576,6 +576,17 @@ const AWKWARD = {
 };
 
 const CHECKS: ConformanceCheck[] = [
+  // configuration
+  {
+    id: "config.short-secret",
+    group: "config",
+    run: async (ctx) => {
+      // A key shorter than 32 bytes is refused at start, before it listens.
+      await expect(
+        ctx.spawn({ EXECUTOR_SECRET: `${ctx.secret},too-short-a-key` }),
+      ).rejects.toThrow();
+    },
+  },
   // probes
   {
     id: "probes.healthz",

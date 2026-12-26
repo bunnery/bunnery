@@ -1916,6 +1916,10 @@ fn main() {
         eprintln!("EXECUTOR_SECRET is required: the secret shared with the workers");
         std::process::exit(2);
     }
+    if cfg.secrets.iter().any(|key| key.len() < 32) {
+        eprintln!("EXECUTOR_SECRET: each key must be at least 32 bytes");
+        std::process::exit(2);
+    }
     let listener = match TcpListener::bind((cfg.host.as_str(), cfg.port)) {
         Ok(listener) => listener,
         Err(error) => {
