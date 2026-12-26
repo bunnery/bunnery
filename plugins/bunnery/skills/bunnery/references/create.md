@@ -63,7 +63,8 @@ and each module adds its Nest module (`AppSecurityModule`, from
 installer choosing its folder by `selection.base`). Its files are one role per file
 (`hello.controller.ts`, `hello.service.ts`, `hello.dto.ts`), its routes use
 `@Validate()`, and its typed client equals the common app's for the same
-packages.
+packages. `auth`, `encryption` and `ui` are refused on it for now (`NOT_YET_ON` in
+`lib/selection.ts`, a `refused-set`, exit 2) until their Nest folders land.
 
 ## Pitfalls
 

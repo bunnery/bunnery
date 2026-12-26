@@ -4,10 +4,13 @@
  * each part of the core and each module as a Nest module.
  */
 import type { Selection } from "../lib/selection";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import process from "node:process";
 import { describe, expect, it } from "bun:test";
 import { compose, TEMPLATES } from "../lib/compose";
+import { ScaffoldError } from "../lib/errors";
 import { resolveSelection } from "../lib/selection";
 import { mapFile } from "../scripts/client-maps";
 import { OPTION_SETS, SHIPPED_MAPS } from "../scripts/sets";
@@ -30,6 +33,16 @@ const text = (selection: Selection, path: string) =>
 
 /** The template file at `path`. */
 const template = (path: string) => readFileSync(join(TEMPLATES, path), "utf8");
+
+/** What `run` throws, or `undefined`. */
+function thrown(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
 
 const nest = resolveSelection({ base: "nest" });
 const bare = resolveSelection({ base: "nest", without: ["security"] });
@@ -275,6 +288,62 @@ describe("the packages on the nest base", () => {
     ]) {
       expect(text(all, path), path).toContain("await app.close();");
       expect(text(all, path), path).not.toContain("closeApp");
+    }
+  });
+});
+
+describe("a module not yet written for the nest base", () => {
+  it("is refused as a set (exit 2), naming each, never made from the common files", () => {
+    for (const name of ["auth", "encryption", "ui"]) {
+      const error = thrown(() =>
+        resolveSelection({ base: "nest", modules: [name] }),
+      );
+      expect(error, name).toBeInstanceOf(ScaffoldError);
+      expect((error as ScaffoldError).code, name).toBe("refused-set");
+      expect((error as ScaffoldError).message, name).toContain(
+        "not available on the nest base yet",
+      );
+    }
+    const both = thrown(() =>
+      resolveSelection({ base: "nest", modules: ["auth", "encryption"] }),
+    ) as ScaffoldError;
+    expect(both.message).toStartWith(
+      "auth and encryption are not available on the nest base yet.",
+    );
+  });
+
+  it("negative control: on the common base, and for jobs, cache and sql on nest, nothing is refused here", () => {
+    expect(() => resolveSelection({ modules: ["auth"] })).not.toThrow();
+    expect(() =>
+      resolveSelection({ base: "nest", modules: ["jobs", "cache", "sql"] }),
+    ).not.toThrow();
+  });
+
+  it("exits 2 from the command, writing nothing", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "create-nest-refusal-"));
+    try {
+      const run = Bun.spawnSync(
+        [
+          process.execPath,
+          join(import.meta.dir, "../lib/cli.ts"),
+          join(dir, "app"),
+          "--base",
+          "nest",
+          "--with",
+          "auth",
+          "--yes",
+          "--no-git",
+          "--no-install",
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      );
+      expect(run.exitCode).toBe(2);
+      expect(run.stderr.toString()).toContain(
+        "not available on the nest base yet",
+      );
+      expect(existsSync(join(dir, "app"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

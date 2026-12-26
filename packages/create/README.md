@@ -100,6 +100,9 @@ when a question is cancelled.
 `--base nest` makes the same app as a NestJS one, on @bunnery/nest: the same
 settings, routes, typed client and tests, one role per file.
 
+`--with auth`, `--with encryption` and `--ui` are not available on it yet:
+the command refuses them there (exit status 2) and makes nothing.
+
 - `src/main.ts` starts it, with Nest's shutdown hooks on: a SIGTERM stops the
   server, then runs each module's `onApplicationShutdown` (the jobs'
   workers, the cache, the database close there), and Nest then ends the

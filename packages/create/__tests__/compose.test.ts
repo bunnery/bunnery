@@ -115,11 +115,14 @@ describe("the selection", () => {
     expect(selectionKey(resolveSelection({ without: ["security"] }))).toBe(
       "common-without-security",
     );
+    expect(selectionKey(resolveSelection({ modules: ["auth", "jobs"] }))).toBe(
+      "common+jobs+sql+auth",
+    );
     expect(
       selectionKey(
-        resolveSelection({ base: "nest", modules: ["auth", "jobs"] }),
+        resolveSelection({ base: "nest", modules: ["sql", "jobs"] }),
       ),
-    ).toBe("nest+jobs+sql+auth");
+    ).toBe("nest+jobs+sql");
   });
 });
 

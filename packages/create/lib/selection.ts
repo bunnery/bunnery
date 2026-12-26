@@ -15,6 +15,15 @@ import {
   MODULES,
 } from "./modules";
 
+/**
+ * The modules a base cannot take yet, because their files for it are still
+ * being written: asked for there, they are refused rather than made from
+ * another base's files. An entry goes when the module lands on the base.
+ */
+const NOT_YET_ON: Readonly<Partial<Record<BaseName, readonly ModuleName[]>>> = {
+  nest: ["auth", "encryption", "ui"],
+};
+
 /** What was asked for. */
 export interface SelectionInput {
   /** The base; default `"common"`. */
@@ -50,6 +59,13 @@ function either(names: readonly string[]): string {
   return names.length < 2
     ? names.join("")
     : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`;
+}
+
+/** `a`, `a and b`, `a, b and c`. */
+function both(names: readonly string[]): string {
+  return names.length === 1
+    ? names.join("")
+    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
 /**
@@ -103,6 +119,14 @@ export function resolveSelection(input: SelectionInput): Selection {
     }
   }
   const core = CORE_NAMES.filter((name) => !left.has(name));
+
+  const missing = (NOT_YET_ON[base] ?? []).filter((name) => chosen.has(name));
+  if (missing.length > 0) {
+    throw new ScaffoldError(
+      "refused-set",
+      `${both(missing)} ${missing.length === 1 ? "is" : "are"} not available on the ${base} base yet. Make the app on the common base (drop --base ${base}), or leave ${missing.length === 1 ? "it" : "them"} out.`,
+    );
+  }
 
   if (chosen.has("ui") && !core.includes("security") && !chosen.has("jobs")) {
     throw new ScaffoldError(
