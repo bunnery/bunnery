@@ -1026,6 +1026,12 @@ one request each. Declare `shape: "session"`, `duplex: true`,
   back-pressure. Pass the executor's close reason through `closed`: a refused
   `hello` arrives as `SIGNATURE_INVALID`, `SIGNATURE_TIMESTAMP`, `REPLAYED`
   or `UNSUPPORTED_PROTOCOL`, which opens the worker's breaker at once.
+- **Send `ctx.headers` with the request that opens the channel**, when it
+  opens with one (a WebSocket upgrade): the protocol version, a fresh
+  `bun-jobs-id` and its `bun-jobs-signature`, signed for this open alone,
+  with the target's own `headers`. `serveWebSocket` refuses an upgrade
+  without them with `401`. A channel that opens no HTTP request ignores
+  them.
 - **Carry frames whole and in order.** The worker signs and numbers every
   frame, so a channel that changes, drops or reorders one is caught, not
   believed. It needs no trust beyond delivery.

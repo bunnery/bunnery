@@ -526,6 +526,11 @@ plus these.
 
 - `kind`: `"job"`: the channel carries a remote worker's attempts.
 - `endpoint`: the [`ExecuteEndpoint`](#executeendpoint) to connect to.
+- `headers`: the headers to send with the request that opens the channel,
+  when it opens with one (a WebSocket upgrade): the target's own `headers`,
+  `bun-jobs-protocol`, a fresh `bun-jobs-id` and its `bun-jobs-signature`.
+  Signed for this open alone: the executor refuses them after 300 seconds,
+  or a second time. A facet that opens no HTTP request ignores them.
 - `tls`: optional. The target's `tls` options (`ca`, `serverName`,
   `cert`, `key`), for a transport that opens its own connection rather
   than going through `ctx.fetch`.

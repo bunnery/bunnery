@@ -40,6 +40,7 @@ const ALLOWED = new Set(
     "remote/executor/store.ts",
     "remote/executor/stream.ts",
     "remote/executor/types.ts",
+    "remote/executor/upgrade.ts",
     "remote/protocol/frame.ts",
     "remote/protocol/http-stream.ts",
     "remote/protocol/sequence.ts",
@@ -169,6 +170,7 @@ describe("the remote entry's import graph", () => {
       "store.ts",
       "stream.ts",
       "types.ts",
+      "upgrade.ts",
     ]);
     const allowed = new Set([
       "./attempt",
@@ -178,6 +180,7 @@ describe("the remote entry's import graph", () => {
       "./store",
       "./stream",
       "./types",
+      "./upgrade",
       "../constants",
       "../protocol/frame",
       "../protocol/http-stream",

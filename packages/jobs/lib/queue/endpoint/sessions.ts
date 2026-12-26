@@ -119,6 +119,14 @@ class GatewaySession {
   ended = false;
   /** Set while its channel is down and a resume is being tried: no new invoke. */
   resuming = false;
+  /**
+   * The resumes since the session last made progress: when the run began,
+   * how many tries it has had, and the frames both ways at its last resume.
+   * A channel that drops again before anything new crosses it continues the
+   * run, so a frame that kills every channel it is sent on is retried
+   * within one window, with backoff, and not forever.
+   */
+  streak: { since: number; tries: number; crossed: number } | undefined;
   /** Invokes in flight. */
   readonly invokes = new Set<Pending>();
   /** `health`/`ping` answers awaited, by id. */
@@ -666,9 +674,16 @@ export class EndpointSessions {
   /** Tries new channels for `session` until one resumes it, or the window passes. */
   async #resume(session: GatewaySession, why: string): Promise<void> {
     const { transport, resumeWindowMs, logger } = this.#options;
-    const deadline = Date.now() + resumeWindowMs;
+    // Frames crossed both ways: unchanged since the last resume means the
+    // new channel carried nothing before it dropped too.
+    const crossed = session.channel.acknowledged + session.channel.delivered;
+    const streak =
+      session.streak !== undefined && session.streak.crossed === crossed
+        ? session.streak
+        : { since: Date.now(), tries: 0, crossed };
+    const deadline = streak.since + resumeWindowMs;
     let last = why;
-    for (let tries = 0; ; tries += 1) {
+    for (let tries = streak.tries; ; tries += 1) {
       if (session.ended || this.#closed) {
         return;
       }
@@ -716,6 +731,11 @@ export class EndpointSessions {
           session.channel.canAttach(resumed.received)
         ) {
           session.channel.attach(duplex.send, resumed.received);
+          session.streak = {
+            since: streak.since,
+            tries: tries + 1,
+            crossed: session.channel.acknowledged + session.channel.delivered,
+          };
           session.duplex = duplex;
           session.welcome = shaken.welcome;
           session.heardAt = Date.now();

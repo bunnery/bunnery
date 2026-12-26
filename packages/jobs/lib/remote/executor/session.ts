@@ -580,6 +580,9 @@ class SessionState implements ResumableSession {
       role: "executor",
       nonce,
       ...core.document(),
+      // The smaller of the executor's own and the channel's: what this
+      // session carries, so the worker refuses a larger frame itself.
+      maxMessageBytes: this.#messageLimit,
       timing: {
         ...(greeting.want?.keepaliveMs === undefined
           ? {}

@@ -94,6 +94,8 @@ import {
 } from "./canary";
 import { answer, problem, readBounded } from "./http";
 import { acceptExecutorSession, OutcomeRetention } from "./session";
+import { VERIFY_UPGRADE } from "./upgrade";
+import type { UpgradeVerdict } from "./upgrade";
 import { StreamLog, StreamRegistry } from "./stream";
 import {
   createRemoteExecutorStore,
@@ -1722,6 +1724,27 @@ export function createRemoteExecutorWith(
     },
     readiness: { value: readiness },
     drain: { value: drain },
+    [VERIFY_UPGRADE]: {
+      // The signed GET's check, for a channel opened by an HTTP request (a
+      // WebSocket upgrade): its own keys and nonce cache, so a replayed
+      // upgrade is refused as a replayed GET is.
+      value: async (request: Request): Promise<UpgradeVerdict> => {
+        const verified = await verifyEnvelopeWith(
+          mac,
+          null,
+          request.headers.get(REMOTE_HEADERS.signature),
+          {
+            direction: "request",
+            secret,
+            nonces,
+            id: request.headers.get(REMOTE_HEADERS.id),
+          },
+        );
+        return verified.ok
+          ? { ok: true }
+          : { ok: false, code: verified.code, detail: verified.detail };
+      },
+    },
   });
   return executor;
 }

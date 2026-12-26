@@ -490,6 +490,15 @@ The silent ones come first, then the loud ones.
     `config.image` and `config.init.cmd` (the worker's command). Give a
     worker Machine no `services`, and let it exit 0 on a drain so it stays
     stopped for the next wake. (`lib/providers/fly/machines.ts`)
+27. **A WebSocket executor served with a hand-made `Bun.serve`.** Use
+    `serveWebSocket(executor)` from `@bunnery/jobs/remote/serve` and a
+    `wss:` url (or `wsExecute`) on the worker: it checks the signed upgrade
+    (`401` unsigned or replayed), names the subprotocol `bun-jobs.v1`,
+    handles Bun's dropped sends and backpressure, and closes with the
+    binding's codes (`4409` superseded by a resume, `4503` draining). Behind
+    several instances, a dropped socket resumes only with a sticky route;
+    otherwise the attempts settle through `status`. A third-party facet
+    sends `ctx.headers` on its upgrade. (`lib/remote/serve/websocket.ts`)
 
 ## Testing
 
@@ -851,6 +860,12 @@ Values: `httpsExecute`
 
 Types: `HttpsExecuteConfig`
 
+### `@bunnery/jobs/providers/ws`
+
+Values: `wsExecute`
+
+Types: `WsExecuteConfig`
+
 ### `@bunnery/jobs/remote`
 
 Values: `REMOTE_CANARY_JOB`, `REMOTE_HEADERS`, `REMOTE_ID_PATTERN`, `REMOTE_OPS`, `REMOTE_PROBLEM_CODES`, `REMOTE_SIGNATURE_WINDOW_MS`, `RemoteMessageTooLargeError`, `WORKER_PROTOCOL_FEATURES`, `WORKER_PROTOCOL_VERSION`, `createRemoteExecutor`, `createRemoteExecutorStore`, `createRemoteNonceCache`, `signEnvelope`, `verifyEnvelope`
@@ -859,9 +874,9 @@ Types: `CancelEnvelope`, `CancelResultEnvelope`, `ExecutorSession`, `ExecutorSes
 
 ### `@bunnery/jobs/remote/serve`
 
-Values: `serveHttp`
+Values: `serveHttp`, `serveWebSocket`
 
-Types: `RemoteHttpServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`
+Types: `RemoteHttpServer`, `RemoteWebSocketServer`, `ServeHttpOptions`, `ServeHttpTlsOptions`, `ServeWebSocketOptions`
 
 ### `@bunnery/jobs/summon`
 

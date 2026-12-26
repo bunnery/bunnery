@@ -54,6 +54,7 @@ import {
   STREAM_ACCEPT,
   streamFormatOf,
 } from "../../remote/protocol/http-stream";
+import { wsUrlProblem } from "../../providers/ws/facet";
 import { parseRemoteResponse } from "../../remote/schemas";
 import {
   keysOf,
@@ -563,9 +564,17 @@ function endpointUrl(value: unknown): URL {
       { target: "endpoint" },
     );
   }
-  if (url.protocol !== "https:" && url.protocol !== "http:") {
+  if (url.protocol.startsWith("ws")) {
+    const problem = wsUrlProblem(url);
+    if (problem !== undefined) {
+      throw new ConfigError(`target { kind: "endpoint" } ${problem}`, {
+        target: "endpoint",
+        protocol: url.protocol,
+      });
+    }
+  } else if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new ConfigError(
-      `target { kind: "endpoint" } url must be https: (or http: to a loopback address), not ${url.protocol}`,
+      `target { kind: "endpoint" } url must be https: or wss: (or http: or ws: to a loopback address, or ws+unix: to a Unix socket), not ${url.protocol}`,
       { target: "endpoint", protocol: url.protocol },
     );
   }
@@ -1323,6 +1332,21 @@ export class RemoteTarget implements WorkerTargetExecutor {
       target.provider,
       worker.logger,
       target.tls,
+      // A session's opening request (a WebSocket upgrade) is signed as the
+      // handshake's GET is, fresh for each open.
+      async () => {
+        const id = requestId("op");
+        return {
+          ...target.headers,
+          [REMOTE_HEADERS.protocol]: String(WORKER_PROTOCOL_VERSION),
+          [REMOTE_HEADERS.id]: id,
+          [REMOTE_HEADERS.signature]: await signEnvelopeWith(
+            nodeHmacSha256,
+            null,
+            { direction: "request", secret: target.secret, id },
+          ),
+        };
+      },
     );
   }
 

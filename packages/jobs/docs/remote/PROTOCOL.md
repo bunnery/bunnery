@@ -450,7 +450,8 @@ or with no version in common (`UNSUPPORTED_PROTOCOL`), by closing the
 channel with the code as the reason. Otherwise it answers `welcome`: the
 chosen `protocol`, its `role`, its own fresh `nonce`, what the handshake
 would say (`name`, `runtime`, `sdk`, `names`, `runners`, `maxBatch`,
-`maxDurationMs`, `features`), `maxMessageBytes`, the `timing` it will keep
+`maxDurationMs`, `features`), `maxMessageBytes` (the largest frame this
+channel carries to it, which a worker MUST NOT exceed), the `timing` it will keep
 (`keepaliveMs`, `heartbeatMs`), its `capacity` and its `now`. A `hello`
 MAY carry `resume` to resume a dropped session, and `welcome` says in
 `resumed` whether it did ([§10.5](#105-resumption)); `resumed: null` is a
@@ -562,7 +563,12 @@ sent until the gateway acknowledges it, and for `resultRetentionMs` after
 the session is given up, and answers `status` from those, with or without
 an idempotency store. The reference worker tries for `resumeWindowMs`
 (default 30 s), with a backoff from 250 ms to 5 s and jitter, and only
-over a channel its provider declares resumable.
+over a channel its provider declares resumable. A channel that drops again
+before any frame crosses it continues the same window, so a frame that kills
+every channel it is sent on ends the session within one window.
+
+A dialler SHOULD bound its resumes the same way: a frame that kills the
+channel it is sent on is replayed on every resumed channel.
 
 ## 11. Runs
 

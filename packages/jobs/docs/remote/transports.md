@@ -30,7 +30,9 @@ sees while an attempt runs, and what the network between them must allow.
   in a `warn` and its answers arrive whole.
 - **A session** when attempts are many and short, where a request each
   costs more than the work, or when the platform's own channel is a
-  WebSocket or a duplex stream. See
+  WebSocket or a duplex stream. A `wss:` url (or `wsExecute`) gives one over
+  a WebSocket, served by `serveWebSocket`; see the package README's
+  "Over a WebSocket". For a platform's own channel, see
   [Writing a compute provider](../providers/author-guide.md#a-session-facet).
 
 Whichever you choose, the outcome rules are the same: an attempt is

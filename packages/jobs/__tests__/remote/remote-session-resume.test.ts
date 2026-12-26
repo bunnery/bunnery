@@ -83,7 +83,7 @@ function capabilities(resumable: boolean): TransportCapabilities {
  */
 function memorySessions(executor: RemoteExecutor, resumable = true) {
   const pairs: SessionPair[] = [];
-  const state = { offline: false };
+  const state = { offline: false, poison: undefined as string | undefined };
   const make = defineComputeProvider<{ region: string }>({
     name: "@acme/bun-jobs-provider-memory-session",
     version: "1.0.0",
@@ -98,7 +98,21 @@ function memorySessions(executor: RemoteExecutor, resumable = true) {
         const pair = sessionPair(`memory-${pairs.length + 1}`);
         pairs.push(pair);
         executor.acceptSession(pair.executor);
-        return pair.gateway;
+        const decoder = new TextDecoder();
+        return {
+          ...pair.gateway,
+          // A frame naming `poison` kills the channel it is sent on.
+          send: async (frame) => {
+            if (
+              state.poison !== undefined &&
+              decoder.decode(frame).includes(state.poison)
+            ) {
+              pair.drop();
+              throw new Error("the channel died");
+            }
+            await pair.gateway.send(frame);
+          },
+        };
       },
     }),
   });
@@ -309,6 +323,29 @@ describe("a resumable session", () => {
       "small",
     );
   });
+});
+
+describe("a frame that kills every channel it is sent on", () => {
+  it("is resumed with backoff within one window, then the session is lost; not resumed forever", async () => {
+    const executor = createRemoteExecutor({
+      secret: SECRET,
+      handlers: { resize: async () => "small" },
+    });
+    const { provider, state } = memorySessions(executor);
+    const jobs = context();
+    const w = worker(jobs, provider, { resumeWindowMs: 1_000 });
+    void w.run();
+    state.poison = '"op":"invoke"';
+    await jobs.queue("media").add("resize", {});
+    await Bun.sleep(2_500);
+    const sessions = w.target.remote?.sessions;
+    // Each resume replays the invoke, which kills the new channel at once:
+    // without a bound, thousands of resumes a second.
+    expect(sessions?.resumed ?? 0).toBeLessThan(40);
+    expect(sessions?.lost ?? 0).toBeGreaterThanOrEqual(1);
+    state.poison = undefined;
+    await w.close({ force: true });
+  }, 20_000);
 });
 
 describe("options", () => {

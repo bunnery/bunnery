@@ -25,6 +25,7 @@ import { ProviderError } from "../../provider/errors";
 import { redactDetail, redactingLogger } from "../../provider/redact";
 import { warnUnmappedThrow } from "../../provider/version";
 import { httpsFacet, isLoopback } from "../../providers/https/facet";
+import { wsFacet } from "../../providers/ws/facet";
 import { ConfigError } from "../../shared/errors";
 
 /** How much two limits may differ before the worker says so. */
@@ -158,6 +159,8 @@ export class EndpointTransport {
   readonly #fetch: typeof fetch;
   /** The target's `tls` as given, for a session facet that dials itself. */
   readonly #tls: Readonly<RemoteTlsOptions> | undefined;
+  /** Signs the headers of a channel's opening request. */
+  readonly #openHeaders: () => Promise<Record<string, string>>;
 
   constructor(
     /** The target's URL, if it gave one. */
@@ -168,15 +171,22 @@ export class EndpointTransport {
     logger: Logger,
     /** The target's TLS settings, when it gave some. */
     tls?: Readonly<RemoteTlsOptions>,
+    /** Signs the headers of a channel's opening request, fresh for each open. */
+    openHeaders: () => Promise<Record<string, string>> = async () => ({}),
   ) {
+    this.#openHeaders = openHeaders;
     this.#url = url;
     this.#provider = provider;
     this.#fetch = fetchWithTls(tls);
     this.#tls = tls;
     this.#logger = logger;
     if (provider === undefined) {
-      // A plain url: the built-in https facet, as `httpsExecute` builds it.
-      this.#facet = httpsFacet();
+      // A plain url: the built-in facet of its scheme, as `httpsExecute` or
+      // `wsExecute` builds it.
+      this.#facet =
+        url !== undefined && url.protocol.startsWith("ws")
+          ? wsFacet()
+          : httpsFacet();
     } else {
       this.#facet = executeReadiness(provider.execute!).settled();
     }
@@ -230,6 +240,7 @@ export class EndpointTransport {
         ...this.#context(signal),
         kind: "job",
         endpoint: { url: endpoint.url.href, label: endpoint.label },
+        headers: await this.#openHeaders(),
         ...(this.#tls === undefined ? {} : { tls: this.#tls }),
       } satisfies ExecuteOpenContext);
     } catch (error) {

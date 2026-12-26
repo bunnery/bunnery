@@ -3834,8 +3834,8 @@ from `@bunnery/nest/jobs` registers the same worker in the application, and
 
 | Option | Default | Meaning |
 |---|---|---|
-| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only. No credentials in it. |
-| `provider` | none: `url` is reached over HTTPS | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
+| `url` | required, unless `provider` locates the executor | The executor's address. `https:`, or `http:` to a loopback address only; or a WebSocket: `wss:`, `ws:` to a loopback address, or `ws+unix:///path` for a Unix socket, each a session channel ([Over a WebSocket](#over-a-websocket-wsexecute)). No credentials in it. |
+| `provider` | none: `url` is reached over HTTPS, or a WebSocket for a `ws` scheme | A configured provider with an execute facet, which carries every request: `httpsExecute({ url, headers })` from `@bunnery/jobs/providers/https`, `wsExecute({ url, headers, maxBufferedBytes })` from `@bunnery/jobs/providers/ws`, or a plugin's for a platform's own path. See [Through a provider](#through-a-provider). |
 | `secret` | required | The key both sides sign with, at least 32 bytes, each key of a list too (a shorter one is a `ConfigError` here, as on the executor); a list signs with the first and accepts any, for a rotation. |
 | `timeout` | the executor's `maxDurationMs` | How long one attempt may take on the executor, its transport tries included. The worker renews the lease meanwhile, so `lockDuration` does not bound it; the job's own `timeout` still does. |
 | `maxInFlight` | the worker's `concurrency` | Most attempts in flight to the executor at once: lower it when the executor's concurrency is the scarce resource. |
@@ -4035,7 +4035,9 @@ waits for the executor to dial in (`"reverse"`) is refused with a
   side sends again what the other had not received, so the attempts carry
   on, run once, and the record counts it `resumed`. It tries for
   `heartbeat.resumeWindowMs` (30 s by default, 1 s to 10 minutes), backing
-  off from 250 ms to 5 s with jitter. An executor that no longer holds the
+  off from 250 ms to 5 s with jitter; a resumed channel that drops again
+  before any frame crosses it continues the same window and backoff, so a
+  frame that kills every channel cannot be resumed forever. An executor that no longer holds the
   session (it restarted, or its `resultRetentionMs` passed) answers with a
   new one, on which the worker asks `status` about the old one's attempts:
   done ones settle from the outcome the executor kept, running ones are
@@ -4061,6 +4063,48 @@ waits for the executor to dial in (`"reverse"`) is refused with a
 - **A draining executor takes nothing new.** When it drains it tells each
   session, and the worker sends that session's next attempts elsewhere, or
   opens a fresh one.
+
+#### Over a WebSocket: `wsExecute`
+
+A `wss:` url, or `wsExecute()` from `@bunnery/jobs/providers/ws`, carries
+the worker's sessions over WebSockets, one socket per session, each session
+frame one text message. Serve the executor's side with
+[`serveWebSocket`](#serving-it-over-websockets-servewebsocket).
+
+```ts
+import { wsExecute } from "@bunnery/jobs/providers/ws";
+
+const worker = jobs.remoteWorker("media", {
+  provider: wsExecute({
+    url: "wss://media.example.com/jobs",
+    headers: { authorization: `Bearer ${process.env.PLATFORM_TOKEN}` },
+  }),
+  secret: process.env.MEDIA_EXECUTOR_SECRET!,
+});
+// or, with no headers of a platform's own:
+// jobs.remoteWorker("media", { url: "wss://media.example.com/jobs", secret });
+```
+
+- **The upgrade is signed.** It names the subprotocol `bun-jobs.v1` and
+  carries a fresh `bun-jobs-id` and its `bun-jobs-signature`, as the
+  handshake's `GET` does, so the executor refuses an unsigned, wrongly
+  signed or replayed upgrade with `401` before any socket opens. A
+  provider's facet gets those headers as `ctx.headers` in `open()`.
+- **`wss:` everywhere but this machine.** `ws:` is accepted only to a
+  loopback address, and `ws+unix:///path/to.sock` reaches an executor on a
+  Unix socket. The target's `tls` (`ca`, `serverName`, `cert`, `key`) applies
+  to `wss:`.
+- **A dropped socket is resumed** on a new one (see the session points
+  above), which needs the new socket to reach the same executor: one
+  instance, or a sticky route in front of several. Without one, the
+  attempts settle through `status`.
+- **Bun's client buffers without a limit**, so a send waits while the
+  socket holds more than `maxBufferedBytes` unsent (1 MiB by default, 16 KiB
+  to 256 MiB).
+- **The close code says why a socket ended:** `1000` complete, `4400` a
+  frame the protocol does not allow (a binary message), `4401` a signature,
+  `4408` liveness, `4409` taken over by a resume, `4413` too large, `4429`
+  busy, `4503` draining.
 
 #### Health: the canary and readiness
 
@@ -5773,6 +5817,46 @@ ends (up to 1 MiB each, 1,024 streams), in memory, for a worker whose
 connection dropped to ask for the rest. On any host, the executor answers
 the same way; through a host whose idle timeout is shorter than 5 seconds,
 or one that buffers responses, the worker's probe notices and steps down.
+
+### Serving it over WebSockets: `serveWebSocket`
+
+`serveWebSocket(executor, options?)`, also from `@bunnery/jobs/remote/serve`,
+serves the executor's sessions on `Bun.serve`, one per socket, for workers
+with a `wss:` url or `wsExecute`. It checks each upgrade's signature with
+the executor's own keys (`401` when it fails, `400` without the
+`bun-jobs.v1` subprotocol), answers `/healthz` and `/readyz` on the same
+server, and a plain request to the mount with `426`.
+
+```ts
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveWebSocket } from "@bunnery/jobs/remote/serve";
+
+const executor = createRemoteExecutor({ secret, handlers });
+const server = serveWebSocket(executor, { path: "/bun-jobs" });
+console.log(`executor at ${server.url}`); // workers use wss://<host>/bun-jobs
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `port` | `PORT`, else `8080` | The port to listen on; `0` lets the system choose. Ignored with `unix`. |
+| `hostname` | `"0.0.0.0"` | The address to listen on. Ignored with `unix`. |
+| `unix` | none | Listen on this Unix socket path instead, for workers on the same machine (`ws+unix:///path`). The upgrade's path is then always `/`, so `path` does not apply. |
+| `path` | `"/"` | Where the executor is mounted. An upgrade to any other path is a `404`. |
+| `tls` | none | As for `serveHttp`: serves `wss:`, and with `ca` requires mutual TLS. |
+| `maxMessageBytes` | `1048576` | The largest message a worker may send, 64 KiB to 64 MiB. The session's welcome tells the worker, which refuses a larger frame itself, since Bun closes a socket that receives one. |
+| `maxBufferedBytes` | `1048576` | The bytes a socket may hold unsent before the executor waits for it to drain, 16 KiB to 256 MiB. A send Bun drops anyway ends the socket with `4429`, and the worker resumes the session. |
+
+It returns `{ url, port, server, stop(force?) }`. `stop()` drains first, as
+`executor.drain()` does: no new attempt, and each socket closes with `4503`
+once its attempts have sent their outcomes. `stop(true)` cuts every socket at
+once; the workers resume their sessions on a server that holds the same
+executor, or ask `status` about their attempts. `port` is `undefined` on a
+Unix socket. An option it cannot use is a `ConfigError` before anything
+listens.
+
+[The WebSocket example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/remote-worker-websocket.ts)
+serves one, reaches it with a `ws:` url, `wsExecute` and a `ws+unix:` url,
+and resumes its sessions after a cut.
 
 ### Each job in a container: `target`
 

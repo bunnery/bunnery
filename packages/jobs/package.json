@@ -76,6 +76,11 @@
       "types": "./dts/providers/https.d.ts",
       "default": "./lib/providers/https.ts"
     },
+    "./providers/ws": {
+      "@bunnery/source": "./lib/providers/ws.ts",
+      "types": "./dts/providers/ws.d.ts",
+      "default": "./lib/providers/ws.ts"
+    },
     "./remote": {
       "@bunnery/source": "./lib/remote/index.ts",
       "types": "./dts/remote/index.d.ts",
