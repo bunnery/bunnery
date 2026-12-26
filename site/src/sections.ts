@@ -250,13 +250,34 @@ export const sections: Section[] = [
         ],
       },
       {
-        title: "How to",
+        title: "How to: routes and answers",
         pages: [
+          "how-to/custom-404-page",
+          "how-to/log-with-pino",
+          "how-to/mount-a-fetch-handler",
           "how-to/enable-cors",
-          "how-to/serve-static-files",
           "how-to/compress-responses",
           "how-to/return-values",
           "how-to/test-without-a-server",
+        ],
+      },
+      {
+        title: "How to: bodies, uploads and files",
+        pages: [
+          "how-to/raise-the-body-size-limit",
+          "how-to/send-a-file-download",
+          "how-to/upload-files-to-s3",
+          "how-to/serve-static-files",
+        ],
+      },
+      {
+        title: "Deploy",
+        pages: [
+          "how-to/add-a-health-check",
+          "how-to/compile-to-one-file",
+          "how-to/deploy-to-railway",
+          "how-to/deploy-with-docker",
+          "how-to/shut-down-gracefully",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },

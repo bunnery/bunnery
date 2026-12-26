@@ -1,0 +1,110 @@
+---
+title: Compile a Bun API into a single executable
+navTitle: Compile to one file
+description: Turn a Bun API into one file with bun build --compile, run it on a machine with no Bun or node_modules, and keep the text and HTML files it reads inside it.
+related:
+  - /common/how-to/deploy-with-docker/
+  - /common/fast-under-aot/
+  - /common/how-to/serve-static-files/
+---
+
+`bun build --compile` puts your app, every package it imports and Bun itself into one executable file. You copy that one file to a server and run it: no Bun to install, no `bun install`, no `node_modules`. This page compiles a @bunnery/common API that reads a text file, and runs it from an empty folder to show that the file went along.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Write the server
+
+Save this as `welcome.txt`:
+
+```text title="welcome.txt" from="examples/docs/common/how-to/compile-to-one-file/welcome.txt"
+Welcome to the price list.
+```
+
+And this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/compile-to-one-file/server.ts"
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+import welcomePath from "./welcome.txt" with { type: "file" };
+
+const welcome = await Bun.file(welcomePath).text();
+const port = Number(process.env.PORT ?? 3000);
+
+const app = new BunHttpAdapter();
+
+app.get("/", (req, res) => {
+  res.type("text").send(welcome);
+});
+
+await app.listen(port);
+console.log(`Listening on ${app.url}`);
+```
+
+## Compile it
+
+```sh title="Terminal"
+bun build --compile server.ts --outfile my-api
+```
+
+Bun prints how long the bundle and the compile took, and writes `my-api` beside `server.ts`. It is large, about 100 MB, because Bun is inside it.
+
+## Run it somewhere else
+
+Copy the executable alone to a new folder, and run it from there:
+
+```sh title="Terminal"
+mkdir ../server-box
+cp my-api ../server-box/
+cd ../server-box
+./my-api
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+The folder holds no `welcome.txt` and no `node_modules`. Leave the server running, save this as `try.ts` in a second terminal, and run it:
+
+```ts title="try.ts" from="examples/docs/common/how-to/compile-to-one-file/try.ts"
+const home = await fetch("http://127.0.0.1:3000/");
+console.log(home.status, (await home.text()).trim());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 Welcome to the price list.
+```
+
+## What the important lines do
+
+- **`import welcomePath from "./welcome.txt" with { type: "file" }`** tells the compiler to put `welcome.txt` inside the executable. In the compiled app, `welcomePath` is a path in the executable's own file system, and `Bun.file()` reads it from there. Under `bun server.ts` it is the file on disk, so the same code runs both ways.
+- **`Bun.file(welcomePath).text()` runs once, at start**, outside the handler. Every request sends the same text with no read.
+- **A path you build yourself, such as `import.meta.dir + "/welcome.txt"`, does not work compiled**: the compiler cannot see which file you mean, so it leaves it out. Import each file the app needs, or read it from the current folder with a path relative to where the process runs.
+- **Settings come from the environment**, as before: `PORT=8080 ./my-api`.
+
+## Build for another machine
+
+The executable runs on the operating system and processor it was built on. Build for another one with `--target`:
+
+| You run it on                          | Add                           |
+| -------------------------------------- | ----------------------------- |
+| Linux on a 64-bit Intel or AMD server  | `--target=bun-linux-x64`      |
+| Linux on ARM, such as AWS Graviton     | `--target=bun-linux-arm64`    |
+| Alpine Linux, or another one with musl | `--target=bun-linux-x64-musl` |
+| Windows                                | `--target=bun-windows-x64`    |
+
+Add `--minify` to make the file a little smaller, and `--sourcemap` so an error's stack points at your own lines.
+
+## Next
+
+[Run a Bun API in a Docker container](/common/how-to/deploy-with-docker/) packages a server for platforms that run images. To copy the executable into one, use the `FROM debian:stable-slim` image and `COPY my-api /app/my-api`.

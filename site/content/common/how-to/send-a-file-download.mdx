@@ -1,0 +1,116 @@
+---
+title: Send a file download from a Bun API
+navTitle: File download
+description: "Make the browser save a file instead of opening it: send a download from Bun under the name you choose, accents included, from disk or from data you build."
+related:
+  - /common/responses/
+  - /common/how-to/serve-static-files/
+  - /client/results-and-errors/
+---
+
+A browser opens some files itself, such as a PDF or a text file, and shows them in the tab. To make it save the file instead, with the name you choose, the answer needs one header: `Content-Disposition: attachment`. @bunnery/common sets it for you. This page sends two downloads: a file from disk, and a CSV built in memory with an accented name.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Send the downloads
+
+Save this as `prices.csv`:
+
+```text title="prices.csv" from="examples/docs/common/how-to/send-a-file-download/prices.csv"
+product,price
+bread,2.50
+milk,1.20
+```
+
+And this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/send-a-file-download/server.ts"
+import { join } from "node:path";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter();
+const prices = join(import.meta.dir, "prices.csv");
+
+app.get("/prices.csv", async (req, res) => {
+  await res.download(prices, "prices-2026.csv");
+});
+
+app.get("/receipt", (req, res) => {
+  const lines = ["item,total", "bread,2.50"];
+  res.attachment("reçu café.csv");
+  res.type("csv").send(`${lines.join("\n")}\n`);
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Open `http://127.0.0.1:3000/receipt` in a browser, and it saves `reçu café.csv`. To see the headers that made it do so, save this as `try.ts` and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/how-to/send-a-file-download/try.ts"
+const base = "http://127.0.0.1:3000";
+
+for (const path of ["/prices.csv", "/receipt"]) {
+  const answer = await fetch(base + path);
+  console.log(path, answer.status);
+  console.log(answer.headers.get("Content-Disposition"));
+  console.log(answer.headers.get("Content-Type"));
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/prices.csv 200
+attachment; filename=prices-2026.csv
+text/csv
+/receipt 200
+attachment; filename="re?u caf?.csv"; filename*=UTF-8''re%C3%A7u%20caf%C3%A9.csv
+text/csv; charset=utf-8
+```
+
+## What the important lines do
+
+- **`await res.download(path, name)`** sends a file from disk as a download, under the name you give. Without a name, the browser saves it under the file's own name. Await it: the file is read as it is sent.
+- **`join(import.meta.dir, "prices.csv")`** builds the file's full path from the folder `server.ts` is in, so the server finds it whichever folder you start it from. `res.download` wants a full path.
+- **`res.attachment(name)`** sets the download header alone, for data you build in the route. `res.send()` then sends the data.
+- **`filename*=UTF-8''…`** carries a name with accents or other letters outside plain English. Browsers read it. `filename="re?u caf?.csv"` beside it is for the few old programs that read only the plain form.
+
+`res.download` answers the browser's other questions too: a `304` when its cached copy is still good, and part of the file when it asks for only some bytes, which lets a download that stopped carry on.
+
+## Never send a path the visitor chose
+
+`res.download(req.query.file)` would let anybody download any file the server can read, `/etc/passwd` included. Look the name up in a list you wrote, or pass a `root` folder in the options, the third argument. A path that climbs out of that folder, such as `../server.ts`, is then refused with `403`, and a file that is not there gets `404`:
+
+```ts
+import { BunHttpAdapter } from "@bunnery/common";
+
+const app = new BunHttpAdapter();
+const root = `${import.meta.dir}/reports`;
+
+app.get("/reports/:name", async (req, res) => {
+  const { name } = req.params;
+  await res.download(name, name, { root });
+});
+```
+
+## Next
+
+[Send JSON, files and redirects from Bun](/common/responses/) shows every other way to answer a request, `res.sendFile` for a file the browser should show included.

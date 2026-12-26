@@ -1,0 +1,126 @@
+---
+title: Mount a Hono or Fetch handler in a Bun API
+navTitle: Mount a Fetch handler
+description: Run a Hono app, or any handler that takes a Request and returns a Response, inside a @bunnery/common API under its own path, with the request body it was sent.
+related:
+  - /common/routing/
+  - /auth/quick-start/
+  - /common/middleware/
+---
+
+Many libraries hand you one function, `(request: Request) => Response`: a Hono app's `fetch`, better-auth's `handler`, a GraphQL server, a payment provider's webhook helper. This is the same shape as Bun's own `Bun.serve`. This page runs a Hono app inside a @bunnery/common API, under `/partner`, so one server answers both, and the Hono routes get the request body as it was sent.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common hono
+```
+
+## Mount the Hono app
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/mount-a-fetch-handler/server.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { Hono } from "hono";
+
+const partner = new Hono().basePath("/partner");
+
+partner.get("/status", (c) => c.json({ from: "hono" }));
+partner.post("/orders", async (c) => {
+  const order = await c.req.json<{ item: string }>();
+  return c.json({ received: order.item }, 201);
+});
+
+const app = new BunHttpAdapter();
+
+app.get("/", (req, res) => {
+  res.json({ from: "bunnery" });
+});
+
+app.use("/partner", async (req, res) => {
+  res.send(await partner.fetch(req.webRequest()));
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Call both
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/how-to/mount-a-fetch-handler/try.ts"
+const base = "http://127.0.0.1:3000";
+
+async function show(path: string, init?: RequestInit) {
+  const answer = await fetch(base + path, init);
+  console.log(path, answer.status, await answer.text());
+}
+
+await show("/");
+await show("/partner/status");
+await show("/partner/orders", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ item: "bread" }),
+});
+await show("/partner/nowhere");
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/ 200 {"from":"bunnery"}
+/partner/status 200 {"from":"hono"}
+/partner/orders 201 {"received":"bread"}
+/partner/nowhere 404 404 Not Found
+```
+
+The last answer is Hono's own 404: once a request is under `/partner`, the Hono app decides.
+
+## What the important lines do
+
+- **`app.use("/partner", …)`** sends every request whose path starts with `/partner`, whatever its method, to the function after it.
+- **`req.webRequest()`** gives a standard `Request` with the body as it arrived. @bunnery/common has usually read the body already, to fill `req.body`, so the original `req.request` would fail with `Body already used`. `webRequest()` builds a fresh one from the bytes @bunnery/common kept, and leaves `req.body` as it was.
+- **`res.send(await partner.fetch(…))`** sends the `Response` the handler made: its status, its headers and its body, a stream included.
+- **`.basePath("/partner")`**: the Hono app sees the whole path, `/partner/status`, so its routes are written under the same prefix. Without `basePath`, write them as `/partner/status`.
+- **`partner` is made once**, when the server starts. Every request reuses it.
+
+Middleware you register before the `app.use("/partner", …)` line runs for these requests too: a sign-in check, CORS, logging or a rate limit, as [Add a throttle middleware to a Bun server](/common/rate-limits/) shows.
+
+## Any other handler
+
+The same three lines mount anything with this shape. better-auth's sign-in routes, for example:
+
+```ts
+import { BunHttpAdapter } from "@bunnery/common";
+
+type FetchHandler = (request: Request) => Promise<Response>;
+declare const auth: { handler: FetchHandler };
+
+const app = new BunHttpAdapter();
+
+app.use("/api/auth", async (req, res) => {
+  res.send(await auth.handler(req.webRequest()));
+});
+```
+
+For better-auth itself, @bunnery/auth does this for you and passes on the visitor's real address: [Add sign-up and sign-in to a Bun server](/auth/quick-start/).
+
+## Next
+
+[Middleware in Bun, the Express way](/common/middleware/) shows the order in which `app.use()` functions run, and how to put a check in front of the mounted app.

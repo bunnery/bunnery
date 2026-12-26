@@ -1,0 +1,141 @@
+---
+title: Run a Bun API in a Docker container
+navTitle: Docker
+description: Package a Bun API in a Docker image, listen on the address a container needs, pass settings in environment variables, and stop cleanly when Docker asks it to.
+related:
+  - /common/how-to/shut-down-gracefully/
+  - /common/how-to/add-a-health-check/
+  - /common/how-to/compile-to-one-file/
+  - /jobs/scaling/
+---
+
+A Docker image is a box that holds your app and everything it needs to run, so it starts the same way on your laptop and on any server. This page puts a @bunnery/common API in one. Three details decide whether it works: the address it listens on, where its settings come from, and what it does when Docker stops it.
+
+**You will need** Docker: [Docker Desktop](https://docs.docker.com/get-started/get-docker/) on a laptop, or Docker Engine on a server. The server itself runs with Bun alone, so you can try it first without Docker.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Write the server
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/deploy-with-docker/server.ts"
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const port = Number(process.env.PORT ?? 3000);
+const greeting = process.env.GREETING ?? "Hello";
+
+const app = new BunHttpAdapter();
+
+app.get("/", (req, res) => {
+  res.json({ message: `${greeting} from a container` });
+});
+
+async function stop() {
+  await app.close();
+  process.exit(0);
+}
+
+process.on("SIGTERM", () => void stop());
+
+await app.listen(port, "0.0.0.0");
+console.log(`Listening on ${app.url}`);
+```
+
+Try it with Bun first:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://0.0.0.0:3000
+```
+
+Stop it with Ctrl+C.
+
+## Describe the image
+
+Save this as `Dockerfile`, beside `server.ts`:
+
+```text title="Dockerfile" from="examples/docs/common/how-to/deploy-with-docker/Dockerfile"
+FROM oven/bun:1 AS install
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+
+FROM oven/bun:1
+WORKDIR /app
+COPY --from=install /app/node_modules node_modules
+COPY package.json server.ts ./
+ENV NODE_ENV=production
+USER bun
+EXPOSE 3000
+CMD ["bun", "server.ts"]
+```
+
+And this as `.dockerignore`, so your own `node_modules` and secrets stay out of the image:
+
+```text title=".dockerignore" from="examples/docs/common/how-to/deploy-with-docker/.dockerignore"
+node_modules
+.git
+.env
+*.log
+```
+
+## Build and run it
+
+Build the image. Docker prints each step as it goes:
+
+```sh title="Terminal" needs="Docker"
+docker build -t my-api .
+```
+
+Then start a container from it. `-p 3000:3000` connects port 3000 on your computer to port 3000 in the container, and `-e` sets an environment variable:
+
+```sh title="Terminal" needs="Docker"
+docker run --rm -p 3000:3000 -e GREETING=Hi my-api
+```
+
+```text title="You should see" needs="Docker"
+Listening on http://0.0.0.0:3000
+```
+
+In a second terminal:
+
+```sh title="Terminal" needs="Docker"
+curl http://localhost:3000/
+```
+
+```text title="You should see" needs="Docker"
+{"message":"Hi from a container"}
+```
+
+`docker stop` on the container now ends it in about a second, with exit code `0`, instead of the ten seconds Docker waits before it kills a process that ignores the signal.
+
+## What the important lines do
+
+- **`app.listen(port, "0.0.0.0")`** accepts connections from outside the container. With no hostname, `listen()` binds `127.0.0.1`, which only the container itself can reach, and `docker run -p` then forwards to nobody. @bunnery/common notices when it runs in a container and logs one line saying so.
+- **`process.env.PORT`** and **`process.env.GREETING`** are read once, at start. `docker run -e` sets them, and so do Kubernetes and most hosts, so the same image runs everywhere. Never bake a secret into the image: pass it with `-e` or your platform's secrets.
+- **`process.on("SIGTERM", …)`** is what `docker stop` sends. `app.close()` lets the requests in progress finish first. [Shut down a Bun server without dropping requests](/common/how-to/shut-down-gracefully/) shows that step in detail.
+- **`CMD ["bun", "server.ts"]`**, in this list form, runs Bun as the container's first process, so the signal reaches it. The plain form, `CMD bun server.ts`, starts a shell that does not pass the signal on.
+- **The first stage** installs the packages from `bun.lock` with `--frozen-lockfile`, so the image gets exactly the versions you tested. `--production` leaves your development tools out.
+- **`NODE_ENV=production`** keeps Bun's development error page, which shows your source code, away from visitors. **`USER bun`** runs the app as an ordinary user rather than as root.
+
+## Go live
+
+- Add a health check so the platform knows when the container is ready: [Add a health check endpoint to a Bun API](/common/how-to/add-a-health-check/).
+- Behind a load balancer, `req.ip` is the balancer's address: [Find the visitor's real IP address in Bun](/common/behind-a-proxy/).
+- For a smaller image with no Bun inside, [compile the API into a single executable](/common/how-to/compile-to-one-file/) and copy only that file into the image.
+
+## Next
+
+[Shut down a Bun server without dropping requests](/common/how-to/shut-down-gracefully/) shows what `close()` waits for, and how long to let it.

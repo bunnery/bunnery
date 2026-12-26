@@ -1220,8 +1220,12 @@ describe("deploy", () => {
 
   describe("the build", () => {
     test("never reads deploy/", () => {
+      // The folder, not a page whose address starts with deploy-.
       const reads = (source: string) =>
-        /["'`/]deploy\b|\bdeploy\//.test(source);
+        /["'`/]deploy(?:["'`/]|$)|\bdeploy\//m.test(source);
+      expect(reads('"how-to/deploy-to-railway"')).toBe(false);
+      expect(reads('join(home, "deploy")')).toBe(true);
+      expect(reads("`deploy/cloudflare.ts`")).toBe(true);
       for (const name of readdirSync(join(home, "src")))
         if (/\.tsx?$/.test(name))
           expect(reads(readFileSync(join(home, "src", name), "utf8"))).toBe(

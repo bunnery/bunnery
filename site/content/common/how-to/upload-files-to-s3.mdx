@@ -1,0 +1,184 @@
+---
+title: Upload files straight to S3 from Bun
+navTitle: Uploads to S3
+description: Send each file uploaded to a Bun API on to S3, or another store that speaks S3, with no copy on the server's disk, through a small storage class of your own.
+related:
+  - /common/uploads/
+  - /common/how-to/raise-the-body-size-limit/
+  - /cache/storage/
+---
+
+A server's own disk is a poor home for uploaded files: it fills up, a second copy of the server cannot see it, and on many hosts it is wiped on every deploy. Object storage such as Amazon S3 keeps files for every copy of your app. This page sends each upload to an S3 bucket as it arrives, with no file on the server's disk, through a storage class of about forty lines that you can copy.
+
+**You will need** an S3 bucket and an access key that may write to it. Amazon S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2 and MinIO all work. To try it on your computer, MinIO runs in Docker: `docker run -p 9000:9000 minio/minio server /data`.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Write the storage
+
+@bunnery/common's upload handlers save each file through a storage: memory, disk, or one you write. Save this as `s3-storage.ts`:
+
+```ts title="s3-storage.ts" from="examples/docs/common/how-to/upload-files-to-s3/s3-storage.ts"
+import { extname } from "node:path";
+import type { S3Client } from "bun";
+import type {
+  CustomStorageFile,
+  MultiPartFileRecord,
+  Storage,
+} from "@bunnery/common";
+
+/** A file once it is in the bucket. */
+export interface S3File extends CustomStorageFile {
+  /** The object's key in the bucket. */
+  key: string;
+}
+
+/** Stores each uploaded file as an object in S3. */
+export class S3Storage implements Storage<S3File> {
+  constructor(
+    /** The bucket the files go to. */
+    readonly s3: S3Client,
+    /** Put before every key, such as `"uploads/"`. */
+    readonly prefix: string,
+  ) {}
+
+  async handleFile(record: MultiPartFileRecord) {
+    const ext = extname(record.originalFilename);
+    const key = `${this.prefix}${crypto.randomUUID()}${ext}`;
+    const type = record.validatedMimeType?.mime ?? record.mimeType;
+    await this.s3.write(key, record.file, { type });
+    const file: S3File = {
+      type: "custom",
+      key,
+      file: record.file,
+      size: record.file.length,
+      mimetype: record.mimeType,
+      encoding: record.encoding,
+      fieldname: record.fieldname,
+      originalFilename: record.originalFilename,
+      validatedMimeType: record.validatedMimeType,
+    };
+    return file;
+  }
+
+  async removeFile(file: S3File) {
+    await this.s3.delete(file.key);
+  }
+}
+```
+
+## Use it in a route
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/upload-files-to-s3/server.ts"
+import process from "node:process";
+import { S3Client } from "bun";
+import {
+  BunHttpAdapter,
+  handleMultipartSingleFile,
+  transformUploadOptions,
+  UploadError,
+} from "@bunnery/common";
+import { S3Storage } from "./s3-storage";
+
+const s3 = new S3Client({
+  bucket: process.env.S3_BUCKET ?? "my-uploads",
+  endpoint: process.env.S3_ENDPOINT,
+  accessKeyId: process.env.S3_ACCESS_KEY_ID,
+  secretAccessKey: process.env.S3_SECRET_ACCESS_KEY,
+});
+
+const uploads = transformUploadOptions({
+  storageType: "custom",
+  storage: new S3Storage(s3, "uploads/"),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+const app = new BunHttpAdapter();
+
+app.post("/photos", async (req, res) => {
+  try {
+    const { file } = await handleMultipartSingleFile(req, "photo", uploads);
+    res.status(201).json({ key: file?.key, size: file?.size });
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    res.status(400).json({ code: error.code });
+  }
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it with your bucket's details in the environment. The values below are placeholders:
+
+```sh title="Terminal" needs="an S3 bucket"
+S3_BUCKET=my-uploads \
+S3_ENDPOINT=https://s3.us-east-1.amazonaws.com \
+S3_ACCESS_KEY_ID=replace-me \
+S3_SECRET_ACCESS_KEY=replace-me \
+bun server.ts
+```
+
+```text title="You should see" needs="an S3 bucket"
+Listening on http://127.0.0.1:3000
+```
+
+## Send a file
+
+Save this as `try.ts`, and run it in a second terminal:
+
+```ts title="try.ts" from="examples/docs/common/how-to/upload-files-to-s3/try.ts"
+const form = new FormData();
+const photo = new File(["not really a photo"], "cat.jpg");
+form.append("photo", photo);
+
+const answer = await fetch("http://127.0.0.1:3000/photos", {
+  method: "POST",
+  body: form,
+});
+const { key, size } = (await answer.json()) as {
+  key: string;
+  size: number;
+};
+console.log(answer.status, key.startsWith("uploads/"), size);
+```
+
+```sh title="Terminal" needs="an S3 bucket"
+bun try.ts
+```
+
+```text title="You should see" needs="an S3 bucket"
+201 true 18
+```
+
+The file is in your bucket under `uploads/`, with a random name and the same extension. `true` says the key starts with `uploads/`, and `18` is the file's size in bytes.
+
+## What the important lines do
+
+- **`implements Storage<S3File>`** is the whole contract: `handleFile` stores one file and answers what to remember about it, and `removeFile` deletes one.
+- **`this.s3.write(key, record.file, { type })`** uploads the file's bytes with Bun's built-in S3 client. No other package is needed.
+- **`crypto.randomUUID()`** names the object. Never use the visitor's file name as the key: two visitors would overwrite each other's `photo.jpg`, and a name such as `../../index.html` is chosen to cause trouble.
+- **`validatedMimeType?.mime`** is the type @bunnery/common read from the file's bytes, which the visitor cannot fake. The type the browser sent is the fallback.
+- **`removeFile`** is how @bunnery/common cleans up. If an upload is refused halfway, say a second file is too big, it deletes the files it already stored, so the bucket keeps nothing from a failed request.
+- **`limits: { fileSize: 5 * 1024 * 1024 }`** refuses a file over 5 MB with an `UploadError` whose `code` is `LIMIT_FILE_SIZE`.
+- **The client and the options are made once**, outside the route. Each request reuses them.
+
+The request body is read into memory before the handler runs, so each file passes through the server's memory, never its disk. Keep the body limit in line with the largest file you accept: [Fix 413 Payload Too Large in a Bun API](/common/how-to/raise-the-body-size-limit/) shows how.
+
+## Go live
+
+- `S3Client` also reads `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`, `S3_ENDPOINT` and `S3_REGION` from the environment by itself, and the `AWS_` names too. Keep the keys in your host's secrets, never in the code.
+- For files larger than about 100 MB, let the browser upload straight to S3 with a presigned address from `s3.presign(key, { method: "PUT" })`, so the bytes never pass through your server.
+
+## Next
+
+[Upload files to a Bun server](/common/uploads/) covers the rest of the upload options: several files, text fields beside them, and checking a file's real type.

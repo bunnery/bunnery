@@ -1,0 +1,116 @@
+---
+title: Add a health check endpoint to a Bun API
+navTitle: Health check
+description: Give a load balancer or container platform a /health address, answered by Bun before any middleware runs, and a /ready route that says when to send it traffic.
+related:
+  - /common/behind-a-proxy/
+  - /jobs/scaling/
+  - /security/request-rules/
+---
+
+A load balancer, Docker or Kubernetes keeps asking your app "are you alive?" by calling one address, often `/health`. It sends visitors only to copies of your app that answer `200`, and restarts a copy that stops answering. This page adds that address to a @bunnery/common app, plus a second one, `/ready`, that says whether the app should get traffic right now.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @bunnery/common
+```
+
+## Add the two routes
+
+Save this as `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/how-to/add-a-health-check/server.ts"
+import process from "node:process";
+import { BunHttpAdapter } from "@bunnery/common";
+
+const ok = new Response("ok", {
+  headers: { "Content-Type": "text/plain" },
+});
+
+const app = new BunHttpAdapter(0, {
+  server: { routes: { "/health": ok } },
+});
+
+let ready = false;
+
+app.use((req, res, next) => {
+  res.setHeader("X-Served-By", "router");
+  next();
+});
+
+app.get("/ready", (req, res) => {
+  res.status(ready ? 200 : 503).json({ ready });
+});
+
+process.on("SIGTERM", () => {
+  ready = false;
+});
+
+await app.listen(3000);
+ready = true;
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Call them
+
+Save this as `try.ts`. It calls both addresses and prints the status, the body and the `X-Served-By` header that the middleware adds:
+
+```ts title="try.ts" from="examples/docs/common/how-to/add-a-health-check/try.ts"
+const base = "http://127.0.0.1:3000";
+
+for (const path of ["/health", "/ready"]) {
+  const answer = await fetch(base + path);
+  const via = answer.headers.get("X-Served-By");
+  const body = await answer.text();
+  console.log(path, answer.status, body, via);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/health 200 ok null
+/ready 200 {"ready":true} router
+```
+
+`/health` has no `X-Served-By` header: Bun answered it before the router ran.
+
+## What the important lines do
+
+- **`server: { routes: { "/health": ok } }`** hands the answer to `Bun.serve` itself, ahead of the router. Bun answers it at the speed of a bare Bun server, with no middleware, no logging and no sign-in check. That is what a health check wants: it must answer even when the rest of the app is busy, and a load balancer has no account to sign in with.
+- **`ok` is made once**, outside any handler. Bun sends the same answer every time.
+- **`/ready` is an ordinary route**, so it runs your middleware and can look at the app's state. It answers `503` ("not available") until the app has finished starting, and again once the process is told to stop. Set `ready = true` after the last thing your app waits for, such as its database connection.
+- **`process.on("SIGTERM", …)`** runs when Docker or Kubernetes asks the app to stop. Turning `ready` off makes the load balancer stop sending new visitors while the requests in progress finish.
+
+A native route answers every method, `POST` included, and matches its path exactly: `/Health` and `/health/` are other addresses. Your middleware never sees its requests. Put only public, constant answers there: `/health`, `robots.txt` or `favicon.ico`.
+
+## Which one to give the platform
+
+| The platform asks                                                           | Point it at | Why                                                                         |
+| --------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------- |
+| Is the process alive? (Docker's `HEALTHCHECK`, a Kubernetes liveness probe) | `/health`   | A failure restarts the app, so it must not depend on a database             |
+| Should it get visitors? (a load balancer, a Kubernetes readiness probe)     | `/ready`    | A failure only takes it out of rotation, so it may check what the app needs |
+
+If `/ready` checks a database, keep the check short and give it a time limit, so a slow database takes the app out of rotation rather than holding the probe open.
+
+## Next
+
+[Shut down a Bun server without dropping requests](/common/how-to/shut-down-gracefully/) finishes the requests in progress once `/ready` has turned away new visitors.
