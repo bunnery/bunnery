@@ -455,7 +455,7 @@ The silent ones come first, then the loud ones.
     at its first check, then every check). It trusts the declaration: a
     provider author declares only what the platform enforces.
     (`lib/summon/isolation.ts`)
-25. **A provider for an AWS service that pulls in an AWS SDK.** Sign with
+26. **A provider for an AWS service that pulls in an AWS SDK.** Sign with
     `signAwsRequest` and get credentials from `resolveAwsCredentials`, both
     from `@bunnery/jobs/provider/auth`: SigV4 on WebCrypto, held to AWS's
     published vectors, and the SDKs' chain (env keys, IRSA, the ECS or Pod
@@ -463,7 +463,7 @@ The silent ones come first, then the loud ones.
     minutes early. It answers a signed copy, leaving the request unread;
     send the copy through `ctx.fetch`. Failures are `ProviderError` `auth`
     (or `throttled`). Not for S3. Public at 0.x. (`lib/provider/auth/`)
-26. **Summoning on ECS, and expecting a repeat to read `deduped`.**
+27. **Summoning on ECS, and expecting a repeat to read `deduped`.**
     `ecsRunTask` (`@bunnery/jobs/providers/aws`) sends the attempt id as
     RunTask's `clientToken`; ECS answers a repeat with the same 200, so only
     a retry from the same process reads `deduped` (one from another process
@@ -472,7 +472,7 @@ The silent ones come first, then the loud ones.
     `command`. Overrides over 8,192 characters are a `ConfigError` at
     construction (the facet's `preflight`). Fargate declares `"microvm"`,
     other capacity `"container"`. (`lib/providers/aws/ecs.ts`)
-27. **Running a `lambdaInvoke` worker without passing `summon` to
+28. **Running a `lambdaInvoke` worker without passing `summon` to
     `runSummoned`.** The summon arrives in the invoke's payload
     (`event[SUMMON_PAYLOAD_KEY].argv`, read with `summonedFromArgs(argv)`),
     not on Lambda's `process.argv`, so pass the result both to
@@ -483,7 +483,7 @@ The silent ones come first, then the loud ones.
     the function's `BunJobs` with no `summon` policies, set the function's
     async retries to 0 (no dedupe), and leave the policy's `env` empty
     (refused). (`lib/providers/aws/lambda.ts`, `lib/summon/worker.ts`)
-28. **A `flyMachines` wake pool given what it cannot pass.** In `"wake"`
+29. **A `flyMachines` wake pool given what it cannot pass.** In `"wake"`
     mode (the default) a pool Machine's command and environment were fixed
     when it was created: it gets no summon arguments, so a policy's `env`
     is refused, a shared unit (`group.unit: "shared"`) is refused, and its
@@ -493,7 +493,7 @@ The silent ones come first, then the loud ones.
     `config.image` and `config.init.cmd` (the worker's command). Give a
     worker Machine no `services`, and let it exit 0 on a drain so it stays
     stopped for the next wake. (`lib/providers/fly/machines.ts`)
-27. **A WebSocket executor served with a hand-made `Bun.serve`.** Use
+30. **A WebSocket executor served with a hand-made `Bun.serve`.** Use
     `serveWebSocket(executor)` from `@bunnery/jobs/remote/serve` and a
     `wss:` url (or `wsExecute`) on the worker: it checks the signed upgrade
     (`401` unsigned or replayed), names the subprotocol `bun-jobs.v1`,
@@ -506,7 +506,7 @@ The silent ones come first, then the loud ones.
     wait in their claims rather than fail. A job above the server's
     `maxMessageBytes` fails `TOO_LARGE` before it is sent.
     (`lib/remote/serve/websocket.ts`, `docs/remote/transports/websocket.md`)
-28. **A TCP executor that never answers, or answers in the clear.** A
+31. **A TCP executor that never answers, or answers in the clear.** A
     `tcp+tls:`, `tcp:` or `unix:` url (or `tcpExecute({ url, tls })` from
     `@bunnery/jobs/providers/tcp`) needs the executor on `serveTcp()`
     (`@bunnery/jobs/remote/serve`), not `serveHttp()`: one speaks HTTP, the
