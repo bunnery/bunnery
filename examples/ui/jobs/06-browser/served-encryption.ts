@@ -16,6 +16,11 @@
  *   refuses them, so the screens show the error, never the data.
  * - A key that does not read is the UI's `ConfigError` when it is created,
  *   not a failure in the browser.
+ * - **The API reference's try-it stays sealed**, served and mounted with
+ *   `encryptor`: the console sends it through its own client, so it is
+ *   encrypted although `createJobsApi()`'s document marks no operation
+ *   `x-bunnery-encryption` (the docs viewer alone encrypts only marked
+ *   operations).
  */
 import { BunHttpAdapter } from "@bunnery/common";
 import { encryptedRoute, memoryReplayStore } from "@bunnery/encryption/http";
@@ -28,7 +33,7 @@ import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { createSecurityApi } from "@bunnery/security/control";
 import { memoryStore } from "@bunnery/security/store";
 import { generateKeyPairSync } from "node:crypto";
-import { jobsUi } from "@bunnery/ui/jobs";
+import { jobsUi, jobsUiMountTags } from "@bunnery/ui/jobs";
 import { securityUi } from "@bunnery/ui/security";
 import { until } from "../../idle/helpers/browser";
 import { chromeOrSkip, openView } from "../shared/browser";
@@ -154,6 +159,35 @@ const wrong = jobsUi({
 });
 app.use(ui.basePath, ui.router);
 app.use(wrong.basePath, wrong.router);
+
+// The same console mounted in a page of your own, with createEncryptor() of
+// @bunnery/encryption bundled for the page as an app would.
+const tags = await jobsUiMountTags(ui);
+const encryptionBuild = await Bun.build({
+  entrypoints: [Bun.resolveSync("@bunnery/encryption", import.meta.dir)],
+  target: "browser",
+});
+if (!encryptionBuild.success)
+  throw new AggregateError(
+    encryptionBuild.logs,
+    "@bunnery/encryption did not build",
+  );
+const encryptionScript = await encryptionBuild.outputs[0].text();
+app.get("/encryption.js", (_req, res) => res.type("js").send(encryptionScript));
+const mountedPage = `<!doctype html><html lang="en"><head>${tags.html}</head>
+<body><div id="jobs"></div><script type="module">
+import { mountJobsUi } from ${JSON.stringify(tags.module.href)};
+import { createEncryptor } from "/encryption.js";
+const config = ${JSON.stringify(ui.config)};
+mountJobsUi(document.getElementById("jobs"), {
+  ...config,
+  basePath: "/host/jobs",
+  encryptor: createEncryptor({ publicKeys: ${JSON.stringify(keys.publicKey)}, audience: "shop-admin" }),
+});
+</script></body></html>`;
+app.get("/host/jobs{/*rest}", (_req, res) =>
+  res.type("html").send(mountedPage),
+);
 await app.listen(0);
 const origin = `http://127.0.0.1:${app.server!.port}`;
 
@@ -171,6 +205,22 @@ checkEqual(
 );
 // So the record below can tell the two apart.
 checkEqual("and recorded as plain", seen, [`GET ${api.basePath}/queues plain`]);
+
+/** Page-side: clicks the try-it's "Send GET" once it shows, then resolves the status it shows, or `null` after 20 s. */
+const SEND_TRY_IT = `new Promise((resolve) => {
+  const deadline = Date.now() + 20000;
+  let clicked = false;
+  const poll = () => {
+    const panel = document.querySelector('[data-testid="tryit"]');
+    const button = panel && [...panel.querySelectorAll("button")].find((b) => b.textContent.trim() === "Send GET");
+    if (!clicked && button) { button.click(); clicked = true; }
+    const status = document.querySelector('[data-testid="tryit-status"]');
+    if (clicked && status) return resolve(status.textContent.trim());
+    if (Date.now() > deadline) return resolve(null);
+    setTimeout(poll, 50);
+  };
+  poll();
+})`;
 
 const pageConsole: string[] = [];
 const shutdown = async () => {
@@ -190,6 +240,51 @@ try {
   show("what reached the API", seen);
   check(
     "every call the page made was sealed",
+    seen.length > 0 && seen.every((line) => line.endsWith(" sealed")),
+    seen,
+  );
+
+  /* ---------------------------------------------------------------- */
+  step(
+    "The API reference's try-it, served: sealed though the document has no marks",
+  );
+
+  // Read from the API's own router, past the app's encryptedRoute().
+  const apiDocument = await (await api.router.fetch("/openapi.json")).text();
+  check(
+    "createJobsApi()'s document marks no operation x-bunnery-encryption",
+    !apiDocument.includes(SEALED),
+  );
+  seen.length = 0;
+  await view.navigate(`${origin}/admin/jobs/docs/http/listQueues`);
+  const servedStatus = await view.evaluate<string | null>(SEND_TRY_IT);
+  show("the try-it's status", servedStatus);
+  check("answered 200", servedStatus?.includes("200") === true, servedStatus);
+  check(
+    "the try-it of listQueues reached the API sealed",
+    seen.includes(`GET ${api.basePath}/queues sealed`),
+    seen,
+  );
+  check(
+    "and nothing reached it plain",
+    seen.every((line) => line.endsWith(" sealed")),
+    seen,
+  );
+
+  /* ---------------------------------------------------------------- */
+  step("The same, mounted with encryptor");
+
+  seen.length = 0;
+  await view.navigate(`${origin}/host/jobs/docs/http/listQueues`);
+  const mountedStatus = await view.evaluate<string | null>(SEND_TRY_IT);
+  check("answered 200", mountedStatus?.includes("200") === true, mountedStatus);
+  check(
+    "the mounted try-it reached the API sealed",
+    seen.includes(`GET ${api.basePath}/queues sealed`),
+    seen,
+  );
+  check(
+    "and nothing reached it plain",
     seen.length > 0 && seen.every((line) => line.endsWith(" sealed")),
     seen,
   );
