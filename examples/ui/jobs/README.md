@@ -132,6 +132,7 @@ other's leftovers and neither touches a live one.
 | File | Covers |
 |---|---|
 | [`jobs-console.ts`](./07-embed/jobs-console.ts) | `<JobsConsole>` from `@bunnery/ui/jobs/embed`, bundled by a host React 19 app (`helpers/host.tsx`) inside its own `QueryClientProvider` and router, driven in headless Chrome: rendered inside the host's own element, its `lang` on its root and never on the host's `<html>`, the accent from a `theme` object; a link of the console's own handed to `onNavigate` and the URL following, and the host's own link reaching it through `location`; the UI's queries in the host's `queryClient` beside the host's own `["meta"]`, which keeps its value; a new `locale` prop switching French to English; unmounting it leaving the host's client and its cached query alone; and a missing `apiBase` thrown as a `TypeError` naming `JobsConsole` to the host's error boundary. Skips like `pause-and-retry.ts` |
+| [`transport.ts`](./07-embed/transport.ts) | `<JobsConsole>`'s transport props in a host React app, against a management API behind `encryptedRoute()` with `csrf: { header: "x-host-csrf" }`, in headless Chrome: `encryptor` sealing every call before the host's `fetch` is handed it, `headers` carrying the operator `authorize` reads, and `csrfHeader="x-host-csrf"` on the queue screen's Pause, which pauses the queue |
 
 ### 10 — Option tour
 
