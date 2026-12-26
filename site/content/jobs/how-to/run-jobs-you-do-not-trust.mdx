@@ -1,0 +1,116 @@
+---
+title: Run jobs you do not trust in Bun
+navTitle: Run jobs you do not trust
+description: Run user scripts as @bunnery/jobs jobs without giving them your secrets, database or network, with a container per job, gVisor and requireIsolation.
+---
+
+A job that runs someone else's code, such as a script a user uploaded or a dependency you have not read, runs with everything your worker has: its environment, your database's password, your network. Run it in a container instead, and it gets none of them.
+
+## A container per job
+
+In a folder with @bunnery/jobs installed:
+
+```sh title="Terminal"
+bun add @bunnery/jobs
+```
+
+The job's code goes in a processor file. Create `processor.ts`:
+
+```ts title="processor.ts" from="examples/docs/jobs/how-to/run-jobs-you-do-not-trust/processor.ts"
+import { defineProcessor } from "@bunnery/jobs";
+
+// Runs inside the container: someone else's script, with nothing of yours.
+export default defineProcessor<{ script: string }>(async (job) => {
+  const run = Bun.spawn(["bun", "-e", job.data.script], { stdout: "pipe" });
+  return await new Response(run.stdout).text();
+});
+```
+
+Then a worker whose `target` is a container. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-jobs-you-do-not-trust/worker.ts"
+import { BunQueueWorker } from "@bunnery/jobs";
+
+export const worker = new BunQueueWorker("scripts", "./processor.ts", {
+  namespace: "my-app",
+  driver: { type: "redis", url: "redis://127.0.0.1:6379" },
+  target: {
+    kind: "container",
+    // Your image, with @bunnery/jobs and processor.ts in it. Pin it by digest.
+    image: "ghcr.io/acme/job-runner:1.0.0",
+    processor: "/app/processor.ts",
+    // gVisor: a kernel of its own between the job and the host's.
+    runtime: "runsc",
+    limits: { memory: "256m", cpus: 1, pids: 128, tmpfs: "64m" },
+  },
+});
+
+// Checks the engine, the runtime, the image and a probe container first.
+await worker.run();
+```
+
+It runs on a host with Docker (or Podman) and [gVisor](https://gvisor.dev) installed, and an image built `FROM oven/bun` with your app in it. Each attempt gets a fresh container, so nothing of one job reaches the next. Inside it, the job:
+
+- sees no environment variable of the worker's, only the `env` you list;
+- has no network, so no database, no host and no cloud metadata endpoint;
+- runs as an unprivileged user, on a read-only filesystem, with its memory, CPU, processes and `/tmp` capped;
+- cannot reach the container engine.
+
+`worker.run()` checks all of that before it takes a job. When the host cannot isolate (no engine, no `runsc`, a probe container that does not start), it throws `IsolationUnavailableError` instead of running the job unprotected.
+
+## A network that is fenced
+
+A job that must reach one service, such as an API it calls, needs a network. Make one with no route out, and put an egress proxy on it that lets through only that service:
+
+```sh title="On the worker's host"
+docker network create --internal jobs-egress
+```
+
+Then add `network: { name: "jobs-egress" }` to the target. Every container on that network reaches every other one, so keep it for these jobs alone, and never use Docker's own `bridge` network, which reaches your host's published ports.
+
+## Where Docker cannot run: summon a sandbox per job
+
+On Lambda, Fargate, Cloud Run and most hosting platforms a worker cannot start containers. There, a compute provider starts a unit of the platform for the work, and the queue's summon policy can name the least isolation it accepts. Create `summon.ts`:
+
+```ts title="summon.ts" from="examples/docs/jobs/how-to/run-jobs-you-do-not-trust/summon.ts"
+import { BunJobs } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
+
+try {
+  const jobs = new BunJobs({
+    namespace: "my-app",
+    driver: { type: "sql", url: "sqlite://jobs.db" },
+    summon: {
+      scripts: {
+        // Starts each worker as a child process on this machine.
+        summoner: localCompute({ entry: "./unit.ts" }),
+        requireIsolation: "container",
+      },
+    },
+  });
+  await jobs.close();
+} catch (error) {
+  console.log((error as Error).message);
+}
+```
+
+```sh title="Terminal"
+bun summon.ts
+```
+
+```text title="You should see"
+requireIsolation is not met: the summoner lacks a "container" boundary (it declares "none")
+```
+
+`localCompute` starts ordinary child processes, so it declares no isolation, and the policy refuses it before anything is summoned. A provider for a sandboxing platform declares what it gives (a container, gVisor, a microVM, one per job, its network access), and `requireIsolation: { boundary: "microvm", perJob: true, egress: "none" }` accepts only one that declares at least that.
+
+## What none of this promises
+
+- **Containers share the host's kernel.** A kernel exploit escapes an ordinary container; that is what `runtime: "runsc"` (gVisor), Kata or a microVM platform is for.
+- **Driving Docker is as good as root.** A worker in the `docker` group can do anything on its host. Rootless Docker or Podman avoids that.
+- **A job still sees its own input**, and can return a wrong result for its own attempt.
+- **`requireIsolation` reads what the provider declares.** It trusts the provider to describe its platform truthfully, and checks nothing on the platform itself.
+
+## Next
+
+[Where attempts run](/jobs/reference/targets/) has every container option, and [Summoning workers](/jobs/reference/summon/) the summon policy.

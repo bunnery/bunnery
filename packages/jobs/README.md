@@ -3513,8 +3513,44 @@ gVisor, Kata, or a microVM platform for hostile multi-tenant code); and the
 `docker` group is **root-equivalent**, so a worker that drives rootful Docker
 is as privileged as root on its host (rootless Docker or Podman avoids that).
 A job can still return a wrong result for its own attempt, and read its own
-input. Not every platform can run a container inside a worker: EC2 and other
-VMs can; Lambda, Fargate, Cloud Run and most PaaS cannot.
+input. Not every platform can run a container inside a worker: see **Where
+it runs**, below.
+
+**Where it runs.** The worker needs a container engine it may drive, on a
+host that lets it nest containers. As platforms stood in late 2026:
+
+| Where the worker runs | A `container` target inside it? | What to use for hostile jobs |
+|---|---|---|
+| EC2, a VM you reach over SSH, ECS on EC2 | yes | `container`, with `runtime: "runsc"` where gVisor is installed; on EC2, IMDSv2 with a hop limit of 1, so a container cannot reach the instance's credentials |
+| GKE Standard, Kubernetes with privileged pods | yes, if the cluster's admin allows it | better: a pod per job under a gVisor or Kata `RuntimeClass` |
+| Fly Machines | yes: Docker runs in the Machine, without KVM | a Machine per job, or `container` with gVisor in its `systrap` mode |
+| Railway Sandboxes | yes: Docker is included, and egress is open | `container`, with the default `network: "none"` |
+| Cloudflare Containers | no: its rootless Docker has host networking only, so the start-up probe fails on `--network=none` | an instance per job |
+| Lambda, Fargate, Cloud Run, Azure Container Apps and Container Instances, Render, Railway services | no: no privileged mode and no nested containers | the platform's own unit per job, [summoned](#summoning-a-worker) with a `requireIsolation` the provider declares |
+
+**Tuning the pool.** A spare takes the engine's start off an attempt's
+path, so keep about as many as attempts arrive during one container start,
+up to the worker's concurrency. More spares than that only hold memory (an
+idle Bun process each), and none raise the rate past what the engine starts
+in a second (see **Cost**, below). `spares: 0` suits a worker whose attempts
+are rare, where an idle container would wait for most of its life.
+
+What spares buy, measured on a prototype of the same design rather than on
+this pool itself (2026-10, Docker with runc on a Linux host, 40 jobs): with
+a spare ready, an attempt was handed its container in about 1 ms, against
+about 277 ms to start one cold. Throughput rose with the spares, to about 7,
+13, 20 and 27 jobs a second with 1, 2, 4 and 8, while each container's start
+slowed from about 236 ms to about 447 ms as the engine started more of them
+at once. Your engine, host and image set your own figures.
+
+**Hostile jobs on the other targets.** The table above compares the local
+targets with `container`. Beyond this host:
+
+| Target | Where the job's code runs | What a hostile job reaches |
+|---|---|---|
+| a [remote executor](#a-remote-executor-per-attempt-remoteworker) with `handlers` | in the executor's process | nothing of the worker's (its secrets, its database, its host), but everything the executor's process holds: its environment and the shared secret that signs its answers, so it could sign a forged answer to any attempt sent to that executor |
+| a remote executor with a `target` from `remoteExecutorTarget()` | in a fresh container per attempt, on the executor's host | what a `container` target allows, on that host; the shared secret stays in the executor |
+| a [summoned](#summoning-a-worker) unit | in the worker the unit runs, under that worker's own target | that worker's environment, the backend's credentials among them, unless its target is `container`; `requireIsolation` checks only what the provider declares of the unit |
 
 **Fixed, not options**: `--read-only`, `--cap-drop=ALL`, `--ipc=none`,
 `--security-opt=no-new-privileges`, `--init` (a small init as PID 1 —

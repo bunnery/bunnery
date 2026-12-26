@@ -177,6 +177,14 @@ network or one behind an egress proxy, never Docker's `"bridge"` (it reaches
 the host's published ports). `"host"`, `container:<id>` and any non-plain
 name are refused. (`lib/queue/container/target.ts`)
 
+A `container` target needs a host that nests containers: EC2, a VM, ECS on
+EC2, a privileged Kubernetes pod, Fly Machines, Railway Sandboxes. On
+Lambda, Fargate, Cloud Run, Azure Container Apps, Render or a Railway
+service it cannot start (the probe fails at `worker.run()`); there, summon a
+platform unit per job instead. A remote executor running `handlers` gives a
+hostile job its own process, the shared secret included; give it a `target`
+from `remoteExecutorTarget()` for untrusted code. (README, "Where it runs")
+
 An isolated target needs a processor **file** (a `defineProcessor` default
 export passed as a `URL`); a function throws `ConfigError` at construction.
 Child processes, both runner runs and `child-process` workers, get **no
