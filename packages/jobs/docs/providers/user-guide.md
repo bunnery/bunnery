@@ -42,6 +42,11 @@ Providers are npm packages named `bun-jobs-provider-<platform>` (or
 `bun-jobs-provider` and `bun-jobs-provider-summon`. A provider is a plain
 import: there is no registry and nothing to register.
 
+Some ship in @bunnery/jobs itself, built on the same public API:
+`localCompute` (`./provider`, on this host; [below](#summoning-on-this-host-localcompute))
+and `ecsRunTask` (`./providers/aws`, an ECS task per unit; see
+[On AWS](../../README.md#on-aws-providersaws)).
+
 ## 3. Checking compatibility
 
 A provider's `package.json` says what it was written against, in its

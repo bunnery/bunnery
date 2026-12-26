@@ -97,6 +97,7 @@ Besides this README, every export carries JSDoc, and the
   - [One budget for several queues: `group`](#one-budget-for-several-queues-group)
   - [One unit for several queues: `group.unit: "shared"`](#one-unit-for-several-queues-groupunit-shared)
   - [Summon policy](#summon-policy)
+  - [On AWS: `./providers/aws`](#on-aws-providersaws)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
   - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
@@ -192,6 +193,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](#summoning-a-worker) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
@@ -5124,6 +5126,83 @@ long and in which characters `request.dedupeKey` may be) and `shutdown`. A
 request's `id` never repeats, even after the queue's state is purged, and
 everything in it but `demand` and `reason` is a pure function of that id, so a
 platform that remembers idempotency tokens can be handed it as one.
+
+### On AWS: `./providers/aws`
+
+First-party summoners for AWS, built on the public provider API like any
+other provider and signed with [`./provider/auth`](#signing-aws-calls-providerauth),
+so no AWS SDK is installed. Bun only.
+
+#### AWS ECS tasks: `ecsRunTask`
+
+An ECS task per summoned unit, started with `RunTask`, on Fargate (the
+default), Fargate Spot, or a capacity provider of the cluster (EC2, ECS
+Managed Instances).
+
+```ts
+import { BunJobs } from "@bunnery/jobs";
+import { ecsRunTask } from "@bunnery/jobs/providers/aws";
+
+const jobs = new BunJobs({
+  driver: { type: "sql", url: process.env.DATABASE_URL! },
+  summon: {
+    emails: {
+      summoner: ecsRunTask({
+        region: "eu-west-1",
+        cluster: "jobs",
+        taskDefinition: "jobs-worker:3",
+        container: "worker",
+        subnets: ["subnet-0abc"],
+        securityGroups: ["sg-0abc"],
+      }),
+    },
+  },
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `region` | required | The AWS region. |
+| `cluster` | required | The cluster's name or ARN. RunTask remembers its tokens per cluster. |
+| `taskDefinition` | required | `family`, `family:revision` or an ARN. |
+| `container` | required | The container that runs the worker. Its `entryPoint` starts your worker script: the summon arguments become its `command`, and the policy's `env` its environment. |
+| `subnets`, `securityGroups` | required | The task's network interface (`awsvpc`): put it where the jobs backend is reachable. |
+| `capacity` | `"FARGATE"` | `"FARGATE_SPOT"`, or a capacity provider's name. |
+| `assignPublicIp` | `false` | For a subnet without a NAT gateway. |
+| `stopTimeout` | `30_000` | The task definition's `stopTimeout` in ms, at most `120_000`: the worker's grace after `SIGTERM`. Set the same value in the task definition. |
+| `credentials` | the AWS chain | Fixed credentials, a function, or `{ assumeRole: { roleArn, externalId? } }`. |
+| `endpoint` | `https://ecs.<region>.amazonaws.com` | Another origin, for tests. |
+| `bootBudget` | `180_000` | How long a task may take to register its worker, in ms. |
+
+- **The role needs** `ecs:RunTask`, `ecs:DescribeTasks` and `ecs:StopTask`,
+  `iam:PassRole` on the task's roles, and for `validate()`
+  `ecs:DescribeClusters` and `ecs:DescribeTaskDefinition`.
+- **RunTask's `clientToken` is the attempt's dedupe key**, which ECS
+  remembers per cluster for up to a day. ECS answers a repeat with the same
+  parameters by the tasks the first call started, with nothing to say it is
+  a repeat, so the provider remembers the tokens it sent: a retry from the
+  same process is `deduped`. A repeat from another process reads as
+  `started` with the same tasks, and starts nothing. A token reused with
+  other parameters is ECS's `ConflictException`, `deduped` with the tasks it
+  names.
+- **A 200 that started no task is `unavailable`**, with ECS's reason
+  (`RESOURCE:MEMORY`): Fargate had no capacity just then.
+- **The overrides must fit RunTask's 8,192 characters**, the summon
+  arguments and the env together. A policy over it is refused with a
+  `ConfigError` when the controller is built, and a call over it with a
+  `misconfigured` `ProviderError`; nothing is cut.
+- **Isolation**: on Fargate and Fargate Spot it declares `"microvm"`. AWS:
+  "Each Fargate task has its own isolation boundary and does not share the
+  underlying kernel, CPU resources, memory resources, or elastic network
+  interface with another task"
+  ([AWS Fargate](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate.html)).
+  On any other capacity it declares `"container"`: tasks share an
+  instance's kernel. Neither is per job (a task's worker runs many jobs),
+  and egress is `"open"`, since the provider cannot see what the security
+  groups allow.
+- **Its errors** map ECS's codes: throttling is `throttled` (waiting two
+  seconds, since ECS sends no `Retry-After`), a missing cluster or a bad
+  parameter `misconfigured`, a refused signature `auth`.
 
 ### When the summoner fails: provider errors
 

@@ -456,6 +456,15 @@ The silent ones come first, then the loud ones.
     minutes early. It answers a signed copy, leaving the request unread;
     send the copy through `ctx.fetch`. Failures are `ProviderError` `auth`
     (or `throttled`). Not for S3. Public at 0.x. (`lib/provider/auth/`)
+26. **Summoning on ECS, and expecting a repeat to read `deduped`.**
+    `ecsRunTask` (`@bunnery/jobs/providers/aws`) sends the attempt id as
+    RunTask's `clientToken`; ECS answers a repeat with the same 200, so only
+    a retry from the same process reads `deduped` (one from another process
+    reads `started` with the same tasks, starting nothing). The container's
+    `entryPoint` must start the worker: the summon arguments become its
+    `command`. Overrides over 8,192 characters are a `ConfigError` at
+    construction (the facet's `preflight`). Fargate declares `"microvm"`,
+    other capacity `"container"`. (`lib/providers/aws/ecs.ts`)
 
 ## Testing
 
@@ -546,6 +555,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit: see [On AWS](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
@@ -796,6 +806,12 @@ Types: `AwsCredentialSource`, `AwsCredentials`, `SignAwsRequestOptions`
 Values: `CONFORMANCE_WORKER`, `assertConformance`, `fakePlatform`, `runProviderConformance`
 
 Types: `ConformanceCheck`, `ConformanceOptions`, `ConformanceReport`, `FakeFault`, `FakePlatform`, `FakePlatformOptions`, `FakePlatformState`, `FakeRoute`, `FakeUnit`, `FakeUnitStart`
+
+### `@bunnery/jobs/providers/aws`
+
+Values: `ecsRunTask`
+
+Types: `EcsRunTaskOptions`
 
 ### `@bunnery/jobs/providers/https`
 

@@ -89,6 +89,18 @@ const CHAIN_TEXT = "169.254.169.254";
 /** Text only the signer carries. */
 const SIGNER_TEXT = "AWS4-HMAC-SHA256";
 
+/** An app importing the ECS provider alone. */
+const ECS_APP = `import { ecsRunTask } from "${MANIFEST.name}/providers/aws";\nexport const ecs = ecsRunTask;\n`;
+
+/** The ECS provider's identity, kept as written in any bundle holding it. */
+const ECS_TEXT = "@bunnery/jobs:ecs";
+
+/** The local provider's identity: no part of an AWS provider. */
+const LOCAL_TEXT = "@bunnery/jobs:local";
+
+/** A message of the summon controller, which no provider needs to load. */
+const CONTROLLER_TEXT = "A shared unit needs a platform that passes identity";
+
 /** Text that only `lib/runner/bootstrap/container-entry.ts` carries. */
 const ENTRY_TEXT = "Worker(";
 
@@ -243,6 +255,35 @@ describe("the live client in ./api/contract", () => {
     );
     const code = await bundle(dir, CONTRACT_APP, "browser");
     expect(code).toContain(CLIENT_TEXT);
+  });
+});
+
+describe("./providers/aws", () => {
+  it("bundles ecsRunTask without another provider or the summon controller", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), ECS_APP);
+    expect(code).toContain(ECS_TEXT);
+    expect(code).toContain(SIGNER_TEXT);
+    expect(code).not.toContain(LOCAL_TEXT);
+    expect(code).not.toContain(CONTROLLER_TEXT);
+  });
+
+  it("negative control: an ECS provider that reaches the local one bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const ecs = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "providers",
+      "aws",
+      "ecs.ts",
+    );
+    writeFileSync(
+      ecs,
+      `${readFileSync(ecs, "utf8")}\nimport { localCompute as planted } from "../local";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, ECS_APP);
+    expect(code).toContain(LOCAL_TEXT);
   });
 });
 

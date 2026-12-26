@@ -61,6 +61,11 @@
       "types": "./dts/provider/testing/index.d.ts",
       "default": "./lib/provider/testing/index.ts"
     },
+    "./providers/aws": {
+      "@bunnery/source": "./lib/providers/aws.ts",
+      "types": "./dts/providers/aws.d.ts",
+      "default": "./lib/providers/aws.ts"
+    },
     "./providers/https": {
       "@bunnery/source": "./lib/providers/https.ts",
       "types": "./dts/providers/https.d.ts",
