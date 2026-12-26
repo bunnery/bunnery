@@ -83,6 +83,7 @@ change to that example.
 | `/account/organizations` | the `organization()` plugin is on | `organization.enabled` | — |
 | `/accept-invitation/:id` | the `organization()` plugin is on | `organization.enabled` | — |
 | `/account/two-factor` | the `twoFactor()` plugin is on | `twoFactor.enabled` | — |
+| `/confirm` | always | — | — |
 | `/error` | always | — | — |
 
 Within a page the same rule holds: "Continue with …" only for the social

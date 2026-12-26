@@ -632,6 +632,15 @@ The page is served by the kit's shell behind the UI's own `middleware` and
 It has no frame: no nav, no header, no `/meta` and no live stream. Its code
 is a chunk of its own, loaded only on that path.
 
+The sign-in pages serve the same page as "Confirm it's you"
+(`authUi({ stepUp: { endpoint } })`, at `<basePath>/confirm`), in their
+card. Opened without `returnTo` it is this popup, posting the same
+message, so `sessionStepUp(auth, { challenge: authLinks.confirm })` (from
+`authUiLinks()`)
+works in place of the security UI's own page, for one sign-in look across
+the app ([Confirm it's you](../README.md#confirm-its-you)). Its words are
+under `kit.stepUp.*` in both.
+
 ## Idle timeout
 
 With an idle timeout set on the Sessions screen (@bunnery/security plan

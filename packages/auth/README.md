@@ -778,6 +778,16 @@ const api = createSecurityApi({
 const ui = securityUi({ api, basePath: "/security", stepUp: { endpoint: stepUp.basePath } }); // ui.stepUpUrl: the same
 ```
 
+The same page also serves on @bunnery/ui's sign-in pages, as
+"Confirm it's you" at `/confirm`
+(`authUi({ auth, stepUp: { endpoint: stepUp.basePath } })`). Opened with a
+`returnTo`, it makes the session fresh in place and goes back; opened
+without one, it is a step-up popup like the security UI's, so a challenge
+may name it instead, in the sign-in pages' look:
+`sessionStepUp(auth, { challenge: ui.links.confirm })`, with `ui` what
+`authUi()` returned (or `authUiLinks().confirm` before it is made)
+([Confirm it's you](../ui/README.md#confirm-its-you)).
+
 | Route (under `basePath`) | Body | Answer |
 |---|---|---|
 | `GET /state` | | `{ user: { id, email, name }, twoFactor, methods }`: who is signed in, and the second factors this handler can verify for them (`["totp"]`, or `[]`) |

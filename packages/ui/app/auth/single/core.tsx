@@ -74,6 +74,7 @@ const PAGE_PATHS: Readonly<Record<AuthPageName, string>> = {
   accountSecurity: "/account/security",
   accountSessions: "/account/sessions",
   organizations: "/account/organizations",
+  confirm: "/confirm",
 };
 
 /** The page names, by path. */
@@ -146,6 +147,7 @@ export function AuthUiProvider(props: AuthUiProviderProps): ReactNode {
       config,
       api: createAuthApi(config, { ...client, fetch: captcha.fetch }),
       captcha,
+      ...(client.fetch === undefined ? {} : { fetch: client.fetch }),
     };
   }, [read, basePath, client, widgets]);
 
@@ -261,6 +263,7 @@ function PageBody(): ReactNode {
             config: ready.config,
             api: ready.api,
             captcha: ready.captcha,
+            ...(ready.fetch === undefined ? {} : { fetch: ready.fetch }),
             single: true,
             leave: (target, reason) => leave(target, reason, onSignedIn),
           },

@@ -24,6 +24,12 @@ export interface AuthContextValue {
    * under the host's own heading.
    */
   readonly single?: boolean;
+  /**
+   * The transport for the pages' calls beside better-auth's (the step-up
+   * handler's, for "Confirm it's you"): the host's in a mount or embed, a
+   * test's fake. Unset, the global `fetch`.
+   */
+  readonly fetch?: (request: Request) => Promise<Response>;
 }
 
 /** Why the pages leave: someone signed in (or went on from a signed-in page), or signed out. */

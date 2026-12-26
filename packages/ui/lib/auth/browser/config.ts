@@ -145,6 +145,14 @@ export interface AuthUiConfig {
     readonly audience?: string;
   } | null;
   /**
+   * The step-up handler "Confirm it's you" calls (the `stepUp` option), or
+   * `null` without it; absent from a config written before it existed.
+   */
+  readonly stepUp?: {
+    /** Its base path on the pages' origin, no trailing slash (`"/api/auth-step-up"`). */
+    readonly endpoint: string;
+  } | null;
+  /**
    * The language options (`locale`, `fallbackLocale`, `locales`,
    * `messages`), checked; absent from a config written before they existed.
    */

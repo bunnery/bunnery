@@ -271,6 +271,37 @@ export type SecurityUiMessageKey =
   | "kit.section.unavailable.action"
   | "kit.section.unavailable.description"
   | "kit.section.unavailable.title"
+  | "kit.stepUp.back"
+  | "kit.stepUp.cancel"
+  | "kit.stepUp.checking"
+  | "kit.stepUp.close"
+  | "kit.stepUp.code"
+  | "kit.stepUp.codePrompt"
+  | "kit.stepUp.confirm"
+  | "kit.stepUp.confirmed"
+  | "kit.stepUp.confirmedNoOpener"
+  | "kit.stepUp.continue"
+  | "kit.stepUp.differentUser"
+  | "kit.stepUp.intro"
+  | "kit.stepUp.introPasswordOnly"
+  | "kit.stepUp.locked"
+  | "kit.stepUp.noSecondFactor"
+  | "kit.stepUp.noSession"
+  | "kit.stepUp.noSessionInline"
+  | "kit.stepUp.password"
+  | "kit.stepUp.passwordPlaceholder"
+  | "kit.stepUp.refused"
+  | "kit.stepUp.serverError"
+  | "kit.stepUp.signedInAs"
+  | "kit.stepUp.startAgain"
+  | "kit.stepUp.startAgainButton"
+  | "kit.stepUp.title"
+  | "kit.stepUp.tooManyMinutes"
+  | "kit.stepUp.tooManySeconds"
+  | "kit.stepUp.tryAgain"
+  | "kit.stepUp.unreachable"
+  | "kit.stepUp.wrongCode"
+  | "kit.stepUp.wrongPassword"
   | "kit.toast.dismiss"
   | "kit.toast.errors"
   | "kit.toast.notifications"
@@ -2594,35 +2625,6 @@ export type SecurityUiMessageKey =
   | "security.signIn.failed"
   | "security.signIn.required"
   | "security.signIn.signIn"
-  | "security.stepUp.cancel"
-  | "security.stepUp.checking"
-  | "security.stepUp.close"
-  | "security.stepUp.code"
-  | "security.stepUp.codePrompt"
-  | "security.stepUp.confirm"
-  | "security.stepUp.confirmed"
-  | "security.stepUp.confirmedNoOpener"
-  | "security.stepUp.continue"
-  | "security.stepUp.differentUser"
-  | "security.stepUp.intro"
-  | "security.stepUp.introPasswordOnly"
-  | "security.stepUp.locked"
-  | "security.stepUp.noSecondFactor"
-  | "security.stepUp.noSession"
-  | "security.stepUp.password"
-  | "security.stepUp.passwordPlaceholder"
-  | "security.stepUp.refused"
-  | "security.stepUp.serverError"
-  | "security.stepUp.signedInAs"
-  | "security.stepUp.startAgain"
-  | "security.stepUp.startAgainButton"
-  | "security.stepUp.title"
-  | "security.stepUp.tooManyMinutes"
-  | "security.stepUp.tooManySeconds"
-  | "security.stepUp.tryAgain"
-  | "security.stepUp.unreachable"
-  | "security.stepUp.wrongCode"
-  | "security.stepUp.wrongPassword"
   | "security.stepUpNotice.blocked"
   | "security.stepUpNotice.breakGlass"
   | "security.stepUpNotice.cancel"
@@ -2916,6 +2918,37 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "kit.section.unavailable.action": { args: [], tags: [] },
   "kit.section.unavailable.description": { args: ["section"], tags: [] },
   "kit.section.unavailable.title": { args: [], tags: [] },
+  "kit.stepUp.back": { args: [], tags: [] },
+  "kit.stepUp.cancel": { args: [], tags: [] },
+  "kit.stepUp.checking": { args: [], tags: [] },
+  "kit.stepUp.close": { args: [], tags: [] },
+  "kit.stepUp.code": { args: [], tags: [] },
+  "kit.stepUp.codePrompt": { args: [], tags: [] },
+  "kit.stepUp.confirm": { args: [], tags: [] },
+  "kit.stepUp.confirmed": { args: [], tags: [] },
+  "kit.stepUp.confirmedNoOpener": { args: [], tags: [] },
+  "kit.stepUp.continue": { args: [], tags: [] },
+  "kit.stepUp.differentUser": { args: [], tags: [] },
+  "kit.stepUp.intro": { args: [], tags: [] },
+  "kit.stepUp.introPasswordOnly": { args: [], tags: [] },
+  "kit.stepUp.locked": { args: [], tags: [] },
+  "kit.stepUp.noSecondFactor": { args: [], tags: [] },
+  "kit.stepUp.noSession": { args: [], tags: [] },
+  "kit.stepUp.noSessionInline": { args: [], tags: [] },
+  "kit.stepUp.password": { args: [], tags: [] },
+  "kit.stepUp.passwordPlaceholder": { args: [], tags: [] },
+  "kit.stepUp.refused": { args: ["code", "hasCode", "status"], tags: [] },
+  "kit.stepUp.serverError": { args: [], tags: [] },
+  "kit.stepUp.signedInAs": { args: ["email"], tags: ["strong"] },
+  "kit.stepUp.startAgain": { args: [], tags: [] },
+  "kit.stepUp.startAgainButton": { args: [], tags: [] },
+  "kit.stepUp.title": { args: [], tags: [] },
+  "kit.stepUp.tooManyMinutes": { args: ["minutes"], tags: [] },
+  "kit.stepUp.tooManySeconds": { args: ["seconds"], tags: [] },
+  "kit.stepUp.tryAgain": { args: [], tags: [] },
+  "kit.stepUp.unreachable": { args: [], tags: [] },
+  "kit.stepUp.wrongCode": { args: [], tags: [] },
+  "kit.stepUp.wrongPassword": { args: [], tags: [] },
   "kit.toast.dismiss": { args: [], tags: [] },
   "kit.toast.errors": { args: [], tags: [] },
   "kit.toast.notifications": { args: [], tags: [] },
@@ -5467,35 +5500,6 @@ export const SECURITY_UI_MESSAGE_TABLE: MessageTable = Object.freeze({
   "security.signIn.failed": { args: [], tags: [] },
   "security.signIn.required": { args: [], tags: [] },
   "security.signIn.signIn": { args: [], tags: [] },
-  "security.stepUp.cancel": { args: [], tags: [] },
-  "security.stepUp.checking": { args: [], tags: [] },
-  "security.stepUp.close": { args: [], tags: [] },
-  "security.stepUp.code": { args: [], tags: [] },
-  "security.stepUp.codePrompt": { args: [], tags: [] },
-  "security.stepUp.confirm": { args: [], tags: [] },
-  "security.stepUp.confirmed": { args: [], tags: [] },
-  "security.stepUp.confirmedNoOpener": { args: [], tags: [] },
-  "security.stepUp.continue": { args: [], tags: [] },
-  "security.stepUp.differentUser": { args: [], tags: [] },
-  "security.stepUp.intro": { args: [], tags: [] },
-  "security.stepUp.introPasswordOnly": { args: [], tags: [] },
-  "security.stepUp.locked": { args: [], tags: [] },
-  "security.stepUp.noSecondFactor": { args: [], tags: [] },
-  "security.stepUp.noSession": { args: [], tags: [] },
-  "security.stepUp.password": { args: [], tags: [] },
-  "security.stepUp.passwordPlaceholder": { args: [], tags: [] },
-  "security.stepUp.refused": { args: ["code", "hasCode", "status"], tags: [] },
-  "security.stepUp.serverError": { args: [], tags: [] },
-  "security.stepUp.signedInAs": { args: ["email"], tags: ["strong"] },
-  "security.stepUp.startAgain": { args: [], tags: [] },
-  "security.stepUp.startAgainButton": { args: [], tags: [] },
-  "security.stepUp.title": { args: [], tags: [] },
-  "security.stepUp.tooManyMinutes": { args: ["minutes"], tags: [] },
-  "security.stepUp.tooManySeconds": { args: ["seconds"], tags: [] },
-  "security.stepUp.tryAgain": { args: [], tags: [] },
-  "security.stepUp.unreachable": { args: [], tags: [] },
-  "security.stepUp.wrongCode": { args: [], tags: [] },
-  "security.stepUp.wrongPassword": { args: [], tags: [] },
   "security.stepUpNotice.blocked": { args: [], tags: [] },
   "security.stepUpNotice.breakGlass": { args: [], tags: [] },
   "security.stepUpNotice.cancel": { args: [], tags: [] },

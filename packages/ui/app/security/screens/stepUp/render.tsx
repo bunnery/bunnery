@@ -5,10 +5,10 @@
 import type { Root } from "react-dom/client";
 import type { SecurityUiConfig } from "../../../../lib/security/browser/config.ts";
 import { StrictMode } from "react";
-import type { StepUpFetch } from "./handler";
-import { stepUpClient } from "./handler";
-import { StepUpPage } from "./StepUpPage";
-import { STEP_UP_TEXT } from "./words";
+import type { StepUpFetch } from "../../../kit/stepUp/handler";
+import { stepUpClient } from "../../../kit/stepUp/handler";
+import { StepUpPage } from "../../../kit/stepUp/StepUpPage";
+import { STEP_UP_TEXT } from "../../../kit/stepUp/words";
 import { brandedTitle } from "../../../../lib/kit/browser/brand.ts";
 import { getText } from "../../../kit/i18n";
 import { I18nProvider } from "../../../kit/i18n/provider";

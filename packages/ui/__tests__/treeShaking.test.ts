@@ -417,8 +417,11 @@ describe("a mount module in a browser bundle", () => {
     // same day on the same Bun: raised to 360,000, the maintainer's
     // decision, 2026-12-25; 368,231 on batch 3's tree with
     // `machineTranslation`, measured the same day on the same Bun: raised to
-    // 372,000, the maintainer's decision, 2026-12-25.
-    expect(js.length).toBeLessThan(372_000);
+    // 372,000, the maintainer's decision, 2026-12-25; 378,580 with "Confirm
+    // it's you" (the kit's step-up texts and the pages' own, about 3.1 KB of
+    // English counted three times), measured the same day on the same Bun:
+    // raised to 383,000, the maintainer's decision, 2026-12-25.
+    expect(js.length).toBeLessThan(383_000);
     expect(css).toBe("");
     // The control: the whole UI makes every one of those calls.
     const whole = await bundle(

@@ -92,7 +92,8 @@ export type AuthPageName =
   | "account"
   | "accountSecurity"
   | "accountSessions"
-  | "organizations";
+  | "organizations"
+  | "confirm";
 
 /**
  * Where a single page's links lead, by page: the host's own routes
@@ -207,6 +208,13 @@ export declare function AccountSecurity(props: AuthPageProps): ReactNode;
 export declare function AccountSessions(props: AuthPageProps): ReactNode;
 /** The organisations page (`/account/organizations`). */
 export declare function Organizations(props: AuthPageProps): ReactNode;
+/**
+ * "Confirm it's you" (`/confirm`): the password, then an authenticator's
+ * code, over the step-up handler the `stepUp` option names, back to the
+ * `returnTo` page once confirmed; without one, or for an account that signs
+ * in without a password, it offers to sign in again.
+ */
+export declare function ConfirmIdentity(props: AuthPageProps): ReactNode;
 /** One invitation (`/accept-invitation/:id`), accepted or declined. */
 export declare function AcceptInvitation(
   props: AcceptInvitationProps,

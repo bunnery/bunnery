@@ -71,6 +71,8 @@ export const sessionsText = defineMessages("auth.sessions", {
   loading: "Loading the devices signed in",
   /** The sentence when the list could not be loaded. */
   failed: "We couldn't load the devices signed in.",
+  /** When better-auth lists them only for a recent sign-in: what to do first. */
+  stale: "Seeing the devices signed in needs a recent sign-in.",
   /** Said once one device is signed out. */
   revoked: "{device} is signed out.",
   /** Said once every other device is signed out. */

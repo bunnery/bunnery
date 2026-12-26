@@ -5,7 +5,8 @@
  * signed in and when it was last active; the browser in use marked "This
  * device" and listed first. Any other device can be signed out
  * (`/revoke-session`), or all of them at once (`/revoke-other-sessions`).
- * A phone shows each as a card (the stylesheet's).
+ * A phone shows each as a card (the stylesheet's). A session too old to
+ * list them offers to confirm it's you, or to sign in again, and come back.
  */
 import type { AccountSession } from "./AccountFrame";
 import { useState } from "react";
@@ -21,6 +22,17 @@ import { accountText, sessionsText } from "../text/account";
 import { useCall } from "../useCall";
 import { AccountFrame } from "./AccountFrame";
 import { deviceOf } from "./device";
+import { FreshLink } from "./FreshLink";
+import { needsFresh } from "../confirm";
+import { problemOf } from "../errors";
+import type { AuthProblem } from "../errors";
+
+/** The answer a failed list carried (`problemOf`), or `null` for a dropped connection. */
+function problemIn(error: unknown): AuthProblem | null {
+  return typeof error === "object" && error !== null && "problem" in error
+    ? (error as { problem: AuthProblem }).problem
+    : null;
+}
 
 /** Sessions on one page of the list. */
 const PAGE_SIZE = 10;
@@ -70,8 +82,15 @@ function SessionList({ current }: SessionListProps) {
   const list = useCall(
     async (signal) => {
       const result = await api.get("/list-sessions", { signal });
-      if (!result.ok)
-        throw new Error(`list-sessions answered ${result.status}`);
+      // A session older than better-auth's `freshAge` may not list them.
+      if (!result.ok) {
+        throw Object.assign(
+          new Error(`list-sessions answered ${result.status}`),
+          {
+            problem: problemOf({ status: result.status, error: result.error }),
+          },
+        );
+      }
       return (result.data ?? []) as unknown as ListedSession[];
     },
     { immediate: [] },
@@ -91,6 +110,18 @@ function SessionList({ current }: SessionListProps) {
   const page = useClientPage(sessions, PAGE_SIZE);
 
   if (list.state.status === "failed") {
+    const problem = problemIn(list.state.error);
+    if (needsFresh(problem?.code)) {
+      return (
+        <div className="auth-account-body">
+          <p className="auth-intro">{t("stale")}</p>
+          <FreshLink
+            problem={problem}
+            className="btn btn-primary auth-submit"
+          />
+        </div>
+      );
+    }
     return (
       <div className="auth-account-body">
         <p className="auth-intro">{t("failed")}</p>

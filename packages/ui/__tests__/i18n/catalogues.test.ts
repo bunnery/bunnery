@@ -4,9 +4,20 @@
  * translation whole and true to its English, the pseudo-locales made from
  * the English, and each check failing on a planted fault.
  */
-import { describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it } from "bun:test";
 import { join } from "node:path";
+import jobsMirrored from "../../app/jobs/locales/locale.ar-XB";
+import jobsAccented from "../../app/jobs/locales/locale.en-XA";
+import securityMirrored from "../../app/security/locales/locale.ar-XB";
+import securityAccented from "../../app/security/locales/locale.en-XA";
+import docsMirrored from "../../app/docs/locales/locale.ar-XB";
+import docsAccented from "../../app/docs/locales/locale.en-XA";
+import idleMirrored from "../../app/idle/locales/locale.ar-XB";
+import idleAccented from "../../app/idle/locales/locale.en-XA";
+import authMirrored from "../../app/auth/locales/locale.ar-XB";
+import authAccented from "../../app/auth/locales/locale.en-XA";
 import { messageShape, parseMessage } from "../../lib/kit/browser/i18n/parse";
+import type { CatalogueMessage } from "../../scripts/i18n";
 import {
   extractedFiles,
   generatedFiles,
@@ -30,17 +41,50 @@ async function staleOf(files: Map<string, string>): Promise<string[]> {
 }
 
 /**
- * The first two tests build every UI's catalogues with the TypeScript
- * compiler: the whole file takes 1.6 s alone, and the first test took 6.2 s
- * in a 16-worker run beside other suites, past bun:test's 5 s.
+ * Reading the catalogues walks every UI's import graph with the TypeScript
+ * compiler, so the file reads them once, before its tests, rather than once
+ * in each test. Read in each test it was 280 ms a test alone, 1.9 s for the
+ * file, and the pseudo-locale test took 5.35 s in a 16-worker run, past
+ * bun:test's 5 s (2026-12-27). The first two tests also format the
+ * generated files with `bun fmt`: the first took 6.2 s in a 16-worker run
+ * beside other suites.
  */
 const GENERATE_TIMEOUT_MS = 30_000;
+
+/**
+ * Each UI's generated pseudo-locale modules. A UI of `UIS` missing here
+ * fails the type check.
+ */
+const PSEUDO_LOCALES = {
+  jobs: { "en-XA": jobsAccented, "ar-XB": jobsMirrored },
+  security: { "en-XA": securityAccented, "ar-XB": securityMirrored },
+  docs: { "en-XA": docsAccented, "ar-XB": docsMirrored },
+  idle: { "en-XA": idleAccented, "ar-XB": idleMirrored },
+  auth: { "en-XA": authAccented, "ar-XB": authMirrored },
+} as const satisfies Record<
+  (typeof UIS)[number]["ui"],
+  Record<"en-XA" | "ar-XB", Readonly<Record<string, string>>>
+>;
+
+/** Every UI's messages, read once before the tests. */
+const scanned = new Map<string, Map<string, CatalogueMessage>>();
+
+/** A UI's messages, as `beforeAll` read them. */
+function messagesOf(ui: string): Map<string, CatalogueMessage> {
+  const messages = scanned.get(ui);
+  if (messages === undefined) throw new Error(`${ui}'s messages were not read`);
+  return messages;
+}
+
+beforeAll(() => {
+  for (const { ui } of UIS) scanned.set(ui, uiMessages(ui));
+}, GENERATE_TIMEOUT_MS);
 
 describe("the catalogues", () => {
   it(
     "have their generated files current (bun run gen:messages)",
     async () => {
-      expect(await staleOf(generatedFiles())).toEqual([]);
+      expect(await staleOf(generatedFiles(messagesOf))).toEqual([]);
     },
     GENERATE_TIMEOUT_MS,
   );
@@ -48,37 +92,39 @@ describe("the catalogues", () => {
   it(
     "have the translators' English current (bun run i18n:extract)",
     async () => {
-      expect(await staleOf(extractedFiles())).toEqual([]);
+      expect(await staleOf(extractedFiles(messagesOf))).toEqual([]);
     },
     GENERATE_TIMEOUT_MS,
   );
 
   it("have every built-in translation whole, parsing, and true to its English", () => {
-    expect(translationsProblems()).toEqual([]);
+    expect(translationsProblems(messagesOf)).toEqual([]);
   });
 
-  it("make each pseudo-locale message take the English's arguments and tags, and pass a translation's checks", async () => {
+  it("make each pseudo-locale message take the English's arguments and tags, and pass a translation's checks", () => {
     for (const { ui } of UIS) {
-      // Read once per UI: walking its import graph is most of this test's time.
-      const messages = uiMessages(ui);
-      for (const locale of ["en-XA", "ar-XB"]) {
-        const module = (await import(
-          join(PACKAGE_DIR, "app", ui, "locales", `locale.${locale}.ts`)
-        )) as { default: Readonly<Record<string, string>> };
-        for (const [key, message] of messages) {
-          const pseudo = module.default[key];
+      // Each English message's shape, once for both pseudo-locales.
+      const englishes = [...messagesOf(ui)].map(([key, message]) => {
+        const shape = messageShape(parseMessage(message.english));
+        return {
+          key,
+          english: message.english,
+          args: [...shape.args.keys()].toSorted(),
+          tags: [...shape.tags].toSorted(),
+        };
+      });
+      for (const locale of ["en-XA", "ar-XB"] as const) {
+        const table: Readonly<Record<string, string>> =
+          PSEUDO_LOCALES[ui][locale];
+        for (const { key, english, args, tags } of englishes) {
+          const pseudo = table[key];
           expect(pseudo, `${ui} ${locale} ${key}`).toBeString();
-          const want = messageShape(parseMessage(message.english));
-          const got = messageShape(parseMessage(pseudo!));
-          expect([...got.args.keys()].toSorted()).toEqual(
-            [...want.args.keys()].toSorted(),
-          );
-          expect([...got.tags].toSorted()).toEqual([...want.tags].toSorted());
+          const got = messageShape(parseMessage(pseudo ?? ""));
+          expect([...got.args.keys()].toSorted()).toEqual(args);
+          expect([...got.tags].toSorted()).toEqual(tags);
           // A translation's checks, plural categories included: ar-XB is
           // read as Arabic, so its plurals need zero, two, few and many.
-          expect(
-            translationProblems(locale, key, message.english, pseudo),
-          ).toEqual([]);
+          expect(translationProblems(locale, key, english, pseudo)).toEqual([]);
         }
       }
     }
@@ -86,7 +132,7 @@ describe("the catalogues", () => {
 
   it("give each message one namespace's catalogue, with a note", () => {
     for (const { ui } of UIS) {
-      for (const message of uiMessages(ui).values()) {
+      for (const message of messagesOf(ui).values()) {
         expect(message.note, `${message.key}'s JSDoc`).not.toBe("");
       }
     }

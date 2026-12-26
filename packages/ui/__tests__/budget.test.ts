@@ -246,9 +246,13 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // 40.3 KiB (7.6 KiB gzipped), measured 2026-12-25 on Bun
     // 1.5.0+9749a871a; 44.8 KiB (8.3 KiB gzipped) with a message for each
     // of better-auth's error codes, the same day on the same Bun: raised to
-    // 46 / 9 KiB, the maintainer's decision, 2026-12-25.
-    localeChunkBytes: 46 * 1024,
-    localeChunkGzipBytes: 9 * 1024,
+    // 46 / 9 KiB, the maintainer's decision, 2026-12-25; 50.2 KiB (9.0 KiB
+    // gzipped, 51,440 / 9,264 bytes) with "Confirm it's you" at /confirm,
+    // the kit's 45 step-up texts and 6 of the pages' own, the same day on
+    // the same Bun: raised to 51 / 9.25 KiB, the maintainer's decision,
+    // 2026-12-25.
+    localeChunkBytes: 51 * 1024,
+    localeChunkGzipBytes: 9.25 * 1024,
   },
 };
 
@@ -372,13 +376,18 @@ for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
  * the app never pays for it, and stay small. Found by a sentence only the
  * page carries. Set 2026-12-02 (Bun 1.4.5-canary.1), about 10% above what
  * was measured: 8.1 KiB (3.1 KiB gzipped), the page, its wording and its
- * handler client; the kit's form pieces come from the entry.
+ * handler client; the kit's form pieces come from the entry. 9.8 KiB
+ * (3.7 KiB gzipped, 10,076 / 3,773 bytes) measured 2026-12-25 on Bun
+ * 1.5.0+9749a871a once the page moved into the kit, shared with the
+ * sign-in pages' /confirm: its in-page mode, its frame seam and two texts,
+ * about 880 bytes: raised to 10 / 3.75 KiB, the maintainer's decision,
+ * 2026-12-25.
  */
 const STEP_UP_PAGE_BUDGET = {
   /** The chunk, minified. */
-  chunkBytes: 9 * 1024,
+  chunkBytes: 10 * 1024,
   /** The chunk, gzipped. */
-  chunkGzipBytes: 3.5 * 1024,
+  chunkGzipBytes: 3.75 * 1024,
 } as const;
 
 /** A sentence only the step-up page's code carries. */

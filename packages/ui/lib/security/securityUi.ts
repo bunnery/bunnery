@@ -26,7 +26,6 @@ import { DEFAULT_SECURITY_CSRF_HEADER } from "@bunnery/security/control/contract
 import { isWithinPath, resolveApiTarget } from "../kit/apiTarget";
 import {
   freezeConfig,
-  normalizeMountPath,
   requireOptionsObject,
   resolveCommonOptions,
   resolveShell,
@@ -45,6 +44,7 @@ import { resolveBrand } from "../kit/browser/brand";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { idleTextDeprecation, resolveIdleText } from "./idleText";
 import { normalizeBasePath, securityStepUpUrl } from "./stepUpUrl";
+import { resolveStepUpEndpoint } from "../kit/stepUp";
 import { resolveSecuritySections } from "./browser/sections";
 import {
   resolveEncryption,
@@ -68,59 +68,29 @@ const fail: ConfigFail = (message, context) =>
   new ConfigError(message, context);
 
 /**
- * The `stepUp` option, checked: `null` without it, else the handler's
- * same-origin base path (not under the UI's own, whose catch-all would
- * answer its `GET /state`) and the page's path.
+ * The `stepUp` option, checked (the kit's rule): `null` without it, else the
+ * handler's same-origin base path and the page's path.
  */
 function resolveStepUp(
   value: unknown,
   basePath: string,
   apiPath: string | undefined,
 ): SecurityUiConfig["stepUp"] {
-  if (value === undefined) {
-    return null;
-  }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw fail("stepUp must be an object: { endpoint }", { stepUp: value });
-  }
-  const unknown = Object.keys(value).filter((key) => key !== "endpoint");
-  if (unknown.length > 0) {
-    throw fail(
-      `stepUp has no option ${unknown.map((key) => `"${key}"`).join(", ")}`,
-      {
-        stepUp: value,
-      },
-    );
-  }
-  const { endpoint } = value as { endpoint?: unknown };
-  if (
-    typeof endpoint === "string" &&
-    (endpoint.startsWith("//") || /^[a-z][a-z\d+.-]*:/i.test(endpoint))
-  ) {
-    throw fail(
-      'stepUp.endpoint must be on the UI\'s own origin: an absolute path such as "/api/auth-step-up", not a URL',
-      { endpoint },
-    );
-  }
-  if (typeof endpoint === "string" && /[?#]/.test(endpoint)) {
-    throw fail("stepUp.endpoint may not carry a query or a fragment", {
-      endpoint,
-    });
-  }
-  const path = normalizeMountPath(endpoint, "stepUp.endpoint", "handler", fail);
-  if (isWithinPath(path, basePath)) {
-    throw fail(
-      `stepUp.endpoint ${path} may not equal or sit under the UI's basePath ${basePath}: the UI would answer its requests`,
-      { endpoint: path, basePath },
-    );
-  }
-  if (apiPath !== undefined && isWithinPath(path, apiPath)) {
-    throw fail(
-      `stepUp.endpoint ${path} may not equal or sit under the API's basePath ${apiPath}`,
-      { endpoint: path, apiBasePath: apiPath },
-    );
-  }
-  return { endpoint: path, page: securityStepUpUrl(basePath) };
+  const endpoint = resolveStepUpEndpoint(
+    value,
+    basePath,
+    apiPath === undefined
+      ? undefined
+      : {
+          path: apiPath,
+          name: "the API's basePath",
+          contextKey: "apiBasePath",
+        },
+    fail,
+  );
+  return endpoint === null
+    ? null
+    : { endpoint, page: securityStepUpUrl(basePath) };
 }
 
 /** Its problems' `type` is the API's: `urn:bun-security:problem:<code>`. */

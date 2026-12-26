@@ -25,6 +25,8 @@ const VISIBLE_ATTR =
 
 /** A message key: one lower-camel-case word (`statusIdle`), as an object property's value. */
 const MESSAGE_KEY = /^[a-z][A-Za-z0-9]*$/;
+/** A value shaped like an app path (`confirm: "/confirm"`): an address, not text. */
+const APP_PATH = /^(?:\/[\w:.-]*)+$/;
 
 /** Elements whose content is code or a key, not prose: `<code>`, `<kbd>`, `<pre>`, `<samp>`, `<var>`. */
 const CODE_ELEMENTS = new Set(["code", "kbd", "pre", "samp", "var"]);
@@ -163,7 +165,7 @@ export function hardcodedText(file: string, source: string): TextFinding[] {
       // the catalogue's entry, which `t()` reads later.
       literalsIn(node.initializer, (literal) => {
         const text = literalText(literal)!;
-        if (MESSAGE_KEY.test(text)) return;
+        if (MESSAGE_KEY.test(text) || APP_PATH.test(text)) return;
         if (readsAsText(text.replaceAll("{x}", " "))) {
           push(literal, (node.name as ts.Identifier).text, text);
         }

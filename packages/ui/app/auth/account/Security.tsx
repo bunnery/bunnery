@@ -7,10 +7,10 @@
  * browser's prompt and `verify-registration`, removed with
  * `delete-passkey`, renamed with `update-passkey`), and linked accounts (`/list-accounts`, `/link-social`,
  * which leaves for the provider, and `/unlink-account`). A change better-auth
- * keeps for a recent sign-in offers to sign in again and come back.
+ * keeps for a recent sign-in offers to confirm it's you (or to sign in
+ * again) and come back.
  */
 import type { FormEvent, ReactNode } from "react";
-import type { AuthProblem } from "../errors";
 import type { AccountUser } from "./AccountFrame";
 import { useRef, useState } from "react";
 import { Button } from "../../kit/components/Button";
@@ -19,7 +19,6 @@ import { Field } from "../../kit/components/Field";
 import { Checkbox, TextInput } from "../../kit/components/inputs";
 import { PasswordInput } from "../../kit/components/PasswordInput";
 import { useFormat, useText } from "../../kit/i18n/context";
-import { useLocation } from "../../kit/routing";
 import {
   creationOptionsFromJSON,
   credentialToJSON,
@@ -29,11 +28,11 @@ import { useAuth } from "../context";
 import { useFlow } from "../flow";
 import { FormAlert, SubmitButton } from "../form";
 import { focusFirstWrong, isEmail, passwordLength } from "../form-helpers";
-import { Link } from "../router";
 import { useRequest, useWait } from "../request";
 import { accountText, securityText } from "../text/account";
 import { fieldText } from "../text/fields";
 import { useCall } from "../useCall";
+import { FreshLink } from "./FreshLink";
 import { AccountFrame } from "./AccountFrame";
 
 /** One account as `/list-accounts` answers it. */
@@ -55,9 +54,6 @@ interface ListedPasskey {
   /** When it was added. */
   createdAt: string | Date;
 }
-
-/** Codes better-auth answers for a change that needs a recent sign-in. */
-const NEEDS_FRESH = new Set(["SESSION_NOT_FRESH", "SESSION_EXPIRED"]);
 
 /** The security page; see the module comment. */
 export function Security() {
@@ -133,29 +129,6 @@ function SecuritySections({ user }: SectionProps) {
         />
       )}
     </div>
-  );
-}
-
-/** Props of {@link FreshLink}. */
-interface FreshLinkProps {
-  /** The problem a change answered, or `null`. */
-  problem: AuthProblem | null;
-}
-
-/** For a change that needs a recent sign-in: a link to sign in again and come back. */
-function FreshLink({ problem }: FreshLinkProps) {
-  const { config } = useAuth();
-  const t = useText(securityText);
-  const location = useLocation();
-  if (problem?.code == null || !NEEDS_FRESH.has(problem.code)) return null;
-  return (
-    <Link
-      to={`/sign-in?${new URLSearchParams({
-        [config.returnParam]: `${config.basePath}${location.path ?? "/account/security"}`,
-      }).toString()}`}
-    >
-      {t("signInAgain")}
-    </Link>
   );
 }
 

@@ -378,6 +378,7 @@ option:
 | `returnOrigins` | `[]` | Other origins a return address may point at, like `https://admin.example.com`. Any other is refused and lands on `afterSignIn`. |
 | `pages` | all shown | `{ signUp?: false, forgotPassword?: false }` hides a page even when the instance serves it. |
 | `twoFactor` | `{ trustDevice: false }` | `trustDevice: true` shows "Trust this device" on the two-factor prompt, which skips the second step on that browser for better-auth's `trustDeviceMaxAge` (30 days by default). Off by default, since a trusted browser then signs in with the password alone. |
+| `stepUp` | none | `{ endpoint }`: "Confirm it's you" at `/confirm` over @bunnery/auth's `stepUpHandler()` at `endpoint`, a path on this origin, not under `basePath` or better-auth's base path ([Confirm it's you](#confirm-its-you)). Refused with `authBase` on another origin. |
 | `fields` | none | How your own sign-up and profile fields read, by name: `{ label?, placeholder?, help?, order?, hidden? }`. Their rules are the server's own ([Custom sign-up fields](../auth/README.md#custom-sign-up-fields)). A name the instance does not have is warned about. |
 | `frame` | `"card"` | The pages' frame: a centred card. |
 | `brand` | none | `{ name, logo?, logoDark?, homeUrl? }`. A logo is a path on this origin or a `data:image/svg+xml` URL, since the pages' CSP allows images from nowhere else. `name` joins the page title. |
@@ -409,12 +410,51 @@ The pages, under `basePath`:
 | `/sign-out` | Signs out of this device once asked, then `afterSignOut`; a visitor who is not signed in is told so, and offered sign-in. |
 | `/two-factor` | With better-auth's `twoFactor()` plugin, the step after the password: the code from an authenticator app (sent as soon as its six digits are in), a code sent by e-mail or text when the plugin has `otpOptions.sendOTP`, or a backup code. It offers the ways better-auth named for that sign-in (the `methods` query parameter the sign-in page sets), then goes on as a sign-in does. |
 | `/account` | For a signed-in person, under a menu of the account pages the instance has: their name and the app's profile fields (`profile: "edit"` ones changed, `"show"` ones shown), saved with `/update-user`. The e-mail address is shown, not changed here. A visitor not signed in is sent to sign in and back. |
-| `/account/security` | The password (`/change-password`, with "Sign out of all other devices"; an account without one is told so), the e-mail address (when `user.changeEmail.enabled`: a link to the new address confirms it), passkeys (with the `passkey()` plugin, where the browser has them: listed, added, renamed, removed) and linked accounts (each social provider linked or unlinked). A change better-auth keeps for a recent sign-in offers "Sign in again" and comes back. |
-| `/account/sessions` | Every device signed in, ten to a page: its browser and system, the address it signed in from, when it signed in and was last active, "This device" first. Any other can be signed out, or all of them at once. |
+| `/account/security` | The password (`/change-password`, with "Sign out of all other devices"; an account without one is told so), the e-mail address (when `user.changeEmail.enabled`: a link to the new address confirms it), passkeys (with the `passkey()` plugin, where the browser has them: listed, added, renamed, removed) and linked accounts (each social provider linked or unlinked). A change better-auth keeps for a recent sign-in offers "Confirm it's you" (with `stepUp`) or "Sign in again", and comes back. |
+| `/account/sessions` | Every device signed in, ten to a page: its browser and system, the address it signed in from, when it signed in and was last active, "This device" first. Any other can be signed out, or all of them at once. better-auth lists them only for a recent sign-in, so an older session is offered "Confirm it's you" or "Sign in again" first. |
 | `/account/organizations` | With the `organization` plugin: invitations waiting for an answer (accept or decline), then the person's organisations, the active one marked and any other made active. Creating and leaving organisations, and managing members, are not here. |
 | `/accept-invitation/:id` | With the `organization` plugin: the address an invitation e-mail links to (point the plugin's `sendInvitationEmail` there). Signed out, it offers to sign in or create an account and come back; signed in, it shows who invited and as what, and accepts or declines. |
 | `/account/two-factor` | For a signed-in person: set up an authenticator app (the password, then a QR code with the same key as text, then a first code, which turns it on), make new backup codes, or turn two-factor sign-in off, each after the password. The backup codes show once, with Copy and Download, and the page asks before it is left until the person says they saved them. Loaded on demand, with its QR encoder. |
+| `/confirm` | "Confirm it's you": the password, then an authenticator's code when two-factor is on, for a fresh session ([Confirm it's you](#confirm-its-you)). |
 | `/error` | better-auth's `onAPIError.errorURL`: what went wrong, in words, and the way back. |
+
+### Confirm it's you
+
+Some of better-auth's routes answer only a recent sign-in (`session.freshAge`,
+a day by default): listing the devices signed in, unlinking an account,
+adding a passkey. With `stepUp`, `/confirm` makes the session fresh without
+signing out: the person enters their password, then a code from their
+authenticator app when two-factor is on, over @bunnery/auth's
+`stepUpHandler()`, mounted beside better-auth:
+
+```ts
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { stepUpHandler } from "@bunnery/auth/security";
+
+const stepUp = stepUpHandler(auth, { clientIpHeader: DEFAULT_CLIENT_IP_HEADER }); // at /api/auth-step-up
+app.use(stepUp.basePath, stepUp.router);
+const ui = authUi({ auth, basePath: "/auth", stepUp: { endpoint: stepUp.basePath } });
+```
+
+It is the security UI's step-up page, the same component, in the sign-in
+pages' card. It opens two ways:
+
+- **In place of a page**, with `returnTo`: the account pages link to it
+  (`/auth/confirm?returnTo=/auth/account/sessions`) when a change or a list
+  needs a recent sign-in, and it goes back there once confirmed, or on "Go
+  back".
+- **As a popup**, without `returnTo`: name `ui.links.confirm` as a step-up's
+  `challenge` (`sessionStepUp(auth, { challenge: ui.links.confirm })` of
+  `@bunnery/auth/security`), and it tells the window that opened it as the
+  security UI's own step-up page does (`{ type: "bun-security:step-up", ok }`,
+  at its own origin), then closes. So one sign-in look can confirm operators
+  for the security UI too.
+
+Without `stepUp`, or for an account that signs in without a password (a
+social sign-in, which the handler cannot check), it offers "Sign in again":
+it signs out and goes to `/sign-in` with the same `returnTo`, which makes a
+fresh session too. In a popup it says to sign in again in the main window,
+and tells the opener `ok: false`.
 
 ### CAPTCHA on the sign-in pages
 
@@ -1541,21 +1581,23 @@ import "@bunnery/ui/auth/mount.css";
 - **The pages:** `SignInForm`, `SignUpForm`, `ForgotPasswordForm`,
   `ResetPasswordForm`, `VerifyEmail`, `TwoFactorForm`, `TwoFactorSetup`,
   `MagicLinkForm`, `AccountProfile`, `AccountSecurity`, `AccountSessions`,
-  `Organizations` and `AcceptInvitation` (which takes `invitationId`). Each
+  `Organizations`, `AcceptInvitation` (which takes `invitationId`) and
+  `ConfirmIdentity` (`/confirm`, always in place: once confirmed it goes
+  back to `returnTo` or calls `onSignedIn`). Each
   is the full UI's page, in its own `<div data-bun-ui="auth">`, titled with
   an `h2` under your heading, and it leaves the tab's title alone. Each
   imports its own page only, so a bundle with `SignInForm` alone has none
   of the others.
 - **Bundle them with code splitting** (`splitting: true` in `Bun.build`,
   Vite's and webpack's default). The pages' whole English, which
-  `machineTranslation: "ahead"` sends to the translator (about 21 KiB), is
+  `machineTranslation: "ahead"` sends to the translator (about 26 KiB), is
   an `import()`: split, it is a chunk of its own that only that mode loads;
   without splitting it is inlined in your bundle in every mode.
 - **Its links** (its "Create one", the next step of a sign-in) go to your
   `hrefs` entry for that page, by name (`signIn`, `signUp`, `checkEmail`,
   `forgotPassword`, `resetPassword`, `verifyEmail`, `signOut`,
   `twoFactor`, `twoFactorSetup`, `magicLink`, `emailCode`, `account`,
-  `accountSecurity`, `accountSessions`, `organizations`), with the query
+  `accountSecurity`, `accountSessions`, `organizations`, `confirm`), with the query
   they carry (`returnTo`, a token). A page with no entry is `authUi()`'s
   own under `basePath`. They go through `onNavigate`, or with a page load
   without it. A page reads its query (a reset link's `token`) from your

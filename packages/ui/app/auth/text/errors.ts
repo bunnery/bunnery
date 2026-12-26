@@ -98,7 +98,7 @@ export const errorText = defineMessages("auth.errors", {
   EMAIL_VERIFICATION_REQUIRED_FOR_INVITATION:
     "Confirm your e-mail address first, then answer the invitation.",
   /** better-auth's code for a change that needs a recent sign-in. */
-  SESSION_NOT_FRESH: "For this change, sign in again first.",
+  SESSION_NOT_FRESH: "This change needs a recent sign-in.",
   /** Its code for a password change on an account that signs in without one. */
   CREDENTIAL_ACCOUNT_NOT_FOUND: "This account signs in without a password.",
   /** Its code when the app does not let the e-mail address change. */

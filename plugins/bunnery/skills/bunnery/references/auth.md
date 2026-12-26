@@ -83,7 +83,12 @@ a proxy use the adapter instead. In your `fetch`, call
   - `authRateLimitStorage(cache)` is better-auth's limiter on @bunnery/cache,
     for when @bunnery/security is not in front.
   - `authOperator`, `sessionStepUp`, `stepUpHandler` and `authSessions` serve
-    the control plane.
+    the control plane. `stepUpHandler`'s routes back two pages of
+    @bunnery/ui: the security UI's step-up popup
+    (`securityUi({ stepUp: { endpoint } })`) and the sign-in pages'
+    "Confirm it's you" at `/confirm` (`authUi({ stepUp: { endpoint } })`),
+    which is the same page and also answers a step-up's `challenge`
+    (`authUiLinks().confirm`).
 - `@bunnery/auth/client`: `createAuthClient<Routes>({ baseUrl, manifest })`, a
   typed client over a route map that `bun-client generate` makes from the
   app's own instance.

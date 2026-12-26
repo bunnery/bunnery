@@ -23,6 +23,7 @@ export {
   AccountProfile,
   AccountSecurity,
   AccountSessions,
+  ConfirmIdentity,
   Organizations,
   TwoFactorSetup,
 } from "./single/account";

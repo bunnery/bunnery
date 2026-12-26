@@ -7,8 +7,8 @@
  */
 import type { StepUpPrompt } from "./stepUp";
 
-/** The message the host's step-up page posts to the opener. */
-export const STEP_UP_MESSAGE_TYPE = "bun-security:step-up";
+/** The message the host's step-up page posts to the opener: the kit's. */
+export { STEP_UP_MESSAGE_TYPE } from "../kit/stepUp/message";
 
 /** The step-up the notice shows, or `null`. */
 let current: StepUpPrompt | null = null;

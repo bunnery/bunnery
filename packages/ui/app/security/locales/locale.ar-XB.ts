@@ -311,6 +311,53 @@ export default {
   "kit.section.unavailable.description":
     "{section}‮ is turned off on this page. The menu lists the sections you can open here.‬",
   "kit.section.unavailable.title": "‮Not available here‬",
+  "kit.stepUp.back": "‮Go back‬",
+  "kit.stepUp.cancel": "‮Cancel‬",
+  "kit.stepUp.checking": "‮Checking who is signed in…‬",
+  "kit.stepUp.close": "‮Close window‬",
+  "kit.stepUp.code": "‮Authenticator code‬",
+  "kit.stepUp.codePrompt":
+    "‮Enter the 6-digit code from your authenticator app.‬",
+  "kit.stepUp.confirm": "‮Confirm‬",
+  "kit.stepUp.confirmed": "‮Confirmed. This window closes now.‬",
+  "kit.stepUp.confirmedNoOpener":
+    "‮Confirmed. You can close this window and go back to the change.‬",
+  "kit.stepUp.continue": "‮Continue‬",
+  "kit.stepUp.differentUser":
+    "‮This confirmation belongs to another account. Start again.‬",
+  "kit.stepUp.intro":
+    "‮This change needs you to confirm it''s you. Enter your password, then a code from your authenticator app.‬",
+  "kit.stepUp.introPasswordOnly":
+    "‮This change needs you to confirm it''s you. Enter your password.‬",
+  "kit.stepUp.locked":
+    "‮Too many wrong codes, so your account is locked for a while. Try again later.‬",
+  "kit.stepUp.noSecondFactor":
+    "‮Your account has no authenticator app set up, so it can''t confirm this change.‬",
+  "kit.stepUp.noSession":
+    "‮You''re no longer signed in in this browser. Sign in again in the main window, then retry the change.‬",
+  "kit.stepUp.noSessionInline":
+    "‮You''re no longer signed in. Sign in again to go on.‬",
+  "kit.stepUp.password": "‮Password‬",
+  "kit.stepUp.passwordPlaceholder": "‮Your password‬",
+  "kit.stepUp.refused":
+    "‮The server refused this confirmation (‬{hasCode, select, yes {{code}} other {‮status ‬{status}}}‮). Close this window and try the change again.‬",
+  "kit.stepUp.serverError":
+    "‮Something went wrong on the server. Wait a moment, then try again.‬",
+  "kit.stepUp.signedInAs": "‮Signed in as ‬<strong>{email}</strong>‮.‬",
+  "kit.stepUp.startAgain":
+    "‮That took too long, or there were too many tries. Enter your password again.‬",
+  "kit.stepUp.startAgainButton": "‮Start again‬",
+  "kit.stepUp.title": "‮Confirm it''s you‬",
+  "kit.stepUp.tooManyMinutes":
+    "‮Too many tries. ‬{minutes, plural, =1 {‮Wait a minute, then try again.‬} zero {‮Wait ‬#‮ minutes, then try again.‬} one {‮Wait ‬#‮ minutes, then try again.‬} two {‮Wait ‬#‮ minutes, then try again.‬} few {‮Wait ‬#‮ minutes, then try again.‬} many {‮Wait ‬#‮ minutes, then try again.‬} other {‮Wait ‬#‮ minutes, then try again.‬}}",
+  "kit.stepUp.tooManySeconds":
+    "‮Too many tries. ‬{seconds, plural, zero {‮Wait ‬#‮ seconds, then try again.‬} one {‮Wait ‬#‮ second, then try again.‬} two {‮Wait ‬#‮ seconds, then try again.‬} few {‮Wait ‬#‮ seconds, then try again.‬} many {‮Wait ‬#‮ seconds, then try again.‬} other {‮Wait ‬#‮ seconds, then try again.‬}}",
+  "kit.stepUp.tryAgain": "‮Try again‬",
+  "kit.stepUp.unreachable":
+    "‮Couldn''t reach the server. Check your connection and try again.‬",
+  "kit.stepUp.wrongCode":
+    "‮That code isn''t right, or it has expired. Enter the current one.‬",
+  "kit.stepUp.wrongPassword": "‮That password isn''t right. Try again.‬",
   "kit.toast.dismiss": "‮Dismiss notification‬",
   "kit.toast.errors": "‮Errors‬",
   "kit.toast.notifications": "‮Notifications‬",
@@ -3074,50 +3121,6 @@ export default {
   "security.signIn.failed": "‮The security API could not be loaded‬",
   "security.signIn.required": "‮Sign in required‬",
   "security.signIn.signIn": "‮Sign in‬",
-  "security.stepUp.cancel": "‮Cancel‬",
-  "security.stepUp.checking": "‮Checking who is signed in…‬",
-  "security.stepUp.close": "‮Close window‬",
-  "security.stepUp.code": "‮Authenticator code‬",
-  "security.stepUp.codePrompt":
-    "‮Enter the 6-digit code from your authenticator app.‬",
-  "security.stepUp.confirm": "‮Confirm‬",
-  "security.stepUp.confirmed": "‮Confirmed. This window closes now.‬",
-  "security.stepUp.confirmedNoOpener":
-    "‮Confirmed. You can close this window and go back to the change.‬",
-  "security.stepUp.continue": "‮Continue‬",
-  "security.stepUp.differentUser":
-    "‮This confirmation belongs to another account. Start again.‬",
-  "security.stepUp.intro":
-    "‮This change needs you to confirm it''s you. Enter your password, then a code from your authenticator app.‬",
-  "security.stepUp.introPasswordOnly":
-    "‮This change needs you to confirm it''s you. Enter your password.‬",
-  "security.stepUp.locked":
-    "‮Too many wrong codes, so your account is locked for a while. Try again later.‬",
-  "security.stepUp.noSecondFactor":
-    "‮Your account has no authenticator app set up, so it can''t confirm this change.‬",
-  "security.stepUp.noSession":
-    "‮You''re no longer signed in in this browser. Sign in again in the main window, then retry the change.‬",
-  "security.stepUp.password": "‮Password‬",
-  "security.stepUp.passwordPlaceholder": "‮Your password‬",
-  "security.stepUp.refused":
-    "‮The server refused this confirmation (‬{hasCode, select, yes {{code}} other {‮status ‬{status}}}‮). Close this window and try the change again.‬",
-  "security.stepUp.serverError":
-    "‮Something went wrong on the server. Wait a moment, then try again.‬",
-  "security.stepUp.signedInAs": "‮Signed in as ‬<strong>{email}</strong>‮.‬",
-  "security.stepUp.startAgain":
-    "‮That took too long, or there were too many tries. Enter your password again.‬",
-  "security.stepUp.startAgainButton": "‮Start again‬",
-  "security.stepUp.title": "‮Confirm it''s you‬",
-  "security.stepUp.tooManyMinutes":
-    "‮Too many tries. ‬{minutes, plural, =1 {‮Wait a minute, then try again.‬} zero {‮Wait ‬#‮ minutes, then try again.‬} one {‮Wait ‬#‮ minutes, then try again.‬} two {‮Wait ‬#‮ minutes, then try again.‬} few {‮Wait ‬#‮ minutes, then try again.‬} many {‮Wait ‬#‮ minutes, then try again.‬} other {‮Wait ‬#‮ minutes, then try again.‬}}",
-  "security.stepUp.tooManySeconds":
-    "‮Too many tries. ‬{seconds, plural, zero {‮Wait ‬#‮ seconds, then try again.‬} one {‮Wait ‬#‮ second, then try again.‬} two {‮Wait ‬#‮ seconds, then try again.‬} few {‮Wait ‬#‮ seconds, then try again.‬} many {‮Wait ‬#‮ seconds, then try again.‬} other {‮Wait ‬#‮ seconds, then try again.‬}}",
-  "security.stepUp.tryAgain": "‮Try again‬",
-  "security.stepUp.unreachable":
-    "‮Couldn''t reach the server. Check your connection and try again.‬",
-  "security.stepUp.wrongCode":
-    "‮That code isn''t right, or it has expired. Enter the current one.‬",
-  "security.stepUp.wrongPassword": "‮That password isn''t right. Try again.‬",
   "security.stepUpNotice.blocked":
     "‮Your browser blocked the confirmation window. Allow pop-ups for this site, or open it yourself.‬",
   "security.stepUpNotice.breakGlass":

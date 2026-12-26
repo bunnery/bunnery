@@ -28,6 +28,14 @@ export default {
   "auth.checkEmail.title": "‮Check your e-mail‬",
   "auth.checkEmail.verify":
     "‮Check ‬{email}‮ for a link to confirm your address.‬",
+  "auth.confirm.noPassword":
+    "‮This account signs in without a password, so it can''t be confirmed here. Sign in again to go on.‬",
+  "auth.confirm.noPasswordPopup":
+    "‮This account signs in without a password, so it can''t be confirmed here. Close this window and sign in again in the main window.‬",
+  "auth.confirm.signInAgain": "‮Sign in again‬",
+  "auth.confirm.signInAgainIntro": "‮To go on, sign in again.‬",
+  "auth.confirm.signInAgainPopup":
+    "‮This can''t be confirmed here. Close this window and sign in again in the main window.‬",
   "auth.emailCode.back": "‮Sign in another way‬",
   "auth.emailCode.changeEmail": "‮Use another address‬",
   "auth.emailCode.codeLabel": "‮Code‬",
@@ -117,7 +125,7 @@ export default {
     "‮That way of signing in isn''t available. Choose another.‬",
   "auth.errors.SESSION_EXPIRED":
     "‮You''ve been signed out. Sign in again to go on.‬",
-  "auth.errors.SESSION_NOT_FRESH": "‮For this change, sign in again first.‬",
+  "auth.errors.SESSION_NOT_FRESH": "‮This change needs a recent sign-in.‬",
   "auth.errors.SOCIAL_ACCOUNT_ALREADY_LINKED":
     "‮That account is linked already.‬",
   "auth.errors.TOKEN_EXPIRED": "‮This link has expired. Ask for a new one.‬",
@@ -359,6 +367,8 @@ export default {
   "auth.sessions.revokeOthers": "‮Sign out all other devices‬",
   "auth.sessions.revoked": "{device}‮ is signed out.‬",
   "auth.sessions.signedIn": "‮Signed in ‬{date}",
+  "auth.sessions.stale":
+    "‮Seeing the devices signed in needs a recent sign-in.‬",
   "auth.sessions.thisDevice": "‮This device‬",
   "auth.sessions.title": "‮Sessions‬",
   "auth.sessions.unknownDevice": "‮Unknown device‬",
@@ -489,4 +499,51 @@ export default {
   "kit.password.showLabel": "‮Show password‬",
   "kit.provider.continueWith": "‮Continue with ‬{provider}",
   "kit.provider.lastUsed": "‮Last used‬",
+  "kit.stepUp.back": "‮Go back‬",
+  "kit.stepUp.cancel": "‮Cancel‬",
+  "kit.stepUp.checking": "‮Checking who is signed in…‬",
+  "kit.stepUp.close": "‮Close window‬",
+  "kit.stepUp.code": "‮Authenticator code‬",
+  "kit.stepUp.codePrompt":
+    "‮Enter the 6-digit code from your authenticator app.‬",
+  "kit.stepUp.confirm": "‮Confirm‬",
+  "kit.stepUp.confirmed": "‮Confirmed. This window closes now.‬",
+  "kit.stepUp.confirmedNoOpener":
+    "‮Confirmed. You can close this window and go back to the change.‬",
+  "kit.stepUp.continue": "‮Continue‬",
+  "kit.stepUp.differentUser":
+    "‮This confirmation belongs to another account. Start again.‬",
+  "kit.stepUp.intro":
+    "‮This change needs you to confirm it''s you. Enter your password, then a code from your authenticator app.‬",
+  "kit.stepUp.introPasswordOnly":
+    "‮This change needs you to confirm it''s you. Enter your password.‬",
+  "kit.stepUp.locked":
+    "‮Too many wrong codes, so your account is locked for a while. Try again later.‬",
+  "kit.stepUp.noSecondFactor":
+    "‮Your account has no authenticator app set up, so it can''t confirm this change.‬",
+  "kit.stepUp.noSession":
+    "‮You''re no longer signed in in this browser. Sign in again in the main window, then retry the change.‬",
+  "kit.stepUp.noSessionInline":
+    "‮You''re no longer signed in. Sign in again to go on.‬",
+  "kit.stepUp.password": "‮Password‬",
+  "kit.stepUp.passwordPlaceholder": "‮Your password‬",
+  "kit.stepUp.refused":
+    "‮The server refused this confirmation (‬{hasCode, select, yes {{code}} other {‮status ‬{status}}}‮). Close this window and try the change again.‬",
+  "kit.stepUp.serverError":
+    "‮Something went wrong on the server. Wait a moment, then try again.‬",
+  "kit.stepUp.signedInAs": "‮Signed in as ‬<strong>{email}</strong>‮.‬",
+  "kit.stepUp.startAgain":
+    "‮That took too long, or there were too many tries. Enter your password again.‬",
+  "kit.stepUp.startAgainButton": "‮Start again‬",
+  "kit.stepUp.title": "‮Confirm it''s you‬",
+  "kit.stepUp.tooManyMinutes":
+    "‮Too many tries. ‬{minutes, plural, =1 {‮Wait a minute, then try again.‬} zero {‮Wait ‬#‮ minutes, then try again.‬} one {‮Wait ‬#‮ minutes, then try again.‬} two {‮Wait ‬#‮ minutes, then try again.‬} few {‮Wait ‬#‮ minutes, then try again.‬} many {‮Wait ‬#‮ minutes, then try again.‬} other {‮Wait ‬#‮ minutes, then try again.‬}}",
+  "kit.stepUp.tooManySeconds":
+    "‮Too many tries. ‬{seconds, plural, zero {‮Wait ‬#‮ seconds, then try again.‬} one {‮Wait ‬#‮ second, then try again.‬} two {‮Wait ‬#‮ seconds, then try again.‬} few {‮Wait ‬#‮ seconds, then try again.‬} many {‮Wait ‬#‮ seconds, then try again.‬} other {‮Wait ‬#‮ seconds, then try again.‬}}",
+  "kit.stepUp.tryAgain": "‮Try again‬",
+  "kit.stepUp.unreachable":
+    "‮Couldn''t reach the server. Check your connection and try again.‬",
+  "kit.stepUp.wrongCode":
+    "‮That code isn''t right, or it has expired. Enter the current one.‬",
+  "kit.stepUp.wrongPassword": "‮That password isn''t right. Try again.‬",
 } as Readonly<Record<string, string>>;

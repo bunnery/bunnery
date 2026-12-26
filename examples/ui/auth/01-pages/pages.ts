@@ -94,6 +94,7 @@ const SOURCES: Readonly<Record<string, string>> = {
   "/account/organizations": "account/Organizations.tsx",
   "/accept-invitation/:id": "account/Invitation.tsx",
   "/account/two-factor": "pages/TwoFactorSetup.tsx",
+  "/confirm": "pages/Confirm.tsx",
   "/error": "pages/Problem.tsx",
 };
 

@@ -1413,3 +1413,69 @@ kbd {
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+
+/* The step-up page (stepUp/StepUpPage.tsx): the security UI's /step-up and the
+   sign-in pages' /confirm. Its forms stack; its buttons wrap. */
+.step-up-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.step-up-form p {
+  margin: 0;
+}
+
+.step-up-error {
+  margin: 0;
+  color: var(--danger-text);
+}
+
+.step-up-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Loading: the password step's shape, block for block (two lines of intro,
+   who is signed in, the field's label and the field, the button), drawn as
+   background layers on one element so the page's code stays small, with a
+   quiet pulse that reduced motion stops. */
+.step-up-skeleton {
+  --bar: linear-gradient(var(--surface-2), var(--surface-2));
+  --button-height: 2.25rem;
+
+  display: block;
+  height: calc(11.75rem + var(--button-height));
+  background:
+    var(--bar) 0 0.4rem / min(360px, 90%) 0.9rem no-repeat,
+    var(--bar) 0 1.75rem / min(220px, 60%) 0.9rem no-repeat,
+    var(--bar) 0 3.75rem / min(220px, 60%) 0.9rem no-repeat,
+    var(--bar) 0 5.8rem / 5rem 0.9rem no-repeat,
+    var(--bar) 0 7.1rem / 100% 2.75rem no-repeat,
+    var(--bar) 0 11.75rem / 6rem var(--button-height) no-repeat;
+  animation: kit-step-up-pulse 1.4s ease-in-out infinite;
+}
+
+@media (pointer: coarse), (max-width: 767.98px) {
+  .step-up-skeleton {
+    --button-height: 2.75rem;
+  }
+}
+
+@keyframes kit-step-up-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step-up-skeleton {
+    animation: none;
+  }
+}
+
+/* One step of the step-up page (a form, or a message and its buttons). */
+.step-up-phase {
+  display: grid;
+  gap: var(--space-3);
+}

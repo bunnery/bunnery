@@ -1,5 +1,6 @@
 /**
- * The step-up page (#937), every state, over a fake step-up handler that
+ * The kit's step-up page (#937; the security UI's `/step-up`, the sign-in
+ * pages' `/confirm`), every state, over a fake step-up handler that
  * answers the HTTP contract (`GET /state`, `POST /password`, `POST /totp`,
  * problem `code`s): the wording, the placeholders, what is sent, and what is
  * posted to the opener — `{ type: "bun-security:step-up", ok }` at the
@@ -9,16 +10,13 @@
  * The negative controls feed the checks a planted fault (an input without a
  * placeholder, a post to the wrong origin or twice) and require them to fail.
  */
-import type { StepUpPageWindow } from "../../../app/security/screens/stepUp/StepUpPage";
+import type { StepUpPageWindow } from "../../../app/kit/stepUp/StepUpPage";
 import { describe, expect, it } from "bun:test";
 import { StrictMode } from "react";
-import { stepUpClient } from "../../../app/security/screens/stepUp/handler";
-import { StepUpPage } from "../../../app/security/screens/stepUp/StepUpPage";
-import {
-  STEP_UP_TEXT,
-  tooManyRequests,
-} from "../../../app/security/screens/stepUp/words";
-import { STEP_UP_MESSAGE_TYPE } from "../../../app/security/stepUp";
+import { stepUpClient } from "../../../app/kit/stepUp/handler";
+import { StepUpBody, StepUpPage } from "../../../app/kit/stepUp/StepUpPage";
+import { STEP_UP_TEXT, tooManyRequests } from "../../../app/kit/stepUp/words";
+import { STEP_UP_MESSAGE_TYPE } from "../../../app/kit/stepUp/message";
 import {
   act,
   cleanup,
@@ -275,6 +273,34 @@ describe("the step-up page", () => {
       page().queryAllByRole("textbox"),
       "inputs while loading",
     ).toHaveLength(0);
+    // In the password step's shape (a skeleton, busy), never a bare spinner.
+    const loading = page().getByRole("status");
+    expect(loading.getAttribute("aria-busy")).toBe("true");
+    expect(loading.classList.contains("step-up-skeleton")).toBe(true);
+    expect(page().queryByTestId("step-up"), "the frame").not.toBeNull();
+    expect(
+      page().getByTestId("step-up").querySelector(".spinner"),
+      "a spinner",
+    ).toBeNull();
+  });
+
+  it("fades each step in as a new element, keeping the frame", async () => {
+    show(HAPPY);
+    const passwordForm = await page().findByTestId(
+      "step-up-password-form",
+      {},
+      LOADED,
+    );
+    const passwordStep = passwordForm.closest(".step-up-phase");
+    expect(passwordStep?.hasAttribute("data-enter")).toBe(true);
+    const frame = page().getByTestId("step-up");
+    await enterPassword("correct horse");
+    const codeForm = await page().findByTestId("step-up-code-form", {}, LOADED);
+    const codeStep = codeForm.closest(".step-up-phase");
+    expect(codeStep?.hasAttribute("data-enter")).toBe(true);
+    // A new element, so its fade runs again; the frame around it stays.
+    expect(codeStep === passwordStep, "the same step element").toBe(false);
+    expect(page().getByTestId("step-up")).toBe(frame);
   });
 
   it("asks for the password, names the operator, and sends it as JSON, same-origin", async () => {
@@ -567,6 +593,128 @@ describe("the step-up page", () => {
   });
 });
 
+/** Renders the page without a frame, in place of another page, recording its callbacks. */
+function showInline(routes: Routes) {
+  const handler = fakeHandler(routes);
+  const calls: string[] = [];
+  render(
+    <StrictMode>
+      <StepUpBody
+        client={stepUpClient(ENDPOINT, handler.fetchImpl)}
+        mode={{
+          kind: "inline",
+          onConfirmed: () => calls.push("confirmed"),
+          onLeave: () => calls.push("leave"),
+          onSignedOut: () => calls.push("signed-out"),
+        }}
+      />
+    </StrictMode>,
+  );
+  return { ...handler, calls };
+}
+
+/** Throws unless the in-place page called back exactly `expected`, in order. */
+function assertCalled(calls: string[], expected: string[]): void {
+  if (JSON.stringify(calls) !== JSON.stringify(expected)) {
+    throw new Error(
+      `called ${JSON.stringify(calls)}, expected ${JSON.stringify(expected)}`,
+    );
+  }
+}
+
+/** Waits for the frameless page's phase. */
+async function bodyPhase(kind: string): Promise<void> {
+  await waitFor(() => {
+    expect(page().getByTestId("step-up-body").getAttribute("data-phase")).toBe(
+      kind,
+    );
+  }, LOADED);
+}
+
+describe("the step-up page in place of another page", () => {
+  it("draws no heading of its own: the frame's is the page's", async () => {
+    showInline(HAPPY);
+    await page().findByTestId("step-up-password-form", {}, LOADED);
+    expect(page().queryAllByRole("heading")).toHaveLength(0);
+  });
+
+  it("confirmed: calls onConfirmed once, and says nothing of a window", async () => {
+    const run = showInline(HAPPY);
+    await enterPassword();
+    await enterCode();
+    await bodyPhase("done");
+    assertCalled(run.calls, ["confirmed"]);
+    expect(
+      page().queryByTestId("step-up-message"),
+      "a window's sentence",
+    ).toBeNull();
+  });
+
+  it("the password alone (no two-factor): confirmed at once", async () => {
+    const run = showInline({
+      "GET /state": {
+        status: 200,
+        body: { ...STATE, twoFactor: false, methods: [] },
+      },
+      "POST /password": { status: 200, body: { ok: true } },
+    });
+    await enterPassword();
+    await bodyPhase("done");
+    assertCalled(run.calls, ["confirmed"]);
+  });
+
+  it('"Go back" calls onLeave, in every form', async () => {
+    const run = showInline(HAPPY);
+    await page().findByTestId("step-up-password-form", {}, LOADED);
+    expect(page().queryByRole("button", { name: "Cancel" })).toBeNull();
+    fireEvent.click(page().getByRole("button", { name: "Go back" }));
+    await enterPassword();
+    await page().findByTestId("step-up-code-form", {}, LOADED);
+    fireEvent.click(page().getByRole("button", { name: "Go back" }));
+    assertCalled(run.calls, ["leave", "leave"]);
+  });
+
+  it("nobody signed in: calls onSignedOut, once", async () => {
+    const run = showInline({ "GET /state": problem(401, "UNAUTHORIZED") });
+    await bodyPhase("ended");
+    assertCalled(run.calls, ["signed-out"]);
+    expect(await message()).toBe(STEP_UP_WORDS.noSessionInline);
+  });
+
+  it("signed out between the password and the code: onSignedOut", async () => {
+    const run = showInline({
+      ...HAPPY,
+      "POST /totp": problem(401, "UNAUTHORIZED"),
+    });
+    await enterPassword();
+    await enterCode();
+    await bodyPhase("ended");
+    assertCalled(run.calls, ["signed-out"]);
+  });
+
+  it("no second factor: says so, and offers to go back", async () => {
+    const run = showInline({
+      ...HAPPY,
+      "POST /password": problem(422, "SECOND_FACTOR_NOT_SET_UP"),
+    });
+    await enterPassword();
+    expect(await message()).toBe(STEP_UP_WORDS.noSecondFactor);
+    expect(page().queryByRole("button", { name: "Close window" })).toBeNull();
+    fireEvent.click(page().getByRole("button", { name: "Go back" }));
+    assertCalled(run.calls, ["leave"]);
+  });
+
+  it("a wrong password stays on the form and calls nothing", async () => {
+    const run = showInline({
+      ...HAPPY,
+      "POST /password": problem(401, "INVALID_CREDENTIALS"),
+    });
+    await enterPassword();
+    expect(await message()).toBe(STEP_UP_WORDS.wrongPassword);
+    assertCalled(run.calls, []);
+  });
+});
+
 describe("negative controls: the checks catch a planted fault", () => {
   it("an input without a placeholder", () => {
     render(<input aria-label="planted" />);
@@ -588,5 +736,14 @@ describe("negative controls: the checks catch a planted fault", () => {
     expect(() => assertPosted([at(ORIGIN, false)], [true])).toThrow(/posted/);
     expect(() => assertPosted([], [true])).toThrow(/posted/);
     assertPosted([at(ORIGIN)], [true]);
+  });
+
+  it("an in-place page that called back twice, or the wrong way", () => {
+    expect(() =>
+      assertCalled(["confirmed", "confirmed"], ["confirmed"]),
+    ).toThrow(/called/);
+    expect(() => assertCalled(["leave"], ["confirmed"])).toThrow(/called/);
+    expect(() => assertCalled([], ["signed-out"])).toThrow(/called/);
+    assertCalled(["confirmed"], ["confirmed"]);
   });
 });

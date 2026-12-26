@@ -19,6 +19,7 @@ setupDom();
 const {
   AcceptInvitation,
   AuthUiProvider,
+  ConfirmIdentity,
   ForgotPasswordForm,
   SignInForm,
   useAuthUi,
@@ -269,6 +270,72 @@ describe("a single page in the host's layout", () => {
         (call) => call.route === "GET /organization/get-invitation",
       ),
     ).toBe(true);
+  });
+
+  it("confirms it's you in place, over the host's transport, and calls onSignedIn when done", async () => {
+    const stub = api({
+      "GET /get-session": () => sessionOf("jane@example.com"),
+      "GET /list-accounts": () => ({
+        body: [{ id: "a1", providerId: "credential", accountId: "user-1" }],
+      }),
+      "GET /step-up/state": () => ({
+        body: {
+          user: { id: "user-1", email: "jane@example.com", name: "Jane Doe" },
+          twoFactor: false,
+          methods: [],
+        },
+      }),
+      "POST /step-up/password": () => ({ body: { ok: true } }),
+    });
+    const signedIn = mock((_detail: unknown) => {});
+    show(
+      <AuthUiProvider
+        config={fixtureConfig({ stepUp: { endpoint: "/step-up" } })}
+        fetch={(input, init) => stub.fetch(input, init)}
+        onSignedIn={signedIn}
+      >
+        <ConfirmIdentity />
+      </AuthUiProvider>,
+    );
+    const input = await page().findByPlaceholderText("Your password");
+    expect(
+      page().getByRole("heading", { level: 2, name: "Confirm it's you" }),
+    ).toBeTruthy();
+    expect(page().getByTestId("confirm").getAttribute("data-mode")).toBe(
+      "inline",
+    );
+    expect(page().queryByRole("button", { name: "Cancel" })).toBeNull();
+    await act(async () => {
+      fireEvent.change(input, { target: { value: "correct horse battery" } });
+    });
+    await act(async () => {
+      fireEvent.click(page().getByRole("button", { name: "Continue" }));
+    });
+    await waitFor(() => expect(signedIn).toHaveBeenCalledTimes(1));
+    expect(stub.bodies("POST /step-up/password")).toEqual([
+      { password: "correct horse battery" },
+    ]);
+    expect(left).toEqual([]);
+  });
+
+  it("without a step-up handler, the same page offers to sign in again", async () => {
+    const stub = api({
+      "GET /get-session": () => sessionOf("jane@example.com"),
+    });
+    show(
+      <AuthUiProvider
+        config={fixtureConfig()}
+        fetch={(input, init) => stub.fetch(input, init)}
+      >
+        <ConfirmIdentity />
+      </AuthUiProvider>,
+    );
+    await waitFor(() =>
+      expect(page().getByText("To go on, sign in again.")).toBeTruthy(),
+    );
+    expect(
+      stub.calls.some((call) => call.route.startsWith("GET /step-up")),
+    ).toBe(false);
   });
 
   it("refuses a page outside a provider, and hrefs it cannot use", () => {

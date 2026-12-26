@@ -20,6 +20,7 @@ import { ConfigError, resolveLogger } from "@bunnery/common";
 import { pageCaptcha, resolveCaptchaOptions } from "./captcha";
 import { Buffer } from "node:buffer";
 import { isWithinPath } from "../kit/apiTarget";
+import { resolveStepUpEndpoint } from "../kit/stepUp";
 import {
   freezeConfig,
   normalizeMountPath,
@@ -57,6 +58,37 @@ const fail: ConfigFail = (message, context) =>
 
 /** Its problems' `type`: `urn:bun-auth-ui:error:<code>`. */
 const sendProblem = problemSender("urn:bun-auth-ui:error:");
+
+/**
+ * The `stepUp` option, checked (the kit's rule, as `securityUi()`'s):
+ * `null` without it. The handler sits beside better-auth, so with better-auth
+ * on another origin (`authBase` a URL) the pages could not reach it.
+ */
+function resolveAuthStepUp(
+  value: unknown,
+  basePath: string,
+  apiPath: string | undefined,
+): AuthUiConfig["stepUp"] {
+  if (value !== undefined && apiPath === undefined) {
+    throw fail(
+      "stepUp needs better-auth on the pages' own origin: with authBase a URL, the step-up handler's session cookie is not the pages'",
+      { stepUp: value },
+    );
+  }
+  const endpoint = resolveStepUpEndpoint(
+    value,
+    basePath,
+    apiPath === undefined
+      ? undefined
+      : {
+          path: apiPath,
+          name: "better-auth's base path",
+          contextKey: "authBase",
+        },
+    fail,
+  );
+  return endpoint === null ? null : { endpoint };
+}
 
 /** A query parameter name. */
 const PARAM = /^[\w.~-]+$/;
@@ -422,6 +454,7 @@ export function createAuthUi(
     i18n: language.config,
     shell: resolveShell(options.shell, fail),
     encryption: resolveEncryption(options.encryption, fail),
+    stepUp: resolveAuthStepUp(options.stepUp, basePath, apiPath),
   };
   const captchaOptions = resolveCaptchaOptions(options.captcha, fail);
 

@@ -102,7 +102,16 @@ export function boot(options: BootOptions = {}): BootResult {
         builtIn={LOCALE_LOADERS}
         storageKey={LOCALE_STORAGE_KEY}
       >
-        <App value={{ config, api, captcha }} />
+        <App
+          value={{
+            config,
+            api,
+            captcha,
+            ...(options.client?.fetch === undefined
+              ? {}
+              : { fetch: options.client.fetch }),
+          }}
+        />
       </I18nProvider>
     </StrictMode>,
   );

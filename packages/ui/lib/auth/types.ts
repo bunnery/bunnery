@@ -85,6 +85,24 @@ export interface AuthUiOptions
     trustDevice?: boolean;
   };
   /**
+   * "Confirm it's you" (`<basePath>/confirm`, `links.confirm`) over
+   * @bunnery/auth's `stepUpHandler` at `endpoint`: the signed-in person enters
+   * their password, then an authenticator's code when two-factor is on, and
+   * gets a fresh session. The account pages send people there when a change
+   * needs a recent sign-in, and come back; a step-up's `challenge` may name
+   * it too, as a popup that tells the window that opened it, as the security
+   * UI's step-up page does. Omitted, `/confirm` offers to sign in again
+   * instead, as it does for an account that signs in without a password.
+   */
+  stepUp?: {
+    /**
+     * The step-up handler's base path, on the pages' own origin (an absolute
+     * path such as `"/api/auth-step-up"`; a URL is refused). Not under
+     * `basePath`, nor under better-auth's base path.
+     */
+    endpoint: string;
+  };
+  /**
    * How the pages present the app's own fields, by name: `label`,
    * `placeholder`, `help`, `order` (lower first) and `hidden` (an optional
    * field only). Presentation only: the rules are always the server's.

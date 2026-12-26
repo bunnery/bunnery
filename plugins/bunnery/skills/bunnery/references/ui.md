@@ -376,11 +376,23 @@ The silent ones come first, then the loud ones.
 40. **Bundling an embed (`<JobsConsole>`, `<SecurityConsole>`, the
     sign-in pages of `/auth/embed`) without code splitting.** The UI's whole
     English, which `machineTranslation: "ahead"` sends to the translator
-    (about 150 KiB for jobs or security, 21 KiB for the sign-in pages), is
+    (about 150 KiB for jobs or security, 26 KiB for the sign-in pages), is
     an `import()`: with splitting (`splitting: true` in `Bun.build`, Vite's
     and webpack's default) it is a chunk only that mode loads; without it,
     it is inlined in the host's bundle in every mode.
     (`app/kit/embed.tsx`)
+41. **Sending a person to sign in again for better-auth's
+    `SESSION_NOT_FRESH`.** With @bunnery/auth's `stepUpHandler()` mounted
+    and `authUi({ stepUp: { endpoint: handler.basePath } })`, the account
+    pages link to `/confirm?returnTo=…` instead, which makes the session
+    fresh without signing out (password, then a code when two-factor is on)
+    and goes back. Without `returnTo`, `/confirm` is a step-up popup that
+    posts `{ type: "bun-security:step-up", ok }` to its opener, so
+    `sessionStepUp(auth, { challenge: authUiLinks().confirm })` can use it in
+    place of the security UI's own page. `stepUp` with `authBase` on another
+    origin is a `ConfigError`: the handler's cookie would not be the pages'.
+    An account without a password is offered "Sign in again".
+    (`app/auth/pages/Confirm.tsx`, `app/kit/stepUp/StepUpPage.tsx`)
 
 ## Testing
 
@@ -586,7 +598,7 @@ Types: `AuthUiCaptcha`, `AuthUiCaptchaHosts`, `AuthUiConfig`, `AuthUiMessageKey`
 
 ### `@bunnery/ui/auth/embed`
 
-Values: `AcceptInvitation`, `AccountProfile`, `AccountSecurity`, `AccountSessions`, `AuthUi`, `AuthUiProvider`, `ForgotPasswordForm`, `MagicLinkForm`, `Organizations`, `ResetPasswordForm`, `SignInForm`, `SignUpForm`, `TwoFactorForm`, `TwoFactorSetup`, `VerifyEmail`, `useAuthUi`
+Values: `AcceptInvitation`, `AccountProfile`, `AccountSecurity`, `AccountSessions`, `AuthUi`, `AuthUiProvider`, `ConfirmIdentity`, `ForgotPasswordForm`, `MagicLinkForm`, `Organizations`, `ResetPasswordForm`, `SignInForm`, `SignUpForm`, `TwoFactorForm`, `TwoFactorSetup`, `VerifyEmail`, `useAuthUi`
 
 Types: `AcceptInvitationProps`, `AuthCaptchaModule`, `AuthCaptchaProps`, `AuthLeaveDetail`, `AuthMountOptions`, `AuthPageName`, `AuthPageProps`, `AuthUiConfig`, `AuthUiHrefs`, `AuthUiProps`, `AuthUiProviderProps`, `AuthUiSession`, `AuthUiState`, `HostColorScheme`, `MountLayoutOptions`, `MountOptions`, `MountTheme`, `UiShell`
 
