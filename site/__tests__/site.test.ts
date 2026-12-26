@@ -581,7 +581,8 @@ describe("pages", () => {
 
   test("a package's own page lists the other packages' guides that use it", () => {
     const html = built.get("common/index.html") as string;
-    const part = html.slice(html.indexOf('<section class="prose used-with"'));
+    const start = html.indexOf('<section class="prose used-with"');
+    const part = html.slice(start, html.indexOf("</section>", start));
     expect(part).toStartWith(
       '<section class="prose used-with" aria-labelledby="used-with-other-packages" data-pagefind-ignore=""><h2 id="used-with-other-packages">Used with other packages</h2>',
     );
