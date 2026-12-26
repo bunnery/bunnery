@@ -248,9 +248,18 @@
     },
     {
       "spelling": "@bunnery/jobs/providers/aws",
-      "values": ["ecsRunTask", "lambdaInvoke", "SUMMON_PAYLOAD_KEY"],
-      "types": ["EcsRunTaskOptions", "LambdaInvokeOptions"],
-      "snippet": "const ecs = m.ecsRunTask({ region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"jobs-worker:3\", container: \"worker\", subnets: [\"subnet-0abc\"], securityGroups: [\"sg-0abc\"], capacity: \"FARGATE_SPOT\" });\nexport type _ecs = Expect<IsAny<typeof ecs>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = ecs.summon;\nexport const _region: string = ecs.config.region;\nexport const _capacity: string = ecs.config.capacity;\nexport const _options: t.EcsRunTaskOptions = { region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"w\", container: \"worker\", subnets: [\"s\"], securityGroups: [\"g\"], credentials: { assumeRole: { roleArn: \"arn:aws:iam::000000000000:role/jobs\" } } };\n// @ts-expect-error subnets is a list\nm.ecsRunTask({ region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"w\", container: \"worker\", subnets: \"subnet-0abc\", securityGroups: [\"g\"] });\nconst lambda = m.lambdaInvoke({ region: \"eu-west-1\", functionName: \"jobs-worker\", qualifier: \"live\" });\nexport type _lambda = Expect<IsAny<typeof lambda>>;\nexport const _lambdaFacet: import(\"@bunnery/jobs/provider\").SummonFacet = lambda.summon;\nexport const _key: \"bunJobsSummon\" = m.SUMMON_PAYLOAD_KEY;\nexport const _lambdaOptions: t.LambdaInvokeOptions = { region: \"eu-west-1\", functionName: \"jobs-worker\", bootBudget: 30_000 };\n// @ts-expect-error functionName is required\nm.lambdaInvoke({ region: \"eu-west-1\" });"
+      "values": [
+        "ecsRunTask",
+        "lambdaExecute",
+        "lambdaInvoke",
+        "SUMMON_PAYLOAD_KEY"
+      ],
+      "types": [
+        "EcsRunTaskOptions",
+        "LambdaExecuteOptions",
+        "LambdaInvokeOptions"
+      ],
+      "snippet": "const ecs = m.ecsRunTask({ region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"jobs-worker:3\", container: \"worker\", subnets: [\"subnet-0abc\"], securityGroups: [\"sg-0abc\"], capacity: \"FARGATE_SPOT\" });\nexport type _ecs = Expect<IsAny<typeof ecs>>;\nexport const _facet: import(\"@bunnery/jobs/provider\").SummonFacet = ecs.summon;\nexport const _region: string = ecs.config.region;\nexport const _capacity: string = ecs.config.capacity;\nexport const _options: t.EcsRunTaskOptions = { region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"w\", container: \"worker\", subnets: [\"s\"], securityGroups: [\"g\"], credentials: { assumeRole: { roleArn: \"arn:aws:iam::000000000000:role/jobs\" } } };\n// @ts-expect-error subnets is a list\nm.ecsRunTask({ region: \"eu-west-1\", cluster: \"jobs\", taskDefinition: \"w\", container: \"worker\", subnets: \"subnet-0abc\", securityGroups: [\"g\"] });\nconst lambda = m.lambdaInvoke({ region: \"eu-west-1\", functionName: \"jobs-worker\", qualifier: \"live\" });\nexport type _lambda = Expect<IsAny<typeof lambda>>;\nexport const _lambdaFacet: import(\"@bunnery/jobs/provider\").SummonFacet = lambda.summon;\nexport const _key: \"bunJobsSummon\" = m.SUMMON_PAYLOAD_KEY;\nexport const _lambdaOptions: t.LambdaInvokeOptions = { region: \"eu-west-1\", functionName: \"jobs-worker\", bootBudget: 30_000 };\n// @ts-expect-error functionName is required\nm.lambdaInvoke({ region: \"eu-west-1\" });\nconst executes = m.lambdaExecute({ region: \"eu-west-1\", functionName: \"jobs-executor\", qualifier: \"live\" });\nexport type _executes = Expect<IsAny<typeof executes>>;\nexport const _executeFacet: import(\"@bunnery/jobs/provider\").ExecuteFacet = executes.execute;\nexport const _executeOptions: t.LambdaExecuteOptions = { region: \"eu-west-1\", functionName: \"jobs-executor\", endpoint: \"http://127.0.0.1:9000\" };\ndeclare const jobs: import(\"@bunnery/jobs\").BunJobs;\nexport const _remote = jobs.remoteWorker(\"media\", { provider: executes, secret: \"placeholder-secret-of-32-characters\" });\n// @ts-expect-error lambdaExecute has no bootBudget\nm.lambdaExecute({ region: \"eu-west-1\", functionName: \"jobs-executor\", bootBudget: 1 });"
     },
     {
       "spelling": "@bunnery/jobs/providers/fly",

@@ -17,6 +17,7 @@
  * version is a decision, made when every condition holds; nothing here makes
  * it.
  */
+import { noopLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,6 +25,7 @@ import { join, relative } from "node:path";
 import { COMPUTE_PROVIDER_API } from "../../lib/provider/version";
 import { runExecuteConformance } from "../../lib/provider/testing/execute";
 import { fakeExecutePlatform } from "../../lib/provider/testing/executeFake";
+import { lambdaExecute } from "../../lib/providers/aws";
 import { httpsExecute } from "../../lib/providers/https";
 import { createAzureHandler } from "../../lib/remote/adapters/azure";
 import { createCloudflareHandler } from "../../lib/remote/adapters/cloudflare";
@@ -38,6 +40,13 @@ import {
   toLambdaEvent,
 } from "../helpers/adapterHosts";
 import { SECRET } from "../helpers/remoteExecutor";
+import {
+  INVOKE_CREDENTIALS,
+  INVOKE_FUNCTION,
+  INVOKE_REGION,
+  invokeApi,
+  invokeKitPlatform,
+} from "./aws/fake-lambda-invoke";
 
 /** The package root. */
 const PACKAGE = join(import.meta.dir, "../..");
@@ -184,6 +193,55 @@ interface ProviderRow {
 
 /** One row per first-party execute provider, by its name. */
 const PROVIDERS: Record<string, ProviderRow> = {
+  "@bunnery/jobs:lambda-execute": {
+    session: false,
+    run: async () => {
+      const config = (endpoint: string) => ({
+        region: INVOKE_REGION,
+        functionName: INVOKE_FUNCTION,
+        credentials: INVOKE_CREDENTIALS,
+        endpoint,
+      });
+      const platform = invokeKitPlatform();
+      const host = await runExecuteConformance(lambdaExecute, {
+        config: config(platform.url),
+        platform,
+      }).finally(() => platform.close());
+      // The executor kit through the facet and Invoke to the real adapter.
+      const fake = invokeApi(
+        createLambdaHandler({ secret: SECRET, maxBatch: 4, handlers }),
+      );
+      try {
+        const facet = lambdaExecute(config(fake.url)).execute;
+        const context = {
+          signal: AbortSignal.timeout(10_000),
+          logger: noopLogger,
+          fetch: globalThis.fetch,
+          now: Date.now,
+        };
+        const located = await facet.locate!(context);
+        const send = facet.send!;
+        const executor = await conformRemoteExecutor({
+          url: located.url,
+          secret: SECRET,
+          echoName: "echo",
+          fetch: (async (request: Request) =>
+            await send(request, {
+              ...context,
+              kind: "job",
+              op: "invoke",
+              endpoint: located,
+            })) as never,
+          // A synchronous invoke answers once; a body over the transport's
+          // limit is refused by the worker before it is sent.
+          skip: ["http-stream.stream.answers", "executor.limits.too-large"],
+        });
+        return [host, executor];
+      } finally {
+        await fake.close();
+      }
+    },
+  },
   "@bunnery/jobs:https": {
     session: false,
     run: async () => {

@@ -198,7 +198,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](#summoning-a-worker) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
-| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit: see [On AWS](#on-aws-providersaws) |
+| `@bunnery/jobs/providers/aws` | summoning workers on AWS: `ecsRunTask`, an ECS task per unit, and `lambdaInvoke`, a Lambda invocation per unit; and `lambdaExecute`, a remote worker's attempts as synchronous Lambda invocations: see [On AWS](#on-aws-providersaws) |
 | `@bunnery/jobs/providers/fly` | summoning workers on Fly: `flyMachines`, a Machine of a pool woken, or one created, per unit: see [On Fly](#on-fly-providersfly) |
 | `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
@@ -5299,9 +5299,10 @@ platform that remembers idempotency tokens can be handed it as one.
 
 ### On AWS: `./providers/aws`
 
-First-party summoners for AWS, built on the public provider API like any
-other provider and signed with [`./provider/auth`](#signing-aws-calls-providerauth),
-so no AWS SDK is installed. Bun only.
+First-party summoners for AWS, and an execute provider for Lambda, built on
+the public provider API like any other provider and signed with
+[`./provider/auth`](#signing-aws-calls-providerauth), so no AWS SDK is
+installed. Bun only.
 
 #### AWS ECS tasks: `ecsRunTask`
 
@@ -5454,6 +5455,46 @@ export async function handler(
   Virtual Machines (MVM) created by Firecracker"
   ([Security Overview of AWS Lambda](https://docs.aws.amazon.com/pdfs/whitepapers/latest/security-overview-aws-lambda/security-overview-aws-lambda.pdf)).
   Not per job (an invocation's worker runs many jobs), and egress `"open"`.
+
+#### AWS Lambda as an executor: `lambdaExecute`
+
+A remote worker's attempts, each a synchronous invocation
+(`X-Amz-Invocation-Type: RequestResponse`) of a function whose handler is
+[`createLambdaHandler()`](#on-a-serverless-platform-runtime-adapters): the worker signs the
+request as for any executor, and the provider carries it in a payload format
+2.0 event, its body as the exact bytes in base64, so the function needs no
+Function URL and no public address.
+
+```ts
+import { lambdaExecute } from "@bunnery/jobs/providers/aws";
+
+const worker = jobs.remoteWorker("reports", {
+  provider: lambdaExecute({ region: "eu-west-1", functionName: "reports" }),
+  secret: process.env.BUN_JOBS_SECRET!,
+});
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `region` | required | The AWS region. |
+| `functionName` | required | The function's name, never its ARN. |
+| `qualifier` | none (`$LATEST`) | A version or alias to invoke. |
+| `credentials` | the AWS chain | As for `ecsRunTask`. |
+| `endpoint` | `https://lambda.<region>.amazonaws.com` | Another origin, for tests: `https:`, or `http:` only to a loopback address. |
+
+- **The binding is `http`.** A synchronous invoke answers once the function
+  returns, so no progress arrives during an attempt.
+- **Limits:** 15 minutes per attempt (and the function's own timeout, which
+  `validate()` reports), and 4,706,304 bytes of request body: the 6 MB
+  synchronous payload, with the body in base64 beside the event's headers.
+- **A function error** (`X-Amz-Function-Error`: the function threw past the
+  adapter, timed out or ran out of memory) is `transient`, since whether the
+  job ran is unknown. An answer that is not a payload format 2.0 result is
+  `misconfigured`: check that the handler is `createLambdaHandler()`.
+  Lambda's own errors (throttling, quotas, credentials, a missing function)
+  map to their kinds as for `lambdaInvoke`.
+- **The role needs** `lambda:InvokeFunction`, and for `validate()`
+  `lambda:GetFunctionConfiguration`.
 
 ### On Fly: `./providers/fly`
 

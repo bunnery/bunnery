@@ -582,7 +582,12 @@ The silent ones come first, then the loud ones.
     buffers responses. On Deno, hand `createHttpHandler()`'s handler to
     `Deno.serve` itself, never a `(...args) => handler(...args)` wrapper:
     Deno passes a handler that declares no parameter no request, and every
-    answer is a 500. (`lib/remote/adapter.ts`, `lib/remote/adapters/`)
+    answer is a 500. A function reached through `lambdaExecute`
+    (`@bunnery/jobs/providers/aws`, a synchronous invoke per attempt, no
+    Function URL) runs the same `createLambdaHandler()`: anything else
+    answers with something that is not a payload format 2.0 result, which
+    the worker reads as `misconfigured`. (`lib/remote/adapter.ts`,
+    `lib/remote/adapters/`, `lib/providers/aws/lambda-execute.ts`)
 
 ## Testing
 
