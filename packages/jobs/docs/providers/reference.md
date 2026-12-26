@@ -1,12 +1,14 @@
 # API reference
 
-Every export of the three entries a provider touches, and every member of
+Every export of the four entries a provider touches, and every member of
 each type:
 
 - [`@bunnery/jobs/provider`](#bunneryjobsprovider): writing a
   provider;
 - [`@bunnery/jobs/provider/testing`](#bunneryjobsprovidertesting):
   the conformance kit;
+- [`@bunnery/jobs/provider/auth`](#bunneryjobsproviderauth): signing a
+  platform's API calls (AWS today);
 - [`@bunnery/jobs/summon`](#bunneryjobssummon): the summon
   controller, `defineSummoner` and the worker's side.
 
@@ -1221,6 +1223,88 @@ await (workers.length === 1
   ? runSummoned(workers[0]!, { idleFor: 1_000 })
   : runSummoned(workers, { idleFor: 1_000 }));
 ```
+
+## `@bunnery/jobs/provider/auth`
+
+What a provider signs its platform calls with, with no SDK and no
+dependency: AWS Signature Version 4, and AWS's credential chain. The
+first-party AWS providers use exactly these. Bun only. Public at `0.x`, like
+the rest of this API: frozen when the provider core reaches `1.0`.
+
+### `signAwsRequest`
+
+`signAwsRequest(request, options)`: signs a `Request` with AWS Signature
+Version 4, for any service but S3, and answers a signed copy: its headers
+plus `x-amz-date`, `x-amz-security-token` (for temporary credentials) and
+`authorization`. The body is read from a clone, so the request given stays
+unread. Every header it carries is signed except `user-agent`, `expect`,
+`connection` and `x-amzn-trace-id`, which the HTTP client or a proxy may
+change. The path is signed as it goes on the wire, normalised and encoded
+once more, as AWS asks of every service but S3. It runs on WebCrypto, and
+is held to AWS's published signing test vectors.
+
+### `SignAwsRequestOptions`
+
+What `signAwsRequest` signs with.
+
+- `credentials`: the [`AwsCredentials`](#awscredentials) to sign with.
+- `region`: the region the request goes to, e.g. `"eu-west-1"`.
+- `service`: the service's signing name, e.g. `"ecs"`, `"lambda"`, `"sts"`.
+- `now`: optional. The signing time. Defaults to now; AWS refuses a
+  signature more than 5 minutes off its clock.
+
+### `AwsCredentials`
+
+An access key, its secret, and for temporary credentials their token.
+
+- `accessKeyId`: the access key id.
+- `secretAccessKey`: the secret. Never logged and never sent: only
+  signatures made with it are.
+- `sessionToken`: optional. A role's session token, sent as
+  `x-amz-security-token`.
+- `expiresAt`: optional. When temporary credentials expire. Absent for
+  long-lived keys.
+
+### `resolveAwsCredentials`
+
+`resolveAwsCredentials(source?)`: answers
+[`AwsCredentials`](#awscredentials) from a source, or, given none, from
+the chain the AWS SDKs use, in their order:
+
+1. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with
+   `AWS_SESSION_TOKEN` when set;
+2. a web identity (EKS IRSA): `AWS_WEB_IDENTITY_TOKEN_FILE` and
+   `AWS_ROLE_ARN`, exchanged with STS `AssumeRoleWithWebIdentity`
+   (`AWS_ROLE_SESSION_NAME` names the session);
+3. the container endpoint: an ECS task role
+   (`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`) or EKS Pod Identity
+   (`AWS_CONTAINER_CREDENTIALS_FULL_URI`, with
+   `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE` or
+   `AWS_CONTAINER_AUTHORIZATION_TOKEN`);
+4. EC2's instance profile through IMDSv2, unless
+   `AWS_EC2_METADATA_DISABLED` is `true` (`AWS_EC2_METADATA_SERVICE_ENDPOINT`
+   moves it). Each metadata call gives up after 1 s.
+
+STS is called at `AWS_REGION`'s (or `AWS_DEFAULT_REGION`'s) endpoint, and
+at the global one when neither is set. Temporary credentials are cached and
+refreshed five minutes before they expire, and concurrent calls share one
+resolution; a failed one is not cached. It rejects with a `ProviderError`:
+`auth` when nothing yields credentials (its message names what to set) or
+STS refuses (its `platformCode` is STS's code), `throttled` when STS
+throttles. No message carries a secret.
+
+### `AwsCredentialSource`
+
+Where credentials come from: one of
+
+- an [`AwsCredentials`](#awscredentials), used as given;
+- a function returning them (or a promise of them), called each time
+  they are needed, so it caches its own;
+- `assumeRole`: an object `{ assumeRole: { roleArn, externalId?,
+  sessionName?, credentials? } }`, for STS `AssumeRole` signed with
+  `credentials` (another source; the chain by default), for a summoner in
+  one account starting work in another. `sessionName` defaults to
+  `"bunnery-jobs"`. Cached per source object.
 
 ## `@bunnery/jobs/summon`
 

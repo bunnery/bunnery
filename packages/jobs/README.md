@@ -99,6 +99,7 @@ Besides this README, every export carries JSDoc, and the
   - [Summon policy](#summon-policy)
   - [When the summoner fails: provider errors](#when-the-summoner-fails-provider-errors)
   - [Testing a provider: `./provider/testing`](#testing-a-provider-providertesting)
+  - [Signing AWS calls: `./provider/auth`](#signing-aws-calls-providerauth)
   - [Compute providers](#compute-providers)
 - [Remote executors: `createRemoteExecutor`](#remote-executors-createremoteexecutor)
   - [Each job in a container: `target`](#each-job-in-a-container-target)
@@ -191,6 +192,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](#summoning-a-worker) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
+| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](#signing-aws-calls-providerauth) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
 
@@ -5248,6 +5250,51 @@ Example: [`02-queues/custom-provider.ts`](https://github.com/bunnery/bunnery/blo
 ([`02-queues/helpers/nimbus-platform.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/nimbus-platform.ts))
 conforming, and a copy calling the global `fetch` failing `summon.routing.through-ctx-fetch`.
 
+### Signing AWS calls: `./provider/auth`
+
+A provider for an AWS service signs its calls with `signAwsRequest`
+(Signature Version 4 over a `Request`, on WebCrypto, held to AWS's
+published test vectors) and gets its credentials from
+`resolveAwsCredentials`, with no SDK and no dependency. The first-party
+AWS providers use exactly these.
+
+```ts
+import { resolveAwsCredentials, signAwsRequest } from "@bunnery/jobs/provider/auth";
+
+const request = await signAwsRequest(
+  new Request("https://batch.eu-west-1.amazonaws.com/v1/submitjob", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jobName: "nightly", jobQueue: "jobs", jobDefinition: "worker" }),
+  }),
+  { credentials: await resolveAwsCredentials(), region: "eu-west-1", service: "batch" },
+);
+const response = await fetch(request);
+```
+
+Inside a provider, send it with the call's `ctx.fetch` instead, as every
+platform call must go (the conformance kit checks it).
+
+- **The chain**, with no source given, in the AWS SDKs' order: the
+  environment's keys (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
+  `AWS_SESSION_TOKEN`), a web identity (EKS IRSA), the container endpoint
+  (an ECS task role, EKS Pod Identity), then EC2's instance profile through
+  IMDSv2. Temporary credentials are cached and refreshed five minutes before
+  they expire. Shared config files and SSO profiles are not read: a server
+  runs with a role.
+- **Other sources**: fixed `AwsCredentials`, a function returning them, or
+  `{ assumeRole: { roleArn, externalId? } }` for a summoner in one account
+  starting work in another.
+- **Failures** reject with a `ProviderError`: `auth` when nothing yields
+  credentials or STS refuses, `throttled` when STS throttles. No message
+  carries a secret.
+- **Every service but S3.** The path is signed as it goes on the wire,
+  encoded once more, as AWS asks of those services.
+
+It is public at `0.x`, like the rest of the provider API, and frozen when
+the provider core reaches `1.0`. Every member is in the
+[API reference](docs/providers/reference.md#bunneryjobsproviderauth).
+
 ### Compute providers
 
 A summoner for a platform can be published as a **compute provider**: a
@@ -5266,7 +5313,8 @@ executor. Its guides ship in this package, in `docs/providers/`:
 - [Writing a compute provider](docs/providers/author-guide.md): step by
   step, from the starter template.
 - [API reference](docs/providers/reference.md): every export of
-  `./provider`, `./provider/testing` and `./summon`, and every member.
+  `./provider`, `./provider/testing`, `./provider/auth` and `./summon`, and
+  every member.
 - [Security](docs/providers/security.md): what a provider can reach, what
   is redacted, and what never reaches API clients.
 

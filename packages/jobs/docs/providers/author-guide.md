@@ -400,6 +400,13 @@ summon: (config) => ({
   scale style, the absolute count to run.
 - **`request.env`** is the policy's static environment, never identity.
 
+**For an AWS service**, sign each call with `signAwsRequest` and get the
+credentials from `resolveAwsCredentials`, both from
+`@bunnery/jobs/provider/auth`, instead of an SDK. The first-party AWS
+providers use exactly these, and the signed `Request` goes out through
+`ctx.fetch` like any other call. See the
+[API reference](reference.md#bunneryjobsproviderauth).
+
 ## 7. Map errors
 
 One table from the platform's codes to the six `ProviderError` kinds, in

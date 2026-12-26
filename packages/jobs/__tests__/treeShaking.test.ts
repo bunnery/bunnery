@@ -80,6 +80,15 @@ const CONTRACT_BOUND = 512;
 /** The most the live client app may weigh, minified (measured: 18,004 bytes). */
 const CLIENT_BOUND = 32 * 1024;
 
+/** An app that signs with SigV4 alone, from `./provider/auth`. */
+const SIGNER_APP = `import { signAwsRequest } from "${MANIFEST.name}/provider/auth";\nexport const sign = signAwsRequest;\n`;
+
+/** Text only the AWS credential chain carries (IMDS's address), which a signer alone must not bundle. */
+const CHAIN_TEXT = "169.254.169.254";
+
+/** Text only the signer carries. */
+const SIGNER_TEXT = "AWS4-HMAC-SHA256";
+
 /** Text that only `lib/runner/bootstrap/container-entry.ts` carries. */
 const ENTRY_TEXT = "Worker(";
 
@@ -234,5 +243,35 @@ describe("the live client in ./api/contract", () => {
     );
     const code = await bundle(dir, CONTRACT_APP, "browser");
     expect(code).toContain(CLIENT_TEXT);
+  });
+});
+
+describe("./provider/auth", () => {
+  it("bundles the signer without the credential chain", async () => {
+    const code = await bundle(copyPackage(MANIFEST.sideEffects), SIGNER_APP);
+    expect(code).toContain(SIGNER_TEXT);
+    expect(code).not.toContain(CHAIN_TEXT);
+  });
+
+  // Bun drops the chain's module even without the field, since it does
+  // nothing at load: the control plants what the check is for, the signer
+  // reaching the chain.
+  it("negative control: a signer that reaches the chain bundles it", async () => {
+    const dir = copyPackage(MANIFEST.sideEffects);
+    const signer = join(
+      dir,
+      "node_modules",
+      ...MANIFEST.name.split("/"),
+      "lib",
+      "provider",
+      "auth",
+      "sigv4.ts",
+    );
+    writeFileSync(
+      signer,
+      `${readFileSync(signer, "utf8")}\nimport { resolveAwsCredentials as planted } from "./aws-credentials";\nconsole.log(planted);\n`,
+    );
+    const code = await bundle(dir, SIGNER_APP);
+    expect(code).toContain(CHAIN_TEXT);
   });
 });

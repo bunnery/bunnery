@@ -448,6 +448,14 @@ The silent ones come first, then the loud ones.
     at its first check, then every check). It trusts the declaration: a
     provider author declares only what the platform enforces.
     (`lib/summon/isolation.ts`)
+25. **A provider for an AWS service that pulls in an AWS SDK.** Sign with
+    `signAwsRequest` and get credentials from `resolveAwsCredentials`, both
+    from `@bunnery/jobs/provider/auth`: SigV4 on WebCrypto, held to AWS's
+    published vectors, and the SDKs' chain (env keys, IRSA, the ECS or Pod
+    Identity endpoint, IMDSv2; or `{ assumeRole }`), cached and refreshed 5
+    minutes early. It answers a signed copy, leaving the request unread;
+    send the copy through `ctx.fetch`. Failures are `ProviderError` `auth`
+    (or `throttled`). Not for S3. Public at 0.x. (`lib/provider/auth/`)
 
 ## Testing
 
@@ -538,6 +546,7 @@ bun add chrono-node    # dates in words
 | `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
 | `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](https://bunnery.kingsleyweb.net/jobs/reference/summon-policy.md) |
+| `@bunnery/jobs/provider/auth` | signing a platform's API calls with no SDK: `signAwsRequest` (AWS Signature Version 4) and `resolveAwsCredentials` (AWS's credential chain): see [Signing AWS calls](https://bunnery.kingsleyweb.net/jobs/reference/summon.md) |
 | `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 | `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](https://bunnery.kingsleyweb.net/jobs/reference/targets.md) |
 
@@ -775,6 +784,12 @@ Types: `BunRunnerEvents`, `BunRunnerManagerOptions`, `BunRunnerOptions`, `ChildT
 Values: `CHILD_BASE_ENV`, `COMPUTE_PROVIDER`, `COMPUTE_PROVIDER_API`, `CONFIGURED_PROVIDER`, `ConfigError`, `JobsError`, `ProviderError`, `defineComputeProvider`, `exchangeTransport`, `localCompute`, `removeCgroupTree`, `toStandardSchema`
 
 Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `DuplexSession`, `ExchangeTransportOptions`, `ExecuteCallContext`, `ExecuteEndpoint`, `ExecuteFacet`, `ExecuteOpenContext`, `IsolationBoundary`, `IsolationEgress`, `LocalComputeConfig`, `LocalComputeOptions`, `LocalComputeOutput`, `LogLevel`, `Logger`, `LoggerLike`, `PlatformProbe`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderCheck`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderSetupContext`, `QueueDemand`, `StandardSchemaV1`, `SummonCapabilities`, `SummonDedupe`, `SummonFacet`, `SummonIsolation`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResult`, `TransportCapabilities`, `TransportClose`, `UnitStatus`
+
+### `@bunnery/jobs/provider/auth`
+
+Values: `resolveAwsCredentials`, `signAwsRequest`
+
+Types: `AwsCredentialSource`, `AwsCredentials`, `SignAwsRequestOptions`
 
 ### `@bunnery/jobs/provider/testing`
 

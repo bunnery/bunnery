@@ -32,6 +32,7 @@ export const PACKAGE = resolve(import.meta.dir, "../..");
 export const REFERENCE_ENTRIES: Readonly<Record<string, string>> = {
   "@bunnery/jobs/provider": "lib/provider/index.ts",
   "@bunnery/jobs/provider/testing": "lib/provider/testing/index.ts",
+  "@bunnery/jobs/provider/auth": "lib/provider/auth/index.ts",
   "@bunnery/jobs/summon": "lib/summon/index.ts",
 };
 

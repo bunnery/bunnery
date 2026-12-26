@@ -51,6 +51,11 @@
       "types": "./dts/provider/index.d.ts",
       "default": "./lib/provider/index.ts"
     },
+    "./provider/auth": {
+      "@bunnery/source": "./lib/provider/auth/index.ts",
+      "types": "./dts/provider/auth/index.d.ts",
+      "default": "./lib/provider/auth/index.ts"
+    },
     "./provider/testing": {
       "@bunnery/source": "./lib/provider/testing/index.ts",
       "types": "./dts/provider/testing/index.d.ts",
@@ -100,6 +105,11 @@
       "@bunnery/source": "./lib/provider/index.ts",
       "types": "./dts/provider/index.d.ts",
       "default": "./lib/provider/index.ts"
+    },
+    "./lib/provider/auth": {
+      "@bunnery/source": "./lib/provider/auth/index.ts",
+      "types": "./dts/provider/auth/index.d.ts",
+      "default": "./lib/provider/auth/index.ts"
     },
     "./lib/provider/testing": {
       "@bunnery/source": "./lib/provider/testing/index.ts",
