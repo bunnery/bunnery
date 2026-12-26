@@ -40,6 +40,11 @@ shutdown.
 
 - It is single-flight in the process: concurrent misses run the loader once
   and share the same value object. (`lib/core/flight.ts`)
+- Cancellation is collective: with `{ signal }`, an aborting caller rejects
+  alone, and the loader's own `signal` aborts only when every caller sharing
+  the load has aborted, however close together the calls come. A caller whose
+  signal is already aborted runs no loader. Pass the loader's `signal` on to
+  `fetch` or the database call. (`lib/core/flight.ts`, `lib/core/cache.ts`)
 - A loader that throws rejects every waiter, and nothing is cached.
 - A loader that resolves **`undefined` caches nothing**, so the next call loads
   again. `null` is a value and is cached; `cacheUndefined: true` stores

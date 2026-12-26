@@ -248,7 +248,12 @@ the same, in place of its `refresh` event.
   value object, a hit's as a load's.
 - **Cancellation is collective.** `getOrSet(key, loader, { signal })` rejects
   the caller that aborted; the loader's own `signal` aborts only when *every*
-  waiter has aborted, so one impatient caller cannot cancel shared work.
+  waiter has aborted, so one impatient caller cannot cancel shared work. That
+  holds however close together the calls come: a caller that aborts in the
+  same tick another asks for the key rejects alone, and one whose signal is
+  already aborted rejects at once and runs no loader. A caller that arrives
+  after every waiter has left starts a new load rather than joining the one
+  being cancelled.
 - **A cross-process lock** is opt-in per call: `{ lock: true }` (or
   `{ lock: { ttl, wait: { interval, timeout } } }`) on drivers with
   `capabilities.lock`. The leader loads while other processes poll for the

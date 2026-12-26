@@ -1814,8 +1814,13 @@ class CacheImpl<
     staleEntry: DecodedValue | undefined,
   ): Promise<unknown> {
     const state = this.#state;
+    if (options.signal?.aborted === true) {
+      // Already aborted: this caller neither starts a load nor counts
+      // against one that others share.
+      return withCallerSignal(Promise.resolve(undefined), options.signal);
+    }
     const flightKey = this.#flightKey(stored);
-    const existing = state.flights.get<unknown>(flightKey);
+    const existing = state.flights.joinable<unknown>(flightKey);
     if (existing !== undefined) {
       if (options.signal !== undefined) {
         state.flights.leaveOnAbort(existing, options.signal);
@@ -3132,7 +3137,7 @@ class CacheImpl<
     // A load already running for the key: join it without reading (§3.4).
     // A background refresh is not joined: its callers are served the stale
     // value, which the read below finds.
-    const running = state.flights.get<unknown>(flightKey);
+    const running = state.flights.joinable<unknown>(flightKey);
     if (running !== undefined && !running.background) {
       state.stats.misses++;
       this.#emit("miss", { key, namespace: this.#ns });
