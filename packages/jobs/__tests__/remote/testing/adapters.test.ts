@@ -7,6 +7,10 @@
  */
 import type { LambdaHttpEvent } from "../../../lib/remote/adapters/lambda";
 import { describe, expect, it } from "bun:test";
+import {
+  defineRuntimeAdapter,
+  RUNTIME_ADAPTER_API,
+} from "../../../lib/remote/adapter";
 import { createAzureHandler } from "../../../lib/remote/adapters/azure";
 import { createCloudflareHandler } from "../../../lib/remote/adapters/cloudflare";
 import { createHttpHandler } from "../../../lib/remote/adapters/http";
@@ -257,5 +261,54 @@ describe("createHttpHandler", () => {
     } finally {
       await server.stop(true);
     }
+  });
+});
+
+describe("every adapter's handler declares its parameters", () => {
+  // Deno.serve calls a handler whose `length` is 0 with no arguments, so a
+  // handler written as `(...args) => …` never received the request there
+  // (every request answered 500 INTERNAL, measured on Deno 2.9.10).
+  it("has a length of at least 1, for each first-party adapter and one defineRuntimeAdapter() makes", () => {
+    const custom = defineRuntimeAdapter<[request: Request], Response>({
+      name: "test-adapter",
+      version: "0.1.0",
+      apiVersion: RUNTIME_ADAPTER_API,
+      toRequest: (request) => request,
+      fromResponse: (response) => response,
+    })({ secret: SECRET, handlers });
+    const lengths = {
+      http: createHttpHandler({ secret: SECRET, handlers }).length,
+      lambda: createLambdaHandler({ secret: SECRET, handlers }).length,
+      azure: createAzureHandler({ secret: SECRET, handlers }).length,
+      cloudflare: createCloudflareHandler({ secret: SECRET, handlers }).fetch
+        .length,
+      custom: custom.length,
+    };
+    for (const [adapter, length] of Object.entries(lengths)) {
+      expect(length, adapter).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("is still called with every argument the host passes", async () => {
+    const seen: unknown[][] = [];
+    const handler = defineRuntimeAdapter<
+      [request: Request, extra: string],
+      Response
+    >({
+      name: "test-adapter",
+      version: "0.1.0",
+      apiVersion: RUNTIME_ADAPTER_API,
+      toRequest: (request, extra) => {
+        seen.push([request.method, extra]);
+        return request;
+      },
+      fromResponse: (response) => response,
+    })({ secret: SECRET, handlers });
+    const response = await handler(
+      new Request("http://127.0.0.1/jobs/healthz"),
+      "second",
+    );
+    expect(response.status).toBe(200);
+    expect(seen).toEqual([["GET", "second"]]);
   });
 });

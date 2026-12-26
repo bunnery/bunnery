@@ -878,6 +878,12 @@ platform's own published types take a handler: `@cloudflare/workers-types`
 5.20261223.1, `@types/aws-lambda` 8.10.166 and `@azure/functions` 4.17.1,
 pinned exactly, `trustedDependencies: []`; checked by `scripts/typecheck.ts`,
 nothing runs), in
+`packages/jobs/e2e/deno/` (the executor on Deno: the npm `deno` package
+2.9.10, pinned exactly, `trustedDependencies: []`; its postinstall is
+blocked and not needed, since `node_modules/.bin/deno`, a Node script, links
+the platform package's binary in on its first run; `bun run smoke` serves
+`createHttpHandler()` with `Deno.serve` and holds it to
+`conformRemoteExecutor`, with a wrong-secret control), in
 `tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a
 project of their own: arktype 3 and the `@ark/aot` that pins it, beside the

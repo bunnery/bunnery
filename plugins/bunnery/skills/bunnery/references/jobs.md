@@ -579,7 +579,10 @@ The silent ones come first, then the loud ones.
     (`/adapters/http`). For another
     platform write one with `defineRuntimeAdapter()` from
     `@bunnery/jobs/remote`, with `streaming: false` where the platform
-    buffers responses. (`lib/remote/adapter.ts`, `lib/remote/adapters/`)
+    buffers responses. On Deno, hand `createHttpHandler()`'s handler to
+    `Deno.serve` itself, never a `(...args) => handler(...args)` wrapper:
+    Deno passes a handler that declares no parameter no request, and every
+    answer is a 500. (`lib/remote/adapter.ts`, `lib/remote/adapters/`)
 
 ## Testing
 

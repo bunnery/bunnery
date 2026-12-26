@@ -6215,6 +6215,10 @@ export const createAcmeHandler = defineRuntimeAdapter<[event: AcmeEvent], AcmeRe
 | `maxDurationMs`, `maxBodyBytes` | The platform's real ceilings. Optional. |
 | `streaming` | `false` for a platform that buffers each response whole. Default `true`. |
 
+The handler it returns declares as many parameters as `toRequest` does (at
+least one), so a host that reads a handler's `length` passes it the request:
+`Deno.serve` calls a handler that declares none with no arguments at all.
+
 `ENV_OPTION_KEYS` lists the options that may be read from the environment one
 by one (`secret`, `name`, `maxBatch`, `maxDurationMs`, `maxBodyBytes`,
 `maxConcurrency`, `idempotencyTtl`, `store`, `nonces`, `heartbeatMs`). The

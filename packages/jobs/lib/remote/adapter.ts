@@ -347,7 +347,7 @@ export function defineRuntimeAdapter<
       const executor = build(options as RemoteExecutorOptions);
       executorFor = () => executor;
     }
-    return async (...args) => {
+    const handler = async (...args: TArgs): Promise<TResult> => {
       const work = (async () => {
         const executor = executorFor(args);
         const response = await executor(await toRequest(...args));
@@ -361,5 +361,12 @@ export function defineRuntimeAdapter<
       }
       return await work;
     };
+    // A rest parameter declares none, and some hosts read that: Deno.serve
+    // calls a handler whose `length` is 0 with no arguments at all, so the
+    // request never arrived. The handler declares what `toRequest` takes.
+    Object.defineProperty(handler, "length", {
+      value: Math.max(1, toRequest.length),
+    });
+    return handler;
   };
 }

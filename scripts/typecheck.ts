@@ -52,6 +52,8 @@ export const PROJECTS = [
   // The adapters against the platforms' own types: needs
   // `bun install --frozen-lockfile` there first.
   "packages/jobs/e2e/adapter-types/tsconfig.json",
+  // The Deno smoke lane: needs `bun install --frozen-lockfile` there first.
+  "packages/jobs/e2e/deno/tsconfig.json",
   // The live lane (tier3.ts, network.ts): no dependency, no install.
   "packages/jobs/e2e/live/tsconfig.json",
   "packages/ui/tsconfig.json",
