@@ -183,6 +183,29 @@ describe("the Summon panel", () => {
     expect(panel.textContent).not.toMatch(/handle/i);
   });
 
+  it("shows the summoner's declared isolation in words, and Not declared when it declares none", async () => {
+    const declared = statusFixture({
+      summoner: {
+        ...statusFixture().summoner!,
+        capabilities: {
+          ...statusFixture().summoner!.capabilities!,
+          isolation: { boundary: "microvm", perJob: true, egress: "none" },
+        },
+      },
+    });
+    const { panel, unmount } = await openPanel(granted(declared));
+    const row = within(panel).getByTestId("summon-isolation");
+    expect(row.textContent).toBe("MicroVM, one per job, no network access");
+    expect(row.className).not.toContain("muted");
+    // Never the API's raw values.
+    expect(row.textContent).not.toMatch(/microvm|perJob|egress/);
+    unmount();
+    const { panel: bare } = await openPanel(granted());
+    const none = within(bare).getByTestId("summon-isolation");
+    expect(none.textContent).toBe("Not declared, so none is promised");
+    expect(none.className).toContain("muted");
+  });
+
   it("shows a budget the policy turned off as counts with no limit", async () => {
     const { panel } = await openPanel(
       granted(
@@ -1232,6 +1255,27 @@ describe("the Policy block", () => {
   function defaults(element: HTMLElement): number {
     return within(element).queryAllByTestId("summon-policy-default").length;
   }
+
+  it("shows the required isolation in words, and none, tagged default, when unset", async () => {
+    const { panel, unmount } = await openPanel(
+      withPolicy({
+        policy: policyFixture({
+          requireIsolation: { boundary: "gvisor", perJob: true },
+          explicit: ["requireIsolation"],
+        }),
+      }),
+    );
+    const required = await policyRow(panel, "require-isolation");
+    expect(required.textContent).toBe(
+      "a gVisor sandbox or stronger, one per job",
+    );
+    expect(defaults(required)).toBe(0);
+    unmount();
+    const { panel: unset } = await openPanel(withPolicy());
+    const none = await policyRow(unset, "require-isolation");
+    expect(none.textContent).toBe("none default");
+    expect(defaults(none)).toBe(1);
+  });
 
   it("follows the Summoner, tagging each default and no value the policy set", async () => {
     const { panel } = await openPanel(

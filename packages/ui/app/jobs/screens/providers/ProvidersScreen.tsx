@@ -17,6 +17,7 @@ import { KeyValue } from "../../../kit/components/KeyValue";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useText } from "../../../kit/i18n";
+import { ISOLATION_TEXT, isolationDeclaredText } from "../isolation";
 import { useApiClient } from "../../context";
 import { displayText } from "../../format";
 import { usePollInterval } from "../../live";
@@ -123,6 +124,11 @@ function ProviderCard({ provider, canValidate }: ProviderCardProps) {
     provider.provider.displayName ?? provider.provider.kind,
   );
   const facts = Object.entries(provider.facts);
+  const isolation = useText(ISOLATION_TEXT);
+  // Only a ready summon facet has a declaration to show: an absent one
+  // then means it declares none.
+  const showIsolation =
+    provider.readiness === "ready" && provider.facets.includes("summon");
   return (
     <Card title={name}>
       <div data-testid={`provider-${provider.id}`}>
@@ -164,6 +170,25 @@ function ProviderCard({ provider, canValidate }: ProviderCardProps) {
                 ),
               hint: t("facetsHint"),
             },
+            ...(showIsolation
+              ? [
+                  {
+                    key: "isolation",
+                    label: isolation("label"),
+                    value: (
+                      <span
+                        data-testid="provider-isolation"
+                        className={
+                          provider.isolation === undefined ? "muted" : undefined
+                        }
+                      >
+                        {isolationDeclaredText(provider.isolation)}
+                      </span>
+                    ),
+                    hint: isolation("hint"),
+                  },
+                ]
+              : []),
             {
               key: "id",
               label: t("id"),

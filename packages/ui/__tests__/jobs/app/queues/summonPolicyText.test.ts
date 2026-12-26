@@ -98,6 +98,7 @@ describe("the policy's rows", () => {
       "shutdown",
       "summon-timeout",
       "served-by",
+      "require-isolation",
       "env",
       "from-summoned",
       "failure-hook",
@@ -116,6 +117,7 @@ describe("the policy's rows", () => {
     expect(text(row(rows, "shutdown"))).toBe("SIGTERM, 3s grace");
     expect(text(row(rows, "summon-timeout"))).toBe("20s");
     expect(text(row(rows, "served-by"))).toBe("any live worker");
+    expect(text(row(rows, "require-isolation"))).toBe("none");
     expect(text(row(rows, "env"))).toBe("none");
     expect(text(row(rows, "from-summoned"))).toBe("no");
     expect(text(row(rows, "failure-hook"))).toBe("not set");

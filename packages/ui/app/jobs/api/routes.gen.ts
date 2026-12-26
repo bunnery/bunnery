@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: b52b39e09ffabc72
+ * typesHash: a6cd2e388cb2bce1
  */
 import type { RouteManifest } from "@bunnery/client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "b52b39e09ffabc72";
+export const typesHash = "a6cd2e388cb2bce1";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -774,6 +774,15 @@ export interface ProviderList {
     preflight: boolean;
     /** Whether its config schema implements Standard JSON Schema, so `GET /providers/{id}/schema` answers one. */
     configSchema: boolean;
+    /** How isolated its summoned units are, as its summon facet declares it. Absent when it has no summon facet, its config is not ready, or it declares none (which means no isolation). */
+    isolation?: {
+      /** The boundary around each unit's code, weakest first; `microvm` and `vm` rank the same. */
+      boundary: "none" | "container" | "gvisor" | "microvm" | "vm";
+      /** Whether each job gets a boundary of its own. */
+      perJob: boolean;
+      /** What a unit may reach on the network, strictest first. */
+      egress: "none" | "restricted" | "open";
+    };
   }[];
 }
 
@@ -1306,6 +1315,15 @@ export interface SummonCapabilities {
   maxCountPerCall?: number;
   /** `wake` only: how many units the pool has. */
   poolSize?: number;
+  /** How isolated the units are, as the summoner declares it. Absent: no isolation (an ordinary process, its jobs sharing it, open egress). */
+  isolation?: {
+    /** The boundary around each unit's code, weakest first; `microvm` and `vm` rank the same. */
+    boundary: "none" | "container" | "gvisor" | "microvm" | "vm";
+    /** Whether each job gets a boundary of its own. */
+    perJob: boolean;
+    /** What a unit may reach on the network, strictest first. */
+    egress: "none" | "restricted" | "open";
+  };
 }
 
 export interface SummonCheck {
@@ -1502,6 +1520,20 @@ export interface SummonPolicyStatus {
   maxLifetime: number;
   /** Which live workers count as serving the queue. */
   servedBy: "any-worker" | "summoned-only";
+  requireIsolation?:
+    | "none"
+    | "container"
+    | "gvisor"
+    | "microvm"
+    | "vm"
+    | {
+        /** The weakest boundary accepted. */
+        boundary: "none" | "container" | "gvisor" | "microvm" | "vm";
+        /** Whether each job must get a boundary of its own. */
+        perJob?: boolean;
+        /** The most open egress accepted. */
+        egress?: "none" | "restricted" | "open";
+      };
   /** Scale style only: when the count goes back to zero. */
   scaleDown: {
     /** How long the queue must be idle first, in ms. */
@@ -1548,6 +1580,7 @@ export interface SummonPolicyStatus {
     | "budget.perDay"
     | "maxLifetime"
     | "servedBy"
+    | "requireIsolation"
     | "scaleDown.after"
     | "summonTimeout"
     | "env"

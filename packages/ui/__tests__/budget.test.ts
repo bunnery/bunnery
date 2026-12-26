@@ -172,8 +172,15 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     // with the remote-worker, container and provider screens' text on
     // messages, and 305.1 KiB (57.1 KiB gzipped) with the remote runner's
     // too, measured 2026-12-25 on Bun 1.5.0+9749a871a: raised to 307 / 58 KiB
-    // for both, the maintainer's decision, 2026-12-25.
-    localeChunkBytes: 307 * 1024,
+    // for both, the maintainer's decision, 2026-12-25; en-XA 307.5 KiB (57.7
+    // KiB gzipped) with a summoner's isolation (the 8 `jobs.isolation.*`
+    // messages), measured the same day on the same Bun: raised to 308 KiB,
+    // gzip kept at 58, the maintainer's decision, 2026-12-25. A provider's
+    // declared isolation (the provider-isolation messages) took en-XA from
+    // 306.9 to 309.3 KiB (57.9 KiB gzipped), measured 2026-12-26 on Bun
+    // 1.5.0+9749a871a: raised to 310 KiB, gzip kept at 58, the maintainer's
+    // decision, 2026-12-26.
+    localeChunkBytes: 310 * 1024,
     localeChunkGzipBytes: 58 * 1024,
   },
   security: {
@@ -630,13 +637,17 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
  * day on the same Bun: raised to 162 / 42 KiB, the maintainer's decision,
  * 2026-12-25. On batch 3's final tree, jobs 163.5 / 41.6 KiB, security
  * 156.9 / 37.0 measured on Bun 1.5.0+9749a871a: raised to 166 / 42 KiB, the
- * maintainer's decision, 2026-12-25. The other chunk rows do not hold it.
+ * maintainer's decision, 2026-12-25. A provider's declared isolation (the
+ * provider-isolation messages) took jobs to 164.8 KiB (42.02 KiB gzipped,
+ * 43,025 B), measured 2026-12-26 on Bun 1.5.0+9749a871a: gzip raised to 43
+ * KiB, raw kept at 166, the maintainer's decision, 2026-12-26. The other
+ * chunk rows do not hold it.
  */
 const ENGLISH_CHUNK_BUDGET = {
   /** The chunk, minified. */
   chunkBytes: 166 * 1024,
   /** The chunk, gzipped. */
-  chunkGzipBytes: 42 * 1024,
+  chunkGzipBytes: 43 * 1024,
 } as const;
 
 /** Whether `name` is a mount's English chunk (`english.gen-<hash>.js`), held to {@link ENGLISH_CHUNK_BUDGET}. */

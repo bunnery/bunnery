@@ -737,6 +737,19 @@ export default {
   "jobs.failJob.title": "⟦Ƒáîļ ţĥîš ĵöƀ? ······⟧",
   "jobs.failJob.typeTail":
     "⟦Ţýƥé ţĥé îď''š ļášţ {count, plural, one {ċĥáŕáċţéŕ} other {# ċĥáŕáċţéŕš}}, <code>{text}</code>, ţö ċöñƒîŕɱ ······················⟧",
+  "jobs.isolation.declared":
+    "⟦{boundary, select, none {Ñö ƀöûñďáŕý} container {Ċöñţáîñéŕ} gvisor {ĝṼîšöŕ šáñďƀöẋ} microvm {ṀîċŕöṼṀ} vm {Ṽîŕţûáļ ɱáċĥîñé} other {{boundary}}}, {perJob, select, yes {öñé ƥéŕ ĵöƀ} other {šĥáŕéď ƀý á ûñîţ''š ĵöƀš}}, {egress, select, none {ñö ñéţŵöŕķ áċċéšš} restricted {ŕéšţŕîċţéď ñéţŵöŕķ áċċéšš} open {öƥéñ ñéţŵöŕķ áċċéšš} other {{egress} ñéţŵöŕķ áċċéšš}} ····································································⟧",
+  "jobs.isolation.hint":
+    "⟦Ĥöŵ ţĥé ƥļáţƒöŕɱ ķééƥš éáċĥ ûñîţ''š ċöďé áƥáŕţ ƒŕöɱ ţĥé ĥöšţ áñď ƒŕöɱ öţĥéŕ ĵöƀš, áš ţĥé ƥŕöṽîďéŕ ďéċļáŕéš îţ. ············································⟧",
+  "jobs.isolation.label": "⟦Îšöļáţîöñ ····⟧",
+  "jobs.isolation.notDeclared":
+    "⟦Ñöţ ďéċļáŕéď, šö ñöñé îš ƥŕöɱîšéď ··············⟧",
+  "jobs.isolation.notRequired": "⟦ñöñé ··⟧",
+  "jobs.isolation.required":
+    "⟦{boundary, select, none {áñý ƀöûñďáŕý} container {á ċöñţáîñéŕ öŕ šţŕöñĝéŕ} gvisor {á ĝṼîšöŕ šáñďƀöẋ öŕ šţŕöñĝéŕ} microvm {á ṀîċŕöṼṀ öŕ ṽîŕţûáļ ɱáċĥîñé} vm {á ṽîŕţûáļ ɱáċĥîñé öŕ ṀîċŕöṼṀ} other {{boundary} öŕ šţŕöñĝéŕ}}{perJob, select, yes {, öñé ƥéŕ ĵöƀ} other {}}{egress, select, any {} none {, ñö ñéţŵöŕķ áċċéšš} restricted {, ŕéšţŕîċţéď ñéţŵöŕķ áċċéšš áţ ɱöšţ} open {} other {, {egress} ñéţŵöŕķ áċċéšš áţ ɱöšţ}} ··························································································⟧",
+  "jobs.isolation.requiredHint":
+    "⟦Ŵĥáţ ţĥé šûɱɱöñéŕ ɱûšţ ďéċļáŕé. Öñé ţĥáţ ďéċļáŕéš ļéšš îš ŕéƒûšéď, šö ţĥîš ʠûéûé šûɱɱöñš ñöţĥîñĝ. ·······································⟧",
+  "jobs.isolation.requiredLabel": "⟦Îšöļáţîöñ ŕéʠûîŕéď ········⟧",
   "jobs.job.attempts": "⟦Áţţéɱƥţš ····⟧",
   "jobs.job.attemptsValue": "⟦{made, number} öƒ {max, number} ··⟧",
   "jobs.job.backTo": "⟦Ɓáċķ ţö {queue} ····⟧",

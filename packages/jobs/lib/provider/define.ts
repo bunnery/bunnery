@@ -103,6 +103,36 @@ export type SummonDedupe =
       kind: "none";
     };
 
+/**
+ * What separates a summoned unit's code from the host and from other
+ * tenants, weakest first: `"none"` (an ordinary process), `"container"`
+ * (namespaces and cgroups, sharing the host's kernel), `"gvisor"` (a
+ * user-space kernel), `"microvm"` and `"vm"` (a kernel of its own; the two
+ * rank the same and satisfy each other).
+ */
+export type IsolationBoundary =
+  "none" | "container" | "gvisor" | "microvm" | "vm";
+
+/**
+ * What a summoned unit may reach on the network, strictest first: `"none"`
+ * (no egress), `"restricted"` (an allowlist the platform enforces) or
+ * `"open"`.
+ */
+export type IsolationEgress = "none" | "restricted" | "open";
+
+/** How isolated a summon facet's units are, as the platform enforces it. */
+export interface SummonIsolation {
+  /** The boundary around each unit's code. */
+  boundary: IsolationBoundary;
+  /**
+   * Whether each job gets a boundary of its own (`true`), or the jobs one
+   * unit runs share it (`false`).
+   */
+  perJob: boolean;
+  /** What a unit may reach on the network. */
+  egress: IsolationEgress;
+}
+
 /** What a summon facet declares. The controller reads these instead of knowing platforms by name. */
 export interface SummonCapabilities {
   /**
@@ -144,6 +174,13 @@ export interface SummonCapabilities {
   maxCountPerCall?: number;
   /** `"wake"` only: how many units the pool has. `maxWorkers` above it is clamped, with a `warn`. */
   poolSize?: number;
+  /**
+   * How isolated the units are. Absent means
+   * `{ boundary: "none", perJob: false, egress: "open" }`: a facet that
+   * declares nothing promises nothing, so a policy's `requireIsolation`
+   * refuses it. Declare only what the platform enforces.
+   */
+  isolation?: SummonIsolation;
 }
 
 /** One unit, as the platform reports it. */

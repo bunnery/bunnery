@@ -298,6 +298,13 @@ const capabilities: SummonCapabilities = {
   platform, as Acme does.
 - **`maxCountPerCall`**: the most units one call may start; `count` is
   clamped to it.
+- **`isolation`** (optional; Acme declares none): `{ boundary, perJob,
+  egress }`, how isolated each unit is. `boundary` is `"none"`,
+  `"container"`, `"gvisor"`, `"microvm"` or `"vm"` (weakest first;
+  `microvm` and `vm` rank the same), `perJob` whether each job gets a
+  boundary of its own, and `egress` `"none"`, `"restricted"` or `"open"`.
+  Declare only what the platform enforces: an app's `requireIsolation`
+  refuses a provider that declares less, and declaring nothing means none.
 
 A capability set the controller cannot read (a style it does not know, a
 negative grace) is a `ConfigError` when the provider is configured, and a

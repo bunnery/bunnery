@@ -430,6 +430,16 @@ The silent ones come first, then the loud ones.
     `resume-expired` (past `websocket.replay`) and `epoch-changed` (another
     server) rather than a silent loss. (`lib/api/contract/live/connect.ts`,
     `lib/api/contract/live/events.ts`)
+25. **A summon policy that must not run untrusted code on a shared host.**
+    Nothing checks it unless the policy says so: set `requireIsolation`
+    (`"container"`, `"gvisor"`, `"microvm"`/`"vm"`, or `{ boundary, perJob?,
+    egress? }`). It is checked against the provider's declared
+    `capabilities.isolation`, and a provider that declares nothing counts as
+    no isolation, `localCompute` included, so it is refused with a
+    `ConfigError` when the controller is built (for an asynchronous config,
+    at its first check, then every check). It trusts the declaration: a
+    provider author declares only what the platform enforces.
+    (`lib/summon/isolation.ts`)
 
 ## Testing
 
@@ -756,7 +766,7 @@ Types: `BunRunnerEvents`, `BunRunnerManagerOptions`, `BunRunnerOptions`, `ChildT
 
 Values: `CHILD_BASE_ENV`, `COMPUTE_PROVIDER`, `COMPUTE_PROVIDER_API`, `CONFIGURED_PROVIDER`, `ConfigError`, `JobsError`, `ProviderError`, `defineComputeProvider`, `exchangeTransport`, `localCompute`, `removeCgroupTree`, `toStandardSchema`
 
-Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `DuplexSession`, `ExchangeTransportOptions`, `ExecuteCallContext`, `ExecuteEndpoint`, `ExecuteFacet`, `ExecuteOpenContext`, `LocalComputeConfig`, `LocalComputeOptions`, `LocalComputeOutput`, `LogLevel`, `Logger`, `LoggerLike`, `PlatformProbe`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderCheck`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderSetupContext`, `QueueDemand`, `StandardSchemaV1`, `SummonCapabilities`, `SummonDedupe`, `SummonFacet`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResult`, `TransportCapabilities`, `TransportClose`, `UnitStatus`
+Types: `ComputeProvider`, `ComputeProviderDefinition`, `ConfiguredProvider`, `DuplexSession`, `ExchangeTransportOptions`, `ExecuteCallContext`, `ExecuteEndpoint`, `ExecuteFacet`, `ExecuteOpenContext`, `IsolationBoundary`, `IsolationEgress`, `LocalComputeConfig`, `LocalComputeOptions`, `LocalComputeOutput`, `LogLevel`, `Logger`, `LoggerLike`, `PlatformProbe`, `ProviderApiVersions`, `ProviderCallContext`, `ProviderCheck`, `ProviderErrorKind`, `ProviderIdentity`, `ProviderSetupContext`, `QueueDemand`, `StandardSchemaV1`, `SummonCapabilities`, `SummonDedupe`, `SummonFacet`, `SummonIsolation`, `SummonReason`, `SummonReleaseRequest`, `SummonRequest`, `SummonResult`, `TransportCapabilities`, `TransportClose`, `UnitStatus`
 
 ### `@bunnery/jobs/provider/testing`
 

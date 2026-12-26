@@ -246,11 +246,49 @@ the provider is configured.
   clamped to it.
 - `poolSize`: optional. For `"wake"`: how many units the pool has.
   `maxWorkers` above it is clamped, with a `warn`.
+- `isolation`: optional. How isolated the units are, a
+  [`SummonIsolation`](#summonisolation). Absent means none: an ordinary
+  process, its jobs sharing it, open egress. Declare only what the platform
+  enforces; a policy's `requireIsolation` is checked against it.
 
 A queue's summon status shows `shutdown` and `bootBudgetMs` as the
 platform's (`summoner.capabilities`), beside the policy it resolved
 (`status().policy`): the policy has no shutdown of its own, and its
 `bootBudget` is `bootBudgetMs` unless the policy set one.
+
+### `SummonIsolation`
+
+How isolated a summon facet's units are, as it declares it. The controller
+checks a policy's `requireIsolation` against it when it binds the facet.
+
+- `boundary`: the boundary around each unit's code, an
+  [`IsolationBoundary`](#isolationboundary).
+- `perJob`: whether each job gets a boundary of its own (`true`), or the
+  jobs a unit runs share one (`false`).
+- `egress`: what a unit may reach on the network, an
+  [`IsolationEgress`](#isolationegress).
+
+### `IsolationBoundary`
+
+The boundary around a unit's code, weakest first. `microvm` and `vm` rank
+the same.
+
+- `none`: an ordinary process on a shared kernel.
+- `container`: a container: its own namespaces and cgroups, the host's
+  kernel.
+- `gvisor`: a gVisor sandbox: a user-space kernel between the code and the
+  host's.
+- `microvm`: a microVM (Firecracker, Cloud Hypervisor): a kernel of its own
+  on a small virtual machine.
+- `vm`: a full virtual machine.
+
+### `IsolationEgress`
+
+What a unit may reach on the network, strictest first.
+
+- `none`: nothing.
+- `restricted`: only destinations the platform allows.
+- `open`: anything.
 
 ### `SummonDedupe`
 
@@ -1268,6 +1306,15 @@ the base of `SummonControllerOptions`. The package README's
 - `maxLifetime`: optional. The longest a summoned worker may live. Defaults
   to `3_600_000`.
 - `servedBy`: optional. `"any-worker"` (default) or `"summoned-only"`.
+- `requireIsolation`: optional. The least isolation the summoner must
+  declare (`SummonCapabilities.isolation`): an
+  [`IsolationBoundary`](#isolationboundary), the weakest accepted, or
+  `{ boundary, perJob?, egress? }`, where `perJob: true` asks for a boundary
+  per job and `egress` the most open network access accepted. One that
+  declares less is a `ConfigError` when the controller binds it: at
+  construction, or, for a provider whose config validates asynchronously,
+  when its facet is adopted, after which every check throws it and
+  `summoner.readiness` is `"failed"`. Absent: none is required.
 - `scaleDown`: optional. `{ after? }`: for `"scale"`, how long the queue must
   be idle before the count goes to `0`. Defaults to `300_000`.
 - `summonTimeout`: optional. How long one call may take (its `signal` aborts
@@ -1578,6 +1625,8 @@ or the provider's config; the platform's shutdown is
   `group.circuit` on.
 - `maxLifetime`: the longest a summoned worker may live.
 - `servedBy`: `"any-worker"` or `"summoned-only"`.
+- `requireIsolation`: optional. The policy's `requireIsolation`, as it was
+  given; absent when it set none.
 - `scaleDown`: `{ after }`.
 - `summonTimeout`: how long one summoner call may take.
 - `env`: the names of the policy's `env`, sorted; never their values.

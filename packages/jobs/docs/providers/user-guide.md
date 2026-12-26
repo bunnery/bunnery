@@ -205,6 +205,37 @@ export const checks = await summoner.validate();
 
 A provider without a preflight answers `[]`.
 
+### Requiring isolation
+
+A provider may declare how isolated its units are, as
+`capabilities.isolation`: the `boundary` around each unit's code (`"none"`,
+`"container"`, `"gvisor"`, `"microvm"` or `"vm"`, weakest first, with
+`microvm` and `vm` ranked the same), whether each job gets one of its own
+(`perJob`), and what a unit may reach on the network (`egress`: `"none"`,
+`"restricted"` or `"open"`). A provider that declares nothing promises
+none.
+
+For jobs that run code you do not trust, name the least you accept in the
+queue's summon policy:
+
+```ts
+import type { SummonPolicy } from "@bunnery/jobs";
+
+// A microVM per job, with no network access.
+export const untrusted: Pick<SummonPolicy, "requireIsolation"> = {
+  requireIsolation: { boundary: "microvm", perJob: true, egress: "none" },
+};
+```
+
+A bare boundary (`requireIsolation: "container"`) asks for that boundary
+alone. A provider that declares less is a `ConfigError` when the queue's
+controller is built, naming what it lacks; one whose config validates
+asynchronously is checked once it is ready: every check then throws the
+`ConfigError`, and the queue's summon status reads `summoner.readiness:
+"failed"`. `localCompute` declares no isolation,
+so it meets nothing above `"none"`. The check reads only what the provider
+declares: it trusts the provider to describe its platform truthfully.
+
 ## 6. What the management API and the UI show
 
 The queue's summon status (`GET /queues/:queue/summon`, action
@@ -212,8 +243,9 @@ The queue's summon status (`GET /queues/:queue/summon`, action
 
 - **who it is**: its display name or kind, its package name and version (the
   status also carries the API versions it declared);
-- **what it declares**: the UI shows its style, boot budget and the longest
-  life the platform allows; the status carries every capability;
+- **what it declares**: the UI shows its style, boot budget, the longest
+  life the platform allows and its isolation, in words; the status carries
+  every capability;
 - **its facts**: what its `describe()` returns (a region, a pool), with
   anything that looks like a credential, a URL with a password in it,
   another credential shape (`Bearer …`, `max_tokens=4096`) and a host name
@@ -235,7 +267,8 @@ by default, since they disclose infrastructure (see
 
 - `GET /providers` (`providers.read`): every provider configured in the
   API's process, with its id, identity, facets (`summon`, `execute`),
-  readiness and facts;
+  readiness, facts and, once a summon facet is ready, its declared
+  `isolation`;
 - `POST /providers/:id/validate` (`providers.validate`): "Test connection",
   the provider's preflight, bounded by a timeout, its check details
   redacted and capped. A failure's `kind` tells a bad config

@@ -3,6 +3,8 @@ import type { JobsDriver, QueueDemand } from "../drivers/index";
 import type { ProviderCallContext } from "../provider/context";
 import type {
   ConfiguredProvider,
+  IsolationBoundary,
+  IsolationEgress,
   ProviderIdentity,
   SummonCapabilities,
   SummonFacet,
@@ -21,11 +23,14 @@ import type { LoggerLike } from "../shared/logger";
  */
 export type { ProviderCallContext } from "../provider/context";
 export type {
+  IsolationBoundary,
+  IsolationEgress,
   ProviderApiVersions,
   ProviderIdentity,
   SummonCapabilities,
   SummonDedupe,
   SummonFacet,
+  SummonIsolation,
   UnitStatus,
 } from "../provider/define";
 
@@ -321,6 +326,29 @@ export interface SummonPolicy {
    * Paused and parked workers never serve.
    */
   servedBy?: "any-worker" | "summoned-only";
+  /**
+   * The isolation the summoner must declare
+   * (`SummonCapabilities.isolation`): a boundary such as `"gvisor"`, or
+   * `{ boundary, perJob?, egress? }`. A summoner that declares less, or
+   * nothing, is refused with a `ConfigError`: when the controller is made,
+   * or, for a provider whose config is still validating, when its facet is
+   * adopted (the controller then stays inert, the error in its status).
+   *
+   * A boundary is met by one that ranks the same or higher (`"microvm"`
+   * and `"vm"` rank the same); `perJob: true` by a facet that gives each
+   * job its own; `egress` by one at least as strict. Absent, nothing is
+   * required.
+   */
+  requireIsolation?:
+    | IsolationBoundary
+    | {
+        /** The weakest boundary accepted. */
+        boundary: IsolationBoundary;
+        /** Whether each job must get a boundary of its own. Defaults to `false`: either is accepted. */
+        perJob?: boolean;
+        /** The most open network access accepted. Absent, any is. */
+        egress?: IsolationEgress;
+      };
   /**
    * Share the budget with every controller naming the same group, on any
    * queue, in any process: one cost ceiling for several queues. Absent,
@@ -1078,6 +1106,12 @@ export interface SummonPolicyStatus {
   maxLifetime: number;
   /** Which live workers count as serving the queue. */
   servedBy: "any-worker" | "summoned-only";
+  /**
+   * The isolation the summoner must declare, as the policy gave it (a
+   * boundary, or `{ boundary, perJob?, egress? }`). Absent when it asks
+   * for none.
+   */
+  requireIsolation?: SummonPolicy["requireIsolation"];
   /** Scale style only: when the count goes back to zero. */
   scaleDown: {
     /** How long the queue must be idle first, in ms. */

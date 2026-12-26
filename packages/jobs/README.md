@@ -4223,7 +4223,9 @@ script of yours: capped by `maxUnits`, with the same environment allowlist
 as a `child-process` target (`CHILD_BASE_ENV`, `env`, `passEnv`,
 `--no-env-file`; see [Hardening a child process](#hardening-a-child-process))
 and no orphans left when the host exits or is signalled (a host killed
-outright leaves its units running until they idle out). See
+outright leaves its units running until they idle out). It declares no
+isolation (`{ boundary: "none", perJob: false, egress: "open" }`), so a
+policy whose `requireIsolation` asks for more than `"none"` refuses it. See
 [Summoning on this host](docs/providers/user-guide.md#summoning-on-this-host-localcompute).
 
 The summoned process runs the worker with `summon: summonedFromArgs()` (see
@@ -4994,6 +4996,7 @@ Example: [`02-queues/summon-shared-unit.ts`](https://github.com/bunnery/bunnery/
 | `budget` | `30`/hour, `300`/day; off in a group with a budget | Attempts per queue, or `false` for no limit (attempts are still counted and shown). A hit never fails a job. |
 | `maxLifetime` | `3_600_000` | Passed to the worker as `--bun-jobs-summon-max-lifetime-ms`. |
 | `servedBy` | `"any-worker"` | Or `"summoned-only"`. Paused and parked workers never serve. |
+| `requireIsolation` | none | The least isolation the summoner must declare (its `capabilities.isolation`): a boundary, `"none"` < `"container"` < `"gvisor"` < `"microvm"` = `"vm"`, or `{ boundary, perJob?, egress? }` with `perJob: true` for a boundary per job and `egress` (`"none"` < `"restricted"` < `"open"`) the most open network access accepted. A summoner that declares less, or nothing (none), is a `ConfigError` when the controller binds it; a provider whose config validates asynchronously is checked once it is ready, and then every check throws it and the summon status's `summoner.readiness` is `"failed"`. |
 | `scaleDown` | `300_000` | Scale style: how long nothing is outstanding before the count goes to 0. |
 | `summonTimeout` | `30_000` | How long one summoner call may take; its `signal` aborts then. Also how long an attempt waits for a provider whose config validates asynchronously (`ready`), and how long `close()` waits for `summon` events still publishing. |
 | `env` | `{}` | Static environment for every request. Never identity. |
@@ -7290,7 +7293,7 @@ infrastructure (clusters, regions, which accounts are reachable):
 
 | Method | Path | Action | Answers |
 |---|---|---|---|
-| GET | `/providers` | `providers.read` | `ProviderListDto`: each provider's `id`, identity, `readiness`, secret-free `facts`, and whether it has a `preflight` and a `configSchema`; and `api`, the plugin API versions this @bunnery/jobs speaks. `{ providers: [] }` when none is configured |
+| GET | `/providers` | `providers.read` | `ProviderListDto`: each provider's `id`, identity, `readiness`, secret-free `facts`, whether it has a `preflight` and a `configSchema`, and, for a ready summon facet that declares one, its `isolation`; and `api`, the plugin API versions this @bunnery/jobs speaks. `{ providers: [] }` when none is configured |
 | POST | `/providers/:id/validate` | `providers.validate` | `ProviderValidationDto`: "Test connection", the provider's preflight (`ConfiguredProvider.validate()`), bounded by the body's `timeoutMs` (1,000–60,000, default 15,000) |
 | GET | `/providers/:id/schema` | `providers.read` | `ProviderSchemaDto`: the config as a draft-2020-12 JSON Schema, for a config form, when the provider's config schema implements [Standard JSON Schema](https://standardschema.dev); else 404 `PROVIDER_SCHEMA_NOT_FOUND` |
 

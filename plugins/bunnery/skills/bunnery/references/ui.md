@@ -393,6 +393,12 @@ The silent ones come first, then the loud ones.
     origin is a `ConfigError`: the handler's cookie would not be the pages'.
     An account without a password is offered "Sign in again".
     (`app/auth/pages/Confirm.tsx`, `app/kit/stepUp/StepUpPage.tsx`)
+42. **"Not declared" on a summoner's Isolation row.** The jobs UI shows a
+    provider's isolation as it declares it, never inferred: "Not declared, so
+    none is promised" means the provider sets no `capabilities.isolation`,
+    which a policy's `requireIsolation` reads as no isolation. The Providers
+    screen shows the row only for a ready provider with a summon facet.
+    (`app/jobs/screens/isolation.ts`)
 
 ## Testing
 

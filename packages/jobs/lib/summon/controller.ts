@@ -34,6 +34,7 @@ import type {
   SummonGroupStatus,
   SummonMarker,
   SummonOutcomeKind,
+  SummonPolicy,
   SummonPolicyStatus,
   SummonReason,
   SummonRequest,
@@ -71,6 +72,11 @@ import { setReservedState } from "../queue/windows";
 import { CHILD_ENV } from "../runner/protocol";
 import { TypedEmitterBase } from "../shared/emitter";
 import { ConfigError, JobsError } from "../shared/errors";
+import {
+  isolationShortfall,
+  NO_ISOLATION,
+  readIsolationRequirement,
+} from "./isolation";
 import { queueEvent } from "../shared/events";
 import { newId, newToken } from "../shared/ids";
 import { assertNamespace, assertSegment } from "../shared/keys";
@@ -520,6 +526,8 @@ interface ResolvedPolicy {
   maxLifetime: number;
   /** `servedBy`. */
   servedBy: "any-worker" | "summoned-only";
+  /** `requireIsolation`, as the policy gave it; checked against the facet's capabilities. */
+  requireIsolation: SummonPolicy["requireIsolation"];
   /** `scaleDown.after`. */
   scaleDownAfter: number;
   /** `summonTimeout`. */
@@ -1428,6 +1436,26 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         { servedBy },
       );
     }
+    // Its shape is checked at once; what the summoner declares only once a
+    // real facet is bound: the provisional stand-in declares nothing, and a
+    // late provider's own declaration is checked when it is adopted.
+    const isolation = readIsolationRequirement(options.requireIsolation);
+    if (isolation !== undefined && capabilities !== PROVISIONAL_CAPABILITIES) {
+      const missing = isolationShortfall(
+        capabilities.isolation ?? NO_ISOLATION,
+        isolation,
+      );
+      if (missing.length > 0) {
+        throw new ConfigError(
+          `requireIsolation is not met: the summoner ${capabilities.isolation === undefined ? "declares no isolation, so it has none of" : "lacks"} ${missing.join(", ")}`,
+          {
+            kind: this.#summoner.provider.kind,
+            required: isolation,
+            declared: capabilities.isolation ?? null,
+          },
+        );
+      }
+    }
     const env = options.env ?? {};
     for (const [key, value] of Object.entries(env)) {
       if (typeof value !== "string") {
@@ -1522,6 +1550,19 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       ),
       maxLifetime,
       servedBy,
+      // A copy, so a later edit to the caller's object changes nothing.
+      requireIsolation:
+        typeof options.requireIsolation === "object"
+          ? {
+              boundary: options.requireIsolation.boundary,
+              ...(options.requireIsolation.perJob === undefined
+                ? {}
+                : { perJob: options.requireIsolation.perJob }),
+              ...(options.requireIsolation.egress === undefined
+                ? {}
+                : { egress: options.requireIsolation.egress }),
+            }
+          : options.requireIsolation,
       scaleDownAfter: nonNegativeInt(
         "scaleDown.after",
         options.scaleDown?.after ?? DEFAULT_SCALE_DOWN_AFTER,
@@ -4526,6 +4567,9 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
       },
       maxLifetime: policy.maxLifetime,
       servedBy: policy.servedBy,
+      ...(policy.requireIsolation === undefined
+        ? {}
+        : { requireIsolation: policy.requireIsolation }),
       scaleDown: { after: policy.scaleDownAfter },
       summonTimeout: policy.summonTimeout,
       env: Object.keys(policy.env).sort(),

@@ -242,6 +242,9 @@ function localFacet(config: LocalComputeConfig, logger: Logger): SummonFacet {
     maxLifetimeMs: config.maxLifetimeMs,
     enforcesLifetime: true,
     maxCountPerCall: config.maxUnits,
+    // Ordinary child processes of this one: no boundary, the jobs one unit
+    // runs share it, and the network is the host's.
+    isolation: { boundary: "none", perJob: false, egress: "open" },
   };
 
   const onExit = (unit: LocalUnit): void => {

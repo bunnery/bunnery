@@ -701,6 +701,18 @@ export default {
   "jobs.failJob.title": "‮Fail this job?‬",
   "jobs.failJob.typeTail":
     "‮Type the id''s last ‬{count, plural, zero {#‮ characters‬} one {‮character‬} two {#‮ characters‬} few {#‮ characters‬} many {#‮ characters‬} other {#‮ characters‬}}‮, ‬<code>{text}</code>‮, to confirm‬",
+  "jobs.isolation.declared":
+    "{boundary, select, none {‮No boundary‬} container {‮Container‬} gvisor {‮gVisor sandbox‬} microvm {‮MicroVM‬} vm {‮Virtual machine‬} other {{boundary}}}‮, ‬{perJob, select, yes {‮one per job‬} other {‮shared by a unit''s jobs‬}}‮, ‬{egress, select, none {‮no network access‬} restricted {‮restricted network access‬} open {‮open network access‬} other {{egress}‮ network access‬}}",
+  "jobs.isolation.hint":
+    "‮How the platform keeps each unit''s code apart from the host and from other jobs, as the provider declares it.‬",
+  "jobs.isolation.label": "‮Isolation‬",
+  "jobs.isolation.notDeclared": "‮Not declared, so none is promised‬",
+  "jobs.isolation.notRequired": "‮none‬",
+  "jobs.isolation.required":
+    "{boundary, select, none {‮any boundary‬} container {‮a container or stronger‬} gvisor {‮a gVisor sandbox or stronger‬} microvm {‮a MicroVM or virtual machine‬} vm {‮a virtual machine or MicroVM‬} other {{boundary}‮ or stronger‬}}{perJob, select, yes {‮, one per job‬} other {}}{egress, select, any {} none {‮, no network access‬} restricted {‮, restricted network access at most‬} open {} other {‮, ‬{egress}‮ network access at most‬}}",
+  "jobs.isolation.requiredHint":
+    "‮What the summoner must declare. One that declares less is refused, so this queue summons nothing.‬",
+  "jobs.isolation.requiredLabel": "‮Isolation required‬",
   "jobs.job.attempts": "‮Attempts‬",
   "jobs.job.attemptsValue": "{made, number}‮ of ‬{max, number}",
   "jobs.job.backTo": "‮Back to ‬{queue}",

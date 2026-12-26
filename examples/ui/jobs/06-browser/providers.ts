@@ -731,7 +731,7 @@ try {
 
   const ready = await cardView(ID.passing);
   checkEqual(
-    "a ready card: Ready (its meaning in the title), its facet, the id, the package and version, and its facts",
+    "a ready card: Ready (its meaning in the title), its facet, its isolation, the id, the package and version, and its facts",
     ready,
     {
       readiness: "Ready",
@@ -739,6 +739,8 @@ try {
       rows: {
         Readiness: "Ready",
         Facets: "Summon",
+        // The provider declares no isolation, and the card says what that means.
+        Isolation: "Not declared, so none is promised",
         Id: ID.passing,
         Package: "bun-jobs-provider-stratus 1.0.0",
         region: "eu-west-1",
