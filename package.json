@@ -30,7 +30,8 @@
       "packages/encryption",
       "packages/i18n",
       "packages/signatures",
-      "packages/create"
+      "packages/create",
+      "packages/create-bunnery"
     ],
     "catalog": {
       "@asyncapi/specs": "^6.11.1",

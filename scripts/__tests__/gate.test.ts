@@ -5,6 +5,7 @@
  */
 import {
   chmodSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -145,6 +146,47 @@ describe("the gate's list", () => {
     expect(byName.get("better-auth-1.7.8")?.command).toContain(
       "/scratch/matrix/better-auth",
     );
+  });
+});
+
+describe("a command shim", () => {
+  /** The package jobs of a repository holding `@x/a` and the shim, given its manifest. */
+  function packageJobs(shim: object): string[] {
+    const root = mkdtempSync(join(tmpdir(), "gate-shim-"));
+    try {
+      for (const [dir, manifest] of [
+        ["a", { name: "@x/a", exports: { ".": "./lib/index.ts" } }],
+        ["create-x", shim],
+      ] as const) {
+        mkdirSync(join(root, "packages", dir), { recursive: true });
+        writeFileSync(
+          join(root, "packages", dir, "package.json"),
+          JSON.stringify(manifest),
+        );
+      }
+      return gateChecks(root, "/scratch/matrix")
+        .map((check) => check.name)
+        .filter((name) => /^(?:test|cc)-(?:a|create-x)$/.test(name))
+        .sort();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  test("gets its suite and no consumer check", () => {
+    expect(
+      packageJobs({ name: "create-x", bin: { "create-x": "./lib/cli.ts" } }),
+    ).toEqual(["cc-a", "test-a", "test-create-x"]);
+  });
+
+  test("gets a consumer check again once it has exports (negative control)", () => {
+    expect(
+      packageJobs({
+        name: "create-x",
+        bin: { "create-x": "./lib/cli.ts" },
+        exports: { ".": "./lib/index.ts" },
+      }),
+    ).toEqual(["cc-a", "cc-create-x", "test-a", "test-create-x"]);
   });
 });
 

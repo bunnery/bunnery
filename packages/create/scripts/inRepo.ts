@@ -41,7 +41,7 @@ export function removeComposed(): void {
   rmSync(COMPOSE, { recursive: true, force: true });
 }
 
-/** bun-client's command, run from this checkout. */
+/** The `bun-client` command, run from this checkout. */
 export const BUN_CLIENT = join(REPO, "packages/client/lib/codegen/cli.ts");
 
 /** How every app's `gen:client` begins, up to the generator's own arguments. */

@@ -7,8 +7,9 @@
  * For each set, in `<dir>/<key>/` with a home of its own (so nothing comes
  * from the machine's caches or settings):
  *
- * 1. `bun create @bunnery app --yes --no-git <the set's options>`, which
- *    installs the app and generates its typed client's map;
+ * 1. `bun create bunnery app --yes --no-git <the set's options>`, which
+ *    installs the app and generates its typed client's map (Bun runs the
+ *    `create-bunnery` shim for it);
  * 2. `bun run typecheck`, `lint`, `format:check`, `test`, `check:client`;
  * 3. the app's `start` script's file (`bun src/server.ts`, or
  *    `src/main.ts` on the nest base) on `PORT=0`: `GET /health` answers 200,
@@ -21,7 +22,9 @@
  *    the app's own `bunx @bunnery/encryption keygen`.
  *
  * The first set also runs the negative controls: a type error and a lint
- * error planted in its app must each fail their step.
+ * error planted in its app must each fail their step. And it checks the
+ * other name: `bun create @bunnery` (@bunnery/create itself) must plan the
+ * same app as `bun create bunnery`.
  *
  * ```bash
  * bun scripts/matrix.ts                 # the per-change sets
@@ -93,7 +96,7 @@ async function run(
   cwd: string,
   env: Record<string, string>,
   timeoutMs = 300_000,
-): Promise<{ code: number; output: string }> {
+): Promise<{ code: number; output: string; stdout: string }> {
   const proc = Bun.spawn(argv, {
     cwd,
     env,
@@ -107,7 +110,7 @@ async function run(
     new Response(proc.stderr).text(),
     proc.exited,
   ]);
-  return { code, output: stdout + stderr };
+  return { code, output: stdout + stderr, stdout };
 }
 
 /** The last lines of `output`. */
@@ -274,12 +277,12 @@ async function check(
     return { ok: result.code === 0, output: tail(result.output) };
   };
 
-  const made = await step("bun create @bunnery", async () => {
+  const made = await step("bun create bunnery", async () => {
     const result = await run(
       [
         process.execPath,
         "create",
-        "@bunnery",
+        "bunnery",
         "app",
         "--yes",
         "--no-git",
@@ -328,6 +331,39 @@ async function check(
   });
 
   if (controls) {
+    await step("bun create @bunnery: the same app", async () => {
+      /** The `--json` plan of the set's app under `name`, without its directory. */
+      const plan = async (name: string) => {
+        const result = await run(
+          [
+            process.execPath,
+            "create",
+            name,
+            "planned",
+            "--yes",
+            "--dry-run",
+            "--json",
+            ...set.args,
+          ],
+          folder,
+          env,
+          600_000,
+        );
+        try {
+          const parsed = JSON.parse(result.stdout) as Record<string, unknown>;
+          delete parsed.directory;
+          return parsed;
+        } catch {
+          return { code: result.code, output: tail(result.output) };
+        }
+      };
+      const [shim, scoped] = [await plan("bunnery"), await plan("@bunnery")];
+      const same = Bun.deepEquals(shim, scoped) && shim.ok === true;
+      return {
+        ok: same,
+        output: `bun create bunnery: ${JSON.stringify(shim)}\nbun create @bunnery: ${JSON.stringify(scoped)}`,
+      };
+    });
     const planted = join(app, "src/planted.ts");
     writeFileSync(planted, "export const planted: number = 'not a number';\n");
     await step("control: a type error fails", async () => {

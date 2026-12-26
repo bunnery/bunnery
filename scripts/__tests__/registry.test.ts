@@ -43,15 +43,27 @@ describe("the local registry", () => {
       expect((await fetch(`${real.url}@bunnery/not-a-package`)).status).toBe(
         404,
       );
+      // create-bunnery, the shim, is this checkout's too: served from it
+      // when the checkout has it, and 404 (never npm's) when it does not.
+      const shim = await fetch(`${real.url}create-bunnery`);
       if (
-        !(await Bun.file(
+        await Bun.file(
           resolve(
             import.meta.dir,
             "../../packages/create-bunnery/package.json",
           ),
-        ).exists())
+        ).exists()
       ) {
-        expect((await fetch(`${real.url}create-bunnery`)).status).toBe(404);
+        const document = (await shim.json()) as {
+          versions: Record<string, { dist: { tarball: string } }>;
+        };
+        const [version] = Object.values(document.versions);
+        expect(version?.dist.tarball).toStartWith(
+          `${real.url}-/checkout/create-bunnery/`,
+        );
+        expect((await fetch(version!.dist.tarball)).status).toBe(200);
+      } else {
+        expect(shim.status).toBe(404);
       }
       expect(asked).toBe(0);
       // Negative control: a name not ours goes upstream.

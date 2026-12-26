@@ -222,12 +222,25 @@ names):
   - Its `test` script runs `./__tests__` only, so the templates' own tests
     are not run as the package's.
   - **The scaffold matrix** is `bun run matrix` (`scripts/matrix.ts`;
-    `--set <key>`, `--all`): the real `bun create @bunnery app --yes --no-git`
-    from the local registry (`scripts/lib/registry.ts`), in
+    `--set <key>`, `--all`): the real `bun create bunnery app --yes --no-git`
+    (through the shim) from the local registry (`scripts/lib/registry.ts`,
+    with `declarations: true`, so the app is checked against `dts/`), in
     `../_scratch/bunnery/create-matrix/<key>/` with a fresh home, then the
     app's scripts and a start on `PORT=0` (`GET /health` 200, exit within
     5 s of a SIGTERM), with planted type and lint errors as controls on the
-    first set. Heavy: through the wrapper.
+    first set, where `bun create @bunnery` must also plan the same app.
+    Heavy: through the wrapper.
+  - **`create-bunnery`** (`packages/create-bunnery`) is the name
+    `bun create bunnery` runs: a **command shim**, `lib/cli.ts` calling
+    @bunnery/create's `main()`, released with it at the same version (the
+    user's choice of both names, one a shim). A shim is a package whose
+    manifest has a `bin` and no `exports` (`scripts/lib/shim.ts`), and the
+    guards read that one rule: `scripts/publish.ts` asks it for no
+    `prepack` and no `consumer-check.json`, the skill has no reference file
+    for it (`build-skill.ts`, `skill.test.ts`), and `scripts/gate.ts` runs
+    its suite with no consumer check. Give it `exports` and every check of a
+    package applies again. Its test holds its answers equal to
+    @bunnery/create's and its tarball to the pack guard.
 
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against
@@ -302,7 +315,8 @@ bun run test               # type-check the tests, then run them in parallel —
 **Lint and format, since PR E of [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
 §7.** The gate is `bun run lint` (`bun lint`; in a `lint` script it is the
 linter) and `bun run format:check` (`bun fmt --check`), two steps (Q6), in each
-of the 32 directories with a `lint` script (the fourteen packages, the thirteen
+of the 33 directories with a `lint` script (the fourteen packages and the
+`create-bunnery` shim, the thirteen
 `examples/*` (`examples/docs` among them), `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
 `tools/vscode-bun-lint/`), `bun run lint:scripts` and
 `bun run format:check:scripts` from the root for `scripts/`, and
