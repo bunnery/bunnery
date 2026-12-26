@@ -287,7 +287,8 @@ function dial(
 /**
  * Builds the facet for one endpoint. `confidential` is the endpoint's: TLS,
  * a Unix socket, or a loopback address. Over plain TCP to anything else the
- * session is sealed.
+ * session is sealed. A session whose connection drops is resumed on a new
+ * connection to the same endpoint: the worker dials again, as `open` does.
  */
 export function tcpFacet(options: TcpFacetOptions): ExecuteFacet {
   const maxBufferedBytes = options.maxBufferedBytes ?? TCP_MAX_BUFFERED_BYTES;
@@ -305,7 +306,7 @@ export function tcpFacet(options: TcpFacetOptions): ExecuteFacet {
     maxMessageBytes: maxFrameBytes,
     encoding: "binary",
     confidential: options.endpoint.confidential,
-    resumable: false,
+    resumable: true,
     maxDurationMs: TCP_MAX_DURATION_MS,
   } satisfies TransportCapabilities);
   return Object.freeze({

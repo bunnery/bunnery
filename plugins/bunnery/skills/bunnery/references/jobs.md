@@ -514,8 +514,9 @@ The silent ones come first, then the loud ones.
     AES-GCM automatically; over TLS, a Unix socket or loopback it is only
     MAC'd. Sealing is not TLS: pin a CA (`tls.ca`, `tls.serverName`) when the
     executor's identity matters. `binding` and `headers` do not apply to a
-    tcp url; `tls` applies only to `tcp+tls:`. A session is not resumed after
-    a drop: its attempts are asked about on a new one.
+    tcp url; `tls` applies only to `tcp+tls:`. A dropped connection resumes
+    on a new one to the same executor; behind several executors without a
+    sticky route, the attempts settle through `status` instead.
     (`lib/providers/tcp/`, `lib/remote/serve/tcp.ts`)
 
 ## Testing

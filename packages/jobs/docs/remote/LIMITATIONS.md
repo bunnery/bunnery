@@ -90,14 +90,16 @@ knowing what it leaves to you.
   `hello` (a wrong secret, a clock more than five minutes off, a replayed
   nonce) closes the connection, so the worker logs a session closed before
   its `welcome` whatever the cause. The executor's log names it.
-- **No resumption.** A dropped connection's attempts are asked about with
-  `status` on a new session.
+- **A resume needs the same executor.** A dropped connection is resumed on
+  a new one to the same address. Behind several executors without a sticky
+  route, the new connection may reach another, which answers with a new
+  session, and the attempts settle through `status`.
 - **One connection, one stream.** Every attempt between a worker and an
   executor shares it, so on a lossy network one lost packet holds every
   attempt's frames behind it until TCP resends it.
 - **A full queue ends the connection.** A side whose peer reads slower than
   it sends, past `maxBufferedBytes` (4 MiB), ends the connection rather than
-  queue without bound.
+  queue without bound; the session then resumes on a new one.
 - **Sealing is not TLS.** A sealed session hides and protects the frames,
   under keys from the shared secret; it does not authenticate the
   executor's address or give each worker its own key. Use `tcp+tls:` with a

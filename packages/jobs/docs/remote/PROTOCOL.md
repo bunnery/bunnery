@@ -590,6 +590,12 @@ attempts on it: `done` settles from the outcome the executor kept,
 `running` sends the attempt again under the same idempotency key, which
 joins it, and `unknown` is lost.
 
+On a binary session, a resuming `hello` MUST ask the `seal` the session
+began with ([§10.7](#107-sealing)), and the dialled side MUST NOT resume a
+session into a channel it would seal otherwise: it answers
+`resumed: null`. A dialler MUST end a channel whose `welcome` resumes the
+session sealed otherwise (`VALIDATION`).
+
 *Informative:* the reference executor keeps a dropped session for
 `resultRetentionMs` (default 10 minutes), its attempts running on and
 their frames waiting in the outbox; it gives the session up early when
@@ -1300,7 +1306,13 @@ a connection that closed before its `welcome`. A side that ends the
 session sends `close` ([§10.4](#104-keeping-a-session-alive)) when it can,
 then half-closes the connection (sends FIN and keeps reading), so the
 frames it sent still arrive; the peer closes on reading the end of the
-stream. Version 1 does not resume a session on this binding.
+stream.
+
+A dropped connection is resumed ([§10.5](#105-resumption)) on a new
+connection, with its own preface, `hello` and `welcome`. Every frame the
+session sends again takes a new `pn`
+([§10.3](#103-sequence-and-acknowledgement)) and, on a sealed session, is
+sealed again with the session's keys.
 
 ### D.4 Liveness
 

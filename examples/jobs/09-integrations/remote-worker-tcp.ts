@@ -26,6 +26,11 @@
  * keys both sides derive from the secret. Step 6 shows it on this machine's
  * LAN address, when it has one.
  *
+ * A connection that drops is dialled again and the session resumed on the
+ * new one: each side sends again what the other had not received, and the
+ * attempt runs on, once. Step 7 cuts one mid-job with a relay in front of
+ * the executor.
+ *
  * The certificates are made with `openssl` in a temporary directory and
  * removed at the end; the TLS steps are skipped without `openssl`.
  */
@@ -87,7 +92,7 @@ async function tryOne(target: Partial<RemoteEndpointTarget>) {
   void worker.run();
   closing.push(() => worker.close({ force: true }));
   const job = await jobs.queue(queue).add("thumbnail", 21);
-  return { queue, id: job.id };
+  return { queue, id: job.id, worker };
 }
 
 /** Whether a job completes within `ms`. */
@@ -106,6 +111,83 @@ async function completes(queue: string, id: string, ms = 5_000) {
 async function refused(queue: string, id: string) {
   await waitFor("the worker's log line", () => lines.length > 0);
   return (await jobs.queue(queue).getJob(id))?.state !== "completed";
+}
+
+/** One side of a relayed connection: its other side, and bytes held until it opens. */
+interface Pair {
+  /** The socket on the other side, once open. */
+  peer?: import("bun").Socket<Pair>;
+  /** Bytes from the worker that arrived before the executor's side opened. */
+  queued: Uint8Array[];
+}
+
+/**
+ * A relay on loopback in front of `port`, which can drop every connection
+ * at once, as a network that fails would.
+ */
+function startRelay(port: number) {
+  const live = new Set<import("bun").Socket<Pair>>();
+  let accepted = 0;
+  const listener = Bun.listen<Pair>({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      open(client) {
+        accepted += 1;
+        client.data = { queued: [] };
+        live.add(client);
+        void Bun.connect<Pair>({
+          hostname: "127.0.0.1",
+          port,
+          data: { peer: client, queued: [] },
+          socket: {
+            open(server) {
+              live.add(server);
+              client.data.peer = server;
+              for (const bytes of client.data.queued.splice(0)) {
+                server.write(bytes);
+              }
+            },
+            data(server, bytes) {
+              server.data.peer?.write(bytes);
+            },
+            close(server) {
+              live.delete(server);
+              server.data.peer?.end();
+            },
+          },
+        });
+      },
+      data(client, bytes) {
+        if (client.data.peer === undefined) {
+          client.data.queued.push(new Uint8Array(bytes));
+        } else {
+          client.data.peer.write(bytes);
+        }
+      },
+      close(client) {
+        live.delete(client);
+        client.data.peer?.end();
+      },
+    },
+  });
+  return {
+    port: listener.port,
+    get accepted() {
+      return accepted;
+    },
+    cut: () => {
+      for (const socket of live) {
+        socket.terminate();
+      }
+    },
+    stop: () => {
+      listener.stop(true);
+      for (const socket of live) {
+        socket.terminate();
+      }
+    },
+  };
 }
 
 /** Runs openssl, true when it worked. */
@@ -353,7 +435,45 @@ try {
     );
   }
 
-  step("7. stop(): nothing listens after it");
+  step("7. A cut connection is resumed, the job run once");
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let runs = 0;
+  const holding = serveTcp(
+    createRemoteExecutor({
+      secret,
+      handlers: {
+        thumbnail: async (job) => {
+          runs += 1;
+          await held;
+          return { size: (job.data as number) * 2 };
+        },
+      },
+    }),
+    { port: 0, hostname: "127.0.0.1" },
+  );
+  closing.push(() => holding.stop(true));
+  const relay = startRelay(holding.port!);
+  closing.push(() => relay.stop());
+  const resuming = await tryOne({ url: `tcp://127.0.0.1:${relay.port}` });
+  await waitFor("the job to start", () => runs === 1);
+  relay.cut();
+  release();
+  check(
+    "the job completes after the cut",
+    await completes(resuming.queue, resuming.id, 15_000),
+  );
+  checkEqual("its handler ran once", runs, 1);
+  check("the worker dialled again", relay.accepted >= 2, relay.accepted);
+  checkEqual(
+    "the worker counts the session resumed",
+    resuming.worker.target.remote?.sessions?.resumed,
+    1,
+  );
+
+  step("8. stop(): nothing listens after it");
   const stopping = serveTcp(executor, { port: 0, hostname: "127.0.0.1" });
   await stopping.stop();
   const after = await Bun.connect({

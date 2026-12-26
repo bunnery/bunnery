@@ -4049,8 +4049,11 @@ const worker = jobs.remoteWorker("media", {
 - **TLS** offers the ALPN protocol `bun-jobs/1`. A certificate that does
   not verify, or names another host, opens the breaker as a
   misconfiguration (`PROVIDER_MISCONFIGURED`).
-- **A dropped connection is not resumed**: the worker dials again and asks
-  about each attempt it had sent, as over any session.
+- **A dropped connection is resumed** on a new one, as any resumable
+  session is (below): each frame sent again takes a new packet number, and
+  a sealed session stays sealed. When the new connection reaches an
+  executor that no longer holds the session, the worker asks about each
+  attempt it had sent.
 - **A refusal carries no reason.** TCP has no close code, so a `hello` the
   executor refuses (a wrong secret, a clock too far off) reaches the worker
   as a session closed before its `welcome`; the executor's log says why.

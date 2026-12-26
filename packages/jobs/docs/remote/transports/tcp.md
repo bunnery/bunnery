@@ -79,10 +79,20 @@ why, rather than retrying it as a network fault. `serveTcp({ tls: { ca }
 
 The executor sends a `heartbeat` every few seconds, and the worker pings a
 quiet session; a session silent for `heartbeat.livenessTimeoutMs` is
-dropped. A dropped session is not resumed: the worker dials again and asks
-each attempt it had sent about with `status`, which settles it from the
-executor's record or sends it again. Give the executors a shared `store`
-when there are several behind one address.
+dropped.
+
+A dropped connection is dialled again for `heartbeat.resumeWindowMs` (30
+seconds by default), and the session resumed on the new one: each side
+sends again what the other had not received, each frame under a new packet
+number and sealed again when the session is sealed, so the attempts run
+on, once, and the worker's record counts it `resumed`. A resumed session
+keeps the seal it began with. That needs the new connection to reach **the
+same executor**: one instance, or a sticky route in front of several. When
+it reaches another, or the executor restarted, the executor answers with a
+new session, and the worker asks each attempt it had sent about with
+`status`, which settles it from the executor's record or sends it again.
+Give the executors a shared `store` when there are several behind one
+address.
 
 TCP keep-alive is on at 10 seconds and Nagle's algorithm off, on both
 sides. A load balancer that cannot speak the protocol checks the
@@ -95,8 +105,8 @@ socket while it is behind, so the kernel's buffers push back on the
 sender. Each connection holds at most `maxBufferedBytes` (4 MiB) of frames
 the kernel has not taken yet; a frame past that ends the connection
 ("the connection's outbound queue is full"), rather than queueing without
-bound or leaving a hole in the session's numbering. The worker then asks
-about the session's attempts on a new one. A frame is at most
+bound or leaving a hole in the session's numbering. The session then
+resumes on a new connection, as after any drop. A frame is at most
 `maxFrameBytes` (16 MiB); a larger length closes the connection.
 
 ## Stopping
@@ -112,7 +122,6 @@ elsewhere, then closes the connections once their frames are sent.
   `welcome`: TCP carries no reason, so the worker logs "it closed the
   session before its welcome" whatever the cause (a wrong secret, a clock
   more than five minutes off). The executor's own log says which.
-- No resumption after a drop, as above.
 - One connection per worker and executor: a slow attempt's frames share it
   with the others' (head-of-line blocking on a lossy network).
 
