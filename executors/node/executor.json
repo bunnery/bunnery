@@ -1,0 +1,7 @@
+{
+  "lang": "node",
+  "tools": [{ "name": "node", "version": ["node", "--version"] }],
+  "build": [["node", "--check", "executor.mjs"]],
+  "run": ["node", "executor.mjs"],
+  "bindings": ["http", "http-stream"]
+}

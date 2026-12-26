@@ -12,6 +12,10 @@ published, and none of them takes a third-party dependency. Each folder's
 README is its guide: how to build and run it, how its parts map onto the
 protocol, and what to change to put your own handlers in it.
 
+| Language | Folder | Needs | Bindings |
+|---|---|---|---|
+| Node.js | [`node/`](node/README.md) | Node.js (checked on 24) | `http`, `http-stream` |
+
 ## The contract every reference keeps
 
 Beyond the protocol, each reference keeps the same small contract, so one
