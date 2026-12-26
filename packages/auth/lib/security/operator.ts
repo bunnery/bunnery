@@ -7,6 +7,7 @@ import { assertAuthInstance } from "../options";
 import { resolveSession } from "../session";
 import type { AuthInstance, AuthSession } from "../types";
 import { namesOfUsers } from "./names";
+import { realActorOf } from "./realActor";
 
 /**
  * Who is calling, as @bunnery/security's control plane reads it: the shape of its
@@ -82,37 +83,6 @@ function isUserOf<A extends AuthInstance>(
   return textField(row, "id") !== undefined;
 }
 
-/** The user `findUserById` answered, when it is a record. */
-function readUser(value: unknown): object | undefined {
-  return typeof value === "object" && value !== null ? value : undefined;
-}
-
-/**
- * The admin `by` names, through better-auth's resolved context's internal
- * adapter (`findUserById`); `undefined` when the context has none or no
- * user has that id.
- */
-async function findAdmin<TContext>(
-  context: Promise<TContext>,
-  by: string,
-): Promise<object | undefined> {
-  const resolved = await context;
-  const internal =
-    typeof resolved === "object" &&
-    resolved !== null &&
-    "internalAdapter" in resolved
-      ? resolved.internalAdapter
-      : undefined;
-  const find =
-    typeof internal === "object" &&
-    internal !== null &&
-    "findUserById" in internal
-      ? internal.findUserById
-      : undefined;
-  if (typeof find !== "function") return undefined;
-  return readUser(await Reflect.apply(find, internal, [by]));
-}
-
 /**
  * `createSecurityApi`'s `authenticate` from the better-auth session: the
  * session's user is the operator (`id` the user id, `sessionId` the session
@@ -152,16 +122,7 @@ export function authOperator<A extends AuthInstance>(
     const name = nameOf(user);
     const by = textField(found.session, "impersonatedBy");
     const sessionId = textField(found.session, "id");
-    let realActor: AuthOperator["realActor"];
-    if (typeof by === "string" && by !== "") {
-      // Only on an impersonation session: an ordinary request costs nothing more.
-      const admin = await findAdmin(auth.$context, by);
-      const adminName = admin === undefined ? undefined : nameOf(admin);
-      realActor = {
-        id: by,
-        ...(adminName === undefined ? {} : { name: adminName }),
-      };
-    }
+    const realActor = await realActorOf(auth.$context, by, nameOf);
     return {
       id,
       ...(name === undefined ? {} : { name }),

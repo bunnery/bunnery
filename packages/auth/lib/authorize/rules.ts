@@ -216,6 +216,24 @@ export async function resolveSubject(
   req: BunRequest,
   withMemberships: boolean,
 ): Promise<AuthSubject | null> {
+  return (
+    (await resolveSubjectSession(auth, req, withMemberships))?.subject ?? null
+  );
+}
+
+/**
+ * {@link resolveSubject}'s subject, with the admin the session's
+ * `impersonatedBy` names (the admin plugin's field), for the control plane's
+ * real actor.
+ */
+export async function resolveSubjectSession(
+  auth: AuthorizeAuth,
+  req: BunRequest,
+  withMemberships: boolean,
+): Promise<{
+  readonly subject: AuthSubject;
+  readonly impersonatedBy: string | undefined;
+} | null> {
   const found = await auth.api.getSession({ headers: req.headersObj });
   if (found === null) {
     return null;
@@ -231,11 +249,14 @@ export async function resolveSubject(
     return null;
   }
   return {
-    userId,
-    name: text(user, "name") || text(user, "email") || userId,
-    sessionId,
-    roles: readRoles(Object.getOwnPropertyDescriptor(user, "role")?.value),
-    memberships: withMemberships ? await membershipsOf(auth, userId) : [],
+    subject: {
+      userId,
+      name: text(user, "name") || text(user, "email") || userId,
+      sessionId,
+      roles: readRoles(Object.getOwnPropertyDescriptor(user, "role")?.value),
+      memberships: withMemberships ? await membershipsOf(auth, userId) : [],
+    },
+    impersonatedBy: text(session, "impersonatedBy") || undefined,
   };
 }
 
