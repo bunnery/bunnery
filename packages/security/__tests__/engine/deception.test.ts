@@ -213,6 +213,23 @@ describe("trap fields", () => {
     expect(isTrapFilled({ email: "a@b.c" })).toBe(false);
   });
 
+  it("take what request.formData() resolves to, as a Bun app hands it", async () => {
+    // Bun's types declare that FormData apart from the global one: this
+    // call compiling is half the test (`bun test --check`, `bun run check`).
+    const read = async (request: Request) =>
+      isTrapFilled(await request.formData());
+    const post = (fields: Record<string, string>) => {
+      const body = new FormData();
+      for (const [key, value] of Object.entries(fields)) body.set(key, value);
+      return new Request("http://app.test/signup", { method: "POST", body });
+    };
+    expect(await read(post({ website: "http://spam.example" }))).toBe(true);
+    expect(await read(post({ website: " ", email: "a@b.c" }))).toBe(false);
+    const parsed = await post({ website: "x" }).formData();
+    expect(isTrapFilled(parsed, "website")).toBe(true);
+    expect(isTrapFilled(parsed, "fax")).toBe(false);
+  });
+
   it("signal('trap.filled') bans the address (weight 10)", () => {
     const { security } = engine({});
     const hits = security.signal(facts(), "trap.filled");

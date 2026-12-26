@@ -666,8 +666,10 @@ deception: {
   canary, which tells you where the leak came from.
 - **Trap form fields**: `trapField()` renders a field people never see
   (`html`, to put in your form); `isTrapFilled(submission)` says whether a
-  bot filled it; then call `security.signal(facts, "trap.filled")` (weight
-  10) and refuse the submission.
+  bot filled it, from a parsed body, a `URLSearchParams` or what
+  `await request.formData()` gives a plain `Bun.serve` handler; then call
+  `security.signal(facts, "trap.filled")` (weight 10) and refuse the
+  submission.
 
 ## Shared state across processes
 

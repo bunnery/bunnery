@@ -64,9 +64,34 @@ export function trapField(options: TrapFieldOptions = {}): TrapField {
   });
 }
 
-/** A form submission as an app holds it. */
+/**
+ * A form submission as an app holds it: a `FormData` (the global one, or what
+ * `await request.formData()` resolves to, which under Bun's types is a
+ * different declaration of the same class), a `URLSearchParams`, or a parsed
+ * body.
+ */
 export type TrapSubmission =
-  FormData | URLSearchParams | Readonly<Record<string, unknown>>;
+  | FormData
+  // Bun's types declare two FormData that disagree on values()
+  // (oven-sh/bun#51811; bunnery/bunnery#1430): the second member can go once
+  // they agree on the users' minimum @types/bun.
+  | Awaited<ReturnType<Request["formData"]>>
+  | URLSearchParams
+  | Readonly<Record<string, unknown>>;
+
+/**
+ * Whether a submission is a `FormData` or a `URLSearchParams`. Both
+ * declarations of `FormData` are one class at run time, so `instanceof`
+ * recognises either.
+ */
+function isForm(
+  submission: TrapSubmission,
+): submission is
+  FormData | Awaited<ReturnType<Request["formData"]>> | URLSearchParams {
+  return (
+    submission instanceof FormData || submission instanceof URLSearchParams
+  );
+}
 
 /**
  * Whether a submission filled the trap field `name`: a non-empty value
@@ -76,10 +101,9 @@ export function isTrapFilled(
   submission: TrapSubmission,
   name: string = DEFAULT_TRAP_FIELD,
 ): boolean {
-  const values: unknown[] =
-    submission instanceof FormData || submission instanceof URLSearchParams
-      ? submission.getAll(name)
-      : [submission[name]];
+  const values: unknown[] = isForm(submission)
+    ? submission.getAll(name)
+    : [submission[name]];
   return values.some((value) =>
     typeof value === "string"
       ? value.trim() !== ""

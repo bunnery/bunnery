@@ -14,6 +14,8 @@
  *   raises a `canary.used` warning naming it: that says where the leak was.
  * - `trapField()` renders an input moved off screen; a bot fills it. The app
  *   checks it with `isTrapFilled()` and signals `trap.filled` (weight 10).
+ *   `isTrapFilled()` takes a parsed body, a `URLSearchParams`, or what
+ *   `await request.formData()` gives a plain `Bun.serve` handler.
  */
 import { BunHttpAdapter } from "@bunnery/common";
 import type { BunRequest } from "@bunnery/common";
@@ -140,6 +142,28 @@ checkEqual(
   "…and weighs 10: banned from its next request",
   await get("/reports", bot),
   403,
+);
+
+/* ------------------------------------------------------------------ */
+step("on a plain Bun.serve: pass it what request.formData() gives you");
+/** A plain `fetch` handler's check, with no body parser in front. */
+const trapped = async (request: Request) =>
+  isTrapFilled(await request.formData(), trap.name);
+/** A multipart sign-up form. */
+const signup = (fields: Record<string, string>) => {
+  const body = new FormData();
+  for (const [key, value] of Object.entries(fields)) body.set(key, value);
+  return new Request("http://app.example/signup", { method: "POST", body });
+};
+checkEqual(
+  "a person's form",
+  await trapped(signup({ email: "ada@mail.org", website: "" })),
+  false,
+);
+checkEqual(
+  "a bot's form",
+  await trapped(signup({ email: "x@mail.org", website: "http://spam" })),
+  true,
 );
 
 security.close();
