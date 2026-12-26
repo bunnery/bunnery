@@ -23,6 +23,7 @@ protocol, and what to change to put your own handlers in it.
 | Python | [`python/`](python/README.md) | Python 3.10 or later (checked on 3.14) | `http`, `http-stream` |
 | Ruby | [`ruby/`](ruby/README.md) | Ruby 3.0 or later, no gems (checked with 3.3), or Docker (`ruby:3.3`) | `http`, `http-stream` |
 | Rust | [`rust/`](rust/README.md) | Rust and Cargo, no crates (checked on 1.95) | `http`, `http-stream` |
+| Swift | [`swift/`](swift/README.md) | Swift 5.9 or later on Linux, no packages (checked with 6.1.3), or Docker (`swift:6.1`) | `http`, `http-stream` |
 
 ## The contract every reference keeps
 

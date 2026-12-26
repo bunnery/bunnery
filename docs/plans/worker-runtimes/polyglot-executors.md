@@ -381,7 +381,7 @@ conformance run; the shared kit (§4, §5) and the script are counted once
 | 7.6 | **Go** | missing | `net/http`, `encoding/json` (`json.RawMessage` keeps data exact), goroutines and `context` for the signal. The shortest after Node | 1 d |
 | 7.7 | **C#** | missing | ASP.NET Core minimal API (Kestrel, in the SDK, no NuGet), `CancellationToken`, `System.Text.Json`'s `JsonElement` | 1.5 d |
 | 7.8 | **Kotlin** | missing | the JDK classes from Kotlin, coroutines are a library so threads; builds with `kotlinc` to a jar. A port of 7.5, idiomatic rather than translated | 1.5 d |
-| 7.9 | **Swift** | missing | on Linux no HTTP server and no HMAC in the toolchain without packages: Glibc sockets and SHA-256 by hand, `Foundation.JSONSerialization` (which turns numbers into `NSNumber`: a large integer needs care). On macOS CryptoKit exists, but the reference stays one source for both | 3 d |
+| 7.9 | **Swift** | missing | on Linux no HTTP server and no HMAC in the toolchain without packages: Glibc sockets and SHA-256 by hand, `Foundation.JSONSerialization` (which turns numbers into `NSNumber`: a large integer needs care). On macOS CryptoKit exists, but the reference stays one source for both. *As built:* its own ordered JSON value and strict parser instead of `JSONSerialization` (member order, `true` against `1`), Glibc sockets, so Linux only; `swift format lint` clean under a 4-space `.swift-format` | 3 d |
 | 7.10 | **PHP** | missing | the built-in server is wrong for it: `PHP_CLI_SERVER_WORKERS` forks workers that share no memory, so the replay cache, the idempotency record and the fences would be per worker, which §7 forbids within one executor. So a `stream_socket_server` with `stream_select`, attempts in `pcntl_fork`ed children reporting over pipes (`pcntl` is in the CLI on Linux), one parent holding the state. The hardest here. **As built (D11):** no `pcntl` in the official image, so no fork: one process, one `stream_select` loop, a Fiber per request and per attempt, the state in that process; a handler that blocks holds every request, which its README says. SIGTERM reaches it through `run.sh`, which writes `drain` on its standard input. `stream-resume` is in | 3 d |
 | 7.11 | **Ruby** | missing | `TCPServer` and a thread per connection and attempt, `OpenSSL::HMAC`, `json`; HTTP/1.1 by hand | 1.5 d |
 
@@ -445,6 +445,7 @@ finds a tool on `PATH` whichever way it came.
 | PHP | `php:8.5-cli` (PHP 8.5.14, digest `sha256:50449b46baf9…`; no `pcntl`, so `run.sh` turns SIGTERM into a drain line on standard input) | 572 MB on disk | 2026-12-26 |
 | Ruby | `ruby:3.3` (Ruby 3.3.14, json 2.7.2, openssl 3.2.4, digest `sha256:8a8d74808599…`) | 1.09 GB on disk | 2026-12-26 |
 | C# | `mcr.microsoft.com/dotnet/sdk:10.0` (SDK 10.0.405, digest `sha256:20ea3ff66cb4…`; the project targets `net10.0`, its only runtime) | 911 MB on disk | 2026-12-26 |
+| Swift | `swift:6.1` (Swift 6.1.3, digest `sha256:2f011429ef0f…`; builds and runs in the one image) | 3.37 GB on disk | 2026-12-26 |
 
 ## 9. Documentation
 

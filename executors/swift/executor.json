@@ -1,0 +1,13 @@
+{
+  "lang": "swift",
+  "tools": [{ "name": "swift", "version": ["swift", "--version"] }],
+  "build": [["swift", "build", "-c", "release"]],
+  "run": [".build/release/bunjobs-executor"],
+  "bindings": ["http", "http-stream"],
+  "docker": {
+    "image": "swift:6.1",
+    "env": { "HOME": "/cache/home" },
+    "build": [["swift", "build", "-c", "release"]],
+    "run": [".build/release/bunjobs-executor"]
+  }
+}
