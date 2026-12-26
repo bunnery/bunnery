@@ -23,6 +23,27 @@ export const COMPOSE = join(PACKAGE, ".compose");
 /** bun-client's command, run from this checkout. */
 export const BUN_CLIENT = join(REPO, "packages/client/lib/codegen/cli.ts");
 
+/**
+ * The app's `gen:client` (or with `check`, `check:client`) as this checkout
+ * runs it: bun-client from the repository, with the tests' settings
+ * preloaded as the app's script does.
+ */
+export function generateClient(check = false): string[] {
+  return [
+    "bun",
+    "--preload=./test/setup.ts",
+    BUN_CLIENT,
+    "generate",
+    "--module",
+    "src/app.ts",
+    "--export",
+    "createApp",
+    "--out",
+    "src/client/api.gen.ts",
+    ...(check ? ["--check"] : []),
+  ];
+}
+
 /** The environment for a child `bun`: without the agent variables that change Bun's output, and with no `.env` of the caller's. */
 export function childEnv(
   extra: Record<string, string> = {},

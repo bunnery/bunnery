@@ -12,17 +12,24 @@ import type { ThirdPartyName } from "./versions";
  * only `// bunnery:<place>`. The line is replaced by the snippets given for
  * it, indented as it was, or removed when there are none.
  *
- * - `imports` and `install`: `src/app.ts`'s imports, and what `createApp()`
- *   puts on the app ahead of its routes;
+ * - `imports`, `open` and `install`: `src/app.ts`'s imports, what
+ *   `createApp()` opens before anything is installed (the database, and
+ *   better-auth over it, which the security policy reads), and what it puts
+ *   on the app ahead of its routes;
  * - `env`: a key per line in `src/env.ts`'s schema;
+ * - `auth-options`: better-auth's options in `src/auth.ts` that depend on
+ *   the rest of the app (its own limiter, off where @bunnery/security limits
+ *   sign-ins);
  * - `test-imports` and `test-env`: `test/setup.ts`, the tests' preload, which
  *   sets the settings the tests run with (an in-memory database, a secret
  *   made for the run).
  */
 export const MARKED_PLACES = [
   "imports",
+  "open",
   "install",
   "env",
+  "auth-options",
   "test-imports",
   "test-env",
 ] as const;
@@ -63,6 +70,8 @@ export interface InstallerPart {
   readonly rules?: readonly string[];
   /** What to do after the scaffold, printed by the command. */
   readonly nextSteps?: readonly string[];
+  /** What to do before the app can start (a secret to set), printed ahead of every part's {@link nextSteps}. */
+  readonly setup?: readonly string[];
 }
 
 /** One part of the app, given the whole selection (a module may change with the others chosen). */

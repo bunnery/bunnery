@@ -109,11 +109,16 @@ export async function openDatabase(
 
 /**
  * Puts the database on the app, closed when the app is (`closeApp`), and
- * two routes over its `notes` table. Returns it, for anything else that
- * reads or writes there.
+ * two routes over its `notes` table. It opens the database `DATABASE_URL`
+ * names, unless `opened` is one opened already (by `createApp()`, for
+ * something installed before these routes). Returns it, for anything else
+ * that reads or writes there.
  */
-export async function installDatabase(app: BunHttpAdapter): Promise<Database> {
-  const db = await openDatabase();
+export async function installDatabase(
+  app: BunHttpAdapter,
+  opened?: Database,
+): Promise<Database> {
+  const db = opened ?? (await openDatabase());
   onClose(app, () => db.sql.close());
   const { sql } = db;
 

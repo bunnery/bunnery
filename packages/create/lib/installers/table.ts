@@ -1,8 +1,10 @@
 /** Every installer, by the part of the app it adds. */
 import type { Installer } from "../installer";
 import type { BaseName, CoreName, ModuleName } from "../modules";
+import { authModule } from "./auth";
 import { cacheModule } from "./cache";
 import { commonBase } from "./common";
+import { encryptionModule } from "./encryption";
 import { jobsModule } from "./jobs";
 import { sqlModule } from "./sql";
 import { securityCore } from "./security";
@@ -24,4 +26,6 @@ export const MODULE_INSTALLERS: Readonly<
   jobs: jobsModule,
   cache: cacheModule,
   sql: sqlModule,
+  auth: authModule,
+  encryption: encryptionModule,
 };

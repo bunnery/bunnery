@@ -151,9 +151,9 @@ describe("the default app", () => {
         format: "bun fmt",
         "format:check": "bun fmt --check",
         "gen:client":
-          "bun-client generate --module src/app.ts --export createApp --out src/client/api.gen.ts",
+          "BUN_OPTIONS=--preload=./test/setup.ts bun-client generate --module src/app.ts --export createApp --out src/client/api.gen.ts",
         "check:client":
-          "bun-client generate --module src/app.ts --export createApp --out src/client/api.gen.ts --check",
+          "BUN_OPTIONS=--preload=./test/setup.ts bun-client generate --module src/app.ts --export createApp --out src/client/api.gen.ts --check",
       },
       dependencies: {
         "@bunnery/client": "^9.8.7",
@@ -348,6 +348,8 @@ describe("the marked places", () => {
     imports: ["import a;"],
     install: ["one();", "two();"],
     env: [],
+    open: [],
+    "auth-options": [],
     "test-imports": [],
     "test-env": [],
   };

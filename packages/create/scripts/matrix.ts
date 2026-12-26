@@ -11,7 +11,12 @@
  *    installs the app and generates its typed client's map;
  * 2. `bun run typecheck`, `lint`, `format:check`, `test`, `check:client`;
  * 3. `bun src/server.ts` on `PORT=0`: `GET /health` answers 200, and the
- *    server exits within 5 s of a SIGTERM.
+ *    server exits within 5 s of a SIGTERM. A set whose app requires a
+ *    secret (auth's `BETTER_AUTH_SECRET`, encryption's
+ *    `ENCRYPTION_PRIVATE_KEYS`) is started once without it, which must be
+ *    refused, then with one made for the run: the secret as
+ *    `openssl rand -base64 48` makes one, the keys by the app's own
+ *    `bunx @bunnery/encryption keygen`.
  *
  * The first set also runs the negative controls: a type error and a lint
  * error planted in its app must each fail their step.
@@ -27,6 +32,7 @@
  */
 /* eslint-disable no-console -- a command: what it prints is its product */
 import type { OptionSet } from "./sets";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -100,6 +106,50 @@ async function run(
 /** The last lines of `output`. */
 const tail = (output: string) =>
   output.trimEnd().split("\n").slice(-25).join("\n");
+
+/**
+ * The secrets `set`'s app refuses to start without, made for this run as a
+ * user makes them: resolves them, or what went wrong.
+ */
+async function startSecrets(
+  set: OptionSet,
+  app: string,
+  env: Record<string, string>,
+): Promise<Record<string, string> | string> {
+  const secrets: Record<string, string> = {};
+  if (set.modules.includes("auth"))
+    secrets.BETTER_AUTH_SECRET = randomBytes(48).toString("base64");
+  if (set.modules.includes("encryption")) {
+    const keygen = await run(
+      [process.execPath, "x", "@bunnery/encryption", "keygen"],
+      app,
+      env,
+    );
+    const line = /^ENCRYPTION_PRIVATE_KEYS=(bxk1\.\S+)$/m.exec(keygen.output);
+    if (keygen.code !== 0 || !line?.[1])
+      return `bunx @bunnery/encryption keygen (exit ${keygen.code}) printed no private key:\n${tail(keygen.output)}`;
+    secrets.ENCRYPTION_PRIVATE_KEYS = line[1];
+  }
+  return secrets;
+}
+
+/** Starts the app without its secrets; resolves what went wrong (it started), or nothing. */
+async function refusedWithout(
+  app: string,
+  env: Record<string, string>,
+): Promise<string | undefined> {
+  const result = await run(
+    [process.execPath, "src/server.ts"],
+    app,
+    { ...env, PORT: "0", HOST: "127.0.0.1" },
+    20_000,
+  );
+  if (result.code !== 1)
+    return `it exited ${result.code} without its secrets, not 1:\n${tail(result.output)}`;
+  return /settings are not valid/.test(result.output)
+    ? undefined
+    : `it did not say which setting is wrong:\n${tail(result.output)}`;
+}
 
 /** Starts the app, checks `/health`, and stops it; resolves what went wrong, or nothing. */
 async function serve(
@@ -215,8 +265,24 @@ async function check(
     "check:client",
   ])
     await step(name, script(name));
+  const secrets = await startSecrets(set, app, env);
+  if (typeof secrets === "string") {
+    await step("make the start's secrets", async () => ({
+      ok: false,
+      output: secrets,
+    }));
+    return steps;
+  }
+  if (Object.keys(secrets).length > 0) {
+    await step("start without its secrets: refused", async () => {
+      const problem = await refusedWithout(app, env);
+      return problem === undefined
+        ? { ok: true }
+        : { ok: false, output: problem };
+    });
+  }
   await step("start, GET /health, SIGTERM", async () => {
-    const problem = await serve(app, env);
+    const problem = await serve(app, { ...env, ...secrets });
     return problem === undefined
       ? { ok: true }
       : { ok: false, output: problem };

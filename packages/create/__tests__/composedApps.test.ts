@@ -9,7 +9,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { BUN_CLIENT, composeInRepo, run } from "../scripts/inRepo";
+import { composeInRepo, generateClient, run } from "../scripts/inRepo";
 import { OPTION_SETS } from "../scripts/sets";
 
 // Each set runs five tools, and the lint is type-aware.
@@ -24,21 +24,7 @@ describe("each option set's app", () => {
         ["lint", ["bun", "lint"]],
         ["format:check", ["bun", "fmt", "--check"]],
         ["test", ["bun", "test"]],
-        [
-          "check:client",
-          [
-            "bun",
-            BUN_CLIENT,
-            "generate",
-            "--module",
-            "src/app.ts",
-            "--export",
-            "createApp",
-            "--out",
-            "src/client/api.gen.ts",
-            "--check",
-          ],
-        ],
+        ["check:client", generateClient(true)],
       ];
       const failed: string[] = [];
       for (const [name, cmd] of steps) {

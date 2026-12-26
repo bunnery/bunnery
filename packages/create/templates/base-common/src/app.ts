@@ -8,15 +8,17 @@ import { Invalid } from "./schemas";
 const Greeting = z.object({ message: z.string() });
 
 /**
- * Builds the app: the adapter, then everything installed on it, then the
- * routes. Each call builds a fresh one, so every test starts from a clean
- * app and `bun run gen:client` reads the routes without starting a server.
+ * Builds the app: the adapter, then what it opens, then everything installed
+ * on it, then the routes. Each call builds a fresh one, so every test starts
+ * from a clean app and `bun run gen:client` reads the routes without starting
+ * a server.
  */
 export async function createApp(): Promise<BunHttpAdapter> {
   const app = new BunHttpAdapter(0, {
     logger: createLogger({ level: env.LOG_LEVEL, name: "app" }),
     ...(env.TRUST_PROXY ? { trustProxy: env.TRUST_PROXY } : {}),
   });
+  // bunnery:open
   // bunnery:install
 
   app.get(

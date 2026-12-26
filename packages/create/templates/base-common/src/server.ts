@@ -1,6 +1,4 @@
 import process from "node:process";
-import { createApp } from "./app";
-import { env } from "./env";
 import { closeApp } from "./lifecycle";
 
 /**
@@ -8,6 +6,10 @@ import { closeApp } from "./lifecycle";
  * SIGTERM: the server first, then what the app opened (`src/lifecycle.ts`).
  */
 async function start(): Promise<void> {
+  // Imported here, so a setting that is not valid (src/env.ts checks them as
+  // it loads) is reported below in one message rather than a stack trace.
+  const { env } = await import("./env");
+  const { createApp } = await import("./app");
   const app = await createApp();
   await app.listen(env.PORT, env.HOST);
   // eslint-disable-next-line no-console -- the one line a person starting the app reads

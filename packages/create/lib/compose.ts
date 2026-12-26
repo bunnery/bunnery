@@ -306,6 +306,12 @@ export function compose(
     manifest,
     clientMap,
     env,
-    nextSteps: [...new Set(parts.flatMap((part) => part.nextSteps ?? []))],
+    // What the app needs before it starts comes first.
+    nextSteps: [
+      ...new Set([
+        ...parts.flatMap((part) => part.setup ?? []),
+        ...parts.flatMap((part) => part.nextSteps ?? []),
+      ]),
+    ],
   };
 }

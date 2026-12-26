@@ -14,7 +14,7 @@
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { BUN_CLIENT, composeInRepo, PACKAGE, run } from "./inRepo";
+import { composeInRepo, generateClient, PACKAGE, run } from "./inRepo";
 import { OPTION_SETS, SHIPPED_MAPS } from "./sets";
 
 /** The map file of `key` in the templates. */
@@ -35,20 +35,7 @@ export async function clientMaps(check: boolean): Promise<string[]> {
     if (!set) throw new Error(`no option set ${key}`);
     const app = await composeInRepo(set, "maps");
     const generated = join(app, "src/client/api.gen.ts");
-    const result = await run(
-      [
-        "bun",
-        BUN_CLIENT,
-        "generate",
-        "--module",
-        "src/app.ts",
-        "--export",
-        "createApp",
-        "--out",
-        "src/client/api.gen.ts",
-      ],
-      app,
-    );
+    const result = await run(generateClient(), app);
     if (result.code !== 0)
       throw new Error(`${key}: bun-client generate failed:\n${result.output}`);
     const targets =

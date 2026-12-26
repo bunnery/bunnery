@@ -687,3 +687,44 @@ Changes from the sections above, each decided before it was built:
   checks them in each option set's app.
 - **The matrix may give a start the secrets a set requires**, made at run
   time, since a required secret correctly stops a start with no `.env`.
+- **Auth and encryption (C7)**, as built:
+  - auth's routes are better-auth's under `/api/auth` and `GET /me`
+    (`requireSession`); with security, the `POST /login` stub is gone and
+    `authSignInProfiles()` puts better-auth's sign-in under the `login`
+    profile, which the `login` limit now names (`profile: "login"` instead
+    of `routes: ["POST /login"]`), and better-auth's own limiter is off.
+    Its markers are registered by the template, hidden from the documents,
+    instead of `app.use(signIn.router)`, which puts them in the typed client
+    (bunnery/bunnery#1431).
+  - Security marks better-auth's routes, so better-auth must exist before
+    security is installed: a new marked place, `// bunnery:open`, between
+    the adapter and `// bunnery:install`, where an auth app opens its
+    database (`openDatabase()`) and makes better-auth (`createAuth(db)`);
+    `installDatabase(app, db)` then takes the opened one. A second new place,
+    `// bunnery:auth-options` in `src/auth.ts`, takes the options that
+    depend on the rest of the app (`rateLimit: { enabled: false }` with
+    security).
+  - encryption is not coupled to auth: its `encryptedRoute()` is on
+    `POST /secure/echo` alone, and the app's typed client for it is
+    `createEncryptedApi()` (`src/client/encrypted.ts`, `encryptRoutes()`
+    over the generated map, the public key loaded from
+    `GET /encryption-keys`). Encrypting better-auth's sign-in is left to the
+    app (@bunnery/auth's README, "Mounting").
+  - `gen:client` and `check:client` preload `test/setup.ts`
+    (`BUN_OPTIONS=--preload=./test/setup.ts bun-client generate …`): a
+    required secret would otherwise stop `createApp()` with no `.env`, and
+    the generator no longer makes `data/app.sqlite` or reaches a server.
+  - A setting that is not valid is reported in one message: `src/server.ts`
+    imports `env.ts` and `app.ts` inside `start()`, so `env.ts`'s refusal
+    reaches its `catch` instead of printing a stack trace.
+  - A part's `setup` lines (an installer field) come first among the next
+    steps: the secret to set before `bun run dev`.
+  - The matrix starts an auth or encryption set once without its secret,
+    which must be refused, then with one made for the run (`randomBytes(48)`
+    as base64, and the app's own `bunx @bunnery/encryption keygen`).
+  - Each wrong-password sign-in hashes a password, at argon2id's default
+    costs about 1 s on a loaded machine, so the sign-in limit's test (six
+    sign-ins) ran past bun:test's 5 s. The tests hash at the lowest cost:
+    `src/passwords.ts` (`passwordHashing()`, `hashPasswordsForTests()`,
+    called from `test/setup.ts`), with no setting a deployment could turn
+    on. Measured at a load of 40–55: the test 1.3 s against 4.8–5.7 s.

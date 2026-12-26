@@ -9,6 +9,8 @@
 export const THIRD_PARTY = {
   /** Bun's types, for `bun run typecheck`; the app needs Bun 1.5.0 or later. */
   "@types/bun": "^1.5.0",
+  /** The auth module's sign-in and sessions; @bunnery/auth's peer range is `>=1.7.8 <2`. */
+  "better-auth": "^1.7.27",
   /** The schemas of the routes and the settings. */
   zod: "^4.6.1",
 } as const satisfies Record<string, string>;

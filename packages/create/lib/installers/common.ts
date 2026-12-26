@@ -1,6 +1,15 @@
 /** The `common` base: a @bunnery/common server with a typed client. */
 import type { Installer } from "../installer";
 
+/**
+ * How the typed client's map is generated: from the routes `createApp()`
+ * builds, with the tests' settings (`test/setup.ts`, preloaded through
+ * `BUN_OPTIONS`), so it needs no `.env`, makes no database file and reaches
+ * no server.
+ */
+export const GENERATE =
+  "BUN_OPTIONS=--preload=./test/setup.ts bun-client generate --module src/app.ts --export createApp";
+
 /** The base every `common` app starts from. */
 export const commonBase: Installer = () => ({
   templates: ["shared", "base-common"],
@@ -26,13 +35,11 @@ export const commonBase: Installer = () => ({
       about: "fails if a file is not formatted",
     },
     "gen:client": {
-      command:
-        "bun-client generate --module src/app.ts --export createApp --out src/client/api.gen.ts",
+      command: `${GENERATE} --out src/client/api.gen.ts`,
       about: "writes the typed client's map from the routes",
     },
     "check:client": {
-      command:
-        "bun-client generate --module src/app.ts --export createApp --out src/client/api.gen.ts --check",
+      command: `${GENERATE} --out src/client/api.gen.ts --check`,
       about: "fails if the typed client's map is stale",
     },
   },

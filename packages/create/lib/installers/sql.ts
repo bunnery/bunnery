@@ -7,24 +7,34 @@ export const DATABASE_URL = "DATABASE_URL";
 /** Where the database is when {@link DATABASE_URL} is unset. */
 export const DEFAULT_DATABASE = "./data/app.sqlite";
 
+/** The settings' and the tests' lines, the same with or without auth. */
+const settings = {
+  env: [`${DATABASE_URL}: z.string().min(1).default("${DEFAULT_DATABASE}"),`],
+  "test-env": [
+    "// Each app a test makes gets an empty database of its own.",
+    `Bun.env.${DATABASE_URL} = ":memory:";`,
+  ],
+} as const;
+
 /** @bunnery/sql: the database, its `notes` table created and synced at start, and two routes over it. */
 export const sqlModule: Installer = (selection) => ({
   templates: ["modules/sql"],
   dependencies: ["@bunnery/sql"],
-  snippets: {
-    imports: ['import { installDatabase } from "./db";'],
-    // The auth module stores its users in the same database.
-    install: [
-      selection.modules.includes("auth")
-        ? "const db = await installDatabase(app);"
-        : "await installDatabase(app);",
-    ],
-    env: [`${DATABASE_URL}: z.string().min(1).default("${DEFAULT_DATABASE}"),`],
-    "test-env": [
-      "// Each app a test makes gets an empty database of its own.",
-      `Bun.env.${DATABASE_URL} = ":memory:";`,
-    ],
-  },
+  snippets: selection.modules.includes("auth")
+    ? {
+        // The auth module stores its users in the same database, and is
+        // made before security, which limits its sign-ins: so the database
+        // opens first.
+        imports: ['import { installDatabase, openDatabase } from "./db";'],
+        open: ["const db = await openDatabase();"],
+        install: ["await installDatabase(app, db);"],
+        ...settings,
+      }
+    : {
+        imports: ['import { installDatabase } from "./db";'],
+        install: ["await installDatabase(app);"],
+        ...settings,
+      },
   env: {
     title: "Database",
     keys: [

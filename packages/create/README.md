@@ -89,7 +89,8 @@ when a question is cancelled.
 - `test/`: tests that run the app without a socket (`app.fetch()`), the
   typed client included. `test/setup.ts` runs before them (`bunfig.toml`'s
   `[test] preload`) and gives them settings of their own, such as an
-  in-memory database, so `bun test` needs no `.env`.
+  in-memory database and a secret made for the run, so `bun test` needs no
+  `.env`. `bun run gen:client` reads the routes with the same settings.
 - `README.md`, `AGENTS.md` (instructions for coding agents; leave it out
   with `--no-agent-rules`), `bunfig.toml` with the same lint rules as the
   bunnery packages, `tsconfig.json` and `.gitignore`.
@@ -138,6 +139,29 @@ the driver.
   `mysql://` or `mariadb://` URL), its tables as data (`schema()`), created
   and brought in step at every start, and `GET /notes` and `POST /notes`.
   The tests run on an in-memory database.
+- **`auth`** (brings `sql`): `src/auth.ts`, better-auth with e-mail and
+  password, its passwords hashed with `Bun.password` and its users,
+  sessions and accounts kept in the app's database (their tables synced at
+  start), answering under `/api/auth` (`/api/auth/sign-up/email`,
+  `/api/auth/sign-in/email`, …), and `GET /me`, which answers who is signed
+  in, or `401` without a session. `BETTER_AUTH_SECRET` is required: the app
+  refuses to start without it, or with the example's placeholder; make one
+  with `openssl rand -base64 48`. `BETTER_AUTH_URL` is where the app is
+  reached (default `http://127.0.0.1:3000`). With @bunnery/security, the
+  sign-in limit and the login defences count better-auth's sign-ins in place
+  of the `POST /login` stub, and better-auth's own limiter is off, so an
+  attempt is counted once. The tests get a secret made for the run, and
+  hash passwords at the lowest cost (`src/passwords.ts`), so their sign-ins
+  take milliseconds; the app itself hashes at `Bun.password`'s.
+- **`encryption`**: `src/encryption.ts`, `GET /encryption-keys` (the
+  public key a client encrypts with) and `POST /secure/echo`, which takes
+  encrypted requests only and answers encrypted: a plain request is a
+  `415`, a copy of one already received a `409`. `src/client/encrypted.ts`
+  is the typed client that encrypts the routes the generated map marks.
+  `ENCRYPTION_PRIVATE_KEYS` is required: make a pair with
+  `bunx @bunnery/encryption keygen`, which prints the private keys for
+  `.env` and the public key for a frontend. The tests get a key pair made
+  for the run.
 
 ## Dependencies
 
