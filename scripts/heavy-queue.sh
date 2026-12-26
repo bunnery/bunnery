@@ -54,11 +54,27 @@ for sessions in "$DIR/bunnery-sessions" "$DIR/bun-node-sessions"; do
   done <"$sessions"
 done
 
+# One snapshot of every process, read once: a row costs no `ps`. At a load of
+# 60 to 70 a process start costs about a tenth of a second, and the view used
+# to start several per row (its parent chain, its age, its children, its
+# environment), 14 to 20 s with a dozen jobs queued.
+# The clock is read before the snapshot, as the per-row view read it before
+# each row's `ps`: a phase is dropped as an earlier process's when it is
+# older than now less the process's age, and filling these arrays can take
+# over a second on a busy machine, so a clock read after them dropped live
+# phases.
+printf -v now '%(%s)T' -1
+declare -A PARENT=() AGE=() ARGS=() KIDS=()
+while read -r pid ppid etimes args; do
+  PARENT[$pid]=$ppid AGE[$pid]=$etimes ARGS[$pid]=$args
+  KIDS[$ppid]+="$pid $args"$'\n'
+done < <(ps -eo pid=,ppid=,etimes=,args=)
+
 owner() {
   local p=$1
   while [ -n "$p" ] && [ "$p" -gt 1 ]; do
     if [ -n "${NAME[$p]:-}" ]; then echo "${NAME[$p]}"; return; fi
-    p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
+    p=${PARENT[$p]:-}
   done
   echo "detached"
 }
@@ -78,9 +94,19 @@ cmdof() {
   out=${out% }
   printf '%s' "${out//[$'\t\n\r']/ }"
 }
-where() { readlink "/proc/$1/cwd" 2>/dev/null | sed 's|^/home/[^/]*/Desktop/projects/mine/||'; }
-envof() { tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null | sed -n "s/^$2=//p"; }
-printf -v now '%(%s)T' -1
+where() {
+  local cwd
+  cwd=$(readlink "/proc/$1/cwd" 2>/dev/null) || return 0
+  [[ $cwd =~ ^/home/[^/]*/Desktop/projects/mine/(.*)$ ]] && cwd=${BASH_REMATCH[1]}
+  printf '%s\n' "$cwd"
+}
+# A process's environment variable, read in the shell: no process started.
+envof() {
+  local kv
+  while IFS= read -r -d '' kv; do
+    [ "${kv%%=*}" = "$2" ] && printf '%s\n' "${kv#*=}"
+  done <"/proc/$1/environ" 2>/dev/null
+}
 
 # What the history says of a process's job, asked of the wrapper itself so the
 # key and the medians are computed in one place: `--stats` in the process's
@@ -125,12 +151,12 @@ done
 
 rows=()
 # Wrapper jobs: what each is doing, read from its children.
-for w in $(ps -eo pid=,args= | awk -v h="$WRAPPER" -v l="$LEGACY_WRAPPER" '$3 == h || $3 == l { print $1 }'); do
+for w in $(for p in "${!ARGS[@]}"; do read -r _ a _ <<<"${ARGS[$p]}"; [ "$a" = "$WRAPPER" ] || [ "$a" = "$LEGACY_WRAPPER" ] && echo "$p"; done | sort -n); do
   wdir=$(envof "$w" HEAVY_DIR)
   [ "${wdir:-/tmp/claude-1000}" = "$DIR" ] || continue
-  age=$(ps -o etimes= -p "$w" | tr -d ' ')
+  age=${AGE[$w]:-}
   [ -n "$age" ] || continue
-  kids=$(ps -o pid=,args= --ppid "$w")
+  kids=${KIDS[$w]:-}
   cmd=$(cmdof "$w" 2 "$(envof "$w" EXAMPLE_DRIVER)")
   ticket=$(envof "$w" HEAVY_TICKET)
   excl=$(envof "$w" HEAVY_EXCLUSIVE)
@@ -156,7 +182,7 @@ for w in $(ps -eo pid=,args= | awk -v h="$WRAPPER" -v l="$LEGACY_WRAPPER" '$3 ==
   else
     job=$(echo "$kids" | awk '$2 != "flock" && !($2 == "sleep" && $3 == "2") && NF { print $1; exit }')
     if [ -n "$job" ]; then
-      ran=$(ps -o etimes= -p "$job" | tr -d ' ')
+      ran=${AGE[$job]:-}
     else
       case "$kids" in
         *"sleep 2"*) state="waiting $(mins "$age"), head of the line" ;;
@@ -182,14 +208,18 @@ done
 # Plain `flock` jobs on the slot 1 lock file, not started by the wrapper. While
 # the old name is linked to it, lslocks may report either name.
 for p in $(lslocks -n -o PID,PATH 2>/dev/null | awk -v f="$DIR/bunnery-heavy.lock" -v l="$DIR/bun-node-heavy.lock" '$2 == f || $2 == l { print $1 }' | sort -u); do
-  [ "$(ps -o comm= -p "$p" 2>/dev/null)" = flock ] || continue
-  parent=$(ps -o ppid= -p "$p" | tr -d ' ')
-  case "$(ps -o args= -p "$parent" | awk '{ print $2 }')" in "$WRAPPER" | "$LEGACY_WRAPPER") continue ;; esac
-  age=$(ps -o etimes= -p "$p" | tr -d ' ')
-  kid=$(pgrep -P "$p" | head -1)
+  comm=""
+  [ -n "${AGE[$p]:-}" ] && read -r comm <"/proc/$p/comm" 2>/dev/null
+  [ "$comm" = flock ] || continue
+  parent=${PARENT[$p]:-}
+  read -r _ a _ <<<"${ARGS[$parent]:-}"
+  case "${a:-}" in "$WRAPPER" | "$LEGACY_WRAPPER") continue ;; esac
+  age=${AGE[$p]}
+  kid=${KIDS[$p]:-}
+  kid=${kid%% *}
   ran=""
   if [ -n "$kid" ]; then
-    ran=$(ps -o etimes= -p "$kid" | tr -d ' ')
+    ran=${AGE[$kid]:-}
     state="RUNNING $(mins "$ran") (waited $(mins $((age - ran)))), plain flock"; key=$((100000 + ran))
   else
     state="waiting $(mins "$age"), plain flock on slot 1"; key=$age

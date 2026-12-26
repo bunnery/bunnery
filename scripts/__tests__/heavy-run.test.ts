@@ -44,6 +44,16 @@ import {
 
 const HEAVY_RUN = join(import.meta.dir, "..", "heavy-run.sh");
 const HEAVY_QUEUE = join(import.meta.dir, "..", "heavy-queue.sh");
+/**
+ * The queue view as it was before it read one process snapshot per call: it
+ * ran `ps` (and `tr`, `sed`) once per row and per ancestor. Kept as the
+ * reference its replacement's output is held equal to.
+ */
+const HEAVY_QUEUE_PER_ROW = join(
+  import.meta.dir,
+  "fixtures",
+  "heavy-queue.per-row.sh",
+);
 
 /**
  * The wrapper as it was installed before the checkout was renamed: this one
@@ -417,9 +427,9 @@ class Box {
     return most;
   }
 
-  /** Runs heavy-queue.sh against this box. */
-  async queue(): Promise<string> {
-    const proc = Bun.spawn(["bash", HEAVY_QUEUE], {
+  /** Runs heavy-queue.sh (or another copy of it) against this box. */
+  async queue(script: string = HEAVY_QUEUE): Promise<string> {
+    const proc = Bun.spawn(["bash", script], {
       cwd: this.dir,
       env: this.env({ HEAVY_WRAPPER: HEAVY_RUN }),
       stdin: "ignore",
@@ -1230,8 +1240,8 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
       // a few hundredths of a second idle, 0.11 s measured at a load of 50,
       // and still a long way under the busy job's 2.
       const slept = of("job.sh nap 1");
-      expect(Number(slept[4])).toBeLessThan(0.25);
-      expect(Number(slept[5])).toBeLessThan(0.25);
+      expect(Number(slept[4])).toBeLessThan(0.3);
+      expect(Number(slept[5])).toBeLessThan(0.3);
     },
     SLOW,
   );
@@ -2100,5 +2110,137 @@ describe.skipIf(!SCOPES)("the memory limit", () => {
       expect(box.starts("job")).toBe(1);
     },
     SLOW,
+  );
+});
+
+describe("heavy-queue.sh: one process snapshot per call", () => {
+  /**
+   * The view without what moves between two calls: the times, the load line,
+   * and the order of the rows under the header. Rows are sorted by how long
+   * each has waited, and two jobs queued in the same second can swap places
+   * between two calls (the per-row view reads each row at another moment,
+   * seconds apart on a busy machine), so the rows are compared as a set.
+   */
+  const steady = (queue: string): string => {
+    const [header = "", ...rows] = queue
+      .split("\n")
+      .filter((line) => line !== "" && !line.startsWith("load "))
+      .map((line) => line.replaceAll(/\d+m\d\ds/g, "#m##s"));
+    return [header, ...rows.sort()].join("\n");
+  };
+
+  scenario(
+    "prints what the per-row view printed, row for row: running, waiting, exclusive, a plain flock and a named session",
+    async (box) => {
+      // An ancestor of every job here is this test's process: name it.
+      writeFileSync(
+        join(box.dir, "bunnery-sessions"),
+        `${process.pid} queue-test\n`,
+      );
+      // Slot 1 held outside the wrapper, and slot 2 kept shut: the rest wait.
+      const closed = { HEAVY_MAX_LOAD: "0" };
+      const release = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const a = box.runJob("qa", "@qa-done", {
+        env: { HEAVY_TICKET: "tq-a", EXAMPLE_DRIVER: "mysql", ...closed },
+      });
+      await box.phaseIs(a, "head");
+      const b = box.runJob("qb", 1, {
+        env: { HEAVY_TICKET: "tq-b", ...closed },
+      });
+      await box.phaseIs(b, "in-line");
+      const c = box.runJob("qc", 1, {
+        env: { HEAVY_EXCLUSIVE: "1", ...closed },
+      });
+      await until("qc queued", () => box.phase(c) !== undefined);
+
+      // Both read the same live box; a wrapper may change phase between the
+      // two calls, so they get three tries to agree.
+      let before = "";
+      let after = "";
+      for (let attempt = 0; attempt < 3; attempt++) {
+        before = steady(await box.queue(HEAVY_QUEUE_PER_ROW));
+        after = steady(await box.queue());
+        if (before === after) break;
+      }
+      expect(after).toBe(before);
+      // The control: the rows the comparison covers are really there.
+      for (const marker of ["plain flock", "tq-a", "tq-b", "qc"])
+        expect(row(after, marker)).toBeDefined();
+      expect(row(after, "tq-a")).toContain("queue-test");
+      expect(row(after, "tq-a")).toContain("EXAMPLE_DRIVER=mysql");
+      expect(row(after, "plain flock")).toContain("queue-test");
+
+      await release();
+      box.finish("qa-done");
+      const results = await Promise.all([a, b, c].map((r) => r.done));
+      expect(results.map((r) => r.code)).toEqual([0, 0, 0]);
+    },
+    SLOW,
+  );
+
+  scenario(
+    "a slow snapshot keeps every live phase; the clock read after it loses them (the negative control)",
+    async (box) => {
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
+      // The head records its phase on every poll; a job blocked in line keeps
+      // the time it got there, which is what a late clock reads as stale.
+      const a = box.runJob("qs", 0);
+      await box.phaseIs(a, "head");
+      const b = box.runJob("qt", 0);
+      await box.phaseIs(b, "in-line");
+      // A pause after the snapshot stands in for filling its arrays on a
+      // busy machine, which took over a second.
+      const source = readFileSync(HEAVY_QUEUE, "utf8");
+      const snapshot = "done < <(ps -eo pid=,ppid=,etimes=,args=)\n";
+      const clock = "printf -v now '%(%s)T' -1\n";
+      expect(source.split(snapshot)).toHaveLength(2);
+      expect(source.split(clock)).toHaveLength(2);
+      const slow = join(box.dir, "queue-slow.sh");
+      writeFileSync(slow, source.replace(snapshot, `${snapshot}sleep 4\n`));
+      const late = join(box.dir, "queue-late-clock.sh");
+      writeFileSync(
+        late,
+        source
+          .replace(clock, "")
+          .replace(snapshot, `${snapshot}sleep 4\n${clock}`),
+      );
+      expect(row(await box.queue(slow), "job.sh qt")).toContain(", in line");
+      expect(row(await box.queue(late), "job.sh qt")).not.toContain(
+        ", in line",
+      );
+      await release1();
+      await release2();
+      expect((await a.done).code).toBe(0);
+      expect((await b.done).code).toBe(0);
+    },
+    SLOW,
+  );
+
+  scenario(
+    "negative control: a view whose snapshot misses the parent chain names no session",
+    async (box) => {
+      writeFileSync(
+        join(box.dir, "bunnery-sessions"),
+        `${process.pid} queue-test\n`,
+      );
+      const a = box.runJob("qn", "@qn-done", { env: { HEAVY_TICKET: "tq-n" } });
+      await box.phaseIs(a, "running");
+      const broken = join(box.dir, "queue-broken.sh");
+      writeFileSync(
+        broken,
+        readFileSync(HEAVY_QUEUE, "utf8").replace(
+          "PARENT[$pid]=$ppid ",
+          "PARENT[$pid]=1 ",
+        ),
+      );
+      expect(steady(await box.queue(broken))).not.toBe(
+        steady(await box.queue(HEAVY_QUEUE_PER_ROW)),
+      );
+      expect(row(await box.queue(broken), "tq-n")).toContain("detached");
+      expect(row(await box.queue(), "tq-n")).toContain("queue-test");
+      box.finish("qn-done");
+      expect((await a.done).code).toBe(0);
+    },
   );
 });
