@@ -1,8 +1,16 @@
 {
   "version": 1,
   "files": {
-    "02-fields/fields.ts": 326,
-    "01-pages/pages.ts": 246,
-    "03-embed/bundle.ts": 96
+    "06-browser/defended-sign-in.ts": 8138,
+    "06-browser/mount.ts": 3598,
+    "04-guides/emails.ts": 1702,
+    "04-guides/react-page.ts": 1503,
+    "04-guides/nest.ts": 1372,
+    "05-options/options.ts": 1010,
+    "04-guides/sign-up-fields.ts": 739,
+    "04-guides/brand.ts": 596,
+    "02-fields/fields.ts": 292,
+    "01-pages/pages.ts": 172,
+    "03-embed/bundle.ts": 81
   }
 }

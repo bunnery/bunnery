@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "files": {
+    "02-schemas/create-and-sync.ts": 285,
+    "05-mongo/indexes.ts": 169,
+    "01-dialects/dialects.ts": 143,
+    "03-cursors/keyset.ts": 134,
+    "04-connections/collation.ts": 88,
+    "02-schemas/postgres-schema.ts": 66,
+    "04-connections/connections.ts": 54
+  }
+}
