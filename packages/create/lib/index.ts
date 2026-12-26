@@ -21,3 +21,9 @@ export type {
   ModuleInfo,
   ModuleName,
 } from "./modules";
+export { ScaffoldError } from "./errors";
+export type { ScaffoldErrorCode } from "./errors";
+export { scaffold } from "./scaffold";
+export type { ScaffoldOptions, ScaffoldResult } from "./scaffold";
+export type { ScaffoldFile } from "./compose";
+export type { ImpliedModule } from "./selection";

@@ -12,7 +12,9 @@
         "CORE_NAMES",
         "isModuleName",
         "isBaseName",
-        "isCoreName"
+        "isCoreName",
+        "scaffold",
+        "ScaffoldError"
       ],
       "types": [
         "ModuleName",
@@ -20,9 +22,14 @@
         "CoreName",
         "ModuleInfo",
         "BaseInfo",
-        "CoreInfo"
+        "CoreInfo",
+        "ScaffoldOptions",
+        "ScaffoldResult",
+        "ScaffoldFile",
+        "ScaffoldErrorCode",
+        "ImpliedModule"
       ],
-      "snippet": "export const _jobs: m.ModuleInfo | undefined = m.MODULES.find((one) => one.name === \"jobs\");\nexport const _base: m.BaseName = m.BASES[0]!.name;\nexport type _jobsNotAny = Expect<IsAny<typeof _jobs>>;"
+      "snippet": "export const _jobs: m.ModuleInfo | undefined = m.MODULES.find((one) => one.name === \"jobs\");\nexport const _base: m.BaseName = m.BASES[0]!.name;\nexport type _jobsNotAny = Expect<IsAny<typeof _jobs>>;\nexport const _made: Promise<m.ScaffoldResult> = m.scaffold({ directory: \"app\", modules: [\"auth\"], dryRun: true });\nexport const _code: m.ScaffoldErrorCode = new m.ScaffoldError(\"not-empty\", \"x\").code;\nexport type _resultNotAny = Expect<IsAny<m.ScaffoldResult>>;"
     },
     {
       "spelling": "@bunnery/create/lib/modules",

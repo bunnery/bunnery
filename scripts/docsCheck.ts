@@ -379,7 +379,8 @@ export const PLAN_CITATION =
  * thing (#1047): a bare section sign ("(§3.5)") unless it follows an RFC's
  * number on the same line ("RFC 9111 §5.2", "RFC 9842 §2.2, §4 and §5"), a bare question or requirement number in a
  * list or parentheses ("(Q8)", "R21)", "Q3,"), and a Markdown file's name
- * other than a README or CHANGELOG (a plan's document), unless it is one a
+ * other than a README, a CHANGELOG or an AGENTS.md (the file coding agents
+ * read, which @bunnery/create writes into an app) (a plan's document), unless it is one a
  * package ships (@bunnery/jobs' `docs/providers/`, @bunnery/ui's `guides/`), and the
  * plans' milestone and decision names: "Q-C11", "(D25)", "decision D7",
  * "AD (a)", "CP4", "(V13)" or "V9's", "N-D6", "PR V7a"; and a plan named
@@ -388,7 +389,7 @@ export const PLAN_CITATION =
  * written in code and has no RFC tables or file lists of its own.
  */
 export const DECLARATION_PLAN_CITATION = new RegExp(
-  `${PLAN_CITATION.source}|(?<!\\bRFC \\d{3,5}(?:'s)? (?:§[\\d.]+(?:, | and | or ))*)§|\\([QR]\\d+\\b|\\b[QR]\\d+\\)|\\b[QR]\\d+[,;]|(?<!docs\\/providers\\/|guides\\/|[\\w-])(?!README\\.md\\b|CHANGELOG\\.md\\b)[\\w-]+\\.md\\b|\\bQ-[A-Z]{1,2}\\d|\\(D\\d+\\)|\\b(?:decisions?|plan) D\\d|\\bD(?:[2-9]|\\d{2,})'s\\b|\\bAD (?:\\(|phase)|\\bCP\\d+\\b|\\(V\\d+[a-z]?\\b|\\bV\\d+[a-z]?(?:'s\\b|\\))|\\b(?:N-D|TC D)\\d|\\bPR [A-Z]\\d|\\b(?:bun-[\\w-]+|typed-client|encryption|summon-[\\w-]+|analytics) plan\\b|\\bplan (?:Status|risk|[A-Z]{1,2}\\d|[a-z]+(?:-[a-z]+)+\\b)|\\bplan's (?:evidence|slot|[A-Z]{1,2}\\d)|\\b(?:the plan says|of the plan)\\b|\\b[Rr]isk R\\d`,
+  `${PLAN_CITATION.source}|(?<!\\bRFC \\d{3,5}(?:'s)? (?:§[\\d.]+(?:, | and | or ))*)§|\\([QR]\\d+\\b|\\b[QR]\\d+\\)|\\b[QR]\\d+[,;]|(?<!docs\\/providers\\/|guides\\/|[\\w-])(?!README\\.md\\b|CHANGELOG\\.md\\b|AGENTS\\.md\\b)[\\w-]+\\.md\\b|\\bQ-[A-Z]{1,2}\\d|\\(D\\d+\\)|\\b(?:decisions?|plan) D\\d|\\bD(?:[2-9]|\\d{2,})'s\\b|\\bAD (?:\\(|phase)|\\bCP\\d+\\b|\\(V\\d+[a-z]?\\b|\\bV\\d+[a-z]?(?:'s\\b|\\))|\\b(?:N-D|TC D)\\d|\\bPR [A-Z]\\d|\\b(?:bun-[\\w-]+|typed-client|encryption|summon-[\\w-]+|analytics) plan\\b|\\bplan (?:Status|risk|[A-Z]{1,2}\\d|[a-z]+(?:-[a-z]+)+\\b)|\\bplan's (?:evidence|slot|[A-Z]{1,2}\\d)|\\b(?:the plan says|of the plan)\\b|\\b[Rr]isk R\\d`,
 );
 
 /**

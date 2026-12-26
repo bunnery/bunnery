@@ -200,6 +200,24 @@ names):
   prompts, 2026-12-26), loaded only when it asks something. A tool, not a
   library a reader picks, but counted among the packages (the user's
   decision).
+  - **The templates are real files** (`templates/shared`, `base-<base>`,
+    `core/<part>`, later `modules/<module>`), type-checked in place by
+    `templates/tsconfig.json` (`rootDirs` lays the core over the base). Code
+    is copied as it is; only `// bunnery:imports|install|env` lines are
+    filled, from each installer's snippets (`lib/installers/`), and
+    `{{tokens}}` in the Markdown. `gitignore` and `bunfig` are stored
+    without their names, which a tarball would lose (`bun pm pack` leaves out
+    every `bunfig.toml`).
+  - **Every option set is an app checked in the repo**: `scripts/sets.ts`
+    lists them, and `__tests__/composedApps.test.ts` makes each in the
+    gitignored `.compose/` and runs its type check, lint, format check, tests
+    and `check:client` against this checkout. A new module adds its sets
+    there. The typed client's map each set needs before its first install
+    (`--no-install`) ships in `templates/client-maps/<key>.gen.ts`:
+    `bun run gen:maps` rewrites them, and `bun run check:maps` fails while
+    one is stale.
+  - Its `test` script runs `./__tests__` only, so the templates' own tests
+    are not run as the package's.
 
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against

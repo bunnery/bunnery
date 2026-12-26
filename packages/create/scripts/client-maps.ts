@@ -1,0 +1,80 @@
+#!/usr/bin/env bun
+/**
+ * Writes the typed client's map of each shipped set into
+ * `templates/client-maps/<key>.gen.ts`, generated from the set's app made
+ * in the repo, so an app made with `--no-install` has the right map before
+ * its first install. The base's own `src/client/api.gen.ts` is the map of
+ * the base with nothing added (`common-without-security`), kept equal.
+ *
+ * ```bash
+ * bun scripts/client-maps.ts           # rewrite them
+ * bun scripts/client-maps.ts --check   # exit 1 when one is stale
+ * ```
+ */
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import process from "node:process";
+import { BUN_CLIENT, composeInRepo, PACKAGE, run } from "./inRepo";
+import { OPTION_SETS, SHIPPED_MAPS } from "./sets";
+
+/** The map file of `key` in the templates. */
+export const mapFile = (key: string): string =>
+  join(PACKAGE, "templates/client-maps", `${key}.gen.ts`);
+
+/** The base's own map, which compiles the template in place. */
+const BASE_MAP = join(PACKAGE, "templates/base-common/src/client/api.gen.ts");
+
+/** The set whose map the base's own copy is. */
+const BASE_KEY = "common-without-security";
+
+/** Regenerates (or with `check`, compares) every shipped map; resolves the stale ones. */
+export async function clientMaps(check: boolean): Promise<string[]> {
+  const stale: string[] = [];
+  for (const key of SHIPPED_MAPS) {
+    const set = OPTION_SETS.find((one) => one.key === key);
+    if (!set) throw new Error(`no option set ${key}`);
+    const app = await composeInRepo(set, "maps");
+    const generated = join(app, "src/client/api.gen.ts");
+    const result = await run(
+      [
+        "bun",
+        BUN_CLIENT,
+        "generate",
+        "--module",
+        "src/app.ts",
+        "--export",
+        "createApp",
+        "--out",
+        "src/client/api.gen.ts",
+      ],
+      app,
+    );
+    if (result.code !== 0)
+      throw new Error(`${key}: bun-client generate failed:\n${result.output}`);
+    const targets =
+      key === BASE_KEY ? [mapFile(key), BASE_MAP] : [mapFile(key)];
+    for (const target of targets) {
+      const fresh =
+        existsSync(target) &&
+        readFileSync(target, "utf8") === readFileSync(generated, "utf8");
+      if (fresh) continue;
+      stale.push(target);
+      if (!check) copyFileSync(generated, target);
+    }
+  }
+  return stale;
+}
+
+if (import.meta.main) {
+  const check = process.argv.includes("--check");
+  const stale = await clientMaps(check);
+  // eslint-disable-next-line no-console -- a command reports what it did
+  for (const file of stale) console.log(`${check ? "stale" : "wrote"} ${file}`);
+  if (check && stale.length > 0) {
+    // eslint-disable-next-line no-console -- a command reports what it did
+    console.log(
+      "Run `bun scripts/client-maps.ts` in packages/create to rewrite them.",
+    );
+    process.exitCode = 1;
+  }
+}

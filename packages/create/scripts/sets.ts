@@ -1,0 +1,40 @@
+/**
+ * The option sets the package's checks make apps from: the composed-app
+ * test, the client maps shipped for `--no-install`, and the scaffold
+ * matrix. Each is named by its selection key (`selectionKey`).
+ */
+import type { BaseName, CoreName, ModuleName } from "../lib/modules";
+
+/** One option set. */
+export interface OptionSet {
+  /** Its selection key, which names its folder and its client map. */
+  readonly key: string;
+  /** The base. */
+  readonly base: BaseName;
+  /** The modules asked for. */
+  readonly modules: readonly ModuleName[];
+  /** The parts of the core left out. */
+  readonly without: readonly CoreName[];
+  /** The `bun create bunnery` arguments that make it, after the directory. */
+  readonly args: readonly string[];
+}
+
+/** Every set the checks make, in order. A new module adds its own. */
+export const OPTION_SETS: readonly OptionSet[] = [
+  { key: "common", base: "common", modules: [], without: [], args: [] },
+  {
+    key: "common-without-security",
+    base: "common",
+    modules: [],
+    without: ["security"],
+    args: ["--without", "security"],
+  },
+];
+
+/** The sets whose typed client's map ships with the package, for an app made with `--no-install`. */
+export const SHIPPED_MAPS: readonly string[] = OPTION_SETS.map(
+  (set) => set.key,
+);
+
+/** The sets the per-change matrix runs; every set runs once per merge window. */
+export const QUICK_SETS: readonly string[] = ["common"];
